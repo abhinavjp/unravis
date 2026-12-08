@@ -18,12 +18,12 @@ function parseHash() {
 }
 const PAGES = { overview: pageOverview, work: pageWork, decisions: pageDecisions, jobs: pageJobs, evidence: pageEvidence, health: pageHealth, efficiency: pageEfficiency, activity: pageActivity, approve: pageApprove };
 function buildProto() {
-  $('proto').innerHTML = `<summary><span>Prototype only: preview a state</span><span class="cur" id="proto-cur"></span></summary><div class="pbody"><div class="chips" role="group" aria-label="Preview a state of the factory">${SCN.map(([k, l]) => `<button type="button" class="fchip" data-pv="${k}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>
+  $('proto').innerHTML = `<summary><span>Preview a state</span><span class="cur" id="proto-cur"></span></summary><div class="pbody"><div class="chips" role="group" aria-label="Preview a state of the factory">${SCN.map(([k, l]) => `<button type="button" class="fchip" data-pv="${k}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>
   <div class="pctl"><button type="button" class="btn" data-sim id="sim">Simulate the answer file arriving</button><button type="button" class="btn" data-reset>Reset prototype state</button><span class="small">Saved in this browser only. The real build writes <code>.forge/&lt;item&gt;/</code> files and the decision file.</span></div></div>`;
 }
 function updateProto(F) {
   document.querySelectorAll('#proto [data-pv]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pv === PV)));
-  $('proto-cur').textContent = ` . showing: ${SCN.find((s) => s[0] === PV)[1]}`;
+  $('proto-cur').textContent = `showing: ${SCN.find((s) => s[0] === PV)[1]}`;
   const p = F.pendingRounds.find((r) => r.sample);
   const b = $('sim'); b.disabled = !p; b.title = p ? `Marks ${p.id} as answered, as if the answer file had appeared` : 'No sample round is waiting. Preview "Needs you" or "Claude asks" first.';
 }
@@ -41,7 +41,7 @@ function render() {
   const wait = F.loading && ['decisions', 'jobs', 'evidence', 'efficiency', 'activity'].includes(route.page);
   $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + (wait ? `<h1 id="h1" tabindex="-1">${TITLES[route.page]}</h1><p class="empty">Loading…</p>` : PAGES[route.page](F, route));
   $('main').setAttribute('aria-busy', String(!!F.loading));
-  $('foot-line').innerHTML = `${LS_OK ? 'Saved in this browser only.' : 'Could not save: this browser blocked storage, so nothing survives a reload.'} The real build writes <code>.forge/&lt;item&gt;/</code> files and the decision file. <button type="button" class="btn quiet" data-reset>Reset prototype state</button>`;
+  $('foot-line').innerHTML = `${LS_OK ? 'Saved in this browser only.' : 'Could not save: this browser blocked storage, so nothing survives a reload.'} <button type="button" class="btn quiet" data-reset>Reset prototype state</button>`;
   $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence.json ${E.generatedAt ? dayTime(E.generatedAt) : 'n/a'}. Build ${B ? B.hash.slice(0, 12) : 'not built with build.mjs'}.`;
   document.title = `${TITLES[route.page]} . Factory control centre PROTOTYPE`;
   if (lastFocusKey) document.querySelector(`[data-fk="${CSS.escape(lastFocusKey)}"]`)?.focus({ preventScroll: true });
@@ -51,7 +51,7 @@ window.__render = render;
 let prevPage = null, prevId = null;
 function onRoute() {
   ROUTE = parseHash();
-  $('menu').open = false;
+  $('menu').open = false; $('proto').open = false;
   if (dlg().open) { DLG = false; dlg().close(); }
   render();
   const samePage = prevPage === ROUTE.page && prevId === ROUTE.id;
@@ -107,6 +107,7 @@ document.addEventListener('click', (e) => {
   const q = (s) => t.closest(s);
   let el;
   if (!q('#menu') && $('menu').open) $('menu').open = false;
+  for (const id of ['src', 'proto']) { const d = $(id); if (d && d.open && !q('#' + id)) d.open = false; }
   if (q('.skip')) { e.preventDefault(); $('main').focus(); return; }
   if ((el = q('.copy'))) { navigator.clipboard?.writeText(el.dataset.copy).catch(() => {}); el.textContent = 'Copied'; setTimeout(() => (el.textContent = 'Copy'), 1500); return; }
   if (q('[data-close]')) return closeDialog();
@@ -124,7 +125,7 @@ document.addEventListener('click', (e) => {
   if (q('[data-approve-open]')) { const c = $('approve-confirm'); if (c) { c.hidden = false; $('ap-foot').hidden = true; $('ap-q').focus(); } return; }
   if (q('[data-approve-cancel]')) { $('approve-confirm').hidden = true; $('ap-foot').hidden = false; $('main').querySelector('[data-approve-open]')?.focus(); return; }
   if (q('[data-begin]')) return viewComposer(CUR, 'Begin build wave 1 of the factory. The spec and the prototype are approved.');
-  if ((el = q('[data-approve]'))) { const id = el.dataset.approve; commit({ type: 'approve', item: id, hash: id === 'factory-complete' ? (B?.hash ?? 'sample-0000') : 'sample-0000' }); say('Approved. Nothing starts by itself: you tell the factory to begin wave 1.'); const h = $('main').querySelector('#h1'); h?.focus({ preventScroll: true }); return; }
+  if ((el = q('[data-approve]'))) { const id = el.dataset.approve; commit({ type: 'approve', item: id, hash: id === 'factory-complete' ? (B?.hash ?? 'sample-0000') : 'sample-0000' }); say('Approved. Nothing starts by itself: you tell the factory to begin wave 1.'); const h = $('main').querySelector('#h1'); h?.focus({ preventScroll: true }); window.scrollTo(0, 0); return; }
   if (q('[data-changes-open]')) { const f = $('changes-form'); f.hidden = false; $('changes-reason').focus(); return; }
   if (q('[data-changes-cancel]')) { $('changes-form').hidden = true; return; }
   if (q('[data-sim]')) { const p = CUR.pendingRounds.find((r) => r.sample); if (p) { commit({ type: 'sim-answer', round: p.id }); say(`The answer file for ${p.id} arrived. The desk row is gone.`); } return; }
@@ -144,7 +145,7 @@ window.addEventListener('popstate', () => {
   if (DLG && dlg().open) { DLG = false; dlg().close(); }
   if (GOTO) { const g = GOTO; GOTO = null; location.hash = g; }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideTip(); const m = $('menu'); if (m.open) { m.open = false; m.querySelector('summary').focus(); }  const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideTip(); const ac = $('approve-confirm'); if (ac && !ac.hidden && ac.contains(document.activeElement)) { ac.hidden = true; $('ap-foot').hidden = false; $('main').querySelector('[data-approve-open]')?.focus(); } for (const id of ['src', 'proto']) { const d = $(id); if (d && d.open && d.contains(document.activeElement)) { d.open = false; d.querySelector('summary')?.focus(); } } const m = $('menu'); if (m.open) { m.open = false; m.querySelector('summary').focus(); }  const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
 // a tooltip for the small "i" marks, shown on hover and on keyboard focus, kept inside the window
 const tipEl = document.createElement('div'); tipEl.id = 'tip'; tipEl.setAttribute('role', 'tooltip'); tipEl.hidden = true; document.body.appendChild(tipEl);
 const showTip = (el) => { tipEl.textContent = el.dataset.tip; tipEl.hidden = false; const r = el.getBoundingClientRect(), w = tipEl.offsetWidth; tipEl.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; tipEl.style.top = `${r.bottom + 6 + (r.bottom + 6 + tipEl.offsetHeight > window.innerHeight ? -(tipEl.offsetHeight + r.height + 12) : 0)}px`; };
@@ -155,3 +156,5 @@ document.addEventListener('focusin', (e) => { const el = e.target.closest?.('.pk
 document.addEventListener('focusout', (e) => { if (e.target.closest?.('.pk')) hideTip(); });
 buildProto();
 onRoute();
+
+document.getElementById('menu').addEventListener('focusout', (e) => { const m = document.getElementById('menu'); if (m.open && e.relatedTarget && !m.contains(e.relatedTarget)) m.open = false; });

@@ -220,12 +220,12 @@ const rowsRecorded = (F) => F.items.flatMap((i) => i.rows.filter((r) => r.rec).m
 
 // ---------- scenarios: prototype-only previews ----------
 const SCN = [
-  ['real', 'Real now'], ['healthy', 'Healthy'], ['needs', 'Needs you'], ['gate', 'Check failed'], ['limit', 'Usage limited'], ['hub', 'Hub down'], ['source', 'Source unreadable'],
+  ['real', 'Real data (frozen copy)'], ['healthy', 'Healthy'], ['needs', 'Needs you'], ['gate', 'Check failed'], ['limit', 'Usage limited'], ['hub', 'Hub down'], ['source', 'Source unreadable'],
   ['dog', 'Watchdog silent'], ['answer', 'Claude asks'], ['advisory', 'Optional check red'], ['cloud', 'Cloud blind'], ['several', 'Several problems'], ['first', 'First run'],
   ['loading', 'Loading'], ['disconnected', 'Disconnected'], ['recovery', 'Recovery underway'], ['conductor', 'Automatic mover on (preview)'],
 ];
 const SCN_NOTE = {
-  healthy: 'every item is merged and verified, nothing waits for you. The item states and the speed figures are invented; the other numbers are real.', needs: 'a decision round and a prototype approval are added to Needs you. Both are invented.',
+  healthy: 'every item is delivered and proven, nothing waits for you. The item states and the speed figures are invented; the other numbers are real.', needs: 'a decision round and a prototype approval are added to your To do list. Both are invented.',
   gate: 'one item has a failing test before push, with a recorded reason. Today the factory stores only the commit; recording the reason is planned work.',
   limit: 'the Runner Hub helper workers read 100% load. The 100% is invented. Nothing is held today, because the program that would hold new requests is not built, so this is a note and not a stop.',
   hub: 'the Runner Hub does not answer. Hub figures show unknown, with the last known value and its age.', source: 'GitHub refuses the request (rate limit). GitHub figures show unknown, and so does Stuck, because a stop could be hiding behind it.', dog: 'the watchdog has not run for 42 min. The 42 is invented. Stuck shows unknown, because the watchdog is what notices stops.',
@@ -252,6 +252,7 @@ const PH_RANK = { stuck: 0, need: 1, warn: 1, '': 2, ok: 3 };
 const STUCK_SENT = { hub: 'The hub does not answer, so jobs cannot be sent or read.', recovery: 'The watchdog is restarting a stopped part.', disc: 'The local server does not answer, so this page shows the last capture and buttons that act are off.' };
 const upFirst = (t) => String(t).replace(/^./, (c) => c.toUpperCase());
 // the state line: a colour (green, amber, red or grey), a word, ONE sentence, and where to look. Blind never reads green.
+const numw = (n) => (n >= 0 && n <= 10 ? ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] : String(n));
 function homeState(F) {
   if (F.loading) return { level: 'grey', word: 'Loading', sentence: 'Reading the factory. Nothing is known yet.', link: null };
   const b = F.blocked[0], first = F.needs[0];
@@ -261,10 +262,19 @@ function homeState(F) {
     return { level: 'red', word: 'Stuck', sentence, link: item ? { path: `work/${b.item}`, text: 'Look into it' } : { path: 'health', text: 'See why' } };
   }
   if (F.blockedUnknown) return { level: 'amber', word: 'Cannot tell', sentence: `${upFirst(F.blindWhy)}, so a stop could go unseen.`, link: { path: 'health', text: 'See why' } };
-  if (first) return { level: 'amber', word: 'Needs you', sentence: `Start with "${first.title}"; nothing is stuck.`, link: null };
+  // what is true but not stuck: failed checks on delivered items, and cloud work this PC cannot see
+  const nFail = F.mergedUnv.filter((i) => i.failed.length).length;
+  const cav = [];
+  if (nFail) cav.push(`${numw(nFail)} delivered ${nFail === 1 ? 'item has' : 'items have'} a failed check`);
+  if (!F.firstRun) cav.push('cloud work cannot be seen from this PC');
+  const link = nFail ? { path: 'evidence', text: 'See the failed checks' } : null;
+  if (first) {
+    const n = F.needsN;
+    return { level: 'amber', word: 'Needs you', sentence: `${upFirst(numw(n))} ${n === 1 ? 'thing waits' : 'things wait'} for you. Nothing is stuck${cav.length ? ', but ' + cav.join(' and ') : ''}.`, link };
+  }
   if (F.firstRun) return { level: 'green', word: 'All clear', sentence: 'A new factory with no work yet. Tell the factory what to build.', link: null };
-  if (F.merged.length > F.verified.length) return { level: 'amber', word: 'Not proven', sentence: 'Nothing needs you and nothing is stuck, but delivered work is not proven yet.', link: { path: 'evidence', text: 'See why' } };
-  return { level: 'green', word: 'All clear', sentence: 'Nothing needs you and nothing is stuck.', link: null };
+  if (F.merged.length > F.verified.length) return { level: 'amber', word: 'Not proven', sentence: `Nothing needs you and nothing is stuck, but ${['delivered work is not proven yet', ...cav].join(' and ')}.`, link: link ?? { path: 'evidence', text: 'See why' } };
+  return { level: 'green', word: 'All clear', sentence: `Nothing needs you and nothing is stuck${cav.length ? ', but ' + cav.join(' and ') : ''}.`, link };
 }
 
 // ---------- the model: everything on screen derives from here ----------
@@ -380,13 +390,16 @@ function model(sc) {
     if (i.blockers.length) needsRows.push({ id: `live-${i.item}`, rank: 2, kind: 'live', type: 'item', item: i.item, title: `${short(i.title, 4)}: your live test`, why: `${sentence(i.blockers[0].text.replace(/\b[A-Z]{2,}-\d+\b/, '').replace(/^\s*owner live run/i, 'Your live run').replace(/\s+/g, ' ').trim())} Backlog items stay unticked until you run it.`, time: 'about 20 min', act: act(`live-${i.item}`, { kind: 'ask', title: `Prepare the live test for ${short(i.title, 4)}`, why: 'Claude reads the notes and writes the steps for your live test. It does not run the test for you.', prompt: `${itemLine(i)} It is waiting for my live test: ${i.blockers.map((b) => b.text.replace(/\b[A-Z]{2,}-\d+\b/g, '').replace(/\s+/g, ' ').trim()).join('; ')}. Read .forge/${i.item}/ and write the exact steps for my live test, with what I should see at each step. Do not unblock the item; I will do that after I run it. ${TAIL}` }), btn: 'Ask Claude to write the steps' });
     else if (i.apNeed) needsRows.push({ id: `approve-${i.item}`, rank: 0, kind: 'approve', type: 'item', item: i.item, title: i.item === 'factory-complete' ? 'Approve the factory spec and prototype' : `Approve the prototype: ${short(i.title, 4)}`, why: i.item === 'factory-complete' ? (i.priorApproval ? `You approved an earlier, more complex build. This one is simpler, so it needs your approval again. Nothing else in the roadmap can start before it.` : 'Nothing else in the roadmap can start before this. Approving lets the read-only board and the first build wave begin.') : 'The prototype is ready for you to look at.', time: i.item === 'factory-complete' ? 'about 10 min' : 'about 5 min', path: `approve/${i.item}`, btn: 'Review and approve', sample: !!i.sampleNeed });
   });
+  const apF = approvals['factory-complete'];
+  if (apF && !F.loading && !evs('request').some((e) => /wave 1|first build wave/i.test(String(e.prompt ?? '') + ' ' + String(e.title ?? '')))) needsRows.push({ id: 'begin', rank: 1, kind: 'begin', type: 'item', item: 'factory-complete', title: 'Tell the factory to begin the first build wave', why: 'You approved this build. Nothing starts by itself: the factory waits until you tell it to begin.', time: 'about 2 min', btn: 'Tell the factory to begin', begin: true });
   needsRows.sort((a, b) => a.rank - b.rank || (a.sample ? 1 : 0) - (b.sample ? 1 : 0));
   needsRows.forEach((r, k) => { r.startHere = k === 0; });
   F.needs = needsRows;
   F.needsN = needsRows.length;
   F.decPending = needsRows.filter((r) => r.kind === 'approve' || r.kind === 'round' || r.kind === 'answer').length;
   F.liveN = needsRows.filter((r) => r.kind === 'live').length;
-  F.needsSplit = [F.decPending ? plural(F.decPending, 'decision', 'decisions') : '', F.liveN ? plural(F.liveN, 'live test', 'live tests') : ''].filter(Boolean).join(', ');
+  F.beginN = needsRows.filter((r) => r.kind === 'begin').length;
+  F.needsSplit = [F.decPending ? plural(F.decPending, 'decision', 'decisions') : '', F.liveN ? plural(F.liveN, 'live test', 'live tests') : '', F.beginN ? plural(F.beginN, 'go-ahead', 'go-aheads') : ''].filter(Boolean).join(', ');
 
   // Blocked: stopped and cannot go on by itself. Failing items and problems that stop work; never an item that only waits for you.
   const blockedRows = [];
@@ -480,7 +493,7 @@ function model(sc) {
 
   // activity feed
   const feed = [];
-  F.items.forEach((i) => i.history.filter((h) => h.event !== 'initialized').forEach((h) => feed.push({ at: h.at, who: 'Factory', text: `${cutw(i.title, 40)}: ${h.event}${h.detail && !String(h.detail).startsWith('{') ? ', ' + cut(h.detail, 80) : ''}`, item: i.item })));
+  F.items.forEach((i) => i.history.filter((h) => h.event !== 'initialized').forEach((h) => feed.push({ at: h.at, who: 'Factory', text: `${cutw(i.title, 40)}: ${h.event}${h.detail && !String(h.detail).startsWith('{') ? ', ' + cut(h.detail, 80) : ''}${i.priorApproval && /^(owner-approved|goldfish-review)/.test(String(h.detail ?? '')) ? ' (for the earlier build ' + i.priorApproval.hash8 + ', not this one)' : ''}`, item: i.item })));
   (R.rounds ?? []).forEach((r) => feed.push({ at: r.answeredAt, who: 'You', text: `Answered round ${r.id} of ${r.item} (${r.questions.length} questions)`, item: r.item }));
   store.events.forEach((e) => feed.push({ at: e.at, who: 'You', mine: true, text: eventText(e), item: e.item ?? null, eid: e.id }));
   feed.sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -495,6 +508,7 @@ function model(sc) {
   F.colN = Object.fromEntries(Object.entries(F.cols).map(([k, l]) => [k, l.length]));
   F.state = homeState(F);
   const spd = F.speed;
+  F.activity = { known: F.gh === 'ok' && F.hub.ok, n: F.running.length + (F.hub.running ?? 0) + F.queuedRuns.length };
   F.three = {
     verified: { n: F.verified.length, m: F.merged.length },
     speed: F.firstRun ? { st: 'none' } : F.gh !== 'ok' ? { st: 'unknown', pr: spd[0][1].p90, ci: spd[1][1].p90 } : { st: 'ok', pr: spd[0][1].p90, ci: spd[1][1].p90, limPr: spd[0][2], limCi: spd[1][2], over: spd[0][1].p90 > spd[0][2] || spd[1][1].p90 > spd[1][2] },

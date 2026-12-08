@@ -2,7 +2,7 @@
   "note": "Hand-kept status of the independent reviews of this prototype. build.mjs embeds it in the approval page. Update it when a review is triaged.",
   "thisBuild": {
     "status": "not reviewed yet by an independent reader",
-    "text": "Iteration 3 simplified the screens: one Home, one Details menu, no strip, no eight-item nav and no nav badges. Some fixes in the earlier reviews touched those removed parts and now apply to Home and the Details pages instead. This build was checked by the automatic tests and by the builder looking at the screens, not by a new independent review."
+    "text": "The build before this one (simplified, iteration 3) was reviewed once; see the table below. The fixes made after that review were checked by the automatic tests and by the builder looking at the screens, not by a new independent review. Iteration 3, round 2 fixed all 7 majors of that review: the state line is honest about failed checks and blind spots, the Building column says Not running, Activity marks approvals of the earlier build, the next step stays on Home after approving, Health shows unknown where nothing was read, the approval page opens with a five-line plain summary, and Evidence is grouped by work item."
   },
   "reports": {
     "factory-board-v4-r1.md": {
@@ -24,6 +24,16 @@
       "majorsFixed": 12,
       "minorsFixed": 11,
       "open": "minors 16, 18, 20, 21, 25, 28 and 30 were not fixed; see ITERATION-2.md. Iteration 3 removed some of the screen parts these fixes touched (the strip, nav badges, stage legend on Home); see ITERATION-2.md, \"Iteration 3\"."
+    },
+    "factory-board-v5-r1.md": {
+      "build": "0d9c79d49703",
+      "verdict": "PASS WITH CHANGES",
+      "blockers": 0,
+      "majors": 7,
+      "minors": 14,
+      "majorsFixed": 7,
+      "minorsFixed": 8,
+      "open": "Of the 14 minors, 4 were fixed fully (9, 10, 14, 15) and 4 in part (12, 13, 17 and 18: on Home, the approval page and Escape only). Minors 8, 11, 16, 19, 20 (the greyed simulate chip), 21 and the Back-button half of 17 were not fixed. See ITERATION-2.md, \"Iteration 3, round 2\"."
     }
   }
 }

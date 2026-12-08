@@ -48,7 +48,7 @@ function groupedBoard(F, sel, cap = 0) {
   }).join('');
 }
 // ---------- top bar: brand, state chip, Ask Claude, one Details menu ----------
-const DETAILS = [['decisions', 'Decisions'], ['evidence', 'Evidence'], ['jobs', 'Jobs'], ['health', 'Health'], ['efficiency', 'Efficiency'], ['activity', 'Activity']];
+const DETAILS = [['decisions', 'Decisions'], ['evidence', 'Evidence'], ['jobs', 'Helper jobs'], ['health', 'Health'], ['efficiency', 'Efficiency'], ['activity', 'Activity']];
 const stateIcon = (lv, size = 16) => ({ green: icon('ok', '', size, 'var(--green)'), amber: icon('need', '', size, 'var(--amber)'), red: icon('fail', '', size, 'var(--red)'), grey: icon('run', '', size, 'var(--muted)') }[lv]);
 function renderTop(F, route) {
   const st = F.state;
@@ -66,8 +66,9 @@ const T_SNAP = () => dayTime(S.capturedAt), T_EV = () => (E.generatedAt ? dayTim
 const SOURCE_LINE = (F) => `Frozen copy. Runs, hub and pull requests as of ${dayTimeFull(S.capturedAt)}, about ${capAgeNow()} before you opened this page. Evidence report as of ${T_EV()}; work item files as of ${T_REPO()}. Times on rows are counted from the capture, not from now. Buttons save in this browser only; nothing is sent or run.`;
 function renderBanner(F) {
   const el = $('banner');
-  if (F.sample) { el.className = 'banner sample'; el.innerHTML = `${icon('eye', '', 15)}<span><b>Preview with sample data, not happening now.</b> ${esc(SCN_NOTE[F.sc] ?? '')} Numbers not marked sample come from the real capture of ${esc(T_SNAP())}, about ${esc(capAgeNow())} ago.</span><button type="button" class="btn quiet" data-pv="real">Back to real data</button>`; }
-  else { el.className = 'banner real'; el.innerHTML = `<span>${esc(SOURCE_LINE(F))}</span>`; }
+  const pop = (label, body) => `<details class="srcmore" id="src"><summary>${label}</summary><div class="srcpop">${body}</div></details>`;
+  if (F.sample) { el.className = 'banner sample'; el.innerHTML = `${icon('eye', '', 15)}<span><b>Sample preview, not happening now.</b> ${esc(SCN_NOTE[F.sc] ?? '')}</span>${pop('About this preview', esc('Numbers not marked sample come from the real capture of ' + T_SNAP() + ', about ' + capAgeNow() + ' ago. ') + esc(SOURCE_LINE(F)))}<button type="button" class="btn quiet" data-pv="real">Back to real data</button>`; }
+  else { el.className = 'banner real'; el.innerHTML = `<span>Frozen copy of real data from ${esc(T_SNAP())}. Nothing is sent.</span>${pop('About this copy', esc(SOURCE_LINE(F)))}`; }
   const dc = F.disconnected ? `<div class="banner danger" role="status">${icon('wifi', '', 15)}<span><b>Disconnected.</b> The local server does not answer. Showing the last capture, ${esc(T_SNAP())}, about ${esc(capAgeNow())} ago. Buttons that act are switched off; reading still works.</span></div>` : '';
   const sw = LS_OK ? '' : `<div class="banner danger" role="alert" data-testid="storage-warn">${icon('fail', '', 15)}<span><b>This browser blocked saving.</b> What you do here lasts until you reload or close the page, and is then lost.</span></div>`;
   $('banner2').innerHTML = dc + sw;
@@ -83,13 +84,13 @@ function stateLine(F) {
   return `<section class="state ${st.level}" data-testid="state-line" data-level="${st.level}" aria-labelledby="h-state"><span class="si">${stateIcon(st.level, 30)}</span><div><h2 id="h-state" class="sw">${esc(st.word)}</h2><p class="ss" data-testid="state-sentence">${esc(st.sentence)}${link}</p></div></section>`;
 }
 function inboxCard(r) {
-  const btn = r.path ? `<a class="btn ask" href="${H(r.path)}" data-fk="${r.id}">${esc(r.btn)}</a>` : actBtn(r.act, r.btn);
+  const btn = r.begin ? `<button type="button" class="btn ask" data-begin data-fk="begin" ${dis0() ? 'disabled' : ''}>${icon('chat', '', 14)}${esc(r.btn)}</button>` : r.path ? `<a class="btn ask" href="${H(r.path)}" data-fk="${r.id}">${esc(r.btn)}</a>` : actBtn(r.act, r.btn);
   return `<li class="card" data-testid="inbox-card" data-kind="${r.kind}"><p class="ct"><b>${esc(r.title)}</b>${r.sample ? ' ' + chip('sample', 'amber') : ''}</p><p class="cw">${esc(r.why)}</p><div class="cf">${btn}<span class="tm">${esc(timeWords(r.time))}</span></div></li>`;
 }
 function inboxHome(F) {
-  if (F.loading) return `<h2 id="h-needs">Needs you</h2><p class="empty">Loading…</p>`;
+  if (F.loading) return `<h2 id="h-needs">To do</h2><p class="empty">Loading…</p>`;
   const cards = F.needs.map(inboxCard).join('');
-  return `<h2 id="h-needs">Needs you ${dn(F.needsN).replace('data-num', 'data-num data-testid="desk-count"')}${smk(F, 'needs')}</h2>${cards ? `<ul class="cards">${cards}</ul>` : `<p class="calm">${icon('ok', '', 18, 'var(--green)')}<span><b>${F.firstRun ? 'Nothing needs you yet.' : 'Nothing needs you.'}</b> The factory will put a card here when it does.</span></p>`}`;
+  return `<h2 id="h-needs">To do ${dn(F.needsN).replace('data-num', 'data-num data-testid="desk-count"')}${smk(F, 'needs')}</h2>${cards ? `<ul class="cards">${cards}</ul>` : `<p class="calm">${icon('ok', '', 18, 'var(--green)')}<span><b>${F.firstRun ? 'Nothing needs you yet.' : 'Nothing needs you.'}</b> The factory will put a card here when it does.</span></p>`}`;
 }
 const FIGCOL = { plan: 'colPlan', build: 'colBuild', check: 'colCheck', done: 'colDone' };
 const TONE_ICON = { stuck: ['fail', 'var(--red)'], need: ['need', 'var(--amber)'], warn: ['unk', 'var(--muted)'], ok: ['ok', 'var(--green)'], '': ['idle', 'var(--muted)'] };
@@ -97,19 +98,21 @@ const homeItem = (i) => { const [ic, col] = TONE_ICON[i.tone]; return `<a class=
 function deliveredLine(F) {
   const n = F.colN.done, v = F.verified.length;
   if (!n) return `<p class="empty">Nothing delivered yet.${smk(F, 'colDone')}</p>`;
-  const words = v === 0 ? 'marked merged, none proven.' : v === n ? 'delivered, all proven.' : `delivered, ${dn(v)} proven.`;
+  const words = v === 0 ? 'delivered, none proven.' : v === n ? 'delivered, all proven.' : `delivered, ${dn(v)} proven.`;
   return `<p class="dline" data-testid="delivered-line">${dn(n)} ${words}${smk(F, 'colDone')} <button type="button" class="lnk" data-why>${v === n ? 'What is proven?' : 'Why?'}</button></p><details class="drows" data-testid="delivered-rows"><summary>Show them</summary><div class="rows">${F.cols.done.map(homeItem).join('')}</div></details>`;
 }
+const idleNote = (F) => (F.conductorOn ? '' : '<p class="idle" data-testid="idle-note">Not running. Nothing moves these by itself yet; you start each step.</p>');
+const colBody = (F, k) => (k === 'done' ? deliveredLine(F) : F.cols[k].length ? (k === 'build' ? idleNote(F) : '') + `<div class="rows">${F.cols[k].map(homeItem).join('')}</div>` : '<p class="empty">Nothing here.</p>');
 function boardHome(F) {
   if (F.loading) return '<p class="empty">Loading work items…</p>';
-  return `<div class="cols4" data-testid="board">${COLS.map(([k, label, tip]) => `<section class="c4" aria-labelledby="h-c-${k}" data-col="${k}"><h3 id="h-c-${k}" title="${esc(tip)}">${label} ${dn(F.colN[k]).replace('data-num', `data-num data-testid="col-n-${k}"`)}${k === 'done' ? '' : smk(F, FIGCOL[k])}</h3>${k === 'done' ? deliveredLine(F) : F.cols[k].length ? `<div class="rows">${F.cols[k].map(homeItem).join('')}</div>` : '<p class="empty">Nothing here.</p>'}</section>`).join('')}</div>`;
+  return `<div class="cols4" data-testid="board">${COLS.map(([k, label, tip]) => `<section class="c4" aria-labelledby="h-c-${k}" data-col="${k}"><h3 id="h-c-${k}" title="${esc(tip)}">${label} ${dn(F.colN[k]).replace('data-num', `data-num data-testid="col-n-${k}"`)}${k === 'done' ? '' : smk(F, FIGCOL[k])}</h3>${colBody(F, k)}</section>`).join('')}</div>`;
 }
 function threeNumbers(F) {
   if (F.loading) return `<ul class="three" aria-busy="true"><li><span class="skel" aria-hidden="true"></span><span class="vh">Loading</span></li></ul>`;
   const t = F.three, sp = t.speed;
   const speed = sp.st === 'none' ? ['no runs yet', 'Nothing has run, so there is nothing to time.'] : sp.st === 'unknown' ? ['unknown', 'GitHub could not be read, so speed is not known.'] : [`${dn(Math.round(sp.pr / 60))} min check, ${dn(Math.round(sp.ci / 60))} min full CI${F.speedSample ? '<span class="sm">sample</span>' : ''}`, `Slowest pull request check, then full CI. Targets are five and fifteen minutes: ${sp.over ? 'over target.' : 'within target.'}`];
   const cell = (tid, href, lab, big, sub, tip) => `<li><a href="${href}" data-testid="${tid}" title="${esc(tip)}"><span class="lab">${lab}</span><span class="big">${big}</span><span class="sub">${sub}</span></a></li>`;
-  return `<ul class="three" aria-label="Three numbers">${cell('three-verified', H('evidence'), 'Verified', `${dn(t.verified.n)} of ${dn(t.verified.m)}${F.verifiedSample ? '<span class="sm">sample</span>' : smk(F, 'verified') || smk(F, 'delivered')}`, 'Delivered items proven.', 'Open Evidence: every check and whether it can be proven')}${cell('three-speed', H('efficiency'), 'Speed', speed[0], speed[1], 'Open Efficiency: the targets are 5 min for the pull request check and 15 min for full CI')}${cell('three-hands', H('health'), 'Hands-off', t.hands.st === 'sample' ? `${dn(t.hands.text)}<span class="sm">sample</span>` : 'not measured yet', 'Share of moves the factory made by itself.', 'Open Health: what would move work by itself, and what it does today')}</ul>`;
+  return `<ul class="three" aria-label="Three numbers">${cell('three-verified', H('evidence'), 'Proven', `${dn(t.verified.n)} of ${dn(t.verified.m)}${F.verifiedSample ? '<span class="sm">sample</span>' : smk(F, 'verified') || smk(F, 'delivered')}`, 'Delivered items proven.', 'Open Evidence: every check and whether it can be proven')}${cell('three-speed', H('efficiency'), 'Speed', speed[0], speed[1], 'Open Efficiency: the targets are 5 min for the pull request check and 15 min for full CI')}${cell('three-hands', H('health'), 'Hands-off', t.hands.st === 'sample' ? `${dn(t.hands.text)}<span class="sm">sample</span>` : 'not measured yet', 'Share of moves the factory made by itself.', 'Open Health: what would move work by itself, and what it does today')}</ul>`;
 }
 function pageOverview(F) {
   return `<h1 class="vh" id="h1" tabindex="-1">Overview</h1>${stateLine(F)}
@@ -309,6 +312,17 @@ function matrixHtml() {
   const total = M.screens.length * M.states.length * M.viewports.length, cov = Object.keys(M.planned).length;
   return `<p class="small">Each square is one viewport (${M.viewports.join(', ')} px wide). A filled square is a screenshot taken at build time; an empty one was not taken. ${cov} of ${total} combinations are covered. ${B.shots ? '' : 'Thumbnails are not generated yet.'}</p><div class="tscroll"><table class="tbl matrix"><thead><tr><th scope="col">Screen</th>${M.states.map((st) => `<th scope="col">${esc(st.label)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
+function evGroups(f) {
+  if (!f.length) return '<p class="empty">No record matches.</p>';
+  const by = new Map();
+  f.forEach((r) => { if (!by.has(r.item)) by.set(r.item, []); by.get(r.item).push(r); });
+  return `<ul class="egroups">${[...by.entries()].map(([item, rs]) => {
+    const nf = rs.filter((r) => r.state === 'fail').length, np = rs.filter((r) => r.proven).length;
+    const status = nf ? chip(nf + ' failed', 'red', icon('fail', '', 11, 'var(--red)')) : np === rs.length ? chip('all proven', 'green') : np ? chip(np + ' of ' + rs.length + ' proven', 'amber') : chip('none proven', 'unproven');
+    const rows = rs.map((r) => `<tr><th scope="row">${esc(gateText(r.name))}</th><td>${checkChip(r)}</td><td>${r.ev.href ? `<a class="xl" href="${esc(r.ev.href)}" target="_blank" rel="noopener">${esc(cut(r.ev.text, 40))}</a>` : '<span class="muted">nothing to open</span>'}</td></tr>`).join('');
+    return `<li><details class="eitem" data-testid="evidence-item"><summary><a href="${H('work/' + item)}">${esc(short(rs[0].title, 6))}</a>${rs[0].sample ? ' ' + chip('sample', 'amber') : ''}<span class="ec">${plural(rs.length, 'check', 'checks')}</span>${status}</summary><div class="tscroll"><table class="tbl"><caption class="vh">Checks of this work item</caption><thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Evidence</th></tr></thead><tbody>${rows}</tbody></table></div></details></li>`;
+  }).join('')}</ul>`;
+}
 function pageEvidence(F) {
   const recs = rowsRecorded(F);
   const f = recs.filter((r) => efMatch(r, EFILTER));
@@ -317,9 +331,9 @@ function pageEvidence(F) {
   const sampleN = recs.filter((r) => r.sample).length;
   return `<h1 id="h1" tabindex="-1">Evidence <span class="n" data-testid="evidence-count">${recs.length} check records</span>${smk(F, 'evRecs')}</h1>${lead('Every check the factory recorded, and whether it can be proven. Open the failed ones first.')}<p class="lede">${recs.length} check records across ${F.items.length} work items${sampleN ? ` (${sampleN} ${sampleN === 1 ? 'is' : 'are'} sample)` : ''}, from work item files as of ${T_REPO()}. ${rr} have evidence a reader can open; ${recs.length - rr} are a label only. The factory does not record which version of the code a pull request merged, so no record can be matched to what was merged ${pk('W2')}.</p>
   <section aria-labelledby="h-g"><h2 id="h-g" class="sub">Checks</h2><div class="chips" role="group" aria-label="Filter checks">${EF.map(([k, l]) => `<button type="button" class="fchip" data-efilter="${k}" aria-pressed="${EFILTER === k}">${l} <b data-testid="echip-${k}">${recs.filter((r) => efMatch(r, k)).length}</b></button>`).join('')}</div>
-  <div class="tscroll"><table class="tbl gt"><caption class="vh">Check records</caption><thead><tr><th scope="col">Work item</th><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Kind</th><th scope="col">Commit</th><th scope="col">Against the item's newest commit</th><th scope="col">Evidence</th></tr></thead><tbody>${f.map((r) => `<tr><th scope="row"><a href="${H('work/' + r.item)}">${esc(short(r.title, 4))}</a>${r.sample ? ' ' + chip('sample', 'amber') : ''}</th><td>${esc(gateText(r.name))}</td><td>${checkChip(r)}</td><td title="${esc(KIND_WORDS[r.kind] ?? '')}">${r.kind}</td><td>${r.rev ? `<code>${esc(r.rev.slice(0, 7))}</code>` : '<span class="muted">none</span>'}</td><td>${esc(REV_WORDS[r.revState] ?? r.revState)}</td><td>${r.ev.href ? `<a class="xl" href="${esc(r.ev.href)}" target="_blank" rel="noopener">${esc(cut(r.ev.text, 40))}</a>` : `<span class="muted">${esc(cut(r.ev.text, 40))}. Nothing to open</span>`}</td></tr>`).join('') || '<tr><td colspan="7">No record matches.</td></tr>'}</tbody></table></div></section>
+  ${evGroups(f)}</section>
   <section aria-labelledby="h-f"><h2 id="h-f" class="sub">Failures</h2><p class="lede" data-testid="fail-lede">${failed.length} failed check records. ${failed.length === 0 ? 'Nothing failed.' : F.failReason ? 'The sample failure has a recorded reason; the others do not.' : `<b>${failed.length} of ${failed.length}</b> have no recorded reason today: the failing step, the kind of failure and the last lines are not recorded. ${pk('W1')}`}</p>
-  <div class="tscroll"><table class="tbl"><thead><tr><th scope="col">Work item</th><th scope="col">Check</th><th scope="col">Time</th><th scope="col">Failing step</th><th scope="col">Kind of failure</th><th scope="col">Last lines</th></tr></thead><tbody>${failed.map((r) => { const fr = F.failReason && F.failReason.item === r.item ? F.failReason : null; return `<tr><th scope="row"><a href="${H('work/' + r.item)}">${esc(short(r.title, 4))}</a>${r.sample ? ' ' + chip('sample', 'amber') : ''}</th><td>${esc(gateText(r.name))}</td><td>${esc(dayTime(r.at))}</td>${fr ? `<td>${esc(fr.step)}</td><td>${esc(fr.klass)}</td><td><code>${esc(fr.log.join(' | '))}</code></td>` : '<td class="muted">not recorded</td><td class="muted">not recorded</td><td class="muted">not recorded</td>'}</tr>`; }).join('') || '<tr><td colspan="6">No failure recorded.</td></tr>'}</tbody></table></div></section>
+  ${failed.length ? `<ul class="plain">${failed.map((r) => { const fr = F.failReason && F.failReason.item === r.item ? F.failReason : null; return `<li><a href="${H('work/' + r.item)}">${esc(short(r.title, 6))}</a>: ${esc(gateText(r.name))}, ${esc(dayTime(r.at))}${r.sample ? ' ' + chip('sample', 'amber') : ''}${fr ? `. ${esc(fr.step)}, ${esc(fr.klass)}: <code>${esc(fr.log.join(' | '))}</code>` : ''}</li>`; }).join('')}</ul>` : ''}</section>
   ${more('Show more: screens and states of this prototype', `<section aria-labelledby="h-m"><h2 id="h-m" class="sub">Screens and states</h2><p class="lede">Which screens of this prototype were screenshotted, at which width, in which state. Generated at build time with a headless browser. It describes this prototype only; the production product's criteria are in section 3 of the spec and are not shown as done.</p>${matrixHtml()}</section>`, 'matrix')}`;
 }
 
@@ -331,7 +345,7 @@ function healthRows(F) {
   const nt = notes.map((p) => card(p.t, p.d, null, p.a, null, '', 'Ask Claude', F.sample)).join('');
   const sec = (h, n, tid, body, hint) => (n ? `<h3>${h} <span class="n" data-testid="${tid}">${n}</span></h3>${hint ? `<p class="small">${hint}</p>` : ''}${body}` : '');
   return sec('Stuck', F.blockedN, 'health-blocked', blk, 'Stopped and cannot go on by itself.') + sec('Blind spots', F.blindN, 'health-blind', bl, 'A source or the checker that watches for stops cannot be read, so some numbers show unknown and Stuck cannot be known. Nothing is known to be stopped.') + sec('Notes', F.noteN, 'health-notes', nt, 'Worth knowing. They block nothing.')
-    || `<p class="calm">${icon('ok', '', 16, 'var(--green)')}<span><b>Nothing is stopped and nothing is unreadable.</b></span></p>`;
+    || `<p class="calm">${icon('ok', '', 16, 'var(--green)')}<span><b>Nothing is stopped.</b> Some things cannot be seen from this PC; they are listed under Sources and blind spots.</span></p>`;
 }
 function ifItStops() {
   return `<section aria-labelledby="h-stop" class="stop" data-testid="if-it-stops"><h2 id="h-stop" class="sub">If it stops</h2>
@@ -349,6 +363,7 @@ function pageHealth(F) {
     ['Watchdog', F.dogMin != null && F.dogMin > 30 ? 'bad' : 'ok', F.dogMin == null ? 'no run found' : `last run ${Math.round(F.dogMin)} min before capture, every 10 min`], ['Automatic mover (conductor)', F.conductorOn ? 'ok' : 'blind', F.conductorOn ? 'sample: on' : 'not built, so nothing plans or moves items'],
     ['Cloud threads', 'blind', 'cannot be seen from this PC'], ['Your own Claude quota', 'blind', 'not readable: the hub reports only its own lane load; no source for your account exists'], ['Head commit of pull requests', 'blind', 'not captured'],
   ];
+  if (F.loading || F.disconnected || F.firstRun || F.sc === 'healthy') src.forEach((s) => { if (s[1] !== 'blind') { s[1] = 'blind'; s[2] = F.loading ? 'unknown: the first read is still running' : F.disconnected ? 'unknown: the local server does not answer, so this is only the last capture' : 'unknown: this is an invented preview, so nothing was read'; } });
   const sIc = { ok: ['ok', 'var(--green)', 'Read'], bad: ['fail', 'var(--red)', 'Failed'], blind: ['unk', 'var(--muted)', 'Blind'] };
   const dog = w ? Object.entries(w.counts).map(([k, v]) => `<tr><th scope="row">${esc({ 'dead-record': 'Old session files, ignored', 'intentional-idle': 'Waiting on purpose', 'healthy-long-run': 'Long run, looks fine', 'task-info': 'Scheduled tasks seen' }[k] ?? k.replace(/-/g, ' '))}</th><td>${v}</td></tr>`).join('') : '';
   const C = F.conductorOn ? F : null, Rl = F.conductorOn ? F.real : F;

@@ -176,7 +176,8 @@ async function clickAll(page, route, pv) {
   await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(80);
   await page.goto(url('overview', 'real'));
   const b = await read();
-  check('Approval updates everything and survives a reload', b.needs === 1 && b.cards === 1 && b.board === N, `after: ${JSON.stringify(b)}`);
+  check('Approval updates everything and survives a reload', b.needs === 2 && b.cards === 2 && b.board === N && await page.locator('[data-testid=inbox-card][data-kind=begin]').count() === 1 && await page.locator('[data-testid=inbox-card][data-kind=approve]').count() === 0, `after: ${JSON.stringify(b)} (the live test and the go-ahead remain, the approval is gone)`);
+  check('Approval updates everything and survives a reload', await page.locator('[data-testid=prior-approval]').count() === 0 && !/earlier build f92dcafb/.test(await page.evaluate(() => document.getElementById('banner').textContent + document.getElementById('banner2').textContent)), 'a stale warning about the earlier build is still shown after approving');
   await page.goto(url('work', 'real')); await page.waitForSelector('[data-testid=pane]');
   const inProg = await page.evaluate(() => [...document.querySelectorAll('[data-testid=group-in-progress] .irow')].some((r) => /factory-complete|autonomous software/i.test(r.dataset.item + r.textContent)));
   check('Approval updates everything and survives a reload', inProg, 'the approved item did not move to In progress on the work board');
@@ -373,8 +374,13 @@ async function contrast(page, tag) {
       check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} ${r} (${s}): ${res.bad.join(' | ')}`);
     }
     // dialogs and the proto strip
-    await open(page, 'overview', 'real'); await page.evaluate(() => { document.getElementById('proto').open = true; document.getElementById('menu').open = true; });
+    await open(page, 'overview', 'real'); await page.evaluate(() => { document.getElementById('proto').open = true; document.getElementById('menu').open = true; document.getElementById('src')?.setAttribute('open', ''); });
     let res = await contrast(page); check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} proto strip and help: ${res.bad.join(' | ')}`);
+    for (const r of ['approve/factory-complete', 'evidence']) {
+      await open(page, r, 'real'); await page.evaluate(() => document.querySelectorAll('main details').forEach((d) => { d.open = true; }));
+      res = await contrast(page); nT += res.texts; nC += res.comps; check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} ${r} with every fold open: ${res.bad.join(' | ')}`);
+    }
+    await open(page, 'overview', 'real');
     await page.evaluate(() => document.getElementById('ask').click());
     res = await contrast(page); check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} composer dialog: ${res.bad.join(' | ')}`);
     await page.evaluate(() => document.getElementById('dlg').close());
@@ -445,7 +451,7 @@ async function contrast(page, tag) {
     if (g.level === 'amber' && g.word === 'Needs you') ok(n(g.deskCount) >= 1, 'the state line says Needs you but the inbox is empty');
     // unproven is never shown as passed: the Delivered line says none proven or n proven, never "all proven" unless every one is
     const dl = await page.evaluate(() => document.querySelector('[data-testid=delivered-line]')?.innerText ?? '');
-    if (st === 'real') ok(/13 marked merged, none proven/.test(dl), `Delivered line says "${dl}"`);
+    if (st === 'real') ok(/13 delivered, none proven/.test(dl), `Delivered line says "${dl}"`);
     if (st === 'healthy') ok(/all proven/.test(dl), `healthy Delivered line says "${dl}"`);
     if (g.colN.done && !/all proven/.test(dl)) ok(/proven/.test(dl), `the Delivered line does not say how many are proven: "${dl}"`);
     // the same counts on the Decisions and Work pages
@@ -575,7 +581,7 @@ async function contrast(page, tag) {
   ok(real.word === 'Needs you' && real.menu.length === 7 && !real.menu.some((x) => /\d/.test(x)), `Real now: state "${real.word}", menu ${JSON.stringify(real.menu)}`);
   await page.locator('[data-why]').click();
   const why = await page.locator('#dlg').innerText();
-  ok(/not the same as proven/.test(why) && /3 of them have a pull request/.test(why) && /10 are only marked merged in a report/.test(why) && /4 have a check that failed/.test(why), `the Why dialog does not explain the 13: ${why.slice(0, 200)}`);
+  ok(/not the same as proven/.test(why) && /3 of them have a pull request/.test(why) && /10 are only reported as delivered/.test(why) && /4 have a check that failed/.test(why), `the Why dialog does not explain the 13: ${why.slice(0, 200)}`);
   await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(80);
   await page.goto(url('health', 'real')); await page.waitForSelector('[data-testid=health-count]');
   ok(/items marked merged have a failed check/.test(await page.locator('main').innerText()) && !/Automatic mover on \(preview\)/.test(await page.locator('main').innerText()), 'the Health note is missing in the real state, or the sample mover table is shown there (fix 23)');
@@ -588,7 +594,7 @@ async function contrast(page, tag) {
   ok(new Set(titles).size === titles.length, 'two rows have the same title');
   // fix 11: one as-of per source; events after the capture say so; the counter is in plain words
   await open(page, 'overview', 'real');
-  const bn = await page.locator('#banner').innerText();
+  const bn = await page.locator('#banner').textContent();
   ok(/Runs, hub and pull requests as of/.test(bn) && /Evidence report as of/.test(bn) && /work item files as of/.test(bn), `the banner does not name the time of each source: ${bn.slice(0, 120)}`);
   await page.goto(url('activity', 'real')); await page.waitForSelector('[data-testid=activity-count]');
   const at = await page.locator('main').innerText();
@@ -598,14 +604,14 @@ async function contrast(page, tag) {
   let run = 1, worst = 1; feedLines.forEach((l, k) => { run = k && l === feedLines[k - 1] ? run + 1 : 1; worst = Math.max(worst, run); });
   ok(worst === 1, `Activity repeats the same line ${worst} times in a row`);
   // fix 6: the approval page leads with the verdict for this hash; older reports are marked; checks are not review evidence
-  await page.goto(url('approve/factory-complete', 'real')); await page.waitForSelector('[data-testid=build-hash]');
+  await page.goto(url('approve/factory-complete', 'real')); await page.waitForSelector('[data-testid=approve-summary]'); await page.evaluate(() => document.querySelectorAll('main details.more').forEach((d) => { d.open = true; })); await page.waitForSelector('[data-testid=build-hash]');
   const h8 = (await page.locator('[data-testid=build-hash]').innerText()).slice(0, 8);
   const vd = await page.locator('[data-testid=this-build-verdict]').innerText();
   ok(vd.includes(h8) && /not reviewed yet/.test(vd), `the approval page has no verdict line for this hash: ${vd.slice(0, 120)}`);
-  const first = await page.evaluate(() => { const m = document.querySelector('main'); const v = document.querySelector('[data-testid=this-build-verdict]'); const hd = [...m.querySelectorAll('h2')][0]; return v.compareDocumentPosition(hd) & Node.DOCUMENT_POSITION_FOLLOWING ? 'verdict first' : 'heading first'; });
+  const first = await page.evaluate(() => { const m = document.querySelector('main'); const v = document.querySelector('[data-testid=this-build-verdict]'); const hd = [...m.querySelectorAll('h2')].filter((h) => !h.closest('[data-testid=approve-summary]'))[0]; return v.compareDocumentPosition(hd) & Node.DOCUMENT_POSITION_FOLLOWING ? 'verdict first' : 'heading first'; });
   ok(first === 'verdict first', 'the verdict for this hash is not the first thing on the approval page');
   const ap = await page.locator('main').innerText();
-  ok(await page.locator('[data-testid=review-table] tbody tr').count() === 2 && /major/.test(ap) && /an older build/.test(ap), 'the approval page does not list the reviews of this prototype and what became of their findings');
+  ok(await page.locator('[data-testid=review-table] tbody tr').count() === 3 && /major/.test(ap) && /an older build/.test(ap), 'the approval page does not list the reviews of this prototype and what became of their findings');
   ok(/Automatic checks run by the build \(not a review\)/.test(ap) && !/Deterministic checks/.test(ap), 'the build checks are offered as review evidence');
   ok(/older build, superseded/.test(await page.evaluate(() => document.querySelector('main').innerText + [...document.querySelectorAll('details.orig')].map((d) => d.textContent).join(' '))), 'older reports are not marked as superseded');
   ok(!/uncommitt(?!ed)/.test(ap + await page.evaluate(() => document.querySelector('main').textContent)), 'the approval page still cuts "uncommitted" short');
@@ -694,6 +700,54 @@ async function contrast(page, tag) {
   // the help sheet opens from the menu and says what the words mean
   await page.locator('#menu > summary').click(); await page.locator('[data-help]').click();
   ok(/Needs you/.test(await page.locator('#dlg').innerText()) && /Stuck/.test(await page.locator('#dlg').innerText()), 'the help sheet does not explain Needs you and Stuck');
+  ok(/To do/.test(await page.locator('#dlg').innerText()), 'the help sheet does not explain the To do list');
+  await page.evaluate(() => document.getElementById('dlg').close());
+  // round 2 of the simplification: one short chrome line, one vocabulary, honest sentences
+  await open(page, 'overview', 'real');
+  const chrome = await page.evaluate(() => { const b = document.getElementById('banner'); return { text: b.innerText.replace(/\s+/g, ' ').trim(), h: Math.round(b.getBoundingClientRect().height) }; });
+  ok(/^Frozen copy of real data from .* UTC\. Nothing is sent\./.test(chrome.text) && chrome.text.length <= 120 && chrome.h <= 44, `the real-data bar is not one short line: ${JSON.stringify(chrome)}`);
+  ok(/Runs, hub and pull requests as of/.test(await page.evaluate(() => document.getElementById('banner').textContent)) && await page.locator('#src[open]').count() === 0, 'the full text of the copy is not folded behind About this copy');
+  ok((await page.locator('#h-needs').innerText()).replace(/\s*\d+\s*$/, '').trim() === 'To do' && !/Needs you/.test(await page.locator('[data-testid=inbox-card]').first().locator('xpath=ancestor::section').innerText()), 'the inbox heading is not To do, or the inbox repeats Needs you');
+  const idle = await page.locator('[data-testid=idle-note]').innerText();
+  ok(/^Not running/.test(idle), `the Building column does not say it is not running: ${idle}`);
+  await open(page, 'overview', 'conductor');
+  ok(await page.locator('[data-testid=idle-note]').count() === 0, 'the sample automatic mover still says Not running');
+  const NWORD = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+  for (const s of STATES) {
+    await open(page, 'overview', s, false);
+    const g = await page.evaluate(() => ({ sentence: document.querySelector('[data-testid=state-line]')?.innerText ?? '', desk: Number(document.querySelector('[data-testid=desk-count]')?.textContent.replace(/\D/g, '') || -1) }));
+    const m = g.sentence.match(/(?:^|\n)\s*(One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Eleven|Twelve) things? waits? for you/i) ?? g.sentence.match(/(One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Eleven|Twelve) things? waits? for you/i);
+    if (m) ok(NWORD[m[1].toLowerCase()] === g.desk, `${s}: the state line says ${m[1]} but the To do list counts ${g.desk}`);
+  }
+  // F1: the real state does not say nothing is stuck without naming the failed checks and the blind spot
+  await open(page, 'overview', 'real');
+  const sl = await page.locator('[data-testid=state-line]').innerText();
+  ok(/Nothing is stuck, but/.test(sl) && /failed check/.test(sl) && /cloud work cannot be seen/.test(sl), `the real state line is not honest about failed checks and blind spots: ${sl}`);
+  // one vocabulary on Home: delivered and proven, never marked merged or verified
+  for (const s of ['real', 'healthy', 'needs', 'conductor', 'first']) {
+    await open(page, 'overview', s, false);
+    const all = await page.evaluate(() => document.getElementById('banner').textContent + ' ' + document.getElementById('main').textContent);
+    ok(!/marked merged|\bverified\b|not verified|\bmerged\b/i.test(all.replace(/Merged into the code/g, '')), `${s}: Home or its preview note mixes in marked merged, merged or verified: ${(all.match(/.{20}(marked merged|verified|merged).{10}/i) || [''])[0]}`);
+  }
+  // F3: the activity page never shows a review pass of an earlier build as if it were this build's
+  await page.goto(url('activity', 'real')); await page.waitForSelector('[data-testid=feed]');
+  const lines = await page.evaluate(() => [...document.querySelectorAll('[data-testid=feed] li .x')].map((e) => e.innerText));
+  const passes = lines.filter((l) => /factory-complete|autonomous software factory/i.test(l) && /(owner-approved|goldfish-review): pass/.test(l));
+  ok(passes.length >= 1 && passes.every((l) => /earlier build [0-9a-f]{8}/.test(l)), `an approval pass of an earlier build is shown without the earlier build mark: ${passes.find((l) => !/earlier build/.test(l))}`);
+  // F5: Health shows unknown, not reachable or nothing unreadable, where nothing was read
+  for (const s of ['healthy', 'first', 'loading', 'disconnected']) {
+    await page.goto(url('health', s)); await page.waitForSelector('main h1');
+    const ht = await page.locator('main').innerText();
+    ok(!/reachable|nothing is unreadable/i.test(ht) && /unknown/.test(ht), `Health in ${s} says reachable or nothing unreadable, or shows no unknown`);
+  }
+  // F6: the approval page opens with a plain five-line summary and folds the evidence
+  await page.goto(url('approve/factory-complete', 'real')); await page.waitForSelector('[data-testid=approve-summary]');
+  const ps = await page.evaluate(() => { const s = document.querySelector('[data-testid=approve-summary]'); const ev = document.querySelector('[data-testid=more-approve-evidence]'); const first = document.querySelector('main h1 ~ *:not(.warnline):not(.state)'); return { n: s.querySelectorAll('li').length, text: s.innerText, before: !!(s.compareDocumentPosition(ev) & Node.DOCUMENT_POSITION_FOLLOWING), open: ev.open, tbl: s.querySelectorAll('table').length }; });
+  ok(ps.n === 5 && /factory does/i.test(ps.text) && /will not do/i.test(ps.text) && /decide/i.test(ps.text) && ps.before && !ps.open && ps.tbl === 0, `the approval summary is not five plain lines before folded evidence: ${JSON.stringify(ps)}`);
+  // F7: Evidence is one row per work item, with a count and a status; the checks open on demand
+  await page.goto(url('evidence', 'real')); await page.waitForSelector('[data-testid=evidence-item]');
+  const eg = await page.evaluate(() => { const its = [...document.querySelectorAll('[data-testid=evidence-item]')]; const hrefs = its.map((d) => d.querySelector('summary a').getAttribute('href')); return { n: its.length, uniq: new Set(hrefs).size, open: its.filter((d) => d.open).length, counts: its.every((d) => /\d+ checks?/.test(d.querySelector('summary').innerText)), failed: its.filter((d) => /failed/.test(d.querySelector('summary').innerText)).length, rows: document.querySelectorAll('[data-testid=evidence-item] tbody tr').length }; });
+  ok(eg.n >= 5 && eg.n === eg.uniq && eg.open === 0 && eg.counts && eg.failed >= 1 && eg.rows > eg.n, `Evidence is not grouped by work item with a count and a status: ${JSON.stringify(eg)}`);
   await ctx.close();
 }
 

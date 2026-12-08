@@ -11,7 +11,7 @@
    "name": "Every button and link clicks without an error",
    "pass": 155,
    "total": 155,
-   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 10962 clicks in this run"
+   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 11153 clicks in this run"
   },
   {
    "name": "Truthful status",
@@ -21,8 +21,8 @@
   },
   {
    "name": "Approval updates everything and survives a reload",
-   "pass": 24,
-   "total": 24,
+   "pass": 25,
+   "total": 25,
    "note": "state line, inbox, board, activity, decisions page; the earlier approval is named; reload; reset"
   },
   {
@@ -57,15 +57,15 @@
   },
   {
    "name": "Simple Home",
-   "pass": 43,
-   "total": 43,
+   "pass": 68,
+   "total": 68,
    "note": "order of the screen, the top bar, the four columns, the three numbers open their details, the Details menu by keyboard, Approval only while it waits, the Why dialog"
   },
   {
    "name": "Contrast",
-   "pass": 152,
-   "total": 152,
-   "note": "text 4.5 to 1, components 3 to 1, light and dark; 19666 text elements and 684 bordered controls measured"
+   "pass": 156,
+   "total": 156,
+   "note": "text 4.5 to 1, components 3 to 1, light and dark; 14166 text elements and 670 bordered controls measured"
   },
   {
    "name": "Build hash",

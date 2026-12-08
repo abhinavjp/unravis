@@ -252,3 +252,50 @@ Home in 14 of the 17 preview states at 1440 (real, healthy, needs, gate, limit, 
 Full `test-prototype.mjs` (not `--quick`), run twice: once on the build with screenshots, and again on the shipped file after `node build.mjs --no-shots` and `verify-hash.mjs`. Build hash of the shipped file `0d9c79d49703f8235aedc774ae5cc89cdfdad3b029ef7b473e574689f64097fd` (MATCH). Both runs: all checks passed. No horizontal overflow 324 of 324; Every button and link clicks without an error 155 of 155; Truthful status 389 of 389; Approval updates everything and survives a reload 24 of 24; Wording and honesty 354 of 354; Consistent numbers 390 of 390; Review fixes 116 of 116; Accessibility structure 80 of 80; Layout 17 of 17; Simple Home 43 of 43; Contrast 152 of 152; Build hash 1 of 1; Screenshot matrix 3 of 3.
 
 The checks table on the approval page comes from the first run (same source; the shipped file differs from it only by the build record and that table).
+
+## Iteration 3, round 2: fixes after the independent review v5-r1 (8 Dec 2026)
+
+Review: `docs/prototypes/reviews/factory-board-v5-r1.md`, of build `0d9c79d49703`: pass with changes, complexity 3 of 5 (Home about 2.5), 0 blockers, 7 majors, 14 minors. This was the last fix pass: there is no second independent review, so the fixes were checked by the tests and by looking at the screens. `capture/review-status.json` now lists v5-r1 with its counts (7 of 7 majors fixed, 8 of 14 minors fixed or partly fixed), so the approval page says so, and still says that this exact build has not been reviewed.
+
+### Lowering complexity (the priority)
+
+| Ask | What was done |
+|---|---|
+| One line of chrome | The frozen-copy paragraph and the prototype bar are now one line: "Frozen copy of real data from 7 Dec 16:53 UTC. Nothing is sent." with "About this copy" and "Preview a state" on the right. The full text (the time of each source, what is real and what is invented) is in the popover behind "About this copy". A preview shows "Sample preview, not happening now." and one sentence, with "Back to real data". The test checks the bar is under 120 characters and 44 px high. |
+| "Needs you" four times | It is now the state word only (top-bar chip and state line). The inbox heading is "To do". The state sentence gives the count in words and does not repeat the cards ("Two things wait for you. Nothing is stuck, but four delivered items have a failed check and cloud work cannot be seen from this PC."). |
+| One vocabulary | Home says "delivered" for the column and "proven" for checks: "13 delivered, none proven. Why?", the number "Proven 0 of 13". "Marked merged", "merged" and "verified" are gone from Home and from every preview note; they remain on item detail, Work and Health. The test scans the banner and Home in five states. |
+| Approval page | Opens with a five-line plain summary (what the factory does, what you already answered in round R1, what it will not do, what this build is, what you decide), then the verdict for this build. The exact build, screenshots and automatic checks are folded under "Evidence: the exact build, screenshots and automatic checks"; the review table is folded too. |
+| Evidence page | One row per work item with a count of checks and one status chip (failed, none proven, all proven), each opening to its checks. Failures are a short list below. |
+
+### The seven majors
+
+| Finding | Fix |
+|---|---|
+| F1 state line said "nothing is stuck" while checks failed and sources were blind | The sentence names both: "Nothing is stuck, but four delivered items have a failed check and cloud work cannot be seen from this PC", with a link to the failed checks. Tested in the real state, and the number word is compared with the To do count in all 17 states. |
+| F2 "Building 6" implied activity | The column opens with "Not running. Nothing moves these by itself yet; you start each step." It disappears in the sample automatic-mover preview. |
+| F3 Activity showed approval and review passes for this build | Entries of those gates for an item whose approval belongs to the earlier build carry "(for the earlier build f92dcafb, not this one)". Tested. |
+| F4 stale red banner and no next step after approving | The banner about the earlier approval is gone after approving; Home gets a To do card "Tell the factory to begin the first build wave", which opens a request about wave 1; the page scrolls to the top after approving. |
+| F5 Health said "reachable" and "nothing unreadable" where nothing was read | In the healthy, first-run, loading and disconnected states every source reads "unknown" with the reason. Tested in those four states. |
+| F6 approval page had no plain summary | See above. |
+| F7 Evidence was 39 near-identical rows | See above. |
+
+### Minors
+
+Fixed: F9 (the preview is named "Real data (frozen copy)"), F10 (needs-you repetition, see above), F14 (the Details menu closes when focus leaves it, on Escape and on a route change), F15 (the menu says "Helper jobs").
+Fixed in part: F12 (one vocabulary on Home and the approval page; Work and Health still say "marked merged"), F13 (Home text is 13 to 14 px, other pages unchanged), F17 (Escape closes the inline approve confirm and returns to Approve; Back while it is open still drops it), F18 (the approval page and Home use plain words; the Health, Efficiency and Jobs pages still carry conductor, dispatcher and L0 to L5, where they are explained).
+Not fixed: F8 (Disconnected is still called Stuck, because the state line has no word for "cannot reach the server"; a new word would be a new concept), F11 (Home and Work count the same items with different group names; each page names its own groups), F16 (Activity still lists internal events; filtering them needs a new concept), F19 (the loading skeleton is a plain bar), F20 (the greyed "Simulate the answer file arriving" chip is unchanged; the repeated sentence in the preview bar is removed), F21 (the Check-failed preview still calls one failed check "Stuck"; the real data's four failed checks are shown as failed, not stuck, by design).
+One thing noticed while fixing F5: the real state still shows the hub lane load at 96% for the last 7 days on Health. It is labelled as a proxy and not your Claude quota; left as it was.
+
+### Tests changed
+
+Wording ("13 delivered, none proven", the Why dialog title "Delivered is not the same as proven"), the approval flow (after approving, Home shows the live test and the go-ahead card, the earlier-build warning is gone), folded evidence on the approval page (the tests open the folds before reading the hash), the review table now has three rows, the banner text is read from the popover, and the contrast test now also opens the popovers and every fold on the approval and Evidence pages. New checks (Simple Home 43 to 68): the one-line bar, the To do heading, Not running note, the number word against the To do count in all 17 states, the honest real state sentence, one vocabulary in five states, Activity earlier-build marks, Health unknown in four states, the five-line approval summary with folded evidence, Evidence grouped by item.
+
+### Looked at as images
+
+Home at 1440 in all 17 preview states (viewport shots), Home at 1920, 1024 and 390 in the real state, the approval page, Evidence, Health and Activity at 1440 in the real state. Not looked at again as images: dark mode and print; Evidence, approval and Activity at 1920, 1024 and 390 (the overflow test covers them).
+
+### Final run (iteration 3, round 2)
+
+Full `test-prototype.mjs` (not `--quick`), run twice: on the build with screenshots, then on the shipped file after `node build.mjs --no-shots` and `verify-hash.mjs`. Build hash of the shipped file `fa040f12c836cdfccd91a457730642f79dcddee2c55ecd3b74205896ad20a7b5` (MATCH). Both runs: all checks passed. No horizontal overflow 324 of 324; Every button and link clicks without an error 155 of 155; Truthful status 389 of 389; Approval updates everything and survives a reload 25 of 25; Wording and honesty 354 of 354; Consistent numbers 390 of 390; Review fixes 116 of 116; Accessibility structure 80 of 80; Layout 17 of 17; Simple Home 68 of 68; Contrast 156 of 156; Build hash 1 of 1; Screenshot matrix 3 of 3.
+
+The checks table on the approval page comes from the first run (same source; the shipped file differs from it only by the build record and that table).
