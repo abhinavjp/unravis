@@ -27,3 +27,12 @@ Eight top-level pages, a five-cell strip plus three columns plus header chips: a
 5. **Honesty kept, said once**: "13 marked merged, none proven" with one Why link, instead of five repeated qualifiers per row.
 6. **One name per idea** and one count per idea: Needs you, Stuck, Delivered. The prototype state chips stay hidden under a "prototype only" control.
 7. **No new capability is dropped**: every V1 to V13 criterion in SPEC 6A still has a place; only its first-screen weight changes.
+
+## Addendum (8 Dec, nachi: "doesn't feel like a kanban board")
+
+The 4-column work view was a text list in boxes. What makes a board feel like a board (sources: [Atlassian boards](https://www.atlassian.com/agile/kanban/boards), [Miro cards](https://miro.com/kanban/kanban-cards/), [Atlassian cards](https://www.atlassian.com/agile/kanban/cards), [ClickUp board examples](https://clickup.com/blog/kanban-project-management/), [Kanbantool card design](https://kanbantool.com/blog/perfecting-the-kanban-card-design)); searches did not return Linear, GitHub Projects or Trello specifics, so those are not claimed:
+- Columns are full-height lanes of equal width, named for what is being done with the card now, with a count.
+- Each work item is a physical card: verb-led short title (under about 50 characters), a visible blocked marker, an age cue, an owner, and nothing else on the face; detail lives on the back (the detail pane).
+- Position is the status, so the card face does not repeat the stage; it shows only what the column cannot: blocked, unproven, who acts, how long.
+- WIP limits and drag and drop are part of kanban; here dragging is deliberately absent because a card moves when its checks pass, and the board says so once instead of pretending.
+Rules applied: lanes fill the width and height; cards with border, radius and elevation, a coloured left edge for needs-you, a segmented check bar, an owner chip, an age cue; Delivered shows real cards (latest five) with a proven or not-proven badge; empty lanes show a dashed placeholder; phone shows lanes with horizontal snap scrolling; both light and dark themes are designed and tested.
