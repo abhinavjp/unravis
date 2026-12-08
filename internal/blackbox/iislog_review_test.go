@@ -52,7 +52,12 @@ func TestDiscoverIISLogSitesReadsOnlyDailyW3CAndInheritsSiteDefaults(t *testing.
 				if !strings.Contains(disc.Why, tc.why) {
 					t.Fatalf("reason %q, want it to mention %q", disc.Why, tc.why)
 				}
-				if _, err := newIISLogGroup(GroupDeps{IISLogSites: func() IISLogDiscovery { return disc }}); !errors.Is(err, errNotApplicable) || notApplicableReason(err) != disc.Why {
+				_, err := newIISLogGroup(GroupDeps{IISLogSites: func() IISLogDiscovery { return disc }})
+				if disc.LeftOut.NotDaily > 0 || disc.LeftOut.Off > 0 || disc.LeftOut.Central > 0 {
+					if err != nil {
+						t.Fatalf("group with left-out sites, got %v", err)
+					}
+				} else if !errors.Is(err, errNotApplicable) || notApplicableReason(err) != disc.Why {
 					t.Fatalf("not applicable with the reason, got %v", err)
 				}
 			}
