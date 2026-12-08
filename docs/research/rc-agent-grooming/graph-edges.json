@@ -1,0 +1,3371 @@
+{
+ "notes": [
+  {
+   "type": "Ruling",
+   "id": "R-1",
+   "title": "BL-1010 P-02 before BL-1009 P-17 (the old 2-cycle)",
+   "text": "The first build found a real 2-cycle: BL-1009 P-17 said it merges before BL-1010 P-02, and BL-1010 P-02 said P-17 folds its fragment. The coordinator ruled (and the packets now say, R2A-33): BL-1010 P-02 first, BL-1009 P-17 LAST in lane D. P-17 waits for a fixed list of 19 fragment writers (16 required, 3 conditional: BL-1002 P-04, BL-1003 P-03, BL-1010 P-02). The graph has all 19 edges. No cycle remains. If BL-1010 P-02 is cut from rc.84, P-17 does not wait for it. Updated 2026-12-08: BL-1010 P-02 is deferred last (release label later), so BL-1009 P-17 no longer waits for it: the fixed list is 18 fragment writers (16 required, 2 conditional: BL-1002 P-04 and BL-1003 P-03). BL-1010 P-02 does its own contract bump after rc.84 (edge BL-1009 P-17 -> BL-1010 P-02)."
+  },
+  {
+   "type": "Ruling",
+   "id": "R-2",
+   "title": "Append-only files are not lanes (R1b)",
+   "text": "docs/ui/entrypoints.json (added lines), docs/ui/BACKEND-ONLY.md, parity-routes.txt, partial-groups.txt, docs/prototypes/registry.json and docs/BACKLOG.md have no edges. Removed from the first build: BL-1005 P-04 as first in lane K, BL-1008 P-02 waiting for BL-1005 P-04, BL-1002 P-13 before BL-1003 P-11, BL-1007 P-03 after BL-1006 P-04, BL-1010 P-09 and P-14 after other packets for these files. Packets that EDIT existing lines of entrypoints.json are lane U (BL-1005 P-10, BL-1006 P-04, BL-1007 P-05, BL-1010 P-15). Updated 2026-12-08: lane U packets are now BL-1005 P-10, BL-1006 P-04, BL-1007 P-17 (replaces the held P-05) and BL-1010 P-15 (deferred last)."
+  },
+  {
+   "type": "Ruling",
+   "id": "R-3",
+   "title": "Lane K now has two rows",
+   "text": "matrix.go, matrix_test.go, drift_test.go: BL-1006 P-02 -> BL-1007 P-03 -> BL-1010 P-14 -> BL-1010 P-22. sources_import.go: BL-1006 P-02 -> BL-1010 P-13. BL-1006 P-02 waits for BL-1010 P-01 and P-06 (P-06 edits servers.go after P-01). Updated 2026-12-08: BL-1007 P-03 is held. Lane K now reads BL-1006 P-02 -> BL-1007 P-13 -> BL-1007 P-15 -> BL-1010 P-14 -> BL-1010 P-22, and BL-1006 P-02 waits only for BL-1010 P-06 (not P-01)."
+  },
+  {
+   "type": "Finding",
+   "id": "F1",
+   "title": "A lane slot that costs two rounds",
+   "text": "BL-1005 P-06 sits in lane D, but its own packet says it edits no lane D file (test files only) and the slot only keeps the order. If BL-1008 P-05 starts after BL-1005 P-03 instead of after P-06, rc.84 needs 23 rounds instead of 25 (checked by running the script on a changed copy). Coordinator choice; the graph keeps the slot as R1 writes it."
+  },
+  {
+   "type": "Finding",
+   "id": "F2",
+   "title": "Generated files are shared without an edge",
+   "text": "BL-1008 P-10 and BL-1010 P-02 (also P-14, P-22) both regenerate capabilities.json, llms.txt and unravis.d.ts and are not ordered by any edge. R2 says a builder re-runs the generator on a conflict, so no edge is added."
+  },
+  {
+   "type": "Contradiction",
+   "id": "C3",
+   "title": "Release label of the prototype packets",
+   "text": "BL-1002 P-06 and BL-1003 P-05 say \"Release: none, it gates rc.85\". SHARED-RULES R6 puts the BL-1011 prototypes in rc.84. They are counted as rc.84 (kind prototype). BL-1005 P-07 has no clean release word and is counted as rc.84. BL-1010 P-20 says \"gate for rc.85\" and is counted as rc.85."
+  },
+  {
+   "type": "Assumption",
+   "id": "A1",
+   "title": "Review-verdict edges (not worded in any packet)",
+   "text": "BL-1006 P-06 and BL-1007 P-07 say the merge of their item waits for the Opus verdict. The lane K rows say a successor starts when the predecessor is merged to develop. Taken together: BL-1006 P-06 -> BL-1007 P-03, BL-1006 P-06 -> BL-1010 P-13 and BL-1007 P-07 -> BL-1010 P-14. No packet writes these three edges, so they are marked \"assumption\" in the JSON and GRAPH.md gives the numbers with and without them. No cycle results. If the coordinator lets lane successors start on the feature branch, delete them. Updated 2026-12-08: the three edges are now BL-1006 P-06 -> BL-1007 P-13, BL-1006 P-06 -> BL-1010 P-13 and BL-1007 P-19 -> BL-1010 P-14."
+  },
+  {
+   "type": "Assumption",
+   "id": "A2",
+   "title": "BL-1002 D-1 is answered A",
+   "text": "BL-1002 P-14 and P-04 are built (the recommendation). If D-1 is B, drop both: lane S then goes BL-1002 P-03 -> BL-1003 P-02, and BL-1002 P-13 follows P-03. BL-1009 P-17 then does not wait for BL-1002 P-04."
+  },
+  {
+   "type": "Assumption",
+   "id": "A3",
+   "title": "Merge, step and soft edges do not move rounds",
+   "text": "Owner decisions that only hold the merge, typed messages needed at one step, and partial needs are listed in the gates table. They show as [M], [T] and the partial list. Only \"cannot start\" gates move a packet to a later round (BL-1011 approval, BL-1010 D-8, BL-1004 D-5 = B, BL-1010 Salt permission). Updated 2026-12-08: BL-1005 D-1 and D-2 and BL-1010 D-8 are answered, so their gates are removed; the \"cannot start\" gates left are the BL-1011 approval, BL-1004 D-5 = B and the BL-1010 Salt permission."
+  },
+  {
+   "type": "Assumption",
+   "id": "A4",
+   "title": "Edges taken from the packets as written",
+   "text": "Where a packet says \"if open, build the recommendation and say so in the PR\", there is no gate. Optional needs (\"P-02 or the builder seeds\", BL-1003 P-04 asserting only keys if it starts before P-03) are not edges, except BL-1002 P-02 -> P-03 which is listed as a soft edge. BL-1010 P-12 waits for D-8 if it is still open (its packet says so). Updated 2026-12-08: the BL-1010 D-8 wait on P-12 is gone (answered A)."
+  },
+  {
+   "type": "Assumption",
+   "id": "A5",
+   "title": "BL-1010 P-02 stays labelled rc.84",
+   "text": "Its packet says it moves to rc.85 together with P-01 if BL-1009 P-14 misses the rc.84 cut. In the graph it sits after BL-1009 P-14 and before BL-1009 P-17. Updated 2026-12-08: BL-1010 P-02 is now deferred last (label later) and sits after BL-1009 P-17."
+  },
+  {
+   "type": "Assumption",
+   "id": "A6",
+   "title": "Not modelled",
+   "text": "The Open charts freeze (BL-1005 P-10 waits for the first Open charts merge; git log shows PR 25 merged; not verified here), the 50-minute fidelity re-attest as machine work, BL-1009 P-02 part B (module on UK-01, UNVERIFIED how it gets there), and prototypes for BL-1004, BL-1008 and BL-1009 that the BL-1011 round makes (no packet in this package)."
+  },
+  {
+   "type": "Ruling",
+   "id": "R-4",
+   "title": "Two new release labels: later and held (replan 2026-12-08)",
+   "text": "The owner changed the main flow: the RC agent reaches the Salt master, the master reaches the minion, and the minion reaches that server's own Unravis. There is no central Unravis for now. \"later\" = deferred last: everything that needs one Unravis reaching many servers (21 packets of BL-1010, all but P-06). \"held\" = superseded and not built: the A-based BL-1007 packets P-01 to P-09, replaced by P-10 to P-20 for decision D-1 B. Hard checks added to the script: no rc.84 or rc.85 packet waits for a later or held packet, and held packets carry no edge."
+  },
+  {
+   "type": "Ruling",
+   "id": "R-5",
+   "title": "BL-1010 P-06 stays in rc.85",
+   "text": "BL-1006 P-02 needs the one audit actor helper (audit.WithActor, audit.ActorFrom) that BL-1010 P-06 writes. The packet is generic (who asked), so it stays. Its old file-order edge from BL-1010 P-01 is reversed: P-06 first, P-01 (deferred last) after. Its review is part of the BL-1006 P-06 Opus review."
+  },
+  {
+   "type": "Finding",
+   "id": "F3",
+   "title": "Live reads that assume a saved Blackbox on one PC",
+   "text": "Live-read packets of BL-1002 (P-05, P-11), BL-1003 (P-01, P-10), BL-1004 (P-04 step 7, P-08), BL-1005 (P-11), BL-1008 (P-12), BL-1009 (P-01, P-19) and BL-1012 (P-08) read UK-01 through `--host BG-SRV-UK-01`, which matches a saved Blackbox of that name on one PC, with the \"pulled copy\" as a fallback. Under the new flow the live read goes RC agent -> Salt master -> minion -> that server's own Unravis (`tools/salt/_modules/unravis.py`, `unravis ops blackbox`). SHARED-RULES R10 now says so. The packets keep their release; their LIVE steps are to be re-pointed by the builder."
+  },
+  {
+   "type": "Finding",
+   "id": "F4",
+   "title": "Rounds for the deferred-last release",
+   "text": "Rounds for \"later\" packets assume rc.84 and rc.85 are merged and the BL-1011 approval is given. They are for reading only: the owner has not asked for a date."
+  }
+ ],
+ "lanes": {
+  "S": [
+   {
+    "label": "",
+    "ids": [
+     "BL-1002 P-01",
+     "BL-1002 P-03",
+     "BL-1002 P-04",
+     "BL-1003 P-02",
+     "BL-1003 P-03",
+     "BL-1004 P-01",
+     "BL-1004 P-02",
+     "BL-1008 P-01",
+     "BL-1008 P-04",
+     "BL-1008 P-13",
+     "BL-1009 P-11",
+     "BL-1012 P-02",
+     "BL-1009 P-13"
+    ]
+   }
+  ],
+  "D": [
+   {
+    "label": "",
+    "ids": [
+     "BL-1002 P-03",
+     "BL-1004 P-02",
+     "BL-1005 P-02",
+     "BL-1005 P-03",
+     "BL-1008 P-05",
+     "BL-1008 P-13",
+     "BL-1008 P-07",
+     "BL-1009 P-09",
+     "BL-1009 P-10",
+     "BL-1009 P-12",
+     "BL-1012 P-03",
+     "BL-1012 P-04",
+     "BL-1012 P-05",
+     "BL-1012 P-07",
+     "BL-1009 P-14",
+     "BL-1009 P-17",
+     "BL-1006 P-10",
+     "BL-1006 P-11"
+    ]
+   }
+  ],
+  "C": [
+   {
+    "label": "",
+    "ids": [
+     "BL-1005 P-01",
+     "BL-1005 P-01b",
+     "BL-1005 P-02",
+     "BL-1005 P-03",
+     "BL-1005 P-05",
+     "BL-1005 P-06",
+     "BL-1008 P-06",
+     "BL-1008 P-09"
+    ]
+   }
+  ],
+  "K": [
+   {
+    "label": "matrix.go, matrix_test.go, drift_test.go",
+    "ids": [
+     "BL-1006 P-02",
+     "BL-1007 P-13",
+     "BL-1007 P-15",
+     "BL-1010 P-14",
+     "BL-1010 P-22"
+    ]
+   },
+   {
+    "label": "sources_import.go",
+    "ids": [
+     "BL-1006 P-02",
+     "BL-1010 P-13"
+    ]
+   }
+  ],
+  "U": [
+   {
+    "label": "Charts component",
+    "ids": [
+     "BL-1002 P-09",
+     "BL-1003 P-08",
+     "BL-1004 P-06",
+     "BL-1004 P-07",
+     "BL-1005 P-10",
+     "BL-1008 P-11",
+     "BL-1009 P-18",
+     "BL-1010 P-16"
+    ]
+   },
+   {
+    "label": "Series model (blackboxSeries.ts)",
+    "ids": [
+     "BL-1002 P-07",
+     "BL-1003 P-06",
+     "BL-1004 P-05",
+     "BL-1008 P-11",
+     "BL-1009 P-18"
+    ]
+   },
+   {
+    "label": "Lane picker",
+    "ids": [
+     "BL-1002 P-08",
+     "BL-1003 P-07"
+    ]
+   },
+   {
+    "label": "blackbox.ts, panel, status dialog",
+    "ids": [
+     "BL-1005 P-08",
+     "BL-1005 P-10",
+     "BL-1010 P-16"
+    ]
+   },
+   {
+    "label": "ConnectionsPage, edited lines of entrypoints.json",
+    "ids": [
+     "BL-1005 P-10",
+     "BL-1006 P-04",
+     "BL-1007 P-17",
+     "BL-1010 P-15"
+    ]
+   }
+  ]
+ },
+ "nodes": [
+  {
+   "id": "BL-1002 P-01",
+   "title": "IIS log series keys and flags",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-02",
+   "title": "Demo recording with IIS log rows",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-03",
+   "title": "IIS doors: site selector and key test",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-04",
+   "title": "IIS series left-out numbers",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-05",
+   "title": "Read-only look at IIS logs on UK-01",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "measure",
+   "note": "Read-only live read of UK-01 (saved Blackbox check). The owner is needed only if the group is missing (decision D-3)."
+  },
+  {
+   "id": "BL-1002 P-06",
+   "title": "IIS request log chart prototype",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "prototype"
+  },
+  {
+   "id": "BL-1002 P-07",
+   "title": "IIS contract, names and card model",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-08",
+   "title": "IIS lanes in the lane picker",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-09",
+   "title": "IIS request log cards in Open charts",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-10",
+   "title": "Check picker row: IIS request logs",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-11",
+   "title": "IIS live proof on UK-01, tick",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "live-proof",
+   "note": "Owner time. Read-only on the server; a recorder update is his own typed message."
+  },
+  {
+   "id": "BL-1002 P-12",
+   "title": "Browser test for IIS cards",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-13",
+   "title": "IIS rc.84 partial-group line",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1002 P-14",
+   "title": "Recorder writes why sites are left out",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1003 P-01",
+   "title": "Read-only look at queue counters on UK-01",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "measure",
+   "note": "Read-only live read of UK-01. The owner runs one typeperf line only if the remote read tool refuses it."
+  },
+  {
+   "id": "BL-1003 P-02",
+   "title": "Pool labels, order and key list",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1003 P-03",
+   "title": "Queue line units, proven on UK-01",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1003 P-04",
+   "title": "Three-place key test for pool lines",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1003 P-05",
+   "title": "Waiting-requests-per-pool prototype",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "prototype"
+  },
+  {
+   "id": "BL-1003 P-06",
+   "title": "Pool contract, names and card model",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1003 P-07",
+   "title": "Queue lane wording in lane picker",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1003 P-08",
+   "title": "Waiting requests per pool cards",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1003 P-09",
+   "title": "Browser test for pool queue card",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1003 P-10",
+   "title": "Queue chart live proof on UK-01, tick",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "live-proof",
+   "note": "Owner time. Read-only; a recorder update is his own typed message."
+  },
+  {
+   "id": "BL-1003 P-11",
+   "title": "Queue chart rc.84 partial-group line",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1004 P-00",
+   "title": "Security review record for BL-810 and BL-822",
+   "release": "rc.84",
+   "risk": "high",
+   "kind": "review",
+   "note": "Verdict (pass, pass with conditions, fail) on BL-810 and BL-822. Nothing in Deep (SQL profile) is turned on anywhere before the verdict. Feeds P-04 and P-08."
+  },
+  {
+   "id": "BL-1004 P-01",
+   "title": "Shared series: deadlocks, top statements, plan-seen",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1004 P-02",
+   "title": "Three doors return the new SQL fields",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1004 P-03",
+   "title": "Object name design note, footprint facts",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "docs"
+  },
+  {
+   "id": "BL-1004 P-04",
+   "title": "BL-816 qhash candidates by recent change (gated)",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "build",
+   "note": "Opus reviewer writes an addendum for the changed order (extra Opus step, only if built)."
+  },
+  {
+   "id": "BL-1004 P-05",
+   "title": "Web model and copy for SQL fields",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1004 P-06",
+   "title": "Top statements view in charts",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1004 P-07",
+   "title": "Deadlock markers on the timeline",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1004 P-08",
+   "title": "SQL live proof on UK-01",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "live-proof",
+   "note": "Step 4 (SSMS cost read) is the owner step. Steps 5 and 10 are remote writes by his typed message only. F-02 (the plan-cache read) was accepted by the owner on 2026-12-08 (Deep only, five guard rails); Deep is still switched on only by his own typed message after the measurement."
+  },
+  {
+   "id": "BL-1004 P-09",
+   "title": "Tick backlog, record real footprint numbers",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "docs"
+  },
+  {
+   "id": "BL-1005 P-01",
+   "title": "Coverage core: types, classes, staleness judge",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1005 P-01b",
+   "title": "Move SQL verdict and retention rule",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1005 P-02",
+   "title": "Coverage MCP, CLI, Code mode door",
+   "release": "rc.84",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1005 P-03",
+   "title": "Coverage ops reader follows the judge",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1005 P-04",
+   "title": "Coverage app route and parity row",
+   "release": "rc.84",
+   "risk": "high",
+   "kind": "build",
+   "note": "Sonnet security review; escalate to Opus if it touches the scoped bridge."
+  },
+  {
+   "id": "BL-1005 P-05",
+   "title": "Coverage docs",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "docs"
+  },
+  {
+   "id": "BL-1005 P-06",
+   "title": "Coverage services row test",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1005 P-07",
+   "title": "Coverage screen prototype",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "prototype"
+  },
+  {
+   "id": "BL-1005 P-08",
+   "title": "Coverage screen data layer and words",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1005 P-09",
+   "title": "Coverage view screen",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1005 P-10",
+   "title": "Coverage entry points from status pop-up",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1005 P-11",
+   "title": "Coverage live proof and tick",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "live-proof",
+   "note": "Owner steps A and B. B is a write on a non-Live test recorder and needs his typed go."
+  },
+  {
+   "id": "BL-1006 P-01",
+   "title": "Bulk add sources prototype",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "prototype"
+  },
+  {
+   "id": "BL-1006 P-02",
+   "title": "Bulk add route and text mode",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1006 P-03",
+   "title": "Bulk add web library and copy",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1006 P-04",
+   "title": "Bulk add screen and entry point",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1006 P-05",
+   "title": "Bulk add browser and denial tests",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1006 P-06",
+   "title": "Opus security review of bulk add",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "review",
+   "note": "Credentials handling of bulk add, the source manager (P-09 to P-12) and the audit actor helper (BL-1010 P-06). The merge of P-02, P-03, P-04, P-08, P-09 and P-10 waits for the verdict."
+  },
+  {
+   "id": "BL-1006 P-07",
+   "title": "Bulk add live proof on owner PC",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "live-proof",
+   "note": "Owner runs it on his PC with his real list. Save only after his typed message. A step proves an agent read of a closed source opens it and closes the least recently used one (ids and counts only)."
+  },
+  {
+   "id": "BL-1006 P-08",
+   "title": "Source list file error detail",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1007 P-01",
+   "title": "AI-readable mark prototype",
+   "release": "held",
+   "risk": "low",
+   "kind": "prototype",
+   "note": "HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1007 P-02",
+   "title": "Keeper read helper",
+   "release": "held",
+   "risk": "high",
+   "kind": "build",
+   "note": "HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1007 P-03",
+   "title": "Dashboard read route for AI marks",
+   "release": "held",
+   "risk": "high",
+   "kind": "build",
+   "note": "HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1007 P-04",
+   "title": "AI mark web library and copy",
+   "release": "held",
+   "risk": "medium",
+   "kind": "build",
+   "note": "HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1007 P-05",
+   "title": "AI-readable mark screen",
+   "release": "held",
+   "risk": "medium",
+   "kind": "build",
+   "note": "HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1007 P-06",
+   "title": "AI mark browser and denial tests",
+   "release": "held",
+   "risk": "low",
+   "kind": "build",
+   "note": "HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1007 P-07",
+   "title": "Opus security review of AI mark",
+   "release": "held",
+   "risk": "medium",
+   "kind": "review",
+   "note": "Keeper read, and the mark and unmark command builder. The merge of P-02 to P-09 waits for the verdict. HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1007 P-08",
+   "title": "AI mark live proof on owner PC",
+   "release": "held",
+   "risk": "low",
+   "kind": "live-proof",
+   "note": "Owner runs mark and unmark himself in an administrator terminal. Typed go for steps 4 and 7. HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1007 P-09",
+   "title": "Use settings warning",
+   "release": "held",
+   "risk": "low",
+   "kind": "build",
+   "note": "HELD 2026-12-08: written for BL-1007 D-1 A, superseded by the B plan (P-10 to P-20). Kept for reference; P-10 decides what carries over."
+  },
+  {
+   "id": "BL-1008 P-01",
+   "title": "Service state model, settings, privacy test",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-02",
+   "title": "Services group, Windows reader, catalogue",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-03",
+   "title": "Services footprint evidence",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-04",
+   "title": "Series group services and change list",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-05",
+   "title": "MCP door and Code mode for services",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-06",
+   "title": "Coverage data type services",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-07",
+   "title": "File reader group and Salt allow-list",
+   "release": "rc.84",
+   "risk": "high",
+   "kind": "build",
+   "note": "Fresh Sonnet reviewer; Opus only if the review finds a rights issue."
+  },
+  {
+   "id": "BL-1008 P-08",
+   "title": "Settings CLI services.watch",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-09",
+   "title": "Service state documentation",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "docs"
+  },
+  {
+   "id": "BL-1008 P-10",
+   "title": "Services contract fragment, drift proof",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-11",
+   "title": "Windows services lane in charts",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1008 P-12",
+   "title": "Service state live proof on real host",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "live-proof",
+   "note": "Owner types the go for step 5. Step 7 (the lane) needs rc.85 BL-1008 P-11."
+  },
+  {
+   "id": "BL-1008 P-13",
+   "title": "CLI door for services group",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-01",
+   "title": "Measure reads on this PC",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "measure",
+   "note": "This PC. Needs a recorder with 7 days recorded. No owner step."
+  },
+  {
+   "id": "BL-1009 P-02",
+   "title": "Measure reads on UK-01",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "measure",
+   "note": "Read-only on UK-01, run by the owner or the RC Agent. Part B needs the module on UK-01 (UNVERIFIED how it gets there)."
+  },
+  {
+   "id": "BL-1009 P-03",
+   "title": "Per-minute fold and merge types",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-04",
+   "title": "Roll-up sizing, limits, footprint budget",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-05",
+   "title": "Recorder writes roll-up each hour",
+   "release": "rc.84",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-06",
+   "title": "Roll-up lifecycle: remove, count",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-07",
+   "title": "Low-priority catch-up of old hours",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-08",
+   "title": "Roll-up reader with raw fallback",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-09",
+   "title": "ops blackbox --resolution reader and CLI",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-10",
+   "title": "ops_blackbox and Salt take resolution",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-11",
+   "title": "Series route from minute summaries",
+   "release": "rc.84",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-12",
+   "title": "Series MCP and CLI take resolution",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-13",
+   "title": "Still-running handle on series route",
+   "release": "rc.84",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-14",
+   "title": "Handle in MCP, Code mode and CLI",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-15",
+   "title": "Audit batch planner",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-16",
+   "title": "Audit batch doors",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-17",
+   "title": "One rc.84 contract bump and goldens",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-18",
+   "title": "Charts use minute summary when zoomed out",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1009 P-19",
+   "title": "Fast paths live proof",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "live-proof",
+   "note": "Steps 6 to 8 need his typed message per host. The chart part needs rc.85 BL-1009 P-18."
+  },
+  {
+   "id": "BL-1010 P-01",
+   "title": "Pull state reader",
+   "release": "later",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-02",
+   "title": "Pull state in MCP, CLI, Code mode",
+   "release": "later",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-03",
+   "title": "Import check names the computer",
+   "release": "later",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-04",
+   "title": "Keep-up-to-date prototype",
+   "release": "later",
+   "risk": "low",
+   "kind": "prototype"
+  },
+  {
+   "id": "BL-1010 P-05",
+   "title": "Salt permission runbook, footprint doc",
+   "release": "later",
+   "risk": "low",
+   "kind": "docs"
+  },
+  {
+   "id": "BL-1010 P-06",
+   "title": "Servers audit line names its actor",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "build",
+   "note": "Stays in rc.85: BL-1006 P-02 needs the audit actor helper (audit.WithActor). The rest of BL-1010 is deferred last. Reviewed inside the BL-1006 P-06 Opus review."
+  },
+  {
+   "id": "BL-1010 P-07",
+   "title": "Stable folder and saved Blackbox per computer",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-08",
+   "title": "Trim old pulled files",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-09",
+   "title": "Keep-up-to-date store and routes",
+   "release": "later",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-10",
+   "title": "Slow Salt answer retried, not failed",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-11",
+   "title": "Low-priority chunk read on computer",
+   "release": "later",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-12",
+   "title": "Keep-up-to-date scheduler",
+   "release": "later",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-13",
+   "title": "In-process door for pull",
+   "release": "later",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-14",
+   "title": "CLI verbs servers pull, pull-status",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-15",
+   "title": "Servers screen: keep up to date",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-16",
+   "title": "Blackbox pulled-from line",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-17",
+   "title": "Log filing under minion id",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-18",
+   "title": "Batches over 8 computers, old copies",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-19",
+   "title": "Raise 20-computer limit",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1010 P-20",
+   "title": "Opus security review of central pull",
+   "release": "later",
+   "risk": "high",
+   "kind": "review",
+   "note": "Deferred last. Audit chain, allow-list, Salt command text (including the low-priority command of D-8 A), scheduler, local deletes. Blocks P-21; P-11 does not run on a server before this verdict."
+  },
+  {
+   "id": "BL-1010 P-21",
+   "title": "Central pull live proof on UK-01",
+   "release": "later",
+   "risk": "medium",
+   "kind": "live-proof",
+   "note": "Owner gives the Salt permission and types the go for the first pull on UK-01."
+  },
+  {
+   "id": "BL-1010 P-22",
+   "title": "CLI verb servers keep-current",
+   "release": "later",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1012 P-01",
+   "title": "Ranking package and golden files",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1012 P-02",
+   "title": "Series route can return ranked",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1012 P-03",
+   "title": "ops blackbox --rank reader",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1012 P-04",
+   "title": "MCP rank on series and ops_blackbox",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1012 P-05",
+   "title": "CLI series --rank",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1012 P-06",
+   "title": "Test: four doors return same ranked",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1012 P-07",
+   "title": "Salt module passes rank",
+   "release": "rc.84",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1012 P-08",
+   "title": "Live tuning of ranking thresholds",
+   "release": "rc.84",
+   "risk": "medium",
+   "kind": "live-proof",
+   "note": "Module deploy to UK-01 is his own typed message."
+  },
+  {
+   "id": "BL-1011 prototype approval",
+   "title": "BL-1011 prototype approval",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "The owner looks at the clickable prototypes in the BL-1011 round and approves each one (a contract file is written after). Prototypes for BL-1004 (bl-1004-sql-top), BL-1008 (lane) and BL-1009 (chart summary) are made in that round and are not packets of this package. Since 2026-12-08 BL-1007 has its own gate (\"OWNER BL-1007 B prototype approval\") because its prototype is rebuilt for the B switch, and the central pull prototype (BL-1010 P-04) is deferred last."
+  },
+  {
+   "id": "OWNER BL-1009 D-1b (disk number)",
+   "title": "Owner: BL-1009 D-1b (disk number)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "The disk number that BL-1009 P-04 reports. Builders may start P-05 to P-08 on the recommendation. Merge waits for the owner to approve the number."
+  },
+  {
+   "id": "OWNER BL-1010 D-2 (Salt permission)",
+   "title": "Owner: BL-1010 D-2 (Salt permission)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "The Salt master administrator lets the account run the copy command on a server. Owner answer 2026-12-08: any server may be selected, no restriction; the administrator step for each server stays. Deferred last with the central pull (BL-1010 P-21)."
+  },
+  {
+   "id": "OWNER BL-1004 D-5 = B",
+   "title": "Owner: BL-1004 D-5 = B",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "BL-1004 D-5 (BL-816, qhash by recent change). The recommendation is NOT to build. P-04 is built only if the answer is B, the P-00 verdict is not fail, and live numbers show a miss."
+  },
+  {
+   "id": "OWNER BL-1008 D-2 to D-4",
+   "title": "Owner: BL-1008 D-2 to D-4",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "BL-1008 D-2 to D-4 (service add rule, write every reading or changes, ExitCode). D-1 was answered A on 2026-12-08. Each Status must read answered before P-01 merges."
+  },
+  {
+   "id": "OWNER BL-1008 D-5",
+   "title": "Owner: BL-1008 D-5",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "BL-1008 D-5 (service names visible without --include-text). Must read answered before P-07 merges."
+  },
+  {
+   "id": "OWNER Fidelity-Waiver (or re-attest)",
+   "title": "Owner: Fidelity-Waiver (or re-attest)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "SHARED-RULES R9. Files of the blackbox-status screen change, so the fidelity check needs a clean re-attest (about 50 minutes) or a Fidelity-Waiver line the owner approved."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1002 P-11)",
+   "title": "Owner: typed remote message (BL-1002 P-11)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Updating the UK-01 recorder so it writes the left-out reasons (only if D-1 is A)."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1003 P-10)",
+   "title": "Owner: typed remote message (BL-1003 P-10)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Only if the UK-01 recorder lacks the http group or the build."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1004 P-08)",
+   "title": "Owner: typed remote message (BL-1004 P-08)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Steps 5 and 10: remote writes (SQL profile on or off). Never planned by the agent."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1005 P-11)",
+   "title": "Owner: typed remote message (BL-1005 P-11)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Step B: stop a non-Live test recorder for 6 minutes and start it again."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1006 P-07)",
+   "title": "Owner: typed remote message (BL-1006 P-07)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "The real Save of the owner own source list. The builder never presses Save for him."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1008 P-12)",
+   "title": "Owner: typed remote message (BL-1008 P-12)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Step 5: stop and start one low-risk watched service on a test host."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1009 P-19)",
+   "title": "Owner: typed remote message (BL-1009 P-19)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Steps 6 to 8: recorder update and module deploy on each Live host (one message per host)."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1010 P-21)",
+   "title": "Owner: typed remote message (BL-1010 P-21)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Step 3: the first pull on UK-01 (the record quotes the time of his message)."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1012 P-08)",
+   "title": "Owner: typed remote message (BL-1012 P-08)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Deploying the Salt module with the rank argument to UK-01."
+  },
+  {
+   "id": "BL-1006 P-09",
+   "title": "Source manager: open on demand, rotate",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "build",
+   "note": "Opus review inside BL-1006 P-06 (credentials, keeper seats)."
+  },
+  {
+   "id": "BL-1006 P-10",
+   "title": "Agent lists saved closed sources",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1006 P-11",
+   "title": "Help for the 8-open rule in doors",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1006 P-12",
+   "title": "Evals: closed source read opens and rotates",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1007 P-10",
+   "title": "Switch spec and helper design",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "docs",
+   "note": "Opus, high effort (design of an administrator path)."
+  },
+  {
+   "id": "BL-1007 P-11",
+   "title": "Opus security review of switch design",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "review",
+   "note": "Design review of the administrator helper before anything is built. Gates P-13, P-14 and P-15."
+  },
+  {
+   "id": "BL-1007 P-12",
+   "title": "AI-readable switch prototype, rebuilt",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "prototype",
+   "note": "Replaces the held A prototype (BL-1007 P-01). Own owner gate, not the BL-1011 round."
+  },
+  {
+   "id": "BL-1007 P-13",
+   "title": "Keeper read helper and read route",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1007 P-14",
+   "title": "Administrator helper: validated mark, unmark",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1007 P-15",
+   "title": "Switch route and guard test rewrite",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1007 P-16",
+   "title": "Switch web library and copy",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1007 P-17",
+   "title": "AI-readable switch screen",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1007 P-18",
+   "title": "Switch browser, denial and parity tests",
+   "release": "rc.85",
+   "risk": "low",
+   "kind": "build"
+  },
+  {
+   "id": "BL-1007 P-19",
+   "title": "Opus security review of switch code",
+   "release": "rc.85",
+   "risk": "high",
+   "kind": "review",
+   "note": "Code review of the helper, the switch route, the command validation and the rewritten guard test. The merge of P-13 to P-18 waits for the verdict."
+  },
+  {
+   "id": "BL-1007 P-20",
+   "title": "Switch live proof on owner PC",
+   "release": "rc.85",
+   "risk": "medium",
+   "kind": "live-proof",
+   "note": "Owner presses the switch and accepts the Windows administrator prompt himself, after his own typed message."
+  },
+  {
+   "id": "OWNER BL-1007 B prototype approval",
+   "title": "Owner: BL-1007 B prototype approval",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "The owner opens the rebuilt AI-readable switch prototype (BL-1007 P-12) and says approved or what to change. Own gate, so the other items screens do not wait behind it."
+  },
+  {
+   "id": "OWNER typed remote message (BL-1007 P-20)",
+   "title": "Owner: typed message (BL-1007 P-20)",
+   "release": "gate",
+   "risk": "low",
+   "kind": "gate",
+   "note": "Steps where the owner presses the switch (Windows prompt) and takes the setting away: his own typed message first. No AI and no builder presses it."
+  }
+ ],
+ "edges": [
+  {
+   "from": "BL-1002 P-01",
+   "to": "BL-1002 P-03",
+   "why": "depends: fixture and keys"
+  },
+  {
+   "from": "BL-1002 P-02",
+   "to": "BL-1002 P-03",
+   "why": "optional: seeded recording (builder may seed itself)",
+   "mode": "soft"
+  },
+  {
+   "from": "BL-1002 P-01",
+   "to": "BL-1002 P-04",
+   "why": "depends; lane S: after P-01 and P-03"
+  },
+  {
+   "from": "BL-1002 P-03",
+   "to": "BL-1002 P-04",
+   "why": "depends; lane S: after P-01 and P-03"
+  },
+  {
+   "from": "BL-1002 P-14",
+   "to": "BL-1002 P-04",
+   "why": "depends; lane S: after P-01 and P-03"
+  },
+  {
+   "from": "BL-1002 P-01",
+   "to": "BL-1002 P-06",
+   "why": "depends: key names and UK-01 data"
+  },
+  {
+   "from": "BL-1002 P-05",
+   "to": "BL-1002 P-06",
+   "why": "depends: key names and UK-01 data"
+  },
+  {
+   "from": "BL-1002 P-01",
+   "to": "BL-1002 P-07",
+   "why": "depends: fixture"
+  },
+  {
+   "from": "BL-1002 P-02",
+   "to": "BL-1002 P-08",
+   "why": "depends: demo rows"
+  },
+  {
+   "from": "BL-1002 P-07",
+   "to": "BL-1002 P-09",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1002 P-01",
+   "to": "BL-1002 P-09",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1002 P-02",
+   "to": "BL-1002 P-09",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1002 P-09",
+   "to": "BL-1002 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1002 P-08",
+   "to": "BL-1002 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1002 P-10",
+   "to": "BL-1002 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1002 P-02",
+   "to": "BL-1002 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1002 P-01",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-02",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-03",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-04",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-05",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-06",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-07",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-08",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-09",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-10",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-12",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-14",
+   "to": "BL-1002 P-11",
+   "why": "depends: whole build before live proof"
+  },
+  {
+   "from": "BL-1002 P-04",
+   "to": "BL-1002 P-13",
+   "why": "depends: last rc.84 code packet (P-03 if D-1 is B)"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1002 P-11)",
+   "to": "BL-1002 P-11",
+   "why": "typed remote message: UK-01 recorder update (P-14)",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1002 P-04",
+   "to": "BL-1003 P-02",
+   "why": "lane S: after BL-1002 P-04 (P-03 if P-04 dropped)"
+  },
+  {
+   "from": "BL-1003 P-01",
+   "to": "BL-1003 P-03",
+   "why": "depends; lane S: after P-02"
+  },
+  {
+   "from": "BL-1003 P-02",
+   "to": "BL-1003 P-03",
+   "why": "depends; lane S: after P-02"
+  },
+  {
+   "from": "BL-1003 P-02",
+   "to": "BL-1003 P-04",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1002 P-03",
+   "to": "BL-1003 P-04",
+   "why": "depends: cross-item, three-place key test"
+  },
+  {
+   "from": "BL-1003 P-01",
+   "to": "BL-1003 P-05",
+   "why": "depends: names, labels, shared research note"
+  },
+  {
+   "from": "BL-1003 P-02",
+   "to": "BL-1003 P-05",
+   "why": "depends: names, labels, shared research note"
+  },
+  {
+   "from": "BL-1002 P-06",
+   "to": "BL-1003 P-05",
+   "why": "depends: names, labels, shared research note"
+  },
+  {
+   "from": "BL-1003 P-02",
+   "to": "BL-1003 P-06",
+   "why": "depends: fixture; lane U: after BL-1002 P-07"
+  },
+  {
+   "from": "BL-1002 P-07",
+   "to": "BL-1003 P-06",
+   "why": "depends: fixture; lane U: after BL-1002 P-07"
+  },
+  {
+   "from": "BL-1003 P-03",
+   "to": "BL-1003 P-07",
+   "why": "depends: unit; lane U: after BL-1002 P-08"
+  },
+  {
+   "from": "BL-1002 P-08",
+   "to": "BL-1003 P-07",
+   "why": "depends: unit; lane U: after BL-1002 P-08"
+  },
+  {
+   "from": "BL-1003 P-06",
+   "to": "BL-1003 P-08",
+   "why": "depends; lane U: after BL-1002 P-09"
+  },
+  {
+   "from": "BL-1002 P-09",
+   "to": "BL-1003 P-08",
+   "why": "depends; lane U: after BL-1002 P-09"
+  },
+  {
+   "from": "BL-1003 P-08",
+   "to": "BL-1003 P-09",
+   "why": "depends: card, lane copy, demo rows, sister spec"
+  },
+  {
+   "from": "BL-1003 P-07",
+   "to": "BL-1003 P-09",
+   "why": "depends: card, lane copy, demo rows, sister spec"
+  },
+  {
+   "from": "BL-1002 P-02",
+   "to": "BL-1003 P-09",
+   "why": "depends: card, lane copy, demo rows, sister spec"
+  },
+  {
+   "from": "BL-1002 P-12",
+   "to": "BL-1003 P-09",
+   "why": "depends: card, lane copy, demo rows, sister spec"
+  },
+  {
+   "from": "BL-1003 P-01",
+   "to": "BL-1003 P-10",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1003 P-03",
+   "to": "BL-1003 P-10",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1003 P-08",
+   "to": "BL-1003 P-10",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1003 P-09",
+   "to": "BL-1003 P-10",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1003 P-04",
+   "to": "BL-1003 P-11",
+   "why": "depends: the last rc.84 code packet (partial-groups.txt is append-only, nobody waits for it)"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1003 P-10)",
+   "to": "BL-1003 P-10",
+   "why": "typed remote message: only if the UK-01 recorder lacks the http group",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1003 P-03",
+   "to": "BL-1004 P-01",
+   "why": "lane S: after BL-1003 P-03"
+  },
+  {
+   "from": "BL-1004 P-01",
+   "to": "BL-1004 P-02",
+   "why": "depends; lane S: next slot"
+  },
+  {
+   "from": "BL-1002 P-03",
+   "to": "BL-1004 P-02",
+   "why": "lane D: after BL-1002 P-03"
+  },
+  {
+   "from": "BL-1004 P-00",
+   "to": "BL-1004 P-04",
+   "why": "depends: verdict not fail, P-01/P-02 merged, live data shows the miss"
+  },
+  {
+   "from": "BL-1004 P-01",
+   "to": "BL-1004 P-04",
+   "why": "depends: verdict not fail, P-01/P-02 merged, live data shows the miss"
+  },
+  {
+   "from": "BL-1004 P-02",
+   "to": "BL-1004 P-04",
+   "why": "depends: verdict not fail, P-01/P-02 merged, live data shows the miss"
+  },
+  {
+   "from": "BL-1004 P-08",
+   "to": "BL-1004 P-04",
+   "why": "depends: verdict not fail, P-01/P-02 merged, live data shows the miss"
+  },
+  {
+   "from": "OWNER BL-1004 D-5 = B",
+   "to": "BL-1004 P-04",
+   "why": "owner decision D-5 = B (no building for the recommendation)"
+  },
+  {
+   "from": "BL-1004 P-01",
+   "to": "BL-1004 P-05",
+   "why": "depends; lane U: after the last BL-1003 lane-U packet"
+  },
+  {
+   "from": "BL-1004 P-02",
+   "to": "BL-1004 P-05",
+   "why": "depends; lane U: after the last BL-1003 lane-U packet"
+  },
+  {
+   "from": "BL-1003 P-08",
+   "to": "BL-1004 P-05",
+   "why": "depends; lane U: after the last BL-1003 lane-U packet"
+  },
+  {
+   "from": "BL-1003 P-07",
+   "to": "BL-1004 P-05",
+   "why": "depends; lane U: after the last BL-1003 lane-U packet"
+  },
+  {
+   "from": "BL-1004 P-05",
+   "to": "BL-1004 P-06",
+   "why": "depends; lane U"
+  },
+  {
+   "from": "BL-1004 P-02",
+   "to": "BL-1004 P-06",
+   "why": "depends; lane U"
+  },
+  {
+   "from": "BL-1004 P-06",
+   "to": "BL-1004 P-07",
+   "why": "depends; lane U, same component file"
+  },
+  {
+   "from": "BL-1004 P-05",
+   "to": "BL-1004 P-07",
+   "why": "depends; lane U, same component file"
+  },
+  {
+   "from": "BL-1004 P-00",
+   "to": "BL-1004 P-08",
+   "why": "depends: verdict, deployed doors, screens (step 11)"
+  },
+  {
+   "from": "BL-1004 P-01",
+   "to": "BL-1004 P-08",
+   "why": "depends: verdict, deployed doors, screens (step 11)"
+  },
+  {
+   "from": "BL-1004 P-02",
+   "to": "BL-1004 P-08",
+   "why": "depends: verdict, deployed doors, screens (step 11)"
+  },
+  {
+   "from": "BL-1004 P-06",
+   "to": "BL-1004 P-08",
+   "why": "depends: verdict, deployed doors, screens (step 11)"
+  },
+  {
+   "from": "BL-1004 P-07",
+   "to": "BL-1004 P-08",
+   "why": "depends: verdict, deployed doors, screens (step 11)"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1004 P-08)",
+   "to": "BL-1004 P-08",
+   "why": "typed remote message: steps 5 and 10 (remote writes)",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1004 P-08",
+   "to": "BL-1004 P-09",
+   "why": "depends: live results, footprint sentence owned by P-03"
+  },
+  {
+   "from": "BL-1004 P-03",
+   "to": "BL-1004 P-09",
+   "why": "depends: live results, footprint sentence owned by P-03"
+  },
+  {
+   "from": "OWNER Fidelity-Waiver (or re-attest)",
+   "to": "BL-1004 P-06",
+   "why": "owner Fidelity-Waiver or re-attest (R9)",
+   "mode": "merge"
+  },
+  {
+   "from": "OWNER Fidelity-Waiver (or re-attest)",
+   "to": "BL-1004 P-07",
+   "why": "owner Fidelity-Waiver or re-attest (R9)",
+   "mode": "merge"
+  },
+  {
+   "from": "BL-1005 P-01",
+   "to": "BL-1005 P-01b",
+   "why": "depends; lane C"
+  },
+  {
+   "from": "BL-1005 P-01",
+   "to": "BL-1005 P-02",
+   "why": "depends; lane C"
+  },
+  {
+   "from": "BL-1005 P-01b",
+   "to": "BL-1005 P-02",
+   "why": "depends; lane C"
+  },
+  {
+   "from": "BL-1004 P-02",
+   "to": "BL-1005 P-02",
+   "why": "lane D: after BL-1004 P-02"
+  },
+  {
+   "from": "BL-1005 P-01",
+   "to": "BL-1005 P-03",
+   "why": "depends; lane C and D: after P-02"
+  },
+  {
+   "from": "BL-1005 P-02",
+   "to": "BL-1005 P-03",
+   "why": "depends; lane C and D: after P-02"
+  },
+  {
+   "from": "BL-1005 P-01",
+   "to": "BL-1005 P-04",
+   "why": "depends: shared code and MCP side; lane K: first slot"
+  },
+  {
+   "from": "BL-1005 P-01b",
+   "to": "BL-1005 P-04",
+   "why": "depends: shared code and MCP side; lane K: first slot"
+  },
+  {
+   "from": "BL-1005 P-02",
+   "to": "BL-1005 P-04",
+   "why": "depends: shared code and MCP side; lane K: first slot"
+  },
+  {
+   "from": "BL-1005 P-02",
+   "to": "BL-1005 P-05",
+   "why": "depends; lane C"
+  },
+  {
+   "from": "BL-1005 P-03",
+   "to": "BL-1005 P-05",
+   "why": "depends; lane C"
+  },
+  {
+   "from": "BL-1005 P-05",
+   "to": "BL-1005 P-06",
+   "why": "depends; lane C"
+  },
+  {
+   "from": "BL-1005 P-02",
+   "to": "BL-1005 P-06",
+   "why": "depends; lane C"
+  },
+  {
+   "from": "BL-1005 P-03",
+   "to": "BL-1005 P-06",
+   "why": "depends; lane C"
+  },
+  {
+   "from": "BL-1005 P-02",
+   "to": "BL-1005 P-07",
+   "why": "depends: real fields for the prototype"
+  },
+  {
+   "from": "BL-1005 P-04",
+   "to": "BL-1005 P-08",
+   "why": "depends: route and fixture; lane U: after the last BL-1004 lane-U packet"
+  },
+  {
+   "from": "BL-1005 P-07",
+   "to": "BL-1005 P-08",
+   "why": "depends: route and fixture; lane U: after the last BL-1004 lane-U packet"
+  },
+  {
+   "from": "BL-1004 P-07",
+   "to": "BL-1005 P-08",
+   "why": "depends: route and fixture; lane U: after the last BL-1004 lane-U packet"
+  },
+  {
+   "from": "BL-1005 P-08",
+   "to": "BL-1005 P-09",
+   "why": "depends; lane U"
+  },
+  {
+   "from": "BL-1005 P-09",
+   "to": "BL-1005 P-10",
+   "why": "depends; lane U"
+  },
+  {
+   "from": "BL-1005 P-02",
+   "to": "BL-1005 P-11",
+   "why": "depends (P-06 needed for step 7)"
+  },
+  {
+   "from": "BL-1005 P-03",
+   "to": "BL-1005 P-11",
+   "why": "depends (P-06 needed for step 7)"
+  },
+  {
+   "from": "BL-1005 P-04",
+   "to": "BL-1005 P-11",
+   "why": "depends (P-06 needed for step 7)"
+  },
+  {
+   "from": "BL-1005 P-06",
+   "to": "BL-1005 P-11",
+   "why": "depends (P-06 needed for step 7)"
+  },
+  {
+   "from": "BL-1005 P-09",
+   "to": "BL-1005 P-11",
+   "why": "depends (P-06 needed for step 7)"
+  },
+  {
+   "from": "BL-1005 P-10",
+   "to": "BL-1005 P-11",
+   "why": "depends (P-06 needed for step 7)"
+  },
+  {
+   "from": "OWNER Fidelity-Waiver (or re-attest)",
+   "to": "BL-1005 P-10",
+   "why": "owner Fidelity-Waiver or re-attest (R9)",
+   "mode": "merge"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1005 P-11)",
+   "to": "BL-1005 P-11",
+   "why": "typed remote message: step B, stop-recorder test on a non-Live recorder",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1006 P-08",
+   "to": "BL-1006 P-02",
+   "why": "depends: Line/Word/Count fields; audit actor helper (cross-item)"
+  },
+  {
+   "from": "BL-1010 P-06",
+   "to": "BL-1006 P-02",
+   "why": "depends: audit actor helper (cross-item); P-01 is no longer needed"
+  },
+  {
+   "from": "BL-1006 P-02",
+   "to": "BL-1006 P-03",
+   "why": "depends: request and answer shapes"
+  },
+  {
+   "from": "BL-1006 P-03",
+   "to": "BL-1006 P-04",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1005 P-10",
+   "to": "BL-1006 P-04",
+   "why": "lane U: after BL-1005 P-10"
+  },
+  {
+   "from": "BL-1006 P-04",
+   "to": "BL-1006 P-05",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1006 P-08",
+   "to": "BL-1006 P-06",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1006 P-02",
+   "to": "BL-1006 P-06",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1006 P-03",
+   "to": "BL-1006 P-06",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1006 P-04",
+   "to": "BL-1006 P-06",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1006 P-05",
+   "to": "BL-1006 P-07",
+   "why": "depends: verdict GO, e2e done"
+  },
+  {
+   "from": "BL-1006 P-06",
+   "to": "BL-1006 P-07",
+   "why": "depends: verdict GO, e2e done"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1006 P-07)",
+   "to": "BL-1006 P-07",
+   "why": "typed remote message: the real Save",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1004 P-01",
+   "to": "BL-1008 P-01",
+   "why": "lane S: after BL-1004 P-01 and P-02"
+  },
+  {
+   "from": "BL-1004 P-02",
+   "to": "BL-1008 P-01",
+   "why": "lane S: after BL-1004 P-01 and P-02"
+  },
+  {
+   "from": "OWNER BL-1008 D-2 to D-4",
+   "to": "BL-1008 P-01",
+   "why": "owner decisions D-2 to D-4 answered before merge (D-1 answered A, 2026-12-08)",
+   "mode": "merge"
+  },
+  {
+   "from": "BL-1008 P-01",
+   "to": "BL-1008 P-02",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1008 P-02",
+   "to": "BL-1008 P-03",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1008 P-01",
+   "to": "BL-1008 P-04",
+   "why": "depends; lane S: after P-01"
+  },
+  {
+   "from": "BL-1008 P-04",
+   "to": "BL-1008 P-05",
+   "why": "depends; lane D: after BL-1005 P-06"
+  },
+  {
+   "from": "BL-1005 P-03",
+   "to": "BL-1008 P-05",
+   "why": "depends; lane D: after BL-1005 P-03"
+  },
+  {
+   "from": "BL-1008 P-04",
+   "to": "BL-1008 P-06",
+   "why": "depends: series lines, file reader presence table; lane C: after BL-1005 P-06"
+  },
+  {
+   "from": "BL-1008 P-07",
+   "to": "BL-1008 P-06",
+   "why": "depends: series lines, file reader presence table; lane C: after BL-1005 P-06"
+  },
+  {
+   "from": "BL-1005 P-06",
+   "to": "BL-1008 P-06",
+   "why": "depends: series lines, file reader presence table; lane C: after BL-1005 P-06"
+  },
+  {
+   "from": "BL-1008 P-01",
+   "to": "BL-1008 P-07",
+   "why": "depends; lane D: after P-13"
+  },
+  {
+   "from": "BL-1008 P-13",
+   "to": "BL-1008 P-07",
+   "why": "depends; lane D: after P-13"
+  },
+  {
+   "from": "BL-1005 P-06",
+   "to": "BL-1008 P-07",
+   "why": "depends; lane D: after P-13"
+  },
+  {
+   "from": "OWNER BL-1008 D-5",
+   "to": "BL-1008 P-07",
+   "why": "owner decision D-5 answered before merge",
+   "mode": "merge"
+  },
+  {
+   "from": "BL-1008 P-01",
+   "to": "BL-1008 P-08",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1008 P-02",
+   "to": "BL-1008 P-08",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1008 P-01",
+   "to": "BL-1008 P-09",
+   "why": "depends; lane C: after P-06"
+  },
+  {
+   "from": "BL-1008 P-06",
+   "to": "BL-1008 P-09",
+   "why": "depends; lane C: after P-06"
+  },
+  {
+   "from": "BL-1008 P-05",
+   "to": "BL-1008 P-10",
+   "why": "depends: descriptions final"
+  },
+  {
+   "from": "BL-1008 P-13",
+   "to": "BL-1008 P-10",
+   "why": "depends: descriptions final"
+  },
+  {
+   "from": "BL-1008 P-06",
+   "to": "BL-1008 P-10",
+   "why": "depends: descriptions final"
+  },
+  {
+   "from": "BL-1008 P-07",
+   "to": "BL-1008 P-10",
+   "why": "depends: descriptions final"
+  },
+  {
+   "from": "BL-1008 P-04",
+   "to": "BL-1008 P-11",
+   "why": "depends; lane U: after BL-1005 P-10"
+  },
+  {
+   "from": "BL-1008 P-13",
+   "to": "BL-1008 P-11",
+   "why": "depends; lane U: after BL-1005 P-10"
+  },
+  {
+   "from": "BL-1008 P-05",
+   "to": "BL-1008 P-11",
+   "why": "depends; lane U: after BL-1005 P-10"
+  },
+  {
+   "from": "BL-1008 P-10",
+   "to": "BL-1008 P-11",
+   "why": "depends; lane U: after BL-1005 P-10"
+  },
+  {
+   "from": "BL-1005 P-10",
+   "to": "BL-1008 P-11",
+   "why": "depends; lane U: after BL-1005 P-10"
+  },
+  {
+   "from": "BL-1008 P-01",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-02",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-03",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-04",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-05",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-06",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-07",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-08",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-09",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-10",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-13",
+   "to": "BL-1008 P-12",
+   "why": "depends: built and merged"
+  },
+  {
+   "from": "BL-1008 P-11",
+   "to": "BL-1008 P-12",
+   "why": "partial: step 7 only (the lane), not counted as a start edge",
+   "mode": "soft"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1008 P-12)",
+   "to": "BL-1008 P-12",
+   "why": "typed remote message: step 5, stop and start one watched service",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1008 P-05",
+   "to": "BL-1008 P-13",
+   "why": "depends; lane D: after P-05; lane S: after P-04"
+  },
+  {
+   "from": "BL-1008 P-04",
+   "to": "BL-1008 P-13",
+   "why": "depends; lane D: after P-05; lane S: after P-04"
+  },
+  {
+   "from": "BL-1009 P-01",
+   "to": "BL-1009 P-04",
+   "why": "depends: numbers and types"
+  },
+  {
+   "from": "BL-1009 P-02",
+   "to": "BL-1009 P-04",
+   "why": "depends: numbers and types"
+  },
+  {
+   "from": "BL-1009 P-03",
+   "to": "BL-1009 P-04",
+   "why": "depends: numbers and types"
+  },
+  {
+   "from": "BL-1009 P-03",
+   "to": "BL-1009 P-05",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1009 P-04",
+   "to": "BL-1009 P-05",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1009 P-05",
+   "to": "BL-1009 P-06",
+   "why": "depends: file name, store.go"
+  },
+  {
+   "from": "BL-1009 P-05",
+   "to": "BL-1009 P-07",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1009 P-04",
+   "to": "BL-1009 P-07",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1009 P-06",
+   "to": "BL-1009 P-07",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1009 P-03",
+   "to": "BL-1009 P-08",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1009 P-04",
+   "to": "BL-1009 P-08",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1009 P-05",
+   "to": "BL-1009 P-08",
+   "why": "depends"
+  },
+  {
+   "from": "OWNER BL-1009 D-1b (disk number)",
+   "to": "BL-1009 P-05",
+   "why": "owner approves the disk number before merge",
+   "mode": "merge"
+  },
+  {
+   "from": "OWNER BL-1009 D-1b (disk number)",
+   "to": "BL-1009 P-06",
+   "why": "owner approves the disk number before merge",
+   "mode": "merge"
+  },
+  {
+   "from": "OWNER BL-1009 D-1b (disk number)",
+   "to": "BL-1009 P-07",
+   "why": "owner approves the disk number before merge",
+   "mode": "merge"
+  },
+  {
+   "from": "OWNER BL-1009 D-1b (disk number)",
+   "to": "BL-1009 P-08",
+   "why": "owner approves the disk number before merge",
+   "mode": "merge"
+  },
+  {
+   "from": "BL-1009 P-04",
+   "to": "OWNER BL-1009 D-1b (disk number)",
+   "why": "packet reports the disk number for the owner to approve"
+  },
+  {
+   "from": "BL-1009 P-08",
+   "to": "BL-1009 P-09",
+   "why": "depends; lane D: after BL-1008 P-07"
+  },
+  {
+   "from": "BL-1008 P-07",
+   "to": "BL-1009 P-09",
+   "why": "depends; lane D: after BL-1008 P-07"
+  },
+  {
+   "from": "BL-1009 P-09",
+   "to": "BL-1009 P-10",
+   "why": "depends; lane D"
+  },
+  {
+   "from": "BL-1009 P-08",
+   "to": "BL-1009 P-11",
+   "why": "depends; lane S: after BL-1008 P-04 and P-13"
+  },
+  {
+   "from": "BL-1008 P-04",
+   "to": "BL-1009 P-11",
+   "why": "depends; lane S: after BL-1008 P-04 and P-13"
+  },
+  {
+   "from": "BL-1008 P-13",
+   "to": "BL-1009 P-11",
+   "why": "depends; lane S: after BL-1008 P-04 and P-13"
+  },
+  {
+   "from": "BL-1009 P-10",
+   "to": "BL-1009 P-12",
+   "why": "depends; lane D: after P-10"
+  },
+  {
+   "from": "BL-1009 P-11",
+   "to": "BL-1009 P-12",
+   "why": "depends; lane D: after P-10"
+  },
+  {
+   "from": "BL-1009 P-11",
+   "to": "BL-1009 P-13",
+   "why": "depends; lane S: after BL-1012 P-02"
+  },
+  {
+   "from": "BL-1012 P-02",
+   "to": "BL-1009 P-13",
+   "why": "depends; lane S: after BL-1012 P-02"
+  },
+  {
+   "from": "BL-1009 P-13",
+   "to": "BL-1009 P-14",
+   "why": "depends; lane D: after BL-1012 P-07"
+  },
+  {
+   "from": "BL-1009 P-12",
+   "to": "BL-1009 P-14",
+   "why": "depends; lane D: after BL-1012 P-07"
+  },
+  {
+   "from": "BL-1012 P-07",
+   "to": "BL-1009 P-14",
+   "why": "depends; lane D: after BL-1012 P-07"
+  },
+  {
+   "from": "BL-1009 P-15",
+   "to": "BL-1009 P-16",
+   "why": "depends: planner, handle pattern, generated-file order"
+  },
+  {
+   "from": "BL-1009 P-13",
+   "to": "BL-1009 P-16",
+   "why": "depends: planner, handle pattern, generated-file order"
+  },
+  {
+   "from": "BL-1009 P-14",
+   "to": "BL-1009 P-16",
+   "why": "depends: planner, handle pattern, generated-file order"
+  },
+  {
+   "from": "BL-1002 P-01",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1002 P-03",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1003 P-02",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1004 P-02",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1005 P-02",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1005 P-03",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1008 P-10",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1009 P-09",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1009 P-10",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1009 P-12",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1009 P-14",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1009 P-16",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1012 P-03",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1012 P-04",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1012 P-05",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1012 P-07",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (16 required fragment writers): P-17 folds their fragments, last packet of lane D"
+  },
+  {
+   "from": "BL-1002 P-04",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (2 conditional fragment writers): BL-1002 D-1 A / a unit changed (BL-1010 P-02 is deferred last)"
+  },
+  {
+   "from": "BL-1003 P-03",
+   "to": "BL-1009 P-17",
+   "why": "R2 fixed list (2 conditional fragment writers): BL-1002 D-1 A / a unit changed (BL-1010 P-02 is deferred last)"
+  },
+  {
+   "from": "BL-1009 P-05",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-06",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-07",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-08",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-09",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-10",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-11",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-12",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-13",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-14",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-15",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-16",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-17",
+   "to": "BL-1009 P-19",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-18",
+   "to": "BL-1009 P-19",
+   "why": "partial: the chart part only, not counted as a start edge",
+   "mode": "soft"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1009 P-19)",
+   "to": "BL-1009 P-19",
+   "why": "typed remote message: steps 6 to 8 (recorder and module on each Live host)",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1009 P-11",
+   "to": "BL-1009 P-18",
+   "why": "depends; lane U: after BL-1008 P-11"
+  },
+  {
+   "from": "BL-1009 P-13",
+   "to": "BL-1009 P-18",
+   "why": "depends; lane U: after BL-1008 P-11"
+  },
+  {
+   "from": "BL-1009 P-17",
+   "to": "BL-1009 P-18",
+   "why": "depends; lane U: after BL-1008 P-11"
+  },
+  {
+   "from": "BL-1008 P-11",
+   "to": "BL-1009 P-18",
+   "why": "depends; lane U: after BL-1008 P-11"
+  },
+  {
+   "from": "BL-1010 P-01",
+   "to": "BL-1010 P-02",
+   "why": "depends: the route carries the field first"
+  },
+  {
+   "from": "BL-1009 P-14",
+   "to": "BL-1010 P-02",
+   "why": "lane D: after BL-1009 P-14 (then BL-1009 P-17 last)"
+  },
+  {
+   "from": "BL-1010 P-01",
+   "to": "BL-1010 P-03",
+   "why": "depends: pullstate.IsRecorded"
+  },
+  {
+   "from": "BL-1010 P-01",
+   "to": "BL-1010 P-07",
+   "why": "file order: servers.go"
+  },
+  {
+   "from": "BL-1010 P-06",
+   "to": "BL-1010 P-07",
+   "why": "file order: servers.go"
+  },
+  {
+   "from": "BL-1010 P-01",
+   "to": "BL-1010 P-09",
+   "why": "depends; file order servers.go (parity-routes, entrypoints are append-only)"
+  },
+  {
+   "from": "BL-1010 P-06",
+   "to": "BL-1010 P-09",
+   "why": "depends; file order servers.go (parity-routes, entrypoints are append-only)"
+  },
+  {
+   "from": "BL-1010 P-07",
+   "to": "BL-1010 P-09",
+   "why": "depends; file order servers.go (parity-routes, entrypoints are append-only)"
+  },
+  {
+   "from": "BL-1010 P-08",
+   "to": "BL-1010 P-09",
+   "why": "depends; file order servers.go (parity-routes, entrypoints are append-only)"
+  },
+  {
+   "from": "BL-1010 P-10",
+   "to": "BL-1010 P-11",
+   "why": "file order: saltmaster.go, applied after P-10"
+  },
+  {
+   "from": "BL-1010 P-07",
+   "to": "BL-1010 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1010 P-08",
+   "to": "BL-1010 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1010 P-09",
+   "to": "BL-1010 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1010 P-10",
+   "to": "BL-1010 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1010 P-11",
+   "to": "BL-1010 P-12",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1010 P-06",
+   "to": "BL-1010 P-13",
+   "why": "depends: actor helpers"
+  },
+  {
+   "from": "BL-1006 P-02",
+   "to": "BL-1010 P-13",
+   "why": "lane K (sources_import.go): after BL-1006 P-02"
+  },
+  {
+   "from": "BL-1006 P-06",
+   "to": "BL-1010 P-13",
+   "why": "lane K: BL-1006 P-02 merges only after the BL-1006 P-06 verdict (assumption A1)",
+   "assumption": "A1"
+  },
+  {
+   "from": "BL-1010 P-13",
+   "to": "BL-1010 P-14",
+   "why": "depends; lane K (matrix.go, matrix_test.go, drift_test.go): after BL-1007 P-03"
+  },
+  {
+   "from": "BL-1010 P-02",
+   "to": "BL-1010 P-14",
+   "why": "depends; lane K (matrix.go, matrix_test.go, drift_test.go): after BL-1007 P-03"
+  },
+  {
+   "from": "BL-1010 P-14",
+   "to": "BL-1010 P-22",
+   "why": "depends; lane K: after P-14 (last in lane)"
+  },
+  {
+   "from": "BL-1010 P-09",
+   "to": "BL-1010 P-22",
+   "why": "depends; lane K: after P-14 (last in lane)"
+  },
+  {
+   "from": "BL-1010 P-13",
+   "to": "BL-1010 P-22",
+   "why": "depends; lane K: after P-14 (last in lane)"
+  },
+  {
+   "from": "BL-1010 P-09",
+   "to": "BL-1010 P-15",
+   "why": "depends: route, state, CLI field names, servers.ts order"
+  },
+  {
+   "from": "BL-1010 P-01",
+   "to": "BL-1010 P-15",
+   "why": "depends: route, state, CLI field names, servers.ts order"
+  },
+  {
+   "from": "BL-1010 P-22",
+   "to": "BL-1010 P-15",
+   "why": "depends: route, state, CLI field names, servers.ts order"
+  },
+  {
+   "from": "BL-1010 P-19",
+   "to": "BL-1010 P-15",
+   "why": "depends: route, state, CLI field names, servers.ts order"
+  },
+  {
+   "from": "BL-1009 P-18",
+   "to": "BL-1010 P-15",
+   "why": "lane U: edits existing lines of entrypoints.json, after the earlier items lane U packets (last is BL-1009 P-18)"
+  },
+  {
+   "from": "BL-1010 P-01",
+   "to": "BL-1010 P-16",
+   "why": "depends; lane U: after BL-1009 P-18"
+  },
+  {
+   "from": "BL-1010 P-07",
+   "to": "BL-1010 P-16",
+   "why": "depends; lane U: after BL-1009 P-18"
+  },
+  {
+   "from": "BL-1009 P-18",
+   "to": "BL-1010 P-16",
+   "why": "depends; lane U: after BL-1009 P-18"
+  },
+  {
+   "from": "BL-1010 P-03",
+   "to": "BL-1010 P-17",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1010 P-15",
+   "to": "BL-1010 P-18",
+   "why": "depends: strings file, timeline, batch planner and doors"
+  },
+  {
+   "from": "BL-1010 P-17",
+   "to": "BL-1010 P-18",
+   "why": "depends: strings file, timeline, batch planner and doors"
+  },
+  {
+   "from": "BL-1009 P-15",
+   "to": "BL-1010 P-18",
+   "why": "depends: strings file, timeline, batch planner and doors"
+  },
+  {
+   "from": "BL-1009 P-16",
+   "to": "BL-1010 P-18",
+   "why": "depends: strings file, timeline, batch planner and doors"
+  },
+  {
+   "from": "BL-1010 P-06",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-07",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-08",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-09",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-10",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-11",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-12",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-13",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-14",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-19",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-22",
+   "to": "BL-1010 P-20",
+   "why": "depends: built and merged to the branch"
+  },
+  {
+   "from": "BL-1010 P-20",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-05",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-12",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-14",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-22",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-15",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-16",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-17",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-19",
+   "to": "BL-1010 P-21",
+   "why": "depends: verdict PASS, footprint doc and the whole build"
+  },
+  {
+   "from": "BL-1010 P-05",
+   "to": "OWNER BL-1010 D-2 (Salt permission)",
+   "why": "runbook handed to the owner"
+  },
+  {
+   "from": "OWNER BL-1010 D-2 (Salt permission)",
+   "to": "BL-1010 P-21",
+   "why": "owner gives the Salt permission on the master (D-2 A)"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1010 P-21)",
+   "to": "BL-1010 P-21",
+   "why": "typed remote message: step 3, first pull on UK-01",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1012 P-01",
+   "to": "BL-1012 P-02",
+   "why": "depends; lane S: after BL-1009 P-11"
+  },
+  {
+   "from": "BL-1009 P-03",
+   "to": "BL-1012 P-02",
+   "why": "depends; lane S: after BL-1009 P-11"
+  },
+  {
+   "from": "BL-1009 P-11",
+   "to": "BL-1012 P-02",
+   "why": "depends; lane S: after BL-1009 P-11"
+  },
+  {
+   "from": "BL-1012 P-01",
+   "to": "BL-1012 P-03",
+   "why": "depends; lane D: after BL-1009 P-12"
+  },
+  {
+   "from": "BL-1009 P-03",
+   "to": "BL-1012 P-03",
+   "why": "depends; lane D: after BL-1009 P-12"
+  },
+  {
+   "from": "BL-1009 P-09",
+   "to": "BL-1012 P-03",
+   "why": "depends; lane D: after BL-1009 P-12"
+  },
+  {
+   "from": "BL-1009 P-12",
+   "to": "BL-1012 P-03",
+   "why": "depends; lane D: after BL-1009 P-12"
+  },
+  {
+   "from": "BL-1012 P-02",
+   "to": "BL-1012 P-04",
+   "why": "depends; lane D: after P-03"
+  },
+  {
+   "from": "BL-1012 P-03",
+   "to": "BL-1012 P-04",
+   "why": "depends; lane D: after P-03"
+  },
+  {
+   "from": "BL-1009 P-10",
+   "to": "BL-1012 P-04",
+   "why": "depends; lane D: after P-03"
+  },
+  {
+   "from": "BL-1009 P-12",
+   "to": "BL-1012 P-04",
+   "why": "depends; lane D: after P-03"
+  },
+  {
+   "from": "BL-1012 P-02",
+   "to": "BL-1012 P-05",
+   "why": "depends; lane D: after P-04"
+  },
+  {
+   "from": "BL-1012 P-04",
+   "to": "BL-1012 P-05",
+   "why": "depends; lane D: after P-04"
+  },
+  {
+   "from": "BL-1009 P-12",
+   "to": "BL-1012 P-05",
+   "why": "depends; lane D: after P-04"
+  },
+  {
+   "from": "BL-1012 P-04",
+   "to": "BL-1012 P-06",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1012 P-05",
+   "to": "BL-1012 P-06",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1012 P-07",
+   "to": "BL-1012 P-06",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1012 P-03",
+   "to": "BL-1012 P-07",
+   "why": "depends; lane D: after P-05"
+  },
+  {
+   "from": "BL-1012 P-05",
+   "to": "BL-1012 P-07",
+   "why": "depends; lane D: after P-05"
+  },
+  {
+   "from": "BL-1009 P-10",
+   "to": "BL-1012 P-07",
+   "why": "depends; lane D: after P-05"
+  },
+  {
+   "from": "BL-1012 P-01",
+   "to": "BL-1012 P-08",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1012 P-02",
+   "to": "BL-1012 P-08",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1012 P-03",
+   "to": "BL-1012 P-08",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1012 P-04",
+   "to": "BL-1012 P-08",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1012 P-05",
+   "to": "BL-1012 P-08",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1012 P-06",
+   "to": "BL-1012 P-08",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1012 P-07",
+   "to": "BL-1012 P-08",
+   "why": "depends: merged and installed"
+  },
+  {
+   "from": "BL-1009 P-19",
+   "to": "BL-1012 P-08",
+   "why": "habit only: the packet says it shares no file with BL-1009 P-19",
+   "mode": "soft"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1012 P-08)",
+   "to": "BL-1012 P-08",
+   "why": "typed remote message: deploy the module to UK-01",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1002 P-06",
+   "to": "BL-1011 prototype approval",
+   "why": "prototype built, waits for the owner round"
+  },
+  {
+   "from": "BL-1003 P-05",
+   "to": "BL-1011 prototype approval",
+   "why": "prototype built, waits for the owner round"
+  },
+  {
+   "from": "BL-1005 P-07",
+   "to": "BL-1011 prototype approval",
+   "why": "prototype built, waits for the owner round"
+  },
+  {
+   "from": "BL-1006 P-01",
+   "to": "BL-1011 prototype approval",
+   "why": "prototype built, waits for the owner round"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1002 P-07",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1002 P-08",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1002 P-09",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1002 P-10",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1002 P-12",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1003 P-06",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1003 P-07",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1003 P-08",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1004 P-05",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1004 P-06",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1004 P-07",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1005 P-08",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1005 P-09",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1005 P-10",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1006 P-02",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1006 P-03",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1006 P-04",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1008 P-11",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1009 P-18",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1010 P-15",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1010 P-16",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1010 P-17",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1011 prototype approval",
+   "to": "BL-1010 P-18",
+   "why": "prototype approval (BL-1011)"
+  },
+  {
+   "from": "BL-1010 P-06",
+   "to": "BL-1010 P-01",
+   "why": "file order: servers.go; P-06 stays in rc.85, P-01 is deferred last"
+  },
+  {
+   "from": "BL-1009 P-17",
+   "to": "BL-1010 P-02",
+   "why": "deferred last: its own contract bump comes after the rc.84 bump (R2)"
+  },
+  {
+   "from": "BL-1009 P-17",
+   "to": "BL-1006 P-10",
+   "why": "lane D (outputschema.go): after the rc.84 contract bump; BL-1006 does its own bump in rc.85 (R2)"
+  },
+  {
+   "from": "BL-1006 P-09",
+   "to": "BL-1006 P-10",
+   "why": "depends: the door reports what the manager knows"
+  },
+  {
+   "from": "BL-1006 P-10",
+   "to": "BL-1006 P-11",
+   "why": "depends; lane D: help text and the contract bump follow the door change"
+  },
+  {
+   "from": "BL-1006 P-11",
+   "to": "BL-1006 P-12",
+   "why": "depends: the Evals read the help text and the doors"
+  },
+  {
+   "from": "BL-1006 P-09",
+   "to": "BL-1006 P-06",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1006 P-10",
+   "to": "BL-1006 P-06",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1006 P-11",
+   "to": "BL-1006 P-06",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1006 P-12",
+   "to": "BL-1006 P-06",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1006 P-12",
+   "to": "BL-1006 P-07",
+   "why": "depends: live proof step 7 reads through the manager"
+  },
+  {
+   "from": "BL-1007 P-10",
+   "to": "BL-1007 P-11",
+   "why": "depends: the review reads the spec"
+  },
+  {
+   "from": "BL-1007 P-10",
+   "to": "BL-1007 P-12",
+   "why": "depends: the prototype shows the states of the spec"
+  },
+  {
+   "from": "BL-1007 P-11",
+   "to": "BL-1007 P-13",
+   "why": "depends: the design review verdict comes before any build"
+  },
+  {
+   "from": "BL-1007 P-11",
+   "to": "BL-1007 P-14",
+   "why": "depends: the design review verdict comes before any build"
+  },
+  {
+   "from": "BL-1007 P-11",
+   "to": "BL-1007 P-15",
+   "why": "depends: the design review verdict comes before any build"
+  },
+  {
+   "from": "BL-1006 P-02",
+   "to": "BL-1007 P-13",
+   "why": "lane K (matrix.go, matrix_test.go): after BL-1006 P-02"
+  },
+  {
+   "from": "BL-1006 P-06",
+   "to": "BL-1007 P-13",
+   "why": "lane K: BL-1006 P-02 merges only after the BL-1006 P-06 verdict (assumption A1)",
+   "assumption": true
+  },
+  {
+   "from": "BL-1007 P-13",
+   "to": "BL-1007 P-15",
+   "why": "depends: the route reads the state; lane K (matrix.go) after P-13"
+  },
+  {
+   "from": "BL-1007 P-14",
+   "to": "BL-1007 P-15",
+   "why": "depends: the route starts the helper"
+  },
+  {
+   "from": "BL-1007 P-13",
+   "to": "BL-1007 P-16",
+   "why": "depends: route shape"
+  },
+  {
+   "from": "BL-1007 P-15",
+   "to": "BL-1007 P-16",
+   "why": "depends: switch route shape"
+  },
+  {
+   "from": "BL-1007 P-12",
+   "to": "OWNER BL-1007 B prototype approval",
+   "why": "prototype built, waits for the owner"
+  },
+  {
+   "from": "OWNER BL-1007 B prototype approval",
+   "to": "BL-1007 P-16",
+   "why": "owner approval of the B prototype"
+  },
+  {
+   "from": "OWNER BL-1007 B prototype approval",
+   "to": "BL-1007 P-17",
+   "why": "owner approval of the B prototype"
+  },
+  {
+   "from": "BL-1007 P-16",
+   "to": "BL-1007 P-17",
+   "why": "depends: functions and copy"
+  },
+  {
+   "from": "BL-1006 P-04",
+   "to": "BL-1007 P-17",
+   "why": "lane U: ConnectionsPage and entrypoints after BL-1006 P-04"
+  },
+  {
+   "from": "BL-1007 P-17",
+   "to": "BL-1007 P-18",
+   "why": "depends"
+  },
+  {
+   "from": "BL-1007 P-13",
+   "to": "BL-1007 P-19",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1007 P-14",
+   "to": "BL-1007 P-19",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1007 P-15",
+   "to": "BL-1007 P-19",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1007 P-16",
+   "to": "BL-1007 P-19",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1007 P-17",
+   "to": "BL-1007 P-19",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1007 P-18",
+   "to": "BL-1007 P-19",
+   "why": "depends: built on the feature branch"
+  },
+  {
+   "from": "BL-1007 P-18",
+   "to": "BL-1007 P-20",
+   "why": "depends: verdict GO, tests done"
+  },
+  {
+   "from": "BL-1007 P-19",
+   "to": "BL-1007 P-20",
+   "why": "depends: verdict GO"
+  },
+  {
+   "from": "OWNER typed remote message (BL-1007 P-20)",
+   "to": "BL-1007 P-20",
+   "why": "typed message: the owner presses the switch and takes the setting away himself",
+   "mode": "step"
+  },
+  {
+   "from": "BL-1007 P-15",
+   "to": "BL-1010 P-14",
+   "why": "depends; lane K (matrix.go, matrix_test.go, drift_test.go): after BL-1007 P-15"
+  },
+  {
+   "from": "BL-1007 P-19",
+   "to": "BL-1010 P-14",
+   "why": "lane K: BL-1007 P-15 merges only after the BL-1007 P-19 verdict (assumption A1)",
+   "assumption": true
+  },
+  {
+   "from": "BL-1007 P-17",
+   "to": "BL-1010 P-15",
+   "why": "lane U: edits existing lines of entrypoints.json, after the earlier items lane U packets"
+  }
+ ]
+}

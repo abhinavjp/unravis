@@ -1,0 +1,8 @@
+internal/capdata/capabilities.json
+internal/capdata/llms.txt
+docs/llms.txt
+internal/capabilities/docs.go
+internal/codemode/bindings/testdata/unravis.d.ts
+internal/clicore/cmdtree/testdata/commands.golden
+internal/clicore/cmdtree/testdata/adapter-contracts.golden
+internal/clicore/cmdtree/testdata/followups.golden

@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "item": "rc84-bl1002-p01-iis-series-keys",
+  "title": "BL-1002 P-01: IIS request log series keys and flags",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:94b3ec7"
+          ],
+          "rev": "94b3ec709601c214faf29a6c2baaa460ee8e9701",
+          "at": "2026-12-08T15:07:37.505Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:94b3ec7"
+          ],
+          "rev": "94b3ec709601c214faf29a6c2baaa460ee8e9701",
+          "at": "2026-12-08T15:07:51.956Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:66f6358"
+          ],
+          "rev": "66f6358ff5efec8404419c32e2c0fb9466c802c8",
+          "at": "2026-12-08T16:25:29.134Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:66f6358"
+          ],
+          "rev": "66f6358ff5efec8404419c32e2c0fb9466c802c8",
+          "at": "2026-12-08T16:25:41.574Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-08T16:25:41.574Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1002 P-01: IIS request log series keys and flags"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc84-bl1002-p01-iis-series-keys\",\"thread\":null,\"backlog\":[\"BL-1002\"]}"
+    },
+    {
+      "at": "2026-12-08T15:07:37.505Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T15:07:51.956Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T16:25:29.134Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-08T16:25:41.574Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc84-bl1002-p01-iis-series-keys",
+    "thread": null,
+    "backlog": [
+      "BL-1002"
+    ]
+  }
+}

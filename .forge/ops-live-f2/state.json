@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "item": "ops-live-f2",
+  "title": "ops live: audit line hides unchecked option text; MCP live refusal wording (OPS-R4B-F2)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:41:52.617Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:41:52.617Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:41:52.617Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:41:52.617Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:41:52.617Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0356d28"
+          ],
+          "rev": "0356d282cf9a6e0dbd10ea831efcdd58c34e802e",
+          "at": "2026-12-08T13:06:56.227Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0356d28"
+          ],
+          "rev": "0356d282cf9a6e0dbd10ea831efcdd58c34e802e",
+          "at": "2026-12-08T13:07:10.497Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-08T13:07:10.497Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:41:52.617Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:41:52.617Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T12:41:52.617Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "ops live: audit line hides unchecked option text; MCP live refusal wording (OPS-R4B-F2)"
+    },
+    {
+      "at": "2026-12-08T12:41:52.617Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T12:41:52.617Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T12:41:52.617Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T12:41:52.617Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T12:41:52.617Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T12:41:52.617Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/ops-live-f2\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-08T13:06:56.227Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T13:07:10.497Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/ops-live-f2",
+    "thread": null,
+    "backlog": []
+  }
+}

@@ -179,12 +179,24 @@ func (f *opsFlags) lowered(c *cobra.Command) ops.Lowered {
 
 // opsArgsText is the arguments of the call as one line for the audit log: the options that were given, then the verb's own
 // arguments. The log scrubs it again.
+// opsFreeTextFlag marks a flag whose text is free until the verb checks it; the audit line of a call that fails the check does not hold it.
+const opsFreeTextFlag = "ops-free-text"
+
 func opsArgsText(c *cobra.Command, args map[string]string) string {
 	var parts []string
 	c.LocalFlags().VisitAll(func(fl *pflag.Flag) {
-		if c.Flags().Changed(fl.Name) {
-			parts = append(parts, "--"+fl.Name+" "+fl.Value.String())
+		if !c.Flags().Changed(fl.Name) {
+			return
 		}
+		if _, free := fl.Annotations[opsFreeTextFlag]; free {
+			// Text the caller typed that has not been checked yet: it is never written to the audit line. Once the options pass
+			// their check, args holds the checked values (OPS-R4B-F2).
+			if args == nil {
+				parts = append(parts, "--"+fl.Name+" (not checked)")
+			}
+			return
+		}
+		parts = append(parts, "--"+fl.Name+" "+fl.Value.String())
 	})
 	keys := make([]string, 0, len(args))
 	for k := range args {
