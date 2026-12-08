@@ -129,7 +129,7 @@ func (l *AuditLog) Write(e AuditEntry) {
 		}
 		l.bursts[key] = &burst{first: e, start: now}
 	}
-	l.writeLocked(e)
+	_ = l.writeLocked(e, false)
 }
 
 // clean cuts the text a caller or a check chose to a short, clean form.
@@ -179,7 +179,7 @@ func (l *AuditLog) Try(e AuditEntry) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.writeLocked(e)
+	return l.writeLocked(e, true)
 }
 
 // Flush writes the counts of repeats still held back (on stop).
@@ -201,12 +201,15 @@ func (l *AuditLog) flushBursts(now time.Time, all bool) {
 		if b.n > 0 {
 			sum := b.first
 			sum.Time, sum.Repeated = now, b.n
-			_ = l.writeLocked(sum)
+			_ = l.writeLocked(sum, false)
 		}
 	}
 }
 
-func (l *AuditLog) writeLocked(e AuditEntry) error {
+// writeLocked appends one line. durable asks the disk to confirm it (fsync) before it returns: only the start line of an ops.read needs that,
+// because no start line on disk means no read, and a crash must not lose a line the read already relied on (OPS-R4B-F3). Other lines do not
+// pay for it, so a flood of refusals cannot slow the keeper.
+func (l *AuditLog) writeLocked(e AuditEntry, durable bool) error {
 	b, err := json.Marshal(e)
 	if err != nil {
 		return err
@@ -236,6 +239,12 @@ func (l *AuditLog) writeLocked(e AuditEntry) error {
 	if _, err := f.Write(b); err != nil {
 		_ = f.Close()
 		return err
+	}
+	if durable {
+		if err := f.Sync(); err != nil {
+			_ = f.Close()
+			return err
+		}
 	}
 	return f.Close()
 }

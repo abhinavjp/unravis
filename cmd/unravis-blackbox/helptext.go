@@ -74,7 +74,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               Administrator only. Or one of:
               --credential-stdin  standard input is JSON {"user","password"}
               --secret-handover <id> --keeper-pipe <name>  fetch both from the
-              key keeper`,
+              key keeper
+              --app-pipe <name> --handover-nonce <word>  INTERNAL, set by Unravis
+              on a PC with no key keeper: take the JSON from Unravis's one-time
+              private pipe. Never with the key keeper flags. Do not use by hand.`,
 	"clear-redis-password": `  clear-redis-password  Remove the saved password.`,
 	"redis-status": `  redis-status  Read-only: say in plain words where Redis recording stands and
               the one next step. Prints the read-only user script (for
@@ -85,6 +88,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               {"user","password"}, or --secret-handover <id> --keeper-pipe
               <name>), test them against Mongo on this machine, and save them sealed
               for this PC. Never printed. Administrator only.
+              --app-pipe <name> --handover-nonce <word>  INTERNAL, set by Unravis
+              on a PC with no key keeper: take the login from Unravis's one-time
+              private pipe instead. Never with the key keeper flags. Do not use
+              by hand.
               --mongo-address <host:port>  required, on this machine, no user or password
               --auth-db <name>  authentication database (admin when empty)
               --accept-wide  accept a user with more than read-only rights`,

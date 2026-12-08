@@ -140,7 +140,7 @@ async function expectRingOver(page: Page, target: Locator) {
   expect(Math.abs(r!.x - (t!.x - 4)) <= 6 && Math.abs(r!.y - (t!.y - 4)) <= 6, 'the ring is over the card button').toBe(true);
 }
 
-const CONNECT_REDIS = { title: 'Connect Redis', body: 'Redis was found on this server and the recorder cannot read it yet. Press Connect.' };
+const CONNECT_REDIS = { title: 'Connect Redis', body: 'Redis was found on this server and the recorder cannot read it yet. Press Save and check.' };
 
 test('UIT-CTOUR-01: opening the status of a server whose Redis needs access starts the one Connect step by itself, Done remembers it, and it does not come back', async ({ page, api }) => {
   await mockThisPc(page, api, { ...STATE.redisNeeds, ...STATE.mongoOk });
@@ -234,7 +234,7 @@ test('UIT-CTOUR-04: when MongoDB needs access and Redis is fine, the step is wor
     const status = await openStatus(page);
     const tour = tourOf(page);
     await expect(tour.getByRole('heading', { name: 'Connect MongoDB' })).toBeVisible();
-    await expect(tour.getByText(/^MongoDB was found on this server and the recorder cannot read it yet\. Press Connect\.$/)).toBeVisible();
+    await expect(tour.getByText(/^MongoDB was found on this server and the recorder cannot read it yet\. Press Save and check\.$/)).toBeVisible();
     await expectRingOver(page, status.locator('[data-tour="connect-access"]'));
     await shot(page, 'ctour-04-mongo-connect');
   }

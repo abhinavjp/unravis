@@ -1,3 +1,7 @@
+import { FORM } from './blackboxConnectionCopy';
+import { GUIDE } from './blackboxGuideCopy';
+import { DETAIL } from './blackboxDetailCopy';
+
 /**
  * Every word of the Blackbox first-run tour. Plain words for a first-time investigator.
  * A step has a title of at most five words and a body of at most 25 words (tested). All text is fixed here: nothing from a recording or from storage is shown.
@@ -16,15 +20,15 @@ export const TOUR_STEP_COPY: Record<string, { title: string; body: string }> = {
 };
 
 const CONNECT_NAME = { redis: 'Redis', mongo: 'MongoDB' } as const;
-/** The Connect step, by state. Each sentence names the real button label of the card (blackboxRedisCopy, blackboxMongoCopy). The name is fixed. */
+/** The Connect step, by state. Each sentence names the real button label in the status modal. The name is fixed. */
 const CONNECT_BODY: Record<string, (n: string) => string> = {
-  none: (n) => n + ' was found on this server and the recorder cannot read it yet. Press Connect.',
-  refused: (n) => n + ' refused the recorder’s password. Press Fix sign-in.',
-  denied: (n) => n + ' let the recorder sign in, but would not let it read. Press Fix sign-in.',
-  down: (n) => 'The recorder cannot reach ' + n + ' on this server. Press Check again.',
-  old: (n) => n + ' is older than version 6, so it has no read-only user. Press Review.',
-  wide: (n) => 'The recorder reads ' + n + ' with an account that can write. Press Fix sign-in.',
-  'not-trusted': (n) => 'Another program answers where ' + n + ' should be, so the recorder did not sign in. Press Check again.'
+  none: (n) => n + ' was found on this server and the recorder cannot read it yet. Press ' + FORM.save + '.',
+  refused: (n) => n + ' refused the recorder’s password. Press ' + FORM.save + '.',
+  denied: (n) => n + ' let the recorder sign in, but would not let it read. Press ' + GUIDE.check + '.',
+  down: (n) => 'The recorder cannot reach ' + n + ' on this server. Press ' + DETAIL.changeAddress + '.',
+  old: (n) => n + ' is older than version 6, so it has no read-only user. Press ' + DETAIL.dbSetup(n) + '.',
+  wide: (n) => 'The recorder reads ' + n + ' with an account that can write. Press ' + DETAIL.dbSetup(n) + '.',
+  'not-trusted': (n) => 'Another program answers where ' + n + ' should be, so the recorder did not sign in. Press ' + DETAIL.dbSetup(n) + '.'
 };
 const CONNECT_KINDS: Record<'redis' | 'mongo', string[]> = {
   redis: ['none', 'refused', 'denied', 'old', 'down', 'not-trusted'],

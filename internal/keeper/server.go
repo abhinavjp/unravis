@@ -562,7 +562,14 @@ const sidSystem = "S-1-5-18"
 // systemCaller says whether the caller is SYSTEM or runs in Windows session 0 (services). The person's own Unravis is neither: it runs in
 // an interactive session as the person. Both values come from the operating system (the pipe token), never from the request.
 func systemCaller(c Caller) bool {
-	return strings.EqualFold(c.SID, sidSystem) || c.Session == 0
+	return strings.EqualFold(c.SID, sidSystem) || c.Session == 0 || serviceSID(c.SID)
+}
+
+// serviceSID says whether the SID is one of the Windows service accounts: LocalService (S-1-5-19), NetworkService (S-1-5-20) or a service's
+// own account (NT SERVICE\*, S-1-5-80-...). Services normally run in session 0, which already refuses them; this also refuses them by who they
+// are, so a service account that somehow holds a token in another session is still not the person (OPS-R4B-F1).
+func serviceSID(sid string) bool {
+	return strings.EqualFold(sid, "S-1-5-19") || strings.EqualFold(sid, "S-1-5-20") || strings.HasPrefix(strings.ToUpper(sid), "S-1-5-80-")
 }
 
 // AllowSystem adds an operation to the ones SYSTEM and session 0 may call. Only the operation of the live ops reader (OPS-R4b) belongs here;

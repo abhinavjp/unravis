@@ -295,18 +295,17 @@ func TestRedisCredentialRouteValidatesBeforeKeeper(t *testing.T) {
 	}
 }
 
-func TestRedisCredentialRouteNeedsKeeper(t *testing.T) {
+func TestRedisCredentialRouteWithoutKeeperUsesThePrivatePipe(t *testing.T) {
 	b := newBBEnv(t, nil)
 	res := b.post(redisCredPath, plantedBody)
-	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), `"reason":"redis-needs-keeper"`) ||
-		!strings.Contains(res.Body.String(), "Saving a Redis password needs the Unravis Key Keeper service, which is not set up on this machine. Nothing was saved.") {
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"ok":true`) {
 		t.Errorf("%d %s", res.Code, res.Body)
 	}
 	if strings.Contains(res.Body.String(), plantedSecret) {
 		t.Error("the answer holds the password")
 	}
-	if got := b.pc.callLog(); len(got) != 0 {
-		t.Errorf("the PC was changed: %v", got)
+	if got := b.pc.callLog(); len(got) != 1 || got[0] != "set-redis-password" {
+		t.Errorf("the PC calls were %v", got)
 	}
 }
 

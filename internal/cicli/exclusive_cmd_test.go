@@ -65,13 +65,23 @@ func TestExclusiveNeedsAResourceAndACommand(t *testing.T) {
 // With --max-wait the command gives up with exit 75, names the holder from the lock file, says how long it waited, repeats the
 // wait line with --progress-every, never runs the command and never touches the lock file.
 func TestExclusiveMaxWaitGivesUpAndNamesTheHolder(t *testing.T) {
+	now := time.Now()
+	t.Cleanup(localci.SetExclusiveClockForTest(
+		func() time.Time { return now },
+		func(d time.Duration) <-chan time.Time {
+			now = now.Add(d)
+			ch := make(chan time.Time, 1)
+			ch <- now
+			return ch
+		},
+	))
 	state := t.TempDir()
 	locks := filepath.Join(state, "locks")
 	if err := os.MkdirAll(locks, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	lock := filepath.Join(locks, "res.lock")
-	if err := os.WriteFile(lock, []byte(fmt.Sprintf("%d %d", os.Getpid(), time.Now().Add(-5*time.Minute).Unix())), 0o600); err != nil {
+	if err := os.WriteFile(lock, []byte(fmt.Sprintf("%d %d", os.Getpid(), now.Add(-5*time.Minute).Unix())), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(state, "ran")

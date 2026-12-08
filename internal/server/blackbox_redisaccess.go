@@ -130,7 +130,7 @@ func bbRedisPCFailure(w http.ResponseWriter, err error) {
 		return
 	}
 	switch te.Reason {
-	case blackbox.ReasonDeclined, blackbox.ReasonHelperChanged, blackbox.ReasonNoProgram, blackbox.ReasonInvalid, blackbox.ReasonNotInstall, string(blackbox.ReasonNoAdmin):
+	case blackbox.ReasonDeclined, blackbox.ReasonHelperChanged, blackbox.ReasonNoProgram, blackbox.ReasonInvalid, blackbox.ReasonNotInstall, blackbox.ReasonHandoverFailed, string(blackbox.ReasonNoAdmin):
 		what, next := blackbox.FailureWords(te.Reason)
 		writeJSON(w, http.StatusUnprocessableEntity, bbFailure{Error: what, Reason: te.Reason, What: what, Next: next}, 4096)
 		return
@@ -146,10 +146,7 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	k := h.redisKeeperFor()
-	if k == nil && !h.demo {
-		writeJSON(w, http.StatusServiceUnavailable, bbFailure{Error: bbRedisNeedsKeeperText, Reason: blackbox.ReasonRedisNeedsKeeper, What: bbRedisNeedsKeeperText, Next: "Use the Unravis installer that sets up the key keeper."}, 4096)
-		return
-	}
+	viaPipe := k == nil && !h.demo // no keeper: the login goes to the helper over a one-time private pipe (BL-998)
 	var req bbRedisCredentialReq
 	if !h.readRedisCredential(w, r, &req) {
 		return
@@ -173,7 +170,7 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	hasUser := req.User != ""
 	ho := keeper.SecretHandover{ID: bbRedisDemoHandoverID}
-	if !h.demo {
+	if !h.demo && !viaPipe {
 		var err error
 		// A request that is cancelled after the keeper stored the secret must still learn its id, or it cannot revoke it.
 		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), bbActionTimeout)
@@ -193,8 +190,17 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 			_ = k.RevokeSecretHandover(rctx, ho.ID)
 		}()
 	}
-	req = bbRedisCredentialReq{}
-	if err := pc.SetRedisPassword(ctx, ho.ID, ho.Pipe); err != nil {
+	var err error
+	if viaPipe {
+		var delivered bool
+		delivered, err = pc.SetRedisPasswordPipe(ctx, req.User, req.Password)
+		h.event(r, "blackbox_login_handover", "kind", blackbox.HandoverRedis, "via", "private-pipe", "delivered", delivered, "outcome", bbHandoverOutcome(err))
+		req = bbRedisCredentialReq{}
+	} else {
+		req = bbRedisCredentialReq{}
+		err = pc.SetRedisPassword(ctx, ho.ID, ho.Pipe)
+	}
+	if err != nil {
 		bbRedisPCFailure(w, err)
 		return
 	}

@@ -268,9 +268,15 @@ type redisSource struct {
 	CredStdin  bool
 	HandoverID string
 	Pipe       string
+	// AppPipe and Nonce: the login comes from the app's own one-time pipe (no key keeper on this PC). Never with the other sources.
+	AppPipe string
+	Nonce   string
 }
 
 func (s redisSource) valid() bool {
+	if s.AppPipe != "" || s.Nonce != "" {
+		return !s.CredStdin && s.HandoverID == "" && s.Pipe == "" && validAppPipe(s.AppPipe) && validNonce(s.Nonce)
+	}
 	if s.HandoverID == "" && s.Pipe == "" {
 		return true
 	}
@@ -282,6 +288,9 @@ func (s redisSource) valid() bool {
 func (d deps) readRedisSecret(src redisSource) (user, pw, reason string) {
 	if !src.valid() {
 		return "", "", reasonRedisInvalid
+	}
+	if src.AppPipe != "" {
+		return d.redisSecretFromApp(src)
 	}
 	if src.HandoverID != "" {
 		return d.redisSecretFromKeeper(src)
@@ -328,6 +337,20 @@ func (d deps) redisPasswordFromConsole() (pw, reason string) {
 		return "", reasonRedisInvalid
 	}
 	return pw, ""
+}
+
+// redisSecretFromApp takes the credential from the app's one-time pipe. Every way it can fail is the one fixed reason.
+func (d deps) redisSecretFromApp(src redisSource) (user, pw, reason string) {
+	fetch := d.appHandover
+	if fetch == nil {
+		fetch = fetchAppPipe
+	}
+	doc, err := fetch(context.Background(), src.AppPipe, src.Nonce, "redis")
+	defer wipe(doc)
+	if err != nil {
+		return "", "", reasonLoginHandover
+	}
+	return parseRedisCredential(doc, true)
 }
 
 func (d deps) redisSecretFromKeeper(src redisSource) (user, pw, reason string) {

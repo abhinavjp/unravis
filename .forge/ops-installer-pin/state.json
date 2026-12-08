@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "item": "ops-installer-pin",
+  "title": "Installer writes the AI reader pin (OPS-R4B-I1)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:50:07.858Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:50:07.858Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:50:07.858Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:50:07.858Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:50:07.858Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:742e733"
+          ],
+          "rev": "742e7333a40788cd2507dc6800c2646911461bfe",
+          "at": "2026-12-07T17:10:20.125Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:742e733"
+          ],
+          "rev": "742e7333a40788cd2507dc6800c2646911461bfe",
+          "at": "2026-12-07T17:10:37.054Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ef0725c"
+          ],
+          "rev": "ef0725c3b935e776fa0a78e55e9bbf109da1f9d5",
+          "at": "2026-12-07T17:42:53.005Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ef0725c"
+          ],
+          "rev": "ef0725c3b935e776fa0a78e55e9bbf109da1f9d5",
+          "at": "2026-12-07T17:43:18.335Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-07T17:43:18.335Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:50:07.858Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:50:07.858Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-07T16:50:07.858Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Installer writes the AI reader pin (OPS-R4B-I1)"
+    },
+    {
+      "at": "2026-12-07T16:50:07.858Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:50:07.858Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:50:07.858Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:50:07.858Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:50:07.858Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:50:07.858Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/ops-installer-pin\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T17:10:20.125Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T17:10:37.054Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-07T17:42:53.005Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T17:43:18.335Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/ops-installer-pin",
+    "thread": null,
+    "backlog": []
+  }
+}
