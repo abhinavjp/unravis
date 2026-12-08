@@ -40,6 +40,22 @@ function Get-HiddenConversionTargets {
     )
 }
 
+# The task cmdlets are reached only through these two wrappers. Tests put scriptblocks into $script:TaskApi (Get, Set) so that they can never
+# see or change a real scheduled task of the PC; by default the real Get-ScheduledTask / Set-ScheduledTask run.
+if (-not $script:TaskApi) { $script:TaskApi = @{ Get = $null; Set = $null } }
+function Get-TaskForConversion {
+    param([string]$Name)
+    if ($script:TaskApi.Get) { return @(& $script:TaskApi.Get $Name) }
+    return @(Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue)
+}
+function Set-TaskForConversion {
+    param([string]$TaskName, [string]$TaskPath, $Action, $Settings)
+    $p = @{ TaskName = $TaskName; TaskPath = $TaskPath; Settings = $Settings }
+    if ($PSBoundParameters.ContainsKey('Action')) { $p.Action = $Action }
+    if ($script:TaskApi.Set) { & $script:TaskApi.Set $p; return }
+    Set-ScheduledTask @p | Out-Null
+}
+
 function Get-OriginalActionsPath { return (Join-Path (Get-HiddenLauncherDir) 'original-actions.json') }
 
 # Read-OriginalActions: the saved originals as an ordered hashtable keyed by task path + name ('\Unravis-Housekeeping').
@@ -87,7 +103,7 @@ function Convert-TasksToHidden {
     $saved = Read-OriginalActions
     $launcher = $null
     foreach ($target in (Get-HiddenConversionTargets)) {
-        $tasks = @(Get-ScheduledTask -TaskName $target.Name -ErrorAction SilentlyContinue)
+        $tasks = @(Get-TaskForConversion $target.Name)
         if ($tasks.Count -eq 0) { Write-Output "$($target.Name): not installed, nothing to do"; continue }
         foreach ($task in $tasks) {
             $key = ([string]$task.TaskPath).TrimEnd('\') + '\' + $task.TaskName
@@ -101,11 +117,12 @@ function Convert-TasksToHidden {
                             $a = @{ Execute = [string]$_.Execute }
                             if ([string]$_.Arguments) { $a.Argument = [string]$_.Arguments }
                             if ([string]$_.WorkingDirectory) { $a.WorkingDirectory = [string]$_.WorkingDirectory }
+                            # hidden-windows: allow -Undo restores the ORIGINAL action on purpose (it was not hidden before the conversion)
                             New-ScheduledTaskAction @a
                         })
                     $settings = $task.Settings
                     $settings.Hidden = [bool]$rec.Hidden
-                    Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $actions -Settings $settings | Out-Null
+                    Set-TaskForConversion -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $actions -Settings $settings
                     $saved.Remove($key)
                     Write-OriginalActions $saved
                     Write-Output "${label}: restored the original action"
@@ -117,7 +134,7 @@ function Convert-TasksToHidden {
                     if ($task.Settings.Hidden) { Write-Output "${label}: already hidden, left as it is"; continue }
                     if (-not $PSCmdlet.ShouldProcess($label, 'Set Settings.Hidden')) { Write-Output "${label}: would set Settings.Hidden"; continue }
                     $settings = $task.Settings; $settings.Hidden = $true
-                    Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Settings $settings | Out-Null
+                    Set-TaskForConversion -TaskName $task.TaskName -TaskPath $task.TaskPath -Settings $settings
                     Write-Output "${label}: action already hidden, task flagged hidden"
                     continue
                 }
@@ -145,7 +162,7 @@ function Convert-TasksToHidden {
                 }
                 $settings = $task.Settings
                 $settings.Hidden = $true
-                Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $new -Settings $settings | Out-Null
+                Set-TaskForConversion -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $new -Settings $settings
                 Write-Output "${label}: converted to a hidden, logged action (log $($target.Log))"
             } catch {
                 Write-Output "${label}: FAILED, left as it was: $($_.Exception.Message -replace '\s+', ' ')"

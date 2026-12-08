@@ -15,14 +15,12 @@ $script:setCalls = @()
 $script:fakeTasks = @()
 function Register-ScheduledTask { $script:registerCalled = $true }
 function Unregister-ScheduledTask { $script:registerCalled = $true }
-function Set-ScheduledTask {
-    [CmdletBinding()] param($TaskName, $TaskPath, $Action, $Settings, $Trigger, $Principal)
-    $script:setCalls += [pscustomobject]@{ TaskName = $TaskName; TaskPath = $TaskPath; Action = @($Action); Settings = $Settings; Trigger = $Trigger; Principal = $Principal }
+# The converter reaches the task cmdlets only through $script:TaskApi, so these hooks always win over the real tasks of this PC.
+$script:TaskApi = @{
+    Get = { param($Name) @($script:fakeTasks | Where-Object { $_.TaskName -eq $Name }) }
+    Set = { param($P) $script:setCalls += [pscustomobject]@{ TaskName = $P.TaskName; TaskPath = $P.TaskPath; Action = @($P.Action); Settings = $P.Settings; Trigger = $P.Trigger; Principal = $P.Principal } }
 }
-function Get-ScheduledTask {
-    [CmdletBinding()] param($TaskName, $TaskPath)
-    return @($script:fakeTasks | Where-Object { $_.TaskName -eq $TaskName })
-}
+# hidden-windows: allow stand-in for the ScheduledTasks module on a machine without it; creates an in-memory object, no task, no process
 if (-not (Get-Command New-ScheduledTaskAction -ErrorAction SilentlyContinue)) {
     # no ScheduledTasks module on this machine (not Windows): a stand-in with the properties the code uses
     function New-ScheduledTaskAction { [CmdletBinding()] param([string]$Execute, [string]$Argument, [string]$WorkingDirectory) return [pscustomobject]@{ Execute = $Execute; Arguments = $Argument; WorkingDirectory = $WorkingDirectory } }
