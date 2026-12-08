@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "item": "bl-1004-sql-deadlocks-top-statements",
+  "title": "SQL deadlocks, plan changes and top statements in the charts",
+  "stage": "plan",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1004-sql-deadlocks-top-statements/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:15:02.394Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:15:02.509Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:15:02.633Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:15:02.758Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1004-sql-deadlocks-top-statements/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:15:06.897Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:15:07.022Z"
+    },
+    "plan": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1004-sql-deadlocks-top-statements/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:15:07.140Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:15:07.140Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:58:53.448Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:58:53.448Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:58:53.448Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T10:58:53.448Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "SQL deadlocks, plan changes and top statements in the charts"
+    },
+    {
+      "at": "2026-12-08T10:58:53.448Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1004\"]}"
+    },
+    {
+      "at": "2026-12-08T11:15:02.394Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:15:02.509Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T11:15:02.633Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "The prototype round for the screens is BL-1011 and runs after this plan; UI packets P-05 to P-07 wait for its approval."
+    },
+    {
+      "at": "2026-12-08T11:15:02.758Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "Owner decisions D-1 to D-6 are listed in decisions.md with recommendations; they are asked by the coordinator, not here."
+    },
+    {
+      "at": "2026-12-08T11:15:06.897Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:15:07.022Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-08T11:15:07.140Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1004"
+    ]
+  }
+}

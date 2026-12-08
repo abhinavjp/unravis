@@ -1,0 +1,51 @@
+# P-03 The import check says which computer a log names
+
+Wave: W0 (read-only plumbing: the check only reads the file it is given). Risk: low. Release: rc.84. Covers REQ-010, REQ-012, REQ-014.
+
+## Outcome
+
+Each file in the answer of `POST /api/cases/{id}/imports/check` carries `computer: {state, name, label}` with `state` `listed`, `unlisted` or `none`. The existing `verdict` values and every existing field stay as they are. Nothing is imported or written.
+
+## Write scope
+
+- `internal/server/import_check.go`
+- `internal/server/import_check_computer_test.go` (new)
+
+## Must not change
+
+- Any file outside `## Write scope`.
+- The sealed secret path: no secret, key or password may enter a new answer, log line, audit line or error (REQ-070).
+- Any remote write: this packet only reads servers (REQ-072).
+- The meaning of `verdictNeedsComputer` and `verdictNoComputer` (`import_check.go:48-55`): the BL-979 rule that a log naming an unlisted computer keeps the fix stays.
+- Importers (`internal/importer/*`): read `Report.ObservedHosts` only.
+
+## Changes
+
+1. For a file that is `ready`, resolve the observed names through the host list with `importer.HostKey` rules: no name seen gives `none`; every name listed gives `listed` with the label; a name not listed cannot occur on a `ready` file (it would be `needs-computer`), so `unlisted` is set only on `needs-computer` with `name` = the first observed name (the existing `serverName`).
+2. For `no-computer` (the file names none and no host was picked) set `computer.state` `none`.
+3. Never put a raw name longer than the importer's `maxHostNameBytes` into the answer; never put a name from a `ready` file that is not listed.
+4. Keep `serverName` as it is for old callers.
+
+## Proof
+
+- Real data path: the new test imports an HTTPERR-shaped log (names no computer) and an IIS log that names `OTHER-HOST`; the live check is P-21 step 7 with a real UK-01 log.
+
+## Depends on
+
+None.
+
+## Eval
+
+1. `go test ./internal/server -run 'TestImportCheckComputer' -count=1` passes with sub-tests named `none`, `listed`, `unlisted`, `fqdn-short-name`, `case-and-trailing-dot`.
+2. `go test ./internal/server -run 'TestImportCheck' -count=1` passes (existing tests unchanged).
+3. `grep -c 'computer' internal/server/import_check.go` is at least 4.
+4. `go test ./internal/hosts ./internal/importer/... -count=1` passes (nothing else moved).
+5. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0
+6. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0)
+
+## Parity
+
+- CLI: `later: BL-954` (import and its check from the CLI with `--yes` is that item; there is no CLI check today).
+- MCP: `no: the check reads a file the person hands the app and is part of an import, which MCP never does`.
+- Code mode: `no: same reason as MCP, the import is an owner operation`.
+- Eval that the field reaches the screen: P-17 eval 2 reads `computer.state` from this packet's golden JSON.

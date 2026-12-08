@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "item": "bl-1009-fast-paths",
+  "title": "Fast paths: per-minute roll-ups, still running handle, 8-source batch reader (R9, R1h)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1009-fast-paths/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:18:22.274Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:18:22.398Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:18:31.924Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:18:32.544Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1009-fast-paths/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:18:32.665Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:18:32.791Z"
+    },
+    "plan": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1009-fast-paths/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:18:32.912Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:18:33.032Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:18:33.032Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:04:06.665Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:04:06.665Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T11:04:06.665Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Fast paths: per-minute roll-ups, still running handle, 8-source batch reader (R9, R1h)"
+    },
+    {
+      "at": "2026-12-08T11:04:06.665Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1009\"]}"
+    },
+    {
+      "at": "2026-12-08T11:18:22.274Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:18:22.398Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T11:18:31.924Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "W0 backend has no screen; the UI packet P-18 waits for the BL-1011 prototype and approval."
+    },
+    {
+      "at": "2026-12-08T11:18:32.544Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "Owner decisions D-1..D-6 are open in decisions.md; spec assumes the recommended answers and says what changes otherwise."
+    },
+    {
+      "at": "2026-12-08T11:18:32.665Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:18:32.791Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-08T11:18:32.912Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:18:33.032Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1009"
+    ]
+  }
+}

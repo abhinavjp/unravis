@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "item": "bl-1003-iis-queue-chart",
+  "title": "IIS request queue per app pool chart group",
+  "stage": "prototype",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1003-iis-queue-chart/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:17:30.710Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:17:30.856Z"
+    },
+    "prototype": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1003-iis-queue-chart/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:17:36.537Z",
+          "note": null
+        },
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1003-iis-queue-chart/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:17:36.666Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:17:36.666Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.345Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.345Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.345Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.345Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.345Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.345Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T10:57:09.345Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "IIS request queue per app pool chart group"
+    },
+    {
+      "at": "2026-12-08T10:57:09.345Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1003\"]}"
+    },
+    {
+      "at": "2026-12-08T11:17:30.710Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:17:30.856Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T11:17:36.537Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:17:36.666Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "plan-complete: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1003"
+    ]
+  }
+}

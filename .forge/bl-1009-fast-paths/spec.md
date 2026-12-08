@@ -1,0 +1,85 @@
+# BL-1009 Fast paths: spec
+
+Traced to `context.md` (Goal, PDF R9 lines 245-251, R2 line 168) and `decisions.md` (D-1 to D-6). It assumes the recommended answer of each decision. Numbers marked SET-BY-P-04 are not guessed here: packet P-04 sets them from the measurements of P-01 and P-02 and records them in `docs/blackbox/FASTPATHS-FOOTPRINT.md`. Any packet that holds one of those numbers depends on P-04.
+
+## Terms (plain)
+
+- **Minute roll-up:** for each UTC minute and each numeric figure of a Blackbox recording: how many readings, their sum, lowest, highest, first and last. The average is sum divided by count.
+- **Raw:** the hourly sample files, as today.
+- **Auto:** the reader chooses roll-up or raw by rules in REQ-010.
+
+## Requirements: the roll-up
+
+**REQ-001 What a roll-up holds.** For each minute and figure: `count`, `sum`, `min`, `max`, `first`, `last` (first and last by time), plus the minute start in UTC. The average is derived (sum / count), never stored and never averaged again across minutes except as sum divided by count (Azure and Prometheus pages, `research/F-rollups-and-ranked-answers-primary.md` section 2). Check: `go test ./internal/blackbox -run TestBL1009Fold -count=1` (P-03) on a fixture with known values.
+
+**REQ-002 Same figures as the series.** The set of figure keys, their names and units equal the `lines` of `buildBBSeries` for the same samples (same tree walk, same skipped fields, same name rules, same rate rule). Check: a test folds the fixture and builds a series; the two key sets are equal.
+
+**REQ-003 Percentile figures.** Keys that are percentiles (`.p50`, `.p95`, `.p99`, and the IIS log time percentiles) keep `min`, `max`, `last` and `count`; they have no `sum`, so no average is offered for them ("do not take the average of an average", Prometheus). A reader asked for the average of such a figure gets `max` and says so. Check: `TestBL1009FoldPercentiles`.
+
+**REQ-004 Counters become rates first.** A cumulative counter becomes a rate between two readings of the same run before it is rolled up; a reset (counter lower than before) and a run change give no rate (`internal/server/blackbox_series.go:552-565`). Check: fixture with a reset and a restart; the roll-up has no value for the reset minute.
+
+**REQ-005 Gaps are absent.** A minute with no readings has no row. A figure not read in a minute (a group skipped, a counter missing) has no entry for that minute. Nothing is written as zero. `count` stays so a thin minute (1 reading of 4) can be seen. Check: fixture with a missing group; golden has no zero.
+
+**REQ-006 Size limit.** A roll-up file holds at most `MaxRollupKeys` figures (SET-BY-P-04; the series answer today caps at 400, `bbSeriesMaxKeys`). When a recording has more, the file says `overflow: true` and lists how many figures were left out, and readers report the answer as truncated (never silently). Check: `TestBL1009Overflow`.
+
+**REQ-007 Built by the recorder, at low priority.** When an hour file is closed (the hour roll), the recorder builds the roll-up of that hour in the background. Rules: one build in flight; sampling never waits for it; no time limit anywhere; work is bounded by file size (`MaxRollupInputBytes`, SET-BY-P-04) and decoded samples; the recorder's below-normal priority stays (`internal/blackbox/host.go:111-113`). If a build is still running when the next hour closes, or the recorder is over its own CPU, heap or private-bytes budget, the build is skipped and tried again by backfill (REQ-008), with a `throttled` marker using existing reasons only (`still-running` or `own-cpu`, group name `rollup`, `internal/blackbox/throttle.go:10-17`; the closed set of reasons does not grow). Check: `TestBL1009BuildNeverBlocksAppend` (an Append during a slow fake build returns within the normal test bound without waiting for the build, measured by a channel, not a clock), `TestBL1009ThrottledMarker` (marker detail `still-running:rollup` passes `parseThrottleDetail`).
+
+**REQ-008 Catch-up.** Closed hours without a roll-up (history from before the update, a skipped build, a build that failed) are filled in at low priority, newest first, at most `BackfillPerPass` hours per housekeeping pass (SET-BY-P-04), one in flight, never the file being written. Check: `TestBL1009Backfill` (24 hours without roll-ups, 3 passes, order newest first, count per pass equals the limit).
+
+### The roll-up file
+
+**REQ-009 Equal to raw.** On a window that starts and ends on a whole UTC minute, the count, lowest, highest and average of a figure read from roll-ups equal those read from raw (average within 1e-9 relative), and a series built from roll-ups equals the raw series when the bucket is a whole number of minutes and the window is minute-aligned (averages, lowest, highest, first, last). Check: `TestBL1009RollupEqualsRaw` on a fixture of 3 hours at 15 s cadence with gaps, a restart and a counter reset.
+
+**REQ-010 Resolution input (D-2).** One optional input `resolution`: `raw`, `auto`, or a whole number of minutes 1 to 60 (`minute` is accepted as 1). `auto` is the default. `auto` means: summary reads use roll-ups where an hour has one; series reads use roll-ups when the window is longer than 2 hours or the predicted raw read exceeds the caps (REQ-014); row reads (`ops blackbox` without `--summary`, `--events`) always use raw and refuse minute with a plain message. `raw` never reads a roll-up. A number N reads roll-ups and merges them into N-minute steps (counts and sums added, lowest and highest taken, first and last kept by time). Check: `TestBL1009ResolutionParse` (all accepted and refused values), `TestBL1009Merge` (N=5 and N=60 against a direct fold).
+
+**REQ-011 Whole minutes.** A read from roll-ups widens the window to whole minutes (start down, end up) and says so in the answer's `start` and `end`. Check: a window 10:00:20 to 10:59:40 answers 10:00:00 to 11:00:00.
+
+**REQ-012 Say what was used.** An answer that used roll-ups carries `resolution` (what was used: `minute`, `raw` or `mixed`), `resolutionMinutes`, and `rollup`: hours read from roll-up, hours read raw, hours with neither (a gap). The chart and the agent can tell a summary from the real readings. In plain words for people: "Each point is the average of one minute; the lowest and highest are kept. Zoom in for every reading." Check: schema test of the three fields; golden answer.
+
+**REQ-013 No mixing in one hour.** An hour is read from its roll-up or from raw, never both for the same minute (Mimir page). The open hour (being written) is read raw. Check: `TestBL1009MixedHours` (hours 1 and 3 with roll-ups, hour 2 without: counts add up with no double count).
+
+**REQ-014 Predicted size, never time.** Before reading, the reader adds the sizes of the manifest files that overlap the window and have no roll-up (`FileEntry` sizes, `internal/blackbox/manifest.go`). If the sum is above `PredictedRawLimitBytes` (SET-BY-P-04; the present caps are 128 MiB per read, `reader.go:88`, and 256 MiB for `ops`, `caps.go:14`) the call does not start the read inline. Check: `TestBL1009PredictRaw`.
+
+**REQ-015 "Still running" (D-3).** On the dashboard's series route, a call that REQ-014 stops returns HTTP 202 and a status object inside the normal answer shape: `{ "status": "running", "handle": "<id>", "retryAfterSeconds": n, "keepsForSeconds": 600, "progress": { "hoursRead": a, "hoursTotal": b } }`. Closed statuses: `running`, `ready`, `failed`, `expired`. The same tool called again with `resultId` (MCP, Code mode), `--result-id` (CLI) or `resultId` (route body) returns the same object while running and the full answer when ready. At most 8 handles, kept 10 minutes (the BL-388 value, `internal/mcp/bridge.go:23`), released at shutdown. A failed read says why and is never retried by itself. `progress` appears only when `hoursTotal` is known (it is, from the manifest). Not used: elapsed time as a trigger, MCP Tasks as the only handle. `ops_blackbox` (a child process that exits) does not get a handle: it answers with `meta.coverage` "partial" and the hint to ask for `resolution` minute (D-3). Check: `TestBL1009HandleLifecycle` (create, running, ready, expired, 9th handle refused with a plain message), `TestBL1009NoTimeTrigger` (a fake clock moved by an hour changes nothing about which call gets a handle).
+
+**REQ-016 Lifecycle.** A roll-up file is removed when its hour file is removed (`Store.Remove` and the housekeeping age, size and free-space rules). Its bytes count in the recordings size, so `keep.maxGB` covers raw plus roll-ups (D-1). It is not a recording file: it never appears in the manifest `Files` list and `ValidFileName` is false for it, so coverage, first/last sample and gap code do not see it. It never removes the file being written. Check: `TestBL1009RemoveTakesRollup`, `TestBL1009HousekeepCountsRollup`, `TestBL1009RollupNotARecording`.
+
+**REQ-017 Footprint budget.** SET-BY-P-04, from the proposal in `plan.md`: CPU of one hour's build, peak extra heap, extra disk per hour as a share of the raw hour, backfill hours per pass. The packet records the measurement commands and the numbers in `docs/blackbox/FASTPATHS-FOOTPRINT.md` (pattern: `IIS-QUEUE-COUNTERS-FOOTPRINT.md` "Budget" table), and a deterministic test enforces allocation bytes and counts (pattern: `internal/blackbox/budget_pergroup_test.go`, no wall time). Check: `TestBL1009RollupFootprint`.
+
+**REQ-018 Torn or unreadable roll-up.** A roll-up that fails its own check (short, wrong version, checksum) is ignored for that hour, the hour is read raw, and the answer lists it under `rollup.unreadable`. It is never an error and never a partial number. Check: `TestBL1009TornRollup`.
+
+**REQ-019 Same words as lines.** Figure names in roll-ups are the same text the lines carry today and go through the same clean-up in each door (`cleanText`). Roll-ups hold numbers and figure names only: no process names beyond what lines carry, no paths, no query text. Per-process lists are not rolled up (D-6). Check: `TestBL1009RollupHasNoText` (every string in a decoded roll-up is a figure key that the series builder also produces).
+
+### Doors
+
+**REQ-020 One implementation.** Fold, merge, write, read and predict live in `internal/blackbox` (files `rollup*.go`). `internal/server` and `internal/clioffline` call them; `grep -rn "func.*[Ff]old\b" internal/server internal/clioffline` finds no second fold, and after P-11 the old `walk` in `internal/server` is gone or only a thin caller. Check: grep counts in P-11.
+
+**REQ-030 Longer window with summaries.** `blackbox_get_series` and `unravis blackbox series` accept a window of up to 7 days (the route already allows it, `bbMaxSpan`, `internal/server/blackbox.go:179`) when `resolution` is `auto` or a number; with `raw` the window stays at 24 hours (`internal/mcp/blackbox.go:782`). `ops blackbox` keeps 24 hours for rows and 7 days for `--summary` (`internal/ops/window.go:16-17`). Check: `TestBL1009SeriesMCPResolution` (window rule).
+
+**REQ-021 Limits in the tool text.** Each tool and command that takes `resolution` says: the accepted values, the default, that the window widens to whole minutes, what a summary hides (short spikes inside a minute are kept as lowest and highest), and the longest window. Check: `TestEveryToolIsSelfDocumenting` and `TestEveryCommandIsSelfDocumenting` pass; `grep -c "resolution" internal/mcp/blackbox.go internal/mcp/ops.go internal/clicore/cmdtree/blackbox_reads.go internal/clicore/cmdtree/ops_blackbox.go` is at least 2 in each.
+
+**REQ-022 Parity.** `resolution` and the status object exist in: CLI `unravis blackbox series --resolution` and `unravis ops blackbox --resolution` (with `--summary`), MCP `blackbox_get_series` and `ops_blackbox`, Code mode the same tools, Salt `unravis.blackbox(resolution=...)`. The handle: CLI `unravis blackbox series --result-id ID`, MCP and Code mode `blackbox_get_series` with `resultId`. Check: `internal/capabilities/` drift tests pass after regeneration (P-17), and the per-packet Go tests named in `## Parity`.
+
+**REQ-023 Contract.** One new section, Contract 10, in `docs/mcp/CHANGELOG.md`, and `ContractVersion` 10, for both BL-1009 and BL-1012. A bump is justified because a call can now return a status object instead of data (`CHANGELOG.md:5`: a new optional argument alone needs no bump). Generated files regenerated: `internal/capdata/capabilities.json`, `internal/capdata/llms.txt`, `docs/llms.txt`. Check: `TestBL893ChangelogMatchesContract`, `TestManifestEqualsCommittedGolden`.
+
+### Audit batch reader (D-5)
+
+**REQ-024 Batches by name.** A caller can give up to 40 source names; Unravis plans batches of at most 8 (`internal/audit/models.go:13`) in the order given, runs one batch at a time, and returns per batch: the names, a status from the closed set (`ready`, `running`, `queued`, `failed`), and the existing result id. Results of different batches are never merged into one ratio. The plain note says so. A name that matches no connected source is listed as `unknown-name` and does not stop the others. Check: `TestBL1009BatchPlan` (40 names -> 5 batches of 8; 17 names -> 8, 8, 1; duplicate names removed; unknown name reported), `TestBL1009BatchOrder`.
+
+**REQ-025 No new load.** A batch run asks the same questions as 5 separate comparisons would, one at a time; it adds no concurrency (D-4). Check: `TestBL1009BatchSequential` (a fake source counts concurrent calls: max 1).
+
+## UI requirements (wait for the prototype of BL-1011; packet P-18)
+
+**REQ-026** The charts request `resolution` automatically when zoomed out (window above 2 hours) and say "per-minute summary" next to the chart title, with "Zoom in for every reading". The words come from the prototype; the rules here are: one plain sentence, the same sentence that REQ-012 gives the agent, no jargon (`docs/prototypes/KNOWN-CONFUSIONS.md`).
+**REQ-027** A control "Show every reading" (button, keyboard reachable) switches to raw for the shown window when raw fits the caps; when it does not, the control says why and offers a smaller window.
+**REQ-028** States: empty (no roll-up and no raw), loading (handle `running`: "Still reading. 3 of 12 hours done" from `progress`), error (failed with the plain reason), long (7 days), many (400 lines), keyboard (control reachable, focus visible).
+**REQ-029** The chart marks hours read raw inside a summary window ("these hours have no summary yet") from `rollup`. Gaps stay gaps.
+
+## Non-goals
+
+- New collectors; roll-ups of audit data; time limits; concurrency changes; roll-ups of per-process lists; roll-ups over the recorder's HTTP source; changing the recorder's sampling.
+- A UI before the prototype is approved.
+
+## Plain-English copy rules
+
+First-time investigator reading. Say "per-minute summary", "every reading", "still reading". Do not say roll-up, downsample, bucket, aggregation, handle, or resolution on a screen. Agent-facing text may use `resolution` and `handle` as field names, with one plain sentence next to each.

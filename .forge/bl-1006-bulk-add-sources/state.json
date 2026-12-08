@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "item": "bl-1006-bulk-add-sources",
+  "title": "Bulk add of audit sources screen (R6)",
+  "stage": "discover",
+  "stages": {
+    "discover": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1006-bulk-add-sources/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:14:28.332Z",
+          "note": null
+        },
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1006-bulk-add-sources/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:14:28.448Z",
+          "note": null
+        },
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1006-bulk-add-sources/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:14:28.572Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:14:28.572Z"
+    },
+    "prototype": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.366Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.366Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.366Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.366Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.366Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.366Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.366Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T10:57:45.366Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Bulk add of audit sources screen (R6)"
+    },
+    {
+      "at": "2026-12-08T10:57:45.366Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1006\"]}"
+    },
+    {
+      "at": "2026-12-08T11:14:28.332Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:14:28.448Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:14:28.572Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "plan-complete: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1006"
+    ]
+  }
+}

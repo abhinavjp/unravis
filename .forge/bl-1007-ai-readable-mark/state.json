@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "item": "bl-1007-ai-readable-mark",
+  "title": "AI-readable mark screen (R4, OPS-UI of BL-990)",
+  "stage": "discover",
+  "stages": {
+    "discover": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1007-ai-readable-mark/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:14:28.691Z",
+          "note": null
+        },
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1007-ai-readable-mark/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:14:28.813Z",
+          "note": null
+        },
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1007-ai-readable-mark/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:14:28.934Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:14:28.934Z"
+    },
+    "prototype": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.480Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.480Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.480Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.480Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.480Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.480Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:45.480Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T10:57:45.480Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "AI-readable mark screen (R4, OPS-UI of BL-990)"
+    },
+    {
+      "at": "2026-12-08T10:57:45.480Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1007\"]}"
+    },
+    {
+      "at": "2026-12-08T11:14:28.691Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:14:28.813Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:14:28.934Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "plan-complete: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1007"
+    ]
+  }
+}
