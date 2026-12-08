@@ -1,5 +1,7 @@
 # P-02 The dashboard series route can return `ranked`
 
+> **Update 2026-12-08 (owner decision BL-1012 D-1 C).** The answer carries TWO lists, `ranked.changedFirst` (earliest start first) and `ranked.changedMost` (largest change first), each with up to 10 items. There is no single `ranked.items` list and no single `rank` field any more; an item carries `firstRank` and `mostRank`. Where this packet still says `ranked.items`, `scoreRank`, "17" saved example answers or "at most 10 items" for the whole answer, read the two-list shape of `spec.md` REQ-004, REQ-011 and REQ-015.
+
 Item folder: `.forge/bl-1012-ranked-answers/` (spec.md, decisions.md, context.md). Wave W0 step 6. Risk medium (edits the series hot path, one hook only). Release: rc.84. Lane S: after BL-1009 P-11 is merged (and everything before it in lane S), before BL-1009 P-13 (SHARED-RULES R1); rebase on develop first.
 
 ## Outcome
@@ -21,7 +23,7 @@ Bucketing (`points`, `width`, M4), the existing response keys and their order of
 1. Request: optional `rank` boolean in the series body; unknown to old callers, so absent means false.
 2. After the read, build `bbrank` figures from the minute bins that BL-1009 P-03 and P-11 already produce for the window (the same bins whatever `points` is). If the read was at `resolution raw` the bins are folded from the raw samples by the BL-1009 P-03 function; no second fold is written here.
 3. Record ids: `<id>:line:<key>` as in `internal/mcp/blackbox.go:642` (REQ-009); the same prefix as the line ids of the answer.
-4. Bound (REQ-018): a window over 1,440 minutes or more than 1,200 figures returns `ranked` with empty `items`, `emptyReason` `window-too-long` and its fixed sentence (REQ-012, REQ-021). Nothing is ranked from a part of the window.
+4. Bound (REQ-018): a window over 1,440 minutes or more than 1,200 figures returns `ranked` with both lists empty, `emptyReason` `window-too-long` and its fixed sentence (REQ-012, REQ-021). Nothing is ranked from a part of the window.
 5. Tests: `TestBL1012SeriesNoRankWithoutFlag` (no `ranked` key without `rank`), `TestBL1012SeriesPointsIndependent` (`points=12` against `points=120` and `width=300` shape `m4` give byte-equal `ranked`), `TestBL1012SeriesAllGroups` (`host` and `http` both ranked, REQ-002), `TestBL1012SeriesGapNoChange` (a recorder gap does not change any item, REQ-007), `TestBL1012SeriesErrorNoRanked` (an error read returns no `ranked`, REQ-019).
 
 ## Proof

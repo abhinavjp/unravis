@@ -38,11 +38,11 @@ const dsec = (name) => {
 const choices = dsec('Real choices'), confirms = dsec('Confirmations');
 
 const bar = (a, b, max) => `<span class="bar"><i class="b84" style="width:${(a / max) * 100}%"></i><i class="b85" style="width:${(b / max) * 100}%"></i></span>`;
-const maxPk = Math.max(...items84.map((r) => Number(r[3])));
+const maxPk = Math.max(...items84.map((r) => Number(r[5])));
 
 const itemCards = items84.map((r) => `
-  <article class="card"><h3>${esc(r[0])}</h3><p class="big">${esc(r[3])} <small>packets</small></p>
-  ${bar(Number(r[1]), Number(r[2]), maxPk)}<p class="muted">${esc(r[1])} in rc.84 · ${esc(r[2])} in rc.85 · risk: ${esc(r[5])} medium, ${esc(r[6])} high</p></article>`).join('');
+  <article class="card"><h3>${esc(r[0])}</h3><p class="big">${esc(r[5])} <small>packets</small></p>
+  ${bar(Number(r[1]), Number(r[2]), maxPk)}<p class="muted">${esc(r[1])} in rc.84 · ${esc(r[2])} in rc.85 · ${esc(r[3])} deferred last · ${esc(r[4])} held · risk: ${esc(r[7])} medium, ${esc(r[8])} high</p></article>`).join('');
 
 const roundBars = (rounds) => {
   const max = Math.max(...rounds.map((r) => r.count));
@@ -56,20 +56,20 @@ const decCards = (rows, limit) => rows.slice(0, limit).map((r) => `
 const detail = (title, text) => `<details><summary>${esc(title)}</summary><pre>${esc(text)}</pre></details>`;
 
 const steps = [
-  { t: 'The answer', h: `<h2>126 packets are ready; nothing is built.</h2>
+  { t: 'The answer', h: `<h2>141 packets are ready (111 to build, 21 deferred last, 9 held); nothing is built.</h2>
     <div class="cards4">
-      <article class="card"><p class="big">${esc(total[3])}</p><p>work packets, each with checks a builder can run</p></article>
+      <article class="card"><p class="big">${esc(total[5])}</p><p>work packets (${esc(total[3])} deferred last, ${esc(total[4])} held), each with checks a builder can run</p></article>
       <article class="card"><p class="big">${esc(total[1])} / ${esc(total[2])}</p><p>packets in rc.84 / rc.85</p></article>
       <article class="card"><p class="big">${esc(chain84)}</p><p>merges in a row at the longest, for rc.84</p></article>
-      <article class="card"><p class="big">${choices.n + confirms.n}</p><p>decisions: ${choices.n} real choices, ${confirms.n} confirmations</p></article>
-    </div><p class="muted">Remote writes always wait for your own typed message. Four security reviews are planned.</p>` },
+      <article class="card"><p class="big">${Number(choices.n) + Number(confirms.n)}</p><p>open decisions: ${choices.n} real choices, ${confirms.n} confirmations</p></article>
+    </div><p class="muted">Remote writes always wait for your own typed message. Five Opus security reviews are planned (BL-1007 has two), see REPLAN-2026-12-08.md.</p>` },
   { t: 'The ten items', h: `<h2>Ten items, from 8 to 22 packets each</h2><div class="legend"><i class="b84"></i> rc.84 <i class="b85"></i> rc.85</div><div class="cards5">${itemCards}</div>` },
   { t: 'rc.84 rounds', h: `<h2>rc.84: ${r84.length} rounds, ${esc(chain84)} merges at the longest</h2><p class="muted">Packets in one round can be built at the same time. Several files are shared, so some packets must merge in a fixed order.</p>${roundBars(r84)}` },
   { t: 'rc.85 rounds', h: `<h2>rc.85: ${r85.length} rounds, ${esc(chain85)} at the longest</h2><p class="muted">Starts after rc.84 is merged and you approve the prototypes in the BL-1011 round.</p>${roundBars(r85)}` },
   { t: 'What needs you', h: `<h2>Four kinds of things only you can do</h2><div class="cards4">
       <article class="card"><p class="big">${choices.n}</p><p>real choices (all have a recommended answer)</p></article>
       <article class="card"><p class="big">1</p><p>prototype round (BL-1011); every screen waits for it</p></article>
-      <article class="card"><p class="big">4</p><p>Opus security reviews: BL-1004, BL-1006, BL-1007, BL-1010</p></article>
+      <article class="card"><p class="big">5</p><p>Opus security reviews: BL-1004, BL-1006, BL-1007 (design and code), BL-1010 (deferred last)</p></article>
       <article class="card"><p class="big">10</p><p>live-proof packets; each remote write is your own typed message</p></article></div>` },
   { t: 'The choices', h: `<h2>The ${choices.n} real choices</h2><p class="muted">For reading. Answer in chat as "BL-1003 D-1 A" or "all recommended".</p><div class="decs">${decCards(choices.rows, 60)}</div>` },
   { t: 'The confirmations', h: `<h2>The ${confirms.n} confirmations</h2><p class="muted">Technical defaults. They go ahead unless you object.</p><div class="decs">${decCards(confirms.rows, 60)}</div>` },

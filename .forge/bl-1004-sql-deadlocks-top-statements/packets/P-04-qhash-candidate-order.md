@@ -1,5 +1,7 @@
 # P-04 BL-816: choose the qhash candidates by recent change, not lifetime total (GATED)
 
+> **Update 2026-12-08 (owner decision BL-1004 D-7 A).** The owner accepted finding F-02 of the security review record: the plan-cache read `bb:qhash` is acceptable in **Deep mode only**, with five guard rails (Deep only; measured on the target server first; switched back off if the measured cost is not small; no change of cadence or cap without a new footprint record; the owner's written acceptance beside BL-102). The 2026-11-13 BL-102 rejection is reversed for this one read (reversal recorded in `docs/research/blackbox-sql-security-review.md`, `docs/BACKLOG.md` BL-102 and the record's section "Owner decision on F-02"). This answer does not decide D-5 and does not make this packet buildable; it only means the `bb:qhash` read itself is accepted. A changed candidate order (this packet) is a new statement text and needs its own Opus addendum, as written below.
+
 Item folder: `.forge/bl-1004-sql-deadlocks-top-statements/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root (lines starting `pwsh` excepted). `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
 
 Wave W2 (gated). NOT built unless decision D-5 is option B AND P-00's verdict allows an allowlist change AND live numbers from P-08 show a missed hot statement. Release: rc.85 (if it is built at all). Risk: high (changes an allowlisted SQL statement).

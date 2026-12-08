@@ -1,5 +1,7 @@
 # P-01 Service state model, settings and privacy test
 
+> **Update 2026-12-08.** The owner answered BL-1008 D-1 A (default services: IIS, SQL Server and instances, SQL Agent, Redis or Memurai, MongoDB, the three Unravis services). The merge gate now needs only D-2 to D-4 answered (gate renamed "OWNER BL-1008 D-2 to D-4" in the graph). The default list of this packet is final.
+
 **Item folder** `.forge/bl-1008-service-state-recorder/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root. `$BASE` is the commit the builder branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
 **Wave** W0 step 1. **Release** rc.84. **Risk** low. **Spec** REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-009, REQ-018 (settings block only), REQ-022, REQ-023, REQ-024 (settings part).
 
