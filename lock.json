@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "dc2471921b764803a3c98d894d686d46",
   "host": "9f484c6ac779",
   "pid": 56432,
   "requester": "bl998-thread",
   "started": "2026-12-08T06:22:18.6005047Z",
-  "heartbeat": "2026-12-08T06:54:16.8968211Z",
+  "heartbeat": "2026-12-08T06:59:13.4420959Z",
   "channel": "rc",
   "version": "0.1.0-rc.82",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "6586f84ef39f8922913f28cdd48440928ab80dd3",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "requester": "unravis-pc-session",
-    "at": "2026-12-07T11:16:55.1760308Z",
     "outcome": "done",
-    "version": "0.1.0-rc.81",
-    "reason": ""
+    "requester": "bl998-thread",
+    "reason": "",
+    "at": "2026-12-08T06:59:12.9594878Z",
+    "version": "0.1.0-rc.82"
   }
 }
