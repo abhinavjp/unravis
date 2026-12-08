@@ -515,7 +515,7 @@ func opFailure(e *struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Action  string `json:"action"`
-}) error {
+}, live bool) error {
 	code, words := CodeInternal, "The ops reader could not answer. Nothing was changed."
 	switch e.Code {
 	case "INVALID_ARGUMENT":
@@ -524,6 +524,10 @@ func opFailure(e *struct {
 		code, words = CodeNotFound, "The ops reader found nothing to read here (no recording, no shared install or no such case). "
 	case "PERMISSION_DENIED", "CASE_LOCKED":
 		code, words = CodeLocked, "The ops reader may not read this (a sealed case, an untrusted folder or no right to the audit folder). "
+		if live {
+			// The keeper gives one sentence for every refusal on purpose (marked or not, allowed or not, trusted caller or not), so this says no more.
+			words = "The live read was refused. "
+		}
 	case "INCOMPLETE":
 		code, words = CodeBusy, "The ops reader is busy with another read. Try again in a moment. "
 	case "UPSTREAM_UNAVAILABLE":
@@ -616,7 +620,7 @@ func (b *Bridge) opRunWith(ctx context.Context, args []string, dropTitles, passT
 		return nil, coded(CodeInternal, "The ops reader did not answer in the expected form. Nothing was changed.")
 	}
 	if env.Error != nil {
-		return nil, opFailure(env.Error)
+		return nil, opFailure(env.Error, passText)
 	}
 	if exit != 0 && exit != 7 {
 		return nil, coded(CodeInternal, "The ops reader could not answer. Nothing was changed.")
