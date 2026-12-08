@@ -53,6 +53,9 @@ const (
 // opsParentGrace is how long the parent-gone handler waits for the verb to return, and then for the audit line to be written.
 var opsParentGrace = 2 * time.Second
 
+// opsAfter is the timer of the two grace waits. A test replaces it to decide when a grace has run out, instead of racing a clock.
+var opsAfter = time.After
+
 // opsLiveOp says that an operation is an ops verb, so its default --timeout is opsDefaultTimeout.
 func opsLiveOp(op string) bool { return strings.HasPrefix(op, opsOpPrefix) }
 
@@ -306,7 +309,7 @@ func (k *opsCall) onParentExit() {
 	k.cancelRun()
 	select {
 	case <-k.verbDone:
-	case <-time.After(opsParentGrace):
+	case <-opsAfter(opsParentGrace):
 	}
 	done := make(chan struct{})
 	go func() {
@@ -315,7 +318,7 @@ func (k *opsCall) onParentExit() {
 	}()
 	select {
 	case <-done:
-	case <-time.After(opsParentGrace):
+	case <-opsAfter(opsParentGrace):
 	}
 	opsExit(exitParentGone)
 	close(k.handlerDone) // only reached when opsExit returns (a test)
