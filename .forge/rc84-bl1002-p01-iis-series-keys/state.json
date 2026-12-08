@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "rc84-bl1002-p01-iis-series-keys",
+  "title": "BL-1002 P-01: IIS request log series keys and flags",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:07:36.507Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1002 P-01: IIS request log series keys and flags"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:07:36.507Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc84-bl1002-p01-iis-series-keys\",\"thread\":null,\"backlog\":[\"BL-1002\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc84-bl1002-p01-iis-series-keys",
+    "thread": null,
+    "backlog": [
+      "BL-1002"
+    ]
+  }
+}
