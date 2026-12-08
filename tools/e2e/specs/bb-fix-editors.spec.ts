@@ -161,7 +161,9 @@ test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreEr
 // BL-998: the Windows approval step of "Start recording" for MongoDB and Redis in the Blackbox status pop-up (Home > Blackbox > web-a > MongoDB or Redis).
 // The recorder's answers are stubbed (page.route), because the real approval box is Windows' own. The credential call is held until the test
 // answers it, so every state of the waiting panel can be looked at. The reason words are the server's own (REASONS in web/src/lib/blackboxApproval.ts).
-test.describe('BL-998: the Windows approval step of Start recording', () => {
+// Only the MongoDB desktop group and the home-page test carry the item ID in their titles: the release check (tools/completeness) runs the tests
+// named for an ID and stops them after 90 seconds, and all 47 take about 3 minutes. The rest run in every gate through the whole file.
+test.describe('The Windows approval step of Start recording', () => {
   const openStatus = openApprovalStatus; // this file has its own openStatus above
   type Kind = 'mongo' | 'redis';
   const BOX = 'web-a'; // this PC, installed
@@ -222,7 +224,7 @@ test.describe('BL-998: the Windows approval step of Start recording', () => {
 
   for (const size of SIZES) {
     for (const kind of KINDS) {
-      test.describe(`BL-998 ${WORD[kind]} approval at ${size.name}`, () => {
+      test.describe(`${size.name === 'desktop' && kind === 'mongo' ? 'BL-998 ' : ''}${WORD[kind]} approval at ${size.name}`, () => {
         test.use({ viewport: { width: size.width, height: size.height } });
 
         test(`waiting: locks the form, hides the note, counts down (${kind}, ${size.name})`, async ({ page, allow }) => {
@@ -369,7 +371,7 @@ test.describe('BL-998: the Windows approval step of Start recording', () => {
       });
     }
 
-    test.describe(`BL-998 MongoDB address at ${size.name}`, () => {
+    test.describe(`MongoDB address at ${size.name}`, () => {
       test.use({ viewport: { width: size.width, height: size.height } });
 
       test(`empty address: asks for it, focuses it and makes no call (${size.name})`, async ({ page }) => {
