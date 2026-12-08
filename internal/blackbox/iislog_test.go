@@ -182,8 +182,15 @@ func TestIISLogGroupAbsentOrNotLogging(t *testing.T) {
 	// IIS with logging switched off for every site.
 	m.iis(iisXML(``, `<site name="A" id="1"><logFile enabled="false"/></site><site name="B" id="2"><logFile enabled="False"/></site>`, ``))
 	disc = DiscoverIISLogSites(m.env())
-	if len(disc.Sites) != 0 || !strings.Contains(disc.Why, "switched off") {
+	if len(disc.Sites) != 0 || !strings.Contains(disc.Why, "switched off") || disc.LeftOut.Off != 2 {
 		t.Fatalf("logging off: %+v", disc)
+	}
+	g, err := newIISLogGroup(GroupDeps{IISLogSites: func() IISLogDiscovery { return disc }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := collectIISLog(t, g, iisT0); len(out.Sites) != 0 || out.LeftOut == nil || out.LeftOut.Off != 2 {
+		t.Fatalf("logging off: %+v", out)
 	}
 
 	// Central logging: no per-site folders.
@@ -192,8 +199,12 @@ func TestIISLogGroupAbsentOrNotLogging(t *testing.T) {
 	if len(disc.Sites) != 0 || !strings.Contains(disc.Why, "central") {
 		t.Fatalf("central: %+v", disc)
 	}
-	if _, err := newIISLogGroup(GroupDeps{IISLogSites: func() IISLogDiscovery { return disc }}); !errors.Is(err, errNotApplicable) {
-		t.Fatalf("central log must be not applicable, got %v", err)
+	g, err = newIISLogGroup(GroupDeps{IISLogSites: func() IISLogDiscovery { return disc }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := collectIISLog(t, g, iisT0); len(out.Sites) != 0 || out.LeftOut == nil || out.LeftOut.Central != 1 {
+		t.Fatalf("central: %+v", out)
 	}
 }
 

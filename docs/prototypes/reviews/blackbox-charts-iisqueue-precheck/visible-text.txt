@@ -1,0 +1,74 @@
+PROTOTYPE
+State: Normal
+Decisions
+Light theme
+?
+
+Not a reading of a real server. Example data: not your real numbers yet.
+
+Unravis
+Blackbox
+Charts: BG-SRV-UK-01
+×
+Last hour
+6 hours
+24 hours
+Scale
+Normal
+Log (x10 steps)
+Show only queueing pools: off
+Waiting requests per pool
+?
+
+Requests waiting for a website. Usually 0.
+
+Nothing waited in 24 hours.
+ApiPool (api.example.com, auth.example.com, +1 more)
+now 0
+DefaultAppPool (default.example.com)
+now 0
+OrdersPool (orders.example.com, shop.example.com)
+now 0
+ReportsPool (reports.example.com)
+now 0
+Requests waiting
+Nothing waited
+Show chart
+Oldest waiting request
+Nothing oldest
+Show chart
+Requests turned away
+Nothing turned away
+Show chart
+Requests arriving
+requests/sec
+0
+25
+50
+ApiPool
+OrdersPool
+ReportsPool
+DefaultAppPool
+Numbers
+15:05
+03:00
+15:00
+Waiting inside the website engine (ASP.NET)
+
+Only look here if the first card shows waiting requests and one of these is above 0.
+
+All three lines stayed at 0.
+
+Waiting inside ASP.NET, held by bandwidth limits, newly held by bandwidth limits.
+
+Waiting inside ASP.NET
+Nothing waited
+Show chart
+Held by bandwidth limits
+Nothing held
+Show chart
+New requests held by limits
+Nothing held
+Show chart
+Use it from the command line
+Close charts
