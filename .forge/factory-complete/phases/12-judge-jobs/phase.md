@@ -8,9 +8,9 @@ Spec, plan, review, diagnosis and decision-round preparation are judgment work t
 ## Tasks
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
-| TSK-12.1 | Spec and plan judge jobs | S | low | 12 | TSK-10.4 |
+| TSK-12.1 | Spec and plan judge jobs | S | low | 12 | TSK-10.4, TSK-00.1 |
 | TSK-12.2 | Review and diagnosis judge jobs | S | low | 12 | TSK-10.4 |
-| TSK-12.3 | Decision-round preparation and L2 switch-on check | S | low | 13 | TSK-12.1, TSK-08.2 |
+| TSK-12.3 | Decision-round preparation and L2 switch-on check | S | low | 13 | TSK-12.1, TSK-08.2, TSK-00.3, TSK-10.5 |
 
 ## Start-blocking edges
 - Task-level edges are in each task file (Depends on); the phase has 13 internal waves.

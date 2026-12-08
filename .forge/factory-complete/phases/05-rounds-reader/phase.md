@@ -9,7 +9,7 @@ Decision rounds exist but nothing reads them; answers must reach the board and t
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
 | TSK-05.1 | Rounds reader | S | low | 3 | TSK-02.2 |
-| TSK-05.2 | Desk rows and answer ingest | S | low | 4 | TSK-05.1 |
+| TSK-05.2 | Desk rows and answer ingest | S | low | 4 | TSK-05.1, TSK-00.3 |
 | TSK-05.3 | "Claude asks" round type | S | low | 4 | TSK-05.1 |
 
 ## Start-blocking edges

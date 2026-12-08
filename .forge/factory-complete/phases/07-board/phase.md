@@ -9,15 +9,16 @@ One trustworthy screen for state, evidence, next actions and the few human decis
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
 | TSK-07.1 | Snapshot collector | M | low | 8 | TSK-03.5, TSK-05.2 |
-| TSK-07.2 | Local read-only server and API | S | medium | 9 | TSK-07.1 |
-| TSK-07.3 | UI build from the approved prototype source | M | medium | 10 | TSK-07.2 |
-| TSK-07.4 | CLI twin and MCP tool | S | low | 9 | TSK-07.1 |
-| TSK-07.5 | Register the screen with the build-fidelity gate | S | low | 11 | TSK-07.3 |
-| TSK-07.6 | Playwright journeys, hidden and exceptional states, evidence report | M | low | 11 | TSK-07.3, TSK-07.4 |
-| TSK-07.7 | Independent first-time-user review and design checks of the real build | S | low | 12 | TSK-07.6, TSK-07.5 |
+| TSK-07.2 | Local read-only server and API | S | medium | 9 | TSK-07.1, TSK-00.3 |
+| TSK-07.3 | UI build from the approved prototype source | M | medium | 11 | TSK-07.2, TSK-07.8 |
+| TSK-07.4 | CLI twin and MCP tool | S | low | 10 | TSK-07.1, TSK-00.3, TSK-07.2 |
+| TSK-07.5 | Register the screen with the build-fidelity gate | S | low | 12 | TSK-07.3 |
+| TSK-07.6 | Playwright journeys, hidden and exceptional states, evidence report | M | low | 12 | TSK-07.3, TSK-07.4, TSK-07.8 |
+| TSK-07.7 | Independent first-time-user review and design checks of the real build | S | low | 13 | TSK-07.6, TSK-07.5 |
+| TSK-07.8 | Board actions: approve, answer, run, ask, tell | M | high | 10 | TSK-07.2, TSK-05.2, TSK-09.3, TSK-03.4, TSK-10.1 |
 
 ## Start-blocking edges
-- Task-level edges are in each task file (Depends on); the phase has 12 internal waves.
+- Task-level edges are in each task file (Depends on); the phase has 13 internal waves.
 
 ## Review focus
 - every eval block re-run by the verifier, not by the builder; write scope checked against the diff.

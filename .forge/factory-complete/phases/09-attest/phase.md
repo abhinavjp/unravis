@@ -8,9 +8,9 @@ Without this anyone can type a gate. After it only the dispatcher can, from a re
 ## Tasks
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
-| TSK-09.1 | Result schema and factory attest | M | high | 8 | TSK-03.5, TSK-01.2 |
+| TSK-09.1 | Result schema and factory attest | M | high | 8 | TSK-03.5, TSK-01.2, TSK-00.3 |
 | TSK-09.2 | Injection and trust rules for judging jobs | M | high | 9 | TSK-09.1 |
-| TSK-09.3 | Hand records are labelled | S | low | 9 | TSK-09.1 |
+| TSK-09.3 | Hand records are labelled | S | low | 9 | TSK-09.1, TSK-03.2 |
 
 ## Start-blocking edges
 - Task-level edges are in each task file (Depends on); the phase has 9 internal waves.

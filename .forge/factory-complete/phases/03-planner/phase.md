@@ -8,13 +8,14 @@ This is the conductor: it turns facts into legal moves. It must be provably idem
 ## Tasks
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
-| TSK-03.1 | Gate derivation from facts | M | low | 4 | TSK-01.4, TSK-02.6 |
+| TSK-03.1 | Gate derivation from facts | M | low | 4 | TSK-01.4, TSK-02.6, TSK-05.1, TSK-17.1 |
 | TSK-03.2 | closedBy record and done-on-merge in state | M | medium | 3 | TSK-01.4 |
-| TSK-03.3 | Planner: action list as a pure function | M | high | 5 | TSK-03.1, TSK-03.2 |
+| TSK-03.3 | Planner: action list as a pure function | M | high | 5 | TSK-03.1, TSK-03.2, TSK-02.6 |
 | TSK-03.4 | Executor: allow-list, log, PAUSE, commit rules | M | high | 6 | TSK-03.3, TSK-01.2 |
-| TSK-03.5 | Conductor entry point and cache | M | medium | 7 | TSK-03.3, TSK-03.4 |
+| TSK-03.5 | Conductor entry point and cache | M | medium | 7 | TSK-03.3, TSK-03.4, TSK-00.3 |
 | TSK-03.6 | Chaos and replay suite | M | high | 8 | TSK-03.5 |
 | TSK-03.7 | Real-state rehearsal on develop and open PRs | S | low | 8 | TSK-03.5 |
+| TSK-03.8 | Planner actions: watchdog escalation and daily summary | S | low | 6 | TSK-03.3, TSK-02.5 |
 
 ## Start-blocking edges
 - Task-level edges are in each task file (Depends on); the phase has 8 internal waves.

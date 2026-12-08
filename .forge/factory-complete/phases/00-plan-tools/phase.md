@@ -8,8 +8,9 @@ The eval runner and plan lint make every later task checkable by code; the stale
 ## Tasks
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
-| TSK-00.1 | Plan lint and task eval runner | M | low | 1 | none |
+| TSK-00.1 | Plan lint and task eval runner | L | low | 1 | none |
 | TSK-00.2 | Refresh the stale hub-lane-models profile | S | low | 1 | none |
+| TSK-00.3 | Command registry: one command per line | S | low | 1 | none |
 
 ## Start-blocking edges
 - Task-level edges are in each task file (Depends on); the phase has 1 internal waves.

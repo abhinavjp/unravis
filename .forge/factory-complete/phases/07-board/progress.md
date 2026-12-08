@@ -7,3 +7,4 @@
 - [ ] TSK-07.5 Register the screen with the build-fidelity gate
 - [ ] TSK-07.6 Playwright journeys, hidden and exceptional states, evidence report
 - [ ] TSK-07.7 Independent first-time-user review and design checks of the real build
+- [ ] TSK-07.8 Board actions: approve, answer, run, ask, tell

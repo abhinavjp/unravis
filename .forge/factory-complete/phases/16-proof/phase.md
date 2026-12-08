@@ -8,12 +8,12 @@ The brief says done only with real evidence. This phase measures every acceptanc
 ## Tasks
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
-| TSK-16.1 | Rehearsal on a merged PR, then on an open PR | S | low | 12 | TSK-03.7, TSK-08.3 |
-| TSK-16.2 | Scorecard of every acceptance criterion | M | low | 13 | TSK-16.1, TSK-14.5, TSK-06.4, TSK-07.6 |
-| TSK-16.3 | Documentation, routing date and handoff | S | low | 14 | TSK-16.2 |
+| TSK-16.1 | Rehearsal on a merged PR, then on an open PR | S | low | 16 | TSK-03.7, TSK-08.3, TSK-18.4, TSK-09.1, TSK-10.4, TSK-13.2 |
+| TSK-16.2 | Scorecard of every acceptance criterion | M | low | 17 | TSK-16.1, TSK-14.5, TSK-06.4, TSK-07.6, TSK-06.7, TSK-17.1, TSK-17.2, TSK-15.1, TSK-10.5, TSK-11.2, TSK-13.3, TSK-09.3 |
+| TSK-16.3 | Documentation, routing date and handoff | S | low | 18 | TSK-16.2 |
 
 ## Start-blocking edges
-- Task-level edges are in each task file (Depends on); the phase has 14 internal waves.
+- Task-level edges are in each task file (Depends on); the phase has 18 internal waves.
 
 ## Review focus
 - every eval block re-run by the verifier, not by the builder; write scope checked against the diff.

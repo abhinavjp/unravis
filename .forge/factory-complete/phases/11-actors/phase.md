@@ -8,12 +8,12 @@ Lets the factory run a packet itself on the PC with the delegate tools, and run 
 ## Tasks
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
-| TSK-11.1 | Implement actor recipe | M | high | 12 | TSK-10.4, TSK-01.3 |
-| TSK-11.2 | Verifier request | S | low | 13 | TSK-10.2, TSK-11.1 |
-| TSK-11.3 | Read-only live check runner | S | low | 12 | TSK-10.4 |
+| TSK-11.1 | Implement actor recipe | M | high | 13 | TSK-10.4, TSK-01.3, TSK-10.5 |
+| TSK-11.2 | Verifier request | S | low | 14 | TSK-10.2, TSK-11.1 |
+| TSK-11.3 | Read-only live check runner | S | low | 13 | TSK-10.4, TSK-10.6 |
 
 ## Start-blocking edges
-- Task-level edges are in each task file (Depends on); the phase has 13 internal waves.
+- Task-level edges are in each task file (Depends on); the phase has 14 internal waves.
 
 ## Review focus
 - Opus review of the authority, guard or launch logic; adversarial attempt to bypass each guard; every eval block re-run by the verifier, not by the builder; write scope checked against the diff.

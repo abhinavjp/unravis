@@ -10,7 +10,7 @@ risk: medium (integration or compatibility risk) | packet: W4 | release: R1
 |---|---|---|---|---|---|
 | TSK-04.1 | Move hub-job into the repo and write the Hub-Job trailer | M | low | 1 | none |
 | TSK-04.2 | Trailer check for commits and CI | S | low | 2 | TSK-04.1 |
-| TSK-04.3 | Outcome matcher with basis and paging | M | low | 3 | TSK-02.4 |
+| TSK-04.3 | Outcome matcher with basis and paging | M | low | 3 | TSK-02.4, TSK-00.3, TSK-14.1, TSK-04.2 |
 | TSK-04.4 | Batched judge action for jobs without a PR | S | low | 6 | TSK-03.3, TSK-04.3 |
 
 ## Start-blocking edges

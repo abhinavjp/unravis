@@ -8,11 +8,11 @@ Only if the CI-speed thread has not delivered an impact-scoped local run by the 
 ## Tasks
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
-| TSK-15.1 | Scoped prepush run | M | low | 3 | TSK-01.3 |
+| TSK-15.1 | Scoped prepush run | M | low | 4 | TSK-01.3, TSK-17.1 |
 
 ## Start-blocking edges
 - Start only when per-step seconds from gate-result.json (TSK-01.3) show impacted verification above 300 s and the thread "Cut all test and review gates to 15 min" has no scoped run merged.
-- Task-level edges are in each task file (Depends on); the phase has 3 internal waves.
+- Task-level edges are in each task file (Depends on); the phase has 4 internal waves.
 
 ## Review focus
 - every eval block re-run by the verifier, not by the builder; write scope checked against the diff.
