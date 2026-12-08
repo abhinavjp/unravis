@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1012-ranked-answers",
   "title": "Ranked answers: what changed first and most (R2)",
-  "stage": "implement",
+  "stage": "plan",
   "stages": {
     "discover": {
       "status": "passed",
@@ -47,7 +47,7 @@
       "updatedAt": "2026-12-08T11:18:31.556Z"
     },
     "plan": {
-      "status": "passed",
+      "status": "active",
       "gates": [
         {
           "name": "plan-complete",
@@ -60,12 +60,12 @@
           "note": null
         }
       ],
-      "updatedAt": "2026-12-08T11:18:31.802Z"
+      "updatedAt": "2026-12-08T12:00:41.968Z"
     },
     "implement": {
-      "status": "active",
+      "status": "pending",
       "gates": [],
-      "updatedAt": "2026-12-08T11:18:31.802Z"
+      "updatedAt": "2026-12-08T12:00:41.968Z"
     },
     "review": {
       "status": "pending",
@@ -141,6 +141,12 @@
       "event": "advanced",
       "stage": "plan",
       "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-08T12:00:41.968Z",
+      "event": "reopened",
+      "stage": "plan",
+      "detail": "R1 triage (ADV-26): preparation is finished before implementation (owner order 8 Dec). Spec and plan gate records kept; implement is pending, not active; the open owner decisions are the Status lines in decisions.md. Before: implement/discover:passed,prototype:not-needed,clarify:not-needed,spec:passed,plan:passed,implement:active,review:pending,merge:pending"
     }
   ],
   "links": {

@@ -1,6 +1,6 @@
 # P-02 Measure the reads on BG-SRV-UK-01 (read-only, run by the owner or the RC Agent)
 
-Wave W0-a. Risk low (reads only). Release: n/a. Builder prepares the note; the owner or the RC Agent runs the commands.
+Item folder: `.forge/bl-1009-fast-paths/` (spec.md, decisions.md, context.md). Wave W0 step 1. Risk low (reads only). Release: rc.84 (a measurement note only, no code; it feeds P-04). Builder prepares the note; the owner or the RC Agent runs the commands. UK-01 is BG-SRV-UK-01, the Live web server used for proof.
 
 ## Outcome
 
@@ -46,7 +46,7 @@ Nothing for the note. Part B needs the module on UK-01 (see above).
 3. `grep -ci 'TBD\|TODO\|to be filled' docs/blackbox/FASTPATHS-TIMINGS-UK01.md` is 0.
 4. `grep -c 'WriteRequest\|WriteApprove\|update\.' docs/blackbox/FASTPATHS-TIMINGS-UK01.md` is 0 (no write step is recorded).
 5. `grep -c 'unravis.blackbox' docs/blackbox/FASTPATHS-TIMINGS-UK01.md` is at least 3 (or the file contains the word `blocked`).
-6. `git diff --name-only origin/develop...HEAD` lists only `docs/blackbox/FASTPATHS-TIMINGS-UK01.md`.
+6. `git diff --name-only $BASE..HEAD | grep -vxF -e docs/blackbox/FASTPATHS-TIMINGS-UK01.md | wc -l` prints 0 (`$BASE` is the commit the branch was cut from, written in the first commit message as `Base: <sha>`; SHARED-RULES R3).
 7. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
 8. `LIVE:` BG-SRV-UK-01, `unravis.blackbox` 168 h summary: the note records `ok`, `truncated` and caps from the real call (a live check is not the only eval).
 

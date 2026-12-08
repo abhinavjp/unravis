@@ -4,7 +4,7 @@ Groomed 8 Dec 2026 on branch `claude/rc-agent-grooming` (develop at e17e9178). R
 
 ## Goal
 
-**Problem.** Long reads are slow, and a slow read has no answer except waiting. The PDF (R9, lines 245-251) says a comparison takes about 5 minutes and the agent has a time budget per incident. Blackbox reads today open every hourly file of the window and decode every sample (`internal/blackbox/reader.go:912-970`), then bucket in memory (`internal/server/blackbox_series.go:482-640`). This PC measured 7.7 s wall and 5.1 s CPU for a 7-day summary of 4 groups (`docs/ops/OPS-READER-FOOTPRINT.md`, "ops blackbox and ops coverage"). BG-SRV-UK-01 holds about 45 MB a day (`docs/blackbox/RETENTION-LIVE.md:62`, from its 2 Dec status, not measured), so 7 days is about 315 MB, above the reader's 256 MiB cap (`internal/ops/caps.go:14`). A 7-day summary there is probably cut short today (UNVERIFIED; packet P-02 measures it).
+**Problem.** Long reads are slow, and a slow read has no answer except waiting. The PDF (R9, lines 245-251) says a comparison takes about 5 minutes and the agent has a time budget per incident. Blackbox reads today open every hourly file of the window and decode every sample (`internal/blackbox/reader.go:912-970`), then bucket in memory (`internal/server/blackbox_series.go:482-640`). This PC measured 7.7 s wall and 5.1 s CPU for a 7-day summary of 4 groups (`docs/ops/OPS-READER-FOOTPRINT.md`, "ops blackbox and ops coverage"). BG-SRV-UK-01 holds about 45 MB a day (`docs/blackbox/RETENTION-LIVE.md:62`, from its 2 Dec status, not measured), so 7 days is about 315 MB, above the reader's 256 MiB cap (`internal/ops/caps.go:14`). A 7-day summary there is probably cut short today (not checked yet: packet P-02 measures it on UK-01).
 
 **Outcome.**
 1. The recorder keeps a per-minute summary of every numeric figure beside each hourly file, built at low priority, never slowing the server (load limits, not time limits).
@@ -13,10 +13,10 @@ Groomed 8 Dec 2026 on branch `claude/rc-agent-grooming` (develop at e17e9178). R
 4. The audit side reads sources named in batches of 8.
 5. The charts use the summary when zoomed out and say "per-minute summary"; the exact data is one zoom away.
 
-**Done when.**
+**Done when.** (Steps that are yours are written "You will need to".)
 - A 7-day summary of 4 groups on this PC and on UK-01 completes, not cut short, in less than half the raw time, and gives the same count, lowest, highest and average as the raw read on a window that starts and ends on a whole minute (a Go test and a live check).
-- The first look of PDF R9 (audit, server and SQL for one host, 2 hours) is timed on UK-01 and the result is written down (W2). The 60-second goal is measured, not enforced.
-- A series read that would open more files or bytes than the cap returns a status object and a handle, not an error and not a wait.
+- The first look of PDF R9 (audit, server and SQL for one host, 2 hours) is timed on UK-01 and the result is written down (W2). You will need to: type "update the recorder on UK-01" in chat before the live checks (the update changes a Live server), and approve the disk number (D-1b) when you see it. The 60-second goal is measured, not enforced.
+- A series read that would open more files or bytes than the cap returns a status object and a handle (to a caller that asks for one, REQ-036), not an error and not a wait.
 - Each new input and field is in the CLI, MCP and Code mode, the Salt module passes `resolution`, and the contract has one new section.
 
 **Not in scope.** New collector or agent (deferred items stay deferred). Audit per-minute summaries "per API and source" and concurrent audit comparisons (decision D-4). Time limits of any kind (see "R9 against the owner rules"). A change to what the recorder samples. Roll-ups of per-process lists (D-6). Pulling roll-ups over the HTTP source of a remote recorder (later, `later: BL-1010`).
@@ -96,4 +96,4 @@ Prior art from the web is in `research/F-rollups-and-ranked-answers-primary.md`:
 
 ## Open human decisions
 
-`decisions.md`: D-1 where roll-ups are built and the disk they may use, D-2 what `resolution` accepts and the default, D-3 how "still running" works, D-4 the audit-side parts of R9, D-5 the shape of the 8-source batch reader, D-6 per-process lists. UI choices wait for the prototype of BL-1011.
+`decisions.md`: D-1 where roll-ups are built, D-1b the disk they may use (answered later, after the measurement), D-2 what `resolution` accepts and the default, D-3 how "still running" works, D-4 the audit-side parts of R9, D-5 the shape of the 8-source batch reader, D-6 per-process lists. UI choices wait for the prototype of BL-1011.

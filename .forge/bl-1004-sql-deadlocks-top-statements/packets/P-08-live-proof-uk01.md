@@ -1,6 +1,8 @@
 # P-08 Live proof on BG-SRV-UK-01 (BL-791, BL-808, BL-810, BL-822, BL-1004)
 
-Wave W2 (live proof after the build). Release it proves: rc.84 (backend and doors) and rc.85 (screens). Risk: medium (a production server; reads only unless the owner types the change). The agent does the reads; the owner does every write and every SQL run on the server.
+Item folder: `.forge/bl-1004-sql-deadlocks-top-statements/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root (lines starting `pwsh` excepted). `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
+
+Wave W2 (live proof after the build). Release: rc.85 (the file is finished after the screens; steps 1 to 10 run as soon as rc.84 is installed on the reading PC). Risk: medium (a production server; reads only unless the owner types the change). The agent does the reads; the owner does every write and every SQL run on the server.
 
 ## Outcome
 
@@ -16,7 +18,9 @@ Any code. The server: the agent sends no remote write and no SQL. A remote write
 
 ## Changes
 
-Steps, in order. A = the agent (reads only). O = the owner. W = a remote write that needs the owner's own typed go in chat. Each step has a line `RESULT:` filled in the file.
+Host check (once, before step 1): every read below names `--host BG-SRV-UK-01`, which matches only a saved Blackbox named exactly that (ignoring case; `bbResolve` in `internal/mcp/blackbox_host.go`). Check with `unravis blackbox status -o json`. If none exists, use `--id <id>` of the pulled copy, or stop and ask the owner to save it.
+
+Steps, in order. A = the agent (reads only). O = the owner. W = a remote write that needs the owner's own typed go in chat (the owner types this himself; the agent never plans, requests or approves it alone, SHARED-RULES R7). Each step is a heading `### Step N`, then a line `Who: agent`, `Who: owner` or `Who: owner typed go`, then a line `RESULT: PASS`, `RESULT: SKIPPED, <reason of 12 or more characters>` or `RESULT: FAIL <BL id of the follow-up>`. Every owner or W step also carries a line `Owner message: <UTC time> <message id> "<the words he typed>"` (the id and time come from the chat line, never invented). Step 3 also carries `Owner count: <n>`, `Unravis count: <m>` and `Comparison: agree` or `Comparison: differ, <reason>`. The file records ids, counts, times and statuses only: no connection strings, no customer names, no file paths.
 
 1. A. Salt read-only: `BlackboxStatus`, `BlackboxSqlStatus` and `BlackboxShow` on `BG-SRV-UK-01` (`docs/remote/SQL-SERVICE-RUNBOOK.md` "Check" and "Pick the extras profile"). Record: recorder version, SQL state (`ok`, runner on, failures), `sql.profile` (expected `everything` per the 2026-12-02 note), whether `sql.queryText` is off.
 2. A. Counter proof, no Deep needed (D-2 A): read the series for a recent window with `unravis blackbox series --host BG-SRV-UK-01 --group sqlHost --start <T0> --end <T1> -o json` (or the pulled recording through the ops reader) and note the key of `deadlocksPerSec`, its points, and any `deadlock-seen` marker from `unravis blackbox events` for the same window. If the host cannot be reached by the app, say so and use `LogList` and `LogTail` on `<recordings folder>\sql\` (UNVERIFIED which path works; the runbook says a `bundle` may not hold the SQL files).
@@ -38,18 +42,20 @@ The file itself, with each `RESULT:` line filled from a read or from the owner's
 
 ## Depends on
 
-P-00 (verdict), P-01 and P-02 deployed to the PC that reads (rc.84), P-06 and P-07 for step 11 (rc.85), decision D-3 A. Remote writes need the owner's own typed message (steps 5, 10).
+- P-00 (verdict), P-01 and P-02 deployed to the PC that reads (rc.84), P-06 and P-07 for step 11 (rc.85).
+- Needs D-3 answered (`decisions.md`). If it is `open` or not A, steps 5 to 10 are written `RESULT: SKIPPED, <reason>` and the Deep-only items stay unticked; the counter proof (steps 1 to 4) still runs. A remote write is never built for the recommendation: it needs the owner's own typed message (steps 5, 10).
+- No merge lane (one new document).
 
 ## Eval
 
 1. `test -f docs/blackbox/LIVE-CHECK-BL-1004.md` exits 0.
-2. `grep -cE '^### Step ([1-9]|1[01])\b' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 11, and `grep -c '^RESULT: ' docs/blackbox/LIVE-CHECK-BL-1004.md` prints at least 8 (the optional step 9 and rollback step 10 may say `RESULT: skipped, <reason>`).
-3. Every write and owner step names who did it: `grep -cE '^(Who): (agent|owner|owner typed go)' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 11.
-4. Owner numbers are the owner's: `grep -c 'owner typed' docs/blackbox/LIVE-CHECK-BL-1004.md` is at least 3 (steps 3, 4, 5).
-5. No secret, key or customer data: `grep -ciE 'password|api[_-]?key|token|secret' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 0.
-6. LIVE: `unravis blackbox series --host BG-SRV-UK-01 --group sqlDmv.qhash --start <T0> --end <T1> -o json | jq -e '.sql.topStatements | length > 0'` exits 0, and `unravis blackbox events --host BG-SRV-UK-01 --start <T0> --end <T1> -o json | jq -e '.markers | map(select(.kind=="deadlock" or .kind=="deadlock-seen")) | length >= 0'` exits 0 (an empty list is a real answer when there was no deadlock; the owner's step 3 number says which).
-7. `git diff --name-only origin/develop...HEAD | grep -vc '^docs/blackbox/LIVE-CHECK-BL-1004.md$'` prints 0.
-8. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
+2. Steps and results: `grep -cE '^### Step (1|2|3|4|5|6|7|8|9|10|11)( |$)' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 11; `grep -c '^RESULT: PASS' docs/blackbox/LIVE-CHECK-BL-1004.md` is at least 4 (steps 1 to 4, the counter proof); `grep -c '^RESULT: FAIL' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 0, or every FAIL names a backlog id: `grep '^RESULT: FAIL' docs/blackbox/LIVE-CHECK-BL-1004.md | grep -vc 'BL-[0-9]'` prints 0; no other result shape: `grep '^RESULT: ' docs/blackbox/LIVE-CHECK-BL-1004.md | grep -vcE '^RESULT: (PASS|FAIL BL-[0-9]+.*|SKIPPED, .{12,})$'` prints 0; `grep -c '^RESULT: ' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 11.
+3. Every step names who did it: `grep -cE '^Who: (agent|owner|owner typed go)$' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 11.
+4. Owner numbers are the owner's: `grep -cE '^Owner message: [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{5,8}Z cmsg_[A-Za-z0-9]+ ".+"$' docs/blackbox/LIVE-CHECK-BL-1004.md` is at least 2 (steps 3 and 4), and at least 3 when step 5 says `RESULT: PASS`; the step 3 numbers are on record: `grep -cE '^(Owner count|Unravis count): [0-9]+$' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 2 and `grep -cE '^Comparison: (agree|differ, .{12,})$' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 1.
+5. No secret, key or customer data: `grep -ciE 'password|api[_-]?key|token|secret|mongodb://|connection string' docs/blackbox/LIVE-CHECK-BL-1004.md` prints 0.
+6. LIVE (read-only, host `BG-SRV-UK-01`, see the host check): the counter line exists, `unravis blackbox series --host BG-SRV-UK-01 --group sqlHost --start <T0> --end <T1> -o json | jq -e '[.lines[] | select(.key | test("deadlocksPerSec"))] | length >= 1'` exits 0; and only when step 6 says `RESULT: PASS` (Deep was turned on by the owner): `unravis blackbox series --host BG-SRV-UK-01 --group sqlDmv.qhash --start <T0> --end <T1> -o json | jq -e '.sql.topStatements | length > 0'` exits 0. The events read `unravis blackbox events --host BG-SRV-UK-01 --start <T0> --end <T1> -o json` exits 0 and its `markers` is a list; an empty list is a real answer when there was no deadlock, and step 3's `Comparison:` line says whether it agrees with the owner's number. These live reads are never the only eval of this packet (Evals 1 to 5 and 7 are file checks).
+7. Only the write scope changed: `git diff --name-only $BASE..HEAD | grep -vxF -e docs/blackbox/LIVE-CHECK-BL-1004.md | wc -l` prints 0.
+8. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.
 
 ## Parity
 

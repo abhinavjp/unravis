@@ -4,16 +4,16 @@ Groomed 8 Dec 2026 on branch `claude/rc-agent-grooming` (develop e17e9178). Read
 
 ## Goal
 
-**Problem.** The recorder already reads the IIS request logs of every site into numbers (group `iisLog`), but nobody can see them. The Blackbox charts show unnamed raw lines at the bottom of the picker, most of what was recorded is not in the answer at all, and a site with no line gives no reason. The owner needs to see, per website, how many requests there were, how many failed, how many were slow, and why a line is missing, then check the same numbers through the CLI, MCP and Code mode.
+**Problem.** The recorder already reads the IIS request logs of every site into numbers (group `iisLog`), but nobody can see them. The Blackbox charts show unnamed raw lines at the bottom of the picker, most of what was recorded is not in the answer at all, and a site with no line gives no reason. The owner needs to see, per website, how many requests there were, how many failed, how many were slow, and why a line is missing, then check the same numbers through the CLI (command line), MCP (the tool AI agents call) and Code mode (the scripting door).
 
 **Outcome.**
-1. In Open charts, a group "IIS request logs" with one card per site: requests, status classes 2xx to 5xx, exact 500, 502, 503 and 504, slow above 1, 5 and 30 s, and p50, p95, p99 and max `time-taken`. Plain names, Perfmon-style site names.
-2. A site, or a stretch of time, with no line says why in plain words (reset, rollover, no time-taken column, layout not proved, behind, unreadable, log format not read). A gap is a gap, never a zero.
+1. In Open charts, a group "IIS request logs" with one card per website: how many requests succeeded (2xx), were redirected (3xx), failed because of the visitor (4xx) or because of the server (5xx); the exact 500, 502, 503 and 504 counts; how many were slow (over 1, 5 and 30 seconds); and how long the slowest few percent took (p95 means 95 of 100 requests were faster; p50, p95, p99 and the maximum of the `time-taken` column). Plain names, with website names as Windows Performance Monitor (Perfmon) shows them.
+2. A site, or a stretch of time, with no line says why in plain words (reset, rollover, no time-taken column, layout not confirmed, behind, unreadable, log format not read). A gap is a gap, never a zero.
 3. The same group has an entry in the lane picker (Investigation timeline) and in the check picker (What to record).
 4. CLI `unravis blackbox series --group iisLog`, MCP `blackbox_get_series` (group `iisLog`) and Code mode `unravis.blackbox_get_series` return every key the chart draws, flags included, proven by tests that share one key list.
 5. A read on a real IIS host (BG-SRV-UK-01) confirms the numbers against the IIS log file.
 
-**Done when** (all on the real data path): the card shows live UK-01 numbers; the owner's own read of a log file for one minute matches the card within one request; the three doors return the same keys; the prototype was approved (BL-1011) and the build-fidelity gate passed; the PR has its `## Parity` section; BL-1002 is ticked in `docs/BACKLOG.md` only after the live read.
+**Done when** (all on the real data path): the card shows live UK-01 numbers; **Your task:** open one IIS log file on UK-01 for one chosen minute, count the requests, and tell me the number. I compare it with the card; they must differ by at most 1 request; the three doors return the same keys; the prototype was approved (BL-1011) and the build-fidelity gate passed; the PR has its `## Parity` section; BL-1002 is ticked in `docs/BACKLOG.md` only after the live read.
 
 **Not in scope.** HTTPERR rows (rejections before the app, separate requirement, not built); per-URL or per-API-route timing (the recorder stores no URL, by privacy test); a new collector or agent (deferred items stay deferred); NCSA, IIS-format, hourly, weekly or size-based log formats (the reader reads daily W3C only); central logging; remote writes of any kind; the other BL-1003 queue chart (own item).
 
@@ -22,8 +22,8 @@ Groomed 8 Dec 2026 on branch `claude/rc-agent-grooming` (develop e17e9178). Read
 | Fact | Locator |
 |---|---|
 | Group `iisLog`, collector `web.iislog`, light, 15 s cadence, numbers only, on unless switched off | `internal/blackbox/catalogue.go:67`, `:141-146`; `internal/blackbox/iislog.go:56` |
-| Recorded per site: requests; 2xx, 3xx, 4xx, 5xx; exact 500, 502, 503, 504; timed count; over 1, 5, 30 s; p50, p95, p99, max ms; skipped lines; behind bytes; flags `reset`, `rollover`, `noTimeTaken`, `layoutUnverified`, `behind`, `unreadable` | `internal/blackbox/sample.go:96-135`; flags `internal/blackbox/iislog.go:74-79` |
-| Group level: `coverSec`, `omitted` (sites over the limit of 32), `readCapped` | `internal/blackbox/sample.go:83-91`; limit `iislog.go:60` |
+| Recorded per site: requests; 2xx, 3xx, 4xx, 5xx; exact 500, 502, 503, 504; timed count; over 1, 5, 30 s; p50, p95, p99, max ms; skipped lines; behind bytes; flags `reset`, `rollover`, `noTimeTaken`, `layoutUnverified`, `behind`, `unreadable` | `internal/blackbox/iislog.go:83-135` (types `IISLogGroup`, `IISLogSite`, `IISLogCounts`, `IISLogTimes`; `sample.go:65` only holds the pointer); flags `internal/blackbox/iislog.go:74-79` |
+| Group level: `coverSec`, `omitted` (sites over the limit of 32), `readCapped` | `internal/blackbox/iislog.go:83-91`; limit `iislog.go:60` |
 | Reads daily W3C only; hourly, weekly, size-based, NCSA, IIS-format and logging-off sites are counted in `off` and `other` and then dropped (`iislog.go:173-183`), so in a mixed host they vanish with no trace; when no site is readable the group is "not applicable" and its reason (`IISLogDiscovery.Why`) goes once per run to the recorder diagnostics line `group ... not-applicable ... why` (`internal/blackbox/host.go:157-160`, `groups.go:313-322`), never into the recording or the series |
 | Counts are per sample window, percentiles are the upper edge of a duration bucket, a row that counted nothing adds no point | `internal/server/blackbox_series_iislog.go:12-18` |
 | **The series answer charts only 11 of the recorded numbers per site**, plus `coverSec` and `omitted`: requests, status5xx, p95Ms, maxMs, over1s, over5s, status4xx, over30s, p99Ms, skipped, behindBytes | `internal/server/blackbox_series_iislog.go:55-83` |
@@ -60,8 +60,8 @@ Groomed 8 Dec 2026 on branch `claude/rc-agent-grooming` (develop e17e9178). Read
 | Integrations | Series route, MCP tool, CLI, Code mode, case-store importer (lane picker), items catalog (check picker), demo recording, e2e |
 | Regressions | Raising the group's line cap and adding keys must not push other groups' lines out of the answer, must not break the binary M4 route's size limit (`maxResponseBytes` 16 MiB, `server.go:35`) and must not change the order of the existing 11 keys (the MCP cut keeps the first lines) |
 | Privacy | Numbers only, no URL, query, address, user, referer, agent or cookie (privacy test exists, BL-800). Site names come from `applicationHost.config`. They are not customer content, but prototype snapshots from UK-01 keep site ids only (rule: no customer data in the repo) |
-| Footprint | Reading side only for W0 packets: no recorder CPU, memory or disk change. The one optional recorder change (P-04, decision D-1) adds a few bytes per sample and states its budget |
+| Footprint | Reading side only for W0 packets: no recorder CPU, memory or disk change. The one optional recorder change (P-14, decision D-1) adds a few bytes per sample and states its budget |
 
 ## Open human decisions
 
-See `decisions.md`: D-1 where the "why is there no line" reasons come from, D-2 the check-picker row, D-3 real data for the prototype and the proof on UK-01, D-4 counts per reading or per minute. Layout choices wait for the prototype.
+See `decisions.md`: D-1 where the "why is there no line" reasons come from (Choice), D-2 the check-picker row (Choice), D-3 real data for the prototype and the proof on UK-01 (Choice, you may need to type one update message), D-4 counts per reading or per minute (Confirm), D-5 whether the chart says exactly when the reading was switched off, which it cannot today (Confirm). Layout choices wait for the prototype.

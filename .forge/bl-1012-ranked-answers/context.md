@@ -12,7 +12,7 @@ Groomed 8 Dec 2026 on branch `claude/rc-agent-grooming` (develop at e17e9178). R
 1. The same window gives the same `ranked` list at `points=12` and `points=120`.
 2. Golden-file tests of the ranking rules pass (inputs, order, ties, exclusions).
 3. The four doors return the same list for the same window (a Go test calls the shared code and each door).
-4. A real window on this PC's recorder and on UK-01 returns a list whose first item a person agrees with (W2, live).
+4. A real window on this PC's recorder and on UK-01 returns a list whose first item a person agrees with (W2, live). You will need to: look at the first items of that list for a window you know and tell me whether you agree; nothing on a server is changed for this check.
 
 **Not in scope.** A cause claim. A new collector or agent (deferred items stay deferred). Audit-side ranking (audit has its own `investigate` engine). A new screen (BL-1012 is backend only; the chart screen is not changed). Alerting or push (R12 is dropped). Ranking across hosts. Reference-window input (decision D-2, later).
 

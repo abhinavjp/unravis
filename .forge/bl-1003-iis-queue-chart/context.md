@@ -2,18 +2,20 @@
 
 Groomed 8 Dec 2026 on branch `claude/rc-agent-grooming` (develop e17e9178). Read-only on product code. Research: `docs/research/rc-agent-grooming/research/A-iis-log-and-queue-primary.md`. Sister item: BL-1002 (`.forge/bl-1002-iis-log-chart/`); shared files and order are in its `plan.md`.
 
+Words used here: **PDH** is the Windows performance counter interface the recorder reads (the same numbers Perfmon, the built-in Windows counter viewer, shows). **The doors** are the three ways to read the same numbers: the `unravis` command line (CLI), the MCP tool for AI tools, and Code mode. **UK-01** is BG-SRV-UK-01, the Live web server used for proof. **Recorder** is the small program on a server that writes the Blackbox recording. **Remote write** is a change made on a Live server; it needs the owner's own typed message in chat.
+
 ## Goal
 
-**Problem.** The recorder already reads HTTP.sys's request queue for every app pool (current size, oldest waiting age, rejected, arrival rate), but a reader of Open charts finds raw lines under the title "HTTP.sys request queues", mixed with machine-wide numbers, with the pool name only in a small suffix, and a note about Integrated mode that the item text attaches to the wrong counter. Nobody has ever checked the counter names, units or values on a real host.
+**Problem.** The recorder already reads HTTP.sys's request queue for every app pool (HTTP.sys is the part of Windows that takes web requests in before IIS runs a website; an app pool is one group of websites that IIS runs together). It records current size, oldest waiting age, rejected and arrival rate for each pool, but a reader of Open charts finds raw lines under the title "HTTP.sys request queues", mixed with machine-wide numbers, with the pool name only in a small suffix, and a note about Integrated mode that the item text attaches to the wrong counter. Nobody has ever checked the counter names, units or values on a real host.
 
 **Outcome.**
-1. A named chart group "Waiting requests per pool" in Open charts: one line per app pool, the pool as the line's name, with plain captions: "0 means nothing was waiting" and what oldest waiting and turned away mean.
+1. A chart group with two cards (D-1 A) in Open charts. The first card is named "Waiting requests per pool": one line per app pool, the pool as the line's name, with plain captions: "0 means nothing was waiting" and what oldest waiting and turned away mean. The second card holds the machine-wide numbers (see 2).
 2. Machine-wide numbers that are not per pool (requests waiting inside ASP.NET, requests held by bandwidth limits) are not mislabelled as a pool queue. The Integrated-mode note stays on the ASP.NET application queue line, where Microsoft says it is true (research claim 2).
 3. The pool lines carry plain labels, the right units and a stable order in the series answer itself (same code for the screen, the CLI, MCP and Code mode), not only on the page.
 4. A lane picker entry for the queue per pool in the Investigation timeline.
 5. A live read on a real host (BG-SRV-UK-01) proves the counter names, the instance names, the units and the empty-queue behaviour.
 
-**Done when** (real data path): the card shows live UK-01 pool names and numbers; the same minute in Perfmon (`HTTP Service Request Queues`) matches; the CLI, MCP and Code mode return the same labelled lines; the prototype was approved (BL-1011) and the fidelity gate passed; the PR has its `## Parity` section; BL-1003 is ticked in `docs/BACKLOG.md` only after the live read.
+**Done when** (real data path): the card shows live UK-01 pool names and numbers; **Your task:** on UK-01, open Windows Performance Monitor (Perfmon, the built-in Windows counter viewer), find `HTTP Service Request Queues`, and tell me the numbers for one pool for one chosen minute (or run the one-line command I give you and paste what it prints). I compare them with the card and they must match; the CLI, MCP and Code mode return the same labelled lines; the prototype was approved (BL-1011) and the fidelity gate passed; the PR has its `## Parity` section; BL-1003 is ticked in `docs/BACKLOG.md` only after the live read.
 
 **Not in scope.** HTTPERR rejections by reason (separate requirement, not built); thresholds or any "healthy" verdict (no source gives one); changing the queue sampler or its cadence; ASP.NET `Requests Queued` (machine wide, own group `aspnet`); a new collector or agent; remote writes.
 
@@ -62,4 +64,4 @@ No real queue data (nothing read on a real IIS host: `IIS-QUEUE-COUNTERS-FOOTPRI
 
 ## Open human decisions
 
-See `decisions.md`: D-1 name and structure, D-2 where the Integrated note sits, D-3 how an empty queue's age looks, D-4 lanes per pool or the busiest only.
+See `decisions.md`: D-1 name and structure, D-2 confirm where the Integrated note sits, D-3 how an empty queue's age looks, D-4 lanes per pool or the busiest only. While a decision's status is `open`, packets build the recommendation and say so in the PR.

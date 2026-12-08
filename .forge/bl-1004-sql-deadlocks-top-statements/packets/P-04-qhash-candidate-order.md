@@ -1,6 +1,8 @@
 # P-04 BL-816: choose the qhash candidates by recent change, not lifetime total (GATED)
 
-Wave W2-gated. NOT built unless decision D-5 is option B AND P-00's verdict allows an allowlist change AND live numbers from P-08 show a missed hot statement. Release: rc.85 at the earliest. Risk: high (changes an allowlisted SQL statement).
+Item folder: `.forge/bl-1004-sql-deadlocks-top-statements/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root (lines starting `pwsh` excepted). `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
+
+Wave W2 (gated). NOT built unless decision D-5 is option B AND P-00's verdict allows an allowlist change AND live numbers from P-08 show a missed hot statement. Release: rc.85 (if it is built at all). Risk: high (changes an allowlisted SQL statement).
 
 BL-816 verdict (`context.md`): ranking by change is built on the read side and inside `Decode`; only the SQL candidate order (`ORDER BY SUM(total_worker_time) DESC`, `TOP 51`, `extras_qhash.go:48`) is cumulative. This packet is the missing part, kept behind the budget "zero extra statements, same row cap".
 
@@ -33,17 +35,17 @@ Fake-row tests plus the lint. Whether it helps is shown only on UK-01: after P-0
 
 ## Depends on
 
-D-5 B decided by the owner; P-00 verdict not `fail`; P-08 live data showing the miss (or the owner's go anyway). P-01 and P-02 merged.
+Needs D-5 answered B by the owner (`decisions.md` Status `answered`; no building for the recommendation here, because the recommendation is not to build); P-00 verdict not `fail`; P-08 live data showing the miss (or the owner's go anyway). P-01 and P-02 merged. No merge lane (`internal/bbsql/**` is in no lane).
 
 ## Eval
 
 1. `go test ./internal/bbsql -count=1` exits 0.
-2. `go test ./internal/bbsql -run 'TestXQCandidateOrderIsPinned|TestLintC2|TestXQStatementContract|TestXQCapKeepsCapAndTruncates' -count=1 -v 2>&1 | grep -c '^--- PASS'` prints at least 4.
+2. `go test ./internal/bbsql -run 'TestXQCandidateOrderIsPinned|TestLintC2|TestXQStatementContract|TestXQCapKeepsCapAndTruncates' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints at least 4 (`TestLintC2`, `TestXQStatementContract` and `TestXQCapKeepsCapAndTruncates` exist today; `TestXQCandidateOrderIsPinned` is created here: `grep -c '^func TestXQCandidateOrderIsPinned' internal/bbsql/extras_qhash_test.go` prints 1).
 3. `grep -c 'SELECT TOP 51' internal/bbsql/extras_qhash.go` prints 1 and `grep -c 'ORDER BY SUM(total_worker_time) DESC' internal/bbsql/extras_qhash.go` prints 0.
 4. `grep -c '^## Addendum: BL-816 order' docs/blackbox/BL-810-822-security-review-record.md` prints 1 and `grep -cE '^VERDICT: (pass|pass with conditions|fail)$' docs/blackbox/BL-810-822-security-review-record.md` prints 1.
 5. Footprint: `grep -c 'zero extra statements' docs/blackbox/BL-816-footprint.md` prints at least 1 and `grep -c 'CapQHash = 50' docs/blackbox/BL-816-footprint.md` at least 1.
-6. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
-7. LIVE (after P-08, not the only eval): `unravis blackbox series --host BG-SRV-UK-01 --group sqlDmv.qhash --start <T0> --end <T1> -o json` exits 0 and the JSON has a non-empty `sql.topStatements`.
+6. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0, and only the write scope changed: `git diff --name-only $BASE..HEAD | grep -vxF -e internal/bbsql/extras_qhash.go -e internal/bbsql/extras_qhash_test.go -e internal/bbsql/allowlist_test.go -e docs/blackbox/BL-816-footprint.md -e docs/blackbox/BL-810-822-security-review-record.md | wc -l` prints 0.
+7. LIVE (after P-08, not the only eval; needs a saved Blackbox named exactly `BG-SRV-UK-01`, check with `unravis blackbox status -o json`, else use `--id <id>` of the pulled copy or ask the owner to save it): `unravis blackbox series --host BG-SRV-UK-01 --group sqlDmv.qhash --start <T0> --end <T1> -o json` exits 0 and the JSON has a non-empty `sql.topStatements`.
 
 ## Parity
 

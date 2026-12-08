@@ -1,80 +1,116 @@
-# BL-1004 decisions for the owner
+# BL-1004 decisions for you (SQL deadlocks, plan changes and top statements)
 
-Each decision changes what the owner sees or can do, what is stored, or is costly to reverse. The packets in `plan.md` assume the recommended option; the "blocks" line says which packet changes if the owner picks another.
+Reply in chat as `BL-1004 D-3 A`, or `BL-1004 all recommended`. You do not need a message id or a date; Forge clarify (the step where your answer is written into this file) records the time. You only answer in chat.
 
-## D-1 Where does the "object name" come from?
+Each decision is tagged **Kind: Choice** (it changes what you see or can do, what is stored, or is hard to undo) or **Kind: Confirm** (a technical default you can accept with "go ahead"). The last item, the prototype approval, is a **Gate**. Recommended answers are marked. The packets in `plan.md` assume the recommended option. If a decision is still `open` when a build step starts, the builder builds the recommended option and says so in the PR; a packet that needs your answer says so in its Depends on.
 
-R1 asks for "a stable query hash and object name (procedure/function)". Today no object name is recorded anywhere (`context.md`, "Where the item text is wrong", point 1).
+## Words used here
 
-| Option | What it means |
+- **The RC Agent team's requirements document** (a PDF) numbers its requirements R1, R2 and so on; "R1b" and "R1c" are parts b and c of requirement 1 (deadlocks, and plan changes with top statements).
+- **Blackbox**: the small recorder program on a server. It writes the recording files that Unravis draws as charts.
+- **UK-01**: BG-SRV-UK-01, the Live web server used to prove things on real data.
+- **Deep**: a heavier SQL recording setting. It reads a SQL Server log file once an hour (for exact deadlock times) and a list of busy statements every 5 minutes. The lighter settings keep only a count of deadlocks. UK-01 is on the "everything" setting today; that does not include Deep.
+- **Deadlock**: two SQL sessions that wait for each other; SQL Server stops one of them.
+- **Statement code (hash)**: a short code (`0x` and 16 characters) that SQL Server gives each statement shape. It is not the statement's text.
+- **Plan**: the way SQL Server decides to run a statement. A plan code is a short code for that way.
+- **The doors**: the three ways other than the screen to get the same answer: the command line (CLI), the AI tool (MCP) and Code mode.
+- **A remote write**: any change made on a Live server. It happens only after you type the message yourself in chat; an agent never does it alone.
+- **SSMS**: Microsoft's tool for looking at a SQL Server.
+- **BL-1011**: the one meeting where you look at every new screen (the prototype) and approve it.
+- **rc.84, rc.85**: release candidate numbers 84 and 85 of Unravis.
+
+## D-1. Where does the "object name" come from?
+Kind: Choice
+
+The RC Agent team asks for "a stable query hash and object name (procedure/function)". Today no procedure or function name is recorded anywhere. Do you want this release to show statement codes only, or also procedure names?
+
+| Option | What you see and pay |
 |---|---|
-| A. Hash and plan fingerprint only in this release (recommended) | The panel shows a short hash, a plain label "statement 0x1A2B..." and the numbers. A one-line note says object names are not recorded yet. A design note (packet P-03) prepares option B or C for review. |
-| B. Add a new SQL statement that reads procedure names | New allowlisted statement on `sys.dm_exec_procedure_stats` with `OBJECT_NAME(object_id, database_id)`. Gives "top procedures", but it cannot be joined to a query hash (that view has no hash). Needs a new approved source in the lint, a security review, and probably a grant for object visibility. |
-| C. Extend `bb:qhash` with the statement's object through the text function | Joins hash to object (`dm_exec_sql_text(...).objectid`), the only way to get "this hash belongs to procedure X". The text function is banned except in `bb:qtext`; heavier (the APPLY runs per cached plan, as `extras_qtext.go` says). Needs a lint exemption, a review and a measured cost. |
+| A. Statement code and plan code only in this release | The panel shows a short label such as "Statement 0x1A2B..." and the numbers, with one line saying procedure names are not recorded yet. Costs nothing on the server. A short design note prepares B or C for a later security review. |
+| B. Also list procedure names | The panel can show "top procedures", but a procedure name cannot be matched to a statement code. SQL Server may hide some names from Unravis's read-only SQL login, so UK-01 may show blanks. Adds one new read of SQL Server and needs a security review first. |
+| C. Match each statement code to its procedure | The only way to show "this statement belongs to procedure X". The recorder reads more on the SQL Server every 5 minutes; it needs a security review, a measurement first and an exception to the rule that bans reading statement text. |
 
-Why A: the owner's rule is no new collector without his go (`CLAUDE.md`), B and C each add one statement and a reviewed grant question: Microsoft says `OBJECT_NAME` "returns NULL ... if a caller does not have permission to view the object", and the C8 grant has no object permission, so on UK-01 the names may come back empty. A one-read check on UK-01 (packet P-08 step) can settle that before anyone chooses. Blocks: P-03 only (B or C turns it into a build packet after the security record P-00 exists). Does not block P-01, P-02, P-05, P-06.
+Recommended: **A**. Your rule is no new collector without your go, and B and C each add a SQL read and a rights question. One read-only check on UK-01 can settle the rights question before anyone chooses.
+Blocks: only the design note about procedure names; nothing else waits. (P-03; B or C would become a new build step after the security review record exists)
+If you do not answer: A is built in rc.84 (statement codes only, no procedure names). Changing later costs a new build, and a security review if you pick B or C.
+Your answer: ____ Status: open
 
-## D-2 Which source draws the deadlock marker?
+## D-2. Which source draws the deadlock marker on the timeline?
+Kind: Confirm
 
-| Option | What it means |
+The marker uses both sources without counting a deadlock twice (the exact time from the hourly log read where it exists, otherwise a softer marker from SQL Server's own deadlock counter at the time of the reading, which is the only source that works on UK-01 today); say `BL-1004 D-2 B` for the counter only or `D-2 C` for the log only.
+Blocks: the rule against double counting and the words on the marker. (P-01, P-07)
+If you do not answer: both sources are used, as written. Changing later costs a new build.
+Your answer: ____ Status: open
+
+## D-3. Turn Deep on at UK-01 for the live proof, and when
+Kind: Choice
+
+UK-01 is on the "everything" setting. "Deep" is a heavier SQL setting that adds the hourly log-file read and the five-minute list of busy statements. Switching UK-01 to Deep is a remote write. The hourly log read can be small (20 MB) or large: Microsoft says Standard and Enterprise editions keep up to 10 files of 100 MB, so one read could cover up to 1 GB, against today's limit of 5 seconds per read (the planned fix, BL-812, is not done).
+
+| Option | What you see and pay |
 |---|---|
-| A. Both, without double counting (recommended) | If the hourly event-file read (Deep) has an exact time, draw a marker at that time (kind `deadlock`). Where there is no file time for that stretch, draw a softer marker from the counter `deadlocksPerSec` (kind `deadlock-seen`, "the server counted a deadlock in this reading", time is the reading time). The counter is in every profile and is the only source that can work on UK-01 today. |
-| B. Counter only | Works on every profile and costs nothing new. No exact time and no "hour" granularity beyond the sample interval. |
-| C. Event file only | Exact times, Deep only, one file scan an hour. Nothing shows on Standard or Everything. |
+| A. Measure first, then switch | Your step: ask your SQL administrator to open SSMS on the UK-01 SQL Server and run a short list of read-only checks that I will give you (nothing is changed), and send you the results. Paste the results here. If the hourly log read is slow or large, I fix that first (BL-812). Only then you type "switch UK-01 to Deep". If you never do, Deep stays off. |
+| B. Switch to Deep now and watch | Faster. A heavy read on a production server would be found out by the customer. |
+| C. Prove it on a test SQL Server only | Safe, but not the real data path you asked for. UK-01 stays unproven. |
 
-Why A: it shows something on the live host now and gets exact where the owner has paid for Deep. Blocks: P-01 (the rule for dedupe), P-07 (marker words). If the owner picks B or C, P-01 drops one of the two code paths.
+Recommended: **A**. No change happens on a Live server without your own typed message, and nothing heavy runs before the cost is known.
+You will need to: (1) ask your SQL administrator to run the read-only checks and paste the results in chat; (2) later, type "switch UK-01 to Deep" yourself; (3) type the rollback message too if anything turns out heavy.
+Blocks: the live proof on UK-01 and the ticks for BL-791 and BL-808. Everything else goes on. (P-08)
+If you do not answer: nothing is switched on at UK-01. The deadlock counter is proven live (it already records), the Deep-only parts (exact deadlock times and the Top statements numbers) stay unproven on live data and unticked, and I say so plainly in the live-check file. Changing your mind later costs nothing but time.
+Your answer: ____ Status: open
 
-## D-3 Turn the Deep profile on at BG-SRV-UK-01 for the live proof, and when
+## D-4. May the Top statements panel ever show the SQL query text?
+Kind: Choice
 
-Deep adds the hourly event-file scan and the 5-minute qhash read. Microsoft's page says Standard and Enterprise editions keep up to 10 x 100 MB system_health files, so the hourly scan can read up to 1 GB, under today's 5 s per-statement limit (BL-812 is not done: a slow read counts toward the failure ladder).
+"Query text optional and off by default" is what the RC Agent team asks. Query text is the actual wording of the SQL, which can hold names and values. The recorder stores it only when you switched the text setting on (and then scrubbed), but nothing reads it back, so no screen shows it.
 
-| Option | What it means |
+| Option | What you see and pay |
 |---|---|
-| A. Measure first, then switch (recommended) | The owner (or the DBA) runs the read-only measurement from `docs/blackbox/BL-810-822-footprint.md` ("Measure on a live instance before enabling") in SSMS and sends the numbers. If the scan is slow or heavy, do BL-812 first. Then the owner types the go for `blackbox.sqlprofileset profile deep`. |
-| B. Switch to Deep now and watch | Faster, but a heavy scan on a production server is found out by the customer. |
-| C. Prove on a sandbox SQL Server only | Safe, but not the real data path the owner asked for; UK-01 stays unproven. |
+| A. Never shown in this panel in this release | Statement code, plan code and numbers only. Nothing reads the stored text back, so there is nothing to leak. A follow-up item can add "show text behind a click" after the security review record. |
+| B. Show the scrubbed text behind a click when the text setting is on | New read-back code with size limits, scrubbing applied again, a click-to-reveal control, a warning for a first-time reader, and the security review record first. The command line and AI tools either show the same text or say "text is shown in the window only". |
 
-Why A: no remote write happens without the owner's own typed message, and nothing heavy runs before the cost is known. Blocks: P-08 (live proof), BL-791 and BL-808 ticks.
+Recommended: **A**. An earlier review of showing query text is still open, and an always-available text view is risky.
+Blocks: a "text is off" line in the panel; B would be a new build step. (P-05, P-06)
+If you do not answer: A is built in rc.85 with the screens (no text anywhere, one line saying text is off). Changing later costs a new item and a new build.
+Your answer: ____ Status: open
 
-## D-4 Query text in the Top statements panel
+## D-5. Pick the watched statements by recent change in the SQL
+Kind: Confirm
 
-R1: "Query text optional and off by default". The text is recorded only when the owner switched it on (`sql.queryText`, scrubbed), but nothing reads it back, so no screen shows it.
+The recorder keeps watching the 51 statements that used the most CPU overall, and the panel says in one sentence that a statement that only just became heavy may take a few minutes to appear; say `BL-1004 D-5 B` only if you want the watched list ordered by "busiest for its age", which needs UK-01 numbers and a security review first.
+Blocks: only the "statements picked by recent change" part. (P-04, built only if you say B)
+If you do not answer: nothing about the SQL read changes; the one-sentence note is shown. Changing later costs a security review and a new build.
+Your answer: ____ Status: open
 
-| Option | What it means |
+## D-6. What do we call a plan change?
+Kind: Choice
+
+The RC Agent team's text says "plan changes". Is "A new plan was seen" good enough for them, or do you need exactly "plan changed"? The recorder sees SQL Server's plan cache, not its plan history. A second plan code for a statement can appear because the plan really changed, because SQL Server dropped and rebuilt a plan, because the statement just rose into the watched 51, or because an older recording had no plan code. Only Query Store (SQL Server's own history feature) can say "the plan really changed"; it needs extra rights on every database and a new collector.
+
+| Option | What you see and pay |
 |---|---|
-| A. Never shown in this panel in this release (recommended) | Hash, plan fingerprint and numbers only. No code reads `qtext` back, so there is nothing to leak. A follow-up backlog item adds "show text behind a click" after the security record. |
-| B. Show the scrubbed text behind a click when the switch is on | Needs a `qtext` read-back (new decoder, size caps, the scrubber re-applied at read time), a click-to-reveal control, a first-time-reader warning, and the security record to clear it first. Same text goes to CLI, MCP and Code mode, or the doors say "text is shown in the window only". |
+| A. Say "A new plan was seen" and show both plan codes | Honest. Marker text: "New plan seen for statement 0x1A2B at 14:05". |
+| B. Add Query Store reads | Real plan history, but extra rights on every database and a new collector, which waits for your go. |
 
-Why A: the item text allows it but the review that must clear text (FID-10 and DEV-8 in `docs/prototypes/fidelity/`) is open, and Redgate and Datadog show how risky an always-on text view is. Blocks: P-05 and P-06 copy (a "text is off" line), and a new packet if B.
+Considered and ruled out: saying "plan changed". It is shorter but wrong in the cases above.
+Recommended: **A**. It is true on the real data path and needs no new right.
+Blocks: the field name and the panel and marker words. (P-01, P-05, P-06)
+If you do not answer: A is built ("A new plan was seen"). Changing later costs a new build, and a new collector if you pick B.
+Your answer: ____ Status: open
 
-## D-5 Pick candidates by recent change in the SQL (the BL-816 limit)
+## Prototype approval (BL-1011 round)
+Kind: Gate
 
-Today the SQL picks the top 51 by lifetime CPU (`extras_qhash.go:48`), so a statement that only just got hot may be missing until it climbs. Everything after that already ranks by change.
-
-| Option | What it means |
-|---|---|
-| A. Leave the SQL as it is, say so in the panel (recommended for rc.84) | One plain sentence: "the heaviest statements overall are watched; one that only just started may take a few minutes to appear". |
-| B. Change the ORDER BY to CPU per second of plan age (`creation_time`), same single statement, same 51 rows | Surfaces young hot plans. It is a heuristic, a new text for the allowlist, a lint fragment and a review addendum. Needs live data to show it helps. |
-| C. A second statement for "recent plans" | More load: breaks BL-816's own budget (zero extra statements). Not recommended. |
-
-Why A: B should be decided from UK-01 numbers (packet P-04 waits for them). Blocks: P-04 only.
-
-## D-6 What do we call a plan change?
-
-The recorder sees the plan cache, not the plan history. A second plan fingerprint for a statement can appear because a plan changed, because the cache dropped and rebuilt a plan, because a pair rose into the top 51, or because the older recording had no fingerprint. Only Query Store can say "the plan really changed", and it needs rights the grant does not have.
-
-| Option | What it means |
-|---|---|
-| A. Say "a new plan was seen" and show both fingerprints (recommended) | Honest. Marker text: "New plan seen for statement 0x1A2B at 14:05". |
-| B. Say "plan changed" | Shorter, but wrong in the cases above. |
-| C. Add Query Store reads | Real plan history, but needs `VIEW DATABASE PERFORMANCE STATE` per database and a new collector. Out of scope without the owner's go (BL-794 area). |
-
-Why A: it is true on the real data path and does not need a new right. Blocks: P-01 (field name `planSeen`), P-05 copy, P-06 copy. The R1c requirement text says "plan changes"; the owner's answer decides whether A satisfies it.
+Your step: in the BL-1011 meeting, look at the prototype of the Top statements panel and the deadlock markers (one prototype, id `bl-1004-sql-top`) and say "approved" or what to change. Until you do, these three screen pieces are not built. The command-line, AI tool and Code mode answers are built and work without it.
+Blocks: all three screen pieces of this item. (P-05, P-06, P-07)
+If you do not answer: the screens are not built; the doors, the security review record and the live proof of the counter go on.
+Your answer: ____ Status: open
 
 ## Waits for prototype (BL-1011), not asked here
 
 - Where the Top statements panel sits (a drawer from the chart, a tab beside "What happened", or a card under the SQL lines), and how a click on a deadlock marker jumps to it.
-- Columns and their order (hash, CPU, time, reads, runs, plans) and the default sort label; whether "Total in range" is a toggle.
+- Columns and their order (Statement, CPU time, Total time, Disk reads, Times run, Plans seen) and the default sort label; whether "Total in range" is a toggle.
 - How many rows show before "show more" (the data allows 20).
 - The words on the first screen (for example "2 deadlocks and 1 new plan in the last hour") and the four "no data" reasons.
 - Marker colours and shapes for `deadlock` and `deadlock-seen`, and how they read at 390 px.

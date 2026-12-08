@@ -1,6 +1,6 @@
-# P-11 A scheduled chunk read runs at low priority on the machine
+# P-11 A scheduled chunk read runs at low priority on the computer
 
-Wave: W1.2. Risk: high (changes the PowerShell text sent to a production server; Opus review P-20; owner decision D-8). Release: rc.85. Covers REQ-042, REQ-043.
+Item folder: `.forge/bl-1010-central-pull/` (spec.md, decisions.md, context.md). Wave: W1 step 2. Risk: high (changes the PowerShell text sent to a production server; Opus review P-20; owner decision D-8). Release: rc.85. Covers REQ-042, REQ-043.
 
 ## Outcome
 
@@ -17,7 +17,7 @@ When a pull is marked low priority (scheduled pulls only), each Windows chunk re
 - Any file outside `## Write scope`.
 - The sealed secret path: no secret, key or password may enter a new answer, log line, audit line or error (REQ-070).
 - Any remote write: this packet only reads servers (REQ-072).
-- The path checks, `resolve`, `kwargs` and the Linux `dd ... | base64` branch (Linux has `nice` in P-11's follow-up only if D-8 asks; not here).
+- The path checks, `resolve`, `kwargs` and the Linux `dd ... | base64` branch (a Linux `nice` is not part of this item; D-8 does not ask for it).
 - Manual pull command text: byte-identical to today (a test asserts it).
 - Any `cmd.run` text that is not a chunk read.
 
@@ -26,7 +26,7 @@ When a pull is marked low priority (scheduled pulls only), each Windows chunk re
 1. Add `saltmaster.WithLowPriority(ctx)` and read it in `readChunk`.
 2. Windows low-priority text: a fixed literal prefix that sets `[System.Diagnostics.Process]::GetCurrentProcess().PriorityClass='BelowNormal'` inside `try{}catch{}` (a refusal must not stop the read), then the existing `[IO.File]::Open(...)` script. No part of the prefix is built from input.
 3. Keep the existing `dd` text for Linux unchanged.
-4. Research note G section 2: whether the priority setting is accepted for the minion's account and changes the cost is UNVERIFIED; P-21 step 6 measures it. If it does nothing, D-8 option C applies and this packet is reverted.
+4. Research note `docs/research/rc-agent-grooming/research/G-central-pull-primary.md` section 2: whether the priority setting is accepted for the minion's account and changes the cost is UNVERIFIED; P-21 step 6 measures it. If it does nothing, D-8 option C applies and this packet is reverted.
 
 ## Proof
 
@@ -34,16 +34,16 @@ When a pull is marked low priority (scheduled pulls only), each Windows chunk re
 
 ## Depends on
 
-P-10 (same file, applied after it). Owner decision D-8.
+P-10 (same file, applied after it). Needs `decisions.md` D-8 Status answered (A); if it is still open this packet is not started, because it changes the text sent to a production server. No lane place (SHARED-RULES R1).
 
 ## Eval
 
-1. `go test ./internal/remote/saltmaster -run 'TestReadChunkPriority' -count=1` passes: `TestManualChunkTextUnchanged` compares the exact string to a golden captured before this change; `TestLowPriorityChunkTextHasFixedPrefix` asserts the prefix and that the rest equals the manual text.
-2. `go test ./internal/remote/saltmaster ./internal/remote/grammar -count=1` passes.
-3. `grep -c 'BelowNormal' internal/remote/saltmaster/saltmaster.go` is 1.
-4. `go test ./internal/remote/saltmaster -run 'TestChunkTextFuzz' -count=1` passes: a fuzz over path, offset and size never yields text with an unquoted input byte (the packet adds this test; seeds from the existing vectors).
-5. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0
-6. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0)
+1. Scope check: `git diff --name-only $BASE..HEAD | grep -vxF -f <(sed -n '/^## Write scope/,/^## Must not/s/^- `\([^`]*\)`.*/\1/p' .forge/bl-1010-central-pull/packets/P-11-*.md) | wc -l` prints 0 (`$BASE` = the `Base: <sha>` of the first commit, SHARED-RULES R3).
+2. `go test ./internal/remote/saltmaster -run 'TestManualChunkTextUnchanged|TestLowPriorityChunkTextHasFixedPrefix|TestChunkTextFuzz' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 3 (created here: `TestManualChunkTextUnchanged` compares the exact string to a golden captured before this change; `TestLowPriorityChunkTextHasFixedPrefix` asserts the prefix and that the rest equals the manual text; `TestChunkTextFuzz` runs a fuzz over path, offset and size that never yields text with an unquoted input byte, seeds from the existing vectors).
+3. `go test ./internal/remote/saltmaster ./internal/remote/grammar -count=1` passes.
+4. `grep -c 'BelowNormal' internal/remote/saltmaster/saltmaster.go` prints 1 (it is 0 before this packet).
+5. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.
+6. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0).
 
 ## Parity
 

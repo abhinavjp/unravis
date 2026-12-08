@@ -1,52 +1,89 @@
-# BL-1005 decisions for the owner
+# BL-1005 decisions for you
 
-Only things that change what the owner sees or can do, or are costly to reverse. Recommendations are mine; none is decided.
+These are the questions only you can answer: they change what you see or can do, or are hard to undo. Everything else was decided in `spec.md`. The recommendations are mine; none is decided until you say so.
 
-## D-1: Which data types are judged by the host heartbeat alone
+**How to answer.** Reply in chat, for example `BL-1005 D-1 A`, or `BL-1005 all recommended`. You do not need a message id or a date: the step called Forge clarify copies your answer into this file and records the time. Until you answer, the line `Status: open` stays and the work is built for my recommendation (what that means for each question is in its last line).
 
-**Question.** The recorder has one heartbeat: the host sample it writes every round. Some data types only appear when something happens (Windows events, crash dumps). Others are written every round (processes, SQL, IIS log, queue, service state). Should every type be judged "stale" by the heartbeat only, as the item text says?
+**Two kinds of question.** `Kind: Choice` changes what you see or can do, or is hard to undo. `Kind: Confirm` is a technical default you can accept with "go ahead".
 
-| Option | What it means |
+## Words used here
+
+- **Blackbox**: the small recorder program on a server. It writes the recording files that Unravis shows.
+- **Coverage**: a table that says, for one Blackbox, which kinds of data it recorded, from when to when, and whether each kind is up to date.
+- **Kinds of data**: host numbers (processor, memory, disk), programs running, Windows events, SQL Server, IIS request logs (IIS is the Windows web server), waiting web requests, Windows services.
+- **Sign of life**: the host reading the recorder writes every round. If the newest host reading is more than 5 minutes old, the whole Blackbox is not recording.
+- **Steady kinds** write something every round while their collector is on (programs, SQL, IIS request logs, waiting web requests, Windows services). **Quiet kinds** write only when something happens (Windows events, crash dumps).
+- **The other doors**: the command line (CLI), the AI tool (MCP) and Code mode. They give the same answer as the screen.
+- **The requirements document**: the RC Agent team's requirements document (a PDF). It numbers its requirements R1, R2 and so on. "R7" is requirement 7 (coverage and health); "R5" asks for the SQL verdict in coverage and "R8" asks coverage to show the earliest available time.
+- **BL-1011**: the one meeting where you look at every new screen prototype and approve it.
+- **rc.84, rc.85**: release candidate numbers 84 and 85 of Unravis. **UK-01**: BG-SRV-UK-01, the Live web server used to prove things on real data.
+
+## D-1: Which kinds of data are judged by the Blackbox's sign of life alone
+
+Kind: Choice
+
+**Question.** When nothing has happened on a quiet server, Windows events show "stale" although the recorder is alive. Should that be fixed for Windows events and crash dumps only, so a dead SQL or IIS collector on a live recorder still shows "Behind by N minutes"?
+
+| Option | What you see |
 |---|---|
-| A | Only the sparse types (events, dumps) follow the heartbeat. A steady type is "Behind" when its newest record is more than 5 minutes older than the heartbeat. |
-| B | Every type follows the heartbeat only. Simplest, but a recorder that is alive with a dead SQL or IIS-log collector reads as fresh. |
-| C | A per-type allowance table (for example SQL 15 minutes). Most precise, needs measured cadences first. |
+| A | Only the quiet kinds (Windows events, crash dumps) follow the sign of life. A steady kind shows "Behind by N minutes" when its newest record is more than 5 minutes older than the newest host reading. |
+| B | Every kind follows the sign of life only. Simplest, but a recorder that is alive with a dead SQL or IIS collector reads as fresh. |
+| C | A different allowance for each kind (for example SQL 15 minutes). Most precise, but the real SQL rhythm must be measured first. |
 
-**Recommendation: A.** It fixes the live finding (events no longer stale on a quiet host) and keeps R7's point: a live recorder with one dead type is the case the investigator must not miss. The 5 minutes is the existing `staleAfterSeconds`. C can come later when SQL cadence is measured (UNVERIFIED today).
-**Blocks:** the MERGE of P-02, P-03 and P-04 (the published contract and route are the costly part to reverse). P-01 and P-01b may start and merge first.
+**Recommendation: A.** It fixes the live finding (Windows events no longer show as stale on a quiet host) and keeps the point of requirement R7: a live recorder with one dead kind is the case the investigator must not miss. The 5 minutes is the allowance the code already uses. C can come later once the SQL rhythm is measured; it is not known today.
 
-## D-2: Show rows for types a host never recorded
+Blocks: the published answer of the command line, the AI tool and Code mode, and the data behind the screen cannot be merged until you answer (packets P-02, P-03, P-04). The shared code underneath goes on (P-01, P-01b).
+You will need to: nothing.
+Your answer: ____ (type A, B or C in chat) . Status: open
+If you do not answer: I build and test A, but the corrected answers (P-02, P-03, P-04) stay unmerged, so rc.84 goes out without the Windows events fix; changing your mind after they are merged means a second change to what the AI agent reads.
 
-**Question.** On a host with no IIS or no SQL, should the table still carry a row for each of the seven types?
+## D-2: Show a row for kinds a host never recorded
 
-| Option | What it means |
+Kind: Choice
+
+**Question.** On a host with no IIS or no SQL, should the table still carry a row for each of the seven kinds?
+
+| Option | What you see |
 |---|---|
-| A | The answer (CLI, MCP, Code mode, screen data) always carries all seven rows; a never-recorded type has `recorded: false` and the status "Not recorded". The screen may fold the never-recorded rows into one line under the table ("Not recorded on this host: IIS log, service state"). |
-| B | Only types that were recorded, or that the recorder says are switched on, get a row (today's behaviour for SQL). |
+| A | The answer (command line, AI tool, Code mode and the screen's data) always lists all seven kinds. A kind that was never recorded reads "Not recorded". The screen may fold the never-recorded rows into one line under the table ("Not recorded on this computer: IIS request logs, Windows services"). |
+| B | Only kinds that were recorded, or that the recorder says are switched on, get a row (today's behaviour for SQL). |
 
-**Recommendation: A.** R7: "A missing source must read as 'not collected', never as 'no problem'." With B the agent cannot tell "IIS not here" from "IIS log broken". Cost: a few extra rows, and tests that pin "SQL row dropped when not recorded" are rewritten.
-**Blocks:** the MERGE of P-02, P-03 and P-04 (the row list is part of the contract); P-08 onward for what the screen folds.
+**Recommendation: A.** Requirement R7 says "A missing source must read as 'not collected', never as 'no problem'." With B an AI agent cannot tell "IIS is not here" from "the IIS log is broken". Cost: a few extra "Not recorded" rows on hosts with no IIS or SQL.
+
+Blocks: the same merges as D-1 (the list of rows is part of the published answer; P-02, P-03, P-04), and what the screen folds into one line (P-08 onward).
+You will need to: nothing.
+Your answer: ____ (type A or B in chat) . Status: open
+If you do not answer: I build and test A, and the corrected answers (P-02, P-03, P-04) stay unmerged until you answer, as for D-1.
 
 ## D-3: What "first record" means on the screen
 
-**Question.** The per-type first and last come from a 24 hour read. For a Blackbox that keeps 30 days, a per-type "first record" of 24 hours ago is true for the window but is not the first record ever. R8 asks coverage to show the earliest available time.
+Kind: Confirm
 
-| Option | What it means |
-|---|---|
-| A | Column is named "First in the last 24 hours". One line per host says "Keeps data back to <earliest> (kept for N days)" from `retention.earliest` (already built). No recorder change. |
-| B | A true per-type first-ever time. Needs the recorder to store a first-seen time per group, or a 30-day read per type. That is a recorder or heavier-read change, so it needs the owner's go (backlog rule: no new collector or agent without go). |
+**Question.** Name the time column "First in the last 24 hours" and add one line saying how far back the Blackbox keeps data (A, no recorder change, recommended), or get a true first-ever time for each kind (B, a recorder change that needs your go under the rule "no new collector or agent without your go")?
 
-**Recommendation: A.** Every type rides on the host sample, so the host's earliest is the earliest the Blackbox can serve for every type. B adds cost for a number the investigator rarely needs.
-**Blocks:** P-07 (prototype columns) and P-09. No backend packet waits on it.
+Blocks: only the column words in the prototype and the screen (P-07, P-09); no backend packet waits on it.
+You will need to: nothing.
+Your answer: ____ (type A or B in chat) . Status: open
+If you do not answer: A is built; the column is called "First in the last 24 hours" and no recorder changes.
+
+## Prototype approval (BL-1011)
+
+Kind: Choice (a gate, not a question about options)
+
+You will need to: in the BL-1011 meeting, look at the Coverage prototype (id `blackbox-coverage`, made by P-07) and say "approved" or what to change. Until you do, the three screen pieces (P-08, P-09, P-10) are not built. The command-line, AI tool and Code mode answers are built and work without it.
+
+Your answer: ____ (type "approved" or what to change, in chat) . Status: open
+If you do not answer: the screen is not built, so it comes later than rc.85; the doors and the data behind them ship as planned.
 
 ## Waits for prototype (BL-1011 decision round)
 
 These are shown in the prototype, not asked now:
 
-1. Layout: one table per host with status chips vs a chip row plus a table; how many words fit on the first screen (text budget, KNOWN-CONFUSIONS 2026-11-27).
-2. Where the retention line and the SQL verdict sit (header strip vs under the table).
-3. How the never-recorded rows fold (D-2 A) and the wording of "Quiet" for events.
-4. Remote hosts: the screen text when the SQL verdict is `not-reported` ("This server's recorder cannot say; run the read-only check on that host").
-5. The two entry points: a "Coverage" button in the Blackbox status pop-up and a link on the charts page. The existing "Open charts" doorway stays (KNOWN-CONFUSIONS 2026-12-07).
-6. Auto refresh (none, or every 60 s while open) and an "as of" time line.
-7. Plain words for the status chips (proposal in `spec.md`).
+1. Layout: one table per host with status chips, or a chip row plus a table; how many words fit on the first screen.
+2. Where the retention line and the SQL verdict sit (a strip at the top or under the table).
+3. How the never-recorded rows fold (D-2 A) and the wording of "Quiet" for Windows events.
+4. Remote hosts: the screen text when the SQL verdict is "not reported" ("This server's recorder cannot say; run the read-only check on that computer").
+5. The two entry points: a "Coverage" button in the Blackbox status pop-up and a link on the charts page. The existing "Open charts" doorway stays.
+6. Auto refresh (none, or every 60 seconds while open) and an "as of" time line.
+7. Plain words for the status chips (a proposal is in `spec.md`).
+8. The saved-copy line and the "This PC's clock looks wrong" line.

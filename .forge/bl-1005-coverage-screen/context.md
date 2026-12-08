@@ -13,7 +13,7 @@ Groomed 2026-12-08, branch `claude/rc-agent-grooming`, develop at e17e9178. Read
 2. A host that is recording (heartbeat fresh) never shows `events` as stale only because nothing happened. A stopped recorder shows every row as stopped within 5 minutes (R7 done-when).
 3. IIS log, queue and (once BL-1008 lands) service state have their own rows. A type that was never recorded reads "Not recorded", never as zero or as "no problem" (R7 Why).
 4. The SQL row shows the existing fixed verdict (ready, too-many-rights, needs-grant, denied, not-installed, not-recording, not-reported) with its sentence, and the retention line shows `earliest` and `limitedBy` (age, size, recording-started, unknown).
-5. Live: read on This PC's recorder and on `web`; on BG-SRV-UK-01 when the Salt reader is allowed again (owner step). Stop-a-recorder proof is an owner step (a write).
+5. Live: I read This PC's recorder and the saved Blackbox `web` (read only). Your steps, only where needed: (1) for BG-SRV-UK-01, ask the person who runs the Salt master to allow the read on UK-01 again; (2) only if you want the "stopped recorder" proof, type "stop the recorder on <test server>" in chat. That stops recording on that test recorder (never a Live one) until it is started again.
 
 **Not in scope.** A new collector or agent. Any per-type "first ever record" that needs the recorder to store more (see D-3). Pulling coverage of remote hosts into the central dashboard (BL-1010). Setting retention from the screen (BL-994 stays CLI/Salt only). Granting SQL rights from the screen (the grant script is printed on the host only). Alerts or notifications on stale.
 

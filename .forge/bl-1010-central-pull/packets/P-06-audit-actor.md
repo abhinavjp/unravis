@@ -1,10 +1,10 @@
 # P-06 The Servers audit line names its actor
 
-Wave: W1.1. Risk: high (changes the hash-chained audit record; Opus review P-20). Release: rc.85. Covers REQ-053, REQ-073.
+Item folder: `.forge/bl-1010-central-pull/` (spec.md, decisions.md, context.md). Wave: W1 step 1. Risk: high (changes the hash-chained audit record; Opus review P-20). Release: rc.85. Covers REQ-053, REQ-073.
 
 ## Outcome
 
-`audit.Record` gets an `Actor` field (`ui`, `cli`, `schedule`; `mcp` and `code` reserved). Every Servers audit line the app writes names its actor; the UI routes write `ui`. An audit file written before this change still verifies, and a line whose actor was edited afterwards fails verification.
+`audit.Record` gets an `Actor` field (`ui`, `cli`, `schedule`; `mcp` and `code` reserved). Every Servers audit line the app writes names its actor; the UI routes write `ui`. An audit file written before this change still verifies, and a line whose actor was edited afterwards fails verification. This packet owns the one shared helper for "who asked" (`audit.WithActor`, `audit.ActorFrom`); other items (BL-1006 P-02 for `source_list_imported`) use it and never read a request header for the actor (ADV-21).
 
 ## Write scope
 
@@ -25,9 +25,9 @@ Wave: W1.1. Risk: high (changes the hash-chained audit record; Opus review P-20)
 ## Changes
 
 1. Add `Actor string `json:"actor,omitempty"`` to `Record`; place it LAST in the struct so the JSON of an old record is byte-identical (the digest is of the marshalled JSON, `audit.go:231-244`).
-2. Add constants `ActorUI`, `ActorCLI`, `ActorSchedule`, `ActorMCP`, `ActorCode` and a check that refuses any other value with `ErrInvalidActor`; `Append` refuses an empty actor for the verbs `pull-start`, `keep-current-on`, `keep-current-off` (reads may leave it empty).
+2. Add constants `ActorUI`, `ActorCLI`, `ActorSchedule`, `ActorMCP`, `ActorCode` and a check that refuses any other value with `ErrInvalidActor`; `Append` refuses an empty actor for the verbs `pull-start`, `keep-current-on`, `keep-current-off`, `keep-current-pause` and `trim` (reads may leave it empty). The last two verbs are written by P-12.
 3. `srvAuditRecord` takes an actor; the existing handlers pass `ui`. The pull job's `finish`, `read` and `cancel` lines copy the actor of the start line.
-4. Add `audit.WithActor(ctx, actor)` and `audit.ActorFrom(ctx)` (default `ui`). The actor is a context value set only in-process (P-13 sets `cli` for the in-process call); a request header is NEVER read for it, so a client cannot choose its own label.
+4. Add `audit.WithActor(ctx, actor)` and `audit.ActorFrom(ctx)` (default `ui`). The actor is a context value set only in-process (P-13 sets `cli` for the in-process call, P-12 sets `schedule`); a request header is NEVER read for it, so a client cannot choose its own label.
 
 ## Proof
 
@@ -35,21 +35,22 @@ Wave: W1.1. Risk: high (changes the hash-chained audit record; Opus review P-20)
 
 ## Depends on
 
-None.
+P-01 (both edit `internal/server/servers.go`; P-01 is first, then this packet, then P-07 and P-09: plan.md, shared files). No other wait. No lane place (SHARED-RULES R1). Cross-item: BL-1006 P-02 uses this packet's `audit.WithActor` and `audit.ActorFrom` and starts only after this packet is merged, so it also waits for P-01 (BL-1006 P-02 `## Depends on` should name BL-1010 P-01 and P-06).
 
 ## Eval
 
-1. `go test ./internal/remote/audit -count=1` passes with tests named `TestOldChainStillVerifies`, `TestActorEditedFailsVerify`, `TestActorValuesRefused`.
-2. `go test ./internal/server -run 'TestServersActor' -count=1` passes: a UI pull start writes `actor` `ui`; a failed audit write stops the pull (existing behavior kept).
-3. `grep -c 'omitempty' internal/remote/audit/audit.go` is at least 1 on the Actor line: `grep -n 'Actor' internal/remote/audit/audit.go | grep -c omitempty` is 1.
-4. `go vet ./internal/remote/audit ./internal/server` exits 0.
-5. `go test ./internal/server -run 'TestServers' -count=1` passes (all existing Servers tests).
-6. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0
-7. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0)
+1. Scope check: `git diff --name-only $BASE..HEAD | grep -vxF -f <(sed -n '/^## Write scope/,/^## Must not/s/^- `\([^`]*\)`.*/\1/p' .forge/bl-1010-central-pull/packets/P-06-*.md) | wc -l` prints 0 (`$BASE` = the `Base: <sha>` of the first commit, SHARED-RULES R3).
+2. `go test ./internal/remote/audit -run 'TestOldChainStillVerifies|TestActorEditedFailsVerify|TestActorValuesRefused|TestActorFromContext' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 4 (created here).
+3. `go test ./internal/server -run 'TestServersActor' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 2 (created here: `TestServersActorUIPullStartWritesUI` and `TestServersActorFailedAuditStopsPull`, the existing behavior kept).
+4. `grep -n 'Actor' internal/remote/audit/audit.go | grep -c omitempty` prints 1.
+5. `go vet ./internal/remote/audit ./internal/server` exits 0.
+6. `go test ./internal/server -run 'TestServers' -count=1` passes (all existing Servers tests).
+7. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.
+8. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0).
 
 ## Parity
 
 - CLI: `no: an internal audit field; the audit is read by the screen's verify route and by the review`.
 - MCP: `no: the audit chain is not an MCP surface`.
 - Code mode: `no: same reason as MCP`.
-- Eval: the actor reaches the three doors through P-13 and P-14, which write `cli` lines (their eval 4).
+- Eval: the actor reaches the CLI door through P-13 and P-14, which write `cli` lines (their evals 2 and 4).

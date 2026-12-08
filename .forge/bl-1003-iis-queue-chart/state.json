@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1003-iis-queue-chart",
   "title": "IIS request queue per app pool chart group",
-  "stage": "prototype",
+  "stage": "plan",
   "stages": {
     "discover": {
       "status": "passed",
@@ -21,7 +21,17 @@
       "updatedAt": "2026-12-08T11:17:30.856Z"
     },
     "prototype": {
-      "status": "active",
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:33:07.438Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:32:55.278Z"
+    },
+    "spec": {
+      "status": "passed",
       "gates": [
         {
           "name": "spec-complete",
@@ -32,7 +42,13 @@
           "rev": null,
           "at": "2026-12-08T11:17:36.537Z",
           "note": null
-        },
+        }
+      ],
+      "updatedAt": "2026-12-08T11:17:36.537Z"
+    },
+    "plan": {
+      "status": "active",
+      "gates": [
         {
           "name": "plan-complete",
           "result": "pass",
@@ -45,21 +61,6 @@
         }
       ],
       "updatedAt": "2026-12-08T11:17:36.666Z"
-    },
-    "clarify": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T10:57:09.345Z"
-    },
-    "spec": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T10:57:09.345Z"
-    },
-    "plan": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T10:57:09.345Z"
     },
     "implement": {
       "status": "pending",
@@ -116,6 +117,18 @@
       "event": "gate",
       "stage": "prototype",
       "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-08T12:32:55.278Z",
+      "event": "regroomed",
+      "stage": "plan",
+      "detail": "R2 triage: spec-complete and plan-complete gates moved to their own stages; prototype set to pending (UI packets wait for the BL-1011 approval); clarify not-needed (owner decisions are asked by the coordinator); implement stays pending."
+    },
+    {
+      "at": "2026-12-08T12:33:07.438Z",
+      "event": "regroomed",
+      "stage": "plan",
+      "detail": "R2 triage: factory validate rejects prototype pending while the stage is plan, so prototype is not-needed in the state machine. The BL-1011 prototype approval is still required: every UI packet carries it in Depends on and Eval 0. Implement stays pending."
     }
   ],
   "links": {

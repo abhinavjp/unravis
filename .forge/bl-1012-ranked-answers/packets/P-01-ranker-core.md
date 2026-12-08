@@ -1,15 +1,15 @@
 # P-01 The ranking package and its golden files
 
-Wave W0-a. Risk low (pure code, no I/O). Release: rc.84.
+Item folder: `.forge/bl-1012-ranked-answers/` (spec.md, decisions.md, context.md). Wave W0 step 1. Risk low (pure code, no I/O). Release: rc.84.
 
 ## Outcome
 
-A new package `internal/bbrank` turns minute bins of many figures plus a window into the `ranked` object of the spec (REQ-003 to REQ-007, REQ-011 to REQ-013, REQ-015, REQ-018). It reads nothing, writes nothing and does not import the server, the reader or MCP code.
+A new package `internal/bbrank` turns minute bins of many figures plus a window into the `ranked` object of the spec (REQ-003 to REQ-007, REQ-011 to REQ-013, REQ-015, REQ-018, REQ-020, REQ-021). It reads nothing, writes nothing and does not import the server, the reader or MCP code.
 
 ## Write scope
 
 - `internal/bbrank/rank.go` (types, rules)
-- `internal/bbrank/says.go` (plain sentences)
+- `internal/bbrank/says.go` (plain sentences, including the fixed sentence of each empty reason)
 - `internal/bbrank/units.go` (the step table)
 - `internal/bbrank/rank_test.go` (golden walker, rule tests, benchmark)
 - `internal/bbrank/testdata/*.in.json` and `*.golden.json` (17 pairs, names in REQ-015)
@@ -21,11 +21,20 @@ Anything outside `internal/bbrank/`. `internal/investigate` (read it, do not edi
 ## Changes
 
 1. Input type: figures with `Key`, `Group`, `Unit`, `Label`, `Minutes []Minute{T, Count, Sum, Min, Max}`; the window; the order mode (time first, D-1 A). BL-1009 P-03 defines the bin type; to avoid a dependency this package defines its own `Minute` and the doors convert (REQ-001).
-2. Rules as written in the spec: quiet start (first quarter, at least 10 minutes, window under 20 minutes empty), normal level (median of minute averages, at least 5 minutes with readings), moved minutes (2 times or step), run of 3 minutes broken by a missing minute, direction, `score`, `ratio`, exclusions, 10-item cap, `unranked` reasons, the `window-too-long` bound (1,440 minutes, 1,200 figures), order by time then score then key.
-3. Sentence builder for `says` and `note`, with the forbidden-word list in one place; the closing sentence of REQ-013.
+2. Rules, copied here from `spec.md` so this packet stands alone (the spec wins on any doubt):
+   - Quiet start: the first quarter of the window, at least 10 whole minutes. A window under 20 minutes returns an empty list, `emptyReason` `window-too-short` (REQ-003).
+   - Normal level: the median of the minute averages (sum / count) in the quiet start; a figure needs readings in at least 5 of those minutes, else it goes to `unranked` as `no-baseline`. A minute without readings is skipped, never zero.
+   - Moved minute, up: average at least the larger of 2 times normal and normal plus the unit's step. Down: average at most the smaller of half of normal and normal minus the step, tested only when normal is at least 2 times the step (REQ-005).
+   - Started changing: the first minute of the first run of at least 3 moved minutes in the same direction; a minute without readings ends the run.
+   - `score` = |peak - normal| / max(|normal|, step); `ratio` = peak / normal only when normal is at least the step.
+   - Not ranked: `iisLog.coverSec`, `events.lost`, `events.unreadable`; a figure with fewer than 3 minutes with readings after the quiet start (`too-few-minutes`); a figure with no change is not listed. At most 10 items; `unranked` at most 20 entries with reasons `no-baseline`, `too-few-minutes`, `not-testable-low-normal`.
+   - Bound: more than 1,440 minutes or 1,200 figures returns empty, `emptyReason` `window-too-long`.
+   - Order (D-1 A): started-changing time earliest first, then `score` largest first, then key ascending by byte; each item carries `scoreRank`.
+3. Sentence builder for `says`, `note` and the five fixed empty-reason sentences (REQ-021), with the forbidden-word list in one place; every non-empty `note` carries the "Normal here means the first {N} minutes ... starts earlier." sentence of REQ-020 with N from `basis`, then the closing sentence of REQ-013 last.
 4. Golden test `TestBL1012Golden` walks `testdata/*.in.json`; a `-update` flag exists for authors and is rejected when `CI` is set.
 5. `BenchmarkBL1012Rank` (400 figures x 1,440 minutes) and `TestBL1012RankAllocs` asserting under 8 MiB per call.
 6. A test that two inputs differing only in `points`/`width` metadata cannot exist: the input type has no such field (`TestBL1012NoChartInputs`, reflection on the struct).
+7. Tests created here: `TestBL1012Golden`, `TestBL1012Order`, `TestBL1012Rules`, `TestBL1012Words`, `TestBL1012NoChartInputs`, `TestBL1012RankAllocs`, `TestBL1012EmptyReasonSentences` (all 5 reasons: each sentence has an action phrase and no code word).
 
 ## Proof
 
@@ -33,17 +42,17 @@ The golden pairs and rule tests pass. Names of the 17 pairs are those of REQ-015
 
 ## Depends on
 
-Nothing (decisions D-1 to D-4 answered as recommended; if D-1 is B only `TestBL1012Order` and two golden files change).
+Nothing (decisions D-1 to D-4 build as recommended while `Status:` is open; if D-1 is B only `TestBL1012Order` and two golden files change). No merge lane: new files only.
 
 ## Eval
 
-1. `go test ./internal/bbrank -run 'TestBL1012Golden' -count=1` exits 0.
+1. `go test ./internal/bbrank -run '^(TestBL1012Golden|TestBL1012Order|TestBL1012Rules|TestBL1012Words|TestBL1012NoChartInputs|TestBL1012RankAllocs|TestBL1012EmptyReasonSentences)$' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 7 (all created here).
 2. `ls internal/bbrank/testdata/*.golden.json | wc -l` is at least 17.
-3. `go test ./internal/bbrank -run 'TestBL1012Order|TestBL1012Rules|TestBL1012Words|TestBL1012NoChartInputs|TestBL1012RankAllocs' -count=1` exits 0.
-4. `go list -deps ./internal/bbrank | grep -c 'api-audit-explorer/internal/\(server\|mcp\|investigate\|blackbox\|clioffline\)'` is 0.
-5. `grep -rci 'caused\|because\|root cause\|onset\|baseline\|deviation' internal/bbrank/testdata/*.golden.json | awk -F: '{s+=$2} END {print s}'` is 0.
+3. `go list -deps ./internal/bbrank | grep -c 'api-audit-explorer/internal/\(server\|mcp\|investigate\|blackbox\|clioffline\)'` is 0.
+4. `grep -rci 'caused\|because\|root cause\|onset\|baseline\|deviation' internal/bbrank/testdata/*.golden.json | awk -F: '{s+=$2} END {print s}'` is 0.
+5. `grep -L "starts earlier" internal/bbrank/testdata/rise-*.golden.json internal/bbrank/testdata/fall-*.golden.json` prints nothing (REQ-020), and `grep -c 'emptyReason' internal/bbrank/testdata/empty-*.golden.json` prints a positive count for each of the empty files.
 6. `go test ./internal/bbrank -bench BL1012 -benchmem -run '^$' -benchtime=3x` exits 0.
-7. `git diff --name-only origin/develop...HEAD | grep -vc '^internal/bbrank/'` is 0.
+7. `git diff --name-only $BASE..HEAD | grep -vc '^internal/bbrank/'` prints 0 (`$BASE` is the commit the branch was cut from, written in the first commit message as `Base: <sha>`; SHARED-RULES R3).
 8. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
 
 ## Parity

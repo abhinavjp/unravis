@@ -1,6 +1,6 @@
 # P-01 Measure the reads on this PC (read-only)
 
-Wave W0-a. Risk low. Release: n/a (a measurement note that feeds P-04). Builder: any; one sitting.
+Item folder: `.forge/bl-1009-fast-paths/` (spec.md, decisions.md, context.md). Wave W0 step 1. Risk low. Release: rc.84 (a measurement note only, no code; it feeds P-04). Builder: any; one sitting.
 
 ## Outcome
 
@@ -16,7 +16,7 @@ Any code, any setting of the recorder (`config set`, restart, stop), the recordi
 
 ## Changes
 
-Run these on this PC, read-only. Folder name `D:\UnravisBlackbox` comes from `docs/ops/OPS-READER-FOOTPRINT.md` (UNVERIFIED on this machine: confirm with `unravis blackbox status` first). Use whole-minute times in UTC.
+Run these on this PC, read-only. The `--host <name>` form needs a saved Blackbox named exactly like that host: check with `unravis blackbox status -o json`; if none, use `--id <id>` from that list. Folder name `D:\UnravisBlackbox` comes from `docs/ops/OPS-READER-FOOTPRINT.md` (UNVERIFIED on this machine: confirm with `unravis blackbox status` first). Use whole-minute times in UTC.
 
 1. Sizes: `Get-ChildItem D:\UnravisBlackbox -Filter 'bb-*.ndjson' | Measure-Object Length -Sum -Average -Maximum` (file pattern from `OPS-READER-FOOTPRINT.md`; UNVERIFIED, adjust and say so). Record file count, total bytes, mean and largest hour, the bytes of the newest full hour.
 2. Figures per sample: `unravis blackbox series --host <name> --start <T-1h> --end <T> --group host --group http --group iis --group diskCpu --group sqlHost --group events --group tcp --group aspnet --group memPressure -o json` is limited to 4 groups and 40 lines; so instead count numeric leaves in one real sample line: `Get-Content <newest file> -Tail 1 | node -e "let s=JSON.parse(require('fs').readFileSync(0,'utf8')); let n=0; (function w(v){ if(typeof v==='number') n++; else if(v&&typeof v==='object') for(const k in v) w(v[k]); })(s); console.log(n)"`. Record the count for 5 different samples and the bytes of each line. Compute bytes per numeric figure.
@@ -33,7 +33,7 @@ The note exists, every table row has a number or "not measured: <reason>", and e
 
 ## Depends on
 
-Nothing. Needs a running recorder on this PC with at least 7 days of recording (RETENTION-LIVE.md says 7 days are kept).
+Nothing (no merge lane; it touches only a new note). Needs a running recorder on this PC with at least 7 days of recording (RETENTION-LIVE.md says 7 days are kept).
 
 ## Eval
 
@@ -42,7 +42,7 @@ Nothing. Needs a running recorder on this PC with at least 7 days of recording (
 3. `grep -ci 'TBD\|TODO\|to be filled' docs/blackbox/FASTPATHS-TIMINGS-LOCAL.md` is 0.
 4. `grep -c 'Measure-Command' docs/blackbox/FASTPATHS-TIMINGS-LOCAL.md` is at least 3 (the three window sizes).
 5. `grep -c 'exit' docs/blackbox/FASTPATHS-TIMINGS-LOCAL.md` is at least 3.
-6. `git diff --name-only origin/develop...HEAD` lists only `docs/blackbox/FASTPATHS-TIMINGS-LOCAL.md`.
+6. `git diff --name-only $BASE..HEAD | grep -vxF -e docs/blackbox/FASTPATHS-TIMINGS-LOCAL.md | wc -l` prints 0 (`$BASE` is the commit the branch was cut from, written in the first commit message as `Base: <sha>`; SHARED-RULES R3).
 7. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
 
 ## Parity

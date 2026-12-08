@@ -23,7 +23,7 @@
     "prototype": {
       "status": "not-needed",
       "gates": [],
-      "updatedAt": "2026-12-08T11:15:02.633Z"
+      "updatedAt": "2026-12-08T12:33:07.438Z"
     },
     "clarify": {
       "status": "not-needed",
@@ -135,6 +135,18 @@
       "event": "gate",
       "stage": "plan",
       "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:57:59.897Z",
+      "event": "regroomed",
+      "stage": "plan",
+      "detail": "R1 triage B-1004-1005: prototype set to pending (UI packets wait for the BL-1011 approval); implement stays pending."
+    },
+    {
+      "at": "2026-12-08T12:33:07.438Z",
+      "event": "regroomed",
+      "stage": "plan",
+      "detail": "R2 triage: factory validate rejects prototype pending while the stage is plan, so prototype is not-needed in the state machine. The BL-1011 prototype approval is still required: every UI packet carries it in Depends on and Eval 0. Implement stays pending."
     }
   ],
   "links": {

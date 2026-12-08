@@ -1,11 +1,13 @@
 # P-02 keeper-read-helper
 
-Wave W1, after the owner approves the prototype (BL-1011). Risk **high**. **Touches the Keeper** (reads the policy list; adds a test that the keeper audits mark and unmark). Flagged for the Opus security review P-07.
+Item folder: `.forge/bl-1007-ai-readable-mark/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
+
+Wave W1, after the owner approves the prototype (BL-1011). Release: rc.85. Risk **high**. **Touches the Keeper** (reads the policy list; adds a test that the keeper audits mark and unmark). Flagged for the Opus security review P-07.
 
 ## Outcome
 
 1. A method inside package `keeper` that asks the key keeper for the marks list and returns typed rows, so the dashboard never names the policy operations (the guard `TestOnlyTheCommandAndTheKeeperNameThePolicyWrites` stays green with its file unchanged).
-2. A test proving the keeper writes one audit line for each mark and each unmark, naming the caller's SID and the record id and never the database, collection or reads (settles `UNVERIFIED` context finding 7).
+2. A test proving the keeper writes one audit line for each mark and each unmark, naming the caller's SID and the record id and never the database, collection or reads (settles part of `UNVERIFIED` context finding 7: that the keeper writes the line; where the log file is stays for P-08). Spec: REQ-002, REQ-006.
 
 ## Write scope
 
@@ -27,19 +29,20 @@ If the existing client file already has the right place, the grep that finds it 
 
 ## Proof
 
-`go test ./internal/keeper -run "OpsMarks|OpsMarkAndUnmark|OpsMarkOperations" -count=1` passes. The guard passes with the file unchanged.
+The counted-pass line of Eval 1 prints 4. The guard passes with the file unchanged.
 
 ## Depends on
 
-Prototype approval (BL-1011). None other.
+Prototype approval (BL-1011): the contract file `docs/prototypes/contracts/bl-1007-ai-readable.md` exists (pipeline step 9). No other packet. Lane place (SHARED-RULES R1): none; `internal/keeper/opspolicy_client*.go` is in no lane.
 
 ## Eval
 
-1. `go test ./internal/keeper -run "TestOpsMarksClientReadsTheList|TestOpsMarksClientFailsClosed|TestOpsMarkAndUnmarkWriteAKeeperAuditLine|TestOpsMarkOperationsAreForAnAdministratorOnly" -count=1` exits 0.
-2. `go test ./internal/clicore/cmdtree -run TestOnlyTheCommandAndTheKeeperNameThePolicyWrites -count=1` exits 0.
-3. `git diff --name-only origin/develop -- internal/clicore/cmdtree/sources_aireadable_test.go internal/keeper/opspolicy.go internal/keeper/opspolicy_ops.go internal/keeper/proto.go internal/keeper/auditlog.go` prints nothing.
+1. `go test ./internal/keeper -run '^(TestOpsMarksClientReadsTheList|TestOpsMarksClientFailsClosed|TestOpsMarkAndUnmarkWriteAKeeperAuditLine|TestOpsMarkOperationsAreForAnAdministratorOnly)$' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 4 (three tests are created here; `TestOpsMarkOperationsAreForAnAdministratorOnly` exists, `internal/keeper/opspolicy_test.go:91`; a test that was never written is not counted, so the count would be lower).
+2. `go test ./internal/clicore/cmdtree -run '^TestOnlyTheCommandAndTheKeeperNameThePolicyWrites$' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 1.
+3. `git diff --name-only $BASE..HEAD -- internal/clicore/cmdtree/sources_aireadable_test.go internal/keeper/opspolicy.go internal/keeper/opspolicy_ops.go internal/keeper/proto.go internal/keeper/auditlog.go` prints nothing (`$BASE` = the `Base: <sha>` line of this packet's first commit, SHARED-RULES R3).
 4. `grep -c "time.NewTicker\|go func" internal/keeper/opspolicy_client.go` prints 0 (no timer, no goroutine).
 5. `go vet ./internal/keeper` exits 0.
+6. `git diff --name-only $BASE..HEAD | grep -vxF -e internal/keeper/opspolicy_client.go -e internal/keeper/opspolicy_client_test.go | wc -l` prints 0.
 
 ## Parity
 

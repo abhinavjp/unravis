@@ -1,5 +1,7 @@
 # P-01b coverage-sql-retention-move: the SQL verdict and the retention rule move to the shared package, unchanged
 
+Item folder: `.forge/bl-1005-coverage-screen/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root. `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
+
 Wave W0, step 2 (after P-01, before P-02; free to start, a pure move). Release rc.84. Risk: medium (a move; the existing tests are the proof). Builder: Sonnet, medium effort.
 
 ## Outcome
@@ -24,15 +26,17 @@ The words in `bbSQLSay`, the verdict names, the closed code list `bbSQLCodes`, t
 The existing tests, unedited.
 
 ## Depends on
-P-01.
+- P-01 merged.
+- Lane C (SHARED-RULES R1): second BL-1005 packet in the lane, after P-01 and before P-02. It edits `internal/mcp/blackbox_coverage.go`, which lane C lists; no other item edits it before BL-1005 P-02.
 
 ## Eval
-1. `go test ./internal/mcp -run "TestBBCovSQL|TestBBCovRetention|TestBL992CoverageSQLThroughTheBridge" -count=1` exits 0.
-2. `git diff --stat origin/develop -- internal/mcp/blackbox_coverage_sql_test.go internal/mcp/blackbox_coverage_retention_test.go` prints nothing (tests untouched).
-3. `go test ./internal/blackbox/coverage -run "TestBL1005SQLVerdictTable|TestBL1005RetentionLimitedBy" -count=1` exits 0; the SQL table has at least one row per verdict (7) and the retention test one row per `limitedBy` value (4).
-4. `go test ./internal/mcp -run "TestBBCoverageAnswerHoldsNoSecretAndMatchesItsSchema" -count=1` exits 0 (output unchanged).
-5. `go list -deps ./internal/blackbox/coverage | grep -c "bbsql\|internal/mcp\|internal/server"` prints `0`.
+1. `go test ./internal/mcp -run '^(TestBBCovSQLVerdictTable|TestBBCovSQLCodesAreRecorderCodes|TestBL992CoverageSQLThroughTheBridge|TestBBCovRetentionLimitedBy|TestBBCovRetentionFieldsAndUTC|TestBBCovRetentionOlderRecorderPrintsNoZeros)$' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 6 (all six exist today in `blackbox_coverage_sql_test.go` and `blackbox_coverage_retention_test.go`, untouched).
+2. `git diff --name-only $BASE..HEAD -- internal/mcp/blackbox_coverage_sql_test.go internal/mcp/blackbox_coverage_retention_test.go | wc -l` prints 0 (tests untouched).
+3. `go test ./internal/blackbox/coverage -run '^(TestBL1005SQLVerdictTable|TestBL1005RetentionLimitedBy)$' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 2; `go test ./internal/blackbox/coverage -run '^TestBL1005SQLVerdictTable$' -count=1 -v 2>&1 | grep -c '^    --- PASS: '` prints at least 7 (one row per verdict); `go test ./internal/blackbox/coverage -run '^TestBL1005RetentionLimitedBy$' -count=1 -v 2>&1 | grep -c '^    --- PASS: '` prints at least 4 (one per `limitedBy` value).
+4. `go test ./internal/mcp -run '^TestBBCoverageAnswerHoldsNoSecretAndMatchesItsSchema$' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 1 (output unchanged).
+5. `go list -deps ./internal/blackbox/coverage | grep -cE 'bbsql|internal/mcp|internal/server'` prints `0`.
 6. `grep -c "too-many-rights" internal/blackbox/coverage/sql.go` is at least 2 (verdict and sentence moved).
+7. Only the write scope changed: `git diff --name-only $BASE..HEAD | grep -vxF -e internal/blackbox/coverage/sql.go -e internal/blackbox/coverage/retention.go -e internal/blackbox/coverage/sql_test.go -e internal/blackbox/coverage/retention_test.go -e internal/mcp/blackbox_coverage.go | wc -l` prints 0.
 
 ## Parity
 - CLI: `unravis blackbox coverage` (exists, output unchanged).

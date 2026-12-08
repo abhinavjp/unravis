@@ -1,6 +1,6 @@
 # P-10 A slow Salt answer is retried, never a failure by time
 
-Wave: W1.1. Risk: medium. Release: rc.85. Covers REQ-040, REQ-041.
+Item folder: `.forge/bl-1010-central-pull/` (spec.md, decisions.md, context.md). Wave: W1 step 1. Risk: medium. Release: rc.85. Covers REQ-040, REQ-041.
 
 ## Outcome
 
@@ -33,16 +33,17 @@ When a chunk read through Salt returns no answer within its `-t` (the machine is
 
 ## Depends on
 
-None.
+None. No lane place (SHARED-RULES R1); `internal/remote/saltmaster/saltmaster.go` is edited here first, then by P-11.
 
 ## Eval
 
-1. `go test ./internal/remote/saltmaster -run 'TestChunkRetry' -count=1` passes: `TestChunkRetryNoAnswerThenData`, `TestChunkRetryNeverGivesUpOnCount` (200 failures then success), `TestChunkNoRetryOnNotAllowed`, `TestChunkRetryStopsOnCancel`.
-2. `go test ./internal/remote/saltmaster -count=1` passes (existing tests unchanged).
-3. `grep -rn 'MaxDuration' internal/remote | grep -v _test | grep -v 'plan.go\|pull.go' | wc -l` is 0 (no new duration limit).
-4. `go test ./internal/remote/pull -count=1` passes.
-5. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0
-6. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0)
+1. Scope check: `git diff --name-only $BASE..HEAD | grep -vxF -f <(sed -n '/^## Write scope/,/^## Must not/s/^- `\([^`]*\)`.*/\1/p' .forge/bl-1010-central-pull/packets/P-10-*.md) | wc -l` prints 0 (`$BASE` = the `Base: <sha>` of the first commit, SHARED-RULES R3).
+2. `go test ./internal/remote/saltmaster -run 'TestChunkRetryNoAnswerThenData|TestChunkRetryNeverGivesUpOnCount|TestChunkNoRetryOnNotAllowed|TestChunkRetryStopsOnCancel' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 4 (created here; `TestChunkRetryNeverGivesUpOnCount` fails 200 times and then succeeds).
+3. `go test ./internal/remote/saltmaster -count=1` passes (existing tests unchanged).
+4. `grep -rn 'MaxDuration' internal/remote | grep -v _test | grep -v 'plan.go\|pull.go' | wc -l` is 0 (no new duration limit).
+5. `go test ./internal/remote/pull -count=1` passes.
+6. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.
+7. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0).
 
 ## Parity
 

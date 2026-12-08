@@ -1,15 +1,17 @@
 # BL-1007 AI-readable mark screen (R4, OPS-UI of BL-990): context
 
+Words used here (plain meaning): **RC Agent** = the AI agent that investigates the Live servers (not the release candidate number); **rc.85** = release candidate number 85 of Unravis; **saved connection** = a saved login to a MongoDB server; **allowed for the AI agent** (the code says "AI-readable mark") = a setting kept by the key keeper that says this saved connection, one database and collection, and these typed reads may be used by the AI agent; **key keeper** = the Unravis background service that holds saved passwords and decides what an AI may read; **administrator** = a Windows user who opened a terminal with "Run as administrator" (the keeper checks that the terminal has administrator rights; the code calls this an elevated token); **UAC** = the Windows prompt "Do you want to allow this app to make changes?"; **change number** (the code says "generation") = a counter the keeper adds one to at every change of its list; **the doors** = command line, MCP and Code mode.
+
 ## Goal
 
-**Problem.** Whether the RC Agent may read a saved MongoDB audit source is decided by an "AI-readable" mark held by the key keeper. Today it can only be set by an administrator in a terminal (`unravis sources ai-readable mark | unmark | list`, OPS-R4b-5B). Nobody can see in the window which saved connections the AI may read, what it may ask, or when that was allowed. The owner and a first-time investigator cannot answer "can the agent read this?" without a terminal.
+**Problem.** Whether the RC Agent may read a saved MongoDB audit source is decided by an "AI-readable" mark held by the key keeper. Today it can only be set by an administrator in a terminal (`unravis sources ai-readable mark | unmark | list`, OPS-R4b-5B). Nobody can see in the window which saved connections the AI may read, what it may ask, or when that was allowed. You and a first-time investigator cannot answer "can the agent read this?" without a terminal.
 
 **Outcome.** On each saved MongoDB connection, a clear state and one place to change it: "Let the AI agent read this" with who may turn it on (an administrator, through the key keeper), what the agent can read (typed read-only questions only; no passwords, no raw records), a visible mark on the list, and the audit line (when, which change number). The mark can be seen from the window without being settable by anything the mark grants access to.
 
 **Done when** (real data path):
-1. On the owner's PC, with the real key keeper running, the screen shows exactly what `unravis sources ai-readable list -o json` shows (marked, current, database, collection, reads, markedAt, generation).
-2. After the owner (an administrator, in his own elevated terminal) runs the command the screen prepared, the screen shows the new state; then `unravis ops live --source ID --op coverage` (and MCP `ops_live`) answers for that source, and after unmark is refused with the one fixed sentence.
-3. Nothing in the window, the dashboard, MCP, Code mode, automation or the sandbox can set or remove a mark; a test still proves it (see `spec.md` REQ-004, REQ-005).
+1. On your PC, with the real key keeper running, the screen shows exactly what `unravis sources ai-readable list -o json` shows (marked, current, database, collection, reads, markedAt, generation).
+2. Your step: open a terminal with "Run as administrator", paste the command the screen shows, then press "I ran it" (only you do this; no AI runs it). Then the screen shows the new state; then `unravis ops live --source ID --op coverage` (and MCP `ops_live`) answers for that source, and after unmark is refused with the one fixed sentence.
+3. Nothing in the window, the dashboard, MCP, Code mode, automation or the sandbox can set or remove a mark; a test still proves it (see `spec.md` REQ-007, REQ-008).
 4. A person reaches the screen by clicks from home, proven by a Playwright test that starts there.
 
 **Not in scope.** Setting a mark from the window (see D-1: the recommended design is a prepared command run by an administrator; a UAC helper is a later item with its own review). An MCP tool or Code mode function (denied by design). SQL sources (the reader serves MongoDB only, `docs/ops/OPS-READER-SPEC.md` section 6). Changing the keeper's policy format, the 64-mark limit, the eight typed reads or the image pin. Deploying anything on a server. A new collector or agent.
@@ -46,12 +48,17 @@
 5. **Only MongoDB, only on the shared install.** Without the key keeper (the per-user layout, `h.keeper == nil`) there is no policy, no reader and no mark. The screen says so plainly.
 6. **Fail closed.** If the policy file cannot be read, nothing is marked or served (`opspolicy.go:readLocked`, wire code `unavailable`). The screen must never show a connection as allowed when the read failed.
 7. **Audit.** The keeper writes its own line for every mark and unmark (SID, record id, outcome, never the arguments). The window can show what `ops.marks` carries: when it was marked and the policy generation. Who (a name) is not in the reply; adding it changes the sealed policy format and the policy decoder refuses unknown fields (`opspolicy.go:readLocked`, `DisallowUnknownFields`), which would make an older build set the file aside. This is decision D-4. Whether a test already proves the keeper writes an audit line for mark and unmark is `UNVERIFIED` (grep ran: `grep -rn "OpOpsMark\|ops.mark" internal/keeper/*_test.go` found no audit assertion); P-02 defines it.
-8. **A pasted command is an injection surface.** The collection name may hold characters the shell reads (`&`, `%`, quotes) and the CLI accepts them. The screen's command must be built only from values matching a strict pattern, else it refuses to show a command. Defined as REQ-006.
+8. **A pasted command is an injection surface.** The collection name may hold characters the shell reads (`&`, `%`, quotes) and the CLI accepts them. The screen's command must be built only from values matching a strict pattern, else it refuses to show a command. Defined as REQ-009.
+9. **The CLI flag for the reads is `--ops`, not `--reads`.** `unravis sources ai-readable mark --source ID --database NAME --collection NAME --ops OP[,OP...]` and `unmark --source ID` (`internal/clicore/cmdtree/sources_aireadable.go:195,258`). The command builder (P-04) copies those flag names; the earlier text of P-04 said `--reads`, which the CLI would refuse.
+10. **The new route needs an entry in `docs/ui/entrypoints.json`.** `internal/server/entrypoints_test.go:170` (`TestEntrypointsCoverEverything`) fails for a route without one. P-03 adds `GET /api/keeper/ai-readable` with the `cli` entry `sources ai-readable list`; P-05 adds its `ui` click path. Adding a line to this file is append-only (SHARED-RULES R1b), so P-03 does not wait for a screen packet; P-05 is a lane U packet through `ConnectionsPage.svelte`.
+11. **"Use settings" lives in `web/src/components/ConnectionsDrawer.svelte`** (the saved-connections card button; `loadRecent` in `web/src/lib/appState.svelte.ts:1128` keeps `savedConnectionId`). A warning before saving changed settings of an allowed connection needs a small edit of that drawer, which P-05 must not touch (REQ-017). It is a separate small packet, P-09, so P-05 stays small. A keeper read on every connections list would break the read budget (REQ-014), so the warning reads the same one-read route, not a flag on `GET /api/connections/recent`.
+12. **The existing `ops_live` text names the mark.** The description of `ops_live` (`internal/mcp/ops.go:702`) says "marked AI-readable". So the denial test scans tool names, Code mode function names and input-schema keys for the words, and the descriptions only for the write operations (`ops.mark`, `ops.unmark`), never for the words `mark` or `ai-readable` (review NEW-50: `mark` must match as a whole word, so "marker", "markers" and "marked" pass).
+13. **The built screen of a registered prototype goes through the hard fidelity gate.** `tools/prototypes/fidelity.mjs` is "deprecated for registered prototypes"; P-05 uses `tools/prototypes/fidelity-gate.mjs`, `tools/prototypes/attest.mjs --slug` and the packets ledger (`docs/prototypes/fidelity/<slug>.packets.json`, each packet a `hubJob` id).
 
 ## What is unavailable
 
 - A real key keeper service, an elevated terminal and a real marked source in this pass: nothing here is live-verified (`docs/ops/OPS-READER-SPEC.md:114` lists the same as unverified: item 8, "the `sources ai-readable` verbs against the real Keeper service and an elevated terminal").
-- Where the keeper's audit log file is and who can read it: `UNVERIFIED` (not opened this pass); the packet P-08 records it.
+- Where the keeper's audit log file is and who can read it: `UNVERIFIED` (not opened this pass; `grep -rn "auditlog" internal/keeper/*.go` finds the writer at `internal/keeper/auditlog.go:16-31`, not the file's place); the packet P-08 records it.
 - Which of the eight reads the RC Agent will use: `UNVERIFIED` (the status table is not on this PC).
 
 ## Impact coverage
@@ -68,4 +75,4 @@
 
 ## Open human decisions
 
-D-1 How the switch works. D-2 Several databases on one saved connection. D-3 Marking many sources. D-4 What the audit line shows. D-5 Default reads. See `decisions.md`.
+D-1 How the switch works. D-2 Several databases on one saved connection. D-3 Allowing many connections at once. D-4 What the audit line shows. D-5 Default reads. See `decisions.md`.

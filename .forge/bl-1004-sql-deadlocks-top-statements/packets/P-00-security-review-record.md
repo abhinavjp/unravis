@@ -1,6 +1,8 @@
 # P-00 Security review record for BL-810 and BL-822
 
-Wave W0.1. Release gate for rc.84 (nothing in Deep is turned on anywhere before the verdict). Risk: high. Model: Opus, high effort, a fresh reviewer with no other context (owner rule: Opus only for security and design review). A security reviewer, not a builder: findings become backlog items or follow-up packets, the reviewer does not fix code.
+Item folder: `.forge/bl-1004-sql-deadlocks-top-statements/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root (lines starting `pwsh` excepted). `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
+
+Wave W0 step 1. Release: rc.84 (gate: nothing in Deep is turned on anywhere before the verdict). Risk: high. Model: Opus, high effort, a fresh reviewer with no other context (owner rule: Opus only for security and design review). A security reviewer, not a builder: findings become backlog items or follow-up packets, the reviewer does not fix code.
 
 ## Outcome
 
@@ -43,7 +45,7 @@ The reviewer ran, and pasted the pass lines into `## Method`: `go test ./interna
 
 ## Depends on
 
-Nothing. Starts now (owner go for the BL-1004 security review record is already given, `BRIEF.md` wave labels).
+Nothing. Starts now (the owner's go for the BL-1004 security review record is already given, `BRIEF.md` wave labels). No merge lane: the packet writes one new document.
 
 ## Eval
 
@@ -53,9 +55,9 @@ Nothing. Starts now (owner go for the BL-1004 security review record is already 
 4. Every finding row is well formed: `a=$(grep -cE '^\| F-[0-9]+ \|' f); b=$(grep -cE '^\| F-[0-9]+ \| (critical|high|medium|low|info) \| .+ \| .+ \| (fixed|accepted by owner|open) \|$' f); [ "$a" = "$b" ]` exits 0 (f is the record path).
 5. A passing verdict leaves nothing open: `! (grep -q '^VERDICT: pass$' f && grep -qE '\| open \|$' f)` exits 0.
 6. `grep -c '^## For the PR body' f` prints 1, and `grep -cE '^- (Security review record|Parity|UI change|Open findings): ' f` prints 4.
-7. `go test ./internal/bbsql -run 'TestLintC2|TestPlanHashLintException|TestLintFragmentsBelongToTwoReviewedStatements|TestDeadlockFileSourceIsPinned|TestDeadlockFileSourceBelongsToOneStatement|TestLintNeverAllowsEventBodies|TestDeadlocksUnsupportedStaysOnHourlyCadence' -count=1` exits 0.
-8. `git diff --name-only origin/develop...HEAD` lists only `docs/blackbox/BL-810-822-security-review-record.md`: `git diff --name-only origin/develop...HEAD | grep -vc '^docs/blackbox/BL-810-822-security-review-record.md$'` prints 0.
-9. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
+7. The seven named tests exist today and pass: `go test ./internal/bbsql -run 'TestLintC2|TestPlanHashLintException|TestLintFragmentsBelongToTwoReviewedStatements|TestDeadlockFileSourceIsPinned|TestDeadlockFileSourceBelongsToOneStatement|TestLintNeverAllowsEventBodies|TestDeadlocksUnsupportedStaysOnHourlyCadence' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints at least 7 (the patterns are prefixes, so more may match), and the same command with `grep -c '^--- FAIL'` prints 0.
+8. Only the write scope changed: `git diff --name-only $BASE..HEAD | grep -vxF -e docs/blackbox/BL-810-822-security-review-record.md | wc -l` prints 0.
+9. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.
 
 ## Parity
 

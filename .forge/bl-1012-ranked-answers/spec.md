@@ -8,6 +8,8 @@ Traced to `context.md` (Goal, PDF lines 169, 192, 289) and `decisions.md` (D-1 t
 - **Normal level:** the median of the minute averages in the quiet start of the window (REQ-003).
 - **Moved:** a minute whose average is far from the normal level (REQ-005).
 - **Started changing:** the first minute of the first run of three moved minutes in a row.
+- **Golden file:** a saved example answer (`*.golden.json`) next to its input (`*.in.json`); a test compares what the code makes with it, byte for byte.
+- **`rank: true`:** a switch the agent sets in its tool call (CLI `--rank`) to ask for the list; without it nothing changes.
 
 ## Requirements
 
@@ -45,10 +47,10 @@ Check: golden files `rise-*`, `fall-*`, `short-blip-*` (two moved minutes: not l
 **REQ-010 Input.** One optional boolean, `rank` (MCP and Code mode `rank`, CLI `--rank`, Salt `rank=true`, dashboard route body `rank`). Default false (D-4 A). With false the answer is byte-equal to today's. Check: existing series and ops tests pass unchanged; a new test asserts no `ranked` key without `rank`.
 
 **REQ-011 Output.** With `rank` true the answer has one new field `ranked`:
-`{ "basis": {normalFrom, normalTo, afterFrom, afterTo, quietMinutesWithoutReadings, rule}, "lookedAt": [group...], "total": n, "shown": n, "omitted": n, "items": [...], "unranked": [...], "note": text }`.
+`{ "basis": {normalFrom, normalTo, afterFrom, afterTo, quietMinutesWithoutReadings, rule}, "lookedAt": [group...], "total": n, "shown": n, "omitted": n, "items": [...], "unranked": [...], "emptyReason": code (only when items is empty), "note": text }`.
 Item: `rank`, `key`, `group`, `label`, `unit`, `direction` ("up" or "down"), `at`, `peakAt`, `normal`, `peak`, `change`, `ratio` (optional), `score`, `scoreRank`, `movedMinutes`, `recordId`, `says`. At most 10 items; `omitted` counts the rest. Numbers are plain JSON numbers rounded to 4 significant digits. Check: a JSON-schema test of the item and basis; `shown + omitted == total`.
 
-**REQ-012 Reason when empty.** An empty `items` carries `note` with one of: `window-too-short`, `window-too-long` (more than 1,440 minutes or 1,200 figures, REQ-018; nothing is ranked), `no-readings`, `nothing-changed`, `no-quiet-start`. Never an empty note. Check: golden `empty-*` (including `empty-window-long`, so the golden set is 17 files).
+**REQ-012 Reason when empty.** An empty `items` carries `emptyReason` (a code for programs) with one of: `window-too-short`, `window-too-long` (more than 1,440 minutes or 1,200 figures, REQ-018; nothing is ranked), `no-readings`, `nothing-changed`, `no-quiet-start`; and `note` (the plain sentence of REQ-021, never the code word). Never an empty note. Check: golden `empty-*` (including `empty-window-long`, so the golden set is 17 files) carry both fields.
 
 **REQ-013 Words.** `says` is one plain sentence per item, for example: "Disk queue length changed first: 14 times its normal level, from 02:10 UTC." Rules: "changed first" is used for item 1 only when D-1 is A; other items say "also changed"; "caused", "because", "root cause" never appear; the unit is named; the time is UTC; the sentence ends with no hedge words. `note` and `basis.rule` use the same plain words ("normal level", "quiet start of this window"), not "baseline", "onset" or "deviation" (`docs/prototypes/KNOWN-CONFUSIONS.md`: jargon on a first screen). `ranked.note` always ends with: "This is the order in which figures changed, not proof of what caused it." Check: Go test greps every generated `says` and `note` in all golden outputs for the forbidden words, count 0.
 
@@ -58,9 +60,15 @@ Item: `rank`, `key`, `group`, `label`, `unit`, `direction` ("up" or "down"), `at
 
 **REQ-015 Golden files.** Fixtures under `internal/bbrank/testdata/`: `<name>.in.json` (window and figures) and `<name>.golden.json` (expected `ranked`). A test, `TestBL1012Golden`, walks all pairs. A flag `-update` is not used in CI. Names (minimum set): `quiet-start-ok`, `quiet-start-thin`, `rise-simple`, `fall-simple`, `short-blip`, `gap-breaks-run`, `zero-normal`, `ties-same-start`, `ties-same-score`, `excluded-coverSec`, `excluded-lost`, `empty-window-short`, `empty-window-long`, `empty-nothing-changed`, `cap-10`, `unit-floor-pct`, `unit-floor-bytes`. Check: `ls internal/bbrank/testdata/*.golden.json | wc -l` is at least 17 and `go test ./internal/bbrank -run TestBL1012Golden -count=1` passes.
 
-**REQ-016 Contract.** The new optional input and output field are listed in the contract section written by `bl-1009-fast-paths` packet P-17 (one bump, Contract 10, for both items; BL-1009 REQ-023). Check: that packet's evals.
+**REQ-016 Contract (SHARED-RULES R2).** The new optional input and output fields (`rank`, `ranked`, `emptyReason`) add no bump of their own (`docs/mcp/CHANGELOG.md:49`, additive output). Each door packet (P-03, P-04, P-05) regenerates its own generated files and writes a fragment `docs/mcp/contract-fragments/BL-1012-P-<nn>.md`; `bl-1009-fast-paths` packet P-17 folds them into the one section of rc.84 (BL-1009 REQ-023). Check: those packets' evals and P-17's.
 
 **REQ-017 Salt module.** `tools/salt/_modules/unravis.py` accepts `rank` for `blackbox` and passes `--rank`. The module still builds the argument list itself from typed values; `rank` is a flag kind. Check: `python -m pytest tools/salt/tests/test_unravis.py -k rank -q` passes (the test is added by packet P-07); hostile values (`rank="; rm"`) are refused with `bad_value`.
+
+### Words that stop wrong readings (from the clumsy-user review)
+
+**REQ-020 What "normal" means.** Every non-empty `ranked.note` says, before the closing sentence of REQ-013: "Normal here means the first {N} minutes of the window you chose. If the problem was already under way, choose a window that starts earlier." `{N}` is `basis.normalTo - basis.normalFrom` in whole minutes. Reason: a window that starts in the middle of the incident makes the first quarter already bad, and the list would name the wrong figure first. Check: `grep -L "starts earlier" internal/bbrank/testdata/rise-*.golden.json internal/bbrank/testdata/fall-*.golden.json` prints nothing, and `TestBL1012Words` (P-01) reads N from `basis`.
+
+**REQ-021 A fixed sentence for every empty reason.** Each `emptyReason` has one fixed plain sentence that says what to do and holds no code word: `window-too-short` "This window is shorter than 20 minutes, so there is no quiet start to compare with. Choose a window of at least 20 minutes."; `window-too-long` "This window is longer than 24 hours or holds more than 1,200 figures, so nothing was ranked. Choose a window of 24 hours or less."; `no-readings` "No readings were recorded in this window. Choose a window in which the recorder was running."; `nothing-changed` "No figure moved far from its normal level in this window. If you expected a change, choose a window that includes it."; `no-quiet-start` "No figure had enough readings at the start of this window to set a normal level. Choose a window that starts earlier, while the recorder was running." The closing sentence of REQ-013 follows each. Check: `TestBL1012EmptyReasonSentences` (P-01: all 5 reasons, each sentence has an action phrase, none holds a code word).
 
 ### Limits and footprint
 

@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1009-fast-paths",
   "title": "Fast paths: per-minute roll-ups, still running handle, 8-source batch reader (R9, R1h)",
-  "stage": "implement",
+  "stage": "plan",
   "stages": {
     "discover": {
       "status": "passed",
@@ -47,7 +47,7 @@
       "updatedAt": "2026-12-08T11:18:32.791Z"
     },
     "plan": {
-      "status": "passed",
+      "status": "active",
       "gates": [
         {
           "name": "plan-complete",
@@ -60,12 +60,12 @@
           "note": null
         }
       ],
-      "updatedAt": "2026-12-08T11:18:33.032Z"
+      "updatedAt": "2026-12-08T12:00:41.966Z"
     },
     "implement": {
-      "status": "active",
+      "status": "pending",
       "gates": [],
-      "updatedAt": "2026-12-08T11:18:33.032Z"
+      "updatedAt": "2026-12-08T12:00:41.966Z"
     },
     "review": {
       "status": "pending",
@@ -141,6 +141,12 @@
       "event": "advanced",
       "stage": "plan",
       "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-08T12:00:41.966Z",
+      "event": "reopened",
+      "stage": "plan",
+      "detail": "R1 triage (ADV-26): preparation is finished before implementation (owner order 8 Dec). Spec and plan gate records kept; implement is pending, not active; the open owner decisions are the Status lines in decisions.md. The UI packet P-18 waits for the BL-1011 prototype and its approval; that prototype is built in BL-1011, not in this item. Before: implement/discover:passed,prototype:not-needed,clarify:not-needed,spec:passed,plan:passed,implement:active,review:pending,merge:pending"
     }
   ],
   "links": {

@@ -1,6 +1,8 @@
 # P-09 Tick the backlog from live results and record the real footprint numbers
 
-Wave W2 (after P-08). Release: rc.85 docs, no code. Risk: low. Model: Haiku or Sonnet, low effort (mechanical doc edits from a finished file).
+Item folder: `.forge/bl-1004-sql-deadlocks-top-statements/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root (lines starting `pwsh` excepted). `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
+
+Wave W2 (after P-08). Release: rc.85 (docs only, no code). This is the item's tick PR of the W2 live proof (SHARED-RULES R8): a small separate PR that touches only the two files below; on a conflict in `docs/BACKLOG.md` keep both sides (union). Risk: low. Model: Haiku or Sonnet, low effort (mechanical doc edits from a finished file).
 
 ## Outcome
 
@@ -9,7 +11,7 @@ Wave W2 (after P-08). Release: rc.85 docs, no code. Risk: low. Model: Haiku or S
 ## Write scope
 
 - `docs/BACKLOG.md` (tick lines for BL-791, BL-808, BL-810, BL-822, BL-816, BL-1004 as the live file allows; add new items below).
-- `docs/blackbox/BL-810-822-footprint.md` (the "Measure on a live instance before enabling" list gets a `Measured on UK-01, <date>` block; the sentence marked UNVERIFIED about file size is replaced by the measured value, if P-03 has not already done it).
+- `docs/blackbox/BL-810-822-footprint.md` (the "Measure on a live instance before enabling" list gets a `Measured on UK-01, <date>` block; the file-size sentence was already fixed by P-03, so this packet only adds measured numbers).
 
 ## Must not change
 
@@ -33,17 +35,17 @@ Any code or test. Any item P-08 did not prove stays unticked. Items under "Backl
 
 ## Depends on
 
-P-08 finished (its file has all `RESULT:` lines). P-03 if the file-size sentence is fixed there.
+P-08 finished (its file has all eleven `RESULT:` lines). P-03 merged (it owns the file-size sentence; the footprint file then has no UNVERIFIED left). No merge lane (two documents).
 
 ## Eval
 
-1. `git diff --name-only origin/develop...HEAD | sort` prints exactly `docs/BACKLOG.md` and `docs/blackbox/BL-810-822-footprint.md`.
-2. Every newly ticked item has live evidence: for each id in `git diff origin/develop...HEAD -- docs/BACKLOG.md | grep -E '^\+.*\[x\]' | grep -oE 'BL-[0-9]+'`, `grep -c "<id>" docs/blackbox/LIVE-CHECK-BL-1004.md` is at least 1 (the executor runs the loop and every count is at least 1).
-3. No tick without a result: `grep -c '^RESULT: ' docs/blackbox/LIVE-CHECK-BL-1004.md` is at least the number of ticked ids; `grep -c 'Not yet live:' docs/BACKLOG.md` equals the number of unticked ids in the scope list.
+1. Only the write scope changed: `git diff --name-only $BASE..HEAD | sort` prints exactly `docs/BACKLOG.md` and `docs/blackbox/BL-810-822-footprint.md`.
+2. Every newly ticked item has live evidence: for each id in `git diff $BASE..HEAD -- docs/BACKLOG.md | grep -E '^\+.*\[x\]' | grep -oE 'BL-[0-9]+'`, `grep -c "<id>" docs/blackbox/LIVE-CHECK-BL-1004.md` is at least 1 and the tick line names a step whose `RESULT:` is `PASS` (the executor runs the loop and every count is at least 1).
+3. No tick without a result, and no silent skip: `git diff $BASE..HEAD -- docs/BACKLOG.md | grep -c '^+.*Not yet live:'` equals 6 minus the number of ticked ids (the scope list is BL-791, BL-808, BL-810, BL-822, BL-816, BL-1004).
 4. `grep -c 'Measured on UK-01' docs/blackbox/BL-810-822-footprint.md` prints at least 1 and `grep -c 'UNVERIFIED' docs/blackbox/BL-810-822-footprint.md` prints 0.
-5. Follow-ups present: `grep -cE 'object names for statements|scrubbed statement text|BL-812' docs/BACKLOG.md` prints at least 3.
-6. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
-7. LIVE (not the only eval): the numbers in the footprint file match the live file: `grep -oE '[0-9]+(\.[0-9]+)? ?%' docs/blackbox/BL-810-822-footprint.md | sort -u` is a subset of the same command on `LIVE-CHECK-BL-1004.md` plus the existing budget values (1.0%).
+5. Follow-ups are added by this packet: `git diff $BASE..HEAD -- docs/BACKLOG.md | grep -cE '^\+.*(object names for statements|scrubbed statement text|BL-812)'` prints at least 3 (diff lines only, so a word that is already in the file does not count).
+6. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.
+7. Every percentage this packet adds to the footprint file is in the live file: `comm -23 <(git diff $BASE..HEAD -- docs/blackbox/BL-810-822-footprint.md | grep '^+' | grep -oE '[0-9]+(\.[0-9]+)? ?%' | sort -u) <(grep -oE '[0-9]+(\.[0-9]+)? ?%' docs/blackbox/LIVE-CHECK-BL-1004.md | sort -u) | wc -l` prints 0.
 
 ## Parity
 

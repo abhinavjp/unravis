@@ -1,10 +1,10 @@
-# P-12 The keep-current scheduler
+# P-12 The keep-up-to-date scheduler
 
-Wave: W1.4. Risk: high (starts reads on its own; Opus review P-20). Release: rc.85. Covers REQ-032 to REQ-036, REQ-040, REQ-041, REQ-044, REQ-045, REQ-074 and D-4 A.
+Item folder: `.forge/bl-1010-central-pull/` (spec.md, decisions.md, context.md). Wave: W1 step 4. Risk: high (starts reads on its own and deletes local files; Opus review P-20). Release: rc.85. Covers REQ-032 to REQ-036, REQ-040, REQ-041, REQ-044, REQ-045, REQ-074, REQ-080 to REQ-082, REQ-084, REQ-085 and D-4 A.
 
 ## Outcome
 
-While the app is open, a due machine is pulled into its stable folder at low priority, one machine at a time, with the owner's rate and byte cap, newest files first, resuming where the last run stopped. A missed run is run once on the next open. Nothing is started for an unpinned key or an unlisted machine. No time limit exists.
+While the app is open, a due computer is pulled into its stable folder at low priority, one computer at a time, with the owner's rate and byte cap, newest files first, resuming where the last run stopped. A missed run is run once on the next open. Nothing is started for an unpinned key, an unlisted computer, a folder that another window is copying, or a PC drive that would be nearly full. A computer that is refused three times in a row is paused until the owner saves the choice again. Old local files are trimmed only after an audit line says how many. No time limit exists.
 
 ## Write scope
 
@@ -24,41 +24,45 @@ While the app is open, a due machine is pulled into its stable folder at low pri
 - `pull.Run` internals; `pull.DefaultLimits` and its `MaxDuration` of 0 (a test asserts it stays 0).
 - Any use of a Windows service, scheduled task or another account (D-4 A): the scheduler is a goroutine of the running app.
 - The sealed secret: the scheduler asks `service.Pull` like a manual pull does; it never reads or copies a secret.
+- `internal/remote/pull/trim.go`, `lock.go` and `internal/remote/keep/store.go` (P-08, P-07, P-09): call them, do not edit them.
 
 ## Changes
 
-1. Loop wakes at most once a minute, compares `now` with `lastPullAt + interval` for each machine with the choice on (REQ-044), and puts due machines in a FIFO queue (REQ-033). No network call is made by the wake-up.
-2. One in flight across all machines, and none for a server that already has a running manual job (`srvJobs.add` busy answer means wait, record `skipped: busy`).
-3. Plan: `BuildPlan` lists files oldest first and refuses a plan over `PerJob` (`plan.go:121-124`), so `pullopts.go` calls it with the default `PerJob` ceiling and the owner's `Since` (now minus the window), sorts the files newest first, and cuts the list at the byte cap itself, recording `skipped: cap-reached`; a cap smaller than the plan is therefore never a refusal.
-4. Run: `Parallel` 1, `BytesPerSec` = the setting, `PerJob` = the byte cap, files newest first, `WithLowPriority(ctx)` when D-8 A holds, stable folder (P-07), the audit lines of a scheduled run carry actor `schedule` (a value P-06 adds: the app acting on a choice the owner made earlier), verb `pull-start`, reason `Scheduled run.`.
-5. A run that reaches the cap ends `stopped` with `skipped: cap-reached`; the next due time is one interval later, or at once if files remain and the owner turned on "catch up" (not in this packet: next run resumes at its normal time).
-6. After the run, call `pull.Trim` (P-08) with the window, and update the saved Blackbox through P-07's function.
-7. On app start, a machine whose last pull is older than twice its interval runs once (REQ-036), not once per missed interval.
-8. No `context.WithTimeout` and no `time.After` as a limit anywhere in the package; sleeping uses an injectable clock.
+1. Loop wakes at most once a minute, compares `now` with `lastPullAt + interval` for each computer with the choice on and not paused (REQ-044), and puts due computers in a FIFO queue (REQ-033). No network call is made by the wake-up.
+2. One in flight across all computers, and none for a server that already has a running manual job (`srvJobs.add` busy answer means wait, record `skipped: busy`). Before a run it takes `pull.AcquireFolderLock` (P-07); when another window holds it, record `skipped: busy` and start nothing (REQ-085).
+3. Disk (REQ-082): before a run read the free space of the staging drive through an injectable `FreeBytes` function; if the free space left after the run's byte cap would be under 5 GiB, skip the run and record `skipped: low-disk`.
+4. Plan: `BuildPlan` lists files oldest first and refuses a plan over `PerJob` (`internal/remote/pull/plan.go:121-124`), so `pullopts.go` calls it with the default `PerJob` ceiling and the owner's `Since` (now minus the window), sorts the files newest first, and cuts the list at the byte cap itself, recording `skipped: cap-reached`; a cap smaller than the plan is therefore never a refusal.
+5. Run: `Parallel` 1, `BytesPerSec` = the setting, `PerJob` = the byte cap, files newest first, `WithLowPriority(ctx)` when D-8 A holds, stable folder (P-07), the context carries `audit.WithActor(ctx, audit.ActorSchedule)` (P-06) so the audit lines of a scheduled run carry actor `schedule`, verb `pull-start`, reason `Scheduled run.`.
+6. A run that reaches the cap ends `stopped` with `skipped: cap-reached`; the next due time is one interval later (the next run resumes at its normal time).
+7. Refusals (REQ-084): a run that ends with not allowed, sign-in refused or host key changed adds one to the computer's count; a good run resets it; at 3 the scheduler asks the store (P-09) to pause the row (`paused` true, `pausedReason` `refused`), writes one audit line (verb `keep-current-pause`, actor `schedule`) and starts nothing for it until the owner saves the choice again.
+8. After a run whose server folder list was read, call the trim of P-08 in three steps: (a) a dry run with the window; (b) if it would remove files, write one audit line first (verb `trim`, actor `schedule`, server id, computer, file count, byte count, never names); if the audit write fails, remove nothing; (c) run the real trim, save the ledger at `Store.LedgerPath` (P-09) and record `trimNote` (`plan-unreliable` or `too-many`) in the row's `lastRun`. Then update the saved Blackbox through P-07's function.
+9. After each run write `lastRun{at, skipped, trimNote}` into the store row; the doors read it as `pullState.skipped` and `trimNote` (P-01).
+10. On app start, a computer whose last pull is older than twice its interval runs once (REQ-036), not once per missed interval.
+11. No `context.WithTimeout` and no `time.After` as a limit anywhere in the package; sleeping uses an injectable clock.
 
 ## Proof
 
-- Real data path: tests use a fake clock and the fake `ServersService`; the live run is P-21 step 5 on UK-01 with the app open for one interval.
-- Closed-app behavior (D-4 B) is not built; the screen says "behind" after a reopen until the run completes.
+- Real data path: tests use a fake clock, a fake free-space function and the fake `ServersService`; the live run is P-21 step 5 on UK-01 with the app open for one interval.
+- Closed-app behavior (D-4 B) is not built; the screen says "Not caught up" after a reopen until the run completes.
 
 ## Depends on
 
-P-07, P-08, P-09, P-10, P-11.
+P-07 (stable folder, lock, saved Blackbox), P-08 (trim), P-09 (store and route), P-10 (patient reads), P-11 (low priority; it is built only when `decisions.md` D-8 is answered A. If D-8 is answered C, P-11 is not built and this packet leaves out the `WithLowPriority` call of Change 5. If D-8 is still open, this packet waits for it, because the scheduler is written to use the low-priority read). No lane place (SHARED-RULES R1). Needs `decisions.md` D-4 Status answered (A); if it is still open, build A and say so in the PR.
 
 ## Eval
 
-1. `go test ./internal/remote/keep -run 'TestScheduler' -count=1` passes: `TestSchedulerOneInFlight`, `TestSchedulerQueuesNeverDrops`, `TestMissedRunsRunOnce`, `TestCapReachedIsStoppedNotFailed`, `TestSchedulerNoDurationLimit` (asserts `Limits.MaxDuration == 0`), `TestSchedulerStopsOnAppShutdown`.
-2. `go test ./internal/server -run 'TestServersSchedule' -count=1` passes: unpinned host key and unlisted machine start nothing (REQ-074); a busy server is recorded as `skipped: busy`.
-3. `go test -race ./internal/remote/keep ./internal/server -run 'TestScheduler|TestServersSchedule' -count=1` passes (goroutines and locks are added).
-4. `grep -rn 'context.WithTimeout\|time.After(' internal/remote/keep internal/server/servers_schedule.go | wc -l` is 0.
-5. `go test ./internal/remote/service -run 'TestPullOpts' -count=1` passes: `TestPullOptsNewestFirst`, `TestPullOptsCapTruncatesPlanNotRefuses` (plan 3 GiB, cap 2 GiB, plan accepted, newest files kept), per-run limits applied, `MaxDuration` 0.
-6. `go test ./internal/server -run 'TestServersListPullState' -count=1` passes with `skipped` values `busy`, `waiting`, `cap-reached` (REQ-045).
-7. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0
-8. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0)
+1. Scope check: `git diff --name-only $BASE..HEAD | grep -vxF -f <(sed -n '/^## Write scope/,/^## Must not/s/^- `\([^`]*\)`.*/\1/p' .forge/bl-1010-central-pull/packets/P-12-*.md) | wc -l` prints 0 (`$BASE` = the `Base: <sha>` of the first commit, SHARED-RULES R3).
+2. `go test ./internal/remote/keep -run 'TestSchedulerOneInFlight|TestSchedulerQueuesNeverDrops|TestMissedRunsRunOnce|TestCapReachedIsStoppedNotFailed|TestSchedulerNoDurationLimit|TestSchedulerStopsOnAppShutdown|TestSchedulerSkipsLowDisk|TestSchedulerPausesAfterThreeRefusals|TestTwoSchedulersOneFolder' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 9 (created here; `TestSchedulerNoDurationLimit` asserts `Limits.MaxDuration == 0`; `TestSchedulerPausesAfterThreeRefusals` uses a fake clock: 3 refused runs, then no 4th call; `TestSchedulerSkipsLowDisk` uses a fake free-space function).
+3. `go test ./internal/server -run 'TestServersSchedule|TestServersListPullStateSkippedMarkers' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 5 (created here: `TestServersScheduleUnpinnedStartsNothing`, `TestServersScheduleUnlistedMachineStartsNothing` (REQ-074), `TestServersScheduleBusyIsSkipped`, `TestServersScheduleTrimWritesAuditFirst` (a failed audit write removes nothing), `TestServersListPullStateSkippedMarkers` (values `busy`, `waiting`, `cap-reached`, `low-disk`, `paused`, and `trimNote`: the state the screen reads is the state the doors read)).
+4. `go test ./internal/remote/service -run 'TestPullOptsNewestFirst|TestPullOptsCapTruncatesPlanNotRefuses|TestPullOptsLimitsApplied' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 3 (created here: plan 3 GiB with cap 2 GiB is accepted and the newest files are kept; per-run limits applied; `MaxDuration` 0).
+5. `go test -race ./internal/remote/keep ./internal/server -run '^(TestSchedulerOneInFlight|TestSchedulerQueuesNeverDrops|TestSchedulerNoDurationLimit|TestSchedulerStopsOnAppShutdown|TestSchedulerSkipsLowDisk|TestSchedulerPausesAfterThreeRefusals|TestTwoSchedulersOneFolder|TestServersScheduleUnpinnedStartsNothing|TestServersScheduleUnlistedMachineStartsNothing|TestServersScheduleBusyIsSkipped|TestServersScheduleTrimWritesAuditFirst)$' -count=1 -v 2>&1 | grep -c -- '--- PASS: '` prints 11 (the race detector runs the goroutine and lock tests created here, 7 in `internal/remote/keep` and 4 in `internal/server`; the names are listed so the count cannot be met by a pattern that matches nothing).
+6. `grep -rn 'context.WithTimeout\|time.After(' internal/remote/keep internal/server/servers_schedule.go | wc -l` prints 0.
+7. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.
+8. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0).
 
 ## Parity
 
-- CLI: `unravis servers list` (state and `skipped` shown), `unravis servers keep-current` (P-14).
-- MCP: `servers_list` (state and `skipped`); no scheduler control: `later: BL-955`.
+- CLI: `unravis servers list` (state, `skipped` and `trimNote` shown), `unravis servers keep-current` (P-22).
+- MCP: `servers_list` (state, `skipped`, `trimNote`); no scheduler control: `later: BL-955`.
 - Code mode: `unravis.servers_list`; `later: BL-955`.
-- Eval: eval 6 above proves the state the screen reads is the state the doors read.
+- Eval: eval 3 (`TestServersListPullStateSkippedMarkers`) proves the state the screen reads is the state the doors read.

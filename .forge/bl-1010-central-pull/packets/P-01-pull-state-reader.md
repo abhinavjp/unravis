@@ -1,10 +1,10 @@
 # P-01 Pull state reader
 
-Wave: W0 (read-only plumbing). Risk: low. Release: rc.84. Covers REQ-020 to REQ-024.
+Item folder: `.forge/bl-1010-central-pull/` (spec.md, decisions.md, context.md). Wave: W0 step 1 (read-only plumbing). Risk: low. Release: rc.84. Covers REQ-020 to REQ-024, REQ-088, REQ-092.
 
 ## Outcome
 
-`GET /api/servers` returns, for every saved server, a `pullState` list (one row per machine, kind and folder that has a job folder on disk) read from `pull-origin.txt`, `pull-record.json` and `*.state`, so the last pull time survives an app restart. Nothing connects to a server and nothing is written.
+`GET /api/servers` returns, for every saved server, a `pullState` list (one row per computer, kind and folder that has a job folder on disk) read from `pull-origin.txt`, `pull-record.json` and `*.state`, so the last pull time survives an app restart. Other readers (the BL-1005 coverage) can ask for the row of one saved Blackbox. Nothing connects to a server and nothing is written.
 
 ## Write scope
 
@@ -24,11 +24,12 @@ Wave: W0 (read-only plumbing). Risk: low. Release: rc.84. Covers REQ-020 to REQ-
 
 ## Changes
 
-1. New package `pullstate` with `Read(stagingRoot, serverID string) []State`. A `State` has `Machine`, `Kind`, `Dir`, `LastPullAt`, `LastOKAt`, `State` (`never|running|up-to-date|behind|stopped|failed|unknown`), `Files`, `Bytes`, `Resume{Done,Total}`, `JobID`, `BlackboxID`, `BlackboxName`, `Skipped` (`busy|waiting|cap-reached|''`), plus the origin parsed from `pull-origin.txt` (`machine|kind|folder`).
+1. New package `pullstate` with `Read(stagingRoot, serverID string) []State`. A `State` has `Machine`, `Kind`, `Dir`, `LastPullAt`, `LastOKAt`, `State` (`never|running|up-to-date|behind|stopped|failed|unknown`), `Files`, `Bytes`, `Resume{Done,Total}`, `JobID`, `BlackboxID`, `BlackboxName`, `Skipped` (`busy|waiting|cap-reached|low-disk|paused|''`), `TrimNote` (`plan-unreliable|too-many|''`), `Reason` (a fixed key: `damaged-record` or `clock-looks-wrong`, only for `unknown` and for a clock that looks wrong), plus the origin parsed from `pull-origin.txt` (`machine|kind|folder`). `Skipped` and `TrimNote` come from an optional provider `LastRun(server, machine, kind, dir)` that the keep store (P-09) fills after P-12 runs; with no provider they are empty and absent from the JSON. Defining these values here keeps P-12 and the doors from reopening this file.
 2. Read with the same no-follow handling as `internal/remote/pull/prune.go` (`os.Root`); never open a path outside `<StagingRoot>/<server id>`; never read a file's content apart from the three bookkeeping kinds; cap bytes read per file at 1 MiB and files per server at 500.
 3. Pick, per origin, the newest finished job by `pull-record.json` `finished`; a job with `.state` files and no record is `running` when the in-memory job list says so, else `stopped` with the resume numbers.
-4. `servers_state.go` adds `pullState` to `srvItem` in `srvList`. A damaged record gives `state: unknown` and a fixed plain reason string, never a path.
-5. `behind` is decided with the interval from the keep-current store only when that store exists (P-09); until then `behind` is never produced (REQ-022). Leave one function `Behind(now, last, interval)` ready.
+4. `servers_state.go` adds `pullState` to `srvItem` in `srvList`. A damaged record gives `state: unknown`, `reason: damaged-record` and a fixed plain sentence, never a path.
+5. `behind` is decided with the interval from the keep-current store only when that store exists (P-09); until then `behind` is never produced (REQ-022). Leave one function `Behind(now, last, interval) bool` ready. It returns true when `last` is later than `now` (the PC clock was set back, REQ-092); with no choice the reader returns `unknown` with `reason: clock-looks-wrong` instead, never `up-to-date`.
+6. Two lookups for other packets: `ForBlackbox(stagingRoot, blackboxID string) (State, bool)` (REQ-088: the row of a saved Blackbox that came from a pull, with its `LastPullAt`) and `IsRecorded(stagingRoot, path string) (machine string, ok bool)` (REQ-086: true only when `path` is inside a stable folder under the staging root and its file name and size are in that folder's `pull-record.json`). P-03 and the BL-1005 coverage call them.
 
 ## Proof
 
@@ -37,21 +38,22 @@ Wave: W0 (read-only plumbing). Risk: low. Release: rc.84. Covers REQ-020 to REQ-
 
 ## Depends on
 
-None. Starts now.
+None. Starts now. File order: `internal/server/servers.go` is edited here first, then by P-06, P-07 and P-09 (plan.md, shared files). No lane place (SHARED-RULES R1).
 
 ## Eval
 
-1. `go test ./internal/remote/pullstate -count=1` passes and its output lists a test named `TestReadNeverFollowsLinks`.
-2. `go test ./internal/server -run 'TestServersListPullState' -count=1` passes (new tests: restart survival uses a fresh handler over the same folder; damaged record gives `unknown`; two jobs of one origin give one row with the newer finished time).
-3. `grep -c 'pullState' internal/server/servers_state.go` is at least 3.
-4. `grep -rn 'os.Open\|ioutil' internal/remote/pullstate/state.go | wc -l` is 0 (only `os.Root` calls are allowed).
-5. `go test ./internal/server -run 'TestParityRoutes' -count=1` passes (no new route was added).
-6. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0
-7. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0)
+1. Scope check: `git diff --name-only $BASE..HEAD | grep -vxF -f <(sed -n '/^## Write scope/,/^## Must not/s/^- `\([^`]*\)`.*/\1/p' .forge/bl-1010-central-pull/packets/P-01-*.md) | wc -l` prints 0 (`$BASE` = the `Base: <sha>` of the first commit, SHARED-RULES R3).
+2. `go test ./internal/remote/pullstate -run 'TestReadNeverFollowsLinks|TestReadOneRowPerOrigin|TestBehindFutureTime|TestForBlackbox|TestIsRecorded' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 5 (created here).
+3. `go test ./internal/server -run '^(TestServersListPullStateSurvivesRestart|TestServersListPullStateDamagedIsUnknown|TestServersListPullStateNewestJobWins|TestServersListPullStateFutureTime)$' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 4 (created here: `TestServersListPullStateSurvivesRestart` uses a fresh handler over the same folder, `TestServersListPullStateDamagedIsUnknown`, `TestServersListPullStateNewestJobWins`, `TestServersListPullStateFutureTime`).
+4. `grep -c 'pullState' internal/server/servers_state.go` is at least 3.
+5. `grep -rn 'os.Open\|ioutil' internal/remote/pullstate/state.go | wc -l` prints 0 (only `os.Root` calls are allowed).
+6. `go test ./internal/server -run 'TestBBRS3RoutesHaveParityEntry|TestCheckParityMutants' -count=1 -v 2>&1 | grep -c '^--- PASS: '` prints 2 (both exist: `grep -c 'func TestBBRS3RoutesHaveParityEntry\|func TestCheckParityMutants' internal/server/parity_routes_test.go` prints 2; no route is added).
+7. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.
+8. `bash tools/ci/prepush.sh` ends with the line `ready to push` (exit 0).
 
 ## Parity
 
 - CLI: `unravis servers list` shows the new rows in P-02 (adjacent packet, same wave).
 - MCP: `servers_list` in P-02.
 - Code mode: `unravis.servers_list` in P-02.
-- Eval that proves the three doors return the same field as the screen's route: the Go test `TestServersListPullStateSharedWithMCP` in P-02 calls the shared `pullstate.Read` fixture and compares the JSON field names with the MCP decode struct.
+- Eval that proves the three doors return the same field as the screen's route: the Go test `TestServersListPullStateSharedWithMCP` (created in P-02) calls the shared `pullstate.Read` fixture and compares the JSON field names with the MCP decode struct.

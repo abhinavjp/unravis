@@ -2,7 +2,7 @@
 
 ## Goal
 
-**Problem.** R3 says one central dashboard must pull from the Blackbox on every server, with host names equal to the Salt minion ids, so an agent can join evidence with alerts. The pull itself works (BL-732, live 28 Nov: 52 of 52 files, 98.5 MB from BG-SRV-UK-01), but four things are missing:
+**Problem.** R3 says one central dashboard must pull from the Blackbox on every server, with host names equal to each server's Salt name (its minion id, for example `BG-SRV-UK-01`), so an agent can join evidence with alerts. The pull itself works (BL-732, live 28 Nov: 52 of 52 files, 98.5 MB from BG-SRV-UK-01), but four things are missing:
 
 1. A pulled Blackbox is saved under a time-stamped label such as `192.168.1.40 / BG-SRV-UK-01 (pulled 28 Nov 15:20)`, so MCP `host=BG-SRV-UK-01` finds nothing, and every pull adds one more saved Blackbox (the list holds 50).
 2. Pulled logs are filed with no computer (`host: ''`), so a log that names no computer cannot be imported unless the person adds a computer by hand.
@@ -15,7 +15,8 @@
 - `unravis blackbox coverage --host <minion id>` and MCP `blackbox_get_coverage` answer for each Live host that the owner chose, by minion id, with no "more than one" error. Proven live on BG-SRV-UK-01 first, then the other Live hosts the ACL allows.
 - A second pull of the same host leaves the saved Blackbox count unchanged and moves its last record time forward.
 - `unravis servers list -o json` and MCP `servers_list` show `pullState` per machine; Code mode `unravis.servers_list` the same.
-- Every item of REQ-001 to REQ-074 in `spec.md` passes its eval, and the live proof (W2) is recorded in `docs/blackbox/LIVE-CHECK-<date>.md` style.
+- Every item of REQ-001 to REQ-093 in `spec.md` passes its eval, and the live proof (W2) is recorded in `docs/blackbox/LIVE-CHECK-<date>.md` style.
+- Your steps for the live proof: (1) ask the Salt master's administrator for the permission described under "Blocked on the owner" below; (2) type your go in chat before the first real pull on BG-SRV-UK-01; (3) for each further server, ask the administrator for the same permission (D-2).
 
 **Not in scope.** MCP and Code mode pull (`later: BL-955`, needs BL-956 first); a new collector or agent (deferred by the owner, `CLAUDE.md`); direct SSH route (parked); Windows event-log export; gzip before base64 and append-resume of a growing file (named in `docs/remote/SKIP-COPIED-FILES.md`, deferred); the host-reading card (`BlackboxHostCard.svelte`, step 9) is not changed; remote writes of any kind to a server (this item only reads servers; it writes on the owner's PC).
 
@@ -76,12 +77,14 @@ Searches that found nothing (so I say UNVERIFIED rather than guess):
 | Area | What this item touches |
 |---|---|
 | Actors | the owner at the keyboard (UI and CLI); the Unravis app's own timer (keep-current); AI hosts through MCP and Code mode (read only: pull state) |
-| States | per machine: never pulled, running, up to date, behind, stopped (resume point shown), failed with a plain reason, off. Per run: skipped because another pull is running or the PC is on battery is NOT planned (not asked); skipped because the app was closed is shown as behind |
+| States | per computer: never pulled, running, up to date, Not caught up, Paused (will carry on), failed with a plain reason, off. Per run: skipped because another pull is running, or because the PC drive has under 5 GiB free (REQ-082); a run missed because the app was closed is shown as Not caught up (on a battery the run still goes ahead: not asked) |
 | Permissions | the Salt account on the master (`cmd.run` on the chosen minion: SYSTEM PowerShell there); the owner's own typed message for any remote write (none planned); sealed server list and secret stay inside `internal/remote` |
 | Integrations | Salt master over SSH; saved Blackbox list (`bbsaved`); host list (`hosts.json`); import check and import; case tags by Blackbox name; MCP, CLI, Code mode |
 | Regressions to guard | existing pulls and resume (`pull_test.go`, `reuse_test.go`, `prune_test.go`); the 50-entry Blackbox list; case tags that carry the old time-stamped name; the "not on your computer list" fix for a log that names an unlisted computer; the audit chain verifies old lines; `parity-routes.txt` test; MCP schema goldens; `unravis.d.ts` golden |
 
 ## Blocked on the owner: the master ACL for `rcagent` on BG-SRV-UK-01
+
+In plain words: ACL means the list on the Salt master of who may run which command on which computer. Right now the account `rcagent` is not allowed to run the copy command on BG-SRV-UK-01, so nothing can be proved live until the owner (or the master's admin) adds it. Nothing in the build waits for this; only the live proof (P-21) does.
 
 What the owner must do (or ask the master's admin to do), exactly, from `docs/ops/REMOTE-SALT-SUDOERS.md` tier 2:
 
@@ -99,4 +102,4 @@ Before the ACL, step 2 fails with a `salt-master` reason (BL-992).
 
 ## Open human decisions
 
-Listed with options in `decisions.md`: D-1 pull and keep-current go to the BL-1011 round; D-2 which Live hosts and the ACL; D-3 more than 20 machines per saved server; D-4 how the schedule runs while the app is closed (R4 conflict); D-5 how far back and how long to keep a host's files; D-6 name clash with a live Blackbox of the same name; D-7 what to do with old time-stamped saved Blackboxes; D-8 server-side low priority needs a grammar change; D-9 which screen is the "Blackbox host card".
+Listed with options in `decisions.md`: D-1 pull and keep-current go to the BL-1011 round; D-2 which Live hosts and the ACL; D-3 more than 20 machines per saved server; D-4 how the schedule runs while the app is closed (R4 conflict); D-5 how far back and how long to keep a host's files; D-6 name clash with a live Blackbox of the same name; D-7 what to do with old time-stamped saved Blackboxes; D-8 server-side low priority needs a grammar change; D-9 which screen is the "Blackbox host card"; D-10 lowering the number of days deletes older copies on this PC, so the app asks first. D-5 now covers both how far back to pull (30 days) and when a local file is deleted (30 days after the server stops listing it). Words used in the decisions are defined in the box at the top of `decisions.md`. Of the ten, five are choices (D-2, D-4, D-5, D-8, D-10) and five are confirmations (D-1, D-3, D-6, D-7, D-9); each says what happens if you do not answer.

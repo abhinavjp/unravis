@@ -1,6 +1,8 @@
 # P-08 Cards in Open charts: waiting requests per pool
 
-Wave W1c (waits for P-06 and for BL-1002 P-09, which owns `BlackboxCharts.svelte` first). Release rc.85. Risk medium.
+Item folder: `.forge/bl-1003-iis-queue-chart/` (context.md, decisions.md, spec.md, plan.md).
+
+Wave W1 step 3 (waits for P-06 and for BL-1002 P-09, which owns `BlackboxCharts.svelte` first). Release rc.85. Risk medium. Build-fidelity gate applies; follow `docs/prototypes/fidelity/PACKET-TEMPLATE.md` (the "hub job id" is the id the Runner Hub gives the build job; it goes in the ledger row).
 
 ## Outcome
 Open charts shows the card "Waiting requests per pool" and the second card of machine-wide lines, exactly as the approved prototype, on live data, with every state of REQ-014.
@@ -23,9 +25,10 @@ Open charts shows the card "Waiting requests per pool" and the second card of ma
 Build-fidelity gate and the P-09 browser test.
 
 ## Depends on
-P-06; BL-1002 P-09; prototype BL-1011 approval.
+P-06; prototype BL-1011 approval (Eval 0 shows it). Lane U (SHARED-RULES R1): after BL-1002 P-09 for `web/src/components/BlackboxCharts.svelte`; next in the lane is BL-1004 P-06.
 
 ## Eval
+0. Precondition, run before starting: `head -1 docs/prototypes/reviews/blackbox-charts-iisqueue-design-gate.md | grep -c '^Approved: [0-9]'` prints 1 (the owner approved the prototype in the BL-1011 round and the coordinator wrote the date). If it prints 0 the packet is not buildable yet: stop.
 1. `cd web && npm run check` exits 0.
 2. `cd web && node --test tests/*.test.cjs` exits 0.
 3. `node tools/prototypes/fidelity-gate.mjs --gate blackbox-charts-iisqueue --built <local demo url> --out <dir> --check-verdicts` exits 0.
@@ -33,6 +36,7 @@ P-06; BL-1002 P-09; prototype BL-1011 approval.
 5. `grep -c "BlackboxHttpPoolCards" web/src/components/BlackboxCharts.svelte` is at least 2.
 6. `grep -c -E "currentQueueSize|maxQueueItemAge|DefaultAppPool" web/src/components/BlackboxHttpPoolCards.svelte` prints 0 (no raw key or sample name in the component).
 7. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
+8. `git diff --name-only $BASE..HEAD` lists only paths from `## Write scope` (`$BASE` is the commit the builder branched from, written as `Base: <sha>` in the first commit message; SHARED-RULES R3).
 
 ## Parity
 - CLI: `unravis blackbox series --group http`

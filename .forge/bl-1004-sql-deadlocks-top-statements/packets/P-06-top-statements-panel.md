@@ -1,6 +1,8 @@
 # P-06 "Top statements" view in the Blackbox charts
 
-Wave W1.2 (UI, after P-05). Release: rc.85. Risk: medium. Model: Sonnet, medium effort, with Impeccable and the AI-slop check (owner rule: every UI task).
+Item folder: `.forge/bl-1004-sql-deadlocks-top-statements/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root (lines starting `pwsh` excepted). `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
+
+Wave W1 step 2 (UI, after P-05). Release: rc.85. Risk: medium. Model: Sonnet, medium effort, with Impeccable and the AI-slop check (owner rule: every UI task).
 
 ## Outcome
 
@@ -13,7 +15,8 @@ On the Blackbox chart screen a person can open "Top statements" for the range on
 - `tools/e2e/specs/bl1004-sql-top-statements.spec.ts` (new).
 - `docs/prototypes/reviews/bl-1004-sql-top-ui-r1.md` (new; the fresh reviewer's screenshot report, PIPELINE step 10).
 - `docs/whatsnew/fragments/bl-1004-sql-top-statements.json` (new; read `docs/whatsnew/README.md` for the format).
-- `docs/prototypes/contracts/bl-1004-sql-top.md` (new, from the approved prototype; PIPELINE step 9).
+- `docs/prototypes/contracts/bl-1004-sql-top.md` (new, from the approved prototype; PIPELINE step 9; it lists the Top statements panel and also the deadlock marker widgets, legend and note that P-07 builds).
+- `docs/prototypes/fidelity/blackbox-status.attest.json` (only when Changes 7 says re-attest).
 
 ## Must not change
 
@@ -27,6 +30,7 @@ On the Blackbox chart screen a person can open "Top statements" for the range on
 4. The data is `answer.sql.topStatements` as parsed by P-05. The component recomputes nothing.
 5. Click path from Home: Home > More > Blackbox > the host > Open charts > SQL group > Top statements. The spec starts at Home and follows it (PIPELINE step 11).
 6. PR body: `## Parity` names the commands (below), `## Mock versus live data` says the spec answers its own routes with the golden answer (MOCK) and that nothing ran on a real SQL Server until P-08.
+7. Fidelity registration: the new component files match `builtGlobs` of the registry screen `blackbox-status` (`docs/prototypes/registry.json`), so `tools/ci/check-fidelity-attest.mjs` needs a clean re-attestation (`node tools/prototypes/attest.mjs --slug blackbox-status --report-dir <dir>`, a full gate run takes about 50 minutes) or a `Fidelity-Waiver: blackbox-status <reason>` line in the PR body that the owner approved. The BL-1011 round decides whether the BL-1004 prototype (id `bl-1004-sql-top`) joins that gate or gets its own slug under `tools/prototypes/gates/`; the builder follows that decision (UNVERIFIED which: `ls tools/prototypes/gates` shows only `blackbox-status` today).
 
 ## Proof
 
@@ -34,19 +38,22 @@ Playwright spec with the golden answer served as the series reply; screenshot re
 
 ## Depends on
 
-Prototype BL-1011 approval (`Depends on: prototype BL-1011 approval`, not buildable before); P-05; P-02 (parity commands exist).
+- Prototype approval (BL-1011): `decisions.md`, "Prototype approval", says `Status: answered` (Forge clarify records your chat answer and its time). If it says `open`, stop; this packet is not buildable.
+- P-05 merged; P-02 merged (parity commands exist).
+- Lane U (SHARED-RULES R1): after P-05, and after the last BL-1003 lane-U packet is merged to develop; P-07 follows this packet; BL-1005 P-08 starts after BL-1004 P-07. It edits `web/src/components/BlackboxCharts.svelte` (a few lines).
+- Fidelity (SHARED-RULES R9): this packet touches files matched by `builtGlobs` of the registry screen `blackbox-status`; it carries the re-attest step (about 50 minutes, P-06 Changes 7) or a `Fidelity-Waiver:` line from the owner, written here when he gives it.
 
 ## Eval
 
-1. `pwsh tools/e2e/run-e2e.ps1 -Only BL-1004` exits 0 in under 90 seconds; every test title in `tools/e2e/specs/bl1004-sql-top-statements.spec.ts` starts with `BL-1004`: `grep -c "test(" tools/e2e/specs/bl1004-sql-top-statements.spec.ts` equals `grep -c "test('BL-1004" tools/e2e/specs/bl1004-sql-top-statements.spec.ts`.
+1. `cd tools/e2e && npx playwright test specs/bl1004-sql-top-statements.spec.ts` exits 0 in under 90 seconds. Every test title has the form `BL-1004: <text>` (the runner matches a title that starts with the id and a colon, `tools/e2e/run-e2e.ps1:31`, so `pwsh tools/e2e/run-e2e.ps1 -Only BL-1004` finds them): `grep -c "test(" tools/e2e/specs/bl1004-sql-top-statements.spec.ts` equals `grep -c "test('BL-1004: " tools/e2e/specs/bl1004-sql-top-statements.spec.ts`.
 2. The spec covers the states: `grep -cE "empty|loading|error|long|many|keyboard" tools/e2e/specs/bl1004-sql-top-statements.spec.ts` is at least 6 and it runs at both widths: `grep -c "390" tools/e2e/specs/bl1004-sql-top-statements.spec.ts` is at least 1 and `grep -c "1440" ...` at least 1.
 3. Reachable: the first navigation in the spec is the home page and no direct route to the panel is used: `grep -c "page.goto('/')\|page.goto(\"/\")" tools/e2e/specs/bl1004-sql-top-statements.spec.ts` is at least 1.
-4. `node tools/prototypes/fidelity-gate.mjs` for the registered prototype `bl-1004-sql-top` (arguments as in `docs/prototypes/contracts/bl-1004-sql-top.md`) exits 0.
+4. The fidelity attestation check passes: `node tools/ci/check-fidelity-attest.mjs --base $BASE --head HEAD --pr-body-file <body.md>` exits 0 (clean attestation of the gate the BL-1011 round chose, or an owner-approved waiver line in the body; see Changes 7).
 5. `cd web && npm run check` exits 0 and `cd web && node --test tests/*.test.cjs` exits 0.
 6. `grep -cE "sql_text|query_plan|queryText|objectName" web/src/components/BlackboxSqlTop.svelte` prints 0 (no text and no object name in this release).
-7. `grep -c "BlackboxSqlTop" web/src/components/BlackboxCharts.svelte` prints 2 (import and mount) and `git diff --stat origin/develop...HEAD -- web/src/components/BlackboxCharts.svelte | tail -1` shows at most 8 changed lines.
+7. `grep -c "BlackboxSqlTop" web/src/components/BlackboxCharts.svelte` prints 2 (import and mount) and `git diff --stat $BASE..HEAD -- web/src/components/BlackboxCharts.svelte | tail -1` shows at most 8 changed lines.
 8. `test -f docs/prototypes/reviews/bl-1004-sql-top-ui-r1.md` exits 0 and `grep -ci "blocker" docs/prototypes/reviews/bl-1004-sql-top-ui-r1.md` shows every blocker line carries `fixed`: `grep -i "blocker" docs/prototypes/reviews/bl-1004-sql-top-ui-r1.md | grep -vci "fixed"` prints 0.
-9. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0, and `node tools/ci/check-parity-answer.mjs --base origin/develop --pr-body-file <body.md>` exits 0 (the PR body has the `## Parity` section).
+9. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0, and `node tools/ci/check-parity-answer.mjs --base $BASE --pr-body-file <body.md>` exits 0 (the PR body has the `## Parity` section). Only the write scope changed: `git diff --name-only $BASE..HEAD | grep -vxF -e web/src/components/BlackboxSqlTop.svelte -e web/src/components/BlackboxCharts.svelte -e tools/e2e/specs/bl1004-sql-top-statements.spec.ts -e docs/prototypes/reviews/bl-1004-sql-top-ui-r1.md -e docs/whatsnew/fragments/bl-1004-sql-top-statements.json -e docs/prototypes/contracts/bl-1004-sql-top.md -e docs/prototypes/fidelity/blackbox-status.attest.json | wc -l` prints 0 (the attestation file only when Changes 7 says re-attest).
 
 ## Parity
 
