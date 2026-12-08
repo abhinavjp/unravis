@@ -292,7 +292,8 @@ async function clickAll(page, route, pv) {
     if (w === 390) {
       await open(page, 'overview', 'real');
       check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.home')).gridTemplateColumns.split(' ').length)) === 1, 'Home is not one column at 390');
-      check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.cols4')).gridTemplateColumns.split(' ').length)) === 1, 'the board is not one column at 390');
+      const bd = await page.evaluate(() => { const b = document.querySelector('.cols4'), cs = getComputedStyle(b), br = b.getBoundingClientRect(); const lanes = [...b.querySelectorAll('.c4')]; const vis = lanes.filter((l) => { const r = l.getBoundingClientRect(); return r.left >= br.left - 2 && r.right <= br.right + 2; }).length; return { x: cs.overflowX, snap: cs.scrollSnapType, scroll: b.scrollWidth > b.clientWidth + 4, vis, head: lanes.every((l) => { const h = l.querySelector('.lh').getBoundingClientRect(); return h.height > 20; }) }; });
+      check('Layout', /auto|scroll/.test(bd.x) && /x/.test(bd.snap) && bd.scroll && bd.vis === 1 && bd.head, `at 390 the board does not scroll sideways one lane at a time with snap: ${JSON.stringify(bd)}`);
       await page.locator('#menu > summary').click();
       const mb = await page.evaluate(() => { const r = document.querySelector('#menu-list').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
       check('Layout', mb.l >= 0 && mb.r <= mb.w, `the Details menu runs off the screen at 390 ${JSON.stringify(mb)}`);
@@ -314,7 +315,12 @@ async function clickAll(page, route, pv) {
   check('Layout', (1920 - used) / 1920 <= 0.12, `1920: Home spans ${used}px`);
   await ctx.close();
   ({ ctx, page } = await newPage(1440, 900)); await open(page, 'overview', 'real');
-  check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.home')).gridTemplateColumns.split(' ').length)) === 2, 'Home is not two columns (Needs you left, the work right) at 1440');
+  {
+    const g = await page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#main'), ib = r('.inbox'), b = r('.cols4'); const lanes = [...document.querySelectorAll('.c4')].map((l) => l.getBoundingClientRect()); const cs = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { inboxAboveBoard: ib.bottom <= b.top + 1, wide: b.width / m.width, lanes: lanes.length, wmin: Math.min(...lanes.map((l) => l.width)), wmax: Math.max(...lanes.map((l) => l.width)), tops: new Set(lanes.map((l) => Math.round(l.top))).size, bottomMin: Math.min(...lanes.map((l) => l.bottom + scrollY)), vh: innerHeight, accent: cs('.c4', 'borderTopWidth'), laneBg: cs('.c4', 'backgroundColor'), cardBg: cs('.ci', 'backgroundColor'), pageBg: cs('body', 'backgroundColor'), radius: cs('.c4', 'borderTopLeftRadius') }; });
+    check('Layout', g.inboxAboveBoard && g.wide > 0.94 && g.lanes === 4 && g.wmax - g.wmin <= 2 && g.tops === 1, `1440: the board is not full width under a row of To do cards with four equal lanes: ${JSON.stringify(g)}`);
+    check('Layout', g.bottomMin >= g.vh - 60, `1440: the lanes do not reach the bottom of the window: lowest lane starts to end at ${g.bottomMin} of ${g.vh}`);
+    check('Layout', parseFloat(g.accent) >= 3 && g.laneBg !== g.cardBg && g.laneBg !== g.pageBg && parseFloat(g.radius) >= 8, `the lanes are not tinted, rounded and accented: ${JSON.stringify(g)}`);
+  }
   const lay = async (pg) => pg.evaluate(() => {
     const inner = [...document.querySelectorAll('#main *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length;
     const hm = document.querySelector('.home').getBoundingClientRect(), ib = document.querySelector('.inbox').getBoundingClientRect();
@@ -323,14 +329,15 @@ async function clickAll(page, route, pv) {
   });
   let L = await lay(page);
   check('Layout', L.inner === 0, `1440x900: ${L.inner} inner scroll regions on Home (the page should be the only scroll)`);
-  check('Layout', L.ratio > 0.25 && L.ratio < 0.36, `1440x900: the Needs you column is ${Math.round(L.ratio * 100)}% of the width, not about 30%`);
+  check('Layout', L.ratio > 0.9, `1440x900: the To do list is not a row above a full-width board (ratio ${Math.round(L.ratio * 100)}%)`);
   for (const st of ['real', 'needs', 'several', 'conductor']) { await open(page, 'overview', st); L = await lay(page); check('Layout', L.fold <= L.vh, `1440x900 (${st}): the state line, the inbox and the board header need scrolling (board header at ${L.fold} of ${L.vh})`); }
   await ctx.close();
   ({ ctx, page } = await newPage(1920, 1080));
   for (const st of ['real', 'needs', 'several', 'healthy']) { await open(page, 'overview', st); L = await lay(page); check('Layout', L.inner === 0 && L.fold <= L.vh, `1920 (${st}): inner scroll ${L.inner}, board header at ${L.fold} of ${L.vh}`); }
   await ctx.close();
   ({ ctx, page } = await newPage(1024, 768)); await open(page, 'overview', 'real');
-  check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.home')).gridTemplateColumns.split(' ').length)) === 2, 'Home is not two columns at 1024');
+  { const bd = await page.evaluate(() => { const b = document.querySelector('.cols4'), br = b.getBoundingClientRect(); const vis = [...b.querySelectorAll('.c4')].filter((l) => { const r = l.getBoundingClientRect(); return r.left >= br.left - 2 && r.right <= br.right + 2; }).length; return { vis, snap: getComputedStyle(b).scrollSnapType, scroll: b.scrollWidth > b.clientWidth + 4 }; });
+    check('Layout', bd.vis === 2 && /x/.test(bd.snap) && bd.scroll, `at 1024 two lanes should be visible and the rest scroll with snap: ${JSON.stringify(bd)}`); }
   await ctx.close();
 }
 
@@ -406,7 +413,7 @@ async function contrast(page, tag) {
     const nums = [...document.querySelectorAll('#main [data-num]')];
     // digits that are not inside a counted number or a work item title
     const clone = document.getElementById('main').cloneNode(true);
-    clone.querySelectorAll('[data-num], .t, .ct, .ss b').forEach((e) => e.remove());
+    clone.querySelectorAll('[data-num], .t, .ct, .ss b, .age, .prn').forEach((e) => e.remove());
     const loose = (clone.innerText.match(/\d+/g) ?? []);
     const sm = (sel) => document.querySelector(sel)?.querySelectorAll('.sm').length ?? 0;
     return {
@@ -415,7 +422,7 @@ async function contrast(page, tag) {
       deskCount: t('[data-testid=desk-count]'), cards: document.querySelectorAll('[data-testid=inbox-card]').length,
       colN: { plan: cn('plan'), build: cn('build'), check: cn('check'), done: cn('done') }, colRows: { plan: col('plan'), build: col('build'), check: col('check'), done: col('done') },
       items: document.querySelectorAll('[data-testid=board] [data-item]').length,
-      stuckRows: document.querySelectorAll('.ci .ph.stuck').length,
+      stuckRows: document.querySelectorAll('.ci .bd.stuck').length,
       numCount: nums.length, loose, sample: document.querySelectorAll('#main .sm').length,
       smNeeds: sm('#h-needs'), smPlan: sm('#h-c-plan'), smBuild: sm('#h-c-build'), smCheck: sm('#h-c-check'), smDone: sm('[data-col=done]'), smVer: sm('[data-testid=three-verified]'), smSpeed: sm('[data-testid=three-speed]'),
       ver: t('[data-testid=three-verified] .big') ?? '', three: document.querySelectorAll('.three > li').length,
@@ -434,8 +441,8 @@ async function contrast(page, tag) {
       ok(g.level === 'grey' && g.deskCount === null && g.numCount === 0 && g.cards === 0, `loading shows numbers or cards: ${JSON.stringify([g.level, g.deskCount, g.numCount, g.cards])}`);
       continue;
     }
-    // at most about twelve numbers on Home, and no stray digits outside them
-    ok(g.numCount >= 4 && g.numCount <= 12, `Home shows ${g.numCount} numbers, the limit is 12`);
+    // at most 14 numbers on Home (12 before the cards, plus Show all and Show folded), and no stray digits outside them. The age (4 d in this stage), the pull request number and the check bars on a card are card detail, not headline numbers: they are marked .age and .prn and left out of the count
+    ok(g.numCount >= 4 && g.numCount <= 14, `Home shows ${g.numCount} numbers, the limit is 14`);
     ok(g.loose.length === 0, `Home has digits outside the counted numbers: ${g.loose.join(', ')}`);
     ok(g.three === 3, `the footer has ${g.three} numbers, not three`);
     // one number for Needs you, everywhere: heading, cards, state line and the Decisions note
@@ -632,7 +639,7 @@ async function contrast(page, tag) {
   ok(await page.locator('#tip').isVisible(), 'focusing an i mark shows no tooltip');
   // Home links to the whole list and keeps the delivered rows one click away
   await open(page, 'overview', 'real');
-  ok(await page.locator('.work a[href$="/work"]').count() === 1 && await page.locator('[data-testid=delivered-rows] [data-item]').count() === 13, 'Home does not link to the Work list, or the 13 delivered rows are not behind Show them');
+  ok(await page.locator('.work a[href$="/work"]').count() === 1 && await page.locator('[data-col=done] [data-item]').count() === 13 && await page.locator('[data-col=done] .ci:visible').count() === 5, 'Home does not link to the Work list, or Delivered does not show five cards with the other eight behind Show all');
   await ctx.close();
   // the three footer numbers sit in one row at 1024
   const c2 = await newPage(1024, 768); await open(c2.page, 'overview', 'real');
@@ -650,8 +657,8 @@ async function contrast(page, tag) {
   const order = await page.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect().top ?? -1; return [y('[data-testid=state-line]'), y('#h-needs'), y('#h-work'), y('.three')]; });
   ok(order.every((v, i) => v >= 0 && (i === 0 || v >= order[i - 1])), `Home is not in the order state line, Needs you, the work, three numbers: ${order}`);
   ok(await page.locator('#main .col, .strip, #nav, #usage, [data-testid=stage-key]').count() === 0, 'Home still has a strip, a three-column layout, the old nav, the header chip or the stage key');
-  ok((await page.locator('[data-testid=board] .c4').count()) === 4 && (await page.locator('[data-testid=board] .c4 h3').allInnerTexts()).map((s) => s.replace(/\s*\d+$/, '').trim()).join() === 'Planning,Building,Checking,Delivered', 'the board is not Planning, Building, Checking, Delivered');
-  ok(await page.locator('[data-testid=delivered-line]').count() === 1 && await page.locator('[data-testid=delivered-rows]').getAttribute('open') === null, 'Delivered is not one group line with the rows folded');
+  ok((await page.locator('[data-testid=board] .c4').count()) === 4 && (await page.locator('[data-testid=board] .c4 h3').allInnerTexts()).map((s) => s.replace(/\s*\d+$/, '').trim().toLowerCase()).join() === 'planning,building,checking,delivered', 'the board is not Planning, Building, Checking, Delivered');
+  ok(await page.locator('[data-testid=delivered-line]').count() === 1 && await page.locator('[data-testid=delivered-rows]').getAttribute('open') === null, 'Delivered is not one note line with five cards and the rest folded');
   // the top bar: brand, state chip, Ask Claude, one Details menu
   const top = await page.evaluate(() => ({ kids: [...document.querySelectorAll('#top > *, #top .tools > *')].map((e) => e.id || e.className).join() + (document.querySelector('#top nav #menu') ? ',menu' : ''), links: document.querySelectorAll('#top a').length - document.querySelectorAll('#menu-list a').length }));
   ok(/brand/.test(top.kids) && /schip/.test(top.kids) && /ask/.test(top.kids) && /menu/.test(top.kids) && top.links === 1, `the top bar has more than the brand, the state chip, Ask Claude and Details: ${JSON.stringify(top)}`);
@@ -702,6 +709,49 @@ async function contrast(page, tag) {
   ok(/Needs you/.test(await page.locator('#dlg').innerText()) && /Stuck/.test(await page.locator('#dlg').innerText()), 'the help sheet does not explain Needs you and Stuck');
   ok(/To do/.test(await page.locator('#dlg').innerText()), 'the help sheet does not explain the To do list');
   await page.evaluate(() => document.getElementById('dlg').close());
+  // round 3: the work is a real kanban board
+  for (const st of ['real', 'needs', 'several']) {
+    await open(page, 'overview', st);
+    const bd = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('[data-testid=board] a.ci')].filter((c) => c.checkVisibility());
+      const one = cards[0], cs = getComputedStyle(one);
+      const faces = cards.map((c) => ({ t: c.querySelector('.t').textContent.trim(), name: c.innerText.trim(), href: c.getAttribute('href'), item: c.dataset.item, bar: c.querySelector('.kbar')?.getAttribute('aria-label') ?? (c.querySelector('.kbar.none') ? 'none' : null), owner: c.querySelector('.own')?.textContent ?? null, age: c.querySelector('.age')?.textContent ?? null, tone: [...c.classList].find((x) => ['need', 'stuck', 'warn', 'ok'].includes(x)) ?? '', lane: c.closest('[data-col]').dataset.col, tab: c.tabIndex }));
+      const lanes = [...document.querySelectorAll('.c4')].map((l) => ({ k: l.dataset.col, tones: [...l.querySelectorAll(':scope > .rows a.ci')].map((c) => [...c.classList].includes('need')) }));
+      return { n: cards.length, shadow: cs.boxShadow !== 'none', radius: parseFloat(cs.borderTopLeftRadius), border: parseFloat(cs.borderTopWidth), faces, lanes, caption: document.querySelector('[data-testid=board-caption]')?.textContent ?? '', idleLast: !!document.querySelector('.lane-build > :last-child.idle'), empty: [...document.querySelectorAll('.lane-empty')].map((e) => getComputedStyle(e).borderTopStyle), folded: document.querySelector('[data-testid=folded-rows] > summary')?.textContent ?? null, foldedIsCard: !!document.querySelector('[data-testid=folded-rows] a.ci'), hints: [...document.querySelectorAll('.c4 .hint')].map((h) => h.textContent) };
+    });
+    const ok = (c, m) => check('Simple Home', c, '(' + st + ') ' + m);
+    ok(bd.n >= 8 && bd.shadow && bd.radius >= 8 && bd.border >= 1, `cards are not bordered, rounded and raised: ${JSON.stringify([bd.n, bd.shadow, bd.radius, bd.border])}`);
+    ok(bd.faces.every((f) => f.t.length > 0 && f.t.length <= 52 && f.name.includes(f.t) && f.tab >= 0 && f.href.startsWith('#/work/')), `a card has no name, is longer than 50 characters, is not focusable or does not open the item: ${bd.faces.find((f) => f.t.length > 52 || !f.href.startsWith('#/work/'))?.t}`);
+    ok(bd.faces.every((f) => !/\b(Planning|Building|Checking|Delivered|Implement|Prototype|Review)\b/.test(f.name)), 'a card repeats its stage');
+    ok(bd.faces.every((f) => /^\d+ of \d+ required checks (passed|proven)$/.test(f.bar ?? '') || f.bar === 'none'), `a card has no bar of checks passed out of required: ${bd.faces.find((f) => !/^\d+ of \d+/.test(f.bar ?? '') && f.bar !== 'none')?.bar}`);
+    ok(bd.faces.every((f) => (f.lane === 'done' ? f.owner === null : ['You', 'Factory by hand', 'Nobody yet'].includes(f.owner))), 'a card has an owner chip that is not You, Factory by hand or Nobody yet (none on delivered cards)');
+    ok(bd.faces.every((f) => /in this stage$|^last change .* ago$|^age unknown$/.test(f.age ?? '')), `a card has no age cue: ${bd.faces.find((f) => !/in this stage$|^last change .* ago$|^age unknown$/.test(f.age ?? ''))?.age}`);
+    ok(bd.faces.filter((f) => f.lane === 'done' && f.tone !== 'ok').every((f) => true) && await page.locator('[data-col=done] a.ci .bd:visible').count() === await page.locator('[data-col=done] a.ci:visible').count(), 'a delivered card has no proven or not proven badge');
+    ok(bd.lanes.every((l) => l.k === 'done' || l.tones.every((v, i, a) => !v || a.slice(0, i).every(Boolean))), `a needs-you card is below another card in its lane: ${JSON.stringify(bd.lanes)}`);
+    ok(/not by dragging/.test(bd.caption), 'the one-line caption about dragging is missing');
+    ok(bd.idleLast, 'the Not running note is not the footer of the Building lane');
+    ok(bd.hints.join('|') === 'being drawn and agreed|being built|tests and review|merged into the code', `the lane hints are ${bd.hints.join('|')}`);
+    ok(bd.foldedIsCard === false && /^Show \d+ folded$/.test((bd.folded ?? '').replace(/\s+/g, ' ').trim()), `the folded item is a card or has no Show folded line: ${bd.folded}`);
+    if (st === 'real') {
+      ok(bd.faces.find((f) => f.item === 'pr-289-fast-gate-manual') && (await page.locator('[data-item=pr-289-fast-gate-manual] .prn').innerText()) === 'PR 289', 'a linked pull request shows no PR chip');
+      ok(bd.empty.length >= 1 && bd.empty.every((s) => s === 'dashed'), `an empty lane is not a dashed placeholder: ${bd.empty}`);
+      ok(bd.faces.filter((f) => f.lane === 'done' && f.owner !== null).length === 0 && (await page.locator('[data-col=done] a.ci:visible').count()) === 5 && /Show all\s*13/.test(await page.locator('[data-testid=delivered-rows] > summary').innerText()), 'Delivered does not show five cards and Show all 13');
+    }
+  }
+  // keyboard focus ring and hover lift on a card
+  await open(page, 'overview', 'real');
+  await page.locator('[data-testid=board] a.ci').first().focus();
+  const fr = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return { w: parseFloat(s.outlineWidth), st: s.outlineStyle }; });
+  check('Simple Home', fr.st !== 'none' && fr.w >= 2, `a focused card shows no ring: ${JSON.stringify(fr)}`);
+  const lift = await (async () => { const c = page.locator('[data-col=build] a.ci').nth(1); const a = await c.evaluate((e) => getComputedStyle(e).transform); await c.hover(); await page.waitForTimeout(250); const b = await c.evaluate((e) => getComputedStyle(e).transform); return [a, b]; })();
+  check('Simple Home', lift[0] === 'none' && lift[1] !== 'none', `a card does not lift on hover: ${lift}`);
+  // the lane counts add up and match the cards, with the folded item behind its own line
+  const sums = await page.evaluate(() => ({ n: ['plan', 'build', 'check', 'done'].reduce((a, k) => a + Number(document.querySelector('[data-testid=col-n-' + k + ']').textContent), 0), all: document.querySelectorAll('[data-testid=board] [data-item]').length }));
+  check('Simple Home', sums.n === sums.all, `the lane counts add up to ${sums.n} but the board holds ${sums.all} items`);
+  // dark theme: lanes and cards are still distinct surfaces, in every board state
+  { const d = await newPage(1440, 900, { dark: true });
+    for (const st of ['real', 'needs', 'first']) { await open(d.page, 'overview', st); const g = await d.page.evaluate(() => { const cs = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { lane: cs('.c4', 'backgroundColor'), card: document.querySelector('.ci') ? cs('.ci', 'backgroundColor') : null, page: cs('body', 'backgroundColor') }; }); check('Simple Home', g.lane !== g.page && (g.card === null || g.card !== g.lane), `dark ${st}: lanes and cards are not distinct surfaces ${JSON.stringify(g)}`); }
+    await d.ctx.close(); }
   // round 2 of the simplification: one short chrome line, one vocabulary, honest sentences
   await open(page, 'overview', 'real');
   const chrome = await page.evaluate(() => { const b = document.getElementById('banner'); return { text: b.innerText.replace(/\s+/g, ' ').trim(), h: Math.round(b.getBoundingClientRect().height) }; });

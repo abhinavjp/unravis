@@ -45,8 +45,18 @@ function render() {
   $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence.json ${E.generatedAt ? dayTime(E.generatedAt) : 'n/a'}. Build ${B ? B.hash.slice(0, 12) : 'not built with build.mjs'}.`;
   document.title = `${TITLES[route.page]} . Factory control centre PROTOTYPE`;
   if (lastFocusKey) document.querySelector(`[data-fk="${CSS.escape(lastFocusKey)}"]`)?.focus({ preventScroll: true });
+  fitBoard();
   window.scrollTo(0, sy);
 }
+// the lanes reach the bottom of the window even when they hold few cards
+function fitBoard() {
+  const b = document.querySelector('.cols4');
+  if (!b) return;
+  b.style.removeProperty('--lane-min');
+  const top = b.getBoundingClientRect().top + window.scrollY;
+  b.style.setProperty('--lane-min', Math.max(380, Math.round(window.innerHeight - top - 52)) + 'px');
+}
+window.addEventListener('resize', fitBoard);
 window.__render = render;
 let prevPage = null, prevId = null;
 function onRoute() {

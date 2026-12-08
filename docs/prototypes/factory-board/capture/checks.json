@@ -11,7 +11,7 @@
    "name": "Every button and link clicks without an error",
    "pass": 155,
    "total": 155,
-   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 11153 clicks in this run"
+   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 11168 clicks in this run"
   },
   {
    "name": "Truthful status",
@@ -51,21 +51,21 @@
   },
   {
    "name": "Layout",
-   "pass": 17,
-   "total": 17,
+   "pass": 19,
+   "total": 19,
    "note": "fluid width at 1920, Needs you about 30% and the board about 70% at 1440 with the page as the only scroll, state line, inbox and board header visible without scrolling at 1440x900 and 1920x1080, two columns at 1024, one column at 390"
   },
   {
    "name": "Simple Home",
-   "pass": 68,
-   "total": 68,
+   "pass": 113,
+   "total": 113,
    "note": "order of the screen, the top bar, the four columns, the three numbers open their details, the Details menu by keyboard, Approval only while it waits, the Why dialog"
   },
   {
    "name": "Contrast",
    "pass": 156,
    "total": 156,
-   "note": "text 4.5 to 1, components 3 to 1, light and dark; 14166 text elements and 670 bordered controls measured"
+   "note": "text 4.5 to 1, components 3 to 1, light and dark; 14670 text elements and 670 bordered controls measured"
   },
   {
    "name": "Build hash",

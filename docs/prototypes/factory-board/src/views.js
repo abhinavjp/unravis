@@ -24,7 +24,7 @@ const chipCount = (F, k) => (k === 'blocked' && F.blockedUnknown ? F.blockedShow
 const filterChips = (F) => `<div class="chips" role="group" aria-label="Filter the work board">${FILTERS.map(([k, l, fk]) => `<button type="button" class="fchip" data-filter="${k}" aria-pressed="${FILTER === k}">${l} <b data-testid="chip-${k}">${chipCount(F, k)}</b>${smk(F, fk)}</button>`).join('')}</div>`;
 const GROUPS = [['waiting-you', 'Needs you'], ['blocked', 'Stuck'], ['merged-unverified', 'Marked merged, not verified'], ['stale', 'Stale'], ['in-progress', 'In progress'], ['absorbed', 'Absorbed'], ['verified', 'Verified']];
 const metaOf = (i) => (i.truth === 'merged-unverified' ? `${i.mergedLine}. ${i.line}` : i.truth === 'verified' ? `${i.mergedLine}. ${i.line}${i.sv ? ' (sample)' : ''}` : i.line);
-const itemRow = (i, sel) => `<a class="irow ${sel === i.item ? 'sel' : ''}" href="${H('work/' + i.item)}" ${sel === i.item ? 'aria-current="true"' : ''} data-item="${esc(i.item)}"><span class="ic">${icon(TRUTH_UI[i.truth][0], '', 15, TRUTH_UI[i.truth][2])}</span><span class="rt"><span class="t">${esc(i.title)}${i.sampleFail || i.sampleNeed ? ' ' + chip('sample', 'amber') : ''}</span><span class="ln">${esc(metaOf(i))}</span></span>${stageDots(i)}</a>`;
+const itemRow = (i, sel) => `<a class="irow ${sel === i.item ? 'sel' : ''}" href="${H('work/' + i.item)}" ${sel === i.item ? 'aria-current="true"' : ''} data-item="${esc(i.item)}"><span class="ic">${icon(TRUTH_UI[i.truth][0], '', 15, TRUTH_UI[i.truth][2])}</span><span class="rt"><span class="t">${esc(i.ktitle)}${i.sampleFail || i.sampleNeed ? ' ' + chip('sample', 'amber') : ''}</span><span class="ln">${esc(metaOf(i))}</span></span>${stageDots(i)}</a>`;
 const boardRow = (r, sel) => {
   if (r.type === 'item' && r.item) return itemRow(r.item, sel);
   if (r.type === 'round') return `<a class="irow" href="${H(r.row.path)}" data-row="${esc(r.key)}"><span class="ic">${icon('need', '', 15, 'var(--amber)')}</span><span class="rt"><span class="t">${esc(r.row.title)}${r.row.sample ? ' ' + chip('sample', 'amber') : ''}</span><span class="ln">${esc(r.row.line)}</span></span><span class="dots"></span></a>`;
@@ -94,18 +94,37 @@ function inboxHome(F) {
 }
 const FIGCOL = { plan: 'colPlan', build: 'colBuild', check: 'colCheck', done: 'colDone' };
 const TONE_ICON = { stuck: ['fail', 'var(--red)'], need: ['need', 'var(--amber)'], warn: ['unk', 'var(--muted)'], ok: ['ok', 'var(--green)'], '': ['idle', 'var(--muted)'] };
-const homeItem = (i) => { const [ic, col] = TONE_ICON[i.tone]; return `<a class="ci ${i.tone}" href="${H('work/' + i.item)}" data-item="${esc(i.item)}" data-testid="ci"><span class="ic">${icon(ic, '', 15, col)}</span><span class="cx"><span class="t">${esc(i.title)}${i.sampleFail || i.sampleNeed ? ' ' + chip('sample', 'amber') : ''}</span>${i.phrase ? `<span class="ph ${i.tone}">${esc(i.phrase)}</span>` : ''}</span></a>`; };
+// One board card. The lane is the status, so the card never repeats the stage. It shows the title, a badge when it needs you, is stuck or is not proven,
+// a bar of checks passed out of required, who acts, how long it has been there and the pull request. The age and the pull request number are card detail, not counted numbers.
+function homeItem(i, k) {
+  const [ic, col] = TONE_ICON[i.tone], f = i.facts;
+  const bd = i.phrase ? `<span class="bd ${i.tone}">${icon(ic, '', 13, col)}${esc(i.phrase)}</span>` : '';
+  const what = i.merged ? 'proven' : 'passed';
+  const bar = f.segs.length ? `<span class="kbar" role="img" aria-label="${f.passed} of ${f.segs.length} required checks ${what}" title="${f.passed} of ${f.segs.length} required checks ${what}">${f.segs.map((s) => `<i class="${s}"></i>`).join('')}</span>` : '<span class="kbar none">No checks listed yet</span>';
+  const own = f.owner ? `<span class="own ${f.owner === 'You' ? 'you' : ''}" title="Who acts on this card now">${esc(f.owner)}</span>` : '';
+  const age = f.age ? `<span class="age" title="Counted from the capture, not from now">${k === 'done' ? `last change ${esc(f.age)} ago` : `${esc(f.age)} in this stage`}</span>` : '<span class="age">age unknown</span>';
+  const pr = f.pr ? `<span class="prn" title="Linked pull request">PR ${esc(f.pr)}</span>` : '';
+  return `<li><a class="ci ${i.tone}" href="${H('work/' + i.item)}" data-item="${esc(i.item)}" data-testid="ci"><span class="t">${esc(i.ktitle)}${i.sampleFail || i.sampleNeed ? ' ' + chip('sample', 'amber') : ''}</span>${bd}${bar}<span class="km">${own}${age}${pr}</span></a></li>`;
+}
 function deliveredLine(F) {
   const n = F.colN.done, v = F.verified.length;
-  if (!n) return `<p class="empty">Nothing delivered yet.${smk(F, 'colDone')}</p>`;
+  if (!n) return `<p class="lane-empty">Nothing delivered yet.${smk(F, 'colDone')}</p>`;
   const words = v === 0 ? 'delivered, none proven.' : v === n ? 'delivered, all proven.' : `delivered, ${dn(v)} proven.`;
-  return `<p class="dline" data-testid="delivered-line">${dn(n)} ${words}${smk(F, 'colDone')} <button type="button" class="lnk" data-why>${v === n ? 'What is proven?' : 'Why?'}</button></p><details class="drows" data-testid="delivered-rows"><summary>Show them</summary><div class="rows">${F.cols.done.map(homeItem).join('')}</div></details>`;
+  return `<p class="dline" data-testid="delivered-line">${dn(n)} ${words}${smk(F, 'colDone')} <button type="button" class="lnk" data-why>${v === n ? 'What is proven?' : 'Why?'}</button></p>`;
 }
 const idleNote = (F) => (F.conductorOn ? '' : '<p class="idle" data-testid="idle-note">Not running. Nothing moves these by itself yet; you start each step.</p>');
-const colBody = (F, k) => (k === 'done' ? deliveredLine(F) : F.cols[k].length ? (k === 'build' ? idleNote(F) : '') + `<div class="rows">${F.cols[k].map(homeItem).join('')}</div>` : '<p class="empty">Nothing here.</p>');
+function colBody(F, k) {
+  const all = F.cols[k], folded = all.filter((i) => i.absorbedBy), live = all.filter((i) => !i.absorbedBy);
+  const head = k === 'done' ? deliveredLine(F) : '';
+  const shown = k === 'done' ? live.slice(0, 5) : live, rest = k === 'done' ? live.slice(5) : [];
+  const list = shown.length ? `<ul class="rows">${shown.map((i) => homeItem(i, k)).join('')}</ul>` : k === 'done' && !all.length ? '' : '<p class="lane-empty">Nothing here</p>';
+  const more = rest.length ? `<details class="drows" data-testid="delivered-rows"><summary>Show all ${dn(F.colN.done)}</summary><ul class="rows">${rest.map((i) => homeItem(i, k)).join('')}</ul></details>` : '';
+  const fold = folded.length ? `<details class="folded" data-testid="folded-rows"><summary>Show ${dn(folded.length)} folded</summary><ul class="rows">${folded.map((i) => `<li><a class="fl" href="${H('work/' + i.item)}" data-item="${esc(i.item)}"><span class="t">${esc(i.ktitle)}</span><span class="small">Folded into another item</span></a></li>`).join('')}</ul></details>` : '';
+  return `${head}${list}${more}${fold}${k === 'build' ? idleNote(F) : ''}`;
+}
 function boardHome(F) {
-  if (F.loading) return '<p class="empty">Loading work items…</p>';
-  return `<div class="cols4" data-testid="board">${COLS.map(([k, label, tip]) => `<section class="c4" aria-labelledby="h-c-${k}" data-col="${k}"><h3 id="h-c-${k}" title="${esc(tip)}">${label} ${dn(F.colN[k]).replace('data-num', `data-num data-testid="col-n-${k}"`)}${k === 'done' ? '' : smk(F, FIGCOL[k])}</h3>${colBody(F, k)}</section>`).join('')}</div>`;
+  if (F.loading) return `<div class="cols4" data-testid="board" aria-busy="true">${COLS.map(([k, label, hint]) => `<section class="c4 lane-${k}" aria-label="${label}, loading"><div class="lh"><h3>${label}</h3><p class="hint">${esc(hint)}</p></div><span class="skel kskel" aria-hidden="true"></span><span class="skel kskel" aria-hidden="true"></span></section>`).join('')}</div><p class="vh">Loading work items…</p>`;
+  return `<div class="cols4" data-testid="board">${COLS.map(([k, label, hint]) => `<section class="c4 lane-${k}" aria-labelledby="h-c-${k}" data-col="${k}"><div class="lh"><h3 id="h-c-${k}">${label} ${dn(F.colN[k]).replace('data-num', `data-num data-testid="col-n-${k}"`)}${k === 'done' ? '' : smk(F, FIGCOL[k])}</h3><p class="hint">${esc(hint)}</p></div>${colBody(F, k)}</section>`).join('')}</div><p class="boardcap" data-testid="board-caption">Cards move when their checks pass, not by dragging.<span class="swipe"> Scroll sideways for the other lanes.</span></p>`;
 }
 function threeNumbers(F) {
   if (F.loading) return `<ul class="three" aria-busy="true"><li><span class="skel" aria-hidden="true"></span><span class="vh">Loading</span></li></ul>`;

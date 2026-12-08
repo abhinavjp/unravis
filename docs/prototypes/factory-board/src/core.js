@@ -37,6 +37,17 @@ const PLAIN = {
   'pr-289-fast-gate-manual': 'CI: the quick check runs by hand only (draft)', 'pr-714-iis-queue-counters': 'Blackbox: web server queue counters',
   'pr-723-retention-live-hosts': 'Retention on live hosts: settings for how long data is kept',
 };
+// Verb-led card titles, 50 characters or fewer, for the board cards and the Work list. The detail view keeps the longer plain name.
+const KTITLE = {
+  'blackbox-wizard-popup': 'Build the Blackbox wizard pop-up', 'charts-engine-hardening': 'Harden the charts engine', 'ci-fix-ops-acl-1796600000': 'Accept the Administrator folder in the ops log',
+  'connect-tour-restore-p1': 'Restore the first-visit Connect step', 'factory-board': 'Draw the factory board', 'fix-bbpath-reader-race': 'Fix a timing bug in the disk path check',
+  'gate-speed-n3': 'Speed up the local runner', 'import-popup': 'Build the import pop-up', 'investigation-timeline': 'Build the investigation timeline',
+  'localci-timeout-l1': 'Add time limits to the local runner', 'ops-lint-windows-1796587639': 'Clear the Windows-only lint warnings', 'ops-r4a-keeper-caller': 'Make the Keeper refuse system-level callers',
+  'ops-r4b-live-reader': "Add the AI reader's live read", 'ops-r4b-mark-cli': 'Add a command to mark readable sources', 'ops-r4b-policy-keeper': 'Add the AI-readable rule to the Keeper',
+  'pr-289-fast-gate-manual': 'Make the quick check run by hand only', 'pr-636-update-reload': 'Reload the old tab after an update', 'pr-693-bb-status-fidelity': 'Rebuild Blackbox status to match its prototype',
+  'pr-714-iis-queue-counters': 'Add web server queue counters to Blackbox', 'pr-723-retention-live-hosts': 'Add retention settings for live hosts', 'factory-complete': 'Complete the autonomous software factory',
+};
+const kTitle = (it) => KTITLE[it.item] ?? cutw(String(it.title).replace(/\s*\([^)]*\)/g, '').trim(), 50);
 const plainName = (it) => PLAIN[it.item] ?? String(it.title).replace(/\s*\([^)]*\)/g, '').trim();
 
 const STAGE_NAME = { discover: 'Discover', prototype: 'Prototype', clarify: 'Clarify', spec: 'Spec', plan: 'Plan', implement: 'Implement', review: 'Review', merge: 'Merge' };
@@ -124,7 +135,7 @@ const BASE_ITEMS = (() => {
   const abs = fc?.gates.map((g) => /absorbs ([a-z0-9-]+)/.exec(g.note)?.[1]).find(Boolean);
   // an approval recorded for an OLDER prototype build is not an approval of this one: keep it as history and ask again
   if (fc) { const k = fc.gates.findIndex((g) => g.name === 'owner-approved' && /prototype sha256 [0-9a-f]{8}/.test(g.note)); if (k >= 0) { const h8 = /prototype sha256 ([0-9a-f]{8})/.exec(fc.gates[k].note)[1]; if (!B || !B.hash.startsWith(h8)) { fc.priorApproval = { hash8: h8, at: fc.gates[k].at }; fc.gates.splice(k, 1); } } }
-  list.forEach((i) => { i.rawTitle = i.title; i.title = plainName(i); if (abs && i.item === abs) i.absorbedBy = 'factory-complete'; if (EM.has(i.item) || (i.links?.pr && S.prState[i.links.pr]?.state === 'MERGED')) i.merged = true; i.pr = i.links?.pr ? S.prState[i.links.pr] ?? null : null; });
+  list.forEach((i) => { i.rawTitle = i.title; i.title = plainName(i); i.ktitle = kTitle({ item: i.item, title: i.title }); if (abs && i.item === abs) i.absorbedBy = 'factory-complete'; if (EM.has(i.item) || (i.links?.pr && S.prState[i.links.pr]?.state === 'MERGED')) i.merged = true; i.pr = i.links?.pr ? S.prState[i.links.pr] ?? null : null; });
   return list;
 })();
 const latestRec = (it, name) => it.gates.filter((g) => g.name === name).sort((a, b) => (a.at < b.at ? 1 : -1))[0] ?? null;
@@ -236,7 +247,7 @@ const SCN_NOTE = {
 };
 
 // ---------- Home: one calm screen. These helpers only read the model; nothing here invents a figure ----------
-const COLS = [['plan', 'Planning', 'Ideas, drawings and plans before the build starts'], ['build', 'Building', 'Being built and tested'], ['check', 'Checking', 'Under review before the merge'], ['done', 'Delivered', 'Merged into the code']];
+const COLS = [['plan', 'Planning', 'being drawn and agreed'], ['build', 'Building', 'being built'], ['check', 'Checking', 'tests and review'], ['done', 'Delivered', 'merged into the code']];
 const colOf = (i) => (i.absorbedBy ? 'plan' : i.merged ? 'done' : i.stage === 'implement' ? 'build' : i.stage === 'review' || i.stage === 'merge' ? 'check' : 'plan');
 // one short plain phrase per item: tone is stuck, need, warn, ok or '' (nothing to say)
 function itemPhrase(i) {
@@ -248,7 +259,18 @@ function itemPhrase(i) {
   if (/^Changes requested/.test(i.line)) return ['You asked for changes', 'need'];
   return ['', ''];
 }
-const PH_RANK = { stuck: 0, need: 1, warn: 1, '': 2, ok: 3 };
+const PH_RANK = { need: 0, stuck: 1, warn: 2, '': 3, ok: 4 };
+// what a board card shows besides its title: checks passed out of required, who acts, how long it has been in its stage
+function cardFacts(i, tone) {
+  const segs = i.rows.map((r) => (r.state === 'fail' ? 'fail' : r.state === 'pass' ? (!i.merged || proven(r, true) ? 'pass' : 'weak') : 'open'));
+  const t = i.stageUpdatedAt ?? i.history?.filter((h) => h.event !== 'initialized').at(-1)?.at ?? null;
+  const ms = t ? Date.parse(S.capturedAt) - Date.parse(t) : NaN;
+  const h = Number.isNaN(ms) ? null : Math.max(0, ms) / 3.6e6;
+  const age = h == null ? null : h < 1 ? 'under 1 h' : h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' d';
+  // nothing moves a card by itself today: a card is yours when it waits for you, otherwise it is worked by hand if the factory has recorded anything, else nobody
+  const owner = i.merged ? null : tone === 'need' ? 'You' : tone !== 'stuck' && (i.rows.some((r) => r.rec) || i.links?.branch) ? 'Factory by hand' : 'Nobody yet';
+  return { segs, passed: segs.filter((s) => s === 'pass').length, age, ts: t ? Date.parse(t) : 0, owner, pr: i.links?.pr ?? null };
+}
 const STUCK_SENT = { hub: 'The hub does not answer, so jobs cannot be sent or read.', recovery: 'The watchdog is restarting a stopped part.', disc: 'The local server does not answer, so this page shows the last capture and buttons that act are off.' };
 const upFirst = (t) => String(t).replace(/^./, (c) => c.toUpperCase());
 // the state line: a colour (green, amber, red or grey), a word, ONE sentence, and where to look. Blind never reads green.
@@ -503,8 +525,8 @@ function model(sc) {
   F.touches = store.events.length;
   // Home: four columns (each item in exactly one), the delivered group line, the state line and the three footer numbers
   F.cols = { plan: [], build: [], check: [], done: [] };
-  F.items.forEach((i) => { const p = itemPhrase(i); F.cols[colOf(i)].push({ ...i, phrase: p[0], tone: p[1] }); });
-  Object.values(F.cols).forEach((l) => l.sort((a, b) => PH_RANK[a.tone] - PH_RANK[b.tone]));
+  F.items.forEach((i) => { const p = itemPhrase(i); F.cols[colOf(i)].push({ ...i, phrase: p[0], tone: p[1], facts: cardFacts(i, p[1]) }); });
+  Object.entries(F.cols).forEach(([k, l]) => l.sort((a, b) => (k === 'done' ? b.facts.ts - a.facts.ts : PH_RANK[a.tone] - PH_RANK[b.tone] || b.facts.ts - a.facts.ts)));
   F.colN = Object.fromEntries(Object.entries(F.cols).map(([k, l]) => [k, l.length]));
   F.state = homeState(F);
   const spd = F.speed;

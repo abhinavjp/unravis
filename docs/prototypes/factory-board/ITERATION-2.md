@@ -299,3 +299,45 @@ Home at 1440 in all 17 preview states (viewport shots), Home at 1920, 1024 and 3
 Full `test-prototype.mjs` (not `--quick`), run twice: on the build with screenshots, then on the shipped file after `node build.mjs --no-shots` and `verify-hash.mjs`. Build hash of the shipped file `fa040f12c836cdfccd91a457730642f79dcddee2c55ecd3b74205896ad20a7b5` (MATCH). Both runs: all checks passed. No horizontal overflow 324 of 324; Every button and link clicks without an error 155 of 155; Truthful status 389 of 389; Approval updates everything and survives a reload 25 of 25; Wording and honesty 354 of 354; Consistent numbers 390 of 390; Review fixes 116 of 116; Accessibility structure 80 of 80; Layout 17 of 17; Simple Home 68 of 68; Contrast 156 of 156; Build hash 1 of 1; Screenshot matrix 3 of 3.
 
 The checks table on the approval page comes from the first run (same source; the shipped file differs from it only by the build record and that table).
+
+## Iteration 3, round 3: a real kanban board (nachi, 8 Dec 2026: "it doesn't feel like a kanban board")
+
+Only "The work" on Home changed, plus the To do row that now sits above it and the card titles on the Work list. The state line, the three numbers, the chrome and every Details page are as in round 2. Research: the addendum in `docs/prototypes/research/factory-simplify.md`.
+
+| Ask | What was done |
+|---|---|
+| Layout | The To do cards are a row above the board (auto-fit columns of about 300 px), so the board is full width under them: four equal lanes at 1280 px and wider. Each lane has a tinted background that is neither the page nor the card colour, a rounded border, a 4 px coloured accent bar (blue Planning, amber Building, purple Checking, green Delivered) and a header with the stage name, the count and a one-line hint ("being drawn and agreed", "being built", "tests and review", "merged into the code"). Lane height is set from the window: each lane reaches the bottom of the window even when it holds one card (`fitBoard` in `app.js`, set again on resize). |
+| Cards | Every work item is a whole-card link that opens the existing split detail. Face: a verb-led title of at most 50 characters (new `KTITLE` map in `core.js`, the same title is used on the Work list), a badge with icon and label when it waits for you, is stuck or is not proven, a segmented bar of checks passed out of required (aria-label "3 of 10 required checks passed"; for delivered items "proven"), an owner chip, an age cue and a PR chip when a pull request is linked. A left edge in amber (waits for you), red (stuck), grey (not proven) or green (proven). Border, radius, a soft shadow, a lift on hover and a 3 px focus ring. The card never repeats the stage: the lane is the status. |
+| Owner chip | Only what is true today: "You" when it waits for your approval or live test; "Factory by hand" when the factory has recorded checks or a branch for it (people run the factory steps by hand); "Nobody yet" otherwise and when a check failed (nothing retries it). No chip on delivered cards. |
+| Age cue | "29 h in this stage" from the item's stage update time, or its last event, counted to the capture (the same rule as every other time on the page); delivered cards say "last change 2 h ago"; "age unknown" when neither exists. |
+| Order | Cards that wait for you come first in each lane, then stuck, then not proven, then the rest, newest first. |
+| Delivered | A note line ("13 delivered, none proven. Why?"), the latest five items as cards, each with a Proven or Not proven badge, and "Show all 13". |
+| Folded | The folded item is not a card: "Show 1 folded" under Planning. It is still counted in the lane, so the four lane counts add up to the items. |
+| Empty lane | A dashed placeholder, "Nothing here". |
+| Not running | The honest note is now the footer of the Building lane, not a card. |
+| Caption | One line under the board: "Cards move when their checks pass, not by dragging." |
+| Narrow screens | At 1279 px and below the lanes scroll sideways with scroll snap, two lanes visible on a tablet, one lane with the next peeking on a phone; the lane headers sit in each lane so they stay visible; the caption adds "Scroll sideways for the other lanes." |
+| Themes | Light and dark were both designed: lane, card and page are three different surfaces in each, text and badges use the existing colour pairs. The contrast test covers dark; a new check asserts the three surfaces differ in dark in three states. |
+| Loading | Four lane frames with skeleton cards instead of a line of text. |
+
+### Numbers budget
+
+The limit on Home is now 14 counted numbers (was 12): the real state has 12 (Show all 13 and Show 1 folded add two), the automatic-mover preview 14. The age, the pull request number and the segments of the check bar are card detail: the age and PR chip carry the classes `.age` and `.prn` and are left out of the count and of the loose-digit scan, like item titles; the segments carry no digits and the bar has an aria-label with the figures.
+
+### Tests
+
+Layout: To do row above a full-width board, four equal lanes, tinted, rounded and accented; lanes reach the bottom of the window at 1440; two lanes visible with snap at 1024; one lane at a time at 390 with headers visible. Simple Home (new, in the real, needs and several states): cards are bordered, rounded and raised, focusable, named, 50 characters or fewer and open the item; no stage word on a card; every card has a bar, an owner chip (none on delivered cards) and an age cue; delivered cards carry a badge and only five show; needs-you cards come first in their lane; the caption, the lane hints, the Not running footer, the folded line, the dashed placeholder and the PR chip; focus ring and hover lift; lane counts add up to the cards; lanes, cards and page are distinct in dark.
+
+### Looked at as images
+
+Home at 1440, in light and in dark, in the real, needs, several, first, hub, conductor and loading states (light and dark each); Home in the real state at 1920, 1024 and 390. Not looked at as images: the Work list after the title change (the tests cover its rows), and dark mode at 1920, 1024 and 390.
+
+### Not done
+
+- Drag and drop and WIP limits: deliberately absent, the caption says so.
+- The Work list is still a grouped list, not a board; it now uses the same card titles. It has no owner chip or check bar.
+- The owner chip cannot say who is working a card: nothing records that. "Factory by hand" means the factory has recorded something for it, not that someone is working on it now.
+
+### Final run (iteration 3, round 3)
+
+Full `test-prototype.mjs` (not `--quick`), run twice: on the build with screenshots, then on the shipped file after `node build.mjs --no-shots` and `verify-hash.mjs`. Build hash of the shipped file `bbe6145a1494049c4132e5e6541b7ff83895a9def9425d3f260c0b5c3008962a` (MATCH). Both runs: all checks passed. No horizontal overflow 324 of 324; Every button and link clicks without an error 155 of 155; Truthful status 389 of 389; Approval updates everything and survives a reload 25 of 25; Wording and honesty 354 of 354; Consistent numbers 390 of 390; Review fixes 116 of 116; Accessibility structure 80 of 80; Layout 19 of 19; Simple Home 113 of 113; Contrast 156 of 156; Build hash 1 of 1; Screenshot matrix 3 of 3.
