@@ -138,6 +138,21 @@ var (
 	exclusiveAfter = time.After
 )
 
+// SetExclusiveClockForTest replaces the clock and wait functions used by the
+// exclusive lock loop and returns a restore function. Test-only.
+func SetExclusiveClockForTest(now func() time.Time, after func(time.Duration) <-chan time.Time) (restore func()) {
+	oldNow, oldAfter := exclusiveNow, exclusiveAfter
+	if now != nil {
+		exclusiveNow = now
+	}
+	if after != nil {
+		exclusiveAfter = after
+	}
+	return func() {
+		exclusiveNow, exclusiveAfter = oldNow, oldAfter
+	}
+}
+
 // waitReporter calls OnWait at the first busy look and then every ProgressEvery.
 type waitReporter struct {
 	o     ExclusiveOptions

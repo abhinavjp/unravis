@@ -1262,11 +1262,15 @@ func (c *Case) Events(ctx context.Context, q casestore.EventQuery) ([]evidence.E
 		var cancel context.CancelFunc
 		qctx, cancel = context.WithCancel(ctx)
 		defer cancel()
-		timer := time.AfterFunc(d, func() {
+		fireBudget := func() {
 			timedOut.Store(true)
 			cancel()
-		})
+		}
+		timer := time.AfterFunc(d, fireBudget)
 		defer timer.Stop()
+		if eventsBudgetTrigger != nil {
+			eventsBudgetTrigger(fireBudget)
+		}
 	}
 	// stopped maps a failure to ErrScanBudget when only the budget caused it.
 	stopped := func(err error) error {
@@ -1296,6 +1300,12 @@ func (c *Case) Events(ctx context.Context, q casestore.EventQuery) ([]evidence.E
 	defer rows.Close()
 	var out []evidence.Event
 	for rows.Next() {
+		if qerr := qctx.Err(); qerr != nil {
+			if serr := stopped(qerr); serr != qerr {
+				return out, serr
+			}
+			return nil, qerr
+		}
 		e, err := scanEvent(rows)
 		if err != nil {
 			return out, stopped(err)
@@ -1306,6 +1316,10 @@ func (c *Case) Events(ctx context.Context, q casestore.EventQuery) ([]evidence.E
 		}
 	}
 	if err := rows.Err(); err != nil {
+		// A stopped request ends the scan with SQLite's "interrupted" or the context error, whichever the driver reports first: say the context error.
+		if qerr := qctx.Err(); qerr != nil {
+			err = qerr
+		}
 		if serr := stopped(err); serr != err {
 			return out, serr
 		}
@@ -1557,6 +1571,10 @@ var queryHook func(query string, args []any)
 // eachBudgetTrigger, when set (tests only), receives a function that fires the
 // scan budget timer immediately.
 var eachBudgetTrigger func(fire func())
+
+// eventsBudgetTrigger, when set (tests only), receives a function that fires
+// the Events scan budget timer immediately.
+var eventsBudgetTrigger func(fire func())
 
 // bucketChunk runs the grouped query for one chunk and reads all its rows.
 func (c *Case) bucketChunk(ctx context.Context, db queryer, query string, args []any) ([]casestore.BucketCount, error) {
