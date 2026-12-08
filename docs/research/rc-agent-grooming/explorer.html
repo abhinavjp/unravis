@@ -25,10 +25,10 @@ button{font:inherit;padding:8px 18px;border:1.5px solid var(--a);color:var(--a);
 <header><div class="row"><h1>RC Agent grooming package</h1><span id="lbl" class="muted"></span></div><div class="prog"><i id="pg"></i></div></header>
 <main><section id="s0" aria-label="The answer"><h2>141 packets are ready (111 to build, 21 deferred last, 9 held); nothing is built.</h2>
     <div class="cards4">
-      <article class="card"><p class="big">141</p><p>work packets (21 deferred last, 9 held), each with checks a builder can run</p></article>
-      <article class="card"><p class="big">65 / 46</p><p>packets in rc.84 / rc.85</p></article>
+      <article class="card"><p class="big">141</p><p>work packets (21 deferred last, 13 held), each with checks a builder can run</p></article>
+      <article class="card"><p class="big">64 / 43</p><p>packets in rc.84 / rc.85</p></article>
       <article class="card"><p class="big">23</p><p>merges in a row at the longest, for rc.84</p></article>
-      <article class="card"><p class="big">45</p><p>open decisions: 20 real choices, 25 confirmations</p></article>
+      <article class="card"><p class="big">42</p><p>open decisions: 18 real choices, 24 confirmations</p></article>
     </div><p class="muted">Remote writes always wait for your own typed message. Five Opus security reviews are planned (BL-1007 has two), see REPLAN-2026-12-08.md.</p></section>
 <section id="s1" aria-label="The ten items"><h2>Ten items, from 8 to 22 packets each</h2><div class="legend"><i class="b84"></i> rc.84 <i class="b85"></i> rc.85</div><div class="cards5">
   <article class="card"><h3>BL-1002</h3><p class="big">14 <small>packets</small></p>
@@ -40,7 +40,7 @@ button{font:inherit;padding:8px 18px;border:1.5px solid var(--a);color:var(--a);
   <article class="card"><h3>BL-1005</h3><p class="big">12 <small>packets</small></p>
   <span class="bar"><i class="b84" style="width:36.36363636363637%"></i><i class="b85" style="width:18.181818181818183%"></i></span><p class="muted">8 in rc.84 · 4 in rc.85 · 0 deferred last · 0 held · risk: 5 medium, 2 high</p></article>
   <article class="card"><h3>BL-1006</h3><p class="big">12 <small>packets</small></p>
-  <span class="bar"><i class="b84" style="width:4.545454545454546%"></i><i class="b85" style="width:50%"></i></span><p class="muted">1 in rc.84 · 11 in rc.85 · 0 deferred last · 0 held · risk: 4 medium, 3 high</p></article>
+  <span class="bar"><i class="b84" style="width:0%"></i><i class="b85" style="width:36.36363636363637%"></i></span><p class="muted">0 in rc.84 · 8 in rc.85 · 0 deferred last · 4 held · risk: 4 medium, 3 high</p></article>
   <article class="card"><h3>BL-1007</h3><p class="big">20 <small>packets</small></p>
   <span class="bar"><i class="b84" style="width:0%"></i><i class="b85" style="width:50%"></i></span><p class="muted">0 in rc.84 · 11 in rc.85 · 0 deferred last · 9 held · risk: 6 medium, 8 high</p></article>
   <article class="card"><h3>BL-1008</h3><p class="big">13 <small>packets</small></p>
@@ -51,14 +51,14 @@ button{font:inherit;padding:8px 18px;border:1.5px solid var(--a);color:var(--a);
   <span class="bar"><i class="b84" style="width:0%"></i><i class="b85" style="width:4.545454545454546%"></i></span><p class="muted">0 in rc.84 · 1 in rc.85 · 21 deferred last · 0 held · risk: 11 medium, 6 high</p></article>
   <article class="card"><h3>BL-1012</h3><p class="big">8 <small>packets</small></p>
   <span class="bar"><i class="b84" style="width:36.36363636363637%"></i><i class="b85" style="width:0%"></i></span><p class="muted">8 in rc.84 · 0 in rc.85 · 0 deferred last · 0 held · risk: 4 medium, 0 high</p></article></div></section>
-<section id="s2" aria-label="rc.84 rounds"><h2>rc.84: 24 rounds, 23 merges at the longest</h2><p class="muted">Packets in one round can be built at the same time. Several files are shared, so some packets must merge in a fixed order.</p><div class="rrow"><span class="rn">Round 0</span><span class="rbar"><i style="width:21.53846153846154%"></i></span><span class="rc">14</span></div><div class="rrow"><span class="rn">Round 1</span><span class="rbar"><i style="width:6.153846153846154%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 2</span><span class="rbar"><i style="width:3.076923076923077%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 3</span><span class="rbar"><i style="width:6.153846153846154%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 4</span><span class="rbar"><i style="width:6.153846153846154%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 5</span><span class="rbar"><i style="width:3.076923076923077%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 6</span><span class="rbar"><i style="width:1.5384615384615385%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 7</span><span class="rbar"><i style="width:3.076923076923077%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 8</span><span class="rbar"><i style="width:7.6923076923076925%"></i></span><span class="rc">5</span></div><div class="rrow"><span class="rn">Round 9</span><span class="rbar"><i style="width:6.153846153846154%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 10</span><span class="rbar"><i style="width:3.076923076923077%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 11</span><span class="rbar"><i style="width:3.076923076923077%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 12</span><span class="rbar"><i style="width:4.615384615384616%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 13</span><span class="rbar"><i style="width:6.153846153846154%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 14</span><span class="rbar"><i style="width:3.076923076923077%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 15</span><span class="rbar"><i style="width:1.5384615384615385%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 16</span><span class="rbar"><i style="width:1.5384615384615385%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 17</span><span class="rbar"><i style="width:1.5384615384615385%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 18</span><span class="rbar"><i style="width:1.5384615384615385%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 19</span><span class="rbar"><i style="width:3.076923076923077%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 20</span><span class="rbar"><i style="width:3.076923076923077%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 21</span><span class="rbar"><i style="width:1.5384615384615385%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 22</span><span class="rbar"><i style="width:1.5384615384615385%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round total</span><span class="rbar"><i style="width:100%"></i></span><span class="rc">65</span></div></section>
-<section id="s3" aria-label="rc.85 rounds"><h2>rc.85: 20 rounds, 18 at the longest</h2><p class="muted">Starts after rc.84 is merged and you approve the prototypes in the BL-1011 round.</p><div class="rrow"><span class="rn">Round gate</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">NaN</span></div><div class="rrow"><span class="rn">Round 0</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">7</span></div><div class="rrow"><span class="rn">Round 1</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">7</span></div><div class="rrow"><span class="rn">Round 2</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">5</span></div><div class="rrow"><span class="rn">Round 3</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 4</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 5</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 6</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 7</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 8</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 9</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 10</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 11</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 12</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 13</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 14</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 15</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 16</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 17</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round total</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">46</span></div></section>
+<section id="s2" aria-label="rc.84 rounds"><h2>rc.84: 24 rounds, 23 merges at the longest</h2><p class="muted">Packets in one round can be built at the same time. Several files are shared, so some packets must merge in a fixed order.</p><div class="rrow"><span class="rn">Round 0</span><span class="rbar"><i style="width:20.3125%"></i></span><span class="rc">13</span></div><div class="rrow"><span class="rn">Round 1</span><span class="rbar"><i style="width:6.25%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 2</span><span class="rbar"><i style="width:3.125%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 3</span><span class="rbar"><i style="width:6.25%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 4</span><span class="rbar"><i style="width:6.25%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 5</span><span class="rbar"><i style="width:3.125%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 6</span><span class="rbar"><i style="width:1.5625%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 7</span><span class="rbar"><i style="width:3.125%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 8</span><span class="rbar"><i style="width:7.8125%"></i></span><span class="rc">5</span></div><div class="rrow"><span class="rn">Round 9</span><span class="rbar"><i style="width:6.25%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 10</span><span class="rbar"><i style="width:3.125%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 11</span><span class="rbar"><i style="width:3.125%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 12</span><span class="rbar"><i style="width:4.6875%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 13</span><span class="rbar"><i style="width:6.25%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 14</span><span class="rbar"><i style="width:3.125%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 15</span><span class="rbar"><i style="width:1.5625%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 16</span><span class="rbar"><i style="width:1.5625%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 17</span><span class="rbar"><i style="width:1.5625%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 18</span><span class="rbar"><i style="width:1.5625%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 19</span><span class="rbar"><i style="width:3.125%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 20</span><span class="rbar"><i style="width:3.125%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 21</span><span class="rbar"><i style="width:1.5625%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 22</span><span class="rbar"><i style="width:1.5625%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round total</span><span class="rbar"><i style="width:100%"></i></span><span class="rc">64</span></div></section>
+<section id="s3" aria-label="rc.85 rounds"><h2>rc.85: 15 rounds, 13 at the longest</h2><p class="muted">Starts after rc.84 is merged and you approve the prototypes in the BL-1011 round.</p><div class="rrow"><span class="rn">Round gate</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">NaN</span></div><div class="rrow"><span class="rn">Round 0</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">7</span></div><div class="rrow"><span class="rn">Round 1</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">7</span></div><div class="rrow"><span class="rn">Round 2</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 3</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 4</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 5</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 6</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 7</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">4</span></div><div class="rrow"><span class="rn">Round 8</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 9</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">3</span></div><div class="rrow"><span class="rn">Round 10</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">2</span></div><div class="rrow"><span class="rn">Round 11</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round 12</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">1</span></div><div class="rrow"><span class="rn">Round total</span><span class="rbar"><i style="width:NaN%"></i></span><span class="rc">43</span></div></section>
 <section id="s4" aria-label="What needs you"><h2>Four kinds of things only you can do</h2><div class="cards4">
-      <article class="card"><p class="big">20</p><p>real choices (all have a recommended answer)</p></article>
+      <article class="card"><p class="big">18</p><p>real choices (all have a recommended answer)</p></article>
       <article class="card"><p class="big">1</p><p>prototype round (BL-1011); every screen waits for it</p></article>
       <article class="card"><p class="big">5</p><p>Opus security reviews: BL-1004, BL-1006, BL-1007 (design and code), BL-1010 (deferred last)</p></article>
       <article class="card"><p class="big">10</p><p>live-proof packets; each remote write is your own typed message</p></article></div></section>
-<section id="s5" aria-label="The choices"><h2>The 20 real choices</h2><p class="muted">For reading. Answer in chat as "BL-1003 D-1 A" or "all recommended".</p><div class="decs">
+<section id="s5" aria-label="The choices"><h2>The 18 real choices</h2><p class="muted">For reading. Answer in chat as "BL-1003 D-1 A" or "all recommended".</p><div class="decs">
   <article class="dec"><b>BL-1002 · D-1</b><p>How does the chart know why a website has no line?</p>
   <p class="muted">Recommended: <b>A</b>, with B's sentence as the fallback on servers whose recorder is not updated yet. A guess in the app that is sometimes wrong is worse than a one-field recorder change.</p><p class="muted">If you stay silent: A is built and shipped in rc.84, nothing is installed on any Live server, and servers show B's fixed sentence until you type the update message. Changing your mind later costs a new build, and an update on every Live server that already has it.</p></article>
   <article class="dec"><b>BL-1002 · D-2</b><p>Does "IIS request logs" get its own tick in "What to record"?</p>
@@ -75,10 +75,6 @@ button{font:inherit;padding:8px 18px;border:1.5px solid var(--a);color:var(--a);
   <p class="muted">Recommended: <b>A</b>. An earlier review of showing query text is still open, and an always-available text view is risky.</p><p class="muted">If you stay silent: A is built in rc.85 with the screens (no text anywhere, one line saying text is off). Changing later costs a new item and a new build.</p></article>
   <article class="dec"><b>BL-1004 · D-6</b><p>What do we call a plan change?</p>
   <p class="muted">Recommended: <b>A</b>. It is true on the real data path and needs no new right.</p><p class="muted">If you stay silent: A is built ("A new plan was seen"). Changing later costs a new build, and a new collector if you pick B.</p></article>
-  <article class="dec"><b>BL-1006 · D-3</b><p>When some rows are refused, may Save still go ahead?</p>
-  <p class="muted">Recommended: </p><p class="muted">If you stay silent: A is built; changing to B later is a small screen change.</p></article>
-  <article class="dec"><b>BL-1006 · D-4</b><p>Taking a whole Save back</p>
-  <p class="muted">Recommended: </p><p class="muted">If you stay silent: A is built; there is no remove control and the screen says how a source is taken away today.</p></article>
   <article class="dec"><b>BL-1007 · D-2</b><p>Several databases on one saved connection</p>
   <p class="muted">Recommended: </p><p class="muted">If you stay silent: A is built (the card says one connection allows one database and collection); the live proof (P-08) is held until you tell me which saved connection and source to try.</p></article>
   <article class="dec"><b>BL-1007 · D-5</b><p>What is ticked when the panel opens</p>
@@ -99,7 +95,7 @@ button{font:inherit;padding:8px 18px;border:1.5px solid var(--a);color:var(--a);
   <p class="muted">Recommended: A. A file this PC has never seen leaving the server's list is never deleted: the clock starts only when a run sees it missing. The per-run size cap (default 2 GiB, you can set 0.1 to 64 GiB) stops a first run from being huge.</p><p class="muted">If you stay silent: A. 30 days back, 30 more days kept, editable per computer.</p></article>
   <article class="dec"><b>BL-1010 · D-10</b><p>Lowering the number of days deletes older copies on this PC</p>
   <p class="muted">Recommended: A. It is one extra click.</p><p class="muted">If you stay silent: A. The app asks first.</p></article></div></section>
-<section id="s6" aria-label="The confirmations"><h2>The 25 confirmations</h2><p class="muted">Technical defaults. They go ahead unless you object.</p><div class="decs">
+<section id="s6" aria-label="The confirmations"><h2>The 24 confirmations</h2><p class="muted">Technical defaults. They go ahead unless you object.</p><div class="decs">
   <article class="dec"><b>BL-1002 · D-4</b><p>Counts per reading, or per minute</p>
   <p class="muted">Recommended: </p><p class="muted">If you stay silent: the "counted in each reading" wording is built. Changing later costs a new build (labels only).</p></article>
   <article class="dec"><b>BL-1002 · D-5</b><p>When the reading was switched off, how exact is the chart?</p>
@@ -116,8 +112,6 @@ button{font:inherit;padding:8px 18px;border:1.5px solid var(--a);color:var(--a);
   <p class="muted">Recommended: </p><p class="muted">If you stay silent: nothing about the SQL read changes; the one-sentence note is shown. Changing later costs a security review and a new build.</p></article>
   <article class="dec"><b>BL-1005 · D-3</b><p>What "first record" means on the screen</p>
   <p class="muted">Recommended: </p><p class="muted">If you stay silent: A is built; the column is called "First in the last 24 hours" and no recorder changes.</p></article>
-  <article class="dec"><b>BL-1006 · D-2</b><p>List format and starting point</p>
-  <p class="muted">Recommended: </p><p class="muted">If you stay silent: A is built; JSON only.</p></article>
   <article class="dec"><b>BL-1007 · D-3</b><p>Allowing many connections at once</p>
   <p class="muted">Recommended: </p><p class="muted">If you stay silent: A is built; ticking several is offered.</p></article>
   <article class="dec"><b>BL-1007 · D-4</b><p>What the audit line shows</p>
@@ -168,9 +162,9 @@ Prepared 8 Dec 2026 for nachi. Nothing here is built. This package is the plan, 
 
 ## The answer in five lines
 
-1. **Ten items are groomed**: Discover, Spec and Plan are written for each, plus **141 small work packets** (111 to build now, 21 deferred last, 9 held as superseded), each with checks a builder can run (a command and an expected result), including a CLI, AI tool (MCP) and Code mode check.
-2. **65 packets go into rc.84** (backend, doors, recorder, docs, six prototypes). **46 go into rc.85** (the screens, the source manager, the AI-readable switch and the live proofs that need them). **21 are deferred last** (the central pull, BL-1010: it needs one Unravis reaching many servers, which the new main flow does not have). **9 are held** (the old BL-1007 plan).
-3. **rc.84 is a line of 23 merges at the longest** (rc.85: 18), because several packets edit the same files and must merge in a fixed order (see GRAPH.md). Builders can still work at the same time; the order only decides who merges first. 18 packets can start right now (14 for rc.84 and 4 for rc.85).
+1. **Ten items are groomed**: Discover, Spec and Plan are written for each, plus **141 small work packets** (107 to build now, 21 deferred last, 13 held: 9 superseded and 4 for the dropped Bulk add screen), each with checks a builder can run (a command and an expected result), including a CLI, AI tool (MCP) and Code mode check.
+2. **64 packets go into rc.84** (backend, doors, recorder, docs, five prototypes). **43 go into rc.85** (the screens, the source manager, the AI-readable switch and the live proofs that need them). **21 are deferred last** (the central pull, BL-1010: it needs one Unravis reaching many servers, which the new main flow does not have). **13 are held** (the old BL-1007 plan, and the four Bulk add screen packets of BL-1006 that you dropped on 8 Dec 2026: the command line is enough).
+3. **rc.84 is a line of 23 merges at the longest** (rc.85: 13), because several packets edit the same files and must merge in a fixed order (see GRAPH.md). Builders can still work at the same time; the order only decides who merges first. 17 packets can start right now (13 for rc.84 and 4 for rc.85).
 4. **54 decisions are written: 9 are answered (8 Dec 2026), 20 real choices and 25 confirmations are open.** None blocks the first builders. Each has a recommended answer and says what happens if you do not answer (DECISIONS.md).
 5. **Opus security reviews** are planned for BL-1004, BL-1006 (now including the source manager), BL-1007 (two: design and code, because of the administrator helper) and BL-1010 (deferred last). Remote writes (a recorder update, a Salt permission, the first pull) always wait for your own typed message.
 
@@ -197,7 +191,7 @@ A visual explorer of this package (`explorer.html`, one file, no server) shows t
 | BL-1003 | IIS request queue per app pool chart | 11 (6 / 5) | prototype approval; confirmations |
 | BL-1004 | SQL deadlocks, plan changes and top statements | 10 (4 / 6) | F-02 answered A (plan-cache read, Deep only); Opus review first; D-3 before Deep recording on UK-01; prototype |
 | BL-1005 | Blackbox coverage screen (what is recorded, per host and type) | 12 (8 / 4) | prototype approval; D-1 and D-2 answered A |
-| BL-1006 | Bulk add of audit sources, and a manager so the agent reads every saved source (8 open at a time) | 12 (1 / 11) | prototype approval; Opus review; you press Save on your own list; the cut-off sentence and the cap question in the replan |
+| BL-1006 | Bulk add by command line (`unravis sources import-list`; the Bulk add screen is dropped, owner 2026-12-08), and a manager so the agent reads every saved source (8 open at a time) | 12 (0 / 8, 4 held) | Opus review; you run the command line on your own list and type your go for the real save; the cut-off sentence and the cap question in the replan |
 | BL-1007 | AI-readable switch (real switch through the Windows administrator prompt) | 20 (0 / 11 / 0 / 9 held) | prototype approval (own gate); two Opus reviews; you press the switch and accept the Windows prompt yourself |
 | BL-1008 | Windows service state recorder and chart lane | 13 (12 / 1) | D-1 answered A; D-2 to D-5 before merge; one real service stop and start on a test host |
 | BL-1009 | Fast paths (per-minute roll-ups, resolution, still-running handle, audit batches) | 19 (18 / 1) | disk number approval; D-2, D-6; recorder updates on each Live host |
@@ -236,7 +230,7 @@ See `SHARED-RULES.md`: merge lanes for files several items edit (R1, R1b), one c
 
 Generated by `node docs/research/rc-agent-grooming/build-graph.mjs` from `graph-edges.json`. Do not edit by hand. Edit the JSON, run the script.
 
-Result of the last run: 141 packets, 18 gates, 389 edges, no cycle, no rc.84 packet waits for rc.85 work or for the prototype approval, no rc.84 or rc.85 packet waits for deferred-last work, and nothing waits for a held packet.
+Result of the last run: 141 packets, 18 gates, 382 edges, no cycle, no rc.84 packet waits for rc.85 work or for the prototype approval, no rc.84 or rc.85 packet waits for deferred-last work, and nothing waits for a held packet.
 
 ## How to read this
 
@@ -258,30 +252,30 @@ Result of the last run: 141 packets, 18 gates, 389 edges, no cycle, no rc.84 pac
 | BL-1003 | 6 | 5 | 0 | 0 | 11 | 7 | 4 | 0 |
 | BL-1004 | 4 | 6 | 0 | 0 | 10 | 2 | 6 | 2 |
 | BL-1005 | 8 | 4 | 0 | 0 | 12 | 5 | 5 | 2 |
-| BL-1006 | 1 | 11 | 0 | 0 | 12 | 5 | 4 | 3 |
+| BL-1006 | 0 | 8 | 0 | 4 | 12 | 5 | 4 | 3 |
 | BL-1007 | 0 | 11 | 0 | 9 | 20 | 6 | 6 | 8 |
 | BL-1008 | 12 | 1 | 0 | 0 | 13 | 6 | 6 | 1 |
 | BL-1009 | 18 | 1 | 0 | 0 | 19 | 4 | 12 | 3 |
 | BL-1010 | 0 | 1 | 21 | 0 | 22 | 5 | 11 | 6 |
 | BL-1012 | 8 | 0 | 0 | 0 | 8 | 4 | 4 | 0 |
-| **All packets** | 65 | 46 | 21 | 9 | 141 | 50 | 66 | 25 |
+| **All packets** | 64 | 43 | 21 | 13 | 141 | 50 | 66 | 25 |
 
 ### Per release
 
 | Release | Packets | Notes |
 |---|---|---|
-| rc.84 | 65 | backend, doors, recorder, docs and the six prototypes for the BL-1011 round |
-| rc.85 | 46 | screens, lanes, BL-1006 (bulk add and its source manager) and BL-1007 (the B switch) builds, BL-1010 P-06 (audit actor helper), live proofs of rc.85 items |
+| rc.84 | 64 | backend, doors, recorder, docs and the six prototypes for the BL-1011 round |
+| rc.85 | 43 | screens, lanes, BL-1006 (bulk add and its source manager) and BL-1007 (the B switch) builds, BL-1010 P-06 (audit actor helper), live proofs of rc.85 items |
 | deferred last (later) | 21 | the central pull of BL-1010 (a PC Unravis copying Blackbox files from many servers); not scheduled, the owner re-opens it |
-| held | 9 | BL-1007 packets written for decision D-1 A, superseded by the B plan; kept for reference, never built as written |
+| held | 13 | BL-1007 packets written for decision D-1 A (superseded by the B plan) and BL-1006 P-01, P-03, P-04, P-05 (the Bulk add screen, dropped by the owner 2026-12-08); kept for reference, never built |
 | gates | 18 | not packets: owner decisions, prototype approval, fidelity waiver, typed remote messages, Salt permission |
 
 ### Per risk
 
 | Risk | rc.84 | rc.85 | deferred last | held | Total |
 |---|---|---|---|---|---|
-| low | 27 | 14 | 5 | 4 | 50 |
-| medium | 31 | 21 | 11 | 3 | 66 |
+| low | 26 | 13 | 5 | 6 | 50 |
+| medium | 31 | 19 | 11 | 5 | 66 |
 | high | 7 | 11 | 5 | 2 | 25 |
 
 ### Per kind
@@ -299,7 +293,7 @@ Result of the last run: 141 packets, 18 gates, 389 edges, no cycle, no rc.84 pac
 
 | Round | How many | Packets that can run in parallel in this round (item P-nn, title, risk, gates) |
 |---|---|---|
-| 0 | 14 | BL-1002 P-01 IIS log series keys and flags (medium)&lt;br&gt;BL-1002 P-02 Demo recording with IIS log rows (low)&lt;br&gt;BL-1002 P-05 Read-only look at IIS logs on UK-01 (low)&lt;br&gt;BL-1002 P-14 Recorder writes why sites are left out (medium)&lt;br&gt;BL-1003 P-01 Read-only look at queue counters on UK-01 (low)&lt;br&gt;BL-1004 P-00 Security review record for BL-810 and BL-822 (high)&lt;br&gt;BL-1004 P-03 Object name design note, footprint facts (low)&lt;br&gt;BL-1005 P-01 Coverage core: types, classes, staleness judge (medium)&lt;br&gt;BL-1006 P-01 Bulk add sources prototype (low)&lt;br&gt;BL-1009 P-01 Measure reads on this PC (low)&lt;br&gt;BL-1009 P-02 Measure reads on UK-01 (low)&lt;br&gt;BL-1009 P-03 Per-minute fold and merge types (medium)&lt;br&gt;BL-1009 P-15 Audit batch planner (low)&lt;br&gt;BL-1012 P-01 Ranking package and golden files (low) |
+| 0 | 13 | BL-1002 P-01 IIS log series keys and flags (medium)&lt;br&gt;BL-1002 P-02 Demo recording with IIS log rows (low)&lt;br&gt;BL-1002 P-05 Read-only look at IIS logs on UK-01 (low)&lt;br&gt;BL-1002 P-14 Recorder writes why sites are left out (medium)&lt;br&gt;BL-1003 P-01 Read-only look at queue counters on UK-01 (low)&lt;br&gt;BL-1004 P-00 Security review record for BL-810 and BL-822 (high)&lt;br&gt;BL-1004 P-03 Object name design note, footprint facts (low)&lt;br&gt;BL-1005 P-01 Coverage core: types, classes, staleness judge (medium)&lt;br&gt;BL-1009 P-01 Measure reads on this PC (low)&lt;br&gt;BL-1009 P-02 Measure reads on UK-01 (low)&lt;br&gt;BL-1009 P-03 Per-minute fold and merge types (medium)&lt;br&gt;BL-1009 P-15 Audit batch planner (low)&lt;br&gt;BL-1012 P-01 Ranking package and golden files (low) |
 | 1 | 4 | BL-1002 P-03 IIS doors: site selector and key test (medium)&lt;br&gt;BL-1002 P-06 IIS request log chart prototype (low)&lt;br&gt;BL-1005 P-01b Move SQL verdict and retention rule (medium)&lt;br&gt;BL-1009 P-04 Roll-up sizing, limits, footprint budget (medium) |
 | 2 | 2 | BL-1002 P-04 IIS series left-out numbers (medium)&lt;br&gt;BL-1009 P-05 Recorder writes roll-up each hour (high) [M] |
 | 3 | 4 | BL-1002 P-13 IIS rc.84 partial-group line (low)&lt;br&gt;BL-1003 P-02 Pool labels, order and key list (medium)&lt;br&gt;BL-1009 P-06 Roll-up lifecycle: remove, count (medium) [M]&lt;br&gt;BL-1009 P-08 Roll-up reader with raw fallback (medium) [M] |
@@ -322,7 +316,7 @@ Result of the last run: 141 packets, 18 gates, 389 edges, no cycle, no rc.84 pac
 | 20 | 2 | BL-1009 P-16 Audit batch doors (medium)&lt;br&gt;BL-1012 P-08 Live tuning of ranking thresholds (medium) [T] |
 | 21 | 1 | BL-1009 P-17 One rc.84 contract bump and goldens (low) |
 | 22 | 1 | BL-1009 P-19 Fast paths live proof (medium) [T] |
-| total | 65 | 23 rounds |
+| total | 64 | 23 rounds |
 
 rc.84 needs 23 rounds. Most rc.84 packets wait on the shared lanes S, D, C (see the picture in section f), not on owner gates.
 
@@ -330,26 +324,21 @@ rc.84 needs 23 rounds. Most rc.84 packets wait on the shared lanes S, D, C (see 
 
 | Round | How many | Packets that can run in parallel in this round (item P-nn, title, risk, gates) |
 |---|---|---|
-| gate | - | **BL-1011 prototype approval** (owner). Prototypes built in rc.84: 1002.06, 1003.05, 1005.07, 1006.01. Every packet marked [A] below waits for it. Packets without [A] only wait for rc.84 work. |
+| gate | - | **BL-1011 prototype approval** (owner). Prototypes built in rc.84: 1002.06, 1003.05, 1005.07. Every packet marked [A] below waits for it. Packets without [A] only wait for rc.84 work. |
 | 0 | 7 | BL-1002 P-07 IIS contract, names and card model (low) [A]&lt;br&gt;BL-1002 P-08 IIS lanes in the lane picker (medium) [A]&lt;br&gt;BL-1002 P-10 Check picker row: IIS request logs (medium) [A]&lt;br&gt;BL-1006 P-08 Source list file error detail (high)&lt;br&gt;BL-1006 P-09 Source manager: open on demand, rotate (high)&lt;br&gt;BL-1007 P-10 Switch spec and helper design (high)&lt;br&gt;BL-1010 P-06 Servers audit line names its actor (high) |
 | 1 | 7 | BL-1002 P-09 IIS request log cards in Open charts (medium) [A]&lt;br&gt;BL-1003 P-06 Pool contract, names and card model (low) [A]&lt;br&gt;BL-1003 P-07 Queue lane wording in lane picker (low) [A]&lt;br&gt;BL-1006 P-02 Bulk add route and text mode (high) [A]&lt;br&gt;BL-1006 P-10 Agent lists saved closed sources (medium)&lt;br&gt;BL-1007 P-11 Opus security review of switch design (high)&lt;br&gt;BL-1007 P-12 AI-readable switch prototype, rebuilt (low) |
-| 2 | 5 | BL-1002 P-12 Browser test for IIS cards (low) [A]&lt;br&gt;BL-1003 P-08 Waiting requests per pool cards (medium) [A]&lt;br&gt;BL-1006 P-03 Bulk add web library and copy (medium) [A]&lt;br&gt;BL-1006 P-11 Help for the 8-open rule in doors (low)&lt;br&gt;BL-1007 P-14 Administrator helper: validated mark, unmark (high) |
+| 2 | 4 | BL-1002 P-12 Browser test for IIS cards (low) [A]&lt;br&gt;BL-1003 P-08 Waiting requests per pool cards (medium) [A]&lt;br&gt;BL-1006 P-11 Help for the 8-open rule in doors (low)&lt;br&gt;BL-1007 P-14 Administrator helper: validated mark, unmark (high) |
 | 3 | 4 | BL-1002 P-11 IIS live proof on UK-01, tick (medium) [T]&lt;br&gt;BL-1003 P-09 Browser test for pool queue card (low)&lt;br&gt;BL-1004 P-05 Web model and copy for SQL fields (medium) [A]&lt;br&gt;BL-1006 P-12 Evals: closed source read opens and rotates (low) |
-| 4 | 2 | BL-1003 P-10 Queue chart live proof on UK-01, tick (medium) [T]&lt;br&gt;BL-1004 P-06 Top statements view in charts (medium) [A][M] |
-| 5 | 1 | BL-1004 P-07 Deadlock markers on the timeline (medium) [A][M] |
-| 6 | 2 | BL-1004 P-08 SQL live proof on UK-01 (medium) [T]&lt;br&gt;BL-1005 P-08 Coverage screen data layer and words (low) [A] |
-| 7 | 3 | BL-1004 P-04 BL-816 qhash candidates by recent change (gated) (high) [O]&lt;br&gt;BL-1004 P-09 Tick backlog, record real footprint numbers (low)&lt;br&gt;BL-1005 P-09 Coverage view screen (medium) [A] |
+| 4 | 3 | BL-1003 P-10 Queue chart live proof on UK-01, tick (medium) [T]&lt;br&gt;BL-1004 P-06 Top statements view in charts (medium) [A][M]&lt;br&gt;BL-1006 P-06 Opus security review of bulk add (medium) |
+| 5 | 3 | BL-1004 P-07 Deadlock markers on the timeline (medium) [A][M]&lt;br&gt;BL-1006 P-07 Bulk add command line live proof (low) [T]&lt;br&gt;BL-1007 P-13 Keeper read helper and read route (high) |
+| 6 | 3 | BL-1004 P-08 SQL live proof on UK-01 (medium) [T]&lt;br&gt;BL-1005 P-08 Coverage screen data layer and words (low) [A]&lt;br&gt;BL-1007 P-15 Switch route and guard test rewrite (high) |
+| 7 | 4 | BL-1004 P-04 BL-816 qhash candidates by recent change (gated) (high) [O]&lt;br&gt;BL-1004 P-09 Tick backlog, record real footprint numbers (low)&lt;br&gt;BL-1005 P-09 Coverage view screen (medium) [A]&lt;br&gt;BL-1007 P-16 Switch web library and copy (medium) [O] |
 | 8 | 1 | BL-1005 P-10 Coverage entry points from status pop-up (medium) [A][M] |
-| 9 | 3 | BL-1005 P-11 Coverage live proof and tick (low) [T]&lt;br&gt;BL-1006 P-04 Bulk add screen and entry point (medium) [A]&lt;br&gt;BL-1008 P-11 Windows services lane in charts (medium) [A] |
-| 10 | 3 | BL-1006 P-05 Bulk add browser and denial tests (low)&lt;br&gt;BL-1006 P-06 Opus security review of bulk add (medium)&lt;br&gt;BL-1009 P-18 Charts use minute summary when zoomed out (medium) [A] |
-| 11 | 2 | BL-1006 P-07 Bulk add live proof on owner PC (low) [T]&lt;br&gt;BL-1007 P-13 Keeper read helper and read route (high) |
-| 12 | 1 | BL-1007 P-15 Switch route and guard test rewrite (high) |
-| 13 | 1 | BL-1007 P-16 Switch web library and copy (medium) [O] |
-| 14 | 1 | BL-1007 P-17 AI-readable switch screen (medium) [O] |
-| 15 | 1 | BL-1007 P-18 Switch browser, denial and parity tests (low) |
-| 16 | 1 | BL-1007 P-19 Opus security review of switch code (high) |
-| 17 | 1 | BL-1007 P-20 Switch live proof on owner PC (medium) [T] |
-| total | 46 | 18 rounds (not counting the gate row) |
+| 9 | 3 | BL-1005 P-11 Coverage live proof and tick (low) [T]&lt;br&gt;BL-1007 P-17 AI-readable switch screen (medium) [O]&lt;br&gt;BL-1008 P-11 Windows services lane in charts (medium) [A] |
+| 10 | 2 | BL-1007 P-18 Switch browser, denial and parity tests (low)&lt;br&gt;BL-1009 P-18 Charts use minute summary when zoomed out (medium) [A] |
+| 11 | 1 | BL-1007 P-19 Opus security review of switch code (high) |
+| 12 | 1 | BL-1007 P-20 Switch live proof on owner PC (medium) [T] |
+| total | 43 | 13 rounds (not counting the gate row) |
 
 Packets for BL-1008 P-12 (rc.84 live proof) step 7 and the BL-1009 P-19 chart part also need rc.85 packets. See "Partial needs" below.
 
@@ -397,7 +386,7 @@ These 21 packets are the central pull of BL-1010 (one PC Unravis copying Blackbo
 
 Of these, 1 are live proofs at the end. Plain words: 23 merges must happen one after the other. No amount of parallel builders shortens this chain. The only way to shorten it is to cut a packet from rc.84 or to change the lane order in SHARED-RULES R1.
 
-### rc.85 (after rc.84 is merged and the approval is given): 18 packets in a row
+### rc.85 (after rc.84 is merged and the approval is given): 13 packets in a row
 
 1. BL-1002 P-07 IIS contract, names and card model (low)
 2. BL-1002 P-09 IIS request log cards in Open charts (medium) &lt;- depends
@@ -408,17 +397,12 @@ Of these, 1 are live proofs at the end. Plain words: 23 merges must happen one a
 7. BL-1005 P-08 Coverage screen data layer and words (low) &lt;- depends: route and fixture; lane U: after the last BL-1004 lane-U packet
 8. BL-1005 P-09 Coverage view screen (medium) &lt;- depends; lane U
 9. BL-1005 P-10 Coverage entry points from status pop-up (medium) &lt;- depends; lane U
-10. BL-1006 P-04 Bulk add screen and entry point (medium) &lt;- lane U: after BL-1005 P-10
-11. BL-1006 P-06 Opus security review of bulk add (medium) &lt;- depends: built on the feature branch
-12. BL-1007 P-13 Keeper read helper and read route (high) &lt;- lane K: BL-1006 P-02 merges only after the BL-1006 P-06 verdict (assumption A1)
-13. BL-1007 P-15 Switch route and guard test rewrite (high) &lt;- depends: the route reads the state; lane K (matrix.go) after P-13
-14. BL-1007 P-16 Switch web library and copy (medium) &lt;- depends: switch route shape
-15. BL-1007 P-17 AI-readable switch screen (medium) &lt;- depends: functions and copy
-16. BL-1007 P-18 Switch browser, denial and parity tests (low) &lt;- depends
-17. BL-1007 P-19 Opus security review of switch code (high) &lt;- depends: built on the feature branch
-18. BL-1007 P-20 Switch live proof on owner PC (medium) &lt;- depends: verdict GO
+10. BL-1007 P-17 AI-readable switch screen (medium) &lt;- lane U: ConnectionsPage and entrypoints after BL-1005 P-10 (BL-1006 P-04 is held since 2026-12-08)
+11. BL-1007 P-18 Switch browser, denial and parity tests (low) &lt;- depends
+12. BL-1007 P-19 Opus security review of switch code (high) &lt;- depends: built on the feature branch
+13. BL-1007 P-20 Switch live proof on owner PC (medium) &lt;- depends: verdict GO
 
-The rc.85 chain uses 3 edges that no packet states. They come from reading SHARED-RULES R1 together with the review packets (assumption A1): 1006.06 -&gt; 1010.13, 1006.06 -&gt; 1007.13, 1007.19 -&gt; 1010.14. **Without them rc.85 needs 14 rounds and the critical path is 14 packets** (with them: 18 rounds, 18 packets).
+The rc.85 chain uses 3 edges that no packet states. They come from reading SHARED-RULES R1 together with the review packets (assumption A1): 1006.06 -&gt; 1010.13, 1006.06 -&gt; 1007.13, 1007.19 -&gt; 1010.14. **Without them rc.85 needs 13 rounds and the critical path is 13 packets** (with them: 13 rounds, 13 packets).
 
 ## (e) Owner and nachi gates
 
@@ -426,7 +410,7 @@ The rc.85 chain uses 3 edges that no packet states. They come from reading SHARE
 
 | Gate | Who decides | What it holds | Blocks |
 |---|---|---|---|
-| BL-1011 prototype approval | nachi, in the BL-1011 round | The owner looks at the clickable prototypes in the BL-1011 round and approves each one (a contract file is written after). Prototypes for BL-1004 (bl-1004-sql-top), BL-1008 (lane) and BL-1009 (chart summary) are made in that round and are not packets of this package. Since 2026-12-08 BL-1007 has its own gate ("OWNER BL-1007 B prototype approval") because its prototype is rebuilt for the B switch, and the central pull prototype (BL-1010 P-04) is deferred last. | cannot start: 1002.07, 1002.08, 1002.09, 1002.10, 1002.12, 1003.06, 1003.07, 1003.08, 1004.05, 1004.06, 1004.07, 1005.08, 1005.09, 1005.10, 1006.02, 1006.03, 1006.04, 1008.11, 1009.18, 1010.15, 1010.16, 1010.17, 1010.18 |
+| BL-1011 prototype approval | nachi, in the BL-1011 round | The owner looks at the clickable prototypes in the BL-1011 round and approves each one (a contract file is written after). Prototypes for BL-1004 (bl-1004-sql-top), BL-1008 (lane) and BL-1009 (chart summary) are made in that round and are not packets of this package. Since 2026-12-08 BL-1007 has its own gate ("OWNER BL-1007 B prototype approval") because its prototype is rebuilt for the B switch, and the central pull prototype (BL-1010 P-04) is deferred last. | cannot start: 1002.07, 1002.08, 1002.09, 1002.10, 1002.12, 1003.06, 1003.07, 1003.08, 1004.05, 1004.06, 1004.07, 1005.08, 1005.09, 1005.10, 1006.02, 1008.11, 1009.18, 1010.15, 1010.16, 1010.17, 1010.18 |
 | OWNER BL-1004 D-5 = B | nachi | BL-1004 D-5 (BL-816, qhash by recent change). The recommendation is NOT to build. P-04 is built only if the answer is B, the P-00 verdict is not fail, and live numbers show a miss. | cannot start: 1004.04 |
 | OWNER BL-1007 B prototype approval | nachi, looking at the rebuilt BL-1007 prototype | The owner opens the rebuilt AI-readable switch prototype (BL-1007 P-12) and says approved or what to change. Own gate, so the other items screens do not wait behind it. | cannot start: 1007.16, 1007.17 |
 | OWNER BL-1008 D-2 to D-4 | nachi | BL-1008 D-2 to D-4 (service add rule, write every reading or changes, ExitCode). D-1 was answered A on 2026-12-08. Each Status must read answered before P-01 merges. | cannot merge: 1008.01 |
@@ -450,7 +434,7 @@ The rc.85 chain uses 3 edges that no packet states. They come from reading SHARE
 | Packet | Model | Release | Holds | Waits for |
 |---|---|---|---|---|
 | BL-1004 P-00 Security review record for BL-810 and BL-822 | Opus, fresh reviewer | rc.84 | Verdict (pass, pass with conditions, fail) on BL-810 and BL-822. Nothing in Deep (SQL profile) is turned on anywhere before the verdict. Feeds P-04 and P-08. Edges out: 1004.04, 1004.08. | nothing (starts now) |
-| BL-1006 P-06 Opus security review of bulk add | Opus, fresh reviewer | rc.85 | Credentials handling of bulk add, the source manager (P-09 to P-12) and the audit actor helper (BL-1010 P-06). The merge of P-02, P-03, P-04, P-08, P-09 and P-10 waits for the verdict. Edges out: 1006.07, 1010.13, 1007.13. | 1006.08, 1006.02, 1006.03, 1006.04, 1006.09, 1006.10, 1006.11, 1006.12 |
+| BL-1006 P-06 Opus security review of bulk add | Opus, fresh reviewer | rc.85 | Credentials handling of the route and text mode (P-02), the file error detail (P-08), the source manager (P-09) and the audit actor helper (BL-1010 P-06). The screen is dropped (2026-12-08), so P-03 and P-04 are not reviewed. The merge of P-02, P-08, P-09 and P-10 waits for the verdict. Edges out: 1006.07, 1010.13, 1007.13. | 1006.08, 1006.02, 1006.09, 1006.10, 1006.11, 1006.12 |
 | BL-1007 P-11 Opus security review of switch design | Opus, fresh reviewer | rc.85 | Design review of the administrator helper before anything is built. Gates P-13, P-14 and P-15. Edges out: 1007.13, 1007.14, 1007.15. | 1007.10 |
 | BL-1007 P-19 Opus security review of switch code | Opus, fresh reviewer | rc.85 | Code review of the helper, the switch route, the command validation and the rewritten guard test. The merge of P-13 to P-18 waits for the verdict. Edges out: 1007.20, 1010.14. | 1007.13, 1007.14, 1007.15, 1007.16, 1007.17, 1007.18 |
 | BL-1010 P-20 Opus security review of central pull | Opus, fresh reviewer | later | Deferred last. Audit chain, allow-list, Salt command text (including the low-priority command of D-8 A), scheduler, local deletes. Blocks P-21; P-11 does not run on a server before this verdict. Edges out: 1010.21. | 1010.06, 1010.07, 1010.08, 1010.09, 1010.10, 1010.11, 1010.12, 1010.13, 1010.14, 1010.19, 1010.22 |
@@ -471,7 +455,7 @@ The rc.85 chain uses 3 edges that no packet states. They come from reading SHARE
 | BL-1003 P-10 Queue chart live proof on UK-01, tick | rc.85 | Owner time. Read-only; a recorder update is his own typed message. Gate: OWNER typed remote message (BL-1003 P-10). | 4 packets |
 | BL-1004 P-08 SQL live proof on UK-01 | rc.85 | Step 4 (SSMS cost read) is the owner step. Steps 5 and 10 are remote writes by his typed message only. F-02 (the plan-cache read) was accepted by the owner on 2026-12-08 (Deep only, five guard rails); Deep is still switched on only by his own typed message after the measurement. Gate: OWNER typed remote message (BL-1004 P-08). | 5 packets |
 | BL-1005 P-11 Coverage live proof and tick | rc.85 | Owner steps A and B. B is a write on a non-Live test recorder and needs his typed go. Gate: OWNER typed remote message (BL-1005 P-11). | 6 packets |
-| BL-1006 P-07 Bulk add live proof on owner PC | rc.85 | Owner runs it on his PC with his real list. Save only after his typed message. A step proves an agent read of a closed source opens it and closes the least recently used one (ids and counts only). Gate: OWNER typed remote message (BL-1006 P-07). | 3 packets |
+| BL-1006 P-07 Bulk add command line live proof | rc.85 | Changed 2026-12-08: no screen. Owner runs `unravis sources import-list` on his PC with his real saved connections and list. Save only after his typed message. A step proves an agent read of a closed source opens it and closes the least recently used one (ids and counts only). Gate: OWNER typed remote message (BL-1006 P-07). | 5 packets |
 | BL-1007 P-20 Switch live proof on owner PC | rc.85 | Owner presses the switch and accepts the Windows administrator prompt himself, after his own typed message. Gate: OWNER typed remote message (BL-1007 P-20). | 2 packets |
 | BL-1008 P-12 Service state live proof on real host | rc.84 | Owner types the go for step 5. Step 7 (the lane) needs rc.85 BL-1008 P-11. Gate: OWNER typed remote message (BL-1008 P-12). | 11 packets |
 | BL-1009 P-01 Measure reads on this PC | rc.84 | This PC. Needs a recorder with 7 days recorded. No owner step. | 0 packets |
@@ -515,8 +499,7 @@ Lane U  web screens (rc.85, after approval)
   Series model (blackboxSeries.ts): [1002.07*]--[1003.06*]--[1004.05*]--[1008.11*]--[1009.18*]
   Lane picker: [1002.08*]--[1003.07*]
   blackbox.ts, panel, status dialog: [1005.08*]--[1005.10*]--[1010.16~]
-  ConnectionsPage, edited lines of entrypoints.json: [1005.10*]--[1006.04*]--[1007.17*]--
-                                                       [1010.15~]
+  ConnectionsPage, edited lines of entrypoints.json: [1005.10*]--[1007.17*]--[1010.15~]
 ```
 
 Cross-lane joins that matter: 1002.03, 1004.02 and 1008.13 sit in both S and D. 1009.17 (the one contract bump) is the LAST packet of lane D and waits for the fixed list of 18 fragment writers (16 required, 2 conditional), then BL-1006 P-10 and P-11 (rc.85) add their own bump after it. BL-1006 P-02 starts lane K (both rows). Append-only files (entrypoints.json additions, registry.json, parity-routes.txt, partial-groups.txt, BACKLOG.md) are not lanes and have no edges (R1b).
@@ -539,6 +522,7 @@ Cross-lane joins that matter: 1002.03, 1004.02 and 1008.13 sit in both S and D. 
 - **Ruling R-5: BL-1010 P-06 stays in rc.85.** BL-1006 P-02 needs the one audit actor helper (audit.WithActor, audit.ActorFrom) that BL-1010 P-06 writes. The packet is generic (who asked), so it stays. Its old file-order edge from BL-1010 P-01 is reversed: P-06 first, P-01 (deferred last) after. Its review is part of the BL-1006 P-06 Opus review.
 - **Finding F3: Live reads that assume a saved Blackbox on one PC.** Live-read packets of BL-1002 (P-05, P-11), BL-1003 (P-01, P-10), BL-1004 (P-04 step 7, P-08), BL-1005 (P-11), BL-1008 (P-12), BL-1009 (P-01, P-19) and BL-1012 (P-08) read UK-01 through `--host BG-SRV-UK-01`, which matches a saved Blackbox of that name on one PC, with the "pulled copy" as a fallback. Under the new flow the live read goes RC agent -&gt; Salt master -&gt; minion -&gt; that server's own Unravis (`tools/salt/_modules/unravis.py`, `unravis ops blackbox`). SHARED-RULES R10 now says so. The packets keep their release; their LIVE steps are to be re-pointed by the builder.
 - **Finding F4: Rounds for the deferred-last release.** Rounds for "later" packets assume rc.84 and rc.85 are merged and the BL-1011 approval is given. They are for reading only: the owner has not asked for a date.
+- **Ruling R-6: BL-1006 Bulk add screen dropped (owner, 2026-12-08 evening).** Owner answer C (wizard round 4, BL1006-USE): no Bulk add screen, the command line is enough. BL-1006 P-01 (prototype), P-03 (web library and copy), P-04 (screen and entry point) and P-05 (browser and denial tests) are held and carry no edge. The route and text mode (P-02), file error detail (P-08), source manager (P-09), agent listing (P-10), help for the open cap (P-11) and evals (P-12) stay. P-06 (Opus review) now covers P-02, P-08 and P-09 and the rest, not a screen. P-07 proves the command line with real saved connections. Lane U loses BL-1006 P-04: BL-1007 P-17 now follows BL-1005 P-10.
 
 ## Appendix: every packet
 
@@ -591,13 +575,13 @@ Cross-lane joins that matter: 1002.03, 1004.02 and 1008.13 sit in both S and D. 
 | BL-1005 P-09 | Coverage view screen | rc.85 | medium | build | 16 | 7 | 1005.08, BL-1011 prototype approval |
 | BL-1005 P-10 | Coverage entry points from status pop-up | rc.85 | medium | build | 17 | 8 | 1005.09, BL-1011 prototype approval |
 | BL-1005 P-11 | Coverage live proof and tick | rc.85 | low | live-proof | 18 | 9 | 1005.02, 1005.03, 1005.04, 1005.06, 1005.09, 1005.10 |
-| BL-1006 P-01 | Bulk add sources prototype | rc.84 | low | prototype | 0 | 0 | - |
+| BL-1006 P-01 | Bulk add sources prototype | held | low | prototype | 0 | - | - |
 | BL-1006 P-02 | Bulk add route and text mode | rc.85 | high | build | 9 | 1 | 1006.08, 1010.06, BL-1011 prototype approval |
-| BL-1006 P-03 | Bulk add web library and copy | rc.85 | medium | build | 10 | 2 | 1006.02, BL-1011 prototype approval |
-| BL-1006 P-04 | Bulk add screen and entry point | rc.85 | medium | build | 18 | 9 | 1006.03, 1005.10, BL-1011 prototype approval |
-| BL-1006 P-05 | Bulk add browser and denial tests | rc.85 | low | build | 19 | 10 | 1006.04 |
-| BL-1006 P-06 | Opus security review of bulk add | rc.85 | medium | review | 25 | 10 | 1006.08, 1006.02, 1006.03, 1006.04, 1006.09, 1006.10, 1006.11, 1006.12 |
-| BL-1006 P-07 | Bulk add live proof on owner PC | rc.85 | low | live-proof | 26 | 11 | 1006.05, 1006.06, 1006.12 |
+| BL-1006 P-03 | Bulk add web library and copy | held | medium | build | 0 | - | - |
+| BL-1006 P-04 | Bulk add screen and entry point | held | medium | build | 0 | - | - |
+| BL-1006 P-05 | Bulk add browser and denial tests | held | low | build | 0 | - | - |
+| BL-1006 P-06 | Opus security review of bulk add | rc.85 | medium | review | 25 | 4 | 1006.08, 1006.02, 1006.09, 1006.10, 1006.11, 1006.12 |
+| BL-1006 P-07 | Bulk add command line live proof | rc.85 | low | live-proof | 26 | 5 | 1006.02, 1006.09, 1006.11, 1006.06, 1006.12 |
 | BL-1006 P-08 | Source list file error detail | rc.85 | high | build | 0 | 0 | - |
 | BL-1006 P-09 | Source manager: open on demand, rotate | rc.85 | high | build | 0 | 0 | - |
 | BL-1006 P-10 | Agent lists saved closed sources | rc.85 | medium | build | 22 | 1 | 1009.17, 1006.09 |
@@ -615,14 +599,14 @@ Cross-lane joins that matter: 1002.03, 1004.02 and 1008.13 sit in both S and D. 
 | BL-1007 P-10 | Switch spec and helper design | rc.85 | high | docs | 0 | 0 | - |
 | BL-1007 P-11 | Opus security review of switch design | rc.85 | high | review | 1 | 1 | 1007.10 |
 | BL-1007 P-12 | AI-readable switch prototype, rebuilt | rc.85 | low | prototype | 1 | 1 | 1007.10 |
-| BL-1007 P-13 | Keeper read helper and read route | rc.85 | high | build | 26 | 11 | 1007.11, 1006.02, 1006.06 |
+| BL-1007 P-13 | Keeper read helper and read route | rc.85 | high | build | 26 | 5 | 1007.11, 1006.02, 1006.06 |
 | BL-1007 P-14 | Administrator helper: validated mark, unmark | rc.85 | high | build | 2 | 2 | 1007.11 |
-| BL-1007 P-15 | Switch route and guard test rewrite | rc.85 | high | build | 27 | 12 | 1007.11, 1007.13, 1007.14 |
-| BL-1007 P-16 | Switch web library and copy | rc.85 | medium | build | 28 | 13 | 1007.13, 1007.15, owner BL-1007 B prototype approval |
-| BL-1007 P-17 | AI-readable switch screen | rc.85 | medium | build | 29 | 14 | owner BL-1007 B prototype approval, 1007.16, 1006.04 |
-| BL-1007 P-18 | Switch browser, denial and parity tests | rc.85 | low | build | 30 | 15 | 1007.17 |
-| BL-1007 P-19 | Opus security review of switch code | rc.85 | high | review | 31 | 16 | 1007.13, 1007.14, 1007.15, 1007.16, 1007.17, 1007.18 |
-| BL-1007 P-20 | Switch live proof on owner PC | rc.85 | medium | live-proof | 32 | 17 | 1007.18, 1007.19 |
+| BL-1007 P-15 | Switch route and guard test rewrite | rc.85 | high | build | 27 | 6 | 1007.11, 1007.13, 1007.14 |
+| BL-1007 P-16 | Switch web library and copy | rc.85 | medium | build | 28 | 7 | 1007.13, 1007.15, owner BL-1007 B prototype approval |
+| BL-1007 P-17 | AI-readable switch screen | rc.85 | medium | build | 29 | 9 | owner BL-1007 B prototype approval, 1007.16, 1005.10 |
+| BL-1007 P-18 | Switch browser, denial and parity tests | rc.85 | low | build | 30 | 10 | 1007.17 |
+| BL-1007 P-19 | Opus security review of switch code | rc.85 | high | review | 31 | 11 | 1007.13, 1007.14, 1007.15, 1007.16, 1007.17, 1007.18 |
+| BL-1007 P-20 | Switch live proof on owner PC | rc.85 | medium | live-proof | 32 | 12 | 1007.18, 1007.19 |
 | BL-1008 P-01 | Service state model, settings, privacy test | rc.84 | low | build | 7 | 7 | 1004.01, 1004.02 |
 | BL-1008 P-02 | Services group, Windows reader, catalogue | rc.84 | medium | build | 8 | 8 | 1008.01 |
 | BL-1008 P-03 | Services footprint evidence | rc.84 | low | build | 9 | 9 | 1008.02 |
@@ -689,9 +673,9 @@ Cross-lane joins that matter: 1002.03, 1004.02 and 1008.13 sit in both S and D. 
 
 Generated by `build-decisions.mjs` from the ten `decisions.md` files. Reply in chat as `BL-1003 D-1 A` or `BL-1003 all recommended`.
 
-**54 decisions: 9 answered (8 Dec 2026), 20 real choices still open and 25 confirmations still open** (a confirmation is a technical default you can accept with "go ahead"). Nothing here blocks the work that can start now: builders use the recommended answer and say so in the pull request. Where an answer changed the plan, `REPLAN-2026-12-08.md` says how.
+**55 decisions: 13 answered (8 Dec 2026), 18 real choices still open and 24 confirmations still open** (a confirmation is a technical default you can accept with "go ahead"). Nothing here blocks the work that can start now: builders use the recommended answer and say so in the pull request. Where an answer changed the plan, `REPLAN-2026-12-08.md` says how.
 
-## Answered (9)
+## Answered (13)
 
 | Item | Decision | Owner answer | Date | What changed in the plan |
 |---|---|---|---|---|
@@ -699,13 +683,17 @@ Generated by `build-decisions.mjs` from the ten `decisions.md` files. Reply in c
 | BL-1005 | D-1 Which kinds of data are judged by the Blackbox's sign of life alone | A. Only the quiet kinds (Windows events and crash dumps) are judged by the host sign of life; a steady kind shows Behind after 5 minutes. | 2026-12-08 | The owner gate "BL-1005 D-1 and D-2" is removed from the graph: the [M] merge hold on BL-1005 P-02, P-03 and P-04 is gone. Builds already use A. |
 | BL-1005 | D-2 Show a row for kinds a host never recorded | A. The answer always lists all seven kinds; a kind that was never recorded reads Not recorded. | 2026-12-08 | Same gate removed; BL-1005 P-02, P-03 and P-04 may merge as soon as their other conditions hold. |
 | BL-1006 | D-1 What "requirement 6 done" means when only 8 sources can be open | The RC Agent must be able to read ALL the saved sources it needs. Unravis manages the "8 open at a time" cap itself, and the CLI, MCP and Code mode help text must explain it. The "8" is the number of saved database sources that can be open at once (a source count). | 2026-12-08 | Option A's wording ("30 saved, 8 open at a time" as the meaning of requirement 6) is dropped, and so is B. New packets P-09 to P-12 build a source manager and its help; P-01, P-02, P-03, P-04 and P-07 wording changed. See REPLAN-2026-12-08.md. |
+| BL-1006 | D-2 List format and starting point | Moot: the screen is dropped (D-5, answer C). The command line and the route read JSON only. | 2026-12-08 | nothing to build for the screen; the route and text mode (P-02) stay JSON only, as built for option A. |
+| BL-1006 | D-3 When some rows are refused, may Save still go ahead? | Moot: there is no Save button (D-5, answer C). The command line keeps saving the valid entries and reporting the rest. | 2026-12-08 | no screen wording or screen test to write (P-03, P-05 are held). |
+| BL-1006 | D-4 Taking a whole Save back | Moot: there is no screen sentence to word (D-5, answer C). Removing saved sources stays out of this item, as in option A. | 2026-12-08 | no screen copy to write (P-03 is held). |
+| BL-1006 | D-5 Is there a Bulk add screen? (wizard id BL1006-USE) | C. No Bulk add screen: the command line is enough. (nachi, own message, 8 Dec 2026 18:23 UTC, wizard round 4.) The "where does the screen live" question is moot. | 2026-12-08 | the Bulk add screen and its prototype are dropped: P-01, P-03, P-04 and P-05 are held and not built. Kept: the route and text mode (P-02), the file error detail (P-08), the source manager with the smart 8-open handling (P-09), the agent listing saved sources (P-10), the help for the open cap in CLI, MCP and Code Mode (P-11), the evals (P-12), the Opus security review (P-06, no longer covering a screen) and the live proof on the owner ... |
 | BL-1007 | D-1 How "Let the AI agent read this" is switched on | B. A real switch: pressing it opens the Windows administrator prompt (UAC) and a helper with administrator rights changes the setting. | 2026-12-08 | Per this file ("this plan is replaced, not edited, because B needs its own spec and an Opus security review"): the A-based packets P-01 to P-09 are held (superseded, not deleted), and new packets P-10 to P-20 build B: spec and helper design (P-10), Opus design review (P-11), new prototype (P-12), keeper read and read route (P-13), administrator helper (P-14), switch route and guard rewrite (P-15), web library and copy (P-16), screen ... |
 | BL-1008 | D-1 Which services are watched by default | A. Default services: IIS (two services), SQL Server and every named instance, SQL Server Agent, Redis or Memurai, MongoDB, and the three Unravis services. | 2026-12-08 | Nothing: the packets were already written for A. BL-1008 D-1 is no longer part of the gate "OWNER BL-1008 D-1 to D-4"; that gate now covers D-2 to D-4. |
 | BL-1010 | D-2 Which Live servers are pulled, and who widens the Salt permission | Any server that exists can be selected; no restriction (not only UK-01). Still no remote write without the owner's own typed message. | 2026-12-08 | The central pull is deferred to the very end (label later), see the new direction in REPLAN-2026-12-08.md. When it is built, its server list must not hard-code UK-01 or a name pattern. The gate "Salt permission" stays: the Salt master administrator still has to let the account run the command on each server (open question in the replan). |
 | BL-1010 | D-8 Making the copy easy on the server changes the command Unravis sends | A. Low priority and a short pause for scheduled copies only, after the security review approves the new command. | 2026-12-08 | The owner gate "BL-1010 D-8" is removed from the graph (answered). BL-1010 P-11 and P-12 are deferred last with the rest of the central pull; the rule "the security review (P-20) approves the new command before it runs on a server" is written in P-11 and P-20. |
 | BL-1012 | D-1 What does the list put first? | C. Two lists: "changed first" and "changed most", each with up to 10 items. | 2026-12-08 | BL-1012 spec REQ-004, REQ-011, REQ-013 and REQ-015, the plan, and packets P-01 to P-06 and P-08 now describe two lists (changedFirst and changedMost) and the saved example answers (golden files) change: 19 pairs instead of 17. |
 
-## Real choices (20)
+## Real choices (18)
 
 | Item | Decision | Recommended | If you do not answer | You will need to |
 |---|---|---|---|---|
@@ -717,8 +705,6 @@ Generated by `build-decisions.mjs` from the ten `decisions.md` files. Reply in c
 | BL-1004 | D-3 Turn Deep on at UK-01 for the live proof, and when | **A**. No change happens on a Live server without your own typed message, and nothing heavy runs before the cost is known. | nothing is switched on at UK-01. The deadlock counter is proven live (it already records), the Deep-only parts (exact deadlock times and the Top statements numbers) stay unproven on live data and unticked, and I say so plainly in the live-check file. Changing your mind later costs nothing but time. | (1) ask your SQL administrator to run the read-only checks and paste the results in chat; (2) later, type "switch UK-01 to Deep" yourself; (3) type the rollback message too if anything turns out heavy. |
 | BL-1004 | D-4 May the Top statements panel ever show the SQL query text? | **A**. An earlier review of showing query text is still open, and an always-available text view is risky. | A is built in rc.85 with the screens (no text anywhere, one line saying text is off). Changing later costs a new item and a new build. |  |
 | BL-1004 | D-6 What do we call a plan change? | **A**. It is true on the real data path and needs no new right. | A is built ("A new plan was seen"). Changing later costs a new build, and a new collector if you pick B. |  |
-| BL-1006 | D-3 When some rows are refused, may Save still go ahead? |  | A is built; changing to B later is a small screen change. | nothing. |
-| BL-1006 | D-4 Taking a whole Save back |  | A is built; there is no remove control and the screen says how a source is taken away today. | nothing. |
 | BL-1007 | D-2 Several databases on one saved connection |  | A is built (the card says one connection allows one database and collection); the live proof (P-08) is held until you tell me which saved connection and source to try. | tell me whether your 30 sources are, or will be, on separate saved connections. I cannot see your saved list from here, so I cannot check this myself. If they are not, you save one connection per source before the live proof. |
 | BL-1007 | D-5 What is ticked when the panel opens |  | A is built (nothing ticked); the live proof (P-08) uses the reads you pick on the day. | before the live proof, tell me which of the eight reads the RC Agent needs, or ask the RC Agent team. I could not check this: their status table is not on this PC. |
 | BL-1008 | D-4 Also record the stop code Windows gives when a service stops | A, because it answers "did it crash". | A is built. Changing later costs a new build (and, to start recording it after the fact, an update on each Live server). |  |
@@ -730,7 +716,7 @@ Generated by `build-decisions.mjs` from the ten `decisions.md` files. Reply in c
 | BL-1010 | D-5 How far back to pull, and how long to keep the files on this PC | A. A file this PC has never seen leaving the server's list is never deleted: the clock starts only when a run sees it missing. The per-run size cap (default 2 GiB, you can set 0.1 to 64 GiB) stops a first run from being huge. | A. 30 days back, 30 more days kept, editable per computer. |  |
 | BL-1010 | D-10 Lowering the number of days deletes older copies on this PC | A. It is one extra click. | A. The app asks first. |  |
 
-## Confirmations (25)
+## Confirmations (24)
 
 | Item | Decision | Recommended | If you do not answer | You will need to |
 |---|---|---|---|---|
@@ -742,7 +728,6 @@ Generated by `build-decisions.mjs` from the ten `decisions.md` files. Reply in c
 | BL-1004 | D-2 Which source draws the deadlock marker on the timeline? |  | both sources are used, as written. Changing later costs a new build. |  |
 | BL-1004 | D-5 Pick the watched statements by recent change in the SQL |  | nothing about the SQL read changes; the one-sentence note is shown. Changing later costs a security review and a new build. |  |
 | BL-1005 | D-3 What "first record" means on the screen |  | A is built; the column is called "First in the last 24 hours" and no recorder changes. | nothing. |
-| BL-1006 | D-2 List format and starting point |  | A is built; JSON only. | nothing. |
 | BL-1007 | D-3 Allowing many connections at once |  | A is built; ticking several is offered. | nothing. |
 | BL-1007 | D-4 What the audit line shows |  | A is built; the date and change number only, and the key keeper is not changed. | nothing. |
 | BL-1008 | D-2 How you add a service of your own |  | exact names only are built. Changing later costs a new build (a `*` name is a separate backlog item, BL-1008c). |  |

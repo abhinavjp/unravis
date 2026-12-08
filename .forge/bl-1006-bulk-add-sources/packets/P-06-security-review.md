@@ -1,5 +1,7 @@
 # P-06 security-review (Opus)
 
+> **Changed 2026-12-08 (owner, wizard round 4 answer C: no Bulk add screen).** The review no longer covers the screen: P-03 and P-04 are held and are not built. It reviews P-08 (file error detail), P-02 (route and text mode, including the secret refusal), P-09 (source manager), P-10, P-11, P-12 and the audit actor helper (BL-1010 P-06). Read any mention of P-03, P-04 or P-05 below as dropped. The merge of P-02, P-08, P-09 and P-10 waits for the verdict.
+
 > **Update 2026-12-08.** The review scope is wider: (1) the source manager (P-09: opening connections with saved passwords on demand, closing the least recently used, the rule that a scoped host is never widened, the log lines that must hold ids and counts only) and its doors (P-10, P-11, P-12); (2) the audit actor helper and the new `Actor` field of the hash-chained audit record (`internal/remote/audit/audit.go`, BL-1010 P-06), because the Opus review that was meant for it (BL-1010 P-20) is deferred last. The merge of P-09 and P-10 also waits for the verdict.
 
 Item folder: `.forge/bl-1006-bulk-add-sources/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
