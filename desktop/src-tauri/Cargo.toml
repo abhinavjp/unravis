@@ -21,7 +21,7 @@ ipc-core = { path = "../ipc-core" }
 tauri = { version = "2.12.7", default-features = false, features = ["wry", "common-controls-v6"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",

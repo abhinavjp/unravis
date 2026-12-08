@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { parseList, root, runTests } from './run-tool-tests.mjs'
+
+// Frozen from origin/develop's 53-command step; independent of shallow CI refs.
+const original = [
+  "node tools/ci/test-ci-lint-cache.mjs",
+  "node tools/ci/test-fast-scope.mjs",
+  "node tools/ci/test-impact.mjs",
+  "node tools/ci/test-scope-audit.mjs",
+  "node tools/ci/test-diff-cover.mjs",
+  "node tools/ci/test-web-scope.mjs",
+  "node tools/ci/test-compare.mjs",
+  "node tools/ci/test-promote-dist.mjs",
+  "node tools/ci/test-check-no-e2e-switch.mjs",
+  "node tools/ci/test-compare-e2e.mjs",
+  "node tools/ci/test-backlog-ids.mjs",
+  "node tools/factory/test-factory.mjs",
+  "node tools/factory/test-profiles.mjs",
+  "node tools/factory/watchdog/test-watchdog.mjs",
+  "node tools/factory/matrix/test-matrix.mjs",
+  "node tools/factory/matrix/check-matrix.mjs",
+  "node tools/decisions/test-decisions.mjs",
+  "node tools/factory/evidence/test-evidence.mjs",
+  "node tools/factory/test-routing.mjs",
+  "node tools/factory/test-ledger-hub.mjs",
+  "node tools/factory/test-auto-start.mjs",
+  "node tools/factory/test-sync.mjs",
+  "node tools/factory/test-queue.mjs",
+  "node tools/factory/sweep/test-sweep.mjs",
+  "node tools/factory/factory.mjs validate",
+  "node tools/factory/factory.mjs ledger validate",
+  "node tools/ci/test-backlog-reach.mjs",
+  "node tools/ci/test-button-coverage.mjs",
+  "node tools/ci/test-check-parity-answer.mjs",
+  "node --test tools/prototypes/test-attest.mjs tools/ci/test-check-fidelity-attest.mjs tools/release/test-drift-gate.mjs",
+  "node tools/ci/test-check-feature-groups.mjs",
+  "node tools/ci/test-uiaudit-reach.mjs",
+  "node tools/ci/test-whatsnew.mjs",
+  "node tools/ci/test-trufflehog-allowlist.mjs",
+  "node tools/ci/test-windows-risk.mjs",
+  "node tools/ci/test-no-real-dialogs.mjs",
+  "node tools/ci/test-ci-gating.mjs",
+  "node tools/ci/test-job-timeouts.mjs",
+  "node tools/ci/test-fast-gate-jobs.mjs",
+  "node tools/ci/test-shard.mjs",
+  "node tools/ci/test-desktop-packages.mjs",
+  "node tools/ci/test-go-test-parts.mjs",
+  "node tools/ci/test-go-test-run.mjs",
+  "node tools/ci/test-ci-package.mjs",
+  "node tools/ci/test-refresh-go-weights.mjs",
+  "node tools/ci/test-go-test-timings.mjs",
+  "node tools/ci/no-real-dialogs.mjs",
+  "node tools/security/check-action-pins.mjs",
+  "node tools/completeness/test-check.mjs",
+  "node tools/completeness/test-report.mjs",
+  "node tools/completeness/hooks/test-hooks.mjs",
+  "node tools/completeness/test-release-stage.mjs",
+  "node tools/completeness/test-click-matrix.mjs"
+]
+const entries = parseList(fs.readFileSync(path.join(root, 'tools/ci/tool-tests.txt'), 'utf8'))
+assert.deepEqual(entries.map(e => e.command), [...original, 'node tools/ci/test-run-tool-tests.mjs'])
+const workflow = fs.readFileSync(path.join(root, '.github/workflows/fast-gate.yml'), 'utf8').replaceAll('\r\n', '\n')
+const step = workflow.split('      - name: Checks that always run (tests of the CI tools, action pins)')[1]?.split('\n      - name:')[0]
+assert.equal(step?.trim(), 'run: |\n          set -euo pipefail\n          node tools/ci/run-tool-tests.mjs')
+
+// Execute every manifest entry through a shell stub: none may be dropped or doubled.
+const blocks = []
+assert.equal(await runTests(entries.map(e => ({ ...e, command: `node() { printf '%s\\n' 'manifest-${e.index}'; }; ${e.command}` })), 3, block => blocks.push(block)), 0)
+for (const entry of entries) assert.equal(blocks.filter(b => b.split('\n').includes(`manifest-${entry.index}`)).length, 1)
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-tests-'))
+try {
+  const fixture = path.join(dir, 'fixture.mjs')
+  const trace = path.join(dir, 'trace.jsonl')
+  fs.writeFileSync(fixture, `import fs from 'node:fs';
+const [trace, id, code] = process.argv.slice(2);
+fs.appendFileSync(trace, JSON.stringify(['start', id]) + '\\n');
+console.log('begin-' + id);
+await new Promise(resolve => setTimeout(resolve, 150));
+console.error('end-' + id);
+fs.appendFileSync(trace, JSON.stringify(['end', id]) + '\\n');
+process.exitCode = Number(code);
+`)
+  const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
+  const command = (id, code = 0) => `node ${quote(fixture.replaceAll('\\', '/'))} ${quote(trace.replaceAll('\\', '/'))} ${id} ${code}`
+  const list = path.join(dir, 'list.txt')
+  fs.writeFileSync(list, `# comments and CRLF\r\n\r\n${command('a')}\r\n@20 ${command('b', 7)}\r\n@30 ${command('c')}\r\nserial ${command('solo')}\r\n${command('last')}\r\n`)
+  const run = (args = [], env = process.env) => spawnSync(process.execPath, [path.join(root, 'tools/ci/run-tool-tests.mjs'), '--list', list, ...args], { cwd: dir, encoding: 'utf8', env })
+  const result = run(['--jobs', '2'])
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stdout, /tool tests: 4 ok, 1 failed/)
+  assert.match(result.stdout, /Failed commands:[\s\S]*b 7 \(exit 7/)
+  const events = fs.readFileSync(trace, 'utf8').trim().split('\n').map(JSON.parse)
+  assert.deepEqual(events.filter(e => e[0] === 'start').slice(0, 2).map(e => e[1]).sort(), ['b', 'c'])
+  let active = new Set(), maximum = 0
+  for (const [kind, id] of events) {
+    if (kind === 'start') { if (id === 'solo' || active.has('solo')) assert.equal(active.size, 0); active.add(id); maximum = Math.max(maximum, active.size) }
+    else active.delete(id)
+  }
+  assert.equal(maximum, 2)
+  assert.equal(active.size, 0)
+  for (const id of ['a', 'b', 'c', 'solo', 'last']) {
+    assert.equal(events.filter(e => e[0] === 'start' && e[1] === id).length, 1)
+    assert.equal(events.filter(e => e[0] === 'end' && e[1] === id).length, 1)
+    assert.match(result.stdout, new RegExp(`begin-${id}\\r?\\nend-${id}\\r?\\n`))
+  }
+  fs.writeFileSync(list, `node ${quote(path.join(dir, 'missing.mjs').replaceAll('\\', '/'))}\n${command('survivor')}\n`)
+  const missing = run(['--jobs', '2'])
+  assert.equal(missing.status, 1)
+  assert.match(missing.stdout, /MODULE_NOT_FOUND/)
+  assert.match(missing.stdout, /begin-survivor/)
+  assert.match(missing.stdout, /tool tests: 1 ok, 1 failed/)
+  for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--jobs', n]).status, 1)
+  fs.writeFileSync(list, `${command('success')}\n`)
+  for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true })
+}
+console.log('run-tool-tests: ok (manifest preservation, exactly once, pool, hints, serial, output, failures, missing script)')
