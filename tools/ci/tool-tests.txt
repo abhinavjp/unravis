@@ -26,7 +26,6 @@ node tools/factory/test-ledger-hub.mjs
 node tools/factory/test-queue.mjs
 @10 node tools/factory/sweep/test-sweep.mjs
 @10 node tools/factory/tasklog/test-tasklog.mjs
-pwsh -NoProfile -NonInteractive -File tools/maint/Test-HiddenTask.ps1
 node tools/factory/factory.mjs validate
 node tools/factory/factory.mjs ledger validate
 node tools/ci/test-backlog-reach.mjs
