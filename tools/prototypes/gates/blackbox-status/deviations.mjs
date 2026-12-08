@@ -11,12 +11,12 @@ const size = (...names) => '^"(' + names.join('|') + ')\\[\\d+\\] size: \\d+x\\d
 export const deviations = [
   {
     id: 'DEV-1', approved: true,
-    note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.',
+    note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. Also approved by nachi on 7 Dec 2026 21:07 UTC (cmsg_0154i2a1DFEjyop1DCimMhQMPEc3771HTj5XHpsjaacevX) and on 8 Dec 2026 07:55 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM2cNtWEtUTgw8Soen27mThP): the new Open charts button sits in the row, and the boxes that follow the row's container width (the button row, and on a phone the 44 px tall Open status button) may differ by a few pixels (the app's row is 433 px against 526 px at 1440 and 325 px against 332 px at 390). The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.',
     scope: (state) => state.screenId === 'list-row',
     kinds: ['controls in order', 'details and summaries', 'visible text lines', 'element styles', 'headings in order', 'form fields'],
     // Once the fold is open (the last step is its summary) the app shows its existing recorder panel, which the status prototype does not redraw.
     everything: (state) => lastStep(state) === 'More about this recorder',
-    pattern: /More about this recorder|row-top\[0\] size|row-btns\[0\] size|details\.bb-more\[0\] size/
+    pattern: /More about this recorder|row-top\[0\] size|row-btns\[0\] size|^\"button\.btn\[0\] size: \d+x44\"$|details\.bb-more\[0\] size/
   },
   {
     id: 'DEV-7', approved: true,
