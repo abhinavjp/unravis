@@ -1,0 +1,22 @@
+# Phase 16 Proof of the whole and documentation
+
+risk: medium (integration or compatibility risk) | packet: X3 | release: R1-R3
+
+## Outcome
+The brief says done only with real evidence. This phase measures every acceptance criterion and rehearses the loop on real work.
+
+## Tasks
+| Task | Title | Size | Risk | Wave | Depends on |
+|---|---|---|---|---|---|
+| TSK-16.1 | Rehearsal on a merged PR, then on an open PR | S | low | 12 | TSK-03.7, TSK-08.3 |
+| TSK-16.2 | Scorecard of every acceptance criterion | M | low | 13 | TSK-16.1, TSK-14.5, TSK-06.4, TSK-07.6 |
+| TSK-16.3 | Documentation, routing date and handoff | S | low | 14 | TSK-16.2 |
+
+## Start-blocking edges
+- Task-level edges are in each task file (Depends on); the phase has 14 internal waves.
+
+## Review focus
+- every eval block re-run by the verifier, not by the builder; write scope checked against the diff.
+
+## Phase gate
+Run every task eval block, then `bash tools/ci/prepush.sh`; review the diff against the Goal and this plan (at most two fix loops); stop before the commit. Phase evidence goes to docs/factory/vision/evidence/.

@@ -1,0 +1,22 @@
+# Phase 09 W7 Attestation path
+
+risk: high (authority, security or protected-path work: second reviewer required) | packet: W7 | release: R2
+
+## Outcome
+Without this anyone can type a gate. After it only the dispatcher can, from a result tied to its request and revision.
+
+## Tasks
+| Task | Title | Size | Risk | Wave | Depends on |
+|---|---|---|---|---|---|
+| TSK-09.1 | Result schema and factory attest | M | high | 8 | TSK-03.5, TSK-01.2 |
+| TSK-09.2 | Injection and trust rules for judging jobs | M | high | 9 | TSK-09.1 |
+| TSK-09.3 | Hand records are labelled | S | low | 9 | TSK-09.1 |
+
+## Start-blocking edges
+- Task-level edges are in each task file (Depends on); the phase has 9 internal waves.
+
+## Review focus
+- Opus review of the authority, guard or launch logic; adversarial attempt to bypass each guard; every eval block re-run by the verifier, not by the builder; write scope checked against the diff.
+
+## Phase gate
+Run every task eval block, then `bash tools/ci/prepush.sh`; review the diff against the Goal and this plan (at most two fix loops); stop before the commit. Phase evidence goes to docs/factory/vision/evidence/.

@@ -1,0 +1,24 @@
+# Phase 10 W8 Request store and dispatcher
+
+risk: high (authority, security or protected-path work: second reviewer required) | packet: W8 | release: R2
+
+## Outcome
+Claude jobs must start only from owner-visible events, under a usage guard, never twice, and survive a crash.
+
+## Tasks
+| Task | Title | Size | Risk | Wave | Depends on |
+|---|---|---|---|---|---|
+| TSK-10.1 | Durable request store | M | high | 9 | TSK-09.1 |
+| TSK-10.2 | Prompt templates and filler | S | low | 10 | TSK-09.2 |
+| TSK-10.3 | Usage guard, caps and cooldowns | S | high | 10 | TSK-02.5, TSK-10.1 |
+| TSK-10.4 | Dispatcher loop with hub transport | M | high | 11 | TSK-10.1, TSK-10.2, TSK-10.3 |
+| TSK-10.5 | Recovery: checkpoints and resume | M | high | 12 | TSK-10.4 |
+
+## Start-blocking edges
+- Task-level edges are in each task file (Depends on); the phase has 12 internal waves.
+
+## Review focus
+- Opus review of the authority, guard or launch logic; adversarial attempt to bypass each guard; every eval block re-run by the verifier, not by the builder; write scope checked against the diff.
+
+## Phase gate
+Run every task eval block, then `bash tools/ci/prepush.sh`; review the diff against the Goal and this plan (at most two fix loops); stop before the commit. Phase evidence goes to docs/factory/vision/evidence/.
