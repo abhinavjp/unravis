@@ -31,8 +31,29 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-08T15:07:36.507Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:94b3ec7"
+          ],
+          "rev": "94b3ec709601c214faf29a6c2baaa460ee8e9701",
+          "at": "2026-12-08T15:07:37.505Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:94b3ec7"
+          ],
+          "rev": "94b3ec709601c214faf29a6c2baaa460ee8e9701",
+          "at": "2026-12-08T15:07:51.956Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-08T15:07:51.956Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +111,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/rc84-bl1002-p01-iis-series-keys\",\"thread\":null,\"backlog\":[\"BL-1002\"]}"
+    },
+    {
+      "at": "2026-12-08T15:07:37.505Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T15:07:51.956Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
