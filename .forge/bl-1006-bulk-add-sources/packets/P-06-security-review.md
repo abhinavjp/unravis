@@ -1,5 +1,7 @@
 # P-06 security-review (Opus)
 
+> **Update 2026-12-08.** The review scope is wider: (1) the source manager (P-09: opening connections with saved passwords on demand, closing the least recently used, the rule that a scoped host is never widened, the log lines that must hold ids and counts only) and its doors (P-10, P-11, P-12); (2) the audit actor helper and the new `Actor` field of the hash-chained audit record (`internal/remote/audit/audit.go`, BL-1010 P-06), because the Opus review that was meant for it (BL-1010 P-20) is deferred last. The merge of P-09 and P-10 also waits for the verdict.
+
 Item folder: `.forge/bl-1006-bulk-add-sources/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W1, after P-08, P-02, P-03 and P-04 are built on the feature branch; the merge to develop waits for the verdict. Risk medium. Release: rc.85. This packet REVIEWS credentials handling; it changes no product code. Model: Opus (owner rule: Opus only for security and design review; a plain sampler does not get one). The groomer does not do this review.

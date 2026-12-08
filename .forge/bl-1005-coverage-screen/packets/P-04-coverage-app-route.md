@@ -1,5 +1,7 @@
 # P-04 coverage-app-route: one read route the web app can call, running the shared code
 
+> **Update 2026-12-08.** The owner answered BL-1005 D-1 A and D-2 A. The merge gate on D-1 and D-2 below is cleared and removed from the graph (`graph-edges.json`: node "OWNER BL-1005 D-1 and D-2" and its three edges are gone). This packet may merge as soon as its other conditions hold.
+
 Item folder: `.forge/bl-1005-coverage-screen/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root. `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
 
 Wave W0, step 4 (after P-02; parallel with P-03 and P-07, no shared path). MERGE GATE: D-1 and D-2 answered in `decisions.md` (`Status: answered`; coding may start before, built for the recommended options). Release rc.84. Risk: high (new route on the dashboard; read only but under the Blackbox read budget). Builder: Sonnet, high effort; security reviewer: a fresh Sonnet (read route, no secrets; "scoped bridge" means the limited path the MCP tools use to call the dashboard, `internal/mcp/blackbox.go`, which only allows the listed calls: this route is not added to it).

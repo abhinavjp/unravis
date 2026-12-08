@@ -121,3 +121,8 @@ Option 2 matches what other groups did (see the lines in that file).
 - The read shape is fixed (one status query per watched service per round; the installed names are listed at start, on "does not exist" and every 30 minutes). Whether a single listing per round would be cheaper is unmeasured; P-03 only measures the chosen shape and reports it.
 - The Salt allow-list drift is a finding from reading two files; whether the module is used live with these names is not verified.
 - File names for the lane component (P-11) are not verified until the prototype exists.
+
+## Owner answer 2026-12-08
+
+D-1 A recorded. Nothing in any packet changes (they were written for A). The merge gate on P-01 now covers D-2 to D-4 only.
+

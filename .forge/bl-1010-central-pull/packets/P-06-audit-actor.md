@@ -1,5 +1,7 @@
 # P-06 The Servers audit line names its actor
 
+> **Stays in rc.85 (replan 2026-12-08).** The rest of BL-1010 is deferred last, but BL-1006 P-02 needs the one audit actor helper (`audit.WithActor`, `audit.ActorFrom`) that this packet writes, and "who asked" is not specific to a central Unravis. Changes: (1) it no longer waits for P-01 (P-01 is deferred last); the file order on `internal/server/servers.go` is now P-06 first, then P-01 and the other deferred packets; (2) the Opus review named below as P-20 is deferred last, so this packet's audit-record change (the hash-chained record gains an `Actor` field) is reviewed inside BL-1006 P-06 (the credentials review), which must name `internal/remote/audit/audit.go` in its scope; (3) lines of its Write scope that touch `srvPullStart` and `srvRunPull` stay (they exist today). Everything else is unchanged.
+
 Item folder: `.forge/bl-1010-central-pull/` (spec.md, decisions.md, context.md). Wave: W1 step 1. Risk: high (changes the hash-chained audit record; Opus review P-20). Release: rc.85. Covers REQ-053, REQ-073.
 
 ## Outcome
