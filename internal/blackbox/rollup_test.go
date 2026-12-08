@@ -21,7 +21,7 @@ func rollupFixture() (time.Time, []Sample) {
 		case i >= 4:
 			base = i - 4
 		}
-		in, out := uint64(base*30), uint64(base*45)
+		in, out := uint64(base*30), uint64(base*45) //nolint:gosec // small non-negative test counters
 		cpu := float64(i)
 		sample := Sample{T: start.Add(time.Duration(i) * 15 * time.Second), Run: run, CPU: &cpu, NetIn: &in, NetOut: &out}
 		if i < 4 {
