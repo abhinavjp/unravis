@@ -139,7 +139,8 @@ function notesRule({ items, entries, itemProof, backendOnly, read, fragments, mo
     return items.filter((item) => {
       if (mentions(text, item.id) || namedEntries.some((entry) => mentionsCapability(item.body, entry))) return true;
       const routes = [...item.body.matchAll(/\/api\/[\w/{},.-]*[\w/}]/g)].map((match) => match[0]);
-      const tools = [...item.body.matchAll(/\bMCP:\s*([\w-]+)/g)].map((match) => match[1]);
+      // "MCP: no, <reason>" and "MCP: later: BL-9" are parity answers (the PR template words), not tool names.
+      const tools = [...item.body.matchAll(/\bMCP:\s*([\w-]+)/g)].map((match) => match[1]).filter((name) => name !== 'no' && name !== 'later');
       return routes.some((name) => mentionsCapability(text, { name, kind: 'route' }))
         || tools.some((name) => mentions(text, name));
     });
