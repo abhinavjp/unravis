@@ -17,11 +17,11 @@ func PulledThrough(dir string) (time.Time, bool) {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxRecord {
 		return time.Time{}, false
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // path is the pulled-record file; Lstat above checked it is a regular file under 1 MiB and SameFile below re-checks it
 	if err != nil {
 		return time.Time{}, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(info, opened) {
 		return time.Time{}, false
