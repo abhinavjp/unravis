@@ -99,7 +99,8 @@ func startPipeSrv(t *testing.T, name string, sa *windows.SecurityAttributes, max
 		defer close(s.done)
 		for i := 0; ; i++ {
 			err := windows.ConnectNamedPipe(h, nil)
-			if (err != nil && !errors.Is(err, windows.ERROR_PIPE_CONNECTED)) || s.closed.Load() {
+			// ERROR_NO_DATA: a client connected and hung up before this call; it is still a connection (its first read says EOF), and dropping it left the test waiting for a hang-up it never saw.
+			if (err != nil && !errors.Is(err, windows.ERROR_PIPE_CONNECTED) && !errors.Is(err, windows.ERROR_NO_DATA)) || s.closed.Load() {
 				_ = windows.CloseHandle(h)
 				return
 			}
