@@ -47,8 +47,10 @@ type Undo struct {
 	Key    string `json:"key,omitempty"`
 	Name   string `json:"name,omitempty"`
 	// Old is the registry value before (nil: there was none). OldDWORD marks a DWORD value.
-	Old      *string       `json:"old,omitempty"`
-	OldDWORD *uint32       `json:"oldDword,omitempty"`
+	Old      *string `json:"old,omitempty"`
+	OldDWORD *uint32 `json:"oldDword,omitempty"`
+	// OldMulti marks a REG_MULTI_SZ value (a list of text).
+	OldMulti *[]string     `json:"oldMulti,omitempty"`
 	Service  *ServiceSpec  `json:"service,omitempty"`
 	Rule     *FirewallRule `json:"rule,omitempty"`
 	// Existed says the recordings folder was there before the Blackbox install (then no recording is deleted on undo).
@@ -336,6 +338,8 @@ func undoOne(sys *System, u Undo) error {
 			return sys.Reg.SetDWORD(u.Root, u.Key, u.Name, *u.OldDWORD)
 		case u.Old != nil:
 			return sys.Reg.SetString(u.Root, u.Key, u.Name, *u.Old)
+		case u.OldMulti != nil:
+			return sys.Reg.SetStrings(u.Root, u.Key, u.Name, *u.OldMulti)
 		}
 		if ok, _ := sys.Reg.KeyExists(u.Root, u.Key); !ok {
 			return nil

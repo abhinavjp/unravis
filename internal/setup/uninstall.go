@@ -28,7 +28,10 @@ func uninstallSteps(p *Plan) []Step {
 		steps = append(steps, Step{ID: "blackbox", Title: "Remove the Blackbox recorder", Do: p.removeBlackbox})
 	}
 	if p.Opts.Scope == ScopeMachine {
-		steps = append(steps, Step{ID: "keeper-service", Title: "Remove the key keeper service", Do: p.removeKeeper})
+		steps = append(steps,
+			Step{ID: "keeper-service", Title: "Remove the key keeper service", Do: p.removeKeeper},
+			Step{ID: "reader-pin", Title: "Remove the AI reader record", Do: p.removeReaderPinAtUninstall},
+		)
 	}
 	steps = append(steps,
 		Step{ID: "shortcuts", Title: "Remove the shortcuts", Do: p.removeShortcuts},

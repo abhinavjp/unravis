@@ -167,7 +167,7 @@ func bbMongoPCFailure(w http.ResponseWriter, err error) {
 		return
 	}
 	switch te.Reason {
-	case blackbox.ReasonDeclined, blackbox.ReasonHelperChanged, blackbox.ReasonNoProgram, blackbox.ReasonInvalid, blackbox.ReasonNotInstall, string(blackbox.ReasonNoAdmin):
+	case blackbox.ReasonDeclined, blackbox.ReasonHelperChanged, blackbox.ReasonNoProgram, blackbox.ReasonInvalid, blackbox.ReasonNotInstall, blackbox.ReasonHandoverFailed, string(blackbox.ReasonNoAdmin):
 		what, next := blackbox.FailureWords(te.Reason)
 		writeJSON(w, http.StatusUnprocessableEntity, bbFailure{Error: what, Reason: te.Reason, What: what, Next: next}, 4096)
 		return
@@ -175,19 +175,30 @@ func bbMongoPCFailure(w http.ResponseWriter, err error) {
 	writeMongoFailure(w, http.StatusUnprocessableEntity, "other")
 }
 
+// bbHandoverOutcome is the one word of the audit line of a private-pipe hand-over: saved, the helper's or Unravis's fixed reason, or other.
+// It never holds a value of the login.
+func bbHandoverOutcome(err error) string {
+	if err == nil {
+		return "saved"
+	}
+	var te *blackbox.ThisPCError
+	if errors.As(err, &te) && te.Reason != "" {
+		return te.Reason
+	}
+	return "other"
+}
+
 // bbMongoCredential saves a typed Mongo login for the recorder on this PC. The user and password go to the key keeper and nowhere else:
 // the helper gets a one-time id and the keeper's pipe name, fetches them itself, tests them against the Mongo on this PC and seals them.
+// With no key keeper, the login goes to the helper over a one-time private pipe Unravis serves (blackbox.SetMongoCredentialsPipe) and
+// nowhere else.
 func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 	pc, ok := h.bbPC(w)
 	if !ok {
 		return
 	}
-	k := h.redisKeeperFor() // the one keeper of every typed secret; the kind says which it is
-	if k == nil && !h.demo {
-		s, _ := blackbox.MongoReasonWords(blackbox.ReasonMongoNeedsKeeper)
-		writeJSON(w, http.StatusServiceUnavailable, bbFailure{Error: s, Reason: blackbox.ReasonMongoNeedsKeeper, What: s, Next: "Use the Unravis installer that sets up the key keeper."}, 4096)
-		return
-	}
+	k := h.redisKeeperFor()        // the one keeper of every typed secret; the kind says which it is
+	viaPipe := k == nil && !h.demo // no keeper: the login goes to the helper over a one-time private pipe (BL-998)
 	var req bbMongoCredentialReq
 	if !readMongoCredential(w, r, &req) {
 		return
@@ -221,7 +232,7 @@ func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 		recAuthDB = "admin"
 	}
 	ho := keeper.SecretHandover{ID: bbMongoDemoHandoverID}
-	if !h.demo {
+	if !h.demo && !viaPipe {
 		var err error
 		// A request that is cancelled after the keeper stored the secret must still learn its id, or it cannot revoke it.
 		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), bbActionTimeout)
@@ -246,9 +257,19 @@ func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 			_ = k.RevokeSecretHandover(rctx, ho.ID)
 		}()
 	}
-	user, password = "", ""
-	req = bbMongoCredentialReq{}
-	n, err := pc.SetMongoCredentials(ctx, ho.ID, ho.Pipe, address, authDB, wide)
+	var n int
+	var err error
+	if viaPipe {
+		var delivered bool
+		n, delivered, err = pc.SetMongoCredentialsPipe(ctx, user, password, address, authDB, wide)
+		h.event(r, "blackbox_login_handover", "kind", blackbox.HandoverMongo, "via", "private-pipe", "delivered", delivered, "outcome", bbHandoverOutcome(err))
+		user, password = "", ""
+		req = bbMongoCredentialReq{}
+	} else {
+		user, password = "", ""
+		req = bbMongoCredentialReq{}
+		n, err = pc.SetMongoCredentials(ctx, ho.ID, ho.Pipe, address, authDB, wide)
+	}
 	if err != nil {
 		bbMongoPCFailure(w, err)
 		return

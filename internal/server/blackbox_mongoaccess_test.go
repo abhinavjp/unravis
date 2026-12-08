@@ -155,15 +155,16 @@ func TestMongoCredentialRouteWideNeedsAccept(t *testing.T) {
 	}
 }
 
-func TestMongoCredentialRouteKeeperMissing(t *testing.T) {
+func TestMongoCredentialRouteWithoutKeeperUsesThePrivatePipe(t *testing.T) {
+	// A PC set up only for one person has no key keeper: the typed login goes to the helper over the app's one-time pipe instead.
 	b := newBBEnv(t, nil)
 	res := b.post(mongoCredPath, mongoBody)
-	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), `"reason":"mongo-needs-keeper"`) {
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"ok":true`) {
 		t.Errorf("%d %s", res.Code, res.Body)
 	}
 	assertNoSecret(t, map[string]string{"body": res.Body.String()})
-	if got := b.pc.callLog(); len(got) != 0 {
-		t.Errorf("the PC was changed: %v", got)
+	if got := b.pc.callLog(); len(got) != 1 || got[0] != "set-mongo-credentials" {
+		t.Errorf("the PC calls were %v", got)
 	}
 }
 

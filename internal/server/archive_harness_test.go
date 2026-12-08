@@ -152,15 +152,18 @@ func (a *archPC) jobOf(id, kind string) fileJobDTO {
 	return j
 }
 
-// wait polls the job until it is no longer running.
+// wait waits on the job's done channel until it is no longer running.
 func (a *archPC) wait(id, kind string) fileJobDTO {
 	a.t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		if j := a.jobOf(id, kind); j.State != fileJobRunning {
-			return j
+	if job := a.handler().caseFiles().jobs.get(kind, casestore.CaseID(id)); job != nil {
+		select {
+		case <-job.done:
+		case <-time.After(30 * time.Second):
+			a.t.Fatalf("%s job did not end", kind)
 		}
-		time.Sleep(5 * time.Millisecond)
+	}
+	if j := a.jobOf(id, kind); j.State != fileJobRunning {
+		return j
 	}
 	a.t.Fatalf("%s job did not end", kind)
 	return fileJobDTO{}

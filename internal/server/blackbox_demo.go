@@ -931,3 +931,19 @@ func jsonBytes(v any) []byte {
 	raw, _ := json.Marshal(v)
 	return raw
 }
+
+// SetMongoCredentialsPipe pretends to hand the typed Mongo login to the helper over the one-time pipe. It reads and keeps nothing.
+func (p *simPC) SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool) (int, bool, error) {
+	if err := p.enter(ctx, "set-mongo-credentials"); err != nil {
+		return 0, false, err
+	}
+	return 3, true, nil
+}
+
+// SetRedisPasswordPipe pretends to hand the typed Redis password to the helper over the one-time pipe. It reads and keeps nothing.
+func (p *simPC) SetRedisPasswordPipe(ctx context.Context, user, password string) (bool, error) {
+	if err := p.enter(ctx, "set-redis-password"); err != nil {
+		return false, err
+	}
+	return true, nil
+}

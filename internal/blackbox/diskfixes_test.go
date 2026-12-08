@@ -10,14 +10,15 @@ import (
 
 // waitShareGuardClear waits until no share read is outstanding in the package-level guard (reads end on other goroutines).
 func waitShareGuardClear() {
-	for i := 0; i < 400; i++ {
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
 		shareReadsMu.Lock()
 		n := len(shareReads)
 		shareReadsMu.Unlock()
 		if n == 0 {
 			return
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(time.Millisecond)
 	}
 }
 

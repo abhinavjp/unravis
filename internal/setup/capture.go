@@ -116,7 +116,7 @@ func CaptureScenarios() map[string]UIBackend {
 		{"verify", "Check that Unravis starts"}}
 	machineSteps := [][2]string{{"close-app", "Close Unravis"}, {"program-folder", "Make the program folder"}, {"copy-files", "Copy the program files"},
 		{"shared-folder", "Make the shared data folder"}, {"anchor", "Record the shared folder for Unravis"},
-		{"keeper-service", "Set up the key keeper service"}, {"blackbox", "Set up the Blackbox recorder"},
+		{"keeper-service", "Set up the key keeper service"}, {"reader-pin", "Record the AI reader for the key keeper"}, {"blackbox", "Set up the Blackbox recorder"},
 		{"shortcuts", "Add the Start menu shortcut"}, {"arp", "Add Unravis to Installed apps"}, {"state", "Save the setup choices"},
 		{"verify", "Check that Unravis starts"}}
 	all := func(steps [][2]string, st StepState) []StepEvent {
@@ -220,7 +220,7 @@ func CaptureScenarios() map[string]UIBackend {
 	un.Mode = OpUninstall
 	un.Installed = &UIInstalled{Version: version, Scope: ScopeMachine, Location: machineLoc, BlackboxName: "web-01"}
 	un.Data = []UIDataPlace{{Kind: "cases", Folder: `C:\ProgramData\Unravis`, Bytes: 3_435_973_837}, {Kind: "recordings", Folder: `D:\UnravisBlackbox`, Bytes: 1_181_116_006}}
-	unSteps := [][2]string{{"close-app", "Close Unravis"}, {"blackbox", "Remove the Blackbox recorder"}, {"keeper-service", "Remove the key keeper service"},
+	unSteps := [][2]string{{"close-app", "Close Unravis"}, {"blackbox", "Remove the Blackbox recorder"}, {"keeper-service", "Remove the key keeper service"}, {"reader-pin", "Remove the AI reader record"},
 		{"shortcuts", "Remove the shortcuts"}, {"arp", "Remove Unravis from Installed apps"}, {"program-files", "Remove the program files"}, {"data", "Deal with your data"}}
 	uninstall := &ScriptedBackend{St: un, Script: finished(unSteps, nil),
 		Res: Result{Outcome: OutcomeDone, Version: version, Message: "Unravis is removed.",
