@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "item": "bl1000-flaky-tests",
+  "title": "Tests: composition, share and ops parent-exit tests wait on conditions instead of wall-clock limits (BL-1000, part 1)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T01:57:49.535Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T01:57:49.535Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T01:57:49.535Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T01:57:49.535Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T01:57:49.535Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:dba47d5"
+          ],
+          "rev": "dba47d5846b87ac1ee1d0c92fd5a0e7ca3b3e578",
+          "at": "2026-12-08T01:57:50.343Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:dba47d5"
+          ],
+          "rev": "dba47d5846b87ac1ee1d0c92fd5a0e7ca3b3e578",
+          "at": "2026-12-08T01:58:01.929Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:107003c"
+          ],
+          "rev": "107003c72f726a91a9df7f3f560e2b2f2f9e387c",
+          "at": "2026-12-08T02:53:16.588Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:107003c"
+          ],
+          "rev": "107003c72f726a91a9df7f3f560e2b2f2f9e387c",
+          "at": "2026-12-08T02:53:26.286Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:a6603ff"
+          ],
+          "rev": "a6603ffa20fa5eed7a00e4a311845b2f76aa2d5d",
+          "at": "2026-12-08T03:03:11.750Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a6603ff"
+          ],
+          "rev": "a6603ffa20fa5eed7a00e4a311845b2f76aa2d5d",
+          "at": "2026-12-08T03:03:21.232Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:e6b89bd"
+          ],
+          "rev": "e6b89bd87f9e6d117de4fc6ef246e66064d82963",
+          "at": "2026-12-08T03:41:37.875Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e6b89bd"
+          ],
+          "rev": "e6b89bd87f9e6d117de4fc6ef246e66064d82963",
+          "at": "2026-12-08T03:41:47.084Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-08T03:41:47.084Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T01:57:49.535Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T01:57:49.535Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T01:57:49.535Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Tests: composition, share and ops parent-exit tests wait on conditions instead of wall-clock limits (BL-1000, part 1)"
+    },
+    {
+      "at": "2026-12-08T01:57:49.535Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T01:57:49.535Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T01:57:49.535Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T01:57:49.535Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T01:57:49.535Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T01:57:49.535Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1000-flaky-tests\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-08T01:57:50.343Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-08T01:58:01.929Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T02:53:16.588Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T02:53:26.286Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T03:03:11.750Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-08T03:03:21.232Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T03:41:37.875Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-08T03:41:47.084Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1000-flaky-tests",
+    "thread": null,
+    "backlog": []
+  }
+}
