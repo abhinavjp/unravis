@@ -330,7 +330,7 @@ func simIISRows(r simRec, t time.Time, step time.Duration, first bool) *blackbox
 	k := int(t.Sub(start) / step)
 	g := &blackbox.IISLogGroup{}
 	if !reset {
-		g.CoverSec = uint32(step / time.Second)
+		g.CoverSec = uint32(step / time.Second) //nolint:gosec // whole seconds of a small demo step
 	}
 	sites := []struct {
 		name, label string
@@ -360,11 +360,11 @@ func simIISRows(r simRec, t time.Time, step time.Duration, first bool) *blackbox
 			p50, p95, p99, mx = 800, 7000, 31000, 58000
 		}
 		counts := &blackbox.IISLogCounts{
-			Requests: uint64(req), Status2xx: uint64(req - n3 - n4 - n5), Status3xx: uint64(n3), Status4xx: uint64(n4),
+			Requests: uint64(req), Status2xx: uint64(req - n3 - n4 - n5), Status3xx: uint64(n3), Status4xx: uint64(n4), //nolint:gosec // demo counts are small and not negative
 			Status5xx: uint64(n5), Status503: uint64(n503),
 		}
 		times := &blackbox.IISLogTimes{
-			Timed: uint64(timed), Over1s: uint64(o1), Over5s: uint64(o5), Over30s: uint64(o30),
+			Timed: uint64(timed), Over1s: uint64(o1), Over5s: uint64(o5), Over30s: uint64(o30), //nolint:gosec // demo counts are small and not negative
 			P50Ms: p50, P95Ms: p95, P99Ms: p99, MaxMs: mx,
 		}
 		site.IISLogCounts, site.IISLogTimes = counts, times
@@ -376,7 +376,7 @@ func simIISRows(r simRec, t time.Time, step time.Duration, first bool) *blackbox
 			site.IISLogTimes = nil
 			site.Flags = []string{blackbox.IISLogFlagUnverified}
 		case si.name == "W3SVC1" && at(140, 150):
-			site.BehindBytes = uint64(2<<20) + uint64(k%40)*(64<<10)
+			site.BehindBytes = uint64(2<<20) + uint64(k%40)*(64<<10) //nolint:gosec // demo counts are small and not negative
 			site.Flags = []string{blackbox.IISLogFlagBehind}
 			g.ReadCapped = true
 		case si.name == "W3SVC12" && at(160, 170):
