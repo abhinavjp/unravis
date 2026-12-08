@@ -1,5 +1,7 @@
 # BL-1010 Central pull finished (R3): context
 
+> **Replan 2026-12-08.** Everything in this item except P-06 (the audit actor helper) is deferred last: the owner's main flow has no central Unravis (the RC agent reaches the Salt master, the master reaches the minion, the minion reaches that server's own Unravis). Answered: D-2 and D-8 A. The other decisions stay open and are asked again only when the owner re-opens the central flow.
+
 ## Goal
 
 **Problem.** R3 says one central dashboard must pull from the Blackbox on every server, with host names equal to each server's Salt name (its minion id, for example `BG-SRV-UK-01`), so an agent can join evidence with alerts. The pull itself works (BL-732, live 28 Nov: 52 of 52 files, 98.5 MB from BG-SRV-UK-01), but four things are missing:

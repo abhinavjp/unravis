@@ -1,5 +1,7 @@
 # P-05 CLI `unravis blackbox series --rank`
 
+> **Update 2026-12-08 (owner decision BL-1012 D-1 C).** The answer carries TWO lists, `ranked.changedFirst` (earliest start first) and `ranked.changedMost` (largest change first), each with up to 10 items. There is no single `ranked.items` list and no single `rank` field any more; an item carries `firstRank` and `mostRank`. Where this packet still says `ranked.items`, `scoreRank`, "17" saved example answers or "at most 10 items" for the whole answer, read the two-list shape of `spec.md` REQ-004, REQ-011 and REQ-015.
+
 Item folder: `.forge/bl-1012-ranked-answers/` (spec.md, decisions.md, context.md). Wave W0 step 10. Risk low. Release: rc.84. Lane D: after P-04, before P-07 (SHARED-RULES R1); rebase on develop first.
 
 ## Outcome
@@ -21,9 +23,9 @@ The CLI series command accepts `--rank`, sends it to the series route (P-02) and
 
 ## Changes
 
-1. `--rank` (bool, default false), help text: "Also list which figures changed first, and by how much. This is order and size, not cause."
+1. `--rank` (bool, default false), help text: "Also list which figures changed first and which changed most, and by how much. This is order and size, not cause."
 2. `-o json`: the `ranked` object is printed exactly as the route returned it.
-3. Default output: a header line ("Figures that changed first, in time order"), then one row per item: time (UTC), figure label, direction, normal, peak, then the `says` sentence under it for item 1 only; the last line is the closing sentence of REQ-013. An empty list prints the `note` in words (REQ-021).
+3. Default output: a header line ("Figures that changed first, in time order"), then one row per item of `changedFirst`: time (UTC), figure label, direction, normal, peak, then the `says` sentence under it for item 1 only; then a second header line ("Figures that changed most"), the same columns for `changedMost`; the last line is the closing sentence of REQ-013. An empty answer prints the `note` in words (REQ-021).
 4. Fragment and generated files: write the fragment (new optional flag `--rank`; additive); run the three update commands and keep only the diff that names the new flag.
 5. Tests: `TestBL1012CLIFlag` (flag registered, schema property present), `TestBL1012CLIBody` (body holds `rank:true`; no `rank` field when false), `TestBL1012CLIWords` (default output holds no forbidden word of REQ-013), `TestBL1012CLIEmptyNote` (an empty list prints the note).
 

@@ -1,5 +1,7 @@
 # P-07 security-review (Opus)
 
+> **HELD 2026-12-08 (owner answered BL-1007 D-1 B).** This packet was written for the A design (a prepared command, no switch in the window). It is superseded by the B plan (P-10 to P-20) and is NOT built. It stays here for reference: P-10 decides what carries over, and P-13 and P-16 carry over the read helper, the read route and the web library. It has no place in the dependency graph.
+
 Item folder: `.forge/bl-1007-ai-readable-mark/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W1, after P-02, P-03, P-04, P-09, P-05 and P-06 are built on the feature branch; the merge to develop waits for the verdict. Release: rc.85. Risk medium. This packet REVIEWS the Keeper client read, a security policy screen and a pasted administrator command; it changes no product code. Model: Opus (owner rule: Opus only for security and design review). The groomer does not do this review.

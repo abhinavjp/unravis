@@ -1,5 +1,7 @@
 # P-01 Shared series code: deadlock markers, top statements, plan-seen marks
 
+> **Update 2026-12-08 (owner decision BL-1004 D-7 A).** The owner accepted finding F-02 of the security review record: the plan-cache read `bb:qhash` is acceptable in **Deep mode only**, with five guard rails (Deep only; measured on the target server first; switched back off if the measured cost is not small; no change of cadence or cap without a new footprint record; the owner's written acceptance beside BL-102). The 2026-11-13 BL-102 rejection is reversed for this one read (reversal recorded in `docs/research/blackbox-sql-security-review.md`, `docs/BACKLOG.md` BL-102 and the record's section "Owner decision on F-02"). Effect here: none on the build. The read side keeps working on the `qhash` rows that Deep produces.
+
 Item folder: `.forge/bl-1004-sql-deadlocks-top-statements/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root (lines starting `pwsh` excepted). `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
 
 Wave W0 step 1 (runs in parallel with P-00 and P-03). Release: rc.84. Risk: medium (the series answer is read by the web, the CLI, MCP and Code mode, and by old recordings).
