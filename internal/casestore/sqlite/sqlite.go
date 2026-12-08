@@ -52,6 +52,11 @@ type Options struct {
 	// Root is the folder that holds one sub-folder per case. Required. Use
 	// DefaultRoot for the per-user location.
 	Root string
+	// KeepRootACL leaves the access list of Root as it is. The shared layout sets it: the installer made that folder and gave it its
+	// list (administrators, the system, the key keeper, and everyone signed in may list it and add a case). A person who is not an
+	// administrator may not change that list, so rewriting it to "this person only" fails with "Access is denied" and, for an
+	// administrator, would lock every other person out. Case folders inside it still get the owner-only list.
+	KeepRootACL bool
 	// Protector seals case.key and manifest.dat of a case sealed with DPAPI. Default:
 	// DPAPI for the current user.
 	Protector sealedfile.Protector
@@ -197,8 +202,10 @@ func New(opt Options) (*Store, error) {
 	// root left by an older build or made by hand would otherwise keep its
 	// inherited ACL. SecureDir sets the same two entries each time, so a second
 	// call changes nothing.
-	if err := casestore.SecureDir(root); err != nil {
-		return nil, err
+	if !opt.KeepRootACL {
+		if err := casestore.SecureDir(root); err != nil {
+			return nil, err
+		}
 	}
 	return &Store{opt: opt, root: root, open: map[casestore.CaseID]*caseState{}, erasing: map[casestore.CaseID]bool{}}, nil
 }

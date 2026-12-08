@@ -183,7 +183,7 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 		legacyCheck = seams.wrapLegacy(legacyCheck)
 	}
 	store, err := sqlite.New(sqlite.Options{
-		Root: root, Protector: protector, OnErase: onErase,
+		Root: root, KeepRootACL: st.layout.Shared(), Protector: protector, OnErase: onErase,
 		Protectors: session.Lookup, NewCaseKind: session.NewCaseKind,
 		LegacyCheck: legacyCheck, LegacyDone: session.LegacyDone,
 		Now: seams.now, NewID: seams.newID, NewKeySalt: seams.keySalt,

@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "item": "rc84-bl1009-p03-minute-fold",
+  "title": "BL-1009 P-03: per-minute fold and merge types",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b677bdc"
+          ],
+          "rev": "b677bdc25d88933904cced342d9e72758865e307",
+          "at": "2026-12-08T15:10:37.714Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b677bdc"
+          ],
+          "rev": "b677bdc25d88933904cced342d9e72758865e307",
+          "at": "2026-12-08T15:10:51.323Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5e9d94b"
+          ],
+          "rev": "5e9d94b407425649e90aa8cf898d6297bd611c38",
+          "at": "2026-12-08T15:44:03.569Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5e9d94b"
+          ],
+          "rev": "5e9d94b407425649e90aa8cf898d6297bd611c38",
+          "at": "2026-12-08T15:44:18.141Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-08T15:44:18.141Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1009 P-03: per-minute fold and merge types"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc84-bl1009-p03-minute-fold\",\"thread\":null,\"backlog\":[\"BL-1009\"]}"
+    },
+    {
+      "at": "2026-12-08T15:10:37.714Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T15:10:51.323Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T15:44:03.569Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-08T15:44:18.141Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc84-bl1009-p03-minute-fold",
+    "thread": null,
+    "backlog": [
+      "BL-1009"
+    ]
+  }
+}
