@@ -53,9 +53,19 @@
           "rev": null,
           "at": "2026-12-08T04:11:33.117Z",
           "note": "nachi 2026-12-08 04:11 UTC, prototype sha256 f92dcafb"
+        },
+        {
+          "name": "owner-approved",
+          "result": "pass",
+          "evidence": [
+            "docs/factory/vision/APPROVAL.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T08:26:28.110Z",
+          "note": "nachi 2026-12-08 07:55 UTC, prototype sha256 11be2f48 (kanban, stage tags); supersedes f92dcafb"
         }
       ],
-      "updatedAt": "2026-12-08T04:11:33.117Z"
+      "updatedAt": "2026-12-08T08:26:28.110Z"
     },
     "clarify": {
       "status": "pending",
@@ -141,6 +151,12 @@
     },
     {
       "at": "2026-12-08T04:11:33.117Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "owner-approved: pass"
+    },
+    {
+      "at": "2026-12-08T08:26:28.110Z",
       "event": "gate",
       "stage": "prototype",
       "detail": "owner-approved: pass"
