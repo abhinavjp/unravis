@@ -1,4 +1,4 @@
-# The finished factory: specification (revision 3, 2026-12-08)
+# The finished factory: specification (revision 4, 2026-12-08)
 
 Status: draft for review, revised after the independent evaluator ([reviews/evaluator-r1.md](reviews/evaluator-r1.md): 4 blockers, 16 majors; all addressed below, see section 10). Stops at the approval boundary: nothing here is built until the review and the prototype approval are recorded. Facts about today: [GAP-ANALYSIS.md](GAP-ANALYSIS.md). Order and dependencies: [ROADMAP.md](ROADMAP.md). The screen: `docs/prototypes/factory-board/`.
 
@@ -194,24 +194,20 @@ An action is `{id, key, kind, item, why, since, command|requestTemplate, guard, 
 
 Prototype (iteration 2): `docs/prototypes/factory-board/factory-board-prototype.html`; keep, merge, remove table: `docs/prototypes/factory-board/ITERATION-2.md`.
 
-### 6.1 Layout (revision 3; replaces the three zones under a big verdict)
+### 6.1 Layout (revision 4, simplified on 8 Dec after nachi found rev 3 "complicated"; basis: `docs/prototypes/research/factory-simplify.md`)
 
-A slim top bar with persistent navigation (Overview, Work, Decisions, Jobs, Evidence, Health, Efficiency, Activity; counts on each), then pages. The **Overview** answers six questions without scrolling at 1440x900 and uses the full width (at most 12% empty margin at 1920):
+One calm screen, fixed order, plain words, at most 12 numbers visible (enforced by a test):
 
-| Cell or column | Answers | Content |
+| Part | Answers | Content |
 |---|---|---|
-| Needs you | what needs me and why | desk count and the first reason in words |
-| Doing now | what is it doing, what next | running CI, hub jobs, sessions; next planned step |
-| Delivered | what was delivered, is it verified | merged items; "verified n of m" where verified means every required gate passed, evidence resolves, gate revision equals head |
-| Blocked | why, what recovery is underway | top blocker and its recovery state (watchdog, conductor, waiting for you, none exists) |
-| Getting better | faster, cheaper, more autonomous | three indicators; "no trend yet" until 3 daily snapshots exist |
-| **Your desk** (column) | only you | decision rounds, approvals, live tests, Claude questions; never collapsed |
-| **Work board** (column) | all items | every item visible, groups expanded, one honest line each, filter chips; click opens a split-view detail pane |
-| **Proof and health** (column) | on demand | speed against targets, truth of done, conductor and thread health |
+| State line | is it OK, what now | one icon, one word (Healthy, Needs you, Stuck, Problem) and one plain sentence derived from data; the same word in a chip in the top bar |
+| **Needs you** (inbox) | what needs me and why | one card per item (decision round, approval, live test, Claude question), each with the exact thing and one button; empty and calm when nothing |
+| **The work** | what is the factory doing, what was delivered | four columns (Planning, Building, Checking, Delivered), one line per item; stuck or unproven marked in the line; "N marked merged, none proven. Why?" as one line, rows behind "Show them"; "See as a list" |
+| Three numbers | is the delivered work genuinely checked, is it getting faster, how hands-off is it | Verified n of m; Speed (slowest PR check and full CI against 5 and 15 minutes); Hands-off (share of moves the factory made itself, "not measured yet" until recorded); each opens its detail |
 
 ### 6.2 Progressive disclosure
 
-Nothing that needs a decision or shows a failure is behind a tab or a collapsed group. A row opens a detail pane beside the list (context stays): stage, gates with revision awareness, PR and checks, linked prototype revision and review evidence, linked decision rounds, linked jobs, requests, failure reason, next action. Pages: Work (full table, filters), Decisions (rounds and answers), Jobs, Evidence (gates, failures, screens coverage), Health (sources, threads, recovery log, conductor plan), Efficiency (speed, cost, touches, learning), Activity.
+Top bar: brand, state chip, Ask Claude, one **Details** menu: Decisions, Evidence, Jobs, Health, Efficiency, Activity, and Approval while one is waiting. Each Details page opens with one sentence on what it is for and folds secondary tables behind "Show more". An item opens a split-view detail beside the board (gates with revision awareness, PR, prototype revision and review evidence, jobs, decision rounds, failure reason, next action). Hub load is shown only on Health, labelled "not your Claude quota". Internal names (conductor, gates, head revision, hub lanes) appear only in Details and tooltips. All of 6A (V1 to V13) is kept; only its first-screen weight changed.
 
 ### 6.3 Buttons
 
