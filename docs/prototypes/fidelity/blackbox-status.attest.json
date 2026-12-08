@@ -1,39 +1,39 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "f91fd4423ae4cf72724e198829483644219377efc7fc206607acb25321777381",
-  "builtTreeHash": "0c525bd091538099b378df5f650adfc2df944b660b61700873266589cdc597a3",
-  "generatedAt": "2026-12-07T08:39:35.636Z",
+  "prototypeSha256": "3c199893f44cdba646516a222ce728fde69df9dea4b49f90c4f43c2ce6215d9e",
+  "builtTreeHash": "b0300bb3c82b22f7f7ce4c1e81a98f54382ed1a973190300cf459195720bfbd6",
+  "generatedAt": "2026-12-08T09:23:17.908Z",
   "gate": {
-    "states": 10056,
-    "pass": 10056,
+    "states": 10260,
+    "pass": 10260,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 2172,
-    "verdictsStructural": 7884,
-    "verdictsTotal": 10056,
+    "verdictsMatches": 4,
+    "verdictsStructural": 10256,
+    "verdictsTotal": 10260,
     "reviewScopeApproved": true
   },
   "deviations": [
     {
       "id": "DEV-1",
-      "note": "The host row keeps its existing \"More about this recorder\" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.",
+      "note": "The host row keeps its existing \"More about this recorder\" fold (Apply, Snapshot, Remove, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. Also approved by nachi on 7 Dec 2026 21:07 UTC (cmsg_0154i2a1DFEjyop1DCimMhQMPEc3771HTj5XHpsjaacevX) and on 8 Dec 2026 07:55 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM2cNtWEtUTgw8Soen27mThP): the new Open charts button sits in the row, and the boxes that follow the row’s container width (the button row, and on a phone the 44 px tall Open status button) may differ by a few pixels (the app’s row is 433 px against 526 px at 1440 and 325 px against 332 px at 390). The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.",
       "approved": true,
-      "states": 1208
+      "states": 1308
     },
     {
       "id": "DEV-7",
       "note": "Another server: a Blackbox on another server reports its SQL state and disk, but not Redis or MongoDB. The prototype says \"Not found on this server\", \"Refused\" or \"No answer\" for them. The built card says \"Not known from here\", because saying more would be untrue. SQL \"off\" is shown as \"Off\" with \"This Blackbox reports SQL as off.\" A Blackbox on another server also does not report its \"stop below N% free\" floor, so the disk note says only \"63% free.\" The same holds for the account the recorder runs as, the drive letter on the disk screen (it says \"Not named by the recorder\", because the recorder does not send it) and the free percentage (\"Not read\"), and the folder, which the built screen shows as the shared path this PC reaches it by. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved.",
       "approved": true,
-      "states": 264
+      "states": 280
     },
     {
       "id": "DEV-13",
       "note": "Box sizes on another server that follow DEV-7’s shorter or longer words (\"Not known from here\" is wider than \"Not found on this server\", and the Redis and MongoDB lines wrap differently). It covers only the sizes of the chip, the card line, the card top, the headline, the detail box, the help box and the pop-up body, only on another server. Colours, fonts and order are never covered. Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2); narrowed from the earlier catch-all now that DEV-2, 3, 5, 6, 9, 10, 14, 15 and 16 are fixed.",
       "approved": true,
-      "states": 44
+      "states": 60
     },
     {
       "id": "DEV-18",
@@ -42,19 +42,25 @@
       "states": 0
     },
     {
+      "id": "DEV-19",
+      "note": "The charts window itself. The prototype draws a stand-in (a yellow \"PROTOTYPE: sample curves. The real charts open here.\" banner over two sample curves); the app opens the existing real charts window, which this change does not touch. In the gate fixture the recorder has no readings to send, so the real window shows its own \"Something went wrong\" notice and the test stub answers its readings request with 501. What is compared is the door: the Open charts buttons in the row and in the status headline (names, order, sizes, the disabled state with its reason) and the status screen behind the window. The charts window is not compared; its own behaviour is covered by the bb-charts and bb-open-charts specs. Approved by nachi on 7 Dec 2026 21:07 UTC (cmsg_0154i2a1DFEjyop1DCimMhQMPEc3771HTj5XHpsjaacevX): \"approve both\". The same message approves adding the row-btns box to DEV-1 (the 433 px against 526 px container width).",
+      "approved": true,
+      "states": 24
+    },
+    {
       "id": "LIM-2",
       "note": "NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay \"Not known from here\"). Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).",
       "approved": true,
-      "states": 392
+      "states": 416
     },
     {
       "id": "LIM-3",
       "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
       "approved": true,
-      "states": 724
+      "states": 740
     }
   ],
-  "reportDir": "D:/Scratch/fid2/run",
+  "reportDir": "D:/Scratch/bb-open-charts-work/gate9",
   "packets": {
     "count": 7,
     "withHubJob": 2,

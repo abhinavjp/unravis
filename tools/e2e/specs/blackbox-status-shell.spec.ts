@@ -118,11 +118,11 @@ test('BBST-1 drawer tools open their own screens and recorder actions stay reach
     await popup.locator('.x').click();
     await expect(tool(host, name)).toBeFocused();
   }
-  // covers: data-recorder-tool=check-local, data-recorder-tool=charts, data-recorder-tool=tutorial
+  // covers: data-recorder-tool=check-local, data-act=open-charts, data-recorder-tool=tutorial
   const reply = page.waitForResponse((response) => /\/api\/blackbox\/[^/]+\/check$/.test(response.url()));
   await tool(host, 'check-local').click();
   expect((await reply).ok()).toBe(true);
-  await tool(host, 'charts').click();
+  await host.locator('[data-act="open-charts"][data-where="row"]').click();
   const charts = page.getByRole('dialog', { name: 'Charts: web-a' });
   await expect(charts).toBeVisible();
   if (await page.getByRole('button', { name: 'Skip tour' }).isVisible()) await page.getByRole('button', { name: 'Skip tour' }).click();

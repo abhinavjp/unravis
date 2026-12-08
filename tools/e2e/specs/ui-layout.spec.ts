@@ -1,4 +1,4 @@
-import { recorderMore } from '../support/bbStatus';
+import { openChartsFromRow } from '../support/bbStatus';
 // Layout fixes the UI audit found (BL-472 to BL-478, BL-482). These measure the real page in a real browser: sizes, positions and
 // computed colours, never the CSS text. A later rule that wins over a fixed one makes them fail, a harmless rewrite of the CSS does not.
 //   UIFIX-01  Place a Blackbox: the close button does not sit on a step name (BL-473)
@@ -187,8 +187,7 @@ test('UIFIX-06b All operations, Breakdown: "Show matching requests" buttons are 
 
 test('UIFIX-06d Blackbox charts: "Stop showing" and "Mark the line" are 24 px or more', async ({ page }) => {
   await openBlackbox(page);
-  const more = await recorderMore(page, 'web-a');
-  await more.locator('[data-recorder-tool="charts"]').click();
+  await openChartsFromRow(page, 'web-a');
   const charts = page.locator('dialog.bbc[open]');
   await expect(charts.locator('canvas').first()).toBeVisible();
   const rowButtons = charts.locator('.bbc-rowbtn');
@@ -347,8 +346,7 @@ test('UIFIX-09c Help guide index: the table keeps every row height', async ({ pa
 
 test('UIFIX-09d Blackbox charts: the figures table keeps its row heights and column widths', async ({ page }) => {
   await openBlackbox(page);
-  const more = await recorderMore(page, 'web-a');
-  await more.locator('[data-recorder-tool="charts"]').click();
+  await openChartsFromRow(page, 'web-a');
   await expect(page.locator('dialog.bbc[open] canvas').first()).toBeVisible();
   await expect(page.locator('dialog.bbc[open] .bbc-x').first()).toBeVisible();
   await expectSameAsDevelop(page, 'dialog.bbc[open] table:has(.bbc-x)', 'Charts figures');
@@ -599,8 +597,7 @@ for (const scheme of ['dark', 'light'] as const) {
 // charts, the bar and the title must not move, and in the side column only what comes below the strip moves down.
 async function openCharts(page: Page): Promise<void> {
   await openBlackbox(page);
-  const more = await recorderMore(page, 'web-a');
-  await more.locator('[data-recorder-tool="charts"]').click();
+  await openChartsFromRow(page, 'web-a');
   await expect(page.locator('dialog.bbc[open] canvas').first()).toBeVisible();
 }
 

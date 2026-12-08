@@ -1,4 +1,4 @@
-import { openStatus, openRecorderTool, recorderMore } from '../support/bbStatus';
+import { openStatus, openRecorderTool, openChartsFromRow } from '../support/bbStatus';
 // UI sweep F4 (Blackbox, Unravis Lite, Releases): focus stays put after a button runs, the Place wizard keeps its size and Next
 // button, the status pop-up and charts use the new plain words. Reads the demo Blackbox "web-a". Needs UNRAVIS_EXE like the
 // other specs. Not run in the sweep session (no Windows exe there); the same steps were checked on a Linux demo build.
@@ -65,8 +65,7 @@ test('SWEEP-F4-12: the Place wizard keeps the same height and Next button positi
 });
 
 test('SWEEP-F4-17: the charts show one coloured legend per chart and a Zoom group', async ({ page }) => {
-  const more = await recorderMore(page, 'web-a');
-  await more.locator('[data-recorder-tool="charts"]').click();
+  await openChartsFromRow(page, 'web-a');
   const charts = page.locator('dialog.bbc[open]');
   await expect(charts.locator('canvas').first()).toBeVisible();
   await charts.getByRole('button', { name: 'Is the disk slow?' }).click();
