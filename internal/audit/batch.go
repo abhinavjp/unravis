@@ -21,7 +21,7 @@ type BatchPlan struct {
 // PlanBatches resolves IDs first, then unambiguous labels, without making queries.
 func PlanBatches(names []string, sources []Source) (BatchPlan, error) {
 	if len(names) == 0 || len(names) > 40 {
-		return BatchPlan{}, errors.New("Give between 1 and 40 sources at a time; split the list.")
+		return BatchPlan{}, errors.New("Give between 1 and 40 sources at a time; split the list.") //nolint:staticcheck // ST1005: this sentence is shown to a person as written
 	}
 	var plan BatchPlan
 	seen := make(map[string]bool)
