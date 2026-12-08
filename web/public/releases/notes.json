@@ -8,21 +8,12 @@
       "highlights": [],
       "changes": [
         "On a PC set up for everyone, your cases list now opens for people who are not administrators. Before, it showed \"Your cases could not be loaded\" and Create a new case stayed off.",
-        "RC Agent completion grooming: hub research notes, groomed work items BL-1002..1010 and BL-1012 (discover, spec, plan, 119 packets)",
         "ops live: keep option text that failed its check out of the audit line; MCP live refusal wording (OPS-R4B-F2 part)",
         "RC Agent completion grooming package: two goldfish rounds, 126 packets, shared rules, graph and waves, decision list, explorer",
         "factory: sync gates for ops-live-f2",
         "Shared layout: keep the installer's access list on the cases folder so a non-administrator can open the cases list",
         "factory: start project-thread-mnrbgu",
         "factory: sync gates for project-thread-mnrbgu",
-        "BL-1002 P-01: IIS request log series keys and flags",
-        "BL-1009 P-03: per-minute fold and merge types",
-        "BL-1004 P-00: security review record for BL-810 and BL-822",
-        "factory: start rc84-bl1002-p01-iis-series-keys",
-        "factory: sync gates for rc84-bl1002-p01-iis-series-keys",
-        "factory: start rc84-bl1009-p03-minute-fold",
-        "factory: sync gates for rc84-bl1009-p03-minute-fold",
-        "BL-1009 P-03: per-minute fold and merge types (fix)",
         "RC Agent: record nachi's wizard answers and re-plan the waves (no common Unravis for now)"
       ]
     },

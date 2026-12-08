@@ -1,7 +1,10 @@
 package blackbox
 
 import (
+	"bytes"
+	"encoding/xml"
 	"errors"
+	"io"
 	"io/fs"
 	"math"
 	"sort"
@@ -36,7 +39,8 @@ import (
 // Limits, said plainly:
 //   - Only daily W3C logs (IIS default, file names u_exYYMMDD.log). Sites set to hourly, weekly, monthly, size-based, NCSA,
 //     IIS-format or custom logging (logFormat and period in applicationHost.config, inherited from siteDefaults) are left
-//     out of the folder list without a row, and the central modes make the group "not applicable" with a reason.
+//     out of the folder list without a row. The group counts those sites, sites with logging off and sites covered by a
+//     central log in leftOut.
 //   - Cursors live in memory. After a recorder restart each folder attaches at the end of its newest file: requests
 //     written while the recorder was down are NOT counted, and the first row after the restart says "reset" and carries
 //     no counts. A folder that appears later attaches the same way.
@@ -82,12 +86,21 @@ const (
 // IISLogGroup is one sample's reading of the IIS request logs.
 type IISLogGroup struct {
 	Sites []IISLogSite `json:"sites,omitempty"`
+	// LeftOut counts sites excluded by their logging settings.
+	LeftOut *IISLogLeftOut `json:"leftOut,omitempty"`
 	// CoverSec is the seconds since this group's previous read (0 and omitted at the first read after a start).
 	CoverSec uint32 `json:"coverSec,omitempty"`
 	// Omitted is how many sites with logging on were not read because the group reads at most iisLogMaxSites.
 	Omitted uint32 `json:"omitted,omitempty"`
 	// ReadCapped says the shared byte cap stopped at least one folder with bytes still to read.
 	ReadCapped bool `json:"readCapped,omitempty"`
+}
+
+// IISLogLeftOut counts sites excluded for each logging configuration reason.
+type IISLogLeftOut struct {
+	NotDaily int `json:"notDaily"`
+	Off      int `json:"off"`
+	Central  int `json:"central"`
 }
 
 // IISLogSite is one site folder. Counts is nil when the row counted nothing (the cursor attached, or the folder could not
@@ -141,10 +154,11 @@ type IISLogSiteDir struct {
 	Dir  string // the folder: <log directory>\W3SVC<id>
 }
 
-// IISLogDiscovery is the list of site folders, or the plain reason there are none.
+// IISLogDiscovery lists site folders and exclusions, with a plain reason when there are no folders.
 type IISLogDiscovery struct {
-	Sites []IISLogSiteDir
-	Why   string
+	Sites   []IISLogSiteDir
+	LeftOut IISLogLeftOut
+	Why     string
 	// Failed says the settings could not be read just now (not that IIS has no sites). The group then keeps the folders
 	// it already reads, with their cursors, and asks again soon.
 	Failed bool
@@ -157,44 +171,80 @@ var iisLogSitesDefault = func() IISLogDiscovery { return DiscoverIISLogSites(OSS
 // DiscoverIISLogSites lists the IIS sites whose logging is on and the folder of each, in site-id order. Central logging
 // and a missing or empty configuration give no sites and a reason. It reads applicationHost.config once (at most 4 MiB).
 func DiscoverIISLogSites(env SourcesEnv) IISLogDiscovery {
+	// The manifest layout drops its site list in central mode. Retain the bytes from its one read to count those sites.
+	var config []byte
+	if read := env.ReadFile; read != nil {
+		env.ReadFile = func(path string, limit int64) ([]byte, error) {
+			data, err := read(path, limit)
+			config = data
+			return data, err
+		}
+	}
 	getenv := sourcesGetenv(env)
 	layout := iisLogLayoutOf(env, getenv, sourcesWindir(getenv))
 	switch {
 	case layout.Failed:
 		return IISLogDiscovery{Failed: true, Why: "the IIS settings could not be read just now"}
 	case layout.Central != nil:
-		return IISLogDiscovery{Why: "IIS writes one central log for all sites; only per-site daily logs are read"}
+		return IISLogDiscovery{
+			LeftOut: iisLogCentralLeftOut(config),
+			Why:     "IIS writes one central log for all sites; only per-site daily logs are read",
+		}
 	case len(layout.Sites) == 0:
 		return IISLogDiscovery{Why: "no IIS sites here (IIS is not installed, or this account cannot read its settings)"}
 	}
 	// A site with logging off, or one that does not write daily W3C files (hourly, weekly, size-based, NCSA, IIS-format
-	// or custom), is left out without a row: its folder has no u_exYYMMDD.log to read, and silence is the honest answer.
-	var out []IISLogSiteDir
-	var off, other int
+	// or custom), contributes an exclusion count and no site row.
+	var disc IISLogDiscovery
 	for _, s := range layout.Sites {
 		switch {
 		case s.LoggingOff:
-			off++
+			disc.LeftOut.Off++
 		case !s.DailyW3C:
-			other++
+			disc.LeftOut.NotDaily++
 		default:
-			out = append(out, IISLogSiteDir{ID: s.ID, Name: s.Name, Dir: s.Dir})
+			disc.Sites = append(disc.Sites, IISLogSiteDir{ID: s.ID, Name: s.Name, Dir: s.Dir})
 		}
 	}
-	if len(out) == 0 {
-		if other > 0 {
-			return IISLogDiscovery{Why: "no IIS site writes daily W3C logs (hourly, weekly, size-based, NCSA and IIS-format logs are not read)"}
+	if len(disc.Sites) == 0 {
+		if disc.LeftOut.NotDaily > 0 {
+			disc.Why = "no IIS site writes daily W3C logs (hourly, weekly, size-based, NCSA and IIS-format logs are not read)"
+		} else {
+			disc.Why = "IIS logging is switched off for every site"
 		}
-		return IISLogDiscovery{Why: "IIS logging is switched off for every site"}
+		return disc
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := strings.TrimLeft(out[i].ID, "0"), strings.TrimLeft(out[j].ID, "0")
+	sort.SliceStable(disc.Sites, func(i, j int) bool {
+		a, b := strings.TrimLeft(disc.Sites[i].ID, "0"), strings.TrimLeft(disc.Sites[j].ID, "0")
 		if len(a) != len(b) {
 			return len(a) < len(b)
 		}
 		return a < b
 	})
-	return IISLogDiscovery{Sites: out}
+	return disc
+}
+
+func iisLogCentralLeftOut(config []byte) IISLogLeftOut {
+	var cfg iisConfig
+	dec := xml.NewDecoder(bytes.NewReader(config))
+	// Match the manifest decoder's handling of the encoding declaration.
+	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
+	if err := dec.Decode(&cfg); err != nil {
+		return IISLogLeftOut{}
+	}
+	sites := cfg.AppHost.Sites
+	var leftOut IISLogLeftOut
+	for _, site := range sites.Site {
+		if !digitsOnly(strings.TrimSpace(site.ID)) {
+			continue
+		}
+		if strings.EqualFold(logAttr(site.LogFile.Enabled, sites.Defaults.LogFile.Enabled, "true"), "false") {
+			leftOut.Off++
+		} else {
+			leftOut.Central++
+		}
+	}
+	return leftOut
 }
 
 type iisLogFolder struct {
@@ -212,6 +262,7 @@ type iisLogGroup struct {
 	roundBytes uint64
 
 	folders  []*iisLogFolder
+	leftOut  *IISLogLeftOut
 	omitted  uint32
 	listedAt time.Time
 	// retryAt is when to ask again after a failed read of the settings (zero when the last read worked). Until then
@@ -234,7 +285,7 @@ func newIISLogGroup(d GroupDeps) (Group, error) {
 	}
 	g := &iisLogGroup{list: list, changed: d.ProcessSetChanged, buf: make([]byte, iisLogMinBuffer), roundBytes: iisLogRoundBytes}
 	disc := list()
-	if len(disc.Sites) == 0 {
+	if disc.Failed || (len(disc.Sites) == 0 && disc.LeftOut == (IISLogLeftOut{})) {
 		why := disc.Why
 		if why == "" {
 			why = "no IIS site log folders here"
@@ -253,6 +304,10 @@ func (g *iisLogGroup) Optional() bool { return true }
 func (g *iisLogGroup) apply(disc IISLogDiscovery) {
 	if disc.Failed {
 		return // the settings could not be read: keep what is being read, with its cursors
+	}
+	g.leftOut = nil
+	if leftOut := disc.LeftOut; leftOut != (IISLogLeftOut{}) {
+		g.leftOut = &leftOut
 	}
 	old := make(map[string]*iisLogFolder, len(g.folders))
 	for _, f := range g.folders {
@@ -353,7 +408,10 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 	}
 	n := len(g.folders)
 	if n == 0 {
-		return nil, errNotApplicable // IIS gone, or logging off everywhere: silence, never a row of zeros
+		if g.leftOut == nil {
+			return nil, errNotApplicable
+		}
+		return &IISLogGroup{LeftOut: g.leftOut}, nil
 	}
 
 	// Pass 1: every folder gets an equal share of the round cap. Pass 2 hands what is left over to the folders that
@@ -396,7 +454,7 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 		}
 	}
 
-	out := &IISLogGroup{Omitted: g.omitted}
+	out := &IISLogGroup{LeftOut: g.leftOut, Omitted: g.omitted}
 	if !g.lastRead.IsZero() && now.After(g.lastRead) {
 		out.CoverSec = uint32(min(math.Round(now.Sub(g.lastRead).Seconds()), math.MaxUint32))
 	}
@@ -414,7 +472,10 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 		}
 	}
 	if len(rows) == 0 {
-		return nil, errNotApplicable // no folder yet (logging on but no request logged, or the folder is not made yet)
+		if out.LeftOut == nil {
+			return nil, errNotApplicable // no daily files yet and no exclusions to report
+		}
+		return out, nil
 	}
 	out.Sites = rows
 	return out, nil
