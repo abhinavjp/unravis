@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Each Blackbox now has an Open charts button on its row and in the status pop-up. It opens the recorded counters as charts. Before the first reading is in, the button waits and says when charts will appear."
+    }
+  ],
+  "changes": [
+    "The Open charts button names the recorder it opens, and the row buttons match the status pop-up's text colour and size."
+  ]
+}
