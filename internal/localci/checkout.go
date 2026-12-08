@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // MirrorRefspecs are what the bare mirror fetches: every branch, every tag and the head of every pull request.
@@ -134,6 +136,7 @@ func (c *Checkout) gitFetch(ctx context.Context, dir string, args ...string) (st
 func (c *Checkout) run(ctx context.Context, dir string, env, extraEnv, args []string) (string, int, error) {
 	full := append(c.gitGuards(), args...)
 	cmd := exec.CommandContext(ctx, "git", full...) //nolint:gosec // fixed binary, arguments built by this file
+	winhide.Hide(cmd)
 	cmd.Dir = dir
 	cmd.Env = append(append([]string{}, env...), extraEnv...)
 	var out, errOut bytes.Buffer

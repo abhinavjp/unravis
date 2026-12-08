@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // A step that names an image in local-ci.yml (step-docker: step name -> {image, build}) runs its script inside a Linux container
@@ -137,7 +139,9 @@ func ensureImage(ctx context.Context, ds DockerStep, workdir string, lw *lineWri
 	if ds.Image == "" {
 		return errors.New("step-docker: no image named")
 	}
-	if exec.CommandContext(ctx, "docker", "image", "inspect", ds.Image).Run() == nil { //nolint:gosec // the image name is the project's own local-ci.yml
+	inspect := exec.CommandContext(ctx, "docker", "image", "inspect", ds.Image) //nolint:gosec // the image name is the project's own local-ci.yml
+	winhide.Hide(inspect)
+	if inspect.Run() == nil {
 		return nil
 	}
 	if ds.Build == "" {
@@ -145,12 +149,15 @@ func ensureImage(ctx context.Context, ds DockerStep, workdir string, lw *lineWri
 	}
 	dockerBuildMu.Lock()
 	defer dockerBuildMu.Unlock()
-	if exec.CommandContext(ctx, "docker", "image", "inspect", ds.Image).Run() == nil { //nolint:gosec // as above
+	inspect = exec.CommandContext(ctx, "docker", "image", "inspect", ds.Image) //nolint:gosec // as above
+	winhide.Hide(inspect)
+	if inspect.Run() == nil {
 		return nil
 	}
 	dir := filepath.Join(workdir, filepath.FromSlash(ds.Build))
 	_, _ = fmt.Fprintf(lw, "[ci] building the Linux image %s from %s (first use, a few minutes)\n", ds.Image, ds.Build)
 	cmd := exec.CommandContext(ctx, "docker", "build", "-t", ds.Image, dir) //nolint:gosec // as above
+	winhide.Hide(cmd)
 	cmd.Stdout, cmd.Stderr = lw, lw
 	cmd.WaitDelay = 3 * time.Second
 	if err := cmd.Run(); err != nil {
@@ -164,7 +171,9 @@ func (in *instance) runScriptInDocker(ctx context.Context, ds DockerStep, script
 	if _, err := exec.LookPath("docker"); err != nil {
 		return errors.New("this step runs in Docker (local-ci.yml step-docker) and docker is not on this PC's PATH")
 	}
-	if err := exec.CommandContext(ctx, "docker", "info", "--format", "{{.ServerVersion}}").Run(); err != nil {
+	info := exec.CommandContext(ctx, "docker", "info", "--format", "{{.ServerVersion}}")
+	winhide.Hide(info)
+	if err := info.Run(); err != nil {
 		return errors.New("this step runs in Docker (local-ci.yml step-docker) and Docker is not running")
 	}
 	if err := ensureImage(ctx, ds, in.workdir, lw); err != nil {
@@ -187,6 +196,7 @@ func (in *instance) runScriptInDocker(ctx context.Context, ds DockerStep, script
 	name := fmt.Sprintf("localci-%s-%02d-%d", slug(in.key), n, time.Now().UnixNano()%1_000_000)
 	args := dockerArgs(ds, name, in.workdir, in.tmpDir, relDir, scriptName, containerEnv(env.items, in.workdir, in.tmpDir))
 	cmd := exec.Command("docker", args...) //nolint:gosec // running the workflow command is the point of the runner
+	winhide.Hide(cmd)
 	cmd.Stdout, cmd.Stderr = lw, lw
 	cmd.WaitDelay = 3 * time.Second
 	if in.r.o.waitDelayOverride > 0 {
@@ -195,6 +205,7 @@ func (in *instance) runScriptInDocker(ctx context.Context, ds DockerStep, script
 	defer func() {
 		// the container may outlive a killed client; remove it whatever happened
 		rm := exec.Command("docker", "rm", "-f", name) //nolint:gosec // the name was made above
+		winhide.Hide(rm)
 		_ = rm.Run()
 	}()
 	started, werr := runTree(ctx, cmd, "")
