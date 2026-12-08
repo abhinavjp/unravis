@@ -1554,6 +1554,10 @@ var eventRowHook func(n int)
 // and BucketCounts query before it runs, so a test can ask SQLite for its plan.
 var queryHook func(query string, args []any)
 
+// eachBudgetTrigger, when set (tests only), receives a function that fires the
+// scan budget timer immediately.
+var eachBudgetTrigger func(fire func())
+
 // bucketChunk runs the grouped query for one chunk and reads all its rows.
 func (c *Case) bucketChunk(ctx context.Context, db queryer, query string, args []any) ([]casestore.BucketCount, error) {
 	if queryHook != nil {
@@ -1845,11 +1849,15 @@ func (c *Case) Each(ctx context.Context, q casestore.EventQuery, fn func(evidenc
 	qctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var timedOut atomic.Bool
-	timer := time.AfterFunc(budget.Duration(), func() {
+	fireBudget := func() {
 		timedOut.Store(true)
 		cancel()
-	})
+	}
+	timer := time.AfterFunc(budget.Duration(), fireBudget)
 	defer timer.Stop()
+	if eachBudgetTrigger != nil {
+		eachBudgetTrigger(fireBudget)
+	}
 	if c.stop != nil {
 		go func() {
 			select {
@@ -1894,6 +1902,9 @@ func (c *Case) Each(ctx context.Context, q casestore.EventQuery, fn func(evidenc
 		if n%casestoreHandleCheck == 0 {
 			if _, herr := c.handle(); herr != nil {
 				return herr
+			}
+			if qerr := qctx.Err(); qerr != nil {
+				return why(qerr)
 			}
 		}
 		e, err := scanEvent(rows)

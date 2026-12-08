@@ -132,6 +132,12 @@ func readHolder(path string) Holder {
 	return h
 }
 
+// exclusiveNow and exclusiveAfter are test seams for deterministic clock/wait testing.
+var (
+	exclusiveNow   = time.Now
+	exclusiveAfter = time.After
+)
+
 // waitReporter calls OnWait at the first busy look and then every ProgressEvery.
 type waitReporter struct {
 	o     ExclusiveOptions
@@ -144,7 +150,7 @@ func (r *waitReporter) report(info func() WaitInfo) {
 	if r.o.OnWait == nil {
 		return
 	}
-	now := time.Now()
+	now := exclusiveNow()
 	if r.said && (r.o.ProgressEvery <= 0 || now.Sub(r.last) < r.o.ProgressEvery) {
 		return
 	}
@@ -167,7 +173,7 @@ func acquireExclusive(ctx context.Context, name, lockDir string, onWait func()) 
 func acquireExclusiveOpts(ctx context.Context, name, lockDir string, o ExclusiveOptions) (release func(), err error) {
 	v, _ := exclusiveLocks.LoadOrStore(name, make(chan struct{}, 1))
 	ch := v.(chan struct{})
-	rep := &waitReporter{o: o, start: time.Now()}
+	rep := &waitReporter{o: o, start: exclusiveNow()}
 	inProcess := func() WaitInfo { return WaitInfo{Resource: name, InProcess: true} }
 	select {
 	case ch <- struct{}{}:
@@ -203,7 +209,8 @@ func acquireExclusiveOpts(ctx context.Context, name, lockDir string, o Exclusive
 					tk.Stop()
 				}
 				w := inProcess()
-				w.Waited, w.Limit, w.Now = time.Since(rep.start), o.MaxWait, time.Now()
+				now := exclusiveNow()
+				w.Waited, w.Limit, w.Now = now.Sub(rep.start), o.MaxWait, now
 				return nil, &LockWaitError{w}
 			case <-tick:
 				rep.report(inProcess)
@@ -238,7 +245,7 @@ func lockFile(ctx context.Context, path string, onWait func()) (unlock func(), e
 	if onWait != nil {
 		o.OnWait = func(WaitInfo) { onWait() }
 	}
-	return lockFileOpts(ctx, "", path, o, &waitReporter{o: o, start: time.Now()})
+	return lockFileOpts(ctx, "", path, o, &waitReporter{o: o, start: exclusiveNow()})
 }
 
 // lockFileOpts is lockFile with the options of ExclusiveOptions. With KeepStale a left-behind file is reported, not removed.
@@ -250,7 +257,7 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 	if poll <= 0 {
 		poll = exclusivePoll
 	}
-	mine := fmt.Sprintf("%d %d", os.Getpid(), time.Now().Unix())
+	mine := fmt.Sprintf("%d %d", os.Getpid(), exclusiveNow().Unix())
 	info := func() WaitInfo { return WaitInfo{Resource: name, LockFile: path, Holder: readHolder(path)} }
 	for {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640) //nolint:gosec // path is under the store
@@ -271,14 +278,15 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 		if !errors.Is(err, os.ErrExist) {
 			return nil, err
 		}
-		if b, rerr := readLock(path); rerr == nil && lockIsStale(string(b), time.Now()) {
+		if b, rerr := readLock(path); rerr == nil && lockIsStale(string(b), exclusiveNow()) {
 			if again, e := readLock(path); e == nil && string(again) == string(b) {
 				if !o.KeepStale {
 					_ = os.Remove(path)
 					continue
 				}
 				w := info()
-				w.Waited, w.Limit, w.Now = time.Since(rep.start), o.MaxWait, time.Now()
+				now := exclusiveNow()
+				w.Waited, w.Limit, w.Now = now.Sub(rep.start), o.MaxWait, now
 				reason := "its process is no longer running"
 				if w.Holder.Known && w.Holder.Alive {
 					reason = fmt.Sprintf("it was taken more than %s ago", exclusiveMaxHold)
@@ -287,21 +295,22 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 			}
 		}
 		rep.report(info)
-		if o.MaxWait > 0 && time.Since(rep.start) >= o.MaxWait {
+		now := exclusiveNow()
+		if o.MaxWait > 0 && now.Sub(rep.start) >= o.MaxWait {
 			w := info()
-			w.Waited, w.Limit, w.Now = time.Since(rep.start), o.MaxWait, time.Now()
+			w.Waited, w.Limit, w.Now = now.Sub(rep.start), o.MaxWait, now
 			return nil, &LockWaitError{w}
 		}
 		pause := poll
 		if o.MaxWait > 0 {
-			if left := o.MaxWait - time.Since(rep.start); left < pause {
+			if left := o.MaxWait - now.Sub(rep.start); left < pause {
 				pause = left
 			}
 		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(pause):
+		case <-exclusiveAfter(pause):
 		}
 	}
 }

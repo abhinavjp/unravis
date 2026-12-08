@@ -217,6 +217,13 @@ func ctx(t *testing.T) context.Context {
 	return c
 }
 
+// psCtx gives real PowerShell process starts a generous bounded wait on busy Windows runners.
+func psCtx(t *testing.T) context.Context {
+	c, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	return c
+}
+
 func TestFetchHostKeyShowsTheKeyAndSendsNoSecret(t *testing.T) {
 	fs := startServer(t, &fakeServer{password: "pw", hostKeys: []ssh.Signer{newSigner(t, "ed25519"), newSigner(t, "ecdsa")}})
 	keys, err := FetchHostKey(ctx(t), fs.cfg())
@@ -496,7 +503,7 @@ func TestWindowsScriptsAgainstARealPowerShell(t *testing.T) {
 	}
 	cfg := fs.cfg()
 	cfg.OS, cfg.Allowed = "windows", []string{dir}
-	cl, err := Connect(ctx(t), cfg)
+	cl, err := Connect(psCtx(t), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,21 +511,21 @@ func TestWindowsScriptsAgainstARealPowerShell(t *testing.T) {
 
 	// The remote clock is read after PowerShell has started; on a loaded runner that start takes many seconds (6 s seen), so the bound only has to catch a clock that is minutes off.
 	const clockSlack = 30 * time.Second
-	info, err := cl.Probe(ctx(t))
+	info, err := cl.Probe(psCtx(t))
 	if err != nil || info.Description == "" || info.ClockOffset > clockSlack || info.ClockOffset < -clockSlack {
 		t.Fatalf("%+v %v", info, err)
 	}
-	files, err := cl.List(ctx(t), dir)
+	files, err := cl.List(psCtx(t), dir)
 	if err != nil || len(files) != 1 || files[0].Name != "a b.log" || files[0].Size != int64(len(content)) || time.Since(files[0].MTime) > time.Hour {
 		t.Fatalf("%+v %v", files, err)
 	}
 	file := filepath.Join(dir, "a b.log")
 	sum := sha256.Sum256(content)
-	if d, err := cl.Digest(ctx(t), file); err != nil || d != hex.EncodeToString(sum[:]) {
+	if d, err := cl.Digest(psCtx(t), file); err != nil || d != hex.EncodeToString(sum[:]) {
 		t.Fatalf("digest %v %v", d, err)
 	}
 	for _, off := range []int64{0, 7, 50000, int64(len(content)) - 3} {
-		rc, err := cl.Open(ctx(t), file, off)
+		rc, err := cl.Open(psCtx(t), file, off)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -528,10 +535,10 @@ func TestWindowsScriptsAgainstARealPowerShell(t *testing.T) {
 			t.Fatalf("off %d: got %d bytes, want %d (%v)", off, len(got), len(content[off:]), err)
 		}
 	}
-	if _, err := cl.Open(ctx(t), filepath.Join(dir, "missing.log"), 0); err == nil {
+	if _, err := cl.Open(psCtx(t), filepath.Join(dir, "missing.log"), 0); err == nil {
 		t.Fatal("a missing file opened")
 	}
-	if _, err := cl.Open(ctx(t), filepath.Join(dir, "..", "x.log"), 0); !errors.Is(err, transport.ErrNotAllowed) {
+	if _, err := cl.Open(psCtx(t), filepath.Join(dir, "..", "x.log"), 0); !errors.Is(err, transport.ErrNotAllowed) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -707,19 +714,19 @@ func TestWindowsJunctionOutOfTheAllowedFolderIsRefused(t *testing.T) {
 	}
 	cfg := fs.cfg()
 	cfg.OS, cfg.Allowed = "windows", []string{allowed}
-	cl, err := Connect(ctx(t), cfg)
+	cl, err := Connect(psCtx(t), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cl.Close() //nolint:errcheck // test helper, error not needed
-	if rc, err := cl.Open(ctx(t), filepath.Join(allowed, "jn", "key.txt"), 0); err == nil {
+	if rc, err := cl.Open(psCtx(t), filepath.Join(allowed, "jn", "key.txt"), 0); err == nil {
 		rc.Close() //nolint:errcheck,gosec // test helper, error not needed
 		t.Fatal("read a file through a junction that leaves the allowed folder")
 	}
-	if _, err := cl.List(ctx(t), filepath.Join(allowed, "jn")); err == nil {
+	if _, err := cl.List(psCtx(t), filepath.Join(allowed, "jn")); err == nil {
 		t.Fatal("listed a folder through a junction")
 	}
-	rc, err := cl.Open(ctx(t), filepath.Join(allowed, "ok.log"), 0)
+	rc, err := cl.Open(psCtx(t), filepath.Join(allowed, "ok.log"), 0)
 	if err != nil {
 		t.Fatalf("a normal file in the allowed folder: %v", err)
 	}

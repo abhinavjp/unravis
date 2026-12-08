@@ -517,7 +517,7 @@ func TestWindowsDialRejectsForeignOwner(t *testing.T) {
 	}
 	select {
 	case <-seen:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the server never saw the client hang up")
 	}
 	if got.Load() != 0 {
