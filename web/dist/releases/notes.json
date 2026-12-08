@@ -2,6 +2,41 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.83",
+      "date": "2026-12-08",
+      "headline": "Each Blackbox now has an Open charts button on its row and in the status pop-up. It opens the recorded counters as",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "Each Blackbox now has an Open charts button on its row and in the status pop-up. It opens the recorded counters as charts. Before the first reading is in, the button waits and says when charts will appear."
+        }
+      ],
+      "changes": [
+        "The Open charts button names the recorder it opens, and the row buttons match the status pop-up's text colour and size.",
+        "wip: copy of status prototype for charts doorway",
+        "Blackbox status: Open charts doorway prototype, research, analysis, design gate and two goldfish rounds",
+        "Contract for the Open charts doorway",
+        "Blackbox status: Open charts in the list row and the status headline; charts open over the status pop-up; the old More entry is gone",
+        "Fidelity gate: point the blackbox-status gate at the charts prototype",
+        "Open charts: banner button names the recorder, row buttons match the prototype's text colour and size",
+        "Fidelity gate: DEV-19 charts window and the row-btns box in DEV-1, approved by nachi 7 Dec 21:07 UTC",
+        "Fidelity gate: hide the charts window from the status picture check, stage the charts readings request as an expected refusal",
+        "Map the Open charts spec in the impact map and cite it on BL-145",
+        "Fidelity gate: DEV-1 covers the phone-width Open status button box, approved by nachi 8 Dec 07:55 UTC",
+        "Fix quote in the DEV-1 note",
+        "Fidelity attestation for the Open charts doorway: 10,260 states, 0 differences (gate run 9)",
+        "What's new: the Open charts button on each Blackbox",
+        "factory: start open-charts-pr",
+        "factory: sync gates for open-charts-pr",
+        "BL-145: split the Path and Test fields so the matrix finds the Open charts spec",
+        "docs: backlog BL-1001..1012 to finish every RC Agent requirement (UI and backend)",
+        "BL-145: the Open charts spec names BL-145 in its test titles so the completeness check runs it",
+        "docs: parity line (CLI, MCP, Code mode) on BL-1001..1012 and parity table",
+        "BL-145: plain Test path (no backticks) so the completeness check finds the Open charts spec",
+        "completeness: the parity words no and later in an item's MCP line are not tool names"
+      ]
+    },
+    {
       "version": "0.1.0-rc.82",
       "date": "2026-12-08",
       "headline": "On a PC set up only for you, you can now type a MongoDB or Redis login and start recording. Windows asks you to approve",
