@@ -54,6 +54,7 @@ function renderTop(F, route) {
   const st = F.state;
   $('schip').className = `schip ${st.level}`;
   $('schip').innerHTML = `${stateIcon(st.level, 14)}<span>${esc(st.word)}</span>`;
+  $('schip').hidden = route.page === 'overview';
   const br = $('brand'); br.setAttribute('href', H('overview'));
   if (route.page === 'overview') br.setAttribute('aria-current', 'page'); else br.removeAttribute('aria-current');
   const ap = F.needs.find((r) => r.kind === 'approve');
@@ -69,7 +70,7 @@ function renderBanner(F) {
   const pop = (label, body) => `<details class="srcmore" id="src"><summary>${label}</summary><div class="srcpop">${body}</div></details>`;
   if (F.sample) { el.className = 'banner sample'; el.innerHTML = `${icon('eye', '', 15)}<span><b>Sample preview, not happening now.</b> ${esc(SCN_NOTE[F.sc] ?? '')}</span>${pop('About this preview', esc('Numbers not marked sample come from the real capture of ' + T_SNAP() + ', about ' + capAgeNow() + ' ago. ') + esc(SOURCE_LINE(F)))}<button type="button" class="btn quiet" data-pv="real">Back to real data</button>`; }
   else { el.className = 'banner real'; el.innerHTML = `<span>Frozen copy of real data from ${esc(T_SNAP())}. Nothing is sent.</span>${pop('About this copy', esc(SOURCE_LINE(F)))}`; }
-  const dc = F.disconnected ? `<div class="banner danger" role="status">${icon('wifi', '', 15)}<span><b>Disconnected.</b> The local server does not answer. Showing the last capture, ${esc(T_SNAP())}, about ${esc(capAgeNow())} ago. Buttons that act are switched off; reading still works.</span></div>` : '';
+  const dc = F.disconnected && ROUTE.page !== 'overview' ? `<div class="banner danger" role="status">${icon('wifi', '', 15)}<span><b>Disconnected.</b> The local server does not answer. Showing the last capture, ${esc(T_SNAP())}, about ${esc(capAgeNow())} ago. Buttons that act are switched off; reading still works.</span></div>` : '';
   const sw = LS_OK ? '' : `<div class="banner danger" role="alert" data-testid="storage-warn">${icon('fail', '', 15)}<span><b>This browser blocked saving.</b> What you do here lasts until you reload or close the page, and is then lost.</span></div>`;
   $('banner2').innerHTML = dc + sw;
 }
@@ -80,7 +81,7 @@ const timeWords = (t) => { const m = /(\d+)/.exec(t ?? ''); if (!m) return ''; c
 const dn = (v) => `<span data-num>${esc(v)}</span>`;
 function stateLine(F) {
   const st = F.state;
-  const link = st.link ? ` <a class="slink" href="${H(st.link.path)}">${esc(st.link.text)}</a>` : '';
+  const link = st.link ? ` <a class="slink" href="${H(st.link.path)}"${st.link.filter ? ` data-gofilter="${st.link.filter}"` : ''}>${esc(st.link.text)}</a>` : '';
   return `<section class="state ${st.level}" data-testid="state-line" data-level="${st.level}" aria-labelledby="h-state"><span class="si">${stateIcon(st.level, 30)}</span><div><h2 id="h-state" class="sw">${esc(st.word)}</h2><p class="ss" data-testid="state-sentence">${esc(st.sentence)}${link}</p></div></section>`;
 }
 function inboxCard(r) {
@@ -90,42 +91,48 @@ function inboxCard(r) {
 function inboxHome(F) {
   if (F.loading) return `<h2 id="h-needs">To do</h2><p class="empty">Loading…</p>`;
   const cards = F.needs.map(inboxCard).join('');
-  return `<h2 id="h-needs">To do ${dn(F.needsN).replace('data-num', 'data-num data-testid="desk-count"')}${smk(F, 'needs')}</h2>${cards ? `<ul class="cards">${cards}</ul>` : `<p class="calm">${icon('ok', '', 18, 'var(--green)')}<span><b>${F.firstRun ? 'Nothing needs you yet.' : 'Nothing needs you.'}</b> The factory will put a card here when it does.</span></p>`}`;
+  return `<h2 id="h-needs">To do ${dn(F.needsN).replace('data-num', 'data-num data-testid="desk-count"')}${smk(F, 'needs')}</h2>${cards ? `<ul class="cards">${cards}</ul>` : `<p class="calm">${icon('ok', '', 18, 'var(--green)')}<span><b>${F.firstRun ? 'Nothing needs you yet.' : 'Nothing needs you.'}</b> The factory will put a card here when it does.</span></p>${F.firstRun ? `<p class="first-go"><button type="button" class="btn ask" id="tell" data-fk="tell" ${dis0() ? 'disabled' : ''}>${icon('chat', '', 14)}Tell the factory what to build</button></p>` : ''}`}`;
 }
 const FIGCOL = { plan: 'colPlan', build: 'colBuild', check: 'colCheck', done: 'colDone' };
-const TONE_ICON = { stuck: ['fail', 'var(--red)'], need: ['need', 'var(--amber)'], warn: ['unk', 'var(--muted)'], ok: ['ok', 'var(--green)'], '': ['idle', 'var(--muted)'] };
-// One board card. The lane is the status, so the card never repeats the stage. It shows the title, a badge when it needs you, is stuck or is not proven,
-// a bar of checks passed out of required, who acts, how long it has been there and the pull request. The age and the pull request number are card detail, not counted numbers.
+const TONE_ICON = { stuck: ['fail', 'var(--red)'], failed: ['fail', 'var(--red)'], need: ['need', 'var(--amber)'], warn: ['unk', 'var(--muted)'], ok: ['ok', 'var(--green)'], '': ['idle', 'var(--muted)'] };
+const OWN_TIP = { 'Waits for you': 'It needs your approval or your live test before it can move.', 'You start this': 'Nothing moves it by itself yet: you start the next step.', 'Nobody yet': 'Nobody is working on it, and nothing retries it by itself.', 'Factory starts this': 'Sample: shown as if the automatic mover were running.' };
+let SHOWALL = false;
+// One board card. The lane is the status, so the card never repeats the stage. It shows the title, a badge when it waits for you, is stuck, failed or is not proven,
+// a bar of checks proven out of required (solid green only when a reader can open the evidence; a hollow outline when it was only recorded; a striped red mark when it failed),
+// who acts next, how long it has been there and the pull request. The age and the pull request number are card detail, not counted numbers.
 function homeItem(i, k) {
   const [ic, col] = TONE_ICON[i.tone], f = i.facts;
   const bd = i.phrase ? `<span class="bd ${i.tone}">${icon(ic, '', 13, col)}${esc(i.phrase)}</span>` : '';
-  const what = i.merged ? 'proven' : 'passed';
-  const bar = f.segs.length ? `<span class="kbar" role="img" aria-label="${f.passed} of ${f.segs.length} required checks ${what}" title="${f.passed} of ${f.segs.length} required checks ${what}">${f.segs.map((s) => `<i class="${s}"></i>`).join('')}</span>` : '<span class="kbar none">No checks listed yet</span>';
-  const own = f.owner ? `<span class="own ${f.owner === 'You' ? 'you' : ''}" title="Who acts on this card now">${esc(f.owner)}</span>` : '';
+  const label = `${f.passed} of ${f.segs.length} required checks proven${f.unproven ? ', ' + f.unproven + ' recorded but not proven' : ''}${f.failedN ? ', ' + f.failedN + ' failed' : ''}`;
+  const bar = f.segs.length ? `<span class="kbar" role="img" aria-label="${label}" title="${label}">${f.segs.map((s) => `<i class="${s}"></i>`).join('')}</span>` : '<span class="kbar none">No checks listed yet</span>';
+  const own = f.owner ? `<span class="own ${f.owner === 'Waits for you' ? 'you' : ''}" title="${esc(OWN_TIP[f.owner] ?? '')}">${esc(f.owner)}</span>` : '';
   const age = f.age ? `<span class="age" title="Counted from the capture, not from now">${k === 'done' ? `last change ${esc(f.age)} ago` : `${esc(f.age)} in this stage`}</span>` : '<span class="age">age unknown</span>';
-  const pr = f.pr ? `<span class="prn" title="Linked pull request">PR ${esc(f.pr)}</span>` : '';
-  return `<li><a class="ci ${i.tone}" href="${H('work/' + i.item)}" data-item="${esc(i.item)}" data-testid="ci"><span class="t">${esc(i.ktitle)}${i.sampleFail || i.sampleNeed ? ' ' + chip('sample', 'amber') : ''}</span>${bd}${bar}<span class="km">${own}${age}${pr}</span></a></li>`;
+  const pr = f.pr ? `<a class="prn" href="${esc(prUrl(f.pr))}" target="_blank" rel="noopener" title="Open the pull request on GitHub">Pull request ${esc(f.pr)}</a>` : '';
+  return `<li class="kw ${i.tone}"><a class="ci ${i.tone}" href="${H('work/' + i.item)}" data-item="${esc(i.item)}" data-testid="ci" draggable="false"><span class="t">${esc(i.ktitle)}${f.sample ? ' ' + chip('sample', 'amber') : ''}</span>${bd}${bar}<span class="km">${own}${age}</span></a>${pr}</li>`;
 }
 function deliveredLine(F) {
   const n = F.colN.done, v = F.verified.length;
   if (!n) return `<p class="lane-empty">Nothing delivered yet.${smk(F, 'colDone')}</p>`;
   const words = v === 0 ? 'delivered, none proven.' : v === n ? 'delivered, all proven.' : `delivered, ${dn(v)} proven.`;
-  return `<p class="dline" data-testid="delivered-line">${dn(n)} ${words}${smk(F, 'colDone')} <button type="button" class="lnk" data-why>${v === n ? 'What is proven?' : 'Why?'}</button></p>`;
+  const tag = F.cols.done.some((i) => i.facts.sample) ? '<span class="sm">sample</span>' : smk(F, 'colDone');
+  return `<p class="dline" data-testid="delivered-line">${dn(n)} ${words}${tag} <button type="button" class="lnk" data-why>${v === n ? 'What is proven?' : 'Why?'}</button></p>`;
 }
-const idleNote = (F) => (F.conductorOn ? '' : '<p class="idle" data-testid="idle-note">Not running. Nothing moves these by itself yet; you start each step.</p>');
+const idleNote = (F) => (F.conductorOn ? '<p class="idle" data-testid="idle-note-sample">Sample: shown as if the automatic mover were running.</p>' : '<p class="idle" data-testid="idle-note">Not running. Nothing moves these by itself yet; you start each step.</p>');
 function colBody(F, k) {
   const all = F.cols[k], folded = all.filter((i) => i.absorbedBy), live = all.filter((i) => !i.absorbedBy);
   const head = k === 'done' ? deliveredLine(F) : '';
+  const fold = folded.length ? `<details class="folded" data-testid="folded-rows"><summary>Show ${dn(folded.length)} folded</summary><ul class="rows">${folded.map((i) => `<li><a class="fl" href="${H('work/' + i.item)}" data-item="${esc(i.item)}" draggable="false"><span class="t">${esc(i.ktitle)}</span><span class="small">Folded into another item</span></a></li>`).join('')}</ul></details>` : '';
   const shown = k === 'done' ? live.slice(0, 5) : live, rest = k === 'done' ? live.slice(5) : [];
-  const list = shown.length ? `<ul class="rows">${shown.map((i) => homeItem(i, k)).join('')}</ul>` : k === 'done' && !all.length ? '' : '<p class="lane-empty">Nothing here</p>';
-  const more = rest.length ? `<details class="drows" data-testid="delivered-rows"><summary>Show all ${dn(F.colN.done)}</summary><ul class="rows">${rest.map((i) => homeItem(i, k)).join('')}</ul></details>` : '';
-  const fold = folded.length ? `<details class="folded" data-testid="folded-rows"><summary>Show ${dn(folded.length)} folded</summary><ul class="rows">${folded.map((i) => `<li><a class="fl" href="${H('work/' + i.item)}" data-item="${esc(i.item)}"><span class="t">${esc(i.ktitle)}</span><span class="small">Folded into another item</span></a></li>`).join('')}</ul></details>` : '';
-  return `${head}${list}${more}${fold}${k === 'build' ? idleNote(F) : ''}`;
+  const list = shown.length ? `<ul class="rows">${shown.map((i) => homeItem(i, k)).join('')}</ul>` : folded.length || (k === 'done' && !all.length) ? '' : '<p class="lane-empty">Nothing here</p>';
+  const more = rest.length ? `<div class="drows" data-testid="delivered-rows"><ul class="rows" id="rest-done" ${SHOWALL ? '' : 'hidden'}>${rest.map((i) => homeItem(i, k)).join('')}</ul><button type="button" class="lnk" data-showall data-fk="showall" aria-expanded="${SHOWALL}" aria-controls="rest-done">${SHOWALL ? 'Show fewer' : `Show all ${dn(F.colN.done)}`}</button></div>` : '';
+  return `${head}${fold}${list}${more}${k === 'build' && live.length ? idleNote(F) : ''}`;
 }
 function boardHome(F) {
   if (F.loading) return `<div class="cols4" data-testid="board" aria-busy="true">${COLS.map(([k, label, hint]) => `<section class="c4 lane-${k}" aria-label="${label}, loading"><div class="lh"><h3>${label}</h3><p class="hint">${esc(hint)}</p></div><span class="skel kskel" aria-hidden="true"></span><span class="skel kskel" aria-hidden="true"></span></section>`).join('')}</div><p class="vh">Loading work items…</p>`;
-  return `<div class="cols4" data-testid="board">${COLS.map(([k, label, hint]) => `<section class="c4 lane-${k}" aria-labelledby="h-c-${k}" data-col="${k}"><div class="lh"><h3 id="h-c-${k}">${label} ${dn(F.colN[k]).replace('data-num', `data-num data-testid="col-n-${k}"`)}${k === 'done' ? '' : smk(F, FIGCOL[k])}</h3><p class="hint">${esc(hint)}</p></div>${colBody(F, k)}</section>`).join('')}</div><p class="boardcap" data-testid="board-caption">Cards move when their checks pass, not by dragging.<span class="swipe"> Scroll sideways for the other lanes.</span></p>`;
+  const failedDone = F.cols.done.some((i) => i.tone === 'failed');
+  return `<div class="cols4" data-testid="board">${COLS.map(([k, label, hint]) => `<section class="c4 lane-${k}${k === 'done' && failedDone ? ' hasfail' : ''}" aria-labelledby="h-c-${k}" data-col="${k}"><div class="lh"><h3 id="h-c-${k}">${label} ${dn(F.colN[k]).replace('data-num', `data-num data-testid="col-n-${k}"`)}${k === 'done' ? '' : smk(F, FIGCOL[k])}</h3><p class="hint">${esc(hint)}</p>${k === 'done' && failedDone ? `<p class="lm" data-testid="lane-marker">${icon('fail', '', 13, 'var(--red)')}Failed checks first</p>` : ''}</div>${colBody(F, k)}</section>`).join('')}</div>`;
 }
+const boardLegend = () => `<ul class="legend" data-testid="board-legend" aria-label="How to read a card"><li><b>Bar</b> one block for each required check: <span class="kbar mini"><i class="proven"></i></span> proven <span class="kbar mini"><i class="unproven"></i></span> recorded, not proven <span class="kbar mini"><i class="fail"></i></span> failed <span class="kbar mini"><i class="open"></i></span> not recorded yet</li><li><b>Left edge</b> <span class="edge need"></span> waits for you <span class="edge stuck"></span> stuck or failed <span class="edge warn"></span> not proven</li><li><b>Chip</b> who acts next</li><li class="swipe">Scroll sideways for the other lanes.</li></ul>`;
 function threeNumbers(F) {
   if (F.loading) return `<ul class="three" aria-busy="true"><li><span class="skel" aria-hidden="true"></span><span class="vh">Loading</span></li></ul>`;
   const t = F.three, sp = t.speed;
@@ -136,7 +143,7 @@ function threeNumbers(F) {
 function pageOverview(F) {
   return `<h1 class="vh" id="h1" tabindex="-1">Overview</h1>${stateLine(F)}
   <div class="home"><section class="inbox" aria-labelledby="h-needs">${inboxHome(F)}</section>
-  <section class="work" aria-labelledby="h-work"><h2 id="h-work">The work${F.loading ? '' : ` <a class="slink small" href="${H('work')}">See as a list</a>`}</h2>${boardHome(F)}</section></div>${threeNumbers(F)}`;
+  <section class="work" aria-labelledby="h-work"><div class="wh"><h2 id="h-work">The work${F.loading ? '' : ` <a class="slink small" href="${H('work')}">See as a list</a>`}</h2>${F.loading ? '' : '<p class="boardcap" data-testid="board-caption">Cards move when their checks pass, not by dragging.</p>'}</div>${F.loading ? '' : boardLegend()}${boardHome(F)}</section></div>${threeNumbers(F)}`;
 }
 
 function deskCard(r, blocked) {
@@ -174,13 +181,13 @@ function unprovenWhy(r, merged) {
 }
 function gateRowHtml(r, it) {
   const pr = proven(r, it.merged), un = r.state === 'pass' && !pr;
-  const st = pr ? ['passed', 'Passed', 'passed'] : un ? ['pending', 'Recorded, unproven', 'unproven'] : r.state === 'fail' ? ['failed', 'Failed', 'failed'] : r.state === 'later' ? ['pending', 'Not reached', 'pending'] : ['pending', 'Not recorded', 'pending'];
+  const st = pr ? ['passed', 'Proven', 'passed'] : un ? ['pending', 'Recorded, unproven', 'unproven'] : r.state === 'fail' ? ['failed', 'Failed', 'failed'] : r.state === 'later' ? ['pending', 'Not reached', 'pending'] : ['pending', 'Not recorded', 'pending'];
   const rev = r.rev ? `${ext(commitUrl(r.rev), r.rev.slice(0, 7))}, ${esc(REV_WORDS[r.revState] ?? r.revState)}` : 'none recorded';
   const ev = r.ev.kind === 'none' && !r.rec ? '' : r.ev.href ? `Evidence: <a class="xl" href="${esc(r.ev.href)}" target="_blank" rel="noopener">${esc(r.ev.text)}</a>` : `Evidence: ${esc(r.ev.text)}${EV_RESOLVES(r.ev.kind) ? '' : ' (nothing to open)'}`;
   const parts = [r.sample ? 'Sample record' : '', r.rec?.note && !r.sample ? esc(cut(r.rec.note, 70)) : '', r.rec ? esc(ago(r.at)) : '', r.rec ? 'Commit: ' + rev : '', ev, un ? `<span class="unp">Unproven because ${esc(unprovenWhy(r, it.merged))}.</span>` : ''];
   return `<li class="gate ${st[2]}"><span class="st">${dotSvg(st[0], 12)}</span><span class="gn"><b>${STAGE_NAME[r.stage]}:</b> ${esc(gateText(r.name))} <i class="gk" title="${esc(KIND_WORDS[r.kind] ?? '')}">${r.kind}</i></span><span class="gr">${st[1]}</span>${r.rec ? `<span class="gm">${parts.filter(Boolean).map((x) => x.replace(/\.$/, '')).join('. ')}</span>` : ''}</li>`;
 }
-const checkChip = (r) => (r.proven ? chip('Passed', 'green') : r.state === 'pass' ? chip('Recorded, unproven', 'unproven') : chip('Failed', 'red', icon('fail', '', 11, 'var(--red)')));
+const checkChip = (r) => (r.proven ? chip('Proven', 'green') : r.state === 'pass' ? chip('Recorded, unproven', 'unproven') : chip('Failed', 'red', icon('fail', '', 11, 'var(--red)')));
 
 // ---------- item pane ----------
 const titleJob = (F, it) => { const m = /hub job (\d+)/.exec(it.rawTitle ?? ''); if (!m) return ''; const listed = F.jobs.some((j) => jobId(j.id) === m[1]); return ` The original title mentions hub job #${m[1]}, but that is only words typed into the title. The ledger does not link it to this item${listed ? ' (under Jobs it shows as not linked)' : ''}; a person has to link it by hand.`; };
@@ -195,7 +202,7 @@ function itemPane(F, id) {
   const conductor = `Nothing does it by itself yet: the automatic mover (conductor) is not built ${pk('W3')}.`;
   const next = {
     'waiting-you': it.blockers.length ? 'Waits for your live test. Nothing moves it until you record it.' : 'Waits for your approval of the prototype.', failing: `Waits for a person. Nothing retries the failed check. ${conductor}`,
-    'merged-unverified': `Already merged. ${it.unmet.length ? 'Checks not passed: ' + esc(it.unmet.map((r) => gateText(r.name)).join(', ')) + '. ' : ''}${conductor}`,
+    'merged-unverified': `Already merged. ${it.unmet.length ? 'Checks not proven: ' + esc(it.unmet.map((r) => gateText(r.name)).join(', ')) + '. ' : ''}${conductor}`,
     verified: 'Sample: the conductor recorded every check on the merged commit.', stale: 'A check passed on an older commit. It needs a new run.', 'in-progress': `Checks are still open. ${conductor}`, absorbed: `Its work continues in ${esc(it.absorbedBy ?? '')}.`,
   }[it.truth];
   const btn = [];
@@ -210,10 +217,11 @@ function itemPane(F, id) {
   const hist = it.history.filter((h) => h.event !== 'initialized').slice(-5).reverse();
   const myEv = F.feed.filter((f) => f.mine && f.item === it.item).slice(0, 4);
   const tests = (() => { const p = it.gates.filter((g) => g.name === 'prepush'); return p.length ? `${p.length} runs of the tests before push recorded: ${p.filter((g) => g.result === 'pass').length} passed, ${p.filter((g) => g.result === 'fail').length} failed. The log is not recorded.` : 'no run of the tests before push recorded'; })();
-  return `<h2 id="pane-h" tabindex="-1">${esc(it.title)}</h2><p class="slug" title="The item's file name and branch">${esc(it.item)}${it.links?.branch ? ' . ' + esc(it.links.branch) : ''}${it.readAt ? ' . read ' + esc(dayTime(it.readAt)) : ''}</p>${it.rawTitle && it.rawTitle !== it.title ? `<p class="small" data-testid="orig-title">Original title (a commit subject): ${esc(it.rawTitle)}</p>` : ''}
+  const ph = itemPhrase(it), [pic, pcol] = TONE_ICON[ph[1]] ?? TONE_ICON[''];
+  return `<h2 id="pane-h" tabindex="-1">${esc(it.ktitle ?? it.title)}</h2>${ph[0] ? `<p class="pbadge"><span class="bd ${ph[1]}">${icon(pic, '', 13, pcol)}${esc(ph[0])}</span></p>` : ''}${it.ktitle && it.ktitle !== it.title ? `<p class="small" data-testid="full-name">Full name: ${esc(it.title)}</p>` : ''}<p class="slug" title="The item's file name and branch">${esc(it.item)}${it.links?.branch ? ' . ' + esc(it.links.branch) : ''}${it.readAt ? ' . read ' + esc(dayTime(it.readAt)) : ''}</p>${it.rawTitle && it.rawTitle !== it.title ? `<p class="small" data-testid="orig-title">Original title (a commit subject): ${esc(it.rawTitle)}</p>` : ''}
   <p class="tline">${truthChip(it)} <span data-testid="pane-line">${esc(it.line)}</span></p>${it.merged ? `<p class="small">${esc(it.mergedLine)}.</p>` : ''}${it.why ? `<p class="small">${esc(it.why)}</p>` : ''}
   <ol class="stg" aria-label="Stages">${ORDER.map((s) => `<li class="${s === it.stage ? 'now' : ''}" title="${esc(STAGE_NAME[s] + ': ' + stWord(it, s) + '. ' + STAGE_HELP[s])}">${dotSvg(dotKind(it.stagesView?.[s] ?? it.stages[s]), 11)}<span>${STAGE_NAME[s]}</span></li>`).join('')}</ol>
-  <h3>Checks</h3><p class="small">A check is something the item must pass before it moves on. A filled dot means it passed and a reader can open the evidence. A hollow dot with "Recorded, unproven" means something was written down but cannot be shown to be true.</p>
+  <h3>Checks</h3><p class="small">A check is something the item must pass before it moves on. A filled dot means it is proven: it passed and a reader can open the evidence. A hollow dot with "Recorded, unproven" means something was written down but cannot be shown to be true.</p>
   <ul class="gates">${it.rows.map((r) => gateRowHtml(r, it)).join('') || '<li class="small">No checks apply yet.</li>'}</ul>${failBlock}
   <h3>Pull request</h3><p>${prLine}</p>
   <h3>Related</h3><dl class="rel"><dt>Prototype</dt><dd>${it.item === 'factory-complete' ? `<a href="${H('approve/factory-complete')}">The control centre prototype and its approval page</a>` : 'No prototype linked.'}</dd>
@@ -339,7 +347,7 @@ function evGroups(f) {
     const nf = rs.filter((r) => r.state === 'fail').length, np = rs.filter((r) => r.proven).length;
     const status = nf ? chip(nf + ' failed', 'red', icon('fail', '', 11, 'var(--red)')) : np === rs.length ? chip('all proven', 'green') : np ? chip(np + ' of ' + rs.length + ' proven', 'amber') : chip('none proven', 'unproven');
     const rows = rs.map((r) => `<tr><th scope="row">${esc(gateText(r.name))}</th><td>${checkChip(r)}</td><td>${r.ev.href ? `<a class="xl" href="${esc(r.ev.href)}" target="_blank" rel="noopener">${esc(cut(r.ev.text, 40))}</a>` : '<span class="muted">nothing to open</span>'}</td></tr>`).join('');
-    return `<li><details class="eitem" data-testid="evidence-item"><summary><a href="${H('work/' + item)}">${esc(short(rs[0].title, 6))}</a>${rs[0].sample ? ' ' + chip('sample', 'amber') : ''}<span class="ec">${plural(rs.length, 'check', 'checks')}</span>${status}</summary><div class="tscroll"><table class="tbl"><caption class="vh">Checks of this work item</caption><thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Evidence</th></tr></thead><tbody>${rows}</tbody></table></div></details></li>`;
+    return `<li><details class="eitem" data-testid="evidence-item"><summary><a href="${H('work/' + item)}">${esc(CUR?.byId?.[item]?.ktitle ?? short(rs[0].title, 6))}</a>${rs[0].sample ? ' ' + chip('sample', 'amber') : ''}<span class="ec">${plural(rs.length, 'check', 'checks')}</span>${status}</summary><div class="tscroll"><table class="tbl"><caption class="vh">Checks of this work item</caption><thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Evidence</th></tr></thead><tbody>${rows}</tbody></table></div></details></li>`;
   }).join('')}</ul>`;
 }
 function pageEvidence(F) {
@@ -352,7 +360,7 @@ function pageEvidence(F) {
   <section aria-labelledby="h-g"><h2 id="h-g" class="sub">Checks</h2><div class="chips" role="group" aria-label="Filter checks">${EF.map(([k, l]) => `<button type="button" class="fchip" data-efilter="${k}" aria-pressed="${EFILTER === k}">${l} <b data-testid="echip-${k}">${recs.filter((r) => efMatch(r, k)).length}</b></button>`).join('')}</div>
   ${evGroups(f)}</section>
   <section aria-labelledby="h-f"><h2 id="h-f" class="sub">Failures</h2><p class="lede" data-testid="fail-lede">${failed.length} failed check records. ${failed.length === 0 ? 'Nothing failed.' : F.failReason ? 'The sample failure has a recorded reason; the others do not.' : `<b>${failed.length} of ${failed.length}</b> have no recorded reason today: the failing step, the kind of failure and the last lines are not recorded. ${pk('W1')}`}</p>
-  ${failed.length ? `<ul class="plain">${failed.map((r) => { const fr = F.failReason && F.failReason.item === r.item ? F.failReason : null; return `<li><a href="${H('work/' + r.item)}">${esc(short(r.title, 6))}</a>: ${esc(gateText(r.name))}, ${esc(dayTime(r.at))}${r.sample ? ' ' + chip('sample', 'amber') : ''}${fr ? `. ${esc(fr.step)}, ${esc(fr.klass)}: <code>${esc(fr.log.join(' | '))}</code>` : ''}</li>`; }).join('')}</ul>` : ''}</section>
+  ${failed.length ? `<ul class="plain">${failed.map((r) => { const fr = F.failReason && F.failReason.item === r.item ? F.failReason : null; return `<li><a href="${H('work/' + r.item)}">${esc(F.byId[r.item]?.ktitle ?? short(r.title, 6))}</a>: ${esc(gateText(r.name))}, ${esc(dayTime(r.at))}${r.sample ? ' ' + chip('sample', 'amber') : ''}${fr ? `. ${esc(fr.step)}, ${esc(fr.klass)}: <code>${esc(fr.log.join(' | '))}</code>` : ''}</li>`; }).join('')}</ul>` : ''}</section>
   ${more('Show more: screens and states of this prototype', `<section aria-labelledby="h-m"><h2 id="h-m" class="sub">Screens and states</h2><p class="lede">Which screens of this prototype were screenshotted, at which width, in which state. Generated at build time with a headless browser. It describes this prototype only; the production product's criteria are in section 3 of the spec and are not shown as done.</p>${matrixHtml()}</section>`, 'matrix')}`;
 }
 

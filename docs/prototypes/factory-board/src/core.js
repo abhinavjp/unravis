@@ -79,6 +79,7 @@ const I = {
   pause: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7M14 8.5v7"/>',
   unk: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 .5c0 1.7-2.5 2-2.5 3.5"/><path d="M12 17v.2"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
   play: '<path d="M8 5.5v13l10-6.5z"/>',
   chat: '<path d="M4 5.5h16v10H12l-4.5 4v-4H4z"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -207,7 +208,7 @@ function derive(it, approvals, changes) {
   if (it.absorbedBy) { truth = 'absorbed'; line = `Absorbed by ${it.absorbedBy}`; }
   else if (it.merged) {
     const verified = !noHead && unmet.length === 0 && rows.length > 0;
-    if (verified) { truth = 'verified'; line = `Verified: all ${rows.length} checks passed on the merged version`; }
+    if (verified) { truth = 'verified'; line = `Verified: all ${rows.length} checks proven on the merged version`; }
     else {
       truth = 'merged-unverified';
       const bits = [];
@@ -215,7 +216,7 @@ function derive(it, approvals, changes) {
       if (unproven.length) bits.push(`${unproven.length} unproven`);
       if (notRec.length) bits.push(`${notRec.length} not recorded`);
       if (noHead) why = 'The factory does not record which version of the code was merged yet, so no check can be proven to match it and no merged item can be called verified.';
-      line = unmet.length ? `Not verified, ${unmet.length} of ${rows.length} checks not passed${bits.length ? ` (${bits.join(', ')})` : ''}` : 'Not verified, no checks recorded';
+      line = unmet.length ? `Not verified, ${unmet.length} of ${rows.length} checks not proven${bits.length ? ` (${bits.join(', ')})` : ''}` : 'Not verified, no checks recorded';
       nextKey = failed.length ? 'failed' : !rows.some((r) => r.name === 'prepush' && r.rec) ? 'notests' : 'missing';
     }
   } else if (it.blockers.length || apNeed) { truth = 'waiting-you'; line = it.blockers.length ? it.blockers[0].text.replace(/\b[A-Z]{2,}-\d+\b/, '').replace(/^\s*owner live run/i, 'Your live test').replace(/\s+/g, ' ').trim().replace(/ pending$/, ', waiting for you') : 'Needs your approval of the prototype'; }
@@ -252,24 +253,24 @@ const colOf = (i) => (i.absorbedBy ? 'plan' : i.merged ? 'done' : i.stage === 'i
 // one short plain phrase per item: tone is stuck, need, warn, ok or '' (nothing to say)
 function itemPhrase(i) {
   if (i.absorbedBy) return ['Folded into another item', ''];
-  if (i.merged) return i.truth === 'verified' ? ['Proven', 'ok'] : [i.failed.length ? 'A check failed' : i.notRec.length && !i.unproven.length ? 'Checks not recorded' : 'Not proven', 'warn'];
+  if (i.merged) return i.truth === 'verified' ? ['Proven', 'ok'] : i.failed.length ? ['Check failed', 'failed'] : [i.notRec.length && !i.unproven.length ? 'Checks not recorded' : 'Not proven', 'warn'];
   if (i.truth === 'waiting-you') return [i.blockers.length ? 'Waits for your live test' : 'Waits for your approval', 'need'];
   if (i.truth === 'failing') return ['Stuck: a check failed', 'stuck'];
   if (i.truth === 'stale') return ['Stuck: a check is out of date', 'stuck'];
   if (/^Changes requested/.test(i.line)) return ['You asked for changes', 'need'];
   return ['', ''];
 }
-const PH_RANK = { need: 0, stuck: 1, warn: 2, '': 3, ok: 4 };
+const PH_RANK = { need: 0, stuck: 1, failed: 2, warn: 3, '': 4, ok: 5 };
 // what a board card shows besides its title: checks passed out of required, who acts, how long it has been in its stage
-function cardFacts(i, tone) {
-  const segs = i.rows.map((r) => (r.state === 'fail' ? 'fail' : r.state === 'pass' ? (!i.merged || proven(r, true) ? 'pass' : 'weak') : 'open'));
+function cardFacts(i, tone, conductorOn) {
+  const segs = i.rows.map((r) => (r.state === 'fail' ? 'fail' : proven(r, i.merged) ? 'proven' : r.state === 'pass' ? 'unproven' : 'open'));
   const t = i.stageUpdatedAt ?? i.history?.filter((h) => h.event !== 'initialized').at(-1)?.at ?? null;
   const ms = t ? Date.parse(S.capturedAt) - Date.parse(t) : NaN;
   const h = Number.isNaN(ms) ? null : Math.max(0, ms) / 3.6e6;
   const age = h == null ? null : h < 1 ? 'under 1 h' : h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' d';
   // nothing moves a card by itself today: a card is yours when it waits for you, otherwise it is worked by hand if the factory has recorded anything, else nobody
-  const owner = i.merged ? null : tone === 'need' ? 'You' : tone !== 'stuck' && (i.rows.some((r) => r.rec) || i.links?.branch) ? 'Factory by hand' : 'Nobody yet';
-  return { segs, passed: segs.filter((s) => s === 'pass').length, age, ts: t ? Date.parse(t) : 0, owner, pr: i.links?.pr ?? null };
+  const owner = i.merged ? null : tone === 'need' ? 'Waits for you' : tone !== 'stuck' && (i.rows.some((r) => r.rec) || i.links?.branch) ? (conductorOn ? 'Factory starts this' : 'You start this') : 'Nobody yet';
+  return { segs, passed: segs.filter((s) => s === 'proven').length, unproven: segs.filter((s) => s === 'unproven').length, failedN: segs.filter((s) => s === 'fail').length, sample: !!(i.sv || i.simMerged || i.sampleFail || i.sampleNeed), age, ts: t ? Date.parse(t) : 0, owner, pr: i.links?.pr ?? null };
 }
 const STUCK_SENT = { hub: 'The hub does not answer, so jobs cannot be sent or read.', recovery: 'The watchdog is restarting a stopped part.', disc: 'The local server does not answer, so this page shows the last capture and buttons that act are off.' };
 const upFirst = (t) => String(t).replace(/^./, (c) => c.toUpperCase());
@@ -289,7 +290,7 @@ function homeState(F) {
   const cav = [];
   if (nFail) cav.push(`${numw(nFail)} delivered ${nFail === 1 ? 'item has' : 'items have'} a failed check`);
   if (!F.firstRun) cav.push('cloud work cannot be seen from this PC');
-  const link = nFail ? { path: 'evidence', text: 'See the failed checks' } : null;
+  const link = nFail ? { path: 'evidence', text: 'See the failed checks', filter: 'fail' } : null;
   if (first) {
     const n = F.needsN;
     return { level: 'amber', word: 'Needs you', sentence: `${upFirst(numw(n))} ${n === 1 ? 'thing waits' : 'things wait'} for you. Nothing is stuck${cav.length ? ', but ' + cav.join(' and ') : ''}.`, link };
@@ -468,7 +469,7 @@ function model(sc) {
   const todayRow = (kind, lvl, text, n, detail, key) => ({ kind, lvl, text, n, detail, key });
   F.plan = [
     todayRow('auto', 'L1', `Advance ${plural(mv.length, 'item', 'items')} whose current-stage checks are all met`, mv.length, mv.join(', '), 'advance'),
-    todayRow('auto', 'L1', `Close ${plural(pre.length, 'item marked merged', 'items marked merged')} and list each one's checks not passed`, pre.length, 'Done when the item merges', 'close'),
+    todayRow('auto', 'L1', `Close ${plural(pre.length, 'item marked merged', 'items marked merged')} and list each one's checks not proven`, pre.length, 'Done when the item merges', 'close'),
     todayRow('claude', 'L2', `Diagnose ${plural(mFail.length, 'failed test before push', 'failed tests before push')} on items marked merged`, mFail.length, mFail.map((i) => i.item).join(', '), 'diag'),
     todayRow('claude', 'L2', `Check ${plural(mMissing.length, 'item marked merged', 'items marked merged')} that have no test-before-push record`, mMissing.length, mMissing.map((i) => i.item).join(', '), 'miss'),
     todayRow('claude', 'L2', `Judge ${plural(unrev, 'hub job', 'hub jobs')} not yet accepted (one batched request)`, unrev, 'Only when 5 or more wait', 'judge'),
@@ -525,8 +526,8 @@ function model(sc) {
   F.touches = store.events.length;
   // Home: four columns (each item in exactly one), the delivered group line, the state line and the three footer numbers
   F.cols = { plan: [], build: [], check: [], done: [] };
-  F.items.forEach((i) => { const p = itemPhrase(i); F.cols[colOf(i)].push({ ...i, phrase: p[0], tone: p[1], facts: cardFacts(i, p[1]) }); });
-  Object.entries(F.cols).forEach(([k, l]) => l.sort((a, b) => (k === 'done' ? b.facts.ts - a.facts.ts : PH_RANK[a.tone] - PH_RANK[b.tone] || b.facts.ts - a.facts.ts)));
+  F.items.forEach((i) => { const p = itemPhrase(i); F.cols[colOf(i)].push({ ...i, phrase: p[0], tone: p[1], facts: cardFacts(i, p[1], F.conductorOn) }); });
+  Object.entries(F.cols).forEach(([k, l]) => l.sort((a, b) => (k === 'done' ? (b.tone === 'failed') - (a.tone === 'failed') || b.facts.ts - a.facts.ts : PH_RANK[a.tone] - PH_RANK[b.tone] || b.facts.ts - a.facts.ts)));
   F.colN = Object.fromEntries(Object.entries(F.cols).map(([k, l]) => [k, l.length]));
   F.state = homeState(F);
   const spd = F.speed;

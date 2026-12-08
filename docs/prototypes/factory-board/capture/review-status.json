@@ -2,7 +2,7 @@
   "note": "Hand-kept status of the independent reviews of this prototype. build.mjs embeds it in the approval page. Update it when a review is triaged.",
   "thisBuild": {
     "status": "not reviewed yet by an independent reader",
-    "text": "The build before this one (simplified, iteration 3) was reviewed once; see the table below. The fixes made after that review were checked by the automatic tests and by the builder looking at the screens, not by a new independent review. Iteration 3, round 2 fixed all 7 majors of that review: the state line is honest about failed checks and blind spots, the Building column says Not running, Activity marks approvals of the earlier build, the next step stays on Home after approving, Health shows unknown where nothing was read, the approval page opens with a five-line plain summary, and Evidence is grouped by work item."
+    "text": "The build before this one (the kanban board, iteration 3 round 3) was reviewed once more (v5-r2, see the table below). The fixes made after that review were checked by the automatic tests and by the builder looking at the screens, not by a new independent review: iteration 3 round 4 fixed all 6 majors (proven, unproven and failed checks look different on the cards, sample tags, plain owner words and a legend, failed cards first, the dragging note in the header, a detail panel with a way back) and 13 of the 16 minors."
   },
   "reports": {
     "factory-board-v4-r1.md": {
@@ -34,6 +34,16 @@
       "majorsFixed": 7,
       "minorsFixed": 8,
       "open": "Of the 14 minors, 4 were fixed fully (9, 10, 14, 15) and 4 in part (12, 13, 17 and 18: on Home, the approval page and Escape only). Minors 8, 11, 16, 19, 20 (the greyed simulate chip), 21 and the Back-button half of 17 were not fixed. See ITERATION-2.md, \"Iteration 3, round 2\"."
+    },
+    "factory-board-v5-r2.md": {
+      "build": "bbe6145a1494",
+      "verdict": "PASS WITH CHANGES",
+      "blockers": 0,
+      "majors": 6,
+      "minors": 16,
+      "majorsFixed": 6,
+      "minorsFixed": 13,
+      "open": "Minors 5 (12 px meta text), 6 (ages counted from the capture, stated in the tooltip and the strip) and 14 (usage-limited, optional and cloud previews look like real data on the board) were not fixed. See ITERATION-2.md, \"Iteration 3, round 4\"."
     }
   }
 }

@@ -45,22 +45,44 @@ function render() {
   $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence.json ${E.generatedAt ? dayTime(E.generatedAt) : 'n/a'}. Build ${B ? B.hash.slice(0, 12) : 'not built with build.mjs'}.`;
   document.title = `${TITLES[route.page]} . Factory control centre PROTOTYPE`;
   if (lastFocusKey) document.querySelector(`[data-fk="${CSS.escape(lastFocusKey)}"]`)?.focus({ preventScroll: true });
-  fitBoard();
+  renderPanel(F);
   window.scrollTo(0, sy);
 }
-// the lanes reach the bottom of the window even when they hold few cards
-function fitBoard() {
-  const b = document.querySelector('.cols4');
-  if (!b) return;
-  b.style.removeProperty('--lane-min');
-  const top = b.getBoundingClientRect().top + window.scrollY;
-  b.style.setProperty('--lane-min', Math.max(380, Math.round(window.innerHeight - top - 52)) + 'px');
+// The item panel: a click on a board card opens the same detail the list shows, beside the board. Closing it puts back the scroll position and the focus on the card.
+let PANEL = null, PANEL_Y = 0;
+function setBackground(on) {
+  const els = [$('main'), $('top'), $('chrome'), $('banner2'), document.querySelector('.foot-bar')].filter(Boolean);
+  els.forEach((e) => { if (on) e.setAttribute('inert', ''); else e.removeAttribute('inert'); });
+  document.documentElement.classList.toggle('panel-open', on);
 }
-window.addEventListener('resize', fitBoard);
+function renderPanel(F) {
+  const el = $('panel');
+  if (PANEL && (!F.byId[PANEL] || ROUTE.page !== 'overview')) PANEL = null;
+  if (!PANEL) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; } setBackground(false); return; }
+  const keep = el.querySelector('.pscroll')?.scrollTop ?? 0;
+  el.innerHTML = `<div class="pscrim" data-panel-close></div><div class="pbox" role="dialog" aria-modal="true" aria-labelledby="pane-h" data-testid="panel"><div class="ptop"><button type="button" class="btn" data-panel-close data-testid="panel-back" data-fk="panel-back">${icon('back', '', 14)}Back to the board</button><a class="slink" href="${H('work/' + PANEL)}" data-testid="panel-list">Open in the list</a></div><div class="pscroll" data-testid="pane">${itemPane(F, PANEL)}</div></div>`;
+  el.hidden = false; setBackground(true);
+  el.querySelector('.pscroll').scrollTop = keep;
+}
+function openPanel(id) {
+  PANEL = id; PANEL_Y = window.scrollY;
+  render();
+  $('panel').querySelector('#pane-h')?.focus({ preventScroll: true });
+  say('Details of ' + (CUR.byId[id]?.ktitle ?? id) + ' opened. Press Escape to go back to the board.');
+}
+function closePanel() {
+  if (!PANEL) return;
+  const id = PANEL; PANEL = null;
+  render();
+  window.scrollTo(0, PANEL_Y);
+  const card = [...document.querySelectorAll('a.ci[data-item], a.fl[data-item]')].find((a) => a.dataset.item === id);
+  card?.focus({ preventScroll: true });
+}
 window.__render = render;
 let prevPage = null, prevId = null;
 function onRoute() {
   ROUTE = parseHash();
+  PANEL = null;
   $('menu').open = false; $('proto').open = false;
   if (dlg().open) { DLG = false; dlg().close(); }
   render();
@@ -118,6 +140,10 @@ document.addEventListener('click', (e) => {
   let el;
   if (!q('#menu') && $('menu').open) $('menu').open = false;
   for (const id of ['src', 'proto']) { const d = $(id); if (d && d.open && !q('#' + id)) d.open = false; }
+  if (q('[data-panel-close]')) return closePanel();
+  if ((el = q('.cols4 a[data-item]')) && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); return openPanel(el.dataset.item); }
+  if ((el = q('[data-gofilter]'))) EFILTER = el.dataset.gofilter;
+  if (q('[data-showall]')) { SHOWALL = !SHOWALL; return render(); }
   if (q('.skip')) { e.preventDefault(); $('main').focus(); return; }
   if ((el = q('.copy'))) { navigator.clipboard?.writeText(el.dataset.copy).catch(() => {}); el.textContent = 'Copied'; setTimeout(() => (el.textContent = 'Copy'), 1500); return; }
   if (q('[data-close]')) return closeDialog();
@@ -155,7 +181,7 @@ window.addEventListener('popstate', () => {
   if (DLG && dlg().open) { DLG = false; dlg().close(); }
   if (GOTO) { const g = GOTO; GOTO = null; location.hash = g; }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideTip(); const ac = $('approve-confirm'); if (ac && !ac.hidden && ac.contains(document.activeElement)) { ac.hidden = true; $('ap-foot').hidden = false; $('main').querySelector('[data-approve-open]')?.focus(); } for (const id of ['src', 'proto']) { const d = $(id); if (d && d.open && d.contains(document.activeElement)) { d.open = false; d.querySelector('summary')?.focus(); } } const m = $('menu'); if (m.open) { m.open = false; m.querySelector('summary').focus(); }  const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideTip(); if (PANEL && !dlg().open) { closePanel(); return; } const ac = $('approve-confirm'); if (ac && !ac.hidden && ac.contains(document.activeElement)) { ac.hidden = true; $('ap-foot').hidden = false; $('main').querySelector('[data-approve-open]')?.focus(); } for (const id of ['src', 'proto']) { const d = $(id); if (d && d.open && d.contains(document.activeElement)) { d.open = false; d.querySelector('summary')?.focus(); } } const m = $('menu'); if (m.open) { m.open = false; m.querySelector('summary').focus(); }  const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
 // a tooltip for the small "i" marks, shown on hover and on keyboard focus, kept inside the window
 const tipEl = document.createElement('div'); tipEl.id = 'tip'; tipEl.setAttribute('role', 'tooltip'); tipEl.hidden = true; document.body.appendChild(tipEl);
 const showTip = (el) => { tipEl.textContent = el.dataset.tip; tipEl.hidden = false; const r = el.getBoundingClientRect(), w = tipEl.offsetWidth; tipEl.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; tipEl.style.top = `${r.bottom + 6 + (r.bottom + 6 + tipEl.offsetHeight > window.innerHeight ? -(tipEl.offsetHeight + r.height + 12) : 0)}px`; };

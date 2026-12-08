@@ -190,7 +190,7 @@ async function clickAll(page, route, pv) {
   check('Approval updates everything and survives a reload', /approved .* in this browser/.test(dec), 'the roadmap panel on Decisions did not update');
   await page.goto(url('work/factory-complete', 'real'));
   const pane = await page.evaluate(() => document.querySelector('[data-testid=pane]').innerText);
-  check('Approval updates everything and survives a reload', /your approval[\s\S]*Passed/.test(pane), 'the item gate list does not show the owner approval as passed');
+  check('Approval updates everything and survives a reload', /your approval[\s\S]*Proven/.test(pane), 'the item gate list does not show the owner approval as passed');
   await page.reload();
   const c = await (async () => { await page.goto(url('overview', 'real')); await page.reload(); await page.waitForSelector('[data-testid=desk-count]'); return read(); })();
   check('Approval updates everything and survives a reload', JSON.stringify(c) === JSON.stringify(b), `after reload: ${JSON.stringify(c)} vs ${JSON.stringify(b)}`);
@@ -316,9 +316,10 @@ async function clickAll(page, route, pv) {
   await ctx.close();
   ({ ctx, page } = await newPage(1440, 900)); await open(page, 'overview', 'real');
   {
-    const g = await page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#main'), ib = r('.inbox'), b = r('.cols4'); const lanes = [...document.querySelectorAll('.c4')].map((l) => l.getBoundingClientRect()); const cs = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { inboxAboveBoard: ib.bottom <= b.top + 1, wide: b.width / m.width, lanes: lanes.length, wmin: Math.min(...lanes.map((l) => l.width)), wmax: Math.max(...lanes.map((l) => l.width)), tops: new Set(lanes.map((l) => Math.round(l.top))).size, bottomMin: Math.min(...lanes.map((l) => l.bottom + scrollY)), vh: innerHeight, accent: cs('.c4', 'borderTopWidth'), laneBg: cs('.c4', 'backgroundColor'), cardBg: cs('.ci', 'backgroundColor'), pageBg: cs('body', 'backgroundColor'), radius: cs('.c4', 'borderTopLeftRadius') }; });
+    const g = await page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#main'), ib = r('.inbox'), b = r('.cols4'); const lanes = [...document.querySelectorAll('.c4')].map((l) => l.getBoundingClientRect()); const cs = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { inboxAboveBoard: ib.bottom <= b.top + 1, wide: b.width / m.width, lanes: lanes.length, wmin: Math.min(...lanes.map((l) => l.width)), wmax: Math.max(...lanes.map((l) => l.width)), tops: new Set(lanes.map((l) => Math.round(l.top))).size, bottomMin: Math.min(...lanes.map((l) => l.bottom + scrollY)), vh: innerHeight, accent: cs('.c4', 'borderTopWidth'), laneBg: cs('.c4', 'backgroundColor'), cardBg: cs('.kw', 'backgroundColor'), pageBg: cs('body', 'backgroundColor'), radius: cs('.c4', 'borderTopLeftRadius') }; });
     check('Layout', g.inboxAboveBoard && g.wide > 0.94 && g.lanes === 4 && g.wmax - g.wmin <= 2 && g.tops === 1, `1440: the board is not full width under a row of To do cards with four equal lanes: ${JSON.stringify(g)}`);
-    check('Layout', g.bottomMin >= g.vh - 60, `1440: the lanes do not reach the bottom of the window: lowest lane starts to end at ${g.bottomMin} of ${g.vh}`);
+    const lh = await page.evaluate(() => { const l = [...document.querySelectorAll('.c4')]; return { mins: [...new Set(l.map((x) => getComputedStyle(x).minHeight))], hs: l.map((x) => Math.round(x.getBoundingClientRect().height)) }; });
+    check('Layout', lh.mins.length === 1 && parseFloat(lh.mins[0]) >= 280 && parseFloat(lh.mins[0]) <= 400 && new Set(lh.hs).size > 1, `1440: the lanes share one minimum height but are not forced to one height: ${JSON.stringify(lh)}`);
     check('Layout', parseFloat(g.accent) >= 3 && g.laneBg !== g.cardBg && g.laneBg !== g.pageBg && parseFloat(g.radius) >= 8, `the lanes are not tinted, rounded and accented: ${JSON.stringify(g)}`);
   }
   const lay = async (pg) => pg.evaluate(() => {
@@ -418,7 +419,7 @@ async function contrast(page, tag) {
     const sm = (sel) => document.querySelector(sel)?.querySelectorAll('.sm').length ?? 0;
     return {
       level: document.querySelector('[data-testid=state-line]')?.dataset.level ?? null,
-      word: t('[data-testid=state-line] .sw'), sentence: t('[data-testid=state-sentence]') ?? '', chip: document.getElementById('schip').innerText.trim(), chipLevel: document.getElementById('schip').className,
+      word: t('[data-testid=state-line] .sw'), sentence: t('[data-testid=state-sentence]') ?? '', chipHidden: getComputedStyle(document.getElementById('schip')).display === 'none',
       deskCount: t('[data-testid=desk-count]'), cards: document.querySelectorAll('[data-testid=inbox-card]').length,
       colN: { plan: cn('plan'), build: cn('build'), check: cn('check'), done: cn('done') }, colRows: { plan: col('plan'), build: col('build'), check: col('check'), done: col('done') },
       items: document.querySelectorAll('[data-testid=board] [data-item]').length,
@@ -436,7 +437,7 @@ async function contrast(page, tag) {
     const ok = (c, m) => check('Consistent numbers', c, `(${st}) ${m}`);
     // the state line is always there, and the small chip in the top bar says the same word
     ok(g.level !== null && ['green', 'amber', 'red', 'grey'].includes(g.level) && !!g.word && g.sentence.length > 10, `Home has no state line: ${JSON.stringify([g.level, g.word, g.sentence])}`);
-    ok(g.chip === g.word && g.chipLevel.includes(g.level), `top bar chip "${g.chip}" (${g.chipLevel}) differs from the state line "${g.word}" (${g.level})`);
+    ok(g.chipHidden, 'the top bar chip repeats the state word on Home');
     if (st === 'loading') {
       ok(g.level === 'grey' && g.deskCount === null && g.numCount === 0 && g.cards === 0, `loading shows numbers or cards: ${JSON.stringify([g.level, g.deskCount, g.numCount, g.cards])}`);
       continue;
@@ -577,7 +578,7 @@ async function contrast(page, tag) {
   for (const id of items) {
     await page.goto(url(`work/${id}`, 'real')); await page.waitForSelector('[data-testid=pane-line]');
     const r = await page.evaluate(() => ({ line: document.querySelector('[data-testid=pane-line]').innerText, passed: document.querySelectorAll('[data-testid=pane] .gate.passed').length, all: document.querySelectorAll('[data-testid=pane] .gates .gate').length, unproven: document.querySelectorAll('[data-testid=pane] .gate.unproven').length }));
-    const m = /(\d+) of (\d+) checks not passed/.exec(r.line);
+    const m = /(\d+) of (\d+) checks not proven/.exec(r.line);
     ok(!!m && Number(m[1]) === r.all - r.passed && Number(m[2]) === r.all, `${id}: "${r.line}" but ${r.passed} of ${r.all} checks are shown as passed`);
     const mu = /(\d+) unproven/.exec(r.line);
     ok((mu ? Number(mu[1]) : 0) === r.unproven, `${id}: line says ${mu?.[1] ?? 0} unproven, the checks list shows ${r.unproven}`);
@@ -618,7 +619,7 @@ async function contrast(page, tag) {
   const first = await page.evaluate(() => { const m = document.querySelector('main'); const v = document.querySelector('[data-testid=this-build-verdict]'); const hd = [...m.querySelectorAll('h2')].filter((h) => !h.closest('[data-testid=approve-summary]'))[0]; return v.compareDocumentPosition(hd) & Node.DOCUMENT_POSITION_FOLLOWING ? 'verdict first' : 'heading first'; });
   ok(first === 'verdict first', 'the verdict for this hash is not the first thing on the approval page');
   const ap = await page.locator('main').innerText();
-  ok(await page.locator('[data-testid=review-table] tbody tr').count() === 3 && /major/.test(ap) && /an older build/.test(ap), 'the approval page does not list the reviews of this prototype and what became of their findings');
+  ok(await page.locator('[data-testid=review-table] tbody tr').count() === 4 && /major/.test(ap) && /an older build/.test(ap), 'the approval page does not list the reviews of this prototype and what became of their findings');
   ok(/Automatic checks run by the build \(not a review\)/.test(ap) && !/Deterministic checks/.test(ap), 'the build checks are offered as review evidence');
   ok(/older build, superseded/.test(await page.evaluate(() => document.querySelector('main').innerText + [...document.querySelectorAll('details.orig')].map((d) => d.textContent).join(' '))), 'older reports are not marked as superseded');
   ok(!/uncommitt(?!ed)/.test(ap + await page.evaluate(() => document.querySelector('main').textContent)), 'the approval page still cuts "uncommitted" short');
@@ -676,8 +677,9 @@ async function contrast(page, tag) {
   ok((await page.evaluate(() => location.hash)).includes('approve/factory-complete'), 'the approve card does not open the approval page');
   await open(page, 'overview', 'real', false);
   const first = await page.locator('[data-testid=board] a.ci').first().getAttribute('data-item');
-  await page.locator('[data-testid=board] a.ci').first().click(); await page.waitForSelector('[data-testid=pane] h2');
-  ok((await page.evaluate(() => location.hash)).includes('work/' + first), 'an item on Home does not open its split-view detail');
+  await page.locator('[data-testid=board] a.ci').first().click(); await page.waitForSelector('#panel [data-testid=pane] h2');
+  ok(await page.evaluate((id) => !document.getElementById('panel').hidden && location.hash.startsWith('#/overview') && !!document.querySelector('#panel [data-testid=panel-back]') && document.getElementById('pane-h').textContent.length > 3, first), 'an item on Home does not open its detail panel beside the board');
+  await page.keyboard.press('Escape');
   // the Why dialog goes on to Evidence
   await open(page, 'overview', 'real', false);
   await page.locator('[data-why]').click(); await page.locator('#dlg [data-goto]').click(); await page.waitForTimeout(250);
@@ -714,8 +716,8 @@ async function contrast(page, tag) {
     await open(page, 'overview', st);
     const bd = await page.evaluate(() => {
       const cards = [...document.querySelectorAll('[data-testid=board] a.ci')].filter((c) => c.checkVisibility());
-      const one = cards[0], cs = getComputedStyle(one);
-      const faces = cards.map((c) => ({ t: c.querySelector('.t').textContent.trim(), name: c.innerText.trim(), href: c.getAttribute('href'), item: c.dataset.item, bar: c.querySelector('.kbar')?.getAttribute('aria-label') ?? (c.querySelector('.kbar.none') ? 'none' : null), owner: c.querySelector('.own')?.textContent ?? null, age: c.querySelector('.age')?.textContent ?? null, tone: [...c.classList].find((x) => ['need', 'stuck', 'warn', 'ok'].includes(x)) ?? '', lane: c.closest('[data-col]').dataset.col, tab: c.tabIndex }));
+      const one = cards[0], cs = getComputedStyle(one.closest('.kw'));
+      const faces = cards.map((c) => ({ t: c.querySelector('.t').textContent.trim(), name: c.innerText.trim(), href: c.getAttribute('href'), item: c.dataset.item, bar: c.querySelector('.kbar')?.getAttribute('aria-label') ?? (c.querySelector('.kbar.none') ? 'none' : null), owner: c.querySelector('.own')?.textContent ?? null, age: c.querySelector('.age')?.textContent ?? null, tone: [...c.classList].find((x) => ['need', 'stuck', 'failed', 'warn', 'ok'].includes(x)) ?? '', lane: c.closest('[data-col]').dataset.col, tab: c.tabIndex }));
       const lanes = [...document.querySelectorAll('.c4')].map((l) => ({ k: l.dataset.col, tones: [...l.querySelectorAll(':scope > .rows a.ci')].map((c) => [...c.classList].includes('need')) }));
       return { n: cards.length, shadow: cs.boxShadow !== 'none', radius: parseFloat(cs.borderTopLeftRadius), border: parseFloat(cs.borderTopWidth), faces, lanes, caption: document.querySelector('[data-testid=board-caption]')?.textContent ?? '', idleLast: !!document.querySelector('.lane-build > :last-child.idle'), empty: [...document.querySelectorAll('.lane-empty')].map((e) => getComputedStyle(e).borderTopStyle), folded: document.querySelector('[data-testid=folded-rows] > summary')?.textContent ?? null, foldedIsCard: !!document.querySelector('[data-testid=folded-rows] a.ci'), hints: [...document.querySelectorAll('.c4 .hint')].map((h) => h.textContent) };
     });
@@ -723,8 +725,8 @@ async function contrast(page, tag) {
     ok(bd.n >= 8 && bd.shadow && bd.radius >= 8 && bd.border >= 1, `cards are not bordered, rounded and raised: ${JSON.stringify([bd.n, bd.shadow, bd.radius, bd.border])}`);
     ok(bd.faces.every((f) => f.t.length > 0 && f.t.length <= 52 && f.name.includes(f.t) && f.tab >= 0 && f.href.startsWith('#/work/')), `a card has no name, is longer than 50 characters, is not focusable or does not open the item: ${bd.faces.find((f) => f.t.length > 52 || !f.href.startsWith('#/work/'))?.t}`);
     ok(bd.faces.every((f) => !/\b(Planning|Building|Checking|Delivered|Implement|Prototype|Review)\b/.test(f.name)), 'a card repeats its stage');
-    ok(bd.faces.every((f) => /^\d+ of \d+ required checks (passed|proven)$/.test(f.bar ?? '') || f.bar === 'none'), `a card has no bar of checks passed out of required: ${bd.faces.find((f) => !/^\d+ of \d+/.test(f.bar ?? '') && f.bar !== 'none')?.bar}`);
-    ok(bd.faces.every((f) => (f.lane === 'done' ? f.owner === null : ['You', 'Factory by hand', 'Nobody yet'].includes(f.owner))), 'a card has an owner chip that is not You, Factory by hand or Nobody yet (none on delivered cards)');
+    ok(bd.faces.every((f) => /^\d+ of \d+ required checks proven(, \d+ recorded but not proven)?(, \d+ failed)?$/.test(f.bar ?? '') || f.bar === 'none'), `a card has no bar of checks passed out of required: ${bd.faces.find((f) => !/^\d+ of \d+/.test(f.bar ?? '') && f.bar !== 'none')?.bar}`);
+    ok(bd.faces.every((f) => (f.lane === 'done' ? f.owner === null : ['Waits for you', 'You start this', 'Nobody yet'].includes(f.owner))), 'a card has an owner chip that is not Waits for you, You start this or Nobody yet (none on delivered cards)');
     ok(bd.faces.every((f) => /in this stage$|^last change .* ago$|^age unknown$/.test(f.age ?? '')), `a card has no age cue: ${bd.faces.find((f) => !/in this stage$|^last change .* ago$|^age unknown$/.test(f.age ?? ''))?.age}`);
     ok(bd.faces.filter((f) => f.lane === 'done' && f.tone !== 'ok').every((f) => true) && await page.locator('[data-col=done] a.ci .bd:visible').count() === await page.locator('[data-col=done] a.ci:visible').count(), 'a delivered card has no proven or not proven badge');
     ok(bd.lanes.every((l) => l.k === 'done' || l.tones.every((v, i, a) => !v || a.slice(0, i).every(Boolean))), `a needs-you card is below another card in its lane: ${JSON.stringify(bd.lanes)}`);
@@ -733,9 +735,9 @@ async function contrast(page, tag) {
     ok(bd.hints.join('|') === 'being drawn and agreed|being built|tests and review|merged into the code', `the lane hints are ${bd.hints.join('|')}`);
     ok(bd.foldedIsCard === false && /^Show \d+ folded$/.test((bd.folded ?? '').replace(/\s+/g, ' ').trim()), `the folded item is a card or has no Show folded line: ${bd.folded}`);
     if (st === 'real') {
-      ok(bd.faces.find((f) => f.item === 'pr-289-fast-gate-manual') && (await page.locator('[data-item=pr-289-fast-gate-manual] .prn').innerText()) === 'PR 289', 'a linked pull request shows no PR chip');
+      ok(bd.faces.find((f) => f.item === 'pr-289-fast-gate-manual') && (await page.locator('li.kw:has([data-item=pr-289-fast-gate-manual]) a.prn').innerText()) === 'Pull request 289', 'a linked pull request shows no Pull request link');
       ok(bd.empty.length >= 1 && bd.empty.every((s) => s === 'dashed'), `an empty lane is not a dashed placeholder: ${bd.empty}`);
-      ok(bd.faces.filter((f) => f.lane === 'done' && f.owner !== null).length === 0 && (await page.locator('[data-col=done] a.ci:visible').count()) === 5 && /Show all\s*13/.test(await page.locator('[data-testid=delivered-rows] > summary').innerText()), 'Delivered does not show five cards and Show all 13');
+      ok(bd.faces.filter((f) => f.lane === 'done' && f.owner !== null).length === 0 && (await page.locator('[data-col=done] a.ci:visible').count()) === 5 && /Show all\s*13/.test(await page.locator('[data-showall]').innerText()), 'Delivered does not show five cards and Show all 13');
     }
   }
   // keyboard focus ring and hover lift on a card
@@ -743,14 +745,14 @@ async function contrast(page, tag) {
   await page.locator('[data-testid=board] a.ci').first().focus();
   const fr = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return { w: parseFloat(s.outlineWidth), st: s.outlineStyle }; });
   check('Simple Home', fr.st !== 'none' && fr.w >= 2, `a focused card shows no ring: ${JSON.stringify(fr)}`);
-  const lift = await (async () => { const c = page.locator('[data-col=build] a.ci').nth(1); const a = await c.evaluate((e) => getComputedStyle(e).transform); await c.hover(); await page.waitForTimeout(250); const b = await c.evaluate((e) => getComputedStyle(e).transform); return [a, b]; })();
+  const lift = await (async () => { const c = page.locator('[data-col=build] .kw').nth(1); const a = await c.evaluate((e) => getComputedStyle(e).transform); await c.hover(); await page.waitForTimeout(250); const b = await c.evaluate((e) => getComputedStyle(e).transform); return [a, b]; })();
   check('Simple Home', lift[0] === 'none' && lift[1] !== 'none', `a card does not lift on hover: ${lift}`);
   // the lane counts add up and match the cards, with the folded item behind its own line
   const sums = await page.evaluate(() => ({ n: ['plan', 'build', 'check', 'done'].reduce((a, k) => a + Number(document.querySelector('[data-testid=col-n-' + k + ']').textContent), 0), all: document.querySelectorAll('[data-testid=board] [data-item]').length }));
   check('Simple Home', sums.n === sums.all, `the lane counts add up to ${sums.n} but the board holds ${sums.all} items`);
   // dark theme: lanes and cards are still distinct surfaces, in every board state
   { const d = await newPage(1440, 900, { dark: true });
-    for (const st of ['real', 'needs', 'first']) { await open(d.page, 'overview', st); const g = await d.page.evaluate(() => { const cs = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { lane: cs('.c4', 'backgroundColor'), card: document.querySelector('.ci') ? cs('.ci', 'backgroundColor') : null, page: cs('body', 'backgroundColor') }; }); check('Simple Home', g.lane !== g.page && (g.card === null || g.card !== g.lane), `dark ${st}: lanes and cards are not distinct surfaces ${JSON.stringify(g)}`); }
+    for (const st of ['real', 'needs', 'first']) { await open(d.page, 'overview', st); const g = await d.page.evaluate(() => { const cs = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { lane: cs('.c4', 'backgroundColor'), card: document.querySelector('.kw') ? cs('.kw', 'backgroundColor') : null, page: cs('body', 'backgroundColor') }; }); check('Simple Home', g.lane !== g.page && (g.card === null || g.card !== g.lane), `dark ${st}: lanes and cards are not distinct surfaces ${JSON.stringify(g)}`); }
     await d.ctx.close(); }
   // round 2 of the simplification: one short chrome line, one vocabulary, honest sentences
   await open(page, 'overview', 'real');
@@ -761,7 +763,7 @@ async function contrast(page, tag) {
   const idle = await page.locator('[data-testid=idle-note]').innerText();
   ok(/^Not running/.test(idle), `the Building column does not say it is not running: ${idle}`);
   await open(page, 'overview', 'conductor');
-  ok(await page.locator('[data-testid=idle-note]').count() === 0, 'the sample automatic mover still says Not running');
+  ok(await page.locator('[data-testid=idle-note]').count() === 0 && /^Sample/.test(await page.locator('[data-testid=idle-note-sample]').innerText()), 'the sample automatic mover still says Not running, or does not say it is a sample');
   const NWORD = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
   for (const s of STATES) {
     await open(page, 'overview', s, false);
@@ -800,6 +802,163 @@ async function contrast(page, tag) {
   ok(eg.n >= 5 && eg.n === eg.uniq && eg.open === 0 && eg.counts && eg.failed >= 1 && eg.rows > eg.n, `Evidence is not grouped by work item with a count and a status: ${JSON.stringify(eg)}`);
   await ctx.close();
 }
+
+// ---------- 8e. iteration 3, round 4: the fixes after review v5-r2 ----------
+{
+  const ok = (c, m) => check('Review fixes', c, '(v5-r2) ' + m);
+  const lay = (c, m) => check('Layout', c, '(v5-r2) ' + m);
+  let { ctx, page } = await newPage(1440, 900);
+  await open(page, 'overview', 'real');
+  // M1: proven, recorded but unproven, failed and not recorded look different on the card, the legend and the detail, and the word is proven
+  const sh = await page.evaluate(() => {
+    const sig = (k) => { const e = document.querySelector('[data-testid=board-legend] .kbar i.' + k); const s = getComputedStyle(e); return [s.backgroundColor, s.backgroundImage === 'none' ? 'flat' : 'pattern', s.borderTopStyle, s.borderTopWidth].join('|'); };
+    return { sigs: ['proven', 'unproven', 'fail', 'open'].map(sig), labels: [...document.querySelectorAll('[data-testid=board] .kbar[aria-label]')].map((e) => [e.getAttribute('aria-label'), e.title]), text: document.getElementById('main').innerText, unproven: document.querySelectorAll('[data-testid=board] .kbar i.unproven').length, proven: document.querySelectorAll('[data-testid=board] .kbar i.proven').length, fail: document.querySelectorAll('[data-testid=board] .kbar i.fail').length };
+  });
+  ok(new Set(sh.sigs).size === 4 && /^rgba\(0, 0, 0, 0\)\|flat\|solid\|2px$/.test(sh.sigs[1]) && /pattern/.test(sh.sigs[2]) && /^[^|]+\|flat\|none\|0px$/.test(sh.sigs[0]), `the four bar segments are not four different shapes: ${JSON.stringify(sh.sigs)}`);
+  ok(sh.labels.every(([a, b]) => a === b && /required checks proven/.test(a) && !/passed/i.test(a)) && sh.labels.some(([a]) => /recorded but not proven/.test(a)) && sh.labels.some(([a]) => /failed/.test(a)), `a bar tooltip does not say proven, recorded but not proven and failed in the same words as its label: ${JSON.stringify(sh.labels.slice(0, 3))}`);
+  ok(sh.unproven > 10 && sh.proven === 0 && sh.fail >= 4, `real data: ${sh.unproven} hollow, ${sh.proven} solid green (none can be proven), ${sh.fail} failed segments`);
+  ok(!/checks? passed|required checks passed/i.test(sh.text), 'Home says checks passed');
+  const hid = await page.locator('[data-col=build] a.ci').first().getAttribute('data-item');
+  await page.locator('[data-col=build] a.ci').first().click(); await page.waitForSelector('#panel .gates');
+  const gt = await page.evaluate(() => ({ unp: [...document.querySelectorAll('#panel .gate.unproven .gr')].map((e) => e.textContent.trim()), all: document.getElementById('panel').innerText }));
+  ok(gt.unp.length >= 1 && gt.unp.every((x) => x === 'Recorded, unproven') && !/\bPassed\b/.test(gt.all), `the detail calls an unproven check passed: ${JSON.stringify(gt.unp)}`);
+  await page.keyboard.press('Escape');
+
+  // M2: an invented Proven or sample-derived card carries a sample tag, and so does the Delivered line
+  for (const st of ['real', 'conductor', 'healthy', 'needs', 'several', 'first']) {
+    await open(page, 'overview', st);
+    const s = await page.evaluate(() => { const cards = [...document.querySelectorAll('[data-testid=board] a.ci')].filter((c) => c.checkVisibility()); return { proven: cards.filter((c) => c.querySelector('.bd.ok')).length, bare: cards.filter((c) => c.querySelector('.bd.ok') && !c.querySelector('.chip')).length, chips: cards.filter((c) => c.querySelector('.t .chip')).length, line: document.querySelector('[data-testid=delivered-line]')?.innerText ?? '', lineTag: !!document.querySelector('[data-testid=delivered-line] .sm, [data-testid=delivered-line] .chip') }; });
+    ok(s.bare === 0, `${st}: ${s.bare} Proven cards have no sample tag`);
+    if (st === 'real') ok(s.proven === 0 && s.chips === 0 && !s.lineTag, `real: a sample tag or a Proven card shows although nothing is invented: ${JSON.stringify(s)}`);
+    if (s.proven > 0) ok(s.lineTag, `${st}: the Delivered note line has no sample tag: "${s.line}"`);
+    if (st === 'needs') ok(s.chips >= 1, 'needs: the invented card has no sample tag');
+  }
+
+  // M3: plain owner words, a pull request link, a legend that is visible without hovering
+  await open(page, 'overview', 'real');
+  const ow = await page.evaluate(() => { const own = [...document.querySelectorAll('[data-testid=board] .own')].map((e) => e.textContent.trim()); const pr = document.querySelector('li.kw a.prn'); return { own, pr: pr ? { text: pr.textContent, href: pr.href, target: pr.target, inCard: !!pr.closest('a.ci') } : null, leg: (() => { const l = document.querySelector('[data-testid=board-legend]'); const r = l.getBoundingClientRect(); return { vis: l.checkVisibility(), top: r.top, text: l.innerText, swipe: document.querySelector('.legend .swipe').checkVisibility() }; })(), cols: document.querySelector('.cols4').getBoundingClientRect().top }; });
+  ok(ow.own.every((x) => ['Waits for you', 'You start this', 'Nobody yet'].includes(x)) && ow.own.includes('You start this') && ow.own.includes('Waits for you') && !ow.own.some((x) => /by hand/i.test(x)), `the owner chips are not plain words: ${JSON.stringify([...new Set(ow.own)])}`);
+  ok(ow.pr && /^Pull request \d+$/.test(ow.pr.text) && /github\.com\/.+\/pull\/\d+/.test(ow.pr.href) && ow.pr.target === '_blank' && !ow.pr.inCard, `the pull request chip is not a link reading Pull request N: ${JSON.stringify(ow.pr)}`);
+  ok(ow.leg.vis && ow.leg.top < ow.cols && /proven/.test(ow.leg.text) && /recorded, not proven/.test(ow.leg.text) && /failed/.test(ow.leg.text) && /waits for you/.test(ow.leg.text) && /Chip\s+who acts next/.test(ow.leg.text) && !ow.leg.swipe, `the card legend is missing or hidden: ${JSON.stringify(ow.leg)}`);
+  await open(page, 'overview', 'conductor');
+  const co = await page.evaluate(() => [...new Set([...document.querySelectorAll('[data-testid=board] .own')].map((e) => e.textContent.trim()))]);
+  ok(co.includes('Factory starts this') && !co.includes('You start this'), `automatic mover preview: owner chips are ${JSON.stringify(co)}`);
+
+  // M4: failed cards come first in Delivered under a red lane marker, and the state link opens Evidence on Failed
+  await open(page, 'overview', 'real');
+  const fl = await page.evaluate(() => { const cards = [...document.querySelectorAll('[data-col=done] a.ci')].filter((c) => c.checkVisibility()); const tones = cards.map((c) => c.classList.contains('failed')); const m = document.querySelector('[data-testid=lane-marker]'); return { titles: cards.filter((c) => c.classList.contains('failed')).map((c) => c.querySelector('.t').textContent.trim()), tones, marker: m ? { text: m.textContent.trim(), color: getComputedStyle(m).color, vis: m.checkVisibility() } : null, border: cards[0] ? getComputedStyle(cards[0].closest('.kw')).borderTopColor : '' }; });
+  const nFail = fl.tones.filter(Boolean).length;
+  ok(nFail >= 1 && fl.tones.slice(0, nFail).every(Boolean) && fl.tones.slice(nFail).every((x) => !x), `failed cards are not first in Delivered: ${JSON.stringify(fl.tones)}`);
+  ok(fl.marker && fl.marker.vis && /Failed checks first/.test(fl.marker.text) && ((m) => !!m && +m[1] > +m[2] + 40 && +m[1] > +m[3] + 40)(/rgb\((\d+), (\d+), (\d+)/.exec(fl.marker.color)), 'Delivered has no red lane marker for failed cards');
+  await page.locator('[data-testid=state-line] .slink').click(); await page.waitForSelector('[data-efilter=fail]');
+  const ev = await page.evaluate(() => ({ hash: location.hash, pressed: document.querySelector('[data-efilter=fail]').getAttribute('aria-pressed'), all: document.querySelector('[data-efilter=all]').getAttribute('aria-pressed'), items: [...document.querySelectorAll('[data-testid=evidence-item]')].map((d) => d.querySelector('summary').innerText), titles: [...document.querySelectorAll('[data-testid=evidence-item] summary a')].map((a) => a.textContent.trim()), fails: [...document.querySelectorAll('#h-f ~ ul a')].map((a) => a.textContent.trim()) }));
+  ok(ev.titles.length === fl.titles.length && ev.titles.every((x) => fl.titles.includes(x)) && ev.fails.every((x) => fl.titles.includes(x)), `Evidence names the failed items differently from their cards: ${JSON.stringify([ev.titles, ev.fails, fl.titles])}`);
+  ok(ev.hash.startsWith('#/evidence') && ev.pressed === 'true' && ev.all === 'false' && ev.items.length >= 1 && ev.items.every((x) => /failed/.test(x)), `See the failed checks does not open Evidence on the Failed filter: ${JSON.stringify(ev)}`);
+
+  // M5: the dragging note sits in the board header line, cards are pointers, a drag attempt does nothing odd
+  await open(page, 'overview', 'real');
+  const dn5 = await page.evaluate(() => { const cap = document.querySelector('[data-testid=board-caption]'), h = document.getElementById('h-work'), c = document.querySelector('[data-testid=board] a.ci'); return { text: cap.textContent, sameRow: Math.abs(cap.getBoundingClientRect().top - h.getBoundingClientRect().top) < 12, above: cap.getBoundingClientRect().bottom <= document.querySelector('.cols4').getBoundingClientRect().top, onScreen: cap.getBoundingClientRect().bottom < innerHeight, cursor: getComputedStyle(c).cursor, drag: c.getAttribute('draggable'), size: parseFloat(getComputedStyle(cap).fontSize) }; });
+  ok(dn5.text === 'Cards move when their checks pass, not by dragging.' && dn5.sameRow && dn5.above && dn5.onScreen && dn5.cursor === 'pointer' && dn5.drag === 'false' && dn5.size >= 13, `the dragging note or the pointer cursor is wrong: ${JSON.stringify(dn5)}`);
+  const hash5 = await page.evaluate(() => location.hash);
+  const bb = await page.locator('[data-col=build] a.ci').first().boundingBox();
+  await page.mouse.move(bb.x + 40, bb.y + 20); await page.mouse.down(); await page.mouse.move(bb.x + 450, bb.y + 200, { steps: 8 }); await page.mouse.up();
+  const dr = await page.evaluate(() => ({ hash: location.hash, sel: String(getSelection()), panel: !document.getElementById('panel').hidden }));
+  ok(dr.hash === hash5 && dr.sel === '' && !dr.panel, `dragging a card selected text or opened something: ${JSON.stringify(dr)}`);
+
+  // M6: a card opens the detail panel over the board with a Back control; Escape, Back and the scrim close it; scroll and focus come back
+  await open(page, 'overview', 'real');
+  await page.evaluate(() => window.scrollTo(0, 300)); const y0 = await page.evaluate(() => scrollY);
+  const card = page.locator('[data-col=build] a.ci').first();
+  const id = await card.getAttribute('data-item'), title = (await card.locator('.t').innerText()).trim(), phrase = (await card.locator('.bd').first().innerText()).trim(), hash6 = await page.evaluate(() => location.hash);
+  const closed = () => page.evaluate(() => ({ hidden: document.getElementById('panel').hidden, focus: document.activeElement?.dataset?.item ?? null, y: scrollY, inert: document.getElementById('main').hasAttribute('inert') }));
+  await card.click(); await page.waitForSelector('#panel:not([hidden]) #pane-h');
+  const op = await page.evaluate(() => ({ h2: document.getElementById('pane-h').textContent.trim(), text: document.getElementById('panel').innerText, hash: location.hash, back: document.querySelector('[data-testid=panel-back]')?.innerText.trim(), inert: document.getElementById('main').hasAttribute('inert'), focus: document.activeElement?.id, modal: document.querySelector('#panel [role=dialog]')?.getAttribute('aria-modal'), full: document.querySelector('[data-testid=full-name]')?.textContent ?? '' }));
+  ok(op.h2 === title && op.text.includes(phrase) && /Back to the board/.test(op.back) && op.inert && op.hash === hash6 && op.focus === 'pane-h' && op.modal === 'true', `the panel does not repeat the card words or has no Back control: ${JSON.stringify({ ...op, text: '' })} vs "${title}" / "${phrase}"`);
+  for (let i = 0; i < 40; i++) await page.keyboard.press('Tab');
+  ok(await page.evaluate(() => !!document.activeElement.closest('#panel')), 'Tab leaves the open panel');
+  await page.keyboard.press('Escape');
+  let c1 = await closed();
+  ok(c1.hidden && c1.focus === id && Math.abs(c1.y - y0) <= 2 && !c1.inert, `Escape does not close the panel and restore focus and scroll: ${JSON.stringify(c1)} (was ${y0} on ${id})`);
+  await card.click(); await page.locator('[data-testid=panel-back]').click();
+  c1 = await closed();
+  ok(c1.hidden && c1.focus === id && Math.abs(c1.y - y0) <= 2 && !c1.inert, `Back to the board does not restore focus and scroll: ${JSON.stringify(c1)}`);
+  await card.click(); await page.waitForSelector('#panel:not([hidden]) #pane-h'); await page.mouse.click(10, 450);
+  c1 = await closed();
+  ok(c1.hidden && c1.focus === id && Math.abs(c1.y - y0) <= 2, `a click outside the panel does not close it: ${JSON.stringify(c1)}`);
+  // a failed card and a folded one open the same panel
+  for (const sel of ['[data-col=done] a.ci.failed', '[data-testid=folded-rows] a.fl']) {
+    if (sel.includes('folded')) await page.locator('[data-testid=folded-rows] > summary').click();
+    await page.locator(sel).first().click(); await page.waitForSelector('#panel:not([hidden]) #pane-h');
+    ok(await page.evaluate(() => document.getElementById('pane-h').textContent.trim().length > 3 && location.hash.startsWith('#/overview')), `${sel} does not open the panel`);
+    await page.keyboard.press('Escape');
+  }
+  ok(await page.evaluate(() => !document.getElementById('panel').innerHTML.length), 'a closed panel still holds markup');
+
+  // minors: Show all / Show fewer, folded chip and lane counts, idle footer, scroll padding, one message when disconnected, state word once
+  await open(page, 'overview', 'real');
+  const sa = async () => page.evaluate(() => ({ vis: [...document.querySelectorAll('[data-col=done] a.ci')].filter((c) => c.checkVisibility()).length, all: document.querySelectorAll('[data-col=done] a.ci').length, label: document.querySelector('[data-showall]').innerText.replace(/\s+/g, ' ').trim(), exp: document.querySelector('[data-showall]').getAttribute('aria-expanded'), focus: document.activeElement?.hasAttribute('data-showall') }));
+  let s0 = await sa();
+  ok(s0.vis === 5 && s0.all === 13 && /^Show all 13$/.test(s0.label) && s0.exp === 'false', `Delivered starts as ${JSON.stringify(s0)}`);
+  await page.locator('[data-showall]').click(); s0 = await sa();
+  ok(s0.vis === 13 && s0.label === 'Show fewer' && s0.exp === 'true' && s0.focus, `Show all does not turn into Show fewer: ${JSON.stringify(s0)}`);
+  await page.locator('[data-showall]').click(); s0 = await sa();
+  ok(s0.vis === 5 && /^Show all 13$/.test(s0.label) && s0.focus, `Show fewer does not go back to five cards: ${JSON.stringify(s0)}`);
+  const pl = await page.evaluate(() => ({ n: Number(document.querySelector('[data-testid=col-n-plan]').textContent), vis: document.querySelectorAll('[data-col=plan] a.ci').length, folded: document.querySelectorAll('[data-col=plan] .folded a.fl').length, first: document.querySelector('[data-col=plan] .lh').nextElementSibling?.className ?? '', chip: /^Show 1 folded$/.test(document.querySelector('[data-col=plan] .folded > summary').innerText.replace(/\s+/g, ' ').trim()) }));
+  ok(pl.n === pl.vis + pl.folded && pl.folded === 1 && pl.first === 'folded' && pl.chip, `the Planning count is not the visible cards plus the folded chip: ${JSON.stringify(pl)}`);
+  for (const st of ['real', 'healthy', 'first', 'needs', 'conductor', 'several']) {
+    await open(page, 'overview', st);
+    const idle = await page.evaluate(() => ({ lanes: [...document.querySelectorAll('.idle')].map((e) => e.closest('[data-col]').dataset.col), cards: document.querySelectorAll('[data-col=build] a.ci').length, text: document.querySelector('.idle')?.textContent ?? '' }));
+    ok(idle.lanes.every((k) => k === 'build') && idle.lanes.length === (idle.cards ? 1 : 0) && (st !== 'conductor' || !idle.cards || /^Sample/.test(idle.text)) && (st === 'conductor' || !idle.text || /^Not running/.test(idle.text)), `${st}: the Building footer is wrong: ${JSON.stringify(idle)}`);
+  }
+  ok(await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) >= 80), 'a focused card could sit under the sticky header: no scroll padding');
+  // one message when disconnected, the state word once on Home
+  await open(page, 'overview', 'disconnected');
+  const dc = await page.evaluate(() => ({ red: document.querySelectorAll('#banner2 .banner.danger').length, sent: document.querySelector('[data-testid=state-sentence]').textContent }));
+  ok(dc.red === 0 && /does not answer/.test(dc.sent), `Disconnected on Home still shows a second red message: ${JSON.stringify(dc)}`);
+  await open(page, 'health', 'disconnected');
+  ok(await page.locator('#banner2 .banner.danger').count() === 1, 'Disconnected shows no message on the other pages');
+  await open(page, 'overview', 'first');
+  ok(await page.locator('#tell').count() === 1 && /Tell the factory what to build/.test(await page.locator('#tell').innerText()), 'First run has no button next to Tell the factory what to build');
+  await page.locator('#tell').click(); await page.waitForSelector('#dlg[open]'); ok(await page.locator('#cp-text').count() === 1, 'the first-run button does not open the request form'); await page.evaluate(() => document.getElementById('dlg').close());
+  for (const st of ['real', 'needs', 'several']) {
+    await open(page, 'overview', st);
+    const w = await page.evaluate(() => ({ n: (document.getElementById('main').innerText.match(/Needs you/g) ?? []).length, chip: getComputedStyle(document.getElementById('schip')).display }));
+    ok(w.n === (st === 'several' ? 0 : 1) && w.chip === 'none', `${st}: "Needs you" appears ${w.n} times on Home, the chip is ${w.chip}`);
+    await open(page, 'evidence', st);
+    const w2 = await page.evaluate(() => ({ chip: document.getElementById('schip').innerText.trim(), word: null }));
+    ok(w2.chip.length > 3, `${st}: the state chip is missing on other pages`);
+  }
+  await ctx.close();
+
+  // 1920x1080: the To do cards stay compact and the board starts above the fold
+  ({ ctx, page } = await newPage(1920, 1080));
+  for (const st of ['real', 'needs']) {
+    await open(page, 'overview', st);
+    const w = await page.evaluate(() => ({ board: document.querySelector('.cols4').getBoundingClientRect().top, card: Math.max(...[...document.querySelectorAll('.inbox .card')].map((c) => c.getBoundingClientRect().width)), titles: [...document.querySelectorAll('.inbox .ct b')].map((b) => Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight))), vh: innerHeight }));
+    lay(w.board < w.vh - 150 && w.card <= 480, `1920 (${st}): the board starts at ${w.board} of ${w.vh} and a To do card is ${w.card}px wide`);
+  }
+  await ctx.close();
+
+  // 1024: the sideways cue is visible
+  ({ ctx, page } = await newPage(1024, 768)); await open(page, 'overview', 'real');
+  lay(await page.evaluate(() => document.querySelector('.legend .swipe').checkVisibility() && document.querySelector('[data-testid=board-legend]').checkVisibility()), '1024: the scroll sideways cue is not visible');
+  await ctx.close();
+
+  // 390: 44 px touch targets, the panel fills the screen, the card legend is readable
+  ({ ctx, page } = await newPage(390, 844));
+  for (const st of ['real', 'needs']) {
+    await open(page, 'overview', st);
+    await page.evaluate(() => { for (const d of document.querySelectorAll('.folded')) d.open = false; });
+    const tt = await page.evaluate(() => [...document.querySelectorAll('.slink, .lnk, .folded > summary, [data-showall], .srcmore > summary, .proto > summary, .menu > summary, [data-reset], a.prn')].filter((e) => e.checkVisibility()).map((e) => ({ c: (e.className || e.tagName) + ':' + e.textContent.trim().slice(0, 18), h: Math.round(e.getBoundingClientRect().height) })));
+    lay(tt.length >= 7 && tt.every((x) => x.h >= 44), `390 (${st}): touch targets under 44 px: ${JSON.stringify(tt.filter((x) => x.h < 44))} of ${tt.length}`);
+  }
+  lay(await page.evaluate(() => document.querySelector('.legend .swipe').checkVisibility()), '390: the scroll sideways cue is not visible');
+  await page.locator('[data-col=build] a.ci').first().click(); await page.waitForSelector('#panel:not([hidden]) #pane-h');
+  const pw = await page.evaluate(() => { const r = document.querySelector('#panel .pbox').getBoundingClientRect(); return { w: Math.round(r.width), vw: innerWidth, back: document.querySelector('[data-testid=panel-back]').getBoundingClientRect().height, sw: document.documentElement.scrollWidth }; });
+  lay(pw.w === pw.vw && pw.back >= 32 && pw.sw <= pw.vw, `390: the panel does not fill the screen: ${JSON.stringify(pw)}`);
+  await ctx.close();
+}
+
 
 // ---------- 9. hash and matrix ----------
 {
