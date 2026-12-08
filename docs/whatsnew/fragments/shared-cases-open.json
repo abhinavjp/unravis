@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "changes": [
+    "On a PC set up for everyone, your cases list now opens for people who are not administrators. Before, it showed \"Your cases could not be loaded\" and Create a new case stayed off."
+  ]
+}
