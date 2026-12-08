@@ -32,9 +32,30 @@
           "rev": null,
           "at": "2026-12-07T18:22:45.591Z",
           "note": "nachi 2026-12-07 18:22 UTC, all five recommended"
+        },
+        {
+          "name": "goldfish-review",
+          "result": "pass",
+          "evidence": [
+            "docs/prototypes/reviews/factory-board-v4-r1.md",
+            "docs/prototypes/reviews/factory-board-v4-r2.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T04:11:33.033Z",
+          "note": "two independent reviews, 0 blockers, majors fixed"
+        },
+        {
+          "name": "owner-approved",
+          "result": "pass",
+          "evidence": [
+            "docs/factory/vision/APPROVAL.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T04:11:33.117Z",
+          "note": "nachi 2026-12-08 04:11 UTC, prototype sha256 f92dcafb"
         }
       ],
-      "updatedAt": "2026-12-07T18:22:45.591Z"
+      "updatedAt": "2026-12-08T04:11:33.117Z"
     },
     "clarify": {
       "status": "pending",
@@ -111,6 +132,18 @@
       "event": "gate",
       "stage": "prototype",
       "detail": "decisions-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T04:11:33.033Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "goldfish-review: pass"
+    },
+    {
+      "at": "2026-12-08T04:11:33.117Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "owner-approved: pass"
     }
   ],
   "links": {
