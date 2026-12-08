@@ -60,7 +60,7 @@ function checkVersion(command, version, cwd) {
   let result;
   try {
     // On Windows most CLIs are .cmd shims, which cannot be spawned without a shell. The command was checked above.
-    result = spawnSync(program, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32', timeout: 10_000 });
+    result = spawnSync(program, args, { windowsHide: true, cwd, encoding: 'utf8', shell: process.platform === 'win32', timeout: 10_000 });
   } catch (error) {
     result = { error };
   }

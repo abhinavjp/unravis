@@ -27,16 +27,16 @@ function main() {
   const a = process.argv.slice(2);
   const opt = (k, d) => { const i = a.indexOf(k); return i < 0 ? d : a[i + 1]; };
   const repo = opt('--repo', process.env.GITHUB_REPOSITORY || '');
-  const head = execFileSync('git', ['rev-parse', opt('--head', 'HEAD')], { encoding: 'utf8' }).trim();
+  const head = execFileSync('git', ['rev-parse', opt('--head', 'HEAD')], { windowsHide: true, encoding: 'utf8' }).trim();
   const maxAgeHours = Number(opt('--max-age-hours', '24'));
   const emit = (k, v) => { console.log(`${k}=${v}`); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
   let result;
   try {
-    const out = execFileSync('gh', ['api', `repos/${repo}/actions/workflows/ci.yml/runs?branch=develop&status=success&per_page=30`], { encoding: 'utf8', maxBuffer: 32 << 20 });
+    const out = execFileSync('gh', ['api', `repos/${repo}/actions/workflows/ci.yml/runs?branch=develop&status=success&per_page=30`], { windowsHide: true, encoding: 'utf8', maxBuffer: 32 << 20 });
     const runs = JSON.parse(out).workflow_runs || [];
     const isAncestor = (sha) => {
-      try { execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' }); } catch { try { execFileSync('git', ['fetch', '--no-tags', '--depth=1', 'origin', sha], { stdio: 'ignore' }); } catch { return false; } }
-      try { execFileSync('git', ['merge-base', '--is-ancestor', sha, head], { stdio: 'ignore' }); return true; } catch { return false; }
+      try { execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { windowsHide: true, stdio: 'ignore' }); } catch { try { execFileSync('git', ['fetch', '--no-tags', '--depth=1', 'origin', sha], { windowsHide: true, stdio: 'ignore' }); } catch { return false; } }
+      try { execFileSync('git', ['merge-base', '--is-ancestor', sha, head], { windowsHide: true, stdio: 'ignore' }); return true; } catch { return false; }
     };
     result = pickBase(runs, Date.now(), { maxAgeHours, isAncestor, exclude: head });
   } catch (e) {

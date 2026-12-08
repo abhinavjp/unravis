@@ -42,7 +42,7 @@ function main() {
   const a = process.argv.slice(2);
   const opt = (n, d) => { const i = a.indexOf(n); return i < 0 ? d : a[i + 1]; };
   const base = opt('--base', 'HEAD^1'), head = opt('--head', 'HEAD');
-  const files = execFileSync('git', ['diff', '--no-renames', '--name-only', base, head], { encoding: 'utf8', maxBuffer: 64 << 20 })
+  const files = execFileSync('git', ['diff', '--no-renames', '--name-only', base, head], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20 })
     .split('\n').map((s) => s.trim()).filter(Boolean);
   // An empty diff is a doubt: run it.
   const web = files.length === 0 || files.some(touchesWeb);

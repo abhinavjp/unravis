@@ -61,6 +61,11 @@ param(
     [switch]$UnregisterTask
 )
 
+# HiddenTask.ps1 (hidden, logged tasks): next to this script when installed, else in tools/factory/tasklog.
+$script:HiddenTaskScript = @((Join-Path $PSScriptRoot 'HiddenTask.ps1'), (Join-Path $PSScriptRoot '..\factory\tasklog\HiddenTask.ps1')) |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if ($script:HiddenTaskScript) { . $script:HiddenTaskScript }
+
 $script:TaskName = 'Unravis-CleanScratch'
 $script:ProcessLinesOverride = $null
 
@@ -462,12 +467,16 @@ function Register-CleanTask {
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
     $copy = Join-Path $dest 'Clean-Scratch.ps1'
     Copy-Item -LiteralPath $selfFull -Destination $copy -Force
+    if (-not $script:HiddenTaskScript) { throw 'HiddenTask.ps1 was not found next to this script or in tools/factory/tasklog, so the task cannot be registered hidden.' }
+    if ((Join-Path $dest 'HiddenTask.ps1') -ne $script:HiddenTaskScript) { Copy-Item -LiteralPath $script:HiddenTaskScript -Destination (Join-Path $dest 'HiddenTask.ps1') -Force }
+    $launcher = Install-HiddenLauncher
     $log = Join-Path $dest 'clean-scratch.log'
     $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
-    $arg = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Apply -LogPath "{1}"' -f $copy, $log
-    $action = New-ScheduledTaskAction -Execute $pwsh -Argument $arg
+    # Hidden and logged (log task name clean-scratch); the script's own transcript (-LogPath) is kept as before.
+    $taskArgs = @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', $copy, '-Apply', '-LogPath', $log)
+    $action = New-HiddenTaskAction -Task 'clean-scratch' -Exe $pwsh -ArgumentList $taskArgs -Launcher $launcher
     $trigger = New-ScheduledTaskTrigger -Daily -At '13:00'
-    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -Hidden
     # Runs as the signed-in user, not elevated: it can only delete what that user can.
     Register-ScheduledTask -TaskName $script:TaskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
     Write-Host "registered the daily task '$($script:TaskName)' (13:00, user level), script copy $copy, log $log"

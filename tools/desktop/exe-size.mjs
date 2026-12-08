@@ -10,7 +10,7 @@ const dir = mkdtempSync(join(tmpdir(), 'unravis-size-'));
 const suffix = process.platform === 'win32' ? '.exe' : '';
 const build = (name, tags) => {
   const out = join(dir, name + suffix);
-  execFileSync('go', ['build', '-trimpath', '-ldflags', '-s -w', ...(tags ? ['-tags', tags] : []), '-o', out, './cmd/audit-explorer'], { cwd: repo, stdio: 'inherit' });
+  execFileSync('go', ['build', '-trimpath', '-ldflags', '-s -w', ...(tags ? ['-tags', tags] : []), '-o', out, './cmd/audit-explorer'], { windowsHide: true, cwd: repo, stdio: 'inherit' });
   return statSync(out).size;
 };
 try {

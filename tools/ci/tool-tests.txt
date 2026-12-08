@@ -9,6 +9,7 @@ node tools/ci/test-web-scope.mjs
 node tools/ci/test-compare.mjs
 @113 node tools/ci/test-promote-dist.mjs
 @9 node tools/ci/test-check-no-e2e-switch.mjs
+node tools/ci/test-check-hidden-windows.mjs
 node tools/ci/test-compare-e2e.mjs
 node tools/ci/test-backlog-ids.mjs
 @17 node tools/factory/test-factory.mjs
@@ -24,6 +25,8 @@ node tools/factory/test-ledger-hub.mjs
 @8.5 node tools/factory/test-sync.mjs
 node tools/factory/test-queue.mjs
 @10 node tools/factory/sweep/test-sweep.mjs
+@10 node tools/factory/tasklog/test-tasklog.mjs
+pwsh -NoProfile -NonInteractive -File tools/maint/Test-HiddenTask.ps1
 node tools/factory/factory.mjs validate
 node tools/factory/factory.mjs ledger validate
 node tools/ci/test-backlog-reach.mjs
