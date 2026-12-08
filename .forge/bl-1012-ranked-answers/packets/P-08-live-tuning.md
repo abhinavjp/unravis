@@ -1,5 +1,7 @@
 # P-08 Live tuning of the thresholds on real recordings
 
+> **Update 2026-12-08 (owner decision BL-1012 D-1 C).** The answer carries TWO lists, `ranked.changedFirst` (earliest start first) and `ranked.changedMost` (largest change first), each with up to 10 items. There is no single `ranked.items` list and no single `rank` field any more; an item carries `firstRank` and `mostRank`. Where this packet still says `ranked.items`, `scoreRank`, "17" saved example answers or "at most 10 items" for the whole answer, read the two-list shape of `spec.md` REQ-004, REQ-011 and REQ-015.
+
 Item folder: `.forge/bl-1012-ranked-answers/` (spec.md, decisions.md, context.md). Wave W2. Risk medium (decides the step table; remote steps need the owner). Release: rc.84 (the proof of the installed rc.84 build).
 
 ## Outcome
@@ -21,7 +23,7 @@ Rule structure (quiet start, run of 3, order). Any other code. Any remote host s
 
 The note holds one table row per step 1 to 5, each row starting `| <n> |` and ending `| PASS |`, `| FAIL |` or `| SKIPPED |` (a SKIPPED row says why). A live read through `--host` needs a saved Blackbox named exactly as the host (`unravis blackbox status -o json`; otherwise use `--id`).
 
-1. This PC: pick 3 windows from the last 7 days that hold a known event (a restart, a busy hour, a quiet hour). Run `unravis blackbox series --rank -o json` and `unravis ops blackbox --rank --json`. Save `ranked.items` (keys and `at` only) in the note.
+1. This PC: pick 3 windows from the last 7 days that hold a known event (a restart, a busy hour, a quiet hour). Run `unravis blackbox series --rank -o json` and `unravis ops blackbox --rank --json`. Save `ranked.changedFirst.items` and `ranked.changedMost.items` (keys and `at` only) in the note.
 2. For each window write one sentence: the figure a person would name first, and whether it is item 1, in the top 3, or missing.
 3. UK-01 (read-only, through the Salt master or the RC Agent): `unravis.blackbox` with `rank=True` on a 2-hour window around a known slow period. OWNER: the module must carry BL-1012 P-07; deploying it is a remote write that needs nachi's typed message, and the row quotes its date and time as `owner message YYYY-MM-DD HH:MM UTC`. If not deployed, mark SKIPPED and say why.
 4. Count: windows where item 1 was the figure a person named, over all windows. This is the only accuracy number; no claim beyond it. Datadog and Dynatrace publish none (`docs/research/rc-agent-grooming/research/F-rollups-and-ranked-answers-primary.md`).
@@ -46,7 +48,7 @@ P-01 to P-07 merged and in an installed build; BL-1009 P-19 (the same live-check
 6. `go test ./internal/bbrank -count=1` exits 0 (goldens agree with `units.go`).
 7. `git diff --name-only $BASE..HEAD | grep -vxF -e docs/blackbox/RANKED-LIVE-CHECK.md -e internal/bbrank/units.go | grep -vc '^internal/bbrank/testdata/'` prints 0 for the first pull request; for the tick pull request `git diff --name-only $BASE..HEAD | grep -vxF -e docs/BACKLOG.md | wc -l` prints 0 and `git diff $BASE..HEAD -U0 -- docs/BACKLOG.md | grep -E '^[-+][^-+]' | grep -vcE '\[ \]|\[x\]'` prints 0 (`$BASE` is the commit the branch was cut from, written in the first commit message as `Base: <sha>`; SHARED-RULES R3).
 8. `node tools/completeness/check.mjs --mode pr --base origin/develop --head HEAD` exits 0.
-9. `LIVE:` this PC: for each of 3 windows, `ranked.items` is non-empty or `ranked.emptyReason` and the note say why, and `ranked.note` ends with the closing sentence of REQ-013.
+9. `LIVE:` this PC: for each of 3 windows, a list of `ranked` (`changedFirst.items` or `changedMost.items`) is non-empty, or `ranked.emptyReason` and the note say why, and `ranked.note` ends with the closing sentence of REQ-013.
 10. `LIVE:` BG-SRV-UK-01, `unravis.blackbox` with `rank=True`, when step 3 is not SKIPPED: the answer holds a `ranked` object (never the only eval).
 
 ## Parity

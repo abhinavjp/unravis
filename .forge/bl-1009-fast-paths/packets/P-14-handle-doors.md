@@ -1,5 +1,7 @@
 # P-14 The handle in the MCP tool, Code mode and the CLI
 
+> **Update 2026-12-08.** BL-1010 P-02 is deferred last and has left lane D: after this packet the next lane D packet is BL-1009 P-17. Read "before BL-1010 P-02" below as "before BL-1009 P-17".
+
 Item folder: `.forge/bl-1009-fast-paths/` (spec.md, decisions.md, context.md). Wave W0 step 12. Risk medium. Release: rc.84. Lane D: after BL-1012 P-07 (the last BL-1012 packet of lane D), before BL-1010 P-02 (SHARED-RULES R1); rebase on develop first.
 
 ## Outcome

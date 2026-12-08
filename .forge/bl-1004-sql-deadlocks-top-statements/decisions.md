@@ -99,6 +99,23 @@ Blocks: the field name and the panel and marker words. (P-01, P-05, P-06)
 If you do not answer: A is built ("A new plan was seen"). Changing later costs a new build, and a new collector if you pick B.
 Your answer: ____ Status: open
 
+## D-7. Accept the plan-cache read of the SQL recorder (security finding F-02), Deep only
+Kind: Choice
+
+Added 2026-12-08 from the security review record `docs/blackbox/BL-810-822-security-review-record.md` (finding F-02, question Q8, condition 3 of "Conditions before Deep is turned on anywhere"). On 2026-11-13 an Opus review rejected query-statistics deltas for BL-102 (`docs/research/blackbox-sql-security-review.md` line 11: "scans the whole plan cache"). The recorder's `bb:qhash` read (BL-822) reads `sys.dm_exec_query_stats` every 5 minutes: it groups the whole plan cache and only the reply is capped at 51 rows. The review record says it is acceptable only with conditions and only after you accept the reversal in writing.
+
+| Option | What you see and pay |
+|---|---|
+| A. Accept it in Deep mode only, with five guard rails | The qhash read may run in Deep mode. Guard rails: (1) Deep only, never in a default or Everything profile; (2) measured on the target server under comparable load before Deep is chosen; (3) switched back off if the measured CPU or reads are not small against the server's load; (4) no change of cadence or cap without a new footprint record; (5) your written acceptance recorded beside BL-102 (done by this answer). |
+| B. Keep the 2026-11-13 rejection | The Top statements numbers and the plan-seen marker would have no data. BL-1004 P-01 and P-02 would need a different source. |
+
+Recommended: **A**. It is the only source of the Top statements numbers and it is bounded and off by default.
+Blocks: nothing in the build; it is condition 3 before Deep is turned on anywhere.
+If you do not answer: Deep stays off everywhere and the Top statements numbers stay unproven on live data.
+Your answer: A Status: answered (2026-12-08).
+Owner answer (2026-12-08): A. Accept the plan-cache (qhash) read in Deep mode only, with the five guard rails. The reversal of the 2026-11-13 BL-102 rejection is recorded.
+What changed: Reversal noted beside the rejection (docs/research/blackbox-sql-security-review.md and BL-102 in docs/BACKLOG.md) and in the security review record (finding F-02 is accepted by owner). Guard rails 1, 2, 3 and 4 and the other conditions (the live measurement, D-3 A and the owner typed switch on UK-01) still stand: this answer does not switch Deep on anywhere. BL-1004 P-00, P-01, P-02, P-04 and P-08 now say so.
+
 ## Prototype approval (BL-1011 round)
 Kind: Gate
 

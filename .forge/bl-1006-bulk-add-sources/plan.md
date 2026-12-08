@@ -1,6 +1,6 @@
 # BL-1006 Bulk add of audit sources screen: plan
 
-**Mode: detailed.** Deciding factors: it touches the credential rule (the secret refusal and the text of a list that could hold a secret), it adds one field to a route that other doors use, it is a UI item with a prototype gate, and other items share files with it (see "Lane places and cross-item edges"). Recommended decision options D-1 A, D-2 A, D-3 A, D-4 A are assumed while `decisions.md` shows `Status: open`; if the owner picks otherwise, only P-03, P-04 and P-05 wording and the P-02 request shape (D-2 B) change. You answer in chat; Forge clarify writes the answer on the `Your answer` line of the decision in `decisions.md` and sets `Status: answered`.
+**Mode: detailed.** Deciding factors: it touches the credential rule (the secret refusal and the text of a list that could hold a secret), it adds one field to a route that other doors use, it is a UI item with a prototype gate, and other items share files with it (see "Lane places and cross-item edges"). D-1 is answered CUSTOM (2026-12-08: the agent reads all saved sources; Unravis manages the 8-open cap; packets P-09 to P-12). D-2 A, D-3 A, D-4 A are assumed while `decisions.md` shows `Status: open`; if the owner picks otherwise, only P-03, P-04 and P-05 wording and the P-02 request shape (D-2 B) change. You answer in chat; Forge clarify writes the answer on the `Your answer` line of the decision in `decisions.md` and sets `Status: answered`.
 
 Run every Eval in Git Bash from the repository root, except lines starting `powershell`. `$BASE` in an Eval is the `Base: <sha>` line of the packet's first commit (SHARED-RULES R3; a stacked packet uses its parent's tip).
 
@@ -8,7 +8,7 @@ Release target (SHARED-RULES R6, final): P-01 (docs and a standalone prototype f
 
 Assumption about owner go: the brief names the owner's go for BL-1008, BL-1009, BL-1012 and the BL-1004 review record only. BL-1006 is not named. Only P-01 (docs and one standalone HTML file, no product code) starts under the BL-1001 order for the BL-1011 prototype round; no product code starts before the owner approves the prototype. Confirm with the owner.
 
-## Packets (8)
+## Packets (12)
 
 | Id | Packet | Wave | Release | Risk | Credentials or Keeper? | Depends on |
 |---|---|---|---|---|---|---|
@@ -18,7 +18,11 @@ Assumption about owner go: the brief names the owner's go for BL-1008, BL-1009, 
 | P-03 | web-lib-and-copy (client for the route, starter-file builder, text drop, UTF-16 reading, one-Save guard, copy file) | W1 | rc.85 | medium | yes, handles pasted text that could hold a secret | P-02 (contract), prototype approval |
 | P-04 | screen-and-entry (the Svelte screen, its entry on the Connections page, states, `entrypoints.json` row, hard fidelity gate and attestation) | W1 | rc.85 | medium | yes, shows refusal and clears text | P-03, prototype approval, fidelity gate; lane U |
 | P-05 | e2e-and-denial-evals (Playwright spec UIT-BL1006-01 to 22, Go denial test) | W1 | rc.85 | low | no | P-04 |
-| P-06 | security-review (Opus; review record) | W1 | rc.85 | medium | **reviews credentials** | P-08, P-02, P-03, P-04 built on the feature branch; merge to develop waits for its verdict |
+| P-06 | security-review (Opus; review record) | W1 | rc.85 | medium | **reviews credentials** | P-08, P-02, P-03, P-04, P-09, P-10, P-11, P-12 built on the feature branch; merge to develop waits for its verdict |
+| P-09 | source-manager (open a saved source when the agent asks, close the least recently used at the cap, queue a slow read, never fail because of the cap; closing keeps the saved link; scoped hosts only inside their grant) | W1 (new 2026-12-08) | rc.85 | **high** | **yes, opens connections with saved passwords through the key keeper** | none to start; reviewed in P-06 |
+| P-10 | agent-lists-saved-sources (`audit_list_sources` and `unravis audit sources list` show saved closed sources with a `state`) | W1 (new) | rc.85 | medium | no | P-09; lane D after BL-1009 P-17 |
+| P-11 | help-for-the-open-cap (the same plain help in the CLI, MCP and Code mode; the rc.85 contract bump) | W1 (new) | rc.85 | low | no | P-10; lane D last |
+| P-12 | evals-closed-source-read (a read of a closed source opens it and rotates; slow, unopenable, scoped; the three doors agree) | W1 (new) | rc.85 | low | no | P-11 |
 | P-07 | live-proof on the owner's PC (dry run, owner-typed save, repeat) and the BACKLOG tick PR | W2 | rc.85 | low | no (reads names; the save is the owner's) | P-05, P-06 verdict go, owner's real list and his own typed message |
 
 ## Dependency edges (real ones only)
@@ -28,6 +32,8 @@ P-08 --> P-02 --> P-03 --> P-04 --> P-05
 P-01 --(owner approval, BL-1011)--> P-02, P-03, P-04
 BL-1010 P-01 --> BL-1010 P-06 --> P-02     (the one audit actor helper; P-06 edits `servers.go` after P-01, so P-02 waits for both)
 P-08, P-02, P-03, P-04 --> P-06 (review) --> merge to develop --> P-07
+P-09 --> P-10 --> P-11 --> P-12 --> P-06, P-07     (the source manager, new 2026-12-08)
+BL-1009 P-17 --> P-10     (lane D, outputschema.go)
 ```
 
 - P-02 needs P-08's fields (`Line`, `Word`, `Count`) and BL-1010 P-06's `audit.WithActor` / `audit.ActorFrom` (P-06 itself follows BL-1010 P-01 on `internal/server/servers.go`, so BL-1010 P-01 is merged first).
@@ -101,3 +107,13 @@ The BACKLOG tick is a small separate PR after the record is merged, for what ste
 ## Opus security review packet (summary; full text in `packets/P-06-security-review.md`)
 
 Scope: the `FileError` change (P-08), the new `text` mode of the route, the whole-file refusal and its line and count numbers, the apply-after-cancel rule, handling of pasted text in the browser, the actor label (context value, never a header), and the matrix cell. Output: `docs/sources/BL-1006-SECURITY-REVIEW-RESULT.md`. The groomer does not do the review.
+
+## Owner answer 2026-12-08 (D-1 custom)
+
+New packets P-09 (source manager, high), P-10 (the agent lists saved closed sources), P-11 (help in the three doors and the rc.85 contract bump), P-12 (Evals). Changed: P-01 (the prototype wording), P-02 to P-04 and P-05 (the sentence about the 8), P-06 (its scope now includes the manager and the audit actor helper BL-1010 P-06), P-07 (step 7 now proves the manager on live data). New lane D tail: BL-1009 P-17 (rc.84) -> P-10 -> P-11. The BL-1006 and BL-1007 bulk-add and AI-readable work assume ONE Unravis holding saved connections; with the new main flow the owner may want them moved too (flag only; see the replan note).
+
+
+## Cross-reference update 2026-12-08
+
+**Update 2026-12-08 (owner chose BL-1007 D-1 B).** Wherever this file says BL-1007 P-03, read BL-1007 P-13 then BL-1007 P-15 (the old P-03 is held); BL-1007 P-05 is now BL-1007 P-17 (lane U); BL-1007 P-07 is now BL-1007 P-19 (the Opus code review). The lane order is in `docs/research/rc-agent-grooming/SHARED-RULES.md` R1.
+

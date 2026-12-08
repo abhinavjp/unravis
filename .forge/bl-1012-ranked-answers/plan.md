@@ -8,7 +8,7 @@ Waves: `W0` backend and doors (owner go given in the brief), `W2` live proof. In
 
 Release (R6): every packet of this item is **rc.84** (BL-1012 has no screen). Cut line: if a packet is not merged when rc.84 is cut, its contract fragment stays out of BL-1009 P-17's section and the packet moves to rc.85.
 
-Owner decisions D-1 to D-4 are not answered yet. The plan builds the recommendation of each (order by time first; normal level from the quiet start; all groups on series and the asked groups on ops; opt-in `rank`); each has a `Your answer:` line (with its `Status:`) and an "If you do not answer:" line in `decisions.md`. If an answer differs: D-1 B changes `TestBL1012Order` and two goldens in P-01; D-2 B/C is a new input and a spec change; D-3 changes P-02 and P-03 only; D-4 B removes the `rank` input from P-04, P-05, P-07 and P-03.
+Owner decision D-1 is answered C (2026-12-08: two lists, "changed first" and "changed most", up to 10 items each). D-2 to D-4 are not answered yet; the plan builds the recommendation of each (normal level from the quiet start; all groups on series and the asked groups on ops; opt-in `rank`); each has a `Your answer:` line (with its `Status:`) and an "If you do not answer:" line in `decisions.md`. If an answer differs: D-2 B/C is a new input and a spec change; D-3 changes P-02 and P-03 only; D-4 B removes the `rank` input from P-04, P-05, P-07 and P-03.
 
 Names (one name on screens and in answers): "changed first" and "changed most", "normal level", "quiet start of this window"; builders may say rank, `ranked`, onset in code comments only.
 
@@ -16,14 +16,14 @@ Names (one name on screens and in answers): "changed first" and "changed most", 
 
 | Packet | Name | Wave and step | Risk | Release | Depends on (lane places in the packet) |
 |---|---|---|---|---|---|
-| P-01 | ranker-core (`internal/bbrank`, 17 golden pairs) | W0 step 1 | low | rc.84 | none |
+| P-01 | ranker-core (`internal/bbrank`, 19 golden pairs, two lists) | W0 step 1 | low | rc.84 | none |
 | P-02 | series-route-ranking | W0 step 6 | medium | rc.84 | P-01, BL-1009 P-03, P-11; lane S after BL-1009 P-11, before BL-1009 P-13 |
 | P-03 | ops-reader-ranking | W0 step 8 | medium | rc.84 | P-01, BL-1009 P-03, P-09, P-12; lane D after BL-1009 P-12 |
 | P-04 | mcp-doors | W0 step 9 | medium | rc.84 | P-02, P-03, BL-1009 P-10, P-12; lane D after P-03 |
 | P-05 | cli-series-rank | W0 step 10 | low | rc.84 | P-02, P-04, BL-1009 P-12; lane D after P-04 |
 | P-07 | salt-rank | W0 step 11 | low | rc.84 | P-03, P-05, BL-1009 P-10; lane D after P-05 |
 | P-06 | doors-equal-test | W0 step 12 | low | rc.84 | P-04, P-05, P-07 |
-| (BL-1009 P-17) | the contract bump and generated files, all items | W0 step 14 | low | rc.84 | the fixed list of fragment writers in BL-1009 P-17 (this item: P-03, P-04, P-05, P-07); P-17 is the last packet of lane D, after P-07 and BL-1009 P-14 and BL-1010 P-02 |
+| (BL-1009 P-17) | the contract bump and generated files, all items | W0 step 14 | low | rc.84 | the fixed list of fragment writers in BL-1009 P-17 (this item: P-03, P-04, P-05, P-07); P-17 is the last packet of lane D, after P-07 and BL-1009 P-14 (BL-1010 P-02 is deferred last, 2026-12-08) |
 | P-08 | live-tuning (this PC, UK-01 read-only) | W2 | medium | rc.84 (proof of the installed build) | P-01 to P-07 installed; owner message for any remote write |
 
 Total: 8 packets (none added or removed by the R1 triage).
@@ -75,3 +75,8 @@ A live read through `--host` needs a saved Blackbox named exactly as the host: c
 3. If BL-1009 is slower than planned, P-02 and P-03 wait with it; P-01 can still ship alone as an unused package, which is not worth a release on its own.
 4. Ranking uses the minute fold of BL-1009 P-03; if that fold changes its bin type, P-02 and P-03 convert in one place each.
 5. A window that starts in the middle of the incident makes the quiet start bad. Mitigation: REQ-020 tells the reader to choose an earlier window.
+
+## Owner answer 2026-12-08
+
+D-1 C: two lists. Changed: spec REQ-004, REQ-011, REQ-012, REQ-013, REQ-015 (19 golden pairs), context size line, and the packets P-01 (core and goldens), P-02 (series route), P-03 (ops reader), P-04 (MCP text), P-05 (CLI print), P-06 (doors equal test), P-08 (live tuning). P-07 (Salt) passes only the `rank` flag and does not change. Release stays rc.84; no new packet.
+

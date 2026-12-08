@@ -1,5 +1,7 @@
 # P-07 live-proof (owner's PC)
 
+> **Update 2026-12-08.** Step 7 is now a real proof of the owner's answer (D-1 custom): after the restart, an agent-style read of a CLOSED saved source (the owner or builder uses `unravis audit ...` with that source id, read only) opens it; with 8 open, the least recently used closes and the saved list still shows every source; `unravis audit sources list` shows the state of each. Record ids, counts and states only. It also settles the old UNVERIFIED about `audit_list_sources` (verified from code today: it lists open sources only). It waits for P-12.
+
 Item folder: `.forge/bl-1006-bulk-add-sources/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W2. Risk low. Credentials: none are read; the real Save writes the owner's own source links, so **it needs the owner's own typed message**. Release: rc.85 (the rc that carries the build).
@@ -25,7 +27,7 @@ Product code, the owner's saved files (except through the Save the owner presses
 4. In a terminal on the same PC run `unravis sources import-list --file F -o json` (no `--yes`) and compare `data.counts`, `data.links`, `data.maxOpen` and each row's `status` with the screen. Record both as numbers and statuses only.
 5. Save: only after the owner types his own go in chat. Exact message wording is his; the builder never presses Save for him and never passes `--yes` on his behalf. After the owner presses Save, record the counts line.
 6. Press Check again with the same text. Every saved row must read `already-saved`; counts unchanged.
-7. Restart the app, start tracing, and record that the saved sources open (up to 8) and the rest stay saved; record whether `audit_list_sources` (MCP) lists only the open ones (settles `UNVERIFIED` in context finding 2 and decision D-1). This step may be SKIPPED with its reason.
+7. Restart the app, start tracing, and record that the saved sources open (up to 8) and the rest stay saved. Then read one CLOSED saved source through the audit door (`unravis audit` read with that source id): record that it opened, which source was closed to make room, that `unravis audit sources list` shows every saved source with its state, and that the saved list kept the closed one (ids, counts and states only; settles decision D-1). This step may be SKIPPED with its reason.
 8. Scrub and write: the record holds ids, counts and statuses only, never a connection label, database name, collection name, address or secret (SHARED-RULES R7). Write PASS, FAIL or SKIPPED for each step with the evidence in `docs/sources/LIVE-CHECK-BL-1006.md`. Quote the owner's message for step 5 as "owner typed (chat message of YYYY-MM-DD HH:MM UTC)".
 
 No remote write, no Salt, no server is touched.

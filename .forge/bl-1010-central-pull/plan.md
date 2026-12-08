@@ -175,3 +175,24 @@ Nothing in this plan writes to a server. Any later remote write needs the owner'
 ## What is verified and what is not
 
 Verified by reading code: every path in `context.md` evidence, and (this pass) the parity checker rejecting a `cli` row whose op is not in the matrix (`internal/server/parity_routes_test.go:64`), the matrix test that needs a command for every Human-Allow row (`internal/clicore/cmdtree/parity_test.go:704`), and the drift set of changing commands (`internal/capabilities/drift_test.go:407`). Not verified: anything on the live master; Salt behavior on a missed `-t`; the cost per chunk; the real name of the account the app signs in with (`rcagent` is named in the docs and BL-992); which generated files each generator touches (P-02 and P-14 list the ones found by grep).
+
+## Replan 2026-12-08: deferred last
+
+New direction from the owner: the RC agent reaches the Salt master, the master reaches the minion, the minion reaches that server's own Unravis. There is no common Unravis for now, so anything that needs one Unravis reaching many servers moves to the very end (release label "later").
+
+| Packet | Decision | Why |
+|---|---|---|
+| P-01 pull state reader, P-02 pull state twins, P-03 import check names the computer | later | they read the files a PC Unravis pulled (`pull-record.json`, saved Blackbox per computer) |
+| P-04 prototype, P-05 runbook and footprint doc | later | prototype and runbook of the central pull |
+| P-06 audit actor | STAYS rc.85 | generic helper; BL-1006 P-02 needs it; its file-order edge from P-01 is reversed |
+| P-07 stable folder and name, P-08 local trim, P-09 keep-up-to-date store and routes, P-10 patient reads, P-11 low-priority chunk, P-12 scheduler | later | the PC-side pull machinery |
+| P-13 CLI bridge writes, P-14 and P-22 CLI verbs, P-15 Servers screen, P-16 Blackbox pulled line, P-17 log filing, P-18 batches and old copies, P-19 minion cap | later | doors and screens of the central pull |
+| P-20 security review, P-21 live proof | later | review and proof of the central pull |
+
+Owner answers recorded: D-2 any server can be selected (no UK-01-only restriction), D-8 A. Questions left for the owner are in `docs/research/rc-agent-grooming/REPLAN-2026-12-08.md`. BL-1005 REQ-016 (a saved copy is judged as of `pulledThrough`) reads a file that already exists today and is left in place.
+
+
+## Cross-reference update 2026-12-08
+
+**Update 2026-12-08 (owner chose BL-1007 D-1 B).** Wherever this file says BL-1007 P-03, read BL-1007 P-13 then BL-1007 P-15 (the old P-03 is held); BL-1007 P-05 is now BL-1007 P-17 (lane U); BL-1007 P-07 is now BL-1007 P-19 (the Opus code review). The lane order is in `docs/research/rc-agent-grooming/SHARED-RULES.md` R1.
+

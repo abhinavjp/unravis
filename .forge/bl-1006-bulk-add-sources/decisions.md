@@ -11,22 +11,27 @@ These are the questions only you can answer: they change what you see or can do,
 ## D-1: What "requirement 6 done" means when only 8 sources can be open
 
 Kind: Choice
+Status: answered (2026-12-08), custom answer.
 
-**Question.** Requirement 6 says "the RC Agent's list of sources shows every Live database". About 30 sources will be saved, but Unravis keeps at most 8 open at once, and a bulk Save opens none. So that list shows at most 8, and requirement 6 cannot be true as written. Not checked yet: whether the agent's list tool also shows saved but closed sources; I check that by reading the code before the live proof.
+**Question (as asked).** Requirement 6 says "the RC Agent's list of sources shows every Live database". About 30 sources will be saved, but Unravis keeps at most 8 open at once, and a bulk Save opens none. Option A said "30 saved, 8 open at a time" and rewrote requirement 6 as "saved and readable by the agent". Option B was a "Choose the 8 to open" step on the screen.
 
-| Option | What you see | Cost |
-|---|---|---|
-| A (recommended) | The screen says "30 saved, 8 open at a time". The RC Agent reaches all 30 once each is allowed for the AI agent (BL-1007: the "AI-readable" setting an administrator turns on per saved connection), which does not need the source open. The wording of requirement 6 in the status table becomes "saved and readable by the agent". | None in code. 30 allow steps are needed (see BL-1007 D-2 and D-3). |
-| B | A "Choose the 8 to open" step on the same screen after Save. | New screen work; the cap stays. Does not help the RC Agent, which reads unattended. |
+Your answer: CUSTOM (not A, not B) Status: answered (2026-12-08).
+Owner answer (2026-12-08): The RC Agent must be able to read ALL the saved sources it needs. Unravis manages the "8 open at a time" cap itself, and the CLI, MCP and Code mode help text must explain it. The "8" is the number of saved database sources that can be open at once (a source count).
+Owner's words: "If 8 means sources, then no... Let RC agent read all the sources it needs but you need to manage it smartly and also add proper help in cli, mcp and code mode. If it is something else, then explain t..." (the rest of his sentence was cut off in the copy we have; it asks for an explanation if 8 means something other than sources).
+What changed: Option A's wording ("30 saved, 8 open at a time" as the meaning of requirement 6) is dropped, and so is B. New packets P-09 to P-12 build a source manager and its help; P-01, P-02, P-03, P-04 and P-07 wording changed. See REPLAN-2026-12-08.md.
 
-Considered and ruled out: raising the 8-open cap (it touches the audit store, the key keeper's seat limit and every chart that fans out per source: high risk, a different item).
+**What the answer means in plain words.**
+- The RC Agent asks for any saved source it is allowed to read. If that source is closed, Unravis opens it when the agent asks.
+- At most 8 stay open. When a ninth is needed, Unravis closes the one used longest ago, then opens the new one. An agent read is never refused because of the cap.
+- If a source is slow to open or to read, the agent's read waits in a queue. There is no time limit that fails it (`docs/blackbox/LOAD-NOT-DURATION.md`: limit our own load, not server time).
+- The agent can see which saved sources exist, whether each is open now or opens when read, and the CLI, MCP and Code mode help text says all this in plain words.
+- Raising the 8-open cap itself stays out (it touches the audit store, the key keeper's seat limit and every chart that fans out per source).
 
-**Recommendation: A**, and say the sentence on the screen. B can be asked for later.
+**Still to explain to the owner (his own request).** What exactly does the cap protect? The code has two uses of the same number 8: how many sources may be open at once (`internal/audit/models.go:13` and `internal/keeper/auditrepo.go:219`), and how many sources one question may name (`internal/audit/query.go:11`, `rollup.go:71`, `patterns_run.go:39`). The manager deals only with the first. Why the cap was set to 8 is UNVERIFIED (no comment gives a reason; `grep -rn "MaxSources" internal/audit/models.go` shows the constant only). Answer to be written in plain words in the replan note; see "Questions for the owner".
 
-Blocks: only the wording of requirement 6 in the refreshed status table and one live-proof check (P-07 step 7). The build is not held.
-You will need to: tell the RC Agent team that requirement 6 now means "every Live database is saved and the agent may read it", not "every Live database is in the agent's list of open sources". Unravis does not send this message for you. Answer this together with BL-1007 D-2 and D-3, because the 30 allow steps are part of A.
-Your answer: ____ (type A or B in chat) . Status: open
-If you do not answer: A is built (the screen shows "30 saved, 8 open at a time"); the wording of requirement 6 stays as the RC Agent team wrote it, and the live-proof check of that sentence is held until you answer.
+Blocks: the new packets P-09 to P-12 and the wording of requirement 6 in the refreshed status table. Nothing waits for another answer.
+You will need to: tell the RC Agent team that requirement 6 now means "the agent can read every saved Live database it needs; Unravis opens and closes them as needed". Unravis does not send this message for you.
+If you do not answer: not applicable, answered.
 
 ## D-2: List format and starting point
 

@@ -1,5 +1,7 @@
 # P-05 e2e-and-denial-evals
 
+> **Update 2026-12-08 (owner decision BL-1006 D-1, custom).** The screen must NOT say "30 saved, 8 open at a time" as if the rest were out of reach. It says: saved sources open when they are needed (tracing starts, or the AI agent asks); at most 8 are open at a time; Unravis closes the one used longest ago; the AI agent can read all of them (spec REQ-010). Where this packet says "at most 8 at once" or "8 open", use that sentence.
+
 Item folder: `.forge/bl-1006-bulk-add-sources/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W1 (after P-04). Risk low. Touches credentials: no (uses sentinel strings, never real secrets). Release: rc.85. Covers `spec.md` REQ-001 to REQ-005, REQ-007 to REQ-012, REQ-015 to REQ-021, REQ-023 to REQ-027.

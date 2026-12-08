@@ -1,5 +1,7 @@
 # P-02 keeper-read-helper
 
+> **HELD 2026-12-08 (owner answered BL-1007 D-1 B).** This packet was written for the A design (a prepared command, no switch in the window). It is superseded by the B plan (P-10 to P-20) and is NOT built. It stays here for reference: P-10 decides what carries over, and P-13 and P-16 carry over the read helper, the read route and the web library. It has no place in the dependency graph.
+
 Item folder: `.forge/bl-1007-ai-readable-mark/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W1, after the owner approves the prototype (BL-1011). Release: rc.85. Risk **high**. **Touches the Keeper** (reads the policy list; adds a test that the keeper audits mark and unmark). Flagged for the Opus security review P-07.
