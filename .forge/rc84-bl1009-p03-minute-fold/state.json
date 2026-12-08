@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "rc84-bl1009-p03-minute-fold",
+  "title": "BL-1009 P-03: per-minute fold and merge types",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T15:10:36.718Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1009 P-03: per-minute fold and merge types"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T15:10:36.718Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc84-bl1009-p03-minute-fold\",\"thread\":null,\"backlog\":[\"BL-1009\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc84-bl1009-p03-minute-fold",
+    "thread": null,
+    "backlog": [
+      "BL-1009"
+    ]
+  }
+}
