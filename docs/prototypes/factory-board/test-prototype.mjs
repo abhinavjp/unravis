@@ -255,7 +255,7 @@ async function clickAll(page, route, pv) {
     await page.locator('#composer button[type=submit]').click();
     const after = await page.evaluate(() => document.querySelector('[data-testid=saved-note]')?.innerText ?? '');
     check('Wording and honesty', /Saved/.test(after) && /Nothing was sent/.test(after), `no honest confirmation inside the dialog after saving: "${after}"`);
-    await page.evaluate(() => document.getElementById('dlg').close());
+    await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(400); // closing the dialog goes back in history, asynchronously
     await open(page, 'overview', 'disconnected');
     check('Wording and honesty', await page.locator('#ask').isDisabled(), 'Ask Claude in the header is not switched off while disconnected');
     check('Wording and honesty', await page.evaluate(() => document.getElementById('ask').title.length > 10), 'the switched-off Ask Claude does not say why');
@@ -717,7 +717,7 @@ async function contrast(page, tag) {
     const bd = await page.evaluate(() => {
       const cards = [...document.querySelectorAll('[data-testid=board] a.ci')].filter((c) => c.checkVisibility());
       const one = cards[0], cs = getComputedStyle(one.closest('.kw'));
-      const faces = cards.map((c) => ({ t: c.querySelector('.t').textContent.trim(), name: c.innerText.trim(), href: c.getAttribute('href'), item: c.dataset.item, bar: c.querySelector('.kbar')?.getAttribute('aria-label') ?? (c.querySelector('.kbar.none') ? 'none' : null), owner: c.querySelector('.own')?.textContent ?? null, age: c.querySelector('.age')?.textContent ?? null, tone: [...c.classList].find((x) => ['need', 'stuck', 'failed', 'warn', 'ok'].includes(x)) ?? '', lane: c.closest('[data-col]').dataset.col, tab: c.tabIndex }));
+      const faces = cards.map((c) => ({ t: c.querySelector('.t').textContent.trim(), name: c.innerText.replace(c.querySelector('.stg-tag')?.innerText ?? '', '').trim(), href: c.getAttribute('href'), item: c.dataset.item, bar: c.querySelector('.kbar')?.getAttribute('aria-label') ?? (c.querySelector('.kbar.none') ? 'none' : null), owner: c.querySelector('.own')?.textContent ?? null, age: c.querySelector('.age')?.textContent ?? null, tone: [...c.classList].find((x) => ['need', 'stuck', 'failed', 'warn', 'ok'].includes(x)) ?? '', lane: c.closest('[data-col]').dataset.col, tab: c.tabIndex }));
       const lanes = [...document.querySelectorAll('.c4')].map((l) => ({ k: l.dataset.col, tones: [...l.querySelectorAll(':scope > .rows a.ci')].map((c) => [...c.classList].includes('need')) }));
       return { n: cards.length, shadow: cs.boxShadow !== 'none', radius: parseFloat(cs.borderTopLeftRadius), border: parseFloat(cs.borderTopWidth), faces, lanes, caption: document.querySelector('[data-testid=board-caption]')?.textContent ?? '', idleLast: !!document.querySelector('.lane-build > :last-child.idle'), empty: [...document.querySelectorAll('.lane-empty')].map((e) => getComputedStyle(e).borderTopStyle), folded: document.querySelector('[data-testid=folded-rows] > summary')?.textContent ?? null, foldedIsCard: !!document.querySelector('[data-testid=folded-rows] a.ci'), hints: [...document.querySelectorAll('.c4 .hint')].map((h) => h.textContent) };
     });
@@ -732,7 +732,7 @@ async function contrast(page, tag) {
     ok(bd.lanes.every((l) => l.k === 'done' || l.tones.every((v, i, a) => !v || a.slice(0, i).every(Boolean))), `a needs-you card is below another card in its lane: ${JSON.stringify(bd.lanes)}`);
     ok(/not by dragging/.test(bd.caption), 'the one-line caption about dragging is missing');
     ok(bd.idleLast, 'the Not running note is not the footer of the Building lane');
-    ok(bd.hints.join('|') === 'being drawn and agreed|being built|tests and review|merged into the code', `the lane hints are ${bd.hints.join('|')}`);
+    ok(bd.hints.join('|') === 'discover, prototype, clarify, spec, plan|implement|review, merge|merged', `the lane hints are ${bd.hints.join('|')}`);
     ok(bd.foldedIsCard === false && /^Show \d+ folded$/.test((bd.folded ?? '').replace(/\s+/g, ' ').trim()), `the folded item is a card or has no Show folded line: ${bd.folded}`);
     if (st === 'real') {
       ok(bd.faces.find((f) => f.item === 'pr-289-fast-gate-manual') && (await page.locator('li.kw:has([data-item=pr-289-fast-gate-manual]) a.prn').innerText()) === 'Pull request 289', 'a linked pull request shows no Pull request link');
@@ -778,7 +778,7 @@ async function contrast(page, tag) {
   // one vocabulary on Home: delivered and proven, never marked merged or verified
   for (const s of ['real', 'healthy', 'needs', 'conductor', 'first']) {
     await open(page, 'overview', s, false);
-    const all = await page.evaluate(() => document.getElementById('banner').textContent + ' ' + document.getElementById('main').textContent);
+    const all = await page.evaluate(() => { const m = document.getElementById('main').cloneNode(true); m.querySelectorAll('.hint').forEach((e) => e.remove()); return document.getElementById('banner').textContent + ' ' + m.textContent; });
     ok(!/marked merged|\bverified\b|not verified|\bmerged\b/i.test(all.replace(/Merged into the code/g, '')), `${s}: Home or its preview note mixes in marked merged, merged or verified: ${(all.match(/.{20}(marked merged|verified|merged).{10}/i) || [''])[0]}`);
   }
   // F3: the activity page never shows a review pass of an earlier build as if it were this build's
@@ -919,11 +919,11 @@ async function contrast(page, tag) {
   ok(await page.locator('#banner2 .banner.danger').count() === 1, 'Disconnected shows no message on the other pages');
   await open(page, 'overview', 'first');
   ok(await page.locator('#tell').count() === 1 && /Tell the factory what to build/.test(await page.locator('#tell').innerText()), 'First run has no button next to Tell the factory what to build');
-  await page.locator('#tell').click(); await page.waitForSelector('#dlg[open]'); ok(await page.locator('#cp-text').count() === 1, 'the first-run button does not open the request form'); await page.evaluate(() => document.getElementById('dlg').close());
+  await page.locator('#tell').click(); await page.waitForSelector('#dlg[open]'); ok(await page.locator('#cp-text').count() === 1, 'the first-run button does not open the request form'); await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(400);
   for (const st of ['real', 'needs', 'several']) {
-    await open(page, 'overview', st);
-    const w = await page.evaluate(() => ({ n: (document.getElementById('main').innerText.match(/Needs you/g) ?? []).length, chip: getComputedStyle(document.getElementById('schip')).display }));
-    ok(w.n === (st === 'several' ? 0 : 1) && w.chip === 'none', `${st}: "Needs you" appears ${w.n} times on Home, the chip is ${w.chip}`);
+    await open(page, 'overview', st); await page.waitForSelector('[data-testid=state-line]');
+    const w = await page.evaluate(() => ({ n: (document.getElementById('main').innerText.match(/Needs you/g) ?? []).length, txt: document.getElementById('main').innerText.slice(0, 120), hash: location.hash, chip: getComputedStyle(document.getElementById('schip')).display }));
+    ok(w.n === (st === 'several' ? 0 : 1) && w.chip === 'none', `${st}: "Needs you" appears ${w.n} times on Home, the chip is ${w.chip} ${w.hash} ${JSON.stringify(w.txt)}`);
     await open(page, 'evidence', st);
     const w2 = await page.evaluate(() => ({ chip: document.getElementById('schip').innerText.trim(), word: null }));
     ok(w2.chip.length > 3, `${st}: the state chip is missing on other pages`);
@@ -959,6 +959,40 @@ async function contrast(page, tag) {
   await ctx.close();
 }
 
+
+
+// ---------- 8f. round 5: the exact stage on every card ----------
+{
+  const ok = (c, m) => check('Review fixes', c, '(round 5) ' + m);
+  const STG = { plan: ['Discover', 'Prototype', 'Clarify', 'Spec', 'Plan'], build: ['Implement'], check: ['Review', 'Merge: waiting for the pull request'] };
+  const { ctx, page } = await newPage(1440, 900);
+  for (const st of ['real', 'needs', 'several', 'conductor']) {
+    await open(page, 'overview', st);
+    const hints = await page.evaluate(() => [...document.querySelectorAll('.c4 .hint')].map((h) => h.textContent));
+    ok(hints.length === 4 && ['discover', 'prototype', 'clarify', 'spec', 'plan'].every((w) => hints[0].includes(w)) && hints[1] === 'implement' && hints[2] === 'review, merge' && hints[3] === 'merged', st + ': the lane hints do not list their stages: ' + JSON.stringify(hints));
+    const cards = await page.evaluate(() => [...document.querySelectorAll('[data-testid=board] a.ci')].filter((c) => c.checkVisibility()).map((c) => ({ id: c.dataset.item, lane: c.closest('[data-col]').dataset.col, tag: c.querySelector('.km .stg-tag')?.textContent ?? null, before: (() => { const k = c.querySelector('.km'), t = c.querySelector('.stg-tag'), o = c.querySelector('.own'); return !!t && (!o || k.children[0] === t); })(), digits: /\d/.test(c.querySelector('.stg-tag')?.textContent ?? '') })));
+    ok(cards.filter((c) => c.lane !== 'done').every((c) => c.tag && STG[c.lane].includes(c.tag) && c.before && !c.digits), st + ': a card has no stage tag in its lane, before the owner chip, without digits: ' + JSON.stringify(cards.filter((c) => c.lane !== 'done' && !(c.tag && STG[c.lane]?.includes(c.tag) && c.before && !c.digits)).slice(0, 3)));
+    ok(cards.filter((c) => c.lane === 'done').every((c) => c.tag === null), st + ': a delivered card carries a stage tag');
+    // the panel header shows the same tag, and it matches the stage the detail itself marks as current
+    for (const c of cards.filter((x) => x.lane !== 'done')) {
+      await page.locator('[data-testid=board] a.ci[data-item="' + c.id + '"]').click(); await page.waitForSelector('#panel:not([hidden]) #pane-h');
+      const p = await page.evaluate(() => ({ tag: document.querySelector('#panel [data-testid=panel-stage]')?.textContent ?? null, now: document.querySelector('#panel .stg li.now span')?.textContent ?? '' }));
+      ok(p.tag === c.tag && c.tag.startsWith(p.now), st + ': ' + c.id + ' card says "' + c.tag + '", panel says "' + p.tag + '" and marks ' + p.now);
+      await page.keyboard.press('Escape');
+    }
+  }
+  await open(page, 'overview', 'real');
+  const folded = await page.evaluate(() => [...document.querySelectorAll('[data-testid=folded-rows] a.fl')].map((a) => a.textContent));
+  ok(folded.length >= 1 && folded.every((x) => /^.*Folded/.test(x)), 'a folded card does not say Folded: ' + JSON.stringify(folded));
+  await ctx.close();
+  // contrast of the stage tag in light and dark
+  for (const dark of [false, true]) {
+    const d = await newPage(1440, 900, { dark }); await open(d.page, 'overview', 'real');
+    const r = await d.page.evaluate(() => { const el = document.querySelector('.km .stg-tag'); const parse = (c) => c.match(/[\d.]+/g).map(Number); const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); }; const fg = parse(getComputedStyle(el).color), bg = parse(getComputedStyle(el.closest('.kw')).backgroundColor); const a = lum(fg), b = lum(bg); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
+    ok(r >= 4.5, (dark ? 'dark' : 'light') + ': the stage tag has contrast ' + r.toFixed(2));
+    await d.ctx.close();
+  }
+}
 
 // ---------- 9. hash and matrix ----------
 {

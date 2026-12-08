@@ -101,14 +101,14 @@ let SHOWALL = false;
 // a bar of checks proven out of required (solid green only when a reader can open the evidence; a hollow outline when it was only recorded; a striped red mark when it failed),
 // who acts next, how long it has been there and the pull request. The age and the pull request number are card detail, not counted numbers.
 function homeItem(i, k) {
-  const [ic, col] = TONE_ICON[i.tone], f = i.facts;
+  const [ic, col] = TONE_ICON[i.tone], f = i.facts, stg = stageTag(i);
   const bd = i.phrase ? `<span class="bd ${i.tone}">${icon(ic, '', 13, col)}${esc(i.phrase)}</span>` : '';
   const label = `${f.passed} of ${f.segs.length} required checks proven${f.unproven ? ', ' + f.unproven + ' recorded but not proven' : ''}${f.failedN ? ', ' + f.failedN + ' failed' : ''}`;
   const bar = f.segs.length ? `<span class="kbar" role="img" aria-label="${label}" title="${label}">${f.segs.map((s) => `<i class="${s}"></i>`).join('')}</span>` : '<span class="kbar none">No checks listed yet</span>';
   const own = f.owner ? `<span class="own ${f.owner === 'Waits for you' ? 'you' : ''}" title="${esc(OWN_TIP[f.owner] ?? '')}">${esc(f.owner)}</span>` : '';
   const age = f.age ? `<span class="age" title="Counted from the capture, not from now">${k === 'done' ? `last change ${esc(f.age)} ago` : `${esc(f.age)} in this stage`}</span>` : '<span class="age">age unknown</span>';
   const pr = f.pr ? `<a class="prn" href="${esc(prUrl(f.pr))}" target="_blank" rel="noopener" title="Open the pull request on GitHub">Pull request ${esc(f.pr)}</a>` : '';
-  return `<li class="kw ${i.tone}"><a class="ci ${i.tone}" href="${H('work/' + i.item)}" data-item="${esc(i.item)}" data-testid="ci" draggable="false"><span class="t">${esc(i.ktitle)}${f.sample ? ' ' + chip('sample', 'amber') : ''}</span>${bd}${bar}<span class="km">${own}${age}</span></a>${pr}</li>`;
+  return `<li class="kw ${i.tone}"><a class="ci ${i.tone}" href="${H('work/' + i.item)}" data-item="${esc(i.item)}" data-testid="ci" draggable="false"><span class="t">${esc(i.ktitle)}${f.sample ? ' ' + chip('sample', 'amber') : ''}</span>${bd}${bar}<span class="km">${stg ? `<span class="stg-tag" data-stage="${esc(i.stage)}">${esc(stg)}</span>` : ''}${own}${age}</span></a>${pr}</li>`;
 }
 function deliveredLine(F) {
   const n = F.colN.done, v = F.verified.length;
@@ -218,7 +218,7 @@ function itemPane(F, id) {
   const myEv = F.feed.filter((f) => f.mine && f.item === it.item).slice(0, 4);
   const tests = (() => { const p = it.gates.filter((g) => g.name === 'prepush'); return p.length ? `${p.length} runs of the tests before push recorded: ${p.filter((g) => g.result === 'pass').length} passed, ${p.filter((g) => g.result === 'fail').length} failed. The log is not recorded.` : 'no run of the tests before push recorded'; })();
   const ph = itemPhrase(it), [pic, pcol] = TONE_ICON[ph[1]] ?? TONE_ICON[''];
-  return `<h2 id="pane-h" tabindex="-1">${esc(it.ktitle ?? it.title)}</h2>${ph[0] ? `<p class="pbadge"><span class="bd ${ph[1]}">${icon(pic, '', 13, pcol)}${esc(ph[0])}</span></p>` : ''}${it.ktitle && it.ktitle !== it.title ? `<p class="small" data-testid="full-name">Full name: ${esc(it.title)}</p>` : ''}<p class="slug" title="The item's file name and branch">${esc(it.item)}${it.links?.branch ? ' . ' + esc(it.links.branch) : ''}${it.readAt ? ' . read ' + esc(dayTime(it.readAt)) : ''}</p>${it.rawTitle && it.rawTitle !== it.title ? `<p class="small" data-testid="orig-title">Original title (a commit subject): ${esc(it.rawTitle)}</p>` : ''}
+  return `<h2 id="pane-h" tabindex="-1">${esc(it.ktitle ?? it.title)}</h2>${ph[0] || stageTag(it) ? `<p class="pbadge">${stageTag(it) ? `<span class="stg-tag" data-testid="panel-stage">${esc(stageTag(it))}</span>` : ''}${ph[0] ? `<span class="bd ${ph[1]}">${icon(pic, '', 13, pcol)}${esc(ph[0])}</span>` : ''}</p>` : ''}${it.ktitle && it.ktitle !== it.title ? `<p class="small" data-testid="full-name">Full name: ${esc(it.title)}</p>` : ''}<p class="slug" title="The item's file name and branch">${esc(it.item)}${it.links?.branch ? ' . ' + esc(it.links.branch) : ''}${it.readAt ? ' . read ' + esc(dayTime(it.readAt)) : ''}</p>${it.rawTitle && it.rawTitle !== it.title ? `<p class="small" data-testid="orig-title">Original title (a commit subject): ${esc(it.rawTitle)}</p>` : ''}
   <p class="tline">${truthChip(it)} <span data-testid="pane-line">${esc(it.line)}</span></p>${it.merged ? `<p class="small">${esc(it.mergedLine)}.</p>` : ''}${it.why ? `<p class="small">${esc(it.why)}</p>` : ''}
   <ol class="stg" aria-label="Stages">${ORDER.map((s) => `<li class="${s === it.stage ? 'now' : ''}" title="${esc(STAGE_NAME[s] + ': ' + stWord(it, s) + '. ' + STAGE_HELP[s])}">${dotSvg(dotKind(it.stagesView?.[s] ?? it.stages[s]), 11)}<span>${STAGE_NAME[s]}</span></li>`).join('')}</ol>
   <h3>Checks</h3><p class="small">A check is something the item must pass before it moves on. A filled dot means it is proven: it passed and a reader can open the evidence. A hollow dot with "Recorded, unproven" means something was written down but cannot be shown to be true.</p>

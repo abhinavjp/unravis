@@ -248,7 +248,9 @@ const SCN_NOTE = {
 };
 
 // ---------- Home: one calm screen. These helpers only read the model; nothing here invents a figure ----------
-const COLS = [['plan', 'Planning', 'being drawn and agreed'], ['build', 'Building', 'being built'], ['check', 'Checking', 'tests and review'], ['done', 'Delivered', 'merged into the code']];
+const COLS = [['plan', 'Planning', 'discover, prototype, clarify, spec, plan'], ['build', 'Building', 'implement'], ['check', 'Checking', 'review, merge'], ['done', 'Delivered', 'merged']];
+// the exact stage of a card in plain words; a delivered card carries none, its lane says it
+const stageTag = (i) => (i.absorbedBy ? 'Folded' : i.merged ? '' : i.stage === 'merge' ? 'Merge: waiting for the pull request' : STAGE_NAME[i.stage] ?? '');
 const colOf = (i) => (i.absorbedBy ? 'plan' : i.merged ? 'done' : i.stage === 'implement' ? 'build' : i.stage === 'review' || i.stage === 'merge' ? 'check' : 'plan');
 // one short plain phrase per item: tone is stuck, need, warn, ok or '' (nothing to say)
 function itemPhrase(i) {

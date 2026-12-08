@@ -39,8 +39,8 @@
   },
   {
    "name": "Review fixes",
-   "pass": 170,
-   "total": 170,
+   "pass": 213,
+   "total": 213,
    "note": "Back closes a dialog, Reset asks first, a bad address says so, storage failure is visible, input length is limited, Work preselects its first item, Jobs chips count the whole ledger"
   },
   {
@@ -65,7 +65,7 @@
    "name": "Contrast",
    "pass": 156,
    "total": 156,
-   "note": "text 4.5 to 1, components 3 to 1, light and dark; 14816 text elements and 670 bordered controls measured"
+   "note": "text 4.5 to 1, components 3 to 1, light and dark; 14912 text elements and 670 bordered controls measured"
   },
   {
    "name": "Build hash",

@@ -2,7 +2,7 @@
   "note": "Hand-kept status of the independent reviews of this prototype. build.mjs embeds it in the approval page. Update it when a review is triaged.",
   "thisBuild": {
     "status": "not reviewed yet by an independent reader",
-    "text": "The build before this one (the kanban board, iteration 3 round 3) was reviewed once more (v5-r2, see the table below). The fixes made after that review were checked by the automatic tests and by the builder looking at the screens, not by a new independent review: iteration 3 round 4 fixed all 6 majors (proven, unproven and failed checks look different on the cards, sample tags, plain owner words and a legend, failed cards first, the dragging note in the header, a detail panel with a way back) and 13 of the 16 minors."
+    "text": "The build before this one (the kanban board, iteration 3 round 3) was reviewed once more (v5-r2, see the table below). The fixes made after that review were checked by the automatic tests and by the builder looking at the screens, not by a new independent review: iteration 3 round 4 fixed all 6 majors (proven, unproven and failed checks look different on the cards, sample tags, plain owner words and a legend, failed cards first, the dragging note in the header, a detail panel with a way back) and 13 of the 16 minors. Iteration 3 round 5 then added a stage tag to every board card and listed the stages in the lane hints; that small change had no new independent review."
   },
   "reports": {
     "factory-board-v4-r1.md": {

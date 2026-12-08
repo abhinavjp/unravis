@@ -581,7 +581,8 @@ html{scroll-padding-top:100px}
 .prn:hover{border-color:var(--blue)}
 .legend .swipe{display:none}
 .kskel{display:block;height:84px;border-radius:10px}
-.pbadge{margin:4px 0 6px}
+.stg-tag{color:var(--muted);font-weight:500}
+.pbadge{margin:4px 0 6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:12px}
 .first-go{margin:8px 0 0}
 /* item panel: the same detail the list shows, beside the board */
 #panel[hidden]{display:none}
