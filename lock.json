@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "9d741a6a10a243418c2fc09eccfba00c",
   "host": "9f484c6ac779",
   "pid": 11636,
   "requester": "bl998-thread",
   "started": "2026-12-08T11:56:51.4934782Z",
-  "heartbeat": "2026-12-08T12:31:40.6496211Z",
+  "heartbeat": "2026-12-08T12:37:09.8648928Z",
   "channel": "rc",
   "version": "0.1.0-rc.83",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "cf8e2b8b36af3d428cdcd0861d96e245285e0058",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "outcome": "done",
-    "requester": "bl998-thread",
+    "version": "0.1.0-rc.83",
+    "at": "2026-12-08T12:37:09.4572512Z",
     "reason": "",
-    "at": "2026-12-08T06:59:12.9594878Z",
-    "version": "0.1.0-rc.82"
+    "requester": "bl998-thread",
+    "outcome": "done"
   }
 }
