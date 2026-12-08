@@ -1,0 +1,76 @@
+PROTOTYPE, not Unravis
+Example data, not real numbers.
+Decisions
+Light
+?
+States
+Unravis
+Blackbox
+Open charts
+Charts: BG-SRV-UK-01
+
+Dec 8, 10:02–10:47
+
+×
+15 minutes
+45 minutes
+6 hours
+Today
+Scale
+Linear
+Log
+Only slow-or-failing lines
+Usual lines
+Clear
+Machine
+8
+Website workers
+5
+IIS request logs
+19
+Site 2
+19
+IIS request logs
+1 of 4 sites read
+Which sites are missing?
+?
+
+Every 15 s.
+
+Site 2
+Log read OK
+
+No failures. Slowest request 1.3 s at 10:33.
+
+Requests
+800
+Peak 10:27
+Requests
+787
+Failed requests
+?
+60
+Peak 10:27
+Visitor errors
+56
+Server errors
+6
+Response time
+?
+1.5 s
+Peak 10:33
+10:02
+10:47
+Typical
+70 ms
+Slowest 5%
+500 ms
+Slowest 1%
+700 ms
+Slowest
+1.3 s
+More lines
+Not read. Site 12 (no log file for today). Site 47 (no log file for today). Site 5 (logging is turned off).
+How to turn logging on
+?
+Ask an AI helper
