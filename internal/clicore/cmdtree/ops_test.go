@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -224,7 +225,7 @@ func TestOpsVersionIsAnswered_NoWindow_NoSlot_NoAuditLine(t *testing.T) {
 		}
 	}
 	// The verbs are the ones registered in the group, sorted (the two test verbs are registered here).
-	if got := d["verbs"]; !reflect.DeepEqual(got, []any{"audit", "blackbox", "case", "coverage", "probe", "probesummary", "version"}) {
+	if got := d["verbs"]; !reflect.DeepEqual(got, []any{"audit", "blackbox", "case", "coverage", "live", "probe", "probesummary", "version"}) {
 		t.Errorf("verbs %v", got)
 	}
 	meta := m["meta"].(map[string]any)
@@ -869,9 +870,19 @@ func TestOpsParentExitCancelsTheVerbLogsAndExitsSix(t *testing.T) {
 // process ends anyway.
 func TestOpsParentExitWithAVerbThatDoesNotReturnStillLogsAndExits(t *testing.T) {
 	e := newOpsEnv(t)
-	old := opsParentGrace
-	opsParentGrace = 50 * time.Millisecond
-	defer func() { opsParentGrace = old }()
+	// The graces are decided by the test, not by a clock: the first (the verb gets time to return) runs out at once,
+	// because the verb never returns; the second (the audit write) never runs out, so the exit can only come after
+	// the audit line is written. With a real 50 ms grace a busy machine could run the second one out before the write.
+	oldAfter := opsAfter
+	var graces atomic.Int32
+	opsAfter = func(time.Duration) <-chan time.Time {
+		c := make(chan time.Time, 1)
+		if graces.Add(1) == 1 {
+			c <- time.Time{}
+		}
+		return c
+	}
+	defer func() { opsAfter = oldAfter }()
 	release := make(chan struct{})
 	exited := make(chan struct{}, 1)
 	opsExit = func(code int) { e.exits = append(e.exits, code); exited <- struct{}{} }
@@ -894,6 +905,9 @@ func TestOpsParentExitWithAVerbThatDoesNotReturnStillLogsAndExits(t *testing.T) 
 	recs := e.records()
 	if len(recs) != 1 || recs[0].Outcome != auditlog.Failed || recs[0].Code != "PARENT_GONE" {
 		t.Errorf("audit %+v", recs)
+	}
+	if n := graces.Load(); n != 2 {
+		t.Errorf("%d grace waits, want 2: one for the verb to return, one for the audit write", n)
 	}
 }
 

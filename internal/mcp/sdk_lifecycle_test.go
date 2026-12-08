@@ -342,7 +342,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 			t.Fatalf("identity %v", res)
 		}
 		list := resultOf(t, w.request("tools/list", ""))["tools"].([]any)
-		if len(list) != 32 {
+		if len(list) != 33 {
 			t.Fatalf("%d tools", len(list))
 		}
 		text, isError := w.call("audit_list_sources", map[string]any{})
@@ -369,7 +369,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 		if info["name"] != "unravis" {
 			t.Fatalf("serverInfo %v", info)
 		}
-		if n := len(resultOf(t, w.request("tools/list", ""))["tools"].([]any)); n != 32 {
+		if n := len(resultOf(t, w.request("tools/list", ""))["tools"].([]any)); n != 33 {
 			t.Fatalf("%d tools", n)
 		}
 		text, isError := w.call("audit_list_sources", map[string]any{})
@@ -417,7 +417,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 
 // ---- catalog ----
 
-var wantToolOrder = []string{"audit_get_activity", "audit_get_guide", "audit_list_sources", "audit_compare", "audit_get_groups", "audit_get_timeline", "audit_compare_timelines", "audit_get_requests", "audit_get_slowest", "audit_get_breakdown", "blackbox_get_status", "blackbox_get_series", "blackbox_get_events", "blackbox_get_coverage", "blackbox_list_items", "blackbox_get_record", "blackbox_set_record", "blackbox_get_disks", "blackbox_plan_disks", "blackbox_check_connection", "blackbox_get_fix_script", "connections_list", "connections_forget", "servers_list", "servers_browse", "servers_plan", "cases_list", "cases_show", "ops_blackbox", "ops_coverage", "ops_case", "ops_audit"}
+var wantToolOrder = []string{"audit_get_activity", "audit_get_guide", "audit_list_sources", "audit_compare", "audit_get_groups", "audit_get_timeline", "audit_compare_timelines", "audit_get_requests", "audit_get_slowest", "audit_get_breakdown", "blackbox_get_status", "blackbox_get_series", "blackbox_get_events", "blackbox_get_coverage", "blackbox_list_items", "blackbox_get_record", "blackbox_set_record", "blackbox_get_disks", "blackbox_plan_disks", "blackbox_check_connection", "blackbox_get_fix_script", "connections_list", "connections_forget", "servers_list", "servers_browse", "servers_plan", "cases_list", "cases_show", "ops_blackbox", "ops_coverage", "ops_case", "ops_audit", "ops_live"}
 
 func wireCatalog(t *testing.T, im impl, stateless bool) []any {
 	w := dial(t, im, bridgeFor(t, demoDashboard(t)))

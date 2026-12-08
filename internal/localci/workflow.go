@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -255,6 +256,22 @@ func (p *wfParser) strMap(n *yaml.Node, ctx string) map[string]string {
 	return out
 }
 
+var timeoutExprPattern = regexp.MustCompile(`^\$\{\{\s*inputs\.[A-Za-z_][A-Za-z0-9_-]*\s*==\s*'[^'\r\n]*'\s*&&\s*([+-]?[0-9]+)\s*\|\|\s*([+-]?[0-9]+)\s*\}\}$`)
+
+// timeoutExprFallback supports nightly-e2e.yml giving a full triage run 60 minutes.
+// A local run has no workflow_dispatch inputs and is never a triage run.
+func timeoutExprFallback(s string) (int, bool) {
+	m := timeoutExprPattern.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return 0, false
+	}
+	if _, err := strconv.Atoi(m[1]); err != nil {
+		return 0, false
+	}
+	v, err := strconv.Atoi(m[2])
+	return v, err == nil
+}
+
 func (p *wfParser) intVal(n *yaml.Node, ctx string) int {
 	n = deref(n)
 	if isNull(n) || n.Kind != yaml.ScalarNode {
@@ -262,6 +279,11 @@ func (p *wfParser) intVal(n *yaml.Node, ctx string) int {
 		return 0
 	}
 	if strings.Contains(n.Value, "${{") {
+		if strings.HasSuffix(ctx, ".timeout-minutes") || ctx == "step timeout-minutes" {
+			if v, ok := timeoutExprFallback(n.Value); ok {
+				return v
+			}
+		}
 		p.unsupported(n.Line, "expression in %s", ctx)
 		return 0
 	}

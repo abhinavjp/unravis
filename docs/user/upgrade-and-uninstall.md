@@ -15,10 +15,50 @@ The check reads a small signed file from github.com (`abhinavjp/unravis`, releas
 You can see three answers:
 
 - **Unravis is up to date.** Nothing to do. It may add that a newer version is on hold, and say why.
-- **An update is available.** A button lets you update. The steps after **Update now** are described in the update guide (to be added).
+- **An update is available.** A button lets you update. The steps after **Update now** are in [Update step by step](#update-step-by-step) below.
 - **Could not check.** This shows when you are offline. Check your connection and try again later.
 
 If you install by hand with the installer, check it against `SHA256SUMS.txt` from the same release before you run it. It upgrades in place.
+
+## Update step by step
+
+The pictures below were taken from a real update from rc.79 to rc.81 on Windows, using the clicks described here.
+
+1. **Open the Updates panel.** Click the version label in the top bar, for example **rc.79**.
+
+   ![The top bar of Unravis with the version label rc.79, light](update-guide-images/update-1-version-label-light.png)
+
+   On a narrow window the label is inside **More**. Click **More**, then **Updates**.
+
+   ![The More menu on a narrow window, with Updates in the list, light](update-guide-images/update-8-narrow-more-menu-light.png)
+
+2. **Look at the panel.** **This version** shows the version you have, the channel and when Unravis last asked. Under **Automatic updates** are two switches. **Check for updates by itself** lets Unravis ask on its own. **Install updates by itself** lets Unravis also install an update when nobody is using the app, and reopen. Leave **Install updates by itself** off if you want to choose the moment.
+
+   ![The Updates panel on a wide window, light](update-guide-images/update-2-updates-panel-light.png)
+
+   ![The Updates panel on a narrow window, up to date, light](update-guide-images/update-9-narrow-updates-light.png)
+
+3. **Press Check for updates.** If a newer version exists, the panel says **Version rc.81 is ready to install**, and a bar at the top of the page says the same. Both have an **Update now** button.
+
+   ![The Updates panel with Version rc.81 is ready to install, light](update-guide-images/update-3-update-available-light.png)
+
+4. **Press Update now.** A window asks **Update to rc.81?** It shows the move from rc.79 to rc.81 and says that Unravis closes and reopens by itself in about a minute, that your cases and settings stay as they are, and that Unravis goes back to the old version on its own if the new one does not start. **Read the release notes** opens the notes first. **Later** closes the window and changes nothing. Press **Update now** in this window to go on.
+
+   ![The confirmation window Update to rc.81, light](update-guide-images/update-4-confirm-light.png)
+
+5. **Wait.** A window shows four steps: downloading the update, checking its signature, installing, and reopening Unravis. Keep Unravis open. **Hide** closes the window while the update goes on, and **Show details** in the panel brings it back. If an update does not install, Unravis goes back to the version you had, nothing is lost, and the panel offers **Try again**.
+
+   ![The window Installing rc.81 with its four steps, light](update-guide-images/update-5-installing-light.png)
+
+6. **Unravis reopens.** The version label now shows the new version, and a line at the top says **Updated to 0.1.0-rc.81.** Press **OK** to close it.
+
+   ![Unravis after the update, with the version label rc.81 and the line Updated to 0.1.0-rc.81, light](update-guide-images/update-6-updated-light.png)
+
+7. **Read what changed.** In the Updates panel press **See what's new** under **Release notes**. A short tour lists what is new in this version. **See all as a list** shows everything on one page, and **Got it** closes it. The same notes stay under **Update history**.
+
+   ![The What's new window for rc.81, light](update-guide-images/update-7-whats-new-light.png)
+
+Installing an update keeps your cases and saved connections.
 
 ## Upgrade
 

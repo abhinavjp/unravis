@@ -13,7 +13,6 @@ import (
 
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/evidence"
-	"api-audit-explorer/internal/racedetect"
 )
 
 // bigCase imports n events (kind cpu on even seconds, wait on odd) in one go.
@@ -120,15 +119,17 @@ func TestEraseStopsALongScan(t *testing.T) {
 // A scan stopped by its time budget returns ErrScanBudget, not the context error
 // that the stop used.
 func TestEachTimeBudgetIsReportedAsABudget(t *testing.T) {
-	if racedetect.Enabled {
-		t.Skip("time-budget test: the race detector slows the scan 5 to 20 times (see internal/racedetect)")
-	}
 	s, _ := newTestStore(t)
 	c := bigCase(t, s, 3000)
+	var fire func()
+	eachBudgetTrigger = func(f func()) { fire = f }
+	t.Cleanup(func() { eachBudgetTrigger = nil })
 	delivered := 0
-	err := c.Each(context.Background(), casestore.EventQuery{MaxScanTime: 20 * time.Millisecond}, func(evidence.Event) error {
+	err := c.Each(context.Background(), casestore.EventQuery{MaxScanTime: 30 * time.Second}, func(evidence.Event) error {
 		delivered++
-		time.Sleep(time.Millisecond)
+		if delivered == 1 && fire != nil {
+			fire()
+		}
 		return nil
 	})
 	if !errors.Is(err, casestore.ErrScanBudget) || delivered == 0 || delivered >= 3000 {

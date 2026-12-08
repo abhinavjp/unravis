@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // AuditEntry is one line of the keeper's audit log: who asked for what, on which saved record, and how it went. Arguments are never
@@ -25,6 +27,10 @@ type AuditEntry struct {
 	// Repeated, on a summary line, is how many more times the line before it (same caller, request and refusal) happened within a
 	// minute; such repeats are counted instead of written one by one.
 	Repeated int `json:"repeated,omitempty"`
+	// ReqID is the request id of an ops read; the reader writes the same id in its own log (OPS-R4b-4). Reason is the log-only reason of a
+	// refusal or a start: the check that failed, the image, the policy generation. It never reaches the caller.
+	ReqID  string `json:"reqId,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // noisy reports whether an entry is a refusal that a loop of requests could repeat thousands of times a minute, or a read of an audit
@@ -34,6 +40,9 @@ func noisy(e AuditEntry) bool {
 	switch e.Outcome {
 	case CodeRateLimited, CodeBusy, CodeInvalid, CodeVersion, CodeUnknownOp:
 		return true
+	}
+	if e.Op == OpOpsRead && e.Outcome != "ok" && e.Outcome != "start" && e.ReqID == "" {
+		return true // a stream of refused ops reads folds like any other refusal; one that carries a request id is written, so the reader's log and ours match line by line
 	}
 	return e.Op == "?" || isAuditRead(e.Op)
 }
@@ -101,10 +110,7 @@ func (l *AuditLog) Write(e AuditEntry) {
 	// Every line passes here, so this is where text a caller chose (the operation name, the saved record id) is cut to a short, clean
 	// form: no handler can write a long or odd string into the log. Real ids are at most 32 characters, so they pass unchanged. SID and
 	// Name come from Windows (the pipe client's token), not from the request.
-	e.Op, e.Outcome = auditOp(e.Op), auditOp(e.Outcome)
-	if e.Record != "" {
-		e.Record = auditOp(e.Record)
-	}
+	l.clean(&e)
 	now := l.now().UTC()
 	if e.Time.IsZero() {
 		e.Time = now
@@ -113,7 +119,7 @@ func (l *AuditLog) Write(e AuditEntry) {
 	defer l.mu.Unlock()
 	l.flushBursts(now, false)
 	if noisy(e) {
-		key := fmt.Sprintf("%s|%d|%d|%s|%s", e.SID, e.PID, e.Session, e.Op, e.Outcome)
+		key := fmt.Sprintf("%s|%d|%d|%s|%s|%s", e.SID, e.PID, e.Session, e.Op, e.Outcome, e.Record)
 		if len(l.bursts) >= maxBursts {
 			key = "*" // too many different callers at once: fold them together
 		}
@@ -123,7 +129,57 @@ func (l *AuditLog) Write(e AuditEntry) {
 		}
 		l.bursts[key] = &burst{first: e, start: now}
 	}
-	l.writeLocked(e)
+	_ = l.writeLocked(e, false)
+}
+
+// clean cuts the text a caller or a check chose to a short, clean form.
+func (l *AuditLog) clean(e *AuditEntry) {
+	e.Op, e.Outcome = auditOp(e.Op), auditOp(e.Outcome)
+	if e.Record != "" {
+		e.Record = auditOp(e.Record)
+	}
+	if e.ReqID != "" && !okReqID(e.ReqID) {
+		e.ReqID = auditOp(e.ReqID)
+	}
+	e.Reason = auditReason(e.Reason)
+}
+
+// maxAuditReason bounds the log-only reason.
+const maxAuditReason = 300
+
+// auditReason keeps printable text only and cuts it to maxAuditReason bytes.
+func auditReason(s string) string {
+	b := make([]rune, 0, len(s))
+	n := 0
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029 {
+			r = ' ' // control characters, and the invisible format characters (bidi marks, zero-width) that can hide or reorder text
+		}
+		if n+len(string(r)) > maxAuditReason {
+			break
+		}
+		n += len(string(r))
+		b = append(b, r)
+	}
+	return string(b)
+}
+
+// errLogUnavailable is a log that has nowhere to write or could not write the line.
+var errLogUnavailable = errors.New("the keeper log cannot be written")
+
+// Try writes one entry and says whether it was written. Unlike Write it never folds the line into a count, and a log with nowhere to write
+// is an error: ops.read does not read unless this line is on disk (OPS-R4b-4).
+func (l *AuditLog) Try(e AuditEntry) error {
+	if l == nil || (l.w == nil && l.path == "") {
+		return errLogUnavailable
+	}
+	l.clean(&e)
+	if e.Time.IsZero() {
+		e.Time = l.now().UTC()
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.writeLocked(e, true)
 }
 
 // Flush writes the counts of repeats still held back (on stop).
@@ -145,23 +201,26 @@ func (l *AuditLog) flushBursts(now time.Time, all bool) {
 		if b.n > 0 {
 			sum := b.first
 			sum.Time, sum.Repeated = now, b.n
-			l.writeLocked(sum)
+			_ = l.writeLocked(sum, false)
 		}
 	}
 }
 
-func (l *AuditLog) writeLocked(e AuditEntry) {
+// writeLocked appends one line. durable asks the disk to confirm it (fsync) before it returns: only the start line of an ops.read needs that,
+// because no start line on disk means no read, and a crash must not lose a line the read already relied on (OPS-R4B-F3). Other lines do not
+// pay for it, so a flood of refusals cannot slow the keeper.
+func (l *AuditLog) writeLocked(e AuditEntry, durable bool) error {
 	b, err := json.Marshal(e)
 	if err != nil {
-		return
+		return err
 	}
 	b = append(b, '\n')
 	if l.w != nil {
-		_, _ = l.w.Write(b)
-		return
+		_, err := l.w.Write(b)
+		return err
 	}
 	if l.path == "" {
-		return
+		return nil
 	}
 	if info, err := os.Stat(l.path); err == nil && info.Size()+int64(len(b)) > l.maxBytes {
 		_ = os.Remove(fmt.Sprintf("%s.%d", l.path, AuditKeep))
@@ -171,12 +230,21 @@ func (l *AuditLog) writeLocked(e AuditEntry) {
 		_ = os.Rename(l.path, l.path+".1")
 	}
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
-		return
+		return err
 	}
 	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		return
+		return err
 	}
-	_, _ = f.Write(b)
-	_ = f.Close()
+	if _, err := f.Write(b); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if durable {
+		if err := f.Sync(); err != nil {
+			_ = f.Close()
+			return err
+		}
+	}
+	return f.Close()
 }

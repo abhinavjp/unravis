@@ -6,6 +6,7 @@ name: Nightly e2e
 # every pull request: it runs each night, by hand (Actions, Nightly e2e, Run workflow; "grep" runs only the tests whose title matches),
 # and on pull requests that change this file or the compare tool. The job fails on any test that fails and is not listed in
 # tools/ci/e2e-linux-known-failures.txt (see tools/ci/compare-e2e-failures.mjs). The list is empty today: keep it that way.
+# The by-hand max_failures input defaults to 6; 0 runs every test for full triage (60 min per shard).
 # One verdict: each shard writes its own JSON report (report/results-shardN.json) and does not judge it. The job `e2e (ubuntu-24.04)` (needs all
 # shards, runs even when one failed) merges the six reports and runs the same compare with the same known-failure list and the same skip limit
 # (the skips of the shards are summed). A shard report that is missing, unreadable or empty fails that job: a shard that did not run can never pass.
@@ -17,6 +18,10 @@ name: Nightly e2e
 on:
   workflow_dispatch:
     inputs:
+      max_failures:
+        type: string
+        default: '6'
+        description: '6 stops a shard after 6 failures; 0 runs every test, for triage'
       grep:
         description: 'Only tests whose title matches this regular expression (empty runs all)'
         default: ''
@@ -42,7 +47,7 @@ jobs:
   e2e:
     name: e2e (ubuntu-24.04, shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.max_failures == '0' && 60 || 14 }}
     strategy:
       # One shard failing must not hide the others: the verdict job needs every report.
       fail-fast: false
@@ -58,7 +63,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
           cache: npm
@@ -125,6 +130,7 @@ jobs:
         env:
           UNRAVIS_EXE: ${{ runner.temp }}/unravis-demo
           E2E_REPORT: ${{ github.workspace }}/tools/e2e/report/results-shard${{ matrix.shard }}.json
+          E2E_MAX_FAILURES: ${{ inputs.max_failures || '6' }}
           GREP: ${{ inputs.grep }}
         # Playwright's own exit code is not the verdict: the verdict job reads the reports and the known-failure list.
         continue-on-error: true
@@ -156,13 +162,13 @@ jobs:
     needs: e2e
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
 

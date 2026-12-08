@@ -278,15 +278,36 @@ jobs:
 // when the limit runs out. The lock file stays.
 func TestExclusiveWaitLimitReportsTheHolderAndGivesUp(t *testing.T) {
 	dir := t.TempDir()
-	path := dir + "/res.lock"
-	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", os.Getpid(), time.Now().Add(-90*time.Second).Unix())), 0o600); err != nil {
+	path := filepath.Join(dir, "res.lock")
+	now := time.Now()
+	var waits int
+	oldNow, oldAfter := exclusiveNow, exclusiveAfter
+	exclusiveNow = func() time.Time { return now }
+	exclusiveAfter = func(d time.Duration) <-chan time.Time {
+		waits++
+		now = now.Add(d)
+		ch := make(chan time.Time, 1)
+		ch <- now
+		return ch
+	}
+	t.Cleanup(func() { exclusiveNow, exclusiveAfter = oldNow, oldAfter })
+
+	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", os.Getpid(), now.Add(-90*time.Second).Unix())), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
 	var seen []WaitInfo
+	waitsAtFirst := -1
 	_, err := acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{
 		MaxWait: 400 * time.Millisecond, ProgressEvery: 100 * time.Millisecond, Poll: 20 * time.Millisecond,
-		OnWait: func(w WaitInfo) { mu.Lock(); seen = append(seen, w); mu.Unlock() },
+		OnWait: func(w WaitInfo) {
+			mu.Lock()
+			if len(seen) == 0 {
+				waitsAtFirst = waits
+			}
+			seen = append(seen, w)
+			mu.Unlock()
+		},
 	})
 	var busy *LockWaitError
 	if !errors.As(err, &busy) {
@@ -297,8 +318,8 @@ func TestExclusiveWaitLimitReportsTheHolderAndGivesUp(t *testing.T) {
 	if len(seen) < 3 {
 		t.Fatalf("%d progress calls in 400 ms at 100 ms, want at least 3", len(seen))
 	}
-	if seen[0].Waited > 150*time.Millisecond {
-		t.Fatalf("the first call came after %s, want at once", seen[0].Waited)
+	if waitsAtFirst != 0 || seen[0].Waited != 0 {
+		t.Fatalf("the first call waited %s (%d wait calls), want at once without waiting", seen[0].Waited, waitsAtFirst)
 	}
 	h := busy.Holder
 	if !h.Known || h.PID != os.Getpid() || !h.Alive {
@@ -313,7 +334,7 @@ func TestExclusiveWaitLimitReportsTheHolderAndGivesUp(t *testing.T) {
 	if busy.Limit != 400*time.Millisecond || busy.Waited < 400*time.Millisecond {
 		t.Fatalf("limit %s waited %s", busy.Limit, busy.Waited)
 	}
-	if _, err := os.Stat(dir + "/res.lock"); err != nil {
+	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("the lock file must stay: %v", err)
 	}
 }

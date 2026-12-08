@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"time"
 )
@@ -24,6 +25,14 @@ type Call struct {
 	Args   json.RawMessage
 	// Record is the saved record the call touched, for the audit log. Handlers set it.
 	Record string
+	// ReqID and Reason are for the keeper's own log only (OPS-R4b-4): the request id the reader also wrote in its log, and why a refusal
+	// happened. Neither reaches the caller.
+	ReqID  string
+	Reason string
+	// at is when the connection was taken up, before its request was read (R4b-3: a process must have started before it).
+	at time.Time
+	// begin writes the "start" line of an ops read and reports whether it was written. Set by the server for ops.read.
+	begin  func(reason string) error
 	stream StreamFunc
 	// gone closes when the client's side of the connection ended (set for audit reads, which watch for it).
 	gone <-chan struct{}
@@ -132,12 +141,18 @@ type Server struct {
 	auditConns chan struct{}
 	auditRuns  chan struct{}
 	auditWait  time.Duration
-	pmu        sync.Mutex
-	open       map[uint32]int // open connections per Windows session
-	maxPer     int
-	readTO     time.Duration
-	now        func() time.Time
-	started    time.Time
+	// systemOps are the operations SYSTEM and session 0 may call (OPS-R4a): ping and status, and what AllowSystem adds.
+	systemOps map[string]bool
+	// opsAdmit holds a token for the ops read running and the one waiting; opsRun for the one running (OPS-R4b-2: its own class, apart from the
+	// audit budget that people use).
+	opsAdmit chan struct{}
+	opsRun   chan struct{}
+	pmu      sync.Mutex
+	open     map[uint32]int // open connections per Windows session
+	maxPer   int
+	readTO   time.Duration
+	now      func() time.Time
+	started  time.Time
 }
 
 // NewServer makes a server with ping and status registered.
@@ -175,7 +190,8 @@ func NewServer(o ServerOptions) *Server {
 	}
 	s := &Server{ops: map[string]opEntry{}, log: o.Log, limit: o.Limiter, sem: make(chan struct{}, o.MaxConns), refusers: make(chan struct{}, maxRefusers),
 		open: map[uint32]int{}, maxPer: o.MaxPerSession, readTO: o.ReadTimeout, now: o.Now,
-		auditConns: make(chan struct{}, o.MaxAuditConns), auditRuns: make(chan struct{}, o.MaxAuditRuns), auditWait: o.AuditWait}
+		auditConns: make(chan struct{}, o.MaxAuditConns), auditRuns: make(chan struct{}, o.MaxAuditRuns), auditWait: o.AuditWait,
+		systemOps: map[string]bool{OpPing: true, OpStatus: true}, opsAdmit: make(chan struct{}, 2), opsRun: make(chan struct{}, 1)}
 	s.started = o.Now()
 	s.Handle(OpPing, classRead, 5*time.Second, func(context.Context, *Call) (any, error) {
 		return map[string]any{"v": ProtocolVersion}, nil
@@ -292,7 +308,8 @@ func (s *Server) refuseBusy(c Conn) {
 
 func (s *Server) serveConn(ctx context.Context, c Conn) {
 	defer c.Close()
-	_ = c.SetDeadline(s.now().Add(s.readTO))
+	connectedAt := s.now()
+	_ = c.SetDeadline(connectedAt.Add(s.readTO))
 	frame, err := ReadFrame(c)
 	if err != nil {
 		return
@@ -331,11 +348,28 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		bad(req.Op, &WireError{Code: CodeUnknownOp, Message: "The key keeper does not know that request."})
 		return
 	}
+	if systemCaller(caller) && !s.systemMayCall(req.Op) {
+		// OPS-R4a: SYSTEM and services (Windows session 0) have no business with the saved secrets. Before this check any SYSTEM process could
+		// call every operation below, writes included. A refusal counts as a "bad" request, so a loop of them cannot flood the log.
+		bad(req.Op, &WireError{Code: CodeRefused, Message: "The key keeper does not serve that caller."})
+		return
+	}
+	if op.class == classOpsRead && !strings.EqualFold(caller.SID, sidSystem) {
+		// Only SYSTEM can ever pass the caller check of ops.read, so anyone else is refused before they can take a place in its queue
+		// (session 0 service accounts are let through systemMayCall for ops.read, but they are not SYSTEM).
+		bad(req.Op, &WireError{Code: CodeRefused, Message: "The key keeper does not serve that caller."})
+		return
+	}
 	if !s.limit.Allow(caller.SID, op.class) {
 		s.finish(c, caller, req.Op, "", nil, &WireError{Code: CodeRateLimited, Message: "Too many requests to the key keeper in the last minute. Wait a minute, then try again."})
 		return
 	}
-	call := &Call{Caller: caller, Op: req.Op, Args: req.Args}
+	call := &Call{Caller: caller, Op: req.Op, Args: req.Args, at: connectedAt}
+	if op.class == classOpsRead {
+		call.begin = func(reason string) error {
+			return s.log.Try(AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: "start", ReqID: call.ReqID, Reason: reason})
+		}
+	}
 	audit := op.class == classAudit
 	runSlot := false
 	if audit {
@@ -346,6 +380,33 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 			defer func() { <-s.auditConns }()
 		default:
 			s.finish(c, caller, req.Op, "", nil, errAuditBusy)
+			return
+		}
+	}
+	opsHeld := func() {}
+	if op.class == classOpsRead {
+		// One ops read at a time and one waiting; a third is answered "busy" at once. Both places are given back before the answer is
+		// written, so a client that keeps its pipe open cannot hold them.
+		_ = c.SetDeadline(s.now().Add(opsReadWait + op.timeout + 10*time.Second))
+		select {
+		case s.opsAdmit <- struct{}{}:
+		default:
+			s.finish(c, caller, req.Op, "", nil, errOpsBusy)
+			return
+		}
+		wait := time.NewTimer(opsReadWait)
+		defer wait.Stop()
+		select {
+		case s.opsRun <- struct{}{}:
+			var once sync.Once
+			opsHeld = func() { once.Do(func() { <-s.opsRun; <-s.opsAdmit }) }
+			defer opsHeld()
+		case <-wait.C:
+			<-s.opsAdmit
+			s.finish(c, caller, req.Op, "", nil, errOpsBusy)
+			return
+		case <-ctx.Done():
+			<-s.opsAdmit
 			return
 		}
 	}
@@ -374,6 +435,7 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		// The read is over: its slot goes back before the answer is written, so a slow client cannot keep others waiting.
 		<-s.auditRuns
 	}
+	opsHeld()
 	s.finishCall(opCtx, c, caller, call, result, herr)
 }
 
@@ -433,7 +495,7 @@ func (s *Server) finishCall(ctx context.Context, c Conn, caller Caller, call *Ca
 		}
 	}
 	// The line is written before the answer, so a keeper that stops right after answering has still recorded the request.
-	entry := AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: outcome}
+	entry := AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: outcome, ReqID: call.ReqID, Reason: call.Reason}
 	s.log.Write(entry)
 	werr := writeJSONFrame(c, resp)
 	if werr == nil && resp.OK && resp.Stream {
@@ -493,3 +555,38 @@ func writeStream(ctx context.Context, w io.Writer, f StreamFunc) error {
 	}
 	return WriteFrame(w, []byte{chunkEnd})
 }
+
+// sidSystem is NT AUTHORITY\SYSTEM, the account Salt and other services run as.
+const sidSystem = "S-1-5-18"
+
+// systemCaller says whether the caller is SYSTEM or runs in Windows session 0 (services). The person's own Unravis is neither: it runs in
+// an interactive session as the person. Both values come from the operating system (the pipe token), never from the request.
+func systemCaller(c Caller) bool {
+	return strings.EqualFold(c.SID, sidSystem) || c.Session == 0 || serviceSID(c.SID)
+}
+
+// serviceSID says whether the SID is one of the Windows service accounts: LocalService (S-1-5-19), NetworkService (S-1-5-20) or a service's
+// own account (NT SERVICE\*, S-1-5-80-...). Services normally run in session 0, which already refuses them; this also refuses them by who they
+// are, so a service account that somehow holds a token in another session is still not the person (OPS-R4B-F1).
+func serviceSID(sid string) bool {
+	return strings.EqualFold(sid, "S-1-5-19") || strings.EqualFold(sid, "S-1-5-20") || strings.HasPrefix(strings.ToUpper(sid), "S-1-5-80-")
+}
+
+// AllowSystem adds an operation to the ones SYSTEM and session 0 may call. Only the operation of the live ops reader (OPS-R4b) belongs here;
+// it does its own checks of the caller. Everything else stays refused for them.
+func (s *Server) AllowSystem(op string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.systemOps[op] = true
+}
+
+func (s *Server) systemMayCall(op string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.systemOps[op]
+}
+
+// opsReadWait is how long the one waiting ops read waits for the one running.
+const opsReadWait = 15 * time.Second
+
+var errOpsBusy = &WireError{Code: CodeBusy, Message: "The key keeper is busy with another read. Try again in a moment."}

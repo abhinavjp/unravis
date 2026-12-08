@@ -21,6 +21,8 @@ var (
 	modkernel32                    = windows.NewLazySystemDLL("kernel32.dll")
 	modadvapi32                    = windows.NewLazySystemDLL("advapi32.dll")
 	procWaitNamedPipeW             = modkernel32.NewProc("WaitNamedPipeW")
+	procClientSessionID            = modkernel32.NewProc("GetNamedPipeClientSessionId")
+	procServerSessionID            = modkernel32.NewProc("GetNamedPipeServerSessionId")
 	procImpersonateNamedPipeClient = modadvapi32.NewProc("ImpersonateNamedPipeClient")
 )
 
@@ -203,16 +205,29 @@ func (c *PipeConn) Close() error {
 	return err
 }
 
+// pipeSessionID asks the pipe itself which Windows session the other end runs in (GetNamedPipeClientSessionId or ...ServerSessionId). Unlike
+// ProcessIdToSessionId it needs no handle on the other process: the keeper runs as a virtual service account that cannot open a person's
+// process, and for that account the process lookup fails with "access denied". A failure is an error, never session 0.
+func pipeSessionID(proc *windows.LazyProc, h windows.Handle) (uint32, error) {
+	var session uint32
+	r, _, e := proc.Call(uintptr(h), uintptr(unsafe.Pointer(&session))) //nolint:gosec // G103: the pointer is to a local variable for the duration of this call
+	if r == 0 {
+		return 0, e
+	}
+	return session, nil
+}
+
 // Peer reads the client's process id and Windows session from the OS. It works as soon as the client has connected, before it sends.
 func (c *PipeConn) Peer() (uint32, uint32, bool) {
 	if !c.server {
 		return 0, 0, false
 	}
-	var pid, session uint32
+	var pid uint32
 	if err := windows.GetNamedPipeClientProcessId(c.h, &pid); err != nil {
 		return 0, 0, false
 	}
-	if err := windows.ProcessIdToSessionId(pid, &session); err != nil {
+	session, err := pipeSessionID(procClientSessionID, c.h)
+	if err != nil {
 		return pid, 0, false
 	}
 	return pid, session, true
@@ -225,9 +240,13 @@ func (c *PipeConn) Identify() (Caller, error) {
 		return Caller{}, errors.New("only the keeper end identifies its caller")
 	}
 	var caller Caller
-	if err := windows.GetNamedPipeClientProcessId(c.h, &caller.PID); err == nil {
-		_ = windows.ProcessIdToSessionId(caller.PID, &caller.Session)
+	_ = windows.GetNamedPipeClientProcessId(c.h, &caller.PID) // informational: the log and the seat key
+	// The session decides who is a service (session 0). A failed lookup must not read as session 0, so it is an error: nobody is served.
+	session, serr := pipeSessionID(procClientSessionID, c.h)
+	if serr != nil {
+		return Caller{}, fmt.Errorf("session: %w", serr)
 	}
+	caller.Session = session
 	type result struct {
 		sid      *windows.SID
 		elevated bool
@@ -360,8 +379,7 @@ func (d PipeDialer) Dial(ctx context.Context) (ClientConn, error) {
 		_, _, _ = procWaitNamedPipeW.Call(uintptr(unsafe.Pointer(namep)), 500) //nolint:gosec // G103: the pointer is to a string this function owns, only for the duration of this call
 	}
 	if d.RequireSession0 {
-		var pid, session uint32
-		if err := windows.GetNamedPipeServerProcessId(h, &pid); err != nil || windows.ProcessIdToSessionId(pid, &session) != nil || session != 0 {
+		if session, err := pipeSessionID(procServerSessionID, h); err != nil || session != 0 {
 			_ = windows.CloseHandle(h)
 			return nil, ErrImpostor
 		}

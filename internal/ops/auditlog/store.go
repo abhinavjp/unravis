@@ -213,6 +213,29 @@ func scanDir(dir string) (*scan, error) {
 	return sc, nil
 }
 
+// readBytesHook, when set (tests only), receives the byte count of each read
+// from a day file. Nil in the program.
+var readBytesHook func(int64)
+
+type countingReader struct {
+	r io.Reader
+}
+
+func (c countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if n > 0 && readBytesHook != nil {
+		readBytesHook(int64(n))
+	}
+	return n, err
+}
+
+func wrapReader(r io.Reader) io.Reader {
+	if readBytesHook == nil {
+		return r
+	}
+	return countingReader{r: r}
+}
+
 // readFile checks every line of one file against the chain state and advances it. The first error is a *LineError naming the line. In
 // the NEWEST file (newest true) a last line that has no newline is a line that was never written (a crash in the middle of an append):
 // it is not counted and sc.t.torn says so. Anywhere else it is an error.
@@ -223,7 +246,7 @@ func (sc *scan) readFile(path, name string, newest bool) error {
 	}
 	defer f.Close() //nolint:errcheck // read-only handle
 	sc.t.file, sc.t.size, sc.t.length, sc.t.torn = name, 0, 0, false
-	rd := bufio.NewReaderSize(f, maxLine)
+	rd := bufio.NewReaderSize(wrapReader(f), maxLine)
 	for ln := 1; ; ln++ {
 		line, err := rd.ReadSlice('\n')
 		if err == io.EOF && len(line) == 0 {
@@ -292,7 +315,11 @@ func readTail(path string) (tailLines, error) {
 	if len(buf) == 0 {
 		return tl, nil
 	}
-	if n, err := f.ReadAt(buf, start); err != nil && (!errors.Is(err, io.EOF) || n != len(buf)) {
+	n, err := f.ReadAt(buf, start)
+	if n > 0 && readBytesHook != nil {
+		readBytesHook(int64(n))
+	}
+	if err != nil && (!errors.Is(err, io.EOF) || n != len(buf)) {
 		return tl, err
 	}
 	end := bytes.LastIndexByte(buf, '\n')
@@ -335,7 +362,7 @@ func readFirstLine(path string) (line []byte, ok bool, err error) {
 		return nil, false, err
 	}
 	defer f.Close() //nolint:errcheck // read-only handle
-	rd := bufio.NewReaderSize(f, maxLine)
+	rd := bufio.NewReaderSize(wrapReader(f), maxLine)
 	b, err := rd.ReadSlice('\n')
 	switch {
 	case err == nil:

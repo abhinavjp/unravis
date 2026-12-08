@@ -14,6 +14,9 @@ import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, sa
 import { sqlCheckPassedLine, sqlSignInView } from './blackboxSql';
 import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
 import type { WholeKind, WholeProblem } from './blackboxWhole';
+import { cancelAllowed, createWatch, failureOf, secondsLeft, timedOut, type Failure, type Watch } from './blackboxApproval';
+import { APPROVAL } from './copy/blackboxApprovalCopy';
+import { visiblePoll } from './visibility';
 
 interface StatusHost {
   item: () => BlackboxItem;
@@ -27,6 +30,8 @@ interface StatusHost {
   focus: (selector: string) => void;
   onNext: (next: Next) => void;
   onZone: () => void;
+  /** True when this page is opened on a server (the words say "this server" and "remote desktop"). */
+  server?: () => boolean;
 }
 
 /** The zone as the status screen names it: the Windows name when it is one of the five, else the app's own short name. */
@@ -39,7 +44,13 @@ export function statusRun(host: StatusHost, session: SessionState) {
   const state = $state({
     message: undefined as Result | undefined, note: '', copied: '', busy: '',
     checked: {} as Partial<Record<AreaCard['id'], Checked>>, redisRefusals: 0, notice: '', fixed: '', stop: false,
-    problem: undefined as WholeProblem | undefined, anyway: false, zone: timeZone.choice as TimeZoneChoice
+    problem: undefined as WholeProblem | undefined, anyway: false, zone: timeZone.choice as TimeZoneChoice,
+    /** Windows is being asked: when the waiting panel appeared, and the seconds left of the 2 minutes. */
+    waiting: undefined as { kind: 'mongo' | 'redis'; since: number; left: number } | undefined,
+    /** The last Windows approval problem. A blocked one keeps the primary button off. */
+    failure: undefined as Failure | undefined,
+    /** Recording started: the form is gone and the dialog says so. */
+    done: undefined as { kind: 'mongo' | 'redis'; address: string } | undefined
   });
   const initial = () => ({ sql: connectionDraft(host.pc(), 'sql'), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
   const drafts = $state(initial());
@@ -48,6 +59,9 @@ export function statusRun(host: StatusHost, session: SessionState) {
   let epoch = 0;
   let editedEpoch = 0;
   let mutation = false;
+  let watch: Watch | undefined;
+  let stopTick: (() => void) | undefined;
+  const stopTicker = () => { stopTick?.(); stopTick = undefined; state.waiting = undefined; };
 
   function guide(id: GuideId): GuideState {
     return points[id] ?? { step: 1, version: '2022' };
@@ -56,15 +70,37 @@ export function statusRun(host: StatusHost, session: SessionState) {
     points[id] = { ...guide(id), ...changes };
   }
   function clear({ password = false } = {}) {
+    watch?.abort('leave');
+    stopTicker();
     epoch++;
     if (!mutation) state.busy = '';
-    Object.assign(state, { message: undefined, note: '', copied: '', problem: undefined, anyway: false, stop: false, fixed: '' });
+    Object.assign(state, { message: undefined, note: '', copied: '', problem: undefined, anyway: false, stop: false, fixed: '', failure: undefined, done: undefined });
     if (password) for (const draft of Object.values(drafts)) draft.password = '';
   }
   function edited() {
     if (mutation) return;
     editedEpoch = ++epoch;
-    Object.assign(state, { message: undefined, problem: undefined, anyway: false, busy: '' });
+    // A blocked approval problem (no administrator, program changed) stays said: typing does not change it.
+    Object.assign(state, { message: state.failure?.blocked ? state.message : undefined, problem: undefined, anyway: false, busy: '' });
+  }
+  /** Windows is asking: lock the form, say so, and count the 2 minutes down. */
+  function beginWaiting(kind: 'mongo' | 'redis', mine: number) {
+    if (mine !== epoch || !watch) return;
+    const since = Date.now();
+    state.waiting = { kind, since, left: secondsLeft(since, since) };
+    state.message = { tone: 'idle', lead: APPROVAL.waitingLead, text: host.server?.() ? APPROVAL.waitingServerText : APPROVAL.waitingText, actions: [button('approve-cancel', APPROVAL.cancel)] };
+    host.focus('#res');
+    stopTick = visiblePoll(() => {
+      if (!state.waiting) return false;
+      state.waiting.left = secondsLeft(since, Date.now());
+      if (state.waiting.left <= 0) watch?.abort('timeout');
+    }, 1000);
+  }
+  /** Cancel in the waiting panel. A click in the first 800 ms is a double click on Start recording and is ignored. */
+  function cancelWaiting(): boolean {
+    if (!state.waiting || !cancelAllowed(state.waiting.since, Date.now())) return false;
+    watch?.abort('cancel');
+    return true;
   }
   function result(value: Result, focus = true) {
     state.message = value;
@@ -84,6 +120,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
   async function submit(kind: WholeKind, mode: Mode, partial: PartialConnection, save: boolean, name: string, refused: boolean) {
     if (state.busy) return;
     const draft = $state.snapshot(drafts[kind]);
+    if (save && kind === 'mongo' && partial !== 'signin' && !draft.address.trim()) {
+      state.failure = undefined;
+      result({ tone: 'bad', lead: APPROVAL.emptyAddressLead, text: APPROVAL.emptyAddressText }, false);
+      host.focus('#m-uri');
+      return;
+    }
     const problem = validateConnection(kind, draft, partial, refused);
     if (problem) {
       setProblem(problem);
@@ -95,13 +137,31 @@ export function statusRun(host: StatusHost, session: SessionState) {
     const startUntested = state.anyway;
     mutation = save;
     state.message = undefined;
+    state.failure = undefined;
     state.busy = save ? 'save' : 'test';
+    const approving = save && kind !== 'sql';
+    const mine_watch = approving ? createWatch({ onWaiting: () => beginWaiting(kind as 'mongo' | 'redis', mine), onEnd: stopTicker }) : undefined;
+    watch = mine_watch;
     try {
       const answer = save
-        ? await saveConnection(kind, draft, host.pc(), partial, startUntested)
+        ? await saveConnection(kind, draft, host.pc(), partial, startUntested, mine_watch)
         : { outcome: await testConnection(kind, draft, partial) };
       if ('found' in answer && answer.found) host.updatePc(answer.found);
       const o = answer.outcome;
+      if (mine_watch?.ended === 'leave') return;
+      if (mine_watch && mine === epoch && kind !== 'sql') {
+        const db = kind as 'mongo' | 'redis';
+        // Cancel keeps everything typed and says nothing more. The countdown ending is the same as Windows not being answered.
+        const failure = mine_watch.ended === 'cancel' ? undefined : mine_watch.ended === 'timeout' ? timedOut(db) : failureOf(mine_watch.reason, db);
+        if (mine_watch.ended === 'cancel') { state.message = undefined; host.focus('[data-key="save"]'); return; }
+        if (failure) {
+          if (db === 'redis' && failure.kind === 'refused' && draft.password) state.redisRefusals++;
+          state.failure = failure;
+          result({ tone: 'bad', lead: failure.lead, text: failure.text }, false);
+          host.focus(failure.focus === 'password' ? (db === 'redis' ? '#r-pw' : '#m-pw') : '[data-key="save"]');
+          return;
+        }
+      }
       if (mine !== epoch) {
         if (!save && mine > editedEpoch) checkResult(o.r === 'ok', o.r === 'ok' ? connectionTestWords(kind, draft) : o.why, false, kind);
         return;
@@ -128,12 +188,20 @@ export function statusRun(host: StatusHost, session: SessionState) {
       if (mine !== epoch) return;
       const next = nextOf(kind, name, mode, o.r === 'noaccess' ? 'noaccess' : o.r === 'unreachable' ? 'untested' : 'ok');
       session.db = { ...session.db, [kind]: next.state };
+      // Start recording that worked: the form goes, the dialog says so, and Open status leads to the recording.
+      if (mode === 'setup' && kind !== 'sql' && next.state === 'ok') {
+        const address = kind === 'redis' ? '127.0.0.1:' + draft.port : draft.address.trim();
+        state.done = { kind, address };
+        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: APPROVAL.doneText(address) });
+        return;
+      }
       host.onNext(next);
     } catch (error) {
       if (mine === epoch) checkResult(false, connectionFailure(error), true, kind);
     } finally {
       if (mine === epoch || save) state.busy = '';
       if (save) mutation = false;
+      if (watch === mine_watch) { watch = undefined; stopTicker(); }
     }
   }
 
@@ -320,7 +388,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     if (b.key === 'stop-yes' && mine === epoch) host.focus('[data-key="start-rec"]');
   }
 
-  return { state, drafts, guide, editGuide, clear, edited, setProblem, submit, check, perform, get mutation() { return mutation; } };
+  return { state, drafts, guide, editGuide, clear, edited, setProblem, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
 }
 
 const weight = (c: AreaCard) => c.tone === 'idle' ? -1 : c.id === 'recorder' ? 3 : c.id === 'disk' && c.tone === 'bad' ? 2 : c.tone === 'bad' ? 1 : 0;

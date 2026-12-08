@@ -811,14 +811,20 @@ func TestOpenOfALargeLogIsCheapAndVerifyDirStillFindsAFlippedByte(t *testing.T) 
 		t.Fatal(err)
 	}
 	path, n := bigChain(t, dir, 40<<20)
-	start := time.Now()
+	var readOpen int64
+	readBytesHook = func(b int64) { readOpen += b }
+	t.Cleanup(func() { readBytesHook = nil })
 	l, err := Open(dir)
-	took := time.Since(start)
+	readBytesHook = nil
 	if err != nil {
 		t.Fatal(err)
 	}
-	if took > 250*time.Millisecond {
-		t.Errorf("Open of a %d line log took %v: it must not read the whole chain", n, took)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if readOpen == 0 || readOpen >= info.Size()/50 {
+		t.Errorf("Open of a %d line (%d byte) log read %d bytes: it must not read the whole chain", n, info.Size(), readOpen)
 	}
 	if l.tail.seq != n {
 		t.Errorf("tail seq %d, want %d", l.tail.seq, n)

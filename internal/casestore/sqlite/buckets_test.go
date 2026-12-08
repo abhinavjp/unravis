@@ -481,13 +481,16 @@ func TestEventsTimeBudgetAndCancel(t *testing.T) {
 	c := mustOpen(t, s, info.ID)
 	mustImportAs(t, c, "imp-a", "a", 40)
 
+	var fire func()
+	eventsBudgetTrigger = func(f func()) { fire = f }
+	t.Cleanup(func() { eventsBudgetTrigger = nil })
 	eventRowHook = func(n int) {
-		if n == 5 {
-			time.Sleep(300 * time.Millisecond)
+		if n == 5 && fire != nil {
+			fire()
 		}
 	}
 	t.Cleanup(func() { eventRowHook = nil })
-	got, err := c.Events(context.Background(), casestore.EventQuery{Sources: []string{"imp-a"}, MaxScanTime: 100 * time.Millisecond})
+	got, err := c.Events(context.Background(), casestore.EventQuery{Sources: []string{"imp-a"}, MaxScanTime: 30 * time.Second})
 	if !errors.Is(err, casestore.ErrScanBudget) {
 		t.Fatalf("err = %v, want ErrScanBudget", err)
 	}
@@ -500,7 +503,8 @@ func TestEventsTimeBudgetAndCancel(t *testing.T) {
 		}
 	}
 
-	// Without a budget the same stall changes nothing.
+	// Without a budget the same hook changes nothing.
+	fire = nil
 	all, err := c.Events(context.Background(), casestore.EventQuery{Sources: []string{"imp-a"}})
 	if err != nil || len(all) != 40 {
 		t.Fatalf("no budget: %d events, %v", len(all), err)
@@ -510,7 +514,6 @@ func TestEventsTimeBudgetAndCancel(t *testing.T) {
 	eventRowHook = func(n int) {
 		if n == 5 {
 			cancel()
-			time.Sleep(50 * time.Millisecond)
 		}
 	}
 	got, err = c.Events(ctx, casestore.EventQuery{Sources: []string{"imp-a"}, MaxScanTime: time.Minute})

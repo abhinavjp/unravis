@@ -117,9 +117,10 @@ test('STORY-03: a source added in Add data makes one re-read of the case and the
   const hub = page.locator('[data-sources-hub]');
   await hub.getByRole('tab', { name: 'Add data', exact: true }).click();
   await hub.getByRole('button', { name: /^Redis/ }).click();
-  await hub.getByLabel('Redis address').fill('10.0.0.5:6379');
-  await hub.getByRole('button', { name: /^Check and add/ }).click();
-  await expect(hub.locator('[data-added-note]')).toContainText('Added');
+  await hub.getByRole('textbox', { name: 'Server', exact: true }).fill('10.0.0.5');
+  await hub.getByRole('textbox', { name: 'Port', exact: true }).fill('6379');
+  await hub.getByRole('button', { name: 'Save connection', exact: true }).click();
+  await expect(hub.getByRole('status').filter({ hasText: 'Added 10.0.0.5:6379.' })).toBeVisible();
   await hub.getByRole('button', { name: 'Review', exact: true }).click();
   // The wizard looks at the case once before it sends (to be sure it is still open), so only the reads after its first write are the page's re-read.
   const reads = watchReads(page, id);

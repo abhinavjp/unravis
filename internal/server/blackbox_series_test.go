@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -11,6 +12,46 @@ import (
 )
 
 func u64(v uint64) *uint64 { return &v }
+
+func TestIISQueueCounterSeries(t *testing.T) {
+	start := time.Date(2026, 12, 6, 6, 0, 0, 0, time.UTC)
+	win := bbWindow{Start: start, End: start.Add(time.Minute)}
+	samples := []blackbox.Sample{
+		{T: start, HTTP: &blackbox.HTTPGroup{Queues: []blackbox.HTTPQueue{{Pool: "api", CurrentQueueSize: f64(2)}}}},
+		{T: start.Add(30 * time.Second), HTTP: &blackbox.HTTPGroup{
+			ApplicationQueueRequests: f64(0), BlockedAsyncIORequests: f64(5), BlockedAsyncIORequestsPerSec: f64(2.5),
+		}},
+	}
+	for i := 0; i < 45; i++ {
+		samples[0].HTTP.Queues = append(samples[0].HTTP.Queues, blackbox.HTTPQueue{Pool: fmt.Sprintf("A%02d", i), CurrentQueueSize: f64(1)})
+	}
+	m := blackbox.Manifest{IntervalSeconds: 30}
+	before := buildBBSeries(m, samples[:1], blackbox.ReadReport{}, blackbox.StateInfo{}, win, 2)
+	after := buildBBSeries(m, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 2)
+	for i, tc := range []struct {
+		key, unit, label string
+		value            float64
+	}{
+		{"http.applicationQueueRequests", "count", "Requests waiting in ASP.NET application queues", 0},
+		{"http.blockedAsyncIORequests", "count", "IIS requests currently blocked by bandwidth limits", 5},
+		{"http.blockedAsyncIORequestsPerSec", "perSec", "IIS requests blocked by bandwidth limits per second", 2.5},
+	} {
+		if lineOf(before, tc.key) != nil {
+			t.Errorf("old recording contains %s", tc.key)
+		}
+		line := lineOf(after, tc.key)
+		if line == nil || line.Group != "http" || line.Unit != tc.unit || !strings.HasPrefix(line.Label, tc.label) || len(line.Points) != 1 || line.Points[0][1] != tc.value {
+			t.Errorf("%s: unexpected series row %+v", tc.key, line)
+		}
+		if after.Lines[i].Key != tc.key {
+			t.Errorf("line %d is %s, want aggregate %s before pool rows", i, after.Lines[i].Key, tc.key)
+		}
+	}
+	// A zero here is normal in Integrated pipeline mode: the label must say so in plain words.
+	if line := lineOf(after, "http.applicationQueueRequests"); line == nil || !strings.Contains(line.Label, "0 is normal in Integrated pipeline mode") {
+		t.Errorf("application queue label does not explain zero: %+v", line)
+	}
+}
 
 // fullSample carries a reading in every group the recorder can write.
 func fullSample(t time.Time, i int) blackbox.Sample {

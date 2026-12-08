@@ -99,6 +99,13 @@ const (
 	OpMongoTest     = "mongo.test"
 	OpMongoHealth   = "mongo.health"
 	OpMongoLane     = "mongo.lane"
+
+	// The AI-readable policy of the ops reader (OPS-R4b). Not on the SYSTEM allow-list.
+	OpOpsMark   = "ops.mark"
+	OpOpsUnmark = "ops.unmark"
+	OpOpsMarks  = "ops.marks"
+	// OpOpsRead is the one typed read the ops reader may ask, also as SYSTEM (OPS-R4b-2). It has no seat and its own class.
+	OpOpsRead       = "ops.read"
 	OpMongoImport   = "mongo.import"
 	OpMongoSetAside = "mongo.setaside"
 

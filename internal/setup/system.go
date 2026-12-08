@@ -47,7 +47,11 @@ type Registry interface {
 	// GetString returns a REG_SZ value; ErrNotFound when the key or value is missing, ErrWrongType for any other type.
 	GetString(root Root, key, name string) (string, error)
 	GetDWORD(root Root, key, name string) (uint32, error)
+	// GetStrings returns a REG_MULTI_SZ value; ErrNotFound when the key or value is missing, ErrWrongType for any other type.
+	GetStrings(root Root, key, name string) ([]string, error)
 	SetString(root Root, key, name, value string) error
+	// SetStrings sets a REG_MULTI_SZ value (the installer's list of signer thumbprints of the AI reader).
+	SetStrings(root Root, key, name string, value []string) error
 	SetDWORD(root Root, key, name string, value uint32) error
 	DeleteValue(root Root, key, name string) error
 	KeyExists(root Root, key string) (bool, error)
@@ -57,6 +61,13 @@ type Registry interface {
 	DeleteKey(root Root, key string) error
 	// KeySecurity reads the key's owner and access list, the way datadir.ReadAnchor does.
 	KeySecurity(root Root, key string) (datadir.FolderSecurity, error)
+}
+
+// Image is what the key keeper checks about the AI reader program: the SHA-256 of the file and the SHA-256 thumbprint of the leaf
+// certificate of its primary Authenticode signer, both lower-case hex. Signer is "" when the file is unsigned or its signature does not verify.
+type Image struct {
+	SHA256 string
+	Signer string
 }
 
 // Env is the PATH of this PC. REG_EXPAND_SZ values are read and written as they are (never expanded), and their type is kept.
@@ -212,6 +223,12 @@ type System struct {
 	Paths Paths
 	// Trust checks the shared folder against the installer's record (datadir.TrustInstalled on Windows).
 	Trust func(root string) error
+	// ReadPin reads the installer's record of the AI reader the way the key keeper does (datadir.ReadReaderPin on Windows); the caller
+	// still runs datadir.ReaderPin.Validate. Nil means the check is skipped.
+	ReadPin func() (datadir.ReaderPin, error)
+	// Image hashes an installed program and reads the thumbprint of the leaf certificate that signed it, the way the key keeper does
+	// before it answers the AI reader (Signer is "" for a file with no valid signature). Nil means the AI reader record is not written.
+	Image func(path string) (Image, error)
 	// Probe asks the Blackbox status page with the read key (blackbox.OSEnv.ProbeStatus on Windows).
 	Probe func(host string, port int, key string) error
 	// RunVersion runs "<exe> --version" and returns what it printed: proof the new program starts before the old files are let go.

@@ -1,0 +1,12 @@
+{
+  "operation": "sources.aireadable.list",
+  "description": "List the saved MongoDB links by id and label and say which are marked AI-readable, with the marked database, collection, typed reads and time. current false means the link was saved again (or removed) after it was marked, so the AI reader is refused until it is marked again. Never an address, user or password. The label is text a person typed: scrubbed, and the answer is marked untrusted. Changes nothing. Not an MCP tool and not a Code mode function on purpose.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "additionalProperties": false, "properties": {
+    "generation": {"type": "integer"},
+    "links": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {
+      "id": {"type": "string"}, "label": {"type": "string"}, "marked": {"type": "boolean"}, "current": {"type": "boolean"},
+      "database": {"type": "string"}, "collection": {"type": "string"}, "ops": {"type": "array", "items": {"type": "string"}}, "markedAt": {"type": "string"}}}}}},
+  "errors": ["INVALID_ARGUMENT", "PERMISSION_DENIED", "NOT_FOUND", "UPSTREAM_UNAVAILABLE", "INTERNAL", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis sources ai-readable list -o json"}]
+}

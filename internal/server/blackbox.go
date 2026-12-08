@@ -69,6 +69,10 @@ type BlackboxPC interface {
 	// ClearMongoCredentials deletes the saved login.
 	SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error)
 	ClearMongoCredentials(ctx context.Context) error
+	// SetMongoCredentialsPipe and SetRedisPasswordPipe are the same two calls for a PC with no key keeper: the typed login goes to the
+	// helper over a one-time private pipe the app serves, never by file, command line or environment. delivered says the helper took it.
+	SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool) (databases int, delivered bool, err error)
+	SetRedisPasswordPipe(ctx context.Context, user, password string) (delivered bool, err error)
 }
 
 // BlackboxDeps wires the Blackbox pages. Only Store is required; a missing ThisPC

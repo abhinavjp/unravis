@@ -12,7 +12,7 @@ import { signature, structuralDiff } from './gate/diff.mjs';
 import { withPageRetry } from './gate/driver.mjs';
 import { crawlKey } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
-import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
+import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
   seedVerdicts, takeReused } from './gate/incremental.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
@@ -409,8 +409,8 @@ test('carry-over copies a baseline verdict only for an unchanged structure and a
     const states = [];
     const verdicts = {};
     for (const [id, before, after] of seen) {
-      const old = baselineState(id, 'overview', { pairHash: 'old-' + id, builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
-      const state = { ...old, pairHash: id === 'same' ? old.pairHash : 'new-' + id, builtHash: id === 'same' ? old.builtHash : 'newbuilt-' + id };
+      const old = baselineState(id, 'overview', { pairHash: sha256(encode(before)), builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
+      const state = { ...old, pairHash: id === 'same' ? old.pairHash : sha256(encode(after)), builtHash: id === 'same' ? old.builtHash : 'newbuilt-' + id };
       if (id === 'structure') state.diffs = [{ kind: 'headings in order', severity: 'INFO' }];
       if (id !== 'brandnew') baseline.push(old);
       if (id !== 'unread') verdicts[verdictKey(old)] = { verdict: 'matches', note: 'read ' + id, pairHash: old.pairHash, builtHash: old.builtHash };
@@ -424,7 +424,7 @@ test('carry-over copies a baseline verdict only for an unchanged structure and a
     const noise = carried[verdictKey(states[1])];
     assert.equal(noise.carried, 'noise');
     assert.equal(noise.verdict, 'matches');
-    assert.equal(noise.pairHash, 'new-noise', 'the carried verdict names the new pictures');
+    assert.equal(noise.pairHash, states[1].pairHash, 'the carried verdict names the new pictures');
     assert.equal(noise.builtHash, 'newbuilt-noise');
     assert.equal(carried[verdictKey(states[0])].carried, undefined, 'identical pictures are not noise');
     const reused = states.map((state) => ({ ...state, reused: true }));
@@ -432,6 +432,150 @@ test('carry-over copies a baseline verdict only for an unchanged structure and a
     // A carried state is then ready: readiness reads the verdict like any other.
     assert.equal(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, carried: 'noise', noiseFraction: 0 } }, gate).length, 0);
   });
+});
+
+// ---- carrying reviewed verdicts across a gate-code change (FID-25) ----------------------------------------------------------------
+const carryAccepts = (changes, input = {}) => evaluateCarryBaseline({ report: { ...cleanBaseline, ...changes }, verdicts: {}, slug: 'test', protoSha256: 'proto-a', ...input });
+
+test('a carry baseline needs only a complete, clean comparison of this gate and prototype; gate code and a dirty build do not matter', () => {
+  assert.equal(carryAccepts({}).ok, true);
+  assert.equal(carryAccepts({ gateCodeHash: 'code-b' }).ok, true, 'gate code changed');
+  assert.equal(carryAccepts({ gateCodeHash: undefined }).ok, true, 'gate code not recorded');
+  assert.equal(carryAccepts({ builtDirty: true }).ok, true, 'built from a dirty tree');
+  assert.equal(carryAccepts({ builtDirty: undefined }).ok, true);
+  assert.equal(carryAccepts({ gateCodeHash: 'code-b', builtDirty: true }).ok, true, 'both at once, as in the PR 693 baseline');
+  assert.equal(carryAccepts({}, { slug: 'other' }).ok, false, 'another gate');
+  assert.match(carryAccepts({ mode: 'enumerate' }).reason, /not a comparison/);
+  assert.match(carryAccepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.match(carryAccepts({}, { protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.match(carryAccepts({ incomplete: true }).reason, /incomplete/);
+  assert.match(carryAccepts({ expectedCaptures: 5 }).reason, /incomplete/);
+  assert.match(carryAccepts({ states: [] }).reason, /incomplete/);
+  for (const [name, change] of Object.entries({
+    fail: { summary: { ...cleanBaseline.summary, fail: 1 } },
+    missing: { summary: { ...cleanBaseline.summary, missing: 1 } },
+    unreproducible: { summary: { ...cleanBaseline.summary, unreproducible: 1 } },
+    'tooling-error': { summary: { ...cleanBaseline.summary, 'tooling-error': 1 } },
+    'a failing state': { states: [{ ...baselineStates[0], status: 'FAIL' }, ...baselineStates.slice(1)] },
+    'a FAIL diff': { states: [{ ...baselineStates[0], diffs: [{ severity: 'FAIL' }] }, ...baselineStates.slice(1)] },
+    'tooling errors': { toolingErrors: [{}] },
+    'uncovered controls': { uncoveredControls: [{}] },
+    'a missing uncovered list': { uncoveredControls: undefined },
+    caps: { capsHit: [{}] }
+  })) assert.equal(carryAccepts(change).ok, false, name);
+  assert.equal(evaluateCarryBaseline({ report: null, verdicts: {}, slug: 'test', protoSha256: 'proto-a' }).ok, false);
+  assert.equal(evaluateCarryBaseline({ report: cleanBaseline, verdicts: null, slug: 'test', protoSha256: 'proto-a' }).ok, false);
+  // Reuse, which skips recapturing, stays as strict as before for the very same baselines.
+  for (const changes of [{ gateCodeHash: 'code-b' }, { builtDirty: true }, { gateCodeHash: 'code-b', builtDirty: true }]) {
+    assert.equal(accepts(changes).ok, false, JSON.stringify(changes));
+    assert.equal(carryAccepts(changes).ok, true, JSON.stringify(changes));
+  }
+});
+
+// Synthetic "png": width, height, then raw RGBA, decoded by the injected decoder.
+const encodeRaw = ({ width, height, data }) => Buffer.concat([Buffer.from(Uint32Array.of(width, height).buffer), data]);
+const decodeRaw = (buffer) => ({ width: buffer.readUInt32LE(0), height: buffer.readUInt32LE(4), data: buffer.subarray(8) });
+
+test('across a gate-code change a verdict is carried only onto the same picture within the noise limit and the same structure', async () => {
+  await temporary(async (directory) => {
+    const from = path.join(directory, 'baseline');
+    const to = path.join(directory, 'new');
+    await Promise.all([mkdir(path.join(from, 'shots'), { recursive: true }), mkdir(path.join(to, 'shots'), { recursive: true })]);
+    const flat = image(200, 100);
+    const noisy = image(200, 100, (x, y) => y === 0 && x < 3 ? [200, 20, 30] : [10, 20, 30]);
+    const changed = image(200, 100, (x, y) => x < 30 && y < 30 ? [200, 200, 200] : [10, 20, 30]);
+    const info = [{ kind: 'headings in order', severity: 'INFO' }];
+    const cases = [
+      ['same', flat, flat], ['noise', flat, noisy], ['real', flat, changed], ['shape', flat, flat, { diffs: info }],
+      ['failing', flat, flat, { status: 'FAIL', diffs: [{ kind: 'controls in order', severity: 'FAIL' }] }],
+      ['brandnew', flat, flat], ['unread', flat, flat], ['oldfail', flat, flat], ['resized', flat, image(200, 101)],
+      // Guards that no other case reaches first: each of these has the same structure and a pair within noise (or identical).
+      ['failnodiffs', flat, noisy, { status: 'FAIL' }], ['otherpair', flat, noisy], ['chained', flat, noisy], ['outside', flat, noisy],
+      ['tampered', flat, noisy], ['emptyverdict', flat, flat]
+    ];
+    const baseline = [];
+    const states = [];
+    const verdicts = {};
+    for (const [id, before, after, change = {}] of cases) {
+      const old = baselineState(id, 'overview', { pairHash: sha256(encodeRaw(before)), builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
+      const exact = id === 'same';
+      const state = { ...old, pairHash: exact ? old.pairHash : sha256(encodeRaw(after)), builtHash: exact ? old.builtHash : 'newbuilt-' + id, ...change };
+      if (id === 'outside') old.shots = { pair: 'shots/../../outside.png' };
+      if (id === 'tampered') old.pairHash = 'not-the-hash-of-the-file';
+      if (id !== 'brandnew') baseline.push(id === 'oldfail' ? { ...old, status: 'FAIL' } : old);
+      if (id !== 'unread') verdicts[verdictKey(old)] = { verdict: 'matches', note: 'read ' + id, pairHash: old.pairHash, builtHash: old.builtHash };
+      if (id === 'otherpair') verdicts[verdictKey(old)].pairHash = 'a-different-pair';
+      if (id === 'chained') verdicts[verdictKey(old)].carried = 'noise';
+      if (id === 'emptyverdict') verdicts[verdictKey(old)] = { pairHash: old.pairHash, builtHash: old.builtHash };
+      states.push(state);
+      await writeFile(id === 'outside' ? path.join(directory, 'outside.png') : path.join(from, old.shots.pair), encodeRaw(before)); // the 'outside' picture really exists, one folder above the baseline, with the right hash
+      await writeFile(path.join(to, state.shots.pair), encodeRaw(after));
+    }
+    const run = (gateCodeChanged) => carryVerdicts({ states, baselineStates: baseline, baselineVerdicts: verdicts, baselineDirectory: from, directory: to,
+      decode: decodeRaw, gateCodeChanged });
+    const { carried, stats } = await run(true);
+    assert.deepEqual(Object.keys(carried).map((key) => key.split('|')[0]).sort(), ['noise', 'same'],
+      'a real change, another shape, a FAIL, a baseline FAIL, a missing baseline state, no verdict, a size change, a verdict for another pair, a verdict that was already carried by noise, a picture outside the baseline folder, a baseline picture that is not the file the verdict names and an empty verdict are all left for a person');
+    assert.deepEqual(stats, { exact: 1, noise: 1 });
+    const exact = carried[verdictKey(states[0])];
+    assert.equal(exact.carried, undefined, 'identical pictures are not noise');
+    assert.equal(exact.carriedAcrossGateCode, true);
+    const noise = carried[verdictKey(states[1])];
+    assert.equal(noise.carried, 'noise');
+    assert.equal(noise.carriedAcrossGateCode, true);
+    assert.equal(noise.pairHash, states[1].pairHash, 'the carried verdict names the new pictures');
+    assert.equal(noise.builtHash, 'newbuilt-noise');
+    // With the same gate code the verdicts carry exactly as before and are not marked.
+    const same = await run(false);
+    assert.deepEqual(same.stats, { exact: 1, noise: 1 });
+    for (const verdict of Object.values(same.carried)) assert.equal('carriedAcrossGateCode' in verdict, false);
+    // A carried verdict is ready like any other.
+    assert.equal(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, carried: 'noise', carriedAcrossGateCode: true, noiseFraction: 0 } }, gate).length, 0);
+  });
+});
+
+test('a full run with only a carry baseline recaptures every state and carries reviewed verdicts across the gate-code change', { skip: browserMissing }, async () => {
+  const out = await mkdtemp(path.join(tmpdir(), 'fidelity-carry-'));
+  try {
+    const first = path.join(out, 'first');
+    const second = path.join(out, 'second');
+    const base = (directory) => ['--gate', gate.slug, '--out', directory];
+    const args = (directory) => [...base(directory), '--built', urlFor(protoPath)];
+    assert.equal(await run(options(args(first)), gate), 1);
+    const firstReport = await readJson(path.join(first, 'report.json'));
+    const verdictFile = path.join(first, 'verdicts.json');
+    const reviewed = await readJson(verdictFile);
+    for (const entry of Object.values(reviewed)) { entry.verdict = 'matches'; entry.note = 'Read by a person'; }
+    await writeJson(verdictFile, reviewed);
+    assert.equal(await run(options([...base(first), '--check-verdicts']), gate), 0);
+    // Make the baseline look like PR 693's: older gate code, built from a dirty tree. Reuse must refuse it; carrying must not.
+    await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true });
+
+    assert.equal(await run(options([...args(second), '--baseline', first]), gate), 0, 'every pair carried, so nothing is left to read');
+    const report = await readJson(path.join(second, 'report.json'));
+    assert.equal(report.incremental.used, false);
+    assert.match(report.incremental.reason, /gate code changed/);
+    assert.equal(report.summary.reused, 0, 'a carry never skips a capture');
+    assert.equal(report.summary.recaptured, report.states.length);
+    assert.equal(report.incremental.carry.gateCodeChanged, true);
+    assert.equal(report.incremental.carry.baselineBuiltDirty, true);
+    assert.equal(report.incremental.carry.exact + report.incremental.carry.noise, report.states.length);
+    const verdicts = await readJson(path.join(second, 'verdicts.json'));
+    assert.equal(Object.keys(verdicts).length, report.states.length);
+    for (const entry of Object.values(verdicts)) {
+      assert.equal(entry.verdict, 'matches');
+      assert.equal(entry.carriedAcrossGateCode, true);
+    }
+    // A changed prototype is never carried.
+    await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true, protoSha256: 'another-prototype' });
+    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 1);
+    const third = await readJson(path.join(out, 'third', 'report.json'));
+    assert.match(third.incremental.carry.reason, /prototype changed/);
+    assert.equal(third.incremental.carry.exact, undefined);
+    assert.equal(Object.values(await readJson(path.join(out, 'third', 'verdicts.json'))).filter(({ verdict }) => verdict).length, 0);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
 });
 
 test('delta lists unread states and visibly moved carried ones, and says so when nothing changed', async () => {
