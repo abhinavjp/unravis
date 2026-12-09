@@ -1,0 +1,18 @@
+{
+  "status": "unknown",
+  "source": "project-chat-and-threads",
+  "window": {
+    "start": null,
+    "end": null,
+    "days": 14
+  },
+  "counts": {
+    "direction": null,
+    "feedback": null,
+    "decision": null,
+    "routine nudge": null,
+    "routine approval": null
+  },
+  "rulesHash": null,
+  "generatedAt": null
+}
