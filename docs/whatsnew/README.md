@@ -27,6 +27,10 @@ Add one file, `docs/whatsnew/fragments/<short-name>.json` (lower case, digits an
 Write for someone who has never seen the app: no jargon, no ids, short sentences.
 A change nobody can see (build, tests, refactor) needs no file. Say "no visible change" in the pull request.
 
+### Words or a picture (owner guideline, 9 Dec 2026)
+
+A note is not only text. Where a screenshot or a silhouette picture explains a change better than words, add the `image` (and `before` when the old look helps). Where a sentence is enough, write the sentence: never force a picture. Ask of each note: would a first-time investigator understand it faster from a picture? If yes, picture; if no, text.
+
 ### Kinds of note
 
 | Fragment has | Shown as |
