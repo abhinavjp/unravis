@@ -625,6 +625,8 @@ func bbStoreFailure(w http.ResponseWriter, err error) {
 	case errors.Is(err, bbsaved.ErrTooMany), errors.Is(err, bbsaved.ErrInvalid):
 		writeJSON(w, http.StatusUnprocessableEntity, bbFailure{Error: err.Error(), Reason: "invalid"}, 4096)
 	default:
+		// The person sees one plain sentence; the log keeps the real reason (for example the pipe refusing this account).
+		log.Printf("Saved Blackbox list unavailable: %v", err)
 		writeJSON(w, http.StatusServiceUnavailable, bbFailure{Error: bbsaved.ErrUnavailable.Error(), Reason: "list-unavailable"}, 4096)
 	}
 }

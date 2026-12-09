@@ -350,6 +350,13 @@ type PipeDialer struct {
 	ExtraOwners []string
 }
 
+// ClientPipeAccess is exactly what the keeper's pipe grants a person who is signed in (the INTERACTIVE entry, 0x120183): read and write
+// the data, read and write the attributes, read the security (to check the pipe's owner) and wait. GENERIC_READ|GENERIC_WRITE asks for
+// more than that (extended attributes, and FILE_APPEND_DATA, which on a pipe is the right to create an instance, left out on purpose), so
+// Windows answered "Access is denied" to every person who was not the service account or an elevated administrator.
+const ClientPipeAccess = windows.FILE_READ_DATA | windows.FILE_WRITE_DATA | windows.FILE_READ_ATTRIBUTES | windows.FILE_WRITE_ATTRIBUTES |
+	windows.READ_CONTROL | windows.SYNCHRONIZE
+
 // NewPipeDialer is the production dialer for the pipe name.
 func NewPipeDialer(name string) PipeDialer {
 	return PipeDialer{Name: name, RequireSession0: true, RequireKeeperOwner: true}
@@ -362,7 +369,7 @@ func (d PipeDialer) Dial(ctx context.Context) (ClientConn, error) {
 	}
 	var h windows.Handle
 	for {
-		h, err = windows.CreateFile(namep, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, nil, windows.OPEN_EXISTING,
+		h, err = windows.CreateFile(namep, ClientPipeAccess, 0, nil, windows.OPEN_EXISTING,
 			windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
 		if err == nil {
 			break

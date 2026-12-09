@@ -1,0 +1,1 @@
+{"schema":1,"changes":["On a PC set up for everyone, the Blackbox list and saved connections now open for people who are not administrators. Before, the Key Keeper refused them with \"The saved Blackbox list could not be opened\" and the Place a Blackbox wizard said the helper program was missing."]}
