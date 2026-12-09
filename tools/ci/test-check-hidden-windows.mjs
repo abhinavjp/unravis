@@ -68,13 +68,18 @@ try {
   // PowerShell: scheduled task actions.
   const ps = (text, name = 'tools/x/Install.ps1') => flagged({ [name]: text });
   assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-File x.ps1'\n"), ['tools/x/Install.ps1:1']);
-  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute \"$env:SystemRoot\\System32\\wscript.exe\" -Argument 'x.vbs'\n"), []);
-  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute wscript.exe -Argument 'x.vbs'\n"), []);
-  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute $wscript -Argument 'x.vbs'\n"), []);
+  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute \"$env:SystemRoot\\System32\\wscript.exe\" -Argument '//B //Nologo hidden-launch.vbs x'\n"), []);
+  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute wscript.exe -Argument '//B hidden-launch.vbs'\n"), []);
+  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute $wscript -Argument '//B //Nologo hidden-launch.vbs'\n"), []);
+  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute wscript.exe -Argument 'x.vbs'\n"), ['tools/x/Install.ps1:1']);
+  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute wscript.exe -Argument '//B x.vbs'\n"), ['tools/x/Install.ps1:1']);
+  assert.deepEqual(ps("$a = New-ScheduledTaskAction -Execute wscript.exe -Argument 'hidden-launch.vbs'\n"), ['tools/x/Install.ps1:1']);
   assert.deepEqual(ps("$a = New-HiddenTaskAction -Script 'x.ps1'\n"), []);
   assert.deepEqual(ps("$a = New-ScheduledTaskAction `\n  -Execute 'cmd.exe' `\n  -Argument '/c x'\n"), ['tools/x/Install.ps1:1']);
   assert.deepEqual(ps("# hidden-windows: allow interactive task for the person\n$a = New-ScheduledTaskAction -Execute 'cmd.exe'\n"), []);
   assert.deepEqual(ps("# New-ScheduledTaskAction -Execute 'cmd.exe'\n<#\nNew-ScheduledTaskAction -Execute 'cmd.exe'\n#>\n"), []);
+  // Formerly pending installers are no longer skipped.
+  assert.deepEqual(ps("Start-Process git\n", 'tools/maint/Housekeeping.ps1'), ['tools/maint/Housekeeping.ps1:1']);
   // PowerShell: Start-Process of a console program.
   assert.deepEqual(ps("Start-Process git -ArgumentList 'status'\n"), ['tools/x/Install.ps1:1']);
   assert.deepEqual(ps("Start-Process -FilePath git -ArgumentList 'status' -WindowStyle Hidden\n"), []);

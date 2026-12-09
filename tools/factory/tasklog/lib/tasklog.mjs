@@ -77,7 +77,7 @@ export function writeIndexAtomic(logDir, index) {
 // Cross-process lock for the index read-modify-write; a stale lock (crashed holder) is taken over after 10 s.
 function withIndexLock(logDir, action) {
   const lock = path.join(logDir, 'index.lock');
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 12000;
   let held = false;
   while (!held) {
     try {
@@ -172,6 +172,30 @@ export function appendRun(logDir, task, run, { maxBytes = DEFAULT_MAX_BYTES } = 
   } catch (error) {
     return { ok: false, error: error.message };
   }
+}
+
+// Mirrors QuoteArg() in hidden-launch.vbs (CommandLineToArgvW rules); kept here for cross-platform tests.
+export function quoteArg(arg) {
+  const s = String(arg);
+  if (s.length > 0 && !/[ \t"]/u.test(s)) return s;
+  let out = '"';
+  let slashes = 0;
+  for (const ch of s) {
+    if (ch === '\\') {
+      slashes++;
+    } else if (ch === '"') {
+      out += '\\'.repeat(slashes * 2 + 1) + '"';
+      slashes = 0;
+    } else {
+      if (slashes > 0) {
+        out += '\\'.repeat(slashes);
+        slashes = 0;
+      }
+      out += ch;
+    }
+  }
+  if (slashes > 0) out += '\\'.repeat(slashes * 2);
+  return out + '"';
 }
 
 // Last n lines of a text (a trailing newline does not count as a line).
