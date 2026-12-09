@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { FactoryError, findRoot, parseArgs, parseJson, requireValid } from './lib/cli-util.mjs';
 import * as state from './lib/state.mjs';
 import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
+import { listTasks, logFile, readIndex, resolveLogDir, sanitizeTaskName, tailFile } from './tasklog/lib/tasklog.mjs';
 
 // Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
 const scripts = {
@@ -16,7 +17,7 @@ const scripts = {
 
 function runScript(command, args) {
   const file = fileURLToPath(new URL(scripts[command], import.meta.url));
-  const result = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' });
+  const result = spawnSync(process.execPath, [file, ...args], { windowsHide: true, stdio: 'inherit' });
   if (result.error) throw new FactoryError(`Cannot run ${scripts[command]}: ${result.error.message}`);
   process.exitCode = result.status ?? 2;
 }
@@ -145,12 +146,51 @@ function ledger(command, args) {
   }
 }
 
+// `factory logs [<task>] [--tail N] [--json] [--list] [--log-dir DIR]`: read-only view of the unattended task logs.
+function logs(args) {
+  const { positionals: [task], values } = parseArgs(args, { tail: 'value', json: 'flag', list: 'flag', 'log-dir': 'value' }, [0, 1]);
+  const tail = values.tail === undefined ? 40 : Number(values.tail);
+  requireValid(Number.isInteger(tail) && tail > 0, '--tail must be a positive integer');
+  requireValid(task === undefined || !values.list, '--list does not take a task');
+  const logDir = values['log-dir'] ?? resolveLogDir();
+  const index = readIndex(logDir);
+  const tasks = listTasks(index);
+  if (task === undefined) {
+    if (values.json) printJson(index);
+    else if (tasks.length === 0) console.log('No factory task logs yet.');
+    else {
+      for (const { task: name, lastStart, exitCode, durationMs, runs } of tasks) {
+        console.log(`${name} | last start ${lastStart ?? 'unknown'} | exit ${exitCode ?? 'unknown'} | ${durationMs ?? '?'} ms | ${runs} run(s)`);
+      }
+    }
+    return;
+  }
+  let name;
+  try {
+    name = sanitizeTaskName(task);
+  } catch (error) {
+    throw new FactoryError(error.message);
+  }
+  const lines = tailFile(logFile(logDir, name), tail);
+  if (lines === null) {
+    if (tasks.length === 0) {
+      if (values.json) printJson({ task: name, lines: [] });
+      else console.log('No factory task logs yet.');
+      return;
+    }
+    throw new FactoryError(`No log for task: ${name}`);
+  }
+  if (values.json) printJson({ task: name, lines });
+  else if (lines.length) console.log(lines.join('\n'));
+}
+
 function main(args) {
   const leading = args[0] === '--root' ? args.splice(0, 2)
     : args[0]?.startsWith('--root=') ? args.splice(0, 1) : [];
   const command = args.shift();
   if (Object.hasOwn(scripts, command)) return runScript(command, [...leading, ...args]);
   if (command === 'ledger') return ledger(args.shift(), [...leading, ...args]);
+  if (command === 'logs') return logs([...leading, ...args]);
   args.unshift(...leading);
   if (command === 'status' || command === 'validate') return inspectStates(command, args);
   if (command === 'next') return next(args);

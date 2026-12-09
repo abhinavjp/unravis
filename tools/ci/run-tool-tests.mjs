@@ -29,7 +29,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
     const start = performance.now()
     const chunks = []
     const result = await new Promise(resolve => {
-      const child = spawn(bash, ['-c', entry.command], { cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+      const child = spawn(bash, ['-c', entry.command], { windowsHide: true, cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
       child.stdout.on('data', chunk => chunks.push(chunk))
       child.stderr.on('data', chunk => chunks.push(chunk))
       child.on('error', error => chunks.push(Buffer.from(`${error.message}\n`)))

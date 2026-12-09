@@ -23,7 +23,7 @@ const reportDir = resolve(value('--report-dir') ?? join(here, 'report'));
 const dataDir = join(reportDir, 'data');
 const exeSuffix = process.platform === 'win32' ? '.exe' : '';
 // Only npx needs a shell on Windows (it is a .cmd file). go is called without one, so paths with spaces stay whole.
-const sh = (cmd, a, opt = {}) => spawnSync(cmd, a, { stdio: 'inherit', shell: cmd === 'npx' && process.platform === 'win32', ...opt });
+const sh = (cmd, a, opt = {}) => spawnSync(cmd, a, { windowsHide: true, stdio: 'inherit', shell: cmd === 'npx' && process.platform === 'win32', ...opt });
 
 // The screens this run is about: every screen of both lists, narrowed by --only, then by --shard (the name-sorted list dealt out round-robin,
 // lib/shard.mjs). A shard with no screen is an error, not a pass.
@@ -53,7 +53,7 @@ if (!flag('--report-only')) {
 
   const build = join(reportDir, '.build');
   mkdirSync(build, { recursive: true });
-  const haveGo = spawnSync('go', ['version']).status === 0;
+  const haveGo = spawnSync('go', ['version'], { windowsHide: true }).status === 0;
   if (!process.env.UNRAVIS_EXE) {
     if (!haveGo) { console.error('Set UNRAVIS_EXE to a demo-capable unravis exe, or install Go so it can be built.'); process.exit(2); }
     const out = join(build, 'unravis-demo' + exeSuffix);

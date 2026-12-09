@@ -30,7 +30,7 @@ export function scanText(file, src) {
 }
 
 function main() {
-  const files = execFileSync('git', ['ls-files', '*_test.go'], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
+  const files = execFileSync('git', ['ls-files', '*_test.go'], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
   let hits = [];
   for (const f of files) {
     let src;

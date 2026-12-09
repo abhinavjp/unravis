@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // promote and release run the PowerShell flows that already exist (tools/release/Promote-Develop.ps1 and Release.ps1).
@@ -294,6 +296,7 @@ func runPowerShell(ctx context.Context, script string, args []string, stdout, st
 	}
 	argv := append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script}, args...)
 	cmd := exec.CommandContext(ctx, exe, argv...) //nolint:gosec // the program is PowerShell from PATH; the script is the repository's own, and every argument was checked above
+	winhide.Hide(cmd)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.Env = os.Stdin, stdout, stderr, environ
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError

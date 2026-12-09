@@ -76,7 +76,7 @@ function readStates(root, notes) {
   return states;
 }
 
-const git = (args) => spawnSync('git', args, { encoding: 'utf8' });
+const git = (args) => spawnSync('git', args, { windowsHide: true, encoding: 'utf8' });
 
 function main(argv) {
   const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/localci"
+	"api-audit-explorer/internal/winhide"
 )
 
 // engineCommand preserves the homestretch "ci" prefix as well as the engine binary.
@@ -83,6 +84,7 @@ func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, 
 	}
 	defer release()
 	cmd := exec.CommandContext(ctx, args[split+1], args[split+2:]...) //nolint:gosec // the command is the caller's own
+	winhide.Hide(cmd)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
 	cmd.Env = environ
 	if err := cmd.Run(); err != nil {
