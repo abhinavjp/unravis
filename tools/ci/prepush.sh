@@ -12,7 +12,29 @@
 # (PREPUSH_LOCK_WAIT_SECS, PREPUSH_LOCK_PROGRESS_SECS; docs/ci/THREAD-GATE.md).
 set -uo pipefail
 
-base="origin/develop"; fetch=1; tests=1; web=1
+base="origin/develop"; fetch=1; tests=1; web=1; PP_SCOPE=full
+PP_RUN_START="$SECONDS"; PP_RUN_ID="$$-$RANDOM-$RANDOM"
+PP_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+pp_script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+# shellcheck source=tools/ci/prepush-lib.sh
+. "$pp_script_dir/prepush-lib.sh"
+tmp=""; finished=0
+cleanup() {
+  [ -n "${watch_pid:-}" ] && kill "$watch_pid" 2>/dev/null
+  pp_close_log
+  if [ "$PP_FINAL_WRITTEN" = 0 ]; then pp_write_result ended-early; fi
+  if [ "$finished" = 0 ]; then printf '\nprepush: ENDED EARLY, this run is NOT a pass.\n'; pp_summary; fi
+  [ -z "$PP_RESULT_PATH" ] || printf 'prepush: gate result: %s\n' "$PP_RESULT_PATH"
+  [ -z "$tmp" ] || rm -rf "$tmp"
+}
+trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+if ! root="$(git rev-parse --show-toplevel)" || ! cd -- "$root"; then
+  # The invocation can be outside a checkout. Leave evidence in the script's checkout.
+  cd -- "$pp_script_dir/../.." && pp_result_init
+  exit 2
+fi
+pp_result_init
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) [ $# -ge 2 ] || { echo "--base needs a value" >&2; exit 2; }; base="$2"; shift ;;
@@ -24,21 +46,21 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-cd "$(git rev-parse --show-toplevel)" || exit 2
-# shellcheck source=tools/ci/prepush-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/prepush-lib.sh"
-tmp="$(mktemp -d)"; finished=0
-cleanup() {
-  [ -n "${watch_pid:-}" ] && kill "$watch_pid" 2>/dev/null
-  if [ "$finished" = 0 ]; then printf '\nprepush: ENDED EARLY, this run is NOT a pass.\n'; pp_summary; fi
-  rm -rf "$tmp"
-}
-trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+tmp="$(mktemp -d)"
 fails=(); warns=()
 fail() { fails+=("$1"); printf 'FAIL: %s\n' "$1"; }
 warn() { warns+=("$1"); printf 'WARN: %s\n' "$1"; }
-# finish [ok-text]: the summary of every step, the warnings and failures, then the verdict and the exit code.
+# finish [ok-text [sync]]: finalize the result, optionally sync, then print the summary and exit.
 finish() {
+  if pp_write_result final; then PP_FINAL_WRITTEN=1; fi
+
+  # Sync records the prepush and completeness results on the linked work item. It cannot change the verdict.
+  if [ "${2:-}" = sync ] && command -v node >/dev/null 2>&1; then
+    local pp_result=pass
+    [ "${#fails[@]}" -eq 0 ] || pp_result=fail
+    node tools/factory/sync.mjs --prepush "$pp_result" --completeness --base "$base" --commit 2>&1 | sed "s/^/  /" || true
+  fi
+
   finished=1
   printf '\n========================================\n'
   pp_summary
@@ -113,7 +135,10 @@ desktop_test_command() {
 pp_begin 1
 if [ "$fetch" = 1 ]; then git fetch --no-tags --quiet origin "+refs/heads/develop:refs/remotes/origin/develop" || warn "could not fetch develop; judging against the copy you have"; fi
 if ! git rev-parse --verify --quiet "$base" >/dev/null; then fail "no $base to compare with (run: git fetch origin develop)"; pp_end; printf '\nprepush: cannot continue.\n'; finish; fi
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then warn "uncommitted changes: this gate judges the committed HEAD, commit first"; fi
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  PP_DIRTY=1
+  warn "uncommitted changes: this gate judges the committed HEAD, commit first"
+fi
 if git merge-base --is-ancestor HEAD "$base"; then
   fail "this branch has nothing that develop does not have"
 elif ! git merge-base --is-ancestor "$base" HEAD; then
@@ -194,7 +219,7 @@ if [ "$go_on" = "true" ]; then
     watch_start
     CGO_ENABLED=0 desk_lock go test -count=1 -tags tauri_sidecar .; rc=$?
     [ "$rc" = 0 ] || lock_failed "$rc" "go test -tags tauri_sidecar ."
-  else pp_note "build only: the test was skipped by --skip-tests"; fi
+  else pp_partial "build only: the test was skipped by --skip-tests"; fi
   pp_end
 
   if [ "$tests" = 1 ]; then
@@ -216,7 +241,7 @@ if [ "$go_on" = "true" ]; then
       echo "If a failure looks unrelated: run that test again twice on a clean develop. A test that fails there too is flaky (docs/ci/THREAD-GATE.md, flaky policy): do not 'fix' it in this change."
     }; fi
     pp_end
-  else pp_skip 9 "--skip-tests"; fi
+  else pp_skip 9 "--skip-tests" skipped; fi
 
   if printf '%s\n' "$changed" | grep -Eq '^go\.(mod|sum)$'; then
     pp_begin 10
@@ -232,18 +257,18 @@ if [ "$go_on" = "true" ]; then
     pp_end
   else
     warn "golangci-lint not installed: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"
-    pp_skip 11 "golangci-lint is not installed"
+    pp_skip 11 "golangci-lint is not installed" skipped
   fi
 else
   echo; echo "(Go not affected: Go steps skipped)"
   for n in 7 8 9 10 11; do pp_skip "$n" "Go is not affected by this change"; done
 fi
 
-if [ "$web" != 1 ]; then pp_skip 12 "--skip-web"
+if [ "$web" != 1 ]; then pp_skip 12 "--skip-web" skipped
 elif [ "$web_on" != "true" ]; then pp_skip 12 "web is not affected by this change"
 elif [ ! -d web/node_modules ]; then
   warn "web/node_modules missing: run  (cd web && npm ci)  once"
-  pp_skip 12 "web/node_modules is missing"
+  pp_skip 12 "web/node_modules is missing" skipped
 else
   pp_begin 12
   (cd web && npm run check) || fail "web: npm run check"
@@ -295,11 +320,5 @@ else
 fi
 pp_end
 
-# Auto-gates (tools/factory/sync.mjs): record the prepush and completeness results on the linked work item; a missing item or a
-# failure here never changes the verdict.
-if command -v node >/dev/null 2>&1; then
-  pp_result=pass; [ "${#fails[@]}" -gt 0 ] && pp_result=fail
-  node tools/factory/sync.mjs --prepush "$pp_result" --completeness --base "$base" --commit 2>&1 | sed "s/^/  /" || true
-fi
-
-finish "prepush: ready to push."
+pp_post
+finish "prepush: ready to push." sync

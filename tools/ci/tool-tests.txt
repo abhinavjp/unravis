@@ -69,3 +69,4 @@ node tools/factory/observe/test-github.mjs
 node tools/factory/observe/test-hub.mjs
 node tools/factory/observe/test-git.mjs
 node tools/factory/census/test-census.mjs
+node tools/ci/test-prepush-result.mjs
