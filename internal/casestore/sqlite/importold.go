@@ -96,7 +96,7 @@ func (s *Store) importOne(ctx context.Context, dir, oldID string, oldProt sealed
 		return "", "", "The case's key file is missing or unreadable."
 	} else if k != casestore.KindDPAPI {
 		// Its title is sealed with that key too, so name it by its code.
-		return "Case locked with its own password (code " + oldID[:6] + ")", "", "A case locked with its own password cannot be copied without that password. It is still safe in your own folder."
+		return "Case locked with its own password (code " + oldID[:8] + ")", "", "A case locked with its own password cannot be copied without that password. It is still safe in your own folder."
 	}
 	if _, err := os.Stat(filepath.Join(dir, dbName)); err != nil {
 		return "", "", "The case's database is missing."
