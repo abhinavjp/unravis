@@ -3,6 +3,10 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +30,7 @@ func TestIISLogSeriesKeysLabelsUnitsAndOrder(t *testing.T) {
 		// The first read after a restart attached: no counts, so nothing is charted for it.
 		iisLogSample(start, 0, &blackbox.IISLogGroup{Sites: []blackbox.IISLogSite{{Name: "W3SVC1", SiteName: "Default Web Site", Flags: []string{blackbox.IISLogFlagReset}}}}),
 		iisLogSample(start.Add(30*time.Second), 1, &blackbox.IISLogGroup{CoverSec: 30, Omitted: 3, Sites: []blackbox.IISLogSite{
-			row(1, "Default Web Site", &blackbox.IISLogCounts{Requests: 100, Status4xx: 4, Status5xx: 2, Status500: 1, Status503: 1},
+			row(1, "Default Web Site", &blackbox.IISLogCounts{Requests: 100, Status2xx: 90, Status3xx: 4, Status4xx: 2, Status5xx: 4, Status500: 1, Status502: 1, Status503: 1, Status504: 1},
 				&blackbox.IISLogTimes{Timed: 100, Over1s: 5, Over5s: 2, Over30s: 1, P50Ms: 7, P95Ms: 1023, P99Ms: 4095, MaxMs: 31000}, 0),
 			// Counted, nothing logged: a real zero requests, but no durations, so no percentile.
 			row(10, "", &blackbox.IISLogCounts{}, nil, 77),
@@ -40,14 +44,23 @@ func TestIISLogSeriesKeysLabelsUnitsAndOrder(t *testing.T) {
 	}
 	for key, w := range map[string]want{
 		"iisLog.W3SVC1.requests":     {"count", "Requests logged in the sample window (IIS site Default Web Site, W3SVC1)", 100},
-		"iisLog.W3SVC1.status5xx":    {"count", "server error (5xx)", 2},
-		"iisLog.W3SVC1.status4xx":    {"count", "client error (4xx)", 4},
+		"iisLog.W3SVC1.status5xx":    {"count", "server error (5xx)", 4},
+		"iisLog.W3SVC1.status4xx":    {"count", "client error (4xx)", 2},
 		"iisLog.W3SVC1.p95Ms":        {"ms", "95th percentile", 1023},
 		"iisLog.W3SVC1.p99Ms":        {"ms", "99th percentile", 4095},
 		"iisLog.W3SVC1.maxMs":        {"ms", "Slowest request", 31000},
 		"iisLog.W3SVC1.over1s":       {"count", "slower than 1 second", 5},
 		"iisLog.W3SVC1.over5s":       {"count", "slower than 5 seconds", 2},
 		"iisLog.W3SVC1.over30s":      {"count", "slower than 30 seconds", 1},
+		"iisLog.W3SVC1.status2xx":    {"count", "succeeded (2xx)", 90},
+		"iisLog.W3SVC1.status3xx":    {"count", "redirection response (3xx)", 4},
+		"iisLog.W3SVC1.status500":    {"count", "internal server error (500)", 1},
+		"iisLog.W3SVC1.status502":    {"count", "bad gateway error (502)", 1},
+		"iisLog.W3SVC1.status503":    {"count", "service unavailable error (503)", 1},
+		"iisLog.W3SVC1.status504":    {"count", "gateway timeout (504)", 1},
+		"iisLog.W3SVC1.p50Ms":        {"ms", "at most", 7},
+		"iisLog.W3SVC1.timed":        {"count", "recorded duration", 100},
+		"iisLog.W3SVC1.skipped":      {"count", "Log lines that could not be read", 0},
 		"iisLog.W3SVC1.behindBytes":  {"bytes", "not read yet", 0},
 		"iisLog.W3SVC10.requests":    {"count", "(IIS W3SVC10)", 0},
 		"iisLog.W3SVC10.behindBytes": {"bytes", "(IIS W3SVC10)", 77},
@@ -68,11 +81,16 @@ func TestIISLogSeriesKeysLabelsUnitsAndOrder(t *testing.T) {
 	if l := lineOf(ans, "iisLog.W3SVC1.requests"); l != nil && len(l.Points) != 1 {
 		t.Errorf("the attach round must not draw a point: %+v", l.Points)
 	}
-	// Recorded but not charted: the exact codes, the 2xx and 3xx counts, the median.
-	for _, key := range []string{"iisLog.W3SVC1.status500", "iisLog.W3SVC1.status503", "iisLog.W3SVC1.status2xx", "iisLog.W3SVC1.p50Ms"} {
-		if lineOf(ans, key) != nil {
-			t.Errorf("%s is charted", key)
+	var siteKeys []string
+	for _, l := range ans.Lines {
+		if suffix, ok := strings.CutPrefix(l.Key, "iisLog.W3SVC1."); ok && !strings.HasPrefix(suffix, "flag") {
+			siteKeys = append(siteKeys, suffix)
 		}
+	}
+	wantOrder := []string{"requests", "status5xx", "p95Ms", "maxMs", "over1s", "over5s", "status4xx", "over30s", "p99Ms",
+		"status2xx", "status3xx", "status500", "status502", "status503", "status504", "p50Ms", "timed", "skipped", "behindBytes"}
+	if !slices.Equal(siteKeys, wantOrder) {
+		t.Errorf("site keys = %v, want %v", siteKeys, wantOrder)
 	}
 	// A cut response keeps the most useful number of every site: all sites' requests come before any site's p99.
 	order := map[string]int{}
@@ -99,6 +117,150 @@ func TestIISLogSeriesKeysLabelsUnitsAndOrder(t *testing.T) {
 	for _, l := range ans.Lines {
 		if strings.Contains(l.Key, ".sites.") || strings.HasPrefix(l.Key, "iisLog.siteName") {
 			t.Errorf("raw walk key %s", l.Key)
+		}
+	}
+}
+
+func TestIISLogSeriesFullKeyList(t *testing.T) {
+	raw, err := os.ReadFile("testdata/series-iislog-keys.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		SiteKeys []string `json:"siteKeys"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 6, 6, 0, 0, 0, time.UTC)
+	win := bbWindow{Start: start, End: start.Add(time.Minute)}
+	sample := iisLogSample(start, 0, &blackbox.IISLogGroup{Sites: []blackbox.IISLogSite{{
+		Name: "W3SVC1", IISLogCounts: &blackbox.IISLogCounts{}, IISLogTimes: &blackbox.IISLogTimes{},
+	}}})
+	ans := buildBBSeries(blackbox.Manifest{IntervalSeconds: 30}, []blackbox.Sample{sample}, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 2)
+	var keys []string
+	for _, l := range ans.Lines {
+		if suffix, ok := strings.CutPrefix(l.Key, "iisLog.W3SVC1."); ok {
+			keys = append(keys, suffix)
+		}
+	}
+	if len(fixture.SiteKeys) != 19 || !slices.Equal(keys, fixture.SiteKeys) {
+		t.Fatalf("site keys = %v, fixture = %v", keys, fixture.SiteKeys)
+	}
+}
+
+func TestIISLogSeriesFlagLines(t *testing.T) {
+	start := time.Date(2026, 12, 6, 6, 0, 0, 0, time.UTC)
+	flaggedAt := start.Add(30 * time.Second)
+	win := bbWindow{Start: start, End: start.Add(time.Minute)}
+	samples := []blackbox.Sample{
+		iisLogSample(start, 0, &blackbox.IISLogGroup{Sites: []blackbox.IISLogSite{
+			{Name: "W3SVC1", IISLogCounts: &blackbox.IISLogCounts{}, Flags: []string{"unknown"}},
+			{Name: "W3SVC2", IISLogCounts: &blackbox.IISLogCounts{}},
+		}}),
+		iisLogSample(flaggedAt, 1, &blackbox.IISLogGroup{CoverSec: 30, Sites: []blackbox.IISLogSite{
+			{Name: "W3SVC1", Flags: []string{"reset", "rollover", "noTimeTaken", "layoutUnverified", "behind", "unreadable"}},
+		}}),
+	}
+	ans := buildBBSeries(blackbox.Manifest{IntervalSeconds: 30}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 2)
+	var flags []string
+	seenFlag := false
+	for _, l := range ans.Lines {
+		if l.Group != "iisLog" {
+			continue
+		}
+		if suffix, ok := strings.CutPrefix(l.Key, "iisLog.W3SVC1.flag"); ok {
+			seenFlag = true
+			flags = append(flags, suffix)
+			want := bbSeriesPoint{float64(flaggedAt.UnixMilli()), 1, 1, 1}
+			if l.Unit != "count" || !slices.Equal(l.Points, []bbSeriesPoint{want}) ||
+				!strings.Contains(l.Label, "A point means") || !strings.Contains(l.Label, "No point means it did not happen") {
+				t.Errorf("flag line = %+v, want a single point %v with an explanatory label", l, want)
+			}
+		} else if strings.Contains(l.Key, ".flag") || seenFlag {
+			t.Errorf("unexpected line %s", l.Key)
+		}
+	}
+	if want := []string{"Reset", "Rollover", "NoTimeTaken", "LayoutUnverified", "Behind", "Unreadable"}; !slices.Equal(flags, want) {
+		t.Errorf("flags = %v, want %v", flags, want)
+	}
+}
+
+// With 32 sites and 600 points, the full responses measured 9,043,963 bytes for
+// default JSON, 7,866,713 bytes for M4 JSON, and 9,388,842 bytes for M4 binary.
+func TestIISLogSeriesWorstCaseSize(t *testing.T) {
+	const points = 600
+	const cadence = 30 * time.Second
+	start := time.Date(2026, 12, 6, 6, 0, 0, 0, time.UTC)
+	win := bbWindow{Start: start, End: start.Add(points*cadence - time.Second)}
+	group := &blackbox.IISLogGroup{CoverSec: 30, Omitted: 1, ReadCapped: true}
+	for id := 1; id <= 32; id++ {
+		group.Sites = append(group.Sites, blackbox.IISLogSite{
+			Name: fmt.Sprintf("W3SVC%d", id), SiteName: strings.Repeat("a", 120),
+			IISLogCounts: &blackbox.IISLogCounts{Requests: 100000, Status2xx: 80000, Status3xx: 10000, Status4xx: 5000, Status5xx: 5000,
+				Status500: 2000, Status502: 1000, Status503: 1000, Status504: 1000},
+			IISLogTimes: &blackbox.IISLogTimes{Timed: 99999, Over1s: 5000, Over5s: 2000, Over30s: 1000, P50Ms: 255, P95Ms: 1023, P99Ms: 32767, MaxMs: 65000},
+			Skipped:     100, BehindBytes: 100000,
+			Flags: []string{"reset", "rollover", "noTimeTaken", "layoutUnverified", "behind", "unreadable"},
+		})
+	}
+	samples := make([]blackbox.Sample, 0, points)
+	for i := range points {
+		samples = append(samples, iisLogSample(start.Add(time.Duration(i)*cadence), i, group))
+	}
+	manifest := blackbox.Manifest{IntervalSeconds: 30}
+	for _, m4 := range []bool{false, true} {
+		ans := buildBBSeriesShape(manifest, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, win, points, m4, true)
+		if !ans.Truncated {
+			t.Fatalf("m4=%t: expected the IIS lines to be trimmed", m4)
+		}
+		siteKeys := make([]int, bbIISLogFullSites)
+		optionalCut := false
+		groupBytes := 0
+		for _, field := range bbIISLogFields {
+			for id := bbIISLogFullSites + 1; id <= 32; id++ {
+				kept := lineOf(ans, fmt.Sprintf("iisLog.W3SVC%d.%s", id, field.suffix)) != nil
+				if kept && optionalCut {
+					t.Errorf("m4=%t: kept optional site %d field %s after a higher-priority line was cut", m4, id, field.suffix)
+				}
+				optionalCut = optionalCut || !kept
+			}
+		}
+		for _, l := range ans.Lines {
+			if l.Group != "iisLog" {
+				continue
+			}
+			groupBytes += bbIISLogLineBytes(l)
+			site, _, _ := strings.Cut(strings.TrimPrefix(l.Key, "iisLog."), ".")
+			if id, ok := blackbox.IISLogSiteNumber(site); ok && id >= 1 && id <= bbIISLogFullSites {
+				siteKeys[id-1]++
+			}
+			if l.Key == "iisLog.readCapped" || len(l.Points)+len(l.M4) != points {
+				t.Errorf("m4=%t: unexpected line or point count for %s", m4, l.Key)
+			}
+		}
+		for i, n := range siteKeys {
+			if n != 25 {
+				t.Errorf("m4=%t: site %d kept %d lines, want 25", m4, i+1, n)
+			}
+		}
+		if groupBytes > bbIISLogByteBudget || lineOf(ans, "iisLog.coverSec") == nil || lineOf(ans, "iisLog.omitted") == nil {
+			t.Errorf("m4=%t: group bytes = %d or group lines are missing", m4, groupBytes)
+		}
+
+		jsonResponse := httptest.NewRecorder()
+		writeJSON(jsonResponse, http.StatusOK, ans, maxResponseBytes)
+		t.Logf("JSON (m4=%t): HTTP %d, %d bytes", m4, jsonResponse.Code, jsonResponse.Body.Len())
+		if jsonResponse.Code != http.StatusOK || jsonResponse.Body.Len() >= maxResponseBytes {
+			t.Errorf("JSON (m4=%t) exceeded the response limit or failed to encode", m4)
+		}
+		if m4 {
+			binaryResponse := httptest.NewRecorder()
+			writeBBSeriesBinary(binaryResponse, ans)
+			t.Logf("M4 binary: HTTP %d, %d bytes", binaryResponse.Code, binaryResponse.Body.Len())
+			if binaryResponse.Code != http.StatusOK || binaryResponse.Body.Len() >= maxResponseBytes {
+				t.Error("M4 binary exceeded the response limit or failed to encode")
+			}
 		}
 	}
 }

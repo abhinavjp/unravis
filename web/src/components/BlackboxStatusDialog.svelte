@@ -24,10 +24,10 @@
   import { countdown } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
-  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
+  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onCharts, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
     item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
     helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
-    onClose: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
+    onClose: () => void; onCharts: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
     session: SessionState;
     /** Which drives are watched (this PC only), read by the panel and polled while the status is open. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
@@ -277,7 +277,8 @@
         {/if}
       {/key}
     {:else}
-      <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))} />
+      <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))}
+        {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
     {/if}
   </div>
   <div class="pop-foot">

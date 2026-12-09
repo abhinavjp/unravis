@@ -58,6 +58,9 @@ export const BBA_TEXT = {
   copyAdmin: 'Copy a note for the server admin',
   adminTitle: 'Note for the server admin',
   copied: 'Copied.',
+  charts: 'Open charts',
+  chartsLabel: (name: string): string => 'Open charts: ' + name,
+  chartsWait: (seconds?: number): string => seconds && seconds > 0 ? 'Charts appear after the first reading, within about ' + seconds + ' s.' : 'Charts appear after the first reading.',
   copyFailed: 'Could not copy.',
   sendNote: 'Send the note below to the server admin.',
   /** The same note copied from the step-by-step guide: the prototype words it shorter there. */
@@ -95,6 +98,8 @@ export function blackboxAreasCopyEntries(): LintEntry[] {
   const T = BBA_TEXT;
   return Object.entries(T).map(([id, value]) => {
     const text = typeof value === 'string' ? value
+      : id === 'chartsLabel' ? T.chartsLabel('web')
+      : id === 'chartsWait' ? T.chartsWait(15)
       : id === 'recorderNoteOn' ? T.recorderNoteOn(10, '3 Dec, 16:14')
       : id === 'nothingAnswered' ? T.nothingAnswered('localhost:27017')
       : id === 'recorderNoteDisk' ? T.recorderNoteDisk('D')

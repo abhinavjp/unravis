@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "item": "bl-1010-central-pull",
+  "title": "Central pull finished (R3)",
+  "stage": "prototype",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1010-central-pull/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:12:47.068Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:12:47.295Z"
+    },
+    "prototype": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1010-central-pull/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:12:51.571Z",
+          "note": null
+        },
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1010-central-pull/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:12:51.704Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:12:51.704Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:01:37.661Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:01:37.661Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:01:37.661Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:01:37.661Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:01:37.661Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:01:37.661Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T11:01:37.661Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Central pull finished (R3)"
+    },
+    {
+      "at": "2026-12-08T11:01:37.661Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1010\"]}"
+    },
+    {
+      "at": "2026-12-08T11:12:47.068Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:12:47.295Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T11:12:51.571Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:12:51.704Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "plan-complete: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1010"
+    ]
+  }
+}

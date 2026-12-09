@@ -134,6 +134,15 @@ export async function recorderMore(page: Page, name: string): Promise<Locator> {
   return disclosure;
 }
 
+/** The Open charts button of a recorder's row (no expander): charts are one click from the list. */
+export async function openChartsFromRow(page: Page, name: string): Promise<void> {
+  const drawer = await blackboxDrawer(page);
+  const host = drawer.getByRole('listitem').filter({
+    has: page.getByRole('button', { name: 'Open status: ' + name, exact: true })
+  });
+  await host.locator('[data-act="open-charts"][data-where="row"]').click();
+}
+
 export async function openStatus(page: Page, name: string): Promise<Locator> {
   const drawer = await blackboxDrawer(page);
   await drawer.getByRole('button', { name: 'Open status: ' + name, exact: true }).click();

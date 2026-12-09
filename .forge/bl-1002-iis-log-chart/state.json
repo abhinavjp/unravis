@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "item": "bl-1002-iis-log-chart",
+  "title": "IIS request log chart group in the Blackbox charts",
+  "stage": "plan",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1002-iis-log-chart/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:17:30.321Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:17:30.435Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:33:07.438Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:32:55.278Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1002-iis-log-chart/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:17:36.122Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:17:36.122Z"
+    },
+    "plan": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1002-iis-log-chart/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:17:36.269Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:17:36.269Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.229Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.229Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T10:57:09.229Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T10:57:09.229Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "IIS request log chart group in the Blackbox charts"
+    },
+    {
+      "at": "2026-12-08T10:57:09.229Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1002\"]}"
+    },
+    {
+      "at": "2026-12-08T11:17:30.321Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:17:30.435Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T11:17:36.122Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:17:36.269Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-08T12:32:55.278Z",
+      "event": "regroomed",
+      "stage": "plan",
+      "detail": "R2 triage: spec-complete and plan-complete gates moved to their own stages; prototype set to pending (UI packets wait for the BL-1011 approval); clarify not-needed (owner decisions are asked by the coordinator); implement stays pending."
+    },
+    {
+      "at": "2026-12-08T12:33:07.438Z",
+      "event": "regroomed",
+      "stage": "plan",
+      "detail": "R2 triage: factory validate rejects prototype pending while the stage is plan, so prototype is not-needed in the state machine. The BL-1011 prototype approval is still required: every UI packet carries it in Depends on and Eval 0. Implement stays pending."
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1002"
+    ]
+  }
+}
