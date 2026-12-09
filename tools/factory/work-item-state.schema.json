@@ -169,6 +169,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "result", "evidence", "rev", "at", "note"],
+      "description": "Attested records before 2026-12-09 without manual default to false; later attested records must include it. Legacy observed records may omit it.",
+      "if": {
+        "allOf": [
+          { "properties": { "name": { "enum": ["goal-recorded", "goldfish-review", "owner-approved", "spec-complete", "plan-complete", "merge-sentinel"] } } },
+          { "not": { "properties": { "at": { "pattern": "^(?:[0-1][0-9]{3}|20[0-1][0-9]|202[0-5]|2026-(?:0[1-9]|1[01])|2026-12-0[1-8])" } } } }
+        ]
+      },
+      "then": { "required": ["manual"] },
       "properties": {
         "name": {
           "type": "string",
@@ -201,6 +209,10 @@
         },
         "note": {
           "type": ["string", "null"]
+        },
+        "manual": {
+          "type": "boolean",
+          "default": false
         }
       }
     },

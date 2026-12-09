@@ -89,3 +89,5 @@ node tools/factory/conduct/test-escalation-summary.mjs
 node tools/factory/conduct/test-conduct.mjs
 node tools/factory/conduct/test-autonomy.mjs
 node tools/factory/attest/test-attest.mjs
+node tools/factory/test-hand-recorded.mjs
+node tools/factory/test-statuses-labels.mjs

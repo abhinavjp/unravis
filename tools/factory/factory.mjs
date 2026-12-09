@@ -31,7 +31,7 @@ const commands = {
     ([item], values, root) => state.init(root, item, values.title, { links: state.parseLinks(values), stage: values.stage })],
   link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value' },
     ([item], values, root) => state.link(root, item, state.parseLinks(values))],
-  gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value' }, (args, values, root) => state.gate(root, ...args, values)],
+  gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value', manual: 'flag' }, (args, values, root) => state.gate(root, ...args, values)],
   advance: [[1], {}, ([item], _, root) => state.advance(root, item)],
   skip: [[2], { reason: 'value' }, (args, values, root) => state.skip(root, ...args, values.reason)],
   invalidate: [[1], { from: 'value', reason: 'value' },
