@@ -222,7 +222,9 @@ func TestProcessScopeAllFootprintIsPinned(t *testing.T) {
 
 func TestProcessScopeConfig(t *testing.T) {
 	base := func(extra string) []byte {
-		return []byte(`{"name":"web-a","folder":"` + strings.ReplaceAll(t.TempDir(), `\`, `\\`) + `"` + extra + `}`)
+		esc := strings.ReplaceAll(t.TempDir(), `\`, `\\`)
+		// The log folders must be full paths on this OS too (the default one is a Windows path).
+		return []byte(`{"name":"web-a","folder":"` + esc + `","logPaths":["` + esc + `"]` + extra + `}`)
 	}
 	// An existing settings file (no key) reads as top10 and is written back without the key.
 	c, err := ParseConfig(base(""))
@@ -270,6 +272,7 @@ func TestProcessScopeChangeVerb(t *testing.T) {
 	cfg := Default()
 	cfg.Name = "web-a"
 	cfg.Folder = t.TempDir()
+	cfg.LogPaths = []string{t.TempDir()} // the default log folder is a Windows path
 	// Test all levels
 	for _, scope := range []string{"all", "top5", "top10", "top20", "top50", "top100"} {
 		on, err := ChangeOp{Verb: OpProcessScope, Scope: scope}.Apply(cfg)
