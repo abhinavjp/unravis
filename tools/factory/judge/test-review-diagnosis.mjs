@@ -11,6 +11,9 @@ import { fillPrompt } from '../dispatch/fill.mjs';
 import { createStore } from '../dispatch/store.mjs';
 import { createHubTransport } from '../dispatch/transport-hub.mjs';
 
+// fill.mjs quotes facts as canonical JSON (keys sorted at every level).
+const canon = (value) => JSON.stringify(value, (key, item) => (item && typeof item === 'object' && !Array.isArray(item)
+  ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : item));
 const rev = 'a'.repeat(40);
 const base = 'b'.repeat(40);
 const diff = { base, head: rev, patch: 'diff --git a/src/demo.mjs b/src/demo.mjs\n@@ -1 +1 @@\n-old\n+new' };
@@ -129,7 +132,7 @@ test('review-bound-to-head-sha', async (t) => {
 
 test('diagnosis-names-step', async (t) => {
   const prompt = fill('diagnosis', { gateResult, logs });
-  assert.ok(prompt.includes(`Gate result: FACTORY_UNTRUSTED_DATA ${JSON.stringify(gateResult)}`));
+  assert.ok(prompt.includes(`Gate result: FACTORY_UNTRUSTED_DATA ${canon(gateResult)}`));
   assert.ok(prompt.includes(`Logs: FACTORY_UNTRUSTED_DATA ${JSON.stringify(logs)}`));
   assert.match(prompt, /failing `step`,\s*`cause`, `nextAction`/u);
   assert.match(prompt, /Use only the supplied gate-result\.json and its supplied logs/u);
