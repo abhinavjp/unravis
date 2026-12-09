@@ -169,7 +169,8 @@ type setSpec struct {
 	importer string
 	shows    string
 	sites    []string
-	declared bool // the folder came from a config file, not a default location
+	names    map[string]string // site id to IIS name, for the sites that have one
+	declared bool              // the folder came from a config file, not a default location
 }
 
 // emit turns files into one finding. Size, count, dates and cost come from the
@@ -227,6 +228,7 @@ func (r *iisRun) emit(spec setSpec, files []Walked) bool {
 	}
 	f.SetPaths(paths...)
 	f.SetSites(spec.sites, detail)
+	f.SetSiteNames(spec.names)
 	r.add(f)
 	return true
 }
@@ -312,18 +314,35 @@ func (r *iisRun) readAppHost(path string) *configparse.AppHost {
 // site reports everything one configured site writes.
 func (r *iisRun) site(ah *configparse.AppHost, s configparse.Site, cfgDir string) {
 	id := "W3SVC" + s.ID
-	r.siteW3C(ah, s, id, cfgDir)
-	r.siteFreb(ah, s, id, cfgDir)
-	r.siteANCM(s, id)
+	names := siteNames(id, s.Name)
+	r.siteW3C(ah, s, id, names, cfgDir)
+	r.siteFreb(ah, s, id, names, cfgDir)
+	r.siteANCM(s, id, names)
 }
 
-func (r *iisRun) siteW3C(ah *configparse.AppHost, s configparse.Site, id, cfgDir string) {
+// siteLabel is what a gap calls a site: "Shop (W3SVC12)" when the site has a
+// usable name, the bare id when not (the same pairing a finding shows).
+func siteLabel(id string, names map[string]string) string {
+	return SiteDisplay([]string{id}, names, "")
+}
+
+// siteNames is the id-to-name map of one site: nil when the site has no usable
+// name, so a finding for it shows the id alone.
+func siteNames(id, name string) map[string]string {
+	if name == "" {
+		return nil
+	}
+	return map[string]string{id: name}
+}
+
+func (r *iisRun) siteW3C(ah *configparse.AppHost, s configparse.Site, id string, names map[string]string, cfgDir string) {
+	label := siteLabel(id, names)
 	format := s.LogFormat
 	if format == "" {
 		format = ah.DefaultLogFormat
 	}
 	if format != "" && !strings.EqualFold(format, "W3C") {
-		r.gap(KindLogSet, id, ReasonConfigUnparsed)
+		r.gap(KindLogSet, label, ReasonConfigUnparsed)
 		return
 	}
 	raw := s.LogDir
@@ -336,10 +355,10 @@ func (r *iisRun) siteW3C(ah *configparse.AppHost, s configparse.Site, id, cfgDir
 	}
 	base, err := ValidLogPath(r.roots.expand(raw), cfgDir)
 	if err != nil {
-		r.gapErr(KindLogSet, id, err)
+		r.gapErr(KindLogSet, label, err)
 		return
 	}
-	spec := setSpec{gapName: id, importer: "iis-w3c", shows: wordingIISShows, sites: []string{id}, declared: declared}
+	spec := setSpec{gapName: label, importer: "iis-w3c", shows: wordingIISShows, sites: []string{id}, names: names, declared: declared}
 	// IIS writes to <directory>\W3SVC<id>. A folder that holds the log files
 	// directly is also accepted, which is how two sites can share one folder.
 	for _, dir := range []string{WinJoin(base, id), base} {
@@ -348,17 +367,17 @@ func (r *iisRun) siteW3C(ah *configparse.AppHost, s configparse.Site, id, cfgDir
 			if IsNotFound(err) {
 				continue
 			}
-			r.gapErr(KindLogSet, id, err)
+			r.gapErr(KindLogSet, label, err)
 			return
 		}
 		if r.emit(spec, res.Files) {
 			return
 		}
 	}
-	r.gap(KindLogSet, id, ReasonNotFound)
+	r.gap(KindLogSet, label, ReasonNotFound)
 }
 
-func (r *iisRun) siteFreb(ah *configparse.AppHost, s configparse.Site, id, cfgDir string) {
+func (r *iisRun) siteFreb(ah *configparse.AppHost, s configparse.Site, id string, names map[string]string, cfgDir string) {
 	raw := s.FrebDir
 	if raw == "" {
 		raw = ah.DefaultFrebDir
@@ -367,7 +386,7 @@ func (r *iisRun) siteFreb(ah *configparse.AppHost, s configparse.Site, id, cfgDi
 	if !declared {
 		raw = `%SystemDrive%\inetpub\logs\FailedReqLogFiles`
 	}
-	name := id + " failed request traces"
+	name := siteLabel(id, names) + " failed request traces"
 	base, err := ValidLogPath(r.roots.expand(raw), cfgDir)
 	if err != nil {
 		r.gapErr(KindLogSet, name, err)
@@ -381,11 +400,11 @@ func (r *iisRun) siteFreb(ah *configparse.AppHost, s configparse.Site, id, cfgDi
 		}
 		return
 	}
-	r.emit(frebSpec(name, id, declared), newestFiles(res.Files, frebKeep))
+	r.emit(frebSpec(name, id, names, declared), newestFiles(res.Files, frebKeep))
 }
 
-func frebSpec(name, id string, declared bool) setSpec {
-	return setSpec{gapName: name, importer: "iis-freb", shows: wordingFrebShows, sites: []string{id}, declared: declared}
+func frebSpec(name, id string, names map[string]string, declared bool) setSpec {
+	return setSpec{gapName: name, importer: "iis-freb", shows: wordingFrebShows, sites: []string{id}, names: names, declared: declared}
 }
 
 // newestFiles keeps the n files with the latest times.
@@ -397,8 +416,8 @@ func newestFiles(files []Walked, n int) []Walked {
 	return files[len(files)-n:]
 }
 
-func (r *iisRun) siteANCM(s configparse.Site, id string) {
-	name := id + " console log"
+func (r *iisRun) siteANCM(s configparse.Site, id string, names map[string]string) {
+	name := siteLabel(id, names) + " console log"
 	for _, app := range s.AppPaths {
 		if r.ctx.Err() != nil {
 			return
@@ -433,12 +452,12 @@ func (r *iisRun) siteANCM(s configparse.Site, id string) {
 			continue
 		}
 		for _, o := range outs {
-			r.ancmSet(id, name, phys, o)
+			r.ancmSet(id, names, name, phys, o)
 		}
 	}
 }
 
-func (r *iisRun) ancmSet(id, name, physDir string, o configparse.Stdout) {
+func (r *iisRun) ancmSet(id string, names map[string]string, name, physDir string, o configparse.Stdout) {
 	prefix, err := ValidLogPath(r.roots.expand(o.File), physDir)
 	if err != nil {
 		r.gapErr(KindLogSet, name, err)
@@ -460,7 +479,7 @@ func (r *iisRun) ancmSet(id, name, physDir string, o configparse.Stdout) {
 		r.gapErr(KindLogSet, name, err)
 		return
 	}
-	spec := setSpec{gapName: name, importer: "ancm-stdout", shows: wordingANCMShows, sites: []string{id}, declared: true}
+	spec := setSpec{gapName: name, importer: "ancm-stdout", shows: wordingANCMShows, sites: []string{id}, names: names, declared: true}
 	if !r.emit(spec, res.Files) && o.Enabled {
 		r.gap(KindLogSet, name, ReasonNotFound)
 	}
@@ -500,7 +519,7 @@ func (r *iisRun) defaultSites() {
 	r.reparseGaps(tres.Reparse)
 	tgroups := groupBySite(tres.Files)
 	for _, id := range sortedSiteIDs(tgroups) {
-		r.emit(frebSpec(id+" failed request traces", id, false), newestFiles(tgroups[id], frebKeep))
+		r.emit(frebSpec(id+" failed request traces", id, nil, false), newestFiles(tgroups[id], frebKeep))
 	}
 }
 
