@@ -144,7 +144,7 @@ func TestLogsAnswerCarriesTheLinesAsUntrustedData(t *testing.T) {
 			t.Errorf("%s has no shape", tool)
 		}
 	}
-	if !reflect.DeepEqual(toolShapes["diag_bundle"].untrusted, []string{"data.tails"}) {
+	if !reflect.DeepEqual(toolShapes["diag_bundle"].untrusted, []string{"data.tails", "data.status.logs[].files[].name"}) {
 		t.Errorf("diag_bundle untrusted = %v", toolShapes["diag_bundle"].untrusted)
 	}
 }

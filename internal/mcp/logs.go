@@ -228,6 +228,6 @@ func logsShape(untrusted ...string) shape {
 var (
 	logsListShape   = logsShape("data.logs[].files[].name")
 	logsLinesShape  = logsShape("data.lines[].text", "data.files[].name")
-	diagStatusShape = logsShape()
-	diagBundleShape = logsShape("data.tails")
+	diagStatusShape = logsShape("data.logs[].files[].name")
+	diagBundleShape = logsShape("data.tails", "data.status.logs[].files[].name")
 )

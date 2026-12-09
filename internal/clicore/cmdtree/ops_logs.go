@@ -20,7 +20,8 @@ import (
 var opsLogsEnv = func() logread.Env {
 	env := logread.DefaultEnv()
 	sid, _ := opsCaller()
-	env.CallerSystem = sid == "S-1-5-18"
+	// An identity that cannot be read counts as SYSTEM: the per-user logs are refused rather than read for an unknown caller.
+	env.CallerSystem = sid == "S-1-5-18" || sid == ""
 	return env
 }
 
@@ -124,12 +125,11 @@ func (st *state) opsLogsVerb(op, name string, search bool, short, long, example 
 	}
 	c, _ := st.opsVerb(spec, name, short, long, example)
 	f.add(c, true, search)
-	if search {
-		if fl := c.Flags().Lookup("text"); fl != nil {
-			if fl.Annotations == nil {
-				fl.Annotations = map[string][]string{}
-			}
-			fl.Annotations[opsFreeTextFlag] = []string{"1"}
+	// Every string the caller types is free text for the audit line of a refused call (it is kept as a length, never as the text): a kind
+	// or a time that is wrong is as untrusted as a search text (BL-1022 review F5).
+	for _, name := range []string{"kind", "level", "since", "until", "text"} {
+		if c.Flags().Lookup(name) != nil {
+			_ = c.Flags().SetAnnotation(name, opsFreeTextFlag, []string{"1"})
 		}
 	}
 	return c

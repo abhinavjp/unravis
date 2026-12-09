@@ -154,7 +154,7 @@ func run(env Env, route Route, req Request, opt Options, search bool) (*Result, 
 	}
 	outCap := outBudget(opt.MaxOutBytes)
 	var outSpent int64
-	sc := &scanner{s: s, route: route, files: files, charge: charge, done: opt.Done, strict: s.admin}
+	sc := &scanner{s: s, route: route, files: files, charge: charge, done: opt.Done, strict: strictOpen(s, route)}
 	needle := strings.ToLower(req.Text)
 	minRank := levelRank(req.Level)
 	var got []Line
@@ -234,7 +234,7 @@ func List(env Env, route Route, kind Kind) ([]KindStatus, error) {
 					}
 					n, o := files[0].Modified, files[len(files)-1].Modified
 					ks.Newest, ks.Oldest = &n, &o
-					if fh, _, oerr := openShared(files[0].path, s.admin); oerr == nil {
+					if fh, _, oerr := openShared(files[0].path, strictOpen(s, route)); oerr == nil {
 						fh.Close()
 						ks.Readable = true
 					} else {
@@ -280,4 +280,10 @@ func outBudget(lower int64) int64 {
 // lineSize is a safe over-estimate of what one line adds to a JSON answer (quoting can double a text, and the other members add a fixed part).
 func lineSize(l Line) int64 {
 	return int64(len(strconv.Quote(l.Text))) + 200
+}
+
+// strictOpen says whether a file of this kind is opened with the final-path check: the administrator-only logs, and the recorder's
+// folder on the ops route (its place comes from a pointer file, so the handle must prove it is where the pointer said).
+func strictOpen(s spec, route Route) bool {
+	return s.admin || (route == RouteOps && s.kind == KindBlackbox)
 }

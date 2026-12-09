@@ -30,3 +30,13 @@ func TestMaskLaunchLink(t *testing.T) {
 		t.Fatalf("carry left the code: %q", out)
 	}
 }
+
+// A comment line between a key and its value used to skip every rule (BL-1022 review): the launch link and a password on it came out whole.
+func TestCommentLineBetweenKeyAndValueIsStillMasked(t *testing.T) {
+	var c Carry
+	c.Line("DB_PASSWORD=", "***")
+	got := c.Line("# retry http://127.0.0.1:1/launch?c=AbC123xyz password=Hunter7", "***")
+	if strings.Contains(got, "AbC123xyz") || strings.Contains(got, "Hunter7") {
+		t.Fatalf("comment line leaks: %q", got)
+	}
+}

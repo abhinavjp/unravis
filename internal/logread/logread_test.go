@@ -433,3 +433,16 @@ func TestOutputCapKeepsNewestLinesAndSaysSo(t *testing.T) {
 		t.Fatalf("truncated = %v, want %s", res.Truncated, CapBytesOut)
 	}
 }
+
+func TestListedFileNamesCarryNoHiddenCharacters(t *testing.T) {
+	dir := t.TempDir()
+	hidden := "crash-" + string(rune(0xE0049)) + string(rune(0x200B)) + "x.txt"
+	write(t, dir, hidden, "boom\n")
+	st, err := List(envWith(map[Kind]string{KindCrash: dir}), RouteUser, KindCrash)
+	if err != nil || len(st) != 1 || len(st[0].Files) != 1 {
+		t.Fatalf("list = %+v, %v", st, err)
+	}
+	if n := st[0].Files[0].Name; strings.ContainsRune(n, 0xE0049) || strings.ContainsRune(n, 0x200B) {
+		t.Fatalf("hidden character in the shown name: %q", n)
+	}
+}

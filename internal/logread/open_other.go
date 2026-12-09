@@ -23,3 +23,6 @@ func openShared(path string, strict bool) (*os.File, int64, error) {
 	}
 	return f, fi.Size(), nil
 }
+
+// systemProgramData: there is no system folder to ask for off Windows; the environment is all there is (tests give their own).
+func systemProgramData() string { return os.Getenv("ProgramData") }

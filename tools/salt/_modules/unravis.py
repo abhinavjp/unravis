@@ -40,6 +40,7 @@ _LOG_SELECT = {
     "since": ("--since", "utc"), "until": ("--until", "utc"),
 }
 _LOG_OPTIONAL = ("file", "lines", "level", "since", "until")
+_LOG_OUT = ("--max-bytes-out", "98304")  # an answer to Salt is at most 96 KiB, as through MCP
 _READERS = {
     "window_flags": ("--from", "--to"),
     "version": {"argv": ("ops", "version")},
@@ -62,17 +63,18 @@ _READERS = {
         "events": {"argv": ("ops", "case", "events"), "arg": "id", "window": True},
     }},
     # Own logs and diagnostics (BL-1022). A log is named by its kind and a file by its number; the search text is a literal.
-    "logs_list": {"argv": ("ops", "logs", "list")},
-    "logs_tail": {"argv": ("ops", "logs", "tail"), "params": _LOG_SELECT, "optional": _LOG_OPTIONAL},
+    "logs_list": {"argv": ("ops", "logs", "list"), "fixed": _LOG_OUT},
+    "logs_tail": {"argv": ("ops", "logs", "tail"), "params": _LOG_SELECT, "optional": _LOG_OPTIONAL,
+                  "fixed": _LOG_OUT},
     "logs_search": {
         "argv": ("ops", "logs", "search"), "params": dict(_LOG_SELECT, text=("--text", "text")),
-        "optional": _LOG_OPTIONAL,
+        "optional": _LOG_OPTIONAL, "fixed": _LOG_OUT,
     },
-    "diag_status": {"argv": ("ops", "diag", "status")},
+    "diag_status": {"argv": ("ops", "diag", "status"), "fixed": _LOG_OUT},
     "diag_bundle": {
         "argv": ("ops", "diag", "bundle"),
         "params": {"lines_per_log": ("--lines-per-log", range(1, 201))},
-        "optional": ("lines_per_log",),
+        "optional": ("lines_per_log",), "fixed": _LOG_OUT,
     },
     "live": {
         "argv": ("ops", "live"), "window": True,
@@ -284,6 +286,8 @@ def _command(name, values, limits):
             params.append(flag + "=" + value)  # one argument: a text that starts with a dash is still a value
         else:
             params.extend((flag, str(value)))
+
+    params.extend(reader.get("fixed", ()))
 
     if "options" in reader:
         op = validated["op"]

@@ -192,13 +192,13 @@ func (sc *scanner) lastLineStart(fh *os.File, end int64) (int64, bool) {
 	if n > end {
 		n = end
 	}
-	buf := make([]byte, n)
-	if _, err := fh.ReadAt(buf, end-n); err != nil && err != io.EOF {
+	sc.bytesRead += n
+	if sc.charge != nil && !sc.charge(n) { // charged before the read: a read past the budget is never made (BL-1022 review F6)
+		sc.hit(CapBytesRead)
 		return 0, false
 	}
-	sc.bytesRead += n
-	if sc.charge != nil && !sc.charge(n) {
-		sc.hit(CapBytesRead)
+	buf := make([]byte, n)
+	if _, err := fh.ReadAt(buf, end-n); err != nil && err != io.EOF {
 		return 0, false
 	}
 	i := bytes.LastIndexByte(buf, '\n')

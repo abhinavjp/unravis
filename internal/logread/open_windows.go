@@ -70,3 +70,13 @@ func finalPathOfDir(dir string) (string, error) {
 	defer windows.CloseHandle(h)
 	return finalPathOf(h)
 }
+
+// systemProgramData asks Windows for the shared data folder, so the shared logs are never found through an environment variable
+// (BL-1022 review F7). "" when it cannot be had.
+func systemProgramData() string {
+	p, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
+	if err != nil {
+		return ""
+	}
+	return p
+}

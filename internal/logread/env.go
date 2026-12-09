@@ -39,7 +39,7 @@ type Env struct {
 // DefaultEnv is the real machine.
 func DefaultEnv() Env {
 	local, _ := os.UserCacheDir() // %LOCALAPPDATA% on Windows
-	return Env{Getenv: os.Getenv, ProgramData: os.Getenv("ProgramData"), LocalAppData: local, Now: time.Now}
+	return Env{Getenv: os.Getenv, ProgramData: systemProgramData(), LocalAppData: local, Now: time.Now}
 }
 
 func (e Env) now() time.Time {
@@ -169,7 +169,13 @@ func (e Env) recorderFolder() (string, error) {
 	if e.ProgramData == "" {
 		return "", ErrNotFound
 	}
-	p := filepath.Join(e.ProgramData, "Unravis Blackbox", thisPCName)
+	// The pointer is only believed when the folder it lives in is one only administrators can write (the same check as every shared
+	// folder): a folder that any user could create under ProgramData must not steer the reader to another place (BL-1022 review F2).
+	pointerDir := filepath.Join(e.ProgramData, "Unravis Blackbox")
+	if err := e.checkShared(KindBlackbox, pointerDir); err != nil {
+		return "", err
+	}
+	p := filepath.Join(pointerDir, thisPCName)
 	f, err := os.Open(p)
 	if err != nil {
 		return "", ErrNotFound

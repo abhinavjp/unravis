@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Kind names one log. The list is closed.
@@ -228,7 +229,7 @@ func listFiles(s spec, dir string) ([]File, error) {
 	}
 	files := make([]File, len(cands))
 	for i, c := range cands {
-		files[i] = File{Index: i, Name: c.name, Bytes: c.size, Modified: c.mod.UTC(), path: filepath.Join(dir, c.name)}
+		files[i] = File{Index: i, Name: displayName(c.name), Bytes: c.size, Modified: c.mod.UTC(), path: filepath.Join(dir, c.name)}
 	}
 	return files, nil
 }
@@ -263,4 +264,15 @@ func matchName(k Kind, name string) (int, bool) {
 		return 0, strings.HasPrefix(name, "setup-") && strings.HasSuffix(name, ".log")
 	}
 	return 0, false
+}
+
+// displayName is the name of a file as shown: only printable characters, so a name cannot carry a hidden character (a tag block, a
+// format control) to the AI that reads the answer. The file itself is opened by its real name, kept in path (BL-1022 review F4).
+func displayName(n string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return '?'
+	}, n)
 }

@@ -175,7 +175,7 @@ Use it first, so you know which kind to ask 'unravis logs tail' for. Only the lo
 				return logsError(err)
 			}
 			data := logsListData{Logs: list, Note: logsListNote}
-			return st.emit("logs.list", data, clicore.Meta{Coverage: "complete", Identifiers: "hidden"}, func(w io.Writer) error { return logsListTable(w, list) })
+			return st.emit("logs.list", data, clicore.Meta{Coverage: "complete", Identifiers: "hidden", UntrustedText: true}, func(w io.Writer) error { return logsListTable(w, list) })
 		},
 	}
 	c.Flags().StringVar(&kind, "kind", "", "list only this log: app, crash, setup or blackbox (default: all)")
