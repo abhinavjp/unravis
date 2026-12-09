@@ -200,7 +200,7 @@ func TestDiskCPURegisteredMandatory(t *testing.T) {
 
 // BL-1019: the PhysicalDisk(_Total) aggregate is recorded as its own block (the figure Perfmon shows as _Total), in milliseconds, and is never a
 // row of the disk list.
-func TestDiskCPUTotalLatencies(t *testing.T) {
+func TestBL1019DiskCPUTotalLatencies(t *testing.T) {
 	rp, wp := `\PhysicalDisk(0 C:)\Avg. Disk sec/Read`, `\PhysicalDisk(0 C:)\Avg. Disk sec/Write`
 	trp, twp := `\PhysicalDisk(_Total)\Avg. Disk sec/Read`, `\PhysicalDisk(_Total)\Avg. Disk sec/Write`
 	src := &fakeDiskSource{

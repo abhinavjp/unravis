@@ -47,7 +47,7 @@ Reading the table:
 - `TestPerGroupFootprintBudget` (limit 7,000 bytes and 40 allocations for `diskCpu`) and `TestCompositionFootprintGate`
   (150,000 bytes per tick, retained growth under 128 KiB, flat goroutines) run with the new reading seeded: both
   fixtures now seed Processor Utility and Processor Performance, so the gate covers the counter from now on.
-- `TestDiskCPUPerfPct` (61.5, 100 and 118.25: nothing capped, JSON field present),
+- `TestBL1017DiskCPUPerfPct` (61.5, 100 and 118.25: nothing capped, JSON field present),
   `TestDiskCPUPerfPctWaitsForTwoBaselines`, `TestDiskCPUPerfPctToleratedMissing` (path not opened, no reading, invalid
   status, NaN: no error, no 0, no JSON key) and `TestDiskCPUOpensWithoutProcessorPerformance` (the real tolerant PDH
   open over the PDH test seam, with the counter reported absent: the query opens and keeps the other counters).

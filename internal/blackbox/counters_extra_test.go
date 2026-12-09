@@ -118,7 +118,7 @@ func TestDiskCPUReadsPerformancePath(t *testing.T) {
 // BL-1017: % Processor Performance is recorded by default as perfPct (see docs/blackbox/BL-1017-footprint.md).
 
 // Below 100 is throttling or power saving, above 100 is boost: both are real and neither is capped. The field travels in the JSON.
-func TestDiskCPUPerfPct(t *testing.T) {
+func TestBL1017DiskCPUPerfPct(t *testing.T) {
 	for _, want := range []float64{61.5, 100, 118.25} {
 		pu := `\Processor Information(_Total)\% Processor Utility`
 		src := &fakeDiskSource{paths: []string{pu, perfPath}, readings: []CounterReading{okReading(pu, 40), okReading(perfPath, want)}}

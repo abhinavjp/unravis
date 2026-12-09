@@ -41,7 +41,7 @@ the other two runs were 0.62 ms per tick.
 ## Tests that hold it
 
 - `TestPerGroupFootprintBudget` and `TestCompositionFootprintGate` run with the aggregate seeded from now on.
-- `TestDiskCPUTotalLatencies` (seconds become milliseconds, two real disks stay two rows, JSON `total` block),
+- `TestBL1019DiskCPUTotalLatencies` (seconds become milliseconds, two real disks stay two rows, JSON `total` block),
   `TestDiskCPUTotalToleratedMissing` (no path, no reading, invalid, NaN: no total and no JSON key; total only; nothing
   valid leaves the group out), and the existing `TestDiskCPUPerDisk` (the aggregate is not a disk row).
 
