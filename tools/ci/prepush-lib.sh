@@ -148,6 +148,12 @@ if (phase === "final") {
 const result = { schema: "1", head, base: base || baseRef || "unknown", testedHead, startedAt, secs: Number(elapsed), steps, failing, verdict, required, dirty, scope, runId };
 if (phase === "ended-early") result.reason = phase;
 const file = resultPath();
+if (phase === "final" && steps.some(({ id }) => id === "post/10-impact.sh")) {
+  try {
+    const { preserveFacts } = await import("./tools/factory/lib/gate-impact.mjs");
+    Object.assign(result, preserveFacts(file, result));
+  } catch (err) { console.error(`prepush: warning: could not preserve gate facts: ${err.message}`); }
+}
 const errors = validate(result);
 if (errors.length) throw new Error(errors.join(", "));
 fs.mkdirSync(path.dirname(file), { recursive: true });
