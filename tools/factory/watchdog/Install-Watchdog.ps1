@@ -18,12 +18,32 @@ $files = @(
 )
 $factoryLib = Join-Path $destination 'lib'
 $utility = Join-Path $factoryLib 'cli-util.mjs'
-# The hub-job sweep (tools/factory/sweep) runs in the same task right after the watchdog: no second task. Paths are relative to tools/factory
-# and keep their layout under $destination so the sweep's relative imports resolve.
-$sweepFiles = @(
-    'lib\ledger.mjs', 'lib\state.mjs', 'stages.json', 'ledger-hub.mjs',
-    'sweep\sweep.mjs', 'sweep\hub-jobs.mjs', 'sweep\status.mjs'
-)
+$manifestFile = Join-Path $destination 'install-hashes.json'
+# Sweep paths are relative to tools/factory. The sibling ci directory is
+# installed beside $destination, preserving sweep's ../../ci imports.
+function Get-SweepFiles {
+    param([string]$FactorySource)
+    $repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent (Split-Path -Parent $FactorySource))).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $base = [Uri]::new(([IO.Path]::GetFullPath($FactorySource).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar), [UriKind]::Absolute)
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $pending.Push([IO.Path]::GetFullPath((Join-Path $FactorySource 'sweep\sweep.mjs')))
+    while ($pending.Count) {
+        $file = $pending.Pop()
+        if (!$file.StartsWith($repoRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "Sweep import escapes repository: $file" }
+        if (!$seen.Add($file)) { continue }
+        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Sweep dependency is missing: $file" }
+        [Uri]::UnescapeDataString($base.MakeRelativeUri([Uri]::new($file, [UriKind]::Absolute)).ToString()).Replace('/', [IO.Path]::DirectorySeparatorChar)
+        if ([IO.Path]::GetExtension($file) -ne '.mjs') { continue }
+        $text = [IO.File]::ReadAllText($file)
+        # Include static module imports/re-exports and JSON assets read via import.meta.url.
+        $pattern = '(?s)\b(?:import|export)\s+(?:[^;]*?\s+from\s*)?[''"](\.{1,2}/[^''"]+\.mjs)[''"]|new\s+URL\s*\(\s*[''"](\.{1,2}/[^''"]+\.json)[''"]\s*,\s*import\.meta\.url\s*\)'
+        foreach ($match in [regex]::Matches($text, $pattern)) {
+            $relative = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
+            $pending.Push([IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $file) $relative)))
+        }
+    }
+}
 
 # HiddenTask's process helper uses ProcessStartInfo.ArgumentList, which is unavailable in Windows PowerShell 5.1.
 function Invoke-WatchdogGit {
@@ -81,9 +101,23 @@ if ($Uninstall) {
         foreach ($file in (@($files | ForEach-Object { Join-Path $code $_ }) + $utility + (Join-Path $code 'HiddenTask.ps1'))) {
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
         }
-        foreach ($file in ($sweepFiles | ForEach-Object { Join-Path $destination $_ })) {
+        $sweepFiles = @('lib\ledger.mjs', 'lib\state.mjs', 'stages.json', 'ledger-hub.mjs',
+            'sweep\sweep.mjs', 'sweep\hub-jobs.mjs', 'sweep\status.mjs')
+        if (Test-Path -LiteralPath $manifestFile -PathType Leaf) {
+            try {
+                $manifest = Get-Content -LiteralPath $manifestFile -Raw | ConvertFrom-Json
+                $sweepFiles += @($manifest.files | Where-Object { $_.sweep -eq $true } | ForEach-Object { $_.sweepPath })
+            } catch { }
+        }
+        foreach ($file in ($sweepFiles | Where-Object { $_ } | ForEach-Object { Join-Path $destination $_ })) {
+            $full = [IO.Path]::GetFullPath($file)
+            $allowed = @($destination, (Join-Path (Split-Path -Parent $destination) 'ci')) | Where-Object {
+                $full.StartsWith([IO.Path]::GetFullPath($_).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
+            }
+            if (!$allowed) { continue }
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
         }
+        if (Test-Path -LiteralPath $manifestFile -PathType Leaf) { Remove-Item -LiteralPath $manifestFile }
         foreach ($dir in @((Join-Path $code 'lib'), $code, $factoryLib, (Join-Path $destination 'sweep'), $destination)) {
             if ((Test-Path -LiteralPath $dir -PathType Container) -and !(Get-ChildItem -LiteralPath $dir -Force)) {
                 Remove-Item -LiteralPath $dir
@@ -147,6 +181,14 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     $sweepScript = Join-Path $destination 'sweep\sweep.mjs'
     $conductScript = Join-Path $runtime 'tools\factory\conduct\conduct.mjs'
     if (!(Test-Path -LiteralPath $conductScript -PathType Leaf)) { throw 'The conductor is missing from the runtime. Nothing was installed.' }
+    $launcherFiles = Get-HiddenLauncherFiles
+    $launcherSource = Split-Path -Parent $hiddenTaskScript
+    $launcherTarget = Get-HiddenLauncherDir
+    $sourceComplete = @($launcherFiles | Where-Object { !(Test-Path -LiteralPath (Join-Path $launcherSource $_) -PathType Leaf) }).Count -eq 0
+    $targetComplete = @($launcherFiles | Where-Object { !(Test-Path -LiteralPath (Join-Path $launcherTarget $_) -PathType Leaf) }).Count -eq 0
+    if (!$sourceComplete -and !$targetComplete) { throw 'The hidden, logged launcher is incomplete. The task was not registered.' }
+    $factorySource = Split-Path -Parent $PSScriptRoot
+    $sweepFiles = @(Get-SweepFiles $factorySource)
     # Checkout only after a successful fetch: an old FETCH_HEAD must never replace the last good runtime.
     $gitLiteral = $git.Replace("'", "''")
     $runtimeLiteral = $runtime.Replace("'", "''")
@@ -177,12 +219,48 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     $action = New-HiddenTaskAction -Task 'factory-watchdog' -Exe $node -ArgumentList $taskArguments -Launcher $launcher
     $sourceUtility = Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\cli-util.mjs'
     if ($sourceUtility -ne $utility) { Copy-Item -LiteralPath $sourceUtility -Destination $utility -Force }
-    $factorySource = Split-Path -Parent $PSScriptRoot
     foreach ($file in $sweepFiles) {
         $source = Join-Path $factorySource $file
         $target = Join-Path $destination $file
+        New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
         if ($source -ne $target) { Copy-Item -LiteralPath $source -Destination $target -Force }
     }
+    # Paths are repository-relative so a deleted installer worktree does not
+    # affect drift checks. Reinstalling from the installed copy keeps that mapping.
+    $repoFactory = if ([IO.Path]::GetFullPath($factorySource).TrimEnd('\', '/') -ieq [IO.Path]::GetFullPath($destination).TrimEnd('\', '/')) {
+        Join-Path $repo 'tools\factory'
+    } else { $factorySource }
+    $repoBase = [Uri]::new(([IO.Path]::GetFullPath((Split-Path -Parent (Split-Path -Parent $repoFactory))).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar), [UriKind]::Absolute)
+    $hashPairs = @()
+    foreach ($file in $files) {
+        $hashPairs += @{ source = (Join-Path (Join-Path $repoFactory 'watchdog') $file); installed = (Join-Path $code $file); repoPath = "tools/factory/watchdog/$($file.Replace('\', '/'))" }
+    }
+    foreach ($file in $sweepFiles) {
+        $sourcePath = [IO.Path]::GetFullPath((Join-Path $repoFactory $file))
+        $repoPath = [Uri]::UnescapeDataString($repoBase.MakeRelativeUri([Uri]::new($sourcePath, [UriKind]::Absolute)).ToString())
+        $hashPairs += @{ source = (Join-Path $repoFactory $file); installed = (Join-Path $destination $file); repoPath = $repoPath; sweep = $true; sweepPath = $file }
+    }
+    $hashPairs += @{ source = (Join-Path $repoFactory 'tasklog\HiddenTask.ps1'); installed = (Join-Path $code 'HiddenTask.ps1'); repoPath = 'tools/factory/tasklog/HiddenTask.ps1' }
+    foreach ($file in (Get-HiddenLauncherFiles)) {
+        $hashPairs += @{ source = (Join-Path (Join-Path $repoFactory 'tasklog') $file); installed = (Join-Path $launcher.Dir $file); repoPath = "tools/factory/tasklog/$($file.Replace('\', '/'))" }
+    }
+    $hashEntries = @($hashPairs | ForEach-Object {
+        $installedHash = (Get-FileHash -LiteralPath $_.installed -Algorithm SHA256).Hash.ToLowerInvariant()
+        $_.sha256 = $installedHash
+        $_
+    })
+    # A detached worktree stores its commit directly in its private HEAD file.
+    $runtimeHead = $null
+    try {
+        $gitFile = (Get-Content -LiteralPath (Join-Path $runtime '.git') -Raw).Trim()
+        if ($gitFile -match '^gitdir:\s*(.+)$') {
+            $gitDir = $Matches[1]
+            if (![IO.Path]::IsPathRooted($gitDir)) { $gitDir = Join-Path $runtime $gitDir }
+            $head = (Get-Content -LiteralPath (Join-Path $gitDir 'HEAD') -Raw).Trim()
+            if ($head -match '^[a-fA-F0-9]{40,64}$') { $runtimeHead = $head.ToLowerInvariant() }
+        }
+    } catch { }
+    @{ schema = 1; runtimeHead = $runtimeHead; files = $hashEntries } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestFile -Encoding UTF8
     Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Action $action -Trigger $trigger `
         -Settings $settings -Principal $principal -Force | Out-Null
     Write-Output "Installed $taskName using $script."
