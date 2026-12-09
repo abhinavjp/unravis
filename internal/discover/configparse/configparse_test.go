@@ -419,6 +419,12 @@ func TestParseAppHostSitePools(t *testing.T) {
 			t.Fatalf("sites = %+v", got)
 		}
 	})
+	t.Run("a dropped site after a kept one adds nothing to the kept one", func(t *testing.T) {
+		got := parseSites(t, `<site name="ok" id="1">`+app("pool-a")+`</site><site name="bad" id="x">`+app("pool-x")+`</site>`)
+		if len(got) != 1 || fmt.Sprint(got[0].Pools) != "[pool-a]" {
+			t.Fatalf("sites = %+v", got)
+		}
+	})
 	t.Run("a default of one site is not used by the next", func(t *testing.T) {
 		got := parseSites(t, `<site id="1">`+app("-")+`<applicationDefaults applicationPool="A" /></site><site id="2">`+app("-")+`</site>`)
 		if fmt.Sprint(got[0].Pools) != "[A]" || fmt.Sprint(got[1].Pools) != "[]" {
