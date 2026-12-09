@@ -470,6 +470,7 @@ jobs:
       - name: Factory routing (product code needs a work item)
         # tools/factory/check-routing.mjs. Warns until the date in tools/factory/routing.json, then fails. A waiver is a line
         # "no-factory: <reason>" in the pull request body. The text comes through env, never into the script text.
+        # --auto-start: in CI, compute the item name in memory and pass (no file written) so a cloud-pushed PR passes.
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_REF: ${{ github.head_ref }}
@@ -478,7 +479,7 @@ jobs:
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/routing-body.md"
-            node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/routing-body.md"
+            node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/routing-body.md" --auto-start
           fi
 
       - name: Checks that always run (tests of the CI tools, action pins)
