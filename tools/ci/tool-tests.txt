@@ -58,3 +58,4 @@ node tools/factory/test-command-registry.mjs
 node tools/factory/observe/test-lib.mjs
 node tools/factory/test-statuses.mjs
 node tools/factory/test-control.mjs
+node tools/factory/plan/test-plan.mjs
