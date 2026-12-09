@@ -671,9 +671,9 @@
           },
           {
             "name": "groups",
-            "type": "enum host|http|iis|iisLog|diskCpu|sqlHost|sqlDmv|clr|proc10|procIO|events|tcp|aspnet|memPressure|vm|dumps|processes|sqlDmv.health|sqlDmv.qhash[] 1-4 items",
+            "type": "any[] 1-4 items",
             "required": true,
-            "description": "Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder): requests, 4xx and 5xx counts, requests slower than 1, 5 and 30 seconds, 95th and 99th percentile and slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has it; counts cover one sample window (see the iisLog.coverSec line), never a single request. Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http includes HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded. processes adds the per-process lists."
+            "description": "Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder), where the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th percentile (an upper bound) and the slowest time taken in ms; how many requests had a time taken; log lines not readable; log bytes not read yet. Flags are lines named flagReset, flagRollover, flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in that reading, no point means it did not. Counts are per reading, covering the seconds the iisLog.coverSec line gives, never one request. Give iisLog.W3SVC<id>, for example iisLog.W3SVC1, to read one site: its lines and the group's own lines come back. A site name is not accepted, and a site with no readings in the window is refused with the ids of the sites that have readings. With plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http is HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded; it has one set of lines per app pool, named by the pool. processes adds the per-process lists."
           },
           {
             "name": "start",
@@ -2648,7 +2648,7 @@
             "name": "--group",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps or processes"
+            "description": "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps or processes"
           },
           {
             "name": "--start",

@@ -95,6 +95,12 @@
    "id": "F4",
    "title": "Rounds for the deferred-last release",
    "text": "Rounds for \"later\" packets assume rc.84 and rc.85 are merged and the BL-1011 approval is given. They are for reading only: the owner has not asked for a date."
+  },
+  {
+   "type": "Ruling",
+   "id": "R-6",
+   "title": "BL-1006 Bulk add screen dropped (owner, 2026-12-08 evening)",
+   "text": "Owner answer C (wizard round 4, BL1006-USE): no Bulk add screen, the command line is enough. BL-1006 P-01 (prototype), P-03 (web library and copy), P-04 (screen and entry point) and P-05 (browser and denial tests) are held and carry no edge. The route and text mode (P-02), file error detail (P-08), source manager (P-09), agent listing (P-10), help for the open cap (P-11) and evals (P-12) stay. P-06 (Opus review) now covers P-02, P-08 and P-09 and the rest, not a screen. P-07 proves the command line with real saved connections. Lane U loses BL-1006 P-04: BL-1007 P-17 now follows BL-1005 P-10."
   }
  ],
  "lanes": {
@@ -220,7 +226,6 @@
     "label": "ConnectionsPage, edited lines of entrypoints.json",
     "ids": [
      "BL-1005 P-10",
-     "BL-1006 P-04",
      "BL-1007 P-17",
      "BL-1010 P-15"
     ]
@@ -569,9 +574,10 @@
   {
    "id": "BL-1006 P-01",
    "title": "Bulk add sources prototype",
-   "release": "rc.84",
+   "release": "held",
    "risk": "low",
-   "kind": "prototype"
+   "kind": "prototype",
+   "note": "HELD 2026-12-08: the Bulk add screen is dropped by the owner (wizard round 4 answer C: the command line is enough). Not built; kept for reference."
   },
   {
    "id": "BL-1006 P-02",
@@ -583,23 +589,26 @@
   {
    "id": "BL-1006 P-03",
    "title": "Bulk add web library and copy",
-   "release": "rc.85",
+   "release": "held",
    "risk": "medium",
-   "kind": "build"
+   "kind": "build",
+   "note": "HELD 2026-12-08: the Bulk add screen is dropped by the owner (wizard round 4 answer C: the command line is enough). Not built; kept for reference."
   },
   {
    "id": "BL-1006 P-04",
    "title": "Bulk add screen and entry point",
-   "release": "rc.85",
+   "release": "held",
    "risk": "medium",
-   "kind": "build"
+   "kind": "build",
+   "note": "HELD 2026-12-08: the Bulk add screen is dropped by the owner (wizard round 4 answer C: the command line is enough). Not built; kept for reference."
   },
   {
    "id": "BL-1006 P-05",
    "title": "Bulk add browser and denial tests",
-   "release": "rc.85",
+   "release": "held",
    "risk": "low",
-   "kind": "build"
+   "kind": "build",
+   "note": "HELD 2026-12-08: the Bulk add screen is dropped by the owner (wizard round 4 answer C: the command line is enough). Not built; kept for reference."
   },
   {
    "id": "BL-1006 P-06",
@@ -607,15 +616,15 @@
    "release": "rc.85",
    "risk": "medium",
    "kind": "review",
-   "note": "Credentials handling of bulk add, the source manager (P-09 to P-12) and the audit actor helper (BL-1010 P-06). The merge of P-02, P-03, P-04, P-08, P-09 and P-10 waits for the verdict."
+   "note": "Credentials handling of the route and text mode (P-02), the file error detail (P-08), the source manager (P-09) and the audit actor helper (BL-1010 P-06). The screen is dropped (2026-12-08), so P-03 and P-04 are not reviewed. The merge of P-02, P-08, P-09 and P-10 waits for the verdict."
   },
   {
    "id": "BL-1006 P-07",
-   "title": "Bulk add live proof on owner PC",
+   "title": "Bulk add command line live proof",
    "release": "rc.85",
    "risk": "low",
    "kind": "live-proof",
-   "note": "Owner runs it on his PC with his real list. Save only after his typed message. A step proves an agent read of a closed source opens it and closes the least recently used one (ids and counts only)."
+   "note": "Changed 2026-12-08: no screen. Owner runs `unravis sources import-list` on his PC with his real saved connections and list. Save only after his typed message. A step proves an agent read of a closed source opens it and closes the least recently used one (ids and counts only)."
   },
   {
    "id": "BL-1006 P-08",
@@ -1955,26 +1964,6 @@
    "why": "depends: audit actor helper (cross-item); P-01 is no longer needed"
   },
   {
-   "from": "BL-1006 P-02",
-   "to": "BL-1006 P-03",
-   "why": "depends: request and answer shapes"
-  },
-  {
-   "from": "BL-1006 P-03",
-   "to": "BL-1006 P-04",
-   "why": "depends"
-  },
-  {
-   "from": "BL-1005 P-10",
-   "to": "BL-1006 P-04",
-   "why": "lane U: after BL-1005 P-10"
-  },
-  {
-   "from": "BL-1006 P-04",
-   "to": "BL-1006 P-05",
-   "why": "depends"
-  },
-  {
    "from": "BL-1006 P-08",
    "to": "BL-1006 P-06",
    "why": "depends: built on the feature branch"
@@ -1985,19 +1974,19 @@
    "why": "depends: built on the feature branch"
   },
   {
-   "from": "BL-1006 P-03",
-   "to": "BL-1006 P-06",
-   "why": "depends: built on the feature branch"
-  },
-  {
-   "from": "BL-1006 P-04",
-   "to": "BL-1006 P-06",
-   "why": "depends: built on the feature branch"
-  },
-  {
-   "from": "BL-1006 P-05",
+   "from": "BL-1006 P-02",
    "to": "BL-1006 P-07",
-   "why": "depends: verdict GO, e2e done"
+   "why": "depends: the command line path and the text mode (screen dropped 2026-12-08)"
+  },
+  {
+   "from": "BL-1006 P-09",
+   "to": "BL-1006 P-07",
+   "why": "depends: source manager opens and rotates sources"
+  },
+  {
+   "from": "BL-1006 P-11",
+   "to": "BL-1006 P-07",
+   "why": "depends: help for the open cap"
   },
   {
    "from": "BL-1006 P-06",
@@ -3045,11 +3034,6 @@
    "why": "prototype built, waits for the owner round"
   },
   {
-   "from": "BL-1006 P-01",
-   "to": "BL-1011 prototype approval",
-   "why": "prototype built, waits for the owner round"
-  },
-  {
    "from": "BL-1011 prototype approval",
    "to": "BL-1002 P-07",
    "why": "prototype approval (BL-1011)"
@@ -3122,16 +3106,6 @@
   {
    "from": "BL-1011 prototype approval",
    "to": "BL-1006 P-02",
-   "why": "prototype approval (BL-1011)"
-  },
-  {
-   "from": "BL-1011 prototype approval",
-   "to": "BL-1006 P-03",
-   "why": "prototype approval (BL-1011)"
-  },
-  {
-   "from": "BL-1011 prototype approval",
-   "to": "BL-1006 P-04",
    "why": "prototype approval (BL-1011)"
   },
   {
@@ -3296,9 +3270,9 @@
    "why": "depends: functions and copy"
   },
   {
-   "from": "BL-1006 P-04",
+   "from": "BL-1005 P-10",
    "to": "BL-1007 P-17",
-   "why": "lane U: ConnectionsPage and entrypoints after BL-1006 P-04"
+   "why": "lane U: ConnectionsPage and entrypoints after BL-1005 P-10 (BL-1006 P-04 is held since 2026-12-08)"
   },
   {
    "from": "BL-1007 P-17",

@@ -54,3 +54,11 @@ node tools/completeness/test-report.mjs
 node tools/completeness/test-release-stage.mjs
 node tools/completeness/test-click-matrix.mjs
 node tools/ci/test-run-tool-tests.mjs
+node tools/factory/test-command-registry.mjs
+node tools/factory/observe/test-lib.mjs
+node tools/factory/test-statuses.mjs
+node tools/factory/test-control.mjs
+node tools/factory/plan/test-plan.mjs
+node tools/factory/test-gate-result.mjs
+node tools/factory/test-ledger-fields.mjs
+node tools/factory/hub/test-hub-job.mjs

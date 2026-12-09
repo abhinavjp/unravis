@@ -6,7 +6,12 @@ import * as state from './lib/state.mjs';
 import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
 
 // Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
-const scripts = { queue: 'queue.mjs', sync: 'sync.mjs', 'auto-start': 'auto-start.mjs', sweep: 'sweep/sweep.mjs' };
+const scripts = {
+  queue: 'queue.mjs',
+  sync: 'sync.mjs',
+  'auto-start': 'auto-start.mjs',
+  sweep: 'sweep/sweep.mjs',
+};
 
 function runScript(command, args) {
   const file = fileURLToPath(new URL(scripts[command], import.meta.url));
@@ -109,6 +114,8 @@ function printReport(groups) {
     }
     const cost = group.perAcceptedTask.costUsd;
     console.log(`  cost per accepted task: ${cost.mean ?? 'unobservable'} (${cost.usable} of ${cost.accepted} rows have cost)`);
+    console.log(`  lane ${group.lane ?? 'unknown'} cost estimate per accepted outcome: ${group.costEstimate.mean ?? 'unknown'} (${group.costEstimate.excluded} rows excluded; ${group.costEstimate.usable} included)`);
+    console.log(`  rows without action id: ${group.withoutActionId}`);
   }
 }
 

@@ -1,0 +1,83 @@
+{
+ "date": "2026-12-08",
+ "groups": [
+  {
+   "name": "No horizontal overflow",
+   "pass": 324,
+   "total": 324,
+   "note": "every page at 1920, 1440, 1024 and 390 wide; every preview state at 1024 and 390"
+  },
+  {
+   "name": "Every button and link clicks without an error",
+   "pass": 155,
+   "total": 155,
+   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 11198 clicks in this run"
+  },
+  {
+   "name": "Truthful status",
+   "pass": 337,
+   "total": 337,
+   "note": "no merged item with checks not passed is shown as fully checked; merged items list them; unproven checks are not green; the phrase is absent from every page and from the source"
+  },
+  {
+   "name": "Approval updates everything and survives a reload",
+   "pass": 25,
+   "total": 25,
+   "note": "state line, inbox, board, activity, decisions page; the earlier approval is named; reload; reset"
+  },
+  {
+   "name": "Wording and honesty",
+   "pass": 354,
+   "total": 354,
+   "note": "Health says the hub load is not your quota; no execution predictions; sample banner in every preview; no internal words on Home in any state; Queued notice only after saving; honest Disconnected dialog"
+  },
+  {
+   "name": "Consistent numbers",
+   "pass": 390,
+   "total": 390,
+   "note": "in every preview state the state line, chip, inbox, four columns and footer agree, at most 12 numbers on Home, no stray digits, blind states are never green, sample figures are marked"
+  },
+  {
+   "name": "Review fixes",
+   "pass": 213,
+   "total": 213,
+   "note": "Back closes a dialog, Reset asks first, a bad address says so, storage failure is visible, input length is limited, Work preselects its first item, Jobs chips count the whole ledger"
+  },
+  {
+   "name": "Accessibility structure",
+   "pass": 80,
+   "total": 80,
+   "note": "skip link, landmarks, one current page, 24 px targets, reduced motion, the Details menu fits a phone"
+  },
+  {
+   "name": "Layout",
+   "pass": 26,
+   "total": 26,
+   "note": "fluid width at 1920, Needs you about 30% and the board about 70% at 1440 with the page as the only scroll, state line, inbox and board header visible without scrolling at 1440x900 and 1920x1080, two columns at 1024, one column at 390"
+  },
+  {
+   "name": "Simple Home",
+   "pass": 113,
+   "total": 113,
+   "note": "order of the screen, the top bar, the four columns, the three numbers open their details, the Details menu by keyboard, Approval only while it waits, the Why dialog"
+  },
+  {
+   "name": "Contrast",
+   "pass": 156,
+   "total": 156,
+   "note": "text 4.5 to 1, components 3 to 1, light and dark; 14912 text elements and 670 bordered controls measured"
+  },
+  {
+   "name": "Build hash",
+   "pass": 1,
+   "total": 1,
+   "note": "the recorded hash equals the hash of the file with its build record removed"
+  },
+  {
+   "name": "Screenshot matrix",
+   "pass": 3,
+   "total": 3,
+   "note": "every planned cell has a screenshot embedded"
+  }
+ ]
+}

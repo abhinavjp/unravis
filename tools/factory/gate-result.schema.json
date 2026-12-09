@@ -1,0 +1,32 @@
+﻿{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Prepush gate result",
+  "type": "object",
+  "required": ["schema", "head", "base", "startedAt", "secs", "steps", "failing", "verdict", "required", "dirty", "testedHead", "scope", "runId"],
+  "properties": {
+    "schema": { "type": "string", "minLength": 1 },
+    "head": { "type": "string", "minLength": 1 },
+    "base": { "type": "string", "minLength": 1 },
+    "startedAt": { "type": "string", "minLength": 1 },
+    "testedHead": { "type": "string", "minLength": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "scope": { "enum": ["full", "scoped"] },
+    "dirty": { "type": "boolean" },
+    "secs": { "type": "number", "minimum": 0 },
+    "required": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "steps": { "type": "array", "items": { "type": "object", "required": ["id", "status", "secs", "logFile"], "properties": {
+      "id": { "type": "string", "minLength": 1 },
+      "status": { "enum": ["ok", "failed", "skipped", "na", "ended-early"] },
+      "secs": { "type": "number", "minimum": 0 },
+      "logFile": { "type": "string" }
+    } } },
+    "failing": { "oneOf": [ { "type": "null" }, { "type": "object", "required": ["step", "tail", "class"], "properties": {
+      "step": { "type": "string", "minLength": 1 },
+      "tail": { "type": "array", "maxItems": 40, "items": { "type": "string" } },
+      "class": { "enum": ["flaky", "stale-branch", "windows-lock", "assertion", "lint", "timeout", "other"] }
+    } } ] },
+    "verdict": { "enum": ["running", "pass", "fail", "uncertain"] },
+    "impact": { "type": "object" },
+    "regression": { "type": "object" }
+  }
+}

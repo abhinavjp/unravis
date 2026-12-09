@@ -1,5 +1,7 @@
 # P-07 live-proof (owner's PC)
 
+> **Changed 2026-12-08 (owner, wizard round 4 answer C: no Bulk add screen).** There is no screen to prove. The live proof now proves the command line path on the real data path: `unravis sources import-list` with the owner own real saved connections and list (a dry run first, then his typed go for the real save, then a second run showing `already-saved`), the route and text mode (P-02), the source manager opening a closed source and closing the least recently used (P-09), the agent listing saved sources (P-10) and the help for the open cap (P-11). It waits for P-02, P-09, P-11 and P-12 and the P-06 verdict. Read any step below that uses the screen (Check, Save, table) as the command line equivalent.
+
 > **Update 2026-12-08.** Step 7 is now a real proof of the owner's answer (D-1 custom): after the restart, an agent-style read of a CLOSED saved source (the owner or builder uses `unravis audit ...` with that source id, read only) opens it; with 8 open, the least recently used closes and the saved list still shows every source; `unravis audit sources list` shows the state of each. Record ids, counts and states only. It also settles the old UNVERIFIED about `audit_list_sources` (verified from code today: it lists open sources only). It waits for P-12.
 
 Item folder: `.forge/bl-1006-bulk-add-sources/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.

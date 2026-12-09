@@ -1,0 +1,232 @@
+{
+  "schema": 1,
+  "item": "rc84-bl1009-p15-audit-planner",
+  "title": "BL-1009 P-15: audit batch planner (fix)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:39:47.621Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:39:47.621Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:39:47.621Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:39:47.621Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:39:47.621Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:246db34"
+          ],
+          "rev": "246db3476bb69b0d6fa2fed8ba83dc9bd2d9474f",
+          "at": "2026-12-08T17:39:48.464Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:246db34"
+          ],
+          "rev": "246db3476bb69b0d6fa2fed8ba83dc9bd2d9474f",
+          "at": "2026-12-08T17:39:56.680Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:f21e8be"
+          ],
+          "rev": "f21e8beaf4f6e63d041d5b96eff8f16a21c3cb13",
+          "at": "2026-12-08T18:08:08.988Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f21e8be"
+          ],
+          "rev": "f21e8beaf4f6e63d041d5b96eff8f16a21c3cb13",
+          "at": "2026-12-08T18:08:29.376Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:98ae7e1"
+          ],
+          "rev": "98ae7e19c019c720c13bdaab5d703b05d284f507",
+          "at": "2026-12-08T18:40:25.320Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:98ae7e1"
+          ],
+          "rev": "98ae7e19c019c720c13bdaab5d703b05d284f507",
+          "at": "2026-12-08T18:40:48.856Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:73d37bd"
+          ],
+          "rev": "73d37bd113bf797b5afdd879c0cd95aed0fe98cb",
+          "at": "2026-12-08T20:13:12.477Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:73d37bd"
+          ],
+          "rev": "73d37bd113bf797b5afdd879c0cd95aed0fe98cb",
+          "at": "2026-12-08T20:13:19.377Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-08T20:13:19.377Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:39:47.621Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:39:47.621Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T17:39:47.621Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1009 P-15: audit batch planner (fix)"
+    },
+    {
+      "at": "2026-12-08T17:39:47.621Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:39:47.621Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:39:47.621Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:39:47.621Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:39:47.621Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:39:47.621Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc84-bl1009-p15-audit-planner\",\"thread\":null,\"backlog\":[\"BL-1009\"]}"
+    },
+    {
+      "at": "2026-12-08T17:39:48.464Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T17:39:56.680Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T18:08:08.988Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T18:08:29.376Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T18:40:25.320Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T18:40:48.856Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T20:13:12.477Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-08T20:13:19.377Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc84-bl1009-p15-audit-planner",
+    "thread": null,
+    "backlog": [
+      "BL-1009"
+    ]
+  }
+}

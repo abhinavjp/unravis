@@ -36,17 +36,23 @@ If you do not answer: not applicable, answered.
 ## D-2: List format and starting point
 
 Kind: Confirm
+Status: answered (2026-12-08), moot.
+Owner answer (2026-12-08): Moot: the screen is dropped (D-5, answer C). The command line and the route read JSON only.
+What changed: nothing to build for the screen; the route and text mode (P-02) stay JSON only, as built for option A.
 
 **Question.** Take only JSON, the same plain text file the command line reads, with "Download an example" and "Start from my saved connections" on the screen (A, recommended), or also accept pasted CSV from a spreadsheet (B, which needs a second reader, a command-line twin and its own item)?
 
 Blocks: what the screen accepts as a list; with A no CSV code is written (P-02, P-03). Where "paste or choose a file" sits waits for the prototype.
 You will need to: nothing.
-Your answer: ____ (type A or B in chat) . Status: open
+Your answer: (none needed, moot since 2026-12-08)
 If you do not answer: A is built; JSON only.
 
 ## D-3: When some rows are refused, may Save still go ahead?
 
 Kind: Choice
+Status: answered (2026-12-08), moot.
+Owner answer (2026-12-08): Moot: there is no Save button (D-5, answer C). The command line keeps saving the valid entries and reporting the rest.
+What changed: no screen wording or screen test to write (P-03, P-05 are held).
 
 **Question.** The command line already saves the valid entries and reports the rest ("one bad entry never stops the others"). Should the screen do the same?
 
@@ -59,12 +65,15 @@ Kind: Choice
 
 Blocks: the words on the Save button and one screen test (P-03, P-05).
 You will need to: nothing.
-Your answer: ____ (type A or B in chat) . Status: open
+Your answer: (none needed, moot since 2026-12-08)
 If you do not answer: A is built; changing to B later is a small screen change.
 
 ## D-4: Taking a whole Save back
 
 Kind: Choice
+Status: answered (2026-12-08), moot.
+Owner answer (2026-12-08): Moot: there is no screen sentence to word (D-5, answer C). Removing saved sources stays out of this item, as in option A.
+What changed: no screen copy to write (P-03 is held).
 
 **Question.** Today a saved source that is not open yet has no remove button. If you press Save on a wrong list of 27 rows, you can take the sources away only by starting tracing and removing each open source with its cross (at most 8 open at once), or by forgetting the saved connection (that removes all its sources). Do we build a way to remove saved sources one by one or all at once?
 
@@ -77,10 +86,26 @@ Kind: Choice
 
 Blocks: only the wording of the sentence shown after Save (P-03 copy).
 You will need to: nothing.
-Your answer: ____ (type A or B in chat) . Status: open
+Your answer: (none needed, moot since 2026-12-08)
 If you do not answer: A is built; there is no remove control and the screen says how a source is taken away today.
 
+## D-5: Is there a Bulk add screen? (wizard id BL1006-USE)
+
+Kind: Choice
+Status: answered (2026-12-08).
+
+**Question (as asked in wizard round 4).** Build a Bulk add screen for adding about 30 sources, or is the command line (`unravis sources import-list`) enough?
+
+Owner answer (2026-12-08): C. No Bulk add screen: the command line is enough. (nachi, own message, 8 Dec 2026 18:23 UTC, wizard round 4.) The "where does the screen live" question is moot.
+What changed: the Bulk add screen and its prototype are dropped: P-01, P-03, P-04 and P-05 are held and not built. Kept: the route and text mode (P-02), the file error detail (P-08), the source manager with the smart 8-open handling (P-09), the agent listing saved sources (P-10), the help for the open cap in CLI, MCP and Code Mode (P-11), the evals (P-12), the Opus security review (P-06, no longer covering a screen) and the live proof on the owner PC (P-07, now the command line path). D-2, D-3 and D-4 are moot.
+
+Blocks: nothing.
+You will need to: nothing.
+If you do not answer: not applicable, answered.
+
 ## Prototype approval (BL-1011)
+
+**Moot since 2026-12-08 (D-5, answer C): the Bulk add screen and its prototype (P-01) are dropped. Nothing of this item goes to the BL-1011 round.** The text below is kept for reference.
 
 This is a step, not a question with options. The factory records your approval; the build packets check it.
 
@@ -89,6 +114,8 @@ You will need to: in the BL-1011 meeting, look at the bulk add prototype (made b
 If you do not answer: nothing from this item beyond the prototype is built; bulk add stays command-line only (`unravis sources import-list`).
 
 ## Waits for prototype (BL-1011)
+
+**Moot since 2026-12-08 (D-5, answer C): there is no screen.** The list below is kept for reference.
 
 - Where the entry point lives (Connections page button, Connections drawer, Add data tab) and the click path from home.
 - Paste box and file picker together or one first; size of the box; drag-and-drop.
