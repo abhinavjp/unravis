@@ -11,13 +11,15 @@ const INTEGERS = ['scopeViolations', 'retries', 'tokensIn', 'tokensOut', 'tokens
 const NUMBERS = ['elapsedSeconds', 'costUsd', 'claudeVerifyMinutes'];
 const METRICS = ['firstPassAccepted', ...INTEGERS, ...NUMBERS];
 const GROUP_KEYS = ['harness', 'model', 'effort', 'taskType', 'lane'];
-const OPTIONAL_KEYS = ['actionId', 'verifyResult'];
+const OPTIONAL_KEYS = ['actionId', 'verifyResult', 'basis', 'outcomeBasis'];
 
 export function validateEntry(entry) {
   exactKeys(entry, [...LEDGER_KEYS, ...OPTIONAL_KEYS.filter((key) => Object.hasOwn(entry, key))], 'Ledger entry');
-  for (const key of OPTIONAL_KEYS) {
+  for (const key of ['actionId', 'verifyResult']) {
     if (Object.hasOwn(entry, key)) requireValid(entry[key] === null || typeof entry[key] === 'string', `${key} must be a string or null`);
   }
+  if (Object.hasOwn(entry, 'basis')) requireValid(['derived', 'claude-verified', 'patch-lines', 'pr-closed', 'no-patch', 'unknown'].includes(entry.basis), 'Invalid basis');
+  if (Object.hasOwn(entry, 'outcomeBasis')) requireValid(['patch-lines', 'pr-closed', 'no-patch', 'unknown'].includes(entry.outcomeBasis), 'Invalid outcomeBasis');
   for (const key of ['id', 'task']) requireValid(typeof entry[key] === 'string', `${key} must be a string`);
   for (const key of ['item', 'lane', 'model', 'effort', 'notes']) {
     requireValid(entry[key] === null || typeof entry[key] === 'string', `${key} must be a string or null`);
@@ -25,7 +27,7 @@ export function validateEntry(entry) {
   requireValid(utc(entry.at), 'at must be an ISO UTC timestamp');
   requireValid(['implement', 'review', 'analysis', 'probe', 'other'].includes(entry.taskType), 'Invalid taskType');
   requireValid(['codex', 'cursor', 'droid', 'hub', 'claude-subagent', 'other'].includes(entry.harness), 'Invalid harness');
-  requireValid(['accepted', 'rejected', 'reworked', 'abandoned', 'pending', 'unreviewed'].includes(entry.outcome), 'Invalid outcome');
+  requireValid(['accepted', 'rejected', 'reworked', 'abandoned', 'pending', 'unreviewed', 'unknown'].includes(entry.outcome), 'Invalid outcome');
   requireValid(entry.firstPassAccepted === null || typeof entry.firstPassAccepted === 'boolean',
     'firstPassAccepted must be a boolean or null');
   for (const key of INTEGERS) {
@@ -89,39 +91,65 @@ export function addEntry(root, entry) {
     requireValid(!entries.some(({ id }) => id === entry.id),
       `Duplicate id ${JSON.stringify(entry.id)} (new entry on line ${entries.length + 1})`);
     const ordered = Object.fromEntries([...LEDGER_KEYS, ...OPTIONAL_KEYS.filter((key) => Object.hasOwn(entry, key))].map((key) => [key, entry[key]]));
-    const line = Buffer.from(JSON.stringify(ordered) + '\n');
-    const fd = fs.openSync(file, 'a');
-    try {
-      if (fs.writeSync(fd, line) !== line.length) throw new FactoryError(`Incomplete write to ${file}`);
-    } finally {
-      fs.closeSync(fd);
-    }
+    appendEntries(file, [ordered]);
     return entry.id;
   });
 }
 
-// Repo entries plus auto-swept entries whose id is not in the repo ledger (repo wins).
-// Invalid or unreadable auto lines are skipped; the count is on the array as `.skipped`.
-export function readMergedLedger(root, autoFile) {
-  const merged = readLedger(root);
-  const ids = new Set(merged.map(({ id }) => id));
+function appendEntries(file, entries, needsNewline = false) {
+  const data = Buffer.from((needsNewline ? '\n' : '') + entries.map((entry) => JSON.stringify(entry) + '\n').join(''));
+  const fd = fs.openSync(file, 'a');
+  try {
+    if (fs.writeSync(fd, data) !== data.length) throw new FactoryError(`Incomplete write to ${file}`);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function readAutoLedger(file, { strict = false } = {}) {
+  const entries = new Map();
   let skipped = 0;
   let text = '';
   try {
-    text = fs.readFileSync(autoFile, 'utf8');
-  } catch {
-    // Missing or unreadable auto file: repo entries only.
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (strict && error.code !== 'ENOENT') throw error;
   }
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     try {
       const entry = validateEntry(JSON.parse(line));
-      if (ids.has(entry.id)) continue;
-      ids.add(entry.id);
-      merged.push(entry);
+      entries.set(entry.id, entry);
     } catch {
       skipped++;
     }
+  }
+  return { entries, skipped, needsNewline: text !== '' && !text.endsWith('\n') };
+}
+
+// Commit only updates based on the current row, so concurrent sweeps cannot overwrite fresher evidence.
+export function appendAutoEntries(file, entries, previous) {
+  if (!entries.length) return [];
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  return withLock(file, () => {
+    const current = readAutoLedger(file, { strict: true });
+    const appended = entries.filter((entry) => {
+      validateEntry(entry);
+      const latest = current.entries.get(entry.id);
+      return latest?.basis !== 'claude-verified' && JSON.stringify(latest) === JSON.stringify(previous.get(entry.id));
+    });
+    if (appended.length) appendEntries(file, appended, current.needsNewline);
+    return appended;
+  });
+}
+
+// Repo entries win. For the auto ledger, the last valid line for a job is current.
+export function readMergedLedger(root, autoFile) {
+  const merged = readLedger(root);
+  const ids = new Set(merged.map(({ id }) => id));
+  const { entries, skipped } = readAutoLedger(autoFile);
+  for (const entry of entries.values()) {
+    if (!ids.has(entry.id)) merged.push(entry);
   }
   merged.skipped = skipped;
   return merged;
