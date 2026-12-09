@@ -1,12 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import {
   exactKeys, itemName, localPath, lstat, nonempty, parseJson, requireAllowed,
   requireValid, utc, withLock,
 } from './cli-util.mjs';
 
 const { order, optional, requiredGates } = JSON.parse(fs.readFileSync(new URL('../stages.json', import.meta.url), 'utf8'));
+const { enforcedFrom, records } = JSON.parse(fs.readFileSync(new URL('../evidence-cutover.json', import.meta.url), 'utf8'));
+const grandfathered = new Set(records);
 export const STATE_KEYS = ['schema', 'item', 'title', 'stage', 'stages', 'handoff', 'blockers', 'decisions', 'history'];
 const LINK_KEYS = ['pr', 'branch', 'thread', 'backlog'];
 const BACKLOG_ID = /^[A-Z][A-Z0-9]*-[A-Z]*[0-9]+$/u;
@@ -18,6 +22,9 @@ const DECISION_KEYS = ['ref', 'summary'];
 const HISTORY_KEYS = ['at', 'event', 'stage', 'detail'];
 const RESULTS = ['pass', 'fail', 'uncertain', 'skipped', 'error'];
 const SHA = /^[0-9a-f]{4,64}$/iu;
+const GATE_RESULT_PREFIX = 'gate-result:';
+const GATE_RESULT_REF = /^gate-result:sha256:([0-9a-fA-F]{64})$/u;
+export const SYNC_EVIDENCE_DIR = 'sync-evidence';
 const stageName = (value) => order.includes(value) || value === 'done';
 const ordered = (object, keys) => Object.fromEntries(keys.map((key) => [key, object[key]]));
 
@@ -45,7 +52,60 @@ function validateGate(gate, label) {
   requireValid(gate.note === null || typeof gate.note === 'string', `${label} note must be a string or null`);
 }
 
-function validateStage(state, name, index, current) {
+export function evidenceEnforced() {
+  const from = process.env.FACTORY_EVIDENCE_ENFORCED_FROM ?? enforcedFrom;
+  if (from === null) return false;
+  requireValid(/^\d{4}-\d\d-\d\d$/u.test(from) && utc(`${from}T00:00:00Z`), 'Evidence enforcement requires an ISO date (YYYY-MM-DD)');
+  return new Date().toISOString().slice(0, 10) >= from;
+}
+
+function gitDirectory(cwd, ...args) {
+  const result = spawnSync('git', ['rev-parse', ...args], { cwd, encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  return result.status === 0 ? path.resolve(cwd, result.stdout.trim()) : null;
+}
+
+function resolvesEvidence(ref, context) {
+  if (!nonempty(ref)) return false;
+  const digest = GATE_RESULT_REF.exec(ref)?.[1]?.toLowerCase();
+  if (ref.startsWith(GATE_RESULT_PREFIX) && !digest) return false;
+  if (context.root === undefined) context.root = gitDirectory(fileURLToPath(new URL('.', import.meta.url)), '--show-toplevel');
+  const { root } = context;
+  try {
+    if (digest) {
+      if (!root) return true;
+      context.archive ??= gitDirectory(root, '--git-path', `factory/${SYNC_EVIDENCE_DIR}`) ??
+        path.join(root, '.git', 'factory', SYNC_EVIDENCE_DIR);
+      const file = path.join(context.archive, `${digest}.json`);
+      const stat = fs.statSync(file, { throwIfNoEntry: false });
+      return !stat || (stat.isFile() && createHash('sha256').update(fs.readFileSync(file)).digest('hex') === digest);
+    }
+
+    const segments = ref.split(/[\\/]/u);
+    if (!root || path.posix.isAbsolute(ref) || path.win32.isAbsolute(ref) || ref.includes(':') || segments.includes('..')) return false;
+    const realRoot = fs.realpathSync(root);
+    const file = fs.realpathSync(path.resolve(realRoot, ...segments));
+    const relative = path.relative(realRoot, file);
+    return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative) && fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function validateGateEvidence(context, item, stage, index, gate, label) {
+  if (context.enforced) {
+    // Bind the snapshot to the item, stage and position so a copied record cannot reuse its exemption.
+    const hash = createHash('sha256').update(JSON.stringify([item, stage, index, ordered(gate, GATE_KEYS)])).digest('hex');
+    if (grandfathered.has(hash)) return;
+    requireValid(gate.evidence.length > 0, `${label} (${gate.name} at ${gate.at}) has no evidence`);
+  }
+  for (const ref of gate.evidence) {
+    if (context.enforced || ref.startsWith(GATE_RESULT_PREFIX)) {
+      requireValid(resolvesEvidence(ref, context), `${label} (${gate.name} at ${gate.at}) has unresolved evidence ${JSON.stringify(ref)}`);
+    }
+  }
+}
+
+function validateStage(state, name, index, current, evidence) {
   const entry = state.stages[name];
   const label = `Stage ${name}`;
   exactKeys(entry, STAGE_KEYS, label);
@@ -55,7 +115,11 @@ function validateStage(state, name, index, current) {
   requireValid(entry.status !== 'not-needed' || optional.includes(name), `${label} cannot be skipped`);
   requireValid(utc(entry.updatedAt), `${label} has an invalid UTC timestamp`);
   requireValid(Array.isArray(entry.gates), `${label} gates must be an array`);
-  entry.gates.forEach((gate, i) => validateGate(gate, `${label} gate ${i + 1}`));
+  entry.gates.forEach((gate, i) => {
+    const gateLabel = `${label} gate ${i + 1}`;
+    validateGate(gate, gateLabel);
+    validateGateEvidence(evidence, state.item, name, i, gate, gateLabel);
+  });
   if (entry.status === 'pending' || entry.status === 'invalidated' || entry.status === 'skipped') {
     requireValid(entry.gates.length === 0, `${label} has gate records while ${entry.status}`);
   } else if (entry.status === 'passed') {
@@ -76,7 +140,7 @@ function validateLinks(links) {
     'Links backlog must be unique and sorted');
 }
 
-export function validateState(state, expectedItem = state?.item) {
+export function validateState(state, expectedItem = state?.item, root) {
   exactKeys(state, state !== null && typeof state === 'object' && Object.hasOwn(state, 'links')
     ? [...STATE_KEYS, 'links'] : STATE_KEYS, 'State');
   if (Object.hasOwn(state, 'links')) validateLinks(state.links);
@@ -86,7 +150,8 @@ export function validateState(state, expectedItem = state?.item) {
   requireValid(stageName(state.stage), 'Invalid current stage');
   exactKeys(state.stages, order, 'Stages');
   const current = state.stage === 'done' ? order.length : order.indexOf(state.stage);
-  order.forEach((name, index) => validateStage(state, name, index, current));
+  const evidence = { root, enforced: evidenceEnforced() };
+  order.forEach((name, index) => validateStage(state, name, index, current, evidence));
 
   if (state.handoff !== null) {
     exactKeys(state.handoff, HANDOFF_KEYS, 'Handoff');
@@ -122,7 +187,7 @@ function stateFile(root, item) {
 export function readState(root, item) {
   const file = stateFile(root, item);
   try {
-    return validateState(parseJson(fs.readFileSync(file, 'utf8'), 'Invalid JSON'), item);
+    return validateState(parseJson(fs.readFileSync(file, 'utf8'), 'Invalid JSON'), item, root);
   } catch (error) {
     throw new Error(`${file}: ${error.message}`);
   }
@@ -141,8 +206,8 @@ export function stateStatus(state) {
   return { item: state.item, stage: state.stage, unmetGates: unmetGates(state).length, openBlockers: openBlockers(state).length };
 }
 
-function writeState(file, state) {
-  validateState(state);
+function writeState(root, file, state) {
+  validateState(state, state.item, root);
   const stable = ordered(state, STATE_KEYS);
   if (state.links) stable.links = ordered(state.links, LINK_KEYS);
   stable.stages = ordered(state.stages, order);
@@ -227,7 +292,7 @@ export function init(root, item, title, { links, stage: startStage } = {}) {
       else record(state, at, 'skipped', name, `not needed: started at ${stage} (light work item)`);
     }
     if (links && Object.keys(links).length) record(state, at, 'linked', stage, JSON.stringify(state.links));
-    return writeState(file, state);
+    return writeState(root, file, state);
   });
 }
 
@@ -258,7 +323,7 @@ function mutate(root, item, event, change) {
     const at = new Date().toISOString();
     const [stage, detail] = change(state, at);
     record(state, at, event, stage, detail);
-    return writeState(file, state);
+    return writeState(root, file, state);
   });
 }
 

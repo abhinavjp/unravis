@@ -6,6 +6,8 @@
   "additionalProperties": false,
   "required": ["id", "at", "item", "task", "taskType", "harness", "lane", "model", "effort", "outcome", "firstPassAccepted", "scopeViolations", "retries", "elapsedSeconds", "tokensIn", "tokensOut", "tokensCached", "tokensTotal", "costUsd", "costBasis", "claudeVerifyMinutes", "claudeVerifyTokens", "notes"],
   "properties": {
+    "basis": { "enum": ["derived", "claude-verified", "patch-lines", "pr-closed", "no-patch", "unknown"] },
+    "outcomeBasis": { "enum": ["patch-lines", "pr-closed", "no-patch", "unknown"] },
     "actionId": { "type": ["string", "null"] },
     "verifyResult": { "type": ["string", "null"] },
     "id": {
@@ -38,7 +40,7 @@
       "type": ["string", "null"]
     },
     "outcome": {
-      "enum": ["accepted", "rejected", "reworked", "abandoned", "pending", "unreviewed"]
+      "enum": ["accepted", "rejected", "reworked", "abandoned", "pending", "unreviewed", "unknown"]
     },
     "firstPassAccepted": {
       "type": ["boolean", "null"]
