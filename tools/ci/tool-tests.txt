@@ -97,3 +97,5 @@ node tools/factory/attest/test-bundle.mjs
 node tools/factory/test-hand-recorded.mjs
 node tools/factory/test-statuses-labels.mjs
 node tools/factory/dispatch/test-fill.mjs
+node tools/factory/conduct/test-wiring-1.mjs
+node tools/factory/dispatch/test-dispatch.mjs
