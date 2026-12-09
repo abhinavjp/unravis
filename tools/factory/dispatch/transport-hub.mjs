@@ -35,7 +35,7 @@ function slimBundle(root, rev) {
   if (typeof rev !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(rev)) throw new Error('invalid revision');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hubjob-'));
   const work = path.join(tmp, 'repo');
-  const git = (cwd, args, input) => execFileSync('git', args, { cwd, input, maxBuffer: 256 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
+  const git = (cwd, args, input) => execFileSync('git', args, { cwd, input, maxBuffer: 256 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   try {
     fs.mkdirSync(work);
     const commit = git(root, ['cat-file', 'commit', rev]).toString('utf8');
