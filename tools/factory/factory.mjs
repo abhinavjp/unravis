@@ -6,7 +6,12 @@ import * as state from './lib/state.mjs';
 import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
 
 // Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
-const scripts = { queue: 'queue.mjs', sync: 'sync.mjs', 'auto-start': 'auto-start.mjs', sweep: 'sweep/sweep.mjs' };
+const scripts = {
+  queue: 'queue.mjs',
+  sync: 'sync.mjs',
+  'auto-start': 'auto-start.mjs',
+  sweep: 'sweep/sweep.mjs',
+};
 
 function runScript(command, args) {
   const file = fileURLToPath(new URL(scripts[command], import.meta.url));
