@@ -83,3 +83,7 @@ node tools/factory/dispatch/test-guard.mjs
 node tools/factory/learn/test-report.mjs
 node tools/factory/test-gate-impact.mjs
 node tools/factory/learn/test-timing.mjs
+node tools/factory/conduct/test-derive.mjs
+node tools/factory/test-closedby.mjs
+node tools/factory/rounds/test-desk.mjs
+node tools/ci/test-prepush-scoped.mjs

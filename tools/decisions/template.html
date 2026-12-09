@@ -691,6 +691,7 @@ function renderQuestion(q){
   w.append(h('p',{class:'counter',text:'Question '+(idx+1)+' of '+order.length+'  \u00b7  '+String(W.rounds[o.ri].title).replace(/^Round \d+ of \d+: /,'')}));
   w.append(h('h1',{text:q.title,tabindex:'-1',id:'qtitle'}));
   var rl0=recLine(q); if(rl0) w.append(rl0);
+  if(W.origin==='claude-asks') w.append(h('p',{'data-testid':'question-because',text:q.because}));
   (q.compare||[]).forEach(function(c){ w.append(renderCompare(c)); });
   if(q.visual){ var vz=h('div',{class:'visual'}); vz.innerHTML=q.visual; w.append(vz); }
   (q.widgets||[]).forEach(function(g){ w.append(renderWidget(g)); });
@@ -754,6 +755,7 @@ function renderWelcome(){
   var any=Object.keys(S.ans).some(function(k){ var q=qById[k]; return q && status(q)!=='none'; });
   var w=h('div',{});
   w.append(h('h1',{text:W.title||'',class:'wide'}));
+  if(W.origin==='claude-asks') w.append(h('p',{class:'banner','data-testid':'claude-asks',text:'Claude asks: '+W.because}));
   if(W.subtitle) w.append(h('p',{class:'muted',text:W.subtitle}));
   w.append(h('p',{text:W.purposeLine||''}));
   w.append(h('p',{class:'muted',text:(W.build||'')+(W.build?'. ':'')+total+' questions in '+R+(R===1?' round':' rounds')+', about '+W.minutes+' minutes.'}));

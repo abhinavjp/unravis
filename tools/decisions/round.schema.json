@@ -5,7 +5,10 @@
   "description": "Data slot of template.html (window.WIZARD). Documentation of what the template reads; lib/round.mjs is the enforcing validator and adds cross-checks (unique ids, every question in exactly one round, recommendation required, images resolve, size < 6 MB, no <script).",
   "type": "object",
   "required": ["storageKey", "title", "build", "minutes", "rounds", "questions"],
+  "allOf": [{ "if": { "properties": { "origin": { "const": "claude-asks" } }, "required": ["origin"] }, "then": { "required": ["because"], "properties": { "questions": { "items": { "required": ["because"] } } } }, "else": { "not": { "required": ["because"] }, "properties": { "questions": { "items": { "not": { "required": ["because"] } } } } } }],
   "properties": {
+    "origin": { "const": "claude-asks" },
+    "because": { "type": "string", "pattern": "^(?![\\s\\S]*<[^>]*>)[\\s\\S]*\\S[\\s\\S]*$" },
     "item": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Work item id. Set by decisions.mjs publish." },
     "roundId": { "type": "string", "description": "R1, R2, ... Assigned by publish." },
     "revision": { "type": "integer", "minimum": 1 },
@@ -52,6 +55,7 @@
         "visual": { "type": "string", "description": "Legacy agent-authored HTML." },
         "example": { "type": "string", "description": "Shown as 'In everyday terms'." },
         "why": { "type": "string", "description": "Shown after 'My pick:'." },
+        "because": { "type": "string", "pattern": "^(?![\\s\\S]*<[^>]*>)[\\s\\S]*\\S[\\s\\S]*$", "description": "Plain-text reason required for each Claude asks question." },
         "recommendation": { "type": "string", "description": "Required. Reasoned recommendation, shown under 'Explain more'." },
         "explain": { "type": "string", "description": "HTML shown when the person picks 'Not sure'." },
         "details": { "type": "string", "description": "HTML inside 'Explain more'." },

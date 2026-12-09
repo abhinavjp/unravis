@@ -15,6 +15,7 @@ export const STATE_KEYS = ['schema', 'item', 'title', 'stage', 'stages', 'handof
 const LINK_KEYS = ['pr', 'branch', 'thread', 'backlog'];
 const BACKLOG_ID = /^[A-Z][A-Z0-9]*-[A-Z]*[0-9]+$/u;
 const STAGE_KEYS = ['status', 'gates', 'updatedAt'];
+const CLOSED_BY_KEYS = ['pr', 'mergeSha', 'unmetGates'];
 const GATE_KEYS = ['name', 'result', 'evidence', 'rev', 'at', 'note'];
 const HANDOFF_KEYS = ['summary', 'next', 'updatedAt'];
 const BLOCKER_KEYS = ['id', 'text', 'since', 'resolvedAt'];
@@ -22,6 +23,7 @@ const DECISION_KEYS = ['ref', 'summary'];
 const HISTORY_KEYS = ['at', 'event', 'stage', 'detail'];
 const RESULTS = ['pass', 'fail', 'uncertain', 'skipped', 'error'];
 const SHA = /^[0-9a-f]{4,64}$/iu;
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu;
 const GATE_RESULT_PREFIX = 'gate-result:';
 const GATE_RESULT_REF = /^gate-result:sha256:([0-9a-fA-F]{64})$/u;
 export const SYNC_EVIDENCE_DIR = 'sync-evidence';
@@ -30,8 +32,12 @@ const ordered = (object, keys) => Object.fromEntries(keys.map((key) => [key, obj
 
 export function unmetGates(state) {
   if (state.stage === 'done') return [];
-  const latest = new Map(state.stages[state.stage].gates.map((gate) => [gate.name, gate]));
-  return requiredGates[state.stage].filter((name) => {
+  return unmetStageGates(state.stages[state.stage], state.stage);
+}
+
+function unmetStageGates(entry, stage) {
+  const latest = new Map(entry.gates.map((gate) => [gate.name, gate]));
+  return requiredGates[stage].filter((name) => {
     const gate = latest.get(name);
     return gate?.result !== 'pass' || !gate.evidence.some(nonempty);
   });
@@ -105,10 +111,24 @@ function validateGateEvidence(context, item, stage, index, gate, label) {
   }
 }
 
+function validateClosedBy(closedBy, label, stage) {
+  exactKeys(closedBy, CLOSED_BY_KEYS, label);
+  const { pr, mergeSha, unmetGates } = closedBy;
+  requireValid(Number.isSafeInteger(pr) && pr >= 1, `${label} pr must be a positive integer`);
+  requireValid(typeof mergeSha === 'string' && FULL_SHA.test(mergeSha), `${label} has an invalid mergeSha`);
+  requireValid(Array.isArray(unmetGates) && [...unmetGates].every(nonempty) && new Set(unmetGates).size === unmetGates.length,
+    `${label} unmetGates must be an array of unique nonblank gate names`);
+  if (stage !== undefined) {
+    requireValid(unmetGates.every((gate) => requiredGates[stage].includes(gate)),
+      `${label} unmetGates contains a non-required gate for ${stage}`);
+  }
+}
+
 function validateStage(state, name, index, current, evidence) {
   const entry = state.stages[name];
   const label = `Stage ${name}`;
-  exactKeys(entry, STAGE_KEYS, label);
+  const hasClosure = entry !== null && typeof entry === 'object' && Object.hasOwn(entry, 'closedBy');
+  exactKeys(entry, hasClosure ? [...STAGE_KEYS, 'closedBy'] : STAGE_KEYS, label);
   const allowed = index < current ? ['passed', 'not-needed', 'skipped']
     : index === current ? ['active'] : ['pending', 'invalidated', 'not-needed'];
   requireValid(allowed.includes(entry.status), `${label} has invalid status ${entry.status} for current stage ${state.stage}`);
@@ -120,10 +140,17 @@ function validateStage(state, name, index, current, evidence) {
     validateGate(gate, gateLabel);
     validateGateEvidence(evidence, state.item, name, i, gate, gateLabel);
   });
-  if (entry.status === 'pending' || entry.status === 'invalidated' || entry.status === 'skipped') {
+  if (hasClosure) {
+    requireValid(entry.status === 'passed', `${label} must be passed to have closedBy`);
+    validateClosedBy(entry.closedBy, `${label} closedBy`, name);
+    const unmet = unmetStageGates(entry, name);
+    const listed = new Set(entry.closedBy.unmetGates);
+    requireValid(unmet.length === listed.size && unmet.every((gate) => listed.has(gate)),
+      `${label} closedBy unmet gates do not match recorded gates`);
+  } else if (entry.status === 'pending' || entry.status === 'invalidated' || entry.status === 'skipped') {
     requireValid(entry.gates.length === 0, `${label} has gate records while ${entry.status}`);
   } else if (entry.status === 'passed') {
-    const unmet = unmetGates({ ...state, stage: name });
+    const unmet = unmetStageGates(entry, name);
     requireValid(unmet.length === 0, `${label} is passed with unmet gates: ${unmet.join(', ')}`);
   }
 }
@@ -214,6 +241,7 @@ function writeState(root, file, state) {
   for (const name of order) {
     const stage = ordered(state.stages[name], STAGE_KEYS);
     stage.gates = stage.gates.map((gate) => ordered(gate, GATE_KEYS));
+    if (state.stages[name].closedBy) stage.closedBy = ordered(state.stages[name].closedBy, CLOSED_BY_KEYS);
     stable.stages[name] = stage;
   }
   if (stable.handoff) stable.handoff = ordered(stable.handoff, HANDOFF_KEYS);
@@ -321,7 +349,10 @@ function mutate(root, item, event, change) {
   return withLock(file, () => {
     const state = readState(root, item);
     const at = new Date().toISOString();
-    const [stage, detail] = change(state, at);
+    const result = change(state, at);
+    // Null is an explicit no-op: existing mutations returning [stage, detail] still write and record history.
+    if (result === null) return state;
+    const [stage, detail] = result;
     record(state, at, event, stage, detail);
     return writeState(root, file, state);
   });
@@ -372,6 +403,50 @@ export function advance(root, item) {
   });
 }
 
+function verifyDevelopAncestor(root, { mergeSha }) {
+  const result = spawnSync('git', ['merge-base', '--is-ancestor', mergeSha, 'refs/remotes/origin/develop'],
+    { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  if (result.status === 0) return { merged: true };
+  if (result.status === 1) {
+    const shallow = spawnSync('git', ['rev-parse', '--is-shallow-repository'],
+      { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 10000 });
+    if (shallow.status === 0 && shallow.stdout.trim() === 'false') return { merged: false };
+  }
+  return { merged: null };
+}
+
+// Record a verified merge, deriving unmet gates solely from the local stage records.
+export function closeOnMerge(root, item, { pr, mergeSha }, { verifyMerge = (value) => verifyDevelopAncestor(root, value) } = {}) {
+  validateClosedBy({ pr, mergeSha, unmetGates: [] }, 'Merge record');
+  return mutate(root, item, 'closed on merge', (state, at) => {
+    requireAllowed(state.links?.pr === pr, `PR ${pr} does not match the linked PR`);
+    const recorded = state.stages.merge.closedBy;
+    if (state.stage === 'done' && recorded) {
+      requireAllowed(recorded.pr === pr && recorded.mergeSha.toLowerCase() === mergeSha.toLowerCase(),
+        'Work item is already closed by a different merge');
+    }
+    let verification;
+    try {
+      verification = verifyMerge({ pr, mergeSha });
+    } catch {
+      verification = null;
+    }
+    requireAllowed(verification?.merged === true,
+      verification?.merged === false ? `PR ${pr} is not merged into origin/develop` : `Merge verification unknown for PR ${pr}`);
+    if (state.stage === 'done' && recorded) return null;
+    for (const name of order) {
+      const entry = state.stages[name];
+      if (['not-needed', 'skipped'].includes(entry.status) && name !== 'merge') continue;
+      const unmet = unmetStageGates(entry, name);
+      if (entry.status === 'passed' && name !== 'merge') continue;
+      entry.closedBy = { pr, mergeSha, unmetGates: unmet };
+      setStage(state, name, 'passed', at);
+    }
+    state.stage = 'done';
+    return ['done', `PR #${pr} merged at ${mergeSha}`];
+  });
+}
+
 export function skip(root, item, stage, reason) {
   requireValid(order.includes(stage), `Unknown stage: ${stage}`);
   requireValid(nonempty(reason), '--reason is required');
@@ -392,14 +467,20 @@ export function invalidate(root, item, from, reason) {
     requireAllowed(order.slice(0, index).every((name) =>
       ['passed', 'not-needed', 'skipped'].includes(state.stages[name].status)), `Cannot invalidate from ${from} with unfinished earlier stages`);
     // Keep the removed records in the history detail, whose shape is a string.
-    const stages = {};
+    const archive = { reason, stages: {} };
     for (const name of order.slice(index)) {
-      stages[name] = state.stages[name].gates.map((entry) => ordered(entry, GATE_KEYS));
-      state.stages[name].gates = [];
+      const entry = state.stages[name];
+      archive.stages[name] = entry.gates.map((gate) => ordered(gate, GATE_KEYS));
+      if (entry.closedBy) {
+        archive.closedBy ??= {};
+        archive.closedBy[name] = ordered(entry.closedBy, CLOSED_BY_KEYS);
+        delete entry.closedBy;
+      }
+      entry.gates = [];
       setStage(state, name, name === from ? 'active' : 'invalidated', at);
     }
     state.stage = from;
-    return [from, JSON.stringify({ reason, stages })];
+    return [from, JSON.stringify(archive)];
   });
 }
 

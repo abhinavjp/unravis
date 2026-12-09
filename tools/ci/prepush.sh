@@ -12,7 +12,18 @@
 # (PREPUSH_LOCK_WAIT_SECS, PREPUSH_LOCK_PROGRESS_SECS; docs/ci/THREAD-GATE.md).
 set -uo pipefail
 
+if [[ " $* " == *" --scoped "* ]] && [ "${PREPUSH_SCOPED_CHILD:-}" != "$PPID" ]; then
+  command -v timeout >/dev/null 2>&1 || { echo "prepush: scoped run requires timeout" >&2; exit 2; }
+  scoped_limit="${PREPUSH_SCOPED_LIMIT_SECS:-295}"
+  if [[ ! "$scoped_limit" =~ ^[1-9][0-9]{0,2}$ ]] || [ "$scoped_limit" -gt 295 ]; then
+    echo "prepush: PREPUSH_SCOPED_LIMIT_SECS must be between 1 and 295" >&2; exit 2
+  fi
+  # exec makes timeout's PID the parent of the inner bash, binding the marker to this invocation.
+  export PREPUSH_SCOPED_CHILD="$$"
+  exec timeout -k 3s "${scoped_limit}s" bash "$0" "$@"
+fi
 base="origin/develop"; fetch=1; tests=1; web=1; PP_SCOPE=full
+[[ " $* " == *" --scoped "* ]] && PP_SCOPE=scoped
 PP_RUN_START="$SECONDS"; PP_RUN_ID="$$-$RANDOM-$RANDOM"
 PP_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 pp_script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -21,8 +32,10 @@ pp_script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 tmp=""; finished=0
 cleanup() {
   [ -n "${watch_pid:-}" ] && kill "$watch_pid" 2>/dev/null
+  # The timeout's hard kill may arrive while a leaked log writer keeps a pipe open.
+  if [ "$PP_SCOPE" = scoped ] && [ "$PP_FINAL_WRITTEN" = 0 ]; then pp_write_result ended-early; fi
   pp_close_log
-  if [ "$PP_FINAL_WRITTEN" = 0 ]; then pp_write_result ended-early; fi
+  if [ "$PP_SCOPE" != scoped ] && [ "$PP_FINAL_WRITTEN" = 0 ]; then pp_write_result ended-early; fi
   if [ "$finished" = 0 ]; then printf '\nprepush: ENDED EARLY, this run is NOT a pass.\n'; pp_summary; fi
   [ -z "$PP_RESULT_PATH" ] || printf 'prepush: gate result: %s\n' "$PP_RESULT_PATH"
   [ -z "$tmp" ] || rm -rf "$tmp"
@@ -39,6 +52,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --base) [ $# -ge 2 ] || { echo "--base needs a value" >&2; exit 2; }; base="$2"; shift ;;
     --no-fetch) fetch=0 ;;
+    --scoped) ;;
     --skip-tests) tests=0 ;;
     --skip-web) web=0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -149,6 +163,10 @@ else
 fi
 pp_end
 
+if [ "$PP_SCOPE" = scoped ] && [ "${#fails[@]}" -gt 0 ]; then
+  pp_skip_rest "branch is not current"
+  finish
+fi
 changed="$(git diff --no-renames --name-only "$base" HEAD)"
 if [ -z "$changed" ]; then
   echo "nothing changed against $base"
@@ -167,12 +185,21 @@ else echo "ok"; fi
 pp_end
 
 pp_begin 3
-scope="$(node tools/ci/fast-scope.mjs --base "$base" --head HEAD 2>&1)" || { fail "fast-scope failed: $scope"; scope=""; }
+if [ "$PP_SCOPE" = scoped ]; then
+  scope="$(node tools/ci/impact.mjs --base "$base" --head HEAD 2>&1)" || { fail "impact selection failed: $scope"; scope=""; }
+else
+  scope="$(node tools/ci/fast-scope.mjs --base "$base" --head HEAD 2>&1)" || { fail "fast-scope failed: $scope"; scope=""; }
+fi
 printf '%s\n' "$scope" | head -12
 getv() { printf '%s\n' "$scope" | sed -n "s/^$1=//p" | head -1; }
 go_on="$(getv go)"; web_on="$(getv web)"; packages="$(getv packages)"
 pp_end
 
+if [ "$PP_SCOPE" = scoped ] && [ "${#fails[@]}" -gt 0 ]; then pp_skip_rest "impact selection failed"; finish; fi
+if [ "$PP_SCOPE" = scoped ] && [ "$packages" = all ]; then packages="./..."; fi
+if [ "$PP_SCOPE" = scoped ] && [ "$(getv widen)" != true ]; then
+  pp_skip 4 "CI tools not selected by impact"
+else
 pp_begin 4
 bad_t=0
 for t in tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs; do node "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
@@ -185,6 +212,7 @@ node tools/security/check-action-pins.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail 
 node tools/ci/check-hidden-windows.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "a tool starts a child process that can flash a console window (tools/ci/check-hidden-windows.mjs)"; head -20 "$tmp/t.out"; }
 [ "$bad_t" = 0 ] && echo ok
 pp_end
+fi
 
 gofiles="$(git diff --no-renames --diff-filter=d --name-only "$base" HEAD -- '*.go')"
 if [ -n "$gofiles" ]; then
@@ -214,6 +242,7 @@ if [ "$go_on" = "true" ]; then
   GOOS=linux go vet $packages || fail "go vet GOOS=linux"
   pp_end
 
+  if [ "$PP_SCOPE" = scoped ] && [ "$(getv sidecar)" != true ]; then pp_skip 8 "sidecar not selected by impact"; else
   pp_begin 8
   CGO_ENABLED=0 go build -tags tauri_sidecar ./... || fail "go build -tags tauri_sidecar"
   if [ "$tests" = 1 ]; then
@@ -222,6 +251,7 @@ if [ "$go_on" = "true" ]; then
     [ "$rc" = 0 ] || lock_failed "$rc" "go test -tags tauri_sidecar ."
   else pp_partial "build only: the test was skipped by --skip-tests"; fi
   pp_end
+  fi
 
   if [ "$tests" = 1 ]; then
     pp_begin 9
@@ -251,7 +281,9 @@ if [ "$go_on" = "true" ]; then
   else pp_skip 10 "go.mod and go.sum did not change"; fi
 
   gl="$(command -v golangci-lint || ls "$HOME/go/bin/golangci-lint"* 2>/dev/null | head -1 || true)"
-  if [ -n "$gl" ]; then
+  if [ "$PP_SCOPE" = scoped ] && [ "$(getv lint)" != true ]; then
+    pp_skip 11 "lint not selected by impact"
+  elif [ -n "$gl" ]; then
     pp_begin 11
     echo "(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)"
     GOOS=linux "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
@@ -321,5 +353,10 @@ else
 fi
 pp_end
 
+if [ "$PP_SCOPE" = scoped ]; then
+  pp_post impact
+  echo "prepush: sync skipped because this run was scoped."
+  finish "prepush: scoped checks complete; this is not a full pass."
+fi
 pp_post
 finish "prepush: ready to push." sync
