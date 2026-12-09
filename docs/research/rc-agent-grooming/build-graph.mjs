@@ -314,7 +314,7 @@ const perRelease = ['| Release | Packets | Notes |', '|---|---|---|',
   `| rc.84 | ${count((n) => n.release === 'rc.84')} | backend, doors, recorder, docs and the six prototypes for the BL-1011 round |`,
   `| rc.85 | ${count((n) => n.release === 'rc.85')} | screens, lanes, BL-1006 (bulk add and its source manager) and BL-1007 (the B switch) builds, BL-1010 P-06 (audit actor helper), live proofs of rc.85 items |`,
   `| deferred last (later) | ${count((n) => n.release === 'later')} | the central pull of BL-1010 (a PC Unravis copying Blackbox files from many servers); not scheduled, the owner re-opens it |`,
-  `| held | ${count((n) => n.release === 'held')} | BL-1007 packets written for decision D-1 A, superseded by the B plan; kept for reference, never built as written |`,
+  `| held | ${count((n) => n.release === 'held')} | BL-1007 packets written for decision D-1 A (superseded by the B plan) and BL-1006 P-01, P-03, P-04, P-05 (the Bulk add screen, dropped by the owner 2026-12-08); kept for reference, never built |`,
   `| gates | ${gates.length} | not packets: owner decisions, prototype approval, fidelity waiver, typed remote messages, Salt permission |`];
 const kinds = ['| Kind | Packets |', '|---|---|'];
 for (const k of ['build', 'prototype', 'review', 'live-proof', 'docs', 'measure']) kinds.push(`| ${k} | ${count((n) => n.kind === k)} |`);
