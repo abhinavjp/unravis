@@ -103,3 +103,4 @@ node tools/factory/dispatch/test-recovery.mjs
 node tools/factory/judge/test-lint.mjs
 node tools/factory/judge/test-review-diagnosis.mjs
 node tools/factory/actors/test-implement.mjs
+node tools/factory/touch/test-touch.mjs
