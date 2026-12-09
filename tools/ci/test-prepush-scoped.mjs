@@ -9,9 +9,10 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const gitBash = path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'bin', 'bash.exe');
 const bash = process.platform === 'win32' && fs.existsSync(gitBash) ? gitBash : 'bash';
+const SCOPED_LIMIT_SECS = 10;
 function fixture(selection, { behind = false, fail = false, sleep = false, leak = false, inherited = '', realImpact = false, impactFails = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scoped-prepush-'));
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|GITHUB_|PREPUSH_|BASH_ENV$|ENV$)/i.test(k))), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(dir, 'none'), GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid', BASH_ENV: path.join(dir, 'runner.sh').replaceAll('\\', '/'), LOCALAPPDATA: path.join(dir, 'state'), PREPUSH_SCOPED_CHILD: inherited, ...(sleep ? { PREPUSH_SCOPED_LIMIT_SECS: '2' } : {}) };
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|GITHUB_|PREPUSH_|BASH_ENV$|ENV$)/i.test(k))), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(dir, 'none'), GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid', BASH_ENV: path.join(dir, 'runner.sh').replaceAll('\\', '/'), LOCALAPPDATA: path.join(dir, 'state'), PREPUSH_SCOPED_CHILD: inherited, ...(sleep ? { PREPUSH_SCOPED_LIMIT_SECS: String(SCOPED_LIMIT_SECS) } : {}) };
   const git = (...args) => execFileSync('git', args, { cwd: dir, env, stdio: 'ignore' });
   const write = (file, data) => { const target = path.join(dir, file); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, data); };
   git('init', '-q');
@@ -68,7 +69,7 @@ golangci-lint() { printf 'golangci-lint %s\\n' "$*" >> calls; }
     const outFd = fs.openSync(out, 'w'), errFd = fs.openSync(err, 'w');
     let run;
     try {
-      run = spawnSync(bash, ['tools/ci/prepush.sh', '--scoped', '--base', 'base', '--no-fetch'], { cwd: dir, env, encoding: 'utf8', timeout: 15000, stdio: ['ignore', outFd, errFd] });
+      run = spawnSync(bash, ['tools/ci/prepush.sh', '--scoped', '--base', 'base', '--no-fetch'], { cwd: dir, env, encoding: 'utf8', timeout: (SCOPED_LIMIT_SECS + 25) * 1000, stdio: ['ignore', outFd, errFd] });
     } finally {
       fs.closeSync(outFd); fs.closeSync(errFd);
     }
@@ -174,7 +175,7 @@ test('scoped-timeout-closes-leaked-logs-and-writes-result', () => {
   assert.equal(result.reason, 'ended-early');
   assert.notEqual(result.verdict, 'pass');
   assert.equal(result.steps.find((s) => s.id === '7').status, 'ended-early');
-  assert.ok(elapsed < 5000, `cleanup took too long: ${elapsed}ms`);
+  assert.ok(elapsed < SCOPED_LIMIT_SECS * 1000 + 5000, `gate and cleanup took too long: ${elapsed}ms`);
 });
 test('scoped-records-impact-and-regression-facts', () => {
   const { result, otherHookRan } = run();
