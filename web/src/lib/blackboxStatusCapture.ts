@@ -1,5 +1,5 @@
 import { extraCountersProblem, type Settings } from './blackbox';
-import { DEFAULT_LEVEL, levelOf } from './blackboxLevels';
+import { levelOf } from './blackboxLevels';
 import { RECORDER_COLLECTORS, type Selection } from './blackboxChecks';
 
 export const DEFAULT_LOG_FOLDER = 'C:\\inetpub\\logs\\LogFiles';
@@ -22,7 +22,7 @@ export function settingsWithCapture(settings: Settings, selection: Selection, fi
   }
   return {
     ...settings, collectors, intervalSeconds: fields.every,
-    record: { processes: !!ticks.processes, logsCatalogue: !!ticks.logsCatalogue, copyLogsOnSnapshot: !!ticks.copyLogsOnSnapshot, ...(levelOf(selection) !== DEFAULT_LEVEL ? { processScope: levelOf(selection) } : {}) },
+    record: { processes: !!ticks.processes, logsCatalogue: !!ticks.logsCatalogue, copyLogsOnSnapshot: !!ticks.copyLogsOnSnapshot, processScope: levelOf(selection) },
     logPaths: ticks.logsCatalogue ? captureLines(fields.folders) : settings.logPaths,
     counters: { ...settings.counters, extra: ticks.counters ? captureLines(fields.counters) : [] }
   };
