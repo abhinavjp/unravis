@@ -254,6 +254,11 @@ func TestDiskCPUTotalToleratedMissing(t *testing.T) {
 	only := &fakeDiskSource{paths: []string{trp}, readings: []CounterReading{okReading(trp, 0.004)}}
 	if grp := collectDiskCPU(t, newTestDiskCPU(only), time.Unix(1000, 0)); grp == nil || grp.Total == nil || len(grp.Disks) != 0 {
 		t.Fatalf("total only: group = %+v", grp)
+	} else if grp.Total.ReadMs == nil || grp.Total.WriteMs != nil {
+		// One half of the pair missing: the other half is kept, the missing one is absent (never 0), like a per-disk row.
+		t.Fatalf("total only: read=%v write=%v, want read set and write absent", grp.Total.ReadMs, grp.Total.WriteMs)
+	} else if b, _ := json.Marshal(grp.Total); strings.Contains(string(b), "writeMs") {
+		t.Fatalf("total only: JSON %s names writeMs", b)
 	}
 	// Nothing valid at all still leaves the group out.
 	none := &fakeDiskSource{paths: []string{trp}, readings: []CounterReading{{Path: trp, OK: false, Status: 1}}}
