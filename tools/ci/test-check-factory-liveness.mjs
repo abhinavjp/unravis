@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkLiveness, main } from './check-factory-liveness.mjs';
 
@@ -10,16 +11,30 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const workflow = fs.readFileSync(path.resolve(root, '.github/workflows/factory-liveness.yml'), 'utf8');
 const at = Date.parse('2026-12-09T12:00:00Z');
 const sha = 'a'.repeat(40);
+const hour = 60 * 60 * 1000;
+const commit = (age, id = sha) => ({ sha: id, commit: { committer: { date: new Date(at - age).toISOString() } } });
+const commitId = (index) => index.toString(16).padStart(40, '0');
 const heartbeat = (age, state = 'success') => ({
   context: 'factory/conductor', state, created_at: new Date(at - age).toISOString(),
 });
 const ok = (data) => ({ status: 0, stdout: JSON.stringify(data) });
 
-function fixture(pages) {
+function fixture(pages, commits = [commit(60_000)], statuses = {}) {
   const calls = [];
   const run = (cmd, args, options) => {
     calls.push({ cmd, args, options });
-    return calls.length === 1 ? ok({ sha }) : ok(pages);
+    if (calls.length === 1) return ok(commits);
+    if (args[1] !== 'graphql') return ok(pages);
+    const query = args[args.indexOf('-f') + 1];
+    const objects = {};
+    for (const [, key, oid] of query.matchAll(/(c\d+):\s*object\(expression:\s*"([a-f0-9]+)"\)/gu)) {
+      const status = statuses[oid];
+      objects[key] = {
+        __typename: 'Commit', oid,
+        status: status ? { context: { context: status.context, state: status.state.toUpperCase(), createdAt: status.created_at } } : null,
+      };
+    }
+    return ok({ data: { repository: objects } });
   };
   return { calls, run, repo: 'owner/repo', now: () => at };
 }
@@ -94,7 +109,8 @@ function validateWorkflow(text) {
   assert.deepEqual(parsed.permissions, { contents: 'read', statuses: 'read' });
   keys(parsed.jobs, ['liveness']);
   const job = parsed.jobs.liveness;
-  keys(job, ['runs-on', 'timeout-minutes', 'steps']);
+  keys(job, ['if', 'runs-on', 'timeout-minutes', 'steps']);
+  assert.equal(job.if, "${{ vars.FACTORY_LIVENESS_WATCH == 'on' }}");
   assert.equal(job['runs-on'], 'ubuntu-24.04');
   assert.ok(Number.isInteger(job['timeout-minutes']) && job['timeout-minutes'] > 0);
   assert.equal(job.steps.length, 2);
@@ -115,7 +131,7 @@ test('fresh-ok', () => {
   const f = fixture([[{ context: 'other' }, heartbeat(60_000)]]);
   assert.deepEqual(checkLiveness(f), { result: 'ok', reason: 'factory/conductor is fresh (60s)', ageSeconds: 60 });
   assert.deepEqual(f.calls.map(({ cmd, args }) => [cmd, args]), [
-    ['gh', ['api', 'repos/owner/repo/commits/develop']],
+    ['gh', ['api', 'repos/owner/repo/commits?sha=develop&per_page=30']],
     ['gh', ['api', `repos/owner/repo/commits/${sha}/statuses?per_page=100`, '--paginate', '--slurp']],
   ]);
   assert.ok(f.calls.every(({ options }) => options.windowsHide && options.timeout === 30000));
@@ -141,6 +157,7 @@ test('missing-status-fails-with-reason', () => {
   const result = checkLiveness(fixture([[{ context: 'other' }], []]));
   assert.equal(result.result, 'missing');
   assert.match(result.reason, /factory\/conductor status missing on develop head/u);
+  assert.match(result.reason, /newest commit.*60s/u);
   assert.equal(main({ ...fixture([[]]), error: (message) => messages.push(message) }), 1);
   assert.match(messages[0], /missing/u);
 });
@@ -155,7 +172,7 @@ test('api-error-is-unknown-not-ok', () => {
   const response = fixture(null);
   assert.equal(checkLiveness(response).result, 'unknown');
   let calls = 0;
-  assert.match(checkLiveness({ ...fixture([[]]), run: () => ++calls === 1 ? ok({ sha }) : { status: 1 } }).reason, /statuses/u);
+  assert.match(checkLiveness({ ...fixture([[]]), run: () => ++calls === 1 ? ok([commit(0)]) : { status: 1 } }).reason, /statuses/u);
   assert.equal(checkLiveness({ ...fixture([[]]), run: () => ok({ sha: 'bad' }) }).result, 'unknown');
   assert.equal(checkLiveness({ ...fixture([[]]), run: () => ({ status: 0, stdout: '{' }) }).result, 'unknown');
   assert.equal(checkLiveness(fixture([[{ ...heartbeat(0), created_at: 'invalid' }]])).result, 'unknown');
@@ -167,6 +184,101 @@ test('api-error-is-unknown-not-ok', () => {
   assert.equal(checkLiveness({ ...fixture([[]]), now: () => NaN }).result, 'unknown');
   assert.equal(checkLiveness({ ...fixture([[]]), now: () => { throw new Error('unavailable'); } }).result, 'unknown');
   assert.equal(checkLiveness({ ...fixture([[]]), run: () => { throw new Error('unavailable'); } }).result, 'unknown');
+});
+
+test('merge-finds-previous-commit-and-stops', () => {
+  const commits = Array.from({ length: 10 }, (_, i) => commit((i + 1) * 60_000, commitId(i)));
+  const f = fixture([[]], commits, { [commits[1].sha]: heartbeat(120_000) });
+  assert.equal(checkLiveness(f).result, 'ok');
+  assert.equal(f.calls.length, 3);
+  assert.equal(f.calls[1].args[1], `repos/owner/repo/commits/${commits[0].sha}/statuses?per_page=100`);
+  const query = f.calls[2].args[f.calls[2].args.indexOf('-f') + 1];
+  assert.match(query, /context\(name:\s*"factory\/conductor"\)/u);
+  assert.match(query, new RegExp(commits[1].sha, 'u'));
+  assert.doesNotMatch(query, new RegExp(commits[4].sha, 'u'));
+});
+
+test('searches-ten-commits-within-five-gh-calls', () => {
+  const commits = Array.from({ length: 12 }, (_, i) => commit((i + 1) * 60_000, commitId(i)));
+  const f = fixture([[]], commits, { [commits[9].sha]: heartbeat(11 * 60_000) });
+  assert.equal(checkLiveness(f).result, 'ok');
+  assert.equal(f.calls.length, 5);
+  assert.ok(f.calls.every(({ cmd, options }) => cmd === 'gh' && options.windowsHide && options.timeout === 30000));
+  const queries = f.calls.slice(2).map(({ args }) => args[args.indexOf('-f') + 1]).join('\n');
+  for (const entry of commits.slice(1, 10)) assert.match(queries, new RegExp(entry.sha, 'u'));
+  assert.doesNotMatch(queries, new RegExp(commits[10].sha, 'u'));
+  const absent = fixture([[]], commits, { [commits[10].sha]: heartbeat(60_000) });
+  const result = checkLiveness(absent);
+  assert.equal(result.result, 'missing');
+  assert.match(result.reason, /newest commit.*60s/u);
+  assert.equal(absent.calls.length, 5);
+  const extraOlderCommit = [...commits.slice(0, 10), commit(2 * hour + 1, commitId(10))];
+  const limited = fixture([[]], extraOlderCommit);
+  assert.equal(checkLiveness(limited).result, 'missing');
+  assert.equal(limited.calls.length, 5);
+});
+
+test('commit-window-boundaries-and-missing-condition', () => {
+  const commits = [commit(10_000, commitId(0)), commit(3 * hour, commitId(1)), commit(3 * hour + 1, commitId(2))];
+  const f = fixture([[]], commits, { [commits[1].sha]: heartbeat(2 * hour + 1000), [commits[2].sha]: heartbeat(0) });
+  assert.equal(checkLiveness(f).result, 'stale');
+  const query = f.calls[2].args[f.calls[2].args.indexOf('-f') + 1];
+  assert.doesNotMatch(query, new RegExp(commits[2].sha, 'u'));
+  const oldWithoutStatus = fixture([[]], commits);
+  assert.equal(checkLiveness(oldWithoutStatus).result, 'unknown');
+  const exactlyTwoHours = fixture([[]], [commit(2 * hour)]);
+  assert.equal(checkLiveness(exactlyTwoHours).result, 'missing');
+  assert.equal(checkLiveness(fixture([[]], [commit(2 * hour + 1)])).result, 'unknown');
+});
+
+test('quiet-develop-head-can-have-a-fresh-heartbeat', () => {
+  const f = fixture([[heartbeat(60_000)]], [commit(4 * hour)]);
+  assert.equal(checkLiveness(f).result, 'ok');
+  assert.equal(f.calls.length, 2);
+  assert.equal(checkLiveness(fixture([[heartbeat(2 * hour + 1000)]], [commit(4 * hour)])).result, 'stale');
+  assert.equal(checkLiveness(fixture([[]], [commit(4 * hour)])).result, 'missing');
+});
+
+test('first-status-is-authoritative-across-commits', () => {
+  const commits = [commit(10_000, commitId(0)), commit(20_000, commitId(1)), commit(30_000, commitId(2))];
+  assert.equal(checkLiveness(fixture([[heartbeat(2 * hour + 1)]], commits, { [commits[1].sha]: heartbeat(0) })).result, 'stale');
+  assert.equal(checkLiveness(fixture([[]], commits, { [commits[1].sha]: heartbeat(1, 'failure'), [commits[2].sha]: heartbeat(0) })).result, 'failure');
+  assert.equal(checkLiveness(fixture([[]], commits, { [commits[1].sha]: heartbeat(-1), [commits[2].sha]: heartbeat(0) })).result, 'unknown');
+});
+
+test('invalid-commit-list-and-batch-fail-closed', () => {
+  for (const commits of [[], null, [{ sha: 'bad' }], [{ sha, commit: { committer: { date: 'invalid' } } }], [commit(-1000)]]) {
+    assert.equal(checkLiveness(fixture([[]], commits)).result, 'unknown');
+  }
+  const commits = [commit(0, commitId(0)), commit(1000, commitId(1))];
+  for (const response of [null, {}, { errors: [{ message: 'secret content' }] }, { data: { repository: {} } }]) {
+    const f = fixture([[]], commits);
+    const base = f.run;
+    f.run = (cmd, args, options) => args[1] === 'graphql' ? ok(response) : base(cmd, args, options);
+    const output = [];
+    assert.equal(main({ ...f, error: (message) => output.push(message) }), 1);
+    assert.match(output[0], /unknown/u);
+    assert.doesNotMatch(output[0], /secret content/u);
+  }
+});
+
+test('command-entry-point-rejects-invalid-input-without-secrets', () => {
+  const processResult = spawnSync(process.execPath, [path.join(root, 'tools/ci/check-factory-liveness.mjs')], {
+    encoding: 'utf8', windowsHide: true,
+    env: { ...process.env, GITHUB_REPOSITORY: 'bad/../repo', GH_TOKEN: 'secret content' },
+  });
+  assert.equal(processResult.status, 1);
+  assert.equal(processResult.stdout, '');
+  assert.match(processResult.stderr, /unknown: invalid repository/u);
+  assert.doesNotMatch(processResult.stderr, /secret content/u);
+});
+
+test('workflow-job-is-opt-in', () => {
+  for (const text of [workflow.replace(/\r?\n/gu, '\n'), workflow.replace(/\r?\n/gu, '\r\n')]) {
+    assert.equal(validateWorkflow(text).jobs.liveness.if, "${{ vars.FACTORY_LIVENESS_WATCH == 'on' }}");
+    assert.throws(() => validateWorkflow(text.replace("    if: ${{ vars.FACTORY_LIVENESS_WATCH == 'on' }}", '')));
+    assert.throws(() => validateWorkflow(text.replace("== 'on'", "!= 'on'")));
+  }
 });
 
 test('workflow-has-schedule', () => {

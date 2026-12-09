@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   liveness:
+    # Skip until the owner or installer enables the watch after installing the scheduled task.
+    if: ${{ vars.FACTORY_LIVENESS_WATCH == 'on' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
