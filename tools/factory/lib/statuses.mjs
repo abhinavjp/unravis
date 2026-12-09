@@ -8,6 +8,10 @@ const STATES = new Set(['error', 'failure', 'pending', 'success']);
 
 const validSha = (sha) => typeof sha === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(sha);
 const truncate = (reason) => Array.from(reason).slice(0, 140).join('');
+const manualSuffix = ' (hand-recorded)';
+const description = (reason, manual) => manual
+  ? Array.from(reason).slice(0, 140 - manualSuffix.length).join('') + manualSuffix
+  : truncate(reason);
 const unknown = (reason) => ({ result: 'unknown', reason });
 const refused = (reason) => ({ result: 'refused', reason });
 
@@ -78,11 +82,11 @@ export function createStatuses({ root = process.cwd(), run = runCommand, act = f
     return output('gh', args) === null ? unknown('could not write commit status') : { result: 'written' };
   }
 
-  function setStatus(sha, gate, state, reason = '', url = null) {
+  function setStatus(sha, gate, state, reason = '', url = null, { manual = false } = {}) {
     if (!validSha(sha)) return refused('invalid SHA');
     const name = typeof gate === 'string' && gate.startsWith(PREFIX) ? gate.slice(PREFIX.length) : gate;
     if (!itemName(name) || !STATES.has(state) || typeof reason !== 'string' ||
-        (url !== null && typeof url !== 'string')) return refused('invalid commit status');
+        (url !== null && typeof url !== 'string') || typeof manual !== 'boolean') return refused('invalid commit status');
     const context = PREFIX + name;
     if (context !== HEARTBEAT) {
       const blocked = gateRefusal();
@@ -91,7 +95,7 @@ export function createStatuses({ root = process.cwd(), run = runCommand, act = f
 
     const current = getStatuses(sha);
     if (current.result !== 'ok') return current;
-    const next = { context, state, description: truncate(reason), target_url: url || null };
+    const next = { context, state, description: description(reason, manual), target_url: url || null };
     return publish(sha, next, current.statuses.find((status) => status.context === context));
   }
 
@@ -122,7 +126,9 @@ export function createStatuses({ root = process.cwd(), run = runCommand, act = f
       if (status.context === HEARTBEAT || existing.has(status.context) || !itemName(status.context.slice(PREFIX.length))) continue;
       const next = {
         context: status.context, state: status.state, target_url: status.target_url || null,
-        description: truncate(`carried-from ${oldSha}: ${status.description ?? ''}`),
+        description: status.description?.endsWith(manualSuffix)
+          ? description(`carried-from ${oldSha}: ${status.description.slice(0, -manualSuffix.length)}`, true)
+          : truncate(`carried-from ${oldSha}: ${status.description ?? ''}`),
       };
       const current = getStatuses(newSha);
       if (current.result !== 'ok') return { ...current, carried };

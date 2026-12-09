@@ -87,7 +87,7 @@ test('done-on-merge-lists-unmet', (t) => {
 
   const verifiedRoot = fixture(t);
   for (const names of [['packets-verified', 'prepush'], ['merge-sentinel']]) {
-    for (const name of names) gate(verifiedRoot, item, name, 'pass', { evidence });
+    for (const name of names) gate(verifiedRoot, item, name, 'pass', { evidence, manual: name === 'merge-sentinel' });
     advance(verifiedRoot, item);
   }
   const verified = closeOnMerge(verifiedRoot, item, closedBy([]), verifiedMerge);
@@ -102,7 +102,7 @@ test('done-on-merge-lists-unmet', (t) => {
   gate(observedRoot, item, 'prepush', 'fail', { evidence });
   closeOnMerge(observedRoot, item, merge, verifiedMerge);
   invalidate(observedRoot, item, 'review', 'Recheck review');
-  gate(observedRoot, item, 'merge-sentinel', 'pass', { evidence });
+  gate(observedRoot, item, 'merge-sentinel', 'pass', { evidence, manual: true });
   closeOnMerge(observedRoot, item, merge, verifiedMerge);
   invalidate(observedRoot, item, 'merge', 'Recheck merge');
   gate(observedRoot, item, 'ci-green', 'pass', { evidence });
@@ -215,7 +215,7 @@ test('done requires closure or passed required gates', (t) => {
 
   const evidence = ['proof.txt'];
   for (const names of [['packets-verified', 'prepush'], ['merge-sentinel'], ['ci-green']]) {
-    for (const name of names) gate(root, item, name, 'pass', { evidence });
+    for (const name of names) gate(root, item, name, 'pass', { evidence, manual: name === 'merge-sentinel' });
     if (names[0] !== 'ci-green') advance(root, item);
   }
   const verified = closeOnMerge(root, item, closedBy([]), verifiedMerge);

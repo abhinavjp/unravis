@@ -192,7 +192,7 @@ function advanceToMerge(r2) {
   const lib = advanceLib;
   for (const [stage, names] of [['implement', ['packets-verified', 'prepush']], ['review', ['merge-sentinel']]]) {
     assert.equal(readState(r2, 'x').stage, stage);
-    for (const n of names) lib.gate(r2, 'x', n, 'pass', { evidence: ['test'] });
+    for (const n of names) lib.gate(r2, 'x', n, 'pass', { evidence: ['test'], manual: n === 'merge-sentinel' });
     lib.advance(r2, 'x');
   }
   assert.equal(readState(r2, 'x').stage, 'merge');
