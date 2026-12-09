@@ -1,0 +1,116 @@
+{
+  "now": "2026-12-06T14:02:00.000Z",
+  "staleAfterSeconds": 300,
+  "timeZone": "UTC",
+  "items": [
+    {
+      "name": "web",
+      "state": "recording",
+      "detailed": true,
+      "truncated": false,
+      "windowStart": "2026-12-05T14:02:00.000Z",
+      "windowEnd": "2026-12-06T14:02:00.000Z",
+      "bucketSeconds": 600,
+      "retainedFrom": "2026-11-06T14:02:00.000Z",
+      "newest": "2026-12-06T14:01:48.000Z",
+      "lagSeconds": 12,
+      "gaps": 0,
+      "gapsScope": "window",
+      "stale": false,
+      "dataTypes": [
+        {
+          "type": "host_metrics",
+          "recorded": true,
+          "first": "2026-12-05T14:02:00.000Z",
+          "last": "2026-12-06T14:01:48.000Z",
+          "lagSeconds": 12,
+          "gaps": 0,
+          "stale": false,
+          "status": "recording",
+          "say": "This kind is recording."
+        },
+        {
+          "type": "processes",
+          "recorded": true,
+          "first": "2026-12-05T14:02:11.000Z",
+          "last": "2026-12-06T14:01:45.000Z",
+          "lagSeconds": 15,
+          "gaps": 0,
+          "stale": false,
+          "status": "recording",
+          "say": "This kind is recording."
+        },
+        {
+          "type": "events",
+          "recorded": true,
+          "first": "2026-12-05T14:02:22.000Z",
+          "last": "2026-12-06T13:52:00.000Z",
+          "lagSeconds": 600,
+          "gaps": 0,
+          "stale": false,
+          "status": "quiet",
+          "say": "Windows events are quiet."
+        },
+        {
+          "type": "sql",
+          "recorded": true,
+          "first": "2026-12-05T14:02:33.000Z",
+          "last": "2026-12-06T14:01:39.000Z",
+          "lagSeconds": 21,
+          "gaps": 0,
+          "stale": false,
+          "status": "recording",
+          "say": "This kind is recording."
+        },
+        {
+          "type": "iis_log",
+          "recorded": true,
+          "first": "2026-12-05T14:02:44.000Z",
+          "last": "2026-12-06T14:01:36.000Z",
+          "lagSeconds": 24,
+          "gaps": 0,
+          "stale": false,
+          "status": "recording",
+          "say": "This kind is recording."
+        },
+        {
+          "type": "queue",
+          "recorded": true,
+          "first": "2026-12-05T14:02:55.000Z",
+          "last": "2026-12-06T14:01:33.000Z",
+          "lagSeconds": 27,
+          "gaps": 0,
+          "stale": false,
+          "status": "recording",
+          "say": "This kind is recording."
+        },
+        {
+          "type": "services",
+          "recorded": true,
+          "first": "2026-12-05T14:03:06.000Z",
+          "last": "2026-12-06T14:01:30.000Z",
+          "lagSeconds": 30,
+          "gaps": 0,
+          "stale": false,
+          "status": "recording",
+          "say": "This kind is recording."
+        }
+      ],
+      "sql": {
+        "verdict": "ready",
+        "state": "on",
+        "say": "SQL is being recorded and the SQL login the recorder uses passed the rights check.",
+        "source": "status-page"
+      },
+      "retention": {
+        "keepDays": 30,
+        "maxGB": 5,
+        "earliest": "2026-11-06T14:02:00.000Z",
+        "targetFrom": "2026-11-06T14:02:00.000Z",
+        "bytes": 420000000,
+        "limitedBy": "age"
+      }
+    }
+  ],
+  "note": "Example data derived from the 6 December 2026 live-check note and modelled fields. Replace with an owner-PC export before treating it as a live fixture."
+}
