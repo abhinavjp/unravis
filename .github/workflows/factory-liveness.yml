@@ -1,0 +1,23 @@
+name: Factory liveness
+
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+
+permissions:
+  contents: read
+  statuses: read
+
+jobs:
+  liveness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          persist-credentials: false
+      - name: Check conductor liveness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/check-factory-liveness.mjs
