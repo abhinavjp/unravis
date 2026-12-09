@@ -33,7 +33,8 @@ test('existing-commands-unchanged', () => {
     assert.ok(match, `invalid script entry: ${line}`);
     return [match[1] ?? match[2], match[3]];
   });
-  assert.deepEqual(entries, [
+  // New commands are appended after these four (one per line); the four originals keep their order and files.
+  assert.deepEqual(entries.slice(0, 4), [
     ['queue', 'queue.mjs'],
     ['sync', 'sync.mjs'],
     ['auto-start', 'auto-start.mjs'],
