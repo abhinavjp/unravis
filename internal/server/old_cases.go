@@ -32,7 +32,7 @@ type OldCases struct {
 // WithOldCases turns on the earlier-cases copy.
 func WithOldCases(o *OldCases) Option { return func(h *handler) { h.oldCases = o } }
 
-const oldCasesFailedText = "The earlier cases could not be copied. They are still in your own Windows folder, unchanged. Try again, or ask the person who looks after this PC."
+const oldCasesFailedText = "The earlier cases could not be copied. They are still in your own Windows folder, unchanged. Try again, or ask the administrator of this PC."
 
 func (h *handler) copyOldCases(w http.ResponseWriter, r *http.Request) {
 	if !h.casesAvailable(w) {

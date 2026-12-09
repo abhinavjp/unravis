@@ -95,7 +95,8 @@ func (s *Store) importOne(ctx context.Context, dir, oldID string, oldProt sealed
 	if k, err := casestore.FileKind(filepath.Join(dir, keyName)); err != nil {
 		return "", "", "The case's key file is missing or unreadable."
 	} else if k != casestore.KindDPAPI {
-		return "", "", "This case is sealed with its own key or a master key, so it cannot be copied without it."
+		// Its title is sealed with that key too, so name it by its code.
+		return "Case locked with its own password (code " + oldID[:6] + ")", "", "A case locked with its own password cannot be copied without that password. It is still safe in your own folder."
 	}
 	if _, err := os.Stat(filepath.Join(dir, dbName)); err != nil {
 		return "", "", "The case's database is missing."
@@ -142,7 +143,7 @@ type importAdapter struct{ *Store }
 
 func (a importAdapter) Root() string { return a.Store.root }
 
-// OldCasesLeft counts the case folders in oldRoot that no case in this store was copied from yet. It lists folder names only: nothing is
+// OldCasesLeft counts the case folders in oldRoot that can be copied and that no case in this store was copied from yet. It lists folder names only: nothing is
 // opened or unsealed.
 func (s *Store) OldCasesLeft(oldRoot string) int {
 	entries, err := os.ReadDir(oldRoot)
@@ -152,9 +153,14 @@ func (s *Store) OldCasesLeft(oldRoot string) int {
 	done := s.copiedFrom()
 	n := 0
 	for _, e := range entries {
-		if e.IsDir() && oldFolderName.MatchString(e.Name()) && !done[e.Name()] {
-			n++
+		if !e.IsDir() || !oldFolderName.MatchString(e.Name()) || done[e.Name()] {
+			continue
 		}
+		// A case with its own password or a master key cannot be copied, so it is not offered.
+		if k, err := casestore.FileKind(filepath.Join(oldRoot, e.Name(), keyName)); err == nil && k != casestore.KindDPAPI {
+			continue
+		}
+		n++
 	}
 	return n
 }

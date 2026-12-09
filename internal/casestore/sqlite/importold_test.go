@@ -132,3 +132,37 @@ func TestImportOldCasesNoOldFolder(t *testing.T) {
 		t.Fatalf("%+v, %v", res, err)
 	}
 }
+
+func TestImportOldCasesSkipsAnOwnPasswordCaseByCodeAndDoesNotOfferIt(t *testing.T) {
+	ctx := context.Background()
+	oldProt := storetest.RandomProtector()
+	oldRoot := filepath.Join(t.TempDir(), "old")
+	old := newStoreAt(t, oldRoot, oldProt)
+	keyed, _, err := old.CreateWithKey(ctx, "Secret title", "", []byte("a long enough pass phrase 123"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := mustCreate(t, old, "Plain one")
+	_ = old.Close()
+
+	shared, _ := newTestStore(t)
+	if n := shared.OldCasesLeft(oldRoot); n != 1 {
+		t.Fatalf("offered %d, want only the plain case", n)
+	}
+	res, err := shared.ImportOldCases(ctx, oldRoot, oldProt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range res {
+		switch r.OldID {
+		case string(keyed.ID):
+			if r.Status != OldSkipped || r.Title == "" || r.Title == "Secret title" || r.Reason == "" {
+				t.Fatalf("keyed case: %+v", r)
+			}
+		case string(plain.ID):
+			if r.Status != OldCopied {
+				t.Fatalf("plain case: %+v", r)
+			}
+		}
+	}
+}
