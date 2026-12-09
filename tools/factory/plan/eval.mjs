@@ -12,7 +12,7 @@ const TOOL_TESTS = 'tools/ci/tool-tests.txt';
 
 function git(cwd, args, { allowFail = false } = {}) {
   try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     if (allowFail) return null;
     throw new Error(`git ${args.join(' ')} failed: ${String(e.stderr || e.message).trim()}`);
@@ -23,7 +23,7 @@ function git(cwd, args, { allowFail = false } = {}) {
 export function defaultRunner(cmd, { cwd }) {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const r = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env });
+  const r = spawnSync(cmd, { windowsHide: true, cwd, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env });
   return { status: r.status ?? (r.error ? 127 : 1), stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
@@ -162,7 +162,7 @@ export function evalTask(id, opts = {}) {
   if (!base) { errors.push(opts.base ? `cannot resolve base ${opts.base}` : 'cannot compute merge-base HEAD origin/develop; pass --base <rev>'); return finish('FAIL'); }
   result.base = base;
   if (ev.freshBase) {
-    const fresh = spawnSync('git', ['merge-base', '--is-ancestor', 'origin/develop', 'HEAD'], { cwd });
+    const fresh = spawnSync('git', ['merge-base', '--is-ancestor', 'origin/develop', 'HEAD'], { windowsHide: true, cwd });
     if (fresh.status !== 0) errors.push('freshBase: origin/develop is not an ancestor of HEAD (rebase first)');
   }
 

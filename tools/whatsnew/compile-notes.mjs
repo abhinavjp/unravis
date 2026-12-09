@@ -42,7 +42,7 @@ function parse(argv) {
 }
 
 function gitSubjects(repoDir, tag) {
-  const r = spawnSync('git', ['-C', repoDir, 'log', tag + '..HEAD', '--no-merges', '--reverse', '--pretty=format:%s'], { encoding: 'utf8' });
+  const r = spawnSync('git', ['-C', repoDir, 'log', tag + '..HEAD', '--no-merges', '--reverse', '--pretty=format:%s'], { windowsHide: true, encoding: 'utf8' });
   if (r.status !== 0) throw new Error('git log ' + tag + '..HEAD failed: ' + (r.stderr || '').trim());
   return plainSubjects(r.stdout.split(/\r?\n/));
 }

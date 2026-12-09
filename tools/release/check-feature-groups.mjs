@@ -159,7 +159,7 @@ export function checkFeatureGroups({ backlogText, allowances = [], whatsNewText 
 
 /** Is `name` in the code (at `ref` when given, else the working tree)? Throws when the answer cannot be had: a ref that is not available is "cannot judge", not "flag not found". */
 export function codeHasFlagFactory(root, ref) {
-  const git = (args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (args) => execFileSync('git', args, { windowsHide: true, cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   let ready = false;
   const ensureRef = () => {
     if (ready || !ref) return;

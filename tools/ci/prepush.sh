@@ -182,6 +182,7 @@ node tools/factory/factory.mjs ledger validate >"$tmp/t.out" 2>&1 || { bad_t=1; 
 for t in tools/prototypes/test-attest.mjs tools/release/test-drift-gate.mjs; do node --test "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
 node tools/ci/no-real-dialogs.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "a test shows a real window (tools/ci/no-real-dialogs.mjs)"; cat "$tmp/t.out" | head -20; }
 node tools/security/check-action-pins.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "check-action-pins (a workflow action is not pinned)"; tail -5 "$tmp/t.out"; }
+node tools/ci/check-hidden-windows.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "a tool starts a child process that can flash a console window (tools/ci/check-hidden-windows.mjs)"; head -20 "$tmp/t.out"; }
 [ "$bad_t" = 0 ] && echo ok
 pp_end
 

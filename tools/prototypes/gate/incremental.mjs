@@ -69,7 +69,7 @@ export function evaluateCarryBaseline(input) {
   return problem ? no(problem) : { ok: true, reason: '' };
 }
 
-const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (...args) => execFileSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const lines = (text) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 
 export function gitState(ignored = []) {

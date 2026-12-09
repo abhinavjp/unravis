@@ -66,7 +66,7 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
         }
         const prefix = call.desktop && process.env.UNRAVIS_CI_EXCLUSIVE_CMD ? commandWords(process.env.UNRAVIS_CI_EXCLUSIVE_CMD) : []
         const argv = [...prefix, 'go', 'test', ...scaleLocalTestTimeout(args, process.env), ...call.pkgs]
-        const result = spawnSync(argv[0], argv.slice(1), { stdio: 'inherit' })
+        const result = spawnSync(argv[0], argv.slice(1), { windowsHide: true, stdio: 'inherit' })
         if (result.error || result.signal) throw result.error ?? new Error(`go terminated by ${result.signal}`)
         if (prefix.length && result.status === 75) {
           console.error('go-test-run: desktop-first-instance lock was not free in time (exit 75)')

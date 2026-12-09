@@ -54,6 +54,11 @@ param(
     [string]$Requester = 'rc-slot'
 )
 
+# HiddenTask.ps1 (hidden, logged tasks and child processes): next to this script when installed, else in tools/factory/tasklog.
+$script:HiddenTaskScript = @((Join-Path $PSScriptRoot 'HiddenTask.ps1'), (Join-Path $PSScriptRoot '..\factory\tasklog\HiddenTask.ps1')) |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if ($script:HiddenTaskScript) { . $script:HiddenTaskScript }
+
 $script:RcTask = 'Unravis rc slot'
 $script:NodeVersion = 'v22.23.5'
 $script:LogKeep = 500
@@ -568,8 +573,8 @@ function Invoke-PostReleaseHousekeeping {
     $hk = Join-Path $env:LOCALAPPDATA 'Unravis\maint\Housekeeping.ps1'
     if (-not (Test-Path -LiteralPath $hk -PathType Leaf)) { return }
     try {
-        $p = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f $hk), '-Event', 'periodic') -PassThru -WindowStyle Hidden
-        if (-not $p.WaitForExit(600000)) { try { & taskkill /PID $p.Id /T /F 2>&1 | Out-Null } catch { } }
+        # No console can be created; the process tree is killed after the 10 minute limit.
+        $null = Start-HiddenProcess -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', $hk, '-Event', 'periodic') -WaitMs 600000
     } catch { }   # housekeeping is a courtesy: its failure never changes the slot
 }
 
@@ -646,12 +651,16 @@ function Register-RcSlotTask {
     $dest = Join-Path $StateDir 'Invoke-RcSlot.ps1'
     if (-not (Test-SamePath $PSCommandPath $dest)) { Copy-Item -LiteralPath $PSCommandPath -Destination $dest -Force }
     @{ repo = $RepoFolder } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $StateDir 'rcslot.json') -Encoding utf8
+    if (-not $script:HiddenTaskScript) { throw 'HiddenTask.ps1 was not found next to this script or in tools/factory/tasklog, so the task cannot be registered hidden.' }
+    if (-not (Test-SamePath $script:HiddenTaskScript (Join-Path $StateDir 'HiddenTask.ps1'))) { Copy-Item -LiteralPath $script:HiddenTaskScript -Destination (Join-Path $StateDir 'HiddenTask.ps1') -Force }
+    $launcher = Install-HiddenLauncher
     $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
-    $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $dest
-    $action = New-ScheduledTaskAction -Execute $pwsh -Argument $arg
+    # Hidden and logged (log task name rc-slot): wscript runs the wrapper without a console, the output goes to the factory logs folder.
+    $taskArgs = @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', $dest)
+    $action = New-HiddenTaskAction -Task 'rc-slot' -Exe $pwsh -ArgumentList $taskArgs -Launcher $launcher
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 2) -RepetitionDuration (New-TimeSpan -Days 3650)
     # StartWhenAvailable: after sleep one catch-up slot runs, never two. Interactive logon: the user's gh and Proton Pass sessions are needed.
-    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 6) -MultipleInstances IgnoreNew
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 6) -MultipleInstances IgnoreNew -Hidden
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $script:RcTask -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
     Write-Host "registered '$($script:RcTask)' (every 2 hours, user level), script copied to $StateDir, repository $RepoFolder"

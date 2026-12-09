@@ -11,9 +11,9 @@ const N = Number(opt('--runs', '12'));
 const only = opt('--workflows', '').split(',').map((s) => s.trim()).filter(Boolean);
 const withSteps = args.includes('--steps');
 const jsonOut = opt('--json', '');
-const repo = execFileSync('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], { encoding: 'utf8' }).trim();
+const repo = execFileSync('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], { windowsHide: true, encoding: 'utf8' }).trim();
 
-const gh = (path) => JSON.parse(execFileSync('gh', ['api', path, '--paginate', '--slurp'], { encoding: 'utf8', maxBuffer: 1 << 28 }));
+const gh = (path) => JSON.parse(execFileSync('gh', ['api', path, '--paginate', '--slurp'], { windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 28 }));
 const secs = (a, b) => (a && b ? (new Date(b) - new Date(a)) / 1000 : null);
 const q = (xs, p) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const stat = (xs) => ({ n: xs.length, med: q(xs, 0.5), p90: q(xs, 0.9), max: q(xs, 1) });

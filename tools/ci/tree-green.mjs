@@ -129,7 +129,7 @@ async function validateSource(proof, run, commit, now, api) {
 
 export function mergePullRequest(base, head, cwd = process.cwd()) {
   const git = (args, timeout = 8000) => execFileSync('git', ['--no-replace-objects', ...args], {
-    cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    windowsHide: true, cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout,
   }).trim()
   try {
@@ -210,7 +210,7 @@ export async function findProof(current, api, now, verifyId) {
 }
 
 function checkout(env) {
-  const git = (...args) => execFileSync('git', args, { stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })
+  const git = (...args) => execFileSync('git', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })
   const commit = git('rev-parse', 'HEAD').toString().trim()
   if (commit !== env.GITHUB_SHA || !gitHash.test(commit) || !validId(env.GITHUB_RUN_ID)) {
     throw new ProofError('checkout does not match the GitHub run')
@@ -234,7 +234,7 @@ function github(repo) {
   const signal = AbortSignal.timeout(30_000)
   const run = async (tool, args) => {
     try {
-      return (await exec(tool, args, { encoding: 'buffer', signal, timeout: 8000, maxBuffer: 2 << 20 })).stdout
+      return (await exec(tool, args, { windowsHide: true, encoding: 'buffer', signal, timeout: 8000, maxBuffer: 2 << 20 })).stdout
     } catch {
       throw new ProofError(`${tool} could not read GitHub CI proof data`)
     }

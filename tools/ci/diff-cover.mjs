@@ -188,7 +188,7 @@ function main(argv) {
     else {
       const base = arg(argv, '--base');
       if (!base) { console.error('give --diff <file> or --base <ref> [--head <ref>]'); return 2; }
-      diff = execFileSync('git', ['-c', 'core.quotepath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', 'diff', '--no-ext-diff', '-M', '--diff-filter=d', '-U0', '--no-color', base, arg(argv, '--head') ?? 'HEAD'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+      diff = execFileSync('git', ['-c', 'core.quotepath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', 'diff', '--no-ext-diff', '-M', '--diff-filter=d', '-U0', '--no-color', base, arg(argv, '--head') ?? 'HEAD'], { windowsHide: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     }
     const coverage = new Map();
     const merge = (m) => { for (const [f, l] of m) { const cur = coverage.get(f) || new Map(); for (const [n, c] of l) cur.set(n, (cur.get(n) || false) || c); coverage.set(f, cur); } };

@@ -293,7 +293,7 @@ func runPowerShell(ctx context.Context, script string, args []string, stdout, st
 		return ExitUsage
 	}
 	argv := append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script}, args...)
-	cmd := exec.CommandContext(ctx, exe, argv...) //nolint:gosec // the program is PowerShell from PATH; the script is the repository's own, and every argument was checked above
+	cmd := exec.CommandContext(ctx, exe, argv...) //nolint:gosec // winhide:ok interactive: runs in the caller's terminal with its stdin
 	cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.Env = os.Stdin, stdout, stderr, environ
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError

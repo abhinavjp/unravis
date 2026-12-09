@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // A step that names a watcher in local-ci.yml (step-watch: step name -> command) runs with that command started beside it. The command
@@ -43,6 +45,7 @@ func (in *instance) startStepWatch(ctx context.Context, line string, n int, env 
 		return nil
 	}
 	cmd := exec.Command(sc.Path, sc.Args...) //nolint:gosec // the command is the project's own local-ci.yml
+	winhide.Hide(cmd)
 	cmd.Dir = in.workdir
 	cmd.Env = env.items
 	if err := cmd.Start(); err != nil {

@@ -242,6 +242,33 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"source":"0a1b2c3d","op":"analyze","from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z"}`,
 		Refuses: []string{"a source that is not marked AI-readable, an operation the mark does not allow, query text, passwords, files and paths"},
 	},
+	"logs_list": {
+		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
+		Needs:   []string{"ops"},
+		Example: `{}`,
+	},
+	"logs_tail": {
+		Summary: "Read the newest lines of one Unravis log (app, crash, setup or blackbox), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
+		Needs:   []string{"ops"},
+		Example: `{"kind":"app","lines":100,"level":"warn"}`,
+		Refuses: []string{"a path, a file name or a pattern (a log is named by its kind and a file by its number)", "the administrator-only logs"},
+	},
+	"logs_search": {
+		Summary: "Find the lines of one Unravis log that hold some text (a literal, any letter case), newest first within the caps, through the read-only command line (unravis logs search). Searched on the scrubbed text, so a secret cannot be found by searching for it. Same filters and caps as logs_tail.",
+		Needs:   []string{"ops"},
+		Example: `{"kind":"app","text":"error","since":"2026-12-09T08:00:00Z"}`,
+		Refuses: []string{"a pattern or a regular expression (the text is a literal)", "the administrator-only logs"},
+	},
+	"diag_status": {
+		Summary: "One page of plain findings about the health of Unravis on this PC (ok, warn, fail or unknown): the version, whether the app is running, the logs and their size, recent errors and crashes, and the free disk space, through the read-only command line (unravis diag status). Reads no line of a log.",
+		Needs:   []string{"ops"},
+		Example: `{}`,
+	},
+	"diag_bundle": {
+		Summary: "One document for an AI that is helping: the diag_status findings and the newest lines of every log this account can read (default 50 each, at most 200), scrubbed and untrusted, through the read-only command line (unravis diag bundle). Read within one 8 MiB budget; coverage partial says a cap cut it.",
+		Needs:   []string{"ops"},
+		Example: `{"linesPerLog":50}`,
+	},
 	"ops_audit": {
 		Summary: "Read the recorded audit through the one-shot read-only reader (unravis ops audit): the events of all readable cases of this PC's shared install in a UTC window, merged by time, with the outcome per case. Window at most 24 hours; the newest 20 cases; 12 calls a minute. No event text.",
 		Needs:   []string{"app", "ops"},
@@ -322,6 +349,56 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis ops live --source 0a1b2c3d --op analyze --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
 		Limits:  []string{"window of at most 24 hours, ending no later than now", "one typed read of one saved MongoDB source an administrator marked AI-readable; the key keeper caps it at 500 rows, 50 groups, 2 MiB and 60 seconds", "2 MiB printed and 60 seconds on the reader side; a cap cuts the answer to partial with exit 7"},
 		Refuses: []string{"query text, passwords, files and paths (there is no option for them)", "a source that is not marked, an operation the mark does not allow, or a caller the keeper does not trust: one fixed sentence, exit 4", "a user, address, browser, payload or record text (the keeper never sends them)"},
+	},
+	"logs list": {
+		NoApp:   true,
+		Example: "unravis logs list --json",
+	},
+	"logs tail": {
+		NoApp:   true,
+		Example: "unravis logs tail --kind app --lines 100 --level warn --json",
+		Limits:  []string{"at most 500 lines, 8 MiB read, 2 MiB out and 2 KiB a line; a cap cut gives a partial answer, exit 7"},
+		Refuses: []string{"a path, a file name or a pattern", "the administrator-only logs (unravis ops logs reads them)"},
+	},
+	"logs search": {
+		NoApp:   true,
+		Example: "unravis logs search --kind app --text timeout --json",
+		Limits:  []string{"a literal of 2 to 128 characters; at most 500 lines, 8 MiB read and 2 MiB out; a cap cut gives a partial answer, exit 7"},
+		Refuses: []string{"a pattern or a regular expression", "the administrator-only logs"},
+	},
+	"diag status": {
+		NoApp:   true,
+		Example: "unravis diag status --json",
+	},
+	"diag bundle": {
+		NoApp:   true,
+		Example: "unravis diag bundle --lines-per-log 50 --json",
+		Limits:  []string{"at most 200 lines of each log, all within one 8 MiB read and 2 MiB out budget; a cap cut gives a partial answer, exit 7"},
+	},
+	"ops logs list": {
+		NoApp:   true,
+		Example: "unravis ops logs list --json",
+	},
+	"ops logs tail": {
+		NoApp:   true,
+		Example: "unravis ops logs tail --kind ops-audit --lines 50 --json",
+		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
+		Refuses: []string{"a path, a file name or a pattern", "any field of an audit line that is not on the allow-list of its log"},
+	},
+	"ops logs search": {
+		NoApp:   true,
+		Example: "unravis ops logs search --kind ops-audit --text denied --json",
+		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
+		Refuses: []string{"a pattern or a regular expression", "any field of an audit line that is not on the allow-list of its log"},
+	},
+	"ops diag status": {
+		NoApp:   true,
+		Example: "unravis ops diag status --json",
+	},
+	"ops diag bundle": {
+		NoApp:   true,
+		Example: "unravis ops diag bundle --lines-per-log 50 --json",
+		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
 	},
 	"ops version": {
 		Example: "unravis ops version -o json",

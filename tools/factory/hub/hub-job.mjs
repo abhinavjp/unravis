@@ -53,7 +53,7 @@ function arg(name, def) {
   return i > 0 ? process.argv[i + 1] : def;
 }
 
-const git = (cwd, ...a) => execFileSync("git", a, { cwd, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).toString();
+const git = (cwd, ...a) => execFileSync("git", a, { windowsHide: true, cwd, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).toString();
 
 async function lanes() {
   const d = await call("GET", "/api/lanes");

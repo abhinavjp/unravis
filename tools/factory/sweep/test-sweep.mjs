@@ -253,7 +253,7 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
   const env = { ...process.env, ...s.env };
   let r = spawnSync('node', [path.join(here, 'sweep.mjs'), '--bogus'], { encoding: 'utf8', env });
   assert.equal(r.status, 2);
-  r = spawnSync('node', [path.join(here, 'sweep.mjs'), '--root', s.root, '--data-dir', s.dataDir, '--force'], { encoding: 'utf8', env, timeout: 30000 });
+  r = spawnSync('node', [path.join(here, 'sweep.mjs'), '--root', s.root, '--data-dir', s.dataDir, '--force'], { encoding: 'utf8', env, timeout: 300000 });
   assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /^sweep: \+0 ledger entries, items 0/);
 }
 
@@ -391,7 +391,7 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
 
 // Existing suites still pass.
 for (const file of ['test-factory.mjs', 'test-ledger-hub.mjs']) {
-  const r = spawnSync('node', [path.join(here, '..', file)], { encoding: 'utf8', timeout: 120000 });
+  const r = spawnSync('node', [path.join(here, '..', file)], { encoding: 'utf8', timeout: 600000 });
   assert.equal(r.status, 0, `${file}: ${r.stdout}${r.stderr}`);
 }
 

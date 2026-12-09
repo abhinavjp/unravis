@@ -641,10 +641,7 @@
           "click": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         },
         {
-          "click": "li.bb-row:has(button[aria-label=\"Open status: web-a\"]) > details.bb-more > summary:text-is(\"More about this recorder\")"
-        },
-        {
-          "click": "role=button[name=\"Open charts\"s]"
+          "click": "role=button[name=\"Open charts: web-a\"s]"
         },
         {
           "waitFor": "role=dialog[name=\"Charts: web-a\"s]"
@@ -685,10 +682,7 @@
           "click": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         },
         {
-          "click": "li.bb-row:has(button[aria-label=\"Open status: web-a\"]) > details.bb-more > summary:text-is(\"More about this recorder\")"
-        },
-        {
-          "click": "role=button[name=\"Open charts\"s]"
+          "click": "role=button[name=\"Open charts: web-a\"s]"
         },
         {
           "waitFor": "role=dialog[name=\"Charts: web-a\"s]"

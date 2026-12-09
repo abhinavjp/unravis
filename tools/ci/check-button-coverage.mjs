@@ -378,7 +378,7 @@ function backlogIdsOf(root) {
   } catch { return null; }
 }
 
-function git(root, args) { return spawnSync('git', args, { cwd: root, encoding: 'utf8' }); }
+function git(root, args) { return spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8' }); }
 
 function seedEntries(failures) {
   const first = new Map();

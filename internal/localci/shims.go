@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // shimEnv is what a `uses:` shim gets: the step's interpolated inputs and the runner facts.
@@ -61,6 +63,7 @@ func (s *shimEnv) runCapture(ctx context.Context, name string, args ...string) (
 		return "", err
 	}
 	cmd := exec.Command(p, args...) //nolint:gosec // running the workflow command is the point of the runner
+	winhide.Hide(cmd)
 	cmd.Dir = s.Workdir
 	cmd.Env = s.Env
 	if name == "go" {
@@ -608,6 +611,7 @@ func shimTrufflehog(ctx context.Context, s *shimEnv) (map[string]string, error) 
 	args = append(args, strings.Fields(s.With["extra_args"])...)
 	s.Logf("trufflehog %s", strings.Join(args, " "))
 	cmd := exec.Command(exe, args...) //nolint:gosec // running the scanner binary is the point of this shim
+	winhide.Hide(cmd)
 	cmd.Dir = s.Workdir
 	cmd.Env = s.Env
 	pr, pw := io.Pipe()

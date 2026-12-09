@@ -248,6 +248,7 @@ func maskPend(s, mask string) (string, int, carryHint) {
 	if len(s) < 4 {
 		return s, pendNone, carryHint{}
 	}
+	s = maskLaunchLink(s, mask)
 	w := newWork(len(s))
 	s = maskRecords(s, mask, w)
 	s = maskFlags(s, mask, w)

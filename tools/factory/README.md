@@ -85,6 +85,23 @@ All four also run as `factory auto-start|sync|queue|sweep ...`.
 - `queue`: open work items (blocked first, then the stalest) and the ready backlog (not ticked, not deferred, dependencies ticked, "Planned now" first), plus items built and waiting for a live check.
 - `sweep`: finds finished Runner Hub jobs (owner `claude-code`, remote and local hub) that are not in the ledger and appends them as outcome `unreviewed` to `%LOCALAPPDATA%\Unravis\factory\ledger-auto.jsonl` (never the repo ledger); `ledger-hub.mjs <job> --outcome ...` later adds the reviewed entry with the same job and wins. It also writes `%LOCALAPPDATA%\Unravis\factory\status.json` (items by stage, blocked, stale, ledger totals, usage and a limit flag that is true only when no claude lane has headroom). It reads work items and the ledger from `origin/develop` (fetched at most hourly), runs at below-normal priority, and skips itself while the scheduled task `Unravis rc slot` runs or a release script runs. `watchdog/Install-Watchdog.ps1 -Install` runs it in the existing watchdog task after the watchdog, every 10 minutes.
 
+## Task logs
+
+Unattended tasks (scheduled tasks, hooks) must never show a console window, so their output goes to log files instead. They run as `wscript.exe //B //Nologo hidden-launch.vbs node run-task.mjs --task <name> [--max-bytes N] [--timeout-sec N] -- <exe> <args...> [--then <exe> <args...>]...`. The wrapper spawns every step with `windowsHide: true` and piped stdio, runs `--then` steps one after another (all run even if one fails), and exits with the first step's exit code. A step that cannot start is logged with exit code 127; `--timeout-sec` kills a step's whole process tree (exit 124).
+
+The sources live in `tools/factory/tasklog/` and are installed to `%LOCALAPPDATA%\Unravis\factory\tasklog\`. Logs go to `%LOCALAPPDATA%\Unravis\factory\logs\`:
+
+- `<task>.log`: per run a `=== <start> task=<task> ===` header, each step's combined stdout and stderr after `--- step N: <command> ---`, and an `=== <end> exit=<code> durationMs=<ms> ===` footer. Rotated to `<task>.log.1` past 262144 bytes (one rotated file kept); output per run is capped at 1 MiB.
+- `index.json`: machine-readable index (newest 50 runs per task: times, exit codes, steps, a ~400 character tail), written atomically.
+
+Read them with `factory logs`:
+
+```text
+node tools/factory/factory.mjs logs [<task>] [--tail N] [--json] [--list] [--log-dir DIR]
+```
+
+With no task (or `--list`) it prints one line per task (name, last start, exit code, duration, run count); with a task it prints the last N log lines (default 40). `--json` prints the index or `{task, lines}`. It is read-only and exits 0 with `No factory task logs yet.` when nothing is logged. Run `factory logs --help` for usage and examples. Self-test: `node tools/factory/tasklog/test-tasklog.mjs`.
+
 ## Exit codes
 
 - `0` Success.

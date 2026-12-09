@@ -24,6 +24,11 @@ $sweepFiles = @(
     'sweep\sweep.mjs', 'sweep\hub-jobs.mjs', 'sweep\status.mjs'
 )
 
+# HiddenTask.ps1 (tools/factory/tasklog) keeps every console window away: next to this script when installed, else in the repository.
+$hiddenTaskScript = @((Join-Path $PSScriptRoot 'HiddenTask.ps1'), (Join-Path (Split-Path -Parent $PSScriptRoot) 'tasklog\HiddenTask.ps1')) |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if ($hiddenTaskScript) { . $hiddenTaskScript }
+
 if ($Status) {
     $task = Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue
     if ($task) {
@@ -40,7 +45,7 @@ if ($Uninstall) {
         if (Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue) {
             Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false
         }
-        foreach ($file in (@($files | ForEach-Object { Join-Path $code $_ }) + $utility)) {
+        foreach ($file in (@($files | ForEach-Object { Join-Path $code $_ }) + $utility + (Join-Path $code 'HiddenTask.ps1'))) {
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
         }
         foreach ($file in ($sweepFiles | ForEach-Object { Join-Path $destination $_ })) {
@@ -51,6 +56,8 @@ if ($Uninstall) {
                 Remove-Item -LiteralPath $dir
             }
         }
+        # The shared wrapper stays while another hidden task (housekeeping, rc slot ...) still uses it.
+        if (Get-Command Remove-HiddenLauncher -ErrorAction SilentlyContinue) { [void](Remove-HiddenLauncher) }
         Write-Output "Uninstalled $taskName."
     }
     return
@@ -62,19 +69,15 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     if ($versionText -notmatch '^v(\d+)\.(\d+)') { throw "Cannot read the Node version from '$versionText'." }
     $nodeVersion = [version]::new([int]$Matches[1], [int]$Matches[2])
     if ($nodeVersion -lt [version]'22.1') { throw "Node 22.1 or later is required; found $versionText. Nothing was installed." }
-    $powershell = Join-Path $PSHOME 'powershell.exe'
-    if (!(Test-Path -LiteralPath $powershell -PathType Leaf)) { $powershell = Join-Path $PSHOME 'pwsh.exe' }
+    if (!$hiddenTaskScript) { throw 'HiddenTask.ps1 was not found next to this script or in tools/factory/tasklog. Nothing was installed.' }
     $script = Join-Path $code 'watchdog.mjs'
     # The main checkout (not a worktree that may be deleted) is where the sweep reads origin/develop from.
     $common = (& git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir) -join ''
     $repo = if ($LASTEXITCODE -eq 0 -and $common) { Split-Path -Parent $common } else { $null }
-    $q = { param($text) "'" + $text.Replace("'", "''") + "'" }
     $sweepScript = Join-Path $destination 'sweep\sweep.mjs'
-    $command = '& ' + (& $q $node) + ' ' + (& $q $script) + ' --act; $rc = $LASTEXITCODE; '
-    if ($repo) { $command += '& ' + (& $q $node) + ' ' + (& $q $sweepScript) + ' --root ' + (& $q $repo) + ' --git-ref origin/develop | Out-Null; ' }
-    $command += 'exit $rc'
-    $arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -Command "' + $command + '"'
-    $action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments
+    # One hidden, logged task (log task name factory-watchdog): the watchdog, then the sweep as a best-effort second step. The task result is the watchdog's.
+    $taskArguments = @($script, '--act')
+    if ($repo) { $taskArguments += @('--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop') }
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew `
         -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -87,6 +90,9 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         $target = Join-Path $code $file
         if ($source -ne $target) { Copy-Item -LiteralPath $source -Destination $target -Force }
     }
+    if ($hiddenTaskScript -ne (Join-Path $code 'HiddenTask.ps1')) { Copy-Item -LiteralPath $hiddenTaskScript -Destination (Join-Path $code 'HiddenTask.ps1') -Force }
+    $launcher = Install-HiddenLauncher
+    $action = New-HiddenTaskAction -Task 'factory-watchdog' -Exe $node -ArgumentList $taskArguments -Launcher $launcher
     $sourceUtility = Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\cli-util.mjs'
     if ($sourceUtility -ne $utility) { Copy-Item -LiteralPath $sourceUtility -Destination $utility -Force }
     $factorySource = Split-Path -Parent $PSScriptRoot

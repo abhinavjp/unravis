@@ -370,6 +370,16 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.opsAudit(ctx, raw)
 	case "ops_live":
 		return b.opsLive(ctx, raw)
+	case "logs_list":
+		return b.logsList(ctx, raw)
+	case "logs_tail":
+		return b.logsTail(ctx, raw)
+	case "logs_search":
+		return b.logsSearch(ctx, raw)
+	case "diag_status":
+		return b.diagStatus(ctx, raw)
+	case "diag_bundle":
+		return b.diagBundle(ctx, raw)
 	default:
 		return nil, coded(CodeInternal, "unknown tool; only the advertised read-only audit tools are available")
 	}

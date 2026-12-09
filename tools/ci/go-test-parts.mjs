@@ -21,7 +21,7 @@ export function listNames(pkg, flags = []) {
       if (!flag.includes('=')) build.push(flags[++i])
     } else if (/^-(race|msan|asan|cover)(=|$)/.test(flag)) build.push(flag)
   }
-  return execFileSync('go', ['test', ...build, '-list', '.*', pkg], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  return execFileSync('go', ['test', ...build, '-list', '.*', pkg], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
     .split(/\r?\n/).filter(n => /^(Test|Example|Fuzz)\S*$/.test(n))
 }
 export function checkParts(names, of) {
