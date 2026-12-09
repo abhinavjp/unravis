@@ -16,20 +16,50 @@ const steps = ['pushed', 'pr-created', 'worktree-removed', 'result-published'];
 
 // This runner is also used by control.mjs and the dispatcher. No shell is
 // involved except for the packet proof and the repository's prepush script.
-export function runCommand(command, args, cwd) {
-  const env = { ...process.env, GH_PROMPT_DISABLED: '1' };
-  delete env.GH_REPO;
-  delete env.GH_HOST;
-  return spawnSync(command, args, { cwd, env, encoding: 'utf8', windowsHide: true,
+export function runCommand(command, args, cwd, options = {}) {
+  const childEnv = options.env ?? { ...process.env, GH_PROMPT_DISABLED: '1' };
+  if (!options.env) {
+    delete childEnv.GH_REPO;
+    delete childEnv.GH_HOST;
+  }
+  return spawnSync(command, args, { cwd, env: childEnv, encoding: 'utf8', windowsHide: true,
     timeout: 30 * 60_000, maxBuffer: 32 * 1024 * 1024 });
 }
 
-function command(run, cwd, name, args) {
-  const result = run(name, args, cwd);
+function command(run, cwd, name, args, options) {
+  const result = run(name, args, cwd, options);
   if (!result || result.error || result.status !== 0 || typeof result.stdout !== 'string') {
     throw new Error(`${name} failed`);
   }
   return result.stdout;
+}
+
+function untrustedCommand(run, cwd, worktreeRoot, env, args) {
+  const home = fs.mkdtempSync(path.join(worktreeRoot, '.actor-home-'));
+  try {
+    const childEnv = { HOME: home, USERPROFILE: home, TEMP: home, TMP: home, CI: '1' };
+    for (const key of ['PATH', 'SystemRoot', 'LANG', 'NODE_ENV', 'NODE_NO_WARNINGS', 'NODE_DISABLE_COLORS']) {
+      const actual = Object.keys(env).find((name) => name.toUpperCase() === key.toUpperCase());
+      if (actual && typeof env[actual] === 'string') childEnv[key] = env[actual];
+    }
+    return command(run, cwd, 'bash', args, { env: childEnv });
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+}
+
+export function ownsWorktree(inventory, worktree, branch, rev, platform = process.platform) {
+  const normalize = (value) => {
+    const paths = platform === 'win32' ? path.win32 : path;
+    const resolved = paths.resolve(value.replace(/\\/gu, '/')).replace(/\\/gu, '/');
+    return platform === 'win32' ? resolved.toLowerCase() : resolved;
+  };
+  return inventory.endsWith('\0\0') && inventory.split('\0\0').some((record) => {
+    const entry = record.split('\0');
+    return entry.some((line) => line.startsWith('worktree ') &&
+      normalize(line.slice('worktree '.length)) === normalize(worktree)) &&
+      entry.includes(`branch refs/heads/${branch}`) && entry.includes(`HEAD ${rev}`);
+  });
 }
 
 function atomic(file, value) {
@@ -92,8 +122,10 @@ function clean(run, cwd) {
 function diff(run, cwd, base, scope) {
   const files = command(run, cwd, 'git', ['diff', '--no-renames', '--name-only', '-z', base, '--'])
     .split('\0').filter(Boolean);
-  if (!files.length || files.some((file) => !allowed(file, scope) ||
-      /^(?:web\/dist|cmd\/unravis-(?:setup|lite)\/ui)(?:\/|$)/u.test(file))) throw new Error('diff outside scope');
+  if (files.some((file) => /^(?:tools\/ci|\.github|\.githooks|tools\/factory|\.claude|docs\/factory\/vision|web\/dist|cmd\/unravis-(?:setup|lite)\/ui)(?:\/|$)/iu.test(file))) {
+    throw new Error('diff touches denied path');
+  }
+  if (!files.length || files.some((file) => !allowed(file, scope))) throw new Error('diff outside scope');
   command(run, cwd, 'git', ['diff', '--check', base, '--']);
   const whole = command(run, cwd, 'git', ['diff', '--no-ext-diff', '--no-renames', '--binary', base, '--']);
   if (!whole.startsWith('diff --git ')) throw new Error('diff unavailable');
@@ -132,7 +164,7 @@ function publish(file, result) {
 }
 
 function prList(run, root, branch, repository) {
-  const raw = command(run, root, 'gh', ['pr', 'list', '--state', 'all', '--head', branch, '--base', 'develop',
+  const raw = command(run, root, 'gh', ['pr', 'list', '--repo', repository, '--state', 'all', '--head', branch, '--base', 'develop',
     '--limit', '100', '--json', 'number,url,body,headRefName,baseRefName,headRefOid,headRepository,state']);
   const prs = JSON.parse(raw);
   if (!Array.isArray(prs) || prs.length >= 100) throw new Error('PR listing incomplete');
@@ -180,8 +212,8 @@ function lock(dir) {
   };
 }
 
-// TSK-10.5 currently exposes dispatcher recovery, not an actor checkpoint
-// writer. Keep an atomic actor journal here, separate from the signed patch.
+// The dispatcher store has no actor checkpoint writer. Its idempotent request
+// records mirror completed steps; the journal retains intents and ordering.
 export async function implement(request, { root = process.cwd(), env = process.env, run = runCommand,
   store = createStore({ env }), dispatch = dispatchWithRecovery, dispatchOptions = {}, reviewDiff } = {}) {
   if (!authority(root, env, run)) return { result: 'refused', reason: 'authority unavailable' };
@@ -211,9 +243,26 @@ export async function implement(request, { root = process.cwd(), env = process.e
       atomic(journalFile, state);
     }
     const save = (changes) => { state = { ...state, ...changes }; atomic(journalFile, state); };
-    const mark = (step, changes = {}) => {
+    const mirror = async (step) => {
+      const actionKey = `actor-checkpoint/${request.id}/${step}`;
+      const context = { requestId: request.id, fingerprint, step };
+      let record = await store.createRequest({ actionKey, kind: 'actor-checkpoint', context });
+      if (!record || record.actionKey !== actionKey || record.kind !== 'actor-checkpoint' ||
+          JSON.stringify(record.context) !== JSON.stringify(context)) throw new Error('checkpoint store binding mismatch');
+      if (record.status !== 'Done') {
+        record = await store.claim(record.id, 60_000);
+        if (!record) throw new Error('checkpoint store unavailable');
+        record = await store.setStatus(record.id, 'Done', { token: record.lease.token, result: context });
+      }
+      if (!record || record.status !== 'Done' || JSON.stringify(record.result) !== JSON.stringify(context)) {
+        throw new Error('checkpoint store unavailable');
+      }
+    };
+    for (const step of state.steps) await mirror(step);
+    const mark = async (step, changes = {}) => {
       if (state.steps.includes(step)) return;
       if (steps[state.steps.length] !== step) throw new Error('checkpoint order');
+      await mirror(step);
       save({ ...changes, steps: [...state.steps, step] });
     };
     const resultFile = path.join(actorDir, 'result.json');
@@ -222,7 +271,7 @@ export async function implement(request, { root = process.cwd(), env = process.e
       const result = { requestId: request.id, pr: state.pr, rev: state.rev };
       if (!authority(root, env, run)) return { result: 'wait', reason: 'authority unavailable' };
       publish(resultFile, result);
-      mark('result-published');
+      await mark('result-published');
       return { result: 'done', ...result, file: resultFile };
     }
     const repository = JSON.parse(command(run, root, 'gh', ['repo', 'view', '--json', 'nameWithOwner']))?.nameWithOwner;
@@ -250,10 +299,7 @@ export async function implement(request, { root = process.cwd(), env = process.e
         if (!state.worktreeCreated) {
           if (state.worktreeIntent && fs.existsSync(worktree)) {
             const inventory = command(run, root, 'git', ['worktree', 'list', '--porcelain', '-z']);
-            const entries = inventory.split('\0\0').map((entry) => entry.split('\0'));
-            if (!inventory.endsWith('\0\0') || !entries.some((entry) =>
-              entry.includes(`worktree ${worktree}`) && entry.includes(`branch refs/heads/${branch}`) &&
-              entry.includes(`HEAD ${c.rev}`))) throw new Error('worktree ownership unknown');
+            if (!ownsWorktree(inventory, worktree, branch, c.rev)) throw new Error('worktree ownership unknown');
           } else {
             if (fs.existsSync(worktree)) throw new Error('unowned worktree exists');
             const existing = run('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], root);
@@ -293,7 +339,7 @@ export async function implement(request, { root = process.cwd(), env = process.e
           diff(run, worktree, c.rev, c.writeScope);
           for (const proof of Array.isArray(c.proof) ? c.proof : [c.proof]) {
             if (!authority(root, env, run)) return { result: 'wait', reason: 'authority unavailable' };
-            command(run, worktree, 'bash', ['-lc', proof]);
+            untrustedCommand(run, worktree, config.worktreeRoot, env, ['-c', proof]);
           }
           if (!authority(root, env, run)) return { result: 'wait', reason: 'authority unavailable' };
           command(run, worktree, 'git', ['add', '-A', '--', '.']);
@@ -323,7 +369,7 @@ export async function implement(request, { root = process.cwd(), env = process.e
       }
       const gatePath = gateFile(run, worktree);
       const previous = read(gatePath);
-      command(run, worktree, 'bash', ['tools/ci/prepush.sh']);
+      untrustedCommand(run, worktree, config.worktreeRoot, env, ['tools/ci/prepush.sh']);
       clean(run, worktree);
       if (command(run, worktree, 'git', ['rev-parse', 'HEAD']).trim() !== state.preparedRev) throw new Error('prepush changed head');
       gate(run, worktree, state.preparedRev, gatePath, previous);
@@ -337,9 +383,23 @@ export async function implement(request, { root = process.cwd(), env = process.e
           save({ pushIntent: false });
           return { result: 'wait', reason: 'authority unavailable' };
         }
-        command(run, worktree, 'git', ['push', 'origin', `HEAD:refs/heads/${branch}`]);
+        try {
+          if (command(run, worktree, 'git', ['rev-parse', 'HEAD']).trim() !== state.preparedRev) throw new Error('head changed');
+        } catch (error) {
+          save({ pushIntent: false });
+          throw error;
+        }
+        try {
+          command(run, worktree, 'git', ['push', 'origin', `${state.preparedRev}:refs/heads/${branch}`]);
+        } catch (error) {
+          let observed;
+          try { observed = command(run, root, 'git', ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`]).trim(); }
+          catch { return { result: 'wait', reason: 'push outcome unknown' }; }
+          if (!observed) { save({ pushIntent: false }); throw error; }
+          if (observed !== `${state.preparedRev}\trefs/heads/${branch}`) throw new Error('remote branch differs');
+        }
       }
-      mark('pushed', { rev: state.preparedRev });
+      await mark('pushed', { rev: state.preparedRev });
     }
     if (!state.steps.includes('pr-created')) {
       pr = prList(run, root, branch, repository);
@@ -353,25 +413,32 @@ export async function implement(request, { root = process.cwd(), env = process.e
           return { result: 'wait', reason: 'authority unavailable' };
         }
         const body = `${attribution.join('\n')}\n\n## Verification\nPacket proof and full prepush passed at ${state.rev}.\n`;
-        command(run, worktree, 'gh', ['pr', 'create', '--base', 'develop', '--head', branch,
-          '--title', `${c.item}: ${c.packet}`, '--body', body]);
-        pr = prList(run, root, branch, repository);
+        try {
+          command(run, worktree, 'gh', ['pr', 'create', '--repo', repository, '--base', 'develop', '--head', branch,
+            '--title', `${c.item}: ${c.packet}`, '--body', body]);
+        } catch (error) {
+          try { pr = prList(run, root, branch, repository); }
+          catch { return { result: 'wait', reason: 'PR outcome unknown' }; }
+          if (!pr) { save({ prIntent: false }); throw error; }
+          if (pr.headRefOid !== state.rev) throw new Error('PR head differs');
+        }
+        if (!pr) pr = prList(run, root, branch, repository);
         if (!pr || pr.headRefOid !== state.rev) return { result: 'wait', reason: 'PR outcome unknown' };
       }
       if (pr.state !== 'OPEN' || typeof pr.body !== 'string' ||
           !pr.body.startsWith(`${attribution.join('\n')}\n`)) throw new Error('PR attribution or state differs');
-      mark('pr-created', { pr: pr.url });
+      await mark('pr-created', { pr: pr.url });
     }
     if (!authority(root, env, run)) return { result: 'wait', reason: 'authority unavailable' };
     if (fs.existsSync(worktree)) {
       clean(run, worktree);
       command(run, root, 'git', ['worktree', 'remove', worktree]);
     }
-    mark('worktree-removed');
+    await mark('worktree-removed');
     const result = { requestId: request.id, pr: state.pr, rev: state.rev };
     if (!authority(root, env, run)) return { result: 'wait', reason: 'authority unavailable' };
     publish(resultFile, result);
-    mark('result-published');
+    await mark('result-published');
     return { result: 'done', ...result, file: resultFile };
   } finally { unlock(); }
 }
