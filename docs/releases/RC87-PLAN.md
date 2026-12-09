@@ -7,67 +7,81 @@ Asked by nachi on 9 Dec 2026 16:16 UTC: plan IIS site names and the Blackbox gap
 **Budget.** One rc is one shift: about 22 builder-hours of new work (Must 10 h, the half-built and built packets about 12 h), three builders at a time, each change through hub-delegate or delegate and the factory gates, ledger and independent hub review.
 
 ## Phases (your answer, 9 Dec 17:09 UTC: phases, the Must list first, no single giant release)
-### Phase 1: rc.87, Must list first
-What you asked for that is ready, plus the four Must fixes. Cut as soon as these are merged.
+### Phase 1: rc.87, The recording stops missing what an investigator needs
+Picked by value for a real investigation (what would they miss without it), not by list order. Five items built in parallel; two small riders. Cut when all are merged.
 
-| Item | What | State |
-|---|---|---|
-| BL-1016 | IIS site names beside the site id | merged |
-| BL-1017 | CPU speed (backend, series answers, export) | in the gate |
-| BL-1019 | All-disks read and write time (backend) | in the gate |
-| BL-1018 | Record every process: a switch, OFF by default, plainly labelled with its measured cost | half built; toggle needs a prototype |
-| BL-996 | Factory routing check cannot fail a cloud-pushed PR | Must, 1 h |
-| BL-827 | Self-update survives a refused rename and says why | Must, 3 h |
-| BL-812 | SQL sampler: load, never duration | Must, 3 h |
-| BL-460 | Go point release; the Mongo driver only if old servers keep working | Must, 3 h |
+| Item | What | Why it matters to an investigation | State |
+|---|---|---|---|
+| BL-1016 | IIS site names beside the site id | Without it a slow site is "W3SVC12" and the investigator guesses which site that is. | merged |
+| BL-1017 | CPU speed (% Processor Performance) | Shows CPU throttling: a server can look "40% busy" while running at half speed, so slowness has no visible cause. | in the gate |
+| BL-1019 | All disks together: read and write time | One number for "was the disk slow", without hunting across drives. | in the gate |
+| BL-1018 | Record every process: a switch, OFF by default, easy to find, plainly labelled with its measured cost and a confirmation | Shows which process, not only the top few, was eating CPU or memory at the time. Costs about 550 MB a day, so it stays a choice. | half built; toggle prototype first |
+| BL-827 | Self-update survives a refused rename and says why | A recorder left stopped after an update is a hole in the evidence (live incident on UK-01: 1 min 44 s). | Must, 3 h |
+| BL-812 | Rider: SQL sampler measures load, never answer time | Otherwise a slow SQL Server shows as "failed" exactly when it is stressed: false evidence. | Must, 3 h |
+| BL-996 | Rider: factory routing check cannot fail a cloud-pushed PR | Not an investigation feature; it has a deadline (13 Dec) and takes 1 h. | Must, 1 h |
 
-### Phase 2: rc.88, Chart set and Coverage
-The screens that need the long fidelity gates, and the Should fixes.
+### Phase 2: rc.88, Evidence you can read at a glance
+The chart set and the screens that tell an investigator what was recorded. Four to five in parallel; the long fidelity gates run once for all of them.
 
-| Item | What | State |
-|---|---|---|
-| BL-1002 | IIS request log chart screen | built; full gates owed |
-| BL-1003 | Waiting requests screen | built; full gates owed |
-| BL-1017/1019 | Chart-picker names for CPU speed and all-disks time | web change, rides with the chart set |
-| BL-1005 | Coverage window plan and screen (P-01b, P-12 to P-16) | plan built |
-| BL-1004 | SQL deadlocks and plan changes (P-01, then P-02) | P-01 built |
-| BL-1012 | Ranked answers (P-01) | built |
-| Should | BL-813, BL-828, BL-873, RV-SEC-1 (Opus security review), BL-816 | 1 to 6 h each |
+| Item | What | Why it matters to an investigation | State |
+|---|---|---|---|
+| BL-1002 | IIS request log chart screen | Which URLs and status codes spiked: the direct evidence for a web slowdown. | built; full gates owed |
+| BL-1003 | Waiting requests (HTTP queue) screen | Queued requests are proof of overload that CPU charts do not show. | built; full gates owed |
+| BL-1005 | Coverage window screen | Tells "nothing happened" from "nothing was recorded", so a gap is not mistaken for calm. | plan built |
+| BL-1012 | Ranked answers | Answers "what was slowest" first instead of leaving the investigator to scan charts. | built |
+| BL-1017/1019 | Chart-picker names for CPU speed and all-disks time | Makes the rc.87 counters findable in the chart picker. | rides with the chart set |
+| RV-SEC-1, BL-873 | Riders: Keeper sql.import check (Opus security review), pipe listener hang | Security and reliability of the key keeper. | 1 to 2 h each |
 
-### Phase 3: rc.89, New screens and recorders, prototype first
-Bigger features; each gets its prototype and your approval before it is built.
+### Phase 3: rc.89, SQL depth and old Mongo servers
+The depth an investigator needs when the database is the cause, and Mongo that works on old and new servers.
 
-| Item | What | State |
-|---|---|---|
-| BL-1008 | Service state recorder | placed here on its value (see below) |
-| BL-1009 | Fast paths: per-minute roll-ups | backend plus UI |
-| BL-1010 | Central pull finished | backend plus UI |
-| BL-1007 | AI-readable mark screen | UI |
-| BL-995 | Open charts from the status pop-up | UI |
-| BBCHK-3, BL-1020 | Check-connection UI; shorter recorder fold | UI |
-| BL-1027 | Old-Mongo-server check at connect (new, from your answer D3) | S |
+| Item | What | Why it matters to an investigation | State |
+|---|---|---|---|
+| BL-1004 | SQL deadlocks and plan changes (P-01 built, P-02 next) | Deadlocks and a changed query plan are the commonest hidden causes of a SQL stall. | P-01 built |
+| BL-816 | Newly hot SQL queries are not missed behind old ones | The query that started the incident is exactly the one a ranking of old queries hides. | L |
+| BL-460 and BL-1027 | Go point release; Mongo driver chosen by the server version (3.4 and 4.4 kept); version checked at install, update and connect | Old Mongo servers stay investigable; the supply-chain scan goes blocking again. | M + S |
+| BL-1028 | New: notice when a server's Mongo is updated and offer to update the driver choice (wizard if it needs UI) | Your answer on the Mongo call: Unravis detects the change itself instead of failing silently. | M |
+| BL-1008 | Service state recorder | was it running: tells a stopped service from a missed sample (see below). | prototype first, then build |
+| BL-813 | Recorder backs off from its own overspend only | Pairs with BL-812: our own load, never the server's latency. | M |
 
-### Phase 4: when ready, Not scheduled
+### Phase 4: rc.90, Reach and convenience
+Faster paths and screens that save steps; each with its prototype and your approval first.
+
+| Item | What | Why it matters to an investigation | State |
+|---|---|---|---|
+| BL-1009 | Fast paths: per-minute roll-ups | Long ranges open in seconds instead of minutes. | backend plus UI |
+| BL-1010 | Central pull finished | Logs from many hosts in one place. | backend plus UI |
+| BL-1007 | AI-readable mark screen | Hands a marked moment to an AI helper cleanly. | UI |
+| BL-995 | Open charts from the status pop-up | One click from the problem to its chart. | UI |
+| BBCHK-3, BL-1020 | Check-connection UI; shorter recorder fold | Fewer first-run stumbles. | UI |
+| BL-828 | Self-update also restarts the SQL service | Same incident family as BL-827. | M |
+
+### Phase 5: when ready, Not scheduled
 Waits for you.
 
-| Item | What | State |
-|---|---|---|
-| Desktop app program | 152 items | waits until the app is stable and feature-complete (your words) |
-| Auto-updater spec | 23 items | waits for your go |
-| Deferred or new collector or agent | 86 items | never built without your go |
+| Item | What | Why it matters to an investigation | State |
+|---|---|---|---|
+| Desktop app program | 152 items | Comes when the app is stable and its functions complete (your words). | not scheduled |
+| Auto-updater spec | 23 items | Waits for your go. | not scheduled |
+| Deferred or new collector or agent | 86 items | Never built without your go. | not scheduled |
 
-Placed in Phase 3 on its value. Value: it tells an investigator whether a service (IIS, SQL Server, Redis, Mongo, the recorder) was up or down when things went wrong, which no chart answers today. Cost: large (about 6 h or more), a new screen, and it needs a prototype and your approval first, so it cannot sit in a Must-first release. Its prototype can be made while Phase 2 builds.
+BL-1008 goes to rc.89, decided on its value. Value: it tells an investigator whether a service (IIS, SQL Server, Redis, Mongo, the recorder) was running or stopped, which separates "the service was down" from "the recorder missed samples"; today only a gap in the charts hints at it, and Coverage (rc.88) and the BL-827 fix already cover part of that doubt, so its value is real but not first. Cost: large (about 6 h or more), a new screen with its prototype and your approval first. Its prototype is made while rc.87 and rc.88 build, so rc.89 can start on it at once.
 
 ## Your answers to the five calls
 | Call | Answer | What it does to the plan |
 |---|---|---|
-| RC87-RECORD-ALL | OFF by default | Whatever is shown must be very clearly labelled and easy to understand, without a wall of text: shown gradually (the rest is one click away). Applied to BL-1018: off by default, a short plain label, the cost on the second line, details behind "more". |
-| RC87-CUT-TIME | Custom: phases | Define phases for everything; the Must list first, the rest later; no single giant version. Applied: the four phases above, each its own rc. |
-| RC87-MONGO-DRIVER | Custom: keep old Mongo servers | Old Mongo servers must stay supported; if possible check or ask during installation. Applied: BL-460 takes the Go point release first and the driver bump only after an old-server check passes; new item BL-1027 detects the server version at connect and warns. |
-| RC87-DESKTOP-OUT | Custom: not now | The Desktop app comes when it is stable and has its functions completed. Applied: Phase 4, not scheduled. |
-| RC87-SERVICE-RECORDER | Custom: Claude decides on value | You asked me to place BL-1008 by its value. Applied: Phase 3 (reasoning above). |
+| RC87-RECORD-ALL | OFF by default | Whatever is shown must be very clearly labelled and easy to understand, without a wall of text: shown gradually (the rest is one click away). Applied to BL-1018: off by default, easy to find (on the first screen of "What to record", not hidden), a short plain label aimed at first-time and ADHD readers, the cost on the second line, details behind "more", and a confirmation message when switched on or off (these are pass criteria of its prototype). |
+| RC87-CUT-TIME | Custom: phases | Define phases for everything; the Must list first, the rest later; no single giant version. Applied: five phases above, each its own rc; each phase picks its 4 to 5 items by what an investigator would miss without them, built in parallel and merged before the rc is cut. |
+| RC87-MONGO-DRIVER | Custom: keep old Mongo servers | Old Mongo servers must stay supported; if possible check or ask during installation. Applied: the driver is chosen by server version (3.4 and 4.4 kept); BL-1027 checks the version at install, update and connect; new BL-1028 notices a later Mongo update and offers to update the driver choice. |
+| RC87-DESKTOP-OUT | Custom: not now | The Desktop app comes when it is stable and has its functions completed. Applied: Phase 5, not scheduled. |
+| RC87-SERVICE-RECORDER | Custom: Claude decides on value | You asked me to place BL-1008 by its value. Applied: rc.89 (reasoning above). |
 
-The wizard cut your notes at about 200 characters when copying (a bug in the answer block, fixed in a follow-up PR). The sentences above follow the cut text, so tell me if a note meant more.
+Your first copy was cut at about 200 characters by the wizard; your full text (9 Dec 17:30 UTC) is what these rows follow.
+
+## Rules that apply to every item in every phase (your words, 9 Dec 17:32 UTC)
+- **Doors and words are inside the item.** Each item and its pull request carries its CLI, MCP, Code mode, user guide, tooltips and help updates; there is no separate backlog item for them, and an item is not done until each is in or has a written reason (BL-1030).
+- **What's new, visual where it helps.** Each item's note is a real screenshot, a silhouette or skeleton picture, or plain text, whichever explains it best; the rc is never held for pictures (BL-1029).
+- **Record every process (BL-1018)** is part of the prototype's pass list: easy to find (not hidden), a short gradual text for first-time and ADHD readers, the cost line, and a confirmation message on switching on or off.
 
 ## Lane detail (the grooming view behind the phases)
 

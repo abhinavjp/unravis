@@ -77,43 +77,47 @@ const q = [
 
 // ---- phases (nachi's answer D2, 9 Dec 17:09 UTC: define phases, Must list first, no single giant release) -------------
 const phases = [
-  { n: 1, rc: 'rc.87', name: 'Must list first', goal: 'What you asked for that is ready, plus the four Must fixes. Cut as soon as these are merged.', items: [
-    ['BL-1016', 'IIS site names beside the site id', 'merged'],
-    ['BL-1017', 'CPU speed (backend, series answers, export)', 'in the gate'],
-    ['BL-1019', 'All-disks read and write time (backend)', 'in the gate'],
-    ['BL-1018', 'Record every process: a switch, OFF by default, plainly labelled with its measured cost', 'half built; toggle needs a prototype'],
-    ['BL-996', 'Factory routing check cannot fail a cloud-pushed PR', 'Must, 1 h'],
-    ['BL-827', 'Self-update survives a refused rename and says why', 'Must, 3 h'],
-    ['BL-812', 'SQL sampler: load, never duration', 'Must, 3 h'],
-    ['BL-460', 'Go point release; the Mongo driver only if old servers keep working', 'Must, 3 h']] },
-  { n: 2, rc: 'rc.88', name: 'Chart set and Coverage', goal: 'The screens that need the long fidelity gates, and the Should fixes.', items: [
-    ['BL-1002', 'IIS request log chart screen', 'built; full gates owed'],
-    ['BL-1003', 'Waiting requests screen', 'built; full gates owed'],
-    ['BL-1017/1019', 'Chart-picker names for CPU speed and all-disks time', 'web change, rides with the chart set'],
-    ['BL-1005', 'Coverage window plan and screen (P-01b, P-12 to P-16)', 'plan built'],
-    ['BL-1004', 'SQL deadlocks and plan changes (P-01, then P-02)', 'P-01 built'],
-    ['BL-1012', 'Ranked answers (P-01)', 'built'],
-    ['Should', 'BL-813, BL-828, BL-873, RV-SEC-1 (Opus security review), BL-816', '1 to 6 h each']] },
-  { n: 3, rc: 'rc.89', name: 'New screens and recorders, prototype first', goal: 'Bigger features; each gets its prototype and your approval before it is built.', items: [
-    ['BL-1008', 'Service state recorder', 'placed here on its value (see below)'],
-    ['BL-1009', 'Fast paths: per-minute roll-ups', 'backend plus UI'],
-    ['BL-1010', 'Central pull finished', 'backend plus UI'],
-    ['BL-1007', 'AI-readable mark screen', 'UI'],
-    ['BL-995', 'Open charts from the status pop-up', 'UI'],
-    ['BBCHK-3, BL-1020', 'Check-connection UI; shorter recorder fold', 'UI'],
-    ['BL-1027', 'Old-Mongo-server check at connect (new, from your answer D3)', 'S']] },
-  { n: 4, rc: 'when ready', name: 'Not scheduled', goal: 'Waits for you.', items: [
-    ['Desktop app program', '152 items', 'waits until the app is stable and feature-complete (your words)'],
-    ['Auto-updater spec', '23 items', 'waits for your go'],
-    ['Deferred or new collector or agent', '86 items', 'never built without your go']] }
+  { n: 1, rc: 'rc.87', name: 'The recording stops missing what an investigator needs', goal: 'Picked by value for a real investigation (what would they miss without it), not by list order. Five items built in parallel; two small riders. Cut when all are merged.', items: [
+    ['BL-1016', 'IIS site names beside the site id', 'Without it a slow site is "W3SVC12" and the investigator guesses which site that is.', 'merged'],
+    ['BL-1017', 'CPU speed (% Processor Performance)', 'Shows CPU throttling: a server can look "40% busy" while running at half speed, so slowness has no visible cause.', 'in the gate'],
+    ['BL-1019', 'All disks together: read and write time', 'One number for "was the disk slow", without hunting across drives.', 'in the gate'],
+    ['BL-1018', 'Record every process: a switch, OFF by default, easy to find, plainly labelled with its measured cost and a confirmation', 'Shows which process, not only the top few, was eating CPU or memory at the time. Costs about 550 MB a day, so it stays a choice.', 'half built; toggle prototype first'],
+    ['BL-827', 'Self-update survives a refused rename and says why', 'A recorder left stopped after an update is a hole in the evidence (live incident on UK-01: 1 min 44 s).', 'Must, 3 h'],
+    ['BL-812', 'Rider: SQL sampler measures load, never answer time', 'Otherwise a slow SQL Server shows as "failed" exactly when it is stressed: false evidence.', 'Must, 3 h'],
+    ['BL-996', 'Rider: factory routing check cannot fail a cloud-pushed PR', 'Not an investigation feature; it has a deadline (13 Dec) and takes 1 h.', 'Must, 1 h']] },
+  { n: 2, rc: 'rc.88', name: 'Evidence you can read at a glance', goal: 'The chart set and the screens that tell an investigator what was recorded. Four to five in parallel; the long fidelity gates run once for all of them.', items: [
+    ['BL-1002', 'IIS request log chart screen', 'Which URLs and status codes spiked: the direct evidence for a web slowdown.', 'built; full gates owed'],
+    ['BL-1003', 'Waiting requests (HTTP queue) screen', 'Queued requests are proof of overload that CPU charts do not show.', 'built; full gates owed'],
+    ['BL-1005', 'Coverage window screen', 'Tells "nothing happened" from "nothing was recorded", so a gap is not mistaken for calm.', 'plan built'],
+    ['BL-1012', 'Ranked answers', 'Answers "what was slowest" first instead of leaving the investigator to scan charts.', 'built'],
+    ['BL-1017/1019', 'Chart-picker names for CPU speed and all-disks time', 'Makes the rc.87 counters findable in the chart picker.', 'rides with the chart set'],
+    ['RV-SEC-1, BL-873', 'Riders: Keeper sql.import check (Opus security review), pipe listener hang', 'Security and reliability of the key keeper.', '1 to 2 h each']] },
+  { n: 3, rc: 'rc.89', name: 'SQL depth and old Mongo servers', goal: 'The depth an investigator needs when the database is the cause, and Mongo that works on old and new servers.', items: [
+    ['BL-1004', 'SQL deadlocks and plan changes (P-01 built, P-02 next)', 'Deadlocks and a changed query plan are the commonest hidden causes of a SQL stall.', 'P-01 built'],
+    ['BL-816', 'Newly hot SQL queries are not missed behind old ones', 'The query that started the incident is exactly the one a ranking of old queries hides.', 'L'],
+    ['BL-460 and BL-1027', 'Go point release; Mongo driver chosen by the server version (3.4 and 4.4 kept); version checked at install, update and connect', 'Old Mongo servers stay investigable; the supply-chain scan goes blocking again.', 'M + S'],
+    ['BL-1028', 'New: notice when a server\'s Mongo is updated and offer to update the driver choice (wizard if it needs UI)', 'Your answer on the Mongo call: Unravis detects the change itself instead of failing silently.', 'M'],
+    ['BL-1008', 'Service state recorder', 'was it running: tells a stopped service from a missed sample (see below).', 'prototype first, then build'],
+    ['BL-813', 'Recorder backs off from its own overspend only', 'Pairs with BL-812: our own load, never the server\'s latency.', 'M']] },
+  { n: 4, rc: 'rc.90', name: 'Reach and convenience', goal: 'Faster paths and screens that save steps; each with its prototype and your approval first.', items: [
+    ['BL-1009', 'Fast paths: per-minute roll-ups', 'Long ranges open in seconds instead of minutes.', 'backend plus UI'],
+    ['BL-1010', 'Central pull finished', 'Logs from many hosts in one place.', 'backend plus UI'],
+    ['BL-1007', 'AI-readable mark screen', 'Hands a marked moment to an AI helper cleanly.', 'UI'],
+    ['BL-995', 'Open charts from the status pop-up', 'One click from the problem to its chart.', 'UI'],
+    ['BBCHK-3, BL-1020', 'Check-connection UI; shorter recorder fold', 'Fewer first-run stumbles.', 'UI'],
+    ['BL-828', 'Self-update also restarts the SQL service', 'Same incident family as BL-827.', 'M']] },
+  { n: 5, rc: 'when ready', name: 'Not scheduled', goal: 'Waits for you.', items: [
+    ['Desktop app program', '152 items', 'Comes when the app is stable and its functions complete (your words).', 'not scheduled'],
+    ['Auto-updater spec', '23 items', 'Waits for your go.', 'not scheduled'],
+    ['Deferred or new collector or agent', '86 items', 'Never built without your go.', 'not scheduled']] }
 ];
-const bl1008 = 'Placed in Phase 3 on its value. Value: it tells an investigator whether a service (IIS, SQL Server, Redis, Mongo, the recorder) was up or down when things went wrong, which no chart answers today. Cost: large (about 6 h or more), a new screen, and it needs a prototype and your approval first, so it cannot sit in a Must-first release. Its prototype can be made while Phase 2 builds.';
+const bl1008 = 'BL-1008 goes to rc.89, decided on its value. Value: it tells an investigator whether a service (IIS, SQL Server, Redis, Mongo, the recorder) was running or stopped, which separates "the service was down" from "the recorder missed samples"; today only a gap in the charts hints at it, and Coverage (rc.88) and the BL-827 fix already cover part of that doubt, so its value is real but not first. Cost: large (about 6 h or more), a new screen with its prototype and your approval first. Its prototype is made while rc.87 and rc.88 build, so rc.89 can start on it at once.';
 const answered = [
-  ['RC87-RECORD-ALL', 'OFF by default', 'Whatever is shown must be very clearly labelled and easy to understand, without a wall of text: shown gradually (the rest is one click away). Applied to BL-1018: off by default, a short plain label, the cost on the second line, details behind "more".'],
-  ['RC87-CUT-TIME', 'Custom: phases', 'Define phases for everything; the Must list first, the rest later; no single giant version. Applied: the four phases above, each its own rc.'],
-  ['RC87-MONGO-DRIVER', 'Custom: keep old Mongo servers', 'Old Mongo servers must stay supported; if possible check or ask during installation. Applied: BL-460 takes the Go point release first and the driver bump only after an old-server check passes; new item BL-1027 detects the server version at connect and warns.'],
-  ['RC87-DESKTOP-OUT', 'Custom: not now', 'The Desktop app comes when it is stable and has its functions completed. Applied: Phase 4, not scheduled.'],
-  ['RC87-SERVICE-RECORDER', 'Custom: Claude decides on value', 'You asked me to place BL-1008 by its value. Applied: Phase 3 (reasoning above).']
+  ['RC87-RECORD-ALL', 'OFF by default', 'Whatever is shown must be very clearly labelled and easy to understand, without a wall of text: shown gradually (the rest is one click away). Applied to BL-1018: off by default, easy to find (on the first screen of "What to record", not hidden), a short plain label aimed at first-time and ADHD readers, the cost on the second line, details behind "more", and a confirmation message when switched on or off (these are pass criteria of its prototype).'],
+  ['RC87-CUT-TIME', 'Custom: phases', 'Define phases for everything; the Must list first, the rest later; no single giant version. Applied: five phases above, each its own rc; each phase picks its 4 to 5 items by what an investigator would miss without them, built in parallel and merged before the rc is cut.'],
+  ['RC87-MONGO-DRIVER', 'Custom: keep old Mongo servers', 'Old Mongo servers must stay supported; if possible check or ask during installation. Applied: the driver is chosen by server version (3.4 and 4.4 kept); BL-1027 checks the version at install, update and connect; new BL-1028 notices a later Mongo update and offers to update the driver choice.'],
+  ['RC87-DESKTOP-OUT', 'Custom: not now', 'The Desktop app comes when it is stable and has its functions completed. Applied: Phase 5, not scheduled.'],
+  ['RC87-SERVICE-RECORDER', 'Custom: Claude decides on value', 'You asked me to place BL-1008 by its value. Applied: rc.89 (reasoning above).']
 ];
 
 // ---- numbers -------------------------------------------------------------------------------------------------------
@@ -135,12 +139,17 @@ Asked by nachi on 9 Dec 2026 16:16 UTC: plan IIS site names and the Blackbox gap
 **Budget.** One rc is one shift: about ${mustH + 12} builder-hours of new work (Must ${mustH} h, the half-built and built packets about 12 h), three builders at a time, each change through hub-delegate or delegate and the factory gates, ledger and independent hub review.
 
 ## Phases (your answer, 9 Dec 17:09 UTC: phases, the Must list first, no single giant release)
-${phases.map((p) => `### Phase ${p.n}: ${p.rc}, ${p.name}\n${p.goal}\n\n${tbl(['Item', 'What', 'State'], p.items)}`).join('\n')}
+${phases.map((p) => `### Phase ${p.n}: ${p.rc}, ${p.name}\n${p.goal}\n\n${tbl(['Item', 'What', 'Why it matters to an investigation', 'State'], p.items)}`).join('\n')}
 ${bl1008}
 
 ## Your answers to the five calls
 ${tbl(['Call', 'Answer', 'What it does to the plan'], answered)}
-The wizard cut your notes at about 200 characters when copying (a bug in the answer block, fixed in a follow-up PR). The sentences above follow the cut text, so tell me if a note meant more.
+Your first copy was cut at about 200 characters by the wizard; your full text (9 Dec 17:30 UTC) is what these rows follow.
+
+## Rules that apply to every item in every phase (your words, 9 Dec 17:32 UTC)
+- **Doors and words are inside the item.** Each item and its pull request carries its CLI, MCP, Code mode, user guide, tooltips and help updates; there is no separate backlog item for them, and an item is not done until each is in or has a written reason (BL-1030).
+- **What's new, visual where it helps.** Each item's note is a real screenshot, a silhouette or skeleton picture, or plain text, whichever explains it best; the rc is never held for pictures (BL-1029).
+- **Record every process (BL-1018)** is part of the prototype's pass list: easy to find (not hidden), a short gradual text for first-time and ADHD readers, the cost line, and a confirmation message on switching on or off.
 
 ## Lane detail (the grooming view behind the phases)
 
@@ -183,7 +192,7 @@ const steps = [
       ${card(String(must.length), 'new Must fixes, ' + mustH + ' builder-hours (S 1 h, M 3 h, L 6 h)')}
       ${card(String(live.length), 'items are built and only wait for a live check on a real server')}
     </div><p class="muted">Your five answers are applied (last step).</p>` },
-  { t: 'Phases', h: `<h2>Four phases, each its own rc; the Must list first</h2><div class="cols">${phases.map((p) => lane(p.n === 1 ? 'must' : p.n === 2 ? 'should' : 'could', 'Phase ' + p.n + ' · ' + p.rc + ' · ' + p.name, p.items.map((i) => [i[0], i[1], i[2]]))).join('')}</div><p class="warn"><b>BL-1008:</b> ${esc(bl1008)}</p>` },
+  { t: 'Phases', h: `<h2>Five phases, each its own rc; picked by value to an investigation</h2><div class="cols">${phases.map((p) => lane(p.n === 1 ? 'must' : p.n === 2 ? 'should' : p.n < 5 ? 'could' : 'wont', 'Phase ' + p.n + ' · ' + p.rc + ' · ' + p.name, p.items.map((i) => [i[0], i[1], i[2] + ' (' + i[3] + ')']))).join('')}</div><p class="warn"><b>BL-1008:</b> ${esc(bl1008)}</p>` },
   { t: 'Your asks', h: `<h2>Fixed scope: what you asked for</h2><div class="cards3">${fixed.map((f) => card(f[0] + ' · ' + f[1], f[2] + '. Size ' + sz(f[3]) + '. Owed: ' + f[4])).join('')}</div>
     <p class="muted">Already merged, so they ride along: ${ride.map((r) => esc(r[0])).join(', ')}.</p>` },
   { t: 'Must', h: `<h2>Must: ${must.length} fixes, ${mustH} builder-hours</h2><div class="cards3">${must.map((m) => card(m[0] + ' · ' + m[1], m[3] + ' Size ' + sz(m[2]) + '.', 'must')).join('')}</div>
@@ -194,7 +203,7 @@ const steps = [
   { t: 'All items', h: `<h2>All ${open} items with their grooming row</h2><p class="muted">First-pass model grooming. Value H/M/L, effort S/M/L/XL, risk, UI y/n then parity y/n. Click a letter to filter.</p>
     <p id="flt"><button data-f="">All</button> <button data-f="M">Must</button> <button data-f="S">Should</button> <button data-f="C">Could</button> <button data-f="W">Won't</button></p>
     <div class="tw"><table id="all"><thead><tr><th>Id</th><th>MoSCoW</th><th>Size</th><th>Value</th><th>Risk</th><th>UI/Par</th><th>rc</th><th>Item (first 150 chars)</th></tr></thead><tbody>${tableRows}</tbody></table></div>` },
-  { t: 'Your answers', h: `<h2>Your five answers and what they changed</h2><div class="decs">${answered.map((x) => `<article class="dec"><b>${esc(x[0])}</b><p><b>${esc(x[1])}</b></p><p class="muted">${md(x[2])}</p></article>`).join('')}</div><p class="muted">The wizard cut your notes at about 200 characters when copying (fixed in a follow-up PR).</p>` }
+  { t: 'Your answers', h: `<h2>Your five answers and what they changed</h2><div class="decs">${answered.map((x) => `<article class="dec"><b>${esc(x[0])}</b><p><b>${esc(x[1])}</b></p><p class="muted">${md(x[2])}</p></article>`).join('')}</div><p class="muted">These follow your full text of 9 Dec 17:30 UTC (the first copy was cut by the wizard, now fixed).</p>` }
 ];
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Release phases: MoSCoW explorer</title>
