@@ -2,6 +2,7 @@ package overlay
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -133,4 +134,37 @@ func TestKeyKindAndRewrapAskTheStoreThatHoldsTheCase(t *testing.T) {
 			t.Fatalf("NeedsRewrap(%s)", id)
 		}
 	}
+}
+
+func TestAnEarlierCaseWithItsOwnPasswordIsListedLockedAndUnlocksInPlace(t *testing.T) {
+	ctx := context.Background()
+	s, _, old := newPair(t)
+	a, _, err := old.CreateWithKey(ctx, "Locked earlier", "0123456789abcdef0123456789abcdef", []byte("a long enough password 1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LockCaseKey(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List(ctx)
+	if err != nil || len(list) != 1 || list[0].ID != a.ID {
+		t.Fatalf("the locked earlier case must be listed: %v %v", list, err)
+	}
+	if info, err := s.CaseKey(a.ID); err != nil || !info.Has || !info.Locked {
+		t.Fatalf("CaseKey = %+v, %v", info, err)
+	}
+	if _, err := s.Open(ctx, a.ID); !errors.Is(err, casestore.ErrCaseLocked) {
+		t.Fatalf("a locked case must not open: %v", err)
+	}
+	if err := s.UnlockCase(ctx, a.ID, []byte("wrong password here 99")); err == nil {
+		t.Fatal("a wrong password must be refused")
+	}
+	if err := s.UnlockCase(ctx, a.ID, []byte("a long enough password 1")); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+	c, err := s.Open(ctx, a.ID)
+	if err != nil || c.Info().Title != "Locked earlier" {
+		t.Fatalf("open after unlock: %v", err)
+	}
+	_ = c.Close()
 }
