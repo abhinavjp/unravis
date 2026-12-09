@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -173,10 +174,11 @@ func TestLogsPartialAnswerAndFailuresAreFixedWords(t *testing.T) {
 }
 
 func TestLogsChildGetsTheProfileFoldersFromWindowsNotTheCallersEnvironment(t *testing.T) {
-	t.Setenv("UNRAVIS_DATA_DIR", `C:\evil`)
-	t.Setenv("UNRAVIS_CRASH_DIR", `C:\evil`)
-	t.Setenv("AUDIT_CONFIG_DIR", `C:\evil`)
-	t.Setenv("LOCALAPPDATA", `C:\evil`)
+	evil := filepath.Join(t.TempDir(), "evil")
+	t.Setenv("UNRAVIS_DATA_DIR", evil)
+	t.Setenv("UNRAVIS_CRASH_DIR", evil)
+	t.Setenv("AUDIT_CONFIG_DIR", evil)
+	t.Setenv("LOCALAPPDATA", evil)
 	for _, args := range [][]string{{"logs", "list"}, {"diag", "bundle"}, {"ops", "audit"}} {
 		env, _ := opEnvFor(args)
 		for _, kv := range env {
