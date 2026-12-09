@@ -1,3 +1,7 @@
+// Dispatch does not yet call the verifier; wiring is TSK-18.4. A verifier
+// request must go through attestVerifier, not `factory attest`, which would
+// bypass independence checks. The attest entry point must route/refuse such
+// requests using isVerifierRequest when that wiring is added.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -14,6 +18,40 @@ const prUrl = (value) => typeof value === 'string' &&
 const refused = (reason) => ({ result: 'refused', reason });
 const keyFor = (source, rev) => JSON.stringify(['verify', source, rev]);
 const idFor = (key) => createHash('sha256').update(key).digest('hex');
+
+const vendors = new Set(['gpt', 'kimi', 'sonnet', 'opus', 'haiku', 'glm', 'grok',
+  'gemini', 'deepseek', 'mistral', 'nemotron', 'composer', 'claude']);
+const unknown = new Set(['unknown', 'none', 'null', 'undefined', 'unavailable',
+  'unspecified', 'default', 'n/a', 'na', 'model']);
+const metadataId = (value) => typeof value === 'string' &&
+  /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(value) &&
+  !unknown.has(value.toLowerCase()) && !unknown.has(value.toLowerCase().split('-')[0]);
+
+function metadata(value) {
+  if (!metadataId(value?.lane) || !metadataId(value?.model)) return null;
+  const model = value.model.toLowerCase();
+  const parts = model.split('-');
+  if (!/^[a-z][a-z0-9]*$/u.test(parts[0]) ||
+      (parts.length === 1 && !vendors.has(parts[0]))) return null;
+  // The model prefix is always a family. Recognized vendor tokens in a model
+  // or lane also prevent aliases such as sonnet-5 and claude-sonnet-5 from
+  // being treated as independent.
+  const families = new Set([parts[0]]);
+  for (const token of parts) {
+    if (vendors.has(token)) families.add(token);
+  }
+  for (const token of value.lane.toLowerCase().split('-')) {
+    // "claude" can name the runner rather than the lane's model family.
+    if (token !== 'claude' && vendors.has(token)) families.add(token);
+  }
+  return { lane: value.lane, model: value.model, families };
+}
+
+export function isVerifierRequest(request) {
+  return Boolean(request && (Object.hasOwn(request.context ?? {}, 'implementRequestId') ||
+    (typeof request.actionKey === 'string' && request.actionKey.startsWith('["verify",')) ||
+    (request.kind === 'judge' && request.promptRef === 'review' && request.context?.gate === 'merge-sentinel')));
+}
 
 function authority(root, env, run) {
   return !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env);
@@ -80,15 +118,20 @@ export async function queueVerifier(sourceId, { pull, diff, complete, root = pro
   const source = await store.getRequest(sourceId);
   const actor = implementation(source, store);
   if (!actor) return refused('implementation result unavailable');
+  const implementer = metadata(source.result.patch);
+  if (!implementer) return refused('implementation lane or model metadata unavailable');
   if (complete !== true || pull?.url !== actor.pr || pull?.state !== 'open' || !sha(pull?.head) ||
       !sha(diff?.base) || diff?.head !== pull.head || diff.base === diff.head ||
       typeof diff.patch !== 'string' || !diff.patch.startsWith('diff --git ')) {
     return refused('PR head or complete diff unavailable');
   }
   const actionKey = keyFor(sourceId, pull.head);
+  // Transport lane selection is wired in TSK-18.4. Until then, same-family
+  // results are refused by attestVerifier rather than accepted.
   const context = { item: source.context.item, gate: 'merge-sentinel', rev: pull.head,
     diff: { base: diff.base, head: diff.head, patch: diff.patch },
-    cause: { kind: 'pull-request', evidence: actor.pr }, implementRequestId: sourceId };
+    cause: { kind: 'pull-request', evidence: actor.pr }, implementRequestId: sourceId,
+    mustDifferFrom: { lane: implementer.lane, model: implementer.model } };
   const request = { actionKey, kind: 'judge', title: 'Review implementation',
     promptRef: 'review', context };
   try {
@@ -130,13 +173,28 @@ export async function attestVerifier(requestId, { root = process.cwd(), env = pr
       request.id !== idFor(request.actionKey) || !job(request.jobId) || request.jobId === source.jobId) {
     return refused('verifier is not a separate review request');
   }
+  const implementer = metadata(source.result.patch);
+  if (!implementer || request.context.mustDifferFrom?.lane !== implementer.lane ||
+      request.context.mustDifferFrom?.model !== implementer.model) {
+    return refused('implementation lane or model metadata missing or mismatched');
+  }
+  let independenceFailure = false;
   const guardedStore = { ...store, verify(value) {
     try {
-      return value?.requestId === request.id && value.gate === 'merge-sentinel' &&
+      if (!(value?.requestId === request.id && value.gate === 'merge-sentinel' &&
         value.rev === request.context.rev && value.hubJobId === request.jobId &&
-        value.hubJobId !== source.jobId && store.verify(value) &&
-        (value.status !== 'done' || cleanFindings(value, options.file ?? resultPath(requestId, env)));
+        value.hubJobId !== source.jobId && store.verify(value))) return false;
+      const reviewer = metadata(value);
+      if (!reviewer || reviewer.lane.toLowerCase() === implementer.lane.toLowerCase() ||
+          [...reviewer.families].some((family) => implementer.families.has(family))) {
+        independenceFailure = true;
+        return false;
+      }
+      return value.status !== 'done' || cleanFindings(value, options.file ?? resultPath(requestId, env));
     } catch { return false; }
   } };
-  return attest(requestId, { ...options, root, env, run, store: guardedStore });
+  const outcome = await attest(requestId, { ...options, root, env, run, store: guardedStore });
+  if (independenceFailure) return refused('verifier lane or model family is not independent or metadata is unknown');
+  if (outcome.reason === 'invalid result') return refused('invalid verifier result or lane/model metadata');
+  return outcome;
 }
