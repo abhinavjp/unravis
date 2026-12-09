@@ -78,3 +78,4 @@ node tools/factory/sweep/test-match-outcome.mjs
 node tools/factory/rounds/test-read.mjs
 node tools/factory/watchdog/test-coverage.mjs
 node tools/factory/dispatch/test-guard.mjs
+node tools/factory/learn/test-report.mjs
