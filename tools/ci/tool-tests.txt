@@ -65,3 +65,4 @@ node tools/factory/hub/test-hub-job.mjs
 node tools/ci/test-check-hub-trailer.mjs
 node tools/factory/observe/test-usage-sessions.mjs
 node tools/factory/learn/test-router.mjs
+node tools/factory/observe/test-github.mjs

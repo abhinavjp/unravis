@@ -1,0 +1,119 @@
+import fs from 'node:fs/promises';
+import { createRunner, observed, unknown } from './lib.mjs';
+
+const PAGE_SIZE = 20;
+const ROUTING_URL = new URL('../routing.json', import.meta.url);
+// routing.json lists required job/check names. Workflow display names are mapped here.
+const REQUIRED_WORKFLOW_FOR_CHECK = { 'fast-build': 'Fast gate' };
+const RED_CONCLUSIONS = ['failure', 'timed_out', 'action_required', 'startup_failure'];
+
+function commandFailure(failure) {
+  if (failure?.reason && failure.reason !== 'command') {
+    return failure.unknown ? failure : unknown(failure.reason);
+  }
+  const stderr = String(failure?.stderr ?? '');
+  if (/\b(?:403|429)\b|rate limit/i.test(stderr)) return unknown('rate-limit');
+  if (/\b401\b/i.test(stderr)) return unknown('auth');
+  if (/\bspawn gh(?:\.exe)? ENOENT\b|\bgh(?:\.exe)?: (?:command not found|not found|no such file or directory)\s*$|\bcommand not found: gh\b|['"]gh(?:\.exe)?['"] is not recognized/im.test(stderr)) {
+    return unknown('gh-missing');
+  }
+  // The shared runner drops stderr on command errors, so its generic reason stays command.
+  return failure?.unknown ? failure : unknown('command');
+}
+
+async function readRows(runner, path, key) {
+  let result;
+  try {
+    result = await runner.gh(['api', path]);
+  } catch (error) {
+    return commandFailure(error);
+  }
+  if (result?.unknown) return commandFailure(result);
+
+  let data;
+  try {
+    data = JSON.parse(result?.value);
+  } catch {
+    return unknown('invalid json');
+  }
+  const rows = key ? data?.[key] : data;
+  if (!Array.isArray(rows) || !rows.every((row) => row && typeof row === 'object' && !Array.isArray(row))) {
+    return unknown('invalid response');
+  }
+  return rows;
+}
+
+// pullCap bounds the PR list (newest first): a live repo has hundreds of PRs and the head reads cost two calls each.
+export async function readGithub({ runner = createRunner(), cap = 100, pullCap = 60, perPage = PAGE_SIZE, requiredChecks } = {}) {
+  try {
+    if (!Number.isInteger(cap) || cap < 1 || !Number.isInteger(perPage) || perPage < 1) return unknown('invalid pagination');
+    const required = requiredChecks ?? JSON.parse(await fs.readFile(ROUTING_URL, 'utf8')).requiredChecks;
+    if (!Array.isArray(required)) return unknown('invalid required checks');
+    const requiredWorkflows = new Set(Object.entries(REQUIRED_WORKFLOW_FOR_CHECK)
+      .filter(([check]) => required.includes(check)).map(([, workflow]) => workflow));
+    const pageSize = Math.min(PAGE_SIZE, perPage, cap);
+
+    async function list(path, key, limit = cap) {
+      const items = [];
+      const join = path.includes('?') ? '&' : '?';
+      for (let page = 1; items.length < limit; page++) {
+        const rows = await readRows(runner, `${path}${join}per_page=${pageSize}&page=${page}`, key);
+        if (rows.unknown) return { items: rows, truncated: rows };
+        items.push(...rows.slice(0, limit - items.length));
+        // Reaching the cap cannot establish that this list is complete.
+        if (items.length >= limit || rows.length < pageSize) break;
+      }
+      return { items, truncated: items.length >= limit };
+    }
+
+    const pullList = await list('repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc', undefined, pullCap);
+    const pulls = pullList.items.unknown ? pullList.items : pullList.items.filter((pr) => pr.state === 'open' || pr.merged_at);
+    const heads = pulls.unknown ? pulls : {};
+    const truncated = { pulls: pullList.truncated, heads: pulls.unknown ? pulls : {} };
+    if (!pulls.unknown) {
+      // Only open PRs still have gates to read; a merged PR's head checks no longer matter.
+      for (const sha of new Set(pulls.filter((pr) => pr.state === 'open').map((pr) => pr.head?.sha).filter(Boolean))) {
+        const commit = `repos/{owner}/{repo}/commits/${encodeURIComponent(sha)}`;
+        const checks = await list(`${commit}/check-runs`, 'check_runs');
+        const statuses = await list(`${commit}/statuses`);
+        heads[sha] = {
+          checkRuns: checks.items,
+          statuses: statuses.items,
+          requiredChecks: required.map((name) => ({
+            name,
+            checkRuns: checks.items.unknown ? checks.items : checks.items.filter((check) => check.name === name),
+            statuses: statuses.items.unknown ? statuses.items : statuses.items.filter((status) => status.context === name),
+          })),
+        };
+        truncated.heads[sha] = { checkRuns: checks.truncated, statuses: statuses.truncated };
+      }
+    }
+
+    const workflows = await list('repos/{owner}/{repo}/actions/workflows', 'workflows');
+    truncated.advisoryWorkflows = workflows.truncated;
+    if (workflows.items.unknown) {
+      return observed({ pulls, heads, advisoryWorkflows: workflows.items, findings: workflows.items, truncated }, 'github');
+    }
+
+    const advisoryWorkflows = [];
+    const findings = [];
+    let runFailure;
+    for (const workflow of workflows.items) {
+      if (requiredWorkflows.has(workflow.name)) continue;
+      const path = `repos/{owner}/{repo}/actions/workflows/${encodeURIComponent(workflow.id)}/runs`;
+      const runs = await readRows(runner, `${path}?branch=develop&per_page=1`, 'workflow_runs');
+      const latest = runs.unknown ? runs : runs[0] ?? null;
+      advisoryWorkflows.push({ workflow, latest });
+      if (latest?.unknown) {
+        runFailure ??= latest;
+      } else if (RED_CONCLUSIONS.includes(latest?.conclusion)) {
+        findings.push({ kind: 'advisory-red-workflow', workflow: workflow.name, run: latest });
+      }
+    }
+    return observed({
+      pulls, heads, advisoryWorkflows, findings: runFailure ? { ...runFailure, partial: findings } : findings, truncated,
+    }, 'github');
+  } catch (error) {
+    return error?.unknown ? error : unknown(error?.reason ?? 'error');
+  }
+}
