@@ -257,6 +257,138 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
   assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /^sweep: \+0 ledger entries, items 0/);
 }
 
+// Default evidence reads a develop trailer, its integration diff, and the Hub patch over GET.
+{
+  const jobs = [job(44), job(43), job(42), job(42)];
+  const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+hub proposal\n';
+  const calls = [];
+  const server = http.createServer((req, res) => {
+    calls.push({ method: req.method, url: req.url, auth: req.headers.authorization });
+    if (req.url.startsWith('/api/jobs?')) res.end(JSON.stringify(jobs));
+    else if (/^\/api\/jobs\/(?:43|44)\/patch$/u.test(req.url)) res.end(patch);
+    else if (req.url === '/api/usage') res.end('{}');
+    else { res.statusCode = 404; res.end(); }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const s = setup({ remote: `http://127.0.0.1:${server.address().port}` });
+    const evidenceCalls = [];
+    const run = (cmd, args) => {
+      assert.equal(cmd, 'git');
+      assert.deepEqual(args.slice(0, 2), ['-C', s.root]);
+      const [, , action, ...options] = args;
+      evidenceCalls.push(args);
+      if (action === 'log' && options.includes('origin/develop')) {
+        return { status: 0, stdout: ['feature44', 'Subject\n\nHub-Job: 44\n', '44', 'squash43', 'Subject\n\nHub-Job: 43\n', '43', ''].join('\0') };
+      }
+      if (action === 'rev-list') {
+        return { status: 0, stdout: options.includes('--ancestry-path') ? 'merge44\n' : 'merge44\nsquash43\n' };
+      }
+      if (action === 'show') {
+        return { status: 0, stdout: options.includes('merge44') ? patch.replace('+hub proposal', '+human edit') : patch };
+      }
+      if (action === 'log') return { status: 0, stdout: 'abc\0missing trailer\0' };
+      throw new Error(`Unexpected git command: ${args.join(' ')}`);
+    };
+    const out = [];
+    const code = await main(['--root', s.root, '--data-dir', s.dataDir, '--force', '--dry-run', '--json'], {
+      env: s.env, now: nowMs, out: (line) => out.push(line), run,
+    });
+    const result = JSON.parse(out[0]);
+    assert.equal(code, 0);
+    assert.equal(result.hubs[0].jobs, 3);
+    assert.deepEqual(result.outcomes, { checked: 3, known: 2, unknown: 1, byOutcome: { reworked: 1, accepted: 1, unreviewed: 1 } });
+    assert.deepEqual(result.unlinkedJobs, ['hub-remote-42']);
+    assert.deepEqual(result.unlinked, ['abc']);
+    assert.equal(evidenceCalls.filter((args) => args.includes('--topo-order')).length, 1);
+    assert.ok(evidenceCalls.some((args) => args.includes('feature44..origin/develop')));
+    assert.deepEqual(calls.filter((call) => call.url.endsWith('/patch')), [
+      { method: 'GET', url: '/api/jobs/44/patch', auth: 'Bearer secret-token' },
+      { method: 'GET', url: '/api/jobs/43/patch', auth: 'Bearer secret-token' },
+    ]);
+    assert.deepEqual(fs.readdirSync(s.dataDir), ['cloud_hub.env']);
+  } finally {
+    await new Promise((resolve) => { server.closeAllConnections?.(); server.close(resolve); });
+  }
+}
+
+// Revisiting an older outcome appends a new row, preserving a writer that appended during the evidence read.
+{
+  const s = setup();
+  const { jobToEntry } = await import('./hub-jobs.mjs');
+  const { appendAutoEntries } = await import('../lib/ledger.mjs');
+  const file = path.join(s.dataDir, 'ledger-auto.jsonl');
+  const initial = jobToEntry('remote', job(42, { finished: NOW - 10 * 86400 }));
+  const concurrent = jobToEntry('remote', job(43));
+  fs.writeFileSync(file, JSON.stringify(initial) + '\n');
+  const run = async (outcomeEvidence) => {
+    const out = [];
+    assert.equal(await main(['--root', s.root, '--data-dir', s.dataDir, '--force', '--json'], {
+      env: s.env, now: nowMs, out: (line) => out.push(line), outcomeEvidence,
+    }), 0);
+    return JSON.parse(out[0]);
+  };
+  const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+new\n';
+  const result = await run((candidate) => {
+    assert.equal(String(candidate.id), '42');
+    fs.appendFileSync(file, JSON.stringify(concurrent) + '\n');
+    return { pr: { merged: true }, patch, mergeDiff: patch };
+  });
+  assert.equal(result.added, 0);
+  assert.equal(result.updated, 1);
+  assert.deepEqual(lines(file).map(({ id, outcome }) => [id, outcome]), [
+    [initial.id, 'unreviewed'], [concurrent.id, 'unreviewed'], [initial.id, 'accepted'],
+  ]);
+  assert.deepEqual(readMergedLedger(s.root, file).map(({ id, outcome }) => [id, outcome]), [
+    [initial.id, 'accepted'], [concurrent.id, 'unreviewed'],
+  ]);
+  const second = await run((candidate) => candidate.id === '42' ? { branchExists: false } : undefined);
+  assert.equal(second.updated, 0);
+  assert.equal(lines(file).length, 3);
+
+  const verified = { ...initial, outcome: 'rejected', basis: 'claude-verified' };
+  const latest = readMergedLedger(s.root, file).find(({ id }) => id === initial.id);
+  const third = await run((candidate) => {
+    if (candidate.id !== '42') return undefined;
+    assert.deepEqual(appendAutoEntries(file, [verified], new Map([[initial.id, latest]])), [verified]);
+    return { pr: { merged: true }, patch, mergeDiff: patch.replace('+new', '+changed') };
+  });
+  assert.equal(third.updated, 0);
+  assert.equal(lines(file).length, 4);
+  assert.equal(readMergedLedger(s.root, file).find(({ id }) => id === initial.id).basis, 'claude-verified');
+}
+
+// Truncation reports new jobs and preserves an older page for the next pass.
+{
+  const s = setup({ remote: 'http://127.0.0.1:1' });
+  const jobs = Array.from({ length: 1050 }, (_, i) => job(1050 - i, { finished: NOW - 10 - i }));
+  const routes = [];
+  const run = async () => {
+    const out = [];
+    assert.equal(await main(['--root', s.root, '--data-dir', s.dataDir, '--force', '--json'], {
+      env: s.env, now: nowMs, out: (line) => out.push(line), outcomeEvidence: () => undefined,
+      hubGet: async (_, route) => {
+        routes.push(route);
+        const offset = Number(/offset=(\d+)/u.exec(route)?.[1] ?? 0);
+        return { ok: true, data: { items: jobs.slice(offset, offset + 60), total: jobs.length } };
+      },
+    }), 0);
+    return JSON.parse(out[0]);
+  };
+  const first = await run();
+  assert.equal(first.lastResult, 'partial');
+  assert.deepEqual(first.hubs[0], { name: 'remote', ok: true, reason: 'truncated', jobs: 1020, truncated: true });
+  assert.equal(first.status.hubSweep.sweptUntil, null);
+  const second = await run();
+  assert.match(routes.at(-1), /offset=1020/u);
+  assert.equal(second.hubs[0].jobs, 30);
+  assert.equal(second.lastResult, 'ok');
+  assert.equal(second.status.hubSweep.sweptUntil, NOW - 10);
+  const third = await run();
+  assert.equal(third.hubs[0].jobs, 0);
+  assert.equal(readMergedLedger(s.root, path.join(s.dataDir, 'ledger-auto.jsonl')).length, 1050);
+}
+
 // Existing suites still pass.
 for (const file of ['test-factory.mjs', 'test-ledger-hub.mjs']) {
   const r = spawnSync('node', [path.join(here, '..', file)], { encoding: 'utf8', timeout: 120000 });
