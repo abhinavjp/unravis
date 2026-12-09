@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-07.1"
+_TABLE_REV = "2026-12-09.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -32,6 +32,14 @@ _PATTERNS = {
 }
 _BLACKBOX_GROUPS = ("counters", "disk", "facts", "memory", "queries", "sessions", "waiting")
 _MAX_GROUPS = 4
+_LOG_KINDS = ("app", "crash", "setup", "blackbox", "ops-audit", "keeper-audit")
+_LOG_LEVELS = ("error", "warn", "info", "debug", "all")
+_LOG_SELECT = {
+    "kind": ("--kind", _LOG_KINDS), "file": ("--file", range(0, 64)),
+    "lines": ("--lines", range(1, 501)), "level": ("--level", _LOG_LEVELS),
+    "since": ("--since", "utc"), "until": ("--until", "utc"),
+}
+_LOG_OPTIONAL = ("file", "lines", "level", "since", "until")
 _READERS = {
     "window_flags": ("--from", "--to"),
     "version": {"argv": ("ops", "version")},
@@ -53,6 +61,19 @@ _READERS = {
         "series": {"argv": ("ops", "case", "series"), "arg": "id", "window": True},
         "events": {"argv": ("ops", "case", "events"), "arg": "id", "window": True},
     }},
+    # Own logs and diagnostics (BL-1022). A log is named by its kind and a file by its number; the search text is a literal.
+    "logs_list": {"argv": ("ops", "logs", "list")},
+    "logs_tail": {"argv": ("ops", "logs", "tail"), "params": _LOG_SELECT, "optional": _LOG_OPTIONAL},
+    "logs_search": {
+        "argv": ("ops", "logs", "search"), "params": dict(_LOG_SELECT, text=("--text", "text")),
+        "optional": _LOG_OPTIONAL,
+    },
+    "diag_status": {"argv": ("ops", "diag", "status")},
+    "diag_bundle": {
+        "argv": ("ops", "diag", "bundle"),
+        "params": {"lines_per_log": ("--lines-per-log", range(1, 201))},
+        "optional": ("lines_per_log",),
+    },
     "live": {
         "argv": ("ops", "live"), "window": True,
         "params": {"source": ("--source", "id"), "op": ("--op", "op")},
@@ -194,6 +215,17 @@ def _value(kind, value):
         if (type(value) is str and _re.fullmatch(_PATTERNS[kind], value)
                 and (kind == "name" or ".." not in value)):
             return value
+    elif kind == "utc":
+        if type(value) is str:
+            try:
+                _utc(value)
+            except _Refusal:
+                raise _Refusal("bad_value") from None
+            return value
+    elif kind == "text":
+        if (type(value) is str and 2 <= len(value) <= 128 and _clean(value) == value
+                and chr(10) not in value and chr(9) not in value):
+            return value
     elif kind == "op":
         if type(value) is str and value in _READERS["live"]["uses"]:
             return value
@@ -237,16 +269,21 @@ def _command(name, values, limits):
     for key, (flag, kind) in reader.get("params", {}).items():
         if kind == "groups" and key not in values:
             continue
+        if key in reader.get("optional", ()) and values.get(key) is None:
+            continue
         value = _value(kind, values.get(key, False if kind == "flag" else None))
-        validated[key] = value
+        # The audit line keeps how long a search text was, never the text (a person may type a secret into it).
+        validated[key if kind != "text" else key + "_chars"] = value if kind != "text" else len(value)
         if kind == "flag":
             if value:
                 params.append(flag)
         elif kind == "groups":
             for group in value:
                 params.extend((flag, group))
+        elif kind == "text":
+            params.append(flag + "=" + value)  # one argument: a text that starts with a dash is still a value
         else:
-            params.extend((flag, value))
+            params.extend((flag, str(value)))
 
     if "options" in reader:
         op = validated["op"]
@@ -1095,6 +1132,31 @@ def audit(source, from_utc, to_utc, **kwargs):
 @_endpoint
 def case(action, case_id=None, from_utc=None, to_utc=None, **kwargs):
     """Read cases or data from one case."""
+
+
+@_endpoint
+def logs_list(**kwargs):
+    """List Unravis's own logs on this server."""
+
+
+@_endpoint
+def logs_tail(kind, file=None, lines=None, level=None, since=None, until=None, **kwargs):
+    """Read the newest scrubbed lines of one Unravis log."""
+
+
+@_endpoint
+def logs_search(kind, text, file=None, lines=None, level=None, since=None, until=None, **kwargs):
+    """Find the newest scrubbed lines of one Unravis log that hold a text."""
+
+
+@_endpoint
+def diag_status(**kwargs):
+    """Say how Unravis on this server is doing, in plain findings."""
+
+
+@_endpoint
+def diag_bundle(lines_per_log=None, **kwargs):
+    """Read the findings and the newest scrubbed lines of every readable log."""
 
 
 @_endpoint
