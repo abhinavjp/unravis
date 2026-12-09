@@ -14,7 +14,7 @@ export function readSessions({ stateDir = path.join(process.env.LOCALAPPDATA || 
         ? (typeof value.generatedAt === 'string' ? Date.parse(value.generatedAt) : NaN)
         : fs.statSync(file).mtimeMs;
       if (!Number.isFinite(timestamp)) return unknown(`${name} timestamp unknown`);
-      const ageMs = Math.max(0, now() - timestamp);
+      const ageMs = Math.max(0, Math.round(now() - timestamp));
       if (!Number.isFinite(ageMs)) return unknown(`${name} timestamp unknown`);
       if (ageMs > staleAfterMs) return { ...unknown(`${name} stale`), stale: true, ageMs };
       return { ...observed(value, file), stale: false, ageMs };

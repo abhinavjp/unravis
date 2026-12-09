@@ -738,7 +738,10 @@ func (h *handler) listCases(w http.ResponseWriter, r *http.Request) {
 		out = append(out, d)
 	}
 	oldCases := 0
-	if h.keeper != nil && h.keeper.OldCases != nil {
+	switch {
+	case h.oldCasesLeft != nil:
+		oldCases = h.oldCasesLeft()
+	case h.keeper != nil && h.keeper.OldCases != nil:
 		oldCases = h.keeper.OldCases()
 	}
 	writeJSON(w, http.StatusOK, struct {
