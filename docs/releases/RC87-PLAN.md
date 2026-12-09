@@ -1,10 +1,75 @@
-# rc.87 plan (generated; edit build-rc87-plan.mjs, not this file)
+# Release plan in phases, rc.87 first (generated; edit build-rc87-plan.mjs, not this file)
 
 Asked by nachi on 9 Dec 2026 16:16 UTC: plan IIS site names and the Blackbox gaps (CPU throttling, record-every-process, machine-wide disk latency) plus anything from the backlog after triage, grooming and MoSCoW, and pick the must-haves.
 
 **Method.** 810 open backlog items (38 marked deferred) were groomed by a hub model (value, effort S/M/L = 1/3/6 builder-hours, risk, depends, UI, parity, MoSCoW) from each item's first 330 characters: `rc87-groomed.json`. That is a first pass. The lanes below are Claude's curation after reading the full text of every pick. I read all of the model's Must picks and the full text of every item in the lanes below; many "Must" items are already built and only wait for a live check on a real server, so they are not build work (lane 6).
 
 **Budget.** One rc is one shift: about 22 builder-hours of new work (Must 10 h, the half-built and built packets about 12 h), three builders at a time, each change through hub-delegate or delegate and the factory gates, ledger and independent hub review.
+
+## Phases (your answer, 9 Dec 17:09 UTC: phases, the Must list first, no single giant release)
+### Phase 1: rc.87, Must list first
+What you asked for that is ready, plus the four Must fixes. Cut as soon as these are merged.
+
+| Item | What | State |
+|---|---|---|
+| BL-1016 | IIS site names beside the site id | merged |
+| BL-1017 | CPU speed (backend, series answers, export) | in the gate |
+| BL-1019 | All-disks read and write time (backend) | in the gate |
+| BL-1018 | Record every process: a switch, OFF by default, plainly labelled with its measured cost | half built; toggle needs a prototype |
+| BL-996 | Factory routing check cannot fail a cloud-pushed PR | Must, 1 h |
+| BL-827 | Self-update survives a refused rename and says why | Must, 3 h |
+| BL-812 | SQL sampler: load, never duration | Must, 3 h |
+| BL-460 | Go point release; the Mongo driver only if old servers keep working | Must, 3 h |
+
+### Phase 2: rc.88, Chart set and Coverage
+The screens that need the long fidelity gates, and the Should fixes.
+
+| Item | What | State |
+|---|---|---|
+| BL-1002 | IIS request log chart screen | built; full gates owed |
+| BL-1003 | Waiting requests screen | built; full gates owed |
+| BL-1017/1019 | Chart-picker names for CPU speed and all-disks time | web change, rides with the chart set |
+| BL-1005 | Coverage window plan and screen (P-01b, P-12 to P-16) | plan built |
+| BL-1004 | SQL deadlocks and plan changes (P-01, then P-02) | P-01 built |
+| BL-1012 | Ranked answers (P-01) | built |
+| Should | BL-813, BL-828, BL-873, RV-SEC-1 (Opus security review), BL-816 | 1 to 6 h each |
+
+### Phase 3: rc.89, New screens and recorders, prototype first
+Bigger features; each gets its prototype and your approval before it is built.
+
+| Item | What | State |
+|---|---|---|
+| BL-1008 | Service state recorder | placed here on its value (see below) |
+| BL-1009 | Fast paths: per-minute roll-ups | backend plus UI |
+| BL-1010 | Central pull finished | backend plus UI |
+| BL-1007 | AI-readable mark screen | UI |
+| BL-995 | Open charts from the status pop-up | UI |
+| BBCHK-3, BL-1020 | Check-connection UI; shorter recorder fold | UI |
+| BL-1027 | Old-Mongo-server check at connect (new, from your answer D3) | S |
+
+### Phase 4: when ready, Not scheduled
+Waits for you.
+
+| Item | What | State |
+|---|---|---|
+| Desktop app program | 152 items | waits until the app is stable and feature-complete (your words) |
+| Auto-updater spec | 23 items | waits for your go |
+| Deferred or new collector or agent | 86 items | never built without your go |
+
+Placed in Phase 3 on its value. Value: it tells an investigator whether a service (IIS, SQL Server, Redis, Mongo, the recorder) was up or down when things went wrong, which no chart answers today. Cost: large (about 6 h or more), a new screen, and it needs a prototype and your approval first, so it cannot sit in a Must-first release. Its prototype can be made while Phase 2 builds.
+
+## Your answers to the five calls
+| Call | Answer | What it does to the plan |
+|---|---|---|
+| RC87-RECORD-ALL | OFF by default | Whatever is shown must be very clearly labelled and easy to understand, without a wall of text: shown gradually (the rest is one click away). Applied to BL-1018: off by default, a short plain label, the cost on the second line, details behind "more". |
+| RC87-CUT-TIME | Custom: phases | Define phases for everything; the Must list first, the rest later; no single giant version. Applied: the four phases above, each its own rc. |
+| RC87-MONGO-DRIVER | Custom: keep old Mongo servers | Old Mongo servers must stay supported; if possible check or ask during installation. Applied: BL-460 takes the Go point release first and the driver bump only after an old-server check passes; new item BL-1027 detects the server version at connect and warns. |
+| RC87-DESKTOP-OUT | Custom: not now | The Desktop app comes when it is stable and has its functions completed. Applied: Phase 4, not scheduled. |
+| RC87-SERVICE-RECORDER | Custom: Claude decides on value | You asked me to place BL-1008 by its value. Applied: Phase 3 (reasoning above). |
+
+The wizard cut your notes at about 200 characters when copying (a bug in the answer block, fixed in a follow-up PR). The sentences above follow the cut text, so tell me if a note meant more.
+
+## Lane detail (the grooming view behind the phases)
 
 ## 1. Fixed scope (your asks)
 | Item | What | State | Size | Still owed |
@@ -70,13 +135,6 @@ Already in develop, so rc.87 carries them with no more work:
 
 ## 8. Everything else
 The model's first-pass split of all 810 items: Must 61, Should 431, Could 196, Won't 119. Largest sections: Desktop app (155); Planned now (90); Whole-project review 2026-11-26 (77); Blackbox coverage gaps (42); Blackbox expansion (34); Remote operations and full UI/CLI parity (31); UI audit (27); Build-fidelity gate and drift log (24); Auto-updater (23); Homestretch overview and queue UX review (22); RC Agent completion: no UI gap, no backend gap, all of it vi (22); Blackbox flow audit (21). The explorer page lists every item with its grooming row.
-
-## Calls for you (decision wizard)
-- **D1 BL-1018 record every process: default off or on?** Recommended: A. Off for everyone, a switch on "What to record" with its measured cost beside it (recommended).
-- **D2 When is rc.87 cut?** Recommended: A. As soon as the Must set and the counter PR are merged; the chart set follows in rc.88 (recommended).
-- **D3 BL-460 Mongo driver: bump it?** Recommended: A. Take the fixed driver v1.17.7 only if a MongoDB 3.4 check passes; else take the Go point release alone (recommended).
-- **D4 Confirm the Desktop app program is out of rc.87?** Recommended: A. Yes, 152 items stay out; plan it as its own release train (recommended).
-- **D5 BL-1008 service state recorder: when?** Recommended: A. rc.88, backend and prototype together (recommended).
 
 ## Rules this plan keeps
 Deferred items are never built without your go. Every UI change gets a prototype first. Every new feature gets its CLI, MCP and Code Mode twin or a reason. Nothing is ticked until it works on real data. Implementation goes through delegate or hub-delegate; a hub review from a different lane comes before a merge.

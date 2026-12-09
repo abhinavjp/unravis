@@ -75,6 +75,47 @@ const q = [
   ['D5', 'BL-1008 service state recorder: when?', 'A. rc.88, backend and prototype together (recommended).', 'B. rc.87 backend only, the screen later.', 'You gave a narrow go on 8 Dec; a backend-only half-feature needs a partial-group line and no screen shows it.']
 ];
 
+// ---- phases (nachi's answer D2, 9 Dec 17:09 UTC: define phases, Must list first, no single giant release) -------------
+const phases = [
+  { n: 1, rc: 'rc.87', name: 'Must list first', goal: 'What you asked for that is ready, plus the four Must fixes. Cut as soon as these are merged.', items: [
+    ['BL-1016', 'IIS site names beside the site id', 'merged'],
+    ['BL-1017', 'CPU speed (backend, series answers, export)', 'in the gate'],
+    ['BL-1019', 'All-disks read and write time (backend)', 'in the gate'],
+    ['BL-1018', 'Record every process: a switch, OFF by default, plainly labelled with its measured cost', 'half built; toggle needs a prototype'],
+    ['BL-996', 'Factory routing check cannot fail a cloud-pushed PR', 'Must, 1 h'],
+    ['BL-827', 'Self-update survives a refused rename and says why', 'Must, 3 h'],
+    ['BL-812', 'SQL sampler: load, never duration', 'Must, 3 h'],
+    ['BL-460', 'Go point release; the Mongo driver only if old servers keep working', 'Must, 3 h']] },
+  { n: 2, rc: 'rc.88', name: 'Chart set and Coverage', goal: 'The screens that need the long fidelity gates, and the Should fixes.', items: [
+    ['BL-1002', 'IIS request log chart screen', 'built; full gates owed'],
+    ['BL-1003', 'Waiting requests screen', 'built; full gates owed'],
+    ['BL-1017/1019', 'Chart-picker names for CPU speed and all-disks time', 'web change, rides with the chart set'],
+    ['BL-1005', 'Coverage window plan and screen (P-01b, P-12 to P-16)', 'plan built'],
+    ['BL-1004', 'SQL deadlocks and plan changes (P-01, then P-02)', 'P-01 built'],
+    ['BL-1012', 'Ranked answers (P-01)', 'built'],
+    ['Should', 'BL-813, BL-828, BL-873, RV-SEC-1 (Opus security review), BL-816', '1 to 6 h each']] },
+  { n: 3, rc: 'rc.89', name: 'New screens and recorders, prototype first', goal: 'Bigger features; each gets its prototype and your approval before it is built.', items: [
+    ['BL-1008', 'Service state recorder', 'placed here on its value (see below)'],
+    ['BL-1009', 'Fast paths: per-minute roll-ups', 'backend plus UI'],
+    ['BL-1010', 'Central pull finished', 'backend plus UI'],
+    ['BL-1007', 'AI-readable mark screen', 'UI'],
+    ['BL-995', 'Open charts from the status pop-up', 'UI'],
+    ['BBCHK-3, BL-1020', 'Check-connection UI; shorter recorder fold', 'UI'],
+    ['BL-1027', 'Old-Mongo-server check at connect (new, from your answer D3)', 'S']] },
+  { n: 4, rc: 'when ready', name: 'Not scheduled', goal: 'Waits for you.', items: [
+    ['Desktop app program', '152 items', 'waits until the app is stable and feature-complete (your words)'],
+    ['Auto-updater spec', '23 items', 'waits for your go'],
+    ['Deferred or new collector or agent', '86 items', 'never built without your go']] }
+];
+const bl1008 = 'Placed in Phase 3 on its value. Value: it tells an investigator whether a service (IIS, SQL Server, Redis, Mongo, the recorder) was up or down when things went wrong, which no chart answers today. Cost: large (about 6 h or more), a new screen, and it needs a prototype and your approval first, so it cannot sit in a Must-first release. Its prototype can be made while Phase 2 builds.';
+const answered = [
+  ['RC87-RECORD-ALL', 'OFF by default', 'Whatever is shown must be very clearly labelled and easy to understand, without a wall of text: shown gradually (the rest is one click away). Applied to BL-1018: off by default, a short plain label, the cost on the second line, details behind "more".'],
+  ['RC87-CUT-TIME', 'Custom: phases', 'Define phases for everything; the Must list first, the rest later; no single giant version. Applied: the four phases above, each its own rc.'],
+  ['RC87-MONGO-DRIVER', 'Custom: keep old Mongo servers', 'Old Mongo servers must stay supported; if possible check or ask during installation. Applied: BL-460 takes the Go point release first and the driver bump only after an old-server check passes; new item BL-1027 detects the server version at connect and warns.'],
+  ['RC87-DESKTOP-OUT', 'Custom: not now', 'The Desktop app comes when it is stable and has its functions completed. Applied: Phase 4, not scheduled.'],
+  ['RC87-SERVICE-RECORDER', 'Custom: Claude decides on value', 'You asked me to place BL-1008 by its value. Applied: Phase 3 (reasoning above).']
+];
+
 // ---- numbers -------------------------------------------------------------------------------------------------------
 const open = rows.length;
 const count = (f) => rows.filter(f).length;
@@ -85,13 +126,23 @@ const secs = [...bySec.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
 
 // ---- Markdown ------------------------------------------------------------------------------------------------------
 const tbl = (head, list) => `| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|\n` + list.map((r) => '| ' + r.map((c) => String(c).replace(/\|/g, '/')).join(' | ') + ' |').join('\n') + '\n';
-const planMd = `# rc.87 plan (generated; edit build-rc87-plan.mjs, not this file)
+const planMd = `# Release plan in phases, rc.87 first (generated; edit build-rc87-plan.mjs, not this file)
 
 Asked by nachi on 9 Dec 2026 16:16 UTC: plan IIS site names and the Blackbox gaps (CPU throttling, record-every-process, machine-wide disk latency) plus anything from the backlog after triage, grooming and MoSCoW, and pick the must-haves.
 
 **Method.** ${open} open backlog items (${stats.deferred} marked deferred) were groomed by a hub model (value, effort S/M/L = 1/3/6 builder-hours, risk, depends, UI, parity, MoSCoW) from each item's first 330 characters: \`rc87-groomed.json\`. That is a first pass. The lanes below are Claude's curation after reading the full text of every pick. I read all of the model's Must picks and the full text of every item in the lanes below; many "Must" items are already built and only wait for a live check on a real server, so they are not build work (lane 6).
 
 **Budget.** One rc is one shift: about ${mustH + 12} builder-hours of new work (Must ${mustH} h, the half-built and built packets about 12 h), three builders at a time, each change through hub-delegate or delegate and the factory gates, ledger and independent hub review.
+
+## Phases (your answer, 9 Dec 17:09 UTC: phases, the Must list first, no single giant release)
+${phases.map((p) => `### Phase ${p.n}: ${p.rc}, ${p.name}\n${p.goal}\n\n${tbl(['Item', 'What', 'State'], p.items)}`).join('\n')}
+${bl1008}
+
+## Your answers to the five calls
+${tbl(['Call', 'Answer', 'What it does to the plan'], answered)}
+The wizard cut your notes at about 200 characters when copying (a bug in the answer block, fixed in a follow-up PR). The sentences above follow the cut text, so tell me if a note meant more.
+
+## Lane detail (the grooming view behind the phases)
 
 ## 1. Fixed scope (your asks)
 ${tbl(['Item', 'What', 'State', 'Size', 'Still owed'], fixed)}
@@ -114,9 +165,6 @@ ${tbl(['What', 'Items', 'Why'], wont)}
 ## 8. Everything else
 The model's first-pass split of all ${open} items: Must ${stats.M}, Should ${stats.S}, Could ${stats.C}, Won't ${stats.W}. Largest sections: ${secs.map((s) => `${s[0]} (${s[1]})`).join('; ')}. The explorer page lists every item with its grooming row.
 
-## Calls for you (decision wizard)
-${q.map((x) => `- **${x[0]} ${x[1]}** Recommended: ${x[2]}`).join('\n')}
-
 ## Rules this plan keeps
 Deferred items are never built without your go. Every UI change gets a prototype first. Every new feature gets its CLI, MCP and Code Mode twin or a reason. Nothing is ticked until it works on real data. Implementation goes through delegate or hub-delegate; a hub review from a different lane comes before a merge.
 `;
@@ -128,13 +176,14 @@ const lane = (cls, name, items) => `<div class="lane ${cls}"><h3>${esc(name)}</h
 const sz = (s) => `${s} (${HOURS[s]} h)`;
 const tableRows = rows.map((r) => `<tr data-m="${r.moscow}" data-s="${esc(r.sec)}"><td>${esc(r.id)}</td><td>${esc(r.moscow)}</td><td>${esc(r.effort)}</td><td>${esc(r.value)}</td><td>${esc(r.risk)}</td><td>${esc(r.ui)}${esc(r.parity)}</td><td>${esc(r.rc)}</td><td>${esc(r.text.slice(0, 150))}</td></tr>`).join('');
 const steps = [
-  { t: 'The answer', h: `<h2>rc.87: ${fixed.length} asked items, ${must.length} Must fixes, ${mustH} new builder-hours</h2>
+  { t: 'The answer', h: `<h2>${phases.length} phases: rc.87 holds the Must list (${must.length} fixes, ${mustH} new builder-hours) plus your ready asks</h2>
     <div class="cards4">
       ${card(String(open), 'open backlog items groomed and sorted (' + stats.deferred + ' marked deferred)')}
       ${card(String(fixed.length + built.length), 'items already built or half built that ship in this rc through the gate')}
       ${card(String(must.length), 'new Must fixes, ' + mustH + ' builder-hours (S 1 h, M 3 h, L 6 h)')}
       ${card(String(live.length), 'items are built and only wait for a live check on a real server')}
-    </div><p class="muted">Five calls need you (last step). Everything else follows your standing rules.</p>` },
+    </div><p class="muted">Your five answers are applied (last step).</p>` },
+  { t: 'Phases', h: `<h2>Four phases, each its own rc; the Must list first</h2><div class="cols">${phases.map((p) => lane(p.n === 1 ? 'must' : p.n === 2 ? 'should' : 'could', 'Phase ' + p.n + ' · ' + p.rc + ' · ' + p.name, p.items.map((i) => [i[0], i[1], i[2]]))).join('')}</div><p class="warn"><b>BL-1008:</b> ${esc(bl1008)}</p>` },
   { t: 'Your asks', h: `<h2>Fixed scope: what you asked for</h2><div class="cards3">${fixed.map((f) => card(f[0] + ' · ' + f[1], f[2] + '. Size ' + sz(f[3]) + '. Owed: ' + f[4])).join('')}</div>
     <p class="muted">Already merged, so they ride along: ${ride.map((r) => esc(r[0])).join(', ')}.</p>` },
   { t: 'Must', h: `<h2>Must: ${must.length} fixes, ${mustH} builder-hours</h2><div class="cards3">${must.map((m) => card(m[0] + ' · ' + m[1], m[3] + ' Size ' + sz(m[2]) + '.', 'must')).join('')}</div>
@@ -145,10 +194,10 @@ const steps = [
   { t: 'All items', h: `<h2>All ${open} items with their grooming row</h2><p class="muted">First-pass model grooming. Value H/M/L, effort S/M/L/XL, risk, UI y/n then parity y/n. Click a letter to filter.</p>
     <p id="flt"><button data-f="">All</button> <button data-f="M">Must</button> <button data-f="S">Should</button> <button data-f="C">Could</button> <button data-f="W">Won't</button></p>
     <div class="tw"><table id="all"><thead><tr><th>Id</th><th>MoSCoW</th><th>Size</th><th>Value</th><th>Risk</th><th>UI/Par</th><th>rc</th><th>Item (first 150 chars)</th></tr></thead><tbody>${tableRows}</tbody></table></div>` },
-  { t: 'Your calls', h: `<h2>Five calls for you</h2><p class="muted">They go through the decision wizard; this is the reading copy. Recommended answer first.</p><div class="decs">${q.map((x) => `<article class="dec"><b>${esc(x[0])} · ${esc(x[1])}</b><p>${md(x[2])}</p><p class="muted">Other: ${md(x[3])}</p><p class="muted">Why: ${md(x[4])}</p></article>`).join('')}</div>` }
+  { t: 'Your answers', h: `<h2>Your five answers and what they changed</h2><div class="decs">${answered.map((x) => `<article class="dec"><b>${esc(x[0])}</b><p><b>${esc(x[1])}</b></p><p class="muted">${md(x[2])}</p></article>`).join('')}</div><p class="muted">The wizard cut your notes at about 200 characters when copying (fixed in a follow-up PR).</p>` }
 ];
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>rc.87 plan: MoSCoW explorer</title>
+<title>Release phases: MoSCoW explorer</title>
 <style>
 :root{--bg:#f6f4ef;--ink:#1d2330;--mut:#5b6474;--card:#fff;--line:#e0dccf;--a:#1f5eff;--b:#9aa7c7;--warn:#fff4d6;--must:#c2410c;--should:#1f5eff;--could:#4b7f52;--wont:#6b7280}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Segoe UI,sans-serif}
@@ -170,7 +219,7 @@ button{font:inherit;padding:8px 18px;border:1.5px solid var(--a);color:var(--a);
 @media(max-width:600px){h2{font-size:21px}}
 @media(prefers-reduced-motion:reduce){.prog i{transition:none}}
 </style></head><body>
-<header><div class="row"><h1>rc.87 plan: MoSCoW explorer</h1><span id="lbl" class="muted"></span></div><div class="prog"><i id="pg"></i></div></header>
+<header><div class="row"><h1>Release phases (rc.87 first): MoSCoW explorer</h1><span id="lbl" class="muted"></span></div><div class="prog"><i id="pg"></i></div></header>
 <main>${steps.map((s, i) => `<section id="s${i}" aria-label="${esc(s.t)}">${s.h}</section>`).join('\n')}</main>
 <nav><button id="bk">Back</button><div class="dots" id="dots">${steps.map((s, i) => `<a data-i="${i}" title="${esc(s.t)}"></a>`).join('')}</div><button id="nx">Next</button></nav>
 <script>
