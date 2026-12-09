@@ -15,14 +15,16 @@ const readJson = (file) => parseJson(fs.readFileSync(file, 'utf8'), file);
 const printAll = (warnings) => warnings.forEach(({ path: where, message }) => console.log(`warning ${where}: ${message}`));
 
 function validate([file]) {
-  const { problems, warnings } = validateRound(readJson(file));
+  const round = readJson(file);
+  const { problems, warnings } = validateRound(round);
   printAll(warnings);
   if (problems.length) throw new FactoryError(problems.map((p) => `${p.path}: ${p.message}`).join('\n'));
   console.log(`${file} is valid`);
 }
 
 function publish([item, file], values, root) {
-  const result = store.publish(root, item, readJson(file), { roundId: values.roundId });
+  const round = readJson(file);
+  const result = store.publish(root, item, round, { roundId: values.roundId });
   printAll(result.warnings);
   console.log(result.path);
 }
