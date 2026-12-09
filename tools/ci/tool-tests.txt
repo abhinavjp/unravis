@@ -107,3 +107,4 @@ node tools/factory/conduct/test-shadow.mjs
 node tools/factory/conduct/test-liveness.mjs
 node tools/factory/touch/test-touch.mjs
 node tools/factory/conduct/test-snapshot.mjs
+node tools/factory/conduct/test-wiring-3.mjs

@@ -4,12 +4,14 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
-import { effectiveLevel, runCommand } from '../lib/control.mjs';
+import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 import { resultPath as gateResultPath } from '../lib/gate-result.mjs';
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
 import { resultPath as attestResultPath, validResult } from '../attest/attest.mjs';
 import { createStore } from '../dispatch/store.mjs';
+import { fillPrompt } from '../dispatch/fill.mjs';
+import { evaluateGuard } from '../dispatch/guard.mjs';
 import { observe } from '../observe/index.mjs';
 import { createRunner } from '../observe/lib.mjs';
 import { readSessions } from '../observe/sessions.mjs';
@@ -17,6 +19,7 @@ import { readRounds } from '../rounds/read.mjs';
 import { execute } from './executor.mjs';
 import { plan } from './planner.mjs';
 import { dailySummary, writeDailySummary } from './daily-summary.mjs';
+import { starter } from './starter.mjs';
 
 const staleMs = 10 * 60 * 1000;
 const maxLockAgeMs = 30 * 60 * 1000;
@@ -346,7 +349,8 @@ function cacheFacts(facts) {
 // decision-round parsing is cached, never an action list or an ACT result.
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
-  readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs } = {}) {
+  readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs,
+  getStarter = starter } = {}) {
   const local = localDir(env);
   const lock = lockPass(path.join(local, 'conductor.lock'), { now, maxAgeMs: lockMaxAgeMs });
   if (!lock) {
@@ -407,17 +411,65 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
           ...(supplied.prepush || prepush?.result?.head !== observed.ref ? {} : { prepush }) };
       }
     }
-    const snapshot = { ...facts, rounds, items, prepush, attestationReader };
+    const ready = await getStarter({ root, env, facts, requests, run });
+    const snapshot = { ...facts, rounds, items, prepush, attestationReader,
+      starter: { ...ready, level: effectiveLevel({ root, run }) } };
     const actions = makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true });
     const acting = act || scheduled && effectiveLevel({ root, run }) > 0;
-    planHash = hash(canonical(actions));
+    // The opt-in count is informational, not a change in actionable work.
+    const hashActions = actions.flatMap((entry) => {
+      if (entry.command?.type !== 'write-daily-summary') return [entry];
+      const content = entry.command.content;
+      const health = content.health.filter((row) => row.kind !== 'starter-info');
+      if (!health.length && !content.decisions.length) return [];
+      return [{ ...entry, command: { ...entry.command, content: { ...content, health } } }];
+    });
+    planHash = hash(canonical(hashActions));
     if (out) writeJson(path.resolve(out), actions);
     if (acting) {
       const summary = actions.find((entry) => entry.kind === 'note' && entry.command?.type === 'write-daily-summary')
         ?? dailySummary(actions, snapshot);
       if (summary) writeDailySummary(summary, { directory: path.join(local, 'board'), act: true, env });
     }
-    const results = acting ? await runActions(actions.filter((entry) => entry.kind !== 'note'), { root, env, run, act: true, facts: snapshot }) : [];
+    const implementActions = actions.filter((entry) => entry.kind === 'claude' && entry.requestTemplate?.kind === 'implement');
+    const results = acting ? await runActions(actions.filter((entry) => entry.kind !== 'note' && !implementActions.includes(entry)),
+      { root, env, run, act: true, facts: snapshot }) : [];
+    if (acting && implementActions.length && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
+      const selected = implementActions[0];
+      const entry = ready.items?.find((candidate) => candidate.item === selected.item &&
+        selected.key === JSON.stringify(['backlog', candidate.id, 'implement']));
+      const template = selected.requestTemplate;
+      if (entry && canonical(template) === canonical({ kind: 'implement', item: entry.item, packet: entry.packet,
+        writeScope: entry.writeScope, proof: entry.proof, cause: entry.cause, rev: entry.rev,
+        title: entry.title, definitionOfDone: entry.definitionOfDone })) {
+        const latest = await getRequests(path.join(local, 'requests'));
+        const rechecked = await getStarter({ root, env, facts, requests: latest, run });
+        const current = rechecked.items?.find((candidate) => canonical(candidate) === canonical(entry));
+        const context = { item: entry.item, packet: entry.packet, writeScope: entry.writeScope, proof: entry.proof,
+          cause: entry.cause, rev: entry.rev, gate: 'implement', backlog: entry.id, starter: true,
+          title: entry.title, definitionOfDone: entry.definitionOfDone };
+        const candidate = { actionKey: selected.key, kind: 'implement', context };
+        const reserved = Array.isArray(latest) ? latest.filter((request) => request.status === 'Working' ||
+          request.kind === 'implement' && ['Queued', 'Waiting for usage'].includes(request.status)) : null;
+        const starts = Array.isArray(rows) ? rows.map((record) => {
+          if (record?.context && Number.isSafeInteger(record.startedAt)) return record;
+          const request = latest?.find((value) => value.id === record?.actionId);
+          return request ? { actionKey: request.actionKey, kind: request.kind, context: request.context,
+            startedAt: Date.parse(record.at) } : record;
+        }) : null;
+        const decision = evaluateGuard({ request: candidate, usage: facts?.usage, running: reserved, starts,
+          now: Date.parse(facts.generatedAt), usageResetAt: facts.usageResetAt });
+        if (current && decision.decision === 'start' && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
+          try {
+            fillPrompt('implement', candidate, { env });
+            const request = await createStore({ env, now }).createRequest({ ...candidate, title: entry.title, promptRef: 'implement' });
+            results.push({ action: selected, result: 'queued', requestId: request.id });
+          } catch {
+            results.push({ action: selected, result: 'refused', reason: 'request facts or store unavailable' });
+          }
+        }
+      }
+    }
     result = { plan: actions, results, cacheHit, roundsHit,
       notes: lock.expired ? ['Expired conductor lock replaced (maximum age exceeded)'] : [] };
   } catch (error) {
