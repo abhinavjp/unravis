@@ -49,7 +49,9 @@ func (b *Bridge) logsArgs(raw json.RawMessage, target any) error {
 }
 
 func (b *Bridge) logsRun(ctx context.Context, args []string, note string) (any, error) {
-	return b.opRunMode(ctx, args, opMode{passText: true, fail: logsFailure, note: note})
+	// logs list and diag status have no --max-bytes-out: they print a few KB.
+	small := args[1] == "list" || args[1] == "status"
+	return b.opRunMode(ctx, args, opMode{passText: true, fail: logsFailure, note: note, noMaxOut: small})
 }
 
 const (

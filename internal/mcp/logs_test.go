@@ -38,6 +38,9 @@ func TestLogsToolsBuildTheArgumentListOfTheCommandLine(t *testing.T) {
 			continue
 		}
 		want := append(append([]string(nil), c.want...), opTail...)
+		if c.want[1] == "list" || c.want[1] == "status" {
+			want = append(append([]string(nil), c.want...), "--json") // these two verbs have no --max-bytes-out
+		}
 		if got := f.last(); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: arguments %v, want %v", c.name, got, want)
 		}
@@ -166,5 +169,25 @@ func TestLogsPartialAnswerAndFailuresAreFixedWords(t *testing.T) {
 		if strings.Contains(err.Error(), "bob") || strings.Contains(err.Error(), "secret.log") {
 			t.Errorf("%s: the reader's text is echoed: %v", code, err)
 		}
+	}
+}
+
+func TestLogsChildGetsTheProfileFoldersFromWindowsNotTheCallersEnvironment(t *testing.T) {
+	t.Setenv("UNRAVIS_DATA_DIR", `C:\evil`)
+	t.Setenv("UNRAVIS_CRASH_DIR", `C:\evil`)
+	t.Setenv("AUDIT_CONFIG_DIR", `C:\evil`)
+	t.Setenv("LOCALAPPDATA", `C:\evil`)
+	for _, args := range [][]string{{"logs", "list"}, {"diag", "bundle"}, {"ops", "audit"}} {
+		env, _ := opEnvFor(args)
+		for _, kv := range env {
+			if strings.Contains(kv, "evil") {
+				t.Errorf("%v: the caller's environment reaches the child: %s", args, kv)
+			}
+		}
+	}
+	plain, _ := opEnvFor([]string{"ops", "audit"})
+	user, _ := opEnvFor([]string{"logs", "tail"})
+	if len(user) < len(plain) {
+		t.Errorf("the logs child must have at least the ops environment: %v vs %v", user, plain)
 	}
 }

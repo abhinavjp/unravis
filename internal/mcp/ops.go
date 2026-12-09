@@ -106,6 +106,14 @@ func defaultOpReaderExe() (string, error) {
 // opEnv is the whole environment of the child: the folders Windows itself names and nothing the person or a parent put there.
 func opEnv() ([]string, string) { return opTrustedEnv() }
 
+// opEnvFor is the environment of one call: the logs and diag reads (BL-1022) also get the person's own profile folders, which Windows names.
+func opEnvFor(args []string) ([]string, string) {
+	if len(args) > 0 && (args[0] == "logs" || args[0] == "diag") {
+		return opUserEnv()
+	}
+	return opEnv()
+}
+
 // limitedBuffer keeps at most max bytes and says when it was cut.
 type limitedBuffer struct {
 	buf []byte
@@ -134,7 +142,7 @@ func runOpReader(ctx context.Context, exe string, args []string) ([]byte, int, e
 	cctx, cancel := context.WithTimeout(ctx, opCallTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, exe, args...) //nolint:gosec // G204: exe is the fixed file next to this program; args are built from validated input
-	cmd.Env, cmd.Dir = opEnv()
+	cmd.Env, cmd.Dir = opEnvFor(args)
 	cmd.Stdin = nil
 	out := &limitedBuffer{max: opMaxOut}
 	cmd.Stdout = out
@@ -608,6 +616,8 @@ type opMode struct {
 	dropTitles, passText bool
 	fail                 func(code, message string) error
 	note                 string
+	// noMaxOut leaves --max-bytes-out out: the verb (logs list, diag status) has no such option, its answer is always small.
+	noMaxOut bool
 }
 
 func (b *Bridge) opRunMode(ctx context.Context, args []string, m opMode) (any, error) {
@@ -621,7 +631,10 @@ func (b *Bridge) opRunMode(ctx context.Context, args []string, m opMode) (any, e
 		return nil, err
 	}
 	defer release()
-	args = append(args, "--max-bytes-out", strconv.Itoa(opMaxBytesOut), "--json")
+	if !m.noMaxOut {
+		args = append(args, "--max-bytes-out", strconv.Itoa(opMaxBytesOut))
+	}
+	args = append(args, "--json")
 	out, exit, err := opExec(ctx, exe, args)
 	if err != nil {
 		return nil, err
