@@ -103,3 +103,10 @@ node tools/factory/dispatch/test-recovery.mjs
 node tools/factory/judge/test-lint.mjs
 node tools/factory/judge/test-review-diagnosis.mjs
 node tools/factory/actors/test-implement.mjs
+node tools/factory/conduct/test-shadow.mjs
+node tools/factory/conduct/test-liveness.mjs
+node tools/factory/touch/test-touch.mjs
+node tools/factory/conduct/test-snapshot.mjs
+node tools/factory/conduct/test-wiring-3.mjs
+node tools/factory/conduct/test-wiring-2.mjs
+node tools/factory/watchdog/test-watchdog-conduct.mjs

@@ -2,25 +2,39 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
-import { effectiveLevel, runCommand } from '../lib/control.mjs';
+import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 import { resultPath as gateResultPath } from '../lib/gate-result.mjs';
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
 import { resultPath as attestResultPath, validResult } from '../attest/attest.mjs';
 import { createStore } from '../dispatch/store.mjs';
+import { fillPrompt } from '../dispatch/fill.mjs';
+import { evaluateGuard } from '../dispatch/guard.mjs';
 import { observe } from '../observe/index.mjs';
 import { createRunner } from '../observe/lib.mjs';
 import { readSessions } from '../observe/sessions.mjs';
 import { readRounds } from '../rounds/read.mjs';
+import { readTouches } from '../touch/touch.mjs';
+import { deriveItem } from './derive.mjs';
 import { execute } from './executor.mjs';
 import { plan } from './planner.mjs';
 import { dailySummary, writeDailySummary } from './daily-summary.mjs';
+import { recordLiveness } from './liveness.mjs';
+import { recordPass, shadowDir } from './shadow.mjs';
+import { readDailySnapshot, writeDailySnapshot } from './snapshot.mjs';
+import { starter } from './starter.mjs';
 
 const staleMs = 10 * 60 * 1000;
 const maxLockAgeMs = 30 * 60 * 1000;
-const usage = 'Usage: factory conduct [--dry-run | --act | --scheduled] [--json] [--out <file>] [--root <dir>]\nExit codes: 0 success, 1 all actions refused or paused, 2 error, 3 pass already running (skipped)';
+// Real resource budgets will come from TSK-14.5.
+const PLACEHOLDER_BUDGET_MB = 256;
+const PLACEHOLDER_BUDGET_SECONDS = 120;
+const passDeadlineMs = 150000;
+const schedulerLimitMs = 285000;
+const usage = 'Usage: factory conduct [--dry-run | --act | --scheduled] [--json] [--telemetry] [--out <file>] [--root <dir>]\n--telemetry includes recorder health, measurements and the touch summary.\nExit codes: 0 success, 1 all actions refused or paused, 2 error, 3 pass already running (skipped)';
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 const canonical = (value) => JSON.stringify(value, (_, entry) => entry && typeof entry === 'object' && !Array.isArray(entry)
   ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
@@ -342,21 +356,178 @@ function cacheFacts(facts) {
   return normalized;
 }
 
+// TSK-14.5's separate measurement module is not present in this tree. Record
+// the same process-wide high-water mark and elapsed wall time in the pass.
+export function measurePass(started, { clock = () => performance.now(), resourceUsage = () => process.resourceUsage() } = {}) {
+  const durationMs = Math.max(0, clock() - started);
+  const peakMemoryBytes = resourceUsage().maxRSS * 1024;
+  if (!Number.isFinite(durationMs) || !Number.isFinite(peakMemoryBytes) || peakMemoryBytes < 0) throw new Error('measurement unavailable');
+  return { durationMs, seconds: durationMs / 1000, peakMemoryBytes,
+    overBudget: durationMs > PLACEHOLDER_BUDGET_SECONDS * 1000 || peakMemoryBytes > PLACEHOLDER_BUDGET_MB * 1024 * 1024 };
+}
+
+// Failure rows use the shadow reader's gap format, including its hash chain.
+// Only fixed, non-sensitive reasons are persisted.
+function recordFailedShadow({ timestamp, scheduled, reason }, { directory }) {
+  fs.mkdirSync(directory, { recursive: true });
+  const day = timestamp.slice(0, 10);
+  const file = path.join(directory, `${day}.jsonl`);
+  const tail = path.join(directory, `${day}.tail`);
+  const previousDay = new Date(Date.parse(`${day}T00:00:00.000Z`) - 86400000).toISOString().slice(0, 10);
+  const read = (name) => {
+    try {
+      const stat = fs.statSync(name);
+      if (!stat.isFile() || stat.size > 32 * 1024 * 1024) throw new Error('invalid shadow log');
+      return fs.readFileSync(name);
+    } catch (error) {
+      if (error.code === 'ENOENT') return Buffer.alloc(0);
+      throw error;
+    }
+  };
+  const data = read(file);
+  const lastLine = (bytes) => {
+    if (!bytes.length) return null;
+    const end = bytes.at(-1) === 10 ? bytes.length - 1 : bytes.length;
+    const start = bytes.lastIndexOf(10, end - 1) + 1;
+    return bytes.subarray(start);
+  };
+  const previous = data.length ? lastLine(data) : lastLine(read(path.join(directory, `${previousDay}.jsonl`)));
+  const repair = data.length && data.at(-1) !== 10 ? '\n' : '';
+  const prev = previous ? createHash('sha256').update(previous).update(repair).digest('hex') : '0'.repeat(64);
+  let seq = 1 + (repair ? 1 : 0);
+  for (const byte of data) if (byte === 10) seq++;
+  let checkpoint = null;
+  try { checkpoint = JSON.parse(fs.readFileSync(tail, 'utf8')); } catch (error) {
+    if (error.code && error.code !== 'ENOENT') throw error;
+  }
+  const oldHash = data.length ? hash(lastLine(data)) : null;
+  const safeTail = data.length ? checkpoint?.seq === seq - 1 && checkpoint.hash === oldHash : !fs.existsSync(tail);
+  const row = { version: 1, type: 'gap', timestamp, scheduled, plan: null, failed: true, reason, seq, prev };
+  const line = `${JSON.stringify(row)}\n`;
+  if (data.length + Buffer.byteLength(repair + line) > 32 * 1024 * 1024) return { recorded: false };
+  fs.appendFileSync(file, repair + line, { mode: 0o600 });
+  if (safeTail) fs.writeFileSync(tail, JSON.stringify({ seq, hash: hash(line) }), { mode: 0o600 });
+  return row;
+}
+
+// Preserve unknowns for incomplete or ambiguous observations rather than
+// claiming that a missing item or gate passed.
+function snapshotData(facts, actions, findings, at) {
+  const unknown = (reason) => ({ unknown: true, reason, since: at });
+  const git = facts?.git;
+  const github = facts?.github?.value ?? facts?.github;
+  const base = git?.snapshots?.find((entry) => entry.ref === 'origin/develop');
+  const summary = actions.find((entry) => entry.command?.type === 'write-daily-summary');
+  const health = [...(summary?.command?.content?.health ?? []), ...findings];
+  if (!base?.items || base.error || git?.headsUnknown || !Array.isArray(github?.pulls) ||
+      github.unknown || github.truncated?.pulls !== false) {
+    return { items: unknown('item observations incomplete'), gates: unknown('gate observations incomplete'), health };
+  }
+  const states = new Map();
+  let incomplete = false;
+  for (const observed of Object.values(base.items)) {
+    if (observed?.unknown || !observed?.value?.item) incomplete = true;
+    else states.set(observed.value.item, observed.value);
+  }
+  for (const pr of github.pulls.filter((entry) => entry.state === 'open')) {
+    const head = git.snapshots.find((entry) => entry.ref === pr.head?.sha);
+    if (!head?.items || head.error || head.comparison?.unknown) { incomplete = true; continue; }
+    for (const observed of Object.values(head.items)) {
+      const state = observed?.value;
+      if (observed?.unknown || !state?.item) { incomplete = true; continue; }
+      if (state.links?.pr === pr.number || state.links?.branch === pr.head?.ref ||
+          (git.links ?? []).some((link) => link.item === state.item && link.branch === pr.head?.ref && link.ref === pr.head?.sha)) {
+        states.set(state.item, state);
+      }
+    }
+  }
+  const items = [], gates = {};
+  for (const state of states.values()) {
+    const matches = github.pulls.filter((pr) => state.links?.pr != null ? pr.number === state.links.pr
+      : state.links?.branch && state.links.branch === pr.head?.ref ||
+        (git.links ?? []).some((link) => link.item === state.item && link.branch === pr.head?.ref && link.ref === pr.head?.sha));
+    const pr = matches.length === 1 ? matches[0] : null;
+    const head = pr?.state === 'open' ? git.snapshots.find((entry) => entry.ref === pr.head?.sha) : null;
+    const observed = head?.items?.[state.item];
+    const invalidHead = pr?.state === 'open' && (!observed?.value || observed.unknown || head.error || head.comparison?.unknown ||
+      (git.divergences ?? []).some((entry) => entry.item === state.item && entry.head === pr.head?.sha));
+    const current = invalidHead ? state : observed?.value ?? state;
+    items.push(current);
+    if (!pr || invalidHead) {
+      gates[state.item] = unknown('item head unavailable or ambiguous');
+      continue;
+    }
+    const supplied = facts.items?.[state.item] ?? {};
+    try {
+      const derived = deriveItem({ ...supplied, state: current, pr, head: pr.head?.sha, github,
+        requiredChecks: supplied.requiredChecks ?? github.heads?.[pr.head?.sha]?.requiredChecks?.map((check) => check.name),
+        prepush: supplied.prepush ?? (facts.prepush?.result?.head === pr.head?.sha ? facts.prepush : undefined),
+        attestationReader: supplied.attestationReader ?? facts.attestationReader, rounds: supplied.rounds ?? facts.rounds });
+      gates[state.item] = derived.gates;
+    } catch {
+      gates[state.item] = unknown('gate derivation unavailable');
+    }
+  }
+  return { items: incomplete ? unknown('item observations incomplete') : items,
+    gates: incomplete ? unknown('gate observations incomplete') : gates, health };
+}
+
 // The planner owns gate derivation and always runs again. Only validated
 // decision-round parsing is cached, never an action list or an ACT result.
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
-  readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs } = {}) {
+  readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs,
+  getStarter = starter, recordShadow = recordPass, heartbeat = recordLiveness,
+  snapshotDay = writeDailySnapshot, measure = measurePass, touches = readTouches, deadlineMs = passDeadlineMs, onDeadline } = {}) {
+  const started = performance.now();
+  const passStart = now();
+  if (!Number.isFinite(deadlineMs) || deadlineMs <= 0) throw new Error('invalid pass deadline');
+  const passTime = new Date(passStart).toISOString();
   const local = localDir(env);
-  const lock = lockPass(path.join(local, 'conductor.lock'), { now, maxAgeMs: lockMaxAgeMs });
+  const lock = lockPass(path.join(local, 'conductor.lock'), { now: () => passStart, maxAgeMs: lockMaxAgeMs });
   if (!lock) {
     const error = new Error('conductor pass already running');
     error.code = 'CONDUCTOR_RUNNING';
     throw error;
   }
-  const started = performance.now();
-  const passTime = new Date().toISOString();
-  let planHash = null, failure, failed = false, result;
+  let planHash = null, failure, failed = false, result, snapshot, actions, touchReport, acting = false;
+  let phase = 'observation', deadlineReported = false;
+  const health = [];
+  const controller = new AbortController();
+  const finding = (kind, reason) => health.push({ kind, reason, since: passTime, evidence: [] });
+  const remaining = () => Math.max(0, Math.min(deadlineMs - (now() - passStart), deadlineMs - (performance.now() - started)));
+  const deadline = () => {
+    if (!deadlineReported) {
+      finding('pass-deadline', 'conductor pass deadline exceeded; remaining recorders skipped');
+      controller.abort();
+      try { onDeadline?.(); } catch { /* notification is advisory */ }
+    }
+    deadlineReported = true;
+    const error = new Error('conductor pass deadline exceeded');
+    error.code = 'PASS_DEADLINE';
+    return error;
+  };
+  const bounded = async (fn) => {
+    const ms = remaining();
+    if (ms <= 0) throw deadline();
+    let timer;
+    try {
+      const value = await Promise.race([
+        Promise.resolve().then(fn),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(deadline()), ms); }),
+      ]);
+      if (remaining() <= 0) throw deadline();
+      return value;
+    } finally { clearTimeout(timer); }
+  };
+  const originalRun = run;
+  run = (command, args, cwd) => {
+    const ms = remaining();
+    if (ms <= 0) throw deadline();
+    if (originalRun !== runCommand) return originalRun(command, args, cwd);
+    return runCommand(command, args, cwd, (name, argv, options) =>
+      spawnSync(name, argv, { ...options, windowsHide: true, timeout: Math.max(1, Math.min(options.timeout, ms)) }));
+  };
   try {
     if (!getFacts) {
       const runner = createRunner();
@@ -366,10 +537,10 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         fetch: runner.fetch,
       }, hubs, readers: { sessions: () => readSessions({ stateDir: local }), ...readers } });
     }
-    const facts = await getFacts();
+    const facts = await bounded(() => getFacts({ signal: controller.signal }));
     const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl');
-    const rows = await getLedger(root, autoFile);
-    const requests = await getRequests(path.join(local, 'requests'));
+    const rows = await bounded(() => getLedger(root, autoFile));
+    const requests = await bounded(() => getRequests(path.join(local, 'requests')));
     const prepush = facts?.prepush ?? readPrepush(root, run);
     const cacheFile = path.join(local, 'conductor-cache.json');
     const cached = readCache(cacheFile);
@@ -385,7 +556,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     const cacheHit = roundsHit && cached.key === key;
     let rounds = roundsHit ? cached.rounds : null;
     if (!roundsHit) {
-      rounds = await getRounds({ root });
+      rounds = await bounded(() => getRounds({ root, signal: controller.signal }));
       const after = roundInputs(root);
       if (rawRounds !== null && canonical(rawRounds) === canonical(after) && Array.isArray(rounds) && !rounds.some((entry) => entry?.unknown || entry?.answersStale?.unknown)) {
         writeJson(cacheFile, { version: 2, key, roundKey, rounds, digest: hash(canonical(rounds)), artifacts: verified.artifacts });
@@ -407,17 +578,68 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
           ...(supplied.prepush || prepush?.result?.head !== observed.ref ? {} : { prepush }) };
       }
     }
-    const snapshot = { ...facts, rounds, items, prepush, attestationReader };
-    const actions = makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true });
-    const acting = act || scheduled && effectiveLevel({ root, run }) > 0;
-    planHash = hash(canonical(actions));
-    if (out) writeJson(path.resolve(out), actions);
-    if (acting) {
-      const summary = actions.find((entry) => entry.kind === 'note' && entry.command?.type === 'write-daily-summary')
-        ?? dailySummary(actions, snapshot);
-      if (summary) writeDailySummary(summary, { directory: path.join(local, 'board'), act: true, env });
+    phase = 'starter';
+    const ready = await bounded(() => getStarter({ root, env, facts, requests, run, signal: controller.signal }));
+    try { touchReport = await bounded(() => touches({ env, now, signal: controller.signal })); } catch (error) {
+      if (error.code === 'PASS_DEADLINE') throw error;
+      touchReport = { unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null };
     }
-    const results = acting ? await runActions(actions.filter((entry) => entry.kind !== 'note'), { root, env, run, act: true, facts: snapshot }) : [];
+    snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport,
+      starter: { ...ready, level: effectiveLevel({ root, run }) } };
+    phase = 'planning';
+    actions = await bounded(() => makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true }));
+    acting = act || scheduled && effectiveLevel({ root, run }) > 0;
+    // The opt-in count is informational, not a change in actionable work.
+    const hashActions = actions.flatMap((entry) => {
+      if (entry.command?.type !== 'write-daily-summary') return [entry];
+      const content = entry.command.content;
+      const health = content.health.filter((row) => row.kind !== 'starter-info');
+      if (!health.length && !content.decisions.length) return [];
+      return [{ ...entry, command: { ...entry.command, content: { ...content, health } } }];
+    });
+    planHash = hash(canonical(hashActions));
+    if (out) writeJson(path.resolve(out), actions);
+    phase = 'execution';
+    const implementActions = actions.filter((entry) => entry.kind === 'claude' && entry.requestTemplate?.kind === 'implement');
+    const results = acting ? await bounded(() => runActions(actions.filter((entry) => entry.kind !== 'note' && !implementActions.includes(entry)),
+      { root, env, run, act: true, facts: snapshot, signal: controller.signal })) : [];
+    if (acting && implementActions.length && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
+      const selected = implementActions[0];
+      const entry = ready.items?.find((candidate) => candidate.item === selected.item &&
+        selected.key === JSON.stringify(['backlog', candidate.id, 'implement']));
+      const template = selected.requestTemplate;
+      if (entry && canonical(template) === canonical({ kind: 'implement', item: entry.item, packet: entry.packet,
+        writeScope: entry.writeScope, proof: entry.proof, cause: entry.cause, rev: entry.rev,
+        title: entry.title, definitionOfDone: entry.definitionOfDone })) {
+        const latest = await bounded(() => getRequests(path.join(local, 'requests')));
+        const rechecked = await bounded(() => getStarter({ root, env, facts, requests: latest, run, signal: controller.signal }));
+        const current = rechecked.items?.find((candidate) => canonical(candidate) === canonical(entry));
+        const context = { item: entry.item, packet: entry.packet, writeScope: entry.writeScope, proof: entry.proof,
+          cause: entry.cause, rev: entry.rev, gate: 'implement', backlog: entry.id, starter: true,
+          title: entry.title, definitionOfDone: entry.definitionOfDone };
+        const candidate = { actionKey: selected.key, kind: 'implement', context };
+        const reserved = Array.isArray(latest) ? latest.filter((request) => request.status === 'Working' ||
+          request.kind === 'implement' && ['Queued', 'Waiting for usage'].includes(request.status)) : null;
+        const starts = Array.isArray(rows) ? rows.map((record) => {
+          if (record?.context && Number.isSafeInteger(record.startedAt)) return record;
+          const request = latest?.find((value) => value.id === record?.actionId);
+          return request ? { actionKey: request.actionKey, kind: request.kind, context: request.context,
+            startedAt: Date.parse(record.at) } : record;
+        }) : null;
+        const decision = evaluateGuard({ request: candidate, usage: facts?.usage, running: reserved, starts,
+          now: Date.parse(facts.generatedAt), usageResetAt: facts.usageResetAt });
+        if (current && decision.decision === 'start' && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
+          try {
+            fillPrompt('implement', candidate, { env });
+            const request = await bounded(() => createStore({ env, now }).createRequest({ ...candidate, title: entry.title, promptRef: 'implement' }));
+            results.push({ action: selected, result: 'queued', requestId: request.id });
+          } catch (error) {
+            if (error.code === 'PASS_DEADLINE') throw error;
+            results.push({ action: selected, result: 'refused', reason: 'request facts or store unavailable' });
+          }
+        }
+      }
+    }
     result = { plan: actions, results, cacheHit, roundsHit,
       notes: lock.expired ? ['Expired conductor lock replaced (maximum age exceeded)'] : [] };
   } catch (error) {
@@ -425,11 +647,71 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     failed = true;
     throw error;
   } finally {
-    const record = { passTime, durationMs: Math.max(0, performance.now() - started), planHash,
+    const optional = async (fn, kind, reason) => {
+      if (remaining() <= 0 || deadlineReported) { deadline(); return; }
+      try { await bounded(fn); } catch (error) {
+        if (error.code !== 'PASS_DEADLINE') finding(kind, reason);
+      }
+    };
+    if (scheduled || act) {
+      await optional(async () => {
+        const input = failed
+          ? { plan: null, failed: true, reason: `conductor ${phase} failed`, timestamp: passTime, scheduled }
+          : { plan: actions, facts: snapshot, timestamp: passTime, scheduled };
+        const recorder = failed && recordShadow === recordPass ? recordFailedShadow : recordShadow;
+        const recorded = await recorder(input, { directory: shadowDir(env), signal: controller.signal });
+        if (!recorded || recorded.recorded === false) throw new Error('shadow unavailable');
+      }, 'shadow-unknown', 'shadow plan was not recorded');
+      await optional(async () => {
+        const status = await heartbeat({ root, env, run, now, signal: controller.signal,
+          failureReason: failed ? 'conductor pass failed' : null });
+        if (status?.result !== 'written') throw new Error('heartbeat unavailable');
+      }, 'liveness-unknown', 'conductor heartbeat was not published');
+    }
+    if (!failed && actions && remaining() > 0 && !deadlineReported) {
+      let data;
+      try { data = snapshotData(snapshot, actions, health, passTime); } catch { /* incomplete observations */ }
+      if (!data || data.items?.unknown || data.gates?.unknown || Object.values(data.gates).some((gate) => gate?.unknown)) {
+        finding('snapshot-skipped', 'daily snapshot skipped because item or gate observations are incomplete');
+      } else {
+        await optional(async () => {
+          const saved = await snapshotDay(data, { env, now, signal: controller.signal });
+          if (!saved || typeof saved.written !== 'boolean' ||
+              !saved.written && readDailySnapshot(new Date(now()).toISOString().slice(0, 10), { env, now }).unknown) {
+            throw new Error('snapshot unavailable');
+          }
+        }, 'snapshot-unknown', 'daily snapshot was not recorded');
+      }
+    } else if (failed || !actions) {
+      finding('snapshot-skipped', 'daily snapshot skipped because item or gate observations are incomplete');
+    } else deadline();
+    let measurement;
+    await optional(async () => {
+      const measured = await measure(started, { signal: controller.signal });
+      if (!measured || !Number.isFinite(measured.durationMs) || measured.durationMs < 0 ||
+          !Number.isFinite(measured.peakMemoryBytes) || measured.peakMemoryBytes < 0) throw new Error('invalid measurement');
+      if (controller.signal.aborted) return;
+      measurement = measured;
+      if (measurement.overBudget) finding('resource-budget', 'conductor pass exceeded its resource budget');
+    }, 'measurement-unknown', 'conductor resource measurement unavailable');
+    measurement ??= { durationMs: Math.max(0, performance.now() - started), seconds: null, peakMemoryBytes: null, overBudget: null };
+    const record = { passTime, ...measurement, planHash, health, touches: touchReport ?? {
+      unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null },
       ...(failed ? { error: String(failure?.message ?? failure) } : {}) };
     try {
-      writeJson(path.join(local, 'conductor.json'), record);
-      if (result) Object.assign(result, record);
+      try { writeJson(path.join(local, 'conductor.json'), record); } catch {
+        finding('measurement-unknown', 'conductor pass record unavailable');
+      }
+      if (result) {
+        Object.assign(result, record);
+        const original = actions.find((entry) => entry.kind === 'note' && entry.command?.type === 'write-daily-summary')
+          ?? dailySummary(actions, snapshot);
+        const summary = original && health.length ? { ...original, kind: 'note', command: { ...original.command,
+          content: { ...original.command.content, health: [...original.command.content.health, ...health] } } }
+          : original ?? (health.length ? dailySummary([], { generatedAt: snapshot.generatedAt, health }) : null);
+        if (health.length && summary) result.recorderSummary = { ...summary, kind: 'note' };
+        if (acting && summary) writeDailySummary(summary, { directory: path.join(local, 'board'), act: true, env });
+      }
     } finally {
       lock.release();
     }
@@ -438,7 +720,8 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
 }
 
 export async function main(args, options = {}) {
-  const { values } = parseArgs(args, { plan: 'flag', 'dry-run': 'flag', act: 'flag', scheduled: 'flag', json: 'flag', out: 'value', help: 'flag' }, [0]);
+  const { values } = parseArgs(args, { plan: 'flag', 'dry-run': 'flag', act: 'flag', scheduled: 'flag', json: 'flag',
+    telemetry: 'flag', out: 'value', help: 'flag' }, [0]);
   if (values.help) return { help: usage };
   if (values.act && (values['dry-run'] || values.scheduled || values.plan) || values['dry-run'] && values.scheduled || values.plan && values.scheduled) {
     throw new Error('Conflicting conductor modes');
@@ -446,20 +729,25 @@ export async function main(args, options = {}) {
   if (values.out !== undefined && !values.out.trim()) throw new Error('Missing output file');
   const root = findRoot(values.root, options.env?.FACTORY_ROOT);
   const result = await conduct({ ...options, root, act: values.act === true, scheduled: values.scheduled === true, out: values.out });
-  return { ...result, json: values.json === true, explicitAct: values.act === true };
+  return { ...result, json: values.json === true, telemetry: values.telemetry === true, explicitAct: values.act === true };
 }
 
 export async function cli(args, options = {}) {
   try {
-    const { plan: actions, results, notes, json, explicitAct, help } = await main(args, options);
+    const { plan: actions, results, notes, json, telemetry, explicitAct, help, health, touches, recorderSummary,
+      durationMs, seconds, peakMemoryBytes, overBudget } = await main(args, options);
     if (help) {
       process.stdout.write(`${help}\n`);
       return 0;
     }
-    if (json) process.stdout.write(`${JSON.stringify({ plan: actions, results, notes }, null, 2)}\n`);
+    const instrumentation = { health, touches, measurement: { durationMs, seconds, peakMemoryBytes, overBudget } };
+    if (json) process.stdout.write(`${JSON.stringify({ plan: actions, results, notes,
+      ...(recorderSummary ? { recorderSummary, health } : {}), ...(telemetry ? instrumentation : {}) }, null, 2)}\n`);
     else {
       const lines = [...notes, ...(actions.length ? actions.map((entry) => `${entry.kind} | ${entry.item ?? '-'} | ${entry.why}`) : ['No actions']),
-        ...results.map((entry) => `result | ${entry.action?.id ?? '-'} | ${entry.result === 'written' ? 'executed' : entry.result}${entry.reason ? ` | ${entry.reason}` : ''}`)];
+        ...results.map((entry) => `result | ${entry.action?.id ?? '-'} | ${entry.result === 'written' ? 'executed' : entry.result}${entry.reason ? ` | ${entry.reason}` : ''}`),
+        ...(recorderSummary ? health.map((entry) => `health | ${entry.kind} | ${entry.reason}`) : []),
+        ...(telemetry ? [`telemetry | ${JSON.stringify(instrumentation)}`] : [])];
       process.stdout.write(`${lines.join('\n')}\n`);
     }
     return explicitAct && actions.some((entry) => entry.kind === 'auto') && results.length > 0 &&
@@ -470,6 +758,31 @@ export async function cli(args, options = {}) {
   }
 }
 
+// A separate process can enforce the scheduler limit even if synchronous I/O
+// blocks the event loop. It exits when its original parent exits.
+export function startDeadlineWatchdog(delay = schedulerLimitMs) {
+  const program = `
+    const parent = Number(process.argv[1]), delay = Number(process.argv[2]);
+    const timer = setTimeout(() => {
+      if (process.ppid === parent) { try { process.kill(parent, 'SIGKILL'); } catch {} }
+      process.exit(0);
+    }, delay);
+    setInterval(() => { if (process.ppid !== parent) { clearTimeout(timer); process.exit(0); } }, 1000);
+  `;
+  const child = spawn(process.execPath, ['-e', program, String(process.pid), String(delay)],
+    { stdio: 'ignore', windowsHide: true });
+  child.on('error', () => {});
+  child.unref();
+  return child;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  cli(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+  // A non-cooperative async dependency must not keep the scheduled process alive.
+  let expired = false;
+  const watchdog = startDeadlineWatchdog();
+  process.on('exit', () => { try { watchdog.kill(); } catch { /* already exited */ } });
+  cli(process.argv.slice(2), { onDeadline: () => { expired = true; } }).then((code) => {
+    process.exitCode = code;
+    if (expired) process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+  });
 }
