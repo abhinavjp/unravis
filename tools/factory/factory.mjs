@@ -11,6 +11,7 @@ const scripts = {
   sync: 'sync.mjs',
   'auto-start': 'auto-start.mjs',
   sweep: 'sweep/sweep.mjs',
+  census: 'census/census.mjs',
 };
 
 function runScript(command, args) {

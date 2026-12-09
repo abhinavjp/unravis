@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/casestore"
+	"api-audit-explorer/internal/casestore/overlay"
 	"api-audit-explorer/internal/casestore/sqlite"
 	"api-audit-explorer/internal/evidence"
 	"api-audit-explorer/internal/hosts"
@@ -22,6 +23,7 @@ import (
 type casesWiring struct {
 	options   []server.Option
 	store     *sqlite.Store
+	earlier   *overlay.Store // the shared store with the person's earlier folder laid over it; nil when there is none
 	recoverer *casestore.Recoverer
 	erased    server.ErasedLog // the Erased lines on the start screen
 }
@@ -46,7 +48,11 @@ func recoverAtStart(r *casestore.Recoverer) {
 
 // close closes every case handle the store still holds (zeroing their keys).
 func (c *casesWiring) close() {
-	if c != nil && c.store != nil {
+	switch {
+	case c == nil:
+	case c.earlier != nil:
+		_ = c.earlier.Close() // closes the shared store too
+	case c.store != nil:
 		_ = c.store.Close()
 	}
 }
@@ -195,12 +201,24 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 	if err != nil {
 		return nil, err
 	}
+	// On a PC that uses the shared layout, the person's earlier cases (their own Windows folder, sealed for their account) are shown in the
+	// same list, in place: a second store opens that folder as the person and the overlay answers each call by whichever store holds the case.
+	// Nothing is copied. Never in the demo's capture store (seams.now is set there).
+	var served casestore.Store = store
+	var oldLeft func() int
+	var earlier *overlay.Store
+	if st.layout.Shared() && seams.now == nil {
+		if o, left := openEarlierCases(getenv, store, session, onErase); o != nil {
+			served, oldLeft, earlier = o, left, o
+		}
+	}
 	wiring := &casesWiring{
 		store:     store,
+		earlier:   earlier,
 		recoverer: recoverer,
 		erased:    erasedLog,
 		options: []server.Option{
-			server.WithCases(store, sealedHosts.Map(), all.Registry()),
+			server.WithCases(served, sealedHosts.Map(), all.Registry()),
 			server.WithHostsSaver(sealedHosts.Save),
 			server.WithSystemDiscover(),
 			server.WithMasterKey(session),
@@ -223,6 +241,9 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 		return nil, err
 	}
 	wiring.options = append(wiring.options, server.WithArchiveRecovery(archiveRec))
+	if oldLeft != nil {
+		wiring.options = append(wiring.options, server.WithOldCasesLeft(oldLeft))
+	}
 	if err := archiveRec.CleanVerify(); err != nil {
 		log.Printf("Left-over check copies could not be removed yet: %v", err)
 	}
@@ -245,4 +266,36 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 		log.Printf("Erased %d expired case(s)", len(erased))
 	}
 	return wiring, nil
+}
+
+// openEarlierCases opens the person's own (per-user) case folder next to the shared store and returns the two laid together, and a count of
+// the earlier cases that could not be shown (a case locked with its own password, or sealed under a master key that is locked). It returns nil
+// when there is no such folder or it holds no cases, so a PC with nothing earlier behaves exactly as before. The folder is only read here;
+// its access rules are not touched.
+func openEarlierCases(getenv func(string) string, shared *sqlite.Store, session *server.MasterKeySession, onErase func(context.Context, casestore.CaseID) error) (*overlay.Store, func() int) {
+	count := oldCaseCounter(getenv)
+	if count == nil || count() == 0 {
+		return nil, nil
+	}
+	root, err := casesRoot(getenv)
+	if err != nil || filepath.Clean(root) == filepath.Clean(shared.Root()) {
+		return nil, nil
+	}
+	prot, err := sealedfile.CurrentUser()
+	if err != nil {
+		log.Printf("Your earlier cases are not shown: %v", err)
+		return nil, nil
+	}
+	old, err := sqlite.New(sqlite.Options{Root: root, KeepRootACL: true, Protector: prot, OnErase: onErase, Protectors: session.Lookup})
+	if err != nil {
+		log.Printf("Your earlier cases are not shown: %v", err)
+		return nil, nil
+	}
+	o := overlay.New(shared, old)
+	return o, func() int {
+		if left := count() - o.OldCount(context.Background()); left > 0 {
+			return left
+		}
+		return 0
+	}
 }

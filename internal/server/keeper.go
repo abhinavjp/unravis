@@ -57,6 +57,10 @@ type KeeperHub struct {
 	OldCases func() int
 }
 
+// WithOldCasesLeft says how many earlier cases the start screen note still has to mention: the ones that are not shown in the list (a PC
+// that shows the earlier folder in place passes the few it could not open). It replaces KeeperHub.OldCases.
+func WithOldCasesLeft(f func() int) Option { return func(h *handler) { h.oldCasesLeft = f } }
+
 // WithKeeper turns on the shared layout's keeper routes.
 func WithKeeper(k *KeeperHub) Option { return func(h *handler) { h.keeper = k } }
 

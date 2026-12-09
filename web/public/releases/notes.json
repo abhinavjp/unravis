@@ -2,6 +2,35 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.86",
+      "date": "2026-12-09",
+      "headline": "Improvements and fixes behind the scenes",
+      "highlights": [],
+      "changes": [
+        "On a PC set up for everyone, the cases you made before the change now show in the same list as your new ones, and open as before. Nothing is copied or moved. A case locked with its own password still stays in your own folder and is counted in the note on the start screen.",
+        "TSK-04.2: implement per plan (delegate build, verified by eval runner)",
+        "Show a person's earlier cases in the shared case list, in place",
+        "factory: start project-thread-mnrbgu-4",
+        "factory: sync gates for project-thread-mnrbgu-4",
+        "TSK-02.5: implement per plan (delegate build, verified by eval runner)",
+        "Backlog BL-1015: Path, Test and verified tag; name the test for the item",
+        "Name BL-1015 in its test",
+        "Overlay: lint fixes (errcheck, embedded selector)",
+        "TSK-14.4: implement per plan (delegate build, verified by eval runner)",
+        "Overlay review fixes: index-only rows follow their store, master-key re-wrap asks the holder, stricter tests",
+        "TSK-06.8: implement per plan (delegate build, verified by eval runner)",
+        "Overlay: prove an earlier case with its own password is listed locked and unlocks in place",
+        "TSK-02.3: implement per plan (delegate build, verified by eval runner)",
+        "TSK-02.4: implement per plan (delegate build, verified by eval runner)",
+        "TSK-01.3: implement per plan (delegate build, verified by eval runner)",
+        "TSK-10.1: implement per plan (delegate build, verified by eval runner)",
+        "TSK-02.2: implement per plan (delegate build, verified by eval runner)",
+        "Factory observe: whole-millisecond session age (a file time with a fraction broke the Linux test)",
+        "TSK-02.5 follow-up: session freshness test tolerates sub-millisecond mtime precision (failed on Linux CI)",
+        "factory: accept wave 2 (nine packets merged with their evals, reviews and gate)"
+      ]
+    },
+    {
       "version": "0.1.0-rc.85",
       "date": "2026-12-09",
       "headline": "Improvements and fixes behind the scenes",

@@ -62,3 +62,12 @@ node tools/factory/plan/test-plan.mjs
 node tools/factory/test-gate-result.mjs
 node tools/factory/test-ledger-fields.mjs
 node tools/factory/hub/test-hub-job.mjs
+node tools/ci/test-check-hub-trailer.mjs
+node tools/factory/observe/test-usage-sessions.mjs
+node tools/factory/learn/test-router.mjs
+node tools/factory/observe/test-github.mjs
+node tools/factory/observe/test-hub.mjs
+node tools/factory/observe/test-git.mjs
+node tools/factory/census/test-census.mjs
+node tools/ci/test-prepush-result.mjs
+node tools/factory/dispatch/test-store.mjs
