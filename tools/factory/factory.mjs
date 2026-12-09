@@ -15,6 +15,7 @@ const scripts = {
   census: 'census/census.mjs',
   conduct: 'conduct/conduct.mjs',
   plan: 'conduct/conduct.mjs',
+  attest: 'attest/attest.mjs',
 };
 
 function runScript(command, args) {
