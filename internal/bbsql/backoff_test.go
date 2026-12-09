@@ -160,75 +160,34 @@ func TestOwnerEnableClears(t *testing.T) {
 	}
 }
 
-func TestSlowDemotion(t *testing.T) {
+// BL-812: slow demotion by duration is removed. OnSlow is a no-op.
+func TestSlowDemotionRemoved(t *testing.T) {
 	limit := 15 * time.Second
 	s := NewState()
+	// OnSlow no longer changes the interval or increments SlowStrikes.
+	s.OnSlow(8*time.Second, limit)
 	s.OnSlow(8*time.Second, limit)
 	s.OnSlow(8*time.Second, limit)
 	if s.Interval != BaseInterval {
-		t.Fatalf("demoted early: %v", s.Interval)
+		t.Fatalf("OnSlow changed interval: %v", s.Interval)
 	}
-	s.OnSlow(8*time.Second, limit)
-	if s.Interval != 60*time.Second {
-		t.Fatalf("after three slow strikes: interval = %v, want 60s", s.Interval)
-	}
-	// A fast query resets the strike count.
-	s2 := NewState()
-	s2.OnSlow(8*time.Second, limit)
-	s2.OnSlow(8*time.Second, limit)
-	s2.OnSlow(7*time.Second, limit) // <= 50%: reset
-	s2.OnSlow(8*time.Second, limit)
-	s2.OnSlow(8*time.Second, limit)
-	if s2.SlowStrikes != 2 || s2.Interval != BaseInterval {
-		t.Fatalf("strike reset failed: %+v", s2)
-	}
-	// Exactly 50% is not a strike.
-	s3 := NewState()
-	s3.OnSlow(limit/2, limit)
-	if s3.SlowStrikes != 0 {
-		t.Fatalf("exact half counted as strike: %d", s3.SlowStrikes)
-	}
-	// Demotion never lowers a longer back-off interval.
-	s4 := NewState()
-	for i := 0; i < 3; i++ {
-		s4.OnFailure(false, false)
-	}
-	for i := 0; i < 3; i++ {
-		s4.OnSlow(8*time.Second, limit)
-	}
-	if s4.Interval != 120*time.Second {
-		t.Fatalf("demotion lowered back-off interval: %v", s4.Interval)
+	if s.SlowStrikes != 0 {
+		t.Fatalf("OnSlow incremented SlowStrikes: %d", s.SlowStrikes)
 	}
 }
 
-func TestSlowDemotionSurvivesSuccess(t *testing.T) {
+// BL-812: OnSuccess no longer has a slow floor; recovery is always to BaseInterval.
+func TestOnSuccessNoSlowFloor(t *testing.T) {
 	s := NewState()
-	for i := 0; i < 3; i++ {
-		s.OnSlow(8*time.Second, 15*time.Second)
+	s.Interval = 60 * time.Second // simulate old demoted state
+	s.OnSuccess()
+	// After BL-812, OnSuccess always recovers toward BaseInterval.
+	if s.Interval != 30*time.Second {
+		t.Fatalf("interval after success = %v, want 30s (no slow floor)", s.Interval)
 	}
-	if s.Interval != DemotedInterval {
-		t.Fatalf("setup: interval = %v, want %v", s.Interval, DemotedInterval)
-	}
-	// Still slow: a success must not undo the demotion on its own, or the
-	// service would sample a struggling instance every 15 s again.
-	for i := 0; i < 3; i++ {
-		s.OnSuccess()
-		if s.Interval != DemotedInterval {
-			t.Fatalf("success %d while slow: interval = %v, want %v", i, s.Interval, DemotedInterval)
-		}
-		s.OnSlow(8*time.Second, 15*time.Second)
-	}
-	// The instance calmed: one fast sample clears the strikes, and the cadence
-	// then steps back down to base over the following successes.
-	s.OnSlow(time.Second, 15*time.Second)
-	if s.SlowStrikes != 0 {
-		t.Fatalf("fast sample did not clear strikes: %d", s.SlowStrikes)
-	}
-	for _, want := range []time.Duration{30 * time.Second, BaseInterval} {
-		s.OnSuccess()
-		if s.Interval != want {
-			t.Fatalf("recovery: interval = %v, want %v", s.Interval, want)
-		}
+	s.OnSuccess()
+	if s.Interval != BaseInterval {
+		t.Fatalf("interval after second success = %v, want %v", s.Interval, BaseInterval)
 	}
 }
 
@@ -270,5 +229,31 @@ func TestLoadCorruptFailsClosed(t *testing.T) {
 	}
 	if !s.AutoOff || s.State != StateAutoOff {
 		t.Fatalf("corrupt state must fail closed (auto-off): %+v", s)
+	}
+}
+
+// BL-812: an old state.json holding "slowStrikes": 5 still loads and the
+// interval is not forced to 60 s.
+func TestLoadOldStateWithSlowStrikes(t *testing.T) {
+	files := fakeDisk(t)
+	path := StatePath(`C:\svc`)
+	// Persisted state with slowStrikes from before BL-812.
+	files[path] = []byte(`{"interval":60000000000,"failures":0,"autoOff":false,"slowStrikes":5,"state":"on"}`)
+	s, err := Load(path)
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	// The old slowStrikes value is loaded but has no effect on the interval.
+	if s.SlowStrikes != 5 {
+		t.Fatalf("SlowStrikes = %d, want 5 (loaded from old state)", s.SlowStrikes)
+	}
+	// The interval is whatever was persisted, not forced to DemotedInterval.
+	if s.Interval != 60*time.Second {
+		t.Fatalf("Interval = %v, want 60s (as persisted)", s.Interval)
+	}
+	// OnSuccess recovers from the loaded 60 s, not bound by the old slow floor: the old floor would hold it at 60 s.
+	s.OnSuccess()
+	if s.Interval != 30*time.Second {
+		t.Fatalf("after OnSuccess: interval = %v, want 30s (halved from the loaded 60s, no slow floor)", s.Interval)
 	}
 }
