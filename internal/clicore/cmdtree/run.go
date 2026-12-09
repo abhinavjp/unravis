@@ -288,7 +288,7 @@ func (st *state) root() *cobra.Command {
 		}
 		return err
 	}
-	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd(), st.opsCmd())
+	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd(), st.opsCmd(), st.logsCmd(), st.diagCmd())
 	return root
 }
 

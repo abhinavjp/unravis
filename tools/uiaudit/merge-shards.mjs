@@ -23,7 +23,7 @@ if (!out || !Number.isInteger(expect) || expect < 1 || !dirs.length) {
 rmSync(out, { recursive: true, force: true });
 const problems = mergeShardDirs(dirs, out, expect);
 for (const p of problems) console.log('SHARD PROBLEM ' + p);
-const r = spawnSync(process.execPath, [join(here, 'run-audit.mjs'), '--report-only', '--report-dir', out], { stdio: 'inherit' });
+const r = spawnSync(process.execPath, [join(here, 'run-audit.mjs'), '--report-only', '--report-dir', out], { windowsHide: true, stdio: 'inherit' });
 if (r.status === 2 || r.status === null) process.exit(2);
 if (problems.length) {
   console.error(`${problems.length} shard problem(s): the merged run FAILS even if the screens that did arrive are clean.`);

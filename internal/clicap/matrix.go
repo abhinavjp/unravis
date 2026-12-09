@@ -110,6 +110,19 @@ var matrix = []Row{
 	// OPS-R4b-5: the typed live read of one MongoDB source an administrator marked AI-readable, asked of the key keeper. It reads; the MCP tool
 	// ops_live and its Code Mode function run the same command line and are in no tier, like the other ops tools.
 	{Op: "ops.live", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// BL-1022: the logs and diagnostics reads of the reader. They read Unravis's own logs (scrubbed, marked untrusted, capped) and change nothing.
+	// The MCP tools logs_list, logs_tail, logs_search, diag_status and diag_bundle (and their Code Mode functions) run the same command line and are in
+	// no tier, like the other ops tools; the administrator-only logs are served by the ops rows only.
+	{Op: "ops.logs.list", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.logs.tail", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.logs.search", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.diag.status", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.diag.bundle", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "logs.list", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "logs.tail", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "logs.search", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "diag.status", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "diag.bundle", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BBM-1: the four read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events, blackbox_get_coverage) run on the unscoped MCP
 	// bridge: the stdio server of the person's own AI tool, Code Mode on that bridge, and (parity gap rows 33 to 35) the person's own
 	// command line ('unravis blackbox status | series | events | coverage'), which calls that same tool code on the owner's bridge. They are in no

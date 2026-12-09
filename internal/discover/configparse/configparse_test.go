@@ -30,7 +30,7 @@ const appHostXML = `<?xml version="1.0" encoding="UTF-8"?>
       <add name="bad&#9;name" managedRuntimeVersion="v4.0" />
     </applicationPools>
     <sites>
-      <site name="web-a SENTINEL-7f3a" id="1">
+      <site name="web-a" id="1" serverAutoStart="SENTINEL-7f3a">
         <application path="/" applicationPool="pool-a">
           <virtualDirectory path="/" physicalPath="%SystemDrive%\inetpub\wwwroot\web-a" userName="SENTINEL-7f3a" password="SENTINEL-7f3a" />
           <virtualDirectory path="/static" physicalPath="D:\Static\SENTINEL-7f3a" />
@@ -75,6 +75,12 @@ func TestParseAppHost(t *testing.T) {
 		t.Fatalf("sites = %d, want 2 (the site with a non-numeric id is dropped)", len(ah.Sites))
 	}
 	s1, s2 := ah.Sites[0], ah.Sites[1]
+	if s1.Name != "web-a" || s2.Name != "web-b" {
+		t.Errorf("site names = %q, %q", s1.Name, s2.Name)
+	}
+	if fmt.Sprint(s1.Pools) != "[pool-a]" || fmt.Sprint(s2.Pools) != "[DefaultAppPool]" {
+		t.Errorf("site pools = %v, %v", s1.Pools, s2.Pools)
+	}
 	if s1.ID != "1" || s1.LogDir != `D:\Logs\IIS` || s1.LogFormat != "W3C" || s1.FrebDir != `D:\Logs\Traces` {
 		t.Errorf("site 1 = %+v", s1)
 	}
@@ -326,4 +332,103 @@ func TestParseAppHostUTF16KeepsTheLimits(t *testing.T) {
 	if _, err := configparse.ParseAppHost(bytes.NewReader(big)); !errors.Is(err, configparse.ErrTooLarge) {
 		t.Errorf("UTF-16 size: %v", err)
 	}
+}
+
+// siteDoc wraps the sites element of an applicationHost.config.
+func siteDoc(sites string) string {
+	return `<configuration><system.applicationHost><sites>` + sites + `</sites></system.applicationHost></configuration>`
+}
+
+func parseSites(t *testing.T, sites string) []configparse.Site {
+	t.Helper()
+	ah, err := configparse.ParseAppHost(strings.NewReader(siteDoc(sites)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ah.Sites
+}
+
+func TestParseAppHostSiteNames(t *testing.T) {
+	long := strings.Repeat("Ж", 40) // 80 bytes, two per character
+	cases := []struct{ name, attr, want string }{
+		{"plain", `name="Shop"`, "Shop"},
+		{"spaces inside kept, outside trimmed", `name="  Orders API  "`, "Orders API"},
+		{"no name attribute", ``, ""},
+		{"empty name", `name=""`, ""},
+		{"only white space", `name="   "`, ""},
+		{"control character becomes a question mark", `name="a&#9;b"`, "a?b"},
+		{"non-breaking space is not printable", "name=\"a b\"", "a?b"},
+		{"cut at 64 bytes on a character boundary", `name="` + long + `"`, strings.Repeat("Ж", 32)},
+		{"ascii cut at 64 bytes", `name="` + strings.Repeat("x", 200) + `"`, strings.Repeat("x", 64)},
+		{"markup and a marker are only text", `name="&lt;b&gt;SENTINEL-7f3a"`, "<b>SENTINEL-7f3a"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := parseSites(t, `<site `+tc.attr+` id="7"></site>`)
+			if len(got) != 1 || got[0].Name != tc.want {
+				t.Fatalf("name = %+v, want %q", got, tc.want)
+			}
+			if len(got[0].Name) > 64 {
+				t.Errorf("name has %d bytes", len(got[0].Name))
+			}
+		})
+	}
+}
+
+func TestParseAppHostSitePools(t *testing.T) {
+	app := func(pool string) string {
+		if pool == "-" {
+			return `<application path="/"><virtualDirectory path="/" physicalPath="D:/Sites/a" /></application>`
+		}
+		return `<application path="` + pool + `" applicationPool="` + pool + `"><virtualDirectory path="/" physicalPath="D:/Sites/a" /></application>`
+	}
+	cases := []struct{ name, body, want string }{
+		{"one application", app("pool-a"), "[pool-a]"},
+		{"two applications, two pools, in order", app("pool-b") + app("pool-a"), "[pool-b pool-a]"},
+		{"one pool twice is kept once", app("pool-a") + app("pool-a"), "[pool-a]"},
+		{"default after the applications fills the gap", app("-") + `<applicationDefaults applicationPool="DefaultAppPool" />`, "[DefaultAppPool]"},
+		{"default before the applications fills the gap", `<applicationDefaults applicationPool="DefaultAppPool" />` + app("-"), "[DefaultAppPool]"},
+		{"default is not added when every application names its pool", app("pool-a") + `<applicationDefaults applicationPool="DefaultAppPool" />`, "[pool-a]"},
+		{"default and own pool together", app("pool-a") + app("-") + `<applicationDefaults applicationPool="DefaultAppPool" />`, "[pool-a DefaultAppPool]"},
+		{"no default, no pool", app("-"), "[]"},
+		{"no application, a default", `<applicationDefaults applicationPool="DefaultAppPool" />`, "[]"},
+		{"a pool name with a control character is left out", `<application path="/" applicationPool="bad&#9;name"></application>`, "[]"},
+		{"an overlong pool name is left out", `<application path="/" applicationPool="` + strings.Repeat("p", 129) + `"></application>`, "[]"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := parseSites(t, `<site name="s" id="1">`+tc.body+`</site>`)
+			if len(got) != 1 || fmt.Sprint(got[0].Pools) != tc.want {
+				t.Fatalf("pools = %+v, want %s", got, tc.want)
+			}
+		})
+	}
+	t.Run("capped per site", func(t *testing.T) {
+		var b strings.Builder
+		for i := 0; i < 40; i++ {
+			b.WriteString(app(fmt.Sprintf("pool-%02d", i)))
+		}
+		got := parseSites(t, `<site id="1">`+b.String()+`</site>`)
+		if len(got[0].Pools) != 16 || got[0].Pools[0] != "pool-00" || got[0].Pools[15] != "pool-15" {
+			t.Fatalf("pools = %v", got[0].Pools)
+		}
+	})
+	t.Run("a dropped site keeps nothing and does not leak into the next one", func(t *testing.T) {
+		got := parseSites(t, `<site name="bad" id="x">`+app("pool-x")+`</site><site name="ok" id="2">`+app("pool-y")+`</site>`)
+		if len(got) != 1 || got[0].Name != "ok" || fmt.Sprint(got[0].Pools) != "[pool-y]" {
+			t.Fatalf("sites = %+v", got)
+		}
+	})
+	t.Run("a dropped site after a kept one adds nothing to the kept one", func(t *testing.T) {
+		got := parseSites(t, `<site name="ok" id="1">`+app("pool-a")+`</site><site name="bad" id="x">`+app("pool-x")+`</site>`)
+		if len(got) != 1 || fmt.Sprint(got[0].Pools) != "[pool-a]" {
+			t.Fatalf("sites = %+v", got)
+		}
+	})
+	t.Run("a default of one site is not used by the next", func(t *testing.T) {
+		got := parseSites(t, `<site id="1">`+app("-")+`<applicationDefaults applicationPool="A" /></site><site id="2">`+app("-")+`</site>`)
+		if fmt.Sprint(got[0].Pools) != "[A]" || fmt.Sprint(got[1].Pools) != "[]" {
+			t.Fatalf("sites = %+v", got)
+		}
+	})
 }

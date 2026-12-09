@@ -6,8 +6,8 @@ import (
 )
 
 // MaxLLMSLines is the longest llms.txt may be: it is read by an AI client, so it must stay short. 150 held for 24 tools; the two Cases
-// tools (BL-951) took it to 157, so it was 160. The two Disk space tools (FID-22) took it to 164. The four ops reader tools (OPS-R5, two lines each, the need line) took it to 171, so it is 175 now. The next tool group should compact the list (one line per tool for the plain reads) instead of raising this again.
-const MaxLLMSLines = 175
+// tools (BL-951) took it to 157, so it was 160. The two Disk space tools (FID-22) took it to 164. The four ops reader tools (OPS-R5, two lines each, the need line) took it to 171, so it was 175. The five logs and diag tools and commands (BL-1022, one line each for the tools) took it to 185, so it is 190 now. The next tool group should compact the list (one line per tool for the plain reads) instead of raising this again.
+const MaxLLMSLines = 190
 
 // opsUsagePrefix starts the usage of every verb of the ops reader.
 const opsUsagePrefix = "unravis ops "
@@ -43,8 +43,8 @@ func LLMS(m Manifest) string {
 	for _, t := range m.MCP.Tools {
 		heading := fmt.Sprintf("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
-		// Keep the two new Disk space entries within MaxLLMSLines without dropping their details.
-		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" {
+		// Keep the two Disk space entries and the five logs and diag entries (BL-1022) within MaxLLMSLines without dropping their details.
+		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}

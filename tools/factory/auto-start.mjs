@@ -16,7 +16,7 @@ const NO_ITEM_BRANCHES = ['', 'HEAD', 'master', 'main', 'develop'];
 const PREFIXES = ['claude', 'feat', 'fix', 'chore', 'bbx'];
 
 function git(cwd, args) {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT });
+  const r = spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', timeout: GIT_TIMEOUT });
   return { status: r.status ?? 1, out: r.stdout ?? '', err: (r.stderr || r.error?.message || '').trim() };
 }
 

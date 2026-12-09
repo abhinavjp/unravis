@@ -94,7 +94,7 @@ function main() {
   const parts = Object.fromEntries(Object.entries(cfg.parts ?? {}).filter(([p]) => !desktop.has(p)))
   const listing = listFile
     ? readFileSync(listFile, 'utf8')
-    : execFileSync('go', ['list', './...'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+    : execFileSync('go', ['list', './...'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const packages = listing.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   if (packages.length === 0) throw new Error('no Go packages found')
   const soloUpTo = Number(arg('solo-up-to', '0'))

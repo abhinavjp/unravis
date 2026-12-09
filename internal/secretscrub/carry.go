@@ -108,8 +108,9 @@ func (c *Carry) stepNext(line, mask string) (string, bool) {
 		c.lines++
 		return line[:ind] + mask, true
 	case pend != pendBlock && strings.HasPrefix(text[ind:], "#") && c.comments < maxCommentLines:
-		c.comments++ // a comment line between the key and its value
-		return line, true
+		c.comments++ // a comment line between the key and its value; it is still text, so every mask rule runs on it (BL-1022 review F1)
+		out, _, _ := maskPend(line, mask)
+		return out, true
 	case c.nextLineIsValue(pend, text, ind):
 		c.pend = pendNone
 		return line[:ind] + mask, true
