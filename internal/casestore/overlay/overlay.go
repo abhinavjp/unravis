@@ -39,7 +39,7 @@ func (s *Store) holder(id casestore.CaseID) *sqlite.Store {
 	if s.old == nil || !id.Valid() {
 		return s.Store
 	}
-	if _, err := os.Stat(filepath.Join(s.Store.Root(), string(id))); err == nil {
+	if _, err := os.Stat(filepath.Join(s.Root(), string(id))); err == nil {
 		return s.Store
 	}
 	if _, err := os.Stat(filepath.Join(s.old.Root(), string(id))); err == nil {

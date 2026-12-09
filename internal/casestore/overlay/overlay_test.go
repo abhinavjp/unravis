@@ -82,7 +82,7 @@ func TestNoEarlierStoreBehavesAsTheSharedStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(shared, nil)
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if _, err := s.Create(ctx, "Only"); err != nil {
 		t.Fatal(err)
 	}
