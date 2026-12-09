@@ -526,7 +526,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     if (ms <= 0) throw deadline();
     if (originalRun !== runCommand) return originalRun(command, args, cwd);
     return runCommand(command, args, cwd, (name, argv, options) =>
-      spawnSync(name, argv, { ...options, timeout: Math.max(1, Math.min(options.timeout, ms)) }));
+      spawnSync(name, argv, { ...options, windowsHide: true, timeout: Math.max(1, Math.min(options.timeout, ms)) }));
   };
   try {
     if (!getFacts) {
