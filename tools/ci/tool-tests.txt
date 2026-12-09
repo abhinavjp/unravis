@@ -75,3 +75,4 @@ node tools/factory/test-sync-prepush.mjs
 node tools/factory/test-evidence-cutover.mjs
 node tools/factory/observe/test-index.mjs
 node tools/factory/sweep/test-match-outcome.mjs
+node tools/factory/rounds/test-read.mjs
