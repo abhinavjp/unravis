@@ -16,14 +16,19 @@ import { observe } from '../observe/index.mjs';
 import { createRunner } from '../observe/lib.mjs';
 import { readSessions } from '../observe/sessions.mjs';
 import { readRounds } from '../rounds/read.mjs';
+import { readTouches } from '../touch/touch.mjs';
+import { deriveItem } from './derive.mjs';
 import { execute } from './executor.mjs';
 import { plan } from './planner.mjs';
 import { dailySummary, writeDailySummary } from './daily-summary.mjs';
+import { recordLiveness } from './liveness.mjs';
+import { recordPass, shadowDir } from './shadow.mjs';
+import { readDailySnapshot, writeDailySnapshot } from './snapshot.mjs';
 import { starter } from './starter.mjs';
 
 const staleMs = 10 * 60 * 1000;
 const maxLockAgeMs = 30 * 60 * 1000;
-const usage = 'Usage: factory conduct [--dry-run | --act | --scheduled] [--json] [--out <file>] [--root <dir>]\nExit codes: 0 success, 1 all actions refused or paused, 2 error, 3 pass already running (skipped)';
+const usage = 'Usage: factory conduct [--dry-run | --act | --scheduled] [--json] [--telemetry] [--out <file>] [--root <dir>]\n--telemetry includes recorder health, measurements and the touch summary.\nExit codes: 0 success, 1 all actions refused or paused, 2 error, 3 pass already running (skipped)';
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 const canonical = (value) => JSON.stringify(value, (_, entry) => entry && typeof entry === 'object' && !Array.isArray(entry)
   ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
@@ -345,22 +350,98 @@ function cacheFacts(facts) {
   return normalized;
 }
 
+// TSK-14.5's separate measurement module is not present in this tree. Record
+// the same process-wide high-water mark and elapsed wall time in the pass.
+function measurePass(started) {
+  const durationMs = Math.max(0, performance.now() - started);
+  const peakMemoryBytes = process.resourceUsage().maxRSS * 1024;
+  if (!Number.isFinite(durationMs) || !Number.isFinite(peakMemoryBytes) || peakMemoryBytes < 0) throw new Error('measurement unavailable');
+  return { durationMs, seconds: durationMs / 1000, peakMemoryBytes,
+    overBudget: durationMs > 120000 || peakMemoryBytes > 100 * 1024 * 1024 };
+}
+
+// Preserve unknowns for incomplete or ambiguous observations rather than
+// claiming that a missing item or gate passed.
+function snapshotData(facts, actions, findings, at) {
+  const unknown = (reason) => ({ unknown: true, reason, since: at });
+  const git = facts?.git;
+  const github = facts?.github?.value ?? facts?.github;
+  const base = git?.snapshots?.find((entry) => entry.ref === 'origin/develop');
+  const summary = actions.find((entry) => entry.command?.type === 'write-daily-summary');
+  const health = [...(summary?.command?.content?.health ?? []), ...findings];
+  if (!base?.items || base.error || git?.headsUnknown || !Array.isArray(github?.pulls) ||
+      github.unknown || github.truncated?.pulls !== false) {
+    return { items: unknown('item observations incomplete'), gates: unknown('gate observations incomplete'), health };
+  }
+  const states = new Map();
+  let incomplete = false;
+  for (const observed of Object.values(base.items)) {
+    if (observed?.unknown || !observed?.value?.item) incomplete = true;
+    else states.set(observed.value.item, observed.value);
+  }
+  for (const pr of github.pulls.filter((entry) => entry.state === 'open')) {
+    const head = git.snapshots.find((entry) => entry.ref === pr.head?.sha);
+    if (!head?.items || head.error || head.comparison?.unknown) { incomplete = true; continue; }
+    for (const observed of Object.values(head.items)) {
+      const state = observed?.value;
+      if (observed?.unknown || !state?.item) { incomplete = true; continue; }
+      if (state.links?.pr === pr.number || state.links?.branch === pr.head?.ref ||
+          (git.links ?? []).some((link) => link.item === state.item && link.branch === pr.head?.ref && link.ref === pr.head?.sha)) {
+        states.set(state.item, state);
+      }
+    }
+  }
+  const items = [], gates = {};
+  for (const state of states.values()) {
+    const matches = github.pulls.filter((pr) => state.links?.pr != null ? pr.number === state.links.pr
+      : state.links?.branch && state.links.branch === pr.head?.ref ||
+        (git.links ?? []).some((link) => link.item === state.item && link.branch === pr.head?.ref && link.ref === pr.head?.sha));
+    const pr = matches.length === 1 ? matches[0] : null;
+    const head = pr?.state === 'open' ? git.snapshots.find((entry) => entry.ref === pr.head?.sha) : null;
+    const observed = head?.items?.[state.item];
+    const invalidHead = pr?.state === 'open' && (!observed?.value || observed.unknown || head.error || head.comparison?.unknown ||
+      (git.divergences ?? []).some((entry) => entry.item === state.item && entry.head === pr.head?.sha));
+    const current = invalidHead ? state : observed?.value ?? state;
+    items.push(current);
+    if (!pr || invalidHead) {
+      gates[state.item] = unknown('item head unavailable or ambiguous');
+      continue;
+    }
+    const supplied = facts.items?.[state.item] ?? {};
+    try {
+      const derived = deriveItem({ ...supplied, state: current, pr, head: pr.head?.sha, github,
+        requiredChecks: supplied.requiredChecks ?? github.heads?.[pr.head?.sha]?.requiredChecks?.map((check) => check.name),
+        prepush: supplied.prepush ?? (facts.prepush?.result?.head === pr.head?.sha ? facts.prepush : undefined),
+        attestationReader: supplied.attestationReader ?? facts.attestationReader, rounds: supplied.rounds ?? facts.rounds });
+      gates[state.item] = derived.gates;
+    } catch {
+      gates[state.item] = unknown('gate derivation unavailable');
+    }
+  }
+  return { items: incomplete ? unknown('item observations incomplete') : items,
+    gates: incomplete ? unknown('gate observations incomplete') : gates, health };
+}
+
 // The planner owns gate derivation and always runs again. Only validated
 // decision-round parsing is cached, never an action list or an ACT result.
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
   readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs,
-  getStarter = starter } = {}) {
+  getStarter = starter, recordShadow = recordPass, heartbeat = recordLiveness,
+  snapshotDay = writeDailySnapshot, measure = measurePass, touches = readTouches } = {}) {
+  const started = performance.now();
+  const passStart = now();
+  const passTime = new Date(passStart).toISOString();
   const local = localDir(env);
-  const lock = lockPass(path.join(local, 'conductor.lock'), { now, maxAgeMs: lockMaxAgeMs });
+  const lock = lockPass(path.join(local, 'conductor.lock'), { now: () => passStart, maxAgeMs: lockMaxAgeMs });
   if (!lock) {
     const error = new Error('conductor pass already running');
     error.code = 'CONDUCTOR_RUNNING';
     throw error;
   }
-  const started = performance.now();
-  const passTime = new Date().toISOString();
-  let planHash = null, failure, failed = false, result;
+  let planHash = null, failure, failed = false, result, snapshot, actions, touchReport;
+  const health = [];
+  const finding = (kind, reason) => health.push({ kind, reason, since: passTime, evidence: [] });
   try {
     if (!getFacts) {
       const runner = createRunner();
@@ -412,9 +493,12 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       }
     }
     const ready = await getStarter({ root, env, facts, requests, run });
-    const snapshot = { ...facts, rounds, items, prepush, attestationReader,
+    try { touchReport = await touches({ env, now }); } catch {
+      touchReport = { unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null };
+    }
+    snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport,
       starter: { ...ready, level: effectiveLevel({ root, run }) } };
-    const actions = makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true });
+    actions = makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true });
     const acting = act || scheduled && effectiveLevel({ root, run }) > 0;
     // The opt-in count is informational, not a change in actionable work.
     const hashActions = actions.flatMap((entry) => {
@@ -425,6 +509,11 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       return [{ ...entry, command: { ...entry.command, content: { ...content, health } } }];
     });
     planHash = hash(canonical(hashActions));
+    try {
+      const recorded = await recordShadow({ plan: actions, facts: snapshot, timestamp: passTime, scheduled },
+        { directory: shadowDir(env) });
+      if (!recorded || recorded.recorded === false) finding('shadow-unknown', 'shadow plan was not recorded');
+    } catch { finding('shadow-unknown', 'shadow plan was not recorded'); }
     if (out) writeJson(path.resolve(out), actions);
     if (acting) {
       const summary = actions.find((entry) => entry.kind === 'note' && entry.command?.type === 'write-daily-summary')
@@ -477,10 +566,34 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     failed = true;
     throw error;
   } finally {
-    const record = { passTime, durationMs: Math.max(0, performance.now() - started), planHash,
+    try {
+      const status = await heartbeat({ root, env, run, now, failureReason: failed ? 'conductor pass failed' : null });
+      if (status?.result !== 'written') finding('liveness-unknown', 'conductor heartbeat was not published');
+    } catch { finding('liveness-unknown', 'conductor heartbeat was not published'); }
+    try {
+      const saved = await snapshotDay(snapshotData(snapshot, actions ?? [], health, passTime), { env, now });
+      if (!saved || typeof saved.written !== 'boolean' ||
+          !saved.written && readDailySnapshot(new Date(now()).toISOString().slice(0, 10), { env, now }).unknown) {
+        throw new Error('snapshot unavailable');
+      }
+    } catch { finding('snapshot-unknown', 'daily snapshot was not recorded'); }
+    let measurement;
+    try {
+      measurement = await measure(started);
+      if (!measurement || !Number.isFinite(measurement.durationMs) || measurement.durationMs < 0 ||
+          !Number.isFinite(measurement.peakMemoryBytes) || measurement.peakMemoryBytes < 0) throw new Error('invalid measurement');
+      if (measurement.overBudget) finding('resource-budget', 'conductor pass exceeded its resource budget');
+    } catch {
+      finding('measurement-unknown', 'conductor resource measurement unavailable');
+      measurement = { durationMs: Math.max(0, performance.now() - started), seconds: null, peakMemoryBytes: null, overBudget: null };
+    }
+    const record = { passTime, ...measurement, planHash, health, touches: touchReport ?? {
+      unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null },
       ...(failed ? { error: String(failure?.message ?? failure) } : {}) };
     try {
-      writeJson(path.join(local, 'conductor.json'), record);
+      try { writeJson(path.join(local, 'conductor.json'), record); } catch {
+        finding('measurement-unknown', 'conductor pass record unavailable');
+      }
       if (result) Object.assign(result, record);
     } finally {
       lock.release();
@@ -490,7 +603,8 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
 }
 
 export async function main(args, options = {}) {
-  const { values } = parseArgs(args, { plan: 'flag', 'dry-run': 'flag', act: 'flag', scheduled: 'flag', json: 'flag', out: 'value', help: 'flag' }, [0]);
+  const { values } = parseArgs(args, { plan: 'flag', 'dry-run': 'flag', act: 'flag', scheduled: 'flag', json: 'flag',
+    telemetry: 'flag', out: 'value', help: 'flag' }, [0]);
   if (values.help) return { help: usage };
   if (values.act && (values['dry-run'] || values.scheduled || values.plan) || values['dry-run'] && values.scheduled || values.plan && values.scheduled) {
     throw new Error('Conflicting conductor modes');
@@ -498,20 +612,23 @@ export async function main(args, options = {}) {
   if (values.out !== undefined && !values.out.trim()) throw new Error('Missing output file');
   const root = findRoot(values.root, options.env?.FACTORY_ROOT);
   const result = await conduct({ ...options, root, act: values.act === true, scheduled: values.scheduled === true, out: values.out });
-  return { ...result, json: values.json === true, explicitAct: values.act === true };
+  return { ...result, json: values.json === true, telemetry: values.telemetry === true, explicitAct: values.act === true };
 }
 
 export async function cli(args, options = {}) {
   try {
-    const { plan: actions, results, notes, json, explicitAct, help } = await main(args, options);
+    const { plan: actions, results, notes, json, telemetry, explicitAct, help, health, touches,
+      durationMs, seconds, peakMemoryBytes, overBudget } = await main(args, options);
     if (help) {
       process.stdout.write(`${help}\n`);
       return 0;
     }
-    if (json) process.stdout.write(`${JSON.stringify({ plan: actions, results, notes }, null, 2)}\n`);
+    const instrumentation = { health, touches, measurement: { durationMs, seconds, peakMemoryBytes, overBudget } };
+    if (json) process.stdout.write(`${JSON.stringify({ plan: actions, results, notes, ...(telemetry ? instrumentation : {}) }, null, 2)}\n`);
     else {
       const lines = [...notes, ...(actions.length ? actions.map((entry) => `${entry.kind} | ${entry.item ?? '-'} | ${entry.why}`) : ['No actions']),
-        ...results.map((entry) => `result | ${entry.action?.id ?? '-'} | ${entry.result === 'written' ? 'executed' : entry.result}${entry.reason ? ` | ${entry.reason}` : ''}`)];
+        ...results.map((entry) => `result | ${entry.action?.id ?? '-'} | ${entry.result === 'written' ? 'executed' : entry.result}${entry.reason ? ` | ${entry.reason}` : ''}`),
+        ...(telemetry ? [`telemetry | ${JSON.stringify(instrumentation)}`] : [])];
       process.stdout.write(`${lines.join('\n')}\n`);
     }
     return explicitAct && actions.some((entry) => entry.kind === 'auto') && results.length > 0 &&
