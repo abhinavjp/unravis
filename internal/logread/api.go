@@ -181,10 +181,7 @@ func run(env Env, route Route, req Request, opt Options, search bool) (*Result, 
 		}
 		outSpent += size
 		got = append(got, out)
-		if len(got) >= want {
-			return true
-		}
-		return false
+		return len(got) >= want
 	})
 	if err != nil {
 		return nil, err
@@ -235,7 +232,7 @@ func List(env Env, route Route, kind Kind) ([]KindStatus, error) {
 					n, o := files[0].Modified, files[len(files)-1].Modified
 					ks.Newest, ks.Oldest = &n, &o
 					if fh, _, oerr := openShared(files[0].path, strictOpen(s, route)); oerr == nil {
-						fh.Close()
+						_ = fh.Close()
 						ks.Readable = true
 					} else {
 						err = oerr

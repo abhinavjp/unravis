@@ -132,7 +132,7 @@ func (b *Bridge) logsSearch(ctx context.Context, raw json.RawMessage) (any, erro
 	if err := b.logsArgs(raw, &in); err != nil {
 		return nil, err
 	}
-	flags, err := in.logsSelect.flags()
+	flags, err := in.flags()
 	if err != nil {
 		return nil, err
 	}

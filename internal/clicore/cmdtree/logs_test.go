@@ -55,7 +55,7 @@ func newLogsFixture(t *testing.T) logsFixture {
 
 func mustWrite(t *testing.T, p, body string) {
 	t.Helper()
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -104,7 +104,7 @@ func TestLogsRefusalsAreFixedSentencesAndExitCodes(t *testing.T) {
 		args []string
 		code int
 	}{
-		{[]string{"logs", "tail", "--kind", "keeper-audit", "--json"}, 5},   // admin-only: "no such log" on the plain route
+		{[]string{"logs", "tail", "--kind", "keeper-audit", "--json"}, 5}, // admin-only: "no such log" on the plain route
 		{[]string{"logs", "tail", "--kind", "ops-audit", "--json"}, 5},
 		{[]string{"logs", "tail", "--kind", "nope", "--json"}, 5},
 		{[]string{"logs", "tail", "--kind", "../../etc/passwd", "--json"}, 5},
@@ -200,7 +200,7 @@ func TestDiagStatusAndBundleWork(t *testing.T) {
 	if r := run(t, nil, "diag", "bundle", "-o", "json", "--output-file", out); r.code != 0 {
 		t.Fatalf("output file: %d %s%s", r.code, r.out, r.err)
 	}
-	if b, err := os.ReadFile(out); err != nil || strings.Contains(string(b), "Hunter7SECRET") {
+	if b, err := os.ReadFile(out); err != nil || strings.Contains(string(b), "Hunter7SECRET") { //nolint:gosec // G304: the test's own output file
 		t.Fatalf("bundle file: %v", err)
 	}
 }

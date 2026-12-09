@@ -17,7 +17,7 @@ func openShared(path string, strict bool) (*os.File, int64, error) {
 	if !fi.Mode().IsRegular() {
 		return nil, 0, ErrDenied
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: the path is a file this package listed itself
 	if err != nil {
 		return nil, 0, ErrDenied
 	}

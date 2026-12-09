@@ -77,7 +77,7 @@ func (sc *scanner) oneFile(f File, visit func(scanLine) bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	structured := sc.s.format == fmtOpsAudit || sc.s.format == fmtKeeperAudit
 	end := size // always a line boundary
 	// The end of a file that stops in the middle of a line (a write in progress, a torn tail): a structured log drops it.

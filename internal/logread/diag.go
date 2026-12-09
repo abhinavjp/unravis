@@ -110,7 +110,9 @@ func BuildStatus(env Env, route Route, opt Options) (*Status, error) {
 	return st, nil
 }
 
-func (st *Status) add(area, state, say string) { st.Findings = append(st.Findings, Finding{area, state, say}) }
+func (st *Status) add(area, state, say string) {
+	st.Findings = append(st.Findings, Finding{area, state, say})
+}
 
 // countRecent counts the error and warn lines of the app log since a time, reading at most statusReadBudget bytes. The levels are parsed
 // from the text of the lines.

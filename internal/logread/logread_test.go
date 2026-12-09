@@ -15,11 +15,11 @@ import (
 
 func write(t *testing.T, dir, name, body string) string {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -66,8 +66,12 @@ func TestPlantedSecretsNeverComeOut(t *testing.T) {
 	env := envWith(map[Kind]string{KindApp: dir})
 	for _, fn := range []func() (*Result, error){
 		func() (*Result, error) { return Tail(env, RouteUser, Request{Kind: KindApp}, Options{}) },
-		func() (*Result, error) { return Search(env, RouteUser, Request{Kind: KindApp, Text: "SECRET"}, Options{}) },
-		func() (*Result, error) { return Search(env, RouteUser, Request{Kind: KindApp, Text: "launch"}, Options{}) },
+		func() (*Result, error) {
+			return Search(env, RouteUser, Request{Kind: KindApp, Text: "SECRET"}, Options{})
+		},
+		func() (*Result, error) {
+			return Search(env, RouteUser, Request{Kind: KindApp, Text: "launch"}, Options{})
+		},
 		func() (*Result, error) { return Tail(env, RouteUser, Request{Kind: KindApp, Lines: 2}, Options{}) }, // the key is above the window
 	} {
 		res, err := fn()
@@ -313,7 +317,7 @@ func TestHostileFilesAreNotRead(t *testing.T) {
 	write(t, dir, "crash-20261208T130308Z-1-go.pending", "RAW SECRET password=abc\n")
 	write(t, dir, "crash-20261208T130308Z-1-go.dmp", "MZ")
 	write(t, dir, "crash-20261208T130308Z-1-go.txt", "panic: boom\n")
-	if err := os.Mkdir(filepath.Join(dir, "crash-dir.txt"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "crash-dir.txt"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	res, err := Tail(envWith(map[Kind]string{KindCrash: dir}), RouteUser, Request{Kind: KindCrash}, Options{})
@@ -373,7 +377,7 @@ func TestAFileCanBeRenamedAndDeletedWhileTheReaderHoldsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err := os.Rename(p, p+".1"); err != nil {
 		t.Fatalf("rename while open: %v", err)
 	}

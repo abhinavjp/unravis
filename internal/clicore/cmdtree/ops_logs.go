@@ -159,9 +159,9 @@ func (st *state) opsDiagCmd() *cobra.Command {
 	group := &cobra.Command{
 		Use:   "diag",
 		Short: "A one-page health picture of this server's Unravis, and a bundle of the newest log lines (one JSON answer, read only)",
-		Long: `Findings (ok, warn, fail or unknown, each with a plain sentence) about the logs of this server and the disk that holds them, and a bundle that adds the newest scrubbed lines of every readable log. It is 'unravis diag' run through the ops reader, so the guard, the caps and the audit line apply, and the administrator-only logs are included. Nothing is written and nothing is sent. Text that comes from a log is scrubbed and marked untrusted.`,
-		Args: cobra.NoArgs,
-		RunE: func(c *cobra.Command, args []string) error { return st.groupHelp(c) },
+		Long:  `Findings (ok, warn, fail or unknown, each with a plain sentence) about the logs of this server and the disk that holds them, and a bundle that adds the newest scrubbed lines of every readable log. It is 'unravis diag' run through the ops reader, so the guard, the caps and the audit line apply, and the administrator-only logs are included. Nothing is written and nothing is sent. Text that comes from a log is scrubbed and marked untrusted.`,
+		Args:  cobra.NoArgs,
+		RunE:  func(c *cobra.Command, args []string) error { return st.groupHelp(c) },
 	}
 	group.AddCommand(st.opsDiagStatusCmd(), st.opsDiagBundleCmd())
 	return group

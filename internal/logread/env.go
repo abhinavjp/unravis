@@ -176,11 +176,11 @@ func (e Env) recorderFolder() (string, error) {
 		return "", err
 	}
 	p := filepath.Join(pointerDir, thisPCName)
-	f, err := os.Open(p)
+	f, err := os.Open(p) //nolint:gosec // G304: p is the fixed pointer file below a folder that passed the shared-folder check
 	if err != nil {
 		return "", ErrNotFound
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var v struct {
 		Folder string `json:"folder"`
 	}
