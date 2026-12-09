@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { resultPath } from '../attest/attest.mjs';
+import { resultPath, validResult } from '../attest/attest.mjs';
 import { judgeLaunchSpec } from '../attest/bundle.mjs';
 import { dispatch } from '../dispatch/dispatch.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
@@ -53,9 +53,12 @@ async function fixture(t, { responseRev = rev, tamper = false, status = 'done', 
   const artifact = JSON.stringify(artifactValue ?? { rev, findings: status === 'done' ? [] :
     [{ file: 'src/demo.mjs', line: 1, description: 'Regression in the changed line' }] });
   const client = {
-    listJobs: async () => ({ complete: true, jobs: [{ id: 'prior', title: `FACTORY-REF: ${'f'.repeat(64)}` }] }),
+    listJobs: async () => ({ complete: true, jobs: [{ id: 'prior', owner: 'claude-code',
+      title: `FACTORY-REF: ${'f'.repeat(64)}` }] }),
     canEnforce: async (spec) => JSON.stringify(spec) === JSON.stringify(judgeLaunchSpec()),
     async submit(payload) {
+      assert.deepEqual(payload.spec, judgeLaunchSpec());
+      assert.equal(payload.authorize(), true);
       submissions.push(payload);
       submitted = payload.request;
       const file = resultPath(submitted.id, env);
@@ -64,7 +67,7 @@ async function fixture(t, { responseRev = rev, tamper = false, status = 'done', 
       return 'job-1';
     },
     async poll() {
-      return { status: 'done', lane: 'review', model: 'sonnet', result: {
+      return { status: 'done', lane: 'droid-jayeshk-gpt-6-1-terra', model: 'sonnet', result: {
         requestId: submitted.id, gate: submitted.context.gate, rev: responseRev, status,
         attests: responseAttests ?? (status === 'done' ? [submitted.context.gate] : []),
         artifacts: [{ path: 'findings.json', sha256: createHash('sha256').update(artifact).digest('hex') }],
@@ -73,7 +76,8 @@ async function fixture(t, { responseRev = rev, tamper = false, status = 'done', 
     },
   };
   const now = Date.now;
-  const options = { root, env, store, run, now, transport: createHubTransport({ client }),
+  const options = { root, env, store, run, now, transport: createHubTransport({ client,
+    confirmationFile: path.join(root, 'hub-confirmation.json') }),
     getUsage: async () => ({ value: { label: 'proxy', pct5h: 25, pct7d: 25 }, observedAt: new Date(now()).toISOString() }) };
   const enqueue = (kind, facts) => store.createRequest({
     ...request(kind, facts),
@@ -103,6 +107,7 @@ test('review-bound-to-head-sha', async (t) => {
   assert.equal(outcome.verified.gate, 'merge-sentinel');
   assert.equal(outcome.verified.requestId, queued.id);
   assert.deepEqual(f.submissions[0].spec, judgeLaunchSpec());
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.env.LOCALAPPDATA, 'hub-confirmation.json'), 'utf8')).status, 'confirmed');
   assert.ok(f.submissions[0].prompt.includes(JSON.stringify(diff)));
   assert.ok(f.writes[0].includes(`repos/{owner}/{repo}/statuses/${rev}`));
   assert.ok(f.writes[0].includes('context=factory/merge-sentinel'));
@@ -146,6 +151,8 @@ test('diagnosis-names-step', async (t) => {
   const f = await fixture(t, { artifactValue: diagnosis, responseAttests: [] });
   const queued = await f.enqueue('diagnosis', { gateResult, logs });
   const outcome = await dispatch(f.options);
+  assert.deepEqual(f.submissions[0].spec, judgeLaunchSpec());
+  assert.ok(f.submissions[0].prompt.includes(JSON.stringify(logs)));
   assert.equal(outcome.result, 'done', 'a diagnosis should complete without attesting prepush');
   assert.equal(f.writes.length, 0);
   assert.ok(f.submissions[0].prompt.includes(JSON.stringify(gateResult)));
@@ -182,4 +189,26 @@ test('finding-needs-file-and-line', async (t) => {
   }
   assert.deepEqual(outcomes, Array.from({ length: 6 }, () => ({ result: 'refused', writes: 0 })),
     'findings without a file and positive line must not be accepted or attested');
+});
+
+test('diagnosis-result-contract-limitations', () => {
+  const envelope = { requestId: 'c'.repeat(64), gate: 'prepush', rev, status: 'done',
+    attests: [], artifacts: [{ path: 'findings.json', sha256: 'd'.repeat(64) }],
+    transport: 'hub', lane: 'droid-jayeshk-gpt-6-1-terra', model: 'sonnet',
+    hubJobId: 'job-1', hmac: 'e'.repeat(64) };
+  assert.equal(validResult(envelope), false, 'prepush is not an attestation gate');
+  assert.equal(validResult({ ...envelope, gate: 'merge-sentinel' }), false,
+    'done requires an attestation even for an allowed gate');
+  assert.equal(validResult({ ...envelope, status: 'needs' }), false,
+    'needs does not make prepush a permitted gate');
+});
+
+test('diagnosis-bundle-fact-limits', () => {
+  assert.throws(() => fill('diagnosis', { gateResult, logs: { 'lint.log': 'x'.repeat(8193) } }),
+    /fact exceeds 8192 characters: logs/u);
+  assert.throws(() => fill('diagnosis', { gateResult: { ...gateResult, tail: 'x'.repeat(8193) }, logs }),
+    /fact exceeds 8192 characters: gateResult/u);
+  assert.throws(() => fillPrompt('diagnosis', {
+    ...request('diagnosis', { gateResult, logs }), context: { item: 'item', gate: 'prepush', rev: 'not-a-revision', gateResult, logs },
+  }, { env: {} }), /invalid fact: rev/u);
 });

@@ -24,6 +24,11 @@ must identify the relevant location in the supplied diff. Never invent a
 location; if a finding cannot be located, report needs. An empty findings
 array means the complete review found no defects.
 
+The result validator must inspect the findings artifact, not just its digest:
+refuse a missing or non-array `findings`, a finding with a blank or missing
+`file`, or a non-integer or non-positive `line`. Refuse `done` if the array
+is not empty. A matching digest alone does not validate the artifact contents.
+
 Use `done` only for a complete review with no findings. Use `failed` for
 findings and `needs` for an incomplete review; neither attests a pass. Never
 merge or change the autonomy, PAUSE, merge exclusions or authority boundaries.
