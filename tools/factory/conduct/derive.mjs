@@ -36,9 +36,11 @@ export function deriveItem({ state, head, pr, github, requiredChecks, prepush, p
     const a = typeof attestationReader === 'function' ? attestationReader({ item: state?.item, gate: name, rev: head }) : null;
     if (!a || a.verified !== true || a.gate !== name || !validSha(a.rev) || !evidence(a.evidence).length) return unknown(head, 'attestation');
     if (a.rev !== head) {
-      if (!carryForward || carryForward.result !== 'ok' || carryForward.oldSha !== a.rev || carryForward.newSha !== head || !carryForward.carried?.includes(`factory/${name}`)) return unknown(head, 'attestation');
+      const carry = a.carryForward ?? carryForward;
+      if (!carry || carry.result !== 'ok' || carry.oldSha !== a.rev || carry.newSha !== head || !carry.carried?.includes(`factory/${name}`)) return unknown(head, 'attestation');
     }
-    return gate(a.state === 'pass' ? 'pass' : a.state === 'fail' ? 'fail' : 'unknown', evidence(a.evidence), head, a.rev === head ? 'attestation' : 'carryForward');
+    return { ...gate(a.state === 'pass' ? 'pass' : a.state === 'fail' ? 'fail' : 'unknown', evidence(a.evidence), head, a.rev === head ? 'attestation' : 'carryForward'),
+      ...(a.rev === head ? {} : { carriedFrom: a.rev }) };
   };
   for (const name of ['goal-recorded', 'goldfish-review', 'owner-approved', 'spec-complete', 'plan-complete', 'merge-sentinel']) gates[name] = attested(name);
   for (const name of ['spec-complete', 'plan-complete']) if (gates[name].state === 'pass' && (lint[name]?.rev !== head || lint[name]?.state !== 'pass' || !evidence(lint[name]?.evidence).length)) gates[name] = unknown(head, 'attestation+lint');

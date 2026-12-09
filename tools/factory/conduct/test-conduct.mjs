@@ -507,3 +507,13 @@ test('interrupted-pass-replans-unfinished-actions', { timeout: 10000 }, async (t
   assert.equal(result.results[0].reason, 'cooldown');
   assert.equal(f.restarts(), 1);
 });
+
+test('only-owner-actions-do-not-fail-cli', (t) => {
+  const f = fixture(t);
+  const you = { id: 'decision', key: 'decision', kind: 'you', item: 'demo', why: 'Answer decision',
+    since: f.facts.generatedAt, requestTemplate: { kind: 'answer-round', roundId: 'R1', revision: 1 }, guard: { owner: true }, evidence: [] };
+  const child = runCli(f, ['--act', '--json'], { plan: [you], results: [], actual: true });
+  assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout).plan, [you]);
+  assert.equal(JSON.parse(child.stdout).results.some((entry) => entry.action.command?.type === 'write-daily-summary'), false);
+});
