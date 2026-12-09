@@ -12,10 +12,13 @@ const excluded = [
   'tools/factory/', '.github/', 'tools/ci/', 'docs/prototypes/fidelity/',
   'tools/prototypes/', 'tools/decisions/', 'docs/factory/', '.forge/', 'docs/ci/',
   'tools/release/', 'tools/remote/', 'tools/salt/', 'tools/security/', 'tools/maint/',
-  'web/', '.githooks/', 'releases/',
+  'web/', '.githooks/', 'releases/', 'cmd/',
 ];
-const rootFiles = new Set(['routing.json', 'package.json', 'package-lock.json', 'go.mod',
-  'go.sum', 'pnpm-lock.yaml', 'yarn.lock']);
+const excludedBasenames = new Set([
+  'package.json', 'package-lock.json', 'go.mod', 'go.sum', 'pnpm-lock.yaml', 'yarn.lock',
+  '.golangci.yml', '.golangci.yaml', '.gitignore', '.gitattributes', '.editorconfig', '.npmrc', '.nvmrc',
+  '.gitmodules', 'codeowners', 'claude.md', 'agents.md', '.eslintrc', '.eslintignore',
+]);
 const minimumGates = ['packets-verified', 'prepush', 'merge-sentinel', 'ci-green'];
 const changes = new Set(['added', 'modified', 'removed', 'renamed', 'copied', 'changed', 'unchanged']);
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
@@ -29,12 +32,15 @@ const validPath = (value) => typeof value === 'string' && value.length > 0 &&
 const denied = (value) => {
   const path = value.toLowerCase();
   const basename = path.split('/').at(-1);
-  return rootFiles.has(path) || path.startsWith('docs/release') ||
+  return path === 'routing.json' || path.startsWith('docs/release') ||
     excluded.some((prefix) => path === prefix.slice(0, -1) || path.startsWith(prefix)) ||
-    ['.gitmodules', '.gitattributes', 'codeowners'].includes(basename) ||
-    basename.startsWith('dockerfile') || /\.(?:ps1|sh|sql)$/u.test(path) ||
-    /auth|crypto|secret|token|password|credential|keystore|signing|apikey/u.test(path) ||
-    /(?:^|[^a-z0-9])key(?=$|[^a-z0-9])/u.test(path);
+    /(?:^|\/)(?:\.claude|\.githooks|\.husky)(?:\/|$)/u.test(path) ||
+    excludedBasenames.has(basename) || basename.startsWith('dockerfile') ||
+    /^(?:vite\.config\.|tsconfig.*\.json$|\.eslintrc\.|eslint\.config\.)/u.test(basename) ||
+    /\.(?:ps1|psm1|psd1|sh|bash|sql|cmd|bat|vbs)$/u.test(path) ||
+    /(?:^|\/)workflows\/.*\.ya?ml$/u.test(path) ||
+    /key|secret|token|passw|credential|crypto|signing|cert|auth|keeper/u.test(path) ||
+    basename.startsWith('.env') || /\.(?:pem|pfx|p12|key|crt|cer|jks|asc|gpg)$/u.test(basename);
 };
 const complete = (value, head) => object(value) && value.complete === true && value.head === head && Array.isArray(value.entries);
 const utc = (value) => {

@@ -34,12 +34,80 @@ function excluded(path) {
   held(scenario(path), `excluded path: ${path}`);
 }
 
+function excludedFileList(paths) {
+  const input = scenario();
+  input.files.entries = [
+    { filename: 'src/app.js', status: 'modified' },
+    ...paths.map((filename, i) => ({ filename, status: i % 2 ? 'added' : 'modified' })),
+  ];
+  input.pr.changedFiles = input.files.entries.length;
+  input.risk.entries = input.files.entries.map(({ filename }) => ({ path: filename, risky: false }));
+  assert.deepEqual(evaluateGuard(input, policy), {
+    decision: 'hold', reasons: paths.map((path) => `excluded path: ${path}`),
+  });
+  for (const path of paths) for (const status of ['renamed', 'copied']) for (const previous of [true, false]) {
+    const single = scenario();
+    const filename = previous ? 'src/other.js' : path;
+    const previous_filename = previous ? path : 'src/other.js';
+    single.files.entries.push({ filename, status, previous_filename });
+    single.pr.changedFiles = single.files.entries.length;
+    single.risk.entries.push({ path: filename, risky: false }, { path: previous_filename, risky: false });
+    assert.deepEqual(evaluateGuard(single, policy), { decision: 'hold', reasons: [`excluded path: ${path}`] });
+  }
+}
+
 test('excl-factory-tools', () => excluded('tools/factory/lib/control.mjs'));
 test('excl-github', () => excluded('.github/workflows/ci.yml'));
 test('excl-ci', () => excluded('tools/ci/prepush.sh'));
 test('excl-routing', () => excluded('routing.json'));
 test('excl-fidelity', () => excluded('docs/prototypes/fidelity/screen.json'));
 test('excl-prototype-tools', () => excluded('tools/prototypes/gate.mjs'));
+
+test('agent-instructions-and-hook-directories-are-excluded', () => {
+  excludedFileList([
+    '.claude/settings.json', '.claude/hooks/preflight.mjs', 'sub/.CLAUDE/settings.local.json',
+    'CLAUDE.md', 'docs/claude.md', 'nested/AGENTS.md', 'sub/Agents.Md',
+    '.githooks/pre-commit', 'sub/.githooks/check.mjs', '.husky/pre-commit', 'sub/.HUSKY/hook.mjs',
+  ]);
+});
+
+test('all-command-entry-points-are-excluded', () => {
+  excludedFileList([
+    'cmd/unravis-releases/main.go', 'cmd/unravis-ci/main.go', 'cmd/unravis-setup/main.go',
+    'cmd/unravis-keeper/main.go', 'cmd/other-tool/main.go', 'CMD/migrate/main.go',
+  ]);
+});
+
+test('launchers-and-workflow-yaml-are-excluded', () => {
+  excludedFileList([
+    'scripts/module.ps1', 'scripts/module.PSM1', 'scripts/module.psd1', 'scripts/run.sh',
+    'scripts/run.bash', 'db/query.sql', 'scripts/run.cmd', 'scripts/run.bat', 'scripts/run.vbs',
+    '.github/actions/run.js', '.github/actions/run.psm1', 'workflows/build.yml',
+    'tools/workflows/check.YAML', 'nested/WORKFLOWS/ci.yml',
+  ]);
+});
+
+test('secret-substrings-and-file-types-are-excluded', () => {
+  excludedFileList([
+    'internal/monkey-patch.go', 'src/SECRETstore.go', 'src/tokenizer.go', 'src/passwd.go',
+    'src/credentials.go', 'src/cryptography.go', 'src/codesigning.go', 'src/certificate.go',
+    'src/author.go', 'src/keeper.go', 'src/aKeYb/logic.go', 'src/MYSECRETvalue/logic.go',
+    '.env', '.env.local', 'config/.ENV.production',
+    'data/id.pem', 'data/id.PFX', 'data/id.p12', 'data/id.key', 'data/id.crt',
+    'data/id.cer', 'data/id.jks', 'data/id.asc', 'data/id.gpg',
+  ]);
+});
+
+test('nested-manifests-lockfiles-and-tool-configs-are-excluded', () => {
+  excludedFileList([
+    'app/package.json', 'app/package-lock.json', 'app/pnpm-lock.yaml', 'app/yarn.lock',
+    'module/go.mod', 'module/go.sum', 'module/.golangci.yml', 'module/.golangci.yaml',
+    'sub/.gitignore', 'sub/.gitattributes', 'sub/.editorconfig', 'sub/.npmrc', 'sub/.nvmrc',
+    'sub/Dockerfile.dev', 'ui/vite.config.ts', 'ui/tsconfig.app.json', 'ui/tsconfig.json',
+    'ui/.eslintrc', 'ui/.eslintrc.cjs', 'ui/eslint.config.js', 'ui/.eslintignore',
+    'ui/PACKAGE.JSON', 'ui/ESLINT.CONFIG.MJS',
+  ]);
+});
 
 test('risky-needs-opus-at-head', () => {
   const input = scenario('internal/server/handler.go');
@@ -238,9 +306,14 @@ test('authority-paths-excluded-on-both-sides-of-renames-and-copies', () => {
 });
 
 test('unrelated-e2e-and-internal-files-remain-eligible', () => {
-  for (const path of ['tools/e2e/runner.mjs', 'internal/server/handler.go', 'internal/monkey.go']) {
+  for (const path of [
+    'tools/e2e/runner.mjs', 'internal/server/handler.go', 'src/app.js',
+    'cmd-extra/main.go', '.claude-extra/settings.json', '.husky-extra/pre-commit',
+    'docs/workflows/build.md', 'docs/workflows-extra/build.yaml', 'ui/tsconfig.json.example',
+  ]) {
     assert.deepEqual(evaluateGuard(scenario(path), policy), { decision: 'merge', reasons: [] }, path);
   }
+  excluded('internal/monkey.go');
   excluded('tools/e2e/runner.sh');
   excluded('internal/server/token.go');
 });
