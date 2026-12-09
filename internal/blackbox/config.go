@@ -602,6 +602,10 @@ func LoadConfig(path string) (Config, error) {
 
 // Marshal is the text of blackbox.json: indented, with a final newline.
 func (c Config) Marshal() ([]byte, error) {
+	// The default level is never written (the key stays absent), whichever way it was spelled (BL-1018).
+	if c.Record.ProcessScope == "top" || c.Record.ProcessScope == "top10" {
+		c.Record.ProcessScope = ""
+	}
 	out, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return nil, err

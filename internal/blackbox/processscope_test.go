@@ -3,6 +3,7 @@ package blackbox
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -240,10 +241,16 @@ func TestProcessScopeConfig(t *testing.T) {
 		}
 		data, _ := c.Marshal()
 		again, err := ParseConfig(data)
-		if err != nil || again.Record.ProcessScopeName() != scope {
-			if scope == "top" && again.Record.ProcessScopeName() != "top10" {
-				t.Fatalf("%s did not round-trip: %v %+v", scope, err, again.Record)
-			}
+		want := scope
+		if scope == "top" {
+			want = "top10"
+		}
+		if err != nil || again.Record.ProcessScopeName() != want {
+			t.Fatalf("%s did not round-trip: %v %+v", scope, err, again.Record)
+		}
+		// The default level is never written; any other level is.
+		if wrote := strings.Contains(string(data), "processScope"); wrote != (want != "top10") {
+			t.Fatalf("%s: key written = %v in %s", scope, wrote, data)
 		}
 	}
 	// Anything else is refused, naming the key.
@@ -323,8 +330,11 @@ func TestProcessScopeCostWords(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.scope, func(t *testing.T) {
 			got := ProcessScopeCostWords(tt.scope)
-			if tt.wantMBDay > 0 && !strings.Contains(got, string(rune(tt.wantMBDay+'0'))) {
-				t.Logf("cost words: %s", got)
+			if want := fmt.Sprintf("%d MB", tt.wantMBDay); !strings.Contains(got, want) {
+				t.Errorf("cost words for %q should contain %q: %s", tt.scope, want, got)
+			}
+			if want := fmt.Sprintf("%d days", tt.wantDays); !strings.Contains(got, want) {
+				t.Errorf("cost words for %q should contain %q: %s", tt.scope, want, got)
 			}
 			if tt.wantContain != "" && !strings.Contains(got, tt.wantContain) {
 				t.Errorf("cost words for %q should contain %q: %s", tt.scope, tt.wantContain, got)

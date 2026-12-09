@@ -73,7 +73,7 @@ func ProcessScopeCostWords(value string) string {
 	}
 	if lvl.Value == "all" {
 		return "Every process records every program on the server (up to 600 a reading) with its id and start time, instead of the busiest 10 by processor and the 5 largest by memory. " +
-			"It costs disk space, not processor: about 85 KB a reading instead of 2 KB, which is about 490 MB a day instead of 12 MB for the process list " +
+			"It costs disk space, not processor: about 85 KB a reading instead of 2 KB, which is about 490 MB a day instead of 14 MB for the process list " +
 			"(measured on a PC with about 650 programs, one reading every 15 seconds). With the default 2 GB history limit that keeps about 4 days of history instead of 7. " +
 			"The default, top10, is light."
 	}

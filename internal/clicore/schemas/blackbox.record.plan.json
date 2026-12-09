@@ -8,7 +8,7 @@
     "untick": {"type": "array", "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"}, "description": "item ids to turn off"},
     "queryTextSize": {"type": "integer", "description": "the longest query text kept for one statement (500, 1000, 2000 or 4000); command line only"},
     "confirmQueryText": {"type": "boolean", "description": "a person's yes to keeping query text; command line only"},
-    "processScope": {"type": "string", "enum": ["top", "all"], "description": "Recorder area only: top (default) or all, which records every program (up to 600 a reading) and uses far more disk"}}},
+    "processScope": {"type": "string", "enum": ["top5", "top10", "top20", "top50", "top100", "all", "top"], "description": "Recorder area only: how many programs to record. top10 is the default (top means top10); top5, top20, top50, top100 record more or fewer; all records every program (up to 600 a reading) and uses far more disk"}}},
   "output": {"type": "object", "required": ["area", "applied", "changed", "before", "after", "added", "removed", "settings", "customTicks", "note"], "properties": {
     "area": {"type": "string"}, "applied": {"const": false}, "changed": {"type": "boolean"},
     "before": {"$ref": "#/$defs/selection"}, "after": {"$ref": "#/$defs/selection"},

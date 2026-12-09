@@ -1,4 +1,4 @@
-// schema_sha256: cbce3b301e075d04c488802ee21441bc7e1cccd80c029bff13dbdb09685b4003
+// schema_sha256: bae392a901bc0b0a9843e711d1808e83037aaf1b55780b172f155fce1296084b
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2064,7 +2064,7 @@ declare namespace unravis {
      * 600 a reading), which uses far more disk. Every process records every program on the server (up to
      * 600 a reading) with its id and start time, instead of the busiest 10 by processor and the 5 largest
      * by memory. It costs disk space, not processor: about 85 KB a reading instead of 2 KB, which is about
-     * 490 MB a day instead of 12 MB for the process list (measured on a PC with about 650 programs, one
+     * 490 MB a day instead of 14 MB for the process list (measured on a PC with about 650 programs, one
      * reading every 15 seconds). With the default 2 GB history limit that keeps about 4 days of history
      * instead of 7. The default, top10, is light.
      */
@@ -3711,7 +3711,7 @@ declare namespace unravis {
    * ids. Use the ids with blackbox_list_items. For the recorder area it also gives processScope (top5,
    * top10, top20, top50, top100 or all): how much of the process list is recorded. Every process (all)
    * is opt-in and costs disk, not processor: about 85 KB a reading instead of 2 KB, about 490 MB a day
-   * instead of 12 MB, about 4 days of history at the default 2 GB limit instead of 7. Read-only: it
+   * instead of 14 MB, about 4 days of history at the default 2 GB limit instead of 7. Read-only: it
    * never changes the recorder's settings. Reads the Blackbox on this PC only. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. It counts against the
    * Blackbox tools' limit of 6 calls a minute, one at a time.
@@ -3728,7 +3728,7 @@ declare namespace unravis {
    * custom SQL set needs a recorder that can read it; an older one is refused with a plain message. For
    * the recorder area you can also give processScope: top5, top10 (default), top20, top50, top100 or
    * all. All records every program (up to 600 a reading) instead of the busiest 10 by processor and 5 by
-   * memory, uses far more disk (about 85 KB a reading instead of 2 KB, about 490 MB a day instead of 12
+   * memory, uses far more disk (about 85 KB a reading instead of 2 KB, about 490 MB a day instead of 14
    * MB, about 4 days of history at the default 2 GB limit instead of 7) and needs a recorder that can
    * read it. Read-only: it never changes the recorder's settings. Reads the Blackbox on this PC only.
    * Works only for an AI tool run by the person on this PC, never for an AI host with a limited grant.

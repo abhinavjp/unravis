@@ -1,4 +1,4 @@
-# BL-1018 footprint: record every process (setting `record.processScope`)
+# BL-1018 footprint: how many programs to record (setting `record.processScope`)
 
 Owner rule: footprint negligible, measured before and after, enforced by a test. Measured 9 Dec 2026 on a Windows PC with 32 logical cores and 678 programs (677 without PID 0), one reading every 15 s (5,760 readings a day), by `go test ./internal/blackbox -run TestProcCapReport` with `UNRAVIS_PROCCAP=1`.
 
@@ -17,3 +17,17 @@ What it means:
 - Off by default (`top`). Old configuration files without the key behave as `top`; a recorder that is too old to know the key refuses `all` with one plain sentence on every door (CLI, MCP, Code Mode, server).
 
 Enforced by: `internal/blackbox/processscope_test.go` (caps, defaults, old files), `internal/server/blackbox_record_scope_test.go` (plan, save, read back, switching back, refusals), `internal/mcp/blackbox_record_scope_test.go` (the cost words are the same on every door), `cmd/unravis-blackbox/processscope_test.go` (the recorder's own `config set`). The measurement test `TestProcCapReport` is opt-in (`UNRAVIS_PROCCAP=1`) so CI stays quiet.
+
+
+## Levels (measured 9 Dec 2026, 608 programs, one reading every 15 s)
+
+| Level | Busiest by processor | Largest by memory | MB a day | History at the 2 GB limit |
+|---|---|---|---|---|
+| `top5` | 5 | 3 | 7 | 7 days |
+| `top10` (default) | 10 | 5 | 14 | 7 days |
+| `top20` | 20 | 10 | 26 | 7 days |
+| `top50` | 50 | 25 | 61 | 7 days |
+| `top100` | 100 | 50 | 117 | 7 days |
+| `all` (safety limit 600 rows) | every running program | | 490 | about 4 days |
+
+The measurement test `TestProcCapReport` (opt-in, `UNRAVIS_PROCCAP=1`) prints every level. The safety limit of 600 is a fixed cap, not decided at run time: the list of running programs is read at every reading, so `all` means every program running at that moment, up to 600; any beyond are counted in `more`.
