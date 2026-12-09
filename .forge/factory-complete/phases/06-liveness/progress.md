@@ -7,4 +7,4 @@
 - [ ] TSK-06.5 Daily snapshots and per-session records
 - [ ] TSK-06.6 Watchdog coverage inventory
 - [ ] TSK-06.7 Retrospective human-touch baseline (chat and threads)
-- [ ] TSK-06.8 Cloud thread census command
+- [x] TSK-06.8 Cloud thread census command

@@ -1,6 +1,6 @@
 # Progress phase 10 W8 Request store and dispatcher
 
-- [ ] TSK-10.1 Durable request store
+- [x] TSK-10.1 Durable request store
 - [ ] TSK-10.2 Prompt templates and filler
 - [ ] TSK-10.3 Usage guard, caps and cooldowns
 - [ ] TSK-10.4 Dispatcher loop with hub transport
