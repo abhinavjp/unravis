@@ -111,6 +111,11 @@ var stableTypes = map[string]map[string]any{
 	"ops_case":       opsOutputTypes,
 	"ops_audit":      opsOutputTypes,
 	"ops_live":       opsOutputTypes,
+	"logs_list":      opsOutputTypes,
+	"logs_tail":      opsOutputTypes,
+	"logs_search":    opsOutputTypes,
+	"diag_status":    opsOutputTypes,
+	"diag_bundle":    opsOutputTypes,
 	"servers_list":   {"items": jsonType("array"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"servers_plan": {
