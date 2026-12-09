@@ -31,8 +31,29 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-09T16:19:54.459Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:05fb1c6"
+          ],
+          "rev": "05fb1c60503ef07518133f220cbb84688956e88d",
+          "at": "2026-12-09T16:19:57.684Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:05fb1c6"
+          ],
+          "rev": "05fb1c60503ef07518133f220cbb84688956e88d",
+          "at": "2026-12-09T16:20:04.730Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-09T16:20:04.730Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +111,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/rc87-cpu-perf-counter\",\"thread\":null,\"backlog\":[\"BL-1017\",\"BL-1019\"]}"
+    },
+    {
+      "at": "2026-12-09T16:19:57.684Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-09T16:20:04.730Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
