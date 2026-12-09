@@ -15,7 +15,8 @@
           ],
           "rev": null,
           "at": "2026-12-09T16:52:55.955Z",
-          "note": null
+          "note": null,
+          "manual": true
         }
       ],
       "updatedAt": "2026-12-09T16:52:55.955Z"
