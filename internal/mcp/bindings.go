@@ -167,7 +167,7 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"files": array(of(ServerFile{}))}
 	case "servers_plan":
 		return map[string]any{"files": array(of(ServerFile{})), "skipped": array(of(ServerSkipped{})), "limits": of(ServerLimits{})}
-	case "ops_blackbox", "ops_coverage", "ops_case", "ops_audit", "ops_live":
+	case "ops_blackbox", "ops_coverage", "ops_case", "ops_audit", "ops_live", "logs_list", "logs_tail", "logs_search", "diag_status", "diag_bundle":
 		// data is the reader's own object, exactly as the command line prints it: a script reads its fields by name, so it is an open object (not an empty one).
 		return map[string]any{"data": map[string]any{"type": "object", "additionalProperties": map[string]any{}}}
 	case "cases_list":
