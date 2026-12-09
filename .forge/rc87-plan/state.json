@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "item": "rc87-plan",
+  "title": "rc.87 plan: triage, MoSCoW, must-haves",
+  "stage": "discover",
+  "stages": {
+    "discover": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/rc87-plan/goal.md"
+          ],
+          "rev": null,
+          "at": "2026-12-09T16:52:55.955Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-09T16:52:55.955Z"
+    },
+    "prototype": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T16:52:49.068Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T16:52:49.068Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T16:52:49.068Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T16:52:49.068Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T16:52:49.068Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T16:52:49.068Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T16:52:49.068Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-09T16:52:49.068Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "rc.87 plan: triage, MoSCoW, must-haves"
+    },
+    {
+      "at": "2026-12-09T16:52:49.068Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc87-plan\",\"thread\":null,\"backlog\":[\"BL-1025\"]}"
+    },
+    {
+      "at": "2026-12-09T16:52:55.955Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc87-plan",
+    "thread": null,
+    "backlog": [
+      "BL-1025"
+    ]
+  }
+}
