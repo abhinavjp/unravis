@@ -44,27 +44,16 @@ type State struct {
 func NewState() State { return State{Interval: BaseInterval, State: StateOn} }
 
 // OnSuccess recovers back-off one step toward the base interval and clears the
-// failure count. It never clears AutoOff: auto-off is owner-only. It also never
-// steps below the slow floor ONCE the three-strike threshold has demoted the
-// 15 s items: a single lucky success must not undo that demotion on its own.
-// The floor applies only at SlowStrikeLimit, not for any nonzero strike (W7-06):
-// one or two slow samples below the threshold must not impose the 60 s floor.
-// SlowStrikes is not reset here either - only a genuinely fast sample (OnSlow)
-// calms the instance, and once it does, recovery proceeds back down to
-// BaseInterval. Instance failure back-off (Failures/Interval doubling) is kept
-// separate from this slow-demotion floor.
+// failure count. It never clears AutoOff: auto-off is owner-only. BL-812: the
+// floor is always BaseInterval; slow demotion by duration is removed.
 func (s *State) OnSuccess() {
 	if s.AutoOff {
 		return
 	}
 	s.Failures = 0
-	floor := BaseInterval
-	if s.SlowStrikes >= SlowStrikeLimit {
-		floor = DemotedInterval
-	}
 	s.Interval /= 2
-	if s.Interval < floor {
-		s.Interval = floor
+	if s.Interval < BaseInterval {
+		s.Interval = BaseInterval
 	}
 	s.State = StateOn
 }
@@ -91,17 +80,14 @@ func (s *State) OnFailure(permission, ceiling bool) {
 	}
 }
 
-// OnSlow counts queries using over half their time limit; three consecutive
-// strikes demote 15 s items to 60 s (never lowering a longer interval).
+// OnSlow is a no-op for BL-812: slow demotion by duration is removed. The
+// SlowStrikes field is kept for backward compatibility with persisted state,
+// but is no longer incremented or used.
 func (s *State) OnSlow(used, limit time.Duration) {
-	if used > limit/2 {
-		s.SlowStrikes++
-	} else {
-		s.SlowStrikes = 0
-	}
-	if s.SlowStrikes >= SlowStrikeLimit && s.Interval < DemotedInterval {
-		s.Interval = DemotedInterval
-	}
+	// BL-812: a slow answer is not a failure and does not demote the interval.
+	// SlowStrikes is kept only so old state.json files still load.
+	_ = used
+	_ = limit
 }
 
 // OwnerEnable is the ONLY path that clears AutoOff (explicit owner action).

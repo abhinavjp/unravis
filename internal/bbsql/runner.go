@@ -214,11 +214,13 @@ type SampleDoc struct {
 	Rows      any       `json:"rows"`
 }
 
-// StatusDoc is the only SQL thing the host publishes (C11): four fixed fields
+// StatusDoc is the only SQL thing the host publishes (C11): fixed fields
 // plus one optional closed-set word (BL-811), no instance name, version or
 // error text. The host reads it strictly, so an unknown key would make it
 // report "off". Reason is one of FailReasons, present only after a failed
-// connect; an older file without it reads as before.
+// connect; an older file without it reads as before. SlowReads and LastSlowAt
+// track statement timeouts (BL-812): a slow answer is not a failure, but the
+// marker shows the server was under load.
 type StatusDoc struct {
 	Enabled  bool       `json:"enabled"`
 	State    string     `json:"state"`
@@ -230,6 +232,11 @@ type StatusDoc struct {
 	// success.
 	Code     string     `json:"code,omitempty"`
 	FailedAt *time.Time `json:"failedAt,omitempty"`
+	// SlowReads counts statement timeouts (CodeTimeout) in the sampler loop;
+	// LastSlowAt is the UTC time of the most recent one. Both are omitted when
+	// zero / never (BL-812: a slow answer is not a failure).
+	SlowReads  int        `json:"slowReads,omitempty"`
+	LastSlowAt *time.Time `json:"lastSlowAt,omitempty"`
 }
 
 // Runner owns one tick loop against one local instance. Everything in it is
@@ -321,6 +328,12 @@ type Runner struct {
 	// fsWriteFailures counts filesystem write/repair failures, tracked apart
 	// from SQL instance failures (W10-10). It never feeds State or auto-off.
 	fsWriteFailures int
+
+	// slowReads counts statement timeouts (CodeTimeout) in the sampler loop.
+	// lastSlowAt is the UTC time of the most recent one. Both start again
+	// at zero when the service restarts (BL-812: a slow answer is not a failure).
+	slowReads  int
+	lastSlowAt time.Time
 
 	// extras are the opt-in extra samplers built from EnabledExtras on the first
 	// tick; extraRuns is the per-extra health (extras.go).
@@ -465,18 +478,16 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 			return err
 		}
 	}
+	// BL-812: a ceiling timeout drops the connection but does not fail the tick.
+	// Skip sampling and just write the status (the next tick will reconnect).
+	if !r.connected {
+		r.breakContinuity()
+		return r.persist()
+	}
 
 	// One success per tick, not per sampler: OnSuccess halves the interval, so
 	// calling it for every sampler would undo the back-off inside one tick.
 	hadSuccess := false
-	// Whole-tick slow aggregation (W10-08): the WORST used/limit ratio among the
-	// samplers that ran this tick decides the strike, so a fast sibling cannot
-	// erase a slow sampler's strike. OnSlow is called once per tick, not once
-	// per sampler, and the demotion floor applies only at the three-strike
-	// threshold (State.OnSuccess).
-	ran := false
-	var slowUsed, slowLimit time.Duration
-	var worstRatio float64
 	partial := false
 	for _, s := range r.samplers {
 		if !r.due(s, now) {
@@ -502,12 +513,22 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		if !ok {
 			return r.fail(errNotAllowed)
 		}
-		start := time.Now()
 		rows, err := Query(ctx, r.q, text, timeout)
 		if err != nil {
+			// BL-812: a statement timeout (CodeTimeout) is NOT a failure. Do not
+			// call OnFailure, do not drop the connection, do not change State.
+			// Instead: break continuity, skip the next round for this sampler,
+			// and record a slow-read marker.
+			if e := Classify(err); e.Code == CodeTimeout {
+				r.breakContinuity()
+				r.lastRun[s.Kind()] = now // the next try is one normal interval away, never sooner
+				r.slowReads++
+				r.lastSlowAt = r.now()
+				r.logf("tick: %s (slow, not a failure)", e.Code)
+				continue
+			}
 			return r.fail(err)
 		}
-		used := time.Since(start)
 		// CORR-4: the observation is stamped from the runner clock the moment the
 		// query returns, because that is when the counters were read. A failed
 		// read observes nothing: the sampler must not hold a stamp for counters
@@ -530,11 +551,6 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 			r.logf("tick: %s", CodeWriteFailed)
 			return err
 		}
-		if ratio := float64(used) / float64(limit); ratio > worstRatio {
-			worstRatio = ratio
-			slowUsed, slowLimit = used, limit
-		}
-		ran = true
 		r.lastRun[s.Kind()] = now
 		r.lastOK = now
 		hadSuccess = true
@@ -548,9 +564,6 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		// Due samplers that never ran miss a scheduled observation: the next
 		// delta must not span that unobserved gap (W11-05).
 		r.breakContinuity()
-	}
-	if ran {
-		r.state.OnSlow(slowUsed, slowLimit)
 	}
 	if hadSuccess {
 		r.state.OnSuccess()
@@ -630,6 +643,18 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	r.q, r.closeConn, r.connected = q, closeFn, true
 	r.connectedAt = r.now()
 	if err := CheckCeiling(ctx, r.q); err != nil {
+		// BL-812: a ceiling timeout (CodeTimeout) is "unproven this tick",
+		// not a ceiling failure. Do not latch, do not increment failures.
+		// Drop the connection (so the next tick re-proves), break continuity,
+		// and record a slow-read marker.
+		if e := Classify(err); e.Code == CodeTimeout {
+			r.dropConn()
+			r.breakContinuity()
+			r.slowReads++
+			r.lastSlowAt = r.now()
+			r.logf("connect: rights check: %s (unproven, not denied)", e.Code)
+			return nil // tick continues, but no sampling (not connected)
+		}
 		// Fixed code only (C10): which gate failed, never driver text.
 		r.logf("connect: rights check: %s", Classify(err).Code)
 		return r.fail(err)
@@ -915,9 +940,15 @@ func (r *Runner) writeStatus() error {
 			r.lastReason, r.lastCode, r.lastFailedAt = readLastFailure(r.Dir)
 		}
 	}
+	var slowAt *time.Time
+	if !r.lastSlowAt.IsZero() {
+		t := r.lastSlowAt.UTC()
+		slowAt = &t
+	}
 	data, err := json.Marshal(StatusDoc{
 		Enabled: !r.state.AutoOff, State: r.state.State, LastOK: last, Failures: r.state.Failures,
 		Reason: r.lastReason, Code: r.lastCode, FailedAt: r.lastFailedAt,
+		SlowReads: r.slowReads, LastSlowAt: slowAt,
 	})
 	if err != nil {
 		return errWriteFailed
