@@ -1,6 +1,6 @@
 # Logs and diagnostics through CLI, MCP and Code Mode: design note (BL-1022)
 
-Status: design, 2026-12-09, for Opus review before any build. Owner ask: nachi, 9 Dec 2026 ("read-only logs and diagnostics through the CLI, MCP and Code Mode, and update the help for all three").
+Status: design, 2026-12-09. Opus review done (APPROVE WITH CHANGES); the changes are folded in section 10 and override anything above that conflicts. Owner ask: nachi, 9 Dec 2026 ("read-only logs and diagnostics through the CLI, MCP and Code Mode, and update the help for all three").
 Builds on: `docs/ops/OPS-READER-SPEC.md` (BL-990 reader, caps, guard, audit, scrub), `docs/ops/SALT-AGENT-REQUIREMENT.md` (BL-991 Salt module).
 
 ## 1. Goal
@@ -104,3 +104,19 @@ Rules:
 3. Is a literal-only search over scrubbed text enough to stop a search used as a secret oracle? Is there a leak in context lines or line cuts at 2 KiB?
 4. Should the per-user kinds be refused through the ops route when the caller is SYSTEM (a SYSTEM caller has no per-user folder; the note resolves per-user kinds to the shared layout's folders only)?
 5. Is anything in section 5 missing for a log that a hostile local user can write to (the app log is in a per-user folder: a user can plant lines)?
+
+## 10. Opus review result and the decisions it changed (binding)
+
+Verdict: APPROVE WITH CHANGES. B (no new Keeper operation) stands. The reason in section 3 that "SYSTEM can already open the files" is withdrawn for the Salt agent: its Salt ACL (`unravis.*` only) is the real limit (OPS-READER-SPEC sections 2 and 9), so `unravis.logs_*` WOULD give it files it cannot reach today. The route therefore returns less than the file holds.
+
+1. **Field allow-list per route** (one table in `internal/logread`, `exposure.go`, tested; P-05 and P-07 only consume it). Admin-only kinds are served only on the `ops` route (ops, Salt). `keeper-audit` returns only `time, op, outcome, repeated, reqId`; `Reason`, `Name`, `PID`, `Session`, `Record` are dropped and `SID` becomes a class (SYSTEM, administrator, user, service). `ops-audit` drops other callers' `args`, reduces `callerSid` to a class and `parentImage` to a base name. Parent images and paths are shown by base name only (profile paths reveal user names).
+2. **Admin-only kinds only under `ops logs`**; plain `unravis logs` refuses them (the same sentence as "no such log"). They are NOT in the MCP kind list in v1. MCP and Code Mode offer `app`, `crash`, `setup`, `blackbox`.
+3. **Launch code**: add a static `/launch?c=` (and `launch?c=`) rule to `internal/secretscrub`, with a test that runs in a fresh process (the app log's in-process ephemeral list is empty in a reader) and a planted-code test on read.
+4. **Scrub forward with `secretscrub.Carry`**: each file is scrubbed from at least 200 lines (or 64 KiB) before the window, and that lead-in is discarded, so a value whose key sits above a tail or search window is still masked. A line over 256 KiB is withheld whole and never cut before scrubbing. Scrub, then filter, then cut.
+5. **`--text` is a free-text flag** (`opsFreeTextFlag`): the ops audit line records `text=<n chars>`, never the text, so searches do not feed later searches.
+6. **Chain verdict through ops is ok-or-fail**: the runner's `auditlog.Open` quick scan already fails every ops call with INTERNAL on a broken chain, so `diag status` reports `ok` or the failure as a finding. `VerifyDir` is never run per call (it holds the folder lock). An unterminated last line of a log is dropped, not shown.
+7. **Open with `CreateFile` and `FILE_SHARE_READ|WRITE|DELETE`** (Go's `os.Open` omits DELETE, which would block keeper rotation and ops-audit pruning). Tests rename and delete a file while it is open.
+8. **Every folder on the SYSTEM route passes `CheckFolder`** and is checked by handle after opening (final path, reparse flag, link count 1). Per-user kinds are refused for a SYSTEM caller (no per-user folder; `diag status` skips the per-user `doctor` and app check when SYSTEM).
+9. **Parsed `level` and `time` come from untrusted lines**: `diag status` counts are labelled "parsed from untrusted lines" and no parsed field is promoted to a trusted field. MCP keeps the untrusted-text pass-through (`opRunWith` passText) and the scoped-bridge refusal. `.dmp` minidumps join `.pending` in the never-read list.
+10. **All per-kind tails in `diag status` and `diag bundle` share the one 8 MiB read budget.**
+11. **Packet owners**: the exposure table, the secretscrub rule, the scrub/Carry reader and the P-05 pass-through review stay on the main session; hub workers get synthetic fixtures only, never real log content (the live `unravis.log` holds launch codes).
