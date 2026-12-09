@@ -529,3 +529,43 @@ test('rendered Claude round displays labels and treats injected markup as text',
   assert.equal(find('question-because').innerHTML, undefined);
   assert.equal(find('question-because').children.length, 0);
 });
+
+// ---------- long note and custom answer are never truncated ----------
+{
+  const longNote = 'A'.repeat(300) + '. This is the middle of the note. ' + 'B'.repeat(300);
+  const longCustom = 'C'.repeat(300) + '. This is the middle of the custom answer. ' + 'D'.repeat(300);
+  assert.equal(longNote.length, 639);
+  assert.equal(longCustom.length, 647);
+
+  // Server-side block (lib/answers.mjs)
+  const round = withDemoItem({ ...basic, roundId: 'R1', revision: 1 });
+  const serverAns = makeAnswers(round, {
+    'q-color': { status: 'custom', custom: longCustom, note: longNote },
+    'q-sizes': { status: 'custom', custom: longCustom, note: longNote },
+    'q-per': { status: 'custom', custom: longCustom, note: longNote },
+  });
+  assert.ok(serverAns.block.includes(longNote), 'server block must contain full note');
+  assert.ok(serverAns.block.includes(longCustom), 'server block must contain full custom answer');
+  assert.ok(!serverAns.block.includes('…'), 'server block must not contain ellipsis');
+
+  // Page-side block (template.html via renderRound) - verify template code has no trunc
+  const page = renderRound(round);
+  const template = fs.readFileSync(path.join(here, 'template.html'), 'utf8');
+
+  // Extract the lines() function
+  const linesMatch = template.match(/function lines\(q\)\{[\s\S]*?return res;\s*\}/);
+  assert.ok(linesMatch, 'template must have lines() function');
+  const linesFunc = linesMatch[0];
+  assert.ok(!linesFunc.includes('trunc(a.note'), 'lines() must not truncate note');
+  assert.ok(!linesFunc.includes('trunc(a.ctext'), 'lines() must not truncate custom text');
+
+  // Verify the summary() function has no trunc(a.ctext
+  const summaryMatch = template.match(/function summary\(q\)\{[\s\S]*?return s;\s*\}/);
+  assert.ok(summaryMatch, 'template must have summary() function');
+  const summaryFunc = summaryMatch[0];
+  assert.ok(!summaryFunc.includes('trunc(a.ctext'), 'summary() must not truncate custom text');
+
+  // Verify review step shows full note
+  assert.ok(template.includes('a.note.trim()?h(\'p\',{class:\'note\',text:a.note.trim()})'),
+    'review step must show full note text');
+}
