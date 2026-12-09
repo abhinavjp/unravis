@@ -27,10 +27,10 @@ test('touch-recorded', (t) => {
   const { env, file } = fixture(t);
   const at = '2026-12-09T12:00:00.000Z';
   assert.deepEqual(reasons, ['decision', 'approval', 'live check', 'direction', 'feedback', 'nudge', 'routine approval']);
-  assert.deepEqual(main(['--reason', 'decision'], { env, now: clock(at) }), { at, reason: 'decision' });
-  assert.equal(fs.readFileSync(file, 'utf8'), '{"at":"2026-12-09T12:00:00.000Z","reason":"decision"}\n');
+  assert.deepEqual(main(['--reason', 'decision'], { env, now: clock(at) }), { at, reason: 'decision', actor: 'human' });
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"at":"2026-12-09T12:00:00.000Z","reason":"decision","actor":"human"}\n');
   for (const reason of reasons) {
-    assert.deepEqual(recordTouch(reason, { env, now: clock(at) }), { at, reason });
+    assert.deepEqual(recordTouch(reason, { env, now: clock(at) }), { at, reason, actor: 'human' });
   }
   const cli = run(env, 'live check');
   assert.equal(cli.status, 0, cli.stderr);
@@ -59,7 +59,7 @@ test('append-only-never-rewritten', async (t) => {
   recordTouch('nudge', { env, now: clock('2026-12-09T00:00:00Z') });
   const second = fs.readFileSync(file);
   assert.deepEqual(second.subarray(0, original.length), original);
-  assert.deepEqual(JSON.parse(second.subarray(original.length).toString()), { at: '2026-12-09T00:00:00.000Z', reason: 'nudge' });
+  assert.deepEqual(JSON.parse(second.subarray(original.length).toString()), { at: '2026-12-09T00:00:00.000Z', reason: 'nudge', actor: 'human' });
   assert.throws(() => recordTouch('not-a-reason', { env }), /Unknown touch reason/);
   assert.deepEqual(fs.readFileSync(file), second);
   const processes = Array.from({ length: 8 }, () => new Promise((resolve, reject) => {
@@ -115,7 +115,7 @@ test('empty-log-is-unknown-not-zero', (t) => {
   fs.writeFileSync(file, '');
   assert.equal(readTouches(options).reason, 'empty log');
   recordTouch('decision', options);
-  fs.appendFileSync(file, '{"at":');
+  fs.writeFileSync(file, '{"at":');
   assert.equal(readTouches(options).unknown, true);
   assert.equal(readTouches(options).sampleSize, null);
   assert.equal(readTouches({ ...options, limit: 1 }).reason, 'log exceeds read limit');
@@ -125,4 +125,45 @@ test('empty-log-is-unknown-not-zero', (t) => {
   assert.equal(readTouches(options).reason, 'invalid log entry');
   fs.writeFileSync(file, '{"at":"2026-12-09T12:00:00.000Z","reason":"decision"}\n'.repeat(1000));
   assert.equal(readTouches(options).sampleSize, 1000);
+});
+
+test('torn tails and oversized invalid lines do not hide valid entries', (t) => {
+  const { env, file } = fixture(t);
+  const options = { env, now: clock('2026-12-09T12:00:00Z') };
+  recordTouch('decision', options);
+  fs.appendFileSync(file, '{"at":');
+  assert.equal(readTouches(options).sampleSize, 1);
+  assert.deepEqual(readTouches(options).invalidLines, { count: 1, lines: [2] });
+  recordTouch('nudge', options);
+  assert.ok(fs.readFileSync(file, 'utf8').includes('{"at":\n{"at":"2026-12-09T12:00:00.000Z","reason":"nudge"'));
+  let result = readTouches(options);
+  assert.equal(result.unknown, false);
+  assert.equal(result.sampleSize, 2);
+  assert.equal(result.perReason.decision, 1);
+  assert.equal(result.perReason.nudge, 1);
+  assert.deepEqual(result.invalidLines, { count: 1, lines: [2] });
+  fs.appendFileSync(file, `${'x'.repeat(40_000)}\n${'bad\n'.repeat(12)}`);
+  result = readTouches(options);
+  assert.equal(result.sampleSize, 2);
+  assert.deepEqual(result.invalidLines, { count: 14, lines: [2, 4, 5, 6, 7, 8, 9, 10, 11, 12] });
+});
+
+test('actor defaults to human and automation does not count', (t) => {
+  const { env, file } = fixture(t);
+  const options = { env, now: clock('2026-12-09T12:00:00Z') };
+  assert.equal(recordTouch('nudge', { ...options, actor: 'automation' }).actor, 'automation');
+  assert.equal(readTouches(options).unknown, false);
+  assert.equal(readTouches(options).sampleSize, 0);
+  assert.equal(run(env, '--reason', 'feedback', '--actor', 'automation').status, 0);
+  assert.equal(main(['decision'], options).actor, 'human');
+  fs.appendFileSync(file, '{"at":"2026-12-09T12:00:00.000Z","reason":"approval"}\n');
+  const summary = readTouches(options);
+  assert.equal(summary.sampleSize, 2);
+  assert.equal(summary.perReason.decision, 1);
+  assert.equal(summary.perReason.approval, 1);
+  assert.equal(summary.perReason.nudge, 0);
+  assert.equal(summary.perReason.feedback, 0);
+  assert.throws(() => recordTouch('decision', { ...options, actor: 'robot' }), /actor/u);
+  assert.throws(() => main(['--summary', '--actor', 'human'], options), /Summary/u);
+  assert.match(run(env, '--help').stdout, /automation-run touches must pass --actor automation/iu);
 });

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { recordLiveness } from './liveness.mjs';
+import { readLiveness, recordLiveness } from './liveness.mjs';
 
 const SHA = 'a'.repeat(40);
 const NEXT = 'b'.repeat(40);
@@ -64,6 +64,7 @@ function fixture(t) {
 test('status-set-each-pass', (t) => {
   const f = fixture(t);
   assert.equal(f.pass().result, 'written');
+  f.at(start + 600_000);
   assert.equal(f.pass().result, 'written');
   f.head(NEXT);
   assert.equal(f.pass().result, 'written');
@@ -76,31 +77,32 @@ test('status-set-each-pass', (t) => {
 test('set-failure-recorded', (t) => {
   const f = fixture(t);
   f.pass();
-  f.at(start + 30_000);
+  f.at(start + 600_000);
   f.faults.write = true;
   const result = f.pass();
   assert.equal(result.result, 'unknown');
   assert.equal(result.reason, 'could not write commit status');
-  assert.equal(result.heartbeatAgeSeconds, 30);
+  assert.equal(result.heartbeatAgeSeconds, 600);
   assert.equal(f.read().lastSuccessfulAt, new Date(start).toISOString());
-  assert.equal(f.read().since, new Date(start + 30_000).toISOString());
-  f.at(start + 40_000);
-  assert.equal(f.pass().since, new Date(start + 30_000).toISOString());
+  assert.equal(f.read().since, new Date(start + 600_000).toISOString());
+  f.at(start + 610_000);
+  assert.equal(f.pass().since, new Date(start + 600_000).toISOString());
   assert.doesNotMatch(JSON.stringify(f.read()), /secret diagnostic/u);
   f.faults.write = false;
-  f.at(start + 50_000);
+  f.at(start + 620_000);
   assert.equal(f.pass().result, 'written');
-  assert.equal(f.read().lastSuccessfulAt, new Date(start + 50_000).toISOString());
+  assert.equal(f.read().lastSuccessfulAt, new Date(start + 620_000).toISOString());
   assert.equal(f.read().since, undefined);
 });
 
 test('age-computed-fake-clock', (t) => {
   const f = fixture(t);
+  f.at(start - 60_000);
   const first = f.pass();
   assert.equal(first.ageSeconds, null);
   assert.equal(first.heartbeatAgeSeconds, null);
   assert.equal(f.writes[0].description, 'last pass unknown');
-  f.at(start + 125_900);
+  f.at(start + 65_900);
   const second = f.pass();
   assert.equal(second.ageSeconds, 125);
   assert.equal(second.heartbeatAgeSeconds, 125);
@@ -115,6 +117,7 @@ test('paused-reports-paused', (t) => {
   f.pause();
   assert.equal(f.pass().result, 'written');
   assert.equal(f.pass({ failureReason: 'observation failed' }).result, 'written');
+  f.at(start + 600_000);
   assert.equal(f.pass({ failureReason: 'observation failed' }).result, 'written');
   assert.deepEqual(f.writes.map((entry) => entry.description), ['paused', 'paused', 'paused']);
   assert.deepEqual(f.writes.map((entry) => entry.state), ['success', 'failure', 'failure']);
@@ -156,7 +159,7 @@ test('unreadable-local-state-never-invents-an-age', (t) => {
   const f = fixture(t);
   f.pass();
   fs.writeFileSync(f.file, 'x'.repeat(8193));
-  f.at(start + 5000);
+  f.at(start + 600_000);
   const result = f.pass();
   assert.equal(result.result, 'written');
   assert.equal(result.ageSeconds, null);
@@ -172,4 +175,63 @@ test('failed-local-record-is-unknown', (t) => {
   assert.equal(result.status, 'unknown');
   assert.equal(result.reason, 'liveness record unavailable');
   assert.equal(f.writes.length, 1);
+});
+
+test('bucket deduplication uses local cache and recovers from lost local state', (t) => {
+  const f = fixture(t);
+  const readCount = () => f.calls.filter((call) => call.args[1].includes('/statuses?')).length;
+  assert.equal(f.pass().result, 'written');
+  assert.equal(readCount(), 1);
+  f.at(start + 60_000);
+  assert.equal(f.pass().result, 'unchanged');
+  assert.equal(readCount(), 1);
+  assert.equal(f.writes.length, 1);
+  assert.deepEqual(f.read().lastStatus, { sha: SHA, bucket: Math.floor(start / 600_000), state: 'success' });
+  fs.unlinkSync(f.file);
+  assert.equal(f.pass().result, 'unchanged');
+  assert.equal(readCount(), 2);
+  assert.equal(f.writes.length, 1);
+  assert.equal(f.pass({ failureReason: 'failed' }).result, 'written');
+  assert.equal(readCount(), 3);
+  assert.equal(f.pass({ failureReason: 'different failure' }).result, 'unchanged');
+  f.at(start + 600_000);
+  assert.equal(f.pass({ failureReason: 'failed' }).result, 'written');
+  assert.equal(readCount(), 4);
+  f.head(NEXT);
+  assert.equal(f.pass({ failureReason: 'failed' }).result, 'written');
+  assert.equal(readCount(), 5);
+  assert.deepEqual(f.writes.map((row) => row.state), ['success', 'failure', 'failure', 'failure']);
+});
+
+test('liveness age is evaluated at read time with skew and expiry', (t) => {
+  const f = fixture(t);
+  const read = (time, maxAgeMs) => readLiveness({ file: f.file, now: () => time, maxAgeMs });
+  assert.equal(read(start).state, 'unknown');
+  f.pass();
+  assert.deepEqual(read(start + 5000), { state: 'alive', ageSeconds: 5, passAt: new Date(start).toISOString() });
+  assert.equal(read(start + 1_800_000).state, 'alive');
+  assert.equal(read(start + 1_800_001).state, 'stale');
+  assert.equal(read(start + 5001, 5000).state, 'stale');
+  assert.equal(read(start - 60_000).state, 'alive');
+  assert.equal(read(start - 60_001).state, 'unknown');
+  const valid = f.read();
+  fs.writeFileSync(f.file, '{broken');
+  assert.equal(read(start).state, 'unknown');
+  fs.writeFileSync(f.file, JSON.stringify({ schema: 1, passAt: new Date(start).toISOString(), lastSuccessfulAt: null }));
+  assert.equal(read(start).state, 'unknown');
+  fs.writeFileSync(f.file, JSON.stringify({ ...valid, passAt: new Date(start + 60_001).toISOString() }));
+  assert.equal(read(start).state, 'unknown');
+  fs.writeFileSync(f.file, JSON.stringify({ ...valid, lastSuccessfulAt: new Date(start + 60_001).toISOString() }));
+  assert.equal(read(start).state, 'unknown');
+  fs.writeFileSync(f.file, JSON.stringify({ schema: 1, passAt: valid.passAt, lastSuccessfulAt: valid.lastSuccessfulAt }));
+  assert.equal(read(start).state, 'unknown');
+});
+
+test('failure descriptions retain only permitted characters', (t) => {
+  const f = fixture(t);
+  assert.equal(f.pass({ failureReason: 'bad\n🔑<>;/ A_z-9.:/'.repeat(30) }).result, 'written');
+  const description = f.writes[0].description;
+  assert.match(description, /^[A-Za-z0-9 .:_/-]+$/u);
+  assert.equal(description.length, 140); // The status writer also enforces GitHub's limit.
+  assert.equal(description, 'bad/ A_z-9.:/'.repeat(30).slice(0, 140));
 });

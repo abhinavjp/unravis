@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
 import { readSessions } from '../observe/sessions.mjs';
 import { classifySession } from '../watchdog/lib/classify.mjs';
 import { escalation, updateEpisodes } from '../watchdog/lib/episodes.mjs';
@@ -148,4 +149,118 @@ test('missing-day-unknown', (t) => {
   }
   fs.writeFileSync(file, Buffer.alloc(8 * 1024 * 1024 + 1));
   assert.equal(readDailySnapshot('2026-12-09', f).reason, 'snapshot unreadable or invalid');
+});
+
+test('daily snapshot survives a pruning error', (t) => {
+  const f = fixture(t);
+  const original = fs.opendirSync;
+  fs.opendirSync = () => { throw new Error('pruning failed'); };
+  let result;
+  try { result = writeDailySnapshot({ items: [], gates: [], health: [] }, f); }
+  finally { fs.opendirSync = original; }
+  assert.equal(result.written, true);
+  assert.equal(result.pruneError, 'pruning failed');
+  assert.equal(readDailySnapshot('2026-12-09', f).value.date, '2026-12-09');
+});
+
+test('session retention removes only old valid owned records', (t) => {
+  const f = fixture(t);
+  const day = 86400000;
+  const time = Date.parse(at);
+  const old = writeSessionRecord({ id: 'session:old' }, { ...f, now: () => time - 31 * day }).source;
+  const boundary = writeSessionRecord({ id: 'session:boundary' }, { ...f, now: () => time - 30 * day }).source;
+  const recent = writeSessionRecord({ id: 'session:recent' }, { ...f, now: () => time - 29 * day }).source;
+  const dir = path.dirname(old);
+  const foreign = path.join(dir, 'foreign.json');
+  const invalid = path.join(dir, `${'f'.repeat(64)}.json`);
+  const nullFile = path.join(dir, `${'d'.repeat(64)}.json`);
+  const nullIdFile = path.join(dir, `${'c'.repeat(64)}.json`);
+  const link = path.join(dir, `${'e'.repeat(64)}.json`);
+  fs.writeFileSync(foreign, 'foreign');
+  fs.writeFileSync(invalid, '{}');
+  fs.writeFileSync(nullFile, 'null');
+  fs.writeFileSync(nullIdFile, '{"id":null}');
+  fs.utimesSync(foreign, new Date(time - 40 * day), new Date(time - 40 * day));
+  fs.utimesSync(invalid, new Date(time - 40 * day), new Date(time - 40 * day));
+  fs.utimesSync(nullFile, new Date(time - 40 * day), new Date(time - 40 * day));
+  fs.utimesSync(nullIdFile, new Date(time - 40 * day), new Date(time - 40 * day));
+  fs.symlinkSync(foreign, link);
+  writeSessionRecord({ id: 'session:current' }, f);
+  assert.equal(fs.existsSync(old), false);
+  for (const file of [boundary, recent, foreign, invalid, nullFile, nullIdFile, link]) assert.equal(fs.existsSync(file), true);
+});
+
+test('watchdog counts writes, unchanged records and isolated failures', (t) => {
+  const f = fixture(t);
+  const input = { classifications: [
+    { kind: 'session', id: 'session:one', owner: 'builder' },
+    { kind: 'session', id: 'session:bad/id' },
+    { kind: 'session', id: 'session:two' },
+  ] };
+  const first = recordWatchdogSessions(input, f);
+  assert.deepEqual([first.written, first.skipped, first.failed], [2, 0, 1]);
+  assert.deepEqual(first.value.map((value) => value.id), ['one', 'two']);
+  const file = readSessionRecord('one', f).source;
+  const before = fs.statSync(file);
+  const second = recordWatchdogSessions(input, { ...f, now: clock('2026-12-10T12:00:00Z') });
+  assert.deepEqual([second.written, second.skipped, second.failed], [0, 2, 1]);
+  assert.equal(fs.statSync(file).mtimeMs, before.mtimeMs);
+  assert.equal(fs.statSync(file).ino, before.ino);
+  input.classifications[0].owner = 'reviewer';
+  const third = recordWatchdogSessions(input, f);
+  assert.deepEqual([third.written, third.skipped, third.failed], [1, 1, 1]);
+  assert.equal(readSessionRecord('one', f).value.owner, 'reviewer');
+});
+
+test('watchdog leaves unchanged session files intact', (t) => {
+  const f = fixture(t);
+  const input = { classifications: [{ kind: 'session', id: 'session:one' }] };
+  recordWatchdogSessions(input, f);
+  const file = readSessionRecord('one', f).source;
+  const before = fs.statSync(file);
+  const result = recordWatchdogSessions(input, { ...f, now: clock('2026-12-10T12:00:00Z') });
+  assert.equal(result.skipped, 1);
+  assert.equal(fs.statSync(file).ino, before.ino);
+  assert.equal(fs.statSync(file).mtimeMs, before.mtimeMs);
+});
+
+test('watchdog continues after an invalid session', (t) => {
+  const f = fixture(t);
+  const result = recordWatchdogSessions({ classifications: [
+    { kind: 'session', id: 'session:bad/id' },
+    { kind: 'session', id: 'session:good' },
+  ] }, f);
+  assert.equal(result.failed, 1);
+  assert.equal(result.written, 1);
+  assert.equal(readSessionRecord('good', f).value.id, 'good');
+});
+
+test('retention prunes an unchanged record past the age limit', (t) => {
+  const f = fixture(t);
+  const old = { ...f, now: () => Date.parse(at) - 31 * 86400000 };
+  const file = writeSessionRecord({ id: 'session:one', owner: 'first' }, old).source;
+  const result = recordWatchdogSessions({ classifications: [{ kind: 'session', id: 'session:one' }] }, f);
+  assert.deepEqual([result.written, result.skipped, result.failed], [0, 1, 0]);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('session inventory returns the newest 4096 records', (t) => {
+  const f = fixture(t);
+  const dir = path.join(f.factory, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  const base = Date.parse(at);
+  for (let i = 0; i < 4100; i++) {
+    const id = `session-${String(i).padStart(4, '0')}`;
+    const name = `${createHash('sha256').update(id).digest('hex')}.json`;
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, JSON.stringify({ id, start: at, end: at, itemsTouched: [], owner: 'owner' }));
+    fs.utimesSync(file, new Date(base + i * 1000), new Date(base + i * 1000));
+  }
+  fs.writeFileSync(path.join(dir, 'foreign'), 'ignored');
+  const result = readSessionRecords(f);
+  assert.equal(result.truncated, true);
+  assert.equal(result.value.length, 4096);
+  assert.equal(result.value[0].id, 'session-0004');
+  assert.equal(result.value.at(-1).id, 'session-4099');
+  assert.equal(result.coverage.unknown, true);
 });

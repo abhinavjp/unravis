@@ -119,8 +119,12 @@ export function writeDailySnapshot(data = {}, { env = process.env, now = Date.no
       throw error;
     }
   });
-  prune(dir, date);
-  return { written, file };
+  try {
+    prune(dir, date);
+    return { written, file };
+  } catch (error) {
+    return { written, file, pruneError: error.message };
+  }
 }
 
 export function readDailySnapshot(date, { env = process.env, now = Date.now } = {}) {
@@ -158,6 +162,33 @@ const validSession = (value, id) => object(value) && value.id === id &&
   (validUnknown(value.itemsTouched) || Array.isArray(value.itemsTouched) &&
     value.itemsTouched.every((item) => typeof item === 'string' && item.length > 0));
 
+function pruneSessions(dir, at) {
+  const cutoff = Date.parse(at) - 30 * dayMs;
+  const handle = fs.opendirSync(dir);
+  try {
+    let entry;
+    while ((entry = handle.readSync()) !== null) {
+      if (!entry.isFile() || !/^[a-f0-9]{64}\.json$/u.test(entry.name)) continue;
+      const file = path.join(dir, entry.name);
+      let value;
+      try {
+        if (fs.lstatSync(file).mtimeMs >= cutoff) continue;
+        value = readJson(file);
+      } catch (error) {
+        if (error.code && error.code !== 'ENOENT') throw error;
+        continue;
+      }
+      const id = sessionId({ sessionId: value?.id });
+      if (!id || id !== value.id || sessionFile(dir, id) !== file || !validSession(value, id)) continue;
+      try { fs.unlinkSync(file); } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+  } finally {
+    handle.closeSync();
+  }
+}
+
 // firstSeen and closedAt in watchdog.json describe an incident, not a
 // session's lifetime. Do not turn incident times or a session name into
 // session start/end or owner. The watchdog currently omits these fields.
@@ -186,8 +217,15 @@ export function writeSessionRecord(episode, { env = process.env, now = Date.now 
     owner: typeof owner === 'string' && owner.length ? owner : old?.owner ?? missing('owner'),
   };
   fs.mkdirSync(dir, { recursive: true });
-  stage(file, record, (temporary) => fs.renameSync(temporary, file));
-  return { value: record, source: file, observedAt: at };
+  const written = !old || JSON.stringify(old) !== JSON.stringify(record);
+  if (written) {
+    stage(file, record, (temporary) => {
+      fs.utimesSync(temporary, new Date(at), new Date(at));
+      fs.renameSync(temporary, file);
+    });
+  }
+  pruneSessions(dir, at);
+  return { value: record, source: file, observedAt: at, written };
 }
 
 export function readSessionRecord(id, { env = process.env, now = Date.now } = {}) {
@@ -235,8 +273,20 @@ export function recordWatchdogSessions(sessions, options = {}) {
       }
     }
   }
-  const records = [...byId.values()].map((entry) => writeSessionRecord(entry, options));
+  const records = [];
+  let written = 0, skipped = 0, failed = 0;
+  for (const entry of byId.values()) {
+    try {
+      const record = writeSessionRecord(entry, options);
+      records.push(record);
+      if (record.written) written++;
+      else skipped++;
+    } catch {
+      failed++;
+    }
+  }
   return { value: records.map((entry) => entry.value), observedAt: at,
+    written, skipped, failed,
     coverage: unknown(classifications ? 'watchdog cannot see unregistered sessions' : 'watchdog episodes omit sessions without incidents', at),
     ...(state?.unknown ? { episodesUnknown: state } : {}),
     ...(escalation?.unknown ? { escalationUnknown: escalation } : {}) };
@@ -246,10 +296,22 @@ export function readSessionRecords({ env = process.env, now = Date.now } = {}) {
   const at = instant(now);
   const dir = path.join(localDir(env), 'sessions');
   try {
+    const candidates = [];
+    const handle = fs.opendirSync(dir);
+    try {
+      let entry;
+      while ((entry = handle.readSync()) !== null) {
+        if (!/^[a-f0-9]{64}\.json$/u.test(entry.name)) continue;
+        if (!entry.isFile()) throw new Error('invalid session file');
+        candidates.push({ name: entry.name, mtime: fs.lstatSync(path.join(dir, entry.name)).mtimeMs });
+      }
+    } finally {
+      handle.closeSync();
+    }
+    candidates.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+    const truncated = candidates.length > maxEntries;
     const values = [];
-    for (const entry of entries(dir)) {
-      if (!/^[a-f0-9]{64}\.json$/u.test(entry.name)) continue;
-      if (!entry.isFile()) throw new Error('invalid session file');
+    for (const entry of candidates.slice(0, maxEntries)) {
       const value = readJson(path.join(dir, entry.name));
       if (sessionId({ sessionId: value?.id }) !== value.id ||
           path.basename(sessionFile(dir, value.id)) !== entry.name || !validSession(value, value.id)) {
@@ -258,7 +320,7 @@ export function readSessionRecords({ env = process.env, now = Date.now } = {}) {
       values.push(value);
     }
     values.sort((a, b) => a.id.localeCompare(b.id));
-    return { value: values, source: dir, observedAt: at,
+    return { value: values, source: dir, observedAt: at, truncated,
       coverage: unknown('session inventory completeness unavailable', at) };
   } catch (error) {
     return unknown(error.code === 'ENOENT' ? 'session records missing' : 'session records unreadable or invalid', at);
