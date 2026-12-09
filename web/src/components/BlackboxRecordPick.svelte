@@ -10,6 +10,7 @@
   import { queryTextLine } from '../lib/blackboxSql';
   import { counterState, describeSelection, queryTextNeedsConsent, type Area, type CatalogItem, type Catalog, type Selection } from '../lib/blackboxChecks';
   import { heldIds, recordRequestOf, sameTicks, selectionFromRecord } from '../lib/blackboxPicker';
+  import { LV, levelOf, recorderTooOldForLevels, scopeChanged } from '../lib/blackboxLevels';
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
   import { captureLines, captureProblem, DEFAULT_LOG_FOLDER, settingsWithCapture, type RecorderFields } from '../lib/blackboxStatusCapture';
@@ -52,6 +53,25 @@
   let savedFields = $state<RecorderFields>(untrack(() => ({ ...fields })));
   let counters = $state<string[]>();
   let previousFields: RecorderFields | undefined;
+  // The level picker (BL-1018): an older recorder cannot read the level, so the picker says so and offers the update.
+  let scopeOld = $state(false);
+  let updateNote = $state('');
+  $effect(() => {
+    void tries;
+    if (area !== 'recorder') return;
+    const abort = new AbortController();
+    void blackboxApi.thisPc().then((pc) => { if (!abort.signal.aborted) scopeOld = pc.installed && recorderTooOldForLevels(pc.recorderCapabilities); }).catch(() => {});
+    return () => abort.abort();
+  });
+  async function updateRecorder(): Promise<void> {
+    updateNote = LV.updating;
+    try {
+      await blackboxApi.updateThisPc();
+      const pc = await blackboxApi.thisPc();
+      scopeOld = pc.installed && recorderTooOldForLevels(pc.recorderCapabilities);
+      updateNote = scopeOld ? LV.updateFailed : LV.updated;
+    } catch { updateNote = LV.updateFailed; }
+  }
   const isRecorder = $derived(area === 'recorder' && !!settings);
   const extras = $derived(isRecorder ? Number(fields.every !== 15) + Number(captureLines(fields.folders).join('\n') !== DEFAULT_LOG_FOLDER) : 0);
   let fieldError = $state<'folders' | 'counters' | null>(null);
@@ -64,7 +84,7 @@
     fields = { ...next };
   });
 
-  const isDirty = $derived(!!catalog && !!saved && !!draft && (!sameTicks(catalog, area, saved, draft) || area === 'sql' && !!draft.ticks.qtext && saved.textSize !== draft.textSize || saved.pinned !== draft.pinned || isRecorder && JSON.stringify(fields) !== JSON.stringify(savedFields)));
+  const isDirty = $derived(!!catalog && !!saved && !!draft && (!sameTicks(catalog, area, saved, draft) || area === 'recorder' && scopeChanged(saved, draft) || area === 'sql' && !!draft.ticks.qtext && saved.textSize !== draft.textSize || saved.pinned !== draft.pinned || isRecorder && JSON.stringify(fields) !== JSON.stringify(savedFields)));
   $effect(() => { dirty = isDirty; });
 
   const shortOf = (c: Catalog, s: Selection): string => { const d = describeSelection(c, area, s); return area === 'recorder' && settings ? C.recorderShort(savedFields.every !== 15 || captureLines(savedFields.folders).join('\n') !== DEFAULT_LOG_FOLDER ? T.custom : d.label, savedFields.every) : area === 'sql' && d.pick === 'custom' ? C.sqlShort(counterState(c, area, s).on, c.areas.sql.items.filter((i) => i.kind === 'check' && s.ticks[i.id]).length) : d.label; };
@@ -89,7 +109,7 @@
   function failure(e: unknown): { text: string; anyway: boolean } {
     const reason = e instanceof BlackboxError ? e.refusal.reason : '';
     if (reason === 'check-unreachable') return { text: T.saveAnywayAsk, anyway: true };
-    if (reason === 'recorder-too-old') return { text: T.tooOld, anyway: false };
+    if (reason === 'recorder-too-old') { if (area === 'recorder' && saved && draft && scopeChanged(saved, draft)) { scopeOld = true; return { text: LV.tooOld, anyway: false }; } return { text: T.tooOld, anyway: false }; }
     if (reason === 'check-refused') return { text: T.refused, anyway: false };
     if (reason === 'config-unreadable') return { text: T.failed, anyway: false };
     return { text: (e instanceof BlackboxError ? refusalText(e, BB_REFUSAL) : '') || T.failed, anyway: false };
@@ -115,7 +135,9 @@
     busy = true; bad = false; ask = false; message = '';
     try {
       const wasText = area === 'sql' && !!saved?.ticks.qtext;
-      const body = recordRequestOf(catalog, area, draft);
+      const wasPl = !!saved?.ticks.processes, wasLevel = saved ? levelOf(saved) : 'top10', levelMoved = area === 'recorder' && !!saved && scopeChanged(saved, draft);
+      // The route puts the level back to Top 10 whenever a starting point is sent, so the recorder's level always goes with the request.
+      const body = { ...recordRequestOf(catalog, area, draft), ...(area === 'recorder' ? { processScope: levelOf(draft) } : {}) };
       const changedFields = JSON.stringify(fields) !== JSON.stringify(savedFields);
       const customCounters = area === 'recorder' && !!draft.ticks.counters !== !!saved?.ticks.counters;
       const answer = isRecorder && (changedFields || customCounters)
@@ -132,7 +154,8 @@
       fresh += 1;
       // What the recorder now says it can do decides the words about text that was already kept; a failed read just gives the older words.
       const textLine = area === 'sql' ? queryTextLine(wasText, !!saved.ticks.qtext, await blackboxApi.thisPc().catch(() => undefined)) : '';
-      message = T.saved(shortOf(catalog, saved)) + (answer.savedUntested ? T.savedUntested : '') + (textLine ? ' ' + textLine : '');
+      const levelLine = levelMoved ? ' ' + LV.savedStrip(wasLevel, levelOf(saved)) : wasPl && !saved.ticks.processes && area === 'recorder' ? ' ' + LV.listOff : '';
+      message = T.saved(shortOf(catalog, saved)) + levelLine + (answer.savedUntested ? T.savedUntested : '') + (textLine ? ' ' + textLine : '');
       await onSaved?.();
       return true;
     } catch (e) {
@@ -167,7 +190,7 @@
   {#if catalog && draft}
     {#key fresh}<RecordPicker {catalog} {area} selection={draft} onChange={edited} held={isRecorder ? [] : heldIds(area)}
       extra={isRecorder ? extra : undefined} {extras} counters={counters?.filter((id) => catalog?.areas.sql.items.some((i) => i.kind === 'counter' && i.id === id))}
-      counterLines={captureLines(fields.counters).length > 0}
+      counterLines={captureLines(fields.counters).length > 0} savedScope={saved?.processScope} {scopeOld} {updateNote} onUpdateRecorder={() => void updateRecorder()}
       onReset={() => { if (isRecorder) { previousFields = { ...fields }; fields = { ...fields, every: 15, folders: DEFAULT_LOG_FOLDER }; } }}
       onUndo={() => { if (previousFields) { fields = previousFields; previousFields = undefined; } }} />{/key}
     {#if isRecorder}<Field id="p-every" label={C.every} value={String(fields.every)} options={[5, 15, 30, 60].map((n) => [String(n), C.everyValue(n)])} hint={C.everyHint}
@@ -175,6 +198,7 @@
     {#if isDirty}
       <div class="pbar" id="cap-bar" data-record-bar data-dirty="1">
         <span class="cue" data-record-cue>{leaveAsk ? DETAIL.answerAsk : T.notSavedYet}</span>
+        {#if area === 'recorder' && saved && draft && scopeChanged(saved, draft)}<span class="chg" data-record-changed>{LV.changed(levelOf(saved), levelOf(draft))}.</span>{/if}
         {#if leaveAsk}{:else if ask}
           <button type="button" class="primary-button" data-record-anyway disabled={busy} onclick={() => void save(true)}>{T.saveAnyway}</button>
           <button type="button" class="secondary-button" data-record-keep onclick={() => { ask = false; message = ''; }}>{T.keepEditing}</button>
@@ -210,6 +234,7 @@
   .chip { padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--surface-2); overflow-wrap: anywhere; }
   .pick { display: grid; gap: var(--space-4); min-width: 0; margin-top: var(--space-3); }
   .cue { font-size: 13px; font-weight: 600; }
+  .chg { flex: 1 1 100%; font-size: 13px; color: var(--text); }
   .msg { font-size: 13px; overflow-wrap: anywhere; flex: 1 1 200px; }
   .msg.ok { color: color-mix(in srgb, var(--tone-ok) 76%, var(--text)); font-weight: 600; }
   .msg.bad { color: var(--bad); font-weight: 600; }

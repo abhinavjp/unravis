@@ -298,7 +298,7 @@ export interface Settings {
   minFreePercent: number;
   port: number;
   bind: string;
-  record: { processes: boolean; logsCatalogue: boolean; copyLogsOnSnapshot: boolean };
+  record: { processes: boolean; logsCatalogue: boolean; copyLogsOnSnapshot: boolean; /** Recorder only: top5, top20, top50, top100 or all. Absent means the default, top10. */ processScope?: string };
   logPaths: string[];
   probe: { enabled: boolean };
   /** Which SQL checks the SQL service runs. Missing means the standard set. Settings only: no server, login or password lives here. */
@@ -450,6 +450,8 @@ export interface RecordView {
   selected: string[];
   counters?: { state: string; on: number; total: number; label: string };
   textSize?: number;
+  /** Recorder area only: how many programs are listed (top5, top10, top20, top50, top100, all). Absent means top10. */
+  processScope?: string;
 }
 /** What to change, as the record route reads it: reset to a starting point, then tick and untick. Settings only: no password is ever in it. */
 export interface RecordRequest {
@@ -458,6 +460,8 @@ export interface RecordRequest {
   confirmQueryText?: boolean;
   /** The longest query text kept: 500, 1000, 2000 or 4000. Sent with confirmQueryText. */
   textSize?: number;
+  /** Recorder area only: the level to save (top5, top10, top20, top50, top100, all). Sent only when it differs from what is saved. */
+  processScope?: string;
 }
 /** The answer of a save. `wrote` is false when nothing differed. `savedUntested` is true when the server could not be reached and it was saved anyway. */
 export interface RecordSaved { ok: boolean; changed: boolean; wrote: boolean; savedUntested?: boolean; added: string[]; removed: string[]; customTicks: boolean }
