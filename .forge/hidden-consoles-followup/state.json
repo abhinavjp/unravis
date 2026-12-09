@@ -31,8 +31,19 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-09T12:33:40.355Z"
+      "gates": [
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            ".forge/hidden-consoles-followup/review-evidence.md"
+          ],
+          "rev": null,
+          "at": "2026-12-09T13:42:20.382Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-09T13:42:20.382Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +101,12 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/hidden-consoles-followup\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-09T13:42:20.382Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
