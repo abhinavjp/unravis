@@ -45,6 +45,13 @@ func (s *Store) holder(id casestore.CaseID) *sqlite.Store {
 	if _, err := os.Stat(filepath.Join(s.old.Root(), string(id))); err == nil {
 		return s.old
 	}
+	// A case whose folder is gone but whose index row is still there (a freed archive): whichever store has the row holds it.
+	ctx := context.Background()
+	if _, err := s.Store.Entry(ctx, id); err != nil {
+		if _, oerr := s.old.Entry(ctx, id); oerr == nil {
+			return s.old
+		}
+	}
 	return s.Store
 }
 
@@ -191,6 +198,16 @@ func (s *Store) SetMark(ctx context.Context, id casestore.CaseID, mark string) e
 func (s *Store) Mark(ctx context.Context, id casestore.CaseID) (string, error) {
 	return s.holder(id).Mark(ctx, id)
 }
+
+// The master-key re-wrap reads and moves a case's key file in the store that holds the case (the server asks through these three).
+
+func (s *Store) CaseKind(id casestore.CaseID) (string, error) { return s.holder(id).CaseKind(id) }
+
+func (s *Store) Rewrap(ctx context.Context, id casestore.CaseID) error {
+	return s.holder(id).Rewrap(ctx, id)
+}
+
+func (s *Store) NeedsRewrap(id casestore.CaseID) bool { return s.holder(id).NeedsRewrap(id) }
 
 var (
 	_ casestore.Store     = (*Store)(nil)

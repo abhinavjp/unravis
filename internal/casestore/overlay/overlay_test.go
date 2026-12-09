@@ -2,6 +2,7 @@ package overlay
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -94,14 +95,42 @@ func TestNoEarlierStoreBehavesAsTheSharedStore(t *testing.T) {
 	}
 }
 
-func TestAnEarlierStoreThatCannotBeListedNeverHidesTheSharedCases(t *testing.T) {
+func TestAnEarlierFolderThatIsGoneNeverHidesTheSharedCases(t *testing.T) {
 	ctx := context.Background()
 	s, _, old := newPair(t)
+	if _, err := old.Create(ctx, "Earlier"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Create(ctx, "Shared one"); err != nil {
 		t.Fatal(err)
 	}
-	_ = old.Close()
-	if list, err := s.List(ctx); err != nil || len(list) < 1 {
+	if err := os.RemoveAll(old.Root()); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List(ctx)
+	if err != nil || len(list) != 1 || list[0].Title != "Shared one" {
 		t.Fatalf("%v %v", list, err)
+	}
+}
+
+func TestKeyKindAndRewrapAskTheStoreThatHoldsTheCase(t *testing.T) {
+	ctx := context.Background()
+	s, _, old := newPair(t)
+	a, err := old.Create(ctx, "Earlier")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Create(ctx, "New")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []casestore.CaseID{a.ID, b.ID} {
+		kind, err := s.CaseKind(id)
+		if err != nil || kind != casestore.KindDPAPI {
+			t.Fatalf("CaseKind(%s) = %q, %v", id, kind, err)
+		}
+		if s.NeedsRewrap(id) {
+			t.Fatalf("NeedsRewrap(%s)", id)
+		}
 	}
 }

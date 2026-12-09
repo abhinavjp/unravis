@@ -194,7 +194,7 @@ func TestBL1015SharedLayoutShowsEarlierCasesInPlace(t *testing.T) {
 	if strings.Contains(res.Body.String(), "oldCases") {
 		t.Fatalf("the note about earlier cases is still shown although all are in the list: %s", res.Body)
 	}
-	if res = call(h, http.MethodGet, "/api/cases/"+made.ID+"/health", ""); res.Code >= 500 || res.Code == http.StatusNotFound {
+	if res = call(h, http.MethodGet, "/api/cases/"+made.ID+"/health", ""); res.Code != http.StatusOK {
 		t.Fatalf("the earlier case does not open: %d %s", res.Code, res.Body)
 	}
 	if _, err := os.Stat(filepath.Join(data, "cases", made.ID)); err == nil {
