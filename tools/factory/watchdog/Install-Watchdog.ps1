@@ -18,6 +18,7 @@ $files = @(
 )
 $factoryLib = Join-Path $destination 'lib'
 $utility = Join-Path $factoryLib 'cli-util.mjs'
+$manifestFile = Join-Path $destination 'install-hashes.json'
 # The hub-job sweep (tools/factory/sweep) runs in the same task right after the watchdog: no second task. Paths are relative to tools/factory
 # and keep their layout under $destination so the sweep's relative imports resolve.
 $sweepFiles = @(
@@ -84,6 +85,7 @@ if ($Uninstall) {
         foreach ($file in ($sweepFiles | ForEach-Object { Join-Path $destination $_ })) {
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
         }
+        if (Test-Path -LiteralPath $manifestFile -PathType Leaf) { Remove-Item -LiteralPath $manifestFile }
         foreach ($dir in @((Join-Path $code 'lib'), $code, $factoryLib, (Join-Path $destination 'sweep'), $destination)) {
             if ((Test-Path -LiteralPath $dir -PathType Container) -and !(Get-ChildItem -LiteralPath $dir -Force)) {
                 Remove-Item -LiteralPath $dir
@@ -183,6 +185,31 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         $target = Join-Path $destination $file
         if ($source -ne $target) { Copy-Item -LiteralPath $source -Destination $target -Force }
     }
+    # Keep the source paths as well as the installed hashes: either side changing
+    # after installation is drift. Reinstalling from the installed script must
+    # still compare against the real repository, not against itself.
+    $repoFactory = if ([IO.Path]::GetFullPath($factorySource).TrimEnd('\', '/') -ieq [IO.Path]::GetFullPath($destination).TrimEnd('\', '/')) {
+        Join-Path $repo 'tools\factory'
+    } else { $factorySource }
+    $hashPairs = @()
+    foreach ($file in $files) {
+        $hashPairs += @{ source = (Join-Path (Join-Path $repoFactory 'watchdog') $file); installed = (Join-Path $code $file) }
+    }
+    $hashPairs += @{ source = (Join-Path $repoFactory 'lib\cli-util.mjs'); installed = $utility }
+    foreach ($file in $sweepFiles) {
+        $hashPairs += @{ source = (Join-Path $repoFactory $file); installed = (Join-Path $destination $file) }
+    }
+    $hashPairs += @{ source = (Join-Path $repoFactory 'tasklog\HiddenTask.ps1'); installed = (Join-Path $code 'HiddenTask.ps1') }
+    foreach ($file in (Get-HiddenLauncherFiles)) {
+        $hashPairs += @{ source = (Join-Path (Join-Path $repoFactory 'tasklog') $file); installed = (Join-Path $launcher.Dir $file) }
+    }
+    $hashEntries = @($hashPairs | ForEach-Object {
+        $sourceHash = (Get-FileHash -LiteralPath $_.source -Algorithm SHA256).Hash.ToLowerInvariant()
+        $installedHash = (Get-FileHash -LiteralPath $_.installed -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($sourceHash -ne $installedHash) { throw "Installed task differs from repository: $($_.source)" }
+        @{ source = $_.source; installed = $_.installed; sha256 = $sourceHash }
+    })
+    @{ schema = 1; files = $hashEntries } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestFile -Encoding UTF8
     Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Action $action -Trigger $trigger `
         -Settings $settings -Principal $principal -Force | Out-Null
     Write-Output "Installed $taskName using $script."
