@@ -474,3 +474,38 @@ test('projected-starts-count-against-parallel-cap-and-item', () => {
   assert.equal(failing.filter((entry) => entry.kind === 'claude').length, 1);
   assert.ok(failing.some((entry) => entry.kind === 'wait' && /already running for this item/iu.test(entry.why)));
 });
+
+test('malformed-status-description-does-not-hide-item', () => {
+  const x = scenario();
+  const result = x.facts.items.demo.prepush.result;
+  result.steps[0].status = 'ok';
+  result.verdict = 'pass';
+  result.failing = null;
+  result.regression = { ratchet: 'pass', diffCover: 'pass' };
+  x.facts.github.value.heads[head].statuses = [
+    { context: 'factory/bad', description: 42, state: 'success' },
+    { context: 'factory/goal-recorded', description: 'owner (hand-recorded)', state: 'success', target_url: ref },
+  ];
+  const actions = run(x);
+  assert.equal(actions.filter((entry) => entry.command?.type === 'advance').length, 1);
+  assert.ok(actions.some((entry) => entry.why === 'goal-recorded (hand-recorded): success'));
+  assert.equal(actions.some((entry) => entry.why === 'Work item inputs are malformed'), false);
+});
+
+test('coverage-without-local-result-requires-cloud-evidence', () => {
+  const x = scenario();
+  x.item.stage = 'discover';
+  x.item.stages.discover = { updatedAt: x.facts.generatedAt };
+  x.facts.items.demo = { requiredChecks: ['fast-build'],
+    attestationReader: () => ({ verified: true, gate: 'goal-recorded', rev: head, state: 'pass', evidence: ref }) };
+  const actions = () => plan(x.facts, [x.item], [], [], x.usage, { wiring: true });
+  assert.equal(actions().filter((entry) => entry.command?.type === 'advance').length, 0);
+  assert.ok(actions().some((entry) => entry.why.includes('cloud CI is unknown')));
+  x.facts.github.value.heads[head].checkRuns = [{ name: 'fast-build', status: 'completed', conclusion: 'success', html_url: ref }];
+  const advance = actions().find((entry) => entry.command?.type === 'advance');
+  assert.ok(advance);
+  assert.match(advance.note, /not locally evidenced/u);
+  assert.deepEqual(advance.cloudEvidence, [ref]);
+  x.facts.github.value.heads[head].checkRuns[0].conclusion = 'failure';
+  assert.equal(actions().filter((entry) => entry.command?.type === 'advance').length, 0);
+});
