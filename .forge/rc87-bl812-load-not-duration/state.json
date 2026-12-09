@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "rc87-bl812-load-not-duration",
+  "title": "BL-812: the SQL sampler no longer treats a slow answer as a failure (fix)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-09T18:58:47.121Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-09T18:58:47.121Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-09T18:58:47.121Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-09T18:58:47.121Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-09T18:58:47.121Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-09T18:58:47.121Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T18:58:47.121Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T18:58:47.121Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-09T18:58:47.121Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-812: the SQL sampler no longer treats a slow answer as a failure (fix)"
+    },
+    {
+      "at": "2026-12-09T18:58:47.121Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T18:58:47.121Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T18:58:47.121Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T18:58:47.121Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T18:58:47.121Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T18:58:47.121Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc87-bl812-load-not-duration\",\"thread\":null,\"backlog\":[\"BL-812\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc87-bl812-load-not-duration",
+    "thread": null,
+    "backlog": [
+      "BL-812"
+    ]
+  }
+}
