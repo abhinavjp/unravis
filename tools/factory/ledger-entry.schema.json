@@ -6,6 +6,8 @@
   "additionalProperties": false,
   "required": ["id", "at", "item", "task", "taskType", "harness", "lane", "model", "effort", "outcome", "firstPassAccepted", "scopeViolations", "retries", "elapsedSeconds", "tokensIn", "tokensOut", "tokensCached", "tokensTotal", "costUsd", "costBasis", "claudeVerifyMinutes", "claudeVerifyTokens", "notes"],
   "properties": {
+    "actionId": { "type": ["string", "null"] },
+    "verifyResult": { "type": ["string", "null"] },
     "id": {
       "type": "string"
     },
