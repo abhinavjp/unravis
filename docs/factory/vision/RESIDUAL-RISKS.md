@@ -21,3 +21,12 @@ Judge bundle boundaries and quoting reduce delimiter injection but cannot guaran
 - F-11.1-1: TSK-10.5 exposes no actor checkpoint read/write API or terminal-record creation; the implement actor keeps its own journal and mirrors each step through store requests. Add a checkpoint API for actors in the dispatch module.
 - F-11.1-2: environment scrubbing of proof and prepush is not an OS sandbox; the untrusted-patch proof should run in a restricted process (job object, low integrity) before level 3.
 - F-10.5-1: dispatch's `invalid hub result` and timeout paths use wall-clock expiry before polling in plain dispatch() (fixed only in the recovery path); wire `factory dispatch` to dispatchWithRecovery.
+
+## Follow-ups from wave 7 (shadow-week recorders and glue)
+- F-06.1-1: the liveness status is written once per 10-minute bucket on the develop head; the off-PC watch (TSK-06.2) is not built, so a dead scheduled task is only visible on the board and in the snapshot until then.
+- F-06.4-1: the touch log counts entries with actor `human`; nothing yet records human touches automatically (retrospective baseline TSK-06.7 and chat/thread counts are not built), so the summary reads `unknown` until touches are logged.
+- F-18.2-1: conduct budgets are placeholders (256 MB, 120 s) until TSK-14.5; measured 17.7 s and 150 MB peak RSS on the owner's PC on 9 Dec. Memory could be reduced by streaming the observer's PR list.
+- F-18.3-1: the scheduled conductor runs from a sparse runtime worktree pinned to origin/develop and refreshed on every pass; evidence binding of that runtime to the autonomy files (TSK-06.3 installer hash check) is not built.
+- F-18.6-1: the diff check before the actor commits is deterministic only; the independent verifier (TSK-11.2) is pending. Stage A items need the Factory backlog fields; none exist yet.
+- F-observer-1: the observer reads at most 60 PRs, so ten items show `Pull list is incomplete` and wait; look PRs up by branch.
+- F-08.1-1: realityFromFacts cannot yet capture human actions, so the shadow comparison stays incomplete until the touch log carries real entries (shadow compaction refuses incomplete reality by design).
