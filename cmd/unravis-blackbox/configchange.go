@@ -30,6 +30,7 @@ const configUsage = `usage:
   unravis-blackbox config set sql.queryText on|off [--json]
   unravis-blackbox config set keep.days <1-365> [--json]        (example: config set keep.days 30)
   unravis-blackbox config set keep.maxGB <0.1-10000> [--json]   (example: config set keep.maxGB 3)
+  unravis-blackbox config set record.processScope top5|top10|top20|top50|top100|all [--json]  (all records every process: far more disk, see the note it prints)
   unravis-blackbox config validate <file> [--json]
   unravis-blackbox config history [--json]
   unravis-blackbox config rollback [--json]`
@@ -78,6 +79,15 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	}
 	if len(words) >= 1 && (words[0] == "sql.profile" || words[0] == "sql.queryText" || words[0] == "sql.extras") {
 		return parseSQLSetArgs(words, every)
+	}
+	if len(words) >= 1 && words[0] == "record.processScope" {
+		if len(words) != 2 || every != "" {
+			return op, fmt.Errorf("usage: config set record.processScope top5|top10|top20|top50|top100|all")
+		}
+		if _, err := blackbox.ParseProcessScope(words[1]); err != nil {
+			return op, fmt.Errorf("record.processScope must be one of: top5, top10, top20, top50, top100, all")
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpProcessScope, Scope: words[1]}, nil
 	}
 	if len(words) >= 1 && strings.HasPrefix(words[0], "keep.") {
 		return parseKeepArgs(words, every)
@@ -144,6 +154,11 @@ func parseKeepArgs(words []string, every string) (blackbox.ChangeOp, error) {
 		return blackbox.ChangeOp{Verb: blackbox.OpKeepMaxGB, MaxGB: g}, nil
 	}
 	return op, fmt.Errorf("that setting cannot be changed with config set")
+}
+
+// processScopeNote is added to the answer of record.processScope when not top10: what it costs, in the numbers measured on a PC with about 650 programs.
+func processScopeNote(scope string) string {
+	return blackbox.ProcessScopeCostWords(scope) + " Go back with `config set record.processScope top10`."
 }
 
 // digitsOnly reads 1 to maxLen ASCII digits and nothing else.

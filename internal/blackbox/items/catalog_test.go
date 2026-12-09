@@ -207,7 +207,13 @@ func TestBBCK7OtherAreasMatchRecorderSettings(t *testing.T) {
 	}
 
 	rec, _ := ForArea(AreaRecorder)
-	switches := jsonKeys(t, blackbox.Record{})
+	var switches []string
+	for _, k := range jsonKeys(t, blackbox.Record{}) {
+		// processScope is not a tick: it is a field of the record routes of its own (BL-1018), so no picker lists it.
+		if k != "processScope" {
+			switches = append(switches, k)
+		}
+	}
 	sort.Strings(switches)
 	var wantRec []string
 	wantRec = append(wantRec, switches...)

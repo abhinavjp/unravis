@@ -106,6 +106,7 @@ func RunHost(ctx context.Context, o HostOptions) error {
 			_ = store.Close("failed")
 			return fmt.Errorf("the measurements cannot be read: %w", cerr)
 		}
+		hc.SetProcessScope(cfg.Record.ProcessScope)
 		col = hc
 	}
 	// Below-normal priority, once, best-effort: a failure is not logged and
