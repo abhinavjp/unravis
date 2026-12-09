@@ -1,0 +1,167 @@
+{
+ "operation": "diag.status",
+ "description": "One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk that holds them on this PC. Read only.",
+ "input": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+ },
+ "output": {
+  "type": "object",
+  "required": [
+   "generated",
+   "findings",
+   "logs",
+   "bytesRead",
+   "partial",
+   "truncated",
+   "note"
+  ],
+  "properties": {
+   "generated": {
+    "type": "string"
+   },
+   "findings": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "area",
+      "state",
+      "say"
+     ],
+     "properties": {
+      "area": {
+       "type": "string"
+      },
+      "state": {
+       "enum": [
+        "ok",
+        "warn",
+        "fail",
+        "unknown"
+       ]
+      },
+      "say": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "logs": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "kind",
+      "description",
+      "adminOnly",
+      "available",
+      "readable",
+      "files",
+      "bytes"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "adminOnly": {
+       "type": "boolean"
+      },
+      "hasLevel": {
+       "type": "boolean"
+      },
+      "hasTime": {
+       "type": "boolean"
+      },
+      "available": {
+       "type": "boolean"
+      },
+      "readable": {
+       "type": "boolean"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "files": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "file": {
+          "type": "integer"
+         },
+         "name": {
+          "type": "string"
+         },
+         "bytes": {
+          "type": "integer"
+         },
+         "modified": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "bytes": {
+       "type": "integer"
+      },
+      "newest": {
+       "type": "string"
+      },
+      "oldest": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "disk": {
+    "type": "object",
+    "properties": {
+     "freeBytes": {
+      "type": "integer"
+     },
+     "totalBytes": {
+      "type": "integer"
+     },
+     "freePercent": {
+      "type": "number"
+     }
+    }
+   },
+   "bytesRead": {
+    "type": "integer"
+   },
+   "partial": {
+    "type": "boolean"
+   },
+   "truncated": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "note": {
+    "type": "string"
+   }
+  }
+ },
+ "errors": [
+  "INVALID_ARGUMENT",
+  "NOT_FOUND",
+  "PERMISSION_DENIED",
+  "INCOMPLETE",
+  "INTERNAL",
+  "TIMEOUT",
+  "CANCELED"
+ ],
+ "examples": [
+  {
+   "command": "unravis diag status --json"
+  }
+ ]
+}
