@@ -398,3 +398,38 @@ func TestOptionErrorsNameTheOption(t *testing.T) {
 		t.Fatal("ParseLevel accepted loud")
 	}
 }
+
+func TestOutputCapKeepsNewestLinesAndSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	var b strings.Builder
+	for i := 0; i < 200; i++ {
+		b.WriteString(slog(i, "INFO", fmt.Sprintf("row%03d-%s", i, strings.Repeat("x", 100))))
+	}
+	write(t, dir, "unravis.log", b.String())
+	res, err := Tail(envWith(map[Kind]string{KindApp: dir}), RouteUser, Request{Kind: KindApp, Lines: 200}, Options{MaxOutBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Lines) == 0 || len(res.Lines) >= 200 {
+		t.Fatalf("lines = %d, want some but not all", len(res.Lines))
+	}
+	if !strings.Contains(res.Lines[len(res.Lines)-1].Text, "row199") {
+		t.Fatalf("newest line missing: %q", res.Lines[len(res.Lines)-1].Text)
+	}
+	var size int64
+	for _, l := range res.Lines {
+		size += lineSize(l)
+	}
+	if size > 4096 {
+		t.Fatalf("answer is %d bytes over the 4096 cap", size)
+	}
+	found := false
+	for _, c := range res.Truncated {
+		if c == CapBytesOut {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("truncated = %v, want %s", res.Truncated, CapBytesOut)
+	}
+}

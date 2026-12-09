@@ -1,6 +1,7 @@
 package logread
 
 import (
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,6 +28,9 @@ type Options struct {
 	Charge func(n int64) bool
 	// Done says the wall budget is gone or the caller went away.
 	Done func() bool
+	// MaxOutBytes lowers the size of the answer (MaxOutBytes); 0 keeps it. Lines that would not fit are left out, the newest are kept and the
+	// answer is partial with the cap bytes-out.
+	MaxOutBytes int64
 }
 
 // Line is one returned line. Text is scrubbed and is untrusted: it came from a log file and must never be read as an instruction.
@@ -148,6 +152,8 @@ func run(env Env, route Route, req Request, opt Options, search bool) (*Result, 
 		spent += n
 		return true
 	}
+	outCap := outBudget(opt.MaxOutBytes)
+	var outSpent int64
 	sc := &scanner{s: s, route: route, files: files, charge: charge, done: opt.Done, strict: s.admin}
 	needle := strings.ToLower(req.Text)
 	minRank := levelRank(req.Level)
@@ -168,6 +174,12 @@ func run(env Env, route Route, req Request, opt Options, search bool) (*Result, 
 		if !l.Time.IsZero() {
 			out.Time = l.Time.Format(time.RFC3339Nano)
 		}
+		size := lineSize(out)
+		if outSpent+size > outCap {
+			sc.hit(CapBytesOut)
+			return true
+		}
+		outSpent += size
 		got = append(got, out)
 		if len(got) >= want {
 			return true
@@ -255,4 +267,17 @@ func reasonOf(err error, s spec) string {
 		return "no log files on this PC"
 	}
 	return "not readable"
+}
+
+// outBudget is the size an answer may have: the fixed cap, lowered by the caller.
+func outBudget(lower int64) int64 {
+	if lower > 0 && lower < MaxOutBytes {
+		return lower
+	}
+	return MaxOutBytes
+}
+
+// lineSize is a safe over-estimate of what one line adds to a JSON answer (quoting can double a text, and the other members add a fixed part).
+func lineSize(l Line) int64 {
+	return int64(len(strconv.Quote(l.Text))) + 200
 }

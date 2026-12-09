@@ -41,13 +41,13 @@ unravis connections forget | --yes bool
 unravis connections list | --kind string
 unravis connections save | 
 unravis connections | 
-unravis diag bundle | --lines-per-log int
+unravis diag bundle | --lines-per-log int, --max-bytes-out int64
 unravis diag status | 
 unravis diag | 
 unravis doctor | 
 unravis logs list | --kind string
-unravis logs search | --file int, --kind string, --level string, --lines int, --since string, --text string, --until string
-unravis logs tail | --file int, --kind string, --level string, --lines int, --since string, --until string
+unravis logs search | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --text string, --until string
+unravis logs tail | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --until string
 unravis logs | 
 unravis ops audit | --from string, --include-text bool, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
 unravis ops blackbox | --events bool, --from string, --group stringArray, --include-text bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --summary bool, --to string

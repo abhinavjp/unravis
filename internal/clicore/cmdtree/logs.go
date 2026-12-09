@@ -22,12 +22,15 @@ import (
 // logsEnv is the machine the logs commands read. A test replaces it.
 var logsEnv = logread.DefaultEnv
 
+const maxOutUsage = "most bytes the answer may hold; lowers the cap of 2 MiB and cannot raise it. Lines that would not fit are left out, oldest first, and the answer is partial"
+
 const logsKindUsage = "which log: app, crash, setup or blackbox (see `unravis logs list`)"
 
 // logsFlags are the options of the tail and search verbs (and the kind of list).
 type logsFlags struct {
 	kind, level, since, until, text string
 	file, lines                     int
+	maxOut                          int64
 }
 
 func (f *logsFlags) add(c *cobra.Command, kindRequired, search bool) {
@@ -41,6 +44,9 @@ func (f *logsFlags) add(c *cobra.Command, kindRequired, search bool) {
 	fl.StringVar(&f.level, "level", "", "only lines at this level or above: error, warn, info, debug or all (only for logs whose lines have a level: app)")
 	fl.StringVar(&f.since, "since", "", "only lines at or after this time, UTC, RFC 3339 with Z or an offset (only for logs whose lines have a time)")
 	fl.StringVar(&f.until, "until", "", "only lines before this time, UTC, RFC 3339 with Z or an offset")
+	if fl.Lookup("max-bytes-out") == nil { // the ops verbs have it already (lowered by the runner)
+		fl.Int64Var(&f.maxOut, "max-bytes-out", 0, maxOutUsage)
+	}
 	if search {
 		fl.StringVar(&f.text, "text", "", "the text to look for: a literal (not a pattern), 2 to 128 characters, any letter case; matched on the scrubbed text of each line")
 		_ = c.MarkFlagRequired("text")
@@ -67,6 +73,9 @@ func (f *logsFlags) request(route logread.Route, search bool) (logread.Request, 
 	}
 	if r.Until, err = logsTime("--until", f.until); err != nil {
 		return r, logsError(err)
+	}
+	if f.maxOut < 0 {
+		return r, usage("--max-bytes-out must be a number of bytes above 0.")
 	}
 	if !search && f.text != "" {
 		return r, usage("--text is for `logs search`.")
@@ -202,7 +211,7 @@ time and level are read from the text of each line: they are only as true as tha
 			if e != nil {
 				return e
 			}
-			res, err := logread.Tail(logsEnv(), logread.RouteUser, req, logread.Options{})
+			res, err := logread.Tail(logsEnv(), logread.RouteUser, req, logread.Options{MaxOutBytes: f.maxOut})
 			return st.logsEmit("logs.tail", res, err)
 		},
 	}
@@ -226,7 +235,7 @@ It reads at most 8 MiB per call, newest first, and stops there: a cut gives meta
 			if e != nil {
 				return e
 			}
-			res, err := logread.Search(logsEnv(), logread.RouteUser, req, logread.Options{})
+			res, err := logread.Search(logsEnv(), logread.RouteUser, req, logread.Options{MaxOutBytes: f.maxOut})
 			return st.logsEmit("logs.search", res, err)
 		},
 	}
@@ -328,6 +337,7 @@ Reads at most 1 MiB of the app log. Nothing is written. Use 'diag bundle' to get
 
 func (st *state) diagBundleCmd() *cobra.Command {
 	var per int
+	var maxOut int64
 	c := &cobra.Command{
 		Use:         "bundle",
 		Short:       "The status page plus the newest scrubbed lines of every readable log, in one document to hand over (read only)",
@@ -338,7 +348,7 @@ Use it when someone (or an AI) asks for "the logs and what happened": give them 
 		Example: "  unravis diag bundle --json\n  unravis diag bundle --lines-per-log 100 -o json --output-file unravis-bundle.json",
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error {
-			b, err := logread.BuildBundle(logsEnv(), logread.RouteUser, per, logread.Options{})
+			b, err := logread.BuildBundle(logsEnv(), logread.RouteUser, per, logread.Options{MaxOutBytes: maxOut})
 			if err != nil {
 				return logsError(err)
 			}
@@ -347,6 +357,7 @@ Use it when someone (or an AI) asks for "the logs and what happened": give them 
 		},
 	}
 	c.Flags().IntVar(&per, "lines-per-log", 0, "newest lines to include from each log, 1 to 200 (default 50)")
+	c.Flags().Int64Var(&maxOut, "max-bytes-out", 0, maxOutUsage)
 	return c
 }
 

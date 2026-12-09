@@ -8,6 +8,7 @@ import (
 
 	"api-audit-explorer/internal/clicore"
 	"api-audit-explorer/internal/logread"
+	"api-audit-explorer/internal/ops"
 )
 
 // `unravis ops logs` and `unravis ops diag` (BL-1022): the logs and the health page through the one-shot reader. They are the same reads
@@ -101,8 +102,9 @@ func (st *state) opsLogsVerb(op, name string, search bool, short, long, example 
 	}
 	spec.Run = func(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
 		opt := logread.Options{
-			Charge: req.Budget.AddRead,
-			Done:   func() bool { return req.Budget.Expired() || ctx.Err() != nil },
+			Charge:      req.Budget.AddRead,
+			Done:        func() bool { return req.Budget.Expired() || ctx.Err() != nil },
+			MaxOutBytes: opsOutRoom(req.Budget),
 		}
 		var res *logread.Result
 		var err error
@@ -192,7 +194,7 @@ func (st *state) opsDiagBundleCmd() *cobra.Command {
 		return map[string]string{"linesPerLog": strconv.Itoa(per)}, nil
 	}
 	spec.Run = func(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
-		b, err := logread.BuildBundle(opsLogsEnv(), logread.RouteOps, per, logread.Options{Charge: req.Budget.AddRead, Done: req.Budget.Expired})
+		b, err := logread.BuildBundle(opsLogsEnv(), logread.RouteOps, per, logread.Options{Charge: req.Budget.AddRead, Done: req.Budget.Expired, MaxOutBytes: opsOutRoom(req.Budget)})
 		if err != nil {
 			return opsResult{}, opsLogError(err)
 		}
@@ -212,4 +214,14 @@ func (st *state) opsDiagBundleCmd() *cobra.Command {
 		"  unravis ops diag bundle --json")
 	c.Flags().IntVar(&per, "lines-per-log", 0, "newest lines to include from each log, 1 to 200 (default 50)")
 	return c
+}
+
+// opsOutRoom is how many bytes of the answer the reader may fill: the runner's own cap (as lowered by --max-bytes-out) less a margin for
+// the envelope, so a long answer is cut by lines, newest kept, instead of being replaced whole by the runner's empty partial answer.
+func opsOutRoom(b *ops.Budget) int64 {
+	room := b.MaxOut() - 8<<10
+	if room < 4<<10 {
+		room = 4 << 10
+	}
+	return room
 }

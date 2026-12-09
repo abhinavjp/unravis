@@ -52,6 +52,8 @@ const (
 const (
 	// MaxBytesRead is the most a call reads from disk, summed over every file and block.
 	MaxBytesRead int64 = 8 << 20
+	// MaxOutBytes is the most an answer may hold (the text of its lines plus their fields).
+	MaxOutBytes int64 = 2 << 20
 	// MaxLines is the most lines a tail or a search returns.
 	MaxLines = 500
 	// DefaultLines is the default of --lines.

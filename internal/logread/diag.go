@@ -210,6 +210,7 @@ func BuildBundle(env Env, route Route, linesPerLog int, opt Options) (*Bundle, e
 		total = opt.MaxBytesRead
 	}
 	budget := total - st.BytesRead
+	outLeft := outBudget(opt.MaxOutBytes) - 16<<10 // the status page is small; the rest is for the tails
 	for _, ks := range st.Logs {
 		if !ks.Readable {
 			continue
@@ -221,11 +222,20 @@ func BuildBundle(env Env, route Route, linesPerLog int, opt Options) (*Bundle, e
 		}
 		o := opt
 		o.MaxBytesRead = budget
+		o.MaxOutBytes = outLeft
+		if outLeft < 1<<10 {
+			st.Partial = true
+			st.Truncated = append(st.Truncated, CapBytesOut)
+			break
+		}
 		res, err := Tail(env, route, Request{Kind: ks.Kind, Lines: linesPerLog}, o)
 		if err != nil {
 			continue
 		}
 		budget -= res.BytesRead
+		for _, l := range res.Lines {
+			outLeft -= lineSize(l)
+		}
 		if res.Partial {
 			st.Partial = true
 			st.Truncated = append(st.Truncated, res.Truncated...)

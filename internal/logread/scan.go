@@ -26,6 +26,7 @@ const (
 	CapLines     = "lines"
 	CapWall      = "wall"
 	CapLongLine  = "line-too-long"
+	CapBytesOut  = "bytes-out"
 )
 
 // scanner reads the files of one kind from the newest end, a block at a time, and yields scrubbed lines newest first.
