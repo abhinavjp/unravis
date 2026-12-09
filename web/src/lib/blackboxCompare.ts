@@ -25,7 +25,6 @@ const MEANING: Record<string, string> = {
   dpcPct: 'Time spent on driver work that could not wait. A high number can point to a driver.',
   interruptPct: 'Time spent answering hardware.',
   utilityPct: 'Processor use measured against what the processors can do at their current speed. It can pass 100 %.',
-  perfPct: 'How fast the processors ran compared with their normal speed. Under 100 % means they ran slower than normal, which can be power saving or heat. Over 100 % means they boosted above it.',
   contextSwitchesPerSec: 'How often the processors switched from one thread to another.',
   readMs: 'How long the disk takes to answer one read.',
   writeMs: 'How long the disk takes to answer one write.',
@@ -105,12 +104,6 @@ const UNIT_MEANING: Record<SeriesUnit, string> = {
   sec: 'A time in seconds.', perSec: 'A count for each second.', count: 'A count.'
 };
 
-/** The all-disks-together lines: one average over every disk, the figure Performance Monitor shows as _Total. */
-const TOTAL_DISK_MEANING: Record<string, string> = {
-  readMs: 'How long the disks took to answer one read, averaged over all disks together. Performance Monitor shows this as _Total. Under 10 ms is quick for a disk. Over 20 ms is slow.',
-  writeMs: 'How long the disks took to answer one write, averaged over all disks together. Performance Monitor shows this as _Total. Under 10 ms is quick for a disk. Over 20 ms is slow.'
-};
-
 /** One plain sentence for a line. The same counter has the same name in Perfmon (see the bracket in its title). */
 export function meaningOf(key: string, serverUnit: string): string {
   const parts = key.split('.');
@@ -118,7 +111,6 @@ export function meaningOf(key: string, serverUnit: string): string {
   const dmv = sqlDmvLine(key);
   if (dmv) return dmv.meaning;
   if (parts[0] === 'tcp' && parts[1] === 'states') return 'How many network connections are in the "' + field + '" state.';
-  if (parts[0] === 'diskCpu' && parts[1] === 'total' && own(TOTAL_DISK_MEANING, field)) return own(TOTAL_DISK_MEANING, field)!;
   if (parts[0] === 'events' && own(LEVEL_MEANING, field)) return own(LEVEL_MEANING, field)!;
   return own(MEANING, field) ?? UNIT_MEANING[seriesUnit(key, serverUnit)];
 }
@@ -140,9 +132,10 @@ export const QUICK_MAX = 6;
 export function quickKeys(q: QuickQuestion, lines: Pick<SeriesLine, 'key'>[]): string[] {
   const out: string[] = [];
   for (const f of q.fields) {
-    // The all-disks-together line comes first for its field, so many disks cannot push it past the limit.
-    const same = lines.filter((l) => l.key.split('.').pop() === f).sort((a, b) => Number(b.key.includes('.total.')) - Number(a.key.includes('.total.')));
-    for (const l of same) if (!out.includes(l.key)) out.push(l.key);
+    for (const l of lines) {
+      const field = l.key.split('.').pop();
+      if (field === f && !out.includes(l.key)) out.push(l.key);
+    }
   }
   return out.slice(0, QUICK_MAX);
 }

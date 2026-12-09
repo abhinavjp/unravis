@@ -106,14 +106,16 @@ func TestDiskCPUReadsPerformancePath(t *testing.T) {
 	if !found {
 		t.Fatalf("diskCPUPaths() has no %s", perfPath)
 	}
-	for _, s := range diskCPUSpecs([]string{perfPath}) {
-		if s.Path != perfPath || s.Field != "perfPct" || s.Kind != KindPDHRate {
-			t.Fatalf("spec = %+v, want perfPct as a PDH rate (a cooked percentage like Processor Utility)", s)
-		}
-		return
+	specs := diskCPUSpecs([]string{perfPath})
+	if len(specs) == 0 {
+		t.Fatal("no spec for the performance path")
 	}
-	t.Fatal("no spec for the performance path")
+	if s := specs[0]; s.Path != perfPath || s.Field != "perfPct" || s.Kind != KindPDHRate {
+		t.Fatalf("spec = %+v, want perfPct as a PDH rate (a cooked percentage like Processor Utility)", s)
+	}
 }
+
+// BL-1017: % Processor Performance is recorded by default as perfPct (see docs/blackbox/BL-1017-footprint.md).
 
 // Below 100 is throttling or power saving, above 100 is boost: both are real and neither is capped. The field travels in the JSON.
 func TestDiskCPUPerfPct(t *testing.T) {

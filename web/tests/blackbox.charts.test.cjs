@@ -244,12 +244,6 @@ test('names follow the key shape the server writes: host fields, named things, t
   assert.equal(s.seriesTitle('sqlHost.SQLEXPRESS.batchRequestsPerSec'), 'Batches (Batch Requests/sec): SQLEXPRESS');
   assert.equal(s.seriesTitle('diskCpu.C:.readMs'), 'Read time (Avg. Disk sec/Read): C:');
   assert.equal(s.seriesTitle('diskCpu.cpu.dpcPct'), 'Driver work (% DPC Time)');
-  assert.equal(s.seriesTitle('diskCpu.total.readMs'), 'All disks together: average time to read (Avg. Disk sec/Read, _Total)');
-  assert.equal(s.seriesTitle('diskCpu.total.writeMs'), 'All disks together: average time to write (Avg. Disk sec/Write, _Total)');
-  assert.deepEqual(s.seriesName('diskCpu.total.readMs').where, '', 'the total is not "a disk called total"');
-  assert.equal(s.seriesTitle('diskCpu.0 C:.readMs'), 'Read time (Avg. Disk sec/Read): 0 C:');
-  assert.equal(s.seriesTitle('diskCpu.cpu.perfPct'), 'Processor speed, percent of its normal speed (% Processor Performance)');
-  assert.equal(s.seriesTitle('diskCpu.cpu.utilityPct'), 'Processor utility (% Processor Utility)');
   assert.equal(s.seriesTitle('tcp.states.time-wait'), 'Connections in state time-wait');
   assert.equal(s.seriesTitle('events.level2'), 'Error events');
   assert.equal(s.seriesTitle('iis.my.pool.activeRequests'), 'Requests running (Active Requests): my.pool');

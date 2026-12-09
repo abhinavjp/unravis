@@ -180,7 +180,7 @@ const FIELD_NAMES: Record<string, string> = {
   readMs: 'Read time (Avg. Disk sec/Read)', writeMs: 'Write time (Avg. Disk sec/Write)', readsPerSec: 'Reads (Disk Reads/sec)',
   writesPerSec: 'Writes (Disk Writes/sec)', splitIOPerSec: 'Split reads and writes (Split IO/Sec)', queueLength: 'Processor queue (Processor Queue Length)',
   privilegedPct: 'Windows itself (% Privileged Time)', dpcPct: 'Driver work (% DPC Time)', interruptPct: 'Hardware interrupts (% Interrupt Time)',
-  utilityPct: 'Processor utility (% Processor Utility)', perfPct: 'Processor speed, percent of its normal speed (% Processor Performance)', contextSwitchesPerSec: 'Context switches (Context Switches/sec)',
+  utilityPct: 'Processor utility (% Processor Utility)', contextSwitchesPerSec: 'Context switches (Context Switches/sec)',
   batchRequestsPerSec: 'Batches (Batch Requests/sec)', userConnections: 'Connections (User Connections)', lockWaitsPerSec: 'Lock waits (Lock Waits/sec)',
   processesBlocked: 'Blocked sessions (Processes blocked)', memoryGrantsPending: 'Waiting for query memory (Memory Grants Pending)',
   pageLifeExpectancy: 'Page life expectancy', freeListStallsPerSec: 'Free list stalls (Free list stalls/sec)',
@@ -234,10 +234,6 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   used_cpu_sys: 'Redis processor (system)', used_cpu_user: 'Redis processor (user)'
 
 };
-/** The all-disks-together lines ("diskCpu.total.readMs"): the figure Perfmon shows as PhysicalDisk(_Total), not a disk. */
-const TOTAL_DISK_NAMES: Record<string, string> = {
-  readMs: 'All disks together: average time to read (Avg. Disk sec/Read, _Total)', writeMs: 'All disks together: average time to write (Avg. Disk sec/Write, _Total)'
-};
 const SERVICE_GROUPS = ['redis', 'mongo', 'mongoOps'];
 const fieldName = (group: string, field: string): string | undefined =>
   (SERVICE_GROUPS.includes(group) ? own(SERVICE_FIELD_NAMES, field) : undefined) ?? own(FIELD_NAMES, field);
@@ -261,7 +257,6 @@ export function seriesName(key: string): { name: string; where: string; group: s
   }
   if (group === 'tcp' && where === 'states') return { name: 'Connections in state ' + field, where: '', group };
   if (group === 'events' && /^level\d$/.test(field)) return { name: (own(EVENT_LEVELS, field.slice(5)) ?? 'Level ' + field.slice(5)) + ' events', where: '', group };
-  if (group === 'diskCpu' && where === 'total') return { name: own(TOTAL_DISK_NAMES, field) ?? field, where: '', group };
   if (group === 'diskCpu' && where === 'cpu') return { name: fieldName(group, field) ?? field, where: '', group };
   return { name: fieldName(group, field) ?? field, where, group };
 }
