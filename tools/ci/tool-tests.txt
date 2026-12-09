@@ -109,3 +109,4 @@ node tools/factory/touch/test-touch.mjs
 node tools/factory/conduct/test-snapshot.mjs
 node tools/factory/conduct/test-wiring-3.mjs
 node tools/factory/conduct/test-wiring-2.mjs
+node tools/factory/watchdog/test-watchdog-conduct.mjs

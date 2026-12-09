@@ -74,10 +74,14 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     # The main checkout (not a worktree that may be deleted) is where the sweep reads origin/develop from.
     $common = (& git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir) -join ''
     $repo = if ($LASTEXITCODE -eq 0 -and $common) { Split-Path -Parent $common } else { $null }
+    if (!$repo) { throw 'Cannot find the main checkout for the sweep and conductor. Nothing was installed.' }
     $sweepScript = Join-Path $destination 'sweep\sweep.mjs'
-    # One hidden, logged task (log task name factory-watchdog): the watchdog, then the sweep as a best-effort second step. The task result is the watchdog's.
-    $taskArguments = @($script, '--act')
-    if ($repo) { $taskArguments += @('--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop') }
+    # Run the conductor from the main checkout so its code and autonomy level are read on each pass.
+    $conductScript = Join-Path $repo 'tools\factory\conduct\conduct.mjs'
+    if (!(Test-Path -LiteralPath $conductScript -PathType Leaf)) { throw 'The conductor is missing from the main checkout. Nothing was installed.' }
+    # Later steps are best-effort; the hidden wrapper retains the watchdog's exit code.
+    $taskArguments = @($script, '--act', '--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop',
+        '--then', $node, $conductScript, '--scheduled', '--root', $repo)
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew `
         -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -92,6 +96,11 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     }
     if ($hiddenTaskScript -ne (Join-Path $code 'HiddenTask.ps1')) { Copy-Item -LiteralPath $hiddenTaskScript -Destination (Join-Path $code 'HiddenTask.ps1') -Force }
     $launcher = Install-HiddenLauncher
+    if (!$launcher.Node -or !(Test-Path -LiteralPath $launcher.Vbs -PathType Leaf) -or
+        !(Test-Path -LiteralPath $launcher.RunTask -PathType Leaf) -or
+        !(Test-Path -LiteralPath (Join-Path $launcher.Dir 'lib\tasklog.mjs') -PathType Leaf)) {
+        throw 'The hidden, logged launcher is incomplete. The task was not registered.'
+    }
     $action = New-HiddenTaskAction -Task 'factory-watchdog' -Exe $node -ArgumentList $taskArguments -Launcher $launcher
     $sourceUtility = Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\cli-util.mjs'
     if ($sourceUtility -ne $utility) { Copy-Item -LiteralPath $sourceUtility -Destination $utility -Force }
