@@ -146,12 +146,47 @@ function ledger(command, args) {
   }
 }
 
+const LOGS_USAGE = 'Usage: factory logs [<task>] [--tail N] [--json] [--list] [--log-dir DIR]';
+const LOGS_HELP = [
+  'Show the output of the unattended factory tasks (scheduled tasks and hooks) from their log files.',
+  '',
+  LOGS_USAGE,
+  '',
+  '  <task>         name of one task (omit to list all tasks)',
+  '  --tail N       how many last lines (default 40)',
+  '  --json         machine-readable output',
+  '  --list         list tasks only',
+  '  --log-dir DIR  read another log folder (tests)',
+  '',
+  'Examples:',
+  '  factory logs',
+  '  factory logs factory-watchdog --tail 20',
+  '  factory logs --json',
+  '',
+  'Logs live in %LOCALAPPDATA%\\Unravis\\factory\\logs.',
+].join('\n');
+
 // `factory logs [<task>] [--tail N] [--json] [--list] [--log-dir DIR]`: read-only view of the unattended task logs.
 function logs(args) {
-  const { positionals: [task], values } = parseArgs(args, { tail: 'value', json: 'flag', list: 'flag', 'log-dir': 'value' }, [0, 1]);
-  const tail = values.tail === undefined ? 40 : Number(values.tail);
-  requireValid(Number.isInteger(tail) && tail > 0, '--tail must be a positive integer');
-  requireValid(task === undefined || !values.list, '--list does not take a task');
+  for (const arg of args) {
+    if (arg === '--') break;
+    if (arg === '--help' || arg === '-h') {
+      console.log(LOGS_HELP);
+      return;
+    }
+  }
+  let task;
+  let values;
+  let tail;
+  try {
+    ({ positionals: [task], values } = parseArgs(args, { tail: 'value', json: 'flag', list: 'flag', 'log-dir': 'value' }, [0, 1]));
+    tail = values.tail === undefined ? 40 : Number(values.tail);
+    requireValid(Number.isInteger(tail) && tail > 0, '--tail must be a positive integer');
+    requireValid(task === undefined || !values.list, '--list does not take a task');
+  } catch (error) {
+    if (error instanceof FactoryError) throw new FactoryError(`${error.message}\n${LOGS_USAGE}`, error.code);
+    throw error;
+  }
   const logDir = values['log-dir'] ?? resolveLogDir();
   const index = readIndex(logDir);
   const tasks = listTasks(index);

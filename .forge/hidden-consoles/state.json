@@ -57,8 +57,19 @@
     },
     "review": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-09T12:26:36.580Z"
+      "gates": [
+        {
+          "name": "merge-sentinel",
+          "result": "pass",
+          "evidence": [
+            ".forge/hidden-consoles-followup/review-evidence.md"
+          ],
+          "rev": null,
+          "at": "2026-12-09T13:42:20.255Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-09T13:42:20.255Z"
     },
     "merge": {
       "status": "pending",
@@ -129,6 +140,12 @@
       "event": "advanced",
       "stage": "implement",
       "detail": "Advanced to review"
+    },
+    {
+      "at": "2026-12-09T13:42:20.255Z",
+      "event": "gate",
+      "stage": "review",
+      "detail": "merge-sentinel: pass"
     }
   ],
   "links": {

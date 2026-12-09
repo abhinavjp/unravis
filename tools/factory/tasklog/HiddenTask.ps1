@@ -168,6 +168,7 @@ function New-HiddenTaskAction {
         $tokens += @($Exe)
     }
     $tokens += @($ArgumentList)
+    # hidden-windows: allow New-HiddenTaskAction builds the //B //Nologo hidden-launch.vbs argument list in $tokens above
     return (New-ScheduledTaskAction -Execute 'wscript.exe' -Argument (ConvertTo-HiddenArgumentLine $tokens))
 }
 
@@ -220,19 +221,22 @@ function Start-HiddenProcess {
             try { $p.Kill($true) } catch { }
             [void]$p.WaitForExit(5000)
             [void]([Threading.Tasks.Task]::WaitAll(@($out, $err), 2000))
-            $script:HiddenProcessOutput = [string]$out.Result + [string]$err.Result
+            $outText = if ($out.IsCompleted) { [string]$out.Result } else { '' }
+            $errText = if ($err.IsCompleted) { [string]$err.Result } else { '' }
+            $script:HiddenProcessOutput = $outText + $errText
             return 124
         }
         $p.WaitForExit()   # the parameterless call also waits for the redirected streams to end
         [void]([Threading.Tasks.Task]::WaitAll(@($out, $err), 5000))
-        $script:HiddenProcessOutput = [string]$out.Result + [string]$err.Result
+        $outText = if ($out.IsCompleted) { [string]$out.Result } else { '' }
+        $errText = if ($err.IsCompleted) { [string]$err.Result } else { '' }
+        $script:HiddenProcessOutput = $outText + $errText
         return [int]$p.ExitCode
     } finally { $p.Dispose() }
 }
 
 # Start-HiddenDetached: start a program with no console and return at once (fire and forget); returns the process id, or 0 when it could not
-# start. All three standard streams are redirected, so the child does not hold the caller's own stdout open (a hook whose output is
-# captured by its caller returns at once). Nothing reads them: the child must not depend on its console output.
+# start. Runs through cmd.exe /d /c with >nul 2>&1 <nul and no pipe redirection so a chatty child cannot block on an unread pipe.
 function Start-HiddenDetached {
     [CmdletBinding()]
     param(
@@ -240,19 +244,19 @@ function Start-HiddenDetached {
         [string[]]$ArgumentList = @(),
         [string]$WorkingDirectory = ''
     )
-    $psi = [Diagnostics.ProcessStartInfo]::new($FilePath)
-    foreach ($a in @($ArgumentList)) { $psi.ArgumentList.Add([string]$a) }
+    $resolved = Get-Command -Name $FilePath -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $resolved) { return 0 }
+    $inner = ConvertTo-HiddenArgument $FilePath
+    if (@($ArgumentList).Count -gt 0) { $inner += ' ' + (ConvertTo-HiddenArgumentLine $ArgumentList) }
+    $psi = [Diagnostics.ProcessStartInfo]::new('cmd.exe')
+    $psi.Arguments = "/d /c `"$inner >nul 2>&1 <nul`""
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
-    $psi.RedirectStandardInput = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
     if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
     $p = [Diagnostics.Process]::new()
     $p.StartInfo = $psi
     try {
         [void]$p.Start()
-        try { $p.StandardInput.Close() } catch { }
-        return [int]$p.Id   # the Process object is not disposed: that would close our end of the child's output pipes and break its writes
-    } catch { return 0 }
+        return [int]$p.Id
+    } catch { return 0 } finally { $p.Dispose() }
 }

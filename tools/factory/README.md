@@ -100,7 +100,7 @@ Read them with `factory logs`:
 node tools/factory/factory.mjs logs [<task>] [--tail N] [--json] [--list] [--log-dir DIR]
 ```
 
-With no task (or `--list`) it prints one line per task (name, last start, exit code, duration, run count); with a task it prints the last N log lines (default 40). `--json` prints the index or `{task, lines}`. It is read-only and exits 0 with `No factory task logs yet.` when nothing is logged. Self-test: `node tools/factory/tasklog/test-tasklog.mjs`.
+With no task (or `--list`) it prints one line per task (name, last start, exit code, duration, run count); with a task it prints the last N log lines (default 40). `--json` prints the index or `{task, lines}`. It is read-only and exits 0 with `No factory task logs yet.` when nothing is logged. Run `factory logs --help` for usage and examples. Self-test: `node tools/factory/tasklog/test-tasklog.mjs`.
 
 ## Exit codes
 

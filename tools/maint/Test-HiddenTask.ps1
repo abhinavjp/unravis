@@ -166,6 +166,7 @@ try {
 
     $lines = @(Convert-TasksToHidden -Undo -WhatIf 6>$null)
     Check ($script:setCalls.Count -eq 0 -and ((Get-Content -LiteralPath (Get-OriginalActionsPath) -Raw | ConvertFrom-Json).PSObject.Properties | Measure-Object).Count -eq 3) 'undo -WhatIf: nothing is changed'
+    Check (($lines -join "`n") -match [regex]::Escape("would restore the original action ($pwshExe)")) 'undo -WhatIf: message names $rec.Actions[0].Execute'
     $lines = @(Convert-TasksToHidden -Undo 6>$null)
     Check ($script:setCalls.Count -eq 3) 'undo: the three converted tasks are restored'
     $u = $script:setCalls | Where-Object { $_.TaskName -eq 'Unravis-FactoryWatchdog' }
@@ -176,6 +177,17 @@ try {
     $script:setCalls = @()
     $lines = @(Convert-TasksToHidden -Undo 6>$null)
     Check ($script:setCalls.Count -eq 0 -and (($lines -join "`n") -match 'no saved original')) 'undo: with nothing saved it leaves the tasks alone'
+
+    # corrupt original-actions.json: backs up, warns, and -Undo reports no saved original without crashing
+    Set-Content -LiteralPath (Get-OriginalActionsPath) -Value '{corrupt'
+    $script:setCalls = @()
+    $corruptWarn = $null
+    $lines = @(Convert-TasksToHidden -Undo -WarningVariable corruptWarn -WarningAction SilentlyContinue 6>$null)
+    $corruptCopy = @(Get-ChildItem -LiteralPath (Get-HiddenLauncherDir) -Filter 'original-actions.corrupt-*.json')
+    Check ($script:setCalls.Count -eq 0 -and @($corruptWarn).Count -ge 1 -and $corruptCopy.Count -ge 1) 'undo corrupt json: backs up file and warns'
+    Check (($lines -join "`n") -match 'no saved original action, left as it is') 'undo corrupt json: says no saved original action, left as it is'
+    Remove-Item -LiteralPath (Get-OriginalActionsPath) -ErrorAction SilentlyContinue
+    $corruptCopy | Remove-Item -Force -ErrorAction SilentlyContinue
 
     # ---- Start-HiddenProcess: exit codes
     $pw = (Get-Command pwsh -ErrorAction Stop).Source
@@ -191,11 +203,20 @@ try {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $to = Start-HiddenProcess -FilePath $pw -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep 60') -WaitMs 1500
     Check ($to -eq 124 -and $sw.Elapsed.TotalSeconds -lt 30) 'process: a timeout returns 124 and ends the process'
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $gcCmd = "Start-Process -FilePath '$($pw -replace "'","''")' -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep 10' -WindowStyle Hidden; Start-Sleep 60"
+    $gc = Start-HiddenProcess -FilePath $pw -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $gcCmd) -WaitMs 1500
+    Check ($gc -eq 124 -and $sw.Elapsed.TotalSeconds -lt 15) 'process: a grandchild keeping the pipe open still returns 124 within the limit'
     Check ((Start-HiddenProcess -FilePath (Join-Path $base 'no-such-program.exe') -WaitMs 5000) -eq 127) 'process: a program that cannot start returns 127'
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $dpid = Start-HiddenDetached -FilePath $pw -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep 20')
     Check ($dpid -gt 0 -and $sw.Elapsed.TotalSeconds -lt 15) 'detached: returns a process id at once'
     if ($dpid -gt 0) { try { Stop-Process -Id $dpid -Force -ErrorAction SilentlyContinue } catch { } }
+    $marker200k = Join-Path $base 'detached-200k.done'
+    $bigDetached = Start-HiddenDetached -FilePath $pw -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', "1..4000 | ForEach-Object { [Console]::Out.WriteLine('x' * 50) }; Set-Content -LiteralPath '$($marker200k -replace "'","''")' -Value 'done'")
+    $deadline200k = [DateTime]::UtcNow.AddSeconds(15)
+    while (-not (Test-Path -LiteralPath $marker200k) -and [DateTime]::UtcNow -lt $deadline200k) { Start-Sleep -Milliseconds 100 }
+    Check ($bigDetached -gt 0 -and (Test-Path -LiteralPath $marker200k)) 'detached: a child that prints 200 KB still finishes'
     Check ((Start-HiddenDetached -FilePath (Join-Path $base 'no-such-program.exe')) -eq 0) 'detached: a program that cannot start returns 0'
 } catch {
     Write-Host "FAIL  test crashed: $($_.Exception.Message)"; Write-Host $_.ScriptStackTrace; $fail++

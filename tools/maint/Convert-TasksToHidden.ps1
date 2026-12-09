@@ -63,9 +63,18 @@ function Read-OriginalActions {
     $map = [ordered]@{}
     $path = Get-OriginalActionsPath
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $map }
-    $json = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
-    foreach ($p in $json.PSObject.Properties) { $map[$p.Name] = $p.Value }
-    return $map
+    try {
+        $json = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        if ($null -eq $json) { throw 'Empty original-actions.json' }
+        foreach ($p in $json.PSObject.Properties) { $map[$p.Name] = $p.Value }
+        return $map
+    } catch {
+        $stamp = (Get-Date).ToString('yyyyMMddHHmmss')
+        $backup = Join-Path (Split-Path -Parent $path) "original-actions.corrupt-$stamp.json"
+        Copy-Item -LiteralPath $path -Destination $backup -Force
+        Write-Warning "Corrupt original-actions.json copied to $backup; treating as empty."
+        return [ordered]@{}
+    }
 }
 
 function Write-OriginalActions {
@@ -112,7 +121,7 @@ function Convert-TasksToHidden {
                 if ($Undo) {
                     if (-not $saved.Contains($key)) { Write-Output "${label}: no saved original action, left as it is"; continue }
                     $rec = $saved[$key]
-                    if (-not $PSCmdlet.ShouldProcess($label, 'Restore the original action')) { Write-Output "${label}: would restore the original action ($($rec.Execute))"; continue }
+                    if (-not $PSCmdlet.ShouldProcess($label, 'Restore the original action')) { Write-Output "${label}: would restore the original action ($($rec.Actions[0].Execute))"; continue }
                     $actions = @($rec.Actions | ForEach-Object {
                             $a = @{ Execute = [string]$_.Execute }
                             if ([string]$_.Arguments) { $a.Argument = [string]$_.Arguments }
