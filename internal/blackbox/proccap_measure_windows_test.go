@@ -33,9 +33,11 @@ type capCase struct {
 }
 
 var procCapCases = []capCase{
+	{"top 5/3", 5, 3, false},
 	{"top 10/5 (today)", 10, 5, false},
 	{"top 20/10", 20, 10, false},
-	{"top 30/15", 30, 15, false},
+	{"top 50/25", 50, 25, false},
+	{"top 100/50", 100, 50, false},
 	{"all (cap 600)", 0, 0, true},
 }
 
@@ -259,7 +261,7 @@ func TestProcCapLive(t *testing.T) {
 			maxRankMissed                                                                                                int
 			missedNames                                                                                                  map[string]int
 		}
-		cases := []capCase{{"top 10/5 (today)", 10, 5, false}, {"top 20/10", 20, 10, false}, {"top 30/15", 30, 15, false}, {"all (cap 600)", 0, 0, true}}
+		cases := []capCase{{"top 10/5 (today)", 10, 5, false}, {"all (cap 600)", 0, 0, true}}
 		tallies := make([]tally, len(cases))
 		for i := range tallies {
 			tallies[i].missedNames = map[string]int{}
