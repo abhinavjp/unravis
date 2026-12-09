@@ -56,3 +56,5 @@ node tools/completeness/test-click-matrix.mjs
 node tools/ci/test-run-tool-tests.mjs
 node tools/factory/test-command-registry.mjs
 node tools/factory/observe/test-lib.mjs
+node tools/factory/test-statuses.mjs
+node tools/factory/test-control.mjs
