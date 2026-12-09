@@ -534,8 +534,8 @@ test('rendered Claude round displays labels and treats injected markup as text',
 {
   const longNote = 'A'.repeat(300) + '. This is the middle of the note. ' + 'B'.repeat(300);
   const longCustom = 'C'.repeat(300) + '. This is the middle of the custom answer. ' + 'D'.repeat(300);
-  assert.equal(longNote.length, 639);
-  assert.equal(longCustom.length, 647);
+  assert.ok(longNote.length > 600, "the note is longer than 600 characters");
+  assert.ok(longCustom.length > 600, "the custom answer is longer than 600 characters");
 
   // Server-side block (lib/answers.mjs)
   const round = withDemoItem({ ...basic, roundId: 'R1', revision: 1 });
