@@ -246,15 +246,23 @@ test('empty observed gates do not hide missing records', (t) => {
 
 test('default verifier uses git ancestry and fails closed', (t) => {
   const root = fixture(t);
-  const repo = fileURLToPath(new URL('../..', import.meta.url));
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))),
+    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+    GIT_CONFIG_SYSTEM: process.platform === 'win32' ? 'NUL' : '/dev/null',
+  };
   function git(args, input) {
-    const result = spawnSync('git', args, { cwd: root, input, encoding: 'utf8' });
+    const result = spawnSync('git', args, { cwd: root, env, input, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   }
   git(['init', '-q']);
-  git(['fetch', '-q', repo, 'HEAD']);
-  const sha = git(['rev-parse', 'FETCH_HEAD']);
+  git(['config', 'user.name', 'Fixture']);
+  git(['config', 'user.email', 'fixture@example.invalid']);
+  git(['config', 'commit.gpgsign', 'false']);
+  git(['commit', '-q', '--allow-empty', '-m', 'A']);
+  git(['commit', '-q', '--allow-empty', '-m', 'B']);
+  const sha = git(['rev-parse', 'HEAD']);
   const file = path.join(root, '.forge', item, 'state.json');
   const before = fs.readFileSync(file, 'utf8');
   assert.throws(() => closeOnMerge(root, item, { pr: merge.pr, mergeSha: sha }), /unknown/u);
