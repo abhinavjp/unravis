@@ -133,8 +133,13 @@ function mergeProblem(evidence, root, run) {
   const review = json(referenced(evidence.opusReview, root, run));
   if (!Array.isArray(plans) || plans.some((entry) =>
     typeof entry?.head !== 'string' || !/^[a-f0-9]{40}$/u.test(entry.head))) return 'merge plans missing or invalid';
-  const prs = new Set(plans.filter((entry) => Number.isSafeInteger(entry?.pr) && entry.pr > 0 &&
-    entry.plan === 'merge' && entry.matched === true).map((entry) => entry.pr));
+  const prs = new Set();
+  for (const entry of plans) {
+    if (entry.matched !== true || entry.result !== undefined && entry.result !== 'correct' ||
+        !['merge', 'hold'].includes(entry.plan) || !Number.isSafeInteger(entry.pr) || entry.pr <= 0) {
+      prs.clear();
+    } else if (entry.plan === 'merge') prs.add(entry.pr);
+  }
   if (prs.size < 10) return 'fewer than ten correct merge plans';
   if (review?.reviewer !== 'opus' || review?.status !== 'approved' ||
       !sameTrees(review.treeHash, evidence.subject.treeHash)) return 'Opus review missing or invalid';
