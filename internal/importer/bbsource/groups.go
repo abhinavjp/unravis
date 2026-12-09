@@ -311,7 +311,7 @@ func hostGroups(l *line, nt *notes, put func(p *float64, object, counter, instan
 				ReadMs, WriteMs, ReadsPerSec, WritesPerSec, SplitIOPerSec *float64
 			}
 			CPU *struct {
-				QueueLength, PrivilegedPct, DPCPct, InterruptPct, UtilityPct, ContextSwitchesPerSec *float64
+				QueueLength, PrivilegedPct, DPCPct, InterruptPct, UtilityPct, PerfPct, ContextSwitchesPerSec *float64
 			}
 		}
 		if json.Unmarshal(l.DiskCPU, &g) != nil {
@@ -324,6 +324,7 @@ func hostGroups(l *line, nt *notes, put func(p *float64, object, counter, instan
 			put(c.DPCPct, "Processor", "% DPC Time", "_Total", "", "")
 			put(c.InterruptPct, "Processor", "% Interrupt Time", "_Total", "", "")
 			put(c.UtilityPct, "Processor Information", "% Processor Utility", "_Total", "", "")
+			put(c.PerfPct, "Processor Information", "% Processor Performance", "_Total", "", "")
 		}
 		// A disk is told apart by its place in the sorted names, never by its name.
 		sort.SliceStable(g.Disks, func(a, b int) bool { return g.Disks[a].Name < g.Disks[b].Name })

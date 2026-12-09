@@ -53,6 +53,33 @@ func TestIISQueueCounterSeries(t *testing.T) {
 	}
 }
 
+// The processor speed counter (% Processor Performance) is a percent line in the diskCpu group with a plain label for the MCP and the
+// CLI, keeps a boost above 100, and is simply absent from a recording made before it existed or on a host without the counter.
+func TestProcessorSpeedSeries(t *testing.T) {
+	start := time.Date(2026, 12, 9, 6, 0, 0, 0, time.UTC)
+	win := bbWindow{Start: start, End: start.Add(time.Minute)}
+	m := blackbox.Manifest{IntervalSeconds: 30}
+	old := []blackbox.Sample{{T: start, DiskCPU: &blackbox.DiskCPUGroup{CPU: &blackbox.CPUSplit{UtilityPct: f64(80)}}}}
+	now := []blackbox.Sample{
+		{T: start, DiskCPU: &blackbox.DiskCPUGroup{CPU: &blackbox.CPUSplit{UtilityPct: f64(80), PerfPct: f64(61.5)}}},
+		{T: start.Add(30 * time.Second), DiskCPU: &blackbox.DiskCPUGroup{CPU: &blackbox.CPUSplit{UtilityPct: f64(80), PerfPct: f64(137.5)}}},
+	}
+	if l := lineOf(buildBBSeries(m, old, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 2), "diskCpu.cpu.perfPct"); l != nil {
+		t.Errorf("a recording without the counter has a line: %+v", l)
+	}
+	l := lineOf(buildBBSeries(m, now, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 1), "diskCpu.cpu.perfPct")
+	if l == nil || l.Group != "diskCpu" || l.Unit != "pct" || !strings.Contains(l.Label, "% Processor Performance") ||
+		!strings.Contains(l.Label, "slower than normal") || len(l.Points) != 1 {
+		t.Fatalf("unexpected row %+v", l)
+	}
+	if hi := l.Points[0][3]; hi != 137.5 {
+		t.Errorf("highest = %v, want 137.5: a boost is never capped at 100", hi)
+	}
+	if lo := l.Points[0][2]; lo != 61.5 {
+		t.Errorf("lowest = %v, want 61.5", lo)
+	}
+}
+
 // fullSample carries a reading in every group the recorder can write.
 func fullSample(t time.Time, i int) blackbox.Sample {
 	x := float64(i)
@@ -63,7 +90,7 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 		Procs:       []blackbox.ProcRow{{PID: 4, Name: "sqlservr", CPUPct: f64(30 + x), WS: u64(1 << 29), Private: u64(1 << 28)}, {PID: 9, Name: "w3wp", CPUPct: f64(2)}},
 		HTTP:        &blackbox.HTTPGroup{Queues: []blackbox.HTTPQueue{{Pool: "api", CurrentQueueSize: f64(3), ArrivalRate: f64(20)}}},
 		IIS:         &blackbox.IISGroup{Workers: []blackbox.IISWorker{{Pool: "api", PID: 9, ActiveRequests: f64(4), PingLatencyMs: f64(12)}}},
-		DiskCPU:     &blackbox.DiskCPUGroup{Disks: []blackbox.DiskSplit{{Name: "C:", ReadMs: f64(2), WriteMs: f64(3)}}, CPU: &blackbox.CPUSplit{QueueLength: f64(1), DPCPct: f64(0.5)}},
+		DiskCPU:     &blackbox.DiskCPUGroup{Disks: []blackbox.DiskSplit{{Name: "C:", ReadMs: f64(2), WriteMs: f64(3)}}, CPU: &blackbox.CPUSplit{QueueLength: f64(1), DPCPct: f64(0.5), UtilityPct: f64(83), PerfPct: f64(137.5)}},
 		SQLHost:     &blackbox.SQLHostGroup{Instances: []blackbox.SQLHostInstance{{Instance: "SQLEXPRESS", BatchRequestsPerSec: f64(100), PageLifeExpectancy: f64(900)}}},
 		CLR:         &blackbox.CLRGroup{Targets: []blackbox.CLRTarget{{Target: "w3wp", Gen0Bytes: u64(1000), PctTimeInGC: f64(2)}}},
 		Proc10:      &blackbox.Proc10Group{Targets: []blackbox.Proc10Target{{Target: "w3wp", CPUPct: f64(3), WorkingSet: u64(5000)}}},
@@ -100,7 +127,7 @@ func TestSeriesChartsEveryGroupAndNeverInventsValues(t *testing.T) {
 	}
 	for _, k := range []string{
 		"cpu", "memAvail", "memCommit", "diskQueue", "diskMs", "diskFreePct", "netInBps", "netOutBps",
-		"http.api.currentQueueSize", "iis.api.pingLatencyMs", "diskCpu.C:.readMs", "diskCpu.cpu.dpcPct",
+		"http.api.currentQueueSize", "iis.api.pingLatencyMs", "diskCpu.C:.readMs", "diskCpu.cpu.dpcPct", "diskCpu.cpu.utilityPct", "diskCpu.cpu.perfPct",
 		"sqlHost.SQLEXPRESS.batchRequestsPerSec", "clr.w3wp.gen0Bytes", "proc10.w3wp.workingSet", "procIO.w3wp.ioReadBytesPerSec",
 		"tcp.retransmitsPerSec", "tcp.states.established", "tcp.states.time-wait", "aspnet.requestWaitTimeMs",
 		"memPressure.hardFaultsPerSec", "vm.stealPct", "events.level1",

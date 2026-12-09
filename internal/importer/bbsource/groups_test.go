@@ -173,7 +173,7 @@ const hostGroupLine = `{"v":1,"run":"r","seq":2,"t":"2001-09-09T01:47:00Z","cpu"
 	`"standbyBytes":4096,"modifiedBytes":64,"freeBytes":32},` +
 	`"vm":{"balloonBytes":1048576},` +
 	`"diskCpu":{"disks":[{"name":"1 D:","readMs":20,"writesPerSec":4},{"name":"0 C:","readMs":5,"writeMs":8,"readsPerSec":2,"splitIOPerSec":1}],` +
-	`"cpu":{"queueLength":3,"privilegedPct":10,"dpcPct":1,"interruptPct":2,"utilityPct":120,"contextSwitchesPerSec":5000}}}` + "\n"
+	`"cpu":{"queueLength":3,"privilegedPct":10,"dpcPct":1,"interruptPct":2,"utilityPct":120,"perfPct":137.5,"contextSwitchesPerSec":5000}}}` + "\n"
 
 func TestHostGroupsBecomeCountersWithTheWindowsNames(t *testing.T) {
 	evs, rep, err := parse(t, good+hostGroupLine, importer.Options{})
@@ -198,6 +198,8 @@ func TestHostGroupsBecomeCountersWithTheWindowsNames(t *testing.T) {
 		{"System", "Processor Queue Length", "", "", 3},
 		{"Processor", "% Privileged Time", "_Total", "", 10},
 		{"Processor Information", "% Processor Utility", "_Total", "", 120},
+		// The processor speed against its normal speed: a boost above 100 is kept as it is.
+		{"Processor Information", "% Processor Performance", "_Total", "", 137.5},
 		// Disks are told apart by their place in the sorted names; latency is in seconds, as the Windows counter.
 		{"PhysicalDisk", "Avg. Disk sec/Read", "disk-1", "", 0.005},
 		{"PhysicalDisk", "Avg. Disk sec/Read", "disk-2", "", 0.02},

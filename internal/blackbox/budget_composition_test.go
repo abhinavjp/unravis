@@ -647,6 +647,8 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\Processor(_Total)\% Privileged Time`, 8, 0)
 	s.addRate(`\Processor(_Total)\% DPC Time`, 1, 0)
 	s.addRate(`\Processor(_Total)\% Interrupt Time`, 0.5, 0)
+	s.addRate(`\Processor Information(_Total)\% Processor Utility`, 41, 0)
+	s.addRate(`\Processor Information(_Total)\% Processor Performance`, 93, 0)
 }
 
 // compEventSource is a fake per-channel event query: one new record per call so

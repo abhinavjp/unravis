@@ -22,6 +22,7 @@ func diskCPUPaths() []string {
 		`\Processor(_Total)\% DPC Time`,
 		`\Processor(_Total)\% Interrupt Time`,
 		`\Processor Information(_Total)\% Processor Utility`,
+		`\Processor Information(_Total)\% Processor Performance`,
 		`\System\Context Switches/sec`,
 	}
 }
@@ -102,6 +103,9 @@ func diskCPUSpecs(paths []string) []CounterSpec {
 			specs = append(specs, CounterSpec{Path: p, Field: "interruptPct", Kind: KindPDHRate})
 		case p == `\Processor Information(_Total)\% Processor Utility`:
 			specs = append(specs, CounterSpec{Path: p, Field: "utilityPct", Kind: KindPDHRate})
+		case p == `\Processor Information(_Total)\% Processor Performance`:
+			// A cooked percentage like Processor Utility (PDH formats it from two samples), so the same kind and the same warm-up gate.
+			specs = append(specs, CounterSpec{Path: p, Field: "perfPct", Kind: KindPDHRate})
 		case p == `\System\Context Switches/sec`:
 			specs = append(specs, CounterSpec{Path: p, Field: "ctxSwitches", Kind: KindPDHRate})
 		}
@@ -196,6 +200,10 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	}
 	if v, ok := out["utilityPct"]; ok {
 		cpu.UtilityPct = diskF64(v) // can pass 100 on boost; never capped
+		have = true
+	}
+	if v, ok := out["perfPct"]; ok {
+		cpu.PerfPct = diskF64(v) // above 100 is boost, below 100 is throttling or power saving; never capped
 		have = true
 	}
 	if v, ok := out["ctxSwitches"]; ok {

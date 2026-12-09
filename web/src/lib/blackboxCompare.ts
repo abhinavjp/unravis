@@ -25,6 +25,7 @@ const MEANING: Record<string, string> = {
   dpcPct: 'Time spent on driver work that could not wait. A high number can point to a driver.',
   interruptPct: 'Time spent answering hardware.',
   utilityPct: 'Processor use measured against what the processors can do at their current speed. It can pass 100 %.',
+  perfPct: 'How fast the processors ran compared with their normal speed. Under 100 % means they ran slower than normal, which can be power saving or heat. Over 100 % means they boosted above it.',
   contextSwitchesPerSec: 'How often the processors switched from one thread to another.',
   readMs: 'How long the disk takes to answer one read.',
   writeMs: 'How long the disk takes to answer one write.',

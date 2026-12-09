@@ -756,6 +756,7 @@ func TestBuildCaseKeepsTheBlackboxHostFigureNames(t *testing.T) {
 		{"ASP.NET Applications", "Requests In Application Queue", "__Total__"}, {"Web Service", "Current Blocked Async I/O Requests", "_Total"},
 		{"Blackbox IIS", "Blocked Async I/O Requests/sec", ""},
 		{"PhysicalDisk", "Avg. Disk sec/Read", "disk-2"}, {"Processor Information", "% Processor Utility", "_Total"},
+		{"Processor Information", "% Processor Performance", "_Total"},
 	}
 	var ev []Event
 	for n, k := range keep {

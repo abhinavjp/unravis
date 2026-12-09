@@ -50,11 +50,11 @@ export const RECORD_GROUPS: RecordGroup[] = [
       {
         id: 'machine.cpu',
         label: 'Processor detail',
-        hint: 'Jobs lined up for the processor, and time spent on Windows and system work.',
+        hint: 'Jobs lined up for the processor, time spent on Windows and system work, and how fast the processor ran.',
         details: {
-          what: 'How busy the processor is. It counts jobs waiting in line and time spent on system work.',
+          what: 'How busy the processor is. It counts jobs waiting in line and time spent on system work, and how fast the processor ran compared with its normal speed.',
           why: 'A long queue means programs are ready but cannot run yet. The other figures show where processor time went.',
-          watch: 'A queue that stays long, or an unusual rise in Windows or interrupt time.',
+          watch: 'A queue that stays long. A rise in Windows or interrupt time. A speed under 100 %, which means the processor ran slow.',
           stored: SAMPLE_NUMBERS
         }
       },

@@ -180,7 +180,7 @@ const FIELD_NAMES: Record<string, string> = {
   readMs: 'Read time (Avg. Disk sec/Read)', writeMs: 'Write time (Avg. Disk sec/Write)', readsPerSec: 'Reads (Disk Reads/sec)',
   writesPerSec: 'Writes (Disk Writes/sec)', splitIOPerSec: 'Split reads and writes (Split IO/Sec)', queueLength: 'Processor queue (Processor Queue Length)',
   privilegedPct: 'Windows itself (% Privileged Time)', dpcPct: 'Driver work (% DPC Time)', interruptPct: 'Hardware interrupts (% Interrupt Time)',
-  utilityPct: 'Processor utility (% Processor Utility)', contextSwitchesPerSec: 'Context switches (Context Switches/sec)',
+  utilityPct: 'Processor utility (% Processor Utility)', perfPct: 'Processor speed, percent of its normal speed (% Processor Performance)', contextSwitchesPerSec: 'Context switches (Context Switches/sec)',
   batchRequestsPerSec: 'Batches (Batch Requests/sec)', userConnections: 'Connections (User Connections)', lockWaitsPerSec: 'Lock waits (Lock Waits/sec)',
   processesBlocked: 'Blocked sessions (Processes blocked)', memoryGrantsPending: 'Waiting for query memory (Memory Grants Pending)',
   pageLifeExpectancy: 'Page life expectancy', freeListStallsPerSec: 'Free list stalls (Free list stalls/sec)',
