@@ -22,34 +22,43 @@ function withoutFences(text) {
   }).join('\n').replace(/<!--[\s\S]*?-->/gu, '');
 }
 
-const meaningful = (value) => typeof value === 'string' &&
-  value.replace(/[\s|*_`~#:[\]()-]/gu, '').length > 0;
+function meaningful(value) {
+  if (typeof value !== 'string' || !value.replace(/[\s|*_`~#:[\]()-]/gu, '')) return false;
+  const plain = value.replace(/^[\s`*_~]+|[\s\p{P}`~]+$/gu, '');
+  return plain.length > 0 && !/^(?:unknown|tbd|todo|n\/a|na|none|tbc|pending|to be decided)$/iu.test(plain);
+}
 
-// Specs use a dedicated acceptance section and REQ headings with a Verification
-// table row, as in .forge/factory-complete/spec.md.
+// The repository spec has REQ sections with Verification table rows, followed
+// by a separate "Acceptance scenarios" section of Given/when/then bullets.
 export function lintSpec(spec) {
   const errors = [];
   if (typeof spec !== 'string') return { ok: false, errors: ['spec must be text'] };
   const text = withoutFences(spec);
-  const criteria = /^#{1,6}[ \t]+(?:\d+(?:\.\d+)*[.)]?[ \t]+)?acceptance criteria[ \t]*#*[ \t]*$/gimu;
+  const headings = [...text.matchAll(/^ {0,3}(#{1,6})[ \t]+([^\r\n]*)$/gmu)];
+  const criteria = /^(?:\d+(?:\.\d+)*[.)]?[ \t]+)?acceptance (?:criteria|scenarios)[ \t]*#*[ \t]*$/iu;
   let hasCriteria = false;
-  for (const match of text.matchAll(criteria)) {
-    const rest = text.slice(match.index + match[0].length);
-    const next = /^#{1,6}[ \t]+/mu.exec(rest);
-    const body = next ? rest.slice(0, next.index) : rest;
+  for (let i = 0; i < headings.length; i++) {
+    const heading = headings[i];
+    if (!criteria.test(heading[2])) continue;
+    const body = text.slice(heading.index + heading[0].length, headings[i + 1]?.index);
     if (body.split('\n').some((line) => !/^\s*#/u.test(line) && meaningful(line))) hasCriteria = true;
   }
   if (!hasCriteria) errors.push('missing acceptance criteria');
-  const headings = [...text.matchAll(/^#{1,6}[ \t]+(REQ-\d+)\b[^\r\n]*$/gmu)];
-  if (!headings.length) errors.push('no requirements found');
-  for (const heading of headings) {
-    const level = /^#+/u.exec(heading[0])[0].length;
-    const rest = text.slice(heading.index + heading[0].length);
-    const next = new RegExp(`^#{1,${level}}[ \\t]+`, 'mu').exec(rest);
-    const body = next ? rest.slice(0, next.index) : rest;
+  let hasRequirements = false;
+  for (let i = 0; i < headings.length; i++) {
+    const heading = headings[i];
+    const requirements = heading[2].match(/REQ-\d+/giu) ?? [];
+    if (!requirements.length) continue;
+    hasRequirements = true;
+    const next = headings.slice(i + 1).find((other) =>
+      other[1].length <= heading[1].length || /REQ-\d+/iu.test(other[2]));
+    const body = text.slice(heading.index + heading[0].length, next?.index);
     const rows = [...body.matchAll(/^\s*\|\s*Verification\s*\|([^|\r\n]*)\|\s*$/gimu)];
-    if (!rows.some((row) => meaningful(row[1]))) errors.push(`${heading[1]}: missing verification`);
+    if (!rows.some((row) => meaningful(row[1]))) {
+      for (const requirement of requirements) errors.push(`${requirement}: missing verification`);
+    }
   }
+  if (!hasRequirements) errors.push('no requirements found');
   return { ok: errors.length === 0, errors };
 }
 

@@ -96,6 +96,96 @@ test('each-requirement-needs-verification', () => {
   assert.equal(lintSpec(null).ok, false);
 });
 
+test('placeholder-verification-is-not-meaningful', () => {
+  const placeholders = ['unknown', 'TBD', 'TODO', 'n/a', 'na', 'none', '-', '?',
+    'tbc', 'pending', 'to be decided'];
+  for (const placeholder of placeholders) {
+    for (const value of [placeholder, placeholder.toUpperCase(), `\`${placeholder}\`.`, `${placeholder}!?`]) {
+      const result = lintSpec(spec.replace('Inspect the result.', value));
+      assert.equal(result.ok, false, `accepted placeholder ${value}`);
+      assert.ok(result.errors.includes('REQ-002: missing verification'), value);
+    }
+  }
+  assert.deepEqual(lintSpec(spec.replace('Inspect the result.', 'Verify unknown states are reported.')),
+    { ok: true, errors: [] });
+});
+
+test('acceptance-heading-variants-accept-real-scenario-format', () => {
+  const scenarioSpec = `# Specification
+
+## Requirements
+### REQ-015
+| Field | Content |
+|---|---|
+| Verification | Golden file from a captured snapshot; real read-only rehearsal output attached as evidence. |
+
+## Acceptance scenarios
+- Given the real state of 2026-12-08, when the planner runs in dry-run, then it plans exactly the nine advances of RECONCILIATION.md and writes nothing (REQ-015, REQ-013).
+
+## Success conditions (measurable)
+Targets are recorded in SCORECARD.md.
+`;
+  for (const title of ['Acceptance scenarios', 'Acceptance criteria', 'aCcEpTaNcE ScEnArIoS', 'ACCEPTANCE CRITERIA']) {
+    for (let level = 1; level <= 6; level++) {
+      const text = scenarioSpec.replace('## Acceptance scenarios', `${'#'.repeat(level)} ${title}`);
+      assert.deepEqual(lintSpec(text), { ok: true, errors: [] }, `${level} ${title}`);
+      assert.ok(lintSpec(text.replace(/- Given the real state[^\n]*/u, '<!-- no scenarios -->'))
+        .errors.includes('missing acceptance criteria'));
+    }
+  }
+  assert.deepEqual(lintSpec(scenarioSpec.replace('## Acceptance scenarios',
+    '   ## 2. Acceptance scenarios ##')), { ok: true, errors: [] });
+});
+
+test('all-requirement-heading-forms-require-their-own-verification', () => {
+  const headings = ['  ### REQ-002', '   ### Requirement REQ-002',
+    '# Requirement REQ-002', '###### REQ-002', '### Additional details for REQ-002'];
+  for (const heading of headings) {
+    const text = spec.replace('### REQ-002', heading);
+    assert.deepEqual(lintSpec(text), { ok: true, errors: [] }, heading);
+    const missing = text.replace('| Verification | Inspect the result. |', '| Verification | TBD |');
+    assert.ok(lintSpec(missing).errors.includes('REQ-002: missing verification'), heading);
+    const absent = text.replace('| Verification | Inspect the result. |', '');
+    assert.ok(lintSpec(absent).errors.includes('REQ-002: missing verification'), heading);
+  }
+  const nested = `## Acceptance criteria
+- Criterion.
+### REQ-001
+#### Requirement REQ-002
+| Verification | Check the second requirement. |
+`;
+  assert.deepEqual(lintSpec(nested).errors, ['REQ-001: missing verification']);
+  const following = `## Acceptance criteria
+- Criterion.
+  ### REQ-001
+  ### REQ-002
+| Verification | Check the second requirement. |
+`;
+  assert.deepEqual(lintSpec(following).errors, ['REQ-001: missing verification']);
+  const multiple = `## Acceptance criteria
+- Criterion.
+### Requirements REQ-001 and REQ-002
+| Verification | unknown |
+`;
+  assert.deepEqual(lintSpec(multiple).errors,
+    ['REQ-001: missing verification', 'REQ-002: missing verification']);
+  assert.deepEqual(lintSpec(`${spec}\n\`\`\`\n### REQ-003\n\`\`\`\n`), { ok: true, errors: [] });
+});
+
+test('spec-cli-enforces-heading-and-placeholder-checks', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'judge-spec-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'spec.md');
+  const text = spec.replace('Acceptance criteria', 'Acceptance scenarios')
+    .replace('### REQ-002', '  ### Requirement REQ-002');
+  fs.writeFileSync(file, text);
+  assert.equal(run('spec', file).status, 0);
+  fs.writeFileSync(file, text.replace('Inspect the result.', '`unknown`.'));
+  const result = run('spec', file);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /REQ-002: missing verification/u);
+});
+
 test('plan-lint-retains-structured-checks-and-eval-rules', (t) => {
   const dir = copyPlan(t);
   editEval(dir, (value) => {
@@ -122,6 +212,7 @@ test('templates-quote-facts-and-preserve-authority', () => {
     assert.match(prompt, /artifact digests/u);
     assert.match(prompt, /PAUSE/u);
     assert.match(prompt, /write tools or network access/u);
+    if (kind === 'spec') assert.match(prompt, /not a placeholder such as `unknown` or `TBD`/u);
     assert.throws(() => fillPrompt(kind, { ...request, context: { ...request.context, evidence: null } }, { env: {} }),
       /missing fact: evidence/u);
     const redacted = fillPrompt(kind, { ...request, context: { ...request.context, evidence: 'log planted-value-123' } },
