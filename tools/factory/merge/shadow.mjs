@@ -131,6 +131,15 @@ export function recordPlan({ pr, input, policy, timestamp }, {
   if (!prNumber(pr) || input?.pr?.number !== pr || !sha(input?.pr?.head)) {
     throw new Error('invalid merge shadow pass');
   }
+  // Do not manufacture missing guard facts. Invalid but present facts are left
+  // to the guard, so its hold and reasons remain part of the shadow record.
+  if (input.level == null ||
+      ['baseSha', 'changedFiles', 'headBranch', 'headRepo', 'baseRepo', 'draft', 'mergeable']
+        .some((field) => input.pr[field] == null) ||
+      Array.isArray(input.statuses?.entries) &&
+        input.statuses.entries.some((status) => object(status) && status.baseSha == null)) {
+    throw new Error('missing merge guard inputs');
+  }
   if (input.pr.state !== 'open' || input.pr.mergedAt != null || input.pr.closedAt != null) {
     throw new Error('pull request already decided');
   }

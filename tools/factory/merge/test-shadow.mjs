@@ -11,6 +11,7 @@ import { verify } from '../conduct/autonomy.mjs';
 import { comparePlans, readPlans, recordPlan, writeL3Evidence } from './shadow.mjs';
 
 const head = 'a'.repeat(40);
+const baseSha = 'c'.repeat(40);
 const gates = ['packets-verified', 'prepush', 'merge-sentinel', 'ci-green'];
 const policy = { owner: 'owner', factory: 'factory-bot[bot]', requiredGates: gates };
 const paths = ['tools/factory/lib', 'tools/factory/conduct', 'tools/factory/dispatch',
@@ -20,13 +21,15 @@ const base = Date.UTC(2026, 0, 1);
 const at = (ms) => new Date(base + ms).toISOString();
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 
-function input(rev = head, file = 'web/app.js') {
+function input(rev = head, file = 'docs/notes/a.md') {
   const observed = (entries) => ({ head: rev, complete: true, entries });
   return {
-    pr: { head: rev, state: 'open', author: 'owner', headRepo: 'owner/repo', baseRepo: 'owner/repo', base: 'develop' },
+    level: 2,
+    pr: { head: rev, baseSha, changedFiles: 1, headBranch: 'claude/task', draft: false, mergeable: true,
+      state: 'open', author: 'owner', headRepo: 'owner/repo', baseRepo: 'owner/repo', base: 'develop' },
     files: observed([{ filename: file, status: 'modified' }]), labels: observed([]),
     blockers: observed([]), risk: observed([{ path: file, risky: false }]),
-    statuses: observed(gates.map((gate) => ({ context: `factory/${gate}`, state: 'success', rev }))),
+    statuses: observed(gates.map((gate) => ({ context: `factory/${gate}`, state: 'success', rev, baseSha }))),
   };
 }
 
@@ -293,6 +296,72 @@ test('guard-identity-and-unknowns-fail-closed', (t) => {
   assert.throws(() => f.add(2, 2), /dirty or unreadable/u);
 });
 
+test('missing-new-guard-inputs-are-not-recorded', (t) => {
+  const f = fixture(t);
+  const missing = [
+    (facts, value) => { facts.level = value; },
+    ...['baseSha', 'changedFiles', 'headBranch', 'headRepo', 'baseRepo', 'draft', 'mergeable']
+      .map((field) => (facts, value) => { facts.pr[field] = value; }),
+    ...gates.map((_, index) => (facts, value) => { facts.statuses.entries[index].baseSha = value; }),
+  ];
+  for (const remove of missing) for (const value of [undefined, null]) {
+    const facts = input();
+    facts.pr.number = 1;
+    remove(facts, value);
+    assert.throws(() => recordPlan({ pr: 1, input: facts, policy },
+      { directory: f.directory, run: f.run, now: () => base + 1 }), /missing merge guard inputs/u);
+  }
+  assert.deepEqual(f.read(), []);
+});
+
+test('recorded-plans-use-observed-guard-inputs', (t) => {
+  const f = fixture(t);
+  const variants = [
+    [(facts) => { facts.pr.baseSha = 'b'.repeat(40); }, 'not at base'],
+    [(facts) => { facts.statuses.entries[2].baseSha = 'b'.repeat(40); }, 'not at base'],
+    [(facts) => { facts.pr.changedFiles = 2; }, 'count is unknown or mismatched'],
+    [(facts) => { facts.pr.headBranch = 'other/task'; }, 'not a claude branch'],
+    [(facts) => { facts.pr.headRepo = 'fork/repo'; }, 'unknown or a fork'],
+    [(facts) => { facts.pr.baseRepo = 'other/repo'; }, 'unknown or a fork'],
+    [(facts) => { facts.pr.draft = true; }, 'draft'],
+    [(facts) => { facts.pr.mergeable = false; }, 'not mergeable'],
+    [(facts) => { facts.level = 1; }, 'level below 2'],
+    [(facts) => {
+      facts.files.entries = Array.from({ length: 301 }, (_, i) => ({ filename: `internal/report/${i}.go`, status: 'modified' }));
+      facts.pr.changedFiles = facts.files.entries.length;
+      facts.risk.entries = facts.files.entries.map(({ filename }) => ({ path: filename, risky: false }));
+    }, 'too many files'],
+    [(facts) => {
+      facts.files.entries[0].filename = 'internal/author/x.go';
+      facts.risk.entries[0].path = 'internal/author/x.go';
+    }, 'excluded path: internal/author/x.go'],
+  ];
+  for (const [index, [change, reason]] of variants.entries()) {
+    const facts = input();
+    facts.pr.number = index + 1;
+    change(facts);
+    const row = recordPlan({ pr: facts.pr.number, input: facts, policy },
+      { directory: f.directory, run: f.run, now: () => base + index + 1 });
+    assert.equal(row.plan, 'hold');
+    assert.ok(row.reasons.some((entry) => entry.includes(reason)), JSON.stringify(row.reasons));
+  }
+  const facts = input(head, 'internal/report/x.go');
+  facts.pr.number = variants.length + 1;
+  facts.pr.baseSha = 'd'.repeat(64);
+  facts.statuses.entries.forEach((status) => { status.baseSha = facts.pr.baseSha; });
+  facts.level = 3;
+  const row = recordPlan({ pr: facts.pr.number, input: facts, policy },
+    { directory: f.directory, run: f.run, now: () => base + variants.length + 1 });
+  assert.equal(row.plan, 'merge');
+  assert.deepEqual(row.reasons, []);
+  facts.pr.number++;
+  facts.files.entries = Array.from({ length: 300 }, (_, i) => ({ filename: `internal/report/${i}.go`, status: 'modified' }));
+  facts.pr.changedFiles = facts.files.entries.length;
+  facts.risk.entries = facts.files.entries.map(({ filename }) => ({ path: filename, risky: false }));
+  assert.equal(recordPlan({ pr: facts.pr.number, input: facts, policy },
+    { directory: f.directory, run: f.run, now: () => base + variants.length + 2 }).plan, 'merge');
+});
+
 test('decision-clock-follows-guard-evaluation', (t) => {
   const f = fixture(t);
   const facts = input();
@@ -419,13 +488,15 @@ test('concurrent-recordings-preserve-sequence-and-chain', async (t) => {
     import { recordPlan } from ${JSON.stringify(new URL('./shadow.mjs', import.meta.url).href)};
     const [directory, release, id] = process.argv.slice(1);
     const head = 'a'.repeat(40);
+    const baseSha = 'c'.repeat(40);
     const gates = ['packets-verified', 'prepush', 'merge-sentinel', 'ci-green'];
     const observed = entries => ({ head, complete: true, entries });
-    const input = { pr: { number: Number(id), head, state: 'open', author: 'owner',
+    const input = { level: 2, pr: { number: Number(id), head, baseSha, changedFiles: 1,
+      headBranch: 'claude/task', draft: false, mergeable: true, state: 'open', author: 'owner',
       headRepo: 'owner/repo', baseRepo: 'owner/repo', base: 'develop' },
-      files: observed([{ filename: 'web/app.js', status: 'modified' }]), labels: observed([]),
-      blockers: observed([]), risk: observed([{ path: 'web/app.js', risky: false }]),
-      statuses: observed(gates.map(gate => ({ context: 'factory/' + gate, state: 'success', rev: head }))) };
+      files: observed([{ filename: 'docs/notes/a.md', status: 'modified' }]), labels: observed([]),
+      blockers: observed([]), risk: observed([{ path: 'docs/notes/a.md', risky: false }]),
+      statuses: observed(gates.map(gate => ({ context: 'factory/' + gate, state: 'success', rev: head, baseSha }))) };
     const policy = { get owner() {
       if (id === '1' && !fs.existsSync(release)) {
         process.send('entered');
@@ -459,6 +530,7 @@ test('concurrent-recordings-preserve-sequence-and-chain', async (t) => {
   const records = f.read();
   assert.deepEqual(records.map((row) => row.seq), [1, 2]);
   assert.deepEqual(records.map((row) => row.pr), [1, 2]);
+  assert.deepEqual(records.map((row) => row.plan), ['merge', 'merge']);
   assert.equal(records[1].prev, digest(`${JSON.stringify(records[0])}\n`));
 });
 
