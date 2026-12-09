@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, gitIdentity } from './git-test-helper.mjs';
 import { advance, block, closeOnMerge, gate, init, invalidate, listItems, readState, validateState } from './lib/state.mjs';
 
 const item = 'fixture';
@@ -87,7 +88,7 @@ test('done-on-merge-lists-unmet', (t) => {
 
   const verifiedRoot = fixture(t);
   for (const names of [['packets-verified', 'prepush'], ['merge-sentinel']]) {
-    for (const name of names) gate(verifiedRoot, item, name, 'pass', { evidence });
+    for (const name of names) gate(verifiedRoot, item, name, 'pass', { evidence, manual: name === 'merge-sentinel' });
     advance(verifiedRoot, item);
   }
   const verified = closeOnMerge(verifiedRoot, item, closedBy([]), verifiedMerge);
@@ -102,7 +103,7 @@ test('done-on-merge-lists-unmet', (t) => {
   gate(observedRoot, item, 'prepush', 'fail', { evidence });
   closeOnMerge(observedRoot, item, merge, verifiedMerge);
   invalidate(observedRoot, item, 'review', 'Recheck review');
-  gate(observedRoot, item, 'merge-sentinel', 'pass', { evidence });
+  gate(observedRoot, item, 'merge-sentinel', 'pass', { evidence, manual: true });
   closeOnMerge(observedRoot, item, merge, verifiedMerge);
   invalidate(observedRoot, item, 'merge', 'Recheck merge');
   gate(observedRoot, item, 'ci-green', 'pass', { evidence });
@@ -215,7 +216,7 @@ test('done requires closure or passed required gates', (t) => {
 
   const evidence = ['proof.txt'];
   for (const names of [['packets-verified', 'prepush'], ['merge-sentinel'], ['ci-green']]) {
-    for (const name of names) gate(root, item, name, 'pass', { evidence });
+    for (const name of names) gate(root, item, name, 'pass', { evidence, manual: name === 'merge-sentinel' });
     if (names[0] !== 'ci-green') advance(root, item);
   }
   const verified = closeOnMerge(root, item, closedBy([]), verifiedMerge);
@@ -248,6 +249,7 @@ test('default verifier uses git ancestry and fails closed', (t) => {
   const root = fixture(t);
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))),
+    ...gitIdentity,
     GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
     GIT_CONFIG_SYSTEM: process.platform === 'win32' ? 'NUL' : '/dev/null',
   };
@@ -257,9 +259,7 @@ test('default verifier uses git ancestry and fails closed', (t) => {
     return result.stdout.trim();
   }
   git(['init', '-q']);
-  git(['config', 'user.name', 'Fixture']);
-  git(['config', 'user.email', 'fixture@example.invalid']);
-  git(['config', 'commit.gpgsign', 'false']);
+  configureGitIdentity(root, env);
   git(['commit', '-q', '--allow-empty', '-m', 'A']);
   git(['commit', '-q', '--allow-empty', '-m', 'B']);
   const sha = git(['rev-parse', 'HEAD']);

@@ -87,3 +87,13 @@ node tools/factory/conduct/test-derive.mjs
 node tools/factory/test-closedby.mjs
 node tools/factory/rounds/test-desk.mjs
 node tools/ci/test-prepush-scoped.mjs
+node tools/factory/conduct/test-planner.mjs
+node tools/factory/conduct/test-executor.mjs
+node tools/factory/conduct/test-escalation-summary.mjs
+node tools/factory/conduct/test-conduct.mjs
+node tools/factory/conduct/test-autonomy.mjs
+node tools/factory/attest/test-attest.mjs
+node tools/factory/attest/test-bundle.mjs
+node tools/factory/test-hand-recorded.mjs
+node tools/factory/test-statuses-labels.mjs
+node tools/factory/dispatch/test-fill.mjs

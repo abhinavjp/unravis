@@ -7,12 +7,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from '../git-test-helper.mjs';
 import { evalTask } from './eval.mjs';
 import { lint, loadPlan } from './lint.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(here, 'fixtures', 'clean');
 const dirs = [];
+test.after(installGitIdentity());
 test.after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
 const tmp = (prefix) => { const d = mkdtempSync(join(tmpdir(), prefix)); dirs.push(d); return d; };
@@ -63,6 +65,7 @@ function makeRepo(opts = {}) {
     writeFileSync(join(dir, f), text);
   }
   git(dir, 'init', '-q');
+  configureGitIdentity(dir);
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'base');
   git(dir, 'update-ref', 'refs/remotes/origin/develop', 'HEAD');

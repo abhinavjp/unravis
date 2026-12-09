@@ -22,7 +22,8 @@ function run(args, code = 0, expected, options = {}) {
 }
 
 const gate = (name, result = 'pass', ...refs) =>
-  run(['gate', 'alpha', name, result, ...refs.flatMap((ref) => ['--evidence', ref])]);
+  run(['gate', 'alpha', name, result, ...refs.flatMap((ref) => ['--evidence', ref]),
+    ...(['goal-recorded', 'spec-complete', 'plan-complete', 'merge-sentinel'].includes(name) ? ['--manual'] : [])]);
 const gate_for = (item, name, ref) => run(['gate', item, name, 'pass', '--evidence', ref]);
 const advance = (code, expected) => run(['advance', 'alpha'], code, expected);
 

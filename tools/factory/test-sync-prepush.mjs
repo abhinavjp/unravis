@@ -6,10 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from './git-test-helper.mjs';
 import { resultPath } from './lib/gate-result.mjs';
 import { init, readState } from './lib/state.mjs';
 import { main, sync } from './sync.mjs';
 
+test.after(installGitIdentity());
 const cli = fileURLToPath(new URL('./factory.mjs', import.meta.url));
 const enforcedEnv = { ...process.env, FACTORY_EVIDENCE_ENFORCED_FROM: '2000-01-01' };
 const branch = 'feat/fixture';
@@ -41,6 +43,7 @@ function fixture(t, { go = false, start = true, postHook = false } = {}) {
   };
 
   git('init', '-q', '-b', 'main');
+  configureGitIdentity(root);
   let base = put('README.md', 'Base\n');
   if (postHook) base = put('tools/ci/prepush-post/fixture.sh', '#!/bin/sh\nexit 0\n');
   git('checkout', '-qb', branch);
@@ -238,9 +241,6 @@ test('legacy-literal-prepush-arg-accepted-during-shadow', (t) => {
 
 test('committed-result-evidence-valid-in-fresh-clone', (t) => {
   const f = fixture(t);
-  f.git('config', 'user.name', 'Fixture');
-  f.git('config', 'user.email', 'fixture@example.invalid');
-  f.git('config', 'commit.gpgsign', 'false');
   f.git('config', 'core.hooksPath', '.git/no-hooks');
   f.write();
   const r = spawnSync(process.execPath, [cli, '--root', f.root, 'sync', '--prepush', f.file, '--commit'],
@@ -254,6 +254,7 @@ test('committed-result-evidence-valid-in-fresh-clone', (t) => {
   const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-clone-'));
   t.after(() => fs.rmSync(clone, { recursive: true, force: true, maxRetries: 5 }));
   f.git('clone', '-q', f.root, clone);
+  configureGitIdentity(clone);
   assert.equal(fs.existsSync(path.join(clone, '.git', 'factory')), false);
   const validate = spawnSync(process.execPath, [cli, '--root', clone, 'validate'], { encoding: 'utf8', env: enforcedEnv });
   assert.equal(validate.status, 0, validate.stderr);
