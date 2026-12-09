@@ -7,6 +7,7 @@
     { "id": "P-drives-recorder", "what": "FID-22 recorder side (70658518)", "lapse": "D-2026-12-06-1", "hubReviewJob": 104768 },
     { "id": "P-drives-routes", "what": "FID-22 routes + CLI + MCP + Code Mode", "hubJob": 104765 },
     { "id": "P-sql-proto-sync", "what": "prototype SQL check list synced with develop (deadlock event times BL-810, plan fingerprints BL-822)", "hubJob": 105034 },
-    { "id": "P-gate-covers", "what": "gate picture covers, case scroll reset, per-screen baselines (edited directly by the factory session, then reviewed by a hub job)", "lapse": "D-2026-12-06-1", "hubReviewJob": 105062 }
+    { "id": "P-gate-covers", "what": "gate picture covers, case scroll reset, per-screen baselines (edited directly by the factory session, then reviewed by a hub job)", "lapse": "D-2026-12-06-1", "hubReviewJob": 105062 },
+    { "id": "P-record-levels-ui", "what": "Recorder level picker screen under Process list (BL-1018 UI): hub patch 106398 rejected, built in the session, independent hub review", "lapse": "D-2026-12-10-1", "hubReviewJob": 106406 }
   ]
 }
