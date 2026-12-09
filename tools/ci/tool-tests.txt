@@ -102,3 +102,4 @@ node tools/factory/dispatch/test-dispatch.mjs
 node tools/factory/dispatch/test-recovery.mjs
 node tools/factory/judge/test-lint.mjs
 node tools/factory/judge/test-review-diagnosis.mjs
+node tools/factory/actors/test-implement.mjs
