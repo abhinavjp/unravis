@@ -70,6 +70,8 @@
       const pc = await blackboxApi.thisPc();
       scopeOld = pc.installed && recorderTooOldForLevels(pc.recorderCapabilities);
       updateNote = scopeOld ? LV.updateFailed : LV.updated;
+      // The button is gone once the recorder is new enough: put the keyboard on the chosen level so it is not dropped onto the page.
+      if (!scopeOld) { await tick(); document.querySelector<HTMLInputElement>('[data-levels] input[data-level]:checked, [data-levels] input[data-level]')?.focus(); }
     } catch { updateNote = LV.updateFailed; }
   }
   const isRecorder = $derived(area === 'recorder' && !!settings);
@@ -154,7 +156,7 @@
       fresh += 1;
       // What the recorder now says it can do decides the words about text that was already kept; a failed read just gives the older words.
       const textLine = area === 'sql' ? queryTextLine(wasText, !!saved.ticks.qtext, await blackboxApi.thisPc().catch(() => undefined)) : '';
-      const levelLine = levelMoved ? ' ' + LV.savedStrip(wasLevel, levelOf(saved)) : wasPl && !saved.ticks.processes && area === 'recorder' ? ' ' + LV.listOff : '';
+      const levelLine = area !== 'recorder' ? '' : wasPl && !saved.ticks.processes ? ' ' + LV.listOff : levelMoved ? ' ' + LV.savedStrip(wasLevel, levelOf(saved)) : '';
       message = T.saved(shortOf(catalog, saved)) + levelLine + (answer.savedUntested ? T.savedUntested : '') + (textLine ? ' ' + textLine : '');
       await onSaved?.();
       return true;

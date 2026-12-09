@@ -70,11 +70,11 @@
       {/each}
     </fieldset>
     {#if reason}<p class="lv-reason" data-levels-reason>{reason}</p>{/if}
-    {#if lvBlocked === 'old'}
-      <div class="lv-act"><button type="button" class="btn" data-act="levels-update" data-key="levels-update" data-levels-update onclick={() => onUpdateRecorder?.()}>{LV.updateButton}</button>
+    {#if lvBlocked === 'old' || updateNote}
+      <div class="lv-act">{#if lvBlocked === 'old'}<button type="button" class="btn" data-act="levels-update" data-key="levels-update" data-levels-update onclick={() => onUpdateRecorder?.()}>{LV.updateButton}</button>{/if}
         <span class="hint" role="status" aria-live="polite" data-levels-update-note>{updateNote}</span></div>
     {/if}
-    <p class="lv-say" class:pend={!!LV.pending(savedScope ?? DEFAULT_LEVEL, now)} role="status" aria-live="polite" data-levels-pending>{lvBlocked ? '' : LV.pending(savedScope ?? DEFAULT_LEVEL, now)}</p>
+    <p class="lv-say" class:pend={!lvBlocked && !!LV.pending(savedScope ?? DEFAULT_LEVEL, now)} role="status" aria-live="polite" data-levels-pending>{lvBlocked ? '' : LV.pending(savedScope ?? DEFAULT_LEVEL, now)}</p>
     <details class="lv-more" data-levels-fold bind:open={foldOpen}>
       <summary>{foldOpen ? LV.foldLess : LV.fold}</summary>
       <div class="lv-more-body">

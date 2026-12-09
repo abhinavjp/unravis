@@ -100,3 +100,68 @@ for (const size of SIZES) {
     });
   });
 }
+
+// Added after the independent review: saving with Process list off, Update the recorder, and going back to Top 10.
+test.describe('1440 px review follow-ups', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  async function open(page: import('@playwright/test').Page, caps?: { list: string[] }) {
+    const world = await stubWorld(page, 'redis', {});
+    world.failed = false;
+    const rec = await stubRecord(page);
+    if (caps) {
+      await page.route(/\/api\/blackbox\/this-pc$/, async (route) => {
+        const response = await route.fetch();
+        const data = await response.json();
+        data.recorderCapabilities = caps.list;
+        await route.fulfill({ response, json: data });
+      });
+      await page.route('**/api/blackbox/this-pc/update', async (route) => {
+        caps.list = ['sql.textPurge', 'record.processScope'];
+        await route.fulfill({ json: { ok: true, updated: true, wasRunning: true, restarted: true } });
+      });
+    }
+    const pop = await openStatus(page, 'web-a');
+    await openArea(pop, 'recorder');
+    const panel = pop.locator('[data-record-pick="recorder"]');
+    await panel.locator(':scope > summary').click();
+    const levels = panel.locator('[data-levels]');
+    await expect(levels).toBeVisible();
+    return { rec, panel, levels };
+  }
+
+  test('BL1018 levels: saving with Process list off from a higher level says the list is off, not "back to Top 10"', async ({ page }) => {
+    const { rec, panel, levels } = await open(page);
+    await levels.locator('[data-level="top50"]').check();
+    await panel.locator('[data-record-save]').click();
+    await expect(levels.locator('[data-levels-saved]')).toHaveText('Saved now: Top 50.');
+    await panel.locator('[data-tick="processes"]').uncheck();
+    await expect(levels.locator('[data-levels-pending]')).toHaveText('');
+    await panel.locator('[data-record-save]').click();
+    await expect(panel.locator('[data-record-message]')).toContainText('Process list is now off. No programs are recorded.');
+    await expect(panel.locator('[data-record-message]')).not.toContainText('Back to the Top 10');
+    expect(rec.saves[1]).toMatchObject({ area: 'recorder', processScope: 'top10' });
+  });
+
+  test('BL1018 levels: going back to Top 10 after a higher level is saved sends top10 and says so', async ({ page }) => {
+    const { rec, panel, levels } = await open(page);
+    await levels.locator('[data-level="top100"]').check();
+    await panel.locator('[data-record-save]').click();
+    await expect(levels.locator('[data-levels-saved]')).toHaveText('Saved now: Top 100.');
+    await levels.locator('[data-level="top10"]').check();
+    await expect(levels.locator('[data-levels-pending]')).toHaveText('Not saved yet. Press Save to go back to the Top 10, about 14 MB a day.');
+    await panel.locator('[data-record-save]').click();
+    await expect(panel.locator('[data-record-message]')).toContainText('Back to the Top 10.');
+    expect(rec.saves[1]).toMatchObject({ processScope: 'top10' });
+  });
+
+  test('BL1018 levels: Update the recorder frees the radios, keeps its answer on the screen and keeps the keyboard in the picker', async ({ page }) => {
+    const { levels } = await open(page, { list: ['sql.textPurge'] });
+    await expect(levels.locator('[data-level="top50"]')).toBeDisabled();
+    await levels.locator('[data-levels-update]').click();
+    await expect(levels.locator('[data-levels-update-note]')).toHaveText('Recorder updated.');
+    await expect(levels.locator('[data-level="top50"]')).toBeEnabled();
+    await expect(levels.locator('[data-levels-update]')).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('name'))).toBe('scope-level');
+  });
+});
