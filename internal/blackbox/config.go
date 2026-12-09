@@ -62,10 +62,10 @@ type Record struct {
 	// Processes records the process list: the busiest 10 by processor and the 5 largest by memory, plus any
 	// selected target. Without them the web server process row in Step 5 says Cannot test yet.
 	Processes bool `json:"processes"`
-	// ProcessScope says how much of the process list is recorded: "top" (the default, also when absent) keeps the busiest
-	// 10 and the 5 largest; "all" keeps every process, up to MaxAllProcRows a sample, and costs far more space (see
-	// docs/blackbox/PROC-CAP-MEASUREMENT.md). An older recorder refuses the key (CapProcessScope says whether this one
-	// reads it). It has no effect when Processes is off.
+	// ProcessScope says how much of the process list is recorded: top10 (the default, also when absent) keeps the busiest
+	// 10 and the 5 largest; top5, top20, top50, top100 keep N by CPU and (N+1)/2 by memory; "all" keeps every process,
+	// up to MaxAllProcRows a sample, and costs far more space (see docs/blackbox/PROC-CAP-MEASUREMENT.md). An older
+	// recorder refuses the key (CapProcessScope says whether this one reads it). It has no effect when Processes is off.
 	ProcessScope string `json:"processScope,omitempty"`
 	// LogsCatalogue records names, sizes and times of the IIS and application
 	// logs. Never their content.

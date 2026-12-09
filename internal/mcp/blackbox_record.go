@@ -33,10 +33,13 @@ const bbrQueryTextConfirm = "Keeping query text needs your confirmation: it can 
 const bbrTextOld = "Update the Blackbox on this PC first. Older recorders keep query text only on the Deep base."
 
 // bbrScopeWords is the plain cost of the "all" process scope, the same words every door shows (internal/blackbox ProcessScopeCostWords; a test keeps them equal).
+// bbrScopeValues are the process list levels the recorder reads (internal/blackbox ProcessScopeLevels, plus the legacy top; a test keeps them equal).
+var bbrScopeValues = []string{"top5", "top10", "top20", "top50", "top100", "all", "top"}
+
 const bbrScopeWords = "Every process records every program on the server (up to 600 a reading) with its id and start time, instead of the busiest 10 by processor and the 5 largest by memory. " +
 	"It costs disk space, not processor: about 85 KB a reading instead of 2 KB, which is about 490 MB a day instead of 12 MB for the process list " +
 	"(measured on a PC with about 650 programs, one reading every 15 seconds). With the default 2 GB history limit that keeps about 4 days of history instead of 7. " +
-	"The default, top, is light."
+	"The default, top10, is light."
 
 // bbrScopeOld is the sentence the dashboard sends for a recorder that cannot record every process (a 409 with the reason recorder-too-old).
 const bbrScopeOld = "Update the Blackbox on this PC first. Older recorders cannot record every process."
@@ -395,7 +398,7 @@ func (b *Bridge) blackboxGetRecord(ctx context.Context, raw json.RawMessage) (an
 	return map[string]any{
 		"area": args.Area, "startingPoint": sel.StartingPoint, "basedOn": sel.BasedOn, "custom": sel.Custom, "changes": sel.Changes,
 		"selected": sel.Selected, "counters": sel.Counters, "textSize": textSize, "processScope": processScope,
-		"note": "What the Blackbox on this PC records now for this area, read from its saved settings. startingPoint is the named set the ticks add up to, or custom when they match none; basedOn is the set they are measured against and changes is how many ticks differ from it. selected are the ticked item ids (always-on items are not listed: they are not a choice). counters is the parent tick of the Windows counters (SQL Server only, otherwise null). textSize is how many characters of a heavy query's text are kept (SQL Server only; whether text is kept is decided elsewhere and is not shown here). processScope is how much of the process list the recorder area records, top or all (recorder only, otherwise null): " + bbrScopeWords,
+		"note": "What the Blackbox on this PC records now for this area, read from its saved settings. startingPoint is the named set the ticks add up to, or custom when they match none; basedOn is the set they are measured against and changes is how many ticks differ from it. selected are the ticked item ids (always-on items are not listed: they are not a choice). counters is the parent tick of the Windows counters (SQL Server only, otherwise null). textSize is how many characters of a heavy query's text are kept (SQL Server only; whether text is kept is decided elsewhere and is not shown here). processScope is how much of the process list the recorder area records, top5, top10, top20, top50, top100 or all (recorder only, otherwise null): " + bbrScopeWords,
 	}, nil
 }
 
@@ -449,8 +452,8 @@ func (b *Bridge) blackboxSetRecord(ctx context.Context, raw json.RawMessage) (an
 		if args.Area != "recorder" {
 			return nil, coded(CodeInvalidArguments, "processScope applies to the recorder area only")
 		}
-		if args.ProcessScope != "top" && args.ProcessScope != "all" {
-			return nil, coded(CodeInvalidArguments, "processScope must be top or all")
+		if !slices.Contains(bbrScopeValues, args.ProcessScope) {
+			return nil, coded(CodeInvalidArguments, "processScope must be one of: top5, top10, top20, top50, top100, all")
 		}
 	}
 	var in bbrPlanIn
@@ -482,7 +485,7 @@ func blackboxRecordTools() []map[string]any {
 			"items": map[string]any{"type": "string", "pattern": bbrIDPattern.String()}}
 	}
 	textSize := map[string]any{"type": "integer", "description": "Command line only: the longest query text kept for one statement (500, 1000, 2000 or 4000). An AI tool is refused."}
-	scopeProp := map[string]any{"type": "string", "enum": []any{"top", "all"}, "description": "Recorder area only: top (the default) records the busiest 10 programs by processor and the 5 largest by memory; all records every program (up to 600 a reading), which uses far more disk. " + bbrScopeWords}
+	scopeProp := map[string]any{"type": "string", "enum": []any{"top5", "top10", "top20", "top50", "top100", "all", "top"}, "description": "Recorder area only: top5, top10 (default), top20, top50, top100 or all. Top10 (the default) records the busiest 10 programs by processor and the 5 largest by memory; all records every program (up to 600 a reading), which uses far more disk. " + bbrScopeWords}
 	textConfirm := map[string]any{"type": "boolean", "description": "Command line only: a person's yes to keeping query text. An AI tool is refused."}
 	common := "Read-only: it never changes the recorder's settings. Reads the Blackbox on this PC only. Works only for an AI tool run by the person on this PC, never for an AI host with a limited grant. It counts against the Blackbox tools' limit of 6 calls a minute, one at a time."
 	defs := []struct {
@@ -491,9 +494,9 @@ func blackboxRecordTools() []map[string]any {
 	}{
 		{"blackbox_list_items", "Live query. Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) the starting points (Standard, Everything, Deep, ...), the groups and every item with its kind, cost (Light, Medium, Heavier), how often it runs, what it needs and the figures it gives. It is the one catalog the Unravis app, the command line and Code Mode read. Leave area out for all four. " + common,
 			object(map[string]any{"area": area("One area; leave out for all four")})},
-		{"blackbox_get_record", "Live query. What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the ticks add up to (or custom), how many ticks differ from it and the ticked item ids. Use the ids with blackbox_list_items. For the recorder area it also gives processScope (top or all): how much of the process list is recorded. Every process (all) is opt-in and costs disk, not processor: about 85 KB a reading instead of 2 KB, about 490 MB a day instead of 12 MB, about 4 days of history at the default 2 GB limit instead of 7. " + common,
+		{"blackbox_get_record", "Live query. What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the ticks add up to (or custom), how many ticks differ from it and the ticked item ids. Use the ids with blackbox_list_items. For the recorder area it also gives processScope (top5, top10, top20, top50, top100 or all): how much of the process list is recorded. Every process (all) is opt-in and costs disk, not processor: about 85 KB a reading instead of 2 KB, about 490 MB a day instead of 12 MB, about 4 days of history at the default 2 GB limit instead of 7. " + common,
 			object(map[string]any{"area": area("The area to read")}, "area")},
-		{"blackbox_set_record", "Live query. Plan a change to what the Blackbox on this PC records for one area. PLAN ONLY: nothing is written. Give a startingPoint (a name from blackbox_list_items), and/or ids to tick or untick on top of it (or on top of what is saved). It answers what would change: the ids that would turn on and off, what the area would record, and the settings that would be saved. An id that needs another (see needs) must have that one ticked too. The change itself is made by the person in the Blackbox page of the Unravis app. Ticking qtext (keeping query text) is refused here: it can only be switched on in the Unravis window or the command line, where a person confirms it; unticking it is allowed. A custom SQL set needs a recorder that can read it; an older one is refused with a plain message. For the recorder area you can also give processScope: top (default) or all. All records every program (up to 600 a reading) instead of the busiest 10 by processor and 5 by memory, uses far more disk (about 85 KB a reading instead of 2 KB, about 490 MB a day instead of 12 MB, about 4 days of history at the default 2 GB limit instead of 7) and needs a recorder that can read it. " + common,
+		{"blackbox_set_record", "Live query. Plan a change to what the Blackbox on this PC records for one area. PLAN ONLY: nothing is written. Give a startingPoint (a name from blackbox_list_items), and/or ids to tick or untick on top of it (or on top of what is saved). It answers what would change: the ids that would turn on and off, what the area would record, and the settings that would be saved. An id that needs another (see needs) must have that one ticked too. The change itself is made by the person in the Blackbox page of the Unravis app. Ticking qtext (keeping query text) is refused here: it can only be switched on in the Unravis window or the command line, where a person confirms it; unticking it is allowed. A custom SQL set needs a recorder that can read it; an older one is refused with a plain message. For the recorder area you can also give processScope: top5, top10 (default), top20, top50, top100 or all. All records every program (up to 600 a reading) instead of the busiest 10 by processor and 5 by memory, uses far more disk (about 85 KB a reading instead of 2 KB, about 490 MB a day instead of 12 MB, about 4 days of history at the default 2 GB limit instead of 7) and needs a recorder that can read it. " + common,
 			object(map[string]any{"area": area("The area to plan a change for"),
 				"startingPoint": map[string]any{"type": "string", "pattern": bbrIDPattern.String(), "description": "A starting point id from blackbox_list_items for the same area, for example standard, everything or deep (sql). The ticks and unticks are applied on top of it."},
 				"tick":          idList("Item ids to turn on"), "untick": idList("Item ids to turn off"), "queryTextSize": textSize, "confirmQueryText": textConfirm, "processScope": scopeProp}, "area")},

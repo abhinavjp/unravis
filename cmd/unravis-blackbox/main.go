@@ -575,8 +575,10 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if op.Verb == blackbox.OpKeepDays {
 			text += " " + keepDaysNote(res.Config.MaxGB)
 		}
-		if op.Verb == blackbox.OpProcessScope && op.Scope == blackbox.ProcessScopeAll {
-			text += " " + processScopeNote()
+		if op.Verb == blackbox.OpProcessScope {
+			if lvl, _ := blackbox.ParseProcessScope(op.Scope); lvl.Value != "top10" {
+				text += " " + processScopeNote(op.Scope)
+			}
 		}
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
 		if changesSQLService(op) {

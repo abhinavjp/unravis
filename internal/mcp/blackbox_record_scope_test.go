@@ -14,8 +14,8 @@ import (
 // BL-1018: processScope is a field of blackbox_get_record and blackbox_set_record (recorder area only), plan only like the rest.
 
 func TestScopeWordsAreTheOnesEveryDoorShows(t *testing.T) {
-	if bbrScopeWords != blackbox.ProcessScopeCostWords {
-		t.Fatalf("the tool's words and the recorder's words differ:\n%s\n%s", bbrScopeWords, blackbox.ProcessScopeCostWords)
+	if bbrScopeWords != blackbox.ProcessScopeCostWords("all") {
+		t.Fatalf("the tool's words and the recorder's words differ:\n%s\n%s", bbrScopeWords, blackbox.ProcessScopeCostWords("all"))
 	}
 	for _, tool := range blackboxRecordTools() {
 		d := tool["description"].(string)

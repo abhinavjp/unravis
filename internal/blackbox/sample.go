@@ -51,7 +51,7 @@ type Sample struct {
 
 	Procs []ProcRow `json:"procs,omitempty"`
 	// ProcsMore is how many processes were running but not kept in Procs: only ever set in the "all" process scope, when the
-	// list went over MaxAllProcRows. Absent (0) means every process is in Procs, or the scope is "top" (which keeps a few by design).
+	// list went over MaxAllProcRows. Absent (0) means every process is in Procs, or the scope is topN (which keeps N by CPU and (N+1)/2 by memory).
 	ProcsMore int        `json:"procsMore,omitempty"`
 	Logs      []LogEntry `json:"logs,omitempty"` // names, sizes and times only
 

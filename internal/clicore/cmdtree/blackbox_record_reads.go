@@ -20,7 +20,7 @@ import (
 // (blackbox.record.plan) and prints what would change. It still asks for --yes: without it the plan is printed and the exit code is 6, so
 // a script cannot take a plan for a confirmed change. The change itself is made in the Blackbox page of the app.
 // bbrScopeWords is the plain cost of the "all" process scope, the same words every door shows.
-const bbrScopeWords = blackbox.ProcessScopeCostWords
+var bbrScopeWords = blackbox.ProcessScopeCostWords("all")
 
 const bbrAreaUsage = "the area: sql (SQL Server), redis, mongo (MongoDB) or recorder (the recorder's own switches)"
 
@@ -64,7 +64,7 @@ var blackboxRecordSetSpec = readSpec{op: "blackbox.record.plan", use: "set --are
 		"The command is gated like a write, so a plan cannot be taken for a done change: without --yes it prints the plan and exits 6; with --yes it prints the plan and exits 0. " +
 		"Ticking qtext (keep the text of the heaviest queries) also needs --confirm-query-text, and --query-text-size N picks how long the kept text may be (500, 1000, 2000 or 4000). Query text can show what people searched for or typed; Unravis removes values, comments and anything that looks like a password, but table and column names still show. It needs the Heaviest queries check (qhash). An AI tool or Code Mode cannot switch it on. Unticking it is always allowed. An item that needs another (see NEEDS in 'blackbox items') must have that one ticked too, or the plan is refused with exit 2. A custom set of SQL checks needs a recorder that can read it; a recorder that is too old, stopped or reading a folder is refused with exit 3 and a plain message: pick a starting point instead. " +
 		"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input); --yes is not part of the request. A recorder that is too old to keep query text on this base is refused with exit 3: pick the Deep base or update the Blackbox. " +
-		"For the Recorder area, --process-scope all records every program instead of the busiest ones, and --process-scope top goes back to the default. " + bbrScopeWords + " A recorder that is too old to read it is refused with exit 3: update the Blackbox. " +
+		"For the Recorder area, --process-scope top5, top10, top20, top50, top100 or all records every program instead of the busiest ones, and --process-scope top10 goes back to the default. " + bbrScopeWords + " A recorder that is too old to read it is refused with exit 3: update the Blackbox. " +
 		"\n\n" +
 		"Output: AREA, then CHANGES (what would turn on and what would turn off, as ids, or that nothing would change), BEFORE (what the area records now) and AFTER (what it would record), and a line that nothing was written. " +
 		"With -o json it prints the same data as the MCP tool blackbox_set_record (applied is always false; added, removed, before, after and settings). Without --yes and with -o json the answer is the error CANCELED, whose message holds what would change." +
@@ -75,7 +75,7 @@ var blackboxRecordSetSpec = readSpec{op: "blackbox.record.plan", use: "set --are
 		{"untick", "untick", "an item id to turn off (repeat for more, at most 60)", kStrings, false},
 		{"query-text-size", "queryTextSize", "the longest query text kept for one statement: 500, 1000, 2000 or 4000 (needs --tick qtext, or query text already kept)", kInt, false},
 		{"confirm-query-text", "confirmQueryText", "your yes to keeping query text, which can show what people searched for or typed (needed to tick qtext)", kBool, false},
-		{"process-scope", "processScope", "Recorder area only: top (the default) or all, which records every program (up to 600 a reading) and uses far more disk: about 85 KB a reading instead of 2 KB, about 4 days of history at the 2 GB limit instead of 7", kString, false}},
+		{"process-scope", "processScope", "Recorder area only: top5, top10 (default), top20, top50, top100 or all, which records every program (up to 600 a reading) and uses far more disk: about 85 KB a reading instead of 2 KB, about 4 days of history at the 2 GB limit instead of 7", kString, false}},
 	table: blackboxRecordSetTable}
 
 func blackboxRecordSpecs() []readSpec {

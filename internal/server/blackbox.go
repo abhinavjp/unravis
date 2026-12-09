@@ -1601,10 +1601,10 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found, _ := h.bb.scan()
-	// A whole settings body that does not mention record.processScope (the Blackbox page does not know the key yet) keeps the saved "all"; only
-	// an explicit "top" turns it back. Without this, saving the interval would quietly undo an opt-in made through the command line.
-	if found != nil && found.Settings != nil && cfg.Record.ProcessScope == "" && found.Settings.Record.ProcessScope == blackbox.ProcessScopeAll {
-		cfg.Record.ProcessScope = blackbox.ProcessScopeAll
+	// A whole settings body that does not mention record.processScope (the Blackbox page does not know the key yet) keeps the saved level (top5 to all); only
+	// an explicit top10 turns it back. Without this, saving the interval would quietly undo an opt-in made through the command line.
+	if found != nil && found.Settings != nil && cfg.Record.ProcessScope == "" && found.Settings.Record.ProcessScope != "" {
+		cfg.Record.ProcessScope = found.Settings.Record.ProcessScope
 	}
 	if f, locked := bbApplyReaches(found, cfg); locked {
 		writeJSON(w, http.StatusUnprocessableEntity, f, 4096)

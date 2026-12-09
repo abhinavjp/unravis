@@ -61,9 +61,17 @@ type HostCollector struct {
 	procsMore int
 }
 
-// SetProcessScope sets what the process list holds: ProcessScopeAll lists every process (up to MaxAllProcRows), anything
-// else (the default, "top") lists the busiest TopCPU and the largest TopMem. It is read once when the recorder starts.
-func (h *HostCollector) SetProcessScope(scope string) { h.allProcs = scope == ProcessScopeAll }
+// SetProcessScope sets what the process list holds from a level value. "all" lists every process (up to MaxAllProcRows), "top5"/"top10"/"top20"/"top50"/"top100" list the N busiest by processor and (N+1)/2 largest by memory, and empty/"top" means top10 (10 and 5). An unknown value keeps the default (10 and 5). It is read once when the recorder starts.
+func (h *HostCollector) SetProcessScope(scope string) {
+	lvl, err := ParseProcessScope(scope)
+	if err != nil || lvl.Value == "all" {
+		h.allProcs = lvl.Value == "all"
+		h.capCPU, h.capMem = 0, 0 // default
+		return
+	}
+	h.allProcs = false
+	h.capCPU, h.capMem = lvl.CPU, lvl.Mem
+}
 
 // caps are the top-list sizes in force: the constants unless a measurement test set its own.
 func (h *HostCollector) caps() (cpu, mem int) {

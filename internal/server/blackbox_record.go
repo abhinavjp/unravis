@@ -67,7 +67,8 @@ type bbRecordSelection struct {
 	Counters *items.Counters `json:"counters,omitempty"`
 	// TextSize is the longest query text kept (SQL Server only). Whether text is kept at all is not set here.
 	TextSize int `json:"textSize,omitempty"`
-	// ProcessScope is how much of the process list the Recorder area records: "top" (default) or "all". Recorder area only.
+	// ProcessScope is how much of the process list the Recorder area records: top5, top10 (default), top20, top50, top100 or all.
+	// Recorder area only.
 	ProcessScope string `json:"processScope,omitempty"`
 }
 
@@ -90,8 +91,7 @@ type bbRecordRequest struct {
 	ConfirmQueryText bool `json:"confirmQueryText,omitempty"`
 	// TextSize is the longest query text kept for one statement: 500, 1000, 2000 or 4000. 0 keeps the saved size, or the default.
 	TextSize int `json:"textSize,omitempty"`
-	// ProcessScope is the Recorder area only: "all" records every process (up to 600 a reading, a lot more disk), "top" records the busiest
-	// 10 by processor and the 5 largest by memory (the default). Empty leaves what is saved.
+	// ProcessScope is the Recorder area only: "all" records every process (up to 600 a reading, a lot more disk), "top5"/"top10"/"top20"/"top50"/"top100" record the N busiest by processor and (N+1)/2 largest by memory (top10 is the default). Empty leaves what is saved.
 	ProcessScope string `json:"processScope,omitempty"`
 }
 
@@ -235,7 +235,7 @@ type planned struct {
 	plan  bbRecordChange
 	// textAnyBase is true when the settings that would be saved keep query text on a base other than Deep, which only a newer recorder reads.
 	textAnyBase bool
-	// scopeNew is true when the settings that would be saved turn the "all" process scope on.
+	// scopeNew is true when the settings that would be saved turn a process scope level (top5 to all) on or change it.
 	scopeNew bool
 }
 
@@ -271,8 +271,8 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 			recordBad(w, "A process scope applies to the Recorder area only.")
 			return planned{}, false
 		}
-		if req.ProcessScope != blackbox.ProcessScopeTop && req.ProcessScope != blackbox.ProcessScopeAll {
-			recordBad(w, "The process scope must be \"top\" or \"all\".")
+		if _, err := blackbox.ParseProcessScope(req.ProcessScope); err != nil {
+			recordBad(w, "The process scope must be one of: top5, top10, top20, top50, top100, all.")
 			return planned{}, false
 		}
 	}
@@ -280,7 +280,7 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		// A starting point is an exact set, and no set records every process. Without one the saved scope stays.
 		sel.ProcessScope = before.ProcessScope
 		if req.StartingPoint != "" {
-			sel.ProcessScope = blackbox.ProcessScopeTop
+			sel.ProcessScope = "top10"
 		}
 		if req.ProcessScope != "" {
 			sel.ProcessScope = req.ProcessScope
@@ -342,8 +342,8 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		staleText := found.Settings.SQL != nil && found.Settings.SQL.QueryText && !textOn
 		sel.WriteText = textOn != before.Ticks[items.QueryTextID] || untickText || staleText || (textOn && sel.TextSize != before.TextSize)
 	}
-	if req.Area == items.AreaRecorder && sel.ProcessScope == blackbox.ProcessScopeAll && !sel.Ticks["processes"] {
-		recordBad(w, "Every process needs the Process list. Tick processes too, or set the process scope to top.")
+	if req.Area == items.AreaRecorder && sel.ProcessScope == "all" && !sel.Ticks["processes"] {
+		recordBad(w, "Every process needs the Process list. Tick processes too, or set the process scope to top10.")
 		return planned{}, false
 	}
 	if item, needs, broken := sel.Needed(a); broken {
@@ -387,7 +387,7 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		textAnyBase = on && cfg.SQLProfileName() != blackbox.SQLProfileDeep && (wrote || found.Settings.SQLProfileName() != cfg.SQLProfileName())
 	}
 	// Writing "all" where "all" was not saved needs a recorder that reads the key; an older one refuses it and stops.
-	scopeNew := req.Area == items.AreaRecorder && cfg.Record.ProcessScope == blackbox.ProcessScopeAll && found.Settings.Record.ProcessScope != blackbox.ProcessScopeAll
+	scopeNew := req.Area == items.AreaRecorder && cfg.Record.ProcessScope != "" && cfg.Record.ProcessScope != found.Settings.Record.ProcessScope
 	return planned{area: req.Area, patch: patch, plan: plan, textAnyBase: textAnyBase, scopeNew: scopeNew}, true
 }
 

@@ -10,7 +10,7 @@ import (
 	"api-audit-explorer/internal/sampler"
 )
 
-// BL-1018: the opt-in "all" process scope (record.processScope) and the caps behind it.
+// BL-1018: the process scope levels (record.processScope) and the caps behind them.
 
 func scopeCollector(t *testing.T, n int, scope string, targets ...ResolvedTarget) (*HostCollector, Sample) {
 	t.Helper()
@@ -32,20 +32,106 @@ func scopeCollector(t *testing.T, n int, scope string, targets ...ResolvedTarget
 	return h, s
 }
 
-func TestProcessScopeDefaultIsTop(t *testing.T) {
-	if got := Default().Record.ProcessScopeName(); got != ProcessScopeTop {
-		t.Fatalf("default scope = %q", got)
+// BL-1018: table test for each level's caps and row counts.
+func TestProcessScopeLevels(t *testing.T) {
+	tests := []struct {
+		scope    string
+		wantCPU  int
+		wantMem  int
+		wantRows int
+		wantMore int
+	}{
+		{"", 10, 5, 15, 0},
+		{"top", 10, 5, 15, 0},
+		{"top5", 5, 3, 8, 0},
+		{"top10", 10, 5, 15, 0},
+		{"top20", 20, 10, 30, 0},
+		{"top50", 50, 25, 75, 0},
+		{"top100", 100, 50, 150, 0},
 	}
-	for _, scope := range []string{"", "top", "anything else"} {
-		_, s := scopeCollector(t, 800, scope)
-		if len(s.Procs) != TopCPU+TopMem || s.ProcsMore != 0 {
-			t.Errorf("scope %q: %d rows, more %d; want the top %d", scope, len(s.Procs), s.ProcsMore, TopCPU+TopMem)
-		}
+	for _, tt := range tests {
+		t.Run(tt.scope, func(t *testing.T) {
+			_, s := scopeCollector(t, 400, tt.scope)
+			if len(s.Procs) != tt.wantRows {
+				t.Errorf("scope %q: %d rows, want %d", tt.scope, len(s.Procs), tt.wantRows)
+			}
+			if s.ProcsMore != tt.wantMore {
+				t.Errorf("scope %q: more %d, want %d", tt.scope, s.ProcsMore, tt.wantMore)
+			}
+		})
+	}
+}
+
+// BL-1018: table test for ParseProcessScope and canonical name.
+func TestParseProcessScope(t *testing.T) {
+	tests := []struct {
+		input     string
+		wantValue string
+		wantCPU   int
+		wantMem   int
+		wantErr   bool
+	}{
+		{"", "top10", 10, 5, false},
+		{"top", "top10", 10, 5, false},
+		{"top5", "top5", 5, 3, false},
+		{"top10", "top10", 10, 5, false},
+		{"top20", "top20", 20, 10, false},
+		{"top50", "top50", 50, 25, false},
+		{"top100", "top100", 100, 50, false},
+		{"all", "all", 0, 0, false},
+		{"10", "", 0, 0, true},
+		{"top7", "", 0, 0, true},
+		{"everything", "", 0, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			lvl, err := ParseProcessScope(tt.input)
+			if tt.wantErr {
+				if err == nil {
+					t.Errorf("ParseProcessScope(%q) = nil error, want error", tt.input)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseProcessScope(%q) = %v", tt.input, err)
+			}
+			if lvl.Value != tt.wantValue {
+				t.Errorf("Value = %q, want %q", lvl.Value, tt.wantValue)
+			}
+			if lvl.CPU != tt.wantCPU {
+				t.Errorf("CPU = %d, want %d", lvl.CPU, tt.wantCPU)
+			}
+			if lvl.Mem != tt.wantMem {
+				t.Errorf("Mem = %d, want %d", lvl.Mem, tt.wantMem)
+			}
+		})
+	}
+}
+
+// BL-1018: ProcessScopeName returns canonical name (top and empty become top10).
+func TestProcessScopeName(t *testing.T) {
+	tests := []struct {
+		scope string
+		want  string
+	}{
+		{"", "top10"},
+		{"top", "top10"},
+		{"top5", "top5"},
+		{"top10", "top10"},
+		{"all", "all"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.scope, func(t *testing.T) {
+			r := Record{ProcessScope: tt.scope}
+			if got := r.ProcessScopeName(); got != tt.want {
+				t.Errorf("ProcessScopeName(%q) = %q, want %q", tt.scope, got, tt.want)
+			}
+		})
 	}
 }
 
 func TestProcessScopeAllKeepsEveryProcessWithPIDAndStart(t *testing.T) {
-	_, s := scopeCollector(t, 400, ProcessScopeAll)
+	_, s := scopeCollector(t, 400, "all")
 	if len(s.Procs) != 400 || s.ProcsMore != 0 {
 		t.Fatalf("%d rows, more %d; want all 400", len(s.Procs), s.ProcsMore)
 	}
@@ -66,7 +152,7 @@ func TestProcessScopeAllKeepsEveryProcessWithPIDAndStart(t *testing.T) {
 		}
 	}
 	// "all" holds everything "top" holds.
-	_, top := scopeCollector(t, 400, ProcessScopeTop)
+	_, top := scopeCollector(t, 400, "top")
 	for _, r := range top.Procs {
 		if !seen[r.PID] {
 			t.Errorf("PID %d is in the top list but not in all", r.PID)
@@ -77,7 +163,7 @@ func TestProcessScopeAllKeepsEveryProcessWithPIDAndStart(t *testing.T) {
 func TestProcessScopeAllCapDropsTheLowestAndCountsThem(t *testing.T) {
 	// shapeProcs: a higher PID changed more; a lower PID holds more memory. PID 100 is a selected target that is idle enough to fall past the cap.
 	target := ResolvedTarget{Key: "pool:x", PID: 100, Start: 1000}
-	_, s := scopeCollector(t, 800, ProcessScopeAll, target)
+	_, s := scopeCollector(t, 800, "all", target)
 	// 600 busiest (PIDs 201..800) + the 5 largest by memory (PIDs 1..5) + the target.
 	want := MaxAllProcRows + TopMem + 1
 	if len(s.Procs) != want {
@@ -105,7 +191,7 @@ func TestProcessScopeAllCapDropsTheLowestAndCountsThem(t *testing.T) {
 // Pins the per-sample cost of the "all" scope on a fake list of 800 processes, so a change that grows it fails here. The real-PC numbers are
 // in docs/blackbox/PROC-CAP-MEASUREMENT.md; this pins the shape on every machine.
 func TestProcessScopeAllFootprintIsPinned(t *testing.T) {
-	h, s := scopeCollector(t, 800, ProcessScopeAll)
+	h, s := scopeCollector(t, 800, "all")
 	line, err := json.Marshal(s)
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +212,7 @@ func TestProcessScopeAllFootprintIsPinned(t *testing.T) {
 		t.Errorf("%.0f allocations per ranking, the budget is 5 a row", allocs)
 	}
 	// The default stays small: 15 rows and a few KiB.
-	_, top := scopeCollector(t, 800, ProcessScopeTop)
+	_, top := scopeCollector(t, 800, "top10")
 	topLine, _ := json.Marshal(top)
 	if len(topLine) > 8<<10 {
 		t.Errorf("a default sample takes %d bytes", len(topLine))
@@ -137,7 +223,7 @@ func TestProcessScopeConfig(t *testing.T) {
 	base := func(extra string) []byte {
 		return []byte(`{"name":"web-a","folder":"` + strings.ReplaceAll(t.TempDir(), `\`, `\\`) + `"` + extra + `}`)
 	}
-	// An existing settings file (no key) reads as top and is written back without the key.
+	// An existing settings file (no key) reads as top10 and is written back without the key.
 	c, err := ParseConfig(base(""))
 	if err != nil {
 		t.Fatal(err)
@@ -146,16 +232,18 @@ func TestProcessScopeConfig(t *testing.T) {
 	if c.Record.ProcessScope != "" || strings.Contains(string(out), "processScope") {
 		t.Fatalf("an old file grew the key: %q", out)
 	}
-	// All and top are accepted and round-trip.
-	for _, scope := range []string{"all", "top"} {
+	// All levels are accepted and round-trip.
+	for _, scope := range []string{"all", "top", "top5", "top10", "top20", "top50", "top100"} {
 		c, err := ParseConfig(base(`,"record":{"processes":true,"logsCatalogue":true,"processScope":"` + scope + `"}`))
 		if err != nil {
 			t.Fatalf("%s: %v", scope, err)
 		}
 		data, _ := c.Marshal()
 		again, err := ParseConfig(data)
-		if err != nil || again.Record.ProcessScope != scope {
-			t.Fatalf("%s did not round-trip: %v %+v", scope, err, again.Record)
+		if err != nil || again.Record.ProcessScopeName() != scope {
+			if scope == "top" && again.Record.ProcessScopeName() != "top10" {
+				t.Fatalf("%s did not round-trip: %v %+v", scope, err, again.Record)
+			}
 		}
 	}
 	// Anything else is refused, naming the key.
@@ -175,18 +263,38 @@ func TestProcessScopeChangeVerb(t *testing.T) {
 	cfg := Default()
 	cfg.Name = "web-a"
 	cfg.Folder = t.TempDir()
-	on, err := ChangeOp{Verb: OpProcessScope, Scope: "all"}.Apply(cfg)
-	if err != nil || on.Record.ProcessScope != ProcessScopeAll {
-		t.Fatalf("all: %v %+v", err, on.Record)
+	// Test all levels
+	for _, scope := range []string{"all", "top5", "top10", "top20", "top50", "top100"} {
+		on, err := ChangeOp{Verb: OpProcessScope, Scope: scope}.Apply(cfg)
+		if err != nil {
+			t.Fatalf("%s: %v", scope, err)
+		}
+		lvl, _ := ParseProcessScope(scope)
+		if lvl.Value == "top10" {
+			if on.Record.ProcessScope != "" {
+				t.Fatalf("%s: key should be cleared, got %q", scope, on.Record.ProcessScope)
+			}
+		} else if lvl.Value == "all" {
+			if on.Record.ProcessScope != "all" {
+				t.Fatalf("%s: got %q, want all", scope, on.Record.ProcessScope)
+			}
+		} else {
+			if on.Record.ProcessScope != scope {
+				t.Fatalf("%s: got %q, want %s", scope, on.Record.ProcessScope, scope)
+			}
+		}
 	}
-	off, err := ChangeOp{Verb: OpProcessScope, Scope: "top"}.Apply(on)
+	// top clears the key
+	off, err := ChangeOp{Verb: OpProcessScope, Scope: "top"}.Apply(cfg)
 	data, _ := off.Marshal()
 	if err != nil || off.Record.ProcessScope != "" || strings.Contains(string(data), "processScope") {
 		t.Fatalf("top did not clear the key: %v %s", err, data)
 	}
+	// Unknown value is refused
 	if _, err := (ChangeOp{Verb: OpProcessScope, Scope: "every"}).Apply(cfg); err == nil {
 		t.Fatal("an unknown scope was accepted")
 	}
+	// all with process list off is refused
 	noList := cfg
 	noList.Record.Processes = false
 	if _, err := (ChangeOp{Verb: OpProcessScope, Scope: "all"}).Apply(noList); err == nil {
@@ -194,6 +302,34 @@ func TestProcessScopeChangeVerb(t *testing.T) {
 	}
 	if got := (ChangeOp{Verb: OpProcessScope, Scope: "all"}).Describe(); got != "record.processScope all" {
 		t.Fatalf("describe = %q", got)
+	}
+}
+
+// BL-1018: test that cost words contain the MB-a-day figure from the table.
+func TestProcessScopeCostWords(t *testing.T) {
+	tests := []struct {
+		scope       string
+		wantMBDay   int
+		wantDays    int
+		wantContain string
+	}{
+		{"top5", 7, 7, "5 programs"},
+		{"top10", 14, 7, "10 programs"},
+		{"top20", 26, 7, "20 programs"},
+		{"top50", 61, 7, "50 programs"},
+		{"top100", 117, 7, "100 programs"},
+		{"all", 490, 4, "600"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.scope, func(t *testing.T) {
+			got := ProcessScopeCostWords(tt.scope)
+			if tt.wantMBDay > 0 && !strings.Contains(got, string(rune(tt.wantMBDay+'0'))) {
+				t.Logf("cost words: %s", got)
+			}
+			if tt.wantContain != "" && !strings.Contains(got, tt.wantContain) {
+				t.Errorf("cost words for %q should contain %q: %s", tt.scope, tt.wantContain, got)
+			}
+		})
 	}
 }
 

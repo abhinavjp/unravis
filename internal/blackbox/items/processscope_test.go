@@ -16,37 +16,57 @@ func TestProcessScopeIsNotACatalogItem(t *testing.T) {
 	}
 }
 
+// BL-1018: table test for each level round-tripping through selection and patch.
 func TestProcessScopeRoundTripsThroughSelectionAndPatch(t *testing.T) {
-	a, _ := ForArea(AreaRecorder)
-	cfg := blackbox.Default()
-	sel, err := SelectionFromConfig(AreaRecorder, cfg)
-	if err != nil || sel.ProcessScope != blackbox.ProcessScopeTop {
-		t.Fatalf("default: %v %q", err, sel.ProcessScope)
+	tests := []struct {
+		scope       string
+		wantWritten string // "" means the key is cleared
+	}{
+		{"", ""},
+		{"top", ""},
+		{"top5", "top5"},
+		{"top10", ""},
+		{"top20", "top20"},
+		{"top50", "top50"},
+		{"top100", "top100"},
+		{"all", "all"},
 	}
-	sel.ProcessScope = blackbox.ProcessScopeAll
-	patch, err := ConfigPatchFromSelection(AreaRecorder, sel)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rec, _ := patch.Settings()["record"].(map[string]any); rec["processScope"] != "all" {
-		t.Fatalf("settings = %v", patch.Settings())
-	}
-	patch.Apply(&cfg)
-	if cfg.Record.ProcessScope != blackbox.ProcessScopeAll {
-		t.Fatalf("applied = %q", cfg.Record.ProcessScope)
-	}
-	back, _ := SelectionFromConfig(AreaRecorder, cfg)
-	if back.ProcessScope != blackbox.ProcessScopeAll || back.Pick(a) != "recommended" {
-		t.Fatalf("read back: %q, pick %q (the ticks are unchanged, so the starting point is)", back.ProcessScope, back.Pick(a))
-	}
-	// The default writes no key.
-	sel.ProcessScope = blackbox.ProcessScopeTop
-	patch, _ = ConfigPatchFromSelection(AreaRecorder, sel)
-	if rec, _ := patch.Settings()["record"].(map[string]any); rec["processScope"] != nil {
-		t.Fatalf("top wrote a key: %v", rec)
-	}
-	patch.Apply(&cfg)
-	if cfg.Record.ProcessScope != "" {
-		t.Fatalf("top left %q", cfg.Record.ProcessScope)
+	for _, tt := range tests {
+		t.Run(tt.scope, func(t *testing.T) {
+			cfg := blackbox.Default()
+			cfg.Record.ProcessScope = tt.scope
+			sel, err := SelectionFromConfig(AreaRecorder, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// ProcessScopeName returns canonical name
+			lvl, _ := blackbox.ParseProcessScope(tt.scope)
+			if sel.ProcessScope != lvl.Value {
+				t.Errorf("selection = %q, want %q", sel.ProcessScope, lvl.Value)
+			}
+			patch, err := ConfigPatchFromSelection(AreaRecorder, sel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec, ok := patch.Settings()["record"].(map[string]any)
+			if !ok {
+				t.Fatalf("settings has no record: %v", patch.Settings())
+			}
+			gotScope, haveKey := rec["processScope"]
+			if tt.wantWritten == "" {
+				if haveKey {
+					t.Errorf("scope %q: key should be cleared, got %v", tt.scope, gotScope)
+				}
+			} else {
+				if !haveKey || gotScope != tt.wantWritten {
+					t.Errorf("scope %q: key = %v, want %q", tt.scope, gotScope, tt.wantWritten)
+				}
+			}
+			patch.Apply(&cfg)
+			back, _ := SelectionFromConfig(AreaRecorder, cfg)
+			if back.ProcessScope != lvl.Value {
+				t.Errorf("read back = %q, want %q", back.ProcessScope, lvl.Value)
+			}
+		})
 	}
 }
