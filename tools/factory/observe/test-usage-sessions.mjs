@@ -54,7 +54,7 @@ test('session-freshness-and-unknown-timestamp', (t) => {
     fs.utimesSync(path.join(f.stateDir, name), new Date(now - 5000), new Date(now - 5000));
     result = readSessions({ ...f, now: () => now, staleAfterMs: 2000 })[key];
     assert.equal(result.stale, true);
-    assert.equal(result.ageMs, 5000);
+    assert.ok(Math.abs(result.ageMs - 5000) < 5, `ageMs from file mtime is ${result.ageMs}`); // mtime has sub-ms precision on Linux
   }
 });
 
