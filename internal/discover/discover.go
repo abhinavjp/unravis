@@ -67,22 +67,26 @@ func CostForSize(size int64) Cost {
 // the canonical paths sit in the unexported paths slice and leave the package
 // only through Paths, which the server calls for its in-memory scan store.
 type Finding struct {
-	ID         string    `json:"id"`
-	Detector   string    `json:"detector"`
-	Kind       Kind      `json:"kind"`
-	Importer   string    `json:"importer,omitempty"`
-	HostLabel  string    `json:"host"`
-	Display    string    `json:"display"`
-	Sites      []string  `json:"sites,omitempty"`
-	Confidence int       `json:"confidence"`
-	Shows      string    `json:"shows"` // wording key, see wording.go
-	SizeBytes  int64     `json:"sizeBytes"`
-	Files      int       `json:"files"`
-	Oldest     time.Time `json:"oldest,omitzero"`
-	Newest     time.Time `json:"newest,omitzero"`
-	NeedsAdmin bool      `json:"needsAdmin"`
-	Cost       Cost      `json:"cost"`
-	How        string    `json:"how,omitempty"` // wording key, for export-needed and remote-only
+	ID        string   `json:"id"`
+	Detector  string   `json:"detector"`
+	Kind      Kind     `json:"kind"`
+	Importer  string   `json:"importer,omitempty"`
+	HostLabel string   `json:"host"`
+	Display   string   `json:"display"`
+	Sites     []string `json:"sites,omitempty"`
+	// SiteNames maps a site id from Sites ("W3SVC12") to the site's name in the
+	// IIS configuration ("Shop"), only for sites that have one. Display already
+	// shows the pairing; this is the same data for a client that wants it apart.
+	SiteNames  map[string]string `json:"siteNames,omitempty"`
+	Confidence int               `json:"confidence"`
+	Shows      string            `json:"shows"` // wording key, see wording.go
+	SizeBytes  int64             `json:"sizeBytes"`
+	Files      int               `json:"files"`
+	Oldest     time.Time         `json:"oldest,omitzero"`
+	Newest     time.Time         `json:"newest,omitzero"`
+	NeedsAdmin bool              `json:"needsAdmin"`
+	Cost       Cost              `json:"cost"`
+	How        string            `json:"how,omitempty"` // wording key, for export-needed and remote-only
 	// Verified is true when the scan opened a few of the finding's files and the
 	// importer it names recognised them. A finding that fails keeps its row, with
 	// Importer cleared and Unreadable set (see verify.go).
@@ -108,22 +112,66 @@ func (f *Finding) SetPaths(p ...string) { f.paths = append([]string(nil), p...) 
 
 // SetSites records the site IDs a finding covers and the text that follows them
 // in Display, for example SetSites([]string{"W3SVC2"}, "u_ex010911.log and 13 more").
-// A merge of two findings for one folder rebuilds Display from the merged IDs.
+// Names set earlier with SetSiteNames stay and show in Display. A merge of two
+// findings for one folder rebuilds Display from the merged IDs.
 func (f *Finding) SetSites(sites []string, detail string) {
 	f.Sites = append([]string(nil), sites...)
 	f.detail = detail
-	f.Display = SiteDisplay(f.Sites, detail)
+	f.Display = SiteDisplay(f.Sites, f.SiteNames, detail)
 }
 
-// SiteDisplay builds "W3SVC1, W3SVC2 (detail)". With no sites it is detail alone.
-func SiteDisplay(sites []string, detail string) string {
+// SetSiteNames records the IIS name of each site, keyed by the site ID ("W3SVC12"),
+// and rebuilds Display. Call it after SetSites: only IDs the finding lists are
+// kept, and an empty name, or one that only repeats the ID, is left out.
+func (f *Finding) SetSiteNames(names map[string]string) {
+	f.SiteNames = nil
+	for _, id := range f.Sites {
+		if n := names[id]; shownName(id, n) {
+			if f.SiteNames == nil {
+				f.SiteNames = map[string]string{}
+			}
+			f.SiteNames[id] = n
+		}
+	}
+	f.Display = SiteDisplay(f.Sites, f.SiteNames, f.detail)
+}
+
+// shownName says a site name adds something to its ID: it is not empty and not
+// the ID again ("W3SVC12", "w3svc12" or "12").
+func shownName(id, name string) bool {
+	if name == "" {
+		return false
+	}
+	return !strings.EqualFold(name, id) && !strings.EqualFold(name, strings.TrimPrefix(strings.ToUpper(id), "W3SVC"))
+}
+
+// SiteDisplay builds the text a finding shows for its sites. Each site is its ID,
+// or "Name (ID)" when names has a name for it, so the ID is always visible:
+// "Shop (W3SVC12), Blog (W3SVC13), W3SVC14". The detail follows in parentheses
+// when no site has a name ("W3SVC2 (u_ex010911.log and 13 more)") and after a
+// colon when one has ("Shop (W3SVC2): u_ex010911.log and 13 more"), so two pairs
+// of parentheses never meet. With no sites it is detail alone.
+func SiteDisplay(sites []string, names map[string]string, detail string) string {
 	if len(sites) == 0 {
 		return detail
 	}
-	if detail == "" {
-		return strings.Join(sites, ", ")
+	parts := make([]string, len(sites))
+	named := false
+	for i, id := range sites {
+		parts[i] = id
+		if n := names[id]; shownName(id, n) {
+			parts[i] = n + " (" + id + ")"
+			named = true
+		}
 	}
-	return strings.Join(sites, ", ") + " (" + detail + ")"
+	joined := strings.Join(parts, ", ")
+	switch {
+	case detail == "":
+		return joined
+	case named:
+		return joined + ": " + detail
+	}
+	return joined + " (" + detail + ")"
 }
 
 // Gap is a source the scan could not report on, and why.
@@ -361,7 +409,17 @@ func merge(a, b Finding) Finding {
 	sort.Slice(sites, func(i, j int) bool { return naturalLess(sites[i], sites[j]) })
 	if len(sites) > 0 {
 		a.Sites = sites
-		a.Display = SiteDisplay(sites, a.detail)
+		if len(a.SiteNames)+len(b.SiteNames) > 0 {
+			names := make(map[string]string, len(a.SiteNames)+len(b.SiteNames))
+			for id, n := range b.SiteNames {
+				names[id] = n
+			}
+			for id, n := range a.SiteNames {
+				names[id] = n
+			}
+			a.SiteNames = names
+		}
+		a.Display = SiteDisplay(sites, a.SiteNames, a.detail)
 	}
 	if a.Oldest.IsZero() || (!b.Oldest.IsZero() && b.Oldest.Before(a.Oldest)) {
 		a.Oldest = b.Oldest

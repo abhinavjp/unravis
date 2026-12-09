@@ -36,6 +36,22 @@ func opTrustedEnv() ([]string, string) {
 	return env, dir
 }
 
+// opUserEnv is opTrustedEnv plus the three per-user folders of the person this program runs as, asked of Windows and not read from the
+// environment. The logs and diag tools need them: the app's own logs live in the person's profile. Nothing else of the parent's
+// environment (and no UNRAVIS_* override) reaches the child.
+func opUserEnv() ([]string, string) {
+	env, dir := opTrustedEnv()
+	for _, f := range []struct {
+		name string
+		id   *windows.KNOWNFOLDERID
+	}{{"LOCALAPPDATA", windows.FOLDERID_LocalAppData}, {"APPDATA", windows.FOLDERID_RoamingAppData}, {"USERPROFILE", windows.FOLDERID_Profile}} {
+		if p, err := windows.KnownFolderPath(f.id, 0); err == nil && p != "" {
+			env = append(env, f.name+"="+p)
+		}
+	}
+	return env, dir
+}
+
 // opResolve gives the real path of p, with links and junctions resolved.
 func opResolve(p string) (string, error) {
 	return filepath.EvalSymlinks(p)

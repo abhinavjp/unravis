@@ -79,9 +79,15 @@ export function validateRound(round) {
   function question(q, path) {
     if (!fields(q, path, { id: nonempty, kind: (v) => ['single', 'multi', 'bulk', 'perItem'].includes(v),
       title: nonempty, recommendation: nonempty, choices: (v) => Array.isArray(v) && v.length > 0 }, {
-      ids, visual: isString, example: isString, why: isString, explain: isString, details: isString,
+      ids, visual: isString, example: isString, why: isString, explain: isString, details: isString, because: nonempty,
       compare: Array.isArray, items: Array.isArray, widgets: Array.isArray, allowCustom: isBoolean, allowNotSure: isBoolean,
     })) return;
+    if (round.origin === 'claude-asks') {
+      check(nonempty(q.because), `${path}.because`, 'is required for claude-asks');
+      if (isString(q.because)) check(!/<[^>]*>/u.test(q.because), `${path}.because`, 'must be plain text');
+    } else {
+      check(!Object.hasOwn(q, 'because'), `${path}.because`, 'requires claude-asks origin');
+    }
     const itemKind = ['bulk', 'perItem'].includes(q.kind);
     if (itemKind) check(Array.isArray(q.items) && q.items.length > 0, `${path}.items`, 'requires at least one item');
     else check(ids(q.ids) && q.ids.length > 0, `${path}.ids`, 'requires at least one output id');
@@ -129,11 +135,18 @@ export function validateRound(round) {
     storageKey: nonempty, title: nonempty, build: isString, minutes: (v) => isNumber(v) && v >= 0,
     rounds: (v) => Array.isArray(v) && v.length > 0, questions: (v) => Array.isArray(v) && v.length > 0,
   }, {
+    origin: (v) => v === 'claude-asks', because: nonempty,
     item: itemName, roundId: nonempty, revision: (v) => Number.isSafeInteger(v) && v >= 1,
     subtitle: isString, purposeLine: isString, steps: strings, glossary: (v) => isList(v, (g) => tuple(g, isString)),
     coverLine: isString, blockHeader: isString, footerLine: isString, finalInstruction: isString,
     idOrder: ids, deps: Array.isArray, images: (v) => isObject(v) && Object.values(v).every((src) => isString(src) && dataImage(src)),
   });
+  if (round.origin === 'claude-asks') {
+    check(nonempty(round.because), '$.because', 'is required for claude-asks');
+    if (isString(round.because)) check(!/<[^>]*>/u.test(round.because), '$.because', 'must be plain text');
+  } else {
+    check(!Object.hasOwn(round, 'because'), '$.because', 'requires claude-asks origin');
+  }
   const questions = unique(round.questions, '$.questions', 'question'), assigned = new Set(), outputs = new Set();
   unique(round.rounds, '$.rounds', 'section');
   list(round.questions, '$.questions', (q, path) => {

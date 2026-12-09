@@ -121,6 +121,10 @@ var (
 	syncFile            = func(f *os.File) error { return f.Sync() }
 )
 
+// CheckDir says whether dir is a safe audit folder (owner, access list, not a link), without opening or creating anything. A reader of the
+// log that does not go through Open uses it first (BL-1022).
+func CheckDir(dir string) error { return checkDir(dir) }
+
 // DefaultDir is where the log lives: %ProgramData%\Unravis\ops-audit on Windows (from the system, not from an environment variable).
 func DefaultDir() string { return defaultDir() }
 

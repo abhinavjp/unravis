@@ -174,7 +174,7 @@ function parseArgs(argv) {
 
 function run(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, {
-    encoding: 'utf8',
+    windowsHide: true, encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     shell: opts.shell ?? false,
     cwd: opts.cwd,

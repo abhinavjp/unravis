@@ -98,7 +98,7 @@ export function computeImpact(rawFiles, ctx) {
   return r;
 }
 
-function git(...a) { return execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 << 20 }); }
+function git(...a) { return execFileSync('git', a, { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20 }); }
 const readJson = (p) => (fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null);
 
 export function loadContext(root = process.cwd(), mapPath) {

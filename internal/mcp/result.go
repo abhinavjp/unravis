@@ -190,6 +190,11 @@ var toolShapes = map[string]shape{
 	"ops_case":     opsShape,
 	"ops_audit":    opsShape,
 	"ops_live":     opsLiveShape,
+	"logs_list":    logsListShape,
+	"logs_tail":    logsLinesShape,
+	"logs_search":  logsLinesShape,
+	"diag_status":  diagStatusShape,
+	"diag_bundle":  diagBundleShape,
 	"servers_list": {
 		rows:      "items",
 		untrusted: []string{"items[].name", "items[].host", "items[].minionIds[]", "items[].folders[].dirs[]"},

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { matches, sha256, treeHash } from '../prototypes/treehash.mjs';
-const git = (...args) => execFileSync('git', args, { maxBuffer: 128 * 1024 * 1024, stdio: ['ignore','pipe','pipe'] });
+const git = (...args) => execFileSync('git', args, { windowsHide: true, maxBuffer: 128 * 1024 * 1024, stdio: ['ignore','pipe','pipe'] });
 const waiverReason = (body, prefix) => { const l = body.split(/\r?\n/).find(l => l.startsWith(prefix) && /^\s|$/.test(l.slice(prefix.length))); return l === undefined ? undefined : l.slice(prefix.length).trim(); };
 export function check({ base, head, body = '' }) {
   const registry = JSON.parse(readFileSync('docs/prototypes/registry.json'));

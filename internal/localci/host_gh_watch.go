@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // ghResponse is what `gh api -i` printed: the status line and headers, then the body.
@@ -38,6 +40,7 @@ func (h *GHHost) ghCall(ctx context.Context, method, endpoint, etag string, body
 	}
 	args = append(args, endpoint)
 	cmd := exec.CommandContext(ctx, "gh", args...)
+	winhide.Hide(cmd)
 	if h.Env != nil {
 		cmd.Env = h.Env
 	}

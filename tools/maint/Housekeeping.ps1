@@ -57,6 +57,11 @@ param(
     [double]$GoCacheLimitGB = 8
 )
 
+# HiddenTask.ps1 (hidden, logged tasks and child processes): next to this script when installed, else in tools/factory/tasklog.
+$script:HiddenTaskScript = @((Join-Path $PSScriptRoot 'HiddenTask.ps1'), (Join-Path $PSScriptRoot '..\factory\tasklog\HiddenTask.ps1')) |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if ($script:HiddenTaskScript) { . $script:HiddenTaskScript }
+
 $script:HkTask = 'Unravis-Housekeeping'
 $script:HkLogCap = 32KB
 
@@ -239,9 +244,9 @@ function Invoke-WorktreeClean {
         $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'; $env:GIT_SSH_COMMAND = 'ssh -o BatchMode=yes'
         # A hard time limit: a stalled network or a credential prompt must not hold the lock for ever.
         try {
-            $fa = @('--no-optional-locks', '-C', ('"{0}"' -f $Repo), 'fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/develop:refs/remotes/origin/develop', '+refs/heads/master:refs/remotes/origin/master')
-            $fp = Start-Process -FilePath 'git' -ArgumentList $fa -PassThru -WindowStyle Hidden
-            if ($fp.WaitForExit(120000)) { $fetched = ($fp.ExitCode -eq 0) } else { try { & taskkill /PID $fp.Id /T /F 2>&1 | Out-Null } catch { } }
+            # Start-HiddenProcess never creates a console; it kills the process tree on the time limit (and returns 124).
+            $fa = @('--no-optional-locks', '-C', $Repo, 'fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/develop:refs/remotes/origin/develop', '+refs/heads/master:refs/remotes/origin/master')
+            $fetched = ((Start-HiddenProcess -FilePath 'git' -ArgumentList $fa -WaitMs 120000) -eq 0)
         } catch { $fetched = $false }
         if (-not $fetched) { Write-Host 'could not fetch origin: no worktree is removed this run' }
     }
@@ -445,12 +450,16 @@ function Register-HousekeepingTask {
     if ($self -match '(?i)\\Temp\\claude\\') { throw 'Run -Install from the repository checkout, not from a Temp\claude folder: the cleanup itself prunes it.' }
     Copy-Item -LiteralPath $self -Destination (Join-Path $dir 'Housekeeping.ps1') -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Clean-Scratch.ps1') -Destination (Join-Path $dir 'Clean-Scratch.ps1') -Force
+    if (-not $script:HiddenTaskScript) { throw 'HiddenTask.ps1 was not found next to this script or in tools/factory/tasklog, so the task cannot be registered hidden.' }
+    if ((Join-Path $dir 'HiddenTask.ps1') -ne $script:HiddenTaskScript) { Copy-Item -LiteralPath $script:HiddenTaskScript -Destination (Join-Path $dir 'HiddenTask.ps1') -Force }
+    $launcher = Install-HiddenLauncher
     @{ repo = $RepoFolder } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'housekeeping.json') -Encoding utf8
     $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
-    $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Event periodic' -f (Join-Path $dir 'Housekeeping.ps1')
-    $action = New-ScheduledTaskAction -Execute $pwsh -Argument $arg
+    # Hidden and logged (log task name housekeeping): wscript runs the wrapper without a console, the output goes to the factory logs folder.
+    $taskArgs = @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $dir 'Housekeeping.ps1'), '-Event', 'periodic')
+    $action = New-HiddenTaskAction -Task 'housekeeping' -Exe $pwsh -ArgumentList $taskArgs -Launcher $launcher
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
-    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskName $script:HkTask -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
     Unregister-ScheduledTask -TaskName 'Unravis-CleanScratch' -Confirm:$false -ErrorAction SilentlyContinue
     Write-Host "registered '$($script:HkTask)' (hourly, user level), scripts copied to $dir, repository $RepoFolder"
@@ -479,11 +488,11 @@ if ($MyInvocation.InvocationName -ne '.') {
         }
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         if ($isHook -and -not $Worker) {
-            # Claim the slot, start the real work hidden in the background and return at once.
-            $a = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $PSCommandPath), '-Event', $Event, '-Worker')
-            if ($Repo) { $a += @('-Repo', ('"{0}"' -f $Repo)) }
+            # Claim the slot, start the real work hidden in the background (no console can be created) and return at once.
+            $a = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Event', $Event, '-Worker')
+            if ($Repo) { $a += @('-Repo', $Repo) }
             if ($PSBoundParameters.ContainsKey('GoCacheLimitGB')) { $a += @('-GoCacheLimitGB', $GoCacheLimitGB.ToString([Globalization.CultureInfo]::InvariantCulture)) }
-            Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $a -WindowStyle Hidden | Out-Null
+            if ((Start-HiddenDetached -FilePath (Get-Process -Id $PID).Path -ArgumentList $a) -le 0) { throw 'the background worker could not be started' }
             Set-Content -LiteralPath $stateFile -Value ([datetime]::UtcNow.ToString('o'))   # claimed only once the worker really started
             exit 0
         }

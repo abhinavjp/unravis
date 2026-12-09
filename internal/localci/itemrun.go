@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // ItemRunner runs a queued request in this process: RunPR for a pull request, RunRef for a push or a schedule.
@@ -122,6 +124,7 @@ func (e *ExecRunner) Run(ctx context.Context, r Request) (Outcome, error) {
 	}
 	_ = os.Remove(OutcomePath(e.StateDir, r.ID))
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec // the program and its arguments are built by the serve command
+	winhide.Hide(cmd)
 	cmd.Env = e.Env
 	cmd.WaitDelay = 5 * time.Second // a grandchild holding the output pipes must not hold the agent
 	cmd.Stdout, cmd.Stderr = e.sink(), e.sink()
