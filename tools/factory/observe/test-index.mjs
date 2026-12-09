@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { observe } from './index.mjs';
+
+const readers = {
+  github: async () => ({ value: { pulls: [{ state: 'open', head: { sha: 'abc', ref: 'feature' } }] } }),
+  git: async ({ heads }) => ({ heads }),
+  hub: async (hub) => ({ name: hub.name }),
+  usage: async () => ({ value: 42 }),
+  sessions: () => ({ value: 'sessions' }),
+};
+const hubs = { local: { name: 'local' } };
+
+test('all-readers-composed', async () => {
+  const result = await observe({ readers, hubs });
+  assert.deepEqual(result.git.heads, [{ ref: 'abc', branch: 'feature' }]);
+  assert.equal(result.hub.local.name, 'local');
+  assert.equal(result.usage.value, 42);
+  assert.equal(result.sessions.value, 'sessions');
+  assert.equal(result.github.value.pulls.length, 1);
+});
+
+test('budget-60s-respected', async () => {
+  const start = Date.now();
+  const result = await observe({ readers: { ...readers, github: () => new Promise(() => {}) }, hubs, budgetMs: 40 });
+  assert.ok(Date.now() - start < 1000);
+  assert.equal(result.github.reason, 'budget');
+  assert.equal(result.git.reason, 'budget');
+});
+
+test('one-reader-down-others-ok', async () => {
+  const result = await observe({ readers: { ...readers, usage: () => { throw new Error('down'); } }, hubs });
+  assert.equal(result.usage.unknown, true);
+  assert.equal(result.github.value.pulls.length, 1);
+  assert.equal(result.hub.local.name, 'local');
+});
+
+test('no-writes-performed', async () => {
+  const calls = [];
+  const runner = { git: async (args) => { calls.push(args); return { value: '' }; }, gh: async (args) => { calls.push(args); return { value: args[1].includes('workflows') ? '{"workflows":[]}' : '[]' }; } };
+  await observe({ runner, hubs: {}, readers: { usage: readers.usage, sessions: readers.sessions } });
+  assert.ok(calls.length > 0);
+  assert.ok(calls.every((args) => ['api', 'ls-tree', 'show', 'merge-base', 'rev-parse'].includes(args[0])));
+});
+
+test('one-hub-slow-does-not-hide-the-other', async () => {
+  const hubReader = (hub) => (hub.name === 'remote' ? new Promise(() => {}) : Promise.resolve({ name: hub.name }));
+  const result = await observe({ readers: { ...readers, hub: hubReader }, hubs: { local: { name: 'local' }, remote: { name: 'remote' } }, budgetMs: 300 });
+  assert.equal(result.hub.local.name, 'local');
+  assert.equal(result.hub.remote.unknown, true);
+});
+
+test('github-down-marks-pr-heads-unknown', async () => {
+  const down = { ...readers, github: async () => ({ unknown: true, reason: 'gh-missing' }) };
+  const result = await observe({ readers: down, hubs });
+  assert.deepEqual(result.git.heads, []);
+  assert.equal(result.git.headsUnknown.unknown, true);
+  assert.equal(result.git.headsUnknown.reason, 'github unreadable');
+  const ok = await observe({ readers, hubs });
+  assert.equal(ok.git.headsUnknown, undefined);
+});

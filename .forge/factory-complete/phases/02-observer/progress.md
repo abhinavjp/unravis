@@ -5,4 +5,4 @@
 - [x] TSK-02.3 GitHub reader
 - [x] TSK-02.4 Hub reader
 - [x] TSK-02.5 Usage and session readers
-- [ ] TSK-02.6 Observer index, budget and real read-only run
+- [x] TSK-02.6 Observer index, budget and real read-only run
