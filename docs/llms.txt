@@ -75,7 +75,7 @@ Names ending in * are required. Start with audit_get_guide, then audit_list_sour
 - blackbox_get_record(area*) - live - needs: app, blackbox
   Read what the Blackbox on this PC records now for one area: the starting point the ticks add up to (or custom), how many ticks differ from it and the ticked item ids. example: {"area":"sql"}
   limits: at most 6 Blackbox calls a minute, one at a time. refuses: read keys, folders, network addresses and recorder log lines
-- blackbox_set_record(area*, confirmQueryText, queryTextSize, startingPoint, tick, untick) - live - needs: app, blackbox
+- blackbox_set_record(area*, confirmQueryText, processScope, queryTextSize, startingPoint, tick, untick) - live - needs: app, blackbox
   Plan a change to what the Blackbox on this PC records for one area: a starting point and/or items to tick or untick. It says what would change and writes nothing; the change is made in the Blackbox page of the app. example: {"area":"sql","startingPoint":"standard","tick":["waits"]}
   limits: plan only: nothing is saved; a custom set of SQL checks needs a recorder that can read it; an older one is refused with a plain message; at most 6 Blackbox calls a minute, one at a time. refuses: keeping query text: it can only be switched on in the Unravis window or the command line, where a person confirms it
 - blackbox_get_disks() - live - needs: app, blackbox. Read which drives and shares the Disk space card of the Blackbox on this PC watches: the saved choice, the local drives of this PC and the rows the recorder reports for each (ok, waiting, unreachable, skipped). example: {} limits: reads the Blackbox installed on this PC only; at most 6 Blackbox calls a minute, one at a time. refuses: read keys, folders and network addresses of a recorder
@@ -147,7 +147,7 @@ unravis.exe in the bin folder of the install (it is on the PATH after setup) is 
 - unravis blackbox inspect --offline --input PATH - Read a Blackbox recording from disk, with no running app, and say what it holds
 - unravis blackbox items [--area AREA] - Everything the Blackbox recorder can record, with what each costs and needs (a live read) [needs: app, blackbox]
 - unravis blackbox record get --area AREA - What the Blackbox on this PC records now for one area (a live read) [needs: app, blackbox]
-- unravis blackbox record set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--yes] - Say what a change to what the Blackbox records would do (a plan: nothing is written) [needs: app, blackbox]
+- unravis blackbox record set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--process-scope top|all] [--yes] - Say what a change to what the Blackbox records would do (a plan: nothing is written) [needs: app, blackbox]
 - unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] - Host measurements of one Blackbox over a window, downsampled (a live read) [needs: app, blackbox]
 - unravis blackbox status [--id ID | --host NAME] [--area AREA] - Status of the saved Blackboxes: recorder facts and the eight Open status cards (a live read) [needs: app, blackbox]
 - unravis capabilities - Print what an AI tool can use: the MCP tools, the commands and code mode

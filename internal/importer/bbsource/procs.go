@@ -41,6 +41,17 @@ type procRowIn struct {
 	Threads uint32   `json:"threads"`
 }
 
+// procBusier ranks by processor change over the interval (a row with none ranks last), then the lower process id first.
+func procBusier(a, b procRowIn) bool {
+	switch {
+	case a.CPUPct != nil && b.CPUPct != nil && *a.CPUPct != *b.CPUPct:
+		return *a.CPUPct > *b.CPUPct
+	case (a.CPUPct != nil) != (b.CPUPct != nil):
+		return a.CPUPct != nil
+	}
+	return a.PID < b.PID
+}
+
 func procEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Options, host string, nt *notes) (evs []evidence.Event, bad bool) {
 	var list []json.RawMessage
 	if json.Unmarshal(raw, &list) != nil {
@@ -48,10 +59,12 @@ func procEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Option
 		return nil, false
 	}
 	rows := decodeEach[procRowIn](list, nt)
-	sort.SliceStable(rows, func(a, b int) bool { return rows[a].PID < rows[b].PID })
 	if len(rows) > maxProcs {
+		// Only a sample in the "all" process scope can hold more than the cap. Keep the busiest, not the lowest process ids.
+		sort.SliceStable(rows, func(a, b int) bool { return procBusier(rows[a], rows[b]) })
 		rows, nt.cut = rows[:maxProcs], true
 	}
+	sort.SliceStable(rows, func(a, b int) bool { return rows[a].PID < rows[b].PID })
 	nt.procsSeen = len(rows) > 0 || nt.procsSeen
 	for i, r := range rows {
 		if r.PID == 0 {

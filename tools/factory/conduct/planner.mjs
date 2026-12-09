@@ -260,6 +260,43 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
       wait(item, actionKey(item, 'malformed-input'), 'Work item inputs are malformed');
     }
   }
+  if (wiring && facts.starter) {
+    for (const finding of rows(facts.starter.findings)) {
+      health.push({ ...finding, since });
+    }
+    const level = facts.starter.level;
+    if (!Number.isInteger(level) || level < 0 || level > 3 || !Array.isArray(facts.starter.items)) {
+      health.push({ kind: 'starter-unknown', reason: 'Starter authority or queue is unknown', since, evidence: [] });
+    } else {
+      let created = false;
+      for (const entry of rows(facts.starter.items)) {
+        const key = actionKey('backlog', entry.id, 'implement');
+        if (level < 2) {
+          add(action({ key, kind: 'you', item: entry.item, why: `Ready to start: ${entry.id} ${entry.title}`,
+            since, requestTemplate: { kind: 'ready-to-start', item: entry.item },
+            guard: { owner: true }, evidence: [entry.cause.evidence] }));
+          continue;
+        }
+        if (created) break;
+        const template = { kind: 'implement', item: entry.item, packet: entry.packet,
+          writeScope: entry.writeScope, proof: entry.proof, cause: entry.cause, rev: entry.rev,
+          title: entry.title, definitionOfDone: entry.definitionOfDone };
+        const candidate = { actionKey: key, kind: 'implement',
+          context: { ...template, gate: 'implement' } };
+        const reserved = activeRequests.filter((request) => request.kind === 'implement' && request.status !== 'Needs you');
+        const occupied = running && [...running, ...reserved.filter((request) => request.status !== 'Working'), ...projected];
+        const decision = evaluateGuard({ request: candidate, usage, running: occupied, starts,
+          now, usageResetAt: facts.usageResetAt });
+        if (decision.decision !== 'start') {
+          wait(entry.item, key, decision.reason, iso(decision.recheckAt) ?? recheck, [entry.cause.evidence]);
+          continue;
+        }
+        add(action({ key, kind: 'claude', item: entry.item, why: `Start ${entry.id}: ${entry.title}`, since,
+          requestTemplate: template, guard: { level: 2 }, evidence: [entry.cause.evidence] }));
+        created = true;
+      }
+    }
+  }
   if (wiring && facts.sessions) {
     for (const entry of escalationActions(facts.sessions, facts.generatedAt).actions) add(entry);
   }

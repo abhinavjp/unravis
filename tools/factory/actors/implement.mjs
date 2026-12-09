@@ -109,6 +109,30 @@ function requestFacts(request, env) {
     '🤖 Generated with [Claude Code](https://claude.com/claude-code)'] };
 }
 
+// Check the actor's external prerequisites before spending a hub job.
+export function implementPreconditions(request, { root, env, run }) {
+  requestFacts(request, env);
+  const config = read(path.join(factoryDir(env), 'config.json'));
+  if (typeof config?.worktreeRoot !== 'string' || !path.isAbsolute(config.worktreeRoot)) {
+    throw new Error('factory worktree root unavailable');
+  }
+  let parent = config.worktreeRoot;
+  while (!fs.existsSync(parent)) {
+    const next = path.dirname(parent);
+    if (next === parent) throw new Error('factory worktree root unavailable');
+    parent = next;
+  }
+  try {
+    if (!fs.statSync(parent).isDirectory()) throw new Error();
+    fs.accessSync(parent, fs.constants.W_OK);
+  } catch { throw new Error('factory worktree root unavailable'); }
+  const repository = JSON.parse(command(run, root, 'gh', ['repo', 'view', '--json', 'nameWithOwner']))?.nameWithOwner;
+  if (typeof repository !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository)) {
+    throw new Error('repository unavailable');
+  }
+  command(run, root, 'git', ['rev-parse', '--verify', `${request.context.rev}^{commit}`]);
+}
+
 function allowed(file, scope) {
   return scope.some((entry) => file === entry || file.startsWith(`${entry}/`));
 }
@@ -126,8 +150,12 @@ function diff(run, cwd, base, scope) {
     throw new Error('diff touches denied path');
   }
   if (!files.length || files.some((file) => !allowed(file, scope))) throw new Error('diff outside scope');
-  command(run, cwd, 'git', ['diff', '--check', base, '--']);
-  const whole = command(run, cwd, 'git', ['diff', '--no-ext-diff', '--no-renames', '--binary', base, '--']);
+  const checked = run('git', ['diff', '--check', base, '--'], cwd);
+  if (checked?.status === 2 && !checked.error && typeof checked.stdout === 'string') {
+    throw new Error('diff check failed');
+  }
+  if (!checked || checked.error || checked.status !== 0 || typeof checked.stdout !== 'string') throw new Error('git failed');
+  const whole = command(run, cwd, 'git', ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--binary', base, '--']);
   if (!whole.startsWith('diff --git ')) throw new Error('diff unavailable');
   return whole;
 }
@@ -330,13 +358,22 @@ export async function implement(request, { root = process.cwd(), env = process.e
             // Patch input is passed through a file in the private actor directory.
             const patchFile = path.join(actorDir, 'patch.diff');
             fs.writeFileSync(patchFile, patch.patch, { mode: 0o600 });
-            command(run, worktree, 'git', ['apply', '--check', '--', patchFile]);
+            const checked = run('git', ['apply', '--check', '--', patchFile], worktree);
+            if (checked?.status === 1 && !checked.error) throw new Error('patch does not apply');
+            if (!checked || checked.error || checked.status !== 0 || typeof checked.stdout !== 'string') {
+              throw new Error('git failed');
+            }
             command(run, worktree, 'git', ['apply', '--', patchFile]);
             command(run, worktree, 'git', ['add', '-A', '--', '.']);
             diff(run, worktree, c.rev, c.writeScope);
             save({ patchApplied: true });
           }
-          diff(run, worktree, c.rev, c.writeScope);
+          const beforeProof = diff(run, worktree, c.rev, c.writeScope);
+          if (typeof reviewDiff === 'function') {
+            const review = await reviewDiff({ request, worktree, diff: beforeProof });
+            if (review?.result === 'refused') return review;
+            if (review !== true) return { result: 'wait', reason: 'diff review did not pass' };
+          }
           for (const proof of Array.isArray(c.proof) ? c.proof : [c.proof]) {
             if (!authority(root, env, run)) return { result: 'wait', reason: 'authority unavailable' };
             untrustedCommand(run, worktree, config.worktreeRoot, env, ['-c', proof]);
@@ -345,12 +382,15 @@ export async function implement(request, { root = process.cwd(), env = process.e
           command(run, worktree, 'git', ['add', '-A', '--', '.']);
           const whole = diff(run, worktree, c.rev, c.writeScope);
           if (typeof reviewDiff !== 'function') return { result: 'wait', reason: 'diff review unavailable' };
-          if (await reviewDiff({ request, worktree, diff: whole }) !== true) {
+          const review = await reviewDiff({ request, worktree, diff: whole });
+          if (review?.result === 'refused') return review;
+          if (review !== true) {
             return { result: 'wait', reason: 'diff review did not pass' };
           }
           if (!authority(root, env, run)) return { result: 'wait', reason: 'authority unavailable' };
           if (diff(run, worktree, c.rev, c.writeScope) !== whole) throw new Error('diff changed during review');
-          save({ commitIntent: true, reviewHash: createHash('sha256').update(whole).digest('hex') });
+          save({ commitIntent: true, reviewHash: createHash('sha256').update(whole).digest('hex'),
+            ...(typeof reviewDiff.label === 'string' ? { reviewLabel: reviewDiff.label } : {}) });
           if (!authority(root, env, run)) return { result: 'wait', reason: 'authority unavailable' };
           command(run, worktree, 'git', ['commit', '-m', `Implement ${c.item} ${c.packet}\n\nHub-Job: ${patch.hubJobId}`]);
           const rev = command(run, worktree, 'git', ['rev-parse', 'HEAD']).trim();
@@ -412,7 +452,8 @@ export async function implement(request, { root = process.cwd(), env = process.e
           save({ prIntent: false });
           return { result: 'wait', reason: 'authority unavailable' };
         }
-        const body = `${attribution.join('\n')}\n\n## Verification\nPacket proof and full prepush passed at ${state.rev}.\n`;
+        const body = `${attribution.join('\n')}\n\n## Verification\nPacket proof and full prepush passed at ${state.rev}.\n` +
+          (state.reviewLabel ? `${state.reviewLabel}\n` : '');
         try {
           command(run, worktree, 'gh', ['pr', 'create', '--repo', repository, '--base', 'develop', '--head', branch,
             '--title', `${c.item}: ${c.packet}`, '--body', body]);

@@ -17,6 +17,7 @@ const scripts = {
   plan: 'conduct/conduct.mjs',
   attest: 'attest/attest.mjs',
   dispatch: 'dispatch/dispatch.mjs',
+  touch: 'touch/touch.mjs',
 };
 
 function runScript(command, args) {
