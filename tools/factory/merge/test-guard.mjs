@@ -4,20 +4,23 @@ import { evaluateGuard } from './guard.mjs';
 
 const head = 'a'.repeat(40);
 const old = 'b'.repeat(40);
+const baseSha = 'c'.repeat(40);
 const gates = ['packets-verified', 'prepush', 'merge-sentinel', 'ci-green'];
 const policy = { owner: 'abhinavjp', factory: 'factory-bot[bot]', requiredGates: gates };
 const observation = (entries, rev = head) => ({ head: rev, complete: true, entries });
-const review = () => ({ verified: true, gate: 'merge-sentinel', state: 'pass', rev: head,
+const review = () => ({ verified: true, gate: 'merge-sentinel', state: 'pass', rev: head, baseSha,
   model: 'claude-opus-5-5', modelSource: 'transport', evidence: 'review.json' });
 
-function scenario(path = 'web/src/app.js') {
+function scenario(path = 'src/app.js') {
   return {
-    pr: { head, author: 'abhinavjp', headRepo: 'abhinavjp/unravis', baseRepo: 'abhinavjp/unravis', base: 'develop' },
+    level: 2,
+    pr: { head, baseSha, changedFiles: 1, headBranch: 'claude/task', draft: false, mergeable: true,
+      author: 'abhinavjp', headRepo: 'abhinavjp/unravis', baseRepo: 'abhinavjp/unravis', base: 'develop' },
     files: observation([{ filename: path, status: 'modified' }]),
     labels: observation([]),
     blockers: observation([]),
     risk: observation([{ path, risky: false }]),
-    statuses: observation(gates.map((gate) => ({ context: `factory/${gate}`, state: 'success', rev: head }))),
+    statuses: observation(gates.map((gate) => ({ context: `factory/${gate}`, state: 'success', rev: head, baseSha }))),
   };
 }
 
@@ -28,7 +31,7 @@ function held(input, reason, rules = policy) {
 }
 
 function excluded(path) {
-  held(scenario(path), `Excluded path: ${path}`);
+  held(scenario(path), `excluded path: ${path}`);
 }
 
 test('excl-factory-tools', () => excluded('tools/factory/lib/control.mjs'));
@@ -39,7 +42,7 @@ test('excl-fidelity', () => excluded('docs/prototypes/fidelity/screen.json'));
 test('excl-prototype-tools', () => excluded('tools/prototypes/gate.mjs'));
 
 test('risky-needs-opus-at-head', () => {
-  const input = scenario('internal/auth/token.go');
+  const input = scenario('internal/server/handler.go');
   input.risk.entries[0].risky = true;
   held(input, 'need a verified Opus');
   input.opus = { ...review(), rev: old };
@@ -120,11 +123,11 @@ test('exclusions-resist-renames-and-path-tricks', () => {
     const input = scenario();
     input.files.entries = [{ filename: 'safe.txt', status: 'renamed', previous_filename: path }];
     input.risk.entries = [{ path: 'safe.txt', risky: false }, { path, risky: false }];
-    held(input, `Excluded path: ${path}`);
+    held(input, `excluded path: ${path}`);
     input.files.entries[0].status = 'copied';
-    held(input, `Excluded path: ${path}`);
+    held(input, `excluded path: ${path}`);
     input.files.entries = [{ filename: path.toUpperCase(), status: 'removed' }];
-    held(input, 'Excluded path:');
+    held(input, 'excluded path:');
   }
   for (const path of ['tools/ci/../factory/x', './tools/ci/x', '/tools/ci/x', 'tools\\ci\\x',
     'tools//ci/x', 'tools/ci/x\0.txt', 'C:/tools/ci/x', 'tools/ci./x', '.github /x']) {
@@ -158,15 +161,16 @@ test('unknown-inputs-and-partial-observations-hold', () => {
 
 test('risk-classification-covers-every-changed-path', () => {
   const input = scenario();
-  input.files.entries.push({ filename: 'auth/new.go', status: 'added' });
-  held(input, 'Risk classification missing: auth/new.go');
-  input.risk.entries.push({ path: 'auth/new.go', risky: true });
+  input.files.entries.push({ filename: 'internal/server/new.go', status: 'added' });
+  input.pr.changedFiles = 2;
+  held(input, 'Risk classification missing: internal/server/new.go');
+  input.risk.entries.push({ path: 'internal/server/new.go', risky: true });
   held(input, 'need a verified Opus');
   input.opus = review();
   assert.equal(evaluateGuard(input, policy).decision, 'merge');
-  input.risk.entries.push({ path: 'auth/new.go', risky: false });
+  input.risk.entries.push({ path: 'internal/server/new.go', risky: false });
   held(input, 'Risk classification entry is invalid');
-  input.risk.entries = [{ path: 'web/src/app.js', risky: false }, { path: 'auth/new.go', risky: 'false' }];
+  input.risk.entries = [{ path: 'src/app.js', risky: false }, { path: 'internal/server/new.go', risky: 'false' }];
   held(input, 'Risk classification entry is invalid');
 });
 
@@ -200,7 +204,141 @@ test('reports-independent-hold-reasons', () => {
   input.blockers.entries.push({ id: 'B2', resolvedAt: null });
   input.statuses.entries[0].state = 'pending';
   const result = evaluateGuard(input, policy);
-  for (const reason of ['Excluded path', 'author', 'hold label', 'Open blocker', 'not success']) {
+  for (const reason of ['excluded path', 'author', 'hold label', 'Open blocker', 'not success']) {
     assert.ok(result.reasons.some((entry) => entry.includes(reason)), reason);
+  }
+});
+
+test('authority-paths-excluded-on-both-sides-of-renames-and-copies', () => {
+  const paths = [
+    'docs/factory/ledger.jsonl', 'docs/factory/vision/plan.md', 'docs/factory/evidence/report.json',
+    '.forge/round/answer.json', '.forge/factory-complete', 'docs/ci/policy.md',
+    'docs/release', 'docs/release-notes.md', 'docs/releases/version.md',
+    'tools/release/run.mjs', 'tools/remote/run.mjs', 'tools/salt/config.json',
+    'tools/security/check.mjs', 'tools/maint/job.mjs', 'web/src/app.js', 'web/dist/index.html',
+    'package.json', 'package-lock.json', 'go.mod', 'go.sum', 'pnpm-lock.yaml', 'yarn.lock',
+    '.gitmodules', '.gitattributes', '.githooks/pre-commit', 'CODEOWNERS', 'docs/CODEOWNERS',
+    'Dockerfile', 'sub/Dockerfile.dev', 'sub/script.ps1', 'sub/script.sh', 'sub/query.sql',
+    'releases/v1/data.json',
+    'internal/auth/handler.go', 'internal/crypto.go', 'internal/secret_store.go',
+    'internal/token.test.go', 'internal/password/handler.go', 'internal/credential-file.go',
+    'internal/keystore.go', 'internal/signing.go', 'internal/key.go',
+    'outside/auth/handler.js', 'internal/apiKey.go', 'internal/authHandler.go', 'internal/secretStore.go',
+  ];
+  for (const path of paths) for (const variant of [path, path.toUpperCase()]) {
+    for (const status of ['renamed', 'copied']) for (const previous of [true, false]) {
+      const input = scenario();
+      const filename = previous ? 'safe.txt' : variant;
+      const previous_filename = previous ? variant : 'safe.txt';
+      input.files.entries = [{ filename, status, previous_filename }];
+      input.risk.entries = [{ path: filename, risky: false }, { path: previous_filename, risky: false }];
+      held(input, `excluded path: ${variant}`);
+    }
+  }
+});
+
+test('unrelated-e2e-and-internal-files-remain-eligible', () => {
+  for (const path of ['tools/e2e/runner.mjs', 'internal/server/handler.go', 'internal/monkey.go']) {
+    assert.deepEqual(evaluateGuard(scenario(path), policy), { decision: 'merge', reasons: [] }, path);
+  }
+  excluded('tools/e2e/runner.sh');
+  excluded('internal/server/token.go');
+});
+
+test('changed-file-count-is-required-and-capped', () => {
+  for (const count of [undefined, null, '1', -1, 0, 2, 1.1, NaN, Infinity]) {
+    const input = scenario();
+    input.pr.changedFiles = count;
+    held(input, 'Changed file count');
+  }
+  for (const count of [300, 301]) {
+    const input = scenario();
+    input.files.entries = Array.from({ length: count }, (_, i) => ({ filename: `src/file-${i}.js`, status: 'modified' }));
+    input.risk.entries = input.files.entries.map(({ filename }) => ({ path: filename, risky: false }));
+    input.pr.changedFiles = count;
+    if (count === 300) assert.deepEqual(evaluateGuard(input, policy), { decision: 'merge', reasons: [] });
+    else held(input, 'too many files');
+  }
+  const input = scenario();
+  input.pr.changedFiles = 301;
+  held(input, 'too many files');
+  held(input, 'Changed file count');
+  input.pr.changedFiles = 1;
+  input.files.entries = Array.from({ length: 301 }, () => ({ filename: 'src/app.js', status: 'modified' }));
+  held(input, 'too many files');
+  held(input, 'Changed file count');
+});
+
+test('duplicate-file-entries-cannot-disguise-a-missing-path', () => {
+  for (const filename of ['src/app.js', 'SRC/APP.JS']) {
+    const input = scenario();
+    input.pr.changedFiles = 2;
+    input.files.entries.push({ filename, status: 'modified' });
+    if (filename !== 'src/app.js') input.risk.entries.push({ path: filename, risky: false });
+    held(input, 'Duplicate changed file');
+  }
+});
+
+test('base-sha-is-required-on-pr-and-every-gate', () => {
+  for (const value of [undefined, null, '', 'c', old, 'C'.repeat(40), 'c'.repeat(39)]) {
+    const input = scenario();
+    input.pr.baseSha = value;
+    held(input, 'base');
+  }
+  for (let i = 0; i < gates.length; i++) for (const value of [undefined, null, old, 'bad']) {
+    const input = scenario();
+    input.statuses.entries[i].baseSha = value;
+    held(input, 'base');
+  }
+  const input = scenario();
+  input.statuses.baseSha = old;
+  held(input, 'base');
+  input.statuses.baseSha = baseSha;
+  assert.equal(evaluateGuard(input, policy).decision, 'merge');
+  input.risk.entries[0].risky = true;
+  input.opus = { ...review(), baseSha: old };
+  held(input, 'need a verified Opus');
+  delete input.opus.baseSha;
+  held(input, 'need a verified Opus');
+  input.opus = review();
+  assert.equal(evaluateGuard(input, policy).decision, 'merge');
+  input.risk.entries[0].risky = false;
+  input.opus.baseSha = old;
+  held(input, 'Opus review is not at base');
+  delete input.opus;
+  input.pr.baseSha = 'c'.repeat(64);
+  for (const status of input.statuses.entries) status.baseSha = input.pr.baseSha;
+  input.statuses.baseSha = input.pr.baseSha;
+  assert.equal(evaluateGuard(input, policy).decision, 'merge');
+});
+
+test('branch-fork-draft-and-mergeability-fail-closed', () => {
+  for (const value of [undefined, null, '', 'claude/', 'Claude/task', 'feature/task', 'xclaude/task']) {
+    const input = scenario();
+    input.pr.headBranch = value;
+    held(input, 'branch');
+  }
+  for (const [field, values] of [
+    ['headRepo', [undefined, null, '', 'other/repo']],
+    ['baseRepo', [undefined, null, '', 'other/repo']],
+    ['draft', [undefined, null, true, 0, 'false']],
+    ['mergeable', [undefined, null, false, 1, 'true']],
+  ]) for (const value of values) {
+    const input = scenario();
+    input.pr[field] = value;
+    held(input, field === 'draft' ? 'draft' : field === 'mergeable' ? 'mergeable' : 'fork');
+  }
+});
+
+test('autonomy-level-must-be-known-and-at-least-two', () => {
+  for (const level of [undefined, null, false, '2', NaN, Infinity, -1, 0, 1, 1.99]) {
+    const input = scenario();
+    input.level = level;
+    held(input, 'level below 2');
+  }
+  for (const level of [2, 3]) {
+    const input = scenario();
+    input.level = level;
+    assert.deepEqual(evaluateGuard(input, policy), { decision: 'merge', reasons: [] });
   }
 });

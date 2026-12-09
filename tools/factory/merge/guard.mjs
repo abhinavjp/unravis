@@ -1,6 +1,7 @@
 // Pure policy only: this does not grant authority to merge. The caller must use
-// trusted, complete observations, recheck the head at the merge API boundary,
-// and enforce PAUSE and the autonomy ladder.
+// trusted, complete observations, recheck head and base at the merge API boundary,
+// and enforce PAUSE. The caller MUST first call autonomy.verify() and obtain
+// effectiveLevel() >= 2; this module also rejects unknown or lower levels.
 //
 // policy (owner, factory, requiredGates) must come from trusted configuration,
 // never the PR. risk is a trusted classification of every changed path, not a
@@ -9,8 +10,12 @@
 // Each observation is { head, complete: true, entries: [...] }.
 const excluded = [
   'tools/factory/', '.github/', 'tools/ci/', 'docs/prototypes/fidelity/',
-  'tools/prototypes/', 'tools/decisions/',
+  'tools/prototypes/', 'tools/decisions/', 'docs/factory/', '.forge/', 'docs/ci/',
+  'tools/release/', 'tools/remote/', 'tools/salt/', 'tools/security/', 'tools/maint/',
+  'web/', '.githooks/', 'releases/',
 ];
+const rootFiles = new Set(['routing.json', 'package.json', 'package-lock.json', 'go.mod',
+  'go.sum', 'pnpm-lock.yaml', 'yarn.lock']);
 const minimumGates = ['packets-verified', 'prepush', 'merge-sentinel', 'ci-green'];
 const changes = new Set(['added', 'modified', 'removed', 'renamed', 'copied', 'changed', 'unchanged']);
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
@@ -23,7 +28,13 @@ const validPath = (value) => typeof value === 'string' && value.length > 0 &&
   value.split('/').every((part) => part && part !== '.' && part !== '..' && !/[. ]$/u.test(part));
 const denied = (value) => {
   const path = value.toLowerCase();
-  return path === 'routing.json' || excluded.some((prefix) => path === prefix.slice(0, -1) || path.startsWith(prefix));
+  const basename = path.split('/').at(-1);
+  return rootFiles.has(path) || path.startsWith('docs/release') ||
+    excluded.some((prefix) => path === prefix.slice(0, -1) || path.startsWith(prefix)) ||
+    ['.gitmodules', '.gitattributes', 'codeowners'].includes(basename) ||
+    basename.startsWith('dockerfile') || /\.(?:ps1|sh|sql)$/u.test(path) ||
+    /auth|crypto|secret|token|password|credential|keystore|signing|apikey/u.test(path) ||
+    /(?:^|[^a-z0-9])key(?=$|[^a-z0-9])/u.test(path);
 };
 const complete = (value, head) => object(value) && value.complete === true && value.head === head && Array.isArray(value.entries);
 const utc = (value) => {
@@ -34,18 +45,24 @@ const utc = (value) => {
   return value === iso || value === iso.replace(/\.000Z$/u, 'Z');
 };
 
-// Inputs: PR {head, author, headRepo, baseRepo, base}, and observations for
+// Inputs: level, PR {head, baseSha, changedFiles, headBranch, draft, mergeable,
+// author, headRepo, baseRepo, base}, and observations for
 // files ({filename, status, previous_filename?}), labels (names), blockers
 // ({id, resolvedAt}), risk ({path, risky}), and gate statuses
-// ({context: 'factory/<gate>', state, rev}). Renames and copies include both
-// paths; risk must classify both. Required gates are names without "factory/".
+// ({context: 'factory/<gate>', state, rev, baseSha}). Every gate and any
+// verified Opus review must be bound to the PR's baseSha. If the status
+// observation carries a baseSha, it must match too. Renames and copies include
+// both paths; risk must classify both. Required gates omit "factory/".
 export function evaluateGuard(input = {}, policy = {}) {
   const reasons = [];
   const hold = (reason) => reasons.push(reason);
   try {
-    const { pr, files, labels, blockers, risk, statuses, opus } = input ?? {};
+    const { pr, files, labels, blockers, risk, statuses, opus, level } = input ?? {};
     const head = pr?.head;
+    const baseSha = pr?.baseSha;
+    if (typeof level !== 'number' || !Number.isFinite(level) || level < 2) hold('level below 2');
     if (!sha(head)) hold('PR head is unknown or invalid');
+    if (!sha(baseSha)) hold('PR base is unknown or invalid');
     if (!login(policy?.owner) || !login(policy?.factory)) hold('Trusted author policy is unknown');
     if (!login(pr?.author) || !login(policy?.owner) || !login(policy?.factory) ||
         ![policy.owner.toLowerCase(), policy.factory.toLowerCase()].includes(pr.author.toLowerCase())) {
@@ -54,9 +71,17 @@ export function evaluateGuard(input = {}, policy = {}) {
     if (!nonempty(pr?.headRepo) || !nonempty(pr?.baseRepo) ||
         pr.headRepo.toLowerCase() !== pr.baseRepo.toLowerCase()) hold('PR repository is unknown or a fork');
     if (pr?.base !== 'develop') hold('PR does not target develop');
+    if (typeof pr?.headBranch !== 'string' || !pr.headBranch.startsWith('claude/') ||
+        !nonempty(pr.headBranch.slice('claude/'.length))) hold('PR head branch is not a claude branch');
+    if (pr?.draft !== false) hold('PR is draft or draft state is unknown');
+    if (pr?.mergeable !== true) hold('PR is not mergeable or mergeability is unknown');
 
     const paths = new Set();
     if (!sha(head) || !complete(files, head) || files.entries.length === 0) hold('Changed files are unknown or incomplete at head');
+    if (!Number.isSafeInteger(pr?.changedFiles) || pr.changedFiles < 0 ||
+        !Array.isArray(files?.entries) || pr.changedFiles !== files.entries.length) hold('Changed file count is unknown or mismatched');
+    if (pr?.changedFiles > 300 || (Array.isArray(files?.entries) && files.entries.length > 300)) hold('too many files');
+    const filenames = new Set();
     if (Array.isArray(files?.entries)) {
       for (const file of files.entries) {
         if (!object(file) || !changes.has(file.status) || !validPath(file.filename) ||
@@ -64,9 +89,14 @@ export function evaluateGuard(input = {}, policy = {}) {
             (file.previous_filename !== undefined && !validPath(file.previous_filename))) {
           hold('Changed file entry is invalid');
         }
+        if (validPath(file?.filename)) {
+          const filename = file.filename.toLowerCase();
+          if (filenames.has(filename)) hold('Duplicate changed file');
+          filenames.add(filename);
+        }
         for (const path of [file?.filename, file?.previous_filename].filter(validPath)) {
           paths.add(path);
-          if (denied(path)) hold(`Excluded path: ${path}`);
+          if (denied(path)) hold(`excluded path: ${path}`);
         }
       }
     }
@@ -99,9 +129,12 @@ export function evaluateGuard(input = {}, policy = {}) {
       for (const path of paths) if (!classified.has(path)) hold(`Risk classification missing: ${path}`);
       for (const path of classified.keys()) if (!paths.has(path)) hold(`Risk classification has unknown path: ${path}`);
     }
+    if (opus !== undefined && (!object(opus) || !sha(baseSha) || opus.baseSha !== baseSha)) {
+      hold('Opus review is not at base');
+    }
     if (risky && !(object(opus) && opus.verified === true && opus.gate === 'merge-sentinel' &&
         opus.state === 'pass' && opus.rev === head && opus.model === 'claude-opus-5-5' &&
-        opus.modelSource === 'transport' && nonempty(opus.evidence))) {
+        sha(baseSha) && opus.baseSha === baseSha && opus.modelSource === 'transport' && nonempty(opus.evidence))) {
       hold('Risky changes need a verified Opus review at head');
     }
 
@@ -111,6 +144,8 @@ export function evaluateGuard(input = {}, policy = {}) {
       hold('Trusted required gate list is unknown or incomplete');
     }
     const found = new Set();
+    if (object(statuses) && Object.hasOwn(statuses, 'baseSha') &&
+        (!sha(baseSha) || statuses.baseSha !== baseSha)) hold('Gate statuses are not at base');
     if (!sha(head) || !complete(statuses, head) || statuses.entries.length === 0) {
       hold('Gate statuses are unknown or incomplete at head');
     } else for (const status of statuses.entries) {
@@ -123,6 +158,7 @@ export function evaluateGuard(input = {}, policy = {}) {
       if (found.has(gate)) hold(`Duplicate gate status: ${gate}`);
       found.add(gate);
       if (status.rev !== head) hold(`Gate ${gate} is not at head`);
+      if (!sha(baseSha) || status.baseSha !== baseSha) hold(`Gate ${gate} is not at base`);
       if (status.state !== 'success') hold(`Gate ${gate} is not success`);
     }
     if (Array.isArray(required)) {
