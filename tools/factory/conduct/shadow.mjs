@@ -1,15 +1,19 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import stages from '../stages.json' with { type: 'json' };
 
 const dayMs = 86400000;
 const maxLine = 1024 * 1024;
 const maxDay = 32 * 1024 * 1024;
 const maxDays = 31;
+const zeroHash = '0'.repeat(64);
+const lineHash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const rows = (value) => Array.isArray(value) ? value.filter(object) : [];
+const strings = (value, keys) => Object.fromEntries(keys.filter((key) => typeof value[key] === 'string').map((key) => [key, value[key]]));
 const validTime = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value)) &&
   new Date(value).toISOString() === value;
 
@@ -79,62 +83,142 @@ function opportunities(facts) {
       const status = readable ? statuses.find((entry) => entry?.context === `factory/${name}`) : null;
       const state = ['success', 'failure', 'error', 'pending'].includes(status?.state) ? status.state : 'unknown';
       if (state === 'unknown') complete = false;
-      return { name, state, evidence: typeof status?.target_url === 'string' ? status.target_url : null };
+      return { name, state };
     });
     result.push({ item: current.item, from: current.stage, head, gates });
   }
   return { complete: Boolean(complete), items: result };
 }
 
-// Called once per completed pass under the conductor's existing single-flight lock.
-// The complete plan and independent gate-status observations are append-only.
-export function recordPass({ plan, facts, timestamp = facts?.generatedAt, scheduled = false }, { directory = shadowDir() } = {}) {
-  if (!validTime(timestamp) || !Array.isArray(plan) || typeof scheduled !== 'boolean' ||
-      plan.some((entry) => !object(entry) || typeof entry.key !== 'string' || !entry.key) ||
-      new Set(plan.map((entry) => entry.key)).size !== plan.length) throw new Error('invalid shadow pass');
-  const record = { version: 1, timestamp, scheduled, plan, opportunities: opportunities(facts) };
-  const line = `${JSON.stringify(record)}\n`;
-  if (Buffer.byteLength(line) > maxLine) throw new Error('shadow pass exceeds size limit');
-  fs.mkdirSync(directory, { recursive: true });
-  const file = path.join(directory, `${timestamp.slice(0, 10)}.jsonl`);
-  const fd = fs.openSync(file, 'a', 0o600);
-  try {
-    if (!fs.fstatSync(fd).isFile() || fs.fstatSync(fd).size + Buffer.byteLength(line) > maxDay) throw new Error('shadow day exceeds size limit');
-    fs.writeFileSync(fd, line);
-  } finally { fs.closeSync(fd); }
-  return record;
+function validRecord(row) {
+  if (!object(row) || row.version !== 1 || !validTime(row.timestamp) || !Number.isSafeInteger(row.seq) || row.seq < 1 ||
+      typeof row.prev !== 'string' || !/^[a-f0-9]{64}$/u.test(row.prev)) return false;
+  if (row.type === 'gap') return typeof row.reason === 'string' && Boolean(row.reason);
+  return typeof row.scheduled === 'boolean' && Array.isArray(row.plan) &&
+    row.plan.every((action) => object(action) && typeof action.key === 'string' && Boolean(action.key)) &&
+    new Set(row.plan.map((action) => action.key)).size === row.plan.length &&
+    object(row.opportunities) && typeof row.opportunities.complete === 'boolean' &&
+    Array.isArray(row.opportunities.items) && row.opportunities.items.every((move) =>
+      object(move) && typeof move.item === 'string' && sha(move.head) &&
+      Array.isArray(move.gates) && Array.isArray(stages.requiredGates[move.from]) &&
+      move.gates.length === stages.requiredGates[move.from].length &&
+      move.gates.every((gate, index) => gate?.name === stages.requiredGates[move.from][index] &&
+        ['success', 'failure', 'error', 'pending', 'unknown'].includes(gate.state)));
 }
 
-// Stream bounded daily files; a corrupt or partial record is an error, not a
-// clean day. No polling and no unbounded read of the accumulated history.
-function* readDay(file) {
+// Stream lines and discard oversized contents while retaining their exact hashes.
+function readDay(file) {
   let fd;
   try { fd = fs.openSync(file, 'r'); } catch (error) {
-    if (error.code === 'ENOENT') return;
+    if (error.code === 'ENOENT') return null;
     throw error;
   }
   try {
     const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > maxDay) throw new Error('invalid shadow day');
+    if (!stat.isFile()) throw new Error('invalid shadow day');
     const buffer = Buffer.alloc(64 * 1024);
-    let pending = Buffer.alloc(0), bytes;
-    while ((bytes = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
-      pending = Buffer.concat([pending, buffer.subarray(0, bytes)]);
-      let end;
-      while ((end = pending.indexOf(10)) !== -1) {
-        if (end > maxLine || end === 0) throw new Error('invalid shadow record');
-        const line = pending.subarray(0, end).toString('utf8');
-        pending = pending.subarray(end + 1);
-        let row;
-        try { row = JSON.parse(line); } catch { throw new Error('invalid shadow record'); }
-        if (row?.version !== 1 || !validTime(row.timestamp) || typeof row.scheduled !== 'boolean' ||
-            !Array.isArray(row.plan) || !object(row.opportunities) || typeof row.opportunities.complete !== 'boolean' ||
-            !Array.isArray(row.opportunities.items)) throw new Error('invalid shadow record');
-        yield row;
+    const lines = [];
+    let chunks = [], length = 0, hash = createHash('sha256'), bytes;
+    const finish = (terminated) => {
+      let row = null;
+      if (terminated && length <= maxLine) {
+        try { row = JSON.parse(Buffer.concat(chunks, length).toString('utf8')); } catch { /* malformed */ }
       }
-      if (pending.length > maxLine) throw new Error('invalid shadow record');
+      const repairedHash = terminated ? null : hash.copy().update('\n').digest('hex');
+      lines.push({ row, hash: hash.digest('hex'), terminated, repairedHash });
+      chunks = []; length = 0; hash = createHash('sha256');
+    };
+    while ((bytes = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+      let start = 0;
+      while (start < bytes) {
+        const end = buffer.indexOf(10, start);
+        const terminated = end !== -1 && end < bytes;
+        const stop = terminated ? end + 1 : bytes;
+        const part = buffer.subarray(start, stop);
+        hash.update(part);
+        length += part.length;
+        if (length <= maxLine) chunks.push(Buffer.from(part));
+        else chunks = [];
+        if (terminated) finish(true);
+        start = stop;
+      }
     }
-    if (pending.length) throw new Error('incomplete shadow record');
+    if (length) finish(false);
+    return lines;
+  } finally { fs.closeSync(fd); }
+}
+
+function readTail(file) {
+  try {
+    const tail = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Number.isSafeInteger(tail.seq) && tail.seq > 0 && /^[a-f0-9]{64}$/u.test(tail.hash) ? tail : null;
+  } catch (error) {
+    if (error.code && error.code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
+function tailMatches(lines, tail) {
+  return Boolean(lines?.length && tail && tail.seq === lines.length && tail.hash === lines.at(-1).hash);
+}
+
+function priorHash(directory, day) {
+  const previous = new Date(Date.parse(`${day}T00:00:00.000Z`) - dayMs).toISOString().slice(0, 10);
+  return readDay(path.join(directory, `${previous}.jsonl`))?.at(-1)?.hash ?? zeroHash;
+}
+
+// Called once per completed pass under the conductor's existing single-flight lock.
+export function recordPass({ plan, facts, timestamp = facts?.generatedAt, scheduled = false }, { directory = shadowDir() } = {}) {
+  if (!validTime(timestamp) || !Array.isArray(plan) || typeof scheduled !== 'boolean' ||
+      plan.some((entry) => !object(entry) || typeof entry.key !== 'string' || !entry.key) ||
+      new Set(plan.map((entry) => entry.key)).size !== plan.length) throw new Error('invalid shadow pass');
+  fs.mkdirSync(directory, { recursive: true });
+  const day = timestamp.slice(0, 10);
+  const file = path.join(directory, `${day}.jsonl`);
+  const tailFile = path.join(directory, `${day}.tail`);
+  try {
+    if (fs.statSync(file).size > maxDay) return { recorded: false, reason: 'day-cap' };
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const lines = readDay(file);
+  const lastPass = lines?.findLast(({ row }) => validRecord(row) && row.type !== 'gap')?.row;
+  if (lastPass && timestamp <= lastPass.timestamp) return { recorded: false, reason: 'non-increasing timestamp' };
+  const safeTail = !lines?.length ? !fs.existsSync(tailFile) : tailMatches(lines, readTail(tailFile));
+  const fd = fs.openSync(file, 'a+', 0o600);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new Error('invalid shadow day');
+    let prev = lines?.at(-1)?.hash ?? priorHash(directory, day);
+    let repair = '';
+    if (stat.size) {
+      const last = Buffer.alloc(1);
+      fs.readSync(fd, last, 0, 1, stat.size - 1);
+      if (last[0] !== 10) {
+        repair = '\n';
+        prev = lines.at(-1).repairedHash;
+      }
+    }
+    const seq = (lines?.length ?? 0) + 1;
+    const filteredPlan = plan.map((action) => ({
+      ...strings(action, ['id', 'key', 'kind', 'item']),
+      ...(object(action.command) ? { command: strings(action.command, ['type', 'from', 'head']) } : {}),
+    }));
+    let record = { version: 1, timestamp, scheduled, plan: filteredPlan, opportunities: opportunities(facts), seq, prev };
+    let line = `${JSON.stringify(record)}\n`;
+    let reason = Buffer.byteLength(line) > maxLine ? 'size-limit'
+      : stat.size + Buffer.byteLength(repair) + Buffer.byteLength(line) > maxDay ? 'day-cap' : null;
+    if (reason) {
+      record = { version: 1, type: 'gap', timestamp, reason, seq, prev };
+      line = `${JSON.stringify(record)}\n`;
+    }
+    if (stat.size + Buffer.byteLength(repair) + Buffer.byteLength(line) > maxDay) {
+      return { recorded: false, reason };
+    }
+    fs.writeFileSync(fd, repair + line);
+    // Never replace a mismatched checkpoint and thereby hide a truncated tail.
+    if (safeTail) fs.writeFileSync(tailFile, JSON.stringify({ seq, hash: lineHash(Buffer.from(line)) }), { mode: 0o600 });
+    return reason ? { recorded: false, reason } : record;
   } finally { fs.closeSync(fd); }
 }
 
@@ -179,13 +263,17 @@ export function realityFromFacts(facts) {
 // A 'wrong' advance is a false advance only for reason 'derivation-error'.
 // realityCompleteThrough is supplied only when the source's coverage is known
 // complete through that time. An absent history is not evidence of no moves.
-export function reportShadow({ directory = shadowDir(), from, to, asOf = to, reality = [], realityCompleteThrough = null } = {}) {
+export function reportShadow({ directory = shadowDir(), from, to, asOf = to, reality = [], realityCompleteThrough = null,
+  cadence = 10 * 60 * 1000, minCoverage = 0.9, matchWindow = dayMs } = {}) {
   if (!validTime(from) || !validTime(to) || !validTime(asOf) || from >= to || asOf < to ||
       Date.parse(to) - Date.parse(from) > maxDays * dayMs || !Array.isArray(reality) || reality.length > 10000 ||
+      !Number.isFinite(cadence) || cadence <= 0 || !Number.isFinite(minCoverage) || minCoverage < 0 || minCoverage > 1 ||
+      !Number.isFinite(matchWindow) || matchWindow <= 0 ||
       realityCompleteThrough !== null && (!validTime(realityCompleteThrough) || realityCompleteThrough > asOf)) {
     throw new Error('invalid shadow report window or reality');
   }
   const events = new Map();
+  const eventIds = new Set();
   for (const event of reality) {
     if (!object(event) || !validTime(event.at) || typeof event.key !== 'string' || !event.key ||
         !['done', 'wrong', 'owner-invalidation'].includes(event.result) ||
@@ -195,35 +283,74 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
       throw new Error('invalid shadow reality');
     }
     if (event.at > asOf) continue;
+    // Duplicate observations of the same outcome are not separate moves.
+    const eventId = JSON.stringify([event.at, event.key, event.result, event.item, event.from, event.head]);
+    if (event.result === 'done' && eventIds.has(eventId)) continue;
+    if (event.result === 'done') eventIds.add(eventId);
     const list = events.get(event.key) ?? [];
     list.push(event);
     events.set(event.key, list);
   }
   for (const list of events.values()) list.sort((a, b) => a.at.localeCompare(b.at));
   const report = { from, to, asOf, realityCompleteThrough, passes: 0, scheduledPasses: 0, correctPlans: 0, wrongPlans: 0,
-    falseAdvances: 0, missedObviousMoves: 0, ownerInvalidations: 0, pendingPlans: 0, incompletePasses: 0, rows: [] };
+    falseAdvances: 0, missedObviousMoves: 0, ownerInvalidations: 0, pendingPlans: 0, incompletePasses: 0,
+    unknownMatches: 0, malformedLines: { count: 0, lines: [] }, chainBreaks: [], gapDays: [],
+    expectedPasses: Math.ceil((Date.parse(to) - Date.parse(from)) / cadence),
+    missedPasses: { count: 0, gaps: [] }, gapRecords: 0, rows: [] };
   const seen = new Set();
+  const consumed = new Set();
+  const occupied = new Set();
+  const timestamps = [];
+  const days = [];
   const firstDay = Math.floor(Date.parse(from) / dayMs) * dayMs;
   for (let day = firstDay; day < Date.parse(to); day += dayMs) {
     const date = new Date(day).toISOString().slice(0, 10);
-    for (const pass of readDay(path.join(directory, `${date}.jsonl`))) {
-      if (pass.timestamp.slice(0, 10) !== date || seen.has(pass.timestamp)) throw new Error('duplicate or misplaced shadow pass');
+    const file = path.join(directory, `${date}.jsonl`);
+    const lines = readDay(file);
+    const tailFile = path.join(directory, `${date}.tail`);
+    const tail = readTail(tailFile);
+    days.push({ date, present: Boolean(lines?.length), checkpoint: fs.existsSync(tailFile) });
+    if (!lines?.length) continue;
+    let prev = priorHash(directory, date);
+    let lastTimestamp = '';
+    for (const [index, line] of lines.entries()) {
+      const pass = line.row;
+      const seq = index + 1;
+      if (!object(pass) || pass.seq !== seq || pass.prev !== prev) report.chainBreaks.push({ day: date, seq });
+      prev = line.hash;
+      if (!line.terminated || !validRecord(pass) || pass.timestamp.slice(0, 10) !== date ||
+          pass.type !== 'gap' && (seen.has(pass.timestamp) || pass.timestamp <= lastTimestamp)) {
+        report.malformedLines.count++;
+        if (report.malformedLines.lines.length < 20) report.malformedLines.lines.push({ file, line: seq });
+        continue;
+      }
+      if (pass.type === 'gap') { report.gapRecords++; continue; }
       seen.add(pass.timestamp);
+      lastTimestamp = pass.timestamp;
       if (pass.timestamp < from || pass.timestamp >= to) continue;
+      timestamps.push(pass.timestamp);
+      occupied.add(Math.floor((Date.parse(pass.timestamp) - Date.parse(from)) / cadence));
       const row = { timestamp: pass.timestamp, scheduled: pass.scheduled, correctPlans: 0, wrongPlans: 0,
         falseAdvances: 0, missedObviousMoves: 0, ownerInvalidations: 0, pendingPlans: 0,
         complete: pass.opportunities.complete && realityCompleteThrough === asOf, comparisons: [] };
       const actions = rows(pass.plan);
-      if (actions.length !== pass.plan.length) throw new Error('invalid shadow plan');
       for (const action of actions) {
-        if (typeof action.key !== 'string' || !action.key) throw new Error('invalid shadow action');
         const advance = action.kind === 'auto' && action.command?.type === 'advance';
         const matches = (events.get(action.key) ?? []).filter((entry) => entry.at > pass.timestamp &&
+          (entry.result !== 'done' || Date.parse(entry.at) - Date.parse(pass.timestamp) <= matchWindow) &&
+          (entry.result !== 'done' || !consumed.has(entry)) &&
           (entry.passTimestamp === undefined || entry.passTimestamp === pass.timestamp) &&
           (!advance || sameMove(action, entry)));
         // Only an explicitly pass-bound correction can supersede an outcome.
         const event = matches.find((entry) => entry.result === 'wrong' && entry.passTimestamp === pass.timestamp) ?? matches[0];
         let result = event?.result ?? 'pending';
+        if (result === 'done') {
+          consumed.add(event);
+          if (typeof event.actor !== 'string' || !event.actor.trim() || event.actor.trim().toLowerCase() === 'unknown') {
+            report.unknownMatches++;
+            result = 'pending';
+          }
+        }
         if (result === 'done' && advance && !pass.opportunities.items.some((move) =>
           sameMove(action, move) && Array.isArray(move.gates) && move.gates.length > 0 &&
           move.gates.every((gate) => gate.state === 'success'))) result = 'pending';
@@ -236,16 +363,12 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
         row.comparisons.push({ key: action.key, result, evidence: event?.evidence ?? null });
       }
       for (const move of pass.opportunities.items) {
-        if (!object(move) || typeof move.item !== 'string' || !sha(move.head) ||
-            !Array.isArray(move.gates) || !stages.requiredGates[move.from] ||
-            move.gates.length !== stages.requiredGates[move.from].length ||
-            move.gates.some((gate, index) => gate?.name !== stages.requiredGates[move.from][index] ||
-              !['success', 'failure', 'error', 'pending', 'unknown'].includes(gate.state))) throw new Error('invalid shadow opportunity');
         if (move.gates.some((gate) => gate.state === 'unknown')) row.complete = false;
         if (!move.gates.every((gate) => gate.state === 'success') || actions.some((action) => sameMove(action, move))) continue;
         // Reality carries the planner's stable advance key even when it missed the move.
         const key = JSON.stringify([move.item, 'advance', move.from]);
         const event = (events.get(key) ?? []).find((entry) => entry.at > pass.timestamp &&
+          Date.parse(entry.at) - Date.parse(pass.timestamp) <= matchWindow &&
           (entry.passTimestamp === undefined || entry.passTimestamp === pass.timestamp) &&
           entry.result === 'done' && entry.item === move.item &&
           entry.from === move.from && entry.head === move.head);
@@ -260,8 +383,23 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
       if (!row.complete) report.incompletePasses++;
       report.rows.push(row);
     }
+    if (!tailMatches(lines, tail)) report.chainBreaks.push({ day: date, seq: lines.length });
   }
-  report.complete = report.passes > 0 && report.incompletePasses === 0;
+  const first = days.findIndex((day) => day.present || day.checkpoint);
+  const last = days.findLastIndex((day) => day.present || day.checkpoint);
+  report.gapDays = days.filter((day, index) => !day.present &&
+    (day.checkpoint || index > first && index < last)).map((day) => day.date);
+  report.missedPasses.count = Math.max(0, report.expectedPasses - occupied.size);
+  const bounds = [from, ...timestamps, to];
+  for (let index = 1; index < bounds.length; index++) {
+    if (Date.parse(bounds[index]) - Date.parse(bounds[index - 1]) > 2 * cadence &&
+        report.missedPasses.gaps.length < 20) {
+      report.missedPasses.gaps.push({ from: bounds[index - 1], to: bounds[index] });
+    }
+  }
+  report.complete = report.passes > 0 && report.incompletePasses === 0 &&
+    !report.malformedLines.count && !report.chainBreaks.length && !report.gapDays.length && !report.gapRecords &&
+    occupied.size / report.expectedPasses >= minCoverage;
   return report;
 }
 
