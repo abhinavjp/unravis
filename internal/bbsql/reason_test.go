@@ -336,8 +336,8 @@ func TestReasonOfRights(t *testing.T) {
 		{"too many rights", ErrTooManyRights, ReasonRights},
 		{"unreadable proof keeps its origin", &ceilingError{&Error{CodeFailed, "x"}}, ReasonRights},
 		{"login in the ceiling stays login", &ceilingError{&Error{CodeLoginFailed, "x"}}, ReasonLogin},
-		{"query timeout in the ceiling stays query", &ceilingError{&Error{CodeTimeout, "x"}}, ReasonQuery},
-		{"connect timeout in the ceiling stays timeout", &ceilingError{&Error{CodeConnectTimeout, "x"}}, ReasonTimeout},
+		{"query timeout in the ceiling stays query", &Error{CodeTimeout, "x"}, ReasonQuery},
+		{"connect timeout in the ceiling stays timeout", &Error{CodeConnectTimeout, "x"}, ReasonTimeout},
 	}
 	for _, c := range cases {
 		if got := ReasonOf(c.err, true); got != c.want {

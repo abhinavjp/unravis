@@ -41,9 +41,9 @@ WRONG = treats slowness as failure and is safe to change. KEEP = a real load or 
 
 | Where | Limit | What slowness does today | Verdict |
 |---|---|---|---|
-| SQL sampler statements (`bbsql/runner.go:24-26,468-469`) | 3 s quick, 5 s long | `query-timeout` counts as failure, interval doubles, 10 failures latch AutoOff | WRONG (BL-812) |
-| SQL rights proof (`bbsql/ceiling.go:27`) | 3 s | one slow check latches "denied" at once | WRONG (BL-812) |
-| SQL slow demotion (`bbsql/backoff.go:96`) | over half the limit, 3 strikes | demoted to a 60 s interval by duration | WRONG (BL-812) |
+| SQL sampler statements (`bbsql/runner.go:24-26,468-469`) | 3 s quick, 5 s long | `query-timeout` counts as failure, interval doubles, 10 failures latch AutoOff | fixed in BL-812 |
+| SQL rights proof (`bbsql/ceiling.go:27`) | 3 s | one slow check latches "denied" at once | fixed in BL-812 |
+| SQL slow demotion (`bbsql/backoff.go:96`) | over half the limit, 3 strikes | demoted to a 60 s interval by duration | fixed in BL-812 |
 | Recorder groups and host read (`blackbox/groups.go`, `budget.go`) | 1 s | sample dropped, probation 10 min, mandatory slow widens the interval | WRONG (BL-813) |
 | Recorder reader / keeper HTTP (`reader.go` 15 s, `keeper/backend.go` 30 s Client.Timeout incl. body) | 15 to 30 s | file read cut as "did not answer" | WRONG (BL-814, connect guard stays) |
 | Salt reads (`saltmaster.go` `-t` 30 s, `Invoke-RemoteSalt.ps1` 45 to 60 s) | 30 to 60 s | slow minion shown as offline / "timed out" | WRONG (BL-814) |
@@ -54,6 +54,10 @@ WRONG = treats slowness as failure and is safe to change. KEEP = a real load or 
 | One read in flight, row and byte caps, `LOCK_TIMEOUT 1000`, dial and handshake timeouts, 25 MB/s pull throttle | | real load or network guards | KEEP |
 
 Unconfirmed in the audit: a Redis timeout, whether the Go Salt master retries `ErrNoMinion`, and whether `sampler.maxReadFailures` counts slow reads.
+
+## BL-812: SQL sampler timeout fix
+
+The SQL sampler now treats a statement timeout (CodeTimeout) as a slow read marker, not a failure. The sampler skips the next round for that sampler (breaks continuity, sets lastRun to skip the next tick), increments `slowReads` in the status file, and keeps the connection. The interval does not double, Failures does not increment, and AutoOff does not latch. A rights-proof timeout is "unproven this tick", not "denied": the connection state stays as-is (not connected) so the proof runs again next tick, and no latch occurs. Slow demotion by duration is removed: OnSlow no longer changes the interval, and OnSuccess has no slow floor (always recovers toward BaseInterval). An old state.json with `slowStrikes` still loads, but the field is no longer used.
 
 ## Per-group footprint budgets (enforced in CI)
 
