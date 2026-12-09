@@ -41,9 +41,19 @@
           "rev": "59c2c73c6402172a6eb8a5499cafa184d624348a",
           "at": "2026-12-09T20:03:42.553Z",
           "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:59c2c73"
+          ],
+          "rev": "59c2c73c6402172a6eb8a5499cafa184d624348a",
+          "at": "2026-12-09T20:03:54.933Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
         }
       ],
-      "updatedAt": "2026-12-09T20:03:42.553Z"
+      "updatedAt": "2026-12-09T20:03:54.933Z"
     },
     "review": {
       "status": "pending",
@@ -107,6 +117,12 @@
       "event": "gate",
       "stage": "implement",
       "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-09T20:03:54.933Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
