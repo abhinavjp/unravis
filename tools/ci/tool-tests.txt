@@ -104,3 +104,4 @@ node tools/factory/judge/test-lint.mjs
 node tools/factory/judge/test-review-diagnosis.mjs
 node tools/factory/actors/test-implement.mjs
 node tools/factory/conduct/test-shadow.mjs
+node tools/factory/conduct/test-liveness.mjs
