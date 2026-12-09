@@ -18,6 +18,7 @@ Picked by value for a real investigation (what would they miss without it), not 
 | BL-1018 | Record every process: a switch, OFF by default, easy to find, plainly labelled with its measured cost and a confirmation | Shows which process, not only the top few, was eating CPU or memory at the time. Costs about 550 MB a day, so it stays a choice. | half built; toggle prototype first |
 | BL-827 | Self-update survives a refused rename and says why | A recorder left stopped after an update is a hole in the evidence (live incident on UK-01: 1 min 44 s). | Must, 3 h |
 | BL-812 | Rider: SQL sampler measures load, never answer time | Otherwise a slow SQL Server shows as "failed" exactly when it is stressed: false evidence. | Must, 3 h |
+| BL-1031 | Quality gates: UI, UX and performance as factory gates, throttled so your PC stays responsive (see the packet below) | Every later item is checked for layout, flows and speed by the same deterministic gates, with a CPU and memory ceiling each; without it a slow or broken screen is found by you, not by a gate. | planned; factory thread coordinates |
 | BL-996 | Rider: factory routing check cannot fail a cloud-pushed PR | Not an investigation feature; it has a deadline (13 Dec) and takes 1 h. | Must, 1 h |
 
 ### Phase 2: rc.88, Evidence you can read at a glance
@@ -77,6 +78,15 @@ BL-1008 goes to rc.89, decided on its value. Value: it tells an investigator whe
 | RC87-SERVICE-RECORDER | Custom: Claude decides on value | You asked me to place BL-1008 by its value. Applied: rc.89 (reasoning above). |
 
 Your first copy was cut at about 200 characters by the wizard; your full text (9 Dec 17:30 UTC) is what these rows follow.
+
+## Packet: quality gates, UI, UX and performance, throttled (BL-1031, your words, 9 Dec 17:49 UTC)
+Goal: every item is checked for UI, UX and performance by gates that the factory runs by itself with deterministic pass or fail, without slowing your PC, and written so any product can reuse them (the engine knows no Unravis names; the product's commands live in a profile).
+- **Use what exists first:** tools/uiaudit (every screen, four looks, verdict), the Playwright flow specs (UIT-, keyboard, empty and long states), the fidelity gate against the approved prototype, the footprint tests (bytes, allocations, heap) for the recorder.
+- **Add only what is missing (research first):** a web performance gate with fixed budgets (bundle size, first render, layout shift, long tasks on three named screens, measured by Playwright, no network); a UX gate for first-time readers (copy reading-level lint, target size, focus order, confirmation on every switch).
+- **Gate definition (one file per gate, same shape for every product):** id, command, what is measured, pass or fail rule with numbers, **CPU and memory ceiling**, evidence file. Registered in the factory gate list (tools/factory/stages.json) and shown in the evidence report.
+- **Throttled by design:** the runner starts each gate at low process priority, one gate at a time through the machine-wide lock, with one browser worker, a watchdog that samples CPU and memory every 2 s and stops the gate if it passes its ceiling, and an optional "run when the PC is idle" switch. Never a parallel storm.
+- **Doors and words:** CLI unravis factory gates and the MCP and Code mode equivalents list the gates and their last result; help text, guide page and a What's new note are part of the packet.
+- **Owner of the files:** the factory thread owns tools/factory; this packet is coordinated with it, not built over it. Built through the hub, reviewed by a different lane, gate evidence in the pull request.
 
 ## Rules that apply to every item in every phase (your words, 9 Dec 17:32 UTC)
 - **Doors and words are inside the item.** Each item and its pull request carries its CLI, MCP, Code mode, user guide, tooltips and help updates; there is no separate backlog item for them, and an item is not done until each is in or has a written reason (BL-1030).
