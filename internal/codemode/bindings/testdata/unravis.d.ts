@@ -1,4 +1,4 @@
-// schema_sha256: b8769972033f8d52b9457422cf57c99d13f133a9349811872bdd8e59d900a298
+// schema_sha256: e7b2cb53776c395ecb6ea5ce4a62958a50c522d4fc6dc92ab54cc20dbdbffb6f
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1586,6 +1586,7 @@ declare namespace unravis {
      * truncation). Read it before trusting totals or treating a page as complete.
      */
     partial: boolean;
+    processScope?: string | null;
     /**
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
@@ -1621,7 +1622,7 @@ declare namespace unravis {
   /**
    * The call worked: the fields the tool always returns are set.
    */
-  type BlackboxGetRecordOutputSuccess = BlackboxGetRecordOutputBase & Required<Pick<BlackboxGetRecordOutputBase, "area" | "basedOn" | "changes" | "counters" | "custom" | "note" | "selected" | "startingPoint" | "textSize">> & { error?: never };
+  type BlackboxGetRecordOutputSuccess = BlackboxGetRecordOutputBase & Required<Pick<BlackboxGetRecordOutputBase, "area" | "basedOn" | "changes" | "counters" | "custom" | "note" | "processScope" | "selected" | "startingPoint" | "textSize">> & { error?: never };
   type BlackboxGetSeriesInput = {
     /**
      * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
@@ -2020,6 +2021,7 @@ declare namespace unravis {
     changes: number;
     counters?: BlackboxCounters;
     custom: boolean;
+    processScope?: string;
     selected: string[] | null;
     startingPoint: string;
     textSize?: number;
@@ -2056,6 +2058,16 @@ declare namespace unravis {
      * Command line only: a person's yes to keeping query text. An AI tool is refused.
      */
     confirmQueryText?: boolean;
+    /**
+     * Recorder area only: top (the default) records the busiest 10 programs by processor and the 5 largest
+     * by memory; all records every program (up to 600 a reading), which uses far more disk. Every process
+     * records every program on the server (up to 600 a reading) with its id and start time, instead of the
+     * busiest 10 by processor and the 5 largest by memory. It costs disk space, not processor: about 85 KB
+     * a reading instead of 2 KB, which is about 490 MB a day instead of 12 MB for the process list
+     * (measured on a PC with about 650 programs, one reading every 15 seconds). With the default 2 GB
+     * history limit that keeps about 4 days of history instead of 7. The default, top, is light.
+     */
+    processScope?: "top" | "all";
     /**
      * Command line only: the longest query text kept for one statement (500, 1000, 2000 or 4000). An AI
      * tool is refused.
@@ -3695,10 +3707,13 @@ declare namespace unravis {
   /**
    * Live query. What the Blackbox on this PC records now for one area, read from its saved settings: the
    * starting point the ticks add up to (or custom), how many ticks differ from it and the ticked item
-   * ids. Use the ids with blackbox_list_items. Read-only: it never changes the recorder's settings.
-   * Reads the Blackbox on this PC only. Works only for an AI tool run by the person on this PC, never
-   * for an AI host with a limited grant. It counts against the Blackbox tools' limit of 6 calls a
-   * minute, one at a time.
+   * ids. Use the ids with blackbox_list_items. For the recorder area it also gives processScope (top or
+   * all): how much of the process list is recorded. Every process (all) is opt-in and costs disk, not
+   * processor: about 85 KB a reading instead of 2 KB, about 490 MB a day instead of 12 MB, about 4 days
+   * of history at the default 2 GB limit instead of 7. Read-only: it never changes the recorder's
+   * settings. Reads the Blackbox on this PC only. Works only for an AI tool run by the person on this
+   * PC, never for an AI host with a limited grant. It counts against the Blackbox tools' limit of 6
+   * calls a minute, one at a time.
    */
   function blackbox_get_record(input: BlackboxGetRecordInput): Promise<BlackboxGetRecordOutput>;
   /**
@@ -3709,10 +3724,14 @@ declare namespace unravis {
    * needs) must have that one ticked too. The change itself is made by the person in the Blackbox page
    * of the Unravis app. Ticking qtext (keeping query text) is refused here: it can only be switched on
    * in the Unravis window or the command line, where a person confirms it; unticking it is allowed. A
-   * custom SQL set needs a recorder that can read it; an older one is refused with a plain message.
-   * Read-only: it never changes the recorder's settings. Reads the Blackbox on this PC only. Works only
-   * for an AI tool run by the person on this PC, never for an AI host with a limited grant. It counts
-   * against the Blackbox tools' limit of 6 calls a minute, one at a time.
+   * custom SQL set needs a recorder that can read it; an older one is refused with a plain message. For
+   * the recorder area you can also give processScope: top (default) or all. All records every program
+   * (up to 600 a reading) instead of the busiest 10 by processor and 5 by memory, uses far more disk
+   * (about 85 KB a reading instead of 2 KB, about 490 MB a day instead of 12 MB, about 4 days of history
+   * at the default 2 GB limit instead of 7) and needs a recorder that can read it. Read-only: it never
+   * changes the recorder's settings. Reads the Blackbox on this PC only. Works only for an AI tool run
+   * by the person on this PC, never for an AI host with a limited grant. It counts against the Blackbox
+   * tools' limit of 6 calls a minute, one at a time.
    */
   function blackbox_set_record(input: BlackboxSetRecordInput): Promise<BlackboxSetRecordOutput>;
   /**

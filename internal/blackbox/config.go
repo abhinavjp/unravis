@@ -59,9 +59,14 @@ var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
 
 // Record says what each sample holds.
 type Record struct {
-	// Processes records the top 20 processes by CPU. Without them the web server
-	// process row in Step 5 says Cannot test yet.
+	// Processes records the process list: the busiest 10 by processor and the 5 largest by memory, plus any
+	// selected target. Without them the web server process row in Step 5 says Cannot test yet.
 	Processes bool `json:"processes"`
+	// ProcessScope says how much of the process list is recorded: "top" (the default, also when absent) keeps the busiest
+	// 10 and the 5 largest; "all" keeps every process, up to MaxAllProcRows a sample, and costs far more space (see
+	// docs/blackbox/PROC-CAP-MEASUREMENT.md). An older recorder refuses the key (CapProcessScope says whether this one
+	// reads it). It has no effect when Processes is off.
+	ProcessScope string `json:"processScope,omitempty"`
 	// LogsCatalogue records names, sizes and times of the IIS and application
 	// logs. Never their content.
 	LogsCatalogue bool `json:"logsCatalogue"`
@@ -470,6 +475,9 @@ func (c Config) Validate() error {
 	}
 	if c.Probe.Enabled {
 		return invalidf(`"probe.enabled" must be false: the SQL probe is not part of this release`)
+	}
+	if err := c.Record.validate(); err != nil {
+		return err
 	}
 	if c.SQL != nil {
 		if err := c.SQL.validate(); err != nil {

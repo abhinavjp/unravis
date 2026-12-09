@@ -886,6 +886,12 @@
             "description": "Command line only: a person's yes to keeping query text. An AI tool is refused."
           },
           {
+            "name": "processScope",
+            "type": "enum top|all",
+            "required": false,
+            "description": "Recorder area only: top (the default) records the busiest 10 programs by processor and the 5 largest by memory; all records every program (up to 600 a reading), which uses far more disk. Every process records every program on the server (up to 600 a reading) with its id and start time, instead of the busiest 10 by processor and the 5 largest by memory. It costs disk space, not processor: about 85 KB a reading instead of 2 KB, which is about 490 MB a day instead of 12 MB for the process list (measured on a PC with about 650 programs, one reading every 15 seconds). With the default 2 GB history limit that keeps about 4 days of history instead of 7. The default, top, is light."
+          },
+          {
             "name": "queryTextSize",
             "type": "integer",
             "required": false,
@@ -2566,7 +2572,7 @@
       },
       {
         "path": "blackbox record set",
-        "usage": "unravis blackbox record set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--yes]",
+        "usage": "unravis blackbox record set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--process-scope top|all] [--yes]",
         "summary": "Say what a change to what the Blackbox records would do (a plan: nothing is written)",
         "readOnly": true,
         "needs": [
@@ -2585,6 +2591,12 @@
             "type": "boolean",
             "required": false,
             "description": "your yes to keeping query text, which can show what people searched for or typed (needed to tick qtext)"
+          },
+          {
+            "name": "--process-scope",
+            "type": "string",
+            "required": false,
+            "description": "Recorder area only: top (the default) or all, which records every program (up to 600 a reading) and uses far more disk: about 85 KB a reading instead of 2 KB, about 4 days of history at the 2 GB limit instead of 7"
           },
           {
             "name": "--query-text-size",

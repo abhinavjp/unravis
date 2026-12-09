@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"api-audit-explorer/internal/sampler"
@@ -50,6 +51,30 @@ type HostCollector struct {
 	infoScratch []sampler.ProcSample
 	// Reused every tick by topProcesses.
 	cpuTop, memTop, picked []scored
+	// capCPU and capMem are how many rows the top lists keep. They are TopCPU and TopMem for every real recorder; only a
+	// measurement test (proccap_measure_test.go) sets other values, through the same fields. Zero means the defaults.
+	capCPU, capMem int
+	// allProcs is the "all" process scope (record.processScope): every process is listed, up to MaxAllProcRows.
+	allProcs bool
+	// allBuf is the buffer of the "all" ranking, reused every tick. procsMore is how many processes the last ranking dropped.
+	allBuf    []scored
+	procsMore int
+}
+
+// SetProcessScope sets what the process list holds: ProcessScopeAll lists every process (up to MaxAllProcRows), anything
+// else (the default, "top") lists the busiest TopCPU and the largest TopMem. It is read once when the recorder starts.
+func (h *HostCollector) SetProcessScope(scope string) { h.allProcs = scope == ProcessScopeAll }
+
+// caps are the top-list sizes in force: the constants unless a measurement test set its own.
+func (h *HostCollector) caps() (cpu, mem int) {
+	cpu, mem = h.capCPU, h.capMem
+	if cpu <= 0 {
+		cpu = TopCPU
+	}
+	if mem <= 0 {
+		mem = TopMem
+	}
+	return cpu, mem
 }
 
 type procID struct {
@@ -187,6 +212,7 @@ func (h *HostCollector) Collect(now time.Time) (Sample, error) {
 				wall = now.Sub(h.prevProcAt).Seconds()
 			}
 			s.Procs = h.topProcesses(wall)
+			s.ProcsMore = h.procsMore
 			h.remember()
 			h.prevProcAt = now
 		}
@@ -246,6 +272,10 @@ func insertTop(dst []scored, k int, x scored, before func(a, b scored) bool) []s
 // the first sample there is no change to take, so the cumulative CPU time
 // orders them and no percent is given.
 func (h *HostCollector) topProcesses(wall float64) []ProcRow {
+	if h.allProcs {
+		return h.allProcesses(wall)
+	}
+	capCPU, capMem := h.caps()
 	// Only TopCPU and TopMem rows are kept, so the whole list is never sorted: a
 	// bounded insertion keeps the best k seen so far. Both orders are total (the
 	// PID breaks every tie), so the result equals a full sort. The buffers live on
@@ -267,8 +297,8 @@ func (h *HostCollector) topProcesses(wall float64) []ProcRow {
 			}
 		}
 		sc.ws = h.workingSet(i)
-		cpu = insertTop(cpu, TopCPU, sc, h.cpuBefore)
-		mem = insertTop(mem, TopMem, sc, h.memBefore)
+		cpu = insertTop(cpu, capCPU, sc, h.cpuBefore)
+		mem = insertTop(mem, capMem, sc, h.memBefore)
 	}
 	h.cpuTop, h.memTop = cpu, mem
 	picked := h.picked[:0]
@@ -324,6 +354,11 @@ func (h *HostCollector) topProcesses(wall float64) []ProcRow {
 		}
 	}
 	h.picked = picked
+	return h.rowsOf(picked, wall)
+}
+
+// rowsOf turns ranked processes into sample rows (the same row for the top lists and for the "all" scope).
+func (h *HostCollector) rowsOf(picked []scored, wall float64) []ProcRow {
 	rows := make([]ProcRow, 0, len(picked))
 	for _, sc := range picked {
 		p := &h.procs[sc.i]
@@ -350,6 +385,93 @@ func (h *HostCollector) topProcesses(wall float64) []ProcRow {
 		rows = append(rows, r)
 	}
 	return rows
+}
+
+// allProcesses is the "all" scope: every process (never PID 0), ranked by CPU change like the top list, up to MaxAllProcRows.
+// Over that, the lowest ones are dropped and counted in h.procsMore, except that the TopMem largest working sets and the
+// selected targets are always kept (at most a few dozen rows more), so this scope holds everything the "top" scope would.
+func (h *HostCollector) allProcesses(wall float64) []ProcRow {
+	havePrevProc := h.havePrev && len(h.prevProc) > 0
+	all := h.allBuf[:0]
+	for i := range h.procs {
+		p := &h.procs[i]
+		if p.PID == 0 {
+			continue
+		}
+		sc := scored{i: i}
+		if p.Have&sampler.HaveTimes != 0 {
+			if prev, ok := h.prevProc[idOf(p)]; ok && p.CPUSeconds >= prev {
+				sc.delta, sc.have = p.CPUSeconds-prev, true
+			} else if !havePrevProc {
+				sc.delta = p.CPUSeconds
+			}
+		}
+		sc.ws = h.workingSet(i)
+		all = append(all, sc)
+	}
+	slices.SortFunc(all, func(a, b scored) int {
+		switch {
+		case h.cpuBefore(a, b):
+			return -1
+		case h.cpuBefore(b, a):
+			return 1
+		}
+		return 0
+	})
+	h.allBuf = all
+	h.procsMore = 0
+	if len(all) <= MaxAllProcRows {
+		return h.rowsOf(all, wall)
+	}
+	kept := all[:MaxAllProcRows:MaxAllProcRows]
+	inKept := func(sc scored) bool {
+		id := idOf(&h.procs[sc.i])
+		for _, q := range kept {
+			if idOf(&h.procs[q.i]) == id {
+				return true
+			}
+		}
+		return false
+	}
+	// Candidates to keep beyond the cap: the biggest working sets of the whole list and the selected targets.
+	mem := h.memTop[:0]
+	for _, sc := range all {
+		mem = insertTop(mem, TopMem, sc, h.memBefore)
+	}
+	h.memTop = mem
+	var extra []scored
+	for _, sc := range mem {
+		if !inKept(sc) {
+			extra = append(extra, sc)
+		}
+	}
+	if h.selected != nil {
+		for _, t := range h.selected() {
+			if t.PID == 0 {
+				continue
+			}
+			want := procID{pid: t.PID, start: t.Start}
+			for _, sc := range all[MaxAllProcRows:] {
+				if idOf(&h.procs[sc.i]) != want {
+					continue
+				}
+				dup := false
+				for _, e := range extra {
+					if e.i == sc.i {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					extra = append(extra, sc)
+				}
+				break
+			}
+		}
+	}
+	kept = append(kept, extra...)
+	h.procsMore = len(all) - len(kept)
+	return h.rowsOf(kept, wall)
 }
 
 // workingSet is the working set used to rank the memory top; an unreadable

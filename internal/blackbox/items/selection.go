@@ -33,6 +33,9 @@ type Selection struct {
 	// WriteText says the request touched query text, so the patch writes sql.queryText (and the size when text is on). False leaves what
 	// is saved alone, so a change that has nothing to do with query text never moves it.
 	WriteText bool
+	// ProcessScope is the Recorder area only: how much of the process list is recorded ("top" or "all"; empty reads as "top"). It is not an
+	// item, so no picker lists it; it is read from record.processScope and written back by the patch.
+	ProcessScope string
 }
 
 // SelectionFor is a selection that is exactly a starting point. An unknown or empty one reads as the area's first.
@@ -280,5 +283,7 @@ func recorderSelection(a AreaCatalog, cfg blackbox.Config) Selection {
 		ticks[row] = on == nil || *on
 	}
 	ticks["counters"] = cfg.Counters != nil && len(cfg.Counters.Extra) > 0
-	return SelectionFor(a, "", DefaultTextSize).withTicks(a, ticks)
+	sel := SelectionFor(a, "", DefaultTextSize).withTicks(a, ticks)
+	sel.ProcessScope = cfg.Record.ProcessScopeName()
+	return sel
 }

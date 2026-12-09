@@ -35,6 +35,9 @@ type Patch struct {
 	// Record is the Recorder's three switches; Collectors is the Recorder's two collector rows by recorder id (true is on).
 	Record     map[string]bool
 	Collectors map[string]bool
+	// ProcessScope is the Recorder area only: "all" writes record.processScope, anything else clears it (the key stays absent, so the file
+	// is the same as before the key existed).
+	ProcessScope string
 }
 
 // NeedsPerItemChecks says whether saving this patch writes sql.checks, which only a recorder that reports the capability understands.
@@ -50,6 +53,9 @@ func ConfigPatchFromSelection(area string, sel Selection) (Patch, error) {
 	switch area {
 	case AreaRecorder:
 		p := Patch{Area: area, Record: map[string]bool{}, Collectors: map[string]bool{}}
+		if sel.ProcessScope == blackbox.ProcessScopeAll {
+			p.ProcessScope = blackbox.ProcessScopeAll
+		}
 		for _, k := range recordSwitches {
 			p.Record[k] = sel.Ticks[k]
 		}
@@ -124,6 +130,9 @@ func (p Patch) Settings() map[string]any {
 		record := map[string]any{}
 		for _, k := range recordSwitches {
 			record[k] = p.Record[k]
+		}
+		if p.ProcessScope == blackbox.ProcessScopeAll {
+			record["processScope"] = p.ProcessScope
 		}
 		out["record"] = record
 		off := map[string]any{}
@@ -227,6 +236,7 @@ func (p Patch) Apply(cfg *blackbox.Config) {
 		cfg.Record.Processes = p.Record["processes"]
 		cfg.Record.LogsCatalogue = p.Record["logsCatalogue"]
 		cfg.Record.CopyLogsOnSnapshot = p.Record["copyLogsOnSnapshot"]
+		cfg.Record.ProcessScope = p.ProcessScope
 		for id, on := range p.Collectors {
 			var off *bool
 			if !on {

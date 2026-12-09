@@ -1,0 +1,21 @@
+--- FAIL: TestHandleStatusGoldenBody (0.01s)
+    statusdoc_test.go:64: /status body changed:
+         got {"format":1,"time":"2026-10-27T10:00:15Z","name":"box","version":"test","host":"H","state":"running","run":"run1","intervalSeconds":15,"started":"2026-10-27T10:00:00Z","firstSample":"2026-10-27T10:00:00Z","lastSample":"2026-10-27T10:00:15Z","samples":2,"files":1,"bytes":164,"gaps":0,"freePercent":80,"minFreePercent":10,"keepDays":7,"maxGB":2,"manifestOK":true,"writeOK":true,"probe":{"enabled":false},"sql":{"enabled":false,"state":"off","failures":0},"capabilities":["sql.perItemChecks","sql.signInFacts","sql.textAnyBase","sql.textPurge","disk.drives","record.processScope"]}
+        
+        want {"format":1,"time":"2026-10-27T10:00:15Z","name":"box","version":"test","host":"H","state":"running","run":"run1","intervalSeconds":15,"started":"2026-10-27T10:00:00Z","firstSample":"2026-10-27T10:00:00Z","lastSample":"2026-10-27T10:00:15Z","samples":2,"files":1,"bytes":164,"gaps":0,"freePercent":80,"minFreePercent":10,"keepDays":7,"maxGB":2,"manifestOK":true,"writeOK":true,"probe":{"enabled":false},"sql":{"enabled":false,"state":"off","failures":0},"capabilities":["sql.perItemChecks","sql.signInFacts","sql.textAnyBase","sql.textPurge","disk.drives"]}
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	88.448s
+ok  	api-audit-explorer/internal/blackbox/coverage	(cached)
+--- FAIL: TestBBCK7OtherAreasMatchRecorderSettings (0.00s)
+    catalog_test.go:223: Recorder rows in the catalog [copyLogsOnSnapshot counters facts logsCatalogue paths processes] differ from the recorder's switches and collectors [copyLogsOnSnapshot counters facts logsCatalogue paths processScope processes]
+FAIL
+FAIL	api-audit-explorer/internal/blackbox/items	1.096s
+ok  	api-audit-explorer/internal/blackbox/statuscards	(cached)
+ok  	api-audit-explorer/internal/mcp	(cached)
+ok  	api-audit-explorer/internal/clicore	(cached)
+ok  	api-audit-explorer/internal/clicore/cmdtree	(cached)
+ok  	api-audit-explorer/internal/clicap	(cached)
+ok  	api-audit-explorer/internal/capabilities	(cached)
+ok  	api-audit-explorer/internal/clisrv	(cached)
+ok  	api-audit-explorer/internal/importer/bbsource	(cached)
+FAIL

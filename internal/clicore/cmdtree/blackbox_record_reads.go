@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/clicore"
 )
 
@@ -18,6 +19,9 @@ import (
 // 'record set' WRITES NOTHING. BBM-1 keeps every change to the recorder's settings in the app window, so the verb runs the plan operation
 // (blackbox.record.plan) and prints what would change. It still asks for --yes: without it the plan is printed and the exit code is 6, so
 // a script cannot take a plan for a confirmed change. The change itself is made in the Blackbox page of the app.
+// bbrScopeWords is the plain cost of the "all" process scope, the same words every door shows.
+const bbrScopeWords = blackbox.ProcessScopeCostWords
+
 const bbrAreaUsage = "the area: sql (SQL Server), redis, mongo (MongoDB) or recorder (the recorder's own switches)"
 
 const bbrExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing flag, an area that does not exist, an id the catalog does not list for that area, an item ticked without the item it needs, nothing named to change); " +
@@ -44,20 +48,24 @@ var blackboxRecordGetSpec = readSpec{op: "blackbox.record.get", use: "get --area
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: AREA is the area read; RECORDS is the starting point the ticks match, or custom when they match none, with how many ticks differ from the starting point they are measured against; " +
 		"TICKED lists the ids that are on (always-on items are not listed: they are not a choice); COUNTERS is the parent tick of the Windows counters, like 3 of 13 (SQL Server only); " +
-		"QUERY TEXT is how many characters of a heavy query's text are kept (SQL Server only). Look the ids up with 'unravis blackbox items'. With -o json it prints the same data as the MCP tool blackbox_get_record." +
+		"QUERY TEXT is how many characters of a heavy query's text are kept (SQL Server only). " +
+		"PROCESS SCOPE is how much of the process list the Recorder area records: top (the default) or all (Recorder only). " + bbrScopeWords + " " +
+		"Look the ids up with 'unravis blackbox items'. With -o json it prints the same data as the MCP tool blackbox_get_record." +
 		bbrExits + "\n\nExamples:\n  unravis blackbox record get --area sql\n  unravis blackbox record get --area recorder -o json",
 	flags: []fieldFlag{{"area", "area", bbrAreaUsage, kString, true}},
 	table: blackboxRecordGetTable}
 
 // blackboxRecordSetSpec is the plan: the operation is blackbox.record.plan, the command is 'record set'.
 // completeness: api-only the command is "blackbox record set" (docs/ui/entrypoints.json names it); blackbox.record.plan is the read-only operation it runs
-var blackboxRecordSetSpec = readSpec{op: "blackbox.record.plan", use: "set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--yes]", short: "Say what a change to what the Blackbox records would do (a plan: nothing is written)",
+var blackboxRecordSetSpec = readSpec{op: "blackbox.record.plan", use: "set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--process-scope top|all] [--yes]", short: "Say what a change to what the Blackbox records would do (a plan: nothing is written)",
 	long: "Works out what a change to what the Blackbox on this PC records would do, against the settings saved now: give a starting point (a name 'unravis blackbox items' lists, for example standard, everything or deep), " +
 		"and/or items to tick or untick (repeat --tick and --untick), on top of that starting point or on top of what is saved. " +
 		"NOTHING IS WRITTEN, with or without --yes: changes to what the recorder records are made in the Blackbox page of the Unravis app, never by the command line (the owner's rule BBM-1). " +
 		"The command is gated like a write, so a plan cannot be taken for a done change: without --yes it prints the plan and exits 6; with --yes it prints the plan and exits 0. " +
 		"Ticking qtext (keep the text of the heaviest queries) also needs --confirm-query-text, and --query-text-size N picks how long the kept text may be (500, 1000, 2000 or 4000). Query text can show what people searched for or typed; Unravis removes values, comments and anything that looks like a password, but table and column names still show. It needs the Heaviest queries check (qhash). An AI tool or Code Mode cannot switch it on. Unticking it is always allowed. An item that needs another (see NEEDS in 'blackbox items') must have that one ticked too, or the plan is refused with exit 2. A custom set of SQL checks needs a recorder that can read it; a recorder that is too old, stopped or reading a folder is refused with exit 3 and a plain message: pick a starting point instead. " +
-		"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input); --yes is not part of the request. A recorder that is too old to keep query text on this base is refused with exit 3: pick the Deep base or update the Blackbox.\n\n" +
+		"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input); --yes is not part of the request. A recorder that is too old to keep query text on this base is refused with exit 3: pick the Deep base or update the Blackbox. " +
+		"For the Recorder area, --process-scope all records every program instead of the busiest ones, and --process-scope top goes back to the default. " + bbrScopeWords + " A recorder that is too old to read it is refused with exit 3: update the Blackbox. " +
+		"\n\n" +
 		"Output: AREA, then CHANGES (what would turn on and what would turn off, as ids, or that nothing would change), BEFORE (what the area records now) and AFTER (what it would record), and a line that nothing was written. " +
 		"With -o json it prints the same data as the MCP tool blackbox_set_record (applied is always false; added, removed, before, after and settings). Without --yes and with -o json the answer is the error CANCELED, whose message holds what would change." +
 		bbrExits + "\n\nExamples:\n  unravis blackbox record set --area sql --starting-point standard\n  unravis blackbox record set --area sql --starting-point standard --tick tempdb --untick locks --yes\n  unravis blackbox record set --area redis --starting-point everything --yes -o json",
@@ -66,7 +74,8 @@ var blackboxRecordSetSpec = readSpec{op: "blackbox.record.plan", use: "set --are
 		{"tick", "tick", "an item id to turn on (repeat for more, at most 60)", kStrings, false},
 		{"untick", "untick", "an item id to turn off (repeat for more, at most 60)", kStrings, false},
 		{"query-text-size", "queryTextSize", "the longest query text kept for one statement: 500, 1000, 2000 or 4000 (needs --tick qtext, or query text already kept)", kInt, false},
-		{"confirm-query-text", "confirmQueryText", "your yes to keeping query text, which can show what people searched for or typed (needed to tick qtext)", kBool, false}},
+		{"confirm-query-text", "confirmQueryText", "your yes to keeping query text, which can show what people searched for or typed (needed to tick qtext)", kBool, false},
+		{"process-scope", "processScope", "Recorder area only: top (the default) or all, which records every program (up to 600 a reading) and uses far more disk: about 85 KB a reading instead of 2 KB, about 4 days of history at the 2 GB limit instead of 7", kString, false}},
 	table: blackboxRecordSetTable}
 
 func blackboxRecordSpecs() []readSpec {
@@ -153,6 +162,7 @@ type bbrSelection struct {
 	Custom        bool     `json:"custom"`
 	Changes       int      `json:"changes"`
 	Selected      []string `json:"selected"`
+	ProcessScope  string   `json:"processScope"`
 }
 
 // words says a selection in one line: "standard", or "custom (3 ticks differ from standard)".
@@ -193,6 +203,9 @@ func blackboxRecordGetTable(w io.Writer, data json.RawMessage) error {
 	if d.TextSize != nil {
 		lines = append(lines, "Query text: "+itoa(*d.TextSize)+" characters")
 	}
+	if d.ProcessScope != "" {
+		lines = append(lines, "Process scope: "+d.ProcessScope)
+	}
 	for _, l := range lines {
 		if err := writeLine(w, l); err != nil {
 			return err
@@ -217,6 +230,9 @@ func (p bbrPlan) changes() string {
 		return "nothing would change"
 	}
 	var parts []string
+	if p.Before.ProcessScope != p.After.ProcessScope && p.After.ProcessScope != "" {
+		parts = append(parts, "set the process scope to "+p.After.ProcessScope)
+	}
 	if len(p.Added) > 0 {
 		parts = append(parts, "turn on "+strings.Join(p.Added, ", "))
 	}
@@ -234,8 +250,12 @@ func blackboxRecordSetTable(w io.Writer, data json.RawMessage) error {
 	if err := json.Unmarshal(data, &p); err != nil || p.Area == "" {
 		return pretty(w, data)
 	}
-	for _, l := range []string{"Area: " + p.Area, "Changes: " + p.changes(), "Before: " + p.Before.words(), "After: " + p.After.words(),
-		"Nothing was written. Make the change in the Blackbox page of the Unravis app."} {
+	lines := []string{"Area: " + p.Area, "Changes: " + p.changes(), "Before: " + p.Before.words(), "After: " + p.After.words()}
+	if p.Before.ProcessScope != "" || p.After.ProcessScope != "" {
+		lines = append(lines, "Process scope: "+p.Before.ProcessScope+" -> "+p.After.ProcessScope)
+	}
+	lines = append(lines, "Nothing was written. Make the change in the Blackbox page of the Unravis app.")
+	for _, l := range lines {
 		if err := writeLine(w, l); err != nil {
 			return err
 		}

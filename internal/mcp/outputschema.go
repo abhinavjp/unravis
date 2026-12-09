@@ -81,7 +81,7 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {
 		"area": jsonType("string"), "startingPoint": jsonType("string"), "basedOn": jsonType("string"), "custom": jsonType("boolean"), "changes": jsonType("integer"),
-		"selected": jsonType("array"), "counters": jsonType("object", "null"), "textSize": jsonType("integer", "null"), "note": jsonType("string"),
+		"selected": jsonType("array"), "counters": jsonType("object", "null"), "textSize": jsonType("integer", "null"), "processScope": jsonType("string", "null"), "note": jsonType("string"),
 	},
 	"blackbox_set_record": {
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),

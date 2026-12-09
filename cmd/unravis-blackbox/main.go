@@ -575,6 +575,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if op.Verb == blackbox.OpKeepDays {
 			text += " " + keepDaysNote(res.Config.MaxGB)
 		}
+		if op.Verb == blackbox.OpProcessScope && op.Scope == blackbox.ProcessScopeAll {
+			text += " " + processScopeNote()
+		}
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
 		if changesSQLService(op) {
 			sqlRestarted, note := restartSQLAfterSettingChange(d, paths.ConfigPath)
@@ -932,6 +935,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: every %d s, keeps %d days, at most %.1f GB, folder %s\n", cfg.Name, cfg.IntervalSeconds, cfg.KeepDays, cfg.MaxGB, cfg.Folder)
 	b.WriteString(sqlShowText(cfg))
+	fmt.Fprintf(&b, "  record.processScope %s\n", cfg.Record.ProcessScopeName())
 	for _, s := range states {
 		state := "on"
 		switch {
