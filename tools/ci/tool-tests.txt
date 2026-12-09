@@ -54,3 +54,4 @@ node tools/completeness/test-report.mjs
 node tools/completeness/test-release-stage.mjs
 node tools/completeness/test-click-matrix.mjs
 node tools/ci/test-run-tool-tests.mjs
+node tools/factory/test-command-registry.mjs
