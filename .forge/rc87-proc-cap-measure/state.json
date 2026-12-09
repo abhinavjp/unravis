@@ -31,8 +31,19 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-09T20:03:36.561Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:59c2c73"
+          ],
+          "rev": "59c2c73c6402172a6eb8a5499cafa184d624348a",
+          "at": "2026-12-09T20:03:42.553Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        }
+      ],
+      "updatedAt": "2026-12-09T20:03:42.553Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +101,12 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/rc87-proc-cap-measure\",\"thread\":null,\"backlog\":[\"BL-1018\"]}"
+    },
+    {
+      "at": "2026-12-09T20:03:42.553Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
     }
   ],
   "links": {
