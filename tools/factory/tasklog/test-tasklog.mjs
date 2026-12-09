@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  MAX_RUNS, OUTPUT_CAP, appendRun, listTasks, readIndex, resolveLogDir, rotate, sanitizeTaskName, tailLines, writeIndexAtomic,
+  MAX_RUNS, OUTPUT_CAP, appendRun, listTasks, quoteArg, readIndex, resolveLogDir, rotate, sanitizeTaskName, tailLines, writeIndexAtomic,
 } from './lib/tasklog.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -78,7 +78,30 @@ function indexWrites() {
   assert.equal(huge.match(/output truncated/gu).length, 1);
   assert.deepEqual(tailLines('a\nb\nc\n', 2), ['b', 'c']);
   assert.deepEqual(tailLines('', 5), []);
+  // stale lock (> 10 s) is cleared and the index is still written
+  const staleDir = fresh();
+  fs.mkdirSync(staleDir, { recursive: true });
+  const staleLock = path.join(staleDir, 'index.lock');
+  fs.mkdirSync(staleLock);
+  const past = new Date(Date.now() - 15000);
+  fs.utimesSync(staleLock, past, past);
+  assert.equal(appendRun(staleDir, 'stale', { start: iso(), end: iso(), exitCode: 0, steps: [] }).ok, true);
+  assert.equal(fs.existsSync(staleLock), false);
+  assert.equal(readIndex(staleDir).tasks.stale.runs.length, 1);
   console.log('ok index');
+}
+
+function quoting() {
+  assert.equal(quoteArg('plain'), 'plain');
+  assert.equal(quoteArg(''), '""');
+  assert.equal(quoteArg('a b'), '"a b"');
+  assert.equal(quoteArg('tab\tx'), '"tab\tx"');
+  assert.equal(quoteArg('say "hi"'), '"say \\"hi\\""');
+  assert.equal(quoteArg('C:\\dir with space\\'), '"C:\\dir with space\\\\"');
+  assert.equal(quoteArg('a\\"b'), '"a\\\\\\"b"');
+  assert.equal(quoteArg('a\\\\"b'), '"a\\\\\\\\\\"b"');
+  assert.equal(quoteArg('C:\\no\\space\\x'), 'C:\\no\\space\\x');
+  console.log('ok quoting');
 }
 
 function corruptIndex() {
@@ -215,11 +238,28 @@ function cli() {
   assert.equal(factoryLogs('a/b', '--log-dir', dir).status, 2);
   assert.equal(factoryLogs('watchdog', '--tail', '0', '--log-dir', dir).status, 2);
   assert.equal(factoryLogs('watchdog', '--list', '--log-dir', dir).status, 2);
+
+  for (const flag of ['--help', '-h']) {
+    const h = factoryLogs(flag);
+    assert.equal(h.status, 0);
+    assert.match(h.stdout, /Show the output of the unattended factory tasks/u);
+    assert.match(h.stdout, /Usage: factory logs/u);
+    for (const needle of ['<task>', '--tail N', '--json', '--list', '--log-dir DIR', 'factory logs factory-watchdog --tail 20', '%LOCALAPPDATA%\\Unravis\\factory\\logs']) {
+      assert.ok(h.stdout.includes(needle), `help missing: ${needle}`);
+    }
+  }
+  const badOpt = factoryLogs('--unknown-flag');
+  assert.equal(badOpt.status, 2);
+  assert.match(badOpt.stderr, /Usage: factory logs/u);
+  const badTail = factoryLogs('watchdog', '--tail', '0', '--log-dir', dir);
+  assert.equal(badTail.status, 2);
+  assert.match(badTail.stderr, /Usage: factory logs/u);
   console.log('ok factory logs');
 }
 
 try {
   names();
+  quoting();
   rotation();
   indexWrites();
   corruptIndex();

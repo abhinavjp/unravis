@@ -24,20 +24,11 @@ const MODULE = `['"](?:node:)?child_process['"]`;
 const ALLOW_JS = /^\s*\/\/\s*hidden-windows:\s*allow\s+\S/;
 const ALLOW_PS = /^\s*#\s*hidden-windows:\s*allow\s+\S/;
 
-// Installers that another change is converting to hidden tasks (wscript.exe); they are not judged until that change lands. Delete this list then.
-const PENDING = new Set([
-  'tools/factory/watchdog/Install-Watchdog.ps1',
-  'tools/maint/Housekeeping.ps1',
-  'tools/maint/Clean-Scratch.ps1',
-  'tools/release/Invoke-RcSlot.ps1',
-]);
-
 /** Whether a repo-relative path (forward slashes) is checked, and as what: 'js', 'ps' or null. */
 export function kindOf(rel) {
   const parts = rel.split('/');
   const base = parts[parts.length - 1];
   if (parts.includes('node_modules') || parts.includes('.git')) return null;
-  if (PENDING.has(rel)) return null;
   if (parts.some((p) => /^(__)?fixtures?(__)?$/i.test(p))) return null;
   if (/\.ps1$/i.test(base)) return parts.length === 1 || parts[0] === 'tools' ? 'ps' : null;
   if (parts[0] !== 'tools' || !JS_FILE.test(base)) return null;
@@ -284,7 +275,8 @@ export function checkPs(src) {
       const st = statement(masked, i).slice(act.index);
       const ex = st.match(/-Execute\s+(?:"([^"]*)"|'([^']*)'|(\$[\w:]+)|([^\s`]+))/i);
       const value = ex ? (ex[1] ?? ex[2] ?? ex[3] ?? ex[4]) : '';
-      const hidden = /New-HiddenTaskAction/i.test(st) || /^(?:\$wscript\w*|(?:.*[\\/])?wscript(?:\.exe)?)$/i.test(value);
+      const isWscript = /^(?:\$wscript\w*|(?:.*[\\/])?wscript(?:\.exe)?)$/i.test(value);
+      const hidden = /New-HiddenTaskAction/i.test(st) || (isWscript && /\/\/B(?=\s|['"`]|$)/i.test(st) && /hidden-launch\.vbs/i.test(st));
       if (!hidden) found.push({ line: i + 1, call: 'New-ScheduledTaskAction' });
     }
     const sp = /(?<![\w-])Start-Process(?![\w-])/i.exec(line);
