@@ -1,0 +1,23 @@
+# Attestation residual risks
+
+Malware or a hostile process running as the same Windows user could read the dispatch key file or the board's per-run confirmation token. Defence in depth: restrict the key file with a user-only ACL, never put the key or its path in a job bundle or environment, and require interactive confirmation for owner approval. These controls do not isolate hostile processes running as the owner.
+
+Consumption precedes publication, so a crash, downgrade, pause or status-write failure after consumption can leave a result without a published status. It must not be replayed; recovery needs a new request.
+
+The request store does not record launch transport, lane or model, so attestation cannot independently compare these signed result fields with launch metadata.
+
+Judge bundle boundaries and quoting reduce delimiter injection but cannot guarantee that a model ignores hostile instructions. Secret scrubbing is heuristic. Truncated bundles cannot pass `canPass`, but the future dispatcher must actually enforce that check and the restricted launch spec.
+
+`acceptJudgeResult` checks schema shape, not authenticity. Signature and authority verification remain in `attest.mjs`. The optional `bundleDigest` is a transport extension, not part of the current result schema or its signature, so its match alone does not authenticate a bundle or result. The future dispatcher must authenticate that binding before treating it as provenance; the existing attestation path does not accept the extension as a signed result field.
+
+## Follow-ups from wave 6 (MVF engine)
+- F-12.2-1 findings validation (file+positive line) at result time not enforced by dispatch/attest.
+- F-12.2-2 diagnosis result (gate prepush, no attestation) cannot be carried back by dispatch ('invalid hub result').
+- F-12.2-3 review: diff.head === request rev not checked deterministically (only prompt text); gate must match template kind (review->merge-sentinel); fill.mjs maxFact 8192 chars makes review of real PR diffs throw (fails closed; need chunking or larger cap for diff).
+- F-12.2-4 scrubber redacts secrets inside the diff, reviewer not told.
+- F-12.1-1 lint-spec-plan.mjs wired into nothing: attest handoff for spec-complete/plan-complete does not run it (only prompt text promises it). Wire into attest handoff or verifier before judge gates count.
+- F-10.4/5 factory `dispatch` command should call dispatchWithRecovery (10.5); registration in factory.mjs; plain dispatch() has no resume of mid-job usage failure.
+- F-conduct: enforcers must call autonomy.verify() before level>0 (already listed); merge guard must protect evidence paths.
+- F-11.1-1: TSK-10.5 exposes no actor checkpoint read/write API or terminal-record creation; the implement actor keeps its own journal and mirrors each step through store requests. Add a checkpoint API for actors in the dispatch module.
+- F-11.1-2: environment scrubbing of proof and prepush is not an OS sandbox; the untrusted-patch proof should run in a restricted process (job object, low integrity) before level 3.
+- F-10.5-1: dispatch's `invalid hub result` and timeout paths use wall-clock expiry before polling in plain dispatch() (fixed only in the recovery path); wire `factory dispatch` to dispatchWithRecovery.
