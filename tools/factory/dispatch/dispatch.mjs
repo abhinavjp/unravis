@@ -15,7 +15,8 @@ import { createStore } from './store.mjs';
 import { fillPrompt } from './fill.mjs';
 import { evaluateGuard } from './guard.mjs';
 import { createHubClient, createHubTransport } from './transport-hub.mjs';
-import { implement, runCommand as actorRunCommand } from '../actors/implement.mjs';
+import { implement, implementPreconditions, runCommand as actorRunCommand } from '../actors/implement.mjs';
+import { safeScopePath } from '../conduct/starter.mjs';
 
 const leaseMs = 60_000;
 const defaultCapMs = 40 * 60_000;
@@ -27,6 +28,84 @@ const causeKinds = new Set(['request', 'decision', 'failed-gate', 'pull-request'
 const judgeTemplates = new Set(['spec', 'plan', 'review', 'diagnosis', 'round-prep']);
 const text = (value) => typeof value === 'string' && Boolean(value.trim());
 const visibleCause = (request) => causeKinds.has(request.context?.cause?.kind) && text(request.context.cause.evidence);
+const reviewLabel = 'deterministic diff check, independent review TSK-11.2 pending';
+const refusal = (reason) => ({ result: 'refused', reason: `diff check failed: ${reason}` });
+// The bundle scrubber is private; mirror its credential patterns, including
+// quoted JSON property names, without truncating long added lines.
+const secretPattern = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|glpat-[A-Za-z0-9_-]{10,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{10,}|AKIA[A-Z0-9]{16})\b|\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b|\b(?:Bearer|Basic)\s+[^\s,;]+|(?:["']?\b(?:[A-Za-z0-9_-]{0,40}[_-])?(?:password|passwd|secret|token|key|credential|authorization|apiKey|privateKey|clientSecret|accessToken|pwd|auth|cookie)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+))|\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/iu;
+
+// Check only additions, without disclosing matched material in the result.
+function patchCheck(patch, env) {
+  if (Buffer.byteLength(patch) > 400 * 1024) return refusal('patch exceeds 400 KiB');
+  if (patch.includes('\0') || patch.includes('\uFFFD') ||
+      /^(?:GIT binary patch|Binary files .* differ|(?:new file mode|deleted file mode|old mode|new mode) (?:120000|160000)|index \S+ (?:120000|160000))$/mu.test(patch)) {
+    return refusal('binary or symlink patch');
+  }
+  const secrets = Object.entries(env).filter(([key, value]) =>
+    /token|secret|password|passwd|pwd|api[_-]?key|auth|credential|cookie|private/iu.test(key) &&
+    typeof value === 'string' && value.length >= 8).map(([, value]) => value.toLowerCase());
+  let inHunk = false;
+  for (const line of patch.split('\n')) {
+    if (line.startsWith('diff --git ')) inHunk = false;
+    else if (line.startsWith('@@ ')) inHunk = true;
+    else if (inHunk && line.startsWith('+')) {
+      const added = line.slice(1);
+      if (secretPattern.test(added) || secrets.some((value) => added.toLowerCase().includes(value))) {
+        return refusal('added secret pattern');
+      }
+    }
+  }
+  return null;
+}
+
+function defaultReviewDiff(run, env) {
+  const review = ({ request, worktree, diff }) => {
+    const bad = patchCheck(diff, env);
+    if (bad) return bad;
+    const git = (args) => {
+      const result = run('git', args, worktree);
+      if (!result || result.error || result.status !== 0 || typeof result.stdout !== 'string') throw new Error('git unavailable');
+      return result.stdout;
+    };
+    const base = request.context.rev;
+    const names = git(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only', '-z', base, '--']);
+    if (!names.endsWith('\0')) throw new Error('diff file list unavailable');
+    const files = names.slice(0, -1).split('\0');
+    if (!files.length || files.length > 40) return refusal('file count exceeds limit or is empty');
+    if (files.some((file) => !safeScopePath(worktree, file) ||
+        !request.context.writeScope.some((scope) => safeScopePath(worktree, scope) &&
+          (file === scope || file.startsWith(`${scope}/`))))) return refusal('scope violation or denied path');
+    const stats = git(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--numstat', '-z', base, '--']);
+    if (!stats.endsWith('\0')) throw new Error('diff statistics unavailable');
+    const records = stats.slice(0, -1).split('\0');
+    if (records.length !== files.length) throw new Error('diff statistics incomplete');
+    const paths = new Set();
+    for (const record of records) {
+      const match = /^(\d+|-)\t(\d+|-)\t(.+)$/u.exec(record);
+      if (!match || !files.includes(match[3]) || paths.has(match[3])) throw new Error('diff statistics malformed');
+      if (match[1] === '-' || match[2] === '-') return refusal('binary file');
+      paths.add(match[3]);
+    }
+    return true;
+  };
+  review.label = reviewLabel;
+  return review;
+}
+
+function notSubmitted(reason) {
+  return Object.assign(new Error(reason), { code: 'FACTORY_NOT_SUBMITTED', factoryPreflight: true });
+}
+
+function actorPreflight(request, { root, env, run }) {
+  try {
+    if (request.context.writeScope.some((entry) => !safeScopePath(root, entry))) throw new Error('scope unavailable or unsafe');
+    implementPreconditions(request, { root, env, run });
+  } catch (error) {
+    const known = new Set(['thread URL unavailable', 'attribution unavailable', 'factory worktree root unavailable',
+      'repository unavailable', 'scope unavailable or unsafe', 'invalid implement request']);
+    throw notSubmitted(known.has(error?.message) ? error.message : 'git, gh or actor prerequisites unavailable');
+  }
+}
 
 function localDir(env) {
   const local = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -135,6 +214,28 @@ function recoverRollbacks(dir, journal) {
       throw new Error('rollback unavailable');
     }
   }
+}
+
+// A completed job is safe to re-poll. Release a known actor wait without
+// consuming the crash-reclaim budget or risking another hub submission.
+function releaseActorWait(dir, request, signed, reason, now) {
+  const unlock = acquire(path.join(dir, 'requests', `${request.id}.lock`));
+  if (!unlock) return false;
+  try {
+    const file = path.join(dir, 'requests', `${request.id}.json`);
+    const current = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (current.status !== 'Working' || current.jobId !== request.jobId ||
+        current.lease?.token !== request.lease.token || current.lease.expiresAt <= now()) return false;
+    const temp = `${file}.${randomUUID()}.tmp`;
+    try {
+      fs.writeFileSync(temp, `${JSON.stringify({ ...current, reclaims: 0,
+        lease: { ...current.lease, expiresAt: now() },
+        ...(signed ? { result: { patch: signed, actor: { result: 'wait', reason } } } : {}) }, null, 2)}\n`,
+      { flag: 'wx', mode: 0o600, flush: true });
+      fs.renameSync(temp, file);
+    } finally { fs.rmSync(temp, { force: true }); }
+    return true;
+  } finally { unlock(); }
 }
 
 function writeResult(id, value, env) {
@@ -294,6 +395,9 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
             }
           }
           else if (candidate.kind !== 'implement' || await transport.canImplement() !== true) continue;
+          if (candidate.kind === 'implement' && candidate.context?.starter === true) {
+            actorPreflight(candidate, { root, env, run: run === runCommand ? actorRunCommand : run });
+          }
           if (!await transport.ready({ allowProbe: candidate.kind === 'implement', running: running.length })) {
             await store.setStatus(candidate.id, 'Waiting for usage', { result: {
               reason: transport.reason?.() ?? 'hub reference unavailable', recheckAt: now() + recheckMs } });
@@ -341,12 +445,18 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
             return { result: 'refused', reason: lastCheck };
           }
           try {
+            if (request.kind === 'implement' && request.context?.starter === true) {
+              actorPreflight(request, { root, env, run: run === runCommand ? actorRunCommand : run });
+            }
             jobId = await transport.launch({ request, prompt: `FACTORY-REF: ${request.id}\n${body}`, spec,
               timeoutMs: capMs, authorize: () => authority(true) === null });
           } catch (error) {
             if (error?.code === 'FACTORY_NOT_SUBMITTED') {
               cancel();
-              return { result: 'refused', reason: authority(true) ?? 'authority unavailable' };
+              const reason = authority(true) ?? (error.factoryPreflight || error.message === 'backlog facts unavailable'
+                ? error.message : 'submission prerequisites unavailable');
+              await store.setStatus(request.id, 'Queued', { result: { reason } });
+              return { result: 'refused', reason };
             }
             throw error;
           }
@@ -356,6 +466,10 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
         } catch (error) {
           // A submit failure may have occurred after the hub accepted it.
           if (request?.clientRef) return { result: 'wait', reason: 'submission outcome unknown' };
+          if (error?.code === 'FACTORY_NOT_SUBMITTED' && !request?.lease) {
+            await store.setStatus(candidate.id, 'Queued', { result: { reason: error.message } });
+            return { result: 'wait', reason: error.message };
+          }
           if (request?.lease) await store.setStatus(request.id, 'Failed', { token: request.lease.token, result: { reason: 'dispatch unavailable' } });
           request = null;
         }
@@ -370,17 +484,24 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
     unlock();
   }
 
+  const jobWait = (reason, signed) => {
+    if (request.context?.starter === true && jobId) {
+      try {
+        if (!releaseActorWait(dir, request, signed, reason, now)) return { result: 'wait', reason: 'lease lost' };
+      } catch { return { result: 'wait', reason: 'request state unavailable' }; }
+    }
+    return { result: 'wait', reason };
+  };
   let backoff = 1000;
   for (;;) {
-    if (authority()) return { result: 'wait', reason: 'authority unavailable' };
-    if (now() - startedAt >= capMs) {
+    if (authority()) return jobWait('authority unavailable');
+    if (!await store.renew(request.id, request.lease.token, leaseMs)) return { result: 'wait', reason: 'lease lost' };
+    let job;
+    try { job = await transport.poll(jobId); } catch { return jobWait('hub unavailable'); }
+    if (now() - startedAt >= capMs && job?.status !== 'done') {
       const failed = await store.setStatus(request.id, 'Failed', { token: request.lease.token, result: { reason: 'timeout' } });
       return failed ? { result: 'failed', reason: 'timeout' } : { result: 'wait', reason: 'lease lost' };
     }
-    if (!await store.renew(request.id, request.lease.token, leaseMs)) return { result: 'wait', reason: 'lease lost' };
-    let job;
-    try { job = await transport.poll(jobId); } catch { return { result: 'wait', reason: 'hub unavailable' }; }
-    if (now() - startedAt >= capMs) continue;
     if (['timeout', 'failed', 'killed'].includes(job?.status)) {
       const reason = job.status === 'timeout' ? 'timeout' : 'hub job failed';
       const failed = await store.setStatus(request.id, 'Failed', { token: request.lease.token, result: { reason } });
@@ -389,17 +510,44 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
     if (job?.status === 'done') {
       const raw = job.result;
       if (!raw || raw.requestId !== request.id || raw.gate !== request.context?.gate || raw.rev !== request.context?.rev ||
-          raw.hubJobId !== jobId || !text(job.lane) || !text(job.model)) return { result: 'wait', reason: 'invalid hub result' };
+          raw.hubJobId !== jobId || !text(job.lane) || !text(job.model)) return jobWait('invalid hub result');
       if (request.kind === 'implement') {
         // An implementation patch is not an attestation. The current attest
         // schema intentionally rejects it; keep it signed for the verifier.
+        if (request.context?.starter === true && raw.status === 'done' &&
+            typeof raw.patch === 'string' && !raw.patch.startsWith('diff --git ')) {
+          const actorResult = { result: 'failed', reason: 'patch does not apply' };
+          const recorded = await store.setStatus(request.id, 'Failed', {
+            token: request.lease.token, result: { actor: actorResult },
+          });
+          return recorded ? { result: 'failed', requestId: request.id, actor: actorResult }
+            : { result: 'wait', reason: 'lease lost' };
+        }
+        if (request.context?.starter === true && typeof raw.patch === 'string' &&
+            Buffer.byteLength(raw.patch) > 400 * 1024) {
+          const actorResult = { result: 'failed', reason: 'diff check failed: patch exceeds 400 KiB' };
+          const recorded = await store.setStatus(request.id, 'Failed', {
+            token: request.lease.token, result: { actor: actorResult },
+          });
+          return recorded ? { result: 'failed', requestId: request.id, actor: actorResult }
+            : { result: 'wait', reason: 'lease lost' };
+        }
         if (raw.status !== 'done' || typeof raw.patch !== 'string' || !raw.patch.startsWith('diff --git ') ||
-            Buffer.byteLength(raw.patch) > 10 * 1024 * 1024) return { result: 'wait', reason: 'invalid implementation patch' };
+            Buffer.byteLength(raw.patch) > 10 * 1024 * 1024) return jobWait('invalid implementation patch');
         const signed = signResult({ requestId: request.id, rev: raw.rev, status: 'done', patch: raw.patch,
           transport: 'hub', lane: job.lane, model: job.model, hubJobId: jobId }, store.sign);
-        if (authority(true)) return { result: 'wait', reason: 'authority unavailable' };
+        if (authority(true)) return jobWait('authority unavailable');
         const file = writeResult(request.id, signed, env);
         if (request.context?.starter === true) {
+          const rawFailure = patchCheck(raw.patch, env);
+          if (rawFailure) {
+            const actorResult = { result: 'failed', reason: rawFailure.reason };
+            const recorded = await store.setStatus(request.id, 'Failed', {
+              token: request.lease.token, result: { patch: signed, actor: actorResult },
+            });
+            return recorded ? { result: 'failed', requestId: request.id, actor: actorResult }
+              : { result: 'wait', reason: 'lease lost' };
+          }
           // The actor consumes the signed patch as a Done record. Keep the
           // durable request leased until its PR result is recorded, so an
           // interruption resumes the actor instead of losing the handoff.
@@ -412,16 +560,22 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
           let outcome;
           try {
             outcome = await actor(request, { root, env, run: run === runCommand ? actorRunCommand : run,
-              store: actorStore, reviewDiff });
-          } catch {
-            outcome = { result: 'failed', reason: 'implement actor failed' };
+              store: actorStore, reviewDiff: reviewDiff ?? defaultReviewDiff(run === runCommand ? actorRunCommand : run, env) });
+          } catch (error) {
+            const definite = new Set(['diff touches denied path', 'diff outside scope', 'patch does not apply', 'diff check failed']);
+            outcome = definite.has(error?.message) ? { result: 'refused', reason: error.message }
+              : { result: 'wait', reason: 'implement actor unavailable' };
           }
-          if (outcome?.result === 'wait') return { result: 'wait', reason: outcome.reason ?? 'implement actor waiting' };
+          if (outcome?.result === 'wait') return jobWait(outcome.reason ?? 'implement actor waiting', signed);
           const success = outcome?.result === 'done' && outcome.requestId === request.id &&
             /^https:\/\/github\.com\/[^\s]+\/pull\/\d+$/u.test(outcome.pr ?? '') &&
             /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(outcome.rev ?? '');
+          const definiteRefusal = outcome?.result === 'refused' &&
+            (/^diff check failed: /u.test(outcome.reason ?? '') ||
+              ['diff touches denied path', 'diff outside scope', 'patch does not apply', 'diff check failed'].includes(outcome.reason));
+          if (!success && !definiteRefusal) return jobWait('implement actor unavailable', signed);
           const actorResult = success ? { result: 'done', pr: outcome.pr, rev: outcome.rev }
-            : { result: 'failed', reason: outcome?.reason ?? 'invalid implement actor result' };
+            : { result: 'failed', reason: outcome.reason };
           const recorded = await store.setStatus(request.id, success ? 'Done' : 'Failed', {
             token: request.lease.token, result: { patch: signed, actor: actorResult },
           });

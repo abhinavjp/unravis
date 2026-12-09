@@ -416,7 +416,15 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       starter: { ...ready, level: effectiveLevel({ root, run }) } };
     const actions = makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true });
     const acting = act || scheduled && effectiveLevel({ root, run }) > 0;
-    planHash = hash(canonical(actions));
+    // The opt-in count is informational, not a change in actionable work.
+    const hashActions = actions.flatMap((entry) => {
+      if (entry.command?.type !== 'write-daily-summary') return [entry];
+      const content = entry.command.content;
+      const health = content.health.filter((row) => row.kind !== 'starter-info');
+      if (!health.length && !content.decisions.length) return [];
+      return [{ ...entry, command: { ...entry.command, content: { ...content, health } } }];
+    });
+    planHash = hash(canonical(hashActions));
     if (out) writeJson(path.resolve(out), actions);
     if (acting) {
       const summary = actions.find((entry) => entry.kind === 'note' && entry.command?.type === 'write-daily-summary')
