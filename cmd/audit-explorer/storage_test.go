@@ -149,3 +149,72 @@ func TestOldCaseCounterCountsCaseFoldersOnly(t *testing.T) {
 		t.Fatalf("count without the folder = %d", n)
 	}
 }
+
+// TestSharedLayoutShowsEarlierCasesInPlace makes a case in the person's own folder (the per-person layout), then starts the shared layout over
+// the same account: the earlier case is in the one list, opens, and nothing was copied into the shared folder.
+func TestSharedLayoutShowsEarlierCasesInPlace(t *testing.T) {
+	user, data := t.TempDir(), t.TempDir()
+	const token = "storage-test-token-0123456789abcdef"
+	call := func(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Host = "127.0.0.1:8765"
+		req.Header.Set("X-Audit-Token", token)
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, req)
+		return res
+	}
+	earlierEnv := envOf(map[string]string{"AUDIT_CONFIG_DIR": user})
+	early, err := openCasesWith(earlierEnv, nil, caseSeams{perUser: true})
+	if err != nil {
+		t.Skipf("encrypted storage is unavailable here: %v", err)
+	}
+	res := call(server.New(audit.NewDemo(time.Now()), nil, token, false, early.options...), http.MethodPost, "/api/cases", `{"title":"before the move"}`)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("create earlier case = %d %s", res.Code, res.Body)
+	}
+	var made struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &made); err != nil || made.ID == "" {
+		t.Fatalf("created body %s: %v", res.Body, err)
+	}
+	early.close()
+
+	wiring, err := openCases(envOf(map[string]string{"AUDIT_CONFIG_DIR": user, "UNRAVIS_DATA_DIR": data}), nil)
+	if err != nil {
+		t.Fatalf("shared wiring: %v", err)
+	}
+	defer wiring.close()
+	h := server.New(audit.NewDemo(time.Now()), nil, token, false, wiring.options...)
+	res = call(h, http.MethodGet, "/api/cases", "")
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "before the move") {
+		t.Fatalf("the earlier case is not in the list: %d %s", res.Code, res.Body)
+	}
+	if strings.Contains(res.Body.String(), "oldCases") {
+		t.Fatalf("the note about earlier cases is still shown although all are in the list: %s", res.Body)
+	}
+	if res = call(h, http.MethodGet, "/api/cases/"+made.ID+"/health", ""); res.Code >= 500 || res.Code == http.StatusNotFound {
+		t.Fatalf("the earlier case does not open: %d %s", res.Code, res.Body)
+	}
+	if _, err := os.Stat(filepath.Join(data, "cases", made.ID)); err == nil {
+		t.Fatal("an earlier case was copied into the shared folder")
+	}
+	if res = call(h, http.MethodPost, "/api/cases", `{"title":"after the move"}`); res.Code != http.StatusCreated {
+		t.Fatalf("create new case = %d %s", res.Code, res.Body)
+	}
+	res = call(h, http.MethodGet, "/api/cases", "")
+	if !strings.Contains(res.Body.String(), "before the move") || !strings.Contains(res.Body.String(), "after the move") {
+		t.Fatalf("both cases should be listed: %s", res.Body)
+	}
+	entries, _ := os.ReadDir(filepath.Join(data, "cases"))
+	folders := 0
+	for _, e := range entries {
+		if e.IsDir() && caseFolderName.MatchString(e.Name()) {
+			folders++
+		}
+	}
+	if folders != 1 {
+		t.Fatalf("only the new case belongs in the shared folder: %v", entries)
+	}
+}
