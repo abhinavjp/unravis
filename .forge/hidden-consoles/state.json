@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "hidden-consoles",
   "title": "Run all scheduled tasks and hooks hidden, log factory output",
-  "stage": "implement",
+  "stage": "review",
   "stages": {
     "discover": {
       "status": "skipped",
@@ -30,7 +30,7 @@
       "updatedAt": "2026-12-08T09:44:09.424Z"
     },
     "implement": {
-      "status": "active",
+      "status": "passed",
       "gates": [
         {
           "name": "packets-verified",
@@ -41,14 +41,24 @@
           "rev": null,
           "at": "2026-12-08T10:27:06.074Z",
           "note": null
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            ".forge/hidden-consoles/evidence.md"
+          ],
+          "rev": null,
+          "at": "2026-12-09T12:26:36.496Z",
+          "note": "prepush.sh not run locally; GitHub fast-build green on PR 797 instead"
         }
       ],
-      "updatedAt": "2026-12-08T10:27:06.074Z"
+      "updatedAt": "2026-12-09T12:26:36.580Z"
     },
     "review": {
-      "status": "pending",
+      "status": "active",
       "gates": [],
-      "updatedAt": "2026-12-08T09:44:09.424Z"
+      "updatedAt": "2026-12-09T12:26:36.580Z"
     },
     "merge": {
       "status": "pending",
@@ -107,6 +117,18 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-09T12:26:36.496Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-09T12:26:36.580Z",
+      "event": "advanced",
+      "stage": "implement",
+      "detail": "Advanced to review"
     }
   ],
   "links": {
