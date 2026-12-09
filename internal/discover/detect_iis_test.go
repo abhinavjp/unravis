@@ -45,8 +45,19 @@ func addFiles(e *fake.Env, dir, head string, names ...string) {
 	}
 }
 
+// siteXML is a site with no name attribute (a nameless site shows its id alone)
+// and the marker in an attribute the extractor does not keep. namedSiteXML adds
+// a name, which is kept.
 func siteXML(id, physical, inner string) string {
-	return `<site name="web-a ` + sentinel + `" id="` + id + `">` +
+	return namedSiteXML("", id, physical, inner)
+}
+
+func namedSiteXML(name, id, physical, inner string) string {
+	nameAttr := ""
+	if name != "" {
+		nameAttr = `name="` + name + `" `
+	}
+	return `<site ` + nameAttr + `serverAutoStart="` + sentinel + `" id="` + id + `">` +
 		`<application path="/" applicationPool="pool-a"><virtualDirectory path="/" physicalPath="` + physical + `" userName="` + sentinel + `" password="` + sentinel + `" /></application>` +
 		`<bindings><binding protocol="https" bindingInformation="198.51.100.7:443:web-a.example.test ` + sentinel + `" /></bindings>` +
 		inner + `</site>`
@@ -907,4 +918,230 @@ func TestIISRunSortsAndIdentifies(t *testing.T) {
 		}
 	}
 	fake.AssertFindingsValid(t, scan.Findings, all.Registry())
+}
+
+func TestIISSiteNamesShowBesideTheID(t *testing.T) {
+	e := fake.New()
+	putAppHost(e, appHostXML(
+		namedSiteXML("Shop", "1", `D:\Sites\shop`, logFile(`D:\Logs\IIS`))+
+			siteXML("2", `D:\Sites\blog`, logFile(`D:\Logs\IIS`))+
+			namedSiteXML("W3SVC3", "3", `D:\Sites\three`, logFile(`D:\Logs\IIS`))+
+			namedSiteXML("4", "4", `D:\Sites\four`, logFile(`D:\Logs\IIS`)),
+		stockDefaults))
+	addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log", "u_ex010912.log")
+	for _, id := range []string{"2", "3", "4"} {
+		addFiles(e, `D:\Logs\IIS\W3SVC`+id, w3cHead, "u_ex010911.log")
+	}
+	found, gaps := iisDetect(e)
+	if len(gaps) != 0 {
+		t.Errorf("gaps = %+v", gaps)
+	}
+	got := map[string]discover.Finding{}
+	for _, f := range found {
+		got[f.Sites[0]] = f
+	}
+	if f := got["W3SVC1"]; f.Display != "Shop (W3SVC1): u_ex010912.log and 1 more" || f.SiteNames["W3SVC1"] != "Shop" {
+		t.Errorf("named site = %q %v", f.Display, f.SiteNames)
+	}
+	// No name, or a name that only repeats the id, adds nothing.
+	for _, id := range []string{"W3SVC2", "W3SVC3", "W3SVC4"} {
+		if f := got[id]; f.Display != id+" (u_ex010911.log)" || len(f.SiteNames) != 0 {
+			t.Errorf("%s = %q %v, want the id alone", id, f.Display, f.SiteNames)
+		}
+	}
+	b, err := json.Marshal(got["W3SVC1"])
+	if err != nil || !strings.Contains(string(b), `"siteNames":{"W3SVC1":"Shop"}`) || !strings.Contains(string(b), `"display":"Shop (W3SVC1): u_ex010912.log and 1 more"`) {
+		t.Errorf("json = %s (%v)", b, err)
+	}
+	if b, _ := json.Marshal(got["W3SVC2"]); strings.Contains(string(b), "siteNames") {
+		t.Errorf("a nameless site has no siteNames key: %s", b)
+	}
+}
+
+func TestIISSiteNamesOnTracesAndConsoleLogs(t *testing.T) {
+	e := ancmHost("true", `.\logs\stdout`)
+	// ancmHost's site has no name; rename it and add trace files.
+	putAppHost(e, appHostXML(namedSiteXML("Shop", "1", `%SystemDrive%\inetpub\wwwroot\web-a`, logFile(`D:\Logs\IIS`)+
+		`<traceFailedRequestsLogging directory="D:\Logs\Traces" />`), stockDefaults))
+	addFiles(e, `C:\inetpub\wwwroot\web-a\logs`, stdoutHead, "stdout_20010911000000_1234.log")
+	addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+	addFiles(e, `D:\Logs\Traces\W3SVC1`, frebHead, "fr000001.xml")
+	found, gaps := iisDetect(e)
+	if len(gaps) != 0 || len(found) != 3 {
+		t.Fatalf("findings = %+v gaps = %+v", found, gaps)
+	}
+	for _, f := range found {
+		if !strings.HasPrefix(f.Display, "Shop (W3SVC1): ") || f.SiteNames["W3SVC1"] != "Shop" {
+			t.Errorf("%s finding = %q %v", f.Importer, f.Display, f.SiteNames)
+		}
+	}
+}
+
+func TestIISRenamedSiteShowsItsCurrentName(t *testing.T) {
+	e := fake.New()
+	addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+	for i, want := range []string{"Shop (W3SVC1): u_ex010911.log", "Webshop (W3SVC1): u_ex010911.log", "W3SVC1 (u_ex010911.log)"} {
+		name := []string{"Shop", "Webshop", ""}[i]
+		putAppHost(e, appHostXML(namedSiteXML(name, "1", `D:\Sites\shop`, logFile(`D:\Logs\IIS`)), stockDefaults))
+		found, _ := iisDetect(e)
+		if len(found) != 1 || found[0].Display != want {
+			t.Fatalf("scan %d: findings = %+v, want %q", i, found, want)
+		}
+	}
+}
+
+func TestIISSiteGoneFromTheConfigShowsTheIDOnly(t *testing.T) {
+	// Two sites were set up; the config now has none. Their W3SVC folders stay on
+	// disk, and the scan lists them by folder with no name to show.
+	e := fake.New()
+	putAppHost(e, appHostXML("", stockDefaults))
+	addFiles(e, `C:\inetpub\logs\LogFiles\W3SVC7`, w3cHead, "u_ex010911.log")
+	addFiles(e, `C:\inetpub\logs\LogFiles\W3SVC8`, w3cHead, "u_ex010911.log", "u_ex010912.log")
+	found, _ := iisDetect(e)
+	if len(found) != 2 {
+		t.Fatalf("findings = %+v", found)
+	}
+	for _, f := range found {
+		if len(f.SiteNames) != 0 || (f.Display != "W3SVC7 (u_ex010911.log)" && f.Display != "W3SVC8 (u_ex010912.log and 1 more)") {
+			t.Errorf("finding = %q %v", f.Display, f.SiteNames)
+		}
+	}
+	// Same with no applicationHost.config at all.
+	e = fake.New()
+	addFiles(e, `C:\inetpub\logs\LogFiles\W3SVC7`, w3cHead, "u_ex010911.log")
+	if found, _ := iisDetect(e); len(found) != 1 || found[0].Display != "W3SVC7 (u_ex010911.log)" || len(found[0].SiteNames) != 0 {
+		t.Errorf("no config: findings = %+v", found)
+	}
+}
+
+func TestIISTwoNamedSitesInOneFolderShowBothNames(t *testing.T) {
+	e := fake.New()
+	putAppHost(e, appHostXML(
+		namedSiteXML("Shop", "1", `D:\Sites\shop`, logFile(`D:\Logs\Shared`))+namedSiteXML("Blog", "10", `D:\Sites\blog`, logFile(`D:\Logs\Shared`))+
+			siteXML("2", `D:\Sites\other`, logFile(`D:\Logs\Shared`)),
+		stockDefaults))
+	addFiles(e, `D:\Logs\Shared`, w3cHead, "u_ex010911.log", "u_ex010912.log")
+	want := "Shop (W3SVC1), W3SVC2, Blog (W3SVC10): u_ex010912.log and 1 more"
+	found, gaps := iisDetect(e)
+	if len(gaps) != 0 || len(found) != 1 || found[0].Display != want ||
+		len(found[0].SiteNames) != 2 || found[0].SiteNames["W3SVC1"] != "Shop" || found[0].SiteNames["W3SVC10"] != "Blog" {
+		t.Fatalf("Detect: findings = %+v gaps = %+v, want display %q", found, gaps, want)
+	}
+	// Run merges once more (finalise) and must keep the pairing.
+	scan := discover.Run(context.Background(), e.Env(all.Registry()), []discover.Detector{discover.NewIISDetector(discover.DefaultIISRoots())})
+	if len(scan.Findings) != 1 || scan.Findings[0].Display != want || len(scan.Findings[0].SiteNames) != 2 {
+		t.Errorf("Run: %+v", scan.Findings)
+	}
+}
+
+func TestIISHostileSiteNameIsCleaned(t *testing.T) {
+	e := fake.New()
+	long := strings.Repeat("n", 100)
+	putAppHost(e, appHostXML(namedSiteXML("a&#9;b "+long, "1", `D:\Sites\x`, logFile(`D:\Logs\IIS`)), stockDefaults))
+	addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+	found, _ := iisDetect(e)
+	if len(found) != 1 {
+		t.Fatalf("findings = %+v", found)
+	}
+	n := found[0].SiteNames["W3SVC1"]
+	if len(n) != 64 || !strings.HasPrefix(n, "a?b n") {
+		t.Errorf("name = %q (%d bytes)", n, len(n))
+	}
+}
+
+// namedHost is a host with one site (id 1, log folder D:\Logs\IIS, application
+// folder C:\inetpub\wwwroot\web-a) whose name is name ("" for a nameless site).
+func namedHost(name, siteInner string) *fake.Env {
+	e := fake.New()
+	putAppHost(e, appHostXML(namedSiteXML(name, "1", `%SystemDrive%\inetpub\wwwroot\web-a`, siteInner), stockDefaults))
+	return e
+}
+
+func TestIISGapsNameTheSiteWhenItHasAName(t *testing.T) {
+	logs := logFile(`D:\Logs\IIS`)
+	cases := []struct {
+		kind   string
+		suffix string
+		reason discover.Reason
+		build  func(name string) *fake.Env
+	}{
+		{"log folder missing", "", discover.ReasonNotFound, func(n string) *fake.Env {
+			return namedHost(n, logFile(`E:\Gone`))
+		}},
+		{"log format not W3C", "", discover.ReasonConfigUnparsed, func(n string) *fake.Env {
+			e := namedHost(n, `<logFile logFormat="NCSA" directory="D:\Logs\IIS" />`)
+			addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+			return e
+		}},
+		{"log folder denied", "", discover.ReasonNeedsElevation, func(n string) *fake.Env {
+			e := namedHost(n, logs)
+			addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+			e.FS.Deny(`D:\Logs\IIS\W3SVC1`)
+			return e
+		}},
+		{"log folder path refused", "", discover.ReasonUnsafePath, func(n string) *fake.Env {
+			return namedHost(n, logFile(`\198.51.100.9\share\logs`))
+		}},
+		{"trace folder denied", " failed request traces", discover.ReasonNeedsElevation, func(n string) *fake.Env {
+			e := namedHost(n, logs)
+			addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+			addFiles(e, `C:\inetpub\logs\FailedReqLogFiles\W3SVC1`, frebHead, "fr000001.xml")
+			e.FS.Deny(`C:\inetpub\logs\FailedReqLogFiles`)
+			return e
+		}},
+		{"console log enabled but no files", " console log", discover.ReasonNotFound, func(n string) *fake.Env {
+			e := namedHost(n, logs)
+			addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+			putWebConfig(e, `C:\inetpub\wwwroot\web-a`, "true", `.\logs\stdout`)
+			return e
+		}},
+		{"web.config denied", " console log", discover.ReasonNeedsElevation, func(n string) *fake.Env {
+			e := namedHost(n, logs)
+			addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+			putWebConfig(e, `C:\inetpub\wwwroot\web-a`, "true", `.\logs\stdout`)
+			e.FS.Deny(`C:\inetpub\wwwroot\web-a\web.config`)
+			return e
+		}},
+		{"web.config unreadable xml", " console log", discover.ReasonConfigUnparsed, func(n string) *fake.Env {
+			e := namedHost(n, logs)
+			addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+			bad := `<!DOCTYPE c [<!ENTITY a "x">]><configuration/>`
+			e.FS.AddFile(`C:\inetpub\wwwroot\web-a\web.config`, int64(len(bad)), day, []byte(bad))
+			return e
+		}},
+		{"console log folder denied", " console log", discover.ReasonNeedsElevation, func(n string) *fake.Env {
+			e := namedHost(n, logs)
+			addFiles(e, `D:\Logs\IIS\W3SVC1`, w3cHead, "u_ex010911.log")
+			putWebConfig(e, `C:\inetpub\wwwroot\web-a`, "true", `.\logs\stdout`)
+			addFiles(e, `C:\inetpub\wwwroot\web-a\logs`, stdoutHead, "stdout_20010911000000_1234.log")
+			e.FS.Deny(`C:\inetpub\wwwroot\web-a\logs`)
+			return e
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.kind+"/named", func(t *testing.T) {
+			_, gaps := iisDetect(c.build("Shop"))
+			wantGap(t, gaps, "Shop (W3SVC1)"+c.suffix, c.reason)
+			if _, bare := gapFor(gaps, "W3SVC1"+c.suffix); bare {
+				t.Errorf("the bare-id gap is still there: %+v", gaps)
+			}
+		})
+		t.Run(c.kind+"/nameless", func(t *testing.T) {
+			_, gaps := iisDetect(c.build(""))
+			wantGap(t, gaps, "W3SVC1"+c.suffix, c.reason)
+		})
+		t.Run(c.kind+"/name equal to the id", func(t *testing.T) {
+			_, gaps := iisDetect(c.build("W3SVC1"))
+			wantGap(t, gaps, "W3SVC1"+c.suffix, c.reason)
+		})
+	}
+}
+
+func TestIISGapsWithoutAConfigEntryKeepTheID(t *testing.T) {
+	// The default-folder fallback and a reparse folder have no config entry, so no name.
+	e := fake.New()
+	addFiles(e, `C:\inetpub\logs\LogFiles\W3SVC7`, w3cHead, "u_ex010911.log")
+	e.FS.AddReparse(`C:\inetpub\logs\LogFiles\W3SVC8`)
+	_, gaps := iisDetect(e)
+	wantGap(t, gaps, "W3SVC8", discover.ReasonUnsafePath)
 }

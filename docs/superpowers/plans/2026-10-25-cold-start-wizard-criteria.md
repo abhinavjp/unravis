@@ -15,7 +15,7 @@ Wireframe: `.dev/prototypes/coldstart.html` (serve the folder, e.g. `python -m h
 Rule: the wizard only shows as "found" what the detectors are certain of, and asks for the rest. Nothing below is guessed.
 
 **Certain (read from files and services on the computer Unravis runs on; no connection, no login):**
-- IIS: each site's number (W3SVC1...), its log folder, log format, and the folder of its root application, from `applicationHost.config`; the log files in it (count, size, dates); application pool names. The scan finds the sites on this computer, one finding per site.
+- IIS: each site's number (W3SVC1...) and its name (a configuration name, not request data), its log folder, log format, and the folder of its root application, from `applicationHost.config`; the log files in it (count, size, dates); application pool names, and which pools each site uses (names only). The finding shows the name beside the number, "Shop (W3SVC12)", so nobody has to open IIS to match a log to a site. The scan finds the sites on this computer, one finding per site.
 - App logs: for each site folder, the logger config (log4net, NLog, Serilog, Microsoft logging) and the log folder and file pattern it names. When the config does not name a folder, the finding says so ("needs the folder") and the user types it.
 - Hangfire and Quartz: that the DLL sits in a site folder (presence only).
 - SQL Server, MongoDB, Redis (and Memurai): that the Windows service exists, the SQL instance name, and each one's own log file. Not the databases, not the port or password, not whether it holds audit logs.
@@ -23,7 +23,7 @@ Rule: the wizard only shows as "found" what the detectors are certain of, and as
 
 **Not knowable by the scan (the user supplies it; the wireframe asks):**
 - Environment. Only the user knows, and it is a free label, not a fixed list: a stage ("Production"), a client ("Client A production", "Client D sandbox") or both. Asked once for this computer ("several" allowed), then per item when this computer hosts more than one.
-- Portal and API names. IIS keeps site and application names, but the scan deliberately does not read them (privacy ruling); a folder name such as `D:\Sites\PortalA\Orders` is offered as a suggestion ("Portal A / Orders") the user accepts or edits. Unnamed sources still work and sit under "not named yet".
+- Portal and API names. The scan reads each IIS site's name (see above) and shows it beside the site number; it does not read application names, bindings or host names (privacy ruling). A name for the portal or API is still the user's: a folder name such as `D:\Sites\PortalA\Orders` is offered as a suggestion ("Portal A / Orders") the user accepts or edits. Unnamed sources still work and sit under "not named yet".
 - Which database names exist (needs a SQL driver and a login, so only after connecting), the MongoDB/Redis endpoint, and everything on **other** computers (the scan reads only the computer it runs on; other servers come through a share, a connection the user adds, or a Blackbox catalog).
 - One IIS site is one finding. Several applications inside one site are not told apart today.
 

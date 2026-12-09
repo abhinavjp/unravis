@@ -658,3 +658,27 @@ func TestLocatePanicIsLoggedAndNotCalledATimeout(t *testing.T) {
 	waitUntil(t, "the slot to come back", func() bool { return len(locateSlots) == 0 })
 	f.wantUnchanged(before)
 }
+
+func TestLocateKeepsTheIISSiteNames(t *testing.T) {
+	f := newLocFix(t, nil)
+	rec, _ := f.e.handler().disc.lookup(f.sid)
+	rec.mu.Lock()
+	sf := rec.byID[locFinding]
+	sf.f.SetSites([]string{"W3SVC1"}, "")
+	sf.f.SetSiteNames(map[string]string{"W3SVC1": "Shop"})
+	for i := range rec.scan.Findings {
+		if rec.scan.Findings[i].ID == locFinding {
+			rec.scan.Findings[i] = sf.f
+		}
+	}
+	rec.mu.Unlock()
+
+	res := f.locate(locAppDir)
+	if res.Code != http.StatusOK {
+		t.Fatalf("locate = %d %s", res.Code, res.Body)
+	}
+	fd := f.finding()
+	if fd.SiteNames["W3SVC1"] != "Shop" || !strings.HasPrefix(fd.Display, "Shop (W3SVC1): ") || !strings.HasSuffix(fd.Display, " and 1 more") {
+		t.Errorf("finding after locate = %q %v", fd.Display, fd.SiteNames)
+	}
+}
