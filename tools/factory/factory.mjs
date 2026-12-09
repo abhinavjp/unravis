@@ -15,11 +15,18 @@ const scripts = {
   conduct: 'conduct/conduct.mjs',
   plan: 'conduct/conduct.mjs',
   attest: 'attest/attest.mjs',
+  dispatch: 'dispatch/dispatch.mjs',
 };
 
 function runScript(command, args) {
   if (command === 'plan') args = ['--plan', ...args];
   const file = fileURLToPath(new URL(scripts[command], import.meta.url));
+  if (command === 'dispatch') {
+    const result = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit', windowsHide: true });
+    if (result.error) throw new FactoryError('Cannot run dispatch');
+    process.exitCode = result.status ?? 2;
+    return;
+  }
   const result = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' });
   if (result.error) throw new FactoryError(`Cannot run ${scripts[command]}: ${result.error.message}`);
   process.exitCode = result.status ?? 2;
