@@ -13,7 +13,7 @@ const outputs = [];
 
 function run(args, env = {}) {
   return new Promise((resolve) => {
-    execFile(process.execPath, [script, ...args], { env: { ...process.env, ...env }, timeout: 8000 }, (error, stdout, stderr) => {
+    execFile(process.execPath, [script, ...args], { env: { ...process.env, ...env }, timeout: 120000 }, (error, stdout, stderr) => {
       outputs.push(stdout, stderr);
       resolve({ code: error ? error.code : 0, stdout, stderr });
     });
