@@ -150,7 +150,7 @@ func TestOldCaseCounterCountsCaseFoldersOnly(t *testing.T) {
 	}
 }
 
-// TestBL1015SharedLayoutShowsEarlierCasesInPlace makes a case in the person's own folder (the per-person layout), then starts the shared layout over
+// TestBL1015SharedLayoutShowsEarlierCasesInPlace (BL-1015) makes a case in the person's own folder (the per-person layout), then starts the shared layout over
 // the same account: the earlier case is in the one list, opens, and nothing was copied into the shared folder.
 func TestBL1015SharedLayoutShowsEarlierCasesInPlace(t *testing.T) {
 	user, data := t.TempDir(), t.TempDir()
