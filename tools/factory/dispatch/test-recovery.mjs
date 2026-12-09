@@ -69,9 +69,9 @@ function fixture(t) {
       observedAt: new Date(clock).toISOString() }),
     delay: async (ms) => { clock += ms; },
   };
-  const enqueue = () => store.createRequest({
-    actionKey: 'item/implement', kind: 'implement', promptRef: 'implement',
-    context: { item: 'item', gate: 'implement', rev, packet: 'packet.md', writeScope: ['src/a.js'],
+  const enqueue = (item = 'item') => store.createRequest({
+    actionKey: `${item}/implement`, kind: 'implement', promptRef: 'implement',
+    context: { item, gate: 'implement', rev, packet: 'packet.md', writeScope: ['src/a.js'],
       proof: 'node --test', cause: { kind: 'request', evidence: 'direction/1' } },
   });
   const pause = () => {
@@ -122,6 +122,248 @@ test('hub-job-done-while-offline-collected', async (t) => {
   assert.equal(saved.result.patch, 'diff --git a/a b/a\n');
   assert.equal(f.store.verify(saved.result), true);
   assert.deepEqual(f.polls, ['job-1', 'job-1']);
+});
+
+test('expired recovery polls terminal and unreachable jobs before applying the cap', async (t) => {
+  for (const terminal of ['done', 'failed', 'offline']) {
+    const f = fixture(t);
+    const request = await f.enqueue();
+    f.status('offline');
+    assert.equal((await dispatchWithRecovery(f.options)).reason, 'hub unavailable');
+    f.advance(2 * 60 * 60_000);
+    f.status(terminal);
+    const outcome = await dispatchWithRecovery(f.options);
+    const saved = await f.store.getRequest(request.id);
+    assert.equal(outcome.result, terminal === 'done' ? 'done' : terminal === 'failed' ? 'failed' : 'wait');
+    assert.equal(outcome.reason, terminal === 'failed' ? 'hub job failed' : terminal === 'offline' ? 'hub unavailable' : undefined);
+    assert.equal(saved.status, terminal === 'done' ? 'Done' : terminal === 'failed' ? 'Failed' : 'Working');
+    assert.deepEqual(f.polls, ['job-1', 'job-1']);
+    assert.equal(f.submissions.length, 1);
+  }
+});
+
+test('oldest ambiguous submission blocks new claims and resolves before later work', async (t) => {
+  const f = fixture(t);
+  const a = await f.enqueue('a');
+  f.submit('before');
+  assert.equal((await dispatchWithRecovery(f.options)).reason, 'submission outcome unknown');
+  f.advance(1);
+  const b = await f.enqueue('b');
+  assert.equal((await dispatchWithRecovery(f.options)).reason, 'older submission unresolved');
+  assert.equal((await f.store.getRequest(b.id)).status, 'Queued');
+  f.submit('normal');
+  for (let i = 0; i < 6; i++) {
+    f.advance(60_001);
+    await dispatchWithRecovery(f.options);
+  }
+  assert.equal((await f.store.getRequest(a.id)).status, 'Done');
+  assert.equal((await f.store.getRequest(b.id)).status, 'Done');
+  assert.equal(f.submissions.length, 3);
+});
+
+test('already wedged unresolved requests reconcile in creation order', async (t) => {
+  const f = fixture(t);
+  const a = await f.enqueue('a');
+  f.submit('before');
+  await dispatchWithRecovery(f.options);
+  f.advance(1);
+  const b = await f.enqueue('b');
+  // Reproduce a checkpoint created by the old recovery adapter: B acquired a
+  // submission intent but its launch was blocked before reaching the hub.
+  const original = f.options.transport.launch;
+  f.options.transport.launch = async () => { throw new Error('unresolved submission'); };
+  await dispatch(f.options);
+  f.options.transport.launch = original;
+  assert.equal((await f.store.getRequest(b.id)).state, 'submitting');
+  f.submit('normal');
+  for (let i = 0; i < 6; i++) {
+    f.advance(60_001);
+    await dispatchWithRecovery(f.options);
+  }
+  assert.equal((await f.store.getRequest(a.id)).status, 'Done');
+  assert.equal((await f.store.getRequest(b.id)).status, 'Done');
+  assert.equal(f.submissions.length, 3);
+});
+
+test('unstarted reference without an intent does not block another request', async (t) => {
+  const f = fixture(t);
+  const a = await f.enqueue('a');
+  const claimed = await f.store.claim(a.id, 60_000);
+  await f.store.markSubmitting(a.id, claimed.lease.token);
+  const file = path.join(f.root, 'Unravis', 'factory', 'requests', `${a.id}.json`);
+  const checkpoint = JSON.parse(fs.readFileSync(file, 'utf8'));
+  checkpoint.context.cause = null;
+  fs.writeFileSync(file, JSON.stringify(checkpoint));
+  const b = await f.enqueue('b');
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'done');
+  assert.equal((await f.store.getRequest(a.id)).status, 'Queued');
+  assert.equal((await f.store.getRequest(b.id)).status, 'Done');
+  assert.equal(f.submissions.length, 1);
+  assert.equal(f.submissions[0].request.id, b.id);
+});
+
+test('equal creation times reconcile the lowest request id first', async (t) => {
+  const f = fixture(t);
+  const a = await f.enqueue('a');
+  f.submit('before');
+  await dispatchWithRecovery(f.options);
+  const b = await f.enqueue('b');
+  assert.equal(a.createdAt, b.createdAt);
+  assert.ok(b.id < a.id);
+  const launch = f.options.transport.launch;
+  f.options.transport.launch = async () => { throw new Error('old blocked intent'); };
+  await dispatch(f.options);
+  f.options.transport.launch = launch;
+  f.submit('normal');
+  f.advance(60_001);
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'done');
+  assert.equal(f.submissions[1].request.id, b.id);
+  f.advance(60_001);
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'done');
+  assert.equal((await f.store.getRequest(a.id)).status, 'Done');
+  assert.equal((await f.store.getRequest(b.id)).status, 'Done');
+  assert.equal(f.submissions.length, 3);
+});
+
+test('definite pre-submit retry failure releases marker but ambiguous failure retains it', async (t) => {
+  const f = fixture(t);
+  const request = await f.enqueue();
+  f.submit('before');
+  await dispatchWithRecovery(f.options);
+  f.advance(60_001);
+  f.submit('normal');
+  const launch = f.options.transport.launch;
+  f.options.transport.launch = async () => {
+    throw Object.assign(new Error('not submitted'), { code: 'FACTORY_NOT_SUBMITTED' });
+  };
+  await dispatchWithRecovery(f.options);
+  f.options.transport.launch = launch;
+  f.advance(60_001);
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'done');
+  assert.equal((await f.store.getRequest(request.id)).status, 'Done');
+  assert.equal(f.submissions.length, 2);
+
+  const unknown = fixture(t);
+  await unknown.enqueue();
+  unknown.submit('before');
+  await dispatchWithRecovery(unknown.options);
+  unknown.advance(60_001);
+  await dispatchWithRecovery(unknown.options);
+  unknown.advance(60_001);
+  unknown.submit('normal');
+  await dispatchWithRecovery(unknown.options);
+  assert.equal(unknown.submissions.length, 2);
+});
+
+test('usage recovery submits a new reference instead of polling the failed job', async (t) => {
+  const f = fixture(t);
+  const request = await f.enqueue();
+  f.status('usage');
+  assert.equal((await dispatchWithRecovery(f.options)).reason, 'usage');
+  f.usage(90);
+  await dispatchWithRecovery(f.options);
+  assert.equal((await f.store.getRequest(request.id)).status, 'Failed');
+  assert.equal(f.submissions.length, 1);
+  f.usage(20);
+  await dispatchWithRecovery(f.options);
+  assert.equal((await f.store.getRequest(request.id)).status, 'Failed');
+  assert.equal(f.submissions.length, 1);
+  f.advance(600_001);
+  const poll = f.client.poll;
+  f.client.poll = async (id) => {
+    if (id === 'job-1') return poll(id);
+    f.status('done');
+    return poll(id);
+  };
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'done');
+  assert.equal((await f.store.getRequest(request.id)).status, 'Done');
+  assert.deepEqual(f.polls, ['job-1', 'job-2']);
+  assert.equal(f.submissions.length, 2);
+  assert.notEqual(f.submissions[0].request.id, f.submissions[1].request.id);
+});
+
+test('usage retry with an accepted but unrecorded job is found by its new reference', async (t) => {
+  const f = fixture(t);
+  const request = await f.enqueue();
+  f.status('usage');
+  assert.equal((await dispatchWithRecovery(f.options)).reason, 'usage');
+  f.advance(600_001);
+  f.submit('after');
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'wait');
+  assert.equal(f.submissions.length, 2);
+  const saved = await f.store.getRequest(request.id);
+  assert.equal(saved.state, 'submitting');
+  assert.notEqual(saved.recoveryRef, request.id);
+  f.advance(60_001);
+  f.status('done');
+  f.options.transport = createHubTransport({ client: f.client, confirmationFile: f.confirmationFile });
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'done');
+  assert.equal((await f.store.getRequest(request.id)).jobId, 'job-2');
+  assert.deepEqual(f.polls, ['job-1', 'job-2']);
+  assert.equal(f.submissions.length, 2);
+});
+
+test('usage retry preserves ambiguous attempts and rolls back definite pre-submit failures', async (t) => {
+  const f = fixture(t);
+  const request = await f.enqueue();
+  f.status('usage');
+  await dispatchWithRecovery(f.options);
+  f.advance(600_001);
+  const launch = f.options.transport.launch;
+  f.options.transport.launch = async () => {
+    throw Object.assign(new Error('not submitted'), { code: 'FACTORY_NOT_SUBMITTED' });
+  };
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'wait');
+  const ref = (await f.store.getRequest(request.id)).recoveryRef;
+  const dir = path.join(f.root, 'Unravis', 'factory');
+  assert.equal(fs.existsSync(path.join(dir, 'recovery-retries', ref)), false);
+  assert.equal(fs.readFileSync(path.join(dir, 'dispatch-starts.jsonl'), 'utf8').trim().split('\n').length, 1);
+  f.options.transport.launch = launch;
+  f.advance(60_001);
+  f.status('done');
+  assert.equal((await dispatchWithRecovery(f.options)).result, 'done');
+  assert.equal(f.submissions.length, 2);
+  assert.equal(f.submissions[1].request.id, ref);
+  assert.equal(fs.readFileSync(path.join(dir, 'dispatch-starts.jsonl'), 'utf8').trim().split('\n').length, 2);
+
+  const unknown = fixture(t);
+  const pending = await unknown.enqueue();
+  unknown.status('usage');
+  await dispatchWithRecovery(unknown.options);
+  unknown.advance(600_001);
+  unknown.submit('before');
+  await dispatchWithRecovery(unknown.options);
+  const ambiguousRef = (await unknown.store.getRequest(pending.id)).recoveryRef;
+  unknown.advance(60_001);
+  unknown.submit('normal');
+  assert.equal((await dispatchWithRecovery(unknown.options)).reason, 'submission outcome unknown');
+  assert.equal((await unknown.store.getRequest(pending.id)).recoveryRef, ambiguousRef);
+  assert.equal(unknown.submissions.length, 2);
+});
+
+test('an older unresolved request prevents a usage failure from being marked submitting', async (t) => {
+  const f = fixture(t);
+  const a = await f.enqueue('a');
+  const file = path.join(f.root, 'Unravis', 'factory', 'requests', `${a.id}.json`);
+  const checkpoint = JSON.parse(fs.readFileSync(file, 'utf8'));
+  checkpoint.context.cause = null;
+  fs.writeFileSync(file, JSON.stringify(checkpoint));
+  f.advance(1);
+  const b = await f.enqueue('b');
+  f.status('usage');
+  assert.equal((await dispatchWithRecovery(f.options)).reason, 'usage');
+  checkpoint.context.cause = { kind: 'request', evidence: 'direction/1' };
+  fs.writeFileSync(file, JSON.stringify(checkpoint));
+  f.submit('before');
+  assert.equal((await dispatchWithRecovery(f.options)).reason, 'submission outcome unknown');
+  const active = await f.store.getRequest(a.id);
+  assert.ok(await f.store.renew(a.id, active.lease.token, 1_000_000));
+  f.advance(600_001);
+  assert.equal((await dispatchWithRecovery(f.options)).reason, 'older submission unresolved');
+  const saved = await f.store.getRequest(b.id);
+  assert.equal(saved.status, 'Failed');
+  assert.equal(saved.jobId, 'job-1');
+  assert.equal(f.submissions.length, 2);
 });
 
 test('usage-exhausted-waits-not-fails', async (t) => {
@@ -293,10 +535,11 @@ test('mid-job-usage-exhaustion-failed-resumable', async (t) => {
   assert.deepEqual(f.polls, ['job-1']);
   assert.equal((await f.store.getRequest(request.id)).status, 'Failed');
   f.usage(20);
+  f.advance(600_001);
   await dispatchWithRecovery(f.options);
   assert.equal((await f.store.getRequest(request.id)).status, 'Done');
-  assert.deepEqual(f.polls, ['job-1', 'job-1']);
-  assert.equal(f.submissions.length, 1);
+  assert.deepEqual(f.polls, ['job-1', 'job-2']);
+  assert.equal(f.submissions.length, 2);
 
   const paused = fixture(t);
   const pending = await paused.enqueue();
@@ -319,7 +562,7 @@ test('mid-job-usage-exhaustion-failed-resumable', async (t) => {
   delayed.usage(20);
   assert.equal((await dispatchWithRecovery(delayed.options)).result, 'done');
   assert.equal((await delayed.store.getRequest(delayedRequest.id)).status, 'Done');
-  assert.equal(delayed.submissions.length, 1);
+  assert.equal(delayed.submissions.length, 2);
 
   const elapsed = fixture(t);
   const elapsedRequest = await elapsed.enqueue();
@@ -330,12 +573,13 @@ test('mid-job-usage-exhaustion-failed-resumable', async (t) => {
   } };
   assert.equal((await dispatchWithRecovery(elapsedOptions)).reason, 'usage');
   elapsed.advance(10_000);
+  elapsed.advance(600_001);
   elapsed.status('running');
   assert.deepEqual(await dispatchWithRecovery({ ...elapsedOptions, delay: async (ms) => elapsed.advance(ms) }),
     { result: 'failed', reason: 'timeout' });
-  assert.equal(elapsed.options.now(), Date.parse('2026-12-09T12:00:12.500Z'));
+  assert.equal(elapsed.options.now(), Date.parse('2026-12-09T12:10:12.501Z'));
   assert.deepEqual((await elapsed.store.getRequest(elapsedRequest.id)).result, { reason: 'timeout' });
-  assert.equal(elapsed.submissions.length, 1);
+  assert.equal(elapsed.submissions.length, 2);
 
   const legacy = fixture(t);
   const legacyRequest = await legacy.enqueue();
@@ -346,8 +590,9 @@ test('mid-job-usage-exhaustion-failed-resumable', async (t) => {
   delete checkpoint.recoveryClock;
   fs.writeFileSync(file, JSON.stringify(checkpoint));
   legacy.status('done');
+  legacy.advance(600_001);
   assert.equal((await dispatchWithRecovery(legacy.options)).result, 'done');
-  assert.equal(legacy.submissions.length, 1);
+  assert.equal(legacy.submissions.length, 2);
 
   const repeated = fixture(t);
   const repeatedRequest = await repeated.enqueue();
@@ -357,9 +602,13 @@ test('mid-job-usage-exhaustion-failed-resumable', async (t) => {
   assert.equal((await dispatchWithRecovery(repeated.options)).reason, 'usage');
   repeated.advance(1_300_000);
   repeated.status('done');
+  await dispatchWithRecovery(repeated.options);
+  assert.equal((await repeated.store.getRequest(repeatedRequest.id)).status, 'Failed');
+  assert.equal(repeated.submissions.length, 2);
+  repeated.advance(86_400_000 - 2_600_000);
   assert.equal((await dispatchWithRecovery(repeated.options)).result, 'done');
   assert.equal((await repeated.store.getRequest(repeatedRequest.id)).status, 'Done');
-  assert.equal(repeated.submissions.length, 1);
+  assert.equal(repeated.submissions.length, 3);
 });
 
 test('truncated-hub-list-never-resubmits', async (t) => {

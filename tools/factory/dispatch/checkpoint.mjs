@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { dispatch } from './dispatch.mjs';
 import { createStore } from './store.mjs';
@@ -34,7 +34,7 @@ function promptFor(request, env) {
     'Work only within the supplied scope. Do not push, open a pull request, merge, use network or access secrets.\n';
 }
 
-function startsFor(env, requests) {
+function startsFor(env, requests, { allowMissing = false } = {}) {
   const local = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   if (!path.isAbsolute(local)) throw new Error('invalid local directory');
   const dir = path.join(local, 'Unravis', 'factory');
@@ -52,22 +52,49 @@ function startsFor(env, requests) {
   }
   if (rows.some((row) => !/^[a-f0-9]{64}$/u.test(row?.id) || !Number.isSafeInteger(row.startedAt) ||
       !text(row.actionKey) || !text(row.kind) || !text(row.context?.item)) ||
-      requests.some((request) => request.clientRef && !rows.some((row) => row.id === request.id))) {
+      !allowMissing && requests.some((request) => request.clientRef && !rows.some((row) => row.id === request.id))) {
     throw new Error('start history incomplete');
   }
   return rows;
 }
 
-function markRetry(env, id) {
+function retryPath(env, id) {
   const local = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   if (!path.isAbsolute(local)) throw new Error('invalid local directory');
-  const dir = path.join(local, 'Unravis', 'factory', 'recovery-retries');
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (!/^[a-f0-9]{64}$/u.test(id)) throw new Error('invalid recovery reference');
+  return path.join(local, 'Unravis', 'factory', 'recovery-retries', id);
+}
+
+function markRetry(env, id) {
+  const file = retryPath(env, id);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   // Persist before submission. If its outcome is ambiguous, only a future
   // reference match may resolve it; an absent listing cannot authorize a
   // further retry.
-  fs.writeFileSync(path.join(dir, id), '', { flag: 'wx', mode: 0o600, flush: true });
+  fs.writeFileSync(file, '', { flag: 'wx', mode: 0o600, flush: true });
 }
+
+function recordRecoveryStart(env, request, time) {
+  const file = path.join(path.dirname(path.dirname(retryPath(env, referenceFor(request)))), 'dispatch-starts.jsonl');
+  const row = { id: request.id, actionKey: request.actionKey, kind: request.kind,
+    context: { item: request.context.item, gate: request.context.gate, class: request.context.class },
+    startedAt: time, intentId: randomUUID(), recovery: true };
+  fs.appendFileSync(file, `${JSON.stringify(row)}\n`, { mode: 0o600, flush: true });
+  return () => {
+    const rows = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    const temp = `${file}.${randomUUID()}.tmp`;
+    try {
+      fs.writeFileSync(temp, rows.filter((entry) => entry.intentId !== row.intentId)
+        .map((entry) => `${JSON.stringify(entry)}\n`).join(''), { flag: 'wx', mode: 0o600, flush: true });
+      fs.renameSync(temp, file);
+    } finally { fs.rmSync(temp, { force: true }); }
+  };
+}
+
+const referenceFor = (request) => request.recoveryRef ?? request.id;
+const unresolved = (request) => request.status === 'Working' && request.clientRef === request.id &&
+  request.jobId == null && ['submitting', 'running'].includes(request.state);
+const order = (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
 // The store does not expose these two recovery transitions. Use the same
 // per-request owner-directory lock and atomic replacement as the store; if a
@@ -132,20 +159,43 @@ export async function dispatchWithRecovery({ root = process.cwd(), env = process
   const authority = () => !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env);
   let usageFailure = false;
   let deadline;
+  let blockedByOlder = false;
   const retried = new Map();
   const guardedStore = {
     ...store,
     async listRequests() {
       let requests = await store.listRequests();
+      if (!authority()) return requests.sort(order);
+      // A reference with neither a journal intent nor a retry marker could
+      // not have reached this adapter's submit step. Verify absence on the
+      // hub before undoing such a stranded checkpoint.
+      const starts = startsFor(env, requests, { allowMissing: true });
+      for (const request of requests.filter(unresolved)) {
+        if (starts.some((row) => row.id === request.id) || fs.existsSync(retryPath(env, referenceFor(request)))) continue;
+        if (await transport.find(referenceFor(request)) !== null) continue;
+        const reset = await recoveryChange(env, request.id, (current) =>
+          unresolved(current) && current.lease?.token === request.lease?.token &&
+          referenceFor(current) === referenceFor(request) &&
+          { ...current, status: 'Queued', state: null, clientRef: null, jobId: null,
+            lease: null, reclaims: 0, result: null });
+        if (reset) requests = await store.listRequests();
+      }
+      const oldest = requests.filter(unresolved).sort(order)[0];
+      if (oldest && requests.some((entry) => ['Queued', 'Waiting for usage'].includes(entry.status) &&
+          order(oldest, entry) < 0)) blockedByOlder = true;
       for (const request of requests) {
         if (request.status !== 'Failed' || request.result?.reason !== 'usage' ||
             request.result.resumable !== true || !request.jobId || request.clientRef !== request.id ||
             request.consumed || !authority()) continue;
+        if (requests.some((entry) => unresolved(entry) && order(entry, request) < 0)) {
+          blockedByOlder = true;
+          continue;
+        }
         const starts = startsFor(env, requests);
         const running = requests.filter((entry) => entry.id !== request.id && (entry.status === 'Working' ||
           entry.status === 'Failed' && entry.result?.reason === 'timeout' && entry.jobId));
         const decision = evaluateGuard({ request, usage: await getUsage(), running,
-          starts: starts.filter((row) => row.id !== request.id), now: now(), config: guardConfig, usageResetAt });
+          starts, now: now(), config: guardConfig, usageResetAt });
         if (decision.decision !== 'start' || !authority()) continue;
         const resumed = await recoveryChange(env, request.id, (current) => {
           if (current.status !== 'Failed' || current.result?.reason !== 'usage' ||
@@ -161,12 +211,24 @@ export async function dispatchWithRecovery({ root = process.cwd(), env = process
             if (!Number.isSafeInteger(pausedMs)) return null;
           }
           // Older checkpoints lack a pause clock; never invent extra time.
-          return { ...current, status: 'Working', state: 'running', result: null, reclaims: 0,
+          const recoveryRef = createHash('sha256').update(randomUUID()).digest('hex');
+          return { ...current, status: 'Working', state: 'submitting', jobId: null, recoveryRef,
+            result: null, reclaims: 0,
             recoveryClock: { pausedMs }, lease: { token: randomUUID(), expiresAt: time - 1 } };
         });
         if (resumed) requests = await store.listRequests();
       }
-      return requests;
+      return requests.sort(order);
+    },
+    async claim(id, timeoutMs) {
+      const requests = await store.listRequests();
+      const candidate = requests.find((entry) => entry.id === id);
+      const oldest = requests.filter(unresolved).sort(order)[0];
+      if (oldest && candidate && oldest.id !== id && order(oldest, candidate) < 0) {
+        blockedByOlder = true;
+        return null;
+      }
+      return store.claim(id, timeoutMs);
     },
     async recordSubmission(id, token, jobId) {
       const recorded = await store.recordSubmission(id, token, jobId);
@@ -198,38 +260,62 @@ export async function dispatchWithRecovery({ root = process.cwd(), env = process
       const matches = requests.filter((request) => request.status === 'Working' && request.jobId === id);
       if (matches.length !== 1) throw new Error('job checkpoint unavailable');
       const request = matches[0];
-      const startedAt = startsFor(env, requests).findLast((row) => row.id === request.id)?.startedAt;
+      const startedAt = startsFor(env, requests).findLast((row) => row.id === request.id && !row.recovery)?.startedAt;
       const pausedMs = request.recoveryClock?.pausedMs ?? 0;
       if (!Number.isSafeInteger(startedAt) || startedAt > now() ||
           !Number.isSafeInteger(pausedMs) || pausedMs < 0 ||
           !Number.isSafeInteger(startedAt + pausedMs + capMs)) throw new Error('job clock unavailable');
       deadline = startedAt + pausedMs + capMs;
-      if (now() >= deadline) { usageFailure = false; return { status: 'timeout' }; }
       const job = await transport.poll(id);
-      if (now() >= deadline) { usageFailure = false; return { status: 'timeout' }; }
+      if (now() >= deadline && ['running', 'queued', 'working'].includes(job?.status)) {
+        usageFailure = false;
+        return { status: 'timeout' };
+      }
       usageFailure = ['failed', 'killed'].includes(job?.status) && job?.error_class === 'usage';
+      if (job?.status === 'done' && request.recoveryRef && job.result?.requestId === request.recoveryRef) {
+        return { ...job, result: { ...job.result, requestId: request.id } };
+      }
       return job;
     },
     async launch({ beforeSubmit, ...args }) {
-      // Reconcile every unresolved reference before any submission, including
-      // a request reclaimed between claim and markSubmitting.
+      // Only the oldest unresolved request may be submitted or reconciled.
       const requests = await store.listRequests();
-      for (const request of requests) {
-        if (request.status !== 'Working' || request.jobId != null ||
-            !['submitting', 'running'].includes(request.state)) continue;
-        const match = await transport.find(request.id);
-        if (request.id === args.request.id && match) return match;
-        if (request.id !== args.request.id) throw new Error('unresolved submission');
+      const oldest = requests.filter(unresolved).sort(order)[0];
+      if (oldest && oldest.id !== args.request.id && order(oldest, args.request) < 0) {
+        blockedByOlder = true;
+        throw Object.assign(new Error('older submission unresolved'), { code: 'FACTORY_NOT_SUBMITTED' });
       }
+      const current = requests.find((request) => request.id === args.request.id);
+      const ref = referenceFor(current ?? args.request);
+      const match = await transport.find(ref);
+      if (typeof match === 'string' && match) return match;
+      if (match !== null) throw new Error('submission outcome unknown');
       if (!authority()) throw Object.assign(new Error('authority unavailable'), { code: 'FACTORY_NOT_SUBMITTED' });
-      if (beforeSubmit) beforeSubmit();
-      return transport.launch({ ...args, timeoutMs: capMs });
+      const rollbackStart = beforeSubmit?.();
+      try {
+        return await transport.launch({ ...args, request: { ...args.request, id: ref },
+          prompt: args.prompt.replace(`FACTORY-REF: ${args.request.id}\n`, `FACTORY-REF: ${ref}\n`), timeoutMs: capMs });
+      } catch (error) {
+        if (beforeSubmit && error?.code === 'FACTORY_NOT_SUBMITTED') {
+          rollbackStart?.();
+          fs.unlinkSync(retryPath(env, ref));
+        }
+        throw error;
+      }
     },
     async find(id) {
       if (retried.has(id)) return retried.get(id);
-      const found = await transport.find(id);
-      if (found) return found;
       const request = await store.getRequest(id);
+      const requests = await store.listRequests();
+      const oldest = requests.filter(unresolved).sort(order)[0];
+      if (oldest && oldest.id !== id && request && order(oldest, request) < 0) {
+        blockedByOlder = true;
+        return { kind: 'unknown' };
+      }
+      const ref = referenceFor(request ?? { id });
+      const found = await transport.find(ref);
+      if (found !== null) return found;
+      if (fs.existsSync(retryPath(env, ref))) return null;
       if (!request || request.status !== 'Working' || !['submitting', 'running'].includes(request.state) ||
           request.clientRef !== id || request.jobId != null || request.consumed ||
           request.lease?.expiresAt > now() || request.reclaims >= 3 ||
@@ -255,7 +341,11 @@ export async function dispatchWithRecovery({ root = process.cwd(), env = process
       const body = promptFor(request, env);
       if ((await decide()).decision !== 'start' || !authority()) throw new Error('recovery guard unavailable');
       const jobId = await guardedTransport.launch({ request, prompt: `FACTORY-REF: ${id}\n${body}`, spec, timeoutMs: capMs,
-        authorize: authority, beforeSubmit: () => markRetry(env, id) });
+        authorize: authority, beforeSubmit: () => {
+          markRetry(env, ref);
+          try { return recordRecoveryStart(env, request, now()); }
+          catch (error) { fs.unlinkSync(retryPath(env, ref)); throw error; }
+        } });
       retried.set(id, jobId);
       return jobId;
     },
@@ -267,6 +357,10 @@ export async function dispatchWithRecovery({ root = process.cwd(), env = process
     getUsage, now, capMs: Number.MAX_SAFE_INTEGER,
     delay: (ms) => delay(deadline === undefined ? ms : Math.min(ms, Math.max(0, deadline - now()))),
     guardConfig, usageResetAt, ...options });
+  if (blockedByOlder && outcome.result === 'wait' &&
+      ['no eligible request', 'submission outcome unknown', 'dispatch state unavailable'].includes(outcome.reason)) {
+    return { ...outcome, reason: 'older submission unresolved' };
+  }
   return usageFailure && outcome.result === 'failed' && outcome.reason === 'hub job failed'
     ? { result: 'failed', reason: 'usage', resumable: true } : outcome;
 }
