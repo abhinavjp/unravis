@@ -80,6 +80,44 @@ func TestProcessorSpeedSeries(t *testing.T) {
 	}
 }
 
+// The all-disks-together latencies are their own lines next to the per-disk ones (never a disk named "_Total" or "total"), in
+// milliseconds, with a plain label; a recording made before them, or a host without the aggregate, simply has no such line.
+func TestAllDisksTotalSeries(t *testing.T) {
+	start := time.Date(2026, 12, 9, 6, 0, 0, 0, time.UTC)
+	win := bbWindow{Start: start, End: start.Add(time.Minute)}
+	m := blackbox.Manifest{IntervalSeconds: 30}
+	disks := []blackbox.DiskSplit{{Name: "0 C:", ReadMs: f64(1), WriteMs: f64(2)}, {Name: "1 D:", ReadMs: f64(30), WriteMs: f64(40)}}
+	old := []blackbox.Sample{{T: start, DiskCPU: &blackbox.DiskCPUGroup{Disks: disks}}}
+	now := []blackbox.Sample{{T: start, DiskCPU: &blackbox.DiskCPUGroup{Disks: disks, Total: &blackbox.DiskTotal{ReadMs: f64(15.5), WriteMs: f64(21)}}}}
+	before := buildBBSeries(m, old, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 1)
+	after := buildBBSeries(m, now, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 1)
+	for _, k := range []string{"diskCpu.total.readMs", "diskCpu.total.writeMs"} {
+		if l := lineOf(before, k); l != nil {
+			t.Errorf("a recording without the total has %s", k)
+		}
+	}
+	for _, tc := range []struct {
+		key, label string
+		v          float64
+	}{{"diskCpu.total.readMs", "All disks together: average time to read", 15.5}, {"diskCpu.total.writeMs", "All disks together: average time to write", 21}} {
+		l := lineOf(after, tc.key)
+		if l == nil || l.Group != "diskCpu" || l.Unit != "ms" || !strings.HasPrefix(l.Label, tc.label) || len(l.Points) != 1 || l.Points[0][1] != tc.v {
+			t.Errorf("%s: unexpected row %+v", tc.key, l)
+		}
+	}
+	// The per-disk lines are unchanged, and the aggregate is not one of them.
+	for _, k := range []string{"diskCpu.0 C:.readMs", "diskCpu.1 D:.readMs", "diskCpu.0 C:.writeMs", "diskCpu.1 D:.writeMs"} {
+		if a, b := lineOf(before, k), lineOf(after, k); a == nil || b == nil || a.Points[0] != b.Points[0] {
+			t.Errorf("per-disk line %s changed: %+v then %+v", k, a, b)
+		}
+	}
+	for _, l := range after.Lines {
+		if strings.Contains(l.Key, "_Total") {
+			t.Errorf("a line is named after the aggregate: %s", l.Key)
+		}
+	}
+}
+
 // fullSample carries a reading in every group the recorder can write.
 func fullSample(t time.Time, i int) blackbox.Sample {
 	x := float64(i)
@@ -90,7 +128,7 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 		Procs:       []blackbox.ProcRow{{PID: 4, Name: "sqlservr", CPUPct: f64(30 + x), WS: u64(1 << 29), Private: u64(1 << 28)}, {PID: 9, Name: "w3wp", CPUPct: f64(2)}},
 		HTTP:        &blackbox.HTTPGroup{Queues: []blackbox.HTTPQueue{{Pool: "api", CurrentQueueSize: f64(3), ArrivalRate: f64(20)}}},
 		IIS:         &blackbox.IISGroup{Workers: []blackbox.IISWorker{{Pool: "api", PID: 9, ActiveRequests: f64(4), PingLatencyMs: f64(12)}}},
-		DiskCPU:     &blackbox.DiskCPUGroup{Disks: []blackbox.DiskSplit{{Name: "C:", ReadMs: f64(2), WriteMs: f64(3)}}, CPU: &blackbox.CPUSplit{QueueLength: f64(1), DPCPct: f64(0.5), UtilityPct: f64(83), PerfPct: f64(137.5)}},
+		DiskCPU:     &blackbox.DiskCPUGroup{Total: &blackbox.DiskTotal{ReadMs: f64(2.5), WriteMs: f64(4)}, Disks: []blackbox.DiskSplit{{Name: "C:", ReadMs: f64(2), WriteMs: f64(3)}}, CPU: &blackbox.CPUSplit{QueueLength: f64(1), DPCPct: f64(0.5), UtilityPct: f64(83), PerfPct: f64(137.5)}},
 		SQLHost:     &blackbox.SQLHostGroup{Instances: []blackbox.SQLHostInstance{{Instance: "SQLEXPRESS", BatchRequestsPerSec: f64(100), PageLifeExpectancy: f64(900)}}},
 		CLR:         &blackbox.CLRGroup{Targets: []blackbox.CLRTarget{{Target: "w3wp", Gen0Bytes: u64(1000), PctTimeInGC: f64(2)}}},
 		Proc10:      &blackbox.Proc10Group{Targets: []blackbox.Proc10Target{{Target: "w3wp", CPUPct: f64(3), WorkingSet: u64(5000)}}},
@@ -127,7 +165,7 @@ func TestSeriesChartsEveryGroupAndNeverInventsValues(t *testing.T) {
 	}
 	for _, k := range []string{
 		"cpu", "memAvail", "memCommit", "diskQueue", "diskMs", "diskFreePct", "netInBps", "netOutBps",
-		"http.api.currentQueueSize", "iis.api.pingLatencyMs", "diskCpu.C:.readMs", "diskCpu.cpu.dpcPct", "diskCpu.cpu.utilityPct", "diskCpu.cpu.perfPct",
+		"http.api.currentQueueSize", "iis.api.pingLatencyMs", "diskCpu.C:.readMs", "diskCpu.cpu.dpcPct", "diskCpu.cpu.utilityPct", "diskCpu.cpu.perfPct", "diskCpu.total.readMs", "diskCpu.total.writeMs",
 		"sqlHost.SQLEXPRESS.batchRequestsPerSec", "clr.w3wp.gen0Bytes", "proc10.w3wp.workingSet", "procIO.w3wp.ioReadBytesPerSec",
 		"tcp.retransmitsPerSec", "tcp.states.established", "tcp.states.time-wait", "aspnet.requestWaitTimeMs",
 		"memPressure.hardFaultsPerSec", "vm.stealPct", "events.level1",

@@ -36,6 +36,8 @@ var bbSeriesLabels = map[string]string{
 	"http.applicationQueueRequests":     "Requests waiting in ASP.NET application queues; 0 is normal in Integrated pipeline mode (Requests In Application Queue)",
 	"http.blockedAsyncIORequests":       "IIS requests currently blocked by bandwidth limits (Current Blocked Async I/O Requests)",
 	"http.blockedAsyncIORequestsPerSec": "IIS requests blocked by bandwidth limits per second (Total Blocked Async I/O Requests)",
+	"diskCpu.total.readMs":              "All disks together: average time to read, in milliseconds; the figure Perfmon shows as _Total (Avg. Disk sec/Read)",
+	"diskCpu.total.writeMs":             "All disks together: average time to write, in milliseconds; the figure Perfmon shows as _Total (Avg. Disk sec/Write)",
 	"diskCpu.cpu.perfPct":               "Processor speed as a percent of its normal speed; under 100 means it ran slower than normal (power saving or heat), over 100 means it boosted (% Processor Performance)",
 }
 

@@ -39,7 +39,16 @@ type IISWorker struct {
 
 type DiskCPUGroup struct {
 	Disks []DiskSplit `json:"disks,omitempty"`
-	CPU   *CPUSplit   `json:"cpu,omitempty"`
+	// Total is the machine-wide PhysicalDisk(_Total) average read and write time, the figure Perfmon shows. It is not a disk and
+	// never appears in Disks.
+	Total *DiskTotal `json:"total,omitempty"`
+	CPU   *CPUSplit  `json:"cpu,omitempty"`
+}
+
+// DiskTotal holds the all-disks-together latencies in milliseconds (PDH reports seconds; Collect converts).
+type DiskTotal struct {
+	ReadMs  *float64 `json:"readMs,omitempty"`
+	WriteMs *float64 `json:"writeMs,omitempty"`
 }
 
 type DiskSplit struct {

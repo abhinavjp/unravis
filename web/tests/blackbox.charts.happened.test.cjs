@@ -197,6 +197,18 @@ test('the processor speed counter says in plain words what a low and a high numb
   assert.ok(!s.DEFAULT_KEYS.includes('diskCpu.cpu.perfPct'));
 });
 
+test('the all-disks-together lines say they are the Perfmon _Total, sit in the disk group, and lead the disk quick question', () => {
+  assert.match(c.meaningOf('diskCpu.total.readMs', 'ms'), /all disks together.*_Total/);
+  assert.match(c.meaningOf('diskCpu.total.writeMs', 'ms'), /one write.*all disks together/);
+  assert.match(c.meaningOf('diskCpu.0 C:.readMs', 'ms'), /^How long the disk takes to answer one read/);
+  const lines = [{ key: 'diskMs' }, { key: 'diskCpu.0 C:.readMs' }, { key: 'diskCpu.1 D:.readMs' }, { key: 'diskCpu.2 E:.readMs' }, { key: 'diskCpu.3 F:.readMs' }, { key: 'diskCpu.4 G:.readMs' }, { key: 'diskCpu.total.readMs' }];
+  const q = c.QUICK_QUESTIONS.find((x) => x.id === 'disk');
+  assert.ok(c.quickKeys(q, lines).includes('diskCpu.total.readMs'), 'many disks cannot push the total past the limit');
+  assert.equal(c.quickKeys(q, lines)[1], 'diskCpu.total.readMs');
+  assert.equal(s.pickerGroups([{ key: 'diskCpu.total.readMs', group: 'diskCpu', unit: 'ms', points: [] }])[0].title, 'Disks and processor detail');
+  assert.ok(!s.DEFAULT_KEYS.includes('diskCpu.total.readMs'));
+});
+
 test('quick questions pick the counters that were recorded, in order, at most six, and nothing when none', () => {
   const lines = ['cpu', 'diskCpu.cpu.queueLength', 'memAvail', 'diskMs', 'diskQueue', 'diskCpu.C:.readMs', 'diskCpu.D:.readMs', 'diskCpu.C:.writeMs', 'events.level2'].map((key) => ({ key }));
   const q = Object.fromEntries(c.QUICK_QUESTIONS.map((x) => [x.id, x]));

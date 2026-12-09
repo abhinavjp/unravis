@@ -205,7 +205,7 @@ func TestInspectDiskCPUGroupCarriesPerfPct(t *testing.T) {
 		if i > 0 {
 			cpu.PerfPct = f64(137.5) // boost: above 100 is real and never capped
 		}
-		return blackbox.Sample{CPU: f64(10), DiskCPU: &blackbox.DiskCPUGroup{CPU: cpu}}
+		return blackbox.Sample{CPU: f64(10), DiskCPU: &blackbox.DiskCPUGroup{CPU: cpu, Total: &blackbox.DiskTotal{ReadMs: f64(2.5), WriteMs: f64(4)}}}
 	}, 2)
 	res, e := Inspect(context.Background(), dir, Options{Samples: 2, Group: "diskCpu"})
 	if e != nil {
@@ -220,6 +220,9 @@ func TestInspectDiskCPUGroupCarriesPerfPct(t *testing.T) {
 	}
 	if p := first[1].DiskCPU.CPU.PerfPct; p == nil || *p != 137.5 {
 		t.Errorf("perfPct = %v, want 137.5", p)
+	}
+	if tt := first[1].DiskCPU.Total; tt == nil || tt.ReadMs == nil || *tt.ReadMs != 2.5 || tt.WriteMs == nil || *tt.WriteMs != 4 {
+		t.Errorf("the all-disks-together total did not come back: %+v", tt)
 	}
 	if first[1].CPU != nil {
 		t.Error("the group filter kept the host CPU figure")

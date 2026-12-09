@@ -74,12 +74,12 @@ export const RECORD_GROUPS: RecordGroup[] = [
       {
         id: 'machine.disk',
         label: 'Disk detail',
-        hint: 'Read and write times, disk activity and split operations for each disk.',
+        hint: 'Read and write times, disk activity and split operations for each disk, and the read and write times of all disks together.',
         details: {
-          what: 'Read and write times, reads and writes per second, and split disk operations for each disk.',
+          what: 'Read and write times, reads and writes per second, and split disk operations for each disk. It also keeps the read and write times of all disks together, the same figure Performance Monitor shows as _Total.',
           why: 'Slow disk reads and writes can add delay to work across the server.',
           watch: 'Read or write times that stay in the tens of milliseconds, or an unusual change in disk activity.',
-          stored: 'A row per disk with its name and available figures. Missing figures are left out, never saved as 0.'
+          stored: 'A row per disk with its name and available figures, plus one read time and one write time for all disks together. Missing figures are left out, never saved as 0.'
         }
       },
       // source: groups_types.go TCPGroup and TCPStateCount.

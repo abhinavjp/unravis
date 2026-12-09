@@ -46,7 +46,7 @@ func TestTheReaderReadsWhatTheRecorderWrites(t *testing.T) {
 			MemPressure: &blackbox.MemPressureGroup{HardFaultsPerSec: fp(3), PoolPagedBytes: up(1000), PoolNonPagedBytes: up(500), PageFileUsagePct: fp(12),
 				PagesPerSec: fp(7), PageFaultsPerSec: fp(90), StandbyBytes: up(4096), ModifiedBytes: up(64), FreeBytes: up(32)},
 			VM: &blackbox.VMGroup{BalloonBytes: up(1 << 20)},
-			DiskCPU: &blackbox.DiskCPUGroup{Disks: []blackbox.DiskSplit{{Name: "0 C:", ReadMs: fp(5), WriteMs: fp(8), ReadsPerSec: fp(2), WritesPerSec: fp(3), SplitIOPerSec: fp(1)}},
+			DiskCPU: &blackbox.DiskCPUGroup{Total: &blackbox.DiskTotal{ReadMs: fp(4), WriteMs: fp(6)}, Disks: []blackbox.DiskSplit{{Name: "0 C:", ReadMs: fp(5), WriteMs: fp(8), ReadsPerSec: fp(2), WritesPerSec: fp(3), SplitIOPerSec: fp(1)}},
 				CPU: &blackbox.CPUSplit{QueueLength: fp(3), PrivilegedPct: fp(10), DPCPct: fp(1), InterruptPct: fp(2), UtilityPct: fp(120), PerfPct: fp(137.5), ContextSwitchesPerSec: fp(5000)}},
 			Procs: []blackbox.ProcRow{{PID: 4321, Name: "w3wp.exe", CPUPct: fp(12), WS: up(1 << 30), Private: up(1 << 29), Handles: u32(900), Threads: 40}},
 		}

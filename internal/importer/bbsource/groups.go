@@ -310,7 +310,8 @@ func hostGroups(l *line, nt *notes, put func(p *float64, object, counter, instan
 				Name                                                      string
 				ReadMs, WriteMs, ReadsPerSec, WritesPerSec, SplitIOPerSec *float64
 			}
-			CPU *struct {
+			Total *struct{ ReadMs, WriteMs *float64 }
+			CPU   *struct {
 				QueueLength, PrivilegedPct, DPCPct, InterruptPct, UtilityPct, PerfPct, ContextSwitchesPerSec *float64
 			}
 		}
@@ -325,6 +326,11 @@ func hostGroups(l *line, nt *notes, put func(p *float64, object, counter, instan
 			put(c.InterruptPct, "Processor", "% Interrupt Time", "_Total", "", "")
 			put(c.UtilityPct, "Processor Information", "% Processor Utility", "_Total", "", "")
 			put(c.PerfPct, "Processor Information", "% Processor Performance", "_Total", "", "")
+		}
+		// The all-disks-together latencies are the Windows "_Total" instance, so they read as the Perfmon figure.
+		if tt := g.Total; tt != nil {
+			put(scaled(tt.ReadMs, 0.001), "PhysicalDisk", "Avg. Disk sec/Read", "_Total", "", "")
+			put(scaled(tt.WriteMs, 0.001), "PhysicalDisk", "Avg. Disk sec/Write", "_Total", "", "")
 		}
 		// A disk is told apart by its place in the sorted names, never by its name.
 		sort.SliceStable(g.Disks, func(a, b int) bool { return g.Disks[a].Name < g.Disks[b].Name })

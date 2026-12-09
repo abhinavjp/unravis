@@ -172,7 +172,7 @@ const hostGroupLine = `{"v":1,"run":"r","seq":2,"t":"2001-09-09T01:47:00Z","cpu"
 	`"memPressure":{"hardFaultsPerSec":3,"poolPagedBytes":1000,"poolNonPagedBytes":500,"pageFileUsagePct":12.5,"pagesPerSec":7,"pageFaultsPerSec":90,` +
 	`"standbyBytes":4096,"modifiedBytes":64,"freeBytes":32},` +
 	`"vm":{"balloonBytes":1048576},` +
-	`"diskCpu":{"disks":[{"name":"1 D:","readMs":20,"writesPerSec":4},{"name":"0 C:","readMs":5,"writeMs":8,"readsPerSec":2,"splitIOPerSec":1}],` +
+	`"diskCpu":{"total":{"readMs":4,"writeMs":6},"disks":[{"name":"1 D:","readMs":20,"writesPerSec":4},{"name":"0 C:","readMs":5,"writeMs":8,"readsPerSec":2,"splitIOPerSec":1}],` +
 	`"cpu":{"queueLength":3,"privilegedPct":10,"dpcPct":1,"interruptPct":2,"utilityPct":120,"perfPct":137.5,"contextSwitchesPerSec":5000}}}` + "\n"
 
 func TestHostGroupsBecomeCountersWithTheWindowsNames(t *testing.T) {
@@ -201,6 +201,9 @@ func TestHostGroupsBecomeCountersWithTheWindowsNames(t *testing.T) {
 		// The processor speed against its normal speed: a boost above 100 is kept as it is.
 		{"Processor Information", "% Processor Performance", "_Total", "", 137.5},
 		// Disks are told apart by their place in the sorted names; latency is in seconds, as the Windows counter.
+		// All disks together: the Windows "_Total" instance, seconds like the Windows counter, and never a disk-N row.
+		{"PhysicalDisk", "Avg. Disk sec/Read", "_Total", "", 0.004},
+		{"PhysicalDisk", "Avg. Disk sec/Write", "_Total", "", 0.006},
 		{"PhysicalDisk", "Avg. Disk sec/Read", "disk-1", "", 0.005},
 		{"PhysicalDisk", "Avg. Disk sec/Read", "disk-2", "", 0.02},
 		{"PhysicalDisk", "Avg. Disk sec/Write", "disk-1", "", 0.008},
@@ -224,7 +227,7 @@ func TestHostGroupsBecomeCountersWithTheWindowsNames(t *testing.T) {
 			}
 		}
 	}
-	if len(counters(evs, "Avg. Disk sec/Write")) != 1 {
+	if len(counters(evs, "Avg. Disk sec/Write")) != 2 { // disk-1 and the all-disks-together total; disk-2 had no write time
 		t.Errorf("a figure that was not read became an event")
 	}
 	if !contains(rep.KnownGaps, GapGroupsNotRead) {

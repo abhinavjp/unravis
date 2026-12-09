@@ -9,7 +9,8 @@ import (
 func init() { RegisterGroup("diskCpu", false, newDiskCPUGroup) }
 
 // diskCPUPaths are the English PDH paths this group samples. The disk
-// wildcards expand per physical disk; the _Total aggregate is not a disk row.
+// wildcards expand per physical disk; the _Total aggregate is never a disk row, it is recorded on its own as the machine-wide total
+// (DiskCPUGroup.Total), the figure Perfmon shows for "_Total".
 func diskCPUPaths() []string {
 	return []string{
 		`\PhysicalDisk(*)\Avg. Disk sec/Read`,
@@ -145,10 +146,24 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	out := g.eng.Process(now, readings)
 
 	byDisk := make(map[string]*DiskSplit)
+	var total DiskTotal
+	haveTotal := false
 	for field, v := range out {
 		inst, counter, ok := diskInstanceCounter(field)
-		if !ok || inst == "_Total" {
-			continue // per-disk rows only; the aggregate is not a disk
+		if !ok {
+			continue
+		}
+		if inst == "_Total" {
+			// The machine-wide aggregate is not a disk row: only its two latencies are kept, in their own block.
+			switch counter {
+			case "Avg. Disk sec/Read":
+				total.ReadMs = diskF64(v * 1000) // PDH reports seconds
+				haveTotal = true
+			case "Avg. Disk sec/Write":
+				total.WriteMs = diskF64(v * 1000)
+				haveTotal = true
+			}
+			continue
 		}
 		d := byDisk[inst]
 		if d == nil {
@@ -179,6 +194,9 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 		for _, n := range names {
 			grp.Disks = append(grp.Disks, *byDisk[n])
 		}
+	}
+	if haveTotal {
+		grp.Total = &total
 	}
 	var cpu CPUSplit
 	have := false
@@ -213,7 +231,7 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	if have {
 		grp.CPU = &cpu
 	}
-	if len(grp.Disks) == 0 && grp.CPU == nil {
+	if len(grp.Disks) == 0 && grp.CPU == nil && grp.Total == nil {
 		return nil, nil // nothing valid: omit the group, never zero-fill
 	}
 	return &grp, nil

@@ -640,6 +640,8 @@ func buildCompReadings(s *compCounterSource) {
 	dpre := `\PhysicalDisk(0 C:)\`
 	s.add(dpre+"Avg. Disk sec/Read", 0.001)
 	s.add(dpre+"Avg. Disk sec/Write", 0.002)
+	s.add(`\PhysicalDisk(_Total)\Avg. Disk sec/Read`, 0.001) // the machine-wide total (BL-1019)
+	s.add(`\PhysicalDisk(_Total)\Avg. Disk sec/Write`, 0.002)
 	s.addRate(dpre+"Disk Reads/sec", 10, 0)
 	s.addRate(dpre+"Disk Writes/sec", 20, 0)
 	s.addRate(dpre+"Split IO/Sec", 1, 0)
