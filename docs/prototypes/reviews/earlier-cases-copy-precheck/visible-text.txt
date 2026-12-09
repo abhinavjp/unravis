@@ -1,0 +1,34 @@
+Prototype: only the Copy panel works
+Show state:
+Ready
+Copying
+Done
+Mixed
+Failed
+One case
+Locked
+Dark
+Unravis
+Start an investigation
+
+Pick a saved case, enter a case you were given, or begin a new one. ?
+
+Your cases on this computer
+
+Open a case that is saved on this computer.
+
+Your 3 earlier cases are not here yet.
+
+Copy copies all 3. Your own folder on this PC is not changed.
+
+Copy 3 earlier cases
+What does this do?
+Open with a case code
+Case code
+Open case
+Restore from a case file
+Create a new one
+
+Start a new case and add the logs and data you want to look at.
+
+Create a new case
