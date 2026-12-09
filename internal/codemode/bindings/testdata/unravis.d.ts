@@ -1,4 +1,4 @@
-// schema_sha256: 3d8cabeb6da9810935ad00fbd242541fca549f309fb9aceeb9fbd3ae255cf0bd
+// schema_sha256: b8769972033f8d52b9457422cf57c99d13f133a9349811872bdd8e59d900a298
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1630,18 +1630,25 @@ declare namespace unravis {
      */
     end: string;
     /**
-     * Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder):
-     * requests, 4xx and 5xx counts, requests slower than 1, 5 and 30 seconds, 95th and 99th percentile and
-     * slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has
-     * it; counts cover one sample window (see the iisLog.coverSec line), never a single request. Use
+     * Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder), where
+     * the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and
+     * the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th
+     * percentile (an upper bound) and the slowest time taken in ms; how many requests had a time taken;
+     * log lines not readable; log bytes not read yet. Flags are lines named flagReset, flagRollover,
+     * flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in
+     * that reading, no point means it did not. Counts are per reading, covering the seconds the
+     * iisLog.coverSec line gives, never one request. Give iisLog.W3SVC<id>, for example iisLog.W3SVC1, to
+     * read one site: its lines and the group's own lines come back. A site name is not accepted, and a
+     * site with no readings in the window is refused with the ids of the sites that have readings. With
+     * plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. Use
      * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs
-     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http
-     * includes HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by
-     * bandwidth limits (current count and per-second rate), where recorded. processes adds the per-process
-     * lists.
+     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http is
+     * HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits
+     * (current count and per-second rate), where recorded; it has one set of lines per app pool, named by
+     * the pool. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes" | "sqlDmv.health" | "sqlDmv.qhash")[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | string)[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that
@@ -3589,15 +3596,15 @@ declare namespace unravis {
   function blackbox_get_status(input?: BlackboxGetStatusInput): Promise<BlackboxGetStatusOutput>;
   /**
    * Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at
-   * most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for, at most 40 lines.
-   * Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last,
-   * lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps
-   * [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts},
-   * processes[], gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note. A bucket
-   * with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are
-   * the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is
-   * cited as the line's recordId, @, and its time. All times in the answer are RFC3339 UTC (end in Z),
-   * and every time you give must carry a zone. Example:
+   * most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks
+   * for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds,
+   * intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in
+   * ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read,
+   * missing, slow, busy, partial counts}, processes[], gaps[] {recordId, from, to, seconds, cause},
+   * state, truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at
+   * most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded.
+   * Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. All times
+   * in the answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"]}.
    * Read-only; reads the recording of a Blackbox that Unravis already knows. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. Names, versions, line keys
