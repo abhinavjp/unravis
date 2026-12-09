@@ -92,3 +92,4 @@ node tools/factory/attest/test-attest.mjs
 node tools/factory/attest/test-bundle.mjs
 node tools/factory/test-hand-recorded.mjs
 node tools/factory/test-statuses-labels.mjs
+node tools/factory/conduct/test-wiring-1.mjs

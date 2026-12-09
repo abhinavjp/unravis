@@ -5,12 +5,18 @@ import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { effectiveLevel, runCommand } from '../lib/control.mjs';
+import { resultPath as gateResultPath } from '../lib/gate-result.mjs';
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
+import { createStatuses } from '../lib/statuses.mjs';
+import { resultPath as attestResultPath, validResult } from '../attest/attest.mjs';
+import { createStore } from '../dispatch/store.mjs';
 import { observe } from '../observe/index.mjs';
 import { createRunner } from '../observe/lib.mjs';
+import { readSessions } from '../observe/sessions.mjs';
 import { readRounds } from '../rounds/read.mjs';
 import { execute } from './executor.mjs';
 import { plan } from './planner.mjs';
+import { dailySummary, writeDailySummary } from './daily-summary.mjs';
 
 const staleMs = 10 * 60 * 1000;
 const maxLockAgeMs = 30 * 60 * 1000;
@@ -124,6 +130,143 @@ function readRequests(dir) {
   }
 }
 
+// A consumed request alone is not proof of publication: attest consumes before
+// writing the status. Require the observed status as well as the signed result,
+// request binding and unchanged artifacts, without replaying attest or writing.
+function verifiedAttestations(requests, facts, env, root, run, cachedArtifacts) {
+  const github = facts?.github?.value ?? facts?.github;
+  const store = createStore({ env });
+  const verified = new Map();
+  const previous = cachedArtifacts && store.verify(cachedArtifacts) ? cachedArtifacts.entries : {};
+  const entries = {};
+  const heads = new Set((Array.isArray(github?.pulls) ? github.pulls : [])
+    .filter((pr) => pr?.state === 'open' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(pr.head?.sha ?? ''))
+    .map((pr) => pr.head.sha));
+  // A carried status explicitly identifies the old revision and result file.
+  const carried = new Set();
+  for (const head of heads) {
+    if (github?.truncated?.heads?.[head]?.statuses !== false) continue;
+    for (const status of Array.isArray(github?.heads?.[head]?.statuses) ? github.heads[head].statuses : []) {
+      const match = typeof status?.description === 'string' && status.description.match(/^carried-from ([a-f0-9]{40}|[a-f0-9]{64}): attested ([a-z0-9-]+)$/u);
+      if (match && status.state === 'success' && status.context === `factory/${match[2]}` && typeof status.target_url === 'string') {
+        carried.add(JSON.stringify([match[1], match[2], status.target_url]));
+      }
+    }
+  }
+  const candidates = (Array.isArray(requests) ? requests : []).filter((request) => {
+    const { rev, gate } = request?.context ?? {};
+    if (!request?.consumed || !Number.isFinite(Date.parse(request.createdAt))) return false;
+    if (heads.has(rev)) return true;
+    try { return carried.has(JSON.stringify([rev, gate, pathToFileURL(attestResultPath(request.id, env)).href])); } catch { return false; }
+  }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || String(a.id).localeCompare(String(b.id))).slice(0, 50);
+  for (const request of candidates) {
+    try {
+      const { item, gate, rev } = request.context ?? {};
+      if (!request.consumed || typeof item !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(rev ?? '')) continue;
+      const file = attestResultPath(request.id, env);
+      const stat = fs.lstatSync(file);
+      const created = Date.parse(request.createdAt);
+      if (!Number.isFinite(created) || !stat.isFile() || stat.size > 1024 * 1024 || stat.mtimeMs < created) continue;
+      const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!validResult(value) || value.status !== 'done' || value.requestId !== request.id ||
+          value.gate !== gate || value.rev !== rev || !store.verify(value)) continue;
+      if (request.jobId == null
+        ? !['local', 'session'].includes(value.transport) || !value.sessionId
+        : request.jobId !== (value.hubJobId ?? value.sessionId)) continue;
+      const directory = path.dirname(file);
+      const matches = value.artifacts.every((artifact) => {
+        const parts = artifact.path.split('/');
+        if (artifact.path.includes('\\') || parts.some((part) => !part || part === '.' || part === '..' || part.includes(':'))) return false;
+        let name = directory;
+        for (const part of parts) {
+          name = path.join(name, part);
+          if (fs.lstatSync(name).isSymbolicLink()) return false;
+        }
+        const fd = fs.openSync(name, 'r');
+        try {
+          const info = fs.fstatSync(fd);
+          if (!info.isFile() || info.size > 64 * 1024 * 1024) return false;
+          const key = JSON.stringify([name, info.mtimeMs, info.size, info.ctimeMs, info.ino, info.dev]);
+          if (typeof previous?.[key] === 'string' && /^[a-f0-9]{64}$/u.test(previous[key])) {
+            entries[key] = previous[key];
+            return previous[key] === artifact.sha256;
+          }
+          const digest = createHash('sha256');
+          const buffer = Buffer.allocUnsafe(64 * 1024);
+          let total = 0, bytes;
+          while ((bytes = fs.readSync(fd, buffer, 0, buffer.length, null)) !== 0) {
+            total += bytes;
+            if (total > 64 * 1024 * 1024) return false;
+            digest.update(buffer.subarray(0, bytes));
+          }
+          const after = fs.fstatSync(fd);
+          if (after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs || after.size !== info.size) return false;
+          entries[key] = digest.digest('hex');
+          return entries[key] === artifact.sha256;
+        } finally { fs.closeSync(fd); }
+      });
+      if (!matches) continue;
+      for (const [head, data] of Object.entries(github?.heads ?? {})) {
+        if (!heads.has(head) ||
+            github?.truncated?.heads?.[head]?.statuses !== false || !Array.isArray(data?.statuses)) continue;
+        const status = data.statuses.find((entry) => entry.context === `factory/${gate}`);
+        const description = head === rev ? `attested ${gate}` : `carried-from ${rev}: attested ${gate}`;
+        if (status?.state !== 'success' || status.description !== description ||
+            status.target_url !== pathToFileURL(file).href) continue;
+        let carryForward;
+        if (head !== rev) {
+          // Run the shared carry policy against the verified source and observed
+          // target in a read-only simulation; no status is published here.
+          const simulatedRun = (command, args, cwd) => {
+            if (command !== 'gh') return run(command, args, cwd);
+            if (args.includes('POST')) return { status: 0, stdout: '{}' };
+            if (args[1]?.includes(`/commits/${rev}/statuses`)) return { status: 0, stdout: JSON.stringify([[{
+              context: `factory/${gate}`, state: 'success', description: `attested ${gate}`, target_url: status.target_url,
+            }]]) };
+            if (args[1]?.includes(`/commits/${head}/statuses`)) return { status: 0, stdout: '[[]]' };
+            return { status: 1, stdout: '' };
+          };
+          const policy = createStatuses({ root, run: simulatedRun, env, act: true }).carryForward(rev, head);
+          if (policy.result !== 'ok' || !policy.carried.includes(`factory/${gate}`)) continue;
+          carryForward = { ...policy, oldSha: rev, newSha: head };
+        }
+        const key = JSON.stringify([item, gate, head]);
+        if (!verified.has(key)) verified.set(key, {
+          verified: true, gate, rev, state: 'pass', evidence: pathToFileURL(file).href,
+          ...(carryForward ? { carryForward } : {}),
+        });
+      }
+    } catch { /* Unreadable or invalid evidence is never an attestation. */ }
+  }
+  return { reader: ({ item, gate, rev }) => verified.get(JSON.stringify([item, gate, rev])),
+    fingerprint: [...verified.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
+    artifacts: Object.keys(entries).length ? { entries, hmac: store.sign({ entries }) } : null };
+}
+
+function readPrepush(root, run) {
+  try {
+    const file = gateResultPath({ cwd: root, runner: (command, args) => {
+      const result = run(command, args, root);
+      if (result.error || result.status !== 0 || typeof result.stdout !== 'string' || !result.stdout.trim()) throw new Error('git path unavailable');
+      return result.stdout;
+    } });
+    try {
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('invalid gate result');
+      const result = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!result || typeof result !== 'object' || Array.isArray(result) ||
+          !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(result.head ?? '')) throw new Error('invalid gate result');
+      return { result, evidence: pathToFileURL(file).href };
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      // A broken local result must not turn into the cloud-check fallback.
+      const current = run('git', ['rev-parse', 'HEAD'], root);
+      const head = current.status === 0 && typeof current.stdout === 'string' ? current.stdout.trim() : null;
+      return { result: { head }, evidence: pathToFileURL(file).href };
+    }
+  } catch { return null; }
+}
+
 function ledger(root, file) {
   try {
     if (!path.isAbsolute(file)) return null;
@@ -203,7 +346,7 @@ function cacheFacts(facts) {
 // decision-round parsing is cached, never an action list or an ACT result.
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
-  makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs } = {}) {
+  readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs } = {}) {
   const local = localDir(env);
   const lock = lockPass(path.join(local, 'conductor.lock'), { now, maxAgeMs: lockMaxAgeMs });
   if (!lock) {
@@ -221,38 +364,60 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         git: (args) => runner.git(args, { cwd: root }),
         gh: (args) => runner.gh(args, { cwd: root }),
         fetch: runner.fetch,
-      } });
+      }, hubs, readers: { sessions: () => readSessions({ stateDir: local }), ...readers } });
     }
     const facts = await getFacts();
     const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl');
     const rows = await getLedger(root, autoFile);
     const requests = await getRequests(path.join(local, 'requests'));
+    const prepush = facts?.prepush ?? readPrepush(root, run);
+    const cacheFile = path.join(local, 'conductor-cache.json');
+    const cached = readCache(cacheFile);
+    const verified = verifiedAttestations(requests, facts, env, root, run, cached?.artifacts);
+    const attestationReader = verified.reader;
     const rawRounds = roundInputs(root);
     const input = { root: path.resolve(root), facts: cacheFacts(facts), state: null, ledger: rows,
       ledgerFiles: [ledgerInput(path.join(root, 'docs', 'factory', 'ledger.jsonl')), ledgerInput(autoFile)],
-      requests, usage: observationKey(facts?.usage), rounds: rawRounds, roundVersion };
+      requests, prepush, attestations: verified.fingerprint, usage: observationKey(facts?.usage), rounds: rawRounds, roundVersion };
     const key = hash(canonical(input));
     const roundKey = hash(canonical({ root: path.resolve(root), rounds: rawRounds, roundVersion }));
-    const cacheFile = path.join(local, 'conductor-cache.json');
-    const cached = rawRounds === null ? null : readCache(cacheFile);
-    const roundsHit = cached?.roundKey === roundKey;
+    const roundsHit = rawRounds !== null && cached?.roundsValid !== false && cached?.roundKey === roundKey;
     const cacheHit = roundsHit && cached.key === key;
     let rounds = roundsHit ? cached.rounds : null;
     if (!roundsHit) {
       rounds = await getRounds({ root });
       const after = roundInputs(root);
       if (rawRounds !== null && canonical(rawRounds) === canonical(after) && Array.isArray(rounds) && !rounds.some((entry) => entry?.unknown || entry?.answersStale?.unknown)) {
-        writeJson(cacheFile, { version: 2, key, roundKey, rounds, digest: hash(canonical(rounds)) });
+        writeJson(cacheFile, { version: 2, key, roundKey, rounds, digest: hash(canonical(rounds)), artifacts: verified.artifacts });
+      } else {
+        // Artifact verification remains reusable even when rounds are unreadable.
+        writeJson(cacheFile, { version: 2, key, roundKey, rounds: [], roundsValid: false,
+          digest: hash(canonical([])), artifacts: verified.artifacts });
       }
-    } else if (!cacheHit) {
-      writeJson(cacheFile, { ...cached, key });
+    } else if (!cacheHit || canonical(cached.artifacts ?? null) !== canonical(verified.artifacts)) {
+      writeJson(cacheFile, { ...cached, key, artifacts: verified.artifacts });
     }
-    const snapshot = { ...facts, rounds };
-    const actions = makePlan(snapshot, undefined, rows, requests, facts?.usage);
+    const items = facts?.items && typeof facts.items === 'object' && !Array.isArray(facts.items) ? { ...facts.items } : {};
+    for (const observed of Array.isArray(facts?.git?.snapshots) ? facts.git.snapshots : []) {
+      for (const entry of Object.values(observed?.items ?? {})) {
+        const item = entry?.value?.item;
+        if (typeof item !== 'string') continue;
+        const supplied = items[item] ?? {};
+        items[item] = { ...supplied, attestationReader: supplied.attestationReader ?? attestationReader,
+          ...(supplied.prepush || prepush?.result?.head !== observed.ref ? {} : { prepush }) };
+      }
+    }
+    const snapshot = { ...facts, rounds, items, prepush, attestationReader };
+    const actions = makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true });
     const acting = act || scheduled && effectiveLevel({ root, run }) > 0;
     planHash = hash(canonical(actions));
     if (out) writeJson(path.resolve(out), actions);
-    const results = acting ? await runActions(actions, { root, env, run, act: true, facts: snapshot }) : [];
+    if (acting) {
+      const summary = actions.find((entry) => entry.kind === 'note' && entry.command?.type === 'write-daily-summary')
+        ?? dailySummary(actions, snapshot);
+      if (summary) writeDailySummary(summary, { directory: path.join(local, 'board'), act: true, env });
+    }
+    const results = acting ? await runActions(actions.filter((entry) => entry.kind !== 'note'), { root, env, run, act: true, facts: snapshot }) : [];
     result = { plan: actions, results, cacheHit, roundsHit,
       notes: lock.expired ? ['Expired conductor lock replaced (maximum age exceeded)'] : [] };
   } catch (error) {
