@@ -1,6 +1,6 @@
 # Progress phase 02 W2 Observer
 
-- [ ] TSK-02.1 Observer core: result envelope, runner injection, budget
+- [x] TSK-02.1 Observer core: result envelope, runner injection, budget
 - [ ] TSK-02.2 Git reader
 - [ ] TSK-02.3 GitHub reader
 - [ ] TSK-02.4 Hub reader
