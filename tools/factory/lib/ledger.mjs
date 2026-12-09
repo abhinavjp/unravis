@@ -10,10 +10,14 @@ export const LEDGER_KEYS = [
 const INTEGERS = ['scopeViolations', 'retries', 'tokensIn', 'tokensOut', 'tokensCached', 'tokensTotal', 'claudeVerifyTokens'];
 const NUMBERS = ['elapsedSeconds', 'costUsd', 'claudeVerifyMinutes'];
 const METRICS = ['firstPassAccepted', ...INTEGERS, ...NUMBERS];
-const GROUP_KEYS = ['harness', 'model', 'effort', 'taskType'];
+const GROUP_KEYS = ['harness', 'model', 'effort', 'taskType', 'lane'];
+const OPTIONAL_KEYS = ['actionId', 'verifyResult'];
 
 export function validateEntry(entry) {
-  exactKeys(entry, LEDGER_KEYS, 'Ledger entry');
+  exactKeys(entry, [...LEDGER_KEYS, ...OPTIONAL_KEYS.filter((key) => Object.hasOwn(entry, key))], 'Ledger entry');
+  for (const key of OPTIONAL_KEYS) {
+    if (Object.hasOwn(entry, key)) requireValid(entry[key] === null || typeof entry[key] === 'string', `${key} must be a string or null`);
+  }
   for (const key of ['id', 'task']) requireValid(typeof entry[key] === 'string', `${key} must be a string`);
   for (const key of ['item', 'lane', 'model', 'effort', 'notes']) {
     requireValid(entry[key] === null || typeof entry[key] === 'string', `${key} must be a string or null`);
@@ -84,7 +88,7 @@ export function addEntry(root, entry) {
     const entries = readEntries(file);
     requireValid(!entries.some(({ id }) => id === entry.id),
       `Duplicate id ${JSON.stringify(entry.id)} (new entry on line ${entries.length + 1})`);
-    const ordered = Object.fromEntries(LEDGER_KEYS.map((key) => [key, entry[key]]));
+    const ordered = Object.fromEntries([...LEDGER_KEYS, ...OPTIONAL_KEYS.filter((key) => Object.hasOwn(entry, key))].map((key) => [key, entry[key]]));
     const line = Buffer.from(JSON.stringify(ordered) + '\n');
     const fd = fs.openSync(file, 'a');
     try {
@@ -158,6 +162,12 @@ export function reportLedger(entries) {
       ...dimensions,
       n: rows.length,
       accepted: accepted.length,
+      withoutActionId: rows.filter((row) => !row.actionId).length,
+      costEstimate: {
+        ...meanComplete(accepted, ['costUsd'], (row) => row.costUsd),
+        excluded: accepted.filter((row) => row.costUsd === null).length,
+        label: 'estimate',
+      },
       firstPassRate: firstPass.length ? firstPass.filter((row) => row.firstPassAccepted).length / firstPass.length : null,
       firstPassObserved: firstPass.length,
       retries: sumObserved(rows, 'retries'),

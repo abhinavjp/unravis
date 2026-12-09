@@ -114,6 +114,8 @@ function printReport(groups) {
     }
     const cost = group.perAcceptedTask.costUsd;
     console.log(`  cost per accepted task: ${cost.mean ?? 'unobservable'} (${cost.usable} of ${cost.accepted} rows have cost)`);
+    console.log(`  lane ${group.lane ?? 'unknown'} cost estimate per accepted outcome: ${group.costEstimate.mean ?? 'unknown'} (${group.costEstimate.excluded} rows excluded; ${group.costEstimate.usable} included)`);
+    console.log(`  rows without action id: ${group.withoutActionId}`);
   }
 }
 
