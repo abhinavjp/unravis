@@ -12,9 +12,12 @@ const scripts = {
   'auto-start': 'auto-start.mjs',
   sweep: 'sweep/sweep.mjs',
   census: 'census/census.mjs',
+  conduct: 'conduct/conduct.mjs',
+  plan: 'conduct/conduct.mjs',
 };
 
 function runScript(command, args) {
+  if (command === 'plan') args = ['--plan', ...args];
   const file = fileURLToPath(new URL(scripts[command], import.meta.url));
   const result = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' });
   if (result.error) throw new FactoryError(`Cannot run ${scripts[command]}: ${result.error.message}`);
