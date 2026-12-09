@@ -30,3 +30,11 @@ Judge bundle boundaries and quoting reduce delimiter injection but cannot guaran
 - F-18.6-1: the diff check before the actor commits is deterministic only; the independent verifier (TSK-11.2) is pending. Stage A items need the Factory backlog fields; none exist yet.
 - F-observer-1: the observer reads at most 60 PRs, so ten items show `Pull list is incomplete` and wait; look PRs up by branch.
 - F-08.1-1: realityFromFacts cannot yet capture human actions, so the shadow comparison stays incomplete until the touch log carries real entries (shadow compaction refuses incomplete reality by design).
+
+## Follow-ups from wave 8 (liveness workflow, hash check, verifier, merge guard)
+- F-06.2-1: the off-PC liveness workflow only runs when the repository variable FACTORY_LIVENESS_WATCH is `on`; it must be turned on when the scheduled conductor is installed (otherwise it stays skipped).
+- F-06.3-1: the installed-copy hash check does not cover the runtime worktree's code (it moves with origin/develop by design); the runtime HEAD commit is recorded, not alarmed.
+- F-11.2-1: the verifier request and its independence check exist (different lane and model family than the implementer, unknown refuses) but dispatch does not call them yet and `factory attest` on a verifier request is not blocked; wiring and lane selection by the transport are TSK-18.4.
+- F-13.1-1: the merge guard is a deny list (strict, fail closed) and is not called by anything yet; a future change should consider flipping to an allow list of known-safe paths before level 2 merges are switched on. The caller must supply the autonomy level from autonomy.verify().
+- F-13.2-1: the ten-plan counter requires ten consecutive agreeing plans for distinct PRs and any disagreement resets it (stricter than the spec text, which says ten correct plans); the owner may relax this. Its log lives under %LOCALAPPDATA% and only the report is committed.
+- F-14.5-1: measure.mjs is not wired into the conductor entry point and the whole-task peak memory, child count and network bytes are not measured (unknown stays unknown); its 100 MB constant differs from the conductor's placeholder 256 MB.
