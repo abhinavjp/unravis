@@ -128,6 +128,7 @@
     "POST /api/breakdown": {"ui":"Home > Run analysis"},
     "POST /api/call-trace": {"ui":"Home > Run analysis"},
     "POST /api/cases": {"ui":"Home > Case home"},
+    "POST /api/cases/copy-old": {"ui":"Home > Case home"},
     "POST /api/cases/restore": {"ui":"Home > Case home > Archive"},
     "POST /api/cases/{id}/archive": {"ui":"Home > Case home > Archive"},
     "POST /api/cases/{id}/call-trace": {"ui":"Home > Case home > Run analysis"},

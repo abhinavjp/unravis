@@ -384,6 +384,9 @@ var routes = []route{
 	}},
 	// Case files. restore must stay ahead of /api/cases/{id}, which would
 	// otherwise read "restore" as a case id.
+	{pattern: "/api/cases/copy-old", match: exactPath("/api/cases/copy-old"), methods: map[string]routeFunc{
+		http.MethodPost: func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.copyOldCases(w, r) },
+	}},
 	{pattern: "/api/cases/restore", match: exactPath("/api/cases/restore"), methods: map[string]routeFunc{
 		http.MethodPost: func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.restoreCaseFile(w, r) },
 	}},

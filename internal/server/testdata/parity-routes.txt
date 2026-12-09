@@ -49,6 +49,7 @@ GET /api/cases	cli	cases.list
 POST /api/cases	planned	OPS-11
 DELETE /api/cases/erased/{id}	ui-only	undecided, no plan item yet
 GET /api/cases/orphan-files	ui-only	undecided, no plan item yet
+POST /api/cases/copy-old	ui-only	one-time copy from the signed-in person's own Windows folder; changes data, so not offered to AI clients
 POST /api/cases/restore	ui-only	undecided, no plan item yet
 DELETE /api/cases/{id}	ui-only	undecided, no plan item yet
 GET /api/cases/{id}	cli	cases.show

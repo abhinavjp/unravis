@@ -208,6 +208,11 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 			server.WithErasedLog(erasedLog),
 		},
 	}
+	if st.layout.Shared() && !seams.perUser {
+		if o := oldCasesWiring(getenv, store); o != nil {
+			wiring.options = append(wiring.options, server.WithOldCases(o))
+		}
+	}
 	// An Erasing mark (a case whose erase was marked and not finished) is finished by the
 	// store's own Erase, which is idempotent and needs no case key.
 	if err := recoverer.Register(casestore.MarkErasing, func(ctx context.Context, id casestore.CaseID) error {
@@ -245,4 +250,42 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 		log.Printf("Erased %d expired case(s)", len(erased))
 	}
 	return wiring, nil
+}
+
+// oldCasesWiring offers the copy of the signed-in person's earlier (per-person) cases into the shared list. The earlier folder is sealed with
+// their own Windows account, which only they can unseal, so each person copies their own; nothing in that folder is changed or deleted.
+// nil when this platform has no per-person sealing or no earlier folder path.
+func oldCasesWiring(getenv func(string) string, store *sqlite.Store) *server.OldCases {
+	u := userStorage()
+	oldRoot, err := u.casesRoot(getenv)
+	if err != nil {
+		return nil
+	}
+	prot, err := u.protector()
+	if err != nil {
+		return nil
+	}
+	return &server.OldCases{
+		Left: func() int { return store.OldCasesLeft(oldRoot) },
+		Copy: func(ctx context.Context) (server.OldCasesCopy, error) {
+			res, err := store.ImportOldCases(ctx, oldRoot, prot)
+			out := server.OldCasesCopy{Cases: make([]server.OldCaseLine, 0, len(res))}
+			for _, r := range res {
+				switch r.Status {
+				case sqlite.OldCopied:
+					out.Copied++
+				case sqlite.OldAlready:
+					out.Already++
+				default:
+					out.Skipped++
+				}
+				title := r.Title
+				if title == "" {
+					title = "(untitled case)"
+				}
+				out.Cases = append(out.Cases, server.OldCaseLine{Title: title, Status: r.Status, Reason: r.Reason})
+			}
+			return out, err
+		},
+	}
 }

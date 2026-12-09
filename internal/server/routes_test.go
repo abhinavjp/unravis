@@ -133,6 +133,7 @@ var routeCases = []routeCase{
 	{"/api/cases/{id}/sources", "/api/cases/c1/sources", "GET, POST"},
 	{"/api/cases/{id}/sources/{sourceId}", "/api/cases/c1/sources/1", "DELETE, PUT"},
 	{"/api/cases/{id}/mongo-sources", "/api/cases/c1/mongo-sources", "GET"},
+	{"/api/cases/copy-old", "/api/cases/copy-old", "POST"},
 	{"/api/cases/restore", "/api/cases/restore", "POST"},
 	{"/api/cases/{id}/export", "/api/cases/c1/export", "POST"},
 	{"/api/cases/erased/{id}", "/api/cases/erased/c1", "DELETE"},
