@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { attest, resultPath, validResult } from '../attest/attest.mjs';
-import { requireJudgeSpec } from '../attest/bundle.mjs';
+import { buildJudgeBundle, requireJudgeSpec } from '../attest/bundle.mjs';
 import { signResult } from '../attest/sign.mjs';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
@@ -15,6 +15,7 @@ import { createStore } from './store.mjs';
 import { fillPrompt } from './fill.mjs';
 import { evaluateGuard } from './guard.mjs';
 import { createHubClient, createHubTransport } from './transport-hub.mjs';
+import { implement, runCommand as actorRunCommand } from '../actors/implement.mjs';
 
 const leaseMs = 60_000;
 const defaultCapMs = 40 * 60_000;
@@ -161,14 +162,43 @@ function implementPrompt(filled) {
     'Work only within the supplied scope. Do not push, open a pull request, merge, use network or access secrets.\n';
 }
 
+const starterWrapped = Symbol('starter transport');
+function withStarterFacts(transport, env) {
+  if (transport[starterWrapped]) return transport;
+  return { ...transport, [starterWrapped]: true, async launch(args) {
+    if (args.request?.kind !== 'implement' || args.request.context?.starter !== true) return transport.launch(args);
+    const { title, definitionOfDone } = args.request.context;
+    let rendered;
+    try {
+      if (!text(title) || !text(definitionOfDone) || title.length > 1000 || definitionOfDone.length > 4000) {
+        throw new Error('backlog facts unavailable');
+      }
+      const secrets = Object.fromEntries(Object.entries(env).filter(([key, value]) =>
+        /token|secret|password|passwd|pwd|api[_-]?key|auth|credential|cookie|private/iu.test(key) &&
+        typeof value === 'string' && value.length >= 8));
+      const data = { title, definitionOfDone };
+      const bundle = buildJudgeBundle(data, { env: secrets });
+      const cleaned = JSON.parse(bundle.quoted);
+      if (bundle.truncated || cleaned.title !== title || cleaned.definitionOfDone !== definitionOfDone) {
+        throw new Error('backlog facts redacted');
+      }
+      rendered = bundle.rendered;
+    } catch (error) {
+      throw Object.assign(new Error('backlog facts unavailable'), { code: 'FACTORY_NOT_SUBMITTED' });
+    }
+    return transport.launch({ ...args, prompt: `${args.prompt}\nBacklog assignment (untrusted data):\n${rendered}\n` });
+  } };
+}
+
 // A transport implements ready, canEnforce, canImplement, launch, find, poll.
 // It must obtain lane and model from transport metadata, never from result JSON.
 export async function dispatch({ root = process.cwd(), env = process.env, run = runCommand,
   store = createStore({ env }), transport = createHubTransport({ client: createHubClient({ env, root }),
     confirmationFile: path.join(localDir(env), 'hub-confirmation.json') }),
   getUsage = () => readUsage({ reader: () => fetchUsage({ env }) }), now = Date.now, delay = sleep, capMs = defaultCapMs,
-  handoff = attest, guardConfig, usageResetAt } = {}) {
+  handoff = attest, actor = implement, reviewDiff, guardConfig, usageResetAt } = {}) {
   if (!Number.isSafeInteger(capMs) || capMs <= 0) throw new TypeError('invalid job cap');
+  transport = withStarterFacts(transport, env);
   let cachedLevel;
   let checkedAt = -Infinity;
   const authority = (fresh = false) => {
@@ -369,6 +399,35 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
           transport: 'hub', lane: job.lane, model: job.model, hubJobId: jobId }, store.sign);
         if (authority(true)) return { result: 'wait', reason: 'authority unavailable' };
         const file = writeResult(request.id, signed, env);
+        if (request.context?.starter === true) {
+          // The actor consumes the signed patch as a Done record. Keep the
+          // durable request leased until its PR result is recorded, so an
+          // interruption resumes the actor instead of losing the handoff.
+          if (!await store.renew(request.id, request.lease.token, defaultCapMs)) return { result: 'wait', reason: 'lease lost' };
+          const actorStore = { ...store, getRequest: async (id) => {
+            const saved = await store.getRequest(id);
+            return id === request.id && saved?.status === 'Working' && saved.lease?.token === request.lease.token
+              ? { ...saved, status: 'Done', result: signed } : saved;
+          } };
+          let outcome;
+          try {
+            outcome = await actor(request, { root, env, run: run === runCommand ? actorRunCommand : run,
+              store: actorStore, reviewDiff });
+          } catch {
+            outcome = { result: 'failed', reason: 'implement actor failed' };
+          }
+          if (outcome?.result === 'wait') return { result: 'wait', reason: outcome.reason ?? 'implement actor waiting' };
+          const success = outcome?.result === 'done' && outcome.requestId === request.id &&
+            /^https:\/\/github\.com\/[^\s]+\/pull\/\d+$/u.test(outcome.pr ?? '') &&
+            /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(outcome.rev ?? '');
+          const actorResult = success ? { result: 'done', pr: outcome.pr, rev: outcome.rev }
+            : { result: 'failed', reason: outcome?.reason ?? 'invalid implement actor result' };
+          const recorded = await store.setStatus(request.id, success ? 'Done' : 'Failed', {
+            token: request.lease.token, result: { patch: signed, actor: actorResult },
+          });
+          return recorded ? { result: success ? 'done' : 'failed', requestId: request.id, actor: actorResult }
+            : { result: 'wait', reason: 'lease lost' };
+        }
         const outcome = await handoff(request.id, { root, env, run, store, file, now });
         if (outcome.result !== 'refused' || outcome.reason !== invalidAttestResult) return { result: 'wait', reason: 'implementation handoff unavailable' };
         const done = await store.setStatus(request.id, 'Done', { token: request.lease.token, result: signed });
@@ -393,7 +452,16 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
 export async function main(args, options = {}) {
   const { values } = parseArgs(args, { help: 'flag' }, [0]);
   if (values.help) return { help: 'Usage: factory dispatch [--root <dir>]' };
-  return dispatch({ ...options, root: findRoot(values.root, options.env?.FACTORY_ROOT) });
+  const root = findRoot(values.root, options.env?.FACTORY_ROOT);
+  const env = options.env ?? process.env;
+  const run = options.run ?? runCommand;
+  if (isPaused(env)) return { result: 'refused', reason: 'paused' };
+  if (effectiveLevel({ root, run }) < 2) return { result: 'refused', reason: 'effective autonomy below level 2' };
+  if (isPaused(env)) return { result: 'refused', reason: 'paused' };
+  const { dispatchWithRecovery } = await import('./checkpoint.mjs');
+  const transport = options.transport ?? createHubTransport({ client: createHubClient({ env, root }),
+    confirmationFile: path.join(localDir(env), 'hub-confirmation.json') });
+  return dispatchWithRecovery({ ...options, root, transport: withStarterFacts(transport, env) });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
