@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { recordTouch } from '../touch/touch.mjs';
+import { main } from './conduct.mjs';
+import { readDailySnapshot } from './snapshot.mjs';
+
+const head = 'a'.repeat(40);
+const start = Date.parse('2026-12-09T12:00:00.000Z');
+const ok = (stdout) => ({ status: 0, stdout });
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'conduct-wiring-2-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, '.forge'));
+  const env = { LOCALAPPDATA: path.join(root, 'local') };
+  const local = path.join(env.LOCALAPPDATA, 'Unravis', 'factory');
+  const writes = [];
+  let time = start;
+  const now = () => time;
+  const run = (command, args) => {
+    if (command === 'git' && args[0] === 'show') return ok('{"level":0}');
+    if (command === 'git' && args[0] === 'rev-parse') return ok('.git/factory/gate-result.json\n');
+    if (command === 'gh' && args[1] === 'repos/{owner}/{repo}/commits/develop') {
+      return ok(JSON.stringify({ sha: head, html_url: `https://github.com/example/repo/commit/${head}` }));
+    }
+    if (command === 'gh' && args[1] === `repos/{owner}/{repo}/commits/${head}/statuses?per_page=100`) return ok('[[]]');
+    if (command === 'gh' && args[1] === `repos/{owner}/{repo}/statuses/${head}` && args.includes('POST')) {
+      const fields = Object.fromEntries(args.filter((arg) => arg.includes('=')).map((arg) => {
+        const index = arg.indexOf('=');
+        return [arg.slice(0, index), arg.slice(index + 1)];
+      }));
+      writes.push(fields);
+      return ok('{}');
+    }
+    throw new Error('unexpected runner call');
+  };
+  const state = { item: 'example', stage: 'implement', links: { pr: 42, branch: 'example' }, blockers: [] };
+  const repo = { full_name: 'example/repo' };
+  const pr = { number: 42, state: 'open', head: { sha: head, ref: 'example', repo },
+    base: { ref: 'develop', repo }, html_url: 'https://example.test/pr/42' };
+  const getFacts = () => ({ generatedAt: new Date(time).toISOString(),
+    git: { snapshots: [{ ref: 'origin/develop', items: { example: { value: state } } },
+      { ref: head, items: { example: { value: state } } }], links: [], divergences: [] },
+    github: { value: { pulls: [pr], heads: { [head]: { statuses: [], checkRuns: [
+      { name: 'fast-build', status: 'completed', conclusion: 'failure', html_url: 'https://example.test/check' },
+    ], requiredChecks: [{ name: 'fast-build' }] } }, truncated: { pulls: false,
+      heads: { [head]: { statuses: false, checkRuns: false } } } } },
+    items: { example: { packets: { state: 'pass', rev: head, evidence: 'https://example.test/packets' } } },
+    usage: { value: { label: 'proxy', pct5h: 10, pct7d: 10 } } });
+  const options = { env, now, run, getFacts, getLedger: () => [], getRequests: () => [],
+    getRounds: () => [], getStarter: () => ({ items: [], findings: [] }) };
+  const pass = (extra = {}, args = []) => main(['--root', root, ...args], { ...options, ...extra });
+  return { root, env, local, now, writes, pass, getFacts, advance: (ms) => { time += ms; } };
+}
+
+test('pass-records-shadow-plan', async (t) => {
+  const f = fixture(t);
+  const result = await f.pass({}, ['--scheduled']);
+  const file = path.join(f.local, 'shadow', '2026-12-09.jsonl');
+  const row = JSON.parse(fs.readFileSync(file, 'utf8').trim());
+  assert.equal(row.timestamp, new Date(start).toISOString());
+  assert.equal(row.scheduled, true);
+  assert.deepEqual(row.plan.map((entry) => entry.key), result.plan.map((entry) => entry.key));
+  assert.ok(row.plan.length > 0);
+  assert.equal(row.opportunities.items[0].head, head);
+  assert.equal(row.opportunities.items[0].gates[0].state, 'unknown');
+  assert.equal(row.opportunities.complete, false);
+  f.advance(600000);
+  await f.pass();
+  const lines = fs.readFileSync(file, 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1].seq, 2);
+  assert.equal(lines[1].scheduled, false);
+});
+
+test('pass-sets-heartbeat', async (t) => {
+  const f = fixture(t);
+  await f.pass();
+  f.advance(600000);
+  await f.pass({}, ['--scheduled']);
+  assert.equal(f.writes.length, 2);
+  assert.ok(f.writes.every((entry) => entry.context === 'factory/conductor' && entry.state === 'success'));
+  assert.notEqual(f.writes[0].target_url, f.writes[1].target_url);
+  const record = JSON.parse(fs.readFileSync(path.join(f.local, 'liveness.json'), 'utf8'));
+  assert.equal(record.ageSeconds, 600);
+  assert.equal(record.lastSuccessfulAt, new Date(start + 600000).toISOString());
+});
+
+test('pass-takes-daily-snapshot', async (t) => {
+  const f = fixture(t);
+  const result = await f.pass();
+  const day = readDailySnapshot('2026-12-09', f).value;
+  assert.equal(day.items[0].item, 'example');
+  assert.equal(day.gates.example['packets-verified'].state, 'pass');
+  assert.equal(day.gates.example['ci-green'].state, 'fail');
+  assert.ok(Array.isArray(day.health));
+  assert.ok(result.plan.length);
+  f.advance(600000);
+  await f.pass({ getFacts: () => ({ ...f.getFacts(), git: { unknown: true } }) });
+  assert.deepEqual(readDailySnapshot('2026-12-09', f).value, day);
+  f.advance(86400000);
+  await f.pass({ getFacts: () => ({ ...f.getFacts(), git: { unknown: true } }) });
+  const next = readDailySnapshot('2026-12-10', f).value;
+  assert.equal(next.items.unknown, true);
+  assert.equal(next.gates.unknown, true);
+});
+
+test('pass-writes-measurement', async (t) => {
+  const f = fixture(t);
+  recordTouch('nudge', f);
+  const result = await f.pass();
+  const record = JSON.parse(fs.readFileSync(path.join(f.local, 'conductor.json'), 'utf8'));
+  assert.ok(Number.isFinite(record.seconds) && record.seconds >= 0);
+  assert.equal(record.seconds, record.durationMs / 1000);
+  assert.ok(Number.isFinite(record.peakMemoryBytes) && record.peakMemoryBytes > 0);
+  assert.equal(record.overBudget, record.durationMs > 120000 || record.peakMemoryBytes > 100 * 1024 * 1024);
+  assert.deepEqual(result.touches, record.touches);
+  assert.equal(record.touches.sampleSize, 1);
+  assert.equal(record.touches.perReason.nudge, 1);
+  assert.equal(record.touches.source, 'touches.jsonl');
+});
+
+test('recorder-failure-is-health-finding-not-stop', async (t) => {
+  for (const [option, kind] of [['recordShadow', 'shadow-unknown'], ['heartbeat', 'liveness-unknown'],
+    ['snapshotDay', 'snapshot-unknown'], ['measure', 'measurement-unknown']]) {
+    const f = fixture(t);
+    let executed = 0;
+    const result = await f.pass({ [option]: () => { throw new Error('sensitive details'); },
+      runActions: (actions) => { executed++; return actions.map((action) => ({ action, result: 'written' })); } }, ['--act']);
+    assert.ok(result.plan.length > 0, option);
+    assert.equal(executed, 1, option);
+    assert.ok(result.health.some((entry) => entry.kind === kind), option);
+    assert.doesNotMatch(JSON.stringify(result.health), /sensitive details/u);
+    const saved = JSON.parse(fs.readFileSync(path.join(f.local, 'conductor.json'), 'utf8'));
+    assert.ok(saved.health.some((entry) => entry.kind === kind), option);
+    if (option !== 'recordShadow') assert.ok(fs.existsSync(path.join(f.local, 'shadow', '2026-12-09.jsonl')));
+    if (option !== 'heartbeat') assert.equal(f.writes.length, 1);
+    if (option !== 'snapshotDay') assert.ok(readDailySnapshot('2026-12-09', f).value);
+  }
+});
+
+test('failed-pass-still-publishes-failure-and-measurement', async (t) => {
+  const f = fixture(t);
+  await assert.rejects(f.pass({ getFacts: () => { throw new Error('observation failed'); } }), /observation failed/u);
+  assert.equal(f.writes[0].state, 'failure');
+  const saved = JSON.parse(fs.readFileSync(path.join(f.local, 'conductor.json'), 'utf8'));
+  assert.ok(saved.seconds >= 0);
+  assert.ok(saved.peakMemoryBytes > 0);
+  assert.equal(readDailySnapshot('2026-12-09', f).value.items.unknown, true);
+});
+
+test('refused-shadow-and-unpublished-heartbeat-are-findings', async (t) => {
+  const f = fixture(t);
+  const result = await f.pass({ recordShadow: () => ({ recorded: false, reason: 'day-cap' }),
+    heartbeat: () => ({ result: 'unknown', reason: 'unavailable' }),
+    measure: () => ({ durationMs: 121000, seconds: 121, peakMemoryBytes: 1, overBudget: true }) });
+  assert.deepEqual(result.health.map((entry) => entry.kind), ['shadow-unknown', 'liveness-unknown', 'resource-budget']);
+  const health = readDailySnapshot('2026-12-09', f).value.health;
+  assert.ok(health.some((entry) => entry.kind === 'shadow-unknown'));
+  assert.ok(health.some((entry) => entry.kind === 'liveness-unknown'));
+});
+
+test('unreadable-existing-snapshot-and-pass-record-are-findings', async (t) => {
+  const f = fixture(t);
+  const snapshots = path.join(f.local, 'snapshots');
+  fs.mkdirSync(snapshots, { recursive: true });
+  fs.writeFileSync(path.join(snapshots, '2026-12-09.json'), '{bad');
+  fs.mkdirSync(path.join(f.local, 'conductor.json'));
+  const result = await f.pass();
+  assert.ok(result.health.some((entry) => entry.kind === 'snapshot-unknown'));
+  assert.ok(result.health.some((entry) => entry.kind === 'measurement-unknown'));
+  assert.ok(result.plan.length);
+  assert.equal(fs.existsSync(path.join(f.local, 'conductor.lock')), false);
+});
+
+test('telemetry-is-available-through-cli', (t) => {
+  const f = fixture(t);
+  recordTouch('approval', f);
+  const code = `
+    import { cli } from ${JSON.stringify(new URL('./conduct.mjs', import.meta.url).href)};
+    const head = ${JSON.stringify(head)};
+    const facts = ${JSON.stringify(f.getFacts())};
+    const run = (command, args) => {
+      if (command === 'git' && args[0] === 'show') return { status: 0, stdout: '{"level":0}' };
+      if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: '.git/factory/gate-result.json' };
+      if (command === 'gh' && args[1] === 'repos/{owner}/{repo}/commits/develop')
+        return { status: 0, stdout: JSON.stringify({ sha: head, html_url: 'https://github.com/example/repo/commit/' + head }) };
+      if (command === 'gh' && args[1].includes('/statuses?')) return { status: 0, stdout: '[[]]' };
+      if (command === 'gh' && args.includes('POST')) return { status: 0, stdout: '{}' };
+      throw new Error('unexpected runner call');
+    };
+    process.exitCode = await cli(['--root', ${JSON.stringify(f.root)}, '--json', '--telemetry'], {
+      env: ${JSON.stringify(f.env)}, now: () => ${start}, run, getFacts: () => facts,
+      getLedger: () => [], getRequests: () => [], getRounds: () => [], getStarter: () => ({ items: [], findings: [] })
+    });
+  `;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', windowsHide: true });
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.stderr, '');
+  const value = JSON.parse(child.stdout);
+  assert.equal(value.touches.perReason.approval, 1);
+  assert.ok(value.measurement.peakMemoryBytes > 0);
+  assert.deepEqual(value.health, []);
+  assert.ok(value.plan.length);
+});
