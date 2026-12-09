@@ -1,0 +1,49 @@
+{
+  "note": "Hand-kept status of the independent reviews of this prototype. build.mjs embeds it in the approval page. Update it when a review is triaged.",
+  "thisBuild": {
+    "status": "not reviewed yet by an independent reader",
+    "text": "The build before this one (the kanban board, iteration 3 round 3) was reviewed once more (v5-r2, see the table below). The fixes made after that review were checked by the automatic tests and by the builder looking at the screens, not by a new independent review: iteration 3 round 4 fixed all 6 majors (proven, unproven and failed checks look different on the cards, sample tags, plain owner words and a legend, failed cards first, the dragging note in the header, a detail panel with a way back) and 13 of the 16 minors. Iteration 3 round 5 then added a stage tag to every board card and listed the stages in the lane hints; that small change had no new independent review."
+  },
+  "reports": {
+    "factory-board-v4-r1.md": {
+      "build": "7cdefc6f8d27",
+      "verdict": "PASS WITH CHANGES",
+      "blockers": 0,
+      "majors": 15,
+      "minors": 20,
+      "majorsFixed": 15,
+      "minorsFixed": 15,
+      "open": "minors 17, 28 (second half), 31, 34 and 35 were not fixed; see ITERATION-2.md. Iteration 3 removed some of the screen parts these fixes touched (the strip, nav badges, stage legend on Home); see ITERATION-2.md, \"Iteration 3\"."
+    },
+    "factory-board-v4-r2.md": {
+      "build": "3e02c7566d67",
+      "verdict": "PASS WITH CHANGES",
+      "blockers": 0,
+      "majors": 12,
+      "minors": 18,
+      "majorsFixed": 12,
+      "minorsFixed": 11,
+      "open": "minors 16, 18, 20, 21, 25, 28 and 30 were not fixed; see ITERATION-2.md. Iteration 3 removed some of the screen parts these fixes touched (the strip, nav badges, stage legend on Home); see ITERATION-2.md, \"Iteration 3\"."
+    },
+    "factory-board-v5-r1.md": {
+      "build": "0d9c79d49703",
+      "verdict": "PASS WITH CHANGES",
+      "blockers": 0,
+      "majors": 7,
+      "minors": 14,
+      "majorsFixed": 7,
+      "minorsFixed": 8,
+      "open": "Of the 14 minors, 4 were fixed fully (9, 10, 14, 15) and 4 in part (12, 13, 17 and 18: on Home, the approval page and Escape only). Minors 8, 11, 16, 19, 20 (the greyed simulate chip), 21 and the Back-button half of 17 were not fixed. See ITERATION-2.md, \"Iteration 3, round 2\"."
+    },
+    "factory-board-v5-r2.md": {
+      "build": "bbe6145a1494",
+      "verdict": "PASS WITH CHANGES",
+      "blockers": 0,
+      "majors": 6,
+      "minors": 16,
+      "majorsFixed": 6,
+      "minorsFixed": 13,
+      "open": "Minors 5 (12 px meta text), 6 (ages counted from the capture, stated in the tooltip and the strip) and 14 (usage-limited, optional and cloud previews look like real data on the board) were not fixed. See ITERATION-2.md, \"Iteration 3, round 4\"."
+    }
+  }
+}

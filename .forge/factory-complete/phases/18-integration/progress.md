@@ -1,0 +1,7 @@
+# Progress phase 18 Integration wiring
+
+- [ ] TSK-18.1 Conductor wiring: attestations, hand labels, escalation, summary
+- [ ] TSK-18.2 Conductor wiring: shadow, liveness, snapshot, measure, touch
+- [ ] TSK-18.3 Scheduled invocation of the conductor
+- [ ] TSK-18.4 Dispatcher wiring: requests, verifier, batch and preventive actions, recovery
+- [ ] TSK-18.5 Merge guard wiring

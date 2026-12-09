@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "item": "factory-board",
+  "title": "Factory board",
+  "stage": "prototype",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/factory-board/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-07T16:27:49.119Z",
+          "note": "forge-discover 2026-12-07"
+        },
+        {
+          "name": "decisions-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/factory-board/decisions.md"
+          ],
+          "rev": null,
+          "at": "2026-12-07T16:27:49.223Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-07T16:27:52.666Z"
+    },
+    "prototype": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:27:52.666Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:27:49.011Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:27:49.011Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:27:49.011Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:27:49.011Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:27:49.011Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:27:49.011Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-07T16:27:49.011Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Factory board"
+    },
+    {
+      "at": "2026-12-07T16:27:49.011Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":null,\"thread\":\"cmsg_0154i2a1DFEjyop1DCimMhQMNuVQ6vh6M8jtJv51xk5H2j\",\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T16:27:49.119Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-07T16:27:49.223Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "decisions-recorded: pass"
+    },
+    {
+      "at": "2026-12-07T16:27:52.666Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": null,
+    "thread": "cmsg_0154i2a1DFEjyop1DCimMhQMNuVQ6vh6M8jtJv51xk5H2j",
+    "backlog": []
+  }
+}
