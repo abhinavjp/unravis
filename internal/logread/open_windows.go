@@ -54,7 +54,7 @@ func finalPathOf(h windows.Handle) (string, error) {
 	if err != nil || int(n) >= len(buf) {
 		return "", ErrDenied
 	}
-	return strings.TrimPrefix(windows.UTF16ToString(buf[:n]), `\?\`), nil
+	return strings.TrimPrefix(windows.UTF16ToString(buf[:n]), `\\?\`), nil
 }
 
 func finalPathOfDir(dir string) (string, error) {
