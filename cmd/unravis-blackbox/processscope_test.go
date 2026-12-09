@@ -1,3 +1,4 @@
+// BL-1018: the recorder's own config set for record.processScope.
 package main
 
 import (
