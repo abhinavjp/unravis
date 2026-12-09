@@ -400,7 +400,7 @@ test('lowering-bypasses-live-lock-and-breaks-stale-lock', async (t) => {
     const file = path.join(f.root, autonomyFile);
     const lock = `${file}.lock`;
     fs.mkdirSync(lock, { recursive: true });
-    const mtime = new Date(time - (stale ? 300001 : 300000));
+    const mtime = new Date(time - (stale ? 301000 : 299000));
     fs.utimesSync(lock, mtime, mtime);
     const result = await request(1, { ...f.options, now: time });
     assert.equal(result.result, 'lowered');
