@@ -1,0 +1,11 @@
+[
+  "ops-lint-windows",
+  "fix-bbpath-reader-race",
+  "ops-r4a-keeper-caller",
+  "ops-r4b-policy-keeper",
+  "localci-timeout-l1",
+  "ops-r4b-live-reader",
+  "ops-r4b-mark-cli",
+  "ops-auditlog-chain",
+  "bl1000-flaky-tests"
+]
