@@ -5,11 +5,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from './git-test-helper.mjs';
 import { findWaiver, isProductFile } from './check-routing.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), 'check-routing.mjs');
 const ROUTING = JSON.stringify({ enforceFrom: '2026-12-13', note: 'test' });
 const dirs = [];
+const restoreGitIdentity = installGitIdentity();
 
 const git = (cwd, ...args) => {
   const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
@@ -23,6 +25,7 @@ function repo({ files, message = 'change', routing = ROUTING }) {
   const cwd = mkdtempSync(join(tmpdir(), 'routing-'));
   dirs.push(cwd);
   git(cwd, 'init', '-q', '-b', 'main');
+  configureGitIdentity(cwd);
   if (routing !== null) put(cwd, 'tools/factory/routing.json', routing);
   put(cwd, 'README.md');
   git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'base');
@@ -108,4 +111,5 @@ r = run(repo({ files: PRODUCT, routing: '{"enforceFrom":"soon"}' }), ...ON);
 assert.equal(r.code, 2);
 
 for (const d of dirs) rmSync(d, { recursive: true, force: true });
+restoreGitIdentity();
 console.log('test-routing ok');

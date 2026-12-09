@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, gitIdentity } from './git-test-helper.mjs';
 import { advance, block, closeOnMerge, gate, init, invalidate, listItems, readState, validateState } from './lib/state.mjs';
 
 const item = 'fixture';
@@ -248,6 +249,7 @@ test('default verifier uses git ancestry and fails closed', (t) => {
   const root = fixture(t);
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))),
+    ...gitIdentity,
     GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
     GIT_CONFIG_SYSTEM: process.platform === 'win32' ? 'NUL' : '/dev/null',
   };
@@ -257,9 +259,7 @@ test('default verifier uses git ancestry and fails closed', (t) => {
     return result.stdout.trim();
   }
   git(['init', '-q']);
-  git(['config', 'user.name', 'Fixture']);
-  git(['config', 'user.email', 'fixture@example.invalid']);
-  git(['config', 'commit.gpgsign', 'false']);
+  configureGitIdentity(root, env);
   git(['commit', '-q', '--allow-empty', '-m', 'A']);
   git(['commit', '-q', '--allow-empty', '-m', 'B']);
   const sha = git(['rev-parse', 'HEAD']);

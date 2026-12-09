@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { configureGitIdentity, gitIdentity } from './git-test-helper.mjs';
 import { facts, appendFacts } from './lib/gate-impact.mjs';
 import { logPath, validate } from './lib/gate-result.mjs';
 
@@ -66,11 +67,13 @@ function withGateFixture(run) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-impact-hook-'));
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GIT_|GITHUB_|PREPUSH_.*REPORT$|BASH_ENV$|ENV$)/i.test(key))),
+    ...gitIdentity,
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(cwd, 'gitconfig'), LOCALAPPDATA: path.join(cwd, 'state'),
   };
   const options = { cwd, env, encoding: 'utf8', windowsHide: true };
   try {
     execFileSync('git', ['init', '-q'], options);
+    configureGitIdentity(cwd, env);
     for (const name of [
       hook, 'tools/ci/prepush-lib.sh', 'tools/ci/diff-cover.mjs', 'tools/ci/fast-scope.mjs', 'tools/ci/web-scope.mjs', 'tools/ci/impact-map.json',
       'tools/factory/lib/gate-result.mjs', 'tools/factory/lib/gate-class.mjs', 'tools/factory/lib/gate-impact.mjs',

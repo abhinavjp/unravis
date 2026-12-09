@@ -6,8 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from './git-test-helper.mjs';
 import { resultPath } from './lib/gate-result.mjs';
 import { gate, init, readState } from './lib/state.mjs';
+
+test.after(installGitIdentity());
 
 const cli = fileURLToPath(new URL('./factory.mjs', import.meta.url));
 const enforcementDate = '2000-01-01';
@@ -127,6 +130,7 @@ test('local-gate-result-bytes-must-match-hash', (t) => {
   const root = fixture(t);
   const git = spawnSync('git', ['init', '-q'], { cwd: root, encoding: 'utf8', windowsHide: true });
   assert.equal(git.status, 0, git.stderr);
+  configureGitIdentity(root);
   const state = init(root, 'new-item', 'Fixture', { stage: 'implement' });
   const bytes = '{"result":"pass"}\n';
   const digest = createHash('sha256').update(bytes).digest('hex');

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from '../git-test-helper.mjs';
 import { readMergedLedger } from '../lib/ledger.mjs';
 import { init, block } from '../lib/state.mjs';
 import { detectBusy, main, shouldSkip } from './sweep.mjs';
@@ -13,6 +14,7 @@ import { fetchUsage, parseUsage } from './hub-jobs.mjs';
 import { buildStatus } from './status.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const restoreGitIdentity = installGitIdentity();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-test-'));
 let counter = 0;
 const fresh = (name) => { const d = path.join(tmp, `${name}-${++counter}`); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -405,6 +407,7 @@ console.log('test-sweep ok');
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'mat-'));
   const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' }).status, 0, args.join(' '));
   git('init', '-q', '-b', 'main');
+  configureGitIdentity(repo);
   fs.mkdirSync(path.join(repo, '.forge', 'one'), { recursive: true });
   fs.mkdirSync(path.join(repo, 'docs', 'factory'), { recursive: true });
   fs.writeFileSync(path.join(repo, '.forge', 'one', 'state.json'), '{"x":1}');
@@ -419,3 +422,4 @@ console.log('test-sweep ok');
   fs.rmSync(m.dir, { recursive: true, force: true }); fs.rmSync(repo, { recursive: true, force: true });
   console.log('ok materialize');
 }
+restoreGitIdentity();

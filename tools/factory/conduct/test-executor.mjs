@@ -4,11 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { configureGitIdentity, gitIdentity, installGitIdentity } from '../git-test-helper.mjs';
 import { runCommand } from '../lib/control.mjs';
 import { readAutoLedger } from '../lib/ledger.mjs';
 import { gate, init, link, readState } from '../lib/state.mjs';
 import { execute, main, prepareActions, readExecutionLog } from './executor.mjs';
 import { plan } from './planner.mjs';
+
+test.after(installGitIdentity());
 
 const hash = 'a'.repeat(40);
 const authorityPaths = ['tools/factory/lib', 'tools/factory/conduct', 'tools/factory/dispatch',
@@ -69,6 +72,7 @@ function git(f, ...args) {
 function repo(t, level = 2, { localGates = true } = {}) {
   const f = fixture(t, level);
   git(f, 'init', '-b', 'develop');
+  configureGitIdentity(f.root);
   fs.writeFileSync(path.join(f.root, 'proof.txt'), 'proof');
   init(f.root, 'demo', 'Demo', { stage: 'implement', links: { branch: 'item/demo' } });
   if (localGates) {
@@ -240,11 +244,21 @@ test('restart-task-only-from-allow-list', (t) => {
 
 test('link-commits-only-the-item-state', (t) => {
   const f = repo(t, 2);
+  const env = { ...process.env };
+  for (const key of Object.keys(gitIdentity)) delete env[key];
+  const ident = spawnSync('git', ['var', 'GIT_AUTHOR_IDENT'], { cwd: f.root, env, encoding: 'utf8' });
+  assert.equal(ident.status, 0, ident.stderr);
+  assert.match(ident.stdout, /^Factory Test <factory-test@example\.invalid> /u);
+  assert.equal(git(f, 'config', '--local', 'commit.gpgsign'), 'false');
+  git(f, 'config', '--local', 'user.name', 'Different Local Name');
+  git(f, 'config', '--local', 'user.email', 'local@example.invalid');
   const develop = git(f, 'rev-parse', 'develop');
   const [result] = execute([f.link], { ...f.options, act: true });
   assert.equal(result.result, 'committed-local');
   assert.equal(git(f, 'rev-parse', 'develop'), develop);
   assert.equal(git(f, 'show', '--format=', '--name-only', 'item/demo'), '.forge/demo/state.json');
+  assert.equal(git(f, 'show', '-s', '--format=%an <%ae>|%cn <%ce>', 'item/demo'),
+    'Factory Test <factory-test@example.invalid>|Factory Test <factory-test@example.invalid>');
   assert.equal(JSON.parse(git(f, 'show', 'item/demo:.forge/demo/state.json')).links.pr, 42);
 });
 

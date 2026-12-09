@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from '../git-test-helper.mjs';
 import { attest, resultPath } from '../attest/attest.mjs';
 import { signResult } from '../attest/sign.mjs';
 import { createStore } from '../dispatch/store.mjs';
@@ -14,6 +15,8 @@ import { readSessions } from '../observe/sessions.mjs';
 import { validate as validateGateResult } from '../lib/gate-result.mjs';
 import { conduct } from './conduct.mjs';
 import { plan } from './planner.mjs';
+
+test.after(installGitIdentity());
 
 const head = 'a'.repeat(40);
 const other = 'b'.repeat(40);
@@ -28,6 +31,7 @@ function fixture(t, stage = 'discover') {
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   const git = spawnSync('git', ['init', '-q', root], { encoding: 'utf8', windowsHide: true });
   assert.equal(git.status, 0, git.stderr);
+  configureGitIdentity(root);
   const env = { LOCALAPPDATA: path.join(root, 'local') };
   const local = path.join(env.LOCALAPPDATA, 'Unravis', 'factory');
   fs.mkdirSync(local, { recursive: true });
