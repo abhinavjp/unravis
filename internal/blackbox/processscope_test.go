@@ -34,7 +34,7 @@ func scopeCollector(t *testing.T, n int, scope string, targets ...ResolvedTarget
 }
 
 // BL-1018: table test for each level's caps and row counts.
-func TestProcessScopeLevels(t *testing.T) {
+func TestBL1018ProcessScopeLevels(t *testing.T) {
 	tests := []struct {
 		scope    string
 		wantCPU  int
@@ -277,18 +277,12 @@ func TestProcessScopeChangeVerb(t *testing.T) {
 			t.Fatalf("%s: %v", scope, err)
 		}
 		lvl, _ := ParseProcessScope(scope)
-		if lvl.Value == "top10" {
-			if on.Record.ProcessScope != "" {
-				t.Fatalf("%s: key should be cleared, got %q", scope, on.Record.ProcessScope)
-			}
-		} else if lvl.Value == "all" {
-			if on.Record.ProcessScope != "all" {
-				t.Fatalf("%s: got %q, want all", scope, on.Record.ProcessScope)
-			}
-		} else {
-			if on.Record.ProcessScope != scope {
-				t.Fatalf("%s: got %q, want %s", scope, on.Record.ProcessScope, scope)
-			}
+		want := lvl.Value
+		if want == "top10" {
+			want = "" // the default is never written
+		}
+		if on.Record.ProcessScope != want {
+			t.Fatalf("%s: got %q, want %q", scope, on.Record.ProcessScope, want)
 		}
 	}
 	// top clears the key
