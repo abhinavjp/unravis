@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
@@ -28,6 +29,11 @@ import { starter } from './starter.mjs';
 
 const staleMs = 10 * 60 * 1000;
 const maxLockAgeMs = 30 * 60 * 1000;
+// Real resource budgets will come from TSK-14.5.
+const PLACEHOLDER_BUDGET_MB = 256;
+const PLACEHOLDER_BUDGET_SECONDS = 120;
+const passDeadlineMs = 150000;
+const schedulerLimitMs = 285000;
 const usage = 'Usage: factory conduct [--dry-run | --act | --scheduled] [--json] [--telemetry] [--out <file>] [--root <dir>]\n--telemetry includes recorder health, measurements and the touch summary.\nExit codes: 0 success, 1 all actions refused or paused, 2 error, 3 pass already running (skipped)';
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 const canonical = (value) => JSON.stringify(value, (_, entry) => entry && typeof entry === 'object' && !Array.isArray(entry)
@@ -352,12 +358,56 @@ function cacheFacts(facts) {
 
 // TSK-14.5's separate measurement module is not present in this tree. Record
 // the same process-wide high-water mark and elapsed wall time in the pass.
-function measurePass(started) {
-  const durationMs = Math.max(0, performance.now() - started);
-  const peakMemoryBytes = process.resourceUsage().maxRSS * 1024;
+export function measurePass(started, { clock = () => performance.now(), resourceUsage = () => process.resourceUsage() } = {}) {
+  const durationMs = Math.max(0, clock() - started);
+  const peakMemoryBytes = resourceUsage().maxRSS * 1024;
   if (!Number.isFinite(durationMs) || !Number.isFinite(peakMemoryBytes) || peakMemoryBytes < 0) throw new Error('measurement unavailable');
   return { durationMs, seconds: durationMs / 1000, peakMemoryBytes,
-    overBudget: durationMs > 120000 || peakMemoryBytes > 100 * 1024 * 1024 };
+    overBudget: durationMs > PLACEHOLDER_BUDGET_SECONDS * 1000 || peakMemoryBytes > PLACEHOLDER_BUDGET_MB * 1024 * 1024 };
+}
+
+// Failure rows use the shadow reader's gap format, including its hash chain.
+// Only fixed, non-sensitive reasons are persisted.
+function recordFailedShadow({ timestamp, scheduled, reason }, { directory }) {
+  fs.mkdirSync(directory, { recursive: true });
+  const day = timestamp.slice(0, 10);
+  const file = path.join(directory, `${day}.jsonl`);
+  const tail = path.join(directory, `${day}.tail`);
+  const previousDay = new Date(Date.parse(`${day}T00:00:00.000Z`) - 86400000).toISOString().slice(0, 10);
+  const read = (name) => {
+    try {
+      const stat = fs.statSync(name);
+      if (!stat.isFile() || stat.size > 32 * 1024 * 1024) throw new Error('invalid shadow log');
+      return fs.readFileSync(name);
+    } catch (error) {
+      if (error.code === 'ENOENT') return Buffer.alloc(0);
+      throw error;
+    }
+  };
+  const data = read(file);
+  const lastLine = (bytes) => {
+    if (!bytes.length) return null;
+    const end = bytes.at(-1) === 10 ? bytes.length - 1 : bytes.length;
+    const start = bytes.lastIndexOf(10, end - 1) + 1;
+    return bytes.subarray(start);
+  };
+  const previous = data.length ? lastLine(data) : lastLine(read(path.join(directory, `${previousDay}.jsonl`)));
+  const repair = data.length && data.at(-1) !== 10 ? '\n' : '';
+  const prev = previous ? createHash('sha256').update(previous).update(repair).digest('hex') : '0'.repeat(64);
+  let seq = 1 + (repair ? 1 : 0);
+  for (const byte of data) if (byte === 10) seq++;
+  let checkpoint = null;
+  try { checkpoint = JSON.parse(fs.readFileSync(tail, 'utf8')); } catch (error) {
+    if (error.code && error.code !== 'ENOENT') throw error;
+  }
+  const oldHash = data.length ? hash(lastLine(data)) : null;
+  const safeTail = data.length ? checkpoint?.seq === seq - 1 && checkpoint.hash === oldHash : !fs.existsSync(tail);
+  const row = { version: 1, type: 'gap', timestamp, scheduled, plan: null, failed: true, reason, seq, prev };
+  const line = `${JSON.stringify(row)}\n`;
+  if (data.length + Buffer.byteLength(repair + line) > 32 * 1024 * 1024) return { recorded: false };
+  fs.appendFileSync(file, repair + line, { mode: 0o600 });
+  if (safeTail) fs.writeFileSync(tail, JSON.stringify({ seq, hash: hash(line) }), { mode: 0o600 });
+  return row;
 }
 
 // Preserve unknowns for incomplete or ambiguous observations rather than
@@ -428,9 +478,10 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
   readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs,
   getStarter = starter, recordShadow = recordPass, heartbeat = recordLiveness,
-  snapshotDay = writeDailySnapshot, measure = measurePass, touches = readTouches } = {}) {
+  snapshotDay = writeDailySnapshot, measure = measurePass, touches = readTouches, deadlineMs = passDeadlineMs, onDeadline } = {}) {
   const started = performance.now();
   const passStart = now();
+  if (!Number.isFinite(deadlineMs) || deadlineMs <= 0) throw new Error('invalid pass deadline');
   const passTime = new Date(passStart).toISOString();
   const local = localDir(env);
   const lock = lockPass(path.join(local, 'conductor.lock'), { now: () => passStart, maxAgeMs: lockMaxAgeMs });
@@ -439,9 +490,44 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     error.code = 'CONDUCTOR_RUNNING';
     throw error;
   }
-  let planHash = null, failure, failed = false, result, snapshot, actions, touchReport;
+  let planHash = null, failure, failed = false, result, snapshot, actions, touchReport, acting = false;
+  let phase = 'observation', deadlineReported = false;
   const health = [];
+  const controller = new AbortController();
   const finding = (kind, reason) => health.push({ kind, reason, since: passTime, evidence: [] });
+  const remaining = () => Math.max(0, Math.min(deadlineMs - (now() - passStart), deadlineMs - (performance.now() - started)));
+  const deadline = () => {
+    if (!deadlineReported) {
+      finding('pass-deadline', 'conductor pass deadline exceeded; remaining recorders skipped');
+      controller.abort();
+      try { onDeadline?.(); } catch { /* notification is advisory */ }
+    }
+    deadlineReported = true;
+    const error = new Error('conductor pass deadline exceeded');
+    error.code = 'PASS_DEADLINE';
+    return error;
+  };
+  const bounded = async (fn) => {
+    const ms = remaining();
+    if (ms <= 0) throw deadline();
+    let timer;
+    try {
+      const value = await Promise.race([
+        Promise.resolve().then(fn),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(deadline()), ms); }),
+      ]);
+      if (remaining() <= 0) throw deadline();
+      return value;
+    } finally { clearTimeout(timer); }
+  };
+  const originalRun = run;
+  run = (command, args, cwd) => {
+    const ms = remaining();
+    if (ms <= 0) throw deadline();
+    if (originalRun !== runCommand) return originalRun(command, args, cwd);
+    return runCommand(command, args, cwd, (name, argv, options) =>
+      spawnSync(name, argv, { ...options, timeout: Math.max(1, Math.min(options.timeout, ms)) }));
+  };
   try {
     if (!getFacts) {
       const runner = createRunner();
@@ -451,10 +537,10 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         fetch: runner.fetch,
       }, hubs, readers: { sessions: () => readSessions({ stateDir: local }), ...readers } });
     }
-    const facts = await getFacts();
+    const facts = await bounded(() => getFacts({ signal: controller.signal }));
     const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl');
-    const rows = await getLedger(root, autoFile);
-    const requests = await getRequests(path.join(local, 'requests'));
+    const rows = await bounded(() => getLedger(root, autoFile));
+    const requests = await bounded(() => getRequests(path.join(local, 'requests')));
     const prepush = facts?.prepush ?? readPrepush(root, run);
     const cacheFile = path.join(local, 'conductor-cache.json');
     const cached = readCache(cacheFile);
@@ -470,7 +556,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     const cacheHit = roundsHit && cached.key === key;
     let rounds = roundsHit ? cached.rounds : null;
     if (!roundsHit) {
-      rounds = await getRounds({ root });
+      rounds = await bounded(() => getRounds({ root, signal: controller.signal }));
       const after = roundInputs(root);
       if (rawRounds !== null && canonical(rawRounds) === canonical(after) && Array.isArray(rounds) && !rounds.some((entry) => entry?.unknown || entry?.answersStale?.unknown)) {
         writeJson(cacheFile, { version: 2, key, roundKey, rounds, digest: hash(canonical(rounds)), artifacts: verified.artifacts });
@@ -492,14 +578,17 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
           ...(supplied.prepush || prepush?.result?.head !== observed.ref ? {} : { prepush }) };
       }
     }
-    const ready = await getStarter({ root, env, facts, requests, run });
-    try { touchReport = await touches({ env, now }); } catch {
+    phase = 'starter';
+    const ready = await bounded(() => getStarter({ root, env, facts, requests, run, signal: controller.signal }));
+    try { touchReport = await bounded(() => touches({ env, now, signal: controller.signal })); } catch (error) {
+      if (error.code === 'PASS_DEADLINE') throw error;
       touchReport = { unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null };
     }
     snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport,
       starter: { ...ready, level: effectiveLevel({ root, run }) } };
-    actions = makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true });
-    const acting = act || scheduled && effectiveLevel({ root, run }) > 0;
+    phase = 'planning';
+    actions = await bounded(() => makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true }));
+    acting = act || scheduled && effectiveLevel({ root, run }) > 0;
     // The opt-in count is informational, not a change in actionable work.
     const hashActions = actions.flatMap((entry) => {
       if (entry.command?.type !== 'write-daily-summary') return [entry];
@@ -509,20 +598,11 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       return [{ ...entry, command: { ...entry.command, content: { ...content, health } } }];
     });
     planHash = hash(canonical(hashActions));
-    try {
-      const recorded = await recordShadow({ plan: actions, facts: snapshot, timestamp: passTime, scheduled },
-        { directory: shadowDir(env) });
-      if (!recorded || recorded.recorded === false) finding('shadow-unknown', 'shadow plan was not recorded');
-    } catch { finding('shadow-unknown', 'shadow plan was not recorded'); }
     if (out) writeJson(path.resolve(out), actions);
-    if (acting) {
-      const summary = actions.find((entry) => entry.kind === 'note' && entry.command?.type === 'write-daily-summary')
-        ?? dailySummary(actions, snapshot);
-      if (summary) writeDailySummary(summary, { directory: path.join(local, 'board'), act: true, env });
-    }
+    phase = 'execution';
     const implementActions = actions.filter((entry) => entry.kind === 'claude' && entry.requestTemplate?.kind === 'implement');
-    const results = acting ? await runActions(actions.filter((entry) => entry.kind !== 'note' && !implementActions.includes(entry)),
-      { root, env, run, act: true, facts: snapshot }) : [];
+    const results = acting ? await bounded(() => runActions(actions.filter((entry) => entry.kind !== 'note' && !implementActions.includes(entry)),
+      { root, env, run, act: true, facts: snapshot, signal: controller.signal })) : [];
     if (acting && implementActions.length && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
       const selected = implementActions[0];
       const entry = ready.items?.find((candidate) => candidate.item === selected.item &&
@@ -531,8 +611,8 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       if (entry && canonical(template) === canonical({ kind: 'implement', item: entry.item, packet: entry.packet,
         writeScope: entry.writeScope, proof: entry.proof, cause: entry.cause, rev: entry.rev,
         title: entry.title, definitionOfDone: entry.definitionOfDone })) {
-        const latest = await getRequests(path.join(local, 'requests'));
-        const rechecked = await getStarter({ root, env, facts, requests: latest, run });
+        const latest = await bounded(() => getRequests(path.join(local, 'requests')));
+        const rechecked = await bounded(() => getStarter({ root, env, facts, requests: latest, run, signal: controller.signal }));
         const current = rechecked.items?.find((candidate) => canonical(candidate) === canonical(entry));
         const context = { item: entry.item, packet: entry.packet, writeScope: entry.writeScope, proof: entry.proof,
           cause: entry.cause, rev: entry.rev, gate: 'implement', backlog: entry.id, starter: true,
@@ -551,9 +631,10 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         if (current && decision.decision === 'start' && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
           try {
             fillPrompt('implement', candidate, { env });
-            const request = await createStore({ env, now }).createRequest({ ...candidate, title: entry.title, promptRef: 'implement' });
+            const request = await bounded(() => createStore({ env, now }).createRequest({ ...candidate, title: entry.title, promptRef: 'implement' }));
             results.push({ action: selected, result: 'queued', requestId: request.id });
-          } catch {
+          } catch (error) {
+            if (error.code === 'PASS_DEADLINE') throw error;
             results.push({ action: selected, result: 'refused', reason: 'request facts or store unavailable' });
           }
         }
@@ -566,27 +647,54 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     failed = true;
     throw error;
   } finally {
-    try {
-      const status = await heartbeat({ root, env, run, now, failureReason: failed ? 'conductor pass failed' : null });
-      if (status?.result !== 'written') finding('liveness-unknown', 'conductor heartbeat was not published');
-    } catch { finding('liveness-unknown', 'conductor heartbeat was not published'); }
-    try {
-      const saved = await snapshotDay(snapshotData(snapshot, actions ?? [], health, passTime), { env, now });
-      if (!saved || typeof saved.written !== 'boolean' ||
-          !saved.written && readDailySnapshot(new Date(now()).toISOString().slice(0, 10), { env, now }).unknown) {
-        throw new Error('snapshot unavailable');
+    const optional = async (fn, kind, reason) => {
+      if (remaining() <= 0 || deadlineReported) { deadline(); return; }
+      try { await bounded(fn); } catch (error) {
+        if (error.code !== 'PASS_DEADLINE') finding(kind, reason);
       }
-    } catch { finding('snapshot-unknown', 'daily snapshot was not recorded'); }
-    let measurement;
-    try {
-      measurement = await measure(started);
-      if (!measurement || !Number.isFinite(measurement.durationMs) || measurement.durationMs < 0 ||
-          !Number.isFinite(measurement.peakMemoryBytes) || measurement.peakMemoryBytes < 0) throw new Error('invalid measurement');
-      if (measurement.overBudget) finding('resource-budget', 'conductor pass exceeded its resource budget');
-    } catch {
-      finding('measurement-unknown', 'conductor resource measurement unavailable');
-      measurement = { durationMs: Math.max(0, performance.now() - started), seconds: null, peakMemoryBytes: null, overBudget: null };
+    };
+    if (scheduled || act) {
+      await optional(async () => {
+        const input = failed
+          ? { plan: null, failed: true, reason: `conductor ${phase} failed`, timestamp: passTime, scheduled }
+          : { plan: actions, facts: snapshot, timestamp: passTime, scheduled };
+        const recorder = failed && recordShadow === recordPass ? recordFailedShadow : recordShadow;
+        const recorded = await recorder(input, { directory: shadowDir(env), signal: controller.signal });
+        if (!recorded || recorded.recorded === false) throw new Error('shadow unavailable');
+      }, 'shadow-unknown', 'shadow plan was not recorded');
+      await optional(async () => {
+        const status = await heartbeat({ root, env, run, now, signal: controller.signal,
+          failureReason: failed ? 'conductor pass failed' : null });
+        if (status?.result !== 'written') throw new Error('heartbeat unavailable');
+      }, 'liveness-unknown', 'conductor heartbeat was not published');
     }
+    if (!failed && actions && remaining() > 0 && !deadlineReported) {
+      let data;
+      try { data = snapshotData(snapshot, actions, health, passTime); } catch { /* incomplete observations */ }
+      if (!data || data.items?.unknown || data.gates?.unknown || Object.values(data.gates).some((gate) => gate?.unknown)) {
+        finding('snapshot-skipped', 'daily snapshot skipped because item or gate observations are incomplete');
+      } else {
+        await optional(async () => {
+          const saved = await snapshotDay(data, { env, now, signal: controller.signal });
+          if (!saved || typeof saved.written !== 'boolean' ||
+              !saved.written && readDailySnapshot(new Date(now()).toISOString().slice(0, 10), { env, now }).unknown) {
+            throw new Error('snapshot unavailable');
+          }
+        }, 'snapshot-unknown', 'daily snapshot was not recorded');
+      }
+    } else if (failed || !actions) {
+      finding('snapshot-skipped', 'daily snapshot skipped because item or gate observations are incomplete');
+    } else deadline();
+    let measurement;
+    await optional(async () => {
+      const measured = await measure(started, { signal: controller.signal });
+      if (!measured || !Number.isFinite(measured.durationMs) || measured.durationMs < 0 ||
+          !Number.isFinite(measured.peakMemoryBytes) || measured.peakMemoryBytes < 0) throw new Error('invalid measurement');
+      if (controller.signal.aborted) return;
+      measurement = measured;
+      if (measurement.overBudget) finding('resource-budget', 'conductor pass exceeded its resource budget');
+    }, 'measurement-unknown', 'conductor resource measurement unavailable');
+    measurement ??= { durationMs: Math.max(0, performance.now() - started), seconds: null, peakMemoryBytes: null, overBudget: null };
     const record = { passTime, ...measurement, planHash, health, touches: touchReport ?? {
       unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null },
       ...(failed ? { error: String(failure?.message ?? failure) } : {}) };
@@ -594,7 +702,16 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       try { writeJson(path.join(local, 'conductor.json'), record); } catch {
         finding('measurement-unknown', 'conductor pass record unavailable');
       }
-      if (result) Object.assign(result, record);
+      if (result) {
+        Object.assign(result, record);
+        const original = actions.find((entry) => entry.kind === 'note' && entry.command?.type === 'write-daily-summary')
+          ?? dailySummary(actions, snapshot);
+        const summary = original && health.length ? { ...original, kind: 'note', command: { ...original.command,
+          content: { ...original.command.content, health: [...original.command.content.health, ...health] } } }
+          : original ?? (health.length ? dailySummary([], { generatedAt: snapshot.generatedAt, health }) : null);
+        if (health.length && summary) result.recorderSummary = { ...summary, kind: 'note' };
+        if (acting && summary) writeDailySummary(summary, { directory: path.join(local, 'board'), act: true, env });
+      }
     } finally {
       lock.release();
     }
@@ -617,17 +734,19 @@ export async function main(args, options = {}) {
 
 export async function cli(args, options = {}) {
   try {
-    const { plan: actions, results, notes, json, telemetry, explicitAct, help, health, touches,
+    const { plan: actions, results, notes, json, telemetry, explicitAct, help, health, touches, recorderSummary,
       durationMs, seconds, peakMemoryBytes, overBudget } = await main(args, options);
     if (help) {
       process.stdout.write(`${help}\n`);
       return 0;
     }
     const instrumentation = { health, touches, measurement: { durationMs, seconds, peakMemoryBytes, overBudget } };
-    if (json) process.stdout.write(`${JSON.stringify({ plan: actions, results, notes, ...(telemetry ? instrumentation : {}) }, null, 2)}\n`);
+    if (json) process.stdout.write(`${JSON.stringify({ plan: actions, results, notes,
+      ...(recorderSummary ? { recorderSummary, health } : {}), ...(telemetry ? instrumentation : {}) }, null, 2)}\n`);
     else {
       const lines = [...notes, ...(actions.length ? actions.map((entry) => `${entry.kind} | ${entry.item ?? '-'} | ${entry.why}`) : ['No actions']),
         ...results.map((entry) => `result | ${entry.action?.id ?? '-'} | ${entry.result === 'written' ? 'executed' : entry.result}${entry.reason ? ` | ${entry.reason}` : ''}`),
+        ...(recorderSummary ? health.map((entry) => `health | ${entry.kind} | ${entry.reason}`) : []),
         ...(telemetry ? [`telemetry | ${JSON.stringify(instrumentation)}`] : [])];
       process.stdout.write(`${lines.join('\n')}\n`);
     }
@@ -639,6 +758,31 @@ export async function cli(args, options = {}) {
   }
 }
 
+// A separate process can enforce the scheduler limit even if synchronous I/O
+// blocks the event loop. It exits when its original parent exits.
+export function startDeadlineWatchdog(delay = schedulerLimitMs) {
+  const program = `
+    const parent = Number(process.argv[1]), delay = Number(process.argv[2]);
+    const timer = setTimeout(() => {
+      if (process.ppid === parent) { try { process.kill(parent, 'SIGKILL'); } catch {} }
+      process.exit(0);
+    }, delay);
+    setInterval(() => { if (process.ppid !== parent) { clearTimeout(timer); process.exit(0); } }, 1000);
+  `;
+  const child = spawn(process.execPath, ['-e', program, String(process.pid), String(delay)],
+    { stdio: 'ignore', windowsHide: true });
+  child.on('error', () => {});
+  child.unref();
+  return child;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  cli(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+  // A non-cooperative async dependency must not keep the scheduled process alive.
+  let expired = false;
+  const watchdog = startDeadlineWatchdog();
+  process.on('exit', () => { try { watchdog.kill(); } catch { /* already exited */ } });
+  cli(process.argv.slice(2), { onDeadline: () => { expired = true; } }).then((code) => {
+    process.exitCode = code;
+    if (expired) process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+  });
 }
