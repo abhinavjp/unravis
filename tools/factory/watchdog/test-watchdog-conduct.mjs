@@ -97,9 +97,11 @@ function Invoke-WatchdogGit {
 `);
   fs.mkdirSync(path.join(factory, 'lib'), { recursive: true });
   for (const file of ['cli-util.mjs', 'ledger.mjs', 'state.mjs']) fs.copyFileSync(path.join(here, '..', 'lib', file), path.join(factory, 'lib', file));
-  fs.copyFileSync(path.join(here, '..', 'stages.json'), path.join(factory, 'stages.json'));
+  for (const file of ['stages.json', 'evidence-cutover.json']) fs.copyFileSync(path.join(here, '..', file), path.join(factory, file));
   fs.copyFileSync(path.join(here, '..', 'ledger-hub.mjs'), path.join(factory, 'ledger-hub.mjs'));
   fs.cpSync(path.join(here, '..', 'sweep'), path.join(factory, 'sweep'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tools', 'ci'), { recursive: true });
+  fs.copyFileSync(path.join(here, '..', '..', 'ci', 'check-hub-trailer.mjs'), path.join(dir, 'tools', 'ci', 'check-hub-trailer.mjs'));
   const runtime = path.join(dir, 'local', 'Unravis', 'factory', 'runtime');
   if (options.existing) {
     fs.mkdirSync(runtime, { recursive: true });

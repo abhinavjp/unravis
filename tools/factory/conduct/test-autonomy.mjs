@@ -370,6 +370,33 @@ test('merge-plans-distinct-prs-and-reviewed-subject', (t) => {
   assert.equal(verify(3, f.options).valid, true);
 });
 
+test('merge-evidence-requires-trailing-distinct-agreements', (t) => {
+  const f = fixture(t);
+  f.l1(); f.l2(); f.l3();
+  const evidence = f.get(f.evidenceFile(3));
+  const row = (pr, result = 'correct', plan = 'merge') => ({
+    pr, head: hash, guardTree: hash, plan, matched: result === 'correct',
+    timestamp: '2026-01-01T00:00:00.000Z', reasons: plan === 'hold' ? ['excluded path'] : [],
+    result, outcomes: [{ pr, head: hash, at: '2026-01-01T00:01:00.000Z',
+      result: 'merged', actor: 'owner', evidence: 'observation' }],
+  });
+  const check = (plans, valid) => {
+    f.put(f.evidenceFile(3), { ...evidence, mergePlans: f.reference('shadow-plans.json', plans) });
+    const result = verify(3, f.options);
+    assert.equal(result.valid, valid, result.reason);
+    if (!valid) assert.match(result.reason, /ten correct/u);
+  };
+  const ten = Array.from({ length: 10 }, (_, i) => row(i + 1));
+  check(ten, true);
+  check([...ten, row(11, 'wrong', 'hold')], false);
+  check([...ten, row(11, 'pending')], false);
+  check([...ten, { ...row(11), result: 'wrong' }], false);
+  check([...ten, ...Array.from({ length: 5 }, (_, i) => row(i + 12)), row(11, 'wrong', 'hold'),
+    ...Array.from({ length: 9 }, (_, i) => row(i + 17)), row(17)], false);
+  check([...ten, row(11, 'wrong', 'hold'), ...Array.from({ length: 10 }, (_, i) => row(i + 12))], true);
+  check([...ten, row(11, 'correct', 'hold')], true);
+});
+
 test('failed-cancellation-retries-without-leaving-its-lease', async (t) => {
   for (const [status, response] of [['Queued', 'throw'], ['Waiting for usage', 'throw'], ['Queued', 'null']]) {
     const f = fixture(t, 2);
