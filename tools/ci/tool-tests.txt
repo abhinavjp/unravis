@@ -61,3 +61,4 @@ node tools/factory/test-control.mjs
 node tools/factory/plan/test-plan.mjs
 node tools/factory/test-gate-result.mjs
 node tools/factory/test-ledger-fields.mjs
+node tools/factory/hub/test-hub-job.mjs
