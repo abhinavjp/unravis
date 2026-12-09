@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "item": "bl-1006-bulk-add-sources",
+  "title": "Bulk add of audit sources screen (R6)",
+  "stage": "plan",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1006-bulk-add-sources/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T12:36:04.894Z",
+          "note": "Goal section of context.md"
+        }
+      ],
+      "updatedAt": "2026-12-08T12:36:04.998Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:36:05.096Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:36:05.198Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1006-bulk-add-sources/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T12:36:05.304Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T12:36:05.406Z"
+    },
+    "plan": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1006-bulk-add-sources/plan.md",
+            ".forge/bl-1006-bulk-add-sources/packets"
+          ],
+          "rev": null,
+          "at": "2026-12-08T12:36:05.511Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T12:36:05.511Z"
+    },
+    "implement": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:36:04.793Z"
+    },
+    "review": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:36:04.793Z"
+    },
+    "merge": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:36:04.793Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [
+    {
+      "id": "B1",
+      "text": "Preparation only, nothing built. Waits for: the owner's answers in decisions.md, the BL-1011 prototype approval (screen packets), the Opus security review packet, and the owner's go to implement. Reopen path at BL-1011: factory.mjs invalidate bl-1006-bulk-add-sources --from prototype.",
+      "since": "2026-12-08T12:36:05.612Z",
+      "resolvedAt": null
+    }
+  ],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T10:57:45.366Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Bulk add of audit sources screen (R6)"
+    },
+    {
+      "at": "2026-12-08T10:57:45.366Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1006\"]}"
+    },
+    {
+      "at": "2026-12-08T11:14:28.332Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:14:28.448Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:14:28.572Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-08T12:05:52.833Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T12:22:15.623Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "merge-sentinel: pass"
+    },
+    {
+      "at": "2026-12-08T12:36:04.793Z",
+      "event": "invalidated",
+      "stage": "discover",
+      "detail": "{\"reason\":\"R2 triage B-1005-1006-1007 (R2A-21): the groom pass recorded a merge-sentinel pass in the prototype stage with evidence docs/sources/BL-1006-SECURITY-REVIEW-RESULT.md, a file that does not exist (the security review is a later packet), and recorded spec-complete and plan-complete under discover. Gates are re-recorded under their own stages.\",\"stages\":{\"discover\":[{\"name\":\"goal-recorded\",\"result\":\"pass\",\"evidence\":[\".forge/bl-1006-bulk-add-sources/context.md\"],\"rev\":null,\"at\":\"2026-12-08T11:14:28.332Z\",\"note\":null},{\"name\":\"spec-complete\",\"result\":\"pass\",\"evidence\":[\".forge/bl-1006-bulk-add-sources/spec.md\"],\"rev\":null,\"at\":\"2026-12-08T11:14:28.448Z\",\"note\":null},{\"name\":\"plan-complete\",\"result\":\"pass\",\"evidence\":[\".forge/bl-1006-bulk-add-sources/plan.md\"],\"rev\":null,\"at\":\"2026-12-08T11:14:28.572Z\",\"note\":null}],\"prototype\":[{\"name\":\"merge-sentinel\",\"result\":\"pass\",\"evidence\":[\"docs/sources/BL-1006-SECURITY-REVIEW-RESULT.md\"],\"rev\":null,\"at\":\"2026-12-08T12:22:15.623Z\",\"note\":null}],\"clarify\":[],\"spec\":[],\"plan\":[],\"implement\":[],\"review\":[],\"merge\":[]}}"
+    },
+    {
+      "at": "2026-12-08T12:36:04.894Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T12:36:04.998Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T12:36:05.096Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "Groom pass: the prototype is packet P-01 (standalone HTML, shown in the BL-1011 round); it is not built here. The screen packets wait for its approval. At BL-1011 the coordinator reopens this stage with factory.mjs invalidate bl-1006-bulk-add-sources --from prototype, records goldfish-review, fidelity-gate and owner-approved, and re-records spec-complete and plan-complete."
+    },
+    {
+      "at": "2026-12-08T12:36:05.198Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "Groom pass: the owner decisions are written in decisions.md with recommendations; they are asked by the coordinator, not here. Each packet builds for the recommended option while a decision is open."
+    },
+    {
+      "at": "2026-12-08T12:36:05.304Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T12:36:05.406Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-08T12:36:05.511Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-08T12:36:05.612Z",
+      "event": "blocked",
+      "stage": "plan",
+      "detail": "B1"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1006"
+    ]
+  }
+}

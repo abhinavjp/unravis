@@ -40,12 +40,9 @@ async function openDrawer(page: Page) {
 
 async function openChartsDialog(page: Page, name: string) {
   const drawer = await openDrawer(page);
-  const recorder = drawer.getByRole('listitem').filter({
+  await drawer.getByRole('listitem').filter({
     has: page.getByRole('button', { name: 'Open status: ' + name, exact: true })
-  });
-  const more = recorder.getByText('More about this recorder', { exact: true });
-  if (!(await more.evaluate((summary) => (summary.parentElement as HTMLDetailsElement).open))) await more.click();
-  await recorder.getByRole('button', { name: 'Open charts', exact: true }).click();
+  }).getByRole('button', { name: 'Open charts: ' + name, exact: true }).click();
   const box = page.getByRole('dialog', { name: 'Charts: ' + name, exact: true });
   await expect(box).toBeVisible();
   return box;

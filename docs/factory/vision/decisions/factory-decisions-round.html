@@ -1,0 +1,982 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Decision wizard</title>
+<style>
+:root{
+  color-scheme: dark;
+  --bg: oklch(0.16 0.01 190);
+  --surface: oklch(0.2 0.012 190);
+  --surface2: oklch(0.245 0.014 190);
+  --line: oklch(0.33 0.016 190);
+  --line-strong: oklch(0.45 0.02 190);
+  --text: oklch(0.94 0.008 190);
+  --muted: oklch(0.74 0.015 190);
+  --accent: oklch(0.82 0.15 170);
+  --accent-ink: oklch(0.82 0.15 170);
+  --on-accent: oklch(0.2 0.03 180);
+  --accent-tint: oklch(0.27 0.05 175);
+  --danger: oklch(0.7 0.18 25);
+  --danger-tint: oklch(0.26 0.06 25);
+  --amber: oklch(0.82 0.14 80);
+  --amber-tint: oklch(0.27 0.05 80);
+  --shadow: 0 6px 24px oklch(0.08 0.01 190 / 0.5);
+  --radius: 8px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: light){
+  :root{
+    color-scheme: light;
+    --bg: oklch(0.965 0.007 190);
+    --surface: oklch(0.99 0.004 190);
+    --surface2: oklch(0.94 0.01 190);
+    --line: oklch(0.86 0.012 190);
+    --line-strong: oklch(0.62 0.02 190);
+    --text: oklch(0.22 0.02 190);
+    --muted: oklch(0.44 0.02 190);
+    --accent: oklch(0.5 0.11 175);
+    --accent-ink: oklch(0.41 0.1 175);
+    --on-accent: oklch(0.98 0.01 175);
+    --accent-tint: oklch(0.93 0.045 175);
+    --danger: oklch(0.5 0.18 25);
+    --danger-tint: oklch(0.95 0.03 25);
+    --amber: oklch(0.46 0.1 70);
+    --amber-tint: oklch(0.95 0.05 85);
+    --shadow: 0 6px 24px oklch(0.3 0.02 190 / 0.14);
+  }
+}
+*{box-sizing:border-box}
+html{scrollbar-color:var(--line-strong) transparent;scrollbar-width:thin}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:8px;border:2px solid var(--bg)}
+::-webkit-scrollbar-track{background:transparent}
+::selection{background:var(--accent-tint);color:var(--text)}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:1rem/1.5 var(--font)}
+:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px;border-radius:var(--radius)}
+[hidden]{display:none!important}
+.skip{position:absolute;left:-999px;top:0;background:var(--surface);color:var(--text);padding:8px 12px;z-index:50}
+.skip:focus{left:8px;top:8px}
+.wrap{width:100%;max-width:1120px;margin:0 auto;padding:0 20px}
+.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0 12px}
+.toprow{display:flex;justify-content:space-between;gap:16px;align-items:baseline;flex-wrap:wrap;font-size:.875rem;color:var(--muted)}
+.toprow #ttl{color:var(--text);font-weight:600}
+.bar{height:6px;border-radius:8px;background:var(--surface2);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:8px}
+main{flex:1;padding-top:28px;padding-bottom:48px;outline:none}
+main.fade{animation:fadein .12s ease-out}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){main.fade{animation:none}*{scroll-behavior:auto!important;transition:none!important}}
+h1{font-size:clamp(1.6rem,1.2rem + 1.2vw,2rem);line-height:1.25;font-weight:650;margin:0 0 16px;text-wrap:balance;max-width:60ch;outline:none}
+h1.wide{max-width:none}
+h2{font-size:1.125rem;line-height:1.3;margin:28px 0 10px;font-weight:650}
+h3{font-size:.875rem;margin:0 0 4px;font-weight:650}
+p{margin:0 0 12px;max-width:72ch;text-wrap:pretty}
+.muted{color:var(--muted)}
+.small{font-size:.875rem}
+.counter{font-size:.875rem;color:var(--muted);margin:0 0 6px}
+.example{color:var(--muted);margin:0 0 20px;max-width:72ch}
+.example b{color:var(--text);font-weight:650}
+/* buttons */
+.btn{font:inherit;font-weight:600;min-height:44px;padding:0 20px;border-radius:var(--radius);border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.secondary{background:transparent;color:var(--text);border-color:var(--line-strong)}
+.btn.secondary:hover{background:var(--surface2)}
+.btn.text{background:transparent;color:var(--accent-ink);padding:0 8px;text-decoration:underline;text-underline-offset:3px}
+.btn.text:hover{background:var(--surface2)}
+.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:24px}
+/* compare */
+.cmp{margin:0 0 24px}
+.cmp .cmph{font-size:.9375rem;font-weight:650;margin:0 0 4px}
+.cmp .cap{font-size:.875rem;color:var(--muted);margin:0 0 8px}
+.cmp-grid{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
+@media (min-width:860px){.cmp-grid:not(.stack){grid-template-columns:repeat(2,minmax(0,1fr))}}
+.shot{min-width:0}
+.shot .note{margin:6px 0 0;font-size:.875rem;color:var(--muted)}
+.chip{display:inline-block;font-size:.8125rem;font-weight:600;line-height:1.3;padding:2px 10px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface2);color:var(--text);margin-bottom:6px}
+.imgbtn{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;border-radius:var(--radius)}
+.imgbtn img,.missing{display:block;width:100%;height:auto;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface)}
+.missing{padding:24px;color:var(--muted);font-size:.875rem}
+.textcard{border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);padding:12px 14px}
+.textcard strong{display:block;margin-bottom:6px}
+.textcard ul{margin:0;padding-left:20px;color:var(--muted);font-size:.9375rem}
+/* options */
+.choices{display:flex;flex-direction:column;gap:8px;margin:8px 0 20px}
+.opt{font:inherit;color:var(--text);text-align:left;display:flex;gap:14px;align-items:flex-start;width:100%;min-height:56px;padding:13px 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);cursor:pointer}
+.opt:hover{background:var(--surface2)}
+.opt.sel{border-color:var(--accent);background:var(--accent-tint)}
+.opt.gen{min-height:44px;padding:8px 14px;align-items:center;gap:10px;border-style:dashed;border-color:var(--line-strong);background:transparent;color:var(--muted);font-size:.9375rem}
+.opt.gen:hover{background:var(--surface2)}
+.opt.gen.sel{border-style:solid;border-color:var(--accent);background:var(--accent-tint);color:var(--text)}
+.opt.gen .mark{width:18px;height:18px;margin-top:0}
+.mark{flex:none;width:22px;height:22px;margin-top:1px;border:1.5px solid var(--line-strong);display:grid;place-items:center;color:transparent}
+.mark.r{border-radius:50%}
+.mark.c{border-radius:6px}
+.opt.sel .mark{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.optbody{display:flex;flex-direction:column;gap:4px;min-width:0}
+.optline{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-weight:650}
+.opt .means{color:var(--muted);font-size:.9375rem;font-weight:400}
+.opt.sel .means{color:var(--text)}
+.cost{align-self:flex-start;font-size:.8125rem;line-height:1.4;padding:1px 9px;border:1px solid var(--line-strong);border-radius:8px;color:var(--muted)}
+.opt.sel .cost{color:var(--text)}
+.badge{font-size:.75rem;font-weight:600;padding:1px 9px;border-radius:999px;border:1px solid var(--accent-ink);color:var(--accent-ink);background:transparent;line-height:1.5}
+.recline{margin:2px 0 6px;font-size:.9375rem;color:var(--muted);max-width:none}
+.recline b{color:var(--text);font-weight:650}
+.panel{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:12px 14px;margin:0 0 4px}
+.panel.amber{border-color:var(--amber);background:var(--amber-tint)}
+.panel.danger{border-color:var(--danger);background:var(--danger-tint)}
+.panel.accent{border-color:var(--accent);background:var(--accent-tint)}
+.panel p:last-child{margin-bottom:0}
+.sub-panel{margin:-2px 0 6px}
+textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line-strong);border-radius:var(--radius);padding:10px 12px;width:100%;min-height:84px;resize:vertical}
+.notebox{margin:0 0 16px}
+/* explain more */
+details.more{margin:8px 0 0;border-top:1px solid var(--line);padding-top:12px}
+details>summary{cursor:pointer;font-weight:600;min-height:32px;padding:4px 0}
+details.more h3{margin:12px 0 4px}
+details.more .rich{margin-top:12px;max-width:72ch}
+.rich img{max-width:100%;height:auto}
+.pcrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:6px 16px;border-top:1px solid var(--line);padding:10px 0}
+.pcrow:first-child{border-top:0}
+.pcrow>h3{margin:0}
+.pcrow ul{margin:0;padding-left:20px;font-size:.9375rem}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.then{margin:8px 0 0;font-size:.9375rem}
+@media (max-width:640px){.pcrow,.pc{grid-template-columns:1fr}}
+/* bulk strip */
+.strip{margin:0 0 20px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.tiles{grid-template-columns:1fr}}
+.tile{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.tile.open{border-color:var(--accent)}
+.tile.flag{outline:2px solid var(--amber);outline-offset:0}
+.tilebtn{width:100%;font:inherit;color:var(--text);text-align:left;display:flex;flex-direction:column;gap:6px;flex:1;min-height:44px;padding:0;background:none;border:0;cursor:pointer;border-radius:var(--radius)}
+.thumb{display:block;width:100%;height:auto;max-height:120px;object-fit:contain;background:oklch(0.2 0 0);border-radius:var(--radius)}
+.thumbtxt{display:grid;width:100%;place-items:center;height:120px;background:oklch(0.2 0 0);color:oklch(0.92 0 0);font-size:1.75rem;font-weight:650;border-radius:var(--radius)}
+.tlabel{font-weight:650;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tid{align-self:flex-start;font-family:var(--mono);font-size:.8125rem;border:1px solid var(--line-strong);border-radius:8px;padding:1px 8px;color:var(--muted)}
+.flagbtn{font:inherit;font-size:.9375rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 10px;background:transparent;border:1px solid var(--line-strong);border-radius:var(--radius);cursor:pointer}
+.flagbtn:hover{background:var(--surface2)}
+.flagbtn.sel{border-color:var(--amber);background:var(--amber-tint);color:var(--amber)}
+.flagbtn.sel .mark{background:var(--amber);border-color:var(--amber);color:var(--bg)}
+.flagbtn .mark{width:20px;height:20px;margin:0}
+.tilehost{margin-top:12px}
+.tilehost:empty{display:none}
+.tilehead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:8px}
+.tilehead h2{margin:0;font-size:1rem}
+.tilepanel .cmp:last-child{margin-bottom:0}
+.seg{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.seg .opt{width:auto;flex:1 1 200px;min-height:48px;padding:8px 12px;align-items:center;font-weight:600}
+.pi{border-top:1px solid var(--line);padding:10px 0}
+.pi:first-child{border-top:0}
+/* footer */
+.foot{position:sticky;bottom:0;z-index:20;background:var(--bg);border-top:1px solid var(--line);padding:10px 0}
+.footrow{display:flex;justify-content:space-between;gap:12px}
+.footrow .btn{flex:0 1 auto}
+@media (max-width:640px){.footrow .btn{flex:1}}
+/* review */
+.rows{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);overflow:hidden}
+.row{font:inherit;color:var(--text);text-align:left;display:grid;grid-template-columns:2.2rem minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;padding:10px 14px;background:none;border:0;border-top:1px solid var(--line);cursor:pointer;width:100%}
+.row:first-child{border-top:0}
+.row:hover{background:var(--surface2)}
+.row .n{color:var(--muted)}
+.row .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .a{display:block;color:var(--muted);font-size:.875rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .rt{min-width:0}
+@media (max-width:640px){.row{grid-template-columns:1.6rem minmax(0,1fr)}.row .chip2{grid-column:2}}
+.chip2{font-size:.8125rem;font-weight:600;padding:2px 10px;border-radius:8px;border:1px solid var(--line-strong);white-space:nowrap;justify-self:start}
+.chip2.answered{border-color:var(--accent-ink);color:var(--accent-ink)}
+.chip2.custom{border-color:var(--accent-ink);color:var(--text);background:var(--accent-tint)}
+.chip2.none{border-color:var(--danger);color:var(--danger);background:var(--danger-tint)}
+.chip2.notsure,.chip2.partial{border-color:var(--amber);color:var(--amber);background:var(--amber-tint)}
+.problems ul{margin:6px 0 0;padding-left:20px}
+.problems .bad{color:var(--danger);font-weight:600}
+.problems .warn{color:var(--amber);font-weight:600}
+.banner{border:1px solid var(--accent);background:var(--accent-tint);border-radius:var(--radius);padding:16px 18px;font-size:1.125rem;line-height:1.45;margin:0 0 20px;max-width:none}
+.banner b{font-weight:700}
+pre.block{font-family:var(--mono);font-size:.875rem;line-height:1.55;background:var(--surface2);border:1px solid var(--line-strong);border-radius:var(--radius);padding:14px 16px;margin:12px 0;white-space:pre-wrap;word-break:break-word;overflow-x:auto}
+.ids{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0}
+.ids span{font-family:var(--mono);font-size:.8125rem;border:1px solid var(--line-strong);border-radius:8px;padding:1px 8px;color:var(--muted)}
+.live{font-weight:600;color:var(--accent-ink);min-height:1.5em}
+/* lightbox */
+#lb{position:fixed;inset:0;z-index:100;background:oklch(0.1 0.01 190 / 0.92);display:flex;align-items:center;justify-content:center;padding:24px}
+#lb img{max-width:100%;max-height:100%;width:auto;height:auto;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);cursor:zoom-out;object-fit:contain}
+#lb{flex-direction:column;gap:10px}#lb img{max-height:calc(100% - 60px)}#lb .lbcap{margin:0;color:oklch(0.92 0.01 190);font-weight:600;max-width:none;text-align:center}
+#lb .x{position:absolute;top:12px;right:12px;min-width:44px;min-height:44px;border-radius:var(--radius);border:1px solid var(--line-strong);background:var(--surface);color:var(--text);cursor:pointer;display:grid;place-items:center}
+ol.steps{margin:0 0 16px;padding-left:1.4rem;max-width:72ch}ol.steps li{margin:4px 0}dl.gloss{margin:8px 0 0;display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;max-width:72ch}dl.gloss dt{font-weight:650}dl.gloss dd{margin:0;color:var(--muted)}
+@media (max-width:640px){.seg{flex-direction:column}.seg .opt{flex:0 0 auto;width:100%;min-height:48px}}
+
+.stars{font-size:.875rem;color:var(--muted);display:inline-flex;gap:14px;flex-wrap:wrap;margin-top:2px}
+.stars b{color:var(--amber);letter-spacing:2px;font-weight:600;margin-left:4px}
+.pcl2{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-top:6px;font-size:.9rem}
+@media (max-width:640px){.pcl2{grid-template-columns:1fr}}
+.pcl2 .p::before{content:"+";margin-right:6px;color:var(--accent-ink);font-weight:700}
+.pcl2 .c::before{content:"\2212";margin-right:6px;color:var(--danger);font-weight:700}
+.pcl2 div{color:var(--text)}
+.visual{margin:0 0 20px}
+.vis3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:860px){.vis3{grid-template-columns:1fr}}
+.vcol{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.vcol.rec{border-color:var(--accent);background:var(--accent-tint)}
+.vh{font-weight:650;margin-bottom:4px}
+.node{border:1px solid var(--line-strong);border-radius:var(--radius);padding:8px 10px;font-weight:600;background:var(--bg)}
+.node small{display:block;font-weight:400;color:var(--muted);font-size:.8125rem}
+.node.bad{border-color:var(--danger);background:var(--danger-tint)}
+.node.good{border-color:var(--accent);background:var(--accent-tint)}
+.arr{text-align:center;color:var(--muted);font-size:.8125rem}
+.vcap{margin:8px 0 0;color:var(--muted);font-size:.875rem}
+.vmx{width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.vmx th,.vmx td{text-align:left;padding:10px 12px;border-top:1px solid var(--line);font-size:.9375rem}
+.vmx thead th{border-top:0;background:var(--surface2);font-size:.875rem}
+.vmx td.y{color:var(--accent-ink);font-weight:600}.vmx td.n{color:var(--danger);font-weight:600}
+ol.flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+@media (max-width:860px){ol.flow{grid-template-columns:1fr}}
+ol.flow li{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:4px}
+ol.flow li.undo{border-color:var(--accent);background:var(--accent-tint)}
+ol.flow li span{color:var(--muted);font-size:.875rem}
+.wdg{margin:0 0 20px}
+.wdg .chip.mock{border-color:var(--amber);background:var(--amber-tint);color:var(--amber)}
+.wdg .tblwrap{overflow-x:auto}
+.wdg img{display:block;max-width:100%;max-height:420px;object-fit:contain}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+  <div class="toprow"><span id="ttl"></span><span id="ptxt" aria-live="polite"></span></div>
+  <div class="bar" id="bar" role="progressbar" aria-label="Answered questions" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="fill"></i></div>
+</div></header>
+<main id="main" class="wrap" tabindex="-1"></main>
+<footer id="foot" class="foot" hidden><div class="wrap footrow" id="footrow"></div></footer>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Enlarged image" hidden>
+  <button type="button" class="x" id="lbx" data-testid="lightbox-close" aria-label="Close image"></button>
+  <img id="lbimg" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+</div>
+<noscript>This tool needs JavaScript.</noscript>
+
+<script>
+/*DATA-START*/
+window.WIZARD = {"storageKey":"factory-complete-r1","title":"Finished factory: 5 decisions","subtitle":"Only you can decide these. Everything else is decided in the spec.","build":"factory-complete round 1, 2026-12-07","purposeLine":"Set how much the factory may do by itself, how it reaches Claude, and when it may interrupt you.","minutes":6,"steps":["Read each question and the recommended answer.","Pick an option, or write your own, or say not sure.","Review and save."],"glossary":[["Live check","A test of a built feature on a real server with real data, done by you today."],["Read-only path","A way to look at a real server that cannot change anything on it (for example the remote Salt tool)."],["Hub lane","One of the remote Claude or other model workers the Runner Hub offers."],["rc","A release candidate build, the step before a real release."]],"coverLine":"Covers FAC-Q1 to FAC-Q5","blockHeader":"FACTORY DECISIONS","footerLine":"End of factory decisions.","idOrder":["FAC-Q1","FAC-Q2","FAC-Q3","FAC-Q4","FAC-Q5"],"rounds":[{"id":"r1","title":"Round 1 of 1: how autonomous","intro":"Five questions. The spec already assumes the recommended answers, so skipping changes nothing.","questionIds":["q-live","q-transport","q-autonomy","q-interrupt","q-usage"]}],"questions":[{"id":"q-live","kind":"single","ids":["FAC-Q1"],"title":"May Claude run live checks itself?","example":"127 backlog items say 'built, waiting for a live check'. Today every one waits for you.","why":"This is the biggest single pile of routine work waiting on you.","recommendation":"Yes, but only through read-only paths. Claude ticks an item only with the real output attached, and anything that needs your hands, an install or a change on a server, stays on your desk.","explain":"\u003cp>Claude would use the read-only remote tool and the audit reader to look at real data and write the evidence into the backlog item. It never changes a server. Items that need an elevated install or a click on a real machine stay as live checks for you.\u003c/p>","choices":[{"id":"ro","label":"Yes, read-only paths only","means":"Claude verifies what can be seen without changing anything and ticks with evidence","out":"READ-ONLY","recommended":true,"pros":["Removes most of the 127 waiting checks from you","Evidence is attached, not claimed"],"cons":["Some items still need you","You must trust the evidence format"],"then":"The factory plans live checks as Claude jobs and shows you only the ones that need your hands."},{"id":"list","label":"Only for a list I approve once","means":"You approve a fixed list of check types, Claude does only those","out":"LIST","pros":["You stay in control of scope"],"cons":["One more thing for you to maintain"],"then":"The factory asks you for the list first."},{"id":"no","label":"No, I do all live checks","means":"Nothing changes","out":"NO","pros":["Nothing runs without you"],"cons":["The pile keeps growing","Misses the 90% target"],"then":"Live checks stay on your desk."}]},{"id":"q-transport","kind":"single","ids":["FAC-Q2"],"title":"How should Claude jobs be run and paid for?","example":"You click Ask Claude on a failed check, or the factory wants to build the next packet. Something must start a Claude worker without you.","why":"Building code needs a Claude session on your PC (the delegate skills only run inside one). Reviewing and diagnosing can run on a hub worker. This decides cost and how far the factory can go.","recommendation":"Hub Claude lanes for reviewing and diagnosing, and a headless Claude run on your PC for building and live checks, with a cap per job and per month. If you do not want the PC option, the factory stops at planning and building stays in threads.","explain":"\u003cp>Hub lanes are already in use but cannot touch your PC. A headless run on the PC can use your tools and skills, cannot ask you questions, and per the vendor docs bills from a separate monthly credit on subscription plans (not yet verified for your account). A third option is a GitHub workflow that reviews pull requests when they open (works when the PC is off; billed to an API key).\u003c/p>","choices":[{"id":"both","label":"Hub for judging, headless on the PC for building","means":"Two transports, each capped","out":"HUB-AND-PC","recommended":true,"pros":["Factory can build as well as plan","Cheapest that works"],"cons":["Headless cost on your account is unverified","Two paths to test"],"then":"The dispatcher uses the hub for reviews and the PC for building."},{"id":"hub","label":"Hub only","means":"Building and live checks stay in threads","out":"HUB-ONLY","pros":["No new spend","One path"],"cons":["Autonomy stops at planning"],"then":"The factory plans and reviews but does not build."},{"id":"all","label":"Hub, PC and a GitHub workflow","means":"Also review pull requests on GitHub when they open","out":"HUB-PC-GITHUB","pros":["Sees cloud-thread PRs, runs when the PC is off"],"cons":["API key and Actions minutes to pay for","More to maintain"],"then":"A GitHub review workflow is added later."}]},{"id":"q-autonomy","kind":"single","ids":["FAC-Q3"],"title":"How far may the factory go without asking you?","example":"Level 1 records and moves things along. Level 2 also queues Claude work and builds. Level 3 also merges into develop when every gate is satisfied.","why":"Without level 3 the factory cannot get close to the 90% target, because merging stays with you. Each level only switches on after the one below has run a clean week in shadow mode.","recommendation":"Plan up to level 3. Starting the next backlog item by itself (level 4) and cutting rc builds (level 5) are separate later questions.","explain":"\u003cp>Level 3 merges only through GitHub's merge button equivalent, never by pushing, and never touches the factory's own checks, CI files, installers, security-sensitive code or dependabot and fork PRs. Those still come to you or a review thread.\u003c/p>","choices":[{"id":"l3","label":"Up to level 3","means":"Record, build, and merge into develop with guard rules","out":"L3","recommended":true,"pros":["Closes the biggest manual loop","Each step proven first"],"cons":["Needs a shadow week first"],"then":"The roadmap includes the merge guard."},{"id":"l2","label":"Up to level 2","means":"Record, build and queue work, you or a thread still merge","out":"L2","pros":["Smaller change"],"cons":["Merging stays manual, so 90% is out of reach"],"then":"No merge packet."},{"id":"l4","label":"Up to level 4 later","means":"Add starting the next item on its own, decided later","out":"L4","pros":["Fully self-feeding"],"cons":["Needs a frozen priority rule; a later question"],"then":"Level 3 now, level 4 asked again after a clean month."}]},{"id":"q-interrupt","kind":"single","ids":["FAC-Q4"],"title":"When may the factory interrupt you?","example":"A decision is waiting. Or the factory itself is unhealthy. Or a job finished.","why":"Calm by default is the goal; but a stuck factory should not stay quiet.","recommendation":"Only for a decision that waits on you and for an unhealthy factory. Everything else is in a daily summary you read when you want to.","explain":"\u003cp>Interrupt means a notification. Summary means a section on the board and one short message a day.\u003c/p>","choices":[{"id":"min","label":"Decisions and unhealthy only","means":"Plus one daily summary","out":"MINIMAL","recommended":true,"pros":["Calm"],"cons":["You find out about finished work later"],"then":"Notifications are limited to two kinds."},{"id":"more","label":"Also when work finishes","means":"A message per finished item","out":"MORE","pros":["You see progress live"],"cons":["Reintroduces routine attention"],"then":"Finished items notify you."},{"id":"none","label":"Never, I will open the board","means":"No notifications","out":"NONE","pros":["No interruptions"],"cons":["A stuck decision can wait for days"],"then":"The board is the only place."}]},{"id":"q-usage","kind":"single","ids":["FAC-Q5"],"title":"How much Claude usage may the factory spend?","example":"The week is at 96% today. The factory's own jobs count against the same pool.","why":"The factory must not use up what you need for your own work.","recommendation":"Let the factory spend up to 90% of the weekly pool and keep 10% of every five-hour window free for you. Past that, jobs wait for the reset and the board says when.","explain":"\u003cp>The guard uses the usage the hub reports for its Claude workers (a proxy for your own quota; your interactive use is invisible to it). Waiting is shown as 'Waiting for usage', never as a failure.\u003c/p>","choices":[{"id":"r10","label":"Keep 10% free for me","means":"Factory stops at 90% of the weekly pool and 90% of a five-hour window","out":"RESERVE-10","recommended":true,"pros":["You can always work"],"cons":["Slightly slower"],"then":"The dispatcher stops new jobs at 90%."},{"id":"r0","label":"Spend to 100% before the reset","means":"Matches your earlier pacing rule","out":"RESERVE-0","pros":["Fastest"],"cons":["You may be locked out of your own work"],"then":"The dispatcher stops only at 100%."},{"id":"r25","label":"Keep 25% free","means":"More conservative","out":"RESERVE-25","pros":["Safest for you"],"cons":["Factory waits more"],"then":"The dispatcher stops at 75%."}]}],"deps":[{"ids":["FAC-Q1","FAC-Q2"],"note":"Live checks that run as Claude jobs need a transport, so Q1 and Q2 are read together."}],"images":{},"item":"factory-complete","roundId":"R1","revision":1};
+/*DATA-END*/
+</script>
+
+<script>
+(function(){
+'use strict';
+var W = window.WIZARD;
+var main = document.getElementById('main');
+var foot = document.getElementById('foot');
+var footrow = document.getElementById('footrow');
+if(!W){ main.textContent='No WIZARD data found.'; return; }
+document.title = W.title || 'Decision wizard';
+document.getElementById('ttl').textContent = W.title || '';
+
+/* ---------- helpers ---------- */
+function h(tag, attrs){
+  var e=document.createElement(tag), k, v, i, kids=[].slice.call(arguments,2);
+  attrs=attrs||{};
+  for(k in attrs){
+    v=attrs[k];
+    if(v==null||v===false) continue;
+    if(k==='class') e.className=v;
+    else if(k==='text') e.textContent=v;
+    else if(k==='html') e.innerHTML=v;
+    else if(k.slice(0,2)==='on') e.addEventListener(k.slice(2),v);
+    else e.setAttribute(k, v===true?'':v);
+  }
+  kids=[].concat.apply([],kids);
+  for(i=0;i<kids.length;i++){
+    if(kids[i]==null||kids[i]===false) continue;
+    e.append(kids[i].nodeType?kids[i]:document.createTextNode(String(kids[i])));
+  }
+  return e;
+}
+function icon(d){
+  var s=document.createElement('span');
+  s.setAttribute('aria-hidden','true'); s.style.display='grid';
+  s.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
+  return s;
+}
+var CHECK='M5 12.5l4.5 4.5L19 7.5';
+function one(s){ return String(s||'').replace(/\s+/g,' ').trim(); }
+function trunc(s,n){ s=one(s); return s.length>n? s.slice(0,n-1).replace(/\s+$/,'')+'\u2026' : s; }
+function plural(n,w){ return n+' '+w+(n===1?'':'s'); }
+
+/* ---------- data indexes ---------- */
+var qById={}, order=[];
+(W.questions||[]).forEach(function(q){ qById[q.id]=q; });
+(W.rounds||[]).forEach(function(r,ri){ (r.questionIds||[]).forEach(function(id){ if(qById[id]) order.push({id:id,ri:ri}); }); });
+function items(q){ return q.items||[]; }
+function qIds(q){ return (q.kind==='bulk'||q.kind==='perItem') && items(q).length ? items(q).map(function(i){return i.id;}) : (q.ids||[]); }
+function choiceById(q,id){ var c=q.choices||[]; for(var i=0;i<c.length;i++) if(c[i].id===id) return c[i]; return null; }
+function qIndex(id){ for(var i=0;i<order.length;i++) if(order[i].id===id) return i; return -1; }
+
+/* ---------- state ---------- */
+var KEY='wizard:'+(W.storageKey||'default');
+function fresh(){ return {screen:'welcome', qi:0, ri:0, review:false, ans:{}}; }
+var S=fresh();
+var hl=null;
+try{
+  var raw=localStorage.getItem(KEY);
+  if(raw){
+    var p=JSON.parse(raw);
+    if(p && typeof p==='object' && p.ans && typeof p.ans==='object'){
+      S.ans=p.ans;
+      if(['welcome','q','break','review','final'].indexOf(p.screen)>=0) S.screen=p.screen;
+      if(typeof p.qi==='number' && p.qi>=0 && p.qi<order.length) S.qi=p.qi;
+      if(typeof p.ri==='number' && p.ri>=0 && p.ri<(W.rounds||[]).length) S.ri=p.ri;
+      S.review=!!p.review;
+    }
+  }
+}catch(e){}
+if(!order.length) S.screen='welcome';
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function A(q){
+  var a=S.ans[q.id];
+  if(!a || typeof a!=='object') a=S.ans[q.id]={};
+  if(!a.mode) a.mode=null;
+  if(!Array.isArray(a.sel)) a.sel=[];
+  if(!a.per||typeof a.per!=='object') a.per={};
+  if(!a.exc||typeof a.exc!=='object') a.exc={};
+  if(typeof a.ctext!=='string') a.ctext='';
+  if(typeof a.note!=='string') a.note='';
+  a.noteOpen=!!a.noteOpen;
+  return a;
+}
+
+/* ---------- answer logic ---------- */
+function status(q){
+  var a=A(q), its, n;
+  if(a.mode==='notsure') return 'notsure';
+  if(a.mode==='custom') return a.ctext.trim()?'custom':'none';
+  if(a.mode==='choice'){
+    if(q.kind==='perItem'){
+      its=items(q); n=its.filter(function(it){return choiceById(q,a.per[it.id]);}).length;
+      return (n===its.length&&n>0)?'answered':(n>0?'partial':'none');
+    }
+    return a.sel.filter(function(id){return choiceById(q,id);}).length?'answered':'none';
+  }
+  return 'none';
+}
+function isDone(q){ var s=status(q); return s==='answered'||s==='custom'; }
+function outFor(c,id){
+  if(c.outById && c.outById[id]!=null) return String(c.outById[id]);
+  if(c.out!=null) return String(c.out);
+  return String(c.label||'');
+}
+function lines(q){
+  var a=A(q), st=status(q), res=[];
+  var note=a.note.trim()?' (note: '+trunc(a.note,200)+')':'';
+  var firstId=qIds(q)[0];
+  qIds(q).forEach(function(id){
+    var t, c;
+    if(st==='notsure') t='NOT SURE (wants more explanation)';
+    else if(st==='custom') t=(id===firstId)?'CUSTOM - '+trunc(a.ctext,200):'CUSTOM - same as '+firstId;
+    else if(q.kind==='perItem'){
+      c=a.mode==='choice'?choiceById(q,a.per[id]):null;
+      t=c?outFor(c,id):'NOT ANSWERED (not approved)';
+    }
+    else if(st!=='answered') t='NOT ANSWERED (not approved)';
+    else if(q.kind==='multi'){
+      t=(q.choices||[]).filter(function(ch){return a.sel.indexOf(ch.id)>=0;}).map(function(ch){return outFor(ch,id);}).join(', ');
+    }
+    else if(q.kind==='bulk'){
+      c=choiceById(q,a.sel[0]);
+      if(c.bulk==='none' || (c.bulk==='except' && a.exc[id])) t='NOT APPROVED (discuss)';
+      else t=(c.out!=null)?outFor(c,id):'APPROVE';
+    }
+    else t=outFor(choiceById(q,a.sel[0]),id);
+    res.push([id,t+(id===firstId?note:'')]);
+  });
+  return res;
+}
+function idPairs(){
+  var m={}, ids=(W.idOrder||[]).slice(), out=[];
+  order.forEach(function(o){ lines(qById[o.id]).forEach(function(p){ m[p[0]]=p[1]; }); });
+  Object.keys(m).forEach(function(id){ if(ids.indexOf(id)<0) ids.push(id); });
+  ids.forEach(function(id){ out.push([id, m[id]||'NOT ANSWERED (not approved)']); });
+  return out;
+}
+function blockText(){
+  var out=[W.blockHeader||''];
+  idPairs().forEach(function(p){ out.push(p[0]+': '+p[1]); });
+  if(W.footerLine){ out.push(''); out.push(W.footerLine); }
+  return out.join('\n');
+}
+function conflicts(){
+  var m={}; idPairs().forEach(function(p){ m[p[0]]=p[1]; });
+  return (W.deps||[]).filter(function(r){
+    var k=(r.ids||[]).map(function(id){ return /^APPROVE/.test(m[id]||'')?1:0; });
+    return k.some(function(x){return x;}) && k.some(function(x){return !x;});
+  }).map(function(r){ return r.note; });
+}
+function summary(q){
+  var a=A(q), st=status(q), its, n;
+  if(st==='none') return 'No answer yet';
+  if(st==='notsure') return 'Not sure, wants more explanation';
+  if(st==='custom') return trunc(a.ctext,100);
+  if(q.kind==='perItem'){ its=items(q); return its.map(function(it){var c=choiceById(q,a.per[it.id]); return it.id+': '+(c?c.label:'not answered');}).join(' | '); }
+  if(q.kind==='multi') return (q.choices||[]).filter(function(c){return a.sel.indexOf(c.id)>=0;}).map(function(c){return c.label;}).join(', ');
+  var c=choiceById(q,a.sel[0]); var s=c?c.label:'';
+  if(q.kind==='bulk' && c && c.bulk==='except'){ n=items(q).filter(function(it){return a.exc[it.id];}).length; s+=' ('+n+' not approved)'; }
+  return s;
+}
+var CHIP={answered:'Answered',none:'Not answered',notsure:'Not sure',custom:'Custom',partial:'Partly answered'};
+
+/* ---------- progress ---------- */
+var fill=document.getElementById('fill'), ptxt=document.getElementById('ptxt'), bar=document.getElementById('bar');
+function updateProgress(){
+  var total=order.length, done=order.filter(function(o){return isDone(qById[o.id]);}).length;
+  var pct=total?Math.round(done/total*100):0, where;
+  fill.style.width=pct+'%'; bar.setAttribute('aria-valuenow',String(pct));
+  if(S.screen==='q') where='Round '+(order[S.qi].ri+1)+' of '+W.rounds.length;
+  else if(S.screen==='break') where='Round '+(S.ri+1)+' of '+W.rounds.length+' done';
+  else if(S.screen==='review') where='Review';
+  else if(S.screen==='final') where='Final answer';
+  else where='Not started';
+  ptxt.textContent=done+' of '+total+' answered. '+where;
+}
+
+/* ---------- lightbox ---------- */
+var hlItem=null;
+var lb=document.getElementById('lb'), lbimg=document.getElementById('lbimg'), lbx=document.getElementById('lbx'), lbFrom=null;
+lbx.appendChild(icon('M6 6l12 12M18 6L6 18'));
+var lbcap=document.createElement('p'); lbcap.className='lbcap'; lbcap.setAttribute('aria-hidden','true'); lb.appendChild(lbcap);
+function openLb(src,alt){
+  lbFrom=document.activeElement; lbimg.src=src; lbimg.alt=alt||''; lbcap.textContent=alt||'';
+  lb.hidden=false; main.setAttribute('inert',''); document.querySelector('.top').setAttribute('inert',''); foot.setAttribute('inert','');
+  lbx.focus();
+}
+function closeLb(){
+  lb.hidden=true; lbimg.removeAttribute('src');
+  main.removeAttribute('inert'); document.querySelector('.top').removeAttribute('inert'); foot.removeAttribute('inert');
+  if(lbFrom && document.contains(lbFrom)) lbFrom.focus();
+}
+lbx.addEventListener('click',closeLb);
+lb.addEventListener('click',function(e){ if(e.target===lb||e.target===lbimg) closeLb(); });
+
+/* ---------- compare ---------- */
+function imgSrc(k){ return k ? ((W.images&&W.images[k])||k) : null; }
+function shot(label,key,cap,note){
+  var src=imgSrc(key), box=h('div',{class:'shot'}), alt=label+(cap?': '+cap:'');
+  box.append(h('span',{class:'chip',text:label}));
+  if(!src) box.append(h('div',{class:'missing',text:'Image not available'}));
+  else{
+    var img=h('img',{src:src,alt:alt,loading:'eager'});
+    box.append(h('button',{type:'button',class:'imgbtn','aria-label':'Enlarge image: '+alt,onclick:function(){openLb(src,alt);}},img));
+  }
+  if(note) box.append(h('p',{class:'note',text:note}));
+  return box;
+}
+function renderCompare(c){
+  var w=h('div',{class:'cmp'});
+  if(c.heading) w.append(h('p',{class:'cmph',text:c.heading}));
+  if(c.caption) w.append(h('p',{class:'cap',text:c.caption}));
+  var g=h('div',{class:'cmp-grid'+(c.stack?' stack':'')});
+  g.append(shot('Prototype promised',c.proto,c.caption,c.protoNote));
+  if(c.built) g.append(shot('Real build does',c.built,c.caption,c.builtNote));
+  else{
+    var bt=c.builtText||{title:'',lines:[]}, box=h('div',{class:'shot'});
+    box.append(h('span',{class:'chip',text:'Real build does'}));
+    box.append(h('div',{class:'textcard'}, h('strong',{text:bt.title||''}), h('ul',{}, (bt.lines||[]).map(function(l){return h('li',{text:l});}))));
+    if(c.builtNote) box.append(h('p',{class:'note',text:c.builtNote}));
+    g.append(box);
+  }
+  w.append(g);
+  return w;
+}
+
+/* ---------- widgets (image / table / callout) ---------- */
+var BADGE={screenshot:'Screenshot',mockup:'Mockup (not built)',diagram:'Diagram'};
+function renderWidget(g){
+  var w=h('div',{class:'wdg','data-testid':'widget-'+g.type});
+  if(g.type==='image'){
+    var box=shot(BADGE[g.kind]||'Image',g.src,g.alt||'',g.caption);
+    if(g.kind==='mockup') box.firstChild.classList.add('mock');
+    w.append(box);
+  }else if(g.type==='table'){
+    w.append(h('div',{class:'tblwrap'}, h('table',{class:'vmx'},
+      h('thead',{}, h('tr',{}, (g.headers||[]).map(function(t){return h('th',{text:t});}))),
+      h('tbody',{}, (g.rows||[]).map(function(r){return h('tr',{}, r.map(function(t){return h('td',{text:t});}));})))));
+  }else if(g.type==='callout'){
+    w.append(h('div',{class:'panel '+(g.tone==='warn'?'amber':'accent'),role:'note',text:g.text||''}));
+  }
+  return w;
+}
+
+/* ---------- navigation ---------- */
+function go(screen,extra){
+  S.screen=screen; if(extra) for(var k in extra) S[k]=extra[k];
+  save(); render(true);
+}
+function curQ(){ return qById[order[S.qi].id]; }
+function next(){
+  if(S.review) return go('review',{review:false});
+  var o=order[S.qi], n=order[S.qi+1];
+  if(!n) go('review'); else if(n.ri!==o.ri) go('break',{ri:o.ri}); else go('q',{qi:S.qi+1});
+}
+function back(){
+  if(S.qi===0) return go(S.review?'review':'welcome',{review:false});
+  go('q',{qi:S.qi-1});
+}
+function rerender(tid){
+  var open=[].slice.call(document.querySelectorAll('details[data-k][open]')).map(function(d){return d.dataset.k;});
+  var y=window.scrollY;
+  render(false);
+  [].slice.call(document.querySelectorAll('details[data-k]')).forEach(function(d){ if(open.indexOf(d.dataset.k)>=0) d.open=true; });
+  window.scrollTo(0,y);
+  if(tid){
+    var el=[].slice.call(document.querySelectorAll('[data-testid]')).filter(function(e){return e.dataset.testid===tid;})[0];
+    if(el) el.focus({preventScroll:true});
+  }
+}
+function refreshNext(){
+  updateProgress();
+  var b=[].slice.call(document.querySelectorAll('[data-testid="next"]'))[0];
+  if(b && S.screen==='q'){ b.textContent=nextLabel(curQ()); b.className=nextCls(curQ()); }
+}
+function nextCls(q){ return (S.review||status(q)==='answered'||status(q)==='custom'||status(q)==='notsure')?'btn primary':'btn secondary'; }
+function nextLabel(q){
+  if(S.review) return 'Back to Review';
+  var st=status(q);
+  return (st==='answered'||st==='custom'||st==='notsure')?'Next':'Skip for now';
+}
+
+/* ---------- answer actions ---------- */
+function pick(q,c){
+  var a=A(q); hl=c.id;
+  if(q.kind==='multi'){
+    if(a.mode!=='choice'){ a.sel=[]; a.mode='choice'; }
+    var i=a.sel.indexOf(c.id);
+    if(i>=0) a.sel.splice(i,1);
+    else if(c.exclusive) a.sel=[c.id];
+    else{ a.sel=a.sel.filter(function(id){var x=choiceById(q,id); return x&&!x.exclusive;}); a.sel.push(c.id); }
+    a.sel=(q.choices||[]).map(function(x){return x.id;}).filter(function(id){return a.sel.indexOf(id)>=0;});
+    if(!a.sel.length) a.mode=null;
+  }else{ a.mode='choice'; a.sel=[c.id]; }
+  save();
+}
+function pickGeneric(q,mode){
+  var a=A(q), multi=q.kind==='multi';
+  hl=null;
+  if(a.mode===mode && multi) a.mode=null; else a.mode=mode;
+  a.sel=[];
+  save();
+}
+
+/* ---------- screens ---------- */
+function optRow(o){
+  var b=h('button',{type:'button',class:'opt'+(o.gen?' gen':'')+(o.checked?' sel':''),role:o.role,'aria-checked':String(!!o.checked),'data-testid':o.tid,onclick:o.onclick});
+  var m=h('span',{class:'mark '+(o.role==='radio'?'r':'c'),'aria-hidden':'true'}); m.append(icon(CHECK));
+  var line=h('span',{class:'optline'}, h('span',{text:o.label}), o.badge?h('span',{class:'badge',text:'My pick'}):null);
+  var rt=null; if(o.ratings&&o.ratings.length){ rt=h('span',{class:'stars'}, o.ratings.map(function(r){ var n=Math.max(0,Math.min(5,r[1])); return h('span',{'aria-label':r[0]+' '+n+' of 5'}, r[0], h('b',{'aria-hidden':'true',text:'\u2605'.repeat(n)+'\u2606'.repeat(5-n)})); })); }
+  var pc=null; if((o.pros&&o.pros.length)||(o.cons&&o.cons.length)){ pc=h('span',{class:'pcl2'}, h('span',{}, (o.pros||[]).map(function(x){return h('div',{class:'p',text:x});})), h('span',{}, (o.cons||[]).map(function(x){return h('div',{class:'c',text:x});}))); }
+  b.append(m, h('span',{class:'optbody'}, line, o.means?h('span',{class:'means',text:o.means}):null, rt, pc, o.cost?h('span',{class:'cost',text:o.cost}):null));
+  return b;
+}
+function itemBody(it){
+  var body=h('div',{class:'ibody'});
+  if(it.text) body.append(h('p',{text:it.text}));
+  (it.compare||[]).forEach(function(c){ body.append(renderCompare(c)); });
+  return body;
+}
+function genericRows(q,a,role){
+  var rows=[];
+  if(q.allowCustom!==false) rows.push(optRow({tid:'custom-'+q.id,role:role,gen:true,checked:a.mode==='custom',label:'Custom answer',
+    onclick:function(){ pickGeneric(q,'custom'); rerender(a.mode==='custom'?'custom-text-'+q.id:'custom-'+q.id); }}));
+  if(a.mode==='custom' && q.allowCustom!==false){
+    var ta=h('textarea',{'data-testid':'custom-text-'+q.id,'aria-label':'Custom answer',placeholder:'Type your answer'});
+    ta.value=a.ctext;
+    ta.addEventListener('input',function(){ a.ctext=ta.value; save(); refreshNext(); });
+    rows.push(h('div',{class:'sub-panel'},ta));
+  }
+  if(q.allowNotSure!==false) rows.push(optRow({tid:'notsure-'+q.id,role:role,gen:true,checked:a.mode==='notsure',label:'Not sure, explain more',
+    onclick:function(){ pickGeneric(q,'notsure'); rerender('notsure-'+q.id); }}));
+  if(a.mode==='notsure' && q.allowNotSure!==false){
+    var ex=h('div',{class:'panel amber sub-panel','data-testid':'explain-'+q.id,role:'region','aria-label':'More explanation'});
+    var inner=h('div',{}); inner.innerHTML=q.explain||'<p>No further explanation provided.</p>';
+    ex.append(inner);
+    rows.push(ex);
+  }
+  return rows;
+}
+
+/* "Explain more" fold: why we recommend, pros/cons per choice, extra details */
+function moreBlock(q){
+  var rows=(q.choices||[]).filter(function(c){ return c.then; });
+  if(!q.recommendation && !rows.length && !q.details) return null;
+  var d=h('details',{class:'more','data-k':'more-'+q.id,'data-testid':'more-detail'});
+  d.append(h('summary',{text:'Explain more'}));
+  if(q.recommendation) d.append(h('h3',{text:'Why we recommend it'}), h('p',{text:q.recommendation}));
+  if(rows.length){
+    var list=h('div',{class:'pcl','data-testid':'pros'});
+    rows.forEach(function(c){
+      var body=h('div',{}), pc=h('div',{class:'pc'});
+      if(0&&c.pros&&c.pros.length) pc.append(h('div',{}, h('h3',{text:'Pros'}), h('ul',{}, c.pros.map(function(x){return h('li',{text:x});}))));
+      if(0&&c.cons&&c.cons.length) pc.append(h('div',{}, h('h3',{text:'Cons'}), h('ul',{}, c.cons.map(function(x){return h('li',{text:x});}))));
+      if(pc.children.length) body.append(pc);
+      if(c.then) body.append(h('p',{class:'then'}, h('b',{text:'What happens next: '}), c.then));
+      list.append(h('div',{class:'pcrow'}, h('h3',{text:c.label}), body));
+    });
+    d.append(list);
+  }
+  if(q.details){ var r=h('div',{class:'rich'}); r.innerHTML=q.details; d.append(r); }
+  return d;
+}
+
+/* "bulk" visual strip: one tile per item, detail panel opens inline below */
+var openTile=null;
+function bulkStrip(q,a){
+  var sc=a.mode==='choice'?choiceById(q,a.sel[0]):null, exc=!!(sc&&sc.bulk==='except');
+  var wrap=h('div',{class:'strip','data-testid':'items-'+q.id});
+  var grid=h('div',{class:'tiles'}), host=h('div',{class:'tilehost',id:'tp-'+q.id}), tiles=[];
+  function show(it){
+    openTile=it?{q:q.id,id:it.id}:null;
+    tiles.forEach(function(t){ var on=!!it&&t.it.id===it.id; t.btn.setAttribute('aria-expanded',String(on)); t.cell.classList.toggle('open',on); });
+    host.replaceChildren();
+    if(!it) return;
+    var close=h('button',{type:'button',class:'btn secondary','data-testid':'tile-close',onclick:function(){
+      show(null); var t=tiles.filter(function(x){return x.it.id===it.id;})[0]; if(t) t.btn.focus();
+    }},'Close');
+    var p=h('section',{class:'panel tilepanel','aria-label':'Details for '+it.id});
+    p.append(h('div',{class:'tilehead'}, h('h2',{text:it.id+': '+it.label}), close), itemBody(it));
+    host.append(p);
+    host.scrollIntoView({block:'nearest'});
+  }
+  items(q).forEach(function(it){
+    var src=imgSrc(it.thumb);
+    var btn=h('button',{type:'button',class:'tilebtn','data-testid':'tile-'+it.id,'aria-expanded':'false','aria-controls':'tp-'+q.id},
+      src?h('img',{class:'thumb',src:src,alt:'',loading:'eager'}):h('span',{class:'thumbtxt','aria-hidden':'true',text:it.id}),
+      h('span',{class:'tlabel',text:it.label}),
+      h('span',{class:'tid',text:it.id}));
+    var cell=h('div',{class:'tile'+(exc&&a.exc[it.id]?' flag':'')}, btn);
+    btn.addEventListener('click',function(){ show(openTile&&openTile.q===q.id&&openTile.id===it.id?null:it); });
+    if(exc){
+      var on=!!a.exc[it.id];
+      var tg=h('button',{type:'button',class:'flagbtn'+(on?' sel':''),role:'checkbox','aria-checked':String(on),'aria-label':'Needs discussion: '+it.id+': '+it.label,'data-testid':'except-'+it.id});
+      var m=h('span',{class:'mark c','aria-hidden':'true'}); m.append(icon(CHECK));
+      tg.append(m,h('span',{text:'Needs discussion'}));
+      tg.addEventListener('click',function(){
+        a.exc[it.id]=!a.exc[it.id]; var v=!!a.exc[it.id];
+        tg.classList.toggle('sel',v); cell.classList.toggle('flag',v); tg.setAttribute('aria-checked',String(v)); save();
+      });
+      cell.append(tg);
+    }
+    tiles.push({it:it,btn:btn,cell:cell});
+    grid.append(cell);
+  });
+  wrap.append(grid,host);
+  if(exc) wrap.insertBefore(h('p',{class:'small muted',text:'Mark the tiles that need discussion. The rest are approved.'}),grid);
+  if(openTile&&openTile.q===q.id){ var cur=items(q).filter(function(i){return i.id===openTile.id;})[0]; if(cur) show(cur); }
+  return wrap;
+}
+
+function recLine(q){
+  var rc=(q.choices||[]).filter(function(x){return x.recommended;});
+  if(!rc.length && !q.why) return null;
+  var p=h('p',{class:'banner','data-testid':'recommendation',style:'font-size:1rem;margin:0 0 16px'});
+  if(rc.length) p.append('My pick: ', h('b',{text:rc.map(function(x){return x.label;}).join(' + ')}), '. ');
+  if(q.why) p.append(q.why);
+  return p;
+}
+
+function renderQuestion(q){
+  var a=A(q), idx=qIndex(q.id), o=order[idx], multi=q.kind==='multi';
+  var w=h('div',{class:'q'});
+  w.append(h('p',{class:'counter',text:'Question '+(idx+1)+' of '+order.length+'  \u00b7  '+String(W.rounds[o.ri].title).replace(/^Round \d+ of \d+: /,'')}));
+  w.append(h('h1',{text:q.title,tabindex:'-1',id:'qtitle'}));
+  var rl0=recLine(q); if(rl0) w.append(rl0);
+  (q.compare||[]).forEach(function(c){ w.append(renderCompare(c)); });
+  if(q.visual){ var vz=h('div',{class:'visual'}); vz.innerHTML=q.visual; w.append(vz); }
+  (q.widgets||[]).forEach(function(g){ w.append(renderWidget(g)); });
+  if(q.example) w.append(h('p',{class:'example'}, h('b',{text:'In everyday terms:'}), ' ', q.example));
+
+  if(q.kind==='bulk' && items(q).length) w.append(bulkStrip(q,a));
+
+  if(q.kind==='perItem'){
+    var list=h('div',{class:'list2'});
+    items(q).forEach(function(it){
+      var row=h('div',{class:'pi'});
+      row.append(h('h3',{text:it.id+': '+it.label}), itemBody(it));
+      var seg=h('div',{class:'seg',role:'radiogroup','aria-label':'Answer for '+it.id+': '+it.label});
+      (q.choices||[]).forEach(function(c){
+        seg.append(optRow({tid:'choice-'+it.id+'-'+c.id,role:'radio',checked:a.mode==='choice'&&a.per[it.id]===c.id,label:c.label,badge:false,
+          onclick:function(){ a.mode='choice'; a.per[it.id]=c.id; hl=c.id; save(); rerender('choice-'+it.id+'-'+c.id); }}));
+      });
+      row.append(seg);
+      list.append(row);
+    });
+    w.append(list);
+    w.append(h('div',{class:'choices',role:'radiogroup','aria-label':'Other answers'}, genericRows(q,a,'radio')));
+  }else{
+    var role=multi?'checkbox':'radio';
+    var group=h('div',{class:'choices',role:multi?'group':'radiogroup','aria-label':'Your answer'});
+    (q.choices||[]).forEach(function(c){
+      group.append(optRow({tid:'choice-'+c.id,role:role,checked:a.mode==='choice'&&a.sel.indexOf(c.id)>=0,label:c.label,means:c.means,cost:c.cost,badge:c.recommended,ratings:c.ratings,pros:c.pros,cons:c.cons,
+        onclick:function(){ pick(q,c); rerender('choice-'+c.id); }}));
+    });
+    
+    genericRows(q,a,role).forEach(function(r){ group.append(r); });
+    w.append(group);
+  }
+
+  if(a.mode){
+    var nb=h('div',{class:'notebox'});
+    nb.append(h('button',{type:'button',class:'btn text','data-testid':'note-toggle','aria-expanded':String(a.noteOpen),
+      onclick:function(){ a.noteOpen=!a.noteOpen; save(); rerender(a.noteOpen?'note-'+q.id:'note-toggle'); }},
+      a.noteOpen?'Hide note':(a.note.trim()?'Edit note':'Add a note')));
+    if(a.noteOpen){
+      var nt=h('textarea',{'data-testid':'note-'+q.id,'aria-label':'Note for this question',placeholder:'Optional note'});
+      nt.value=a.note;
+      nt.addEventListener('input',function(){ a.note=nt.value; save(); });
+      nb.append(h('div',{style:'margin-top:6px'},nt));
+    }
+    w.append(nb);
+  }
+
+  var mb=moreBlock(q); if(mb) w.append(mb);
+  main.append(w);
+
+  footrow.replaceChildren(
+    h('button',{type:'button',class:'btn secondary','data-testid':'back',onclick:back},'Back'),
+    h('button',{type:'button',class:nextCls(q),'data-testid':'next',onclick:next},nextLabel(q))
+  );
+  foot.hidden=false;
+}
+
+function renderWelcome(){
+  var total=order.length, R=W.rounds.length;
+  var any=Object.keys(S.ans).some(function(k){ var q=qById[k]; return q && status(q)!=='none'; });
+  var w=h('div',{});
+  w.append(h('h1',{text:W.title||'',class:'wide'}));
+  if(W.subtitle) w.append(h('p',{class:'muted',text:W.subtitle}));
+  w.append(h('p',{text:W.purposeLine||''}));
+  w.append(h('p',{class:'muted',text:(W.build||'')+(W.build?'. ':'')+total+' questions in '+R+(R===1?' round':' rounds')+', about '+W.minutes+' minutes.'}));
+  if(W.steps&&W.steps.length){ w.append(h('h2',{text:'How it works'})); w.append(h('ol',{class:'steps'}, W.steps.map(function(t){return h('li',{text:t});}))); }
+  if(W.glossary&&W.glossary.length){ var gd=h('details',{class:'more','data-k':'gloss'}); gd.append(h('summary',{text:'Words used here'})); gd.append(h('dl',{class:'gloss'}, W.glossary.map(function(g){return [h('dt',{text:g[0]}),h('dd',{text:g[1]})];}).reduce(function(a,b){return a.concat(b);},[]))); w.append(gd); }
+  w.append(h('p',{class:'muted','data-testid':'ids',text:W.coverLine||''}));
+  var act=h('div',{class:'actions'});
+  act.append(h('button',{type:'button',class:'btn primary','data-testid':'start',onclick:function(){
+    go('q',{qi:any?S.qi:0,review:false});
+  }},any?'Resume':'Start'));
+  if(any){
+    var armed=false;
+    var clr=h('button',{type:'button',class:'btn text','data-testid':'clear',onclick:function(){
+      if(!armed){ armed=true; clr.textContent='Click again to clear all answers'; return; }
+      S=fresh(); hl=null; save(); render(true);
+    }},'Clear saved answers');
+    act.append(clr);
+  }
+  w.append(act);
+  main.append(w);
+}
+
+function renderBreak(){
+  var r=W.rounds[S.ri], nr=W.rounds[S.ri+1];
+  var qs=(r.questionIds||[]).map(function(id){return qById[id];}).filter(Boolean);
+  var done=qs.filter(isDone).length;
+  var un=qs.filter(function(q){return !isDone(q) && status(q)!=='notsure';});
+  var ns=qs.filter(function(q){return status(q)==='notsure';});
+  var w=h('div',{});
+  w.append(h('h1',{text:'Round '+(S.ri+1)+' done: '+r.title,tabindex:'-1'}));
+  w.append(h('p',{text:done+' of '+qs.length+' answered in this round.'}));
+  if(un.length||ns.length){
+    var pl=h('div',{class:'panel danger problems'});
+    if(un.length){
+      pl.append(h('p',{class:'bad',text:'Not answered:'}));
+      pl.append(h('ul',{}, un.map(function(q){
+        return h('li',{}, h('button',{type:'button',class:'btn text','data-testid':'jump-'+q.id,onclick:function(){go('q',{qi:qIndex(q.id),review:false});}},'Question '+(qIndex(q.id)+1)+': '+q.title));
+      })));
+    }
+    if(ns.length){
+      pl.append(h('p',{class:'warn',text:'Marked not sure: '+ns.map(function(q){return 'Question '+(qIndex(q.id)+1);}).join(', ')}));
+    }
+    w.append(pl);
+  }
+  w.append(h('h2',{text:nr?'Next round: '+nr.title:'That was the last round'}));
+  w.append(h('p',{class:'muted',text:nr?(nr.intro||''):'Review all answers next.'}));
+  w.append(h('div',{class:'actions'},
+    h('button',{type:'button',class:'btn primary','data-testid':'next',onclick:function(){ nr? go('q',{qi:qIndex(nr.questionIds.filter(function(id){return qById[id];})[0]||order[0].id),review:false}) : go('review',{review:false}); }}, nr?'Continue':'Review answers'),
+    h('button',{type:'button',class:'btn secondary','data-testid':'back',onclick:function(){
+      var last=qs[qs.length-1]; go('q',{qi:qIndex(last.id),review:false});
+    }},'Back'),
+    h('button',{type:'button',class:'btn text','data-testid':'review-now',onclick:function(){go('review',{review:false});}},'Review everything now')
+  ));
+  main.append(w);
+}
+
+function renderReview(){
+  var w=h('div',{});
+  w.append(h('h1',{text:'Review your answers',tabindex:'-1',class:'wide'}));
+  var un=order.filter(function(o){var s=status(qById[o.id]); return s==='none'||s==='partial';}).length;
+  var ns=order.filter(function(o){return status(qById[o.id])==='notsure';}).length;
+  var cf=conflicts();
+  var pr=h('div',{class:'panel problems '+((un||cf.length)?'danger':(ns?'amber':'accent')),'data-testid':'problems',role:'status'});
+  if(!un&&!ns&&!cf.length) pr.append(h('p',{text:'No problems found. Every question has an answer.'}));
+  else{
+    var ul=h('ul',{});
+    if(un) ul.append(h('li',{class:'bad',text:un+' not answered'}));
+    if(ns) ul.append(h('li',{class:'warn',text:ns+' marked not sure'}));
+    cf.forEach(function(n){ ul.append(h('li',{class:'bad',text:'Conflict: '+n})); });
+    pr.append(ul);
+  }
+  w.append(pr);
+  W.rounds.forEach(function(r,ri){
+    var qs=(r.questionIds||[]).filter(function(id){return qById[id];});
+    if(!qs.length) return;
+    w.append(h('h2',{text:'Round '+(ri+1)+': '+r.title}));
+    var rows=h('div',{class:'rows'});
+    qs.forEach(function(id){
+      var q=qById[id], i=qIndex(id), st=status(q);
+      rows.append(h('button',{type:'button',class:'row','data-testid':'review-row-'+id,
+        'aria-label':'Question '+(i+1)+': '+q.title+'. '+CHIP[st]+'. Edit.',
+        onclick:function(){ go('q',{qi:i,review:true}); }},
+        h('span',{class:'n',text:String(i+1)}),
+        h('span',{class:'rt'}, h('span',{class:'t',style:'display:block',text:q.title}), h('span',{class:'a',text:summary(q)})),
+        h('span',{class:'chip2 '+st,text:CHIP[st]})));
+    });
+    w.append(rows);
+  });
+  w.append(h('div',{class:'actions'},
+    h('button',{type:'button',class:'btn primary','data-testid':'to-final',onclick:function(){go('final',{review:false});}},'Continue to final answer'),
+    h('button',{type:'button',class:'btn secondary','data-testid':'back',onclick:function(){go('q',{qi:S.qi,review:false});}},'Back to questions')
+  ));
+  main.append(w);
+}
+
+/* ---------- answers object (saved or downloaded) ---------- */
+function answerFor(q){
+  var a=A(q), st=status(q), sel=[], per={}, exc={}, out={}, c;
+  lines(q).forEach(function(p){ out[p[0]]=p[1]; });
+  if(a.mode==='choice' && q.kind==='perItem'){
+    items(q).forEach(function(it){ if(choiceById(q,a.per[it.id])) per[it.id]=a.per[it.id]; });
+  }else if(a.mode==='choice'){
+    sel=a.sel.filter(function(id){return choiceById(q,id);});
+    c=choiceById(q,sel[0]);
+    if(q.kind==='bulk' && c && c.bulk==='except') items(q).forEach(function(it){ if(a.exc[it.id]) exc[it.id]=true; });
+  }
+  return {questionId:q.id, ids:qIds(q),
+    status:st==='answered'?'answered':st==='custom'?'custom':st==='notsure'?'not-sure':'unanswered',
+    selected:sel, perItem:per, exceptions:exc, custom:st==='custom'?a.ctext.trim():'', note:a.note.trim(), out:out};
+}
+function getAnswers(){
+  return {schema:1, item:W.item||null, roundId:W.roundId||null, revision:W.revision||null,
+    submittedAt:new Date().toISOString(), buildId:W.build||'',
+    answers:order.map(function(o){return answerFor(qById[o.id]);}), block:blockText()};
+}
+window.__DECISIONS__={getAnswers:getAnswers};
+function download(ans){
+  var name=String(W.roundId||W.storageKey||'round').replace(/[^A-Za-z0-9._-]/g,'_')+'.answers.json';
+  var url=URL.createObjectURL(new Blob([JSON.stringify(ans,null,2)],{type:'application/json'}));
+  var link=h('a',{href:url,download:name}); document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  return 'Downloaded. Run decisions.mjs submit <file> ('+name+')';
+}
+function post(ans){
+  return fetch('./api/answers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ans)})
+    .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){
+      return (r.ok&&j.ok)?'Saved to '+j.path:'Not saved: '+(j.error||('server answered '+r.status)); }); });
+}
+function saveAnswers(live){
+  var ans=getAnswers();
+  fetch('./api/ping').then(function(r){return r.json();}).then(function(j){return !!(j&&j.ok===true);},function(){return false;})
+    .then(function(served){ return served?post(ans):download(ans); })
+    .then(function(msg){ live.textContent=msg; },function(e){ live.textContent='Not saved: '+e.message; });
+}
+
+function copyText(t){
+  function fallback(){
+    var ta=document.createElement('textarea'); ta.value=t; ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;left:-9999px;top:0';
+    document.body.appendChild(ta); ta.select();
+    var ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
+    document.body.removeChild(ta); return ok;
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    return navigator.clipboard.writeText(t).then(function(){return true;},function(){return fallback();});
+  }
+  return Promise.resolve(fallback());
+}
+
+function renderFinal(){
+  var w=h('div',{});
+  w.append(h('h1',{text:'Your answer block',tabindex:'-1',class:'wide'}));
+  if(W.finalInstruction){
+    var bn=h('div',{class:'banner','data-testid':'instruction',role:'note'}); bn.innerHTML=W.finalInstruction; w.append(bn);
+  }
+  var pairs=idPairs();
+  var unIds=pairs.filter(function(p){return /^NOT ANSWERED/.test(p[1]);}).length;
+  var cf=conflicts();
+  if(unIds||cf.length){
+    var wp=h('div',{class:'panel danger problems','data-testid':'warning',role:'alert'});
+    var ul=h('ul',{});
+    if(unIds) ul.append(h('li',{class:'bad',text:plural(unIds,'item')+' not answered (printed as not approved).'}));
+    cf.forEach(function(n){ ul.append(h('li',{class:'bad',text:'Conflict: '+n})); });
+    wp.append(h('p',{text:'Check before you send. You can still copy.'}), ul);
+    w.append(wp);
+  }
+  var text=blockText();
+  w.append(h('pre',{class:'block','data-testid':'block',tabindex:'0','aria-label':'Answer block',text:text}));
+  var live=h('span',{class:'live','aria-live':'polite','data-testid':'copied'});
+  var saved=h('p',{class:'live','aria-live':'polite','data-testid':'saved'});
+  w.append(h('div',{class:'actions',style:'margin-top:0'},
+    h('button',{type:'button',class:'btn primary','data-testid':'copy',onclick:function(){
+      copyText(text).then(function(ok){ live.textContent=ok?'Copied':'Copy failed. Select the text and copy it by hand.'; });
+    }},'Copy answer block'),
+    h('button',{type:'button',class:'btn secondary','data-testid':'save',onclick:function(){ saveAnswers(saved); }},'Save answers'),
+    live));
+  w.append(saved);
+  var rem=W.rounds.filter(function(r){ return (r.questionIds||[]).some(function(id){return qById[id]&&!isDone(qById[id]);}); });
+  w.append(h('p',{class:'muted',style:'margin-top:16px','data-testid':'remaining',
+    text:rem.length?('Rounds still with unanswered questions: '+rem.map(function(r){return r.title;}).join(', ')):('Remaining rounds: none. All '+W.rounds.length+' rounds are answered.')}));
+  w.append(h('div',{class:'actions'},
+    h('button',{type:'button',class:'btn secondary','data-testid':'edit-answers',onclick:function(){go('review',{review:false});}},'Edit answers')));
+  main.append(w);
+}
+
+function render(fade){
+  updateProgress();
+  main.replaceChildren(); foot.hidden=true;
+  main.classList.remove('fade'); void main.offsetWidth;
+  if(fade) main.classList.add('fade');
+  var s=S.screen;
+  if(s==='q' && order.length) renderQuestion(curQ());
+  else if(s==='break') renderBreak();
+  else if(s==='review') renderReview();
+  else if(s==='final') renderFinal();
+  else renderWelcome();
+  if(fade){
+    window.scrollTo(0,0);
+    var hd=main.querySelector('h1'); (hd||main).focus({preventScroll:true});
+  }
+}
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown',function(e){
+  if(!lb.hidden){
+    if(e.key==='Escape'){ e.preventDefault(); closeLb(); }
+    else if(e.key==='Tab'){ e.preventDefault(); lbx.focus(); }
+    return;
+  }
+  var t=e.target;
+  if(t && /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName)) return;
+  if(e.ctrlKey||e.metaKey||e.altKey||S.screen!=='q') return;
+  var q=curQ();
+  if(e.key==='ArrowRight'){ e.preventDefault(); next(); }
+  else if(e.key==='ArrowLeft'){ e.preventDefault(); back(); }
+  else if(/^[1-9]$/.test(e.key) && q.kind!=='perItem'){
+    var c=(q.choices||[])[+e.key-1];
+    if(c){ pick(q,c); rerender('choice-'+c.id); }
+  }
+});
+
+render(false);
+})();
+</script>
+</body>
+</html>

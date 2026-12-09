@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -137,6 +138,9 @@ type simRec struct {
 	// SQL adds the SQL service's sample files (requests, waits, schedulers, memory grants, tempdb, file stalls,
 	// availability-group state). SQLLocked answers them as a folder this account may not read.
 	SQL, SQLLocked bool
+	// IIS adds the IIS request-log rows (three sites) and the http queue rows (three pools) to every sample, with one
+	// stretch of each state the charts can show (see simIISRows).
+	IIS bool
 }
 
 func f64(v float64) *float64 { return &v }
@@ -183,6 +187,10 @@ func (r simRec) build() *simBB {
 		s.NetIn, s.NetOut = u64p(netTotal), u64p(netTotal/3)
 		s.DiskCPU = &blackbox.DiskCPUGroup{CPU: &blackbox.CPUSplit{QueueLength: f64(c / 20), PrivilegedPct: f64(c / 6), DPCPct: f64(0)}}
 		s.TCP = &blackbox.TCPGroup{RetransmitsPerSec: f64(c / 50), States: []blackbox.TCPStateCount{{State: 5, Count: uint32(40 + c)}, {State: 11, Count: uint32(c / 4)}}}
+		if r.IIS {
+			s.IISLog = simIISRows(r, t, step, seq == 1)
+			s.HTTP = simHTTPRows(r.Start.UTC().Truncate(time.Second), t, step)
+		}
 		top, share := "System", 1.0
 		if c > 80 && r.Busy != "" {
 			top, share = r.Busy, c-5
@@ -289,6 +297,124 @@ func (r simRec) build() *simBB {
 	}
 	bb.status = st
 	return bb
+}
+
+// Demo numbers. Not a reading of any server.
+//
+// simIISRows gives one sample's IIS request-log group for the three demo sites, or nil in the stretch where the
+// reading was "off". Every stretch below is counted in minutes from the recording's start, so the same states come
+// back at the same place whatever the demo clock is:
+//
+//	 20 to  35  W3SVC2 answers mostly 503 (exact 503s)         40 to  55  W3SVC1 has requests over 5 s and 30 s
+//	 61:30       restart note : every site shows "reset"       70 to  80  W3SVC2 has counts but no time-taken column
+//	 85 to  95  W3SVC12 has counts, layout not confirmed       100 to 130  no iisLog group at all (reading was off)
+//	130         first read after that: every site "reset"      140 to 150  W3SVC1 is behind (backlog, byte cap hit)
+//	160 to 170  W3SVC12 is unreadable (no counts)              175 to 185  W3SVC12 had a real zero requests
+//	210         W3SVC1 and W3SVC2 roll over to the next file
+func simIISRows(r simRec, t time.Time, step time.Duration, first bool) *blackbox.IISLogGroup {
+	start := r.Start.UTC().Truncate(time.Second)
+	at := func(from, to float64) bool {
+		d := t.Sub(start).Minutes()
+		return d >= from && d < to
+	}
+	if at(100, 130) {
+		return nil
+	}
+	// the first sample after the reading was off, or after a restart note, attaches the cursor: a reset with no counts
+	reset := first || at(130, 130+step.Minutes())
+	for _, m := range r.Markers {
+		if m.Kind == blackbox.EventRestart && !t.Before(m.T) && t.Before(m.T.Add(step)) {
+			reset = true
+		}
+	}
+	k := int(t.Sub(start) / step)
+	g := &blackbox.IISLogGroup{}
+	if !reset {
+		g.CoverSec = uint32(step / time.Second) //nolint:gosec // whole seconds of a small demo step
+	}
+	sites := []struct {
+		name, label string
+		base        int
+	}{{"W3SVC1", "Default Web Site", 150}, {"W3SVC2", "Orders API", 60}, {"W3SVC12", "", 20}}
+	for i, si := range sites {
+		site := blackbox.IISLogSite{Name: si.name, SiteName: si.label}
+		if reset {
+			site.Flags = []string{blackbox.IISLogFlagReset}
+			g.Sites = append(g.Sites, site)
+			continue
+		}
+		// normal traffic: a slow wave and a small deterministic wobble, about 4% 4xx, a few 3xx, no 5xx
+		req := si.base + si.base/6*((k*7+i*5)%11-5)/5
+		n3, n4 := req/16, req/25
+		var n5, n503 int
+		timed, o1, o5, o30 := req, req/80, 0, 0
+		p50, p95, p99, mx := uint32(40+8*i), uint32(250+40*i), uint32(600+90*i), uint32(900+150*i)
+		switch {
+		case si.name == "W3SVC2" && at(20, 35):
+			n5 = req * 6 / 10
+			n503 = n5
+			p50, p95, p99, mx = 900, 5000, 10000, 29000
+			o1, o5 = timed/3, timed/20
+		case si.name == "W3SVC1" && at(40, 55):
+			o1, o5, o30 = timed*3/10, timed/12, timed/50
+			p50, p95, p99, mx = 800, 7000, 31000, 58000
+		}
+		counts := &blackbox.IISLogCounts{
+			Requests: uint64(req), Status2xx: uint64(req - n3 - n4 - n5), Status3xx: uint64(n3), Status4xx: uint64(n4), //nolint:gosec // demo counts are small and not negative
+			Status5xx: uint64(n5), Status503: uint64(n503),
+		}
+		times := &blackbox.IISLogTimes{
+			Timed: uint64(timed), Over1s: uint64(o1), Over5s: uint64(o5), Over30s: uint64(o30), //nolint:gosec // demo counts are small and not negative
+			P50Ms: p50, P95Ms: p95, P99Ms: p99, MaxMs: mx,
+		}
+		site.IISLogCounts, site.IISLogTimes = counts, times
+		switch {
+		case si.name == "W3SVC2" && at(70, 80):
+			site.IISLogTimes = nil
+			site.Flags = []string{blackbox.IISLogFlagNoTime}
+		case si.name == "W3SVC12" && at(85, 95):
+			site.IISLogTimes = nil
+			site.Flags = []string{blackbox.IISLogFlagUnverified}
+		case si.name == "W3SVC1" && at(140, 150):
+			site.BehindBytes = uint64(2<<20) + uint64(k%40)*(64<<10) //nolint:gosec // demo counts are small and not negative
+			site.Flags = []string{blackbox.IISLogFlagBehind}
+			g.ReadCapped = true
+		case si.name == "W3SVC12" && at(160, 170):
+			site.IISLogCounts, site.IISLogTimes = nil, nil
+			site.Flags = []string{blackbox.IISLogFlagUnreadable}
+		case si.name == "W3SVC12" && at(175, 185):
+			site.IISLogCounts, site.IISLogTimes = &blackbox.IISLogCounts{}, nil
+		case si.name != "W3SVC12" && at(210, 210+step.Minutes()):
+			site.Flags = []string{blackbox.IISLogFlagRollover}
+		}
+		g.Sites = append(g.Sites, site)
+	}
+	return g
+}
+
+// simHTTPRows gives one sample's http.sys queue rows for the three demo pools: size 0 almost always. OrdersPool queues
+// 40 to 400 requests (oldest 3 to 20 seconds) from minute 20 to 35 of the recording, with a rejected burst from minute 28
+// to 30. Demo numbers. Not a reading of any server.
+func simHTTPRows(start, t time.Time, step time.Duration) *blackbox.HTTPGroup {
+	d := t.Sub(start).Minutes()
+	k := int(t.Sub(start) / step)
+	q := func(pool string, arrival float64) blackbox.HTTPQueue {
+		return blackbox.HTTPQueue{Pool: pool, CurrentQueueSize: f64(0), MaxQueueItemAge: f64(0), RejectedRequests: f64(0), ArrivalRate: f64(arrival)}
+	}
+	def := q("DefaultAppPool", float64(8+k%5))
+	orders := q("OrdersPool", float64(4+k%3))
+	dotted := q("api.example.com pool", float64(1+k%2))
+	if d >= 20 && d < 35 {
+		frac := (d - 20) / 15            // 0 to 1 over the stretch
+		wave := 1 - 2*math.Abs(frac-0.5) // up to the middle, then down again
+		orders.CurrentQueueSize = f64(math.Round(40 + 360*wave))
+		orders.MaxQueueItemAge = f64(math.Round(3 + 17*wave))
+		orders.ArrivalRate = f64(float64(40 + k%7))
+		if d >= 28 && d < 30 {
+			orders.RejectedRequests = f64(float64(5 + (k%5)*5))
+		}
+	}
+	return &blackbox.HTTPGroup{Queues: []blackbox.HTTPQueue{def, orders, dotted}, ApplicationQueueRequests: f64(0)}
 }
 
 /* ------------------------------------------------------------- the world */
@@ -819,7 +945,7 @@ func demoBlackboxes(now time.Time) (*memBBStore, *simWorld, *simPC) {
 	boxes := []seedBox{
 		{name: "web-a", loc: "http://127.0.0.1:7788", thisPC: true, rec: simRec{
 			Name: "web-a", Start: four, End: now.Add(-5 * time.Second), Now: now, CPU: spike, Busy: "w3wp",
-			Key: "ubk-demo-a-NOT-A-REAL-KEY", SQL: true,
+			Key: "ubk-demo-a-NOT-A-REAL-KEY", SQL: true, IIS: true,
 			// A short hiccup (90 seconds) well before the busy stretch.
 			Skip: [][2]time.Time{{now.Add(-3 * time.Hour), now.Add(-3*time.Hour + 90*time.Second)}},
 			// Things that happened, for the "What happened" view: two crash dumps, a restart and some Windows events.

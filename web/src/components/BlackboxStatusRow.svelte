@@ -6,8 +6,10 @@
   import Chip from './BlackboxStatusChip.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
 
-  let { item, cards, last, onOpen }: { item: BlackboxItem; cards: AreaCard[]; last: string; onOpen: () => void } = $props();
+  let { item, cards, last, onOpen, onCharts }: { item: BlackboxItem; cards: AreaCard[]; last: string; onOpen: () => void; onCharts: () => void } = $props();
   const row = $derived(statusRow(cards, item, last));
+  const noReading = $derived(!item.facts?.lastSample);
+  const wait = $derived(T.chartsWait(item.facts?.intervalSeconds));
 </script>
 
 <div class="row-top">
@@ -17,7 +19,14 @@
   {#if row.on}<span class="state good"><Icon kind="rec" size={14} />{T.recorderOn}</span>{/if}
 </div>
 <p>{row.line}</p>
-<div><button type="button" class="btn" data-open-for={item.id} data-act="open-status" aria-label={BB_TEXT.openStatus + ': ' + item.name} onclick={onOpen}>{BB_TEXT.openStatus}</button></div>
+<div>
+  <div class="row-btns">
+    <button type="button" class="btn" data-open-for={item.id} data-act="open-status" aria-label={BB_TEXT.openStatus + ': ' + item.name} onclick={onOpen}>{BB_TEXT.openStatus}</button>
+    <button type="button" class="btn" data-act="open-charts" data-where="row" data-charts-for={item.id} aria-label={T.chartsLabel(item.name)}
+      disabled={noReading} title={noReading ? wait : undefined} aria-describedby={noReading ? 'cc-row-' + item.id : undefined} onclick={onCharts}><Icon kind="chart" />{T.charts}</button>
+  </div>
+  {#if noReading}<p class="cc-note" id={'cc-row-' + item.id}>{wait}</p>{/if}
+</div>
 
 <style>
   .row-top { font-size: 14px; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text); }
@@ -26,6 +35,9 @@
   .state { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--tone-ok); }
   p { margin: 0; font-size: 13px; }
   .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
-  .btn:hover { border-color: var(--accent); }
-  @media (max-width: 600px) { .btn { min-height: 44px; } }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:disabled { opacity: .45; border-style: dashed; cursor: not-allowed; }
+  .row-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: 14px; line-height: 1.5; color: var(--text-2); }
+  p.cc-note { margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--text); }
+  @media (max-width: 600px) { .btn { min-height: 44px; } .row-btns .btn { flex: 1 1 auto; justify-content: center; } }
 </style>

@@ -45,3 +45,29 @@ func TestNewSecuresExistingRoot(t *testing.T) {
 		t.Error("root lost its protected DACL on a second New")
 	}
 }
+
+// In the shared layout the installer owns the cases folder and its access list. New with KeepRootACL leaves that list exactly as it
+// found it, so a person who may not change it (not an administrator) still gets a store.
+func TestNewKeepRootACLLeavesRootAlone(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "cases")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		sd, err := windows.GetNamedSecurityInfo(root, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sd.String()
+	}
+	before := read()
+	s := newStoreAt(t, root, storetest.RandomProtector(), func(o *Options) { o.KeepRootACL = true })
+	if after := read(); after != before {
+		t.Errorf("KeepRootACL changed the root's access list:\nbefore %s\nafter  %s", before, after)
+	}
+	// A case made in it is still owner-only: the folder inside is protected even though the root is not.
+	info := mustCreate(t, s, "Shared case")
+	if !daclProtected(t, filepath.Join(root, string(info.ID))) {
+		t.Error("a case folder in a kept root lost its protected DACL")
+	}
+}

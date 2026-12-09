@@ -86,6 +86,11 @@ export async function configureBuilt(page, fixture, url) {
     }
     return route.fulfill({ status: 501, json: { error: 'No fidelity fixture for ' + request.method() + ' ' + address.pathname } });
   });
+  // The charts window asks for the recording's readings. This fixture has none, so the share "does not answer": a staged refusal the window is meant to show, not a failed request.
+  await page.route('**/api/blackbox/*/series', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    return route.fulfill({ status: 502, headers: { 'x-fidelity-expected': '1' }, json: { error: 'The recording share did not answer.', reason: 'unreachable', what: 'The recording share did not answer.', next: 'Check that the share is reachable, then press Try again.' } });
+  });
   let stopped = false, started = false, diskFreed = false;
   for (const [path, body, flag] of [['this-pc/snapshot', { dir: snap.folder + '\\snapshots\\status-2026-12-03-1616.json', bytes: 2048, recordings: 1, logs: 0 }], ['this-pc/stop', { ok: true, started: false }, true], ['this-pc/start', { ok: true, started: true }, false]]) {
     await page.route('**/api/blackbox/' + path, async (route) => {

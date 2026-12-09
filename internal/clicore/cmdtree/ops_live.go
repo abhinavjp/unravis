@@ -168,6 +168,9 @@ The window is required, at most 24 hours and must end no later than now. Control
 	fl.IntVar(&f.top, "top", 0, "most groups of a breakdown, 1 to 50 (default 10)")
 	fl.StringVar(&f.zone, "zone", "", "IANA time zone name for hourOfDay and rollup, such as Europe/Paris (default UTC)")
 	fl.Float64Var(&f.slowMs, "slow-ms", 0, "milliseconds from which a call counts as slow in rollup, 1 to 3600000 (default 1000)")
+	for _, name := range []string{"source", "op", "kind", "outcome", "controller", "action", "metric", "dim", "zone"} {
+		_ = fl.SetAnnotation(name, opsFreeTextFlag, []string{"1"})
+	}
 	return c
 }
 

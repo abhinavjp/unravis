@@ -65,6 +65,9 @@ const clean = {
 };
 assert.deepEqual((await evaluate(clean)).findings, []);
 assert.deepEqual((await evaluate({ ...clean, [fragment]: note('BL-20, flow-group-other, /api/flow/go/extra') })).findings, []);
+// A parity line such as "MCP: no, <reason>" or "Code mode: later: BL-9" names no tool, so the word "no" in a note links nothing.
+const parityWords = { ...clean, [BACKLOG]: clean[BACKLOG] + '\r\n- [ ] **BL-3** A screen. Parity: CLI exists. MCP: no, written reason. Code mode: later: BL-9 reason', [fragment]: note('BL-2 and flow-group: there is no change here, later it grows') };
+assert.equal(matchRule(await evaluate(parityWords), 'R5').length, 0);
 assert.deepEqual((await evaluate(files, { mode: 'pr', changed: new Map([[BACKLOG, [[4, 4]]]]) })).findings
   .filter((finding) => finding.rule !== 'R5'), []);
 const implied = await evaluate({

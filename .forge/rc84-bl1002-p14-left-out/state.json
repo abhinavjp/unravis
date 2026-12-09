@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "item": "rc84-bl1002-p14-left-out",
+  "title": "BL-1002 P-14: recorder counts the IIS sites it leaves out (fix)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:53:11.381Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:53:11.381Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:53:11.381Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:53:11.381Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:53:11.381Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:3d5009a"
+          ],
+          "rev": "3d5009ade9715926b86ecae2f7f8b0f0c3f060e8",
+          "at": "2026-12-08T17:53:12.720Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3d5009a"
+          ],
+          "rev": "3d5009ade9715926b86ecae2f7f8b0f0c3f060e8",
+          "at": "2026-12-08T17:53:31.054Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-08T17:53:31.054Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:53:11.381Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T17:53:11.381Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T17:53:11.381Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1002 P-14: recorder counts the IIS sites it leaves out (fix)"
+    },
+    {
+      "at": "2026-12-08T17:53:11.381Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:53:11.381Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:53:11.381Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:53:11.381Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:53:11.381Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T17:53:11.381Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc84-bl1002-p14-left-out\",\"thread\":null,\"backlog\":[\"BL-1002\"]}"
+    },
+    {
+      "at": "2026-12-08T17:53:12.720Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-08T17:53:31.054Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc84-bl1002-p14-left-out",
+    "thread": null,
+    "backlog": [
+      "BL-1002"
+    ]
+  }
+}

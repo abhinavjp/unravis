@@ -64,7 +64,10 @@ const original = [
   "node tools/completeness/test-click-matrix.mjs"
 ]
 const entries = parseList(fs.readFileSync(path.join(root, 'tools/ci/tool-tests.txt'), 'utf8'))
-assert.deepEqual(entries.map(e => e.command), [...original, 'node tools/ci/test-run-tool-tests.mjs'])
+// The manifest may grow: every original entry stays, in order; new packets append one line each; no entry is doubled.
+const commands = entries.map(e => e.command)
+assert.deepEqual(commands.slice(0, original.length + 1), [...original, 'node tools/ci/test-run-tool-tests.mjs'])
+assert.equal(new Set(commands).size, commands.length)
 const workflow = fs.readFileSync(path.join(root, '.github/workflows/fast-gate.yml'), 'utf8').replaceAll('\r\n', '\n')
 const step = workflow.split('      - name: Checks that always run (tests of the CI tools, action pins)')[1]?.split('\n      - name:')[0]
 assert.equal(step?.trim(), 'run: |\n          set -euo pipefail\n          node tools/ci/run-tool-tests.mjs')
