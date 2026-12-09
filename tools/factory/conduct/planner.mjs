@@ -1,5 +1,7 @@
 import { deriveItem } from './derive.mjs';
 import { action, actionKey } from './actions.mjs';
+import { escalationActions } from './escalation.mjs';
+import { dailySummary } from './daily-summary.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import stages from '../stages.json' with { type: 'json' };
 
@@ -41,13 +43,14 @@ const sameRepo = (pr) => {
 // to store records by actionId. An unjoinable row leaves start history unknown.
 // The observation timestamp is the clock. No filesystem, clock or network reads occur here.
 // Malformed rows (null or non-object elements) are skipped; this function never throws on them.
-export function plan(facts, state, ledger, requests, usage) {
+export function plan(facts, state, ledger, requests, usage, { wiring = false } = {}) {
   facts = isObj(facts) ? facts : {};
   if (usage === undefined) usage = facts.usage;
   const now = strictUtc(facts.generatedAt);
   const since = Number.isFinite(now) ? facts.generatedAt : null;
   const recheck = iso(now + interval);
   const output = new Map();
+  const health = [];
   const add = (value) => { if (!output.has(value.key)) output.set(value.key, value); };
   const wait = (item, key, why, at = recheck, evidence = []) => add(action({
     key, kind: 'wait', item, why, since,
@@ -144,10 +147,32 @@ export function plan(facts, state, ledger, requests, usage) {
       }
       const links = linksOf(entry);
       const clean = { ...entry, blockers: rows(entry.blockers) };
+      for (const stage of stages.order) {
+        const latest = new Map(rows(entry.stages?.[stage]?.gates).map((record) => [record.name, record]));
+        for (const record of latest.values()) {
+          if (record.manual !== true || !itemName(record.name)) continue;
+          wait(item, actionKey(item, 'hand-recorded', stage, record.name),
+            `${record.name} (hand-recorded): ${record.result}`, recheck, list(record.evidence).filter((ref) => typeof ref === 'string'));
+        }
+      }
       if (!links.pr && !links.branch && !links.thread && !list(links.backlog).length) {
         wait(item, actionKey(item, 'unlinked'), 'Unlinked work item');
       }
-      const inputs = isObj(facts.items) && isObj(facts.items[item]) ? facts.items[item] : {};
+      const supplied = isObj(facts.items) && isObj(facts.items[item]) ? facts.items[item] : {};
+      const inputs = { ...supplied,
+        attestationReader: supplied.attestationReader ?? facts.attestationReader,
+        prepush: supplied.prepush ?? (facts.prepush?.result?.head === pr?.head?.sha ? facts.prepush : undefined) };
+      const statuses = github?.heads?.[pr?.head?.sha]?.statuses;
+      const seenStatuses = new Set();
+      for (const status of rows(statuses)) {
+        if (typeof status.context !== 'string' || seenStatuses.has(status.context)) continue;
+        seenStatuses.add(status.context);
+        const name = status.context.startsWith('factory/') ? status.context.slice(8) : '';
+        if (itemName(name) && typeof status.description === 'string' && status.description.endsWith(' (hand-recorded)')) {
+          wait(item, actionKey(item, 'hand-recorded-status', name), `${name} (hand-recorded): ${status.state}`,
+            recheck, [status.target_url].filter((ref) => typeof ref === 'string' && ref.length));
+        }
+      }
       if (pr?.merged_at && Number.isSafeInteger(pr.number) && sha(pr.merge_commit_sha)) {
         // closeOnMerge requires a recorded PR link and independently verifies the merge.
         // A branch-name match is only trusted against a complete pull list, a develop base and a same-repo head.
@@ -177,12 +202,31 @@ export function plan(facts, state, ledger, requests, usage) {
       const requiredChecks = inputs.requiredChecks ?? github.heads?.[pr.head.sha]?.requiredChecks?.map((check) => check.name);
       const derived = deriveItem({ ...inputs, requiredChecks, rounds: list(inputs.rounds ?? validRounds).filter(isObj), state: clean, pr, head: pr.head.sha, github });
       const required = stages.requiredGates[entry.stage] ?? [];
-      if (derived.eligible) {
-        add(action({ key: actionKey(item, 'advance', entry.stage), kind: 'auto', item,
-          why: `All ${entry.stage} gates passed`, since: entry.stages?.[entry.stage]?.updatedAt ?? since,
+      const coverage = derived.gates['no-coverage-loss'];
+      const localCoverage = Boolean(inputs.prepush);
+      // The legacy pure-planner interface predates regression facts. Conduct
+      // always enables wiring and treats even an incomplete local result as evidence.
+      const checkCoverage = localCoverage && (wiring || inputs.prepush?.result?.regression);
+      if (checkCoverage && coverage.state !== 'pass') {
+        const why = `no-coverage-loss is ${coverage.state}`;
+        wait(item, actionKey(item, 'no-coverage-loss', coverage.state), why, recheck, coverage.evidence);
+        health.push({ kind: 'no-coverage-loss', reason: why, since, evidence: coverage.evidence });
+      }
+      const cloudCoverage = derived.gates['ci-green'].state === 'pass';
+      if (!localCoverage && !cloudCoverage && derived.eligible) {
+        wait(item, actionKey(item, 'no-coverage-loss', 'cloud-unknown'),
+          `Coverage is not locally evidenced and cloud CI is ${derived.gates['ci-green'].state}`);
+      }
+      if (derived.eligible && (checkCoverage ? coverage.state === 'pass' : localCoverage || cloudCoverage)) {
+        const carried = required.map((name) => derived.gates[name]?.carriedFrom).filter(Boolean);
+        add({ ...action({ key: actionKey(item, 'advance', entry.stage), kind: 'auto', item,
+          why: `All ${entry.stage} gates passed${carried.length ? ` (carried-from ${[...new Set(carried)].join(', ')})` : ''}`,
+          since: entry.stages?.[entry.stage]?.updatedAt ?? since,
           command: { type: 'advance', from: entry.stage, head: pr.head.sha },
           guard: { level: 1, head: pr.head.sha, noBlockers: true },
-          evidence: required.flatMap((name) => derived.gates[name]?.evidence ?? []) }));
+          evidence: required.flatMap((name) => derived.gates[name]?.evidence ?? []) }),
+          ...(!localCoverage ? { note: 'Coverage was not locally evidenced; cloud CI passed',
+            cloudEvidence: derived.gates['ci-green'].evidence } : {}) });
         continue;
       }
       if (clean.blockers.some((blocker) => !blocker.resolvedAt)) {
@@ -216,5 +260,20 @@ export function plan(facts, state, ledger, requests, usage) {
       wait(item, actionKey(item, 'malformed-input'), 'Work item inputs are malformed');
     }
   }
+  if (wiring && facts.sessions) {
+    for (const entry of escalationActions(facts.sessions, facts.generatedAt).actions) add(entry);
+  }
+  let summary;
+  if (wiring) {
+    try {
+      summary = dailySummary([...output.values()], {
+        ...facts, rounds: rows(facts.rounds), health: [...rows(facts.health), ...health],
+      });
+    } catch {
+      summary = dailySummary([], { generatedAt: facts.generatedAt,
+        health: [{ kind: 'summary-unknown', reason: 'malformed summary inputs', since, evidence: [] }] });
+    }
+  }
+  if (summary) add({ ...summary, kind: 'note' });
   return [...output.values()].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 }
