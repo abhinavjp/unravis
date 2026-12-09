@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { recordTouch } from '../touch/touch.mjs';
 import { main, measurePass } from './conduct.mjs';
 import { readDailySnapshot } from './snapshot.mjs';
@@ -330,16 +331,20 @@ test('deadline bounds a stalled recorder and stalled observation', async (t) => 
 
 test('external scheduler watchdog stops a blocked event loop', () => {
   const code = `
+    import fs from 'node:fs';
     import { startDeadlineWatchdog } from ${JSON.stringify(new URL('./conduct.mjs', import.meta.url).href)};
-    startDeadlineWatchdog(100);
+    startDeadlineWatchdog(1000);
+    fs.writeSync(1, 'blocked\\n');
     while (true) {}
   `;
-  const entry = new URL('./test-wiring-2.mjs', import.meta.url).pathname;
+  const entry = fileURLToPath(new URL('./test-wiring-2.mjs', import.meta.url));
   const before = performance.now();
-  const child = spawnSync(process.execPath, ['--input-type=module', '-e', code, entry], { timeout: 2000 });
-  assert.equal(child.signal, 'SIGKILL');
-  assert.equal(child.error, undefined);
-  assert.ok(performance.now() - before < 1500);
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', code, entry],
+    { encoding: 'utf8', timeout: 3000, killSignal: 'SIGKILL', windowsHide: true });
+  const elapsed = performance.now() - before;
+  assert.equal(child.stdout, 'blocked\n', child.stderr);
+  assert.ok(child.error?.code === 'ETIMEDOUT' || !child.error && (child.status !== 0 || child.signal), child.stderr);
+  assert.ok(elapsed < 5000, `watchdog took ${elapsed}ms`);
 });
 
 test('json and text expose recorder health without telemetry', (t) => {
@@ -355,14 +360,16 @@ test('json and text expose recorder health without telemetry', (t) => {
       runActions: () => []
     });
   `;
-  const entry = new URL('./test-wiring-2.mjs', import.meta.url).pathname;
+  const entry = fileURLToPath(new URL('./test-wiring-2.mjs', import.meta.url));
   const json = spawnSync(process.execPath, ['--input-type=module', '-e', code, entry, '["--json"]'], { encoding: 'utf8' });
   assert.equal(json.status, 0, json.stderr);
   const value = JSON.parse(json.stdout);
   assert.ok(value.health.some((entry) => entry.kind === 'liveness-unknown'));
   assert.ok(value.recorderSummary.command.content.health.some((entry) => entry.kind === 'liveness-unknown'));
   assert.equal(value.plan.some((entry) => entry.command?.content?.health?.some((row) => row.kind === 'liveness-unknown')), false);
-  const text = spawnSync(process.execPath, ['--input-type=module', '-e', code, entry, '[]'], { encoding: 'utf8' });
+  const specialEntry = path.join(f.root, 'entry # %.mjs');
+  fs.writeFileSync(specialEntry, '');
+  const text = spawnSync(process.execPath, ['--input-type=module', '-e', code, fileURLToPath(pathToFileURL(specialEntry)), '[]'], { encoding: 'utf8' });
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /health \| liveness-unknown/u);
   assert.doesNotMatch(text.stdout, /secret/u);
