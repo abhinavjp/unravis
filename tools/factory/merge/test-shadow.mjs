@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,7 +23,7 @@ const digest = (text) => createHash('sha256').update(text).digest('hex');
 function input(rev = head, file = 'web/app.js') {
   const observed = (entries) => ({ head: rev, complete: true, entries });
   return {
-    pr: { head: rev, author: 'owner', headRepo: 'owner/repo', baseRepo: 'owner/repo', base: 'develop' },
+    pr: { head: rev, state: 'open', author: 'owner', headRepo: 'owner/repo', baseRepo: 'owner/repo', base: 'develop' },
     files: observed([{ filename: file, status: 'modified' }]), labels: observed([]),
     blockers: observed([]), risk: observed([{ path: file, risky: false }]),
     statuses: observed(gates.map((gate) => ({ context: `factory/${gate}`, state: 'success', rev }))),
@@ -97,7 +99,34 @@ test('wrong-plan-resets-streak-not-history', (t) => {
   assert.equal(result.comparisons[5].result, 'wrong');
   assert.equal(result.correctPlans, 10);
   assert.equal(result.streak, 5);
-  assert.equal(result.eligible, true);
+  assert.equal(result.eligible, false);
+  for (let i = 12; i <= 16; i++) {
+    f.add(i, i);
+    outcomes.push(event(i));
+  }
+  assert.equal(report(f.read(), outcomes).streak, 10);
+  assert.equal(report(f.read(), outcomes).eligible, true);
+});
+
+test('trailing-streak-requires-distinct-prs-and-no-pending-or-wrong', (t) => {
+  const f = fixture(t);
+  const outcomes = series(f, 10);
+  f.add(11, 11, head, 'tools/factory/merge/guard.mjs');
+  outcomes.push(event(11));
+  assert.equal(report(f.read(), outcomes).eligible, false);
+  for (let i = 12; i <= 20; i++) {
+    f.add(i, i);
+    outcomes.push(event(i));
+  }
+  const rev = 'b'.repeat(40);
+  f.add(12, 21, rev);
+  outcomes.push(event(12, 'merged', 100, rev));
+  assert.equal(report(f.read(), outcomes).eligible, false);
+  f.add(21, 22);
+  outcomes.push(event(21));
+  assert.equal(report(f.read(), outcomes).eligible, true);
+  f.add(22, 23);
+  assert.equal(report(f.read(), outcomes).eligible, false);
 });
 
 test('revert-marks-incorrect', (t) => {
@@ -214,6 +243,37 @@ test('evidence-binds-tree', (t) => {
   assert.match(verify(3, { ...options, now: base + 1000 }).reason, /ten correct/u);
 });
 
+test('generated-evidence-enforces-trailing-run', (t) => {
+  const f = fixture(t);
+  const a = authority(f);
+  const outcomes = series(f, 10);
+  f.add(11, 11, head, 'tools/factory/merge/guard.mjs');
+  outcomes.push(event(11));
+  for (let i = 12; i <= 16; i++) {
+    f.add(i, i);
+    outcomes.push(event(i));
+  }
+  const options = { root: f.root, directory: f.directory, run: a.run, now: () => base + 1000,
+    verifyCoverage: () => true, verifyOutcome: () => true };
+  const produce = () => {
+    const result = writeL3Evidence({ outcomes, completeThrough: at(1000), reviewPath: `${evidenceDir}/opus.json` }, options);
+    a.commitOutput('merge-shadow-plans.json');
+    a.commitOutput('autonomy-l3.json');
+    return result;
+  };
+  assert.equal(produce().report.eligible, false);
+  const artifact = JSON.parse(a.files.get(`${evidenceDir}/merge-shadow-plans.json`));
+  assert.equal(artifact[10].result, 'wrong');
+  assert.equal(artifact[10].matched, false);
+  assert.match(verify(3, { ...options, now: base + 1000 }).reason, /ten correct/u);
+  for (let i = 17; i <= 21; i++) {
+    f.add(i, i);
+    outcomes.push(event(i));
+  }
+  assert.equal(produce().report.eligible, true);
+  assert.equal(verify(3, { ...options, now: base + 1000 }).valid, true);
+});
+
 test('guard-identity-and-unknowns-fail-closed', (t) => {
   const f = fixture(t);
   const facts = input();
@@ -279,6 +339,129 @@ test('hold-outcomes-and-unknowns', (t) => {
   assert.throws(() => report(f.read(), [{ ...event(1), evidence: '' }]), /outcome/u);
 });
 
+test('closed-without-merge-compares-both-plans', (t) => {
+  const f = fixture(t);
+  f.add(1, 1);
+  f.add(2, 2, head, 'tools/factory/merge/guard.mjs');
+  assert.equal(report(f.read(), [event(1, 'closed'), event(2, 'closed')]).comparisons[0].result, 'wrong');
+  assert.equal(report(f.read(), [event(1, 'closed'), event(2, 'closed')]).comparisons[1].result, 'correct');
+  assert.equal(report(f.read(), [event(1, 'closed'), event(1, 'merged', 200)]).comparisons[0].result, 'wrong');
+  assert.equal(report(f.read(), [event(2, 'closed', 100, head, 'unknown')]).comparisons[1].result, 'pending');
+  assert.equal(report(f.read(), [event(2, 'closed')], { completeThrough: null }).comparisons[1].result, 'pending');
+});
+
+test('recording-refuses-decided-or-unknown-prs', (t) => {
+  const f = fixture(t);
+  for (const fields of [{ state: 'closed' }, { state: 'merged' }, { state: undefined },
+    { state: 'OPEN' }, { mergedAt: at(1) }, { closedAt: at(1) }, { closedAt: '' }]) {
+    const facts = input();
+    Object.assign(facts.pr, { number: 1 }, fields);
+    assert.throws(() => recordPlan({ pr: 1, input: facts, policy },
+      { directory: f.directory, run: f.run, now: () => base + 1 }), /pull request already decided/u);
+  }
+  assert.deepEqual(f.read(), []);
+  f.add(1, 1);
+  assert.equal(f.read().length, 1);
+});
+
+test('missing-or-behind-checkpoint-recovers-from-valid-log', (t) => {
+  const f = fixture(t);
+  f.add(1, 1);
+  const tail = path.join(f.directory, 'merge-plans.jsonl.tail');
+  const previous = fs.readFileSync(tail, 'utf8');
+  f.add(2, 2);
+  fs.writeFileSync(tail, previous);
+  assert.equal(f.read().length, 2);
+  assert.equal(JSON.parse(fs.readFileSync(tail, 'utf8')).seq, 2);
+  fs.unlinkSync(tail);
+  f.add(3, 3);
+  assert.equal(f.read().length, 3);
+  assert.equal(JSON.parse(fs.readFileSync(tail, 'utf8')).seq, 3);
+});
+
+test('interrupted-checkpoint-replacement-recovers-appended-row', (t) => {
+  const f = fixture(t);
+  f.add(1, 1);
+  const tail = path.join(f.directory, 'merge-plans.jsonl.tail');
+  const previous = fs.readFileSync(tail, 'utf8');
+  const rename = fs.renameSync;
+  try {
+    fs.renameSync = () => { throw new Error('simulated rename failure'); };
+    assert.throws(() => f.add(2, 2), /simulated rename failure/u);
+  } finally {
+    fs.renameSync = rename;
+  }
+  assert.equal(fs.readFileSync(tail, 'utf8'), previous);
+  assert.equal(f.read().length, 2);
+  assert.equal(JSON.parse(fs.readFileSync(tail, 'utf8')).seq, 2);
+  assert.equal(fs.readdirSync(f.directory).some((file) => file.endsWith('.tmp')), false);
+});
+
+test('stale-lock-recovered-and-lock-released-on-error', (t) => {
+  const f = fixture(t);
+  fs.mkdirSync(f.directory, { recursive: true });
+  const lock = path.join(f.directory, 'merge-plans.jsonl.lock');
+  fs.writeFileSync(lock, '');
+  const old = new Date(Date.now() - 31000);
+  fs.utimesSync(lock, old, old);
+  f.add(1, 1);
+  assert.equal(fs.existsSync(lock), false);
+  f.setDirty(true);
+  assert.throws(() => f.add(2, 2), /dirty or unreadable/u);
+  assert.equal(fs.existsSync(lock), false);
+});
+
+test('concurrent-recordings-preserve-sequence-and-chain', async (t) => {
+  const f = fixture(t);
+  const release = path.join(f.root, 'release');
+  const script = `
+    import fs from 'node:fs';
+    import { recordPlan } from ${JSON.stringify(new URL('./shadow.mjs', import.meta.url).href)};
+    const [directory, release, id] = process.argv.slice(1);
+    const head = 'a'.repeat(40);
+    const gates = ['packets-verified', 'prepush', 'merge-sentinel', 'ci-green'];
+    const observed = entries => ({ head, complete: true, entries });
+    const input = { pr: { number: Number(id), head, state: 'open', author: 'owner',
+      headRepo: 'owner/repo', baseRepo: 'owner/repo', base: 'develop' },
+      files: observed([{ filename: 'web/app.js', status: 'modified' }]), labels: observed([]),
+      blockers: observed([]), risk: observed([{ path: 'web/app.js', risky: false }]),
+      statuses: observed(gates.map(gate => ({ context: 'factory/' + gate, state: 'success', rev: head }))) };
+    const policy = { get owner() {
+      if (id === '1' && !fs.existsSync(release)) {
+        process.send('entered');
+        while (!fs.existsSync(release)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      }
+      return 'owner';
+    }, factory: 'factory-bot[bot]', requiredGates: gates };
+    process.send('started');
+    recordPlan({ pr: Number(id), input, policy }, { directory, now: () => ${base + 1},
+      run: (_command, args) => ({ status: 0, stdout: args[0] === 'status' ? '' : head }) });
+  `;
+  const start = (id) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script, f.directory, release, id],
+      { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+    let stderr = '';
+    child.stderr.on('data', (data) => { stderr += data; });
+    const exited = once(child, 'exit').then(([code]) => ({ code, stderr }));
+    t.after(() => { if (child.exitCode === null) child.kill(); });
+    return { child, exited };
+  };
+  const first = start('1');
+  assert.equal((await once(first.child, 'message'))[0], 'started');
+  assert.equal((await once(first.child, 'message'))[0], 'entered');
+  const old = new Date(Date.now() - 31000);
+  fs.utimesSync(path.join(f.directory, 'merge-plans.jsonl.lock'), old, old);
+  const second = start('2');
+  assert.equal((await once(second.child, 'message'))[0], 'started');
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  fs.writeFileSync(release, '');
+  for (const result of await Promise.all([first.exited, second.exited])) assert.equal(result.code, 0, result.stderr);
+  const records = f.read();
+  assert.deepEqual(records.map((row) => row.seq), [1, 2]);
+  assert.deepEqual(records.map((row) => row.pr), [1, 2]);
+  assert.equal(records[1].prev, digest(`${JSON.stringify(records[0])}\n`));
+});
+
 test('outcomes-bind-head-and-time', (t) => {
   const f = fixture(t);
   f.add(1, 10);
@@ -307,7 +490,12 @@ test('tampered-or-truncated-log-fails-closed', (t) => {
   f.add(1, 1);
   f.add(2, 2);
   const file = path.join(f.directory, 'merge-plans.jsonl');
+  const tail = `${file}.tail`;
   const original = fs.readFileSync(file, 'utf8');
+  const checkpoint = fs.readFileSync(tail, 'utf8');
+  fs.writeFileSync(tail, 'null');
+  assert.throws(f.read, /checkpoint/u);
+  fs.writeFileSync(tail, checkpoint);
   fs.writeFileSync(file, original.replace('"pr":1', '"pr":3'));
   assert.throws(f.read, /chain/u);
   fs.writeFileSync(file, original.slice(0, original.indexOf('\n') + 1));

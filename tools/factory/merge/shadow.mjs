@@ -28,24 +28,80 @@ function validPlan(row) {
     Number.isSafeInteger(row.seq) && row.seq > 0 && /^[a-f0-9]{64}$/u.test(row.prev);
 }
 
-// A missing or damaged checkpoint is not an empty history. The caller records
-// under the conductor's single-flight lock, just like conduct/recordPass.
-export function readPlans({ directory = shadowDir() } = {}) {
+function liveLockOwner(lock) {
+  let owner;
+  try { owner = JSON.parse(fs.readFileSync(lock, 'utf8')); } catch { return false; }
+  if (!Number.isSafeInteger(owner?.pid) || owner.pid <= 0) return false;
+  try {
+    process.kill(owner.pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== 'ESRCH';
+  }
+}
+
+function withPlanLock(directory, action) {
+  fs.mkdirSync(directory, { recursive: true });
+  const lock = path.join(directory, `${logName}.lock`);
+  const reaper = `${lock}.reap`;
+  const deadline = Date.now() + 35000;
+  let fd;
+  while (fd === undefined) {
+    try {
+      fd = fs.openSync(lock, 'wx', 0o600);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      // Serialize stale-lock removal so a second reaper cannot delete a new lock.
+      let reaperFd;
+      try {
+        reaperFd = fs.openSync(reaper, 'wx', 0o600);
+        try {
+          if (Date.now() - fs.statSync(lock).mtimeMs > 30000 && !liveLockOwner(lock)) fs.unlinkSync(lock);
+        } catch (race) {
+          if (race.code !== 'ENOENT') throw race;
+        }
+      } catch (race) {
+        if (race.code !== 'EEXIST') throw race;
+      } finally {
+        if (reaperFd !== undefined) {
+          fs.closeSync(reaperFd);
+          fs.unlinkSync(reaper);
+        }
+      }
+      if (Date.now() >= deadline) throw new Error('merge shadow lock timed out');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try {
+    fs.writeFileSync(fd, JSON.stringify({ pid: process.pid }));
+    return action();
+  } finally {
+    fs.closeSync(fd);
+    fs.unlinkSync(lock);
+  }
+}
+
+// Validate the whole chain before repairing a missing or behind checkpoint.
+// A checkpoint ahead of the log, or not matching its prefix, signals tampering.
+function readPlansLocked(directory) {
   const file = path.join(directory, logName);
   const checkpoint = path.join(directory, `${logName}.tail`);
   let bytes;
   try { bytes = fs.readFileSync(file, 'utf8'); } catch (error) {
-    if (error.code === 'ENOENT' && !fs.existsSync(checkpoint)) return [];
+    if (error.code === 'ENOENT' && !fs.existsSync(checkpoint)) return { records: [], hash: zeroHash };
     throw error;
   }
   if (!bytes || !bytes.endsWith('\n') || Buffer.byteLength(bytes) > 16 * 1024 * 1024) {
     throw new Error('invalid merge shadow log');
   }
   let tail;
-  try { tail = JSON.parse(fs.readFileSync(checkpoint, 'utf8')); } catch { throw new Error('missing merge shadow checkpoint'); }
+  try { tail = JSON.parse(fs.readFileSync(checkpoint, 'utf8')); } catch (error) {
+    if (error.code !== 'ENOENT') throw new Error('invalid merge shadow checkpoint');
+  }
   const lines = bytes.slice(0, -1).split('\n');
   const records = [];
   let prev = zeroHash;
+  const hashes = [zeroHash];
   for (const [index, line] of lines.entries()) {
     let row;
     try { row = JSON.parse(line); } catch { throw new Error('invalid merge shadow record'); }
@@ -53,9 +109,18 @@ export function readPlans({ directory = shadowDir() } = {}) {
         index > 0 && row.timestamp < records[index - 1].timestamp) throw new Error('invalid merge shadow chain');
     records.push(row);
     prev = digest(`${line}\n`);
+    hashes.push(prev);
   }
-  if (tail?.seq !== records.length || tail.hash !== prev) throw new Error('invalid merge shadow checkpoint');
-  return records;
+  if (tail !== undefined && (!Number.isSafeInteger(tail?.seq) || tail.seq < 0 || tail.seq > records.length ||
+      tail.hash !== hashes[tail.seq])) throw new Error('invalid merge shadow checkpoint');
+  if (tail === undefined || tail.seq !== records.length) {
+    writeAtomic(checkpoint, JSON.stringify({ seq: records.length, hash: prev }));
+  }
+  return { records, hash: prev };
+}
+
+export function readPlans({ directory = shadowDir() } = {}) {
+  return withPlanLock(directory, () => readPlansLocked(directory).records);
 }
 
 // input and policy have exactly the trust requirements of evaluateGuard.
@@ -66,27 +131,30 @@ export function recordPlan({ pr, input, policy, timestamp }, {
   if (!prNumber(pr) || input?.pr?.number !== pr || !sha(input?.pr?.head)) {
     throw new Error('invalid merge shadow pass');
   }
-  const records = readPlans({ directory });
-  const tree = guardTree(run, root);
-  if (!tree) throw new Error('merge guard tree is dirty or unreadable');
-  const decision = evaluateGuard(input, policy);
-  if (guardTree(run, root) !== tree) throw new Error('merge guard tree changed during evaluation');
-  fs.mkdirSync(directory, { recursive: true });
-  // Record when the decision has actually finished, not when evaluation began.
-  const recordedAt = new Date(now()).toISOString();
-  if (timestamp !== undefined && timestamp !== recordedAt) throw new Error('merge shadow timestamp does not match recording clock');
-  if (records.length && recordedAt < records.at(-1).timestamp) throw new Error('non-increasing merge shadow timestamp');
-  const prev = records.length ? digest(`${JSON.stringify(records.at(-1))}\n`) : zeroHash;
-  const record = { version: 1, timestamp: recordedAt, pr, head: input.pr.head, guardTree: tree, plan: decision.decision,
-    reasons: decision.reasons, seq: records.length + 1, prev };
-  const line = `${JSON.stringify(record)}\n`;
-  fs.appendFileSync(path.join(directory, logName), line, { mode: 0o600 });
-  fs.writeFileSync(path.join(directory, `${logName}.tail`),
-    JSON.stringify({ seq: record.seq, hash: digest(line) }), { mode: 0o600 });
-  return record;
+  if (input.pr.state !== 'open' || input.pr.mergedAt != null || input.pr.closedAt != null) {
+    throw new Error('pull request already decided');
+  }
+  return withPlanLock(directory, () => {
+    const { records, hash: prev } = readPlansLocked(directory);
+    const tree = guardTree(run, root);
+    if (!tree) throw new Error('merge guard tree is dirty or unreadable');
+    const decision = evaluateGuard(input, policy);
+    if (guardTree(run, root) !== tree) throw new Error('merge guard tree changed during evaluation');
+    // Record when the decision has actually finished, not when evaluation began.
+    const recordedAt = new Date(now()).toISOString();
+    if (timestamp !== undefined && timestamp !== recordedAt) throw new Error('merge shadow timestamp does not match recording clock');
+    if (records.length && recordedAt < records.at(-1).timestamp) throw new Error('non-increasing merge shadow timestamp');
+    const record = { version: 1, timestamp: recordedAt, pr, head: input.pr.head, guardTree: tree, plan: decision.decision,
+      reasons: decision.reasons, seq: records.length + 1, prev };
+    const line = `${JSON.stringify(record)}\n`;
+    fs.appendFileSync(path.join(directory, logName), line, { mode: 0o600 });
+    writeAtomic(path.join(directory, `${logName}.tail`), JSON.stringify({ seq: record.seq, hash: digest(line) }));
+    return record;
+  });
 }
 
 // Outcomes are independent observations {pr, head, at, result, actor, evidence}.
+// For merged/closed outcomes, at is GitHub's merge/close timestamp, not observation time.
 // "held" means the owner explicitly agreed, not merely that the PR stayed open.
 // Coverage through asOf is required to establish that a later revert is absent.
 export function comparePlans({ plans, outcomes, asOf, completeThrough = null } = {}) {
@@ -96,7 +164,7 @@ export function comparePlans({ plans, outcomes, asOf, completeThrough = null } =
         index > 0 && row.timestamp < plans[index - 1].timestamp)) throw new Error('invalid merge shadow report');
   for (const event of outcomes) {
     if (!object(event) || !prNumber(event.pr) || !sha(event.head) || !time(event.at) ||
-        !['merged', 'reverted', 'held', 'excluded'].includes(event.result) ||
+        !['merged', 'reverted', 'held', 'excluded', 'closed'].includes(event.result) ||
         !['owner', 'ci', 'unknown'].includes(event.actor) || !text(event.evidence)) {
       throw new Error('invalid merge shadow outcome');
     }
@@ -116,29 +184,28 @@ export function comparePlans({ plans, outcomes, asOf, completeThrough = null } =
     const reverted = merged && events.find((event) => event.result === 'reverted' && event.at >= merged.at);
     const held = events.find((event) => event.result === 'held' && event.actor === 'owner');
     const excluded = events.find((event) => event.result === 'excluded' && event.actor !== 'unknown');
+    const closed = events.find((event) => event.result === 'closed' && event.actor !== 'unknown');
     let result = 'pending';
     if (plan.plan === 'merge') {
-      if (reverted || !merged && (held || excluded)) result = 'wrong';
+      if (reverted || closed || !merged && (held || excluded)) result = 'wrong';
       else if (complete && merged?.actor === 'owner' && !events.some((event) => event.actor === 'unknown')) result = 'correct';
     } else if (merged && merged.actor !== 'unknown') result = 'wrong';
-    else if (complete && (held || excluded) && !merged && !events.some((event) => event.actor === 'unknown')) result = 'correct';
+    else if (complete && (held || excluded || closed) && !merged && !events.some((event) => event.actor === 'unknown')) result = 'correct';
     return { ...plan, result, matched: result === 'correct', outcomes: events.map(({ pr, head, at, result, actor, evidence }) =>
       ({ pr, head, at, result, actor, evidence })) };
   });
   const correct = new Set();
-  const streakPairs = new Set();
-  let streak = 0;
+  const streakPrs = new Set();
   for (const row of comparisons) {
-    if (row.result === 'wrong') { streak = 0; streakPairs.clear(); }
-    else if (row.result === 'pending') { streak = 0; streakPairs.clear(); }
+    if (row.result === 'wrong' || row.result === 'pending') streakPrs.clear();
     else if (row.plan === 'merge') {
       correct.add(pair(row));
-      if (!streakPairs.has(pair(row))) { streakPairs.add(pair(row)); streak++; }
+      streakPrs.add(row.pr);
     }
   }
   const distinctPrs = new Set(comparisons.filter((row) => row.plan === 'merge' && row.matched).map((row) => row.pr));
-  return { asOf, complete, comparisons, correctPlans: correct.size, streak, distinctPrs: distinctPrs.size,
-    eligible: complete && correct.size >= 10 && distinctPrs.size >= 10 &&
+  return { asOf, complete, comparisons, correctPlans: correct.size, streak: streakPrs.size, distinctPrs: distinctPrs.size,
+    eligible: complete && streakPrs.size >= 10 &&
       comparisons.every((row) => row.head.length === 40) };
 }
 
