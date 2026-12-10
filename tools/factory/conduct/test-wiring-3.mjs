@@ -226,6 +226,54 @@ test('started-item-is-not-started-again', async (t) => {
   assert.equal(starter({ root: f.root, facts: f.facts, requests: await f.store.listRequests(), run: f.run }).items.length, 0);
 });
 
+test('starter requires ticked dependencies without open or unmerged pulls', (t) => {
+  const backlog = (first = 'x', second = 'x') => `- [${first}] BL-1 First dependency
+- [${second}] BL-3 Second dependency
+- [ ] BL-2 Improve documentation depends on BL-1 and BL-3; Write scope: docs/example.md; Definition of done: Document the command; Proof: node --test
+${line('BL-4')}
+`;
+  const f = fixture(t, backlog());
+  const write = (text) => fs.writeFileSync(path.join(f.root, 'docs', 'BACKLOG.md'), `## Planned now\n${text}`);
+  const ids = () => starter({ root: f.root, env: f.env, facts: f.facts, requests: [], run: f.run }).items.map((item) => item.id);
+  const pr = (overrides = {}) => ({ state: 'open', merged_at: null, title: 'Other', body: null,
+    head: { ref: 'other' }, ...overrides });
+  assert.deepEqual(ids(), ['BL-2', 'BL-4']);
+  write(backlog(' '));
+  assert.deepEqual(ids(), ['BL-4']);
+  write(backlog('x', ' '));
+  assert.deepEqual(ids(), ['BL-4']);
+  write(backlog());
+  for (const pull of [
+    pr({ title: 'Implement bl-1' }),
+    pr({ body: 'Implements BL-3' }),
+    pr({ head: { ref: 'claude/bl-1-implementation' } }),
+    pr({ head: { ref: 'feature/BL-3_update' } }),
+    pr({ state: 'closed', title: 'BL-1' }),
+    pr({ title: 'BL-1', merged_at: '2026-12-01' }),
+  ]) {
+    f.facts.github.value.pulls = [pull];
+    assert.deepEqual(ids(), ['BL-4']);
+  }
+  f.facts.github.value.pulls = [pr({ state: 'closed', title: 'BL-1', merged_at: '2026-12-01' }),
+    pr({ title: 'BL-10', head: { ref: 'feature/bl-10' } })];
+  assert.deepEqual(ids(), ['BL-2', 'BL-4']);
+  f.facts.github.value.pulls.push(pr({ title: 'BL-3' }));
+  assert.deepEqual(ids(), ['BL-4']);
+  f.facts.github.value.pulls = [];
+  for (const github of [
+    { unknown: true }, { unknown: true, value: { pulls: [], truncated: { pulls: false } } },
+    { value: { unknown: true, pulls: [], truncated: { pulls: false } } },
+    { value: { pulls: [], truncated: { pulls: true } } }, { value: { pulls: [] } },
+    { value: { pulls: { unknown: true }, truncated: { pulls: false } } },
+  ]) {
+    f.facts.github = github;
+    assert.deepEqual(ids(), []);
+  }
+  f.facts.github = { value: { pulls: [], truncated: { pulls: false } } };
+  write('- [ ] BL-2 Improve documentation depends on BL-2; Write scope: docs/example.md; Definition of done: Document the command; Proof: node --test\n');
+  assert.deepEqual(ids(), []);
+});
+
 test('dry-run-changes-nothing', async (t) => {
   const f = fixture(t, line());
   assert.ok((await f.pass()).plan.some((entry) => entry.kind === 'claude' && entry.item === 'bl-1'));
