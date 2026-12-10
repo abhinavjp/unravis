@@ -147,6 +147,35 @@ test('diagnosis-key-stable-across-sha', () => {
   assert.notEqual(first.requestTemplate.context.rev, second.requestTemplate.context.rev);
 });
 
+test('active evidence-bound diagnosis suppresses its logical action key', () => {
+  const x = scenario();
+  const selected = diagnose(run(x));
+  assert.ok(selected);
+  for (const status of ['Queued', 'Working', 'Needs you', 'Waiting for usage']) {
+    const request = { id: 'retry', actionKey: 'distinct-retry-key', status,
+      createdAt: new Date(now - 20 * 60_000).toISOString(),
+      context: { item: 'demo', gate: 'prepush', diagnoseActionKey: selected.key } };
+    assert.equal(diagnose(run(x, [], [request])), undefined, status);
+  }
+  for (const status of ['Done', 'Failed']) {
+    const request = { id: 'retry', actionKey: 'distinct-retry-key', status,
+      createdAt: new Date(now - 20 * 60_000).toISOString(),
+      context: { item: 'demo', gate: 'prepush', diagnoseActionKey: selected.key } };
+    assert.equal(diagnose(run(x, [], [request])).key, selected.key, status);
+  }
+});
+
+test('evidence-bound diagnosis keeps the logical action cooldown', () => {
+  const x = scenario();
+  const selected = diagnose(run(x));
+  const prior = { actionKey: 'distinct-retry-key', kind: 'judge',
+    context: { item: 'demo', gate: 'prepush', diagnoseActionKey: selected.key },
+    startedAt: now - 60_000 };
+  const actions = run(x, [prior]);
+  assert.equal(diagnose(actions), undefined);
+  assert.match(actions[0].why, /cooldown/iu);
+});
+
 test('claude-cap-per-item-day-class', () => {
   const x = scenario();
   const first = diagnose(run(x));

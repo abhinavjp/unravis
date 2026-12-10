@@ -16,18 +16,24 @@ import { fillPrompt } from './fill.mjs';
 import { evaluateGuard } from './guard.mjs';
 import { createHubClient, createHubTransport } from './transport-hub.mjs';
 import { implement, implementPreconditions, runCommand as actorRunCommand } from '../actors/implement.mjs';
+import { queueVerifier, attestVerifier, isVerifierRequest } from '../actors/verify.mjs';
+import { runCheck } from '../actors/check.mjs';
 import { safeScopePath } from '../conduct/starter.mjs';
 
 const leaseMs = 60_000;
 const defaultCapMs = 40 * 60_000;
 const recheckMs = 10 * 60_000;
+const verifierAgeMs = 7 * 24 * 60 * 60_000;
+const verifierPassLimit = 5;
 // attest.mjs has no structured code for this schema rejection.
 const invalidAttestResult = 'invalid result';
 const judgeRefusal = 'judge jobs need a transport that enforces the no-tools spec';
 export const causeKinds = new Set(['request', 'decision', 'failed-gate', 'pull-request']);
 const judgeTemplates = new Set(['spec', 'plan', 'review', 'diagnosis', 'round-prep']);
 const text = (value) => typeof value === 'string' && Boolean(value.trim());
-const visibleCause = (request) => causeKinds.has(request.context?.cause?.kind) && text(request.context.cause.evidence);
+const visibleCause = (request) => causeKinds.has(request.context?.cause?.kind) && text(request.context.cause.evidence) &&
+  !/^(?:unknown|unavailable|none|n\/a|pending)$/iu.test(request.context.cause.evidence.trim()) &&
+  !/\b(?:cron|timer|interval|schedule|scheduled|retry)\b/iu.test(request.context.cause.evidence);
 const reviewLabel = 'deterministic diff check, independent review TSK-11.2 pending';
 const refusal = (reason) => ({ result: 'refused', reason: `diff check failed: ${reason}` });
 // The bundle scrubber is private; mirror its credential patterns, including
@@ -251,6 +257,55 @@ function writeResult(id, value, env) {
   return file;
 }
 
+function markNoVerifier(dir, source, reason) {
+  const unlock = acquire(path.join(dir, 'requests', `${source.id}.lock`));
+  if (!unlock) return false;
+  try {
+    const file = path.join(dir, 'requests', `${source.id}.json`);
+    const current = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (current.status !== 'Done' || current.kind !== 'implement' ||
+        current.result?.actor?.pr !== source.result?.actor?.pr) return false;
+    const temp = `${file}.${randomUUID()}.tmp`;
+    try {
+      fs.writeFileSync(temp, `${JSON.stringify({ ...current,
+        context: { ...current.context, noVerifier: { reason } } }, null, 2)}\n`,
+      { flag: 'wx', mode: 0o600, flush: true });
+      fs.renameSync(temp, file);
+    } finally { fs.rmSync(temp, { force: true }); }
+    return true;
+  } finally { unlock(); }
+}
+
+function recentlyFinished(source, dir, now) {
+  let finished = Date.parse(source.result?.finishedAt);
+  if (!Number.isFinite(finished)) {
+    // Legacy records have no completion timestamp. Their file mtime is the
+    // best available finish evidence, with creation as a conservative fallback.
+    try { finished = fs.statSync(path.join(dir, 'requests', `${source.id}.json`)).mtimeMs; } catch { /* unavailable */ }
+    if (!Number.isFinite(finished) || finished > now) finished = Date.parse(source.createdAt);
+  }
+  return Number.isFinite(finished) && finished <= now && now - finished <= verifierAgeMs;
+}
+
+function rotateVerifierCandidates(candidates, dir) {
+  if (candidates.length <= verifierPassLimit) return candidates;
+  const sorted = [...candidates].sort((a, b) => a.id.localeCompare(b.id));
+  let cursor;
+  try { cursor = fs.readFileSync(path.join(dir, 'verifier-cursor'), 'utf8').trim(); } catch { /* start at the beginning */ }
+  if (!/^[a-f0-9]{64}$/u.test(cursor ?? '')) return sorted;
+  const index = sorted.findIndex((source) => source.id > cursor);
+  return index < 0 ? sorted : [...sorted.slice(index), ...sorted.slice(0, index)];
+}
+
+function saveVerifierCursor(dir, id) {
+  const file = path.join(dir, 'verifier-cursor');
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temp, `${id}\n`, { flag: 'wx', mode: 0o600, flush: true });
+    fs.renameSync(temp, file);
+  } finally { fs.rmSync(temp, { force: true }); }
+}
+
 function implementPrompt(filled) {
   // The current template's final paragraph asks for a push and PR, which is
   // not the hub patch-only assignment. Retain only its quoted fact lines.
@@ -291,13 +346,56 @@ function withStarterFacts(transport, env) {
   } };
 }
 
+// Read immutable PR revisions and a complete diff, then re-read the PR so a
+// moving head cannot be mistaken for the patch just reviewed.
+function verifierFacts(request, { root, run }) {
+  try {
+    const url = request.result?.actor?.pr;
+    const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/u.exec(url ?? '');
+    if (!match) return null;
+    const api = (args) => {
+      const value = run('gh', ['api', ...args], root);
+      if (value?.status !== 0 || value.error || typeof value.stdout !== 'string') throw new Error('unavailable');
+      return value.stdout;
+    };
+    const route = `repos/${match[1]}/${match[2]}/pulls/${match[3]}`;
+    const first = JSON.parse(api([route]));
+    if (first.html_url === url && (first.state === 'closed' || first.merged === true)) return { closed: true };
+    const head = first.head?.sha, base = first.base?.sha;
+    if (first.html_url !== url || first.state !== 'open' || first.base?.ref !== 'develop' ||
+        first.head?.repo?.full_name !== `${match[1]}/${match[2]}` ||
+        first.base?.repo?.full_name !== `${match[1]}/${match[2]}` ||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(head ?? '') ||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(base ?? '') ||
+        !Number.isSafeInteger(first.changed_files) || first.changed_files < 1 || first.changed_files >= 300) return null;
+    const comparison = JSON.parse(api([`repos/${match[1]}/${match[2]}/compare/${base}...${head}`]));
+    const mergeBase = comparison.merge_base_commit?.sha;
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(mergeBase ?? '') ||
+        comparison.base_commit?.sha !== base || !Array.isArray(comparison.commits) ||
+        !Number.isSafeInteger(comparison.total_commits) || comparison.total_commits !== comparison.commits.length ||
+        comparison.commits.at(-1)?.sha !== head ||
+        !Array.isArray(comparison.files) || comparison.files.length !== first.changed_files ||
+        comparison.files.some((file) => typeof file.patch !== 'string')) return null;
+    const patch = api(['-H', 'Accept: application/vnd.github.v3.diff', route]);
+    if (Buffer.byteLength(patch) > 8192 || !patch.startsWith('diff --git ') ||
+        /^(?:GIT binary patch|Binary files .* differ)$/mu.test(patch) ||
+        [...patch.matchAll(/^diff --git /gmu)].length !== first.changed_files) return null;
+    const last = JSON.parse(api([route]));
+    if (last.html_url === url && (last.state === 'closed' || last.merged === true)) return { closed: true };
+    if (last.state !== 'open' || last.head?.sha !== head || last.base?.sha !== base ||
+        last.changed_files !== first.changed_files || last.html_url !== url) return null;
+    return { pull: { url, state: 'open', head }, diff: { base: mergeBase, head, patch }, complete: true };
+  } catch { return null; }
+}
+
 // A transport implements ready, canEnforce, canImplement, launch, find, poll.
 // It must obtain lane and model from transport metadata, never from result JSON.
 export async function dispatch({ root = process.cwd(), env = process.env, run = runCommand,
   store = createStore({ env }), transport = createHubTransport({ client: createHubClient({ env, root }),
     confirmationFile: path.join(localDir(env), 'hub-confirmation.json') }),
   getUsage = () => readUsage({ reader: () => fetchUsage({ env }) }), now = Date.now, delay = sleep, capMs = defaultCapMs,
-  handoff = attest, actor = implement, reviewDiff, guardConfig, usageResetAt } = {}) {
+  handoff = attest, actor = implement, reviewDiff, guardConfig, usageResetAt,
+  pcTransport, getVerifierFacts = verifierFacts } = {}) {
   if (!Number.isSafeInteger(capMs) || capMs <= 0) throw new TypeError('invalid job cap');
   transport = withStarterFacts(transport, env);
   let cachedLevel;
@@ -331,7 +429,27 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
   let request;
   let startedAt;
   let jobId;
+  let verifierObservations = 0;
   const journal = path.join(dir, 'dispatch-starts.jsonl');
+  const observeVerifier = async (source) => {
+    if (verifierObservations >= verifierPassLimit || source.context?.noVerifier ||
+        !recentlyFinished(source, dir, now()) || authority(true)) {
+      return { result: 'wait', reason: 'verifier observation deferred' };
+    }
+    verifierObservations++;
+    const observed = await getVerifierFacts(source, { root, env, run });
+    if (authority(true)) return { result: 'wait', reason: 'authority unavailable' };
+    if (observed?.closed === true) {
+      markNoVerifier(dir, source, 'PR closed or merged');
+      return { result: 'refused', reason: 'PR closed or merged' };
+    }
+    if (!observed) return { result: 'wait', reason: 'PR observation unavailable' };
+    const result = await queueVerifier(source.id, { ...observed, root, env, run, store });
+    if (result.result === 'refused' && result.reason !== 'authority unavailable' && !authority(true)) {
+      markNoVerifier(dir, source, result.reason);
+    }
+    return result;
+  };
   try {
     transport.beginCycle?.();
     recoverRollbacks(dir, journal);
@@ -341,6 +459,19 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
       throw new Error('request history incomplete');
     }
     const starts = history(journal, requests);
+    // Retry a lost verifier handoff after restart. A completed implement is
+    // never resubmitted simply because PR observation was unavailable.
+    const verifierCandidates = requests.filter((entry) => entry.kind === 'implement' && entry.status === 'Done' &&
+        entry.result?.actor?.result === 'done' &&
+        !entry.context?.noVerifier && recentlyFinished(entry, dir, now()) &&
+        !requests.some((other) => other.context?.implementRequestId === entry.id));
+    for (const source of rotateVerifierCandidates(verifierCandidates, dir)) {
+      if (verifierObservations >= verifierPassLimit || authority(true)) break;
+      if (verifierCandidates.length >= verifierPassLimit) {
+        try { saveVerifierCursor(dir, source.id); } catch { /* Observation can still proceed. */ }
+      }
+      try { await observeVerifier(source); } catch { /* Retry unavailable observations later. */ }
+    }
     // Recover an expired lease before considering new work. In-flight jobs
     // still count against capacity even if their lease expired.
     const expired = requests.filter((entry) => entry.status === 'Working' && entry.lease.expiresAt <= now())
@@ -350,7 +481,15 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
       // reconciliation is unknown. In particular, a truncated list must not
       // turn a possibly running job into Failed after repeated cycles.
       if (candidate.clientRef && !candidate.jobId) {
-        const found = await transport.find(candidate.id);
+        let found;
+        try { found = await transport.find(candidate.id); } catch (error) {
+          if (error?.code !== 'FACTORY_NOT_SUBMITTED' || error.message !== 'no independent lane') throw error;
+          const claimed = await store.claim(candidate.id, leaseMs);
+          if (claimed) await store.setStatus(candidate.id, 'Failed', {
+            token: claimed.lease.token, result: { reason: 'no independent lane' },
+          });
+          return { result: 'refused', reason: 'no independent lane' };
+        }
         if (typeof found !== 'string' || !found) return { result: 'wait', reason: 'submission outcome unknown' };
       }
       request = await store.claim(candidate.id, leaseMs);
@@ -377,8 +516,11 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
         if (!visibleCause(candidate)) { missingCause = true; continue; }
         const running = requests.filter((entry) => entry.id !== candidate.id && (entry.status === 'Working' ||
           entry.status === 'Failed' && entry.result?.reason === 'timeout' && entry.jobId));
-        const priorStarts = candidate.clientRef ? starts : starts.filter((row) => row.id !== candidate.id);
-        const decide = async () => evaluateGuard({ request: candidate, usage: await getUsage(), running, starts: priorStarts,
+        const priorStarts = (candidate.clientRef ? starts : starts.filter((row) => row.id !== candidate.id))
+          .map((row) => row.context?.diagnoseActionKey ? { ...row, actionKey: row.context.diagnoseActionKey } : row);
+        const guardRequest = candidate.context?.diagnoseActionKey
+          ? { ...candidate, actionKey: candidate.context.diagnoseActionKey } : candidate;
+        const decide = async () => evaluateGuard({ request: guardRequest, usage: await getUsage(), running, starts: priorStarts,
           now: now(), config: guardConfig, usageResetAt });
         const decision = await decide();
         if (decision.decision !== 'start') {
@@ -387,6 +529,28 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
         }
         let spec;
         try {
+          if (candidate.kind === 'check') {
+            const pc = pcTransport ?? (transport.kind === 'pc' ? transport : null);
+            if (!pc || pc.kind !== 'pc' || typeof pc.run !== 'function' || typeof pc.canEnforce !== 'function') {
+              await store.setStatus(candidate.id, 'Waiting for usage', { result: { reason: 'PC transport unavailable',
+                recheckAt: now() + recheckMs } });
+              continue;
+            }
+            fillPrompt('check', candidate, { env });
+            if (authority(true)) return { result: 'refused', reason: 'authority unavailable' };
+            if (candidate.status === 'Waiting for usage') await store.setStatus(candidate.id, 'Queued');
+            const claimed = reclaimed ?? await store.claim(candidate.id, 180_000);
+            if (!claimed) continue;
+            fs.appendFileSync(journal, `${JSON.stringify({ id: claimed.id, actionKey: claimed.actionKey, kind: claimed.kind,
+              context: { item: claimed.context.item, gate: claimed.context.gate, class: claimed.context.class },
+              startedAt: now(), intentId: randomUUID(), leaseToken: claimed.lease.token })}\n`,
+            { mode: 0o600, flush: true });
+            const outcome = await runCheck(claimed, { root, env, run, store, transport: pc, now });
+            if (authority(true)) return { result: 'wait', reason: 'authority unavailable' };
+            const recorded = await store.setStatus(claimed.id, outcome.result === 'done' ? 'Done' : 'Failed',
+              { token: claimed.lease.token, result: outcome });
+            return recorded ? { ...outcome, requestId: claimed.id } : { result: 'wait', reason: 'lease lost' };
+          }
           if (candidate.kind === 'judge') {
             try { spec = await requireJudgeSpec(transport); }
             catch {
@@ -430,7 +594,8 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
           if (!request) continue;
           startedAt = now();
           const row = { id: request.id, actionKey: request.actionKey, kind: request.kind,
-            context: { item: request.context.item, gate: request.context.gate, class: request.context.class }, startedAt,
+            context: { item: request.context.item, gate: request.context.gate, class: request.context.class,
+              ...(request.context.diagnoseActionKey ? { diagnoseActionKey: request.context.diagnoseActionKey } : {}) }, startedAt,
             intentId: randomUUID(), leaseToken: request.lease.token };
           fs.appendFileSync(journal, `${JSON.stringify(row)}\n`, { mode: 0o600, flush: true });
           request = await store.markSubmitting(request.id, request.lease.token);
@@ -452,6 +617,13 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
               timeoutMs: capMs, authorize: () => authority(true) === null });
           } catch (error) {
             if (error?.code === 'FACTORY_NOT_SUBMITTED') {
+              if (error.message === 'no independent lane') {
+                const failed = await store.setStatus(request.id, 'Failed', {
+                  token: request.lease.token, result: { reason: 'no independent lane' },
+                });
+                return failed ? { result: 'refused', reason: 'no independent lane' }
+                  : { result: 'wait', reason: 'lease lost' };
+              }
               cancel();
               const reason = authority(true) ?? (error.factoryPreflight || error.message === 'backlog facts unavailable'
                 ? error.message : 'submission prerequisites unavailable');
@@ -577,10 +749,18 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
           const actorResult = success ? { result: 'done', pr: outcome.pr, rev: outcome.rev }
             : { result: 'failed', reason: outcome.reason };
           const recorded = await store.setStatus(request.id, success ? 'Done' : 'Failed', {
-            token: request.lease.token, result: { patch: signed, actor: actorResult },
+            token: request.lease.token, result: { patch: signed, actor: actorResult,
+              ...(success ? { finishedAt: new Date(now()).toISOString() } : {}) },
           });
-          return recorded ? { result: success ? 'done' : 'failed', requestId: request.id, actor: actorResult }
-            : { result: 'wait', reason: 'lease lost' };
+          if (!recorded) return { result: 'wait', reason: 'lease lost' };
+          if (!success) return { result: 'failed', requestId: request.id, actor: actorResult };
+          let verification = { result: 'wait', reason: 'PR observation unavailable' };
+          if (!authority(true)) {
+            try {
+              verification = await observeVerifier(recorded);
+            } catch { /* The persisted implementation remains eligible for recovery. */ }
+          }
+          return { result: 'done', requestId: request.id, actor: actorResult, verification };
         }
         const outcome = await handoff(request.id, { root, env, run, store, file, now });
         if (outcome.result !== 'refused' || outcome.reason !== invalidAttestResult) return { result: 'wait', reason: 'implementation handoff unavailable' };
@@ -591,7 +771,9 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
       if (!validResult(signed)) return { result: 'wait', reason: 'invalid hub result' };
       if (authority(true)) return { result: 'wait', reason: 'authority unavailable' };
       const file = writeResult(request.id, signed, env);
-      const outcome = await handoff(request.id, { root, env, run, store, file, now });
+      const verifier = isVerifierRequest(request);
+      const outcome = await (verifier ? attestVerifier : handoff)(request.id, { root, env, run, store, file, now });
+      if (verifier && outcome.result === 'refused') fs.rmSync(file, { force: true });
       if (['written', 'unchanged'].includes(outcome.result)) {
         await store.setStatus(request.id, 'Done', { token: request.lease.token, result: signed });
       }
