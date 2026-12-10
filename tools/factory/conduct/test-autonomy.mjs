@@ -466,3 +466,50 @@ test('concurrent-lowering-during-verification-is-not-overwritten', async (t) => 
   assert.equal(result.result, 'refused');
   assert.equal(JSON.parse(fs.readFileSync(file)).level, 1);
 });
+
+// Owner decision 10 Dec 2026: 24 hours plus a 60-merge replay may replace the seven-day shadow week.
+function dayLog(rows = 100, hours = 25, falseAt = -1) {
+  return Array.from({ length: rows }, (_, i) => JSON.stringify({
+    timestamp: new Date(Date.UTC(2026, 0, 1) + Math.round(i * hours * 3600000 / (rows - 1))).toISOString(),
+    falseAdvances: Number(i === falseAt) })).join('\n') + '\n';
+}
+function replayL1(f, { log = dayLog(), report = {}, tamper = false } = {}) {
+  f.l1(log);
+  const results = [...Array(58).fill('matched'), 'unverifiable', 'unverifiable'].map((result, i) => ({ merge: `m${i}`, result }));
+  const body = { requested: 60, reviewed: 60, matched: 58, mismatched: 0, unverifiable: 2, results, ...report };
+  const text = JSON.stringify(body);
+  f.put(`${evidenceDir}/replay-report.json`, text);
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), rule: 'replay-24h',
+    replaySha256: digest(tamper ? 'other' : text) });
+}
+
+test('l1-replay-24h-accepted', (t) => {
+  const f = fixture(t);
+  replayL1(f);
+  assert.equal(verify(1, f.options).valid, true);
+});
+
+test('l1-replay-24h-refuses-short-period-few-rows-and-false-advances', (t) => {
+  for (const log of [dayLog(100, 23), dayLog(99, 30), dayLog(100, 30, 5)]) {
+    const f = fixture(t);
+    replayL1(f, { log });
+    assert.equal(verify(1, f.options).valid, false);
+  }
+});
+
+test('l1-replay-24h-refuses-bad-replay', (t) => {
+  const cases = [{ tamper: true }, { report: { mismatched: 1, matched: 57 } },
+    { report: { reviewed: 59, matched: 57, results: Array(59).fill({ result: 'matched' }) } },
+    { report: { matched: 50, unverifiable: 10, results: [...Array(50).fill('matched'), ...Array(10).fill('unverifiable')].map((result) => ({ result })) } }];
+  for (const options of cases) {
+    const f = fixture(t);
+    replayL1(f, options);
+    assert.equal(verify(1, f.options).valid, false, JSON.stringify(options).slice(0, 80));
+  }
+});
+
+test('l1-without-named-rule-still-needs-seven-days', (t) => {
+  const f = fixture(t);
+  f.l1(dayLog());
+  assert.match(verify(1, f.options).reason, /shadow week incomplete/u);
+});
