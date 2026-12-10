@@ -456,7 +456,7 @@ func (k *opsCall) run(c *cobra.Command, f *opsFlags) error {
 		if errors.As(err, &ue) {
 			return clicore.NewError(clicore.CodePermissionDenied, "The audit folder is not safe to use, so nothing is returned.", ue.Action())
 		}
-		return clicore.NewError(clicore.CodeInternal, "The audit log could not be opened, so nothing is returned.", "")
+		return opsAuditOpenError(err)
 	}
 	k.log.Store(log)
 	if log.Warning != "" {
@@ -626,6 +626,8 @@ func (st *state) opsCmd() *cobra.Command {
 		Use:   "ops",
 		Short: "Read-only reader for one server: one JSON answer, then exit (for the RC Agent, run by Salt)",
 		Long: `Reads what Unravis knows about this one server and prints ONE JSON answer, then exits. Salt runs it as SYSTEM for the RC Agent. Nothing stays running, nothing listens and nothing is changed: every verb only reads.
+
+The first read on a server needs an elevated PowerShell (Run as administrator) or SYSTEM, as Salt runs it, to make the audit folder. For access-denied or missing, run elevated; for locked, retry in a few seconds; for full, an administrator must free space or clear old audit files; for chain-broken, do not delete or edit the folder (the broken chain is evidence), an administrator reviews it first; for unavailable or other, ask an administrator to investigate.
 
 Rules for every verb that reads data:
   - The time window is required for blackbox, coverage, case series, case events, audit and live: --from and --to, in UTC (RFC 3339 with Z or an offset; a time with no zone is refused). At most 24 hours; a summary may be up to 7 days. case list and case show return metadata only, take no window and are bounded by a row cap of 200. case series, case events and audit take a window of at most 24 hours.

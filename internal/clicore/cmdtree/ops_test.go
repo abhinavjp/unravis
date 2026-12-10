@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -452,7 +453,7 @@ func TestOpsAuditThatCannotBeOpenedFailsBeforeTheVerbRuns(t *testing.T) {
 	e := newOpsEnv(t)
 	e.openErr = errors.New("disk is read-only")
 	r := e.probe()
-	if r.code != 1 || r.out != "" || errCode(t, r) != "INTERNAL" || !strings.Contains(errMessage(t, r), "audit log could not be opened") {
+	if r.code != 1 || r.out != "" || errCode(t, r) != "INTERNAL" || errMessage(t, r) != "The audit log could not be opened, so nothing is returned. (reason: other)" {
 		t.Fatalf("%+v", r)
 	}
 	if e.calls != 0 {
@@ -463,6 +464,47 @@ func TestOpsAuditThatCannotBeOpenedFailsBeforeTheVerbRuns(t *testing.T) {
 	}
 	if e.entered != 1 || e.left != 1 {
 		t.Errorf("the slot was taken %d times and given back %d times", e.entered, e.left)
+	}
+}
+
+// TestBL1046AuditOpenNamesItsReason covers BL-1046 and keeps underlying details private.
+func TestBL1046AuditOpenNamesItsReason(t *testing.T) {
+	cases := []struct {
+		reason string
+		cause  error
+		code   string
+		exit   int
+		retry  bool
+		action string
+	}{
+		{"access-denied", os.ErrPermission, "PERMISSION_DENIED", 4, false, "Run as administrator"},
+		{"missing", os.ErrNotExist, "PERMISSION_DENIED", 4, false, "Run as administrator"},
+		{"locked", auditlog.ErrLocked, "INCOMPLETE", 7, false, ""},
+		{"full", auditlog.ErrFull, "INTERNAL", 1, false, "administrator must free space"},
+		{"chain-broken", &auditlog.LineError{File: "secret", Line: 1}, "INTERNAL", 1, false, "Do not delete or edit"},
+		{"unavailable", auditlog.ErrNoAudit, "INTERNAL", 1, false, ""},
+		{"other", errors.New("unknown"), "INTERNAL", 1, false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.reason, func(t *testing.T) {
+			e := newOpsEnv(t)
+			e.openErr = fmt.Errorf("C:/fake-secret-path account FakeAccount: %w", tc.cause)
+			r := e.probe()
+			if r.code != tc.exit || r.out != "" || errCode(t, r) != tc.code || e.calls != 0 {
+				t.Fatalf("%+v", r)
+			}
+			detail := decode(t, r.err)["error"].(map[string]any)
+			if !strings.Contains(detail["message"].(string), tc.reason) || detail["retryable"] != tc.retry {
+				t.Errorf("error: %v", detail)
+			}
+			action, _ := detail["action"].(string)
+			if tc.action != "" && !strings.Contains(action, tc.action) {
+				t.Errorf("action: %q", action)
+			}
+			if strings.Contains(r.err, "fake-secret-path") || strings.Contains(r.err, "FakeAccount") || strings.Contains(r.err, "secret") {
+				t.Errorf("cause leaked: %s", r.err)
+			}
+		})
 	}
 }
 

@@ -51,12 +51,14 @@ If 1 to 3 fail, `unravis ops live` ends PERMISSION_DENIED (exit 4) or UPSTREAM_U
 
 ## 4. Local checks first (no Salt; nachi or an administrator on the server)
 
+The first ops read needs PowerShell opened with Run as administrator or SYSTEM (as Salt runs it) to create the audit folder. An audit-open `access-denied` or `missing` response means run elevated (exit 4); `locked` means retry in a few seconds (exit 7); `full` means an administrator must free space or clear old audit files (exit 1); `chain-broken` means do not delete or edit the folder, an administrator reviews it first (exit 1). `unavailable` and `other` need administrator investigation (exit 1). Do not widen the folder DACL.
+
 | # | Command (PowerShell on the server) | Expected | Result |
 |---|---|---|---|
 | L1 | `unravis sources ai-readable list` | the saved link id and label, `marked: no` | |
 | L2 | as administrator: `unravis sources ai-readable mark --source ID --database DB --collection COLL --ops analyze,stats,coverage,requests,slowest,activity,breakdown,rollup` | exit 0, marked | |
 | L3 | as a normal user (not elevated): the same mark command | refused, exit 4, nothing changed | |
-| L4 | as a normal user: `unravis ops live --source ID --op stats --from T0 --to T1 -o json` | refused, exit 4, "That source is not available to the AI reader." (the keeper answers only SYSTEM) | |
+| L4 | as a normal user: `unravis ops live --source ID --op stats --from T0 --to T1 -o json` | refused, exit 4: audit-open `access-denied` if the audit folder cannot be accessed, otherwise "That source is not available to the AI reader." (the keeper answers only SYSTEM) | |
 | L5 | as SYSTEM (for example `PsExec -s` or a scheduled task run as SYSTEM, once): `unravis ops live --source ID --op stats --from T0 --to T1 -o json` | exit 0, `meta.untrustedText: true`, the answer is `data.answer` | |
 
 Use `T0` and `T1` UTC with a Z, at most 24 hours apart. L5 is the first time the SYSTEM identity check, the process and token open, the
