@@ -2,27 +2,26 @@ import { readFile } from 'node:fs/promises';
 import { collect } from '../../../factory/board/collect.mjs';
 
 const capture = new URL('../../../../docs/prototypes/factory-board/capture/snapshot.json', import.meta.url);
+const prototype = new URL('../../../../docs/prototypes/factory-board/factory-board-prototype.html', import.meta.url);
 
-// The prototype predates the board API schema. Feed its captured items and
-// recorded PR states through the production collector, leaving absent facts
-// unknown rather than manufacturing a complete observation.
+// The standalone prototype also embeds its build-time repo and evidence
+// observations. Read those exact inputs, rather than reconstructing them.
+let cached;
 export async function fixtureSnapshot() {
+  if (cached) return cached;
   const source = JSON.parse(await readFile(capture, 'utf8'));
-  const items = source.items.map((item) => ({
-    ...item,
-    stages: Object.fromEntries(Object.entries(item.stages).map(([stage, status]) => [
-      stage, { status, gates: item.gates.filter((gate) => gate.stage === stage) }
-    ])),
-  }));
-  const pulls = Object.entries(source.prState ?? {}).map(([number, pr]) => ({
-    number: Number(number), state: pr.state === 'OPEN' ? 'open' : 'closed',
-    merged_at: pr.mergedAt,
-  }));
-  return collect({
-    daily: { generatedAt: source.capturedAt, items },
-    facts: { repo: source.repo, host: source.host, github: { pulls } },
-    now: () => Date.parse(source.capturedAt),
-  });
+  const html = await readFile(prototype, 'utf8');
+  const embedded = /<script>window\.__SNAPSHOT__=(.*?);window\.__EVIDENCE__=(.*?);window\.__REPO__=(.*?);<\/script>/su.exec(html);
+  const build = /<script id="build-meta">window\.__BUILD__=(.*?);<\/script>/su.exec(html);
+  if (!embedded || !build) throw new Error('Prototype inputs unavailable');
+  const embeddedSnapshot = JSON.parse(embedded[1]);
+  if (JSON.stringify(embeddedSnapshot) !== JSON.stringify(source)) throw new Error('Prototype capture differs from embedded snapshot');
+  cached = {
+    ...collect({ now: () => Date.parse(source.capturedAt) }),
+    facts: source,
+    context: { evidence: JSON.parse(embedded[2]), repo: JSON.parse(embedded[3]), build: JSON.parse(build[1]) },
+  };
+  return cached;
 }
 
 export async function configureBuilt(page, fixture, url, clock) {

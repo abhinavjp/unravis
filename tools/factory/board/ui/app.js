@@ -34,12 +34,13 @@ function render() {
   lastFocusKey = active?.dataset?.fk ?? null;
   const F = model(PV);
   CUR = F;
-  DIS = true;
+  DIS = RAW_READY ? F.disconnected || F.loading : true;
   renderTop(F, route);
+  if (!RAW_READY) $('ask').disabled = true;
   renderBanner(F); updateProto(F);
   const sy = window.scrollY;
   const wait = F.loading && ['decisions', 'jobs', 'evidence', 'efficiency', 'activity'].includes(route.page);
-  const page = PV === 'real' ? LIVE_PAGES[route.page] ?? PAGES[route.page] : PAGES[route.page];
+  const page = PV === 'real' && !RAW_READY ? LIVE_PAGES[route.page] ?? PAGES[route.page] : PAGES[route.page];
   $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + (wait ? `<h1 id="h1" tabindex="-1">${TITLES[route.page]}</h1><p class="empty">Loading…</p>` : page(F, route));
   $('main').setAttribute('aria-busy', String(!!F.loading));
   $('foot-line').innerHTML = 'Read-only board. Nothing is saved or sent; prototype drafts would be saved in this browser only.';
@@ -140,7 +141,9 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
 document.addEventListener('click', (e) => {
   if (e.target.closest?.('#ask, #tell, [data-act], [data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) {
+    if (RAW_READY && e.target.closest?.('#ask, #tell, [data-act]')) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    if (RAW_READY) say('This board is read-only. No action was saved or sent.');
   }
 }, true);
 document.addEventListener('click', (e) => {

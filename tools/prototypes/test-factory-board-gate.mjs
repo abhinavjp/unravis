@@ -34,7 +34,7 @@ test('built fixture rejects non-loopback URLs', async () => {
 // Needs Playwright and a browser; without them this one test is skipped and the rest still runs (same pattern as test-fidelity-gate).
 const browserMissing = await chromium().then((browser) => browser.close().then(() => false), () => 'Playwright or a browser is not installed');
 
-test('desktop fixture comparisons retain the current differences', { skip: browserMissing }, async () => {
+test('desktop fixture comparisons', { skip: browserMissing }, async () => {
   const source = await readFile(new URL('../../docs/prototypes/factory-board/test-prototype.mjs', import.meta.url), 'utf8');
   const previews = prototypeList(source, 'STATES');
   const routes = prototypeList(source, 'ROUTES');
@@ -51,7 +51,7 @@ test('desktop fixture comparisons retain the current differences', { skip: brows
   const snapshot = await fixtureSnapshot();
   assert.deepEqual(validateSnapshot(snapshot), []);
   const original = JSON.parse(await readFile(new URL('../../docs/prototypes/factory-board/capture/snapshot.json', import.meta.url), 'utf8'));
-  assert.deepEqual(snapshot.items.map((i) => i.item), original.items.map((i) => i.item));
+  assert.deepEqual(snapshot.facts, original);
   assert.equal(snapshot.capturedAt, original.capturedAt);
 
   const directory = await mkdtemp(path.join(tmpdir(), 'factory-board-fidelity-'));
@@ -95,11 +95,16 @@ test('desktop fixture comparisons retain the current differences', { skip: brows
       `${compared.filter((state) => state.status === 'FAIL').length} fail, ` +
       `${compared.filter((state) => state.status === 'MISSING').length} missing`);
     const findings = new Map();
+    const examples = {};
     for (const state of compared) for (const diff of state.diffs.filter((entry) => entry.severity === 'FAIL')) {
       const kind = diff.kind.replace(/ \(\d+\)$/, '');
       findings.set(kind, (findings.get(kind) ?? 0) + 1);
+      examples[kind] ??= { fixture: state.fixture, theme: state.theme,
+        proto: JSON.stringify(diff.proto ?? null).slice(0, 400),
+        built: JSON.stringify(diff.built ?? null).slice(0, 400) };
     }
     console.log('Finding counts: ' + JSON.stringify(Object.fromEntries([...findings].sort())));
+    console.log('Finding examples: ' + JSON.stringify(examples));
     const root = (route, theme = 'dark') => compared.find((state) =>
       state.fixture.preview === 'real' && state.fixture.route === route &&
       !state.fixture.panel && !state.fixture.group && state.theme === theme);
@@ -182,5 +187,45 @@ test('desktop fixture comparisons retain the current differences', { skip: brows
     await browser?.close();
     await server.close();
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('captured overview matches reported symptoms and keeps drafts read-only', { skip: browserMissing }, async () => {
+  const server = createBoardServer({ getSnapshot: fixtureSnapshot });
+  let browser;
+  try {
+    const address = await server.listen();
+    const builtUrl = `http://127.0.0.1:${address.port}/`;
+    browser = await chromium();
+    const observations = [];
+    for (const side of ['proto', 'built']) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 },
+        colorScheme: 'dark', locale: 'en-GB', timezoneId: 'UTC', reducedMotion: 'reduce' });
+      try {
+        const page = await context.newPage();
+        const fixture = { preview: 'real', route: 'overview', theme: 'dark' };
+        if (side === 'proto') await gate.hooks.preparePrototype(page, fixture);
+        const result = await runPath(page, side, fixture, [], { gate, builtUrl });
+        assert.equal(result.entryFailure, undefined);
+        observations.push(await page.evaluate(() => ({
+          state: document.querySelector('[data-testid="state-line"] .sw')?.textContent,
+          height: document.querySelector('#main').getBoundingClientRect().height,
+          folded: document.querySelector('.folded > summary')?.textContent,
+          ask: !document.querySelector('#ask').disabled,
+        })));
+        if (side === 'built') {
+          await page.locator('#ask').click();
+          assert.match(await page.locator('#dlg').innerText(), /Read-only board: this draft cannot be saved or sent/);
+          assert.equal(await page.locator('#composer button[type=submit]').isDisabled(), true);
+        }
+      } finally { await context.close(); }
+    }
+    assert.deepEqual(observations[1], observations[0]);
+    assert.equal(observations[0].state, 'Needs you');
+    assert.match(observations[0].folded, /Show\s*1\s*folded/u);
+    assert.equal(observations[0].ask, true);
+  } finally {
+    await browser?.close();
+    await server.close();
   }
 });

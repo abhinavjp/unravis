@@ -65,13 +65,13 @@ function projectLive(F) {
 
 const prototypeInbox = inboxHome, prototypeBoard = boardHome, prototypeThree = threeNumbers;
 inboxHome = (F) => {
-  if (F.sc !== 'real') return prototypeInbox(F);
+  if (F.sc !== 'real' || RAW_READY) return prototypeInbox(F);
   const count = LIVE.desk.count;
   const cards = F.needs.map((r) => `<li class="card" data-testid="inbox-card"><p class="ct"><b>${esc(r.title)}</b>${r.sample ? ' ' + chip('sample', 'amber') : ''}</p><p class="cw">${esc(r.why)}</p>${r.path ? `<a class="btn ask" href="${H(r.path)}">${esc(r.btn)}</a>` : ''}</li>`).join('');
   return `<h2 id="h-needs">To do <span data-testid="desk-count" title="${esc(sourceNote(count))}">${labelled(count)}</span></h2>${cards ? `<ul class="cards">${cards}</ul>` : `<p class="calm">${count.unknown ? 'Unknown: the desk could not be fully read.' : 'Nothing needs you.'}</p>`}`;
 };
 boardHome = (F) => {
-  if (F.sc !== 'real') return prototypeBoard(F);
+  if (F.sc !== 'real' || RAW_READY) return prototypeBoard(F);
   return `<div class="cols4" data-testid="board">${LIVE.lanes.map((lane) => {
     const entries = F.cols[lane.id] ?? [];
     const proof = LIVE.numbers.proven;
@@ -86,7 +86,7 @@ boardHome = (F) => {
   }).join('')}</div>`;
 };
 threeNumbers = (F) => {
-  if (F.sc !== 'real') return prototypeThree(F);
+  if (F.sc !== 'real' || RAW_READY) return prototypeThree(F);
   const cell = (id, path, name, n, detail) => `<li><a href="${H(path)}" data-testid="three-${id}" title="${esc(sourceNote(n))}"><span class="lab">${name}</span><span class="big">${labelled(n)}</span><span class="sub">${esc(detail)} ${esc(sourceNote(n))}</span></a></li>`;
   return `<ul class="three" aria-label="Three numbers">${cell('verified', 'evidence', 'Proven', LIVE.numbers.proven, 'Delivered items proven.')}${cell('speed', 'efficiency', 'Speed', LIVE.numbers.speed, 'Check and full CI.')}${cell('hands', 'health', 'Hands-off', LIVE.numbers.handsOff, 'Share of moves made by the factory.')}</ul>`;
 };
@@ -100,7 +100,7 @@ function liveItemPane(F, id) {
   return `<h2 id="pane-h" tabindex="-1">${esc(i.title)}</h2><p class="slug">${esc(i.item)}</p><p data-testid="pane-line">${esc(i.line)}${i.sample ? ' (sample)' : ''}</p><h3>Checks</h3><ul class="gates">${rows || '<li class="small">No checks apply yet.</li>'}</ul>`;
 }
 const prototypePane = itemPane;
-itemPane = (F, id) => F.sc === 'real' ? liveItemPane(F, id) : prototypePane(F, id);
+itemPane = (F, id) => F.sc === 'real' && !RAW_READY ? liveItemPane(F, id) : prototypePane(F, id);
 function liveWork(F, route) {
   const sel = route.id && F.byId[route.id] ? route.id : F.items[0]?.item;
   return `<h1 id="h1" tabindex="-1">Work</h1>${lead('Every item the factory tracks, with its story. Pick one on the left to read it; nothing here runs anything.')}<div class="split"><section class="list" aria-label="Work board"><div class="boardwide" data-testid="board">${F.items.map((i) => `<a class="irow" href="${H('work/' + encodeURIComponent(i.item))}"><span class="rt"><span class="t">${esc(i.ktitle)}${i.sample ? ' ' + chip('sample', 'amber') : ''}</span><span class="ln">${esc(i.line)}</span></span></a>`).join('') || '<p class="empty">Work items: unknown or none observed.</p>'}</div></section><aside class="pane" aria-label="Work item detail" data-testid="pane">${liveItemPane(F, sel)}</aside></div>`;
@@ -128,3 +128,23 @@ const LIVE_PAGES = { work: liveWork, decisions: liveDecisions, evidence: liveEvi
   efficiency: liveEfficiency, jobs: () => liveUnavailable('Jobs', 'Job details are not available in this snapshot.'),
   activity: () => liveUnavailable('Activity', 'Activity is not available in this snapshot.'),
   approve: () => liveUnavailable('Approval', 'Approval is not available on this read-only board.') };
+
+const prototypeModel = model;
+model = (sc) => {
+  const result = prototypeModel(sc);
+  if (sc === 'real' && !RAW_READY) { projectLive(result); result.real = result; }
+  return result;
+};
+
+// A draft can be inspected, but this read-only server has no action backend.
+const prototypeComposer = viewComposer, prototypeAction = viewAction;
+function markReadOnlyDialog() {
+  if (!RAW_READY) return;
+  const notice = document.createElement('p');
+  notice.setAttribute('role', 'status');
+  notice.textContent = 'Read-only board: this draft cannot be saved or sent.';
+  dlg().appendChild(notice);
+  dlg().querySelectorAll('[type="submit"], [data-send]').forEach((button) => { button.disabled = true; });
+}
+viewComposer = (...args) => { prototypeComposer(...args); markReadOnlyDialog(); };
+viewAction = (...args) => { prototypeAction(...args); markReadOnlyDialog(); };

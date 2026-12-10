@@ -2,6 +2,7 @@ import schema from './snapshot.schema.json' with { type: 'json' };
 import stages from '../stages.json' with { type: 'json' };
 import { deriveItem } from '../conduct/derive.mjs';
 import { deskItems } from '../rounds/desk.mjs';
+import { unmetGates } from '../lib/state.mjs';
 
 const COLS = [
   ['plan', 'Planning', 'discover, prototype, clarify, spec, plan'],
@@ -71,7 +72,8 @@ function number(values, { source, at, now, sample = false, size = null, text } =
 // never treated as a complete list, even when some usable rows are retained.
 function statesFromFacts(facts) {
   const git = facts?.git;
-  const github = facts?.github?.value ?? facts?.github;
+  const github = facts?.github?.unknown && object(facts.github.value)
+    ? { ...facts.github.value, unknown: true } : facts?.github?.value ?? facts?.github;
   const base = list(git?.snapshots).find((entry) => entry.ref === 'origin/develop');
   const pulls = Array.isArray(github?.pulls) ? github.pulls : null;
   let complete = !!base && object(base.items) && !base.error && !git?.headsUnknown &&
@@ -192,6 +194,81 @@ function projectItem(state, { github, git, facts, rounds, dailyGates, sample, re
     decisions: safe(list(state.decisions), []), merged, lane, stageTag: tag, truth, sample: itemSample };
 }
 
+// Capture the underlying observations, not the board's proof or headline
+// projection. Null means that the corresponding prototype source was not read.
+function captureFacts({ states, complete, observed, facts, metrics, capturedAt, itemsAt, itemsSource }) {
+  const github = observed.github;
+  const pulls = Array.isArray(github?.pulls) ? github.pulls : null;
+  const githubComplete = !!pulls && !facts?.github?.unknown && !github?.unknown && github.truncated?.pulls === false &&
+    pulls.every((pr) => object(pr) && Number.isSafeInteger(pr.number) && pr.number > 0 &&
+      ['open', 'closed'].includes(pr.state) && (pr.merged_at == null || date(pr.merged_at)));
+  const rawItems = states.map((s) => {
+    const entries = Object.entries(s.stages ?? {});
+    let unmet = Array.isArray(s.unmet) ? safe(s.unmet, null) : null;
+    if (unmet === null) {
+      try { unmet = unmetGates(s); } catch { /* The source did not provide enough to calculate it. */ }
+    }
+    return {
+      item: s.item, title: typeof s.title === 'string' ? s.title : null,
+      stage: typeof s.stage === 'string' ? s.stage : null,
+      stages: Object.fromEntries(entries.map(([name, value]) => [name, typeof value === 'string' ? value : value?.status ?? 'unknown'])),
+      stageUpdatedAt: date(s.stages?.[s.stage]?.updatedAt) ?? date(s.stageUpdatedAt),
+      unmet,
+      blockers: Array.isArray(s.blockers) ? safe(s.blockers.filter((b) => object(b) && !b.resolvedAt), null) : null,
+      links: object(s.links) ? safe(s.links, null) : null,
+      gates: Array.isArray(s.gates) ? safe(s.gates, null) : entries.length && entries.every(([, value]) => Array.isArray(value?.gates))
+        ? safe(entries.flatMap(([stage, value]) => value.gates.map((gate) => ({ ...gate, stage }))), null) : null,
+      handoff: object(s.handoff) ? safe(s.handoff, null) : null, lastEventAt: date(list(s.history).at(-1)?.at),
+      history: Array.isArray(s.history) ? safe(s.history, null) : null,
+      decisions: Array.isArray(s.decisions) ? safe(s.decisions, null) : null,
+      ...(s.absorbedBy ? { absorbedBy: s.absorbedBy } : {}),
+    };
+  });
+  const prState = pulls && Object.fromEntries(pulls.filter((pr) => Number.isSafeInteger(pr?.number)).map((pr) => [
+    pr.number, { state: pr.merged_at != null && !date(pr.merged_at) ? 'UNKNOWN' : pr.merged_at ? 'MERGED'
+      : pr.state === 'open' ? 'OPEN' : pr.state === 'closed' && pr.merged_at === null ? 'CLOSED' : 'UNKNOWN',
+      mergedAt: date(pr.merged_at), base: pr.base?.ref ?? null },
+  ]));
+  const hubEntries = object(facts?.hub) && !facts.hub.unknown ? Object.entries(facts.hub) : [];
+  const hubs = hubEntries.length ? Object.fromEntries(hubEntries.map(([name, source]) => {
+    if (source?.unknown || !Array.isArray(source?.value?.jobs)) return [name, null];
+    return [name, { reachable: true, runningNow: safe(source.value.jobs.filter((job) =>
+      ['running', 'queued', 'claimed'].includes(job.status)), []), truncated: source.value.truncated ?? null }];
+  })) : null;
+  const usage = facts?.usage && !facts.usage.unknown ? facts.usage.value : null;
+  const speed = metrics?.speed && !metrics.speed.unknown ? metrics.speed : null;
+  const timing = (value) => object(value) ? {
+    n: value.n ?? null, median: value.median ?? null, p90: value.p90 ?? null,
+    max: value.max ?? null, last: value.last ?? null, samples: safe(value.samples ?? null, null),
+  } : null;
+  return {
+    repo: typeof facts?.repo === 'string' ? facts.repo : null, capturedAt,
+    host: typeof facts?.rawHost === 'string' ? facts.rawHost : typeof facts?.host === 'string' ? facts.host : null,
+    sources: {
+      items: itemsAt ? itemsSource : null,
+      itemsObservedAt: itemsAt, itemsComplete: complete,
+    },
+    items: rawItems, stageOrder: stages.order, requiredGates: stages.requiredGates, optionalStages: stages.optional,
+    sourceStatus: { gh: githubComplete ? 'ok' : github?.unknown || facts?.github?.unknown ? 'error' : null },
+    openPrs: githubComplete ? pulls.filter((pr) => pr.state === 'open').map((pr) => ({
+      number: pr.number, title: pr.title ?? null, branch: pr.head?.ref ?? null, base: pr.base?.ref ?? null,
+      draft: typeof pr.draft === 'boolean' ? pr.draft : null, updatedAt: pr.updated_at ?? null,
+      createdAt: pr.created_at ?? null, checks: null,
+    })) : null,
+    prState: prState ?? null,
+    gateTimes: { measured: {
+      'Fast gate|pull_request': timing(speed?.pr),
+      'CI|push': timing(speed?.ci),
+    }, limits: { fastGateSeconds: 300, fullCiSeconds: 900 } },
+    runsNow: null,
+    factoryStatus: usage ? { usage: { fiveHourPct: usage.pct5h ?? null, sevenDayPct: usage.pct7d ?? null } } : null,
+    escalation: safe(!facts?.sessions?.escalation?.unknown ? facts?.sessions?.escalation?.value ?? null : null, null),
+    watchdog: safe(!facts?.sessions?.episodes?.unknown ? facts?.sessions?.episodes?.value ?? null : null, null),
+    watchdogLastRun: null, watchdogRuns24h: null, ledger: null, hubs,
+    gateRecording: null, syncFlags: null,
+  };
+}
+
 // Pure projection: no process, filesystem or network access. The caller supplies
 // the conductor result, observer facts, rounds, optional daily snapshot and
 // measured metrics. Evidence is proven only when the supplied resolver confirms it.
@@ -207,9 +284,12 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
   let states = observed.states;
   let complete = observed.complete;
   let itemsAt = factTime;
+  let itemsSource = list(observed.git?.snapshots).some((entry) => entry?.ref === 'origin/develop')
+    ? 'git and GitHub observations' : null;
   if (!states.length && !complete && Array.isArray(dailyValue?.items)) {
     states = dailyValue.items;
     itemsAt = date(dailyValue.generatedAt);
+    itemsSource = 'daily snapshot (last known)';
     sample ||= dailyValue.sample === true;
   }
   const validStates = states.filter((s) => object(s) && typeof s.item === 'string' && s.item.length);
@@ -230,7 +310,7 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
     .map((row) => ({ ...safe(row, {}), sample: !!(sample || row.sample) }));
   const sampleItems = !!sample || items.some((item) => item.sample || item.gates.some((g) => g.sample));
   const sampleDesk = !!sample || desk.some((row) => row.sample);
-  const nopts = { now: clock, at: itemsAt, source: itemsAt === factTime && factTime ? 'git and GitHub observations' : 'daily snapshot (last known)',
+  const nopts = { now: clock, at: itemsAt, source: itemsAt && itemsSource ? itemsSource : 'unknown',
     sample: sampleItems, size: items.length };
   const lanes = COLS.map(([id, label, hint]) => {
     const ids = items.filter((item) => item.lane === id).map((item) => item.item);
@@ -302,6 +382,7 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
     repo: typeof facts?.repo === 'string' ? facts.repo : null, capturedAt, host: typeof facts?.host === 'string' ? facts.host : null,
     sources: { items: { source: nopts.source, observedAt: itemsAt, complete }, conductor: { observedAt: date(conductor?.passTime) } },
     items, stageOrder: stages.order, requiredGates: stages.requiredGates, optionalStages: stages.optional,
+    facts: captureFacts({ states: validStates, complete, observed, facts, metrics, capturedAt, itemsAt, itemsSource }),
     sample: !!(sample || sampleItems || sampleDesk || speed.sample || handsOff.sample || usageOpts.sample),
     state: { ...state, sample: !!(sample || sampleItems || sampleDesk) },
     desk: { items: desk, count: deskCount }, lanes, numbers: { proven, speed, handsOff },

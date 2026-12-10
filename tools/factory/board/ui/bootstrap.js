@@ -18,10 +18,34 @@ fetch('/api/snapshot', { headers: requestHeaders, cache: 'no-store' }).then((res
 });
 
 function startBoard(snapshot) {
-// Adapt only the fields used by the prototype model. Missing sources remain
-// unknown in the live projection below, never a frozen prototype capture.
+// The prototype's private preview store is not a source of live factory
+// facts. The existing read-only board must not import or write that store.
+const localStorage = { getItem: () => null, setItem: () => {} };
+// The prototype model assumes all of its sources were read. Until that is
+// true, retain the conservative live views rather than interpreting missing
+// lists as zero or an unreadable hub as down.
 window.__LIVE__ = snapshot;
-window.__SNAPSHOT__ = {
+const raw = snapshot.facts;
+const RAW_READY = !!(raw && typeof raw.repo === 'string' && snapshot.context?.repo && snapshot.context?.evidence && snapshot.context?.build &&
+  Array.isArray(raw.stageOrder) && raw.requiredGates && raw.watchdogLastRun &&
+  ['ok', 'error'].includes(raw.sourceStatus?.gh) &&
+  typeof raw.sources?.items === 'string' && raw.sources.itemsComplete !== false &&
+  Array.isArray(raw.items) && raw.items.every((item) => item &&
+  typeof item.item === 'string' && typeof item.title === 'string' && typeof item.stage === 'string' &&
+  item.stages && Array.isArray(item.gates) &&
+  Array.isArray(item.blockers) && item.blockers.every((blocker) => typeof blocker?.text === 'string') &&
+  Array.isArray(item.history)) && Array.isArray(raw.openPrs) &&
+  raw.openPrs.every((pr) => typeof pr?.title === 'string' && typeof pr.draft === 'boolean' &&
+    pr.checks && ['total', 'done', 'failed'].every((key) => Number.isSafeInteger(pr.checks[key]) && pr.checks[key] >= 0)) &&
+  Array.isArray(raw.runsNow) && raw.prState && raw.items.every((item) => !item.links?.pr ||
+    ['OPEN', 'CLOSED', 'MERGED'].includes(raw.prState[item.links.pr]?.state)) &&
+  Number.isSafeInteger(raw.ledger?.entries) && raw.ledger.entries >= 0 && raw.ledger.byOutcome &&
+  Array.isArray(raw.ledger.recent) && raw.hubs &&
+  raw.hubs.local && raw.hubs.remote && Object.values(raw.hubs).every((hub) => hub && typeof hub.reachable === 'boolean' &&
+    (hub.truncated === undefined || hub.truncated === false) && (!hub.reachable || Array.isArray(hub.runningNow))) &&
+  ['Fast gate|pull_request', 'CI|push'].every((key) => Number.isFinite(raw.gateTimes?.measured?.[key]?.p90)) &&
+  raw.gateTimes?.limits && Array.isArray(raw.syncFlags) && raw.gateRecording);
+window.__SNAPSHOT__ = RAW_READY ? raw : {
   ...snapshot,
   items: snapshot.items.map((item) => ({ ...item,
     blockers: item.blockers.filter((b) => typeof b.text === 'string' && Number.isFinite(Date.parse(b.since))),
@@ -35,6 +59,6 @@ window.__SNAPSHOT__ = {
     'CI|push': { p90: null, median: null, n: null },
   }, limits: { fastGateSeconds: 300, fullCiSeconds: 900 } },
 };
-window.__REPO__ = {};
-window.__EVIDENCE__ = {};
-window.__BUILD__ = null;
+window.__REPO__ = RAW_READY ? snapshot.context?.repo ?? {} : {};
+window.__EVIDENCE__ = RAW_READY ? snapshot.context?.evidence ?? {} : {};
+window.__BUILD__ = RAW_READY ? snapshot.context?.build ?? null : null;

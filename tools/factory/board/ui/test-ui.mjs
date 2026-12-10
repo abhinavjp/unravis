@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { createBoardServer } from '../server.mjs';
 import { collect } from '../collect.mjs';
 import { checkBuild, checkHash, verify } from './verify.mjs';
+import { fixtureSnapshot } from '../../../prototypes/gates/factory-board/built-fixtures.mjs';
 
 const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const script = /<script>\n([\s\S]*)\n<\/script>/u.exec(html)[1];
@@ -165,6 +166,46 @@ test('unproven-and-unknown-items', async () => {
   assert.doesNotMatch(ui.element('main').innerHTML, /all required checks proven/u);
 });
 
+test('complete raw capture drives the prototype model, not projected headlines', async () => {
+  const value = await fixtureSnapshot();
+  const ui = await render({ ...value, state: { word: 'Problem', sentence: 'Projected headline must not appear.', sample: false } });
+  assert.match(ui.element('main').innerHTML, /Needs you/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /Projected headline must not appear/u);
+  assert.match(ui.element('main').innerHTML, /Show <span data-num>1<\/span> folded/u);
+  assert.equal(ui.element('ask').disabled, false);
+  let prevented = false;
+  const guard = ui.listeners.click.find((listener) => listener.capture);
+  guard.fn({ target: { closest: (selector) => !selector.startsWith('#ask, #tell, [data-act]') || selector.includes('[data-send]') },
+    preventDefault() { prevented = true; }, stopImmediatePropagation() {} });
+  assert.equal(prevented, true);
+  assert.match(ui.element('live').textContent, /read-only/i);
+  ui.location.hash = '#/work/blackbox-wizard-popup';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /data-filter="needs"/u);
+});
+
+test('partial raw sources cannot be mistaken for a complete prototype capture', async () => {
+  const value = await fixtureSnapshot();
+  for (const partial of [
+    { facts: { ...value.facts, sourceStatus: { gh: null } } },
+    { facts: { ...value.facts, hubs: { local: { reachable: true, runningNow: [], truncated: true } } } },
+    { facts: { ...value.facts, hubs: { ...value.facts.hubs, local: { ...value.facts.hubs.local, truncated: null } } } },
+    { facts: { ...value.facts, ledger: { ...value.facts.ledger, entries: null } } },
+    { facts: { ...value.facts, openPrs: [{ ...value.facts.openPrs[0], checks: null }] } },
+    { facts: { ...value.facts, runsNow: null } },
+    { facts: { ...value.facts, gateTimes: null } },
+    { facts: { ...value.facts, prState: null } },
+    { facts: { ...value.facts, syncFlags: null } },
+    { facts: { ...value.facts, watchdogLastRun: null } },
+    { facts: { ...value.facts, sources: { ...value.facts.sources, itemsComplete: false } } },
+    { context: null },
+  ]) {
+    const ui = await render({ ...value, ...partial });
+    assert.match(ui.element('main').innerHTML, /Cannot tell/u);
+    assert.equal(ui.element('ask').disabled, true);
+  }
+});
+
 test('prototype-preview-states', async () => {
   const ui = await render(snapshot());
   for (const state of ['healthy', 'needs', 'gate', 'limit', 'hub', 'source', 'dog', 'answer',
@@ -181,6 +222,10 @@ test('prototype-preview-states', async () => {
 
 test('fidelity-verifier-rejects-drift', () => {
   verify();
+  for (const file of ['core.js', 'views.js']) {
+    assert.equal(fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8'),
+      fs.readFileSync(new URL(`../../../../docs/prototypes/factory-board/src/${file}`, import.meta.url), 'utf8'));
+  }
   const hash = '11be2f48006a07d9a99631ae9604d8326bda84ae7ff878641c3695a1180f3d1e';
   assert.equal(checkHash(`${hash}\nMATCH: ok`, 0, hash), true);
   assert.equal(checkHash(`${hash}\nMISMATCH`, 0, hash), false);
