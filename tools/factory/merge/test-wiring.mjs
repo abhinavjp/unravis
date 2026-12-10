@@ -182,6 +182,45 @@ test('ordinary-observer-preserves-unknown-provenance', async (t) => {
   assert.equal(readPlans({ directory: f.dryDirectory })[0].plan, 'hold');
 });
 
+test('failed-or-stale-detail-read-never-records-a-plan', async (t) => {
+  for (const trusted of [false, true]) for (const detail of [
+    null,
+    { state: 'closed', closed_at: new Date(time - 1).toISOString() },
+    { state: 'closed', merged_at: new Date(time - 1).toISOString() },
+    { merged_at: new Date(time - 1).toISOString() },
+    { head: { sha: 'd'.repeat(40) } },
+    { base: { sha: 'e'.repeat(40) } },
+  ]) {
+    const f = fixture(t);
+    if (!trusted) f.untrusted();
+    const run = (command, args, cwd) => {
+      if (command === 'gh' && args[0] === 'api' && args[1] === 'repos/{owner}/{repo}/pulls/42') {
+        if (!detail) return { status: 1, stdout: '' };
+        return ok(JSON.stringify({ ...f.pulls[0], changed_files: 1, draft: false, mergeable: true, labels: [], ...detail }));
+      }
+      return f.options.run(command, args, cwd);
+    };
+    const result = await conduct({ ...f.options, run });
+    assert.match(mergeRows(result)[0].why, /merge plan skipped: read failed/u);
+    assert.equal(mergeRows(result)[0].guard.recorded, false);
+    assert.deepEqual(readPlans({ directory: f.dryDirectory }), []);
+  }
+});
+
+test('unknown-detail-fields-never-become-empty-guard-inputs', async (t) => {
+  const f = fixture(t);
+  f.untrusted();
+  const run = (command, args, cwd) => {
+    if (command === 'gh' && args[0] === 'api' && args[1] === 'repos/{owner}/{repo}/pulls/42') {
+      return ok(JSON.stringify({ ...f.pulls[0], changed_files: null, draft: null, mergeable: null }));
+    }
+    return f.options.run(command, args, cwd);
+  };
+  const result = await conduct({ ...f.options, run });
+  assert.equal(mergeRows(result)[0].guard.recorded, false);
+  assert.deepEqual(readPlans({ directory: f.dryDirectory }), []);
+});
+
 test('paused-pass-records-only-a-hold', async (t) => {
   const f = fixture(t, { level: 3 });
   f.pause();
@@ -232,6 +271,57 @@ test('pending-current-plan-invalidates-the-shadow-streak', async (t) => {
   assert.equal(mergeRows(result)[0].guard.eligible, false);
   assert.equal(readPlans({ directory: f.directory }).length, 11);
   assert.equal(f.calls.some((call) => call.includes('PUT')), false);
+});
+
+test('eligibility-requires-readable-merge-log-and-excludes-factory-merges', async (t) => {
+  const f = fixture(t, { level: 3 });
+  for (let pr = 1; pr <= 10; pr++) {
+    recordPlan({ pr, input: f.input(pr, 'docs/notes/a.md'), policy: f.policy },
+      { directory: f.directory, root: f.root, run: f.options.run, now: () => time - 3000 });
+  }
+  const outcomes = Array.from({ length: 10 }, (_, i) => ({ pr: i + 1, head,
+    at: new Date(time - 2000).toISOString(), result: 'merged', actor: 'owner', evidence: 'observed merge' }));
+  const asOf = new Date(time).toISOString();
+  const getFacts = async () => ({ ...await f.options.getFacts(), mergeReality: { asOf, completeThrough: asOf, outcomes } });
+  const run = (command, args, cwd) => command === 'gh' && args[1] === 'repos/{owner}/{repo}/pulls/42'
+    ? { status: 1, stdout: '' } : f.options.run(command, args, cwd);
+  let visible;
+  const makePlan = (facts) => { visible = facts.mergePlans[0]; return []; };
+  const pass = async () => { await conduct({ ...f.options, getFacts, run, makePlan, act: true }); return visible.eligible; };
+  const directory = path.join(f.env.LOCALAPPDATA, 'Unravis', 'factory', 'conductor');
+  const log = path.join(directory, 'merges.jsonl');
+  fs.mkdirSync(directory, { recursive: true });
+  assert.equal(await pass(), false, 'missing log');
+  fs.mkdirSync(log);
+  assert.equal(await pass(), false, 'unreadable log');
+  fs.rmdirSync(log);
+  fs.writeFileSync(log, '');
+  assert.equal(await pass(), true, 'readable empty log');
+  const common = { invocation: 'one', pr: 1, head };
+  const intent = `${JSON.stringify({ event: 'intent', ...common })}\n`;
+  fs.writeFileSync(log, intent);
+  assert.equal(await pass(), false, 'unfinished intent');
+  fs.writeFileSync(log, `${intent}${JSON.stringify({ event: 'outcome', result: 'unknown', ...common })}\n`);
+  assert.equal(await pass(), false, 'unknown result');
+  fs.writeFileSync(log, `${intent}${JSON.stringify({ event: 'outcome', result: 'refused', ...common })}\n`);
+  assert.equal(await pass(), true, 'refusal is not a merge');
+  const other = { ...common, head: 'b'.repeat(40) };
+  fs.writeFileSync(log, `${JSON.stringify({ event: 'intent', ...other })}\n${JSON.stringify({ event: 'outcome', result: 'merged', ...other })}\n`);
+  assert.equal(await pass(), true, 'different head is not the observed merge');
+  fs.writeFileSync(log, `${intent}${JSON.stringify({ event: 'outcome', result: 'merged', ...common })}\n`);
+  assert.equal(await pass(), false, 'factory merge');
+  fs.writeFileSync(log, `${intent}${JSON.stringify({ event: 'outcome', result: 'merged-unlogged', ...common })}\n`);
+  assert.equal(await pass(), false, 'unlogged factory merge');
+  fs.writeFileSync(log, intent + '{"event":"outcome"');
+  assert.equal(await pass(), false, 'truncated log');
+  fs.writeFileSync(log, '{bad json}\n');
+  assert.equal(await pass(), false, 'corrupt log');
+  fs.writeFileSync(log, '');
+  fs.mkdirSync(path.join(directory, 'merges.lock'));
+  assert.equal(await pass(), false, 'merge in progress');
+  fs.rmdirSync(path.join(directory, 'merges.lock'));
+  fs.writeFileSync(path.join(directory, 'merges-unlogged.jsonl'), '');
+  assert.equal(await pass(), false, 'unresolved emergency marker');
 });
 
 test('sixty-open-pulls-stay-within-idle-budget', async (t) => {
