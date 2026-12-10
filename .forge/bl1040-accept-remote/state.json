@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-10T21:41:12.640Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:1764767"
+          ],
+          "rev": "17647678a3c04d074b1837e1d9385731d4492df9",
+          "at": "2026-12-10T21:41:24.799Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:1764767"
+          ],
+          "rev": "17647678a3c04d074b1837e1d9385731d4492df9",
+          "at": "2026-12-10T21:41:41.324Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-10T21:41:41.324Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bl1040-accept-remote\",\"thread\":null,\"backlog\":[\"BL-1040\"]}"
+    },
+    {
+      "at": "2026-12-10T21:41:24.799Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T21:41:41.324Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
