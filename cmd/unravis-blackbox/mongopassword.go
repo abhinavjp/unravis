@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"api-audit-explorer/internal/bbmongo"
@@ -278,7 +279,7 @@ func mongoTLSChoice(src mongoSource) (tlsChoice, string) {
 
 // readCAFile reads a CA certificate file: an absolute path, a regular file of at most bbmongo.MaxCACertBytes, certificate text only.
 func readCAFile(path string) (string, string) {
-	if !blackbox.MongoCAPathOK(path) || !filepath.IsAbs(path) { // a local drive path only: never a share or a device
+	if len(path) > 260 || !filepath.IsAbs(path) || (runtime.GOOS == "windows" && !blackbox.MongoCAPathOK(path)) { // a local drive path only: never a share or a device
 		return "", reasonMongoCAFile
 	}
 	f, err := os.Open(path) //nolint:gosec // an administrator names the file on purpose
