@@ -39,7 +39,7 @@ $('proto').innerHTML = $('proto').innerHTML.replace('Saved in this browser only.
 render = () => {
   prototypeRender();
   $('foot-line').innerHTML = 'Read-only board. Nothing is saved or sent; prototype drafts would be saved in this browser only. <button type="button" class="btn quiet" data-reset>Reset prototype state</button>';
-  $('foot-src').textContent = \`Data: snapshot \${dayTime(S.capturedAt)}; evidence report not measured yet. Prototype build record not supplied by the snapshot.\`;
+  if (!RAW_READY) $('foot-src').textContent = \`Data: snapshot \${dayTime(S.capturedAt)}; evidence report not measured yet. Prototype build record not supplied by the snapshot.\`;
   disableActions();
 };
 render();
