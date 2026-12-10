@@ -177,7 +177,7 @@
     {#if panels.sidePanel === 'servers'}<ServersPanel onClose={closeSidePanel} />{/if}
     {#if panels.sidePanel === 'mcp'}<McpAccessPanel onClose={closeSidePanel} />{/if}
     {#if panels.sidePanel === 'updates'}<UpdatesPanel onClose={closeSidePanel} />{/if}
-    {#if whatsNew.open}<WhatsNewDialog current={installedVersion} onOpenHistory={openUpdateHistory} />{/if}
+    {#if whatsNew.open}<WhatsNewDialog current={installedVersion} onOpenHistory={openUpdateHistory} onOpenUpdates={() => { if (panels.sidePanel !== 'updates') openSidePanel('updates'); }} />{/if}
     {#if codeUi.open}<CodeModePopup />{/if}
 
     <main id="main-content" tabindex="-1" class="stage" class:with-drawer={depth === 2 && analysis != null} aria-busy={loading} inert={panels.modalOpen}>

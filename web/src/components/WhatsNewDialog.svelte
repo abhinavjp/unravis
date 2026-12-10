@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { UPD_TEXT as T } from '../lib/copy/updatesCopy';
-  import { buildSlides, compareVersions, loadNotes, shortVersion, versionsSince, type ReleaseNotes } from '../lib/updateNotes';
+  import { buildSlides, compareVersions, listedReleases, listLinkKind, loadNotes, shortVersion, versionsSince, type ReleaseNotes } from '../lib/updateNotes';
   import { formatNoteDate } from '../lib/updatesPage';
   import { closeWhatsNew, whatsNew } from '../lib/updateState.svelte';
 
-  let { current, onOpenHistory }: { current: string; onOpenHistory: () => void } = $props();
+  let { current, onOpenHistory, onOpenUpdates }: { current: string; onOpenHistory: () => void; onOpenUpdates?: () => void } = $props();
 
   let dialog = $state<HTMLDialogElement>();
   let notes = $state<ReleaseNotes[] | null>(null);
@@ -18,7 +18,9 @@
   const slides = $derived(buildSlides(covered));
   const slide = $derived(slides[Math.min(index, Math.max(0, slides.length - 1))]);
   const last = $derived(index >= slides.length - 1);
-  const older = $derived(notes && covered.length ? notes.filter((r) => compareVersions(r.version, covered[covered.length - 1].version) < 0).length : 0);
+  // The list view: the covered versions; with only one covered, that one and the four before it.
+  const listed = $derived(notes ? listedReleases(notes, covered) : covered);
+  const older = $derived(notes && listed.length ? notes.filter((r) => compareVersions(r.version, listed[listed.length - 1].version) < 0).length : 0);
 
   onMount(() => {
     dialog?.showModal();
@@ -29,6 +31,7 @@
   // Close the native dialog first so focus returns to its opener before the component unmounts.
   function close() { dialog?.close(); closeWhatsNew(current); }
   function openHistory() { close(); onOpenHistory(); }
+  function openUpdates() { close(); (onOpenUpdates ?? onOpenHistory)(); }
   function go(by: number) { if (slides.length) index = Math.max(0, Math.min(slides.length - 1, index + by)); }
   function onKey(event: KeyboardEvent) {
     event.stopPropagation();
@@ -68,9 +71,9 @@
   function versionLabel(version: string) {
     return (version === covered[0]?.version ? T.tourNew : T.tourFrom)(shortVersion(version));
   }
-  const title = $derived(list ? T.tourListTitle(covered.length) : (whatsNew.after ? T.tourTitleUpdated : T.tourTitleOpen)(shortVersion(current)));
+  const title = $derived(list ? T.tourListTitle(listed.length) : (whatsNew.after ? T.tourTitleUpdated : T.tourTitleOpen)(shortVersion(current)));
   const sub = $derived(covered.length > 1 ? T.tourSubSince(shortVersion(whatsNew.seen), covered.length) : T.tourSubOne);
-  const listLink = $derived(list ? T.tourTour : covered.length === 1 ? T.tourEarlier : T.tourList);
+  const listLink = $derived({ tour: T.tourTour, earlier: T.tourEarlier, list: T.tourList }[listLinkKind(covered.length, list)]);
 </script>
 
 {#snippet note(label: string | undefined, body: string)}
@@ -91,9 +94,13 @@
   </header>
 
   {#if notes === null}
-    <div class="empty" role="status">{T.historyLoading}</div>
+    <div class="empty loading" role="status"><span class="spin" aria-hidden="true"></span>{T.historyLoading}</div>
   {:else if !slide}
-    <div class="empty">{T.tourEmpty}</div>
+    <div class="empty">
+      <p>{T.tourEmpty}</p>
+      <p>{T.tourEmptyAction}</p>
+      <button type="button" class="secondary-button" data-testid="whatsnew-open-updates" onclick={openUpdates}>{T.tourOpenUpdates}</button>
+    </div>
   {:else}
     {#if !list}
       <div class="meta">
@@ -140,7 +147,7 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <div class="listing" tabindex="0" role="region" aria-labelledby="wn-title" data-testid="whatsnew-list" {@attach trackScroll}>
             <div>
-              {#each covered as release (release.version)}
+              {#each listed as release (release.version)}
                 <section>
                   <h3>{shortVersion(release.version)}{#if release.date}<span>{formatNoteDate(release.date)}</span>{/if}</h3>
                   {#if release.headline}<p class="hl">{release.headline}</p>{/if}
@@ -214,7 +221,7 @@
   .reading ul { margin: 0; padding-left: 20px; max-width: 800px; font-size: 16px; line-height: 1.6; }
   .reading li { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
   .reading li:last-child { margin-bottom: 0; }
-  .lab { margin-right: 6px; color: var(--text-2); font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+  .lab { margin-right: 6px; padding: 0; border: 0; background: none; color: var(--text-2); font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
   .reading p { margin: 0; }
   .slide[data-kind="note"] .reading p { max-width: 800px; font-size: 16px; line-height: 1.6; }
   .reading .cap { margin: var(--space-3) 0 0; max-width: 78ch; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -238,13 +245,19 @@
   .listing .lab { font-size: 11.5px; }
   .older { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--hairline, var(--line-soft)); color: var(--text-2); font-size: 13px; }
 
-  .empty { flex: 0 0 auto; padding: var(--space-5, 22px); color: var(--text-2); font-size: 14px; text-align: center; }
+  .empty { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-5, 22px); color: var(--text-2); font-size: 14px; text-align: center; }
+  .empty.loading { flex-direction: row; justify-content: center; }
+  .empty p { margin: 0; }
+  .empty button { margin-top: var(--space-2); }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--text-2); border-radius: 50%; animation: wn-spin 900ms linear infinite; }
+  @keyframes wn-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
   .progress { flex: 0 0 auto; height: 3px; margin: 0 var(--space-5, 22px); background: var(--hairline, var(--line-soft)); border-radius: 2px; overflow: hidden; }
   .concealed { visibility: hidden; }
   .progress i { display: block; height: 100%; background: var(--accent); transition: width var(--dur) var(--ease); }
   footer { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5, 22px) var(--space-4); }
   .footer-links { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
-  .scroll-caption { color: var(--text-2); font-size: 12px; }
+  .scroll-caption { color: var(--text); font-size: 13px; }
   .acts { display: flex; gap: var(--space-2); }
   .link { padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 500; text-decoration: underline; }
   .primary-button, .secondary-button { min-width: 84px; padding: 7px 16px; font-size: 14px; font-weight: 600; }

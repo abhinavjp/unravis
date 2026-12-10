@@ -25,7 +25,13 @@ Add one file, `docs/whatsnew/fragments/<short-name>.json` (lower case, digits an
 ```
 
 Write for someone who has never seen the app: no jargon, no ids, short sentences.
-Use at most eight words for the headline. Start each highlight with a sentence that says what the change means for the person reading it. Put command lines, flags and file names in the guide.
+
+**Rules the tools enforce** (`tools/whatsnew/lib.mjs`, checked on every fragment and again on the final entry in `notes.json` by `compile-notes.mjs`; the message names the file and the rule):
+
+- The headline is **at most 8 words**. It is shown in full, never cut, so a longer one is refused.
+- A highlight has **no command lines, flags or file names**: no `--flag`, no `unravis-...` or `unravis <command>`, no path such as `C:\...`; do not name files either (only paths are detected by the tool). Put those in the guide (the `changes` list is not checked).
+- The first sentence of a highlight says what the change **means for the person** reading it.
+
 A change nobody can see (build, tests, refactor) needs no file. Say "no visible change" in the pull request.
 
 ### Words or a picture (owner guideline, 9 Dec 2026)

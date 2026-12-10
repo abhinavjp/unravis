@@ -125,6 +125,22 @@ export function versionsSince(releases: ReleaseNotes[], lastSeen: string, curren
   return upTo.filter(release => compareVersions(release.version, last) > 0).slice(0, max);
 }
 
+/** With one version covered, the list view shows this many releases (the covered one first), so "See earlier versions" has something to show. */
+export const LIST_MIN_RELEASES = 5;
+
+/** The releases of the list view: the covered ones, or, when only one is covered, that one followed by the releases before it, five in all. */
+export function listedReleases(releases: ReleaseNotes[], covered: ReleaseNotes[], count = LIST_MIN_RELEASES): ReleaseNotes[] {
+  if (covered.length !== 1) return covered;
+  const first = covered[0];
+  const earlier = releases.filter(release => compareVersions(release.version, first.version) < 0);
+  return [first, ...earlier].slice(0, Math.max(1, count));
+}
+
+/** Which footer link the window shows: back to the tour from the list; otherwise "earlier versions" for one covered version, "full list" for several. */
+export function listLinkKind(coveredCount: number, inList: boolean): 'tour' | 'earlier' | 'list' {
+  return inList ? 'tour' : coveredCount === 1 ? 'earlier' : 'list';
+}
+
 export interface Slide {
   version: string;
   headline: string;
