@@ -34,17 +34,16 @@ function render() {
   lastFocusKey = active?.dataset?.fk ?? null;
   const F = model(PV);
   CUR = F;
-  DIS = true;
+  DIS = F.disconnected || F.loading;
   renderTop(F, route);
   renderBanner(F); updateProto(F);
   const sy = window.scrollY;
   const wait = F.loading && ['decisions', 'jobs', 'evidence', 'efficiency', 'activity'].includes(route.page);
-  const page = PV === 'real' ? LIVE_PAGES[route.page] ?? PAGES[route.page] : PAGES[route.page];
-  $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + (wait ? `<h1 id="h1" tabindex="-1">${TITLES[route.page]}</h1><p class="empty">Loading…</p>` : page(F, route));
+  $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + (wait ? `<h1 id="h1" tabindex="-1">${TITLES[route.page]}</h1><p class="empty">Loading…</p>` : PAGES[route.page](F, route));
   $('main').setAttribute('aria-busy', String(!!F.loading));
-  $('foot-line').innerHTML = 'Read-only board. Nothing is saved or sent; prototype drafts would be saved in this browser only.';
+  $('foot-line').innerHTML = `${LS_OK ? 'Saved in this browser only.' : 'Could not save: this browser blocked storage, so nothing survives a reload.'} <button type="button" class="btn quiet" data-reset>Reset prototype state</button>`;
   $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence.json ${E.generatedAt ? dayTime(E.generatedAt) : 'n/a'}. Build ${B ? B.hash.slice(0, 12) : 'not built with build.mjs'}.`;
-  document.title = `${TITLES[route.page]} . Factory control centre`;
+  document.title = `${TITLES[route.page]} . Factory control centre PROTOTYPE`;
   if (lastFocusKey) document.querySelector(`[data-fk="${CSS.escape(lastFocusKey)}"]`)?.focus({ preventScroll: true });
   renderPanel(F);
   window.scrollTo(0, sy);
@@ -135,14 +134,6 @@ document.addEventListener('submit', (e) => {
     say('Changes requested. A request was created under Activity.');
   }
 });
-// Preview navigation is available, but no approval, answer, request or other
-// action is recorded by this read-only task.
-document.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
-document.addEventListener('click', (e) => {
-  if (e.target.closest?.('#ask, #tell, [data-act], [data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) {
-    e.preventDefault(); e.stopImmediatePropagation();
-  }
-}, true);
 document.addEventListener('click', (e) => {
   const t = e.target;
   const q = (s) => t.closest(s);
@@ -203,4 +194,3 @@ buildProto();
 onRoute();
 
 document.getElementById('menu').addEventListener('focusout', (e) => { const m = document.getElementById('menu'); if (m.open && e.relatedTarget && !m.contains(e.relatedTarget)) m.open = false; });
-}

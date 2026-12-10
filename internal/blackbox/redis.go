@@ -126,6 +126,10 @@ var redisProtector = func() (sealedfile.Protector, error) { return sealedfile.Lo
 // redisDial opens the connection. A variable so tests can use a fake server on any port.
 var redisDial = bbredis.Dial
 
+// redisDialTLS opens the connection with the saved TLS setting (BL-1040). A variable for the same reason. It is used only when a
+// tls.sealed file exists; without one the recorder dials exactly as before.
+var redisDialTLS = bbredis.DialTLS
+
 const (
 	redisTimeout  = 700 * time.Millisecond // one command or the connect, never more than what is left of redisBudget
 	redisBudget   = 900 * time.Millisecond // one whole sample, inside the one-second group limit
@@ -154,6 +158,7 @@ type redisGroup struct {
 	holdUntil time.Time
 	backoff   time.Duration
 	holdMod   time.Time // the sealed password file's time when the hold began
+	holdTLS   time.Time // the sealed TLS file's time when the hold began (zero: none)
 
 	// What the public status file says (redisstatus.go): the last write, the last good sample, the major version last
 	// read and whether a credential is saved (looked at about once a minute, not every sample).
@@ -225,6 +230,7 @@ func (g *redisGroup) hold(state string) string {
 		g.holdMod = time.Time{}
 	}
 	g.holdState, g.holdUntil = state, now.Add(g.backoff)
+	g.holdTLS = bbredis.TLSModTime(g.dir)
 	return state
 }
 
@@ -232,10 +238,31 @@ func (g *redisGroup) held(now time.Time) bool {
 	if g.holdState == "" || !now.Before(g.holdUntil) {
 		return false
 	}
+	if !bbredis.TLSModTime(g.dir).Equal(g.holdTLS) {
+		return false // the owner saved or removed the TLS setting: look again now
+	}
 	if (g.holdState == RedisPasswordNeeded || g.holdState == RedisPasswordRefused) && !bbredis.PasswordModTime(g.dir).Equal(g.holdMod) {
 		return false // the owner saved or removed the password
 	}
 	return true
+}
+
+// dial opens the connection: plain when no TLS setting is saved (as before), with TLS when one is. A setting that is there but cannot
+// be read is an error, never a plain connection: the password would otherwise go out unencrypted to a Redis the owner meant to
+// reach over TLS. The listener-owner check runs inside DialTLS before the handshake.
+func (g *redisGroup) dial(to time.Duration) (*bbredis.Client, error) {
+	if !bbredis.HasTLS(g.dir) {
+		return redisDial(g.cfg.RedisPort(), to)
+	}
+	prot, perr := redisProtector()
+	if perr != nil {
+		return nil, bbredis.ErrTLSFile
+	}
+	t, _, lerr := bbredis.LoadTLS(g.dir, prot)
+	if lerr != nil {
+		return nil, bbredis.ErrTLSFile
+	}
+	return redisDialTLS(g.cfg.RedisPort(), to, t)
 }
 
 // connect opens the connection and signs in if a password is saved. It returns the state to report; RedisOK means
@@ -245,8 +272,11 @@ func (g *redisGroup) connect(deadline time.Time) string {
 	if to <= 0 {
 		return g.hold(RedisDown)
 	}
-	c, err := redisDial(g.cfg.RedisPort(), to)
-	if err != nil {
+	c, derr := g.dial(to)
+	if derr != nil {
+		if errors.Is(derr, bbredis.ErrUntrustedListener) {
+			return g.hold(RedisNotTrusted) // checked before any TLS byte or password: nothing was sent
+		}
 		return g.hold(RedisDown)
 	}
 	c.SetOverall(deadline)

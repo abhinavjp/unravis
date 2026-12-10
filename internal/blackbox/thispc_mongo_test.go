@@ -13,7 +13,7 @@ const (
 
 func TestSetMongoArgvHasNoSecretOrUser(t *testing.T) {
 	f := &fakeElev{answer: `{"ok":true,"databases":3}`}
-	n, err := sqlPC(f).SetMongoCredentials(t.Context(), mongoTestID, mongoTestPipe, "mongodb://localhost:27018", "ops", true)
+	n, err := sqlPC(f).SetMongoCredentials(t.Context(), mongoTestID, mongoTestPipe, "mongodb://localhost:27018", "ops", true, MongoTLS{})
 	if err != nil || n != 3 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
@@ -27,7 +27,7 @@ func TestSetMongoArgvHasNoSecretOrUser(t *testing.T) {
 	}
 
 	f.calls = nil
-	if _, err := sqlPC(f).SetMongoCredentials(t.Context(), mongoTestID, mongoTestPipe, "[::1]:27017", "", false); err != nil {
+	if _, err := sqlPC(f).SetMongoCredentials(t.Context(), mongoTestID, mongoTestPipe, "[::1]:27017", "", false, MongoTLS{}); err != nil {
 		t.Fatal(err)
 	}
 	args := f.calls[0].args
@@ -50,7 +50,7 @@ func TestSetMongoRefusesBadInputBeforeAnyRun(t *testing.T) {
 		{mongoTestID, "localhost:27017", "bad db name"},
 	}
 	for _, c := range cases {
-		_, err := sqlPC(f).SetMongoCredentials(t.Context(), c.id, mongoTestPipe, c.addr, c.authDB, false)
+		_, err := sqlPC(f).SetMongoCredentials(t.Context(), c.id, mongoTestPipe, c.addr, c.authDB, false, MongoTLS{})
 		te, ok := err.(*ThisPCError)
 		if !ok || te.Reason != ReasonInvalid || strings.Contains(te.Message, "pw") {
 			t.Errorf("%+v: %v", c, err)
@@ -69,7 +69,7 @@ func TestSetMongoReadsOnlyDatabasesFromTheAnswer(t *testing.T) {
 		`{"ok":true,"saved":true}`:                                                    0,
 	} {
 		f := &fakeElev{answer: answer}
-		n, err := sqlPC(f).SetMongoCredentials(t.Context(), mongoTestID, mongoTestPipe, "localhost:27017", "", false)
+		n, err := sqlPC(f).SetMongoCredentials(t.Context(), mongoTestID, mongoTestPipe, "localhost:27017", "", false, MongoTLS{})
 		if err != nil || n != want {
 			t.Errorf("%s: n=%d err=%v, want %d", answer, n, err, want)
 		}
@@ -82,7 +82,7 @@ func TestSetMongoReadsOnlyDatabasesFromTheAnswer(t *testing.T) {
 
 func TestSetMongoFailureKeepsHelperSentence(t *testing.T) {
 	f := &fakeElev{answer: `{"ok":false,"reason":"mongo-auth-refused","message":"Mongo did not accept that user name and password. Nothing was saved."}`}
-	_, err := sqlPC(f).SetMongoCredentials(t.Context(), mongoTestID, mongoTestPipe, "localhost:27017", "", false)
+	_, err := sqlPC(f).SetMongoCredentials(t.Context(), mongoTestID, mongoTestPipe, "localhost:27017", "", false, MongoTLS{})
 	te, ok := err.(*ThisPCError)
 	if !ok || te.Reason != "mongo-auth-refused" || !strings.Contains(te.Message, "Nothing was saved") {
 		t.Errorf("%v", err)

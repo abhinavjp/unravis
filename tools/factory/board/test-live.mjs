@@ -40,6 +40,7 @@ test('live sources project known data and preserve unknowns', async () => {
   assert.equal(result.numbers.handsOff.unknown, true);
   assert.equal(result.details.daily.summary.date, '2026-12-10');
   assert.equal(result.details.hubLoad.fiveHour.unknown, true);
+  assert.equal(result.facts.host, os.hostname());
 });
 
 test('source failure does not turn unknown into zero', async () => {

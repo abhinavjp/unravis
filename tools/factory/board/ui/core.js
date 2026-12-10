@@ -104,7 +104,7 @@ const dotKind = (st) => (st === 'passed' || st === 'merged' ? 'passed' : st === 
 // ---------- the single store: an append-only event log, saved in this browser only ----------
 const KEY = 'unravis-factory-prototype-v4';
 let LS_OK = true;
-const loadStore = () => ({ v: 1, events: [], seq: 0 });
+const loadStore = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.v === 1 && Array.isArray(v.events)) return v; } catch { LS_OK = false; } return { v: 1, events: [], seq: 0 }; };
 const store = loadStore();
 const saveStore = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { LS_OK = false; } };
 // commit(event): the only way anything changes. Every counter on every page is derived from build(scenario) plus this log.
@@ -130,7 +130,7 @@ function fromState(s) {
 }
 const GE = R.gateEvidence ?? {};
 const BASE_ITEMS = (() => {
-  const list = S.items.map((i) => ({ ...i, gates: i.gates.map((g) => ({ ...g, evidence: g.evidence ?? GE[`${i.item}|${g.name}|${g.at}`] ?? null })), fromRepo: false }));
+  const list = S.items.map((i) => ({ ...i, gates: i.gates.map((g) => ({ ...g, evidence: GE[`${i.item}|${g.name}|${g.at}`] ?? null })), fromRepo: false }));
   if (R.factoryComplete) list.push({ ...fromState(R.factoryComplete), readAt: R.readAt });
   const fc = list.find((i) => i.item === 'factory-complete');
   const abs = fc?.gates.map((g) => /absorbs ([a-z0-9-]+)/.exec(g.note)?.[1]).find(Boolean);
@@ -542,7 +542,6 @@ function model(sc) {
   // one table of every headline figure, so a sample state can say which ones it invented (any figure that differs from the real state)
   const recs = rowsRecorded(F);
   F.fig = { needs: F.needsN, decisions: F.decPending, blocked: F.blockedShow, doing: F.running.length + (F.hub.running ?? 0) + F.queuedRuns.length, delivered: F.merged.length, verified: F.verified.length, board: F.board.length, mergedUnv: F.mergedUnv.length, inProg: F.inProg.length + F.stale.length, jobs: F.hubWaiting == null ? '?' : F.hubWaiting, evidence: recs.filter((r) => r.state === 'fail').length, evRecs: recs.length, evOpen: recs.filter((r) => EV_RESOLVES(r.ev.kind)).length, health: F.unhealthy, prMerged: F.mergedPr.length, colPlan: F.colN.plan, colBuild: F.colN.build, colCheck: F.colN.check, colDone: F.colN.done, hands: F.three.hands.text ?? 'none' };
-  if (sc === 'real') projectLive(F);
   F.real = sc === 'real' ? F : model('real');
   return F;
 }

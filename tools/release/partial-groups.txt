@@ -1,6 +1,7 @@
 # Dated allowances for feature groups that are already only partly merged (tools/release/check-feature-groups.mjs).
 # One line per group: group | reason | expiry YYYY-MM-DD. The line stops covering the group ON the day after the expiry. Finish the group or add a flag instead of renewing.
-blackbox-check | rc.78 shipped the check-connection endpoint (BBCHK-1) and the prototype (BBCHK-2); the UI (BBCHK-3) waits for the owner's approval of the prototype | 2026-12-09
+# Or: group | reason | awaiting-owner-live-check — no date, the owner ticks the items after the live check; do not tick without live data.
+blackbox-check | rc.78 shipped the check-connection endpoint (BBCHK-1) and the prototype (BBCHK-2); the UI (BBCHK-3) waits for the owner's approval of the prototype | awaiting-owner-live-check
 connect-ai | the capability manifest and the guide are in Help (BL-CONNAI-1, -2); the in-app guide screen (BL-CONNAI-3) is a follow-up | 2026-12-09
-import-zone-fix | the zone and Read again screens shipped in rc.78 (IMPZ-1 to 3) but are ticked only after the owner's live run (IMPZ-5) | 2026-12-09
-blackbox-flow | the Check connection, one-name, another-server and Why-you-see-this screens shipped in rc.79 (BBCHK-3, BBFLOW-1 to 18, BBWHY-1); they are ticked only after a live SQL Server, Redis and MongoDB check and a real Blackbox on another server | 2026-12-09
+import-zone-fix | the zone and Read again screens shipped in rc.78 (IMPZ-1 to 3) but are ticked only after the owner's live run (IMPZ-5) | awaiting-owner-live-check
+blackbox-flow | the Check connection, one-name, another-server and Why-you-see-this screens shipped in rc.79 (BBCHK-3, BBFLOW-1 to 18, BBWHY-1); they are ticked only after a live SQL Server, Redis and MongoDB check and a real Blackbox on another server | awaiting-owner-live-check

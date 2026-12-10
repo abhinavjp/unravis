@@ -850,7 +850,7 @@ func (p *simPC) ClearSQLLogin(ctx context.Context) error {
 }
 
 // SetRedisPassword pretends to save the Redis password the pretend keeper holds. The id is all it gets, and it keeps nothing.
-func (p *simPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error {
+func (p *simPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string, _ blackbox.RedisTLS) error {
 	if err := p.enter(ctx, "set-redis-password"); err != nil {
 		return err
 	}
@@ -866,7 +866,7 @@ func (p *simPC) ClearRedisPassword(ctx context.Context) error {
 }
 
 // SetMongoCredentials pretends to save the Mongo login the pretend keeper holds. The id is all it gets, and it keeps nothing.
-func (p *simPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error) {
+func (p *simPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool, _ blackbox.MongoTLS) (int, error) {
 	if err := p.enter(ctx, "set-mongo-credentials"); err != nil {
 		return 0, err
 	}
@@ -1059,7 +1059,7 @@ func jsonBytes(v any) []byte {
 }
 
 // SetMongoCredentialsPipe pretends to hand the typed Mongo login to the helper over the one-time pipe. It reads and keeps nothing.
-func (p *simPC) SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool) (int, bool, error) {
+func (p *simPC) SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool, _ blackbox.MongoTLS) (int, bool, error) {
 	if err := p.enter(ctx, "set-mongo-credentials"); err != nil {
 		return 0, false, err
 	}
@@ -1067,7 +1067,7 @@ func (p *simPC) SetMongoCredentialsPipe(ctx context.Context, user, password, add
 }
 
 // SetRedisPasswordPipe pretends to hand the typed Redis password to the helper over the one-time pipe. It reads and keeps nothing.
-func (p *simPC) SetRedisPasswordPipe(ctx context.Context, user, password string) (bool, error) {
+func (p *simPC) SetRedisPasswordPipe(ctx context.Context, user, password string, _ blackbox.RedisTLS) (bool, error) {
 	if err := p.enter(ctx, "set-redis-password"); err != nil {
 		return false, err
 	}

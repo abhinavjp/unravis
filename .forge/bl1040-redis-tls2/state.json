@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "item": "bl1040-redis-tls2",
+  "title": "BL-1040: Redis TLS for the Blackbox recorder login (system, custom CA, insecure), per-stage reasons, CLI flags",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T11:12:08.968Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T11:12:08.968Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T11:12:08.968Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T11:12:08.968Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T11:12:08.968Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:3ed2e4f"
+          ],
+          "rev": "3ed2e4fcac4adccb445cbd61ddf8c6636916b199",
+          "at": "2026-12-10T11:12:15.109Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:3ed2e4f"
+          ],
+          "rev": "3ed2e4fcac4adccb445cbd61ddf8c6636916b199",
+          "at": "2026-12-10T11:12:29.768Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:2082923"
+          ],
+          "rev": "2082923a5e1e8817f8142537e0b4b566571dafb3",
+          "at": "2026-12-10T13:01:05.055Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:2082923"
+          ],
+          "rev": "2082923a5e1e8817f8142537e0b4b566571dafb3",
+          "at": "2026-12-10T13:01:17.820Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:36a6a1e"
+          ],
+          "rev": "36a6a1e50c5126915e8f8d3c93abbd5de322380f",
+          "at": "2026-12-10T13:13:32.523Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:36a6a1e"
+          ],
+          "rev": "36a6a1e50c5126915e8f8d3c93abbd5de322380f",
+          "at": "2026-12-10T13:13:47.518Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:afaa6d2"
+          ],
+          "rev": "afaa6d2710e682632d91cb9784828d0589bb8931",
+          "at": "2026-12-10T13:21:12.572Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:afaa6d2"
+          ],
+          "rev": "afaa6d2710e682632d91cb9784828d0589bb8931",
+          "at": "2026-12-10T13:21:30.167Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-10T13:21:30.167Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T11:12:08.968Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T11:12:08.968Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-10T11:12:08.968Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1040: Redis TLS for the Blackbox recorder login (system, custom CA, insecure), per-stage reasons, CLI flags"
+    },
+    {
+      "at": "2026-12-10T11:12:08.968Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T11:12:08.968Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T11:12:08.968Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T11:12:08.968Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T11:12:08.968Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T11:12:08.968Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1040-redis-tls2\",\"thread\":null,\"backlog\":[\"BL-1040\"]}"
+    },
+    {
+      "at": "2026-12-10T11:12:15.109Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T11:12:29.768Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T13:01:05.055Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T13:01:17.820Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T13:13:32.523Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-10T13:13:47.518Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T13:21:12.572Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-10T13:21:30.167Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1040-redis-tls2",
+    "thread": null,
+    "backlog": [
+      "BL-1040"
+    ]
+  }
+}

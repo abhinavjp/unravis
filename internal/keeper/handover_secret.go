@@ -3,11 +3,11 @@ package keeper
 import (
 	"context"
 	"encoding/json"
-	"net/netip"
 	"strings"
 	"unicode/utf8"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/bbmongo"
 )
 
 // The typed-secret hand-over: the same one-time, in-memory, elevated-only, same-session hand-over as the SQL one (handover.go), for a
@@ -138,8 +138,7 @@ func (b *Backend) secretHandoverRevoke(_ context.Context, c *Call) (any, error) 
 
 var errMongoHandoverNotLocal = &WireError{Code: CodeInvalid, Message: "The Blackbox reads MongoDB on this PC only, and this saved link names another server."}
 
-// mongoHandoverLocal is true when uri names exactly one host:port, not mongodb+srv://, and that host is this PC (localhost or an IPv4
-// loopback address). The same rule the app applies before it asks for the hand-over.
+// mongoHandoverLocal is true when uri names exactly one host:port, not mongodb+srv://, and that host is this PC (localhost, a loopback or own address, or a name that resolves only to such addresses). The same rule the app applies before it asks for the hand-over.
 func mongoHandoverLocal(uri string) bool {
 	rest := strings.TrimSpace(uri)
 	lower := strings.ToLower(rest)
@@ -162,11 +161,7 @@ func mongoHandoverLocal(uri string) bool {
 	if i := strings.LastIndex(rest, ":"); i > strings.LastIndex(rest, "]") {
 		host = rest[:i]
 	}
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	a, err := netip.ParseAddr(host)
-	return err == nil && a.Is4() && a.IsLoopback()
+	return bbmongo.ThisMachineHost(host)
 }
 
 var errMongoHandoverNoLogin = &WireError{Code: CodeInvalid, Message: "This saved MongoDB link has no stored sign-in the Blackbox can use. Enter the sign-in details instead."}

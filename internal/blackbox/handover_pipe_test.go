@@ -274,7 +274,7 @@ func hoPC(f Elevator, p *fakePipe, mkErr error) *ThisPC {
 func TestSetMongoCredentialsPipeCarriesOnlyThePipeNameAndNonce(t *testing.T) {
 	f := &fakeHandoverElev{fakeElev: fakeElev{answer: `{"ok":true,"databases":3}`}}
 	p := &fakePipe{}
-	n, delivered, err := hoPC(f, p, nil).SetMongoCredentialsPipe(t.Context(), hoTestUser, hoTestSecret, "localhost:27017", "ops", false)
+	n, delivered, err := hoPC(f, p, nil).SetMongoCredentialsPipe(t.Context(), hoTestUser, hoTestSecret, "localhost:27017", "ops", false, MongoTLS{})
 	if err != nil || n != 3 || !delivered {
 		t.Fatalf("n=%d delivered=%v err=%v", n, delivered, err)
 	}
@@ -296,14 +296,14 @@ func TestSetMongoCredentialsPipeCarriesOnlyThePipeNameAndNonce(t *testing.T) {
 func TestSetRedisPasswordPipeAndRefusalsBeforeAnyPrompt(t *testing.T) {
 	f := &fakeHandoverElev{fakeElev: fakeElev{answer: `{"ok":true}`}}
 	p := &fakePipe{}
-	delivered, err := hoPC(f, p, nil).SetRedisPasswordPipe(t.Context(), "", hoTestSecret)
+	delivered, err := hoPC(f, p, nil).SetRedisPasswordPipe(t.Context(), "", hoTestSecret, RedisTLS{})
 	if err != nil || !delivered || !slices.Contains(f.calls[0].args, "--app-pipe") || f.calls[0].args[0] != "set-redis-password" {
 		t.Fatalf("delivered=%v err=%v calls=%+v", delivered, err, f.calls)
 	}
 
 	// The pipe cannot be made: no prompt, the one new reason.
 	g := &fakeHandoverElev{fakeElev: fakeElev{answer: `{"ok":true}`}}
-	_, err = hoPC(g, &fakePipe{}, errors.New("no pipe "+hoTestSecret)).SetRedisPasswordPipe(t.Context(), "", hoTestSecret)
+	_, err = hoPC(g, &fakePipe{}, errors.New("no pipe "+hoTestSecret)).SetRedisPasswordPipe(t.Context(), "", hoTestSecret, RedisTLS{})
 	var te *ThisPCError
 	if !errors.As(err, &te) || te.Reason != ReasonHandoverFailed || len(g.calls) != 0 || strings.Contains(te.Message, hoTestSecret) {
 		t.Errorf("err %v calls %d", err, len(g.calls))
@@ -311,7 +311,7 @@ func TestSetRedisPasswordPipeAndRefusalsBeforeAnyPrompt(t *testing.T) {
 
 	// An elevator that cannot serve a pipe: the same, and nothing runs.
 	plain := &fakeElev{answer: `{"ok":true}`}
-	_, err = hoPC(plain, &fakePipe{}, nil).SetRedisPasswordPipe(t.Context(), "", hoTestSecret)
+	_, err = hoPC(plain, &fakePipe{}, nil).SetRedisPasswordPipe(t.Context(), "", hoTestSecret, RedisTLS{})
 	if !errors.As(err, &te) || te.Reason != ReasonHandoverFailed || len(plain.calls) != 0 {
 		t.Errorf("err %v calls %d", err, len(plain.calls))
 	}
@@ -319,13 +319,13 @@ func TestSetRedisPasswordPipeAndRefusalsBeforeAnyPrompt(t *testing.T) {
 
 func TestSetMongoCredentialsPipeKeepsHelperFailureReasonAndAddressRules(t *testing.T) {
 	f := &fakeHandoverElev{fakeElev: fakeElev{answer: `{"ok":false,"reason":"login-handover","message":"x"}`}}
-	_, _, err := hoPC(f, &fakePipe{}, nil).SetMongoCredentialsPipe(t.Context(), hoTestUser, hoTestSecret, "localhost:27017", "", false)
+	_, _, err := hoPC(f, &fakePipe{}, nil).SetMongoCredentialsPipe(t.Context(), hoTestUser, hoTestSecret, "localhost:27017", "", false, MongoTLS{})
 	var te *ThisPCError
 	if !errors.As(err, &te) || te.Reason != "login-handover" {
 		t.Errorf("err %v", err)
 	}
 	f2 := &fakeHandoverElev{fakeElev: fakeElev{answer: `{"ok":true}`}}
-	_, _, err = hoPC(f2, &fakePipe{}, nil).SetMongoCredentialsPipe(t.Context(), hoTestUser, hoTestSecret, "user:pw@localhost:27017", "", false)
+	_, _, err = hoPC(f2, &fakePipe{}, nil).SetMongoCredentialsPipe(t.Context(), hoTestUser, hoTestSecret, "user:pw@localhost:27017", "", false, MongoTLS{})
 	if !errors.As(err, &te) || te.Reason != ReasonInvalid || len(f2.calls) != 0 {
 		t.Errorf("err %v calls %d", err, len(f2.calls))
 	}

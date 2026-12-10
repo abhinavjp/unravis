@@ -1,0 +1,274 @@
+{
+  "schema": 1,
+  "item": "bl1043-iis-names",
+  "title": "BL-1045: IIS site name beside the id in Find folders; a number is never shown as a site name",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T10:12:02.817Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T10:12:02.817Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T10:12:02.817Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T10:12:02.817Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T10:12:02.817Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:2876d03"
+          ],
+          "rev": "2876d0315f39878345b27a07a92542fad24e6794",
+          "at": "2026-12-10T10:12:09.660Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:2876d03"
+          ],
+          "rev": "2876d0315f39878345b27a07a92542fad24e6794",
+          "at": "2026-12-10T10:12:23.416Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:609cb4e"
+          ],
+          "rev": "609cb4e2255265e6826a4fc76429317398f88b24",
+          "at": "2026-12-10T10:33:29.007Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:609cb4e"
+          ],
+          "rev": "609cb4e2255265e6826a4fc76429317398f88b24",
+          "at": "2026-12-10T10:33:43.424Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:d2639e2"
+          ],
+          "rev": "d2639e269294b584aae87e6b5b992afe61b1b11e",
+          "at": "2026-12-10T10:48:12.877Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:d2639e2"
+          ],
+          "rev": "d2639e269294b584aae87e6b5b992afe61b1b11e",
+          "at": "2026-12-10T10:48:36.687Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ee1a734"
+          ],
+          "rev": "ee1a7343b5195e302c0f99d14fea019ba64b5738",
+          "at": "2026-12-10T11:08:52.619Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ee1a734"
+          ],
+          "rev": "ee1a7343b5195e302c0f99d14fea019ba64b5738",
+          "at": "2026-12-10T11:09:08.772Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:039544b"
+          ],
+          "rev": "039544b7c1bd91bfaa93e3c58017687f78415261",
+          "at": "2026-12-10T13:24:42.864Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:039544b"
+          ],
+          "rev": "039544b7c1bd91bfaa93e3c58017687f78415261",
+          "at": "2026-12-10T13:24:59.324Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-10T13:24:59.324Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T10:12:02.817Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T10:12:02.817Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-10T10:12:02.817Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1045: IIS site name beside the id in Find folders; a number is never shown as a site name"
+    },
+    {
+      "at": "2026-12-10T10:12:02.817Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T10:12:02.817Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T10:12:02.817Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T10:12:02.817Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T10:12:02.817Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T10:12:02.817Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1043-iis-names\",\"thread\":null,\"backlog\":[\"BL-1045\"]}"
+    },
+    {
+      "at": "2026-12-10T10:12:09.660Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T10:12:23.416Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T10:33:29.007Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T10:33:43.424Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T10:48:12.877Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T10:48:36.687Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T11:08:52.619Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T11:09:08.772Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T13:24:42.864Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-10T13:24:59.324Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1043-iis-names",
+    "thread": null,
+    "backlog": [
+      "BL-1045"
+    ]
+  }
+}

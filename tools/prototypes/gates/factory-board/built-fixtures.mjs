@@ -1,0 +1,60 @@
+import { readFile } from 'node:fs/promises';
+import { collect } from '../../../factory/board/collect.mjs';
+
+const capture = new URL('../../../../docs/prototypes/factory-board/capture/snapshot.json', import.meta.url);
+const prototype = new URL('../../../../docs/prototypes/factory-board/factory-board-prototype.html', import.meta.url);
+
+// The standalone prototype also embeds its build-time repo and evidence
+// observations. Read those exact inputs, rather than reconstructing them.
+let cached;
+export async function fixtureSnapshot() {
+  if (cached) return cached;
+  const source = JSON.parse(await readFile(capture, 'utf8'));
+  const html = await readFile(prototype, 'utf8');
+  const embedded = /<script>window\.__SNAPSHOT__=(.*?);window\.__EVIDENCE__=(.*?);window\.__REPO__=(.*?);<\/script>/su.exec(html);
+  const build = /<script id="build-meta">window\.__BUILD__=(.*?);<\/script>/su.exec(html);
+  if (!embedded || !build) throw new Error('Prototype inputs unavailable');
+  const embeddedSnapshot = JSON.parse(embedded[1]);
+  if (JSON.stringify(embeddedSnapshot) !== JSON.stringify(source)) throw new Error('Prototype capture differs from embedded snapshot');
+  cached = {
+    ...collect({ now: () => Date.parse(source.capturedAt) }),
+    facts: source,
+    context: { evidence: JSON.parse(embedded[2]), repo: JSON.parse(embedded[3]), build: JSON.parse(build[1]) },
+  };
+  return cached;
+}
+
+// Exercise the conservative projection separately from the complete raw
+// capture. The daily source retains the captured items but is not a complete
+// GitHub observation and must not make their proof or the desk known.
+export async function partialFixtureSnapshot() {
+  const source = JSON.parse(await readFile(capture, 'utf8'));
+  const complete = await fixtureSnapshot();
+  return collect({ now: () => Date.parse(source.capturedAt),
+    daily: { generatedAt: source.capturedAt, items: [...source.items, complete.context.repo.factoryComplete] } });
+}
+
+export async function configureBuilt(page, fixture, url, clock) {
+  const target = new URL(url);
+  if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || target.username || target.password) {
+    throw new Error('Factory board gate requires an HTTP 127.0.0.1 URL');
+  }
+  await page.clock.setFixedTime(new Date(clock));
+  const snapshot = await fixtureSnapshot();
+  await page.route('**/*', async (route) => {
+    const request = new URL(route.request().url());
+    if (request.origin !== target.origin) return route.abort('blockedbyclient');
+    if (request.pathname === '/api/snapshot') return route.fulfill({ json: snapshot });
+    return route.continue();
+  });
+}
+
+export async function openBuilt(page, fixture) {
+  await page.locator('#proto-cur').waitFor({ state: 'attached', timeout: 10000 });
+  const hash = `#/${fixture.route}${fixture.preview === 'real' ? '' : '?pv=' + fixture.preview}`;
+  await page.evaluate((value) => new Promise((resolve) => {
+    if (location.hash === value) return resolve();
+    window.addEventListener('hashchange', resolve, { once: true });
+    location.hash = value;
+  }), hash);
+}

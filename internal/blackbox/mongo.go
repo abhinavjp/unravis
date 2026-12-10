@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
-	"net/netip"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -242,16 +240,10 @@ func (g *mongoGroup) held(now time.Time) bool {
 	return true
 }
 
-// mongoLocal says whether host is this PC. The sealed document may name any host the address parser accepts; the
-// recorder runs as SYSTEM, so only an IPv4 loopback address is used: the connection and the listener-owner check are
-// IPv4 only.
-func mongoLocal(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	a, err := netip.ParseAddr(host)
-	return err == nil && a.Is4() && a.IsLoopback()
-}
+// mongoLocal says whether host is this machine (BL-1040: localhost, a loopback or own address, or a name that resolves only to
+// such addresses). The sealed document may name any host the address parser accepts; the recorder runs as SYSTEM, and the
+// dialer checks again at connect time, so a name that changes later cannot send the login elsewhere.
+func mongoLocal(host string) bool { return bbmongo.ThisMachineHost(host) }
 
 // connect opens the session, checks the account's own privileges and asks hello. It returns the state to report;
 // MongoOK means g.s is ready. Every failure becomes a held state. After MongoWide nothing else was sent.

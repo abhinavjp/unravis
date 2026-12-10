@@ -1,0 +1,108 @@
+{
+  "scope": "Factory board depth-zero desktop fixtures",
+  "viewport": "1440x900",
+  "themes": ["dark", "light"],
+  "fixtures": 173,
+  "comparisons": 346,
+  "prototypeHash": "11be2f48006a07d9a99631ae9604d8326bda84ae7ff878641c3695a1180f3d1e",
+  "baseline": {
+    "fail": 346,
+    "missing": 0,
+    "findingCounts": {
+      "built entry": 10,
+      "controls in order": 344,
+      "details and summaries": 168,
+      "element styles": 344,
+      "headings in order": 224,
+      "nested scroll areas": 14,
+      "picture": 346,
+      "visible text lines": 346
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "fail": 316,
+      "missing": 0,
+      "findingCounts": {
+        "controls in order": 316,
+        "element styles": 316,
+        "picture": 102,
+        "visible text lines": 316
+      }
+    },
+    {
+      "round": 2,
+      "fail": 316,
+      "missing": 0,
+      "findingCounts": {
+        "controls in order": 316,
+        "element styles": 316,
+        "picture": 102,
+        "visible text lines": 316
+      }
+    },
+    {
+      "round": 3,
+      "fail": 316,
+      "missing": 0,
+      "findingCounts": {
+        "controls in order": 316,
+        "element styles": 316,
+        "picture": 102,
+        "visible text lines": 316
+      }
+    },
+    {
+      "round": 4,
+      "fail": 316,
+      "missing": 0,
+      "findingCounts": {
+        "controls in order": 316,
+        "element styles": 316,
+        "picture": 102,
+        "visible text lines": 316
+      }
+    }
+  ],
+  "remaining": [
+    "The read-only footer and its missing prototype reset control differ from the prototype's browser-persistent footer, changing page text, controls, layout, and some pictures."
+  ],
+  "overview": {
+    "state": "Needs you",
+    "mainHeightPx": 1420.640625,
+    "foldedSummary": "Show 1 folded",
+    "askEnabled": true,
+    "reportedSymptomsMatchPrototype": true
+  },
+  "liveEntrypoint": {
+    "factsPresent": true,
+    "hostObserved": true,
+    "items": 0,
+    "itemsComplete": false,
+    "github": "error",
+    "runsKnown": false,
+    "ledgerKnown": false,
+    "state": "Cannot tell",
+    "browserState": "Cannot tell",
+    "browserAskDisabled": true
+  },
+  "partialSourceBrowserChecks": [
+    "running jobs",
+    "gate times",
+    "PR states",
+    "sync flags",
+    "watchdog",
+    "incomplete items"
+  ],
+  "limitations": [
+    "The referenced run-2 evidence and F-07.3-2 notes are absent from this worktree; the baseline was reproduced here.",
+    "The prototype also embeds evidence, repo observations and build metadata outside capture/snapshot.json. The fixture supplies those exact embedded inputs along with the raw capture.",
+    "The live collector does not observe all prototype sources. Incomplete observations remain on the existing conservative projection rather than treating unknown data as empty or healthy.",
+    "The live collector does not emit the prototype context required by the raw rendering path, so ordinary live snapshots still use that projection.",
+    "This is a depth-zero fixture comparison, not a full interactive fidelity attestation.",
+    "An initial gate attempt lacked PNG comparison dependencies; they were installed outside the worktree and the comparison reran.",
+    "An intermediate UI regression failed with a stale generated build; rebuilding and rerunning passed.",
+    "An initial ad hoc live-browser check used Node's --input-type flag, which its collector worker inherited and rejected. The retry without that flag passed."
+  ]
+}

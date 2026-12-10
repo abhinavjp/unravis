@@ -17,6 +17,17 @@ var redisReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"redis-no-acl":           "This Redis is older than version 6, so it has no separate users. Use its password without a user name. Nothing was saved.",
 	"login-handover":         "The password was not handed over in time, or was already used. Type it again and press Save.",
 	"redis-user-cannot-read": "That Redis user may not run the commands the recorder needs (PING and INFO). Nothing was saved.",
+
+	// BL-1040 part 3: the TLS stages. The same text is in cmd/unravis-blackbox/redispassword.go (a test keeps the two identical).
+	"redis-tls-needed":    "Redis closed the connection before it answered. This Redis may require an encrypted connection (TLS). Set Encryption to On and try again. Nothing was saved.",
+	"redis-tls-name":      "The certificate does not match the name you typed. Type the server name that is on its certificate (not localhost). Nothing was saved.",
+	"redis-tls-untrusted": "This machine does not trust the certificate's issuer. If your company uses its own certificate authority, give the CA file. Nothing was saved.",
+	"redis-tls-invalid":   "The certificate is expired or not valid yet. Nothing was saved.",
+	"redis-tls-refused":   "Redis did not accept an encrypted connection. Set Encryption to Off if this Redis does not use TLS. Nothing was saved.",
+	"redis-ca-file":       "The CA file could not be read or is not a certificate. Nothing was saved.",
+	"redis-ca-key":        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
+	"redis-tls-mode":      "The encryption setting is not valid. Use off, system or custom (each with the server name on the certificate, custom also with a CA file) or insecure. Nothing was saved.",
+	"redis-tls-save":      "The Redis encryption setting could not be saved or removed.",
 }
 
 // RedisReasonWords is the fixed sentence for one of the Redis password reasons. ok is false for any other reason.

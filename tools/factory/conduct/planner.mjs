@@ -3,8 +3,10 @@ import { action, actionKey } from './actions.mjs';
 import { escalationActions } from './escalation.mjs';
 import { dailySummary } from './daily-summary.mjs';
 import { hubBatchActions } from './hub-batch.mjs';
+import { approvalActions } from './approve-actions.mjs';
 import { proposeChecks } from '../learn/propose.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
+import { isWorkRequest } from '../dispatch/store.mjs';
 import stages from '../stages.json' with { type: 'json' };
 
 const interval = 10 * 60 * 1000;
@@ -99,7 +101,8 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
   else if (github.truncated?.pulls !== false) wait(null, actionKey('observation', 'github'), 'GitHub pull list is incomplete', recheck);
   if (state == null && (!base || base.error)) wait(null, actionKey('observation', 'git'), 'Develop states are unknown', recheck);
 
-  const reqs = rows(requests);
+  const reqs = rows(requests).filter(isWorkRequest);
+  for (const entry of approvalActions(reqs, facts.approvalBuilds, since)) add(entry);
   const activeRequests = reqs.filter((entry) => ['Waiting for usage', 'Queued', 'Working', 'Needs you'].includes(entry.status));
   const running = Array.isArray(requests) ? activeRequests.filter((entry) => entry.status === 'Working') : null;
   const starts = Array.isArray(ledger) ? ledger.map((entry) => {

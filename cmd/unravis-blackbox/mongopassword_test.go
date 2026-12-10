@@ -25,12 +25,14 @@ type mongoCall struct {
 	user, pass string
 	authDB     string
 	accept     bool
+	tl         tlsChoice
 	mech       string
 	databases  int
 	err        error
 }
 
-func (c *mongoCall) fn(addr, user, pw, authDb string, accept bool) (int, string, error) {
+func (c *mongoCall) fn(addr, user, pw, authDb string, accept bool, tl tlsChoice) (int, string, error) {
+	c.tl = tl
 	c.n++
 	c.addr, c.user, c.pass, c.authDB, c.accept = addr, user, pw, authDb, accept
 	return c.databases, c.mech, c.err
@@ -113,8 +115,8 @@ func TestSetMongoWideRefusedUnlessAccepted(t *testing.T) {
 		return f
 	}
 	real := func(f *fakeMongo) mongoCheckFunc {
-		return func(addr, user, pw, authDb string, accept bool) (int, string, error) {
-			return mongoCheckWith(dialer(f, nil), addr, user, pw, authDb, accept)
+		return func(addr, user, pw, authDb string, accept bool, tl tlsChoice) (int, string, error) {
+			return mongoCheckTLS(dialer(f, nil), addr, user, pw, authDb, accept, tl)
 		}
 	}
 	r, path, _ := redisRig(t, credJSON("alice", "pw"))

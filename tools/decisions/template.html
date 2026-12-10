@@ -371,12 +371,12 @@ function outFor(c,id){
 }
 function lines(q){
   var a=A(q), st=status(q), res=[];
-  var note=a.note.trim()?' (note: '+trunc(a.note,200)+')':'';
+  var note=a.note.trim()?' (note: '+one(a.note)+')':'';
   var firstId=qIds(q)[0];
   qIds(q).forEach(function(id){
     var t, c;
     if(st==='notsure') t='NOT SURE (wants more explanation)';
-    else if(st==='custom') t=(id===firstId)?'CUSTOM - '+trunc(a.ctext,200):'CUSTOM - same as '+firstId;
+    else if(st==='custom') t=(id===firstId)?'CUSTOM - '+one(a.ctext):'CUSTOM - same as '+firstId;
     else if(q.kind==='perItem'){
       c=a.mode==='choice'?choiceById(q,a.per[id]):null;
       t=c?outFor(c,id):'NOT ANSWERED (not approved)';
@@ -419,7 +419,7 @@ function summary(q){
   var a=A(q), st=status(q), its, n;
   if(st==='none') return 'No answer yet';
   if(st==='notsure') return 'Not sure, wants more explanation';
-  if(st==='custom') return trunc(a.ctext,100);
+  if(st==='custom') return a.ctext;
   if(q.kind==='perItem'){ its=items(q); return its.map(function(it){var c=choiceById(q,a.per[it.id]); return it.id+': '+(c?c.label:'not answered');}).join(' | '); }
   if(q.kind==='multi') return (q.choices||[]).filter(function(c){return a.sel.indexOf(c.id)>=0;}).map(function(c){return c.label;}).join(', ');
   var c=choiceById(q,a.sel[0]); var s=c?c.label:'';
@@ -834,12 +834,12 @@ function renderReview(){
     w.append(h('h2',{text:'Round '+(ri+1)+': '+r.title}));
     var rows=h('div',{class:'rows'});
     qs.forEach(function(id){
-      var q=qById[id], i=qIndex(id), st=status(q);
+      var q=qById[id], i=qIndex(id), st=status(q), a=A(q);
       rows.append(h('button',{type:'button',class:'row','data-testid':'review-row-'+id,
         'aria-label':'Question '+(i+1)+': '+q.title+'. '+CHIP[st]+'. Edit.',
         onclick:function(){ go('q',{qi:i,review:true}); }},
         h('span',{class:'n',text:String(i+1)}),
-        h('span',{class:'rt'}, h('span',{class:'t',style:'display:block',text:q.title}), h('span',{class:'a',text:summary(q)})),
+        h('span',{class:'rt'}, h('span',{class:'t',style:'display:block',text:q.title}), h('span',{class:'a',text:summary(q)}), a.note.trim()?h('p',{class:'note',text:a.note.trim()}):null),
         h('span',{class:'chip2 '+st,text:CHIP[st]})));
     });
     w.append(rows);

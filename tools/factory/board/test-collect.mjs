@@ -54,6 +54,58 @@ function counted(snapshot) {
     .reduce((n, value) => n + value.values.length, 0);
 }
 
+test('raw facts retain recorded gates and leave unavailable sources unknown', () => {
+  const item = state('alpha');
+  item.stages.implement.gates.push({ name: 'prepush', result: 'pass', at, rev: head,
+    note: 'recorded', evidence: [ref] });
+  item.blockers.push({ id: 'b', text: 'Needs attention', since: at });
+  const input = fixture([item]);
+  input.metrics = { speed: { observedAt: at, pr: { n: 2, p90: 12 }, ci: { n: 3, p90: 30 } } };
+  const result = collect(input);
+  assert.deepEqual(result.facts.items[0].gates, [{ ...item.stages.implement.gates[0], stage: 'implement' }]);
+  assert.deepEqual(result.facts.items[0].blockers, item.blockers);
+  assert.equal(result.facts.items[0].stages.implement, 'active');
+  assert.equal(result.facts.prState[1].state, 'OPEN');
+  assert.equal(result.facts.gateTimes.measured['Fast gate|pull_request'].p90, 12);
+  assert.equal(result.facts.gateTimes.measured['Fast gate|pull_request'].median, null);
+  assert.equal(result.facts.gateTimes.measured['Fast gate|pull_request'].samples, null);
+  assert.equal(result.facts.ledger, null);
+  assert.equal(result.facts.runsNow, null);
+  assert.equal(result.facts.watchdogLastRun, null);
+  assert.equal(result.facts.gateRecording, null);
+  assert.deepEqual(validateSnapshot(result), []);
+  const empty = collect({ now });
+  assert.equal(empty.facts.openPrs, null);
+  assert.equal(empty.facts.prState, null);
+  assert.equal(empty.facts.hubs, null);
+  assert.equal(empty.facts.gateTimes.measured['CI|push'], null);
+  assert.equal(empty.facts.sources.itemsComplete, false);
+  assert.equal(collect({ now, facts: { generatedAt: at } }).facts.sources.items, null);
+  const daily = collect({ now, facts: { generatedAt: at }, daily: { generatedAt: at, items: [state('older')] } });
+  assert.equal(daily.facts.sources.items, 'daily snapshot (last known)');
+  const partial = fixture([state('alpha')]);
+  partial.facts.github.unknown = true;
+  const unknownGithub = collect(partial);
+  assert.equal(unknownGithub.facts.sourceStatus.gh, 'error');
+  assert.equal(unknownGithub.sources.items.complete, false);
+  delete partial.facts.github.unknown;
+  partial.facts.github.value.truncated.pulls = true;
+  partial.facts.github.value.pulls[0].state = 'closed';
+  const partialFacts = collect(partial).facts;
+  assert.equal(partialFacts.sourceStatus.gh, null);
+  assert.equal(partialFacts.openPrs, null);
+  assert.equal(partialFacts.prState[1].state, 'UNKNOWN');
+  partial.facts.github.value.truncated.pulls = false;
+  partial.facts.github.value.pulls[0].merged_at = 'invalid';
+  const malformedPull = collect(partial).facts;
+  assert.equal(malformedPull.sourceStatus.gh, null);
+  assert.equal(malformedPull.openPrs, null);
+  assert.equal(malformedPull.prState[1].state, 'UNKNOWN');
+  const malformed = structuredClone(empty);
+  delete malformed.facts.runsNow;
+  assert.ok(validateSnapshot(malformed).some((error) => error.includes('facts.runsNow')));
+});
+
 test('lanes-match-prototype', () => {
   const names = [...stages, 'done'];
   const input = fixture(names.map((name) => state(name, name)));

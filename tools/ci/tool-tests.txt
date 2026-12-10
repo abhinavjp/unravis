@@ -88,6 +88,7 @@ node tools/factory/test-closedby.mjs
 node tools/factory/rounds/test-desk.mjs
 node tools/ci/test-prepush-scoped.mjs
 node tools/factory/conduct/test-planner.mjs
+node tools/factory/conduct/test-approve-actions.mjs
 node tools/factory/conduct/test-executor.mjs
 node tools/factory/conduct/test-escalation-summary.mjs
 node tools/factory/conduct/test-conduct.mjs
@@ -130,3 +131,7 @@ node tools/factory/board/test-collect.mjs
 node tools/factory/board/test-server.mjs
 node tools/factory/board/test-live.mjs
 node tools/factory/board/ui/test-ui.mjs
+node tools/factory/board/test-parity.mjs
+node tools/prototypes/test-factory-board-gate.mjs
+node tools/factory/board/test-actions.mjs
+node tools/factory/board/test-board-records.mjs

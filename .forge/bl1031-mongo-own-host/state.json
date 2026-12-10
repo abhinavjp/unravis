@@ -1,0 +1,308 @@
+{
+  "schema": 1,
+  "item": "bl1031-mongo-own-host",
+  "title": "BL-1040 backlog item (Mongo accepts this machine's own name and IPs)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T06:05:55.186Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T06:05:55.186Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T06:05:55.186Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T06:05:55.186Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T06:05:55.186Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:8b956e1"
+          ],
+          "rev": "8b956e1fcafd06ce2b1df6f00d6a55c275da0677",
+          "at": "2026-12-10T06:06:01.752Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:8b956e1"
+          ],
+          "rev": "8b956e1fcafd06ce2b1df6f00d6a55c275da0677",
+          "at": "2026-12-10T06:06:21.491Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ff90ccf"
+          ],
+          "rev": "ff90ccf606569670a3953b013ed0bfd70758d6ca",
+          "at": "2026-12-10T06:26:41.061Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:ff90ccf"
+          ],
+          "rev": "ff90ccf606569670a3953b013ed0bfd70758d6ca",
+          "at": "2026-12-10T06:26:59.906Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:34d9c5b"
+          ],
+          "rev": "34d9c5b5dc514e85d3a1a0f408a486996db87e59",
+          "at": "2026-12-10T06:53:47.891Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:34d9c5b"
+          ],
+          "rev": "34d9c5b5dc514e85d3a1a0f408a486996db87e59",
+          "at": "2026-12-10T06:54:15.513Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a6be697"
+          ],
+          "rev": "a6be697f5a3ba1ee8886ba0dc2e33dbda64b862e",
+          "at": "2026-12-10T07:41:42.963Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:a6be697"
+          ],
+          "rev": "a6be697f5a3ba1ee8886ba0dc2e33dbda64b862e",
+          "at": "2026-12-10T07:42:00.558Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:f33840e"
+          ],
+          "rev": "f33840e0ebd32075a09c654f97800211d206301d",
+          "at": "2026-12-10T08:20:14.008Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f33840e"
+          ],
+          "rev": "f33840e0ebd32075a09c654f97800211d206301d",
+          "at": "2026-12-10T08:20:22.819Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:4d27217"
+          ],
+          "rev": "4d272176aafe739088b3eff4998d13f92e6a0434",
+          "at": "2026-12-10T08:33:33.136Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4d27217"
+          ],
+          "rev": "4d272176aafe739088b3eff4998d13f92e6a0434",
+          "at": "2026-12-10T08:33:49.832Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-10T08:33:49.832Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T06:05:55.186Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T06:05:55.186Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-10T06:05:55.186Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1040 backlog item (Mongo accepts this machine's own name and IPs)"
+    },
+    {
+      "at": "2026-12-10T06:05:55.186Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T06:05:55.186Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T06:05:55.186Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T06:05:55.186Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T06:05:55.186Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T06:05:55.186Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1031-mongo-own-host\",\"thread\":null,\"backlog\":[\"BL-1040\"]}"
+    },
+    {
+      "at": "2026-12-10T06:06:01.752Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T06:06:21.491Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T06:26:41.061Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T06:26:59.906Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T06:53:47.891Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T06:54:15.513Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T07:41:42.963Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T07:42:00.558Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-10T08:20:14.008Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T08:20:22.819Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T08:33:33.136Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-10T08:33:49.832Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1031-mongo-own-host",
+    "thread": null,
+    "backlog": [
+      "BL-1040"
+    ]
+  }
+}

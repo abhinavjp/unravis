@@ -20,6 +20,7 @@ const scripts = {
   touch: 'touch/touch.mjs',
   board: 'board/server.mjs',
 };
+scripts.board = 'board/cli.mjs';
 
 function runScript(command, args) {
   if (command === 'plan') args = ['--plan', ...args];

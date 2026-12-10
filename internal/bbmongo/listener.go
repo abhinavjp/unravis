@@ -31,19 +31,27 @@ type ctxDialer struct {
 
 func newDialer() *ctxDialer { return &ctxDialer{d: net.Dialer{Timeout: connectTimeout}} }
 
-// DialContext dials IPv4 only (so "localhost" is 127.0.0.1) and ignores the network the driver names.
+// DialContext dials IPv4 only and ignores the network the driver names. The host is checked as this machine's own and
+// the first checked literal IP is dialled, so a name that changes between the check and the dial cannot redirect it.
 func (c *ctxDialer) DialContext(ctx context.Context, _, address string) (net.Conn, error) {
-	conn, err := c.d.DialContext(ctx, "tcp4", address)
+	host, p, err := net.SplitHostPort(address)
 	if err != nil {
 		c.untrusted.Store(false)
 		return nil, err
 	}
-	_, p, err := net.SplitHostPort(address)
-	if err == nil {
-		var port int
-		if port, err = strconv.Atoi(p); err == nil {
-			err = ListenerCheck(conn, port)
-		}
+	ips, ok := ThisMachine(ctx, host)
+	if !ok {
+		c.untrusted.Store(true) // the login is never sent: nothing was dialled
+		return nil, fmt.Errorf("dial: %w", ErrUntrustedListener)
+	}
+	conn, err := c.d.DialContext(ctx, "tcp4", net.JoinHostPort(ips[0].String(), p))
+	if err != nil {
+		c.untrusted.Store(false)
+		return nil, err
+	}
+	var port int
+	if port, err = strconv.Atoi(p); err == nil {
+		err = ListenerCheck(conn, port)
 	}
 	if err != nil {
 		_ = conn.Close()

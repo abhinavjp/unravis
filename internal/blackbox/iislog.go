@@ -331,7 +331,7 @@ func (g *iisLogGroup) apply(disc IISLogDiscovery) {
 		} else {
 			f = &iisLogFolder{dir: s.Dir, rd: iislog.NewWithBuffer(s.Dir, g.buf)}
 		}
-		f.key, f.name = "W3SVC"+strings.TrimLeft(s.ID, "0"), cleanIISSiteName(s.Name)
+		f.key, f.name = "W3SVC"+strings.TrimLeft(s.ID, "0"), iisShownSiteName(s.ID, cleanIISSiteName(s.Name))
 		if f.key == "W3SVC" {
 			f.key = "W3SVC0"
 		}
@@ -358,6 +358,21 @@ func digitsOnly(s string) bool {
 		}
 	}
 	return true
+}
+
+// iisShownSiteName is the name to show beside a site number: empty when the site has no name of its own (the configuration then
+// gives the number as the name), so a label never reads "IIS site 12, W3SVC12".
+func iisShownSiteName(id, name string) string {
+	if name == "" || strings.EqualFold(name, strings.TrimSpace(id)) || strings.EqualFold(name, strings.TrimLeft(strings.TrimSpace(id), "0")) || strings.EqualFold(name, "W3SVC"+strings.TrimLeft(strings.TrimSpace(id), "0")) {
+		return ""
+	}
+	return name
+}
+
+// IISShownName is the name to show beside a site key such as "W3SVC12": empty when the stored name is only the site number (older
+// readings stored the number as the name).
+func IISShownName(siteKey, name string) string {
+	return iisShownSiteName(strings.TrimPrefix(siteKey, "W3SVC"), name)
 }
 
 // cleanIISSiteName keeps a site name readable and short: printable characters only, at most iisLogMaxName bytes.

@@ -13,7 +13,7 @@ func TestSetRedisPasswordArgsCarryOnlyTheIdAndThePipe(t *testing.T) {
 	t.Setenv("TMP", tmp)
 	t.Setenv("TEMP", tmp)
 	const id, pipe = "0123456789abcdef0123456789abcdef", `\.\pipe\UnravisKeeper`
-	if err := sqlPC(f).SetRedisPassword(t.Context(), id, pipe); err != nil {
+	if err := sqlPC(f).SetRedisPassword(t.Context(), id, pipe, RedisTLS{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.calls) != 1 || !f.calls[0].elevated {
@@ -34,7 +34,7 @@ func TestSetRedisPasswordArgsCarryOnlyTheIdAndThePipe(t *testing.T) {
 
 func TestSetRedisPasswordEmptyIdRunsNothing(t *testing.T) {
 	f := &fakeElev{answer: `{"ok":true}`}
-	err := sqlPC(f).SetRedisPassword(t.Context(), "", "x")
+	err := sqlPC(f).SetRedisPassword(t.Context(), "", "x", RedisTLS{})
 	te, isTE := err.(*ThisPCError)
 	if !isTE || te.Reason != ReasonInvalid || len(f.calls) != 0 {
 		t.Errorf("%v, %d calls", err, len(f.calls))
@@ -52,7 +52,8 @@ func TestRedisOpsNeedAdminAndSetNeedsGuard(t *testing.T) {
 
 func TestRedisReasonWordsCoverEveryHelperReason(t *testing.T) {
 	reasons := []string{"redis-password-invalid", "redis-unreachable", "redis-password-refused", "redis-password-save", "redis-no-password",
-		"redis-not-trusted", "redis-user-invalid", "redis-no-acl", "redis-user-cannot-read", "login-handover"}
+		"redis-not-trusted", "redis-user-invalid", "redis-no-acl", "redis-user-cannot-read", "login-handover",
+		"redis-tls-needed", "redis-tls-name", "redis-tls-untrusted", "redis-tls-invalid", "redis-tls-refused", "redis-ca-file", "redis-ca-key", "redis-tls-mode", "redis-tls-save"}
 	if len(redisReasonWords) != len(reasons) {
 		t.Errorf("the table has %d reasons, want %d", len(redisReasonWords), len(reasons))
 	}

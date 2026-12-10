@@ -119,10 +119,42 @@ By default the SQL service signs in to the local SQL Server with its own Windows
 
 ## Redis and MongoDB on the server
 
-If Redis or MongoDB runs on the same server, the recorder can also record numbers from it: Redis figures, slow command names, latency spikes and client counts; MongoDB connections, operations, memory and queues, and the operations running now. It reads only on this PC. For both, give it a user that can only read, never an administrator.
+If Redis or MongoDB runs on the same server, the recorder can also record numbers from it: Redis figures, slow command names, latency spikes and client counts; MongoDB connections, operations, memory and queues, and the operations running now. It reads only on this PC. For both, give it a user that can only read, never an administrator. For MongoDB the address may be `localhost`, this machine's own name (for example `uk-01-mongo.brainpayroll.co.uk`) or its own IP address, with the port. To record a Mongo on another server, install the Blackbox on that server: it never logs in to another machine's Mongo. Test only gives the same answer as Start recording.
 
 - `unravis-blackbox redis-status` and `unravis-blackbox mongo-status` say in plain words where each stands and the one next step. When a read-only user is the next step, they print the script for it (for `redis-cli` or `mongosh`) that you run yourself. For Redis the script creates a user named `unravis-bb` that can only run the read commands the recorder needs. They never connect and never read the login.
-- `set-redis-password` (Redis, only when it asks for a password) and `set-mongo-credentials` (needs `--mongo-address HOST:PORT` on this PC; optional `--auth-db NAME`) test the login against the server and save it sealed for this PC. `--accept-wide` accepts a MongoDB user with more than read-only rights. `clear-redis-password` and `clear-mongo-credentials` remove the saved login.
+- `set-redis-password` (Redis, only when it asks for a password; `set-redis-tls` for Redis encryption, below) and `set-mongo-credentials` (needs `--mongo-address HOST:PORT`, where the host is `localhost`, this machine's own name or its own IP address; optional `--auth-db NAME`) test the login against the server and save it sealed for this PC. `--accept-wide` accepts a MongoDB user with more than read-only rights. `clear-redis-password` and `clear-mongo-credentials` remove the saved login.
+- **MongoDB encryption (TLS).** `set-mongo-credentials` takes `--mongo-tls off|system|custom|insecure` (default `off`: a plain connection, nothing changes for an existing login) and `--mongo-ca-file PATH`:
+  - `off`: no TLS. A Mongo that requires TLS closes this connection; the answer is `mongo-tls-needed` ("This Mongo may require an encrypted connection (TLS). Set Encryption to On ...").
+  - `system`: TLS, trusting the certificates this machine trusts (the Windows machine store, which is what the recorder reads: it runs as LocalSystem).
+  - `custom`: TLS, trusting only the CA certificate file you give with `--mongo-ca-file` (a full path, PEM text, certificates only: a file with a private key is refused). The system store is not added. The command reads the file (an administrator action) and keeps its text inside the sealed login.
+  - `insecure`: TLS, but the certificate is **not checked**. Use it only on a network you trust.
+
+  The certificate is always checked against the name you typed in `--mongo-address`, not against the address the Blackbox connects to, so type the name that is on the certificate (the server's own name, not `localhost`). The answers are fixed: `mongo-tls-name` (the name does not match), `mongo-tls-untrusted` (the issuer is not trusted; give the CA file), `mongo-tls-invalid` (expired or not valid yet), `mongo-tls-refused` (this Mongo did not take an encrypted connection; set Encryption to Off). `mongo-unreachable` now only means no answer at all.
+- **The uk-01 case.** Mongo 7.0 with `net.tls.mode: requireTLS`, a certificate for the server's host name and a private CA, `bindIp` 0.0.0.0:
+
+  ```
+  unravis-blackbox set-mongo-credentials --mongo-address uk-01-mongo.brainpayroll.co.uk:27017 --mongo-tls custom --mongo-ca-file "C:\path\ca.pem" --credential-stdin
+  ```
+
+  (or `--secret-handover ID --keeper-pipe NAME` instead of `--credential-stdin`; add `--auth-db NAME` and `--accept-wide` as needed). The user and password are read from standard input as JSON `{"user":"...","password":"..."}`, never from an argument.
+- **Redis encryption (TLS).** A Redis that listens only on a TLS port (`tls-port 6379`, `port 0`) closes a plain connection. `set-redis-password` and the new `set-redis-tls` take `--redis-tls off|system|custom|insecure` (default `off`: a plain connection, nothing changes for an existing install), `--redis-ca-file PATH` (only with `custom`) and `--redis-server-name NAME`:
+  - `off`: no TLS. A Redis that requires TLS closes this connection; the answer is `redis-tls-needed` ("Redis closed the connection before it answered. This Redis may require an encrypted connection (TLS). Set Encryption to On ...").
+  - `system`: TLS, trusting the certificates this machine trusts (the Windows machine store, which is what the recorder reads: it runs as LocalSystem). Needs `--redis-server-name`.
+  - `custom`: TLS, trusting only the CA certificate file you give with `--redis-ca-file` (a full path, PEM text, certificates only: a file with a private key is refused). The system store is not added. The command reads the file (an administrator action) and keeps its text inside the sealed setting. Needs `--redis-server-name`.
+  - `insecure`: TLS, but the certificate is **not checked** (a certificate must still be sent). Use it only on a network you trust.
+
+  The connection is always to this machine (127.0.0.1); the Blackbox has no host option for Redis. A certificate is for a name, not for 127.0.0.1, so `--redis-server-name` is the name that is on the certificate (the server's own name, not `localhost`); it is only the name the certificate is checked against. The answers are fixed: `redis-tls-name` (the name does not match), `redis-tls-untrusted` (the issuer is not trusted; give the CA file), `redis-tls-invalid` (expired or not valid yet), `redis-tls-refused` (this Redis did not take an encrypted connection; set Encryption to Off), `redis-ca-file` and `redis-ca-key` (the CA file could not be read, or it holds a private key), `redis-tls-mode` (the flags do not fit together). `redis-unreachable` still only means no answer at all.
+
+  The setting is kept sealed, in its own file (`tls.sealed`) in the locked `redis` folder next to `password.sealed`, so a Redis with TLS and **no password** works too. No file means off. The order never changes: the connection to 127.0.0.1, then the check of which program answers on the port, then the TLS handshake (which checks the certificate, unless `insecure`), and only then, if Redis asks for it, the password. A password is never sent to a program that failed the first check, and never over a connection whose certificate failed (`insecure` is the one choice that skips that check).
+- `set-redis-tls --redis-tls MODE ...` saves only the encryption setting (no password), after one PING test that sends no password (`--skip-test` saves without it). `set-redis-tls --clear` (or `--redis-tls off`) removes the setting. `set-redis-password` with the same flags saves both in one step; without `--redis-tls` it leaves the saved setting as it is and uses it for its test; `--redis-tls off` removes it.
+- **The uk-01 case (Redis).** Redis with `tls-port 6379`, `port 0`, a certificate for the server's host name and a private CA:
+
+  ```
+  unravis-blackbox set-redis-password --redis-tls custom --redis-ca-file "C:\path\ca.pem" --redis-server-name uk-01-redis.brainpayroll.co.uk
+  unravis-blackbox set-redis-tls --redis-tls custom --redis-ca-file "C:\path\ca.pem" --redis-server-name uk-01-redis.brainpayroll.co.uk
+  ```
+
+  The first reads the password from standard input (or `--credential-stdin` JSON, or `--secret-handover ID --keeper-pipe NAME`) and saves it with the setting; the second is for a TLS Redis that asks for no password. Not verified on a live server yet.
 - The login is never printed, and it is not in `blackbox.json`, a pack or a case. These commands need an administrator. Unravis can hand a typed password to these commands through the key keeper, which holds it only until the command fetches it once.
 
 ## Use in a case
@@ -262,7 +294,7 @@ Other commands:
 | `bundle` | One zip for one question: the recordings of the last `--since` (default 2h, up to 7d), the settings, the newest server facts and a list of every file with its SHA-256, in `<folder>\snapshots`. `--out` names it |
 | `config set`, `config show`, `config validate`, `config history`, `config rollback` | Change one source or setting (checked, applied, watched for a minute and rolled back by itself if the recorder is not healthy), print the settings in force, check a file, list the last 20 changes, or put back the settings from before the last change |
 | `sql-status`, `sql-fetch-cert`, `setup-sql`, `set-sql-login`, `clear-sql-login`, `remove-sql` | The SQL service; see SQL Server above |
-| `redis-status`, `set-redis-password`, `clear-redis-password`, `mongo-status`, `set-mongo-credentials`, `clear-mongo-credentials` | Redis and MongoDB; see above |
+| `redis-status`, `set-redis-password`, `clear-redis-password`, `set-redis-tls`, `mongo-status`, `set-mongo-credentials`, `clear-mongo-credentials` | Redis and MongoDB; see above |
 | `vm-probe` | Read-only: list which VMware counters this host has and what they read |
 | `diag-probe` | A read-only test: ask one running .NET process (`--pid`) for 20 seconds of runtime counters, then stop |
 

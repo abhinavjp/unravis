@@ -63,16 +63,16 @@ type BlackboxPC interface {
 	SetupSQLHandover(ctx context.Context, handoverID, keeperPipe string, enable bool) (blackbox.SQLSetupOutcome, error)
 	// SetRedisPassword has the helper fetch the Redis credential the key keeper holds by the one-time id, test it and save it sealed;
 	// ClearRedisPassword deletes the saved one. Only the id and the pipe name reach the helper.
-	SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error
+	SetRedisPassword(ctx context.Context, handoverID, keeperPipe string, tl blackbox.RedisTLS) error
 	ClearRedisPassword(ctx context.Context) error
 	// SetMongoCredentials is the same for the Mongo user and password; it answers how many databases the login can see.
 	// ClearMongoCredentials deletes the saved login.
-	SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error)
+	SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool, tl blackbox.MongoTLS) (int, error)
 	ClearMongoCredentials(ctx context.Context) error
 	// SetMongoCredentialsPipe and SetRedisPasswordPipe are the same two calls for a PC with no key keeper: the typed login goes to the
 	// helper over a one-time private pipe the app serves, never by file, command line or environment. delivered says the helper took it.
-	SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool) (databases int, delivered bool, err error)
-	SetRedisPasswordPipe(ctx context.Context, user, password string) (delivered bool, err error)
+	SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool, tl blackbox.MongoTLS) (databases int, delivered bool, err error)
+	SetRedisPasswordPipe(ctx context.Context, user, password string, tl blackbox.RedisTLS) (delivered bool, err error)
 }
 
 // BlackboxDeps wires the Blackbox pages. Only Store is required; a missing ThisPC
