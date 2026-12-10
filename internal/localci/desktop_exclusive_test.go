@@ -37,7 +37,7 @@ func TestDesktopWorkflowYAML(t *testing.T) {
 	if sidecar.Exclusive != "" || len(sidecar.StepExclusive) < 10 {
 		t.Fatalf("sidecar must lock its app-starting steps, not the whole job: %+v", sidecar)
 	}
-	wf, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml")) //nolint:gosec // the repository's own file
+	wf, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
