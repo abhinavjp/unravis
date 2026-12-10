@@ -210,7 +210,7 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
     if (shown.sample || revision(shown) !== shownRevision || action?.kind !== 'you' ||
         action.requestTemplate?.kind !== 'approve-prototype' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(rev ?? '') ||
         typeof ref !== 'string' || !/^[A-Za-z0-9_./-]+$/u.test(ref) ||
-        ref.split('/').some((part) => !part || part === '.' || part === '..')) {
+        !/^docs\/(?:prototypes|factory\/vision\/evidence)\//u.test(ref) || ref.split('/').some((part) => !part || part === '.' || part === '..')) {
       return json(res, 409, { error: 'Evidence unavailable' });
     }
     const args = ['show', `${rev}:${ref}`];

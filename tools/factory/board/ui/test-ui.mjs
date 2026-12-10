@@ -246,8 +246,8 @@ test('complete raw capture cannot turn explicitly unknown numbers into figures o
   assert.match(home, /data-testid="state-line" data-level="amber"/u);
 });
 
-test('a refresh cannot turn newly unknown values into raw capture numbers', async () => {
-  const value = knownPrototypeNumbers(await fixtureSnapshot());
+test('a preview answer never turns unknown values into capture numbers', async () => {
+  const value = snapshot();
   value.details.plan = actionFixture().details.plan;
   const next = snapshot();
   const ui = await render(value, { action: async () => ({ ok: true, status: 200, json: async () => ({
@@ -256,6 +256,7 @@ test('a refresh cannot turn newly unknown values into raw capture numbers', asyn
   await invokeAction(ui, 'ask-preview', { disabled: false, isConnected: true });
   assert.match(ui.element('main').innerHTML, /data-testid="three-speed"[^>]*>[^]*?<span class="big">unknown/u);
   assert.match(ui.element('main').innerHTML, /data-testid="state-line" data-level="amber"/u);
+  assert.equal(ui.window?.__BOARD_REVISION__, 'e'.repeat(64));
 });
 
 test('prototype-preview-states', async () => {
@@ -384,7 +385,7 @@ test('partial live journeys show targets, honest hub findings, jobs and approval
   value.items = [{ item: 'alpha', title: 'Alpha', stage: 'prototype', stages: {}, links: {}, blockers: [],
     history: [], decisions: [], merged: false, lane: 'plan', truth: 'unknown', sample: false,
     gates: [{ stage: 'prototype', name: 'goldfish-review', status: 'unproven', label: 'Recorded, unproven',
-      rev: 'a'.repeat(40), evidence: ['docs/reviews/report.md'] }] }];
+      rev: 'a'.repeat(40), evidence: ['docs/prototypes/reviews/report.md'] }] }];
   const reviewed = await render(value, { hash: '#/approve/alpha' });
   assert.match(reviewed.element('main').innerHTML, /\/api\/approval-evidence\?id=approval&amp;revision=b{64}&amp;gate=goldfish-review&amp;index=0/u);
   value.items[0].gates[0].rev = 'b'.repeat(40);
@@ -502,6 +503,8 @@ for (const type of ['ask-preview', 'ask-confirm', 'run', 'answer', 'approve', 't
       } else {
         assert.match(ui.element('dlg').innerHTML, /data-testid="action-status"/u);
       }
+      // A write must not advance the tab's revision while its pages still show the old data (next action gets 409 and reloads).
+      if (outcome === 'success' && type !== 'ask-preview') assert.equal(ui.window?.__BOARD_REVISION__ ?? 'b'.repeat(64), 'b'.repeat(64));
     });
   }
 }

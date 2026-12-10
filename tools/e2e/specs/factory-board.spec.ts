@@ -217,7 +217,7 @@ test('J9 opens recorded review evidence without a GitHub remote', async ({ page,
   await openApproval(page);
   await shot(page, info, 'review-evidence');
   const opened = context.waitForEvent('page');
-  await page.getByRole('link', { name: 'docs/reviews/report.md' }).click();
+  await page.getByRole('link', { name: 'docs/prototypes/reviews/report.md' }).click();
   const evidencePage = await opened;
   await expect(evidencePage.locator('body')).toContainText('Review report');
   await shot(evidencePage, info, 'review-document');
