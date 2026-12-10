@@ -54,3 +54,8 @@ Judge bundle boundaries and quoting reduce delimiter injection but cannot guaran
 - F-18.4-1: a verifier request now picks a judge lane whose lane and model family differ from the implementer's (`mustDifferFrom`) and refuses to launch when none is configured; at least two judge lanes of different families must be configured before the first Stage A run, or verifiers will refuse.
 - F-18.4-2: `factory attest` refuses verifier requests (they go through attestVerifier only) and a refused verifier result file is deleted.
 - F-18.4-3: the batch (hub outcomes) and preventive-check proposals are planned but conduct skips them until a later task adds a runner; the executor rejects all claude actions by design.
+
+## Follow-ups from wave 12 (merge wiring, chaos suite, transport B)
+- F-18.5-1: the merge wiring is inert: nothing produces `mergeReality` or `mergeInputs` yet, so the shadow counter can never become eligible and no merge can run; an observer for human merge/close outcomes (trusted, base-bound, excluding the factory's own merges from merges.jsonl) is a follow-up before level 3 can be considered.
+- F-03.6-1: the chaos suite found that the Stage A starter treated a ticked backlog dependency as satisfied while its PR was still open; fixed in the starter (a dependency needs its ticked line and no open or unmerged PR; unknown PR facts block). More chaos cases (clock jumps, torn files) can be added.
+- F-10.6-1: transport B (headless PC session) fails closed because no backend can verify the token cap and exact-command isolation; live PC execution is not verified and nothing selects it.
