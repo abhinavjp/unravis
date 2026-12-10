@@ -238,7 +238,7 @@ func iisLogCentralLeftOut(config []byte) IISLogLeftOut {
 		if !digitsOnly(strings.TrimSpace(site.ID)) {
 			continue
 		}
-		if strings.EqualFold(logAttr(site.LogFile.Enabled, sites.Defaults.LogFile.Enabled, "true"), "false") {
+		if strings.EqualFold(iisInheritedAttr(site.LogFile.Enabled, sites.Defaults.LogFile.Enabled, "true"), "false") {
 			leftOut.Off++
 		} else {
 			leftOut.Central++
