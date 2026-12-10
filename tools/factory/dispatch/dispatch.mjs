@@ -412,7 +412,7 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
   const blocked = authority();
   if (blocked) {
     if (blocked !== 'paused') {
-      for (const queued of await store.listRequests()) {
+      for (const queued of (await store.listRequests()).filter((entry) => !['board-action', 'board-audit'].includes(entry.kind))) {
         if (!['Queued', 'Waiting for usage'].includes(queued.status) || isPaused(env)) continue;
         if (queued.status === 'Waiting for usage') await store.setStatus(queued.id, 'Queued');
         const claimed = await store.claim(queued.id, leaseMs);
@@ -453,7 +453,7 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
   try {
     transport.beginCycle?.();
     recoverRollbacks(dir, journal);
-    const requests = await store.listRequests();
+    const requests = (await store.listRequests()).filter((entry) => !['board-action', 'board-audit'].includes(entry.kind));
     const requestDir = path.join(dir, 'requests');
     if (fs.existsSync(requestDir) && fs.readdirSync(requestDir).some((name) => name.includes('.json.bad-'))) {
       throw new Error('request history incomplete');

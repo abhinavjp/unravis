@@ -4,6 +4,8 @@ import { promisify } from 'node:util';
 import { createStore } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
 import { execute } from '../conduct/executor.mjs';
+import { buildJudgeRequest } from '../conduct/conduct.mjs';
+import { attest } from '../attest/attest.mjs';
 import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 import { observe } from '../observe/index.mjs';
 import { createRunner } from '../observe/lib.mjs';
@@ -14,7 +16,29 @@ import { startServer } from '../../decisions/lib/serve.mjs';
 const limit = 16 * 1024;
 const id = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/u.test(v);
 const hash = (v) => createHash('sha256').update(v).digest('hex');
-const revision = (snapshot) => hash(JSON.stringify(snapshot));
+const errorClass = (error) => [TypeError, RangeError, SyntaxError, ReferenceError, URIError, EvalError]
+  .find((kind) => error instanceof kind)?.name ?? 'Error';
+const revision = (snapshot) => {
+  const project = (value, path = []) => {
+    if (Array.isArray(value)) return value.map((entry) => project(entry, path));
+    if (!value || typeof value !== 'object') return value;
+    const plan = path[0] === 'details' && path[1] === 'plan';
+    const actionRow = plan && path.length === 2 || path[0] === 'desk' && path[1] === 'items' && path.length === 2;
+    const summary = plan && path[2] === 'command' && path[3] === 'content' &&
+      ['health', 'decisions'].includes(path[4]) && path.length === 5;
+    const health = path[0] === 'details' && path[1] === 'health';
+    const evidence = path.includes('requestTemplate') || path[0] === 'details' && path[1] === 'rounds' ||
+      path[0] === 'items';
+    return Object.fromEntries(Object.entries(value).filter(([key]) =>
+      !['capturedAt', 'observedAt', 'ageMs'].includes(key) &&
+      !(key === 'generatedAt' && !evidence) &&
+      !(key === 'since' && (actionRow || summary || health)) &&
+      !(key === 'recheckAt' && (plan || path[0] === 'desk') && path.at(-1) === 'guard') &&
+      !(key === 'at' && value.type === 'recheck' && (plan || path[0] === 'desk'))
+    ).map(([key, entry]) => [key, project(entry, [...path, key])]));
+  };
+  return hash(JSON.stringify(project(snapshot)));
+};
 const own = (object, keys) => object && typeof object === 'object' && !Array.isArray(object) &&
   Object.keys(object).length === keys.length && keys.every((key) => Object.hasOwn(object, key));
 const json = (res, status, value) => {
@@ -27,14 +51,23 @@ async function body(req) {
   if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(req.headers['content-type'] ?? '')) {
     return { error: 415 };
   }
-  if (Number(req.headers['content-length'] ?? 0) > limit) return { error: 413 };
+  if (Number(req.headers['content-length'] ?? 0) > limit) { req.pause(); return { error: 413 }; }
   const chunks = [];
-  let size = 0, oversized = false;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > limit) oversized = true;
-    else chunks.push(chunk);
-  }
+  let size = 0;
+  const oversized = await new Promise((resolve, reject) => {
+    const cleanup = () => {
+      req.off('data', onData); req.off('end', onEnd); req.off('error', onError); req.off('aborted', onAborted);
+    };
+    const onData = (chunk) => {
+      size += chunk.length;
+      if (size > limit) { req.pause(); cleanup(); resolve(true); }
+      else chunks.push(chunk);
+    };
+    const onEnd = () => { cleanup(); resolve(false); };
+    const onError = (error) => { cleanup(); reject(error); };
+    const onAborted = () => { cleanup(); reject(new Error('Request aborted')); };
+    req.on('data', onData); req.once('end', onEnd); req.once('error', onError); req.once('aborted', onAborted);
+  });
   if (oversized) return { error: 413 };
   try { return { value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))) }; }
   catch { return { error: 400 }; }
@@ -43,17 +76,15 @@ async function body(req) {
 function requestFor(action) {
   const template = action?.requestTemplate;
   if (action?.kind !== 'claude' || !template || typeof action.key !== 'string') return null;
-  if (template.kind === 'implement') {
-    return { actionKey: action.key, kind: 'implement', title: template.title ?? action.why,
-      promptRef: 'implement', context: { ...template, gate: 'implement' } };
-  }
-  if (template.kind !== 'judge' || !['spec', 'plan', 'review', 'diagnose', 'round-prep'].includes(template.promptRef)) return null;
-  return { actionKey: action.key, kind: 'judge', title: action.why,
-    promptRef: template.promptRef, context: template.context };
+  if (template.kind !== 'judge' || !['spec', 'plan', 'review', 'round-prep'].includes(template.promptRef)) return null;
+  const request = buildJudgeRequest(action);
+  if (!['request', 'decision', 'failed-gate', 'pull-request'].includes(request.context.cause?.kind) ||
+      typeof request.context.cause.evidence !== 'string' || !request.context.cause.evidence.trim()) return null;
+  return request;
 }
 
 // This runner is shared by authority checks and the executor. The board has no
-// authority to publish statuses, push, or invoke arbitrary GitHub commands.
+// authority to push or invoke GitHub commands except through owner attestation.
 function noGithubWrites(run) {
   return (command, args, root) => {
     if (command === 'gh') return { status: 1, stdout: '' };
@@ -64,17 +95,32 @@ function noGithubWrites(run) {
 
 async function observeForBoard(root) {
   const exec = promisify(execFile);
-  const runner = createRunner({ exec: (command, args, options) =>
-    exec(command, args, { ...options, cwd: root, windowsHide: true }) });
+  const runner = createRunner({ exec: (command, args, options) => {
+    if (command === 'gh') throw new Error('GitHub unavailable to board actions');
+    return exec(command, args, { ...options, cwd: root, windowsHide: true });
+  } });
   return observe({ runner });
 }
 
 export function registerActions({ register, snapshot, refresh, root = process.cwd(), env = process.env,
   run = runCommand, getFacts = observeForBoard, store = createStore({ env }), openRound = startServer,
-  runActions = execute, touch = recordTouch, now = Date.now }) {
+  runActions = execute, touch = recordTouch, attestFn = attest, now = Date.now }) {
   const token = randomBytes(32).toString('hex');
   const expected = Buffer.from(token, 'hex');
   const previews = new Map();
+  let previewTimer;
+  const prunePreviews = () => {
+    for (const [ticket, saved] of previews) {
+      if (now() < saved.at || now() - saved.at >= 10 * 60_000) previews.delete(ticket);
+    }
+  };
+  const schedulePreviews = () => {
+    clearTimeout(previewTimer);
+    if (!previews.size) return;
+    const oldest = previews.values().next().value.at;
+    previewTimer = setTimeout(() => { prunePreviews(); schedulePreviews(); }, Math.max(1, oldest + 10 * 60_000 - now()));
+    previewTimer.unref();
+  };
   const opened = new Set();
   const guardedRun = noGithubWrites(run);
   let serial = Promise.resolve();
@@ -87,8 +133,16 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
     const record = await store.createRequest({ actionKey: `board-audit:${randomBytes(32).toString('hex')}`,
       kind: 'board-audit', context: { at: new Date(now()).toISOString(), actor: 'board', type, result } });
     const lease = await store.claim(record.id, 60_000);
-    if (!lease || !await store.setStatus(record.id, 'Done', { token: lease.lease.token })) {
-      throw new Error('Audit unavailable');
+    if (!lease) throw new Error('Audit unavailable');
+    let done = false, failure;
+    try {
+      if (!await store.setStatus(record.id, 'Done', { token: lease.lease.token })) throw new Error('Audit unavailable');
+      done = true;
+    } catch (error) {
+      failure = error;
+      throw error;
+    } finally {
+      if (!done) await store.setStatus(record.id, 'Failed', { token: lease.lease.token, result: { error: errorClass(failure) } });
     }
   }
   const find = (s, actionId) => {
@@ -103,7 +157,10 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
       return json(res, 403, { error: 'Forbidden' });
     }
     const parsed = await body(req);
-    if (parsed.error) return json(res, parsed.error, { error: 'Invalid body' });
+    if (parsed.error) {
+      if (parsed.error === 413) { res.once('finish', () => { const timer = setTimeout(() => req.destroy(), 1000); timer.unref?.(); req.once('close', () => clearTimeout(timer)); req.resume(); }); }
+      return json(res, parsed.error, { error: 'Invalid body' });
+    }
     const value = parsed.value;
     const keys = {
       approve: ['revision', 'key', 'actionId', 'build', 'confirm'],
@@ -131,10 +188,39 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
       if (blocked) return { status: 403, data: { error: blocked } };
       const digest = hash(JSON.stringify([type, value]));
       const actionKey = `board-action:${value.key}`;
+      const finish = async (outcome) => {
+        const responseKey = `board-response:${value.key}`;
+        const saved = await store.getRequest(hash(responseKey));
+        if (saved) return saved.context.outcome;
+        outcome = structuredClone(outcome);
+        outcome.data.snapshot = await refresh();
+        outcome.data.revision = revision(outcome.data.snapshot);
+        if (type === 'ask-preview' && previews.has(outcome.data.preview)) {
+          previews.get(outcome.data.preview).revision = outcome.data.revision;
+        }
+        const record = await store.createRequest({ actionKey: responseKey, kind: 'board-audit',
+          context: { actor: 'board', type: 'response', outcome } });
+        const responseLease = await store.claim(record.id, 60_000);
+        if (responseLease) {
+          let done = false, failure;
+          try {
+            if (!await store.setStatus(record.id, 'Done', { token: responseLease.lease.token })) throw new Error('Response unavailable');
+            done = true;
+          } catch (error) {
+            failure = error;
+            throw error;
+          } finally {
+            if (!done) await store.setStatus(record.id, 'Failed', {
+              token: responseLease.lease.token, result: { error: errorClass(failure) },
+            });
+          }
+        }
+        return record.context.outcome;
+      };
       const previous = await store.getRequest(hash(actionKey));
       if (previous) {
         if (previous.context?.digest !== digest) return { status: 409, data: { error: 'Idempotency key already used' } };
-        if (previous.status === 'Done' && previous.result) return previous.result;
+        if (previous.status === 'Done' && previous.result) return finish(previous.result);
         return { status: 409, data: { error: 'Action already in progress or incomplete' } };
       }
       const shown = await snapshot();
@@ -147,13 +233,15 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
       if ('actionId' in value && !action) return { status: 409, data: { error: 'Action unavailable' } };
       let preview;
       if (type.startsWith('ask')) {
+        prunePreviews();
         const request = requestFor(action);
         if (!request) return { status: 400, data: { error: 'Request unavailable' } };
-        const template = request.promptRef === 'diagnose' ? 'diagnosis' : request.promptRef;
-        const prompt = fillPrompt(template, request, { env });
+        const prompt = fillPrompt(request.promptRef, request, { env });
         if (type === 'ask-preview') {
           const ticket = randomBytes(32).toString('hex');
-          previews.set(ticket, { actionId: value.actionId, revision: value.revision, prompt });
+          while (previews.size >= 50) previews.delete(previews.keys().next().value);
+          previews.set(ticket, { actionId: value.actionId, revision: value.revision, prompt, at: now() });
+          schedulePreviews();
           preview = { prompt, preview: ticket };
         } else {
           const saved = previews.get(value.preview);
@@ -169,6 +257,7 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
         const file = approval?.path;
         if (action.kind !== 'you' || approval?.kind !== 'approve-prototype' ||
             typeof commit !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(commit) ||
+            typeof approval.requestId !== 'string' || !/^[a-f0-9]{64}$/u.test(approval.requestId) ||
             typeof file !== 'string' || !/^docs\/prototypes\/[A-Za-z0-9_./-]+\.html$/u.test(file) ||
             file.split('/').some((part) => !part || part === '.' || part === '..')) {
           return { status: 409, data: { error: 'Approval evidence unavailable' } };
@@ -181,22 +270,42 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
         if (actual !== value.build || value.confirm !== actual.slice(0, 8) || approval.build !== actual) {
           return { status: 409, data: { error: 'Build hash changed' } };
         }
-        // attest currently publishes a GitHub commit status. Calling it here
-        // would violate the board's explicit no-GitHub-writes boundary.
-        return { status: 503, data: { error: 'Local owner attestation writer unavailable' } };
       }
       const entry = await store.createRequest({ actionKey, kind: 'board-action',
         context: { digest, actor: 'board', type, ...(type === 'tell' ? { reason: value.reason, text: value.text } : {}) } });
       if (entry.context?.digest !== digest || entry.status !== 'Queued') {
         return { status: 409, data: { error: 'Idempotency key already used' } };
       }
-      const lease = await store.claim(entry.id, 30 * 365 * 24 * 60 * 60 * 1000);
+      const lease = await store.claim(entry.id, 120_000);
       if (!lease) return { status: 409, data: { error: 'Action already in progress or incomplete' } };
+      let completed = false, failure;
+      try {
       await log(type, 'intent');
       let outcome;
       const stopped = authority(minimum);
       if (stopped) outcome = { status: 403, data: { error: stopped } };
-      else if (type === 'tell') {
+      else if (type === 'approve') {
+        const approval = action.requestTemplate;
+        let hashChanged = false;
+        const confirmOwner = ({ token: supplied, request, build: suppliedBuild }) => {
+          const result = guardedRun('git', ['show', `${approval.commit}:${approval.path}`], root);
+          if (!goodToken(supplied) || !goodToken(req.headers['x-board-token']) ||
+              request?.id !== approval.requestId || suppliedBuild !== value.build) return false;
+          if (result?.error || result?.status !== 0 || typeof result.stdout !== 'string') {
+            hashChanged = true;
+            return false;
+          }
+          const actual = hash(result.stdout);
+          hashChanged = actual !== value.build || actual !== approval.build;
+          return actual === value.build && actual === approval.build && value.confirm === actual.slice(0, 8);
+        };
+        const result = await attestFn(approval.requestId, { root, env, run, store, by: 'owner-desk',
+          build: value.build, confirmToken: token, confirmOwner });
+        outcome = ['written', 'unchanged'].includes(result.result)
+          ? { status: 200, data: { result: result.result, build: value.build } }
+          : hashChanged ? { status: 409, data: { error: 'Build hash changed' } }
+          : { status: 403, data: { error: 'Attestation refused' } };
+      } else if (type === 'tell') {
         touch(value.reason, { env, now, actor: 'human' });
         outcome = { status: 200, data: { result: 'recorded' } };
       } else if (type === 'answer') {
@@ -232,17 +341,24 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
           outcome = { status: 409, data: { error: 'Request key already used' } };
         } else {
           previews.delete(preview.ticket);
+          schedulePreviews();
           outcome = { status: 200, data: { result: 'queued', requestId: request.id } };
         }
       }
-      outcome.data.snapshot = await refresh();
-      outcome.data.revision = revision(outcome.data.snapshot);
-      if (type === 'ask-preview' && previews.has(preview.preview)) {
-        previews.get(preview.preview).revision = outcome.data.revision;
+      if (!await store.setStatus(entry.id, 'Done', { token: lease.lease.token, result: outcome })) {
+        throw new Error('Action outcome unavailable');
       }
-      await store.setStatus(entry.id, 'Done', { token: lease.lease.token, result: outcome });
+      completed = true;
       await log(type, String(outcome.status));
-      return outcome;
+      return await finish(outcome);
+      } catch (error) {
+        failure = error;
+        throw error;
+      } finally {
+        if (!completed) {
+          await store.setStatus(entry.id, 'Failed', { token: lease.lease.token, result: { error: errorClass(failure) } });
+        }
+      }
     };
     const result = serial.then(work);
     serial = result.catch(() => {});
@@ -256,5 +372,5 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
   for (const type of ['approve', 'run', 'answer', 'tell', 'ask-preview', 'ask-confirm']) {
     register('POST', `/api/actions/${type}`, (req, res) => handle(type, req, res));
   }
-  return { token, revision, close: () => { for (const server of opened) server.close(); } };
+  return { token, revision, close: () => { clearTimeout(previewTimer); for (const server of opened) server.close(); } };
 }

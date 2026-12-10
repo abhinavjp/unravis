@@ -582,6 +582,16 @@ function snapshotData(facts, actions, findings, at) {
     gates: incomplete ? unknown('gate observations incomplete') : gates, health };
 }
 
+export function buildJudgeRequest(selected) {
+  const template = selected.requestTemplate;
+  const context = { ...template.context };
+  if (template.promptRef === 'diagnose' && context.gateResult && context.logs) {
+    context.cause = { kind: 'failed-gate', evidence: `${context.gate} ${context.rev}` };
+  }
+  return { actionKey: selected.key, kind: template.kind, context,
+    title: selected.why, promptRef: template.promptRef };
+}
+
 // The planner owns gate derivation and always runs again. Only validated
 // decision-round parsing is cached, never an action list or an ACT result.
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
@@ -787,13 +797,10 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         const template = selected.requestTemplate;
         // Batch and preventive actions remain proposals until dedicated templates exist.
         if (!template || ['hub-outcomes', 'propose-preventive-check'].includes(template.promptRef)) continue;
-        const context = { ...template.context };
-        if (template.promptRef === 'diagnose' && context.gateResult && context.logs) {
-          context.cause = { kind: 'failed-gate', evidence: `${context.gate} ${context.rev}` };
-        }
+        const { title, promptRef, ...candidate } = buildJudgeRequest(selected);
+        const context = candidate.context;
         if (!['request', 'decision', 'failed-gate', 'pull-request'].includes(context.cause?.kind) ||
             typeof context.cause.evidence !== 'string' || !context.cause.evidence.trim()) continue;
-        const candidate = { actionKey: selected.key, kind: template.kind, context };
         try {
           const latest = await bounded(() => getRequests(path.join(local, 'requests')));
           if (!Array.isArray(latest) || !Array.isArray(rows)) throw new Error('request history unknown');
@@ -831,7 +838,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
             context.diagnoseActionKey = selected.key;
           }
           const request = await bounded(() => createStore({ env, now }).createRequest({ ...candidate, actionKey,
-            title: selected.why, promptRef: template.promptRef }));
+            title, promptRef }));
           if (request.status === 'Queued') results.push({ action: selected, result: 'queued', requestId: request.id });
         } catch (error) {
           if (error.code === 'PASS_DEADLINE') throw error;
