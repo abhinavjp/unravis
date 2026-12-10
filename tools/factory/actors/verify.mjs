@@ -58,8 +58,7 @@ export function independentLane(implementer, lane) {
 
 export function isVerifierRequest(request) {
   return Boolean(request && (Object.hasOwn(request.context ?? {}, 'implementRequestId') ||
-    (typeof request.actionKey === 'string' && request.actionKey.startsWith('["verify",')) ||
-    (request.kind === 'judge' && request.promptRef === 'review' && request.context?.gate === 'merge-sentinel')));
+    (typeof request.actionKey === 'string' && request.actionKey.startsWith('["verify",'))));
 }
 
 function authority(root, env, run) {
