@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-10T23:47:38.706Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:8b495ca"
+          ],
+          "rev": "8b495cabc1fe9cc88b8d19e01897900c4fd30b1d",
+          "at": "2026-12-10T23:47:43.695Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:8b495ca"
+          ],
+          "rev": "8b495cabc1fe9cc88b8d19e01897900c4fd30b1d",
+          "at": "2026-12-10T23:47:54.040Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-10T23:47:54.040Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/rc89-pack-b\",\"thread\":null,\"backlog\":[\"BL-1047\",\"BL-1050\",\"BL-1074\",\"BL-1075\"]}"
+    },
+    {
+      "at": "2026-12-10T23:47:43.695Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T23:47:54.040Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
