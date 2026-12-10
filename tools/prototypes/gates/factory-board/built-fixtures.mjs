@@ -24,6 +24,16 @@ export async function fixtureSnapshot() {
   return cached;
 }
 
+// Exercise the conservative projection separately from the complete raw
+// capture. The daily source retains the captured items but is not a complete
+// GitHub observation and must not make their proof or the desk known.
+export async function partialFixtureSnapshot() {
+  const source = JSON.parse(await readFile(capture, 'utf8'));
+  const complete = await fixtureSnapshot();
+  return collect({ now: () => Date.parse(source.capturedAt),
+    daily: { generatedAt: source.capturedAt, items: [...source.items, complete.context.repo.factoryComplete] } });
+}
+
 export async function configureBuilt(page, fixture, url, clock) {
   const target = new URL(url);
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || target.username || target.password) {

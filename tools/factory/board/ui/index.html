@@ -705,7 +705,7 @@ window.__SNAPSHOT__ = RAW_READY ? raw : {
   prState: Object.fromEntries(snapshot.items.filter((i) => i.links?.pr && i.pullRequest).map((i) =>
     [i.links.pr, { state: i.merged === true ? 'MERGED' : i.pullRequest.state?.toUpperCase(), mergedAt: i.pullRequest.mergedAt }])),
   hubs: {}, ledger: { entries: 0, byOutcome: {}, recent: [] }, runsNow: [], openPrs: [],
-  sourceStatus: { gh: 'error' }, gateTimes: { measured: {
+  sourceStatus: { gh: snapshot.facts?.sourceStatus?.gh ?? 'ok' }, gateTimes: { measured: {
     'Fast gate|pull_request': { p90: null, median: null, n: null },
     'CI|push': { p90: null, median: null, n: null },
   }, limits: { fastGateSeconds: 300, fullCiSeconds: 900 } },
@@ -1871,7 +1871,7 @@ function projectLive(F) {
     const rows = item.gates.map((g) => {
       const state = g.status === 'failed' ? 'fail' : g.status === 'proven' || g.status === 'unproven' ? 'pass' : 'open';
       return { stage: g.stage, name: g.name, kind: GATE_KIND[g.name] ?? '', state,
-        rec: g.status === 'unknown' ? null : g, rev: g.rev, revState: g.status === 'proven' ? 'current' : 'no revision',
+        rec: g.status === 'unknown' && !g.at && !g.note ? null : g, rev: g.rev, revState: g.status === 'proven' ? 'current' : 'no revision',
         ev: { kind: g.status === 'proven' ? 'record' : 'none', text: g.label, href: null },
         at: g.at ?? null, sample: !!g.sample, status: g.status, label: g.label, evidence: g.evidence };
     });
@@ -1901,6 +1901,7 @@ function projectLive(F) {
   F.failing = F.items.filter((i) => i.truth === 'failing');
   F.rounds = raw.details.rounds.filter((r) => !r.unknown && r.round).map((r) => ({
     ...r, id: roundKey(r), title: r.round.title ?? `Round ${r.roundId}`, questions: r.round.questions ?? [],
+    status: typeof r.status === 'string' && r.status ? r.status : 'unknown',
     answeredAt: r.answers?.submittedAt, sample: !!r.sample,
   }));
   F.needs = raw.desk.items.map((r, index) => {
@@ -1919,13 +1920,15 @@ function projectLive(F) {
 
 const prototypeInbox = inboxHome, prototypeBoard = boardHome, prototypeThree = threeNumbers;
 inboxHome = (F) => {
-  if (F.sc !== 'real' || RAW_READY) return prototypeInbox(F);
+  if (RAW_READY || F.firstRun || F.loading) return prototypeInbox(F);
   const count = LIVE.desk.count;
-  const cards = F.needs.map((r) => `<li class="card" data-testid="inbox-card"><p class="ct"><b>${esc(r.title)}</b>${r.sample ? ' ' + chip('sample', 'amber') : ''}</p><p class="cw">${esc(r.why)}</p>${r.path ? `<a class="btn ask" href="${H(r.path)}">${esc(r.btn)}</a>` : ''}</li>`).join('');
-  return `<h2 id="h-needs">To do <span data-testid="desk-count" title="${esc(sourceNote(count))}">${labelled(count)}</span></h2>${cards ? `<ul class="cards">${cards}</ul>` : `<p class="calm">${count.unknown ? 'Unknown: the desk could not be fully read.' : 'Nothing needs you.'}</p>`}`;
+  const needs = F.sc === 'real' ? F.needs : [...F.real.needs, ...F.needs.filter((r) => r.sample)];
+  const cards = needs.map((r) => `<li class="card" data-testid="inbox-card"><p class="ct"><b>${esc(r.title)}</b>${r.sample ? ' ' + chip('sample', 'amber') : ''}</p><p class="cw">${esc(r.why)}</p>${r.path ? `<a class="btn ask" href="${H(r.path)}">${esc(r.btn)}</a>` : ''}</li>`).join('');
+  return `<h2 id="h-needs">To do <span data-testid="desk-count" title="${esc(sourceNote(count))}">${labelled(count)}</span></h2>${cards ? `<ul class="cards">${cards}</ul>` : ''}${count.unknown ? '<p class="calm">Unknown: the desk could not be fully read.</p>' : !cards ? '<p class="calm">Nothing needs you.</p>' : ''}`;
 };
 boardHome = (F) => {
-  if (F.sc !== 'real' || RAW_READY) return prototypeBoard(F);
+  if (RAW_READY || F.firstRun || F.loading) return prototypeBoard(F);
+  const unplaced = F.items.filter((item) => !item.lane);
   return `<div class="cols4" data-testid="board">${LIVE.lanes.map((lane) => {
     const entries = F.cols[lane.id] ?? [];
     const proof = LIVE.numbers.proven;
@@ -1937,11 +1940,18 @@ boardHome = (F) => {
     const more = lane.id === 'done' && entries.length > 5
       ? `<div class="drows"><button type="button" class="lnk" data-showall aria-expanded="${SHOWALL}">${SHOWALL ? 'Show fewer' : `Show all ${entries.length}`}</button></div>` : '';
     return `<section class="c4 lane-${esc(lane.id)}"><div class="lh"><h3>${esc(lane.label)} <span data-testid="col-n-${esc(lane.id)}" title="${esc(sourceNote(lane.count))}">${labelled(lane.count)}</span></h3><p class="hint">${esc(lane.hint)}</p></div>${delivered}${shown.length ? `<ul class="rows">${shown.map((i) => homeItem(i, lane.id)).join('')}</ul>${more}` : lane.id === 'done' && !lane.count.unknown ? '' : `<p class="lane-empty">${lane.count.unknown ? 'Unknown' : 'Nothing here'}</p>`}</section>`;
-  }).join('')}</div>`;
+  }).join('')}${unplaced.length ? `<section class="c4"><h3>Unknown lane</h3><ul class="rows">${unplaced.map((i) => homeItem(i, '')).join('')}</ul></section>` : ''}</div>`;
 };
 threeNumbers = (F) => {
-  if (F.sc !== 'real' || RAW_READY) return prototypeThree(F);
+  if (RAW_READY || F.firstRun || F.loading) return prototypeThree(F);
   const cell = (id, path, name, n, detail) => `<li><a href="${H(path)}" data-testid="three-${id}" title="${esc(sourceNote(n))}"><span class="lab">${name}</span><span class="big">${labelled(n)}</span><span class="sub">${esc(detail)} ${esc(sourceNote(n))}</span></a></li>`;
+  if (F.sc === 'source') return `<ul class="three" aria-label="Three numbers">${cell('verified', 'evidence', 'Proven', LIVE.numbers.proven, 'Delivered items proven.')}<li><a href="${H('efficiency')}" data-testid="three-speed"><span class="lab">Speed</span><span class="big">unknown</span><span class="sub">GitHub could not be read (sample).</span></a></li>${cell('hands', 'health', 'Hands-off', LIVE.numbers.handsOff, 'Share of moves made by the factory.')}</ul>`;
+  if (F.sc !== 'real' && (F.sc === 'healthy' || !LIVE.numbers.speed.unknown)) {
+    const speed = LIVE.numbers.speed.unknown ? [240, 720] : LIVE.numbers.speed.values;
+    const copy = { ...F, three: { ...F.three, speed: { st: 'ok', pr: speed[0], ci: speed[1], over: false } },
+      speedSample: LIVE.numbers.speed.unknown };
+    return prototypeThree(copy);
+  }
   return `<ul class="three" aria-label="Three numbers">${cell('verified', 'evidence', 'Proven', LIVE.numbers.proven, 'Delivered items proven.')}${cell('speed', 'efficiency', 'Speed', LIVE.numbers.speed, 'Check and full CI.')}${cell('hands', 'health', 'Hands-off', LIVE.numbers.handsOff, 'Share of moves made by the factory.')}</ul>`;
 };
 
@@ -1950,45 +1960,142 @@ threeNumbers = (F) => {
 function liveItemPane(F, id) {
   const i = F.byId[id];
   if (!i) return '<p class="empty">Select a work item on the left to see its story.</p>';
-  const rows = i.rows.map((r) => `<li class="gate"><span class="gn"><b>${esc(STAGE_NAME[r.stage] ?? r.stage)}:</b> ${esc(gateText(r.name))}</span><span class="gr">${esc(r.label)}</span>${r.rev ? `<span class="gm">Revision: ${esc(r.rev)}</span>` : ''}${r.evidence?.length ? `<span class="gm">Evidence: ${esc(r.evidence.join(', '))}</span>` : ''}${r.sample ? ' <span class="sm">sample</span>' : ''}</li>`).join('');
-  return `<h2 id="pane-h" tabindex="-1">${esc(i.title)}</h2><p class="slug">${esc(i.item)}</p><p data-testid="pane-line">${esc(i.line)}${i.sample ? ' (sample)' : ''}</p><h3>Checks</h3><ul class="gates">${rows || '<li class="small">No checks apply yet.</li>'}</ul>`;
+  const rows = i.rows.map((r) => `<li class="gate"><span class="gn"><b>${esc(STAGE_NAME[r.stage] ?? r.stage)}:</b> ${esc(gateText(r.name))}</span><span class="gr">${esc(r.label)}</span>${r.rec?.note ? `<span class="gm">${esc(r.rec.note)}</span>` : ''}${r.at ? `<span class="gm">${esc(dayTime(r.at))}</span>` : ''}${r.rev ? `<span class="gm">Revision: ${esc(r.rev)}</span>` : ''}${r.evidence?.length ? `<span class="gm">Evidence: ${esc(r.evidence.join(', '))}</span>` : ''}${r.sample ? ' <span class="sm">sample</span>' : ''}</li>`).join('');
+  const notes = i.blockers.map((b) => `<p><b>Waiting since ${b.since && Number.isFinite(Date.parse(b.since)) ? esc(day(b.since)) : 'unknown'}:</b> ${esc(b.text)}</p>`).join('');
+  return `<h2 id="pane-h" tabindex="-1">${esc(i.title)}</h2><p class="slug">${esc(i.item)}</p><p data-testid="pane-line">${esc(i.line)}${i.sample ? ' (sample)' : ''}</p>${notes}<h3>Checks</h3><ul class="gates">${rows || '<li class="small">No checks apply yet.</li>'}</ul>`;
 }
 const prototypePane = itemPane;
-itemPane = (F, id) => F.sc === 'real' && !RAW_READY ? liveItemPane(F, id) : prototypePane(F, id);
+itemPane = (F, id) => !RAW_READY ? liveItemPane(F, id) : prototypePane(F, id);
 function liveWork(F, route) {
   const sel = route.id && F.byId[route.id] ? route.id : F.items[0]?.item;
-  return `<h1 id="h1" tabindex="-1">Work</h1>${lead('Every item the factory tracks, with its story. Pick one on the left to read it; nothing here runs anything.')}<div class="split"><section class="list" aria-label="Work board"><div class="boardwide" data-testid="board">${F.items.map((i) => `<a class="irow" href="${H('work/' + encodeURIComponent(i.item))}"><span class="rt"><span class="t">${esc(i.ktitle)}${i.sample ? ' ' + chip('sample', 'amber') : ''}</span><span class="ln">${esc(i.line)}</span></span></a>`).join('') || '<p class="empty">Work items: unknown or none observed.</p>'}</div></section><aside class="pane" aria-label="Work item detail" data-testid="pane">${liveItemPane(F, sel)}</aside></div>`;
+  const shown = F.items.filter((i) => FILTER === 'all' || FILTER === 'blocked' && i.truth === 'failing' ||
+    FILTER === 'needs' && i.blockers.length || FILTER === 'merged' && i.truth === 'merged-unverified' ||
+    FILTER === 'progress' && i.truth === 'in-progress');
+  return `<h1 id="h1" tabindex="-1">Work</h1>${lead('Every item the factory tracks, with its story. Pick one on the left to read it; nothing here runs anything.')}<div class="split"><section class="list" aria-label="Work board"><div class="chips" role="group" aria-label="Filter the work board">${FILTERS.map(([key, label]) => `<button type="button" class="fchip" data-filter="${key}" aria-pressed="${FILTER === key}">${label}</button>`).join('')}</div><div class="boardwide" data-testid="board">${shown.map((i) => `<a class="irow" href="${H('work/' + encodeURIComponent(i.item))}"><span class="rt"><span class="t">${esc(i.ktitle)}${i.sample ? ' ' + chip('sample', 'amber') : ''}</span><span class="ln">${esc(i.line)}${i.lane ? '' : ' · Unknown lane'}</span></span></a>`).join('') || '<p class="empty">Work items: unknown or none observed.</p>'}</div></section><aside class="pane" aria-label="Work item detail" data-testid="pane">${liveItemPane(F, sel)}</aside></div>`;
 }
 function liveDecisions(F, route) {
   const selected = F.rounds.find((r) => r.id === route.id) ?? F.rounds[0];
-  const entries = F.rounds.map((r) => `<tr><th><a href="${H('decisions/' + encodeURIComponent(r.id))}">${esc(r.roundId)}</a></th><td>${esc(r.item)}</td><td>${esc(r.status)}${r.sample ? ' (sample)' : ''}</td></tr>`).join('');
-  const detail = selected ? `<h2 id="pane-h">${esc(selected.title)}</h2><p>${esc(selected.status)}</p><ol>${selected.questions.map((q) => `<li>${esc(q.title ?? q.id)}</li>`).join('')}</ol>` : '<p class="empty">No rounds observed.</p>';
+  const entries = F.rounds.map((r) => `<tr><th><a href="${H('decisions/' + esc(r.id))}">${esc(r.roundId ?? r.id)}</a></th><td>${esc(r.item)}</td><td>${esc(r.status[0].toUpperCase() + r.status.slice(1))}${r.sample ? ' (sample)' : ''}</td></tr>`).join('');
+  const detail = !selected ? '<p class="empty">No rounds observed.</p>'
+    : selected.sample && selected.status === 'pending' ? roundPane(F, selected.id)
+      : `<h2 id="pane-h">${esc(selected.title)}</h2><p>${esc(selected.status[0].toUpperCase() + selected.status.slice(1))}</p><ol>${selected.questions.map((q) => `<li>${esc(q.title ?? q.id)}${Array.isArray(q.choices) && q.choices.length ? `<ul>${q.choices.map((choice) => `<li>${esc(choice.label ?? choice.id)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>${answerDetails(selected)}`;
   return `<h1 id="h1">Decisions</h1>${lead('Your answers and approvals live here.')}<div class="split"><section class="list"><table class="tbl"><thead><tr><th>Round</th><th>Item</th><th>Status</th></tr></thead><tbody>${entries}</tbody></table></section><aside class="pane" data-testid="pane">${detail}</aside></div>`;
 }
 function liveEvidence(F) {
-  return `<h1 id="h1">Evidence</h1>${lead('Every check the factory recorded, and whether it can be proven.')}<ul class="egroups">${F.items.map((i) => `<li><details class="eitem" data-testid="evidence-item"><summary>${esc(i.title)}${i.sample ? ' (sample)' : ''}</summary>${liveItemPane(F, i.item)}</details></li>`).join('')}</ul>`;
+  const matches = (r) => r.rec && (EFILTER === 'all' || EFILTER === 'fail' && r.status === 'failed' ||
+    EFILTER === 'unproven' && r.status === 'unproven' || EFILTER === 'noev' && !r.evidence?.length);
+  const items = F.items.map((i) => ({ ...i, rows: i.rows.filter(matches) })).filter((i) => i.rows.length);
+  return `<h1 id="h1">Evidence</h1>${lead('Every check the factory recorded, and whether it can be proven.')}<div class="chips" role="group" aria-label="Filter checks">${EF.map(([key, label]) => `<button type="button" class="fchip" data-efilter="${key}" aria-pressed="${EFILTER === key}">${label}</button>`).join('')}</div><p>Other failures may be unknown.</p><ul class="egroups">${items.map((i) => `<li><details class="eitem" data-testid="evidence-item"><summary>${esc(i.title)}${i.sample ? ' (sample)' : ''}</summary>${liveItemPane({ ...F, byId: { ...F.byId, [i.item]: i } }, i.item)}</details></li>`).join('')}</ul>`;
 }
-function liveHealth() {
+function liveHealth(F) {
   const u = LIVE.details.hubLoad;
-  return `<h1 id="h1">Health</h1>${lead('Is anything stuck or unreadable?')}<section><h2 class="sub">Problems now</h2>${LIVE.details.health.map((h) => `<p>${esc(h.title ?? h.reason ?? h.why ?? JSON.stringify(h))}${h.sample ? ' (sample)' : ''}</p>`).join('') || '<p>See the state line for current observations.</p>'}</section><section data-testid="hub-load"><h2 class="sub">Hub lane load (proxy)</h2><p>${esc(u.label)}</p><ul class="bars"><li>Last 5 hours: ${labelled(u.fiveHour)} <span class="small">${esc(sourceNote(u.fiveHour))}</span></li><li>Last 7 days: ${labelled(u.sevenDay)} <span class="small">${esc(sourceNote(u.sevenDay))}</span></li></ul></section><section><h2 class="sub">Automatic mover (conductor) and autonomy</h2><ul>${LIVE.details.plan.map((a) => `<li>${esc(a.kind)}: ${esc(a.why ?? a.id ?? 'unknown')}${a.sample ? ' (sample)' : ''}</li>`).join('') || '<li>No plan rows observed.</li>'}</ul></section>`;
+  const downPreview = ['hub', 'several'].includes(F.sc);
+  const bar = (name, n) => `<li><span>${name}</span><b>${n.unknown || downPreview ? 'unknown' : esc(n.text) + '%'}</b></li>`;
+  const hubs = Object.values(LIVE.facts?.hubs ?? {});
+  const known = !downPreview && !F.firstRun && hubs.length > 0 && hubs.every((h) =>
+    h?.reachable === true && h.truncated === false && Array.isArray(h.runningNow));
+  const running = known ? `${hubs.reduce((n, h) => n + h.runningNow.length, 0)} running` : 'unknown';
+  return `<h1 id="h1">Health</h1>${lead('Is anything stuck or unreadable?')}<section><h2 class="sub">Problems now</h2>${F.sc === 'hub' ? '<p>The hub does not answer (sample).</p>' : LIVE.details.health.map((h) => `<p>${esc(h.title ?? h.reason ?? h.why ?? JSON.stringify(h))}${h.sample ? ' (sample)' : ''}</p>`).join('') || '<p>See the state line for current observations.</p>'}</section><section data-testid="hub-load"><h2 class="sub">Hub lane load (proxy)</h2><p>${esc(u.label)}</p><ul class="bars">${bar('Last 5 hours', u.fiveHour)}${bar('Last 7 days', u.sevenDay)}</ul></section><section><h2 class="sub">Automatic mover (conductor) and autonomy</h2><ul>${LIVE.details.plan.map((a) => `<li>${esc(a.kind)}: ${esc(a.why ?? a.id ?? 'unknown')}${a.sample ? ' (sample)' : ''}</li>`).join('') || '<li>No plan rows observed.</li>'}</ul></section><section><h2 id="h-n">Running now</h2><p>Hub: ${running}.</p></section>`;
 }
-function liveEfficiency() {
-  return `<h1 id="h1">Efficiency</h1>${lead('How fast the checks are and how much the factory does by itself.')}<section><h2 class="sub">Speed</h2><p>${labelled(LIVE.numbers.speed)}. ${esc(sourceNote(LIVE.numbers.speed))}</p></section><section><h2 class="sub">Hands-off</h2><p>${labelled(LIVE.numbers.handsOff)}. ${esc(sourceNote(LIVE.numbers.handsOff))}</p></section>`;
+function liveEfficiency(F) {
+  const timing = (kind, sample) => {
+    const m = F.firstRun ? null : LIVE.details.timing[kind];
+    const n = m?.n ?? 'unknown';
+    const p90 = sample ?? m?.p90;
+    return `<p><b>${p90 == null ? 'not measured yet' : esc(mins(p90))}</b> slowest 1 in 10${sample != null ? ' (sample)' : ''}, n = ${esc(n)} runs</p>`;
+  };
+  return `<h1 id="h1">Efficiency</h1>${lead('How fast the checks are and how much the factory does by itself.')}<section><h2 id="h-sp" class="sub">Speed</h2>${F.sc === 'source' ? '<p>GitHub could not be read.</p>' : ''}${timing('pr', F.sc === 'healthy' && LIVE.numbers.speed.unknown ? 240 : null)}${timing('ci', F.sc === 'healthy' && LIVE.numbers.speed.unknown ? 720 : null)}</section><section><h2 class="sub">Human touches and AI operations avoided</h2><p>not measured yet</p></section><section><h2 class="sub">Hands-off</h2><p>${labelled(LIVE.numbers.handsOff)}. ${esc(sourceNote(LIVE.numbers.handsOff))}</p></section>`;
 }
-function liveUnavailable(title, message) {
-  return `<h1 id="h1">${title}</h1><p class="empty">${message}</p>`;
+function answerDetails(round) {
+  return (round?.answers?.answers ?? []).map((a) => `<p>${Object.entries(a.out ?? {}).map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'string' ? v : JSON.stringify(v))}`).join(', ')}${a.note ? ` ${esc(a.note)}` : ''}</p>`).join('');
+}
+function liveApprove(F, route) {
+  const r = F.rounds.find((round) => round.item === route.id && round.status === 'answered');
+  return `<h1 id="h1">Approval</h1><section><h2>What approving records</h2><p>Approval is read-only; the build revision is unknown.</p>${r ? answerDetails(r) : '<p>an answer to this round was not observed</p>'}<button type="button" data-approve-open disabled>Approve</button><button type="button" data-changes-open disabled>Request changes</button></section>`;
+}
+function liveJobs(F) {
+  const ledger = F.firstRun ? { entries: 0, recent: [] } : LIVE.facts?.ledger;
+  const jobs = Array.isArray(ledger?.recent) ? ledger.recent : [];
+  const shown = jobs.filter((j) => jobMatch(j, JFILTER));
+  const count = Number.isSafeInteger(ledger?.entries) ? String(ledger.entries) : 'unknown';
+  return `<h1 id="h1">Jobs</h1><div class="chips" role="group" aria-label="Filter jobs">${JF.map(([key, label]) => `<button type="button" class="fchip" data-jfilter="${key}" aria-pressed="${JFILTER === key}">${label}</button>`).join('')}</div><p>Jobs in the ledger: ${count}${F.firstRun ? ' (sample)' : ''}.</p>${shown.length ? `<ul>${shown.map((j) => `<li>${esc(j.id ?? 'unknown')}: ${esc(j.outcome ?? 'unknown')}</li>`).join('')}</ul>` : '<p>No matching jobs observed.</p>'}`;
+}
+function liveActivity(F) {
+  const entries = AFILTER === 'you' ? [] : F.items.flatMap((i) => i.history.map((h) => ({ item: i.item, ...h })));
+  return `<h1 id="h1">Activity</h1><div class="chips" role="group" aria-label="Filter activity">${AF.map(([key, label]) => `<button type="button" class="fchip" data-afilter="${key}" aria-pressed="${AFILTER === key}">${label}</button>`).join('')}</div><p>Other activity may be unknown.</p>${entries.length ? `<ul style="overflow-wrap:anywhere">${entries.map((h) => `<li>${esc(h.item)}: ${esc(h.event ?? 'unknown')} ${esc(h.detail ?? '')}</li>`).join('')}</ul>` : '<p>No matching activity observed.</p>'}`;
 }
 const LIVE_PAGES = { work: liveWork, decisions: liveDecisions, evidence: liveEvidence, health: liveHealth,
-  efficiency: liveEfficiency, jobs: () => liveUnavailable('Jobs', 'Job details are not available in this snapshot.'),
-  activity: () => liveUnavailable('Activity', 'Activity is not available in this snapshot.'),
-  approve: () => liveUnavailable('Approval', 'Approval is not available on this read-only board.') };
+  efficiency: liveEfficiency, jobs: liveJobs, activity: liveActivity, approve: liveApprove };
 
 const prototypeModel = model;
 model = (sc) => {
   const result = prototypeModel(sc);
   if (sc === 'real' && !RAW_READY) { projectLive(result); result.real = result; }
+  if (sc !== 'real' && !RAW_READY) {
+    const real = prototypeModel('real');
+    projectLive(real);
+    const samples = result.rounds.filter((r) => r.sample);
+    result.rounds = [...samples, ...real.rounds];
+    result.pendingRounds = result.rounds.filter((r) => r.status === 'pending');
+    result.real = real;
+    // Preview overrides may invent labelled states, but unmodified items
+    // retain the collector's uncertainty rather than prototype assumptions.
+    const previewCards = Object.values(result.cols).flat();
+    result.items = (result.firstRun || result.loading ? [] : real.items).map((item) => {
+      const card = previewCards.find((entry) => entry.item === item.item);
+      if (!card || !(card.sampleNeed || card.sampleFail || card.sv || card.simMerged)) return item;
+      return { ...card, lane: colOf(card), rows: card.rows.map((r) => ({
+        ...r, status: r.state === 'fail' ? 'failed' : r.state === 'pass' ? 'unproven' : 'unknown',
+        label: r.state === 'fail' ? 'Failed' : r.state === 'pass' ? 'Recorded, unproven' : 'Unknown',
+        evidence: r.rec?.evidence ?? [],
+      })) };
+    });
+    result.byId = Object.fromEntries(result.items.map((item) => [item.item, item]));
+    result.cols = Object.fromEntries(COLS.map(([id]) => [id, result.items.filter((item) => item.lane === id)]));
+    if (!['hub', 'several'].includes(sc)) {
+      result.problems = result.problems.filter((p) => p.key !== 'hub');
+      result.blocked = result.blocked.filter((r) => r.problem !== 'hub');
+      result.blockedN = result.blocked.length;
+      result.blockedUnknown = true;
+      result.blindWhy = 'some factory observations are unknown';
+      if (!result.firstRun && !result.loading) result.state = homeState(result);
+    }
+    if (result.firstRun) result.state = { level: 'green', word: 'All clear',
+      sentence: 'A new factory with no work yet. Tell the factory what to build.', link: null };
+  }
   return result;
 };
+
+// Preserve the approved renderers, adapting only the incomplete live source.
+for (const [name, page] of Object.entries(LIVE_PAGES)) {
+  const original = { work: pageWork, decisions: pageDecisions, evidence: pageEvidence, health: pageHealth,
+    efficiency: pageEfficiency, jobs: pageJobs, activity: pageActivity, approve: pageApprove }[name];
+  const adapted = (F, route) => RAW_READY ? original(F, route) : page(F, route);
+  if (name === 'work') pageWork = adapted;
+  else if (name === 'decisions') pageDecisions = adapted;
+  else if (name === 'evidence') pageEvidence = adapted;
+  else if (name === 'health') pageHealth = adapted;
+  else if (name === 'efficiency') pageEfficiency = adapted;
+  else if (name === 'jobs') pageJobs = adapted;
+  else if (name === 'activity') pageActivity = adapted;
+  else pageApprove = adapted;
+}
+const originalTop = renderTop;
+renderTop = (F, route) => { originalTop(F, route); if (!RAW_READY) $('ask').disabled = true; };
+function disableActions() {
+  document.querySelectorAll('#answer-form button[type="submit"], [data-approve-open], [data-changes-open], [data-begin], [data-send], [data-sim], [data-rst], [data-ack], [data-reset-confirm]')
+    .forEach((button) => { button.disabled = true; });
+}
+
+document.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
+document.addEventListener('click', (e) => {
+  if (e.target.closest?.('#ask, #tell, [data-act], [data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) {
+    if (RAW_READY && e.target.closest?.('#ask, #tell, [data-act]') &&
+        !e.target.closest?.('[data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    $('live').textContent = 'This board is read-only. No action was saved or sent.';
+  }
+}, true);
 
 // A draft can be inspected, but this read-only server has no action backend.
 const prototypeComposer = viewComposer, prototypeAction = viewAction;
@@ -2039,18 +2146,16 @@ function render() {
   lastFocusKey = active?.dataset?.fk ?? null;
   const F = model(PV);
   CUR = F;
-  DIS = RAW_READY ? F.disconnected || F.loading : true;
+  DIS = F.disconnected || F.loading;
   renderTop(F, route);
-  if (!RAW_READY) $('ask').disabled = true;
   renderBanner(F); updateProto(F);
   const sy = window.scrollY;
   const wait = F.loading && ['decisions', 'jobs', 'evidence', 'efficiency', 'activity'].includes(route.page);
-  const page = PV === 'real' && !RAW_READY ? LIVE_PAGES[route.page] ?? PAGES[route.page] : PAGES[route.page];
-  $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + (wait ? `<h1 id="h1" tabindex="-1">${TITLES[route.page]}</h1><p class="empty">Loading…</p>` : page(F, route));
+  $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + (wait ? `<h1 id="h1" tabindex="-1">${TITLES[route.page]}</h1><p class="empty">Loading…</p>` : PAGES[route.page](F, route));
   $('main').setAttribute('aria-busy', String(!!F.loading));
-  $('foot-line').innerHTML = 'Read-only board. Nothing is saved or sent; prototype drafts would be saved in this browser only.';
+  $('foot-line').innerHTML = `${LS_OK ? 'Saved in this browser only.' : 'Could not save: this browser blocked storage, so nothing survives a reload.'} <button type="button" class="btn quiet" data-reset>Reset prototype state</button>`;
   $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence.json ${E.generatedAt ? dayTime(E.generatedAt) : 'n/a'}. Build ${B ? B.hash.slice(0, 12) : 'not built with build.mjs'}.`;
-  document.title = `${TITLES[route.page]} . Factory control centre`;
+  document.title = `${TITLES[route.page]} . Factory control centre PROTOTYPE`;
   if (lastFocusKey) document.querySelector(`[data-fk="${CSS.escape(lastFocusKey)}"]`)?.focus({ preventScroll: true });
   renderPanel(F);
   window.scrollTo(0, sy);
@@ -2141,16 +2246,6 @@ document.addEventListener('submit', (e) => {
     say('Changes requested. A request was created under Activity.');
   }
 });
-// Preview navigation is available, but no approval, answer, request or other
-// action is recorded by this read-only task.
-document.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
-document.addEventListener('click', (e) => {
-  if (e.target.closest?.('#ask, #tell, [data-act], [data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) {
-    if (RAW_READY && e.target.closest?.('#ask, #tell, [data-act]')) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    if (RAW_READY) say('This board is read-only. No action was saved or sent.');
-  }
-}, true);
 document.addEventListener('click', (e) => {
   const t = e.target;
   const q = (s) => t.closest(s);
@@ -2211,6 +2306,16 @@ buildProto();
 onRoute();
 
 document.getElementById('menu').addEventListener('focusout', (e) => { const m = document.getElementById('menu'); if (m.open && e.relatedTarget && !m.contains(e.relatedTarget)) m.open = false; });
+
+const prototypeRender = render;
+$('proto').innerHTML = $('proto').innerHTML.replace('Saved in this browser only. The real build writes', 'Prototype drafts would be saved in this browser only. This read-only board saves nothing. The real build writes');
+render = () => {
+  prototypeRender();
+  $('foot-line').innerHTML = 'Read-only board. Nothing is saved or sent; prototype drafts would be saved in this browser only. <button type="button" class="btn quiet" data-reset>Reset prototype state</button>';
+  if (!RAW_READY) $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence report not measured yet. Prototype build record not supplied by the snapshot.`;
+  disableActions();
+};
+render();
 }
 
 </script>

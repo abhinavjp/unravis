@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createBoardServer } from '../server.mjs';
-import { fixtureSnapshot } from '../../../prototypes/gates/factory-board/built-fixtures.mjs';
+import { fixtureSnapshot, partialFixtureSnapshot } from '../../../prototypes/gates/factory-board/built-fixtures.mjs';
 import { previews, routes } from '../../../prototypes/gates/factory-board/index.mjs';
 
 const require = createRequire(import.meta.url);
@@ -29,8 +29,40 @@ const engine = await browserEngine();
 const browserAvailable = engine && await engine.launch({ headless: true, executablePath: process.env.PW_CHROMIUM || undefined })
   .then(async (browser) => { await browser.close(); return true; }, () => false);
 
-test('served board preserves navigation and blocks writes', { skip: !browserAvailable && 'Playwright or Chromium is unavailable' }, async () => {
+test('complete raw capture keeps prototype navigation and remains read-only', { skip: !browserAvailable && 'Playwright or Chromium is unavailable' }, async () => {
   const server = createBoardServer({ getSnapshot: fixtureSnapshot });
+  const address = await server.listen();
+  const browser = await engine.launch({ headless: true, executablePath: process.env.PW_CHROMIUM || undefined });
+  const page = await browser.newPage();
+  const url = `http://127.0.0.1:${address.port}/`;
+  try {
+    await page.goto(url + '#/overview');
+    await page.locator('#proto-cur').waitFor();
+    assert.equal(await page.locator('[data-testid=state-line] .sw').innerText(), 'Needs you');
+    assert.equal(await page.locator('#ask').isDisabled(), false);
+    await page.locator('#ask').click();
+    assert.match(await page.locator('#dlg').innerText(), /Read-only board: this draft cannot be saved or sent/);
+    assert.equal(await page.locator('#composer button[type=submit]').isDisabled(), true);
+    await page.goto(url + '#/decisions?pv=needs');
+    await page.locator('#proto-cur').waitFor();
+    const form = page.locator('#answer-form');
+    assert.equal(await form.locator('button[type=submit]').isDisabled(), true);
+    const before = await page.locator('#main').innerText();
+    for (let i = 0; i < 2; i++) await form.evaluate((node) => node.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    assert.equal(await page.locator('#main').innerText(), before);
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    await page.goto(url + '#/approve/factory-complete');
+    await page.locator('#proto-cur').waitFor();
+    assert.equal(await page.locator('[data-approve-open]').isDisabled(), true);
+    assert.equal(await page.locator('[data-changes-open]').isDisabled(), true);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+test('served board preserves navigation and blocks writes', { skip: !browserAvailable && 'Playwright or Chromium is unavailable' }, async () => {
+  const server = createBoardServer({ getSnapshot: partialFixtureSnapshot });
   const address = await server.listen();
   const browser = await engine.launch({ headless: true, executablePath: process.env.PW_CHROMIUM || undefined });
   const page = await browser.newPage();

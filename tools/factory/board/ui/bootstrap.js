@@ -54,7 +54,7 @@ window.__SNAPSHOT__ = RAW_READY ? raw : {
   prState: Object.fromEntries(snapshot.items.filter((i) => i.links?.pr && i.pullRequest).map((i) =>
     [i.links.pr, { state: i.merged === true ? 'MERGED' : i.pullRequest.state?.toUpperCase(), mergedAt: i.pullRequest.mergedAt }])),
   hubs: {}, ledger: { entries: 0, byOutcome: {}, recent: [] }, runsNow: [], openPrs: [],
-  sourceStatus: { gh: 'error' }, gateTimes: { measured: {
+  sourceStatus: { gh: snapshot.facts?.sourceStatus?.gh ?? 'ok' }, gateTimes: { measured: {
     'Fast gate|pull_request': { p90: null, median: null, n: null },
     'CI|push': { p90: null, median: null, n: null },
   }, limits: { fastGateSeconds: 300, fullCiSeconds: 900 } },
