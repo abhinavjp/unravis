@@ -13,8 +13,9 @@ import (
 )
 
 // `unravis ops coverage`: what the Blackbox on this server has recorded in a window, per data type, read from the recording files. The
-// field names and the stale rule are those of the MCP tool blackbox_get_coverage (internal/mcp/blackbox_coverage.go): a type is stale when
-// its newest record is more than 5 minutes old, or when there is none. A test pins that the keys are the same.
+// field names and the stale rule are those of the MCP tool blackbox_get_coverage (internal/mcp/blackbox_coverage.go): host metrics and processes are stale when
+// their newest record is more than 5 minutes old, or when there is none; events and sql are stale only when the host heartbeat is
+// (mcp.BlackboxTypeStale). A test pins that the keys are the same.
 
 // opsCoverageType is the coverage of one data type (host_metrics, processes, events, sql). The first seven fields are
 // mcp.BlackboxCoverageType; truncated is added: it says the read was cut, so a type with no record may only be hidden by the cut.

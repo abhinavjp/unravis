@@ -574,7 +574,7 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 	if len(d.Items) == 0 {
 		return writeLine(w, "No Blackbox is saved yet. Add one in the Unravis app (Blackbox page), then run this again.")
 	}
-	if err := writeLine(w, "Now "+d.Now.String()+" (UTC). A data type is stale when its newest record is more than "+itoa(d.StaleAfterSeconds/60)+" minutes old, or when nothing was recorded."); err != nil {
+	if err := writeLine(w, "Now "+d.Now.String()+" (UTC). A data type is stale when its newest record is more than "+itoa(d.StaleAfterSeconds/60)+" minutes old, or when nothing was recorded (host metrics and processes); events and sql are sparse, so they are stale only when the host heartbeat (host metrics) is stale."); err != nil {
 		return err
 	}
 	var rows [][]string

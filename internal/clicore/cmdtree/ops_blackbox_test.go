@@ -780,14 +780,24 @@ func TestOpsCoverageStaleIsTrueAtTenMinutesAndFalseAtOne(t *testing.T) {
 			if d["stale"] != c.stale || d["lagSeconds"] != c.lag || d["newest"] != "2026-12-01T12:59:40Z" {
 				t.Errorf("stale %v lag %v newest %v", d["stale"], d["lagSeconds"], d["newest"])
 			}
-			var host map[string]any
+			types := map[string]map[string]any{}
 			for _, dt := range d["dataTypes"].([]any) {
-				if m := dt.(map[string]any); m["type"] == "host_metrics" {
-					host = m
-				}
+				m := dt.(map[string]any)
+				types[m["type"].(string)] = m
 			}
+			host := types["host_metrics"]
 			if host == nil || host["stale"] != c.stale || host["lagSeconds"] != c.lag {
 				t.Errorf("host_metrics %v", host)
+			}
+			// BL-1047: the sparse types follow the host heartbeat, whatever their own newest record is (hours old in this recording);
+			// processes keep their own 5 minute rule and are stale here because their newest record is old.
+			for _, kind := range []string{"events", "sql"} {
+				if m := types[kind]; m == nil || m["stale"] != c.stale {
+					t.Errorf("%s stale %v, want %v (the host heartbeat)", kind, m, c.stale)
+				}
+			}
+			if p := types["processes"]; p == nil || p["stale"] != true {
+				t.Errorf("processes %v", p)
 			}
 		})
 	}
