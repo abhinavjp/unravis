@@ -26,13 +26,14 @@ type mongoCall struct {
 	authDB     string
 	accept     bool
 	tl         tlsChoice
+	pin        string
 	mech       string
 	databases  int
 	err        error
 }
 
-func (c *mongoCall) fn(addr, user, pw, authDb string, accept bool, tl tlsChoice) (int, string, error) {
-	c.tl = tl
+func (c *mongoCall) fn(addr, user, pw, authDb string, accept bool, tl tlsChoice, pin string) (int, string, error) {
+	c.tl, c.pin = tl, pin
 	c.n++
 	c.addr, c.user, c.pass, c.authDB, c.accept = addr, user, pw, authDb, accept
 	return c.databases, c.mech, c.err
@@ -83,6 +84,75 @@ func TestSetMongoFromStdinJSON(t *testing.T) {
 	}
 }
 
+// BL-1040: only an explicit acceptance reaches the check and saves a pin with one secret-free audit entry.
+func TestBL1040MongoCLIWarnsChecksAndAuditsAcceptance(t *testing.T) {
+	const host = "203.0.113.9"
+	const endpoint = host + ":27018"
+	const user = "bl1040-audit-user"
+	const pass = "bl1040-audit-secret" //nolint:gosec // planted test password
+	r, path, _ := redisRig(t, credJSON(user, pass))
+	if err := os.MkdirAll(r.env.prog, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	check := &mongoCall{databases: 3, mech: mechSHA256}
+	r.d.mongoCheck = check.fn
+	dir := mongoDir(r, path)
+	args := []string{"set-mongo-credentials", "--config", path, mongoAddrF, "mongodb://" + endpoint, "--credential-stdin", "--json"}
+	code, out, _ := r.do(args...)
+	if code != exitFail || !strings.Contains(out, `"reason":"mongo-address-not-local"`) || check.n != 0 || bbmongo.HasCredential(dir) {
+		t.Fatalf("without acceptance: %d %s, checks %d", code, out, check.n)
+	}
+	code, out, stderr := r.do(append(args, "--accept-remote", "--test-only")...)
+	if code != exitOK || check.pin != endpoint || !strings.Contains(stderr, bbmongo.RemotePlainWarning) || bbmongo.HasCredential(dir) {
+		t.Fatalf("test only: %d %s %s, pin %q", code, out, stderr, check.pin)
+	}
+	prog, err := r.d.mgr.Env.ProgramDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	auditDir := filepath.Join(prog, blackbox.ConfigChangeDir)
+	entries, problem, err := blackbox.ReadAudit(auditDir)
+	if err != nil || problem != "" || len(entries) != 0 {
+		t.Fatalf("Test only wrote audit history: entries=%d problem=%q err=%v", len(entries), problem, err)
+	}
+	r.d.stdin = strings.NewReader(credJSON(user, pass))
+	code, out, stderr = r.do(append(args, "--accept-remote")...)
+	if code != exitOK || !strings.Contains(out, `"remoteAuditRecorded":true`) || !strings.Contains(stderr, bbmongo.RemoteWarning) || !strings.Contains(stderr, bbmongo.RemotePlainWarning) {
+		t.Fatalf("accepted save: %d %s %s", code, out, stderr)
+	}
+	cred, found, err := bbmongo.LoadCredential(dir, testSealer{})
+	if err != nil || !found || cred.AcceptedRemote != endpoint {
+		t.Fatal("the accepted endpoint was not sealed")
+	}
+	entries, problem, err = blackbox.ReadAudit(auditDir)
+	if err != nil || problem != "" || len(entries) != 1 {
+		t.Fatalf("save audit: entries=%d problem=%q err=%v", len(entries), problem, err)
+	}
+	if entries[0].Verb != "other-server warning accepted" || entries[0].Detail != "source=mongo host="+host+" encryption=off" {
+		t.Error("the audit entry does not contain the event, host and Encryption mode")
+	}
+	auditBytes, err := os.ReadFile(filepath.Join(auditDir, blackbox.ConfigAuditFile)) //nolint:gosec // the test recorder's own history
+	if err != nil || strings.Contains(string(auditBytes)+out+stderr, pass) || strings.Contains(string(auditBytes)+out+stderr, user) {
+		t.Fatal("could not read the audit file or a secret escaped")
+	}
+	r.d.stdin = strings.NewReader(credJSON(user, pass))
+	code, _, _ = r.do("set-mongo-credentials", "--config", path, mongoAddrF, mongoAddr, "--credential-stdin")
+	cred, found, err = bbmongo.LoadCredential(dir, testSealer{})
+	if code != exitOK || err != nil || !found || cred.AcceptedRemote != "" {
+		t.Fatal("saving a local credential did not clear the pin")
+	}
+}
+
+// BL-1040: the acceptance switch is scoped to set-mongo-credentials.
+func TestBL1040MongoAcceptRemoteFlagScope(t *testing.T) {
+	r, _, _ := redisRig(t, "")
+	for _, verb := range []string{"clear-mongo-credentials", "mongo-status", "set-redis-password", "setup-sql", "start", "help", "version", "vm-probe", "diag-probe"} {
+		if code, _, _ := r.do(verb, "--accept-remote=false"); code != exitUsage {
+			t.Errorf("%s returned %d, want usage exit", verb, code)
+		}
+	}
+}
+
 func TestSetMongoBothSourcesRefused(t *testing.T) {
 	cases := map[string][]string{
 		"credential-stdin plus handover": {"--credential-stdin", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe},
@@ -115,8 +185,8 @@ func TestSetMongoWideRefusedUnlessAccepted(t *testing.T) {
 		return f
 	}
 	real := func(f *fakeMongo) mongoCheckFunc {
-		return func(addr, user, pw, authDb string, accept bool, tl tlsChoice) (int, string, error) {
-			return mongoCheckTLS(dialer(f, nil), addr, user, pw, authDb, accept, tl)
+		return func(addr, user, pw, authDb string, accept bool, tl tlsChoice, pin string) (int, string, error) {
+			return mongoCheckTLS(dialer(f, nil), addr, user, pw, authDb, accept, tl, pin)
 		}
 	}
 	r, path, _ := redisRig(t, credJSON("alice", "pw"))

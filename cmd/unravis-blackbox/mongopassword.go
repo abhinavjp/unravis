@@ -15,10 +15,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
+	"strconv"
 
 	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/blackbox"
@@ -56,7 +57,7 @@ var mongoReasonSentences = map[string]string{
 	reasonMongoInvalid:      "The Mongo user name or password is not valid. Use 1 to 128 characters for the user and 1 to 256 for the password, with no line break.",
 	reasonMongoUserInvalid:  "The Mongo user name is not valid. Use 1 to 128 characters with no space or line break.",
 	reasonMongoAddress:      "The Mongo address is not valid. Use host:port, without a user name or password.",
-	reasonMongoNotLocal:     "This Mongo address is not on this machine. The Blackbox only logs in to a Mongo on the machine it runs on: use localhost, this machine's own name or its own IP address, and the port, for example localhost:27017. To record another server, install the Blackbox on that server. Nothing was saved.",
+	reasonMongoNotLocal:     bbmongo.RemoteWarning + " Nothing was saved.",
 	reasonMongoUnreachable:  "Mongo did not answer at that address. Check that Mongo is running and the port is right. If Mongo listens only on this machine's own address (bindIp), type this machine's name or its own IP address instead of localhost. Nothing was saved.",
 	reasonMongoRefused:      "Mongo did not accept that user name and password. Nothing was saved.",
 	reasonMongoTooWide:      "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",
@@ -67,7 +68,7 @@ var mongoReasonSentences = map[string]string{
 	reasonMongoTLSNeeded:    "Mongo closed the connection before it answered. This Mongo may require an encrypted connection (TLS). Set Encryption to On and try again. Nothing was saved.",
 	reasonMongoTLSName:      "The certificate does not match the name you typed. Type the server name that is on its certificate (for example the server's own name, not localhost). Nothing was saved.",
 	reasonMongoTLSUntrusted: "This machine does not trust the certificate's issuer. If your company uses its own certificate authority, give the CA file. Nothing was saved.",
-	reasonMongoTLSInvalid:   "The certificate is expired or not valid yet.",
+	reasonMongoTLSInvalid:   "The certificate is expired or not valid yet. Nothing was saved.",
 	reasonMongoTLSRefused:   "Mongo did not accept an encrypted connection. Set Encryption to Off if this Mongo does not use TLS. Nothing was saved.",
 	reasonMongoCAFile:       "The CA file could not be read or is not a certificate. Nothing was saved.",
 	reasonMongoCAKey:        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
@@ -89,20 +90,22 @@ var errMongoSaveFailed = errors.New("mongo credential save failed")
 
 // mongoCheckFunc is the connect test (a seam on deps). The mechanism it returns is saved with the login so the
 // recorder logs in the way that worked.
-type mongoCheckFunc func(addr, user, pw, authDb string, accept bool, tl tlsChoice) (databases int, mech string, err error)
+type mongoCheckFunc func(addr, user, pw, authDb string, accept bool, tl tlsChoice, pin string) (databases int, mech string, err error)
 
-func realMongoCheck(addr, user, pw, authDb string, accept bool, tl tlsChoice) (int, string, error) {
-	return mongoCheckTLS(dialMongo, addr, user, pw, authDb, accept, tl)
+func realMongoCheck(addr, user, pw, authDb string, accept bool, tl tlsChoice, pin string) (int, string, error) {
+	return mongoCheckTLS(dialMongo, addr, user, pw, authDb, accept, tl, pin)
 }
 
 // mongoSource holds the non-secret arguments and the source flags for the login.
 type mongoSource struct {
-	CredStdin  bool
-	HandoverID string
-	Pipe       string
-	Address    string
-	AuthDB     string
-	Accept     bool
+	CredStdin    bool
+	HandoverID   string
+	Pipe         string
+	Address      string
+	AuthDB       string
+	Accept       bool
+	AcceptRemote bool
+	TestOnly     bool
 	// TLSMode is --mongo-tls (off when empty); CAFile is --mongo-ca-file, only with custom.
 	TLSMode string
 	CAFile  string
@@ -121,22 +124,6 @@ func (s mongoSource) valid() bool {
 		return true
 	}
 	return !s.CredStdin && validHandover(s.HandoverID, s.Pipe)
-}
-
-// mongoLocalHost applies the shared rule: the password is only ever sent to a Mongo on this machine (localhost, a
-// loopback or own address, or a name that resolves only to such addresses).
-func mongoLocalHost(host string) bool { return bbmongo.ThisMachineHost(host) }
-
-// mongoTarget validates the address argument and returns it parsed, or the fixed reason.
-func mongoTarget(addr string) (host string, port int, reason string) {
-	host, port, err := bbmongo.ParseAddress(addr)
-	if err != nil {
-		return "", 0, reasonMongoAddress
-	}
-	if !mongoLocalHost(host) {
-		return "", 0, reasonMongoNotLocal
-	}
-	return host, port, ""
 }
 
 // lockedDir creates or re-locks the folder, administrator first (the check is the caller's). The folder is under the
@@ -189,6 +176,12 @@ func runMongoCredentials(cmd, configPath string, d deps, ans answer, src mongoSo
 	if err != nil {
 		return ans.fail(err)
 	}
+	if cmd == "set-mongo-credentials" && src.TestOnly {
+		if !d.mgr.Env.IsAdmin() {
+			return ans.fail(blackbox.ErrNotAdmin)
+		}
+		return d.setMongoCredentials("", ans, src)
+	}
 	dir, err := d.mongoCredentialDir(cfg)
 	if err != nil {
 		if errors.Is(err, blackbox.ErrNotAdmin) {
@@ -206,9 +199,21 @@ func runMongoCredentials(cmd, configPath string, d deps, ans answer, src mongoSo
 }
 
 func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
-	host, port, reason := mongoTarget(src.Address)
-	if reason != "" {
-		return ans.failMongo(reason)
+	host, port, err := bbmongo.ParseAddress(src.Address)
+	if err != nil {
+		return ans.failMongo(reasonMongoAddress)
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	var pin string
+	if !bbmongo.ThisMachineHost(host) {
+		if !src.AcceptRemote {
+			return ans.failMongo(reasonMongoNotLocal)
+		}
+		pin = bbmongo.Address(host, port)
+		_, _ = fmt.Fprintln(ans.err, bbmongo.RemoteWarning)
+		if src.TLSMode == "" || src.TLSMode == bbmongo.TLSModeOff {
+			_, _ = fmt.Fprintln(ans.err, bbmongo.RemotePlainWarning)
+		}
 	}
 	authDB := src.AuthDB
 	if authDB == "" {
@@ -229,31 +234,34 @@ func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
 	if check == nil {
 		check = realMongoCheck
 	}
-	n, mech, err := check(mongoAddrText(host, port), user, pw, authDB, src.Accept, tl)
+	n, mech, err := check(addr, user, pw, authDB, src.Accept, tl, pin)
 	if err != nil {
 		return ans.failMongo(mongoCheckReason(err))
+	}
+	fields := map[string]any{}
+	if n >= 0 {
+		fields["databases"] = min(n, maxDatabasesAnswer)
+	}
+	if src.TestOnly {
+		return ans.ok("The Mongo login passed the test. Nothing was saved.", fields)
 	}
 	prot, err := d.loginSealer()
 	if err != nil {
 		return ans.failMongo(reasonMongoSave)
 	}
-	cred := bbmongo.Credential{User: user, Password: pw, Host: host, Port: port, AuthDB: authDB, Mech: mech, AcceptWide: src.Accept, TLS: tl.Mode != "", TLSMode: tl.Mode, CACert: tl.CA}
+	cred := bbmongo.Credential{User: user, Password: pw, Host: host, Port: port, AuthDB: authDB, Mech: mech, AcceptWide: src.Accept, TLS: tl.Mode != "", TLSMode: tl.Mode, CACert: tl.CA, AcceptedRemote: pin}
 	if err := bbmongo.SaveCredential(dir, cred, prot); err != nil {
 		return ans.failMongo(reasonMongoSave)
 	}
-	fields := map[string]any{"saved": true}
-	if n >= 0 {
-		fields["databases"] = min(n, maxDatabasesAnswer)
+	fields["saved"] = true
+	if src.AcceptRemote {
+		recorded := d.mgr.AuditMongoRemoteAcceptance(addr, cred.EffectiveTLSMode()) == nil
+		fields["remoteAuditRecorded"] = recorded
+		if !recorded {
+			_, _ = fmt.Fprintln(ans.err, "The Mongo login was saved. The administrator audit history could not be updated.")
+		}
 	}
 	return ans.ok("The Mongo login was saved, sealed for this machine. The Blackbox uses it at its next sample.", fields)
-}
-
-// mongoAddrText is host:port with brackets around an IPv6 host, the form ParseAddress reads back.
-func mongoAddrText(host string, port int) string {
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	return fmt.Sprintf("%s:%d", host, port)
 }
 
 // mongoTLSChoice reads --mongo-tls and --mongo-ca-file. The default (off) is the stored form of "no TLS": an empty mode, so a login saved

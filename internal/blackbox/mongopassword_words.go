@@ -1,5 +1,7 @@
 package blackbox
 
+import "api-audit-explorer/internal/bbmongo"
+
 // The fixed words of the Mongo credential route. The helper (cmd/unravis-blackbox/mongopassword.go) prints one of these reasons; what the
 // person reads is taken from this table, never from the helper's own message, so nothing the program says can reach the screen.
 
@@ -10,7 +12,7 @@ var mongoReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"mongo-credential-invalid": "The Mongo user name or password is not valid. Use 1 to 128 characters for the user and 1 to 256 for the password, with no line break.",
 	"mongo-user-invalid":       "The Mongo user name is not valid. Use 1 to 128 characters with no space or line break.",
 	"mongo-address-invalid":    "The Mongo address is not valid. Use host:port, without a user name or password.",
-	"mongo-address-not-local":  "This Mongo address is not on this machine. The Blackbox only logs in to a Mongo on the machine it runs on: use localhost, this machine's own name or its own IP address, and the port, for example localhost:27017. To record another server, install the Blackbox on that server. Nothing was saved.",
+	"mongo-address-not-local":  bbmongo.RemoteWarning + " Nothing was saved.",
 	"mongo-unreachable":        "Mongo did not answer at that address. Check that Mongo is running and the port is right. If Mongo listens only on this machine's own address (bindIp), type this machine's name or its own IP address instead of localhost. Nothing was saved.",
 	"mongo-auth-refused":       "Mongo did not accept that user name and password. Nothing was saved.",
 	"mongo-role-too-wide":      "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",
@@ -19,7 +21,8 @@ var mongoReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"mongo-tls-needed":         "Mongo closed the connection before it answered. This Mongo may require an encrypted connection (TLS). Set Encryption to On and try again. Nothing was saved.",
 	"mongo-tls-name":           "The certificate does not match the name you typed. Type the server name that is on its certificate (for example the server's own name, not localhost). Nothing was saved.",
 	"mongo-tls-untrusted":      "This machine does not trust the certificate's issuer. If your company uses its own certificate authority, give the CA file. Nothing was saved.",
-	"mongo-tls-invalid":        "The certificate is expired or not valid yet.",
+	"mongo-tls-invalid":        "The certificate is expired or not valid yet. Nothing was saved.",
+	"mongo-remote-warning":     bbmongo.RemoteWarning,
 	"mongo-tls-refused":        "Mongo did not accept an encrypted connection. Set Encryption to Off if this Mongo does not use TLS. Nothing was saved.",
 	"mongo-ca-file":            "The CA file could not be read or is not a certificate. Nothing was saved.",
 	"mongo-ca-key":             "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",

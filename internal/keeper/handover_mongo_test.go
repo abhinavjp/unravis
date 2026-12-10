@@ -138,3 +138,30 @@ func TestMongoHandoverSavedRefusesAnotherServer(t *testing.T) {
 		t.Fatalf("a refusal kept %d", got)
 	}
 }
+
+// BL-1040: matching the selected endpoint permits a ticket. A different host or port never gets one.
+func TestBL1040MongoHandoverRequiresExactAcceptedAddress(t *testing.T) {
+	h := newHarness(t, nil)
+	store := NewMongoStore(h.client)
+	rec, err := store.Remember("remote", audit.ConnectionInput{
+		URI: "mongodb://203.0.113.9:27018", Username: savedMongoUser, Password: savedMongoSecret, TLSMode: "system",
+	}, "events", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{"", "203.0.113.8:27018", "203.0.113.9:27017"} {
+		if ticket, err := store.HandoverSavedRemote(t.Context(), rec.ID, address); err == nil || ticket.ID != "" {
+			t.Fatalf("%q got a ticket for another endpoint", address)
+		}
+	}
+	ho, err := store.HandoverSavedRemote(t.Context(), rec.ID, "203.0.113.9:27018")
+	if err != nil || ho.ID == "" {
+		t.Fatalf("the exact endpoint did not get a ticket: %v", err)
+	}
+	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
+	d, err := secretTakeAs(helper, ho.ID)
+	if err != nil || d.Password != savedMongoSecret {
+		t.Fatal("the helper did not get the one-time login")
+	}
+	h.noSavedMongoSecret()
+}

@@ -2,6 +2,7 @@ package bbmongo
 
 import (
 	"errors"
+	"net"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -13,6 +14,48 @@ const DefaultPort = 27017
 // ErrAddress is the one error of ParseAddress. It never echoes the text it was given, because that text may carry a
 // password the owner pasted by mistake.
 var ErrAddress = errors.New("bbmongo: the Mongo address is not valid; use host:port or mongodb://host:port, without a user name or password")
+
+const RemoteWarning = "This address is another server. A Blackbox records the machine it runs on, so readings from here describe this PC, not that server. Install the Blackbox on that server to record it. The certificate is still checked and the password stays sealed."
+
+const RemotePlainWarning = "Encryption is Off. The password travels in the SCRAM exchange without encryption."
+
+// Address returns the parsed endpoint in the driver's canonical host:port form.
+func Address(host string, port int) string {
+	return net.JoinHostPort(strings.ToLower(host), strconv.Itoa(port))
+}
+
+// ValidPinnedAddress accepts only canonical host:port with no scheme or login.
+func ValidPinnedAddress(s string) bool {
+	host, port, err := ParseAddress(s)
+	return err == nil && s == Address(host, port)
+}
+
+// SavedAddress extracts the single endpoint of a saved Mongo connection. URI
+// login information and options are never passed on, and SRV and seed lists are refused.
+func SavedAddress(uri string) (string, error) {
+	rest := strings.TrimSpace(uri)
+	lower := strings.ToLower(rest)
+	switch {
+	case strings.HasPrefix(lower, "mongodb+srv://"):
+		return "", ErrAddress
+	case strings.HasPrefix(lower, "mongodb://"):
+		rest = rest[len("mongodb://"):]
+	}
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	if i := strings.LastIndex(rest, "@"); i >= 0 {
+		rest = rest[i+1:]
+	}
+	if strings.LastIndex(rest, ":") <= strings.LastIndex(rest, "]") {
+		rest += ":27017"
+	}
+	host, port, err := ParseAddress(rest)
+	if err != nil {
+		return "", err
+	}
+	return Address(host, port), nil
+}
 
 // ParseAddress reads one Mongo server address: host:port, mongodb://host:port, mongodb://host (port 27017) or [::1]:27017.
 // It refuses a user:pass@ part, mongodb+srv://, a query string, a path and a host list, so the password can only ever

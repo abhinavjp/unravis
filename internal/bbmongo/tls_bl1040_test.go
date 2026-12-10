@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // ---- a self-made CA and certificates, all in memory (no files) ----
@@ -281,6 +283,58 @@ func TestBL1040ClientOptionsPerMode(t *testing.T) {
 }
 
 // ---- real handshakes against in-process servers ----
+
+// BL-1040: a pin cannot bypass certificate verification or send Mongo traffic before TLS.
+func TestBL1040PinnedMongoRejectsCertificateBeforeMongoTraffic(t *testing.T) {
+	c := goodCredential()
+	c.AcceptedRemote = Address(c.Host, c.Port)
+	ca := newTestCA(t, "remote CA")
+	c.TLSMode, c.CACert = TLSModeCustom, ca.pem
+	fakeMachine(t, map[string][]string{c.Host: {"203.0.113.9"}}, nil)
+	serverTLS := &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{ca.goodLeaf(t, "wrong.example.test")},
+	}
+	type readResult struct {
+		n   int
+		err error
+	}
+	reads := make(chan readResult, 1)
+	d := newDialer()
+	d.dial = func(context.Context, string, string) (net.Conn, error) {
+		client, peer := net.Pipe()
+		go func() {
+			defer func() { _ = peer.Close() }()
+			_ = peer.SetDeadline(time.Now().Add(time.Second))
+			var b [1]byte
+			n, err := tls.Server(peer, serverTLS).Read(b[:])
+			select {
+			case reads <- readResult{n, err}:
+			default:
+			}
+		}()
+		return client, nil
+	}
+	client, err := mongo.Connect(clientOptionsWith(c, d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = client.Disconnect(context.Background()) }()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := client.Ping(ctx, nil); err == nil {
+		t.Fatal("the driver accepted a certificate for another name")
+	}
+	select {
+	case got := <-reads:
+		var header tls.RecordHeaderError
+		if got.n != 0 || got.err == nil || errors.As(got.err, &header) {
+			t.Fatalf("the peer received data outside verified TLS: %d bytes, err=%v", got.n, got.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the pinned server did not receive a TLS attempt")
+	}
+}
 
 func TestBL1040CustomCAAcceptedWithRightName(t *testing.T) {
 	ca := newTestCA(t, "bl1040 ca")

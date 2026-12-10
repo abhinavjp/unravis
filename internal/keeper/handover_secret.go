@@ -136,32 +136,11 @@ func (b *Backend) secretHandoverRevoke(_ context.Context, c *Call) (any, error) 
 	return map[string]bool{"ok": true}, nil
 }
 
-var errMongoHandoverNotLocal = &WireError{Code: CodeInvalid, Message: "The Blackbox reads MongoDB on this PC only, and this saved link names another server."}
+var errMongoHandoverAddress = &WireError{Code: CodeInvalid, Message: "The saved Mongo link needs one address on this PC or the exact address accepted for another server."}
 
-// mongoHandoverLocal is true when uri names exactly one host:port, not mongodb+srv://, and that host is this PC (localhost, a loopback or own address, or a name that resolves only to such addresses). The same rule the app applies before it asks for the hand-over.
-func mongoHandoverLocal(uri string) bool {
-	rest := strings.TrimSpace(uri)
-	lower := strings.ToLower(rest)
-	switch {
-	case strings.HasPrefix(lower, "mongodb+srv://"):
-		return false
-	case strings.HasPrefix(lower, "mongodb://"):
-		rest = rest[len("mongodb://"):]
-	}
-	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
-		rest = rest[:i]
-	}
-	if i := strings.LastIndex(rest, "@"); i >= 0 {
-		rest = rest[i+1:]
-	}
-	if rest == "" || strings.Contains(rest, ",") {
-		return false
-	}
-	host := rest
-	if i := strings.LastIndex(rest, ":"); i > strings.LastIndex(rest, "]") {
-		host = rest[:i]
-	}
-	return bbmongo.ThisMachineHost(host)
+type mongoHandoverArgs struct {
+	ID             string `json:"id"`
+	AcceptedRemote string `json:"acceptedRemote,omitempty"`
 }
 
 var errMongoHandoverNoLogin = &WireError{Code: CodeInvalid, Message: "This saved MongoDB link has no stored sign-in the Blackbox can use. Enter the sign-in details instead."}
@@ -169,7 +148,7 @@ var errMongoHandoverNoLogin = &WireError{Code: CodeInvalid, Message: "This saved
 // mongoHandover keeps the stored sign-in of a saved MongoDB link for the Blackbox helper and answers with the one-time id only. The
 // password is read here, inside the keeper, and never leaves it except through secret.handover.take. The audit Record is the kind word.
 func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
-	var a IDArgs
+	var a mongoHandoverArgs
 	if err := c.Decode(&a); err != nil {
 		return nil, err
 	}
@@ -185,10 +164,16 @@ func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
 	if !rec.HasCredentials {
 		return nil, errMongoHandoverNoLogin
 	}
-	// The recorder reads MongoDB on this PC only, so the keeper checks the address itself, on the same record the password comes from:
-	// a link edited after the app looked at it cannot send its password to another host.
-	if !mongoHandoverLocal(rec.URI) {
-		return nil, errMongoHandoverNotLocal
+	// Compare against the same record from which the password is read. The keeper
+	// brokers a one-time handover and never creates an acceptance or edits a login.
+	address, err := bbmongo.SavedAddress(rec.URI)
+	if err != nil {
+		return nil, errMongoHandoverAddress
+	}
+	host, _, _ := bbmongo.ParseAddress(address)
+	if (a.AcceptedRemote == "" && !bbmongo.ThisMachineHost(host)) ||
+		(a.AcceptedRemote != "" && a.AcceptedRemote != address) {
+		return nil, errMongoHandoverAddress
 	}
 	in, err := b.mongoResolve(audit.ConnectionInput{
 		URI: rec.URI, Username: rec.Username, AuthSource: rec.AuthSource, TLSMode: rec.TLSMode, CACertificate: rec.CACertificate,

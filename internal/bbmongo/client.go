@@ -66,6 +66,9 @@ type Client struct {
 // NewClient connects lazily (the driver dials on the first command). TLS follows the credential's mode (see tlsConfigFor). The
 // password goes in an options.Credential, never in a URI.
 func NewClient(c Credential) (*Client, error) {
+	if c.AcceptedRemote != "" && c.RemotePin() == "" {
+		return nil, ErrUntrustedListener
+	}
 	d := newDialer()
 	mc, err := mongo.Connect(clientOptionsWith(c, d))
 	if err != nil {
@@ -89,6 +92,7 @@ func authMech(c Credential) string {
 func clientOptions(c Credential) *options.ClientOptions { return clientOptionsWith(c, newDialer()) }
 
 func clientOptionsWith(c Credential, d *ctxDialer) *options.ClientOptions {
+	d.pin = c.AcceptedRemote
 	authSource := c.AuthDB
 	if authSource == "" {
 		authSource = DefaultAuthDB
@@ -290,7 +294,11 @@ const probeTimeout = 3 * time.Second
 func probeTLS(ctx context.Context, d *ctxDialer, host string, port int, cfg *tls.Config) error {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	if d.pin != "" {
+		addr = Address(host, port)
+	}
+	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil
 	}

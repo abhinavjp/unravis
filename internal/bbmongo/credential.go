@@ -43,16 +43,25 @@ var ErrCredential = errors.New("bbmongo: the Mongo credential could not be saved
 
 // Credential is what the sealed file holds: who to log in as and the one server to send it to.
 type Credential struct {
-	User       string
-	Password   string
-	Host       string
-	Port       int
-	AuthDB     string // empty is stored as "admin"
-	TLS        bool   // the old flag: true with an empty TLSMode means TLSModeSystem
-	TLSMode    string // "" (by TLS), off, system, custom or insecure
-	CACert     string // PEM text of the CA certificate(s); only with TLSModeCustom; never logged or returned
-	Mech       string // "" lets the driver choose
-	AcceptWide bool   // the owner accepted a user with more rights than read-only
+	User           string
+	Password       string
+	Host           string
+	Port           int
+	AuthDB         string // empty is stored as "admin"
+	TLS            bool   // the old flag: true with an empty TLSMode means TLSModeSystem
+	TLSMode        string // "" (by TLS), off, system, custom or insecure
+	CACert         string // PEM text of the CA certificate(s); only with TLSModeCustom; never logged or returned
+	Mech           string // "" lets the driver choose
+	AcceptWide     bool   // the owner accepted a user with more rights than read-only
+	AcceptedRemote string // the exact accepted address, empty unless the owner accepted a remote endpoint
+}
+
+// RemotePin returns the acceptance only while it matches this credential's endpoint.
+func (c Credential) RemotePin() string {
+	if c.AcceptedRemote == Address(c.Host, c.Port) {
+		return c.AcceptedRemote
+	}
+	return ""
 }
 
 // EffectiveTLSMode is the mode the client uses: TLSMode, or the old tls flag when TLSMode is empty.
@@ -137,17 +146,18 @@ func ValidCAPEM(s string) bool {
 
 // credentialDoc is version 1 of the sealed document.
 type credentialDoc struct {
-	V          int    `json:"v"`
-	User       string `json:"user"`
-	Pass       string `json:"password"`
-	Host       string `json:"host"`
-	Port       int    `json:"port"`
-	AuthDB     string `json:"authDb"`
-	TLS        bool   `json:"tls"`
-	TLSMode    string `json:"tlsMode,omitempty"`
-	CACert     string `json:"caCert,omitempty"`
-	Mech       string `json:"mech"`
-	AcceptWide bool   `json:"acceptWide"`
+	V              int    `json:"v"`
+	User           string `json:"user"`
+	Pass           string `json:"password"`
+	Host           string `json:"host"`
+	Port           int    `json:"port"`
+	AuthDB         string `json:"authDb"`
+	TLS            bool   `json:"tls"`
+	TLSMode        string `json:"tlsMode,omitempty"`
+	CACert         string `json:"caCert,omitempty"`
+	Mech           string `json:"mech"`
+	AcceptWide     bool   `json:"acceptWide"`
+	AcceptedRemote string `json:"acceptedRemote,omitempty"`
 }
 
 func credentialPath(dir string) string { return filepath.Join(dir, CredentialFile) }
@@ -200,7 +210,7 @@ func validCredential(d credentialDoc) bool {
 		addr = "[" + addr + "]"
 	}
 	h, p, err := ParseAddress(addr + ":" + strconv.Itoa(d.Port))
-	return err == nil && h == d.Host && p == d.Port
+	return err == nil && h == d.Host && p == d.Port && (d.AcceptedRemote == "" || d.AcceptedRemote == Address(h, p))
 }
 
 // SaveCredential seals c into dir. The folder must already exist (the caller creates and locks it); this never creates
@@ -209,7 +219,7 @@ func SaveCredential(dir string, c Credential, p sealedfile.Protector) error {
 	if c.AuthDB == "" {
 		c.AuthDB = DefaultAuthDB
 	}
-	doc := credentialDoc{V: 1, User: c.User, Pass: c.Password, Host: c.Host, Port: c.Port, AuthDB: c.AuthDB, TLS: c.TLS, TLSMode: c.TLSMode, CACert: c.CACert, Mech: c.Mech, AcceptWide: c.AcceptWide}
+	doc := credentialDoc{V: 1, User: c.User, Pass: c.Password, Host: c.Host, Port: c.Port, AuthDB: c.AuthDB, TLS: c.TLS, TLSMode: c.TLSMode, CACert: c.CACert, Mech: c.Mech, AcceptWide: c.AcceptWide, AcceptedRemote: c.RemotePin()}
 	if c.TLSMode != "" {
 		// An older program that reads only the tls flag must never fall back to a plain connection: it gets true for every mode but off,
 		// and then checks the certificate against the system roots (so it fails closed on custom and insecure).
@@ -267,7 +277,7 @@ func LoadCredential(dir string, p sealedfile.Protector) (c Credential, found boo
 	if json.Unmarshal(raw, &d) != nil || d.V != 1 || !validCredential(d) {
 		return Credential{}, true, ErrCredential
 	}
-	return Credential{User: d.User, Password: d.Pass, Host: d.Host, Port: d.Port, AuthDB: d.AuthDB, TLS: d.TLS, TLSMode: d.TLSMode, CACert: d.CACert, Mech: d.Mech, AcceptWide: d.AcceptWide}, true, nil
+	return Credential{User: d.User, Password: d.Pass, Host: d.Host, Port: d.Port, AuthDB: d.AuthDB, TLS: d.TLS, TLSMode: d.TLSMode, CACert: d.CACert, Mech: d.Mech, AcceptWide: d.AcceptWide, AcceptedRemote: d.AcceptedRemote}, true, nil
 }
 
 // HasCredential reports whether a credential file exists in dir (no secret is read).
