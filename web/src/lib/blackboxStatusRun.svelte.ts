@@ -192,14 +192,14 @@ export function statusRun(host: StatusHost, session: SessionState) {
         }
       }
       if (mine !== epoch) {
-        if (!save && mine > editedEpoch) checkResult(o.r === 'ok', o.r === 'ok' ? connectionTestWords(kind, draft) : o.why, false, kind);
+        if (!save && mine > editedEpoch) checkResult(o.r === 'ok', o.r === 'ok' ? connectionTestWords(kind, draft, partial) : o.why, false, kind);
         return;
       }
       if (kind === 'redis' && o.r === 'rejected' && draft.password) state.redisRefusals++;
       if (!save || o.r === 'rejected' || o.r === 'unreachable' && !startUntested) {
         if ('kept' in answer && answer.kept) await host.refresh();
         state.anyway = o.r === 'unreachable';
-        if (o.r === 'ok') checkResult(true, connectionTestWords(kind, draft), true, kind);
+        if (o.r === 'ok') checkResult(true, connectionTestWords(kind, draft, partial), true, kind);
         else {
           const kept = 'kept' in answer && !!answer.kept;
           const lead = save && !kept ? FORM.notSaved : T.failed;
@@ -218,9 +218,9 @@ export function statusRun(host: StatusHost, session: SessionState) {
       if (mine !== epoch) return;
       const next = nextOf(kind, name, mode, o.r === 'noaccess' ? 'noaccess' : o.r === 'unreachable' ? 'untested' : 'ok');
       // The line of a saved MongoDB connection says where it reads and with which Encryption choice, as the prototype does.
-      if (kind === 'mongo' && partial !== 'signin' && next.state === 'ok' && !next.fixed) {
-        next.confirmation = FORM.savedMongo(shownAddress(draft.address), encryptionWords(draft));
-        next.text = next.confirmation.replace(/^MongoDB saved\. /, '');
+      if (kind !== 'sql' && partial !== 'signin' && next.state === 'ok' && !next.fixed && !(kind === 'redis' && draft.pick && !draft.password)) {
+        next.confirmation = kind === 'mongo' ? FORM.savedMongo(shownAddress(draft.address), encryptionWords(draft)) : FORM.savedRedis('127.0.0.1:' + draft.port.trim(), encryptionWords(draft));
+        next.text = next.confirmation.replace(/^(MongoDB|Redis) saved\. /, '');
       }
       const audit = kind === 'mongo' && 'audit' in answer && answer.audit ? answer.audit : undefined;
       session.db = { ...session.db, [kind]: next.state };
@@ -273,7 +273,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
           // A passed check says how it signed in, as the prototype does: with the saved sign-in, or with no password.
           const pc = host.pc();
           const saved = kind === 'redis' ? !!pc.redisHasCredential : kind === 'mongo' ? !!pc.mongoHasCredential : false;
-          const words = kind === 'sql' ? (mode === 'saved' ? T.startedSql : sqlCheckPassedLine(sqlSignInView(pc, true, session))) : connectionTestWords(kind, { ...draft, savedPassword: draft.savedPassword || saved });
+          const words = kind === 'sql' ? (mode === 'saved' ? T.startedSql : sqlCheckPassedLine(sqlSignInView(pc, true, session))) : connectionTestWords(kind, { ...draft, savedPassword: draft.savedPassword || saved }, 'signin');
           checkResult(true, words, mine === epoch, kind);
         }
       } else if (guided && mine === epoch) {

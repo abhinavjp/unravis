@@ -20,7 +20,7 @@
     local?: boolean;
     /** The page is opened on a server (the note says "this server"). */
     server?: boolean;
-    /** The other-server warning and the result lines. They sit under Encryption (under the port for Redis), inside the scrolled form. */
+    /** The other-server warning and the result lines. They sit under Encryption, inside the scrolled form. */
     results?: Snippet;
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
     onPick: (value: ConnectionDraft) => void; onProblem: (p: WholeProblem) => void; onWhole: () => void;
@@ -57,6 +57,7 @@
     {#if partial !== 'signin'}
       <Field id="r-host" label={T.redisServer} value="127.0.0.1" readonly hint={T.redisServerHint} disabled={locked} />
       <Field id="r-port" label={T.port} value={draft.port} hint={T.portHint} error={problem?.field === 'r-port' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('port', v)} />
+      <Encryption kind="redis" {draft} {problem} {locked} {onEdit} />
       {@render results?.()}
     {/if}
     {#if partial !== 'address'}

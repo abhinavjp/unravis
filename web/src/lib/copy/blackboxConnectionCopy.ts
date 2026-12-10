@@ -93,6 +93,12 @@ export const FORM = {
   } as Record<string, string>,
   testedMongo: (address: string, encryption: string): string => `Connected to ${address} with ${encryption}. Nothing was saved.`,
   savedMongo: (address: string, encryption: string): string => `MongoDB saved. This PC now reads ${address} with ${encryption}.`,
+  savedRedis: (address: string, encryption: string): string => `Redis saved. This PC now reads ${address} with ${encryption}.`,
+  // Redis only: shown after the CA file box. The server asks for it with both On choices that check a certificate (the prototype said optional: a deviation, fixed here).
+  serverName: 'Server name on its certificate',
+  serverNameHint: 'The name on the certificate of the Redis server. Ask whoever runs Redis if you are not sure.',
+  // NOT in the prototype: the app's own check has no Encryption fields, so Test only cannot try an On choice for Redis.
+  redisTestNeedsSave: 'Test only cannot check Encryption yet. Choose Save and check: it tests the connection before it saves anything.',
   nothingSaved: 'Nothing was saved.',
   keepsRecording: (address: string): string => `Recording continues with the connection you had (${address}).`,
   auditFailed: 'Saved, but the audit entry could not be written.',

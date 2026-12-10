@@ -178,9 +178,10 @@ test('BL-1040: every new word is the prototype\'s, copied exactly', () => {
 
 test('BL-1040: the form wiring: radios click through onEdit, the box sits under Encryption, the result is inside the scrolled form', () => {
   const enc = read('web', 'src', 'components', 'BlackboxStatusEncryption.svelte');
-  assert.match(enc, /type="radio" name="m-tls"/);
+  assert.match(enc, /type="radio" name="\{p\}-tls"/);
+  assert.match(enc, /const p = \$derived\(kind === 'redis' \? 'r' : 'm'\)/, 'the same component serves both forms: m-tls for MongoDB, r-tls for Redis');
   assert.match(enc, /onclick=\{\(\) => onEdit\('tls', key\)\}/, 'a click on the shown choice still counts');
-  assert.match(enc, /id="m-ca"/);
+  assert.match(enc, /id="\{p\}-ca"/);
   const change = read('web', 'src', 'components', 'BlackboxStatusDbChange.svelte');
   assert.ok(change.indexOf('<Encryption') < change.indexOf('{@render results?.()}'));
   assert.doesNotMatch(change, /id="m-tls"/);

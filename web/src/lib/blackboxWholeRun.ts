@@ -1,7 +1,7 @@
 import type { SavedSqlConnection, SqlConnectionInput, SqlTestRequest, CheckConnectionRequest, CheckConnectionAnswer, SqlAccessReport } from './types';
 import type { Settings, ThisPc, RedisCredentialRequest, MongoCredentialRequest, SqlSetupRequest, SqlSetupAnswer } from './blackbox';
 import { outcomeOfAnswer, outcomeOfSqlFailure, type MongoWhole, type Outcome, type RemoteAsk, type RedisWhole, type SqlWhole } from './blackboxWhole';
-import { redisCredentialBody, redisSectionOf } from './blackboxRedis';
+import { redisCredentialBody, redisEncrypted, redisSectionOf } from './blackboxRedis';
 import { mongoCredentialBody, mongoSectionOf } from './blackboxMongo';
 import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
 import { FORM } from './copy/blackboxConnectionCopy';
@@ -52,7 +52,9 @@ const settingsWithRedisPort = (s: Settings, port: number): Settings => ({ ...s, 
 /** Redis on this PC: the typed login is checked first (nothing is sealed for the check). Only a pass is saved. */
 export async function runRedis(f: RedisWhole, settings: Settings | undefined, hadCredential: boolean, deps: Deps, anyway = false, savedId = ''): Promise<RunResult> {
   const port = Number(f.port);
-  if (!anyway) {
+  // With an On choice the app's own check cannot carry the Encryption choice, so the credential route (which tests before it seals) is the test.
+  const encrypted = redisEncrypted(f.enc) && !(savedId && !f.password);
+  if (!anyway && !encrypted) {
     let answer: CheckConnectionAnswer;
     try { answer = await deps.checkConnection(savedId && !f.password ? { kind: 'redis', savedId } : { kind: 'redis', host: LOCAL, port, username: f.user.trim() || undefined, password: f.password || undefined }); }
     catch (e) { return { outcome: { r: 'rejected', why: deps.say(e) || T.checkFailed } }; }
@@ -62,7 +64,7 @@ export async function runRedis(f: RedisWhole, settings: Settings | undefined, ha
   let portSaved = false;
   try {
     if (settings && (settings.redis?.port ?? 6379) !== port) { await deps.apply(settingsWithRedisPort(settings, port)); portSaved = true; }
-    if (f.password) await deps.redisCredential(redisCredentialBody(f.user, f.password));
+    if (f.password || encrypted) await deps.redisCredential(redisCredentialBody(f.user, f.password, f.enc));
     else if (savedId && f.hasSavedPassword) await deps.redisCredential({ savedId });
     else if (hadCredential) await deps.redisClearCredential();
   } catch (e) { return portSaved ? { outcome: { r: 'rejected', why: T.redisPortOnly }, kept: true } : { outcome: { r: 'rejected', why: deps.say(e) || T.saveFailed } }; }

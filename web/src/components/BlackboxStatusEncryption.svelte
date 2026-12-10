@@ -5,13 +5,15 @@
   import Field from './BlackboxStatusField.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
 
-  // The Encryption choice of the MongoDB form: four radios, one helper line, then what the choice needs (BL-1040).
+  // The Encryption choice of the MongoDB and Redis forms: four radios, one helper line, then what the choice needs (BL-1040).
   // A click counts as the person's choice even when it is the one already shown, so Off on purpose is a choice too.
-  let { draft, problem, locked = false, onEdit }: {
-    draft: ConnectionDraft; problem?: WholeProblem; locked?: boolean;
+  let { kind = 'mongo', draft, problem, locked = false, onEdit }: {
+    kind?: 'mongo' | 'redis'; draft: ConnectionDraft; problem?: WholeProblem; locked?: boolean;
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
   } = $props();
 
+  // The ids follow the prototype: m-tls-off, m-ca for MongoDB; r-tls-off, r-ca, r-sn for Redis.
+  const p = $derived(kind === 'redis' ? 'r' : 'm');
   const choice = $derived(radioOf(draft.tls));
   const options = $derived([
     ['off', T.encryptionOff], ['system', T.encryptionSystem], ['custom', T.encryptionCustom], ['insecure', T.encryptionInsecure]
@@ -19,22 +21,25 @@
 </script>
 
 <div class="encw">
-  <fieldset class="enc" aria-describedby="h-m-enc" id="m-enc">
+  <fieldset class="enc" aria-describedby="h-{p}-enc" id="{p}-enc">
     <legend>{T.encryptionLegend}</legend>
     {#each options as [key, label] (key)}
       <label class="enc-opt">
-        <input type="radio" name="m-tls" id="m-tls-{key}" value={key} checked={choice === key} disabled={locked} onclick={() => onEdit('tls', key)} />
+        <input type="radio" name="{p}-tls" id="{p}-tls-{key}" value={key} checked={choice === key} disabled={locked} onclick={() => onEdit('tls', key)} />
         <span>{label}{#if key === 'off'}<span class="enc-sub">{T.encryptionOffHint}</span>{/if}</span>
       </label>
     {/each}
   </fieldset>
-  <span class="hint" id="h-m-enc">{T.encryptionHint}</span>
+  <span class="hint" id="h-{p}-enc">{T.encryptionHint}</span>
 </div>
 {#if choice === 'custom'}
-  <Field id="m-ca" label={T.caPath} value={draft.caPath} placeholder={T.caPathPlaceholder} hint={T.caPathHint} error={problem?.field === 'm-ca' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('caPath', v)} />
+  <Field id="{p}-ca" label={T.caPath} value={draft.caPath} placeholder={T.caPathPlaceholder} hint={T.caPathHint} error={problem?.field === p + '-ca' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('caPath', v)} />
 {/if}
 {#if choice === 'insecure'}
   <p class="enc-warn" role="note"><Icon kind="warn" /><span>{T.insecureNote}</span></p>
+{/if}
+{#if kind === 'redis' && (choice === 'system' || choice === 'custom')}
+  <Field id="r-sn" label={T.serverName} value={draft.serverName} hint={T.serverNameHint} error={problem?.field === 'r-sn' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('serverName', v)} />
 {/if}
 
 <style>

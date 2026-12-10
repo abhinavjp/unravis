@@ -1,7 +1,7 @@
 import { api, ApiError } from './api';
 import { BlackboxError, blackboxApi, refusalText, type MongoTlsMode, type ThisPc } from './blackbox';
 import { mongoCredentialBody, mongoSavedBody, mongoSectionOf, type MongoEncryption } from './blackboxMongo';
-import { redisSectionOf } from './blackboxRedis';
+import { redisSectionOf, redisEncrypted, type RedisEncryption } from './blackboxRedis';
 import { mongoAddressProblem, outcomeOfAnswer, outcomeOfSqlFailure, portProblem, sqlServerProblem, type Outcome, type RemoteAsk, type WholeKind, type WholeProblem } from './blackboxWhole';
 import type { Watch } from './blackboxApproval';
 import { runMongo, runRedis, runSql, type Deps, type RunResult } from './blackboxWholeRun';
@@ -18,6 +18,8 @@ export interface ConnectionDraft {
   port: string; address: string; tls: TLSMode; authDb: string;
   /** The CA file on this PC, for the Encryption choice "my company's certificate file". */
   caPath: string;
+  /** Redis only: the name on Redis's certificate, with the Encryption choices that check one. */
+  serverName: string;
 }
 export type PartialConnection = 'signin' | 'address' | 'full';
 interface SavedChoice { id: string; name: string; disabled?: boolean; values: Partial<ConnectionDraft> }
@@ -37,7 +39,7 @@ export const sqlPrefill = (pc: ThisPc): Partial<ConnectionDraft> => {
 export const connectionDraft = (pc: ThisPc, kind?: WholeKind): ConnectionDraft => ({
   pick: '', user: '', password: '', savedPassword: kind === 'mongo' && !!pc.mongoHasCredential, fresh: false, replaced: '',
   server: '', auth: 'sql', encrypt: 'mandatory', trust: false, remember: false, database: '', name: '',
-  port: String(pc.settings?.redis?.port ?? 6379), address: 'mongodb://localhost:' + (pc.settings?.mongo?.port ?? 27017), tls: 'off', authDb: '', caPath: '',
+  port: String(pc.settings?.redis?.port ?? 6379), address: 'mongodb://localhost:' + (pc.settings?.mongo?.port ?? 27017), tls: 'off', authDb: '', caPath: '', serverName: '',
   ...(kind === 'sql' ? sqlPrefill(pc) : {})
 });
 
@@ -74,7 +76,7 @@ export async function savedConnections(kind: WholeKind): Promise<SavedChoice[]> 
     id: r.id, name: r.label, values: { server: r.server, auth: r.auth, user: r.username, encrypt: r.encrypt, trust: r.trustServerCertificate, database: r.database, name: r.label, savedPassword: r.hasPassword, remember: r.hasPassword }
   }));
   if (kind === 'redis') return (await api.redisConnections()).map((r) => ({
-    id: r.id, name: r.label, disabled: !localRedis.test(r.host), values: { port: String(r.port), user: r.username, savedPassword: r.hasPassword }
+    id: r.id, name: r.label, disabled: !localRedis.test(r.host), values: { port: String(r.port), user: r.username, savedPassword: r.hasPassword, tls: 'off', caPath: '', serverName: '' }
   }));
   return (await api.recentConnections()).map((r) => ({
     id: r.id, name: r.label, values: { address: r.uri, user: r.username, tls: r.tlsMode, authDb: r.authSource, savedPassword: r.hasCredentials }
@@ -96,7 +98,7 @@ export function editConnection<K extends keyof ConnectionDraft>(kind: WholeKind,
   if (kind === 'mongo' && !draft.pick && draft.savedPassword && ['address', 'user', 'authDb', 'tls', 'caPath'].includes(key)) return { ...next, savedPassword: false, fresh: true };
   // The recorder's own saved SQL login stays tied to the server and login it was saved with: changing either drops it, and the password is typed again.
   if (kind === 'sql' && !draft.pick && draft.savedPassword && ['server', 'user'].includes(key) && value !== draft[key]) return { ...next, savedPassword: false, fresh: true };
-  if (!draft.pick || !['server', 'user', 'address', 'authDb', 'port', 'auth', 'tls', 'caPath'].includes(key)) return next;
+  if (!draft.pick || !['server', 'user', 'address', 'authDb', 'port', 'auth', 'tls', 'caPath', 'serverName'].includes(key)) return next;
   return { ...next, pick: '', savedPassword: false, fresh: true, ...(kind === 'sql' ? { remember: false, name: '' } : {}) };
 }
 
@@ -114,7 +116,7 @@ export function validateConnection(kind: WholeKind, draft: ConnectionDraft, part
   }
   const address = kind === 'redis' ? portProblem(draft.port) : mongoAddressProblem(draft.address);
   if (partial !== 'signin' && address) return { field: kind === 'redis' ? 'r-port' : 'm-uri', message: address };
-  if (kind === 'mongo' && partial !== 'signin' && draft.tls === 'custom' && !draft.caPath.trim()) return { field: 'm-ca', message: T.caPathNeeded };
+  if (partial !== 'signin' && draft.tls === 'custom' && !draft.caPath.trim()) return { field: kind === 'redis' ? 'r-ca' : 'm-ca', message: T.caPathNeeded };
   if (partial !== 'address' && (refused || draft.user.trim() || draft.savedPassword) && !draft.password && !(draft.savedPassword && (kind === 'mongo' || draft.pick))) return { field: kind === 'redis' ? 'r-pw' : 'm-pw', message: draft.user.trim() && !draft.savedPassword ? T.typedWithoutPassword : refused && !draft.pick ? BBW_TEXT.stillRefused(kind === 'redis' ? 'Redis' : 'MongoDB') : T.typedPassword };
   return null;
 }
@@ -137,8 +139,10 @@ const mongoInput = (f: ConnectionDraft) => ({
   username: f.user.trim(), password: f.password, authSource: f.authDb.trim(), tlsMode: f.tls, caCertificate: ''
 });
 
-export function connectionTestWords(kind: WholeKind, f: ConnectionDraft): string {
+export function connectionTestWords(kind: WholeKind, f: ConnectionDraft, partial: PartialConnection = 'full'): string {
   if (kind === 'mongo') return T.testedMongo(shownAddress(f.address), encryptionWords(f));
+  // A saved Redis connection carries no Encryption setting, so only a typed one says which choice it was tested with.
+  if (kind === 'redis' && !f.pick && partial !== 'signin') return T.testedMongo('127.0.0.1:' + f.port.trim(), encryptionWords(f));
   const trimmed = f.user.trim();
   const user = trimmed.length > 30 ? trimmed.slice(0, 30) + '…' : trimmed;
   if (kind === 'sql') return f.auth === 'windows' ? T.testWindows : T.testSql(user);
@@ -147,6 +151,9 @@ export function connectionTestWords(kind: WholeKind, f: ConnectionDraft): string
 
 /** The Encryption part of a MongoDB request: the choice and the CA file, and the token when a warning is being answered. */
 const encryptionOf = (f: ConnectionDraft, token?: string): MongoEncryption => ({ tlsMode: radioOf(f.tls), caCertificatePath: f.caPath, acceptToken: token });
+/** The Encryption part of a Redis request. A saved connection picked with no typed password sends none (its record has no setting). */
+const redisEncryptionOf = (f: ConnectionDraft, partial: PartialConnection): RedisEncryption | undefined =>
+  partial === 'signin' || f.pick && !f.password ? undefined : { tlsMode: radioOf(f.tls), caCertificatePath: f.caPath, serverName: f.serverName };
 
 export async function testConnection(kind: WholeKind, f: ConnectionDraft, partial: PartialConnection, accept?: string): Promise<Outcome> {
   try {
@@ -155,6 +162,8 @@ export async function testConnection(kind: WholeKind, f: ConnectionDraft, partia
       await api.testSqlConnection(f.pick && !f.password ? { savedId: f.pick, database: f.database.trim(), encrypt: f.encrypt, trustServerCertificate: f.trust } : sqlInput(f));
       return { r: 'ok' };
     }
+    // The app's own check has no Encryption fields, so an On choice cannot be tried here (nothing is sent).
+    if (kind === 'redis' && !(f.pick && !f.password) && redisEncrypted(redisEncryptionOf(f, partial))) return { r: 'rejected', why: T.redisTestNeedsSave };
     if (kind === 'redis' && f.pick && !f.password) return outcomeOfAnswer(await api.checkConnection({ kind, savedId: f.pick }));
     if (kind === 'redis' && partial !== 'address') return outcomeOfAnswer(await api.checkConnection({ kind, host: '127.0.0.1', port: Number(f.port), username: f.user.trim() || undefined, password: f.password || undefined }));
     if (kind === 'redis') return outcomeOfAnswer(await api.checkConnection({ kind, host: '127.0.0.1', port: Number(f.port) }));
@@ -188,6 +197,8 @@ export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: Th
   }
   if (kind === 'redis') {
     if (partial === 'address' && pc.redisHasCredential) {
+      // The Encryption choice is sealed together with the password, so a changed choice needs the password typed again (as for MongoDB).
+      if (redisEncrypted(redisEncryptionOf(f, partial))) return { outcome: { r: 'rejected', why: T.retypePassword } };
       const result = await testConnection(kind, f, partial);
       if (result.r !== 'ok') return { outcome: result };
       const settings = (await blackboxApi.thisPc()).settings;
@@ -195,7 +206,7 @@ export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: Th
       await blackboxApi.apply({ ...settings, redis: { ...settings.redis, port: Number(f.port) } });
       return checkSaved(kind);
     }
-    return runRedis({ port: f.port, user: f.user, password: f.password, hasSavedPassword: f.savedPassword }, pc.settings, !!pc.redisHasCredential, deps, anyway, f.pick);
+    return runRedis({ port: f.port, user: f.user, password: f.password, hasSavedPassword: f.savedPassword, enc: redisEncryptionOf(f, partial) }, pc.settings, !!pc.redisHasCredential, deps, anyway, f.pick);
   }
   if (mongoKept(f)) return checkSaved(kind);
   if (partial === 'address' && pc.mongoHasCredential) return { outcome: { r: 'rejected', why: T.retypePassword } };

@@ -198,7 +198,17 @@ export interface ThisPc {
 }
 
 /** What "Save for the recorder" sends. The user is left out when empty. The body goes up once and is never kept. */
-export type RedisCredentialRequest = { user?: string; password: string } | { savedId: string }
+export type RedisCredentialRequest =
+  | {
+    user?: string; password: string;
+    /** The Encryption choice (internal/server/blackbox_redisaccess.go bbRedisCredentialReq). Off is sent as "off". A saved id sends none of these three. */
+    tlsMode?: MongoTlsMode;
+    /** Absolute path of the CA file on this PC. Only with tlsMode "custom". */
+    caCertificatePath?: string;
+    /** The name on Redis's certificate. The server asks for it with "system" and "custom"; the connection itself is always to 127.0.0.1. */
+    serverName?: string;
+  }
+  | { savedId: string }
 
 /** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
 export interface MongoCredentialRequest {

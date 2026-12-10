@@ -3,6 +3,7 @@ import { mongoAddressOk, type MongoEncryption } from './blackboxMongo';
 import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
 import { BBS_TEXT as S } from './copy/blackboxStatusCopy';
 import type { TechCard } from './blackboxStatus';
+import type { RedisEncryption } from './blackboxRedis';
 
 // The pure parts of "Change the whole connection" (BBCK-11, BBST-4, BBST-8): which cards offer it, the shape checks that run before
 // anything is sent, how an answer becomes one of four outcomes, and the words of the banner and the what-is-recorded summary.
@@ -11,7 +12,7 @@ import type { TechCard } from './blackboxStatus';
 export type WholeKind = 'sql' | 'redis' | 'mongo';
 
 export interface SqlWhole { server: string; windows: boolean; user: string; password: string; hasSavedPassword: boolean }
-export interface RedisWhole { port: string; user: string; password: string; hasSavedPassword: boolean }
+export interface RedisWhole { port: string; user: string; password: string; hasSavedPassword: boolean; /** The Encryption choice. Absent: the form sends none (a saved id). */ enc?: RedisEncryption }
 export interface MongoWhole { address: string; user: string; password: string; authDb?: string; /** The Encryption choice, and the token that answers the other-server warning. */ enc?: MongoEncryption }
 /** Where the form stands: a failed card that was refused (sign-in rejected) needs a typed password; a saved connection may keep its own. */
 export interface WholeContext { refused: boolean; picked: boolean }
