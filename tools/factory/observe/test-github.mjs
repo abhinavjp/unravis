@@ -13,6 +13,7 @@ const runnerByteCap = 1024 * 1024;
 
 function fixture({ pulls = [], checks = {}, statuses = {}, workflows = [], runs = {}, failure } = {}) {
   const calls = [];
+  const requests = [];
   const bounded = createRunner({ maxBytes: runnerByteCap, exec: async (_command, [, url]) => {
     const [path, query] = url.split('?');
     const params = new URLSearchParams(query);
@@ -20,7 +21,10 @@ function fixture({ pulls = [], checks = {}, statuses = {}, workflows = [], runs 
     const size = Number(params.get('per_page'));
     let rows;
     let key;
-    if (path.endsWith('/pulls')) rows = pulls;
+    if (path.endsWith('/pulls')) {
+      rows = pulls.filter((pull) => !params.has('state') || pull.state === params.get('state'));
+      if (params.get('sort') === 'updated') rows = [...rows].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+    }
     else if (path.endsWith('/check-runs')) { key = 'check_runs'; rows = checks[path.split('/')[4]] ?? []; }
     else if (path.endsWith('/statuses')) rows = statuses[path.split('/')[4]] ?? [];
     else if (path.endsWith('/actions/workflows')) { key = 'workflows'; rows = workflows; }
@@ -35,27 +39,40 @@ function fixture({ pulls = [], checks = {}, statuses = {}, workflows = [], runs 
   const runner = { gh: async (args) => {
     const url = args[1];
     calls.push(url);
+    requests.push(args);
     const failed = typeof failure === 'function' ? failure(url) : failure && unknown(failure);
     return failed ?? bounded.gh(args);
   } };
-  return { runner, calls };
+  return { runner, calls, requests };
 }
-const pr = (number, sha, state = 'open') => ({ number, state, merged_at: state === 'closed' ? '2026-01-01' : null, head: { sha } });
-const read = (f, options = {}) => readGithub({ runner: f.runner, ...options });
+const pr = (number, sha, state = 'open') => ({
+  number, state, updated_at: '2026-12-01T00:00:00Z', merged_at: state === 'closed' ? '2026-01-01' : null, head: { sha },
+});
+const now = () => Date.parse('2026-12-10T12:00:00Z');
+const read = (f, options = {}) => readGithub({ runner: f.runner, now, ...options });
 
-test('complete-890-pull-history-with-bounded-reads', async () => {
-  const open = new Set([1, 446, 890]);
-  const pulls = Array.from({ length: 890 }, (_, i) => pr(i + 1, `sha-${i + 1}`, open.has(i + 1) ? 'open' : 'closed'));
+test('890-pulls-with-bounded-reads', async () => {
+  const open = [1, 446, 890].map((number) => pr(number, `sha-${number}`));
+  open[0].updated_at = '2020-01-01T00:00:00Z';
+  const closedNumbers = Array.from({ length: 890 }, (_, i) => i + 1).filter((number) => ![1, 446, 890].includes(number));
+  const recent = closedNumbers.slice(0, 20).map((number) => pr(number, `recent-${number}`, 'closed'));
+  const unmerged = closedNumbers.slice(20, 87).map((number) => ({ ...pr(number, `unmerged-${number}`, 'closed'), merged_at: null }));
+  const old = closedNumbers.slice(87).map((number) => ({
+    ...pr(number, `old-${number}`, 'closed'), updated_at: '2026-01-01T00:00:00Z',
+  }));
+  const pulls = [...open, ...recent, ...unmerged, ...old];
   const f = fixture({ pulls });
   const { value } = await read(f);
-  assert.deepEqual(value.pulls, pulls);
+  assert.deepEqual(value.pulls, [open[1], open[2], open[0], ...recent]);
   assert.equal(value.truncated.pulls, false);
-  assert.deepEqual(Object.keys(value.heads), ['sha-1', 'sha-446', 'sha-890']);
-  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 15);
+  assert.deepEqual(Object.keys(value.heads), ['sha-446', 'sha-890', 'sha-1']);
+  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 3);
   assert.equal(f.calls.filter((url) => url.includes('/check-runs?')).length, 3);
   assert.equal(f.calls.filter((url) => url.includes('/statuses?')).length, 3);
-  assert.equal(f.calls.length, 22);
-  assert.ok(f.calls.length < 40, `expected fewer than 40 GitHub reads, got ${f.calls.length}`);
+  assert.equal(f.calls.length, 10);
+  assert.ok(f.calls.filter((url) => url.includes('/pulls?')).length < 8);
+  const requests = f.requests.filter((args) => args[1].includes('/pulls?'));
+  assert.ok(requests.every((args) => args[2] === '--jq' && args[3] === requests[0][3] && args[3].includes('map(del(')));
 });
 
 test('complete-pulls-unblock-conductor-and-board', async () => {
@@ -69,6 +86,7 @@ test('complete-pulls-unblock-conductor-and-board', async () => {
     pull.head.repo = repo;
     pull.base = { ref: 'develop', repo };
     pull.merge_commit_sha = 'a'.repeat(40);
+    if (number > 81 && pull.state === 'closed') pull.updated_at = '2026-01-01T00:00:00Z';
     return pull;
   });
   const states = ['planning', 'building', 'checking', 'delivered'].map((item, i) => ({
@@ -111,7 +129,60 @@ test('pull-cap-boundaries', async () => {
     const { value } = await read(f, { pullCap });
     assert.deepEqual(value.pulls, pulls.slice(0, Math.min(count, pullCap ?? 1000)));
     assert.equal(value.truncated.pulls, truncated, `${count} pulls, cap ${pullCap}`);
-    assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, pages);
+    assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, pages + 1);
+  }
+});
+
+test('open-cap-boundaries-do-not-limit-closed-list', async () => {
+  const open = Array.from({ length: 61 }, (_, i) => pr(i + 1, 'shared'));
+  const closed = [pr(100, 'merged', 'closed')];
+  for (const [count, cap, truncated, pages] of [[60, 60, true, 1], [60, 61, false, 2], [61, 60, true, 1], [60, 59, true, 1]]) {
+    const f = fixture({ pulls: [...open.slice(0, count), ...closed] });
+    const { value } = await read(f, { pullCap: cap });
+    assert.equal(value.truncated.pulls, truncated);
+    assert.equal(value.pulls.length, Math.min(count, cap) + 1);
+    assert.deepEqual(value.pulls.at(-1), closed[0]);
+    assert.equal(f.calls.filter((url) => url.includes('/pulls?state=open')).length, pages);
+    assert.equal(f.calls.filter((url) => url.includes('/pulls?state=closed')).length, 1);
+  }
+});
+
+test('closed-horizon-reached-including-cap-boundary', async () => {
+  const recent = Array.from({ length: 60 }, (_, i) => pr(i + 1, 'merged', 'closed'));
+  const atHorizon = { ...pr(61, 'edge', 'closed'), updated_at: '2026-11-10T12:00:00Z' };
+  const stale = { ...pr(62, 'stale', 'closed'), updated_at: '2026-11-10T11:59:59Z' };
+  const older = Array.from({ length: 300 }, (_, i) => ({ ...pr(i + 63, 'old', 'closed'), updated_at: '2026-01-01T00:00:00Z' }));
+  const f = fixture({ pulls: [...recent, atHorizon, stale, ...older] });
+  const { value } = await read(f, { pullCap: 62 });
+  assert.deepEqual(value.pulls, [...recent, atHorizon]);
+  assert.equal(value.truncated.pulls, false);
+  assert.equal(f.calls.filter((url) => url.includes('/pulls?state=closed')).length, 2);
+
+  // A stale row beyond the cap cannot prove that all recent rows were retained.
+  const capped = await read(fixture({ pulls: [...recent, atHorizon, stale, ...older] }), { pullCap: 60 });
+  assert.equal(capped.value.truncated.pulls, true);
+  const insidePage = await read(fixture({ pulls: [...recent.slice(0, 3), stale] }), { pullCap: 2 });
+  assert.equal(insidePage.value.truncated.pulls, true);
+  const wider = await read(fixture({ pulls: [atHorizon, stale] }), { closedHorizonDays: 31 });
+  assert.deepEqual(wider.value.pulls, [atHorizon, stale]);
+});
+
+test('invalid-pagination-and-horizon-fail-closed', async () => {
+  for (const options of [{ pullCap: 0 }, { closedHorizonDays: -1 }, { closedHorizonDays: NaN }, { now: () => NaN }]) {
+    const f = fixture();
+    assert.equal((await read(f, options)).unknown, true);
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test('invalid-closed-updated-at-fails-closed', async () => {
+  for (const updated_at of [undefined, 'not-a-date']) {
+    const f = fixture({ pulls: [pr(1, 'open'), { ...pr(2, 'closed', 'closed'), updated_at }], workflows: [{ id: 1, name: 'nightly' }] });
+    const { value } = await read(f);
+    assert.equal(value.pulls.reason, 'invalid response');
+    assert.deepEqual(value.heads, value.pulls);
+    assert.deepEqual(value.truncated.pulls, value.pulls);
+    assert.equal(value.advisoryWorkflows.length, 1);
   }
 });
 
@@ -119,7 +190,7 @@ test('failed-later-pull-page-remains-unknown', async () => {
   const pulls = Array.from({ length: 150 }, (_, i) => pr(i + 1, `sha-${i + 1}`, 'closed'));
   const f = fixture({
     pulls,
-    failure: (url) => url.includes('/pulls?') && url.endsWith('&page=2') ? unknown('rate-limit') : undefined,
+    failure: (url) => url.includes('/pulls?state=closed') && url.endsWith('&page=2') ? unknown('rate-limit') : undefined,
   });
   const { value } = await read(f);
   assert.equal(value.pulls.unknown, true);
@@ -127,7 +198,17 @@ test('failed-later-pull-page-remains-unknown', async () => {
   assert.deepEqual(value.truncated.pulls, value.pulls);
   assert.deepEqual(value.heads, value.pulls);
   assert.deepEqual(value.truncated.heads, value.pulls);
-  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 2);
+  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 3);
+
+  const firstClosed = fixture({
+    pulls: [pr(1, 'open')],
+    failure: (url) => url.includes('/pulls?state=closed') ? unknown('timeout') : undefined,
+  });
+  const firstResult = await read(firstClosed);
+  assert.equal(firstResult.value.pulls.reason, 'timeout');
+  assert.deepEqual(firstResult.value.heads, firstResult.value.pulls);
+  assert.deepEqual(firstResult.value.truncated.pulls, firstResult.value.pulls);
+  assert.equal(firstClosed.calls.some((url) => url.includes('/commits/')), false);
 
   const probe = fixture({
     pulls: Array.from({ length: 960 }, (_, i) => pr(i + 1, `sha-${i + 1}`, 'closed')),
@@ -137,7 +218,7 @@ test('failed-later-pull-page-remains-unknown', async () => {
   assert.equal(probeResult.value.pulls.unknown, true);
   assert.equal(probeResult.value.pulls.reason, 'timeout');
   assert.deepEqual(probeResult.value.truncated.pulls, probeResult.value.pulls);
-  assert.equal(probe.calls.filter((url) => url.includes('/pulls?')).length, 17);
+  assert.equal(probe.calls.filter((url) => url.includes('/pulls?')).length, 18);
 });
 
 test('paging-to-cap', async () => {
@@ -146,7 +227,7 @@ test('paging-to-cap', async () => {
   const f = fixture({ pulls });
   const result = await read(f, { cap: 3, perPage: 2 });
   assert.deepEqual(result.value.pulls.map((p) => p.number), pulls.map((p) => p.number));
-  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 2);
+  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 3);
   assert.ok(f.calls.filter((url) => url.includes('/pulls?')).every((url) => url.includes('per_page=60')));
   assert.ok(f.calls.filter((url) => url.includes('/check-runs?') || url.includes('/statuses?')
     || url.includes('/actions/workflows?')).every((url) => url.includes('per_page=2')));
@@ -272,8 +353,11 @@ test('default-pr-pages-and-runner-byte-cap', async () => {
   const result = await read(f);
   assert.equal(result.value.pulls.length, 100);
   assert.equal(result.value.truncated.pulls, false);
-  assert.deepEqual(f.calls.filter((url) => url.includes('/pulls?')), Array.from({ length: 2 }, (_, i) =>
-    `repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=60&page=${i + 1}`));
+  assert.deepEqual(f.calls.filter((url) => url.includes('/pulls?')), [
+    ...Array.from({ length: 2 }, (_, i) =>
+      `repos/{owner}/{repo}/pulls?state=open&sort=updated&direction=desc&per_page=60&page=${i + 1}`),
+    'repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=60&page=1',
+  ]);
   const clamped = await read(f, { perPage: 100, pullCap: 100 });
   assert.equal(clamped.value.pulls.length, 100);
 });

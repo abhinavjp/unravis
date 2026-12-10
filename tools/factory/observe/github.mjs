@@ -49,24 +49,37 @@ async function readRows(runner, path, key, jq) {
   return rows;
 }
 
-// pullCap bounds the PR list (newest first); only open PRs need head reads.
-export async function readGithub({ runner = createRunner(), cap = 100, pullCap = 1000, perPage = PAGE_SIZE, requiredChecks } = {}) {
+// pullCap bounds each PR list (newest first); only open PRs need head reads.
+export async function readGithub({ runner = createRunner(), cap = 100, pullCap = 1000, perPage = PAGE_SIZE,
+  closedHorizonDays = 30, now = Date.now, requiredChecks } = {}) {
   try {
-    if (!Number.isInteger(cap) || cap < 1 || !Number.isInteger(perPage) || perPage < 1) return unknown('invalid pagination');
+    if (!Number.isInteger(cap) || cap < 1 || !Number.isInteger(pullCap) || pullCap < 1
+      || !Number.isInteger(perPage) || perPage < 1) return unknown('invalid pagination');
+    const horizon = now() - closedHorizonDays * 86400000;
+    if (!Number.isFinite(closedHorizonDays) || closedHorizonDays < 0 || !Number.isFinite(horizon)) return unknown('invalid horizon');
     const required = requiredChecks ?? JSON.parse(await fs.readFile(ROUTING_URL, 'utf8')).requiredChecks;
     if (!Array.isArray(required)) return unknown('invalid required checks');
     const requiredWorkflows = new Set(Object.entries(REQUIRED_WORKFLOW_FOR_CHECK)
       .filter(([check]) => required.includes(check)).map(([, workflow]) => workflow));
     const pageSize = Math.min(PAGE_SIZE, perPage, cap);
 
-    async function list(path, key, limit = cap, size = pageSize, pullPages = false) {
+    async function list(path, key, limit = cap, size = pageSize, pullPages = false, cutoff) {
       const items = [];
       const join = path.includes('?') ? '&' : '?';
       for (let page = 1; items.length < limit; page++) {
         const rows = await readRows(runner, `${path}${join}per_page=${size}&page=${page}`, key, pullPages ? PULL_PROJECTION : undefined);
         if (rows.unknown) return { items: rows, truncated: rows };
         const remaining = limit - items.length;
-        items.push(...rows.slice(0, remaining));
+        const kept = rows.slice(0, remaining);
+        if (cutoff !== undefined && kept.some((row) => !Number.isFinite(Date.parse(row.updated_at)))) {
+          const failure = unknown('invalid response');
+          return { items: failure, truncated: failure };
+        }
+        items.push(...kept);
+        // A stale retained row proves all newer rows were read, even at the cap.
+        if (cutoff !== undefined && kept.length && Date.parse(kept.at(-1).updated_at) < cutoff) {
+          return { items, truncated: false };
+        }
         if (pullPages && (items.length >= limit || rows.length < size)) {
           // A short page proves the end only if it did not contain rows beyond the cap.
           return { items, truncated: rows.length > remaining || (items.length >= limit && rows.length === size) };
@@ -77,10 +90,18 @@ export async function readGithub({ runner = createRunner(), cap = 100, pullCap =
       return { items, truncated: items.length >= limit };
     }
 
-    const pullList = await list('repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc', undefined, pullCap, PULL_PAGE_SIZE, true);
-    const pulls = pullList.items.unknown ? pullList.items : pullList.items.filter((pr) => pr.state === 'open' || pr.merged_at);
+    const pullPath = 'repos/{owner}/{repo}/pulls?state=';
+    const pullSuffix = '&sort=updated&direction=desc';
+    const openList = await list(`${pullPath}open${pullSuffix}`, undefined, pullCap, PULL_PAGE_SIZE, true);
+    const closedList = openList.items.unknown ? openList
+      : await list(`${pullPath}closed${pullSuffix}`, undefined, pullCap, PULL_PAGE_SIZE, true, horizon);
+    const pullFailure = openList.items.unknown ? openList.items : closedList.items.unknown ? closedList.items : null;
+    const pulls = pullFailure ?? [
+      ...openList.items.filter((pr) => pr.state === 'open'),
+      ...closedList.items.filter((pr) => pr.merged_at && Date.parse(pr.updated_at) >= horizon),
+    ];
     const heads = pulls.unknown ? pulls : {};
-    const truncated = { pulls: pullList.truncated, heads: pulls.unknown ? pulls : {} };
+    const truncated = { pulls: pullFailure ?? (openList.truncated || closedList.truncated), heads: pulls.unknown ? pulls : {} };
     if (!pulls.unknown) {
       // Only open PRs still have gates to read; a merged PR's head checks no longer matter.
       for (const sha of new Set(pulls.filter((pr) => pr.state === 'open').map((pr) => pr.head?.sha).filter(Boolean))) {
