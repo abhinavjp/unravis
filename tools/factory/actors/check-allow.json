@@ -1,0 +1,9 @@
+{
+  "commands": [
+    {
+      "check": "git --no-optional-locks rev-parse --verify HEAD",
+      "command": "git",
+      "args": ["--no-optional-locks", "rev-parse", "--verify", "HEAD"]
+    }
+  ]
+}
