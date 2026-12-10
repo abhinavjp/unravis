@@ -2,4 +2,4 @@
 
 - [x] TSK-13.1 Guard policy with the exclusion list
 - [x] TSK-13.2 Shadow comparator and the ten-plan counter
-- [ ] TSK-13.3 Merge executor through the PR API only
+- [x] TSK-13.3 Merge executor through the PR API only
