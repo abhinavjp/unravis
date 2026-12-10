@@ -3,7 +3,7 @@
 - [x] TSK-07.1 Snapshot collector
 - [x] TSK-07.2 Local read-only server and API
 - [ ] TSK-07.3 UI build from the approved prototype source
-- [ ] TSK-07.4 CLI twin and MCP tool
+- [x] TSK-07.4 CLI twin and MCP tool
 - [ ] TSK-07.5 Register the screen with the build-fidelity gate
 - [ ] TSK-07.6 Playwright journeys, hidden and exceptional states, evidence report
 - [ ] TSK-07.7 Independent first-time-user review and design checks of the real build

@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { createBoardServer } from '../factory/board/server.mjs';
+import { validateSnapshot } from '../factory/board/collect.mjs';
+import * as gate from './gates/factory-board/index.mjs';
+import { configureBuilt, fixtureSnapshot } from './gates/factory-board/built-fixtures.mjs';
+
+// The shared runner's core-count default can compete with other CI commands.
+// This test needs all the same captures, not a large number of browser lanes.
+process.env.GATE_WORKERS ??= '3';
+const { enumerate } = await import('./gate/enumerate.mjs');
+const { captureBatch } = await import('./gate/capture.mjs');
+const { chromium, digest, imageDependencies } = await import('./gate/runtime.mjs');
+const { runPath } = await import('./gate/driver.mjs');
+const { pairsEquivalent } = await import('./gate/incremental.mjs');
+
+// These are the route and preview lists used by the prototype's own test,
+// rather than a second copy of the gate's declarations.
+function prototypeList(source, name) {
+  const match = new RegExp(`const ${name} = \\[([^\\]]+)\\]`).exec(source);
+  assert.ok(match, `prototype ${name} list`);
+  return [...match[1].matchAll(/'([^']+)'/g)].map((entry) => entry[1]);
+}
+
+test('built fixture rejects non-loopback URLs', async () => {
+  for (const url of ['http://localhost:1/', 'http://127.0.0.2:1/', 'https://127.0.0.1/', 'file:///tmp/board.html']) {
+    await assert.rejects(configureBuilt({}, {}, url), /127\.0\.0\.1/);
+  }
+});
+
+// Needs Playwright and a browser; without them this one test is skipped and the rest still runs (same pattern as test-fidelity-gate).
+const browserMissing = await chromium().then((browser) => browser.close().then(() => false), () => 'Playwright or a browser is not installed');
+
+test('desktop fixture comparisons retain the current differences', { skip: browserMissing }, async () => {
+  const source = await readFile(new URL('../../docs/prototypes/factory-board/test-prototype.mjs', import.meta.url), 'utf8');
+  const previews = prototypeList(source, 'STATES');
+  const routes = prototypeList(source, 'ROUTES');
+  assert.deepEqual(gate.previews, previews);
+  assert.deepEqual(gate.routes, routes);
+  const fixtures = gate.fixtures();
+  assert.equal(new Set(fixtures.map((fixture) => JSON.stringify(fixture))).size, fixtures.length);
+  for (const preview of previews) for (const route of routes) {
+    assert.ok(fixtures.some((f) => f.preview === preview && f.route === route && !f.panel && !f.group), `${preview} ${route}`);
+  }
+  assert.deepEqual(fixtures.filter((f) => f.group).map((f) => f.group), gate.groups);
+  assert.equal(fixtures.filter((f) => f.panel).length, 15);
+
+  const snapshot = await fixtureSnapshot();
+  assert.deepEqual(validateSnapshot(snapshot), []);
+  const original = JSON.parse(await readFile(new URL('../../docs/prototypes/factory-board/capture/snapshot.json', import.meta.url), 'utf8'));
+  assert.deepEqual(snapshot.items.map((i) => i.item), original.items.map((i) => i.item));
+  assert.equal(snapshot.capturedAt, original.capturedAt);
+
+  const directory = await mkdtemp(path.join(tmpdir(), 'factory-board-fidelity-'));
+  const server = createBoardServer({ getSnapshot: () => snapshot });
+  let browser;
+  try {
+    const address = await server.listen();
+    assert.equal(address.address, '127.0.0.1');
+    const builtUrl = `http://127.0.0.1:${address.port}/`;
+    browser = await chromium();
+    // Check every explicitly selected fixture in both themes. This is a
+    // depth-zero fixture check, not a substitute for the full interactive crawl.
+    const first = await enumerate(browser, gate, fixtures, { maxDepth: 0 });
+    const second = await enumerate(browser, gate, fixtures, { maxDepth: 0 });
+    assert.deepEqual(first.toolingErrors, []);
+    assert.deepEqual(second.toolingErrors, []);
+    assert.equal(first.states.length, fixtures.length);
+    assert.equal(digest(second.states), digest(first.states), 'fixture enumeration changed');
+    assert.equal(first.states.filter((state) => state.signature.screen === 'panel').length, 15);
+    const workControls = first.states.filter((state) =>
+      state.fixture.route === 'work/blackbox-wizard-popup' && !state.fixture.group)
+      .flatMap((state) => state.signature.controls);
+    for (const group of ['Needs you', 'Stuck', 'Marked merged, not verified', 'In progress', 'Absorbed', 'Verified']) {
+      assert.ok(workControls.some((control) => control.startsWith('summary: ' + group + ' ')), `work group ${group}`);
+    }
+    await mkdir(path.join(directory, 'shots'));
+    const jobs = first.states.flatMap((state) => ['dark', 'light'].map((theme) => ({ state, theme, viewport: '1440' })));
+    const compared = await captureBatch(browser, gate, jobs, { directory, builtUrl });
+    assert.equal(compared.length, fixtures.length * 2);
+    const errors = compared.filter((state) => state.status === 'TOOLING-ERROR' || !state.shots.pair);
+    assert.equal(errors.length, 0, JSON.stringify(errors.slice(0, 3).map((state) => ({
+      fixture: state.fixture, theme: state.theme, diffs: state.diffs,
+    }))));
+    assert.deepEqual(gate.deviations, []);
+    for (const state of compared) {
+      if (state.picture?.checked && state.picture.changed > 2) {
+        assert.ok(state.diffs.some((diff) => diff.kind === 'picture' && diff.severity === 'FAIL'));
+      }
+    }
+    console.log(`${fixtures.length} fixtures, ${compared.length} desktop comparisons; ` +
+      `${compared.filter((state) => state.status === 'FAIL').length} fail, ` +
+      `${compared.filter((state) => state.status === 'MISSING').length} missing`);
+    const findings = new Map();
+    for (const state of compared) for (const diff of state.diffs.filter((entry) => entry.severity === 'FAIL')) {
+      const kind = diff.kind.replace(/ \(\d+\)$/, '');
+      findings.set(kind, (findings.get(kind) ?? 0) + 1);
+    }
+    console.log('Finding counts: ' + JSON.stringify(Object.fromEntries([...findings].sort())));
+    const root = (route, theme = 'dark') => compared.find((state) =>
+      state.fixture.preview === 'real' && state.fixture.route === route &&
+      !state.fixture.panel && !state.fixture.group && state.theme === theme);
+    const lines = (state, side) => state.diffs.find((diff) => diff.kind === 'visible text lines')?.[side]?.join('\n') ?? '';
+    async function actual(fixture, side) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
+      try {
+        const page = await context.newPage();
+        const settings = { ...fixture, theme: 'dark' };
+        if (side === 'proto') await gate.hooks.preparePrototype(page, settings);
+        const result = await runPath(page, side, settings, [], { gate, builtUrl });
+        return { result, main: await page.locator('#main').innerText(),
+          banner: await page.locator('#banner').innerText(),
+          panel: await page.locator('#panel').innerText(),
+          filters: await page.locator('[data-filter]').count() };
+      } finally { await context.close(); }
+    }
+    for (const route of routes) {
+      const fixture = { preview: 'real', route };
+      const proto = await actual(fixture, 'proto');
+      const built = await actual(fixture, 'built');
+      if (proto.main !== built.main || proto.banner !== built.banner) {
+        for (const theme of ['dark', 'light']) {
+          const state = root(route, theme);
+          assert.ok(state.diffs.some((diff) => diff.kind === 'visible text lines' && diff.severity === 'FAIL'), route);
+        }
+      }
+      for (const message of ['Job details are not available', 'Activity is not available', 'Approval is not available']) {
+        if (built.main.includes(message)) assert.ok(lines(root(route), 'built').includes(message));
+      }
+      if (route.startsWith('work/') && !built.filters) {
+        for (const state of compared.filter((state) => state.fixture.group)) {
+          assert.ok(state.diffs.some((diff) => diff.kind === 'built entry' && /no .* filter/.test(diff.built)));
+        }
+      }
+      if (route === 'overview' && proto.banner !== built.banner) {
+        assert.ok(lines(root(route), 'proto').includes(proto.banner));
+        assert.ok(lines(root(route), 'built').includes(built.banner));
+      }
+    }
+    const panel = compared.find((state) => state.fixture.preview === 'real' && state.fixture.panel && state.theme === 'dark');
+    const protoPanel = await actual(panel.fixture, 'proto');
+    const builtPanel = await actual(panel.fixture, 'built');
+    if (protoPanel.panel !== builtPanel.panel) {
+      assert.ok(panel.diffs.some((diff) => diff.kind === 'visible text lines' && diff.severity === 'FAIL'));
+    }
+    const repeatDirectory = path.join(directory, 'repeat');
+    await mkdir(path.join(repeatDirectory, 'shots'), { recursive: true });
+    const again = await captureBatch(browser, gate, jobs.filter(({ state }) =>
+      state.fixture.preview === 'real' && (!state.fixture.group || state.fixture.group === 'needs')),
+    { directory: repeatDirectory, builtUrl });
+    const { PNG } = await imageDependencies();
+    for (const repeat of again) {
+      const previous = compared.find((state) => state.id === repeat.id && state.theme === repeat.theme);
+      assert.equal(digest(repeat.structure), digest(previous.structure), `${repeat.id} ${repeat.theme} structure`);
+      assert.equal(digest(repeat.diffs), digest(previous.diffs), `${repeat.id} ${repeat.theme} differences`);
+      for (const side of ['proto', 'built', 'pair']) {
+        // Chromium can change a few antialiased pixels by one channel level
+        // across otherwise identical captures. Use the judge's noise limit.
+        const firstImage = PNG.sync.read(await readFile(path.join(directory, previous.shots[side])));
+        const secondImage = PNG.sync.read(await readFile(path.join(repeatDirectory, repeat.shots[side])));
+        assert.ok(pairsEquivalent(firstImage, secondImage), `${repeat.id} ${repeat.theme} ${side} image`);
+      }
+    }
+    // Also exercise real card clicks through the crawler and judge. The
+    // depth limit is deliberate and remains reported as a cap, not coverage
+    // of all interactive paths.
+    const interactive = await enumerate(browser, gate, [{ preview: 'real', route: 'overview' }], { maxDepth: 1 });
+    assert.deepEqual(interactive.toolingErrors, []);
+    assert.ok(interactive.capsHit.some((cap) => cap.cap === 'depth'));
+    const panels = interactive.states.filter((state) => state.path.length && state.signature.screen === 'panel');
+    assert.ok(panels.length, 'card clicks enumerate panels');
+    const panelResults = await captureBatch(browser, gate, panels.map((state) => ({
+      state, theme: 'dark', viewport: '1440',
+    })), { directory, builtUrl });
+    assert.ok(panelResults.every((state) => state.status !== 'TOOLING-ERROR' && state.shots.pair));
+    assert.ok(panelResults.filter((state) => state.status === 'MISSING')
+      .every((state) => state.diffs.some((diff) => diff.kind === 'built path' && diff.severity === 'FAIL')));
+  } finally {
+    await browser?.close();
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
