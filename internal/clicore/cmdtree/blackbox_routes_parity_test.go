@@ -61,6 +61,7 @@ var blackboxUIOnly = map[string]string{
 	"POST /api/blackbox/this-pc/redis/credential":       "secret: stores the Redis password",
 	"POST /api/blackbox/this-pc/redis/credential/clear": "secret: removes the Redis password",
 	"POST /api/blackbox/this-pc/mongo/credential":       "secret: stores the MongoDB password",
+	"POST /api/blackbox/this-pc/mongo/test":             "secret: tests a MongoDB login without saving it (the password never reaches the CLI or an AI)",
 	"POST /api/blackbox/this-pc/mongo/credential/clear": "secret: removes the MongoDB password",
 	"PUT /api/blackbox/{id}/key":                        "secret: sets the read key",
 	"POST /api/blackbox/{id}/reveal-key":                "secret: shows the sealed read key",

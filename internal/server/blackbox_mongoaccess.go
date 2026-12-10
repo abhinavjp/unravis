@@ -350,7 +350,11 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 		}
 		if !h.demo && h.bb.setup != nil {
 			// The recorder's own saved-at time is read back so the record can be matched to this very login later.
-			_ = h.bb.setup.saveMongo(recUser, recAuthDB, h.bb.mongoCredentialSavedAt(blackbox.FreshMongoStatus(r.Context())))
+			recMode := tl.Mode
+			if mongoPlain(recMode) {
+				recMode = bbmongo.TLSModeOff
+			}
+			_ = h.bb.setup.saveMongo(recUser, recAuthDB, recMode, h.bb.mongoCredentialSavedAt(blackbox.FreshMongoStatus(r.Context())))
 		}
 		h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide, "tlsMode", tl.Mode)
 	}

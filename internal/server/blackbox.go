@@ -383,17 +383,17 @@ type bbThisPC struct {
 
 	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
 	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.
-	MongoState                 string     `json:"mongoState"`
-	MongoSay                   string     `json:"mongoSay"`
-	MongoShowScript            bool       `json:"mongoShowScript"`
-	MongoAclScript             string     `json:"mongoAclScript,omitempty"`
-	MongoVersion               int        `json:"mongoVersion"`
-	MongoReplicaSet            bool       `json:"mongoReplicaSet"`
-	MongoHasCredential         bool       `json:"mongoHasCredential"`
-	MongoAcceptedRemote        bool       `json:"mongoAcceptedRemote"`
-	MongoAcceptedRemoteAddress string     `json:"mongoAcceptedRemoteAddress,omitempty"`
-	MongoWide                  bool       `json:"mongoWide"`
-	MongoLastOK                *time.Time `json:"mongoLastOK,omitempty"`
+	MongoState         string `json:"mongoState"`
+	MongoSay           string `json:"mongoSay"`
+	MongoShowScript    bool   `json:"mongoShowScript"`
+	MongoAclScript     string `json:"mongoAclScript,omitempty"`
+	MongoVersion       int    `json:"mongoVersion"`
+	MongoReplicaSet    bool   `json:"mongoReplicaSet"`
+	MongoHasCredential bool   `json:"mongoHasCredential"`
+	// MongoAcceptedRemote is present only while the saved Mongo connection is a pinned other server: {address, tlsMode, acceptedAt}.
+	MongoAcceptedRemote *statuscards.MongoAcceptedRemote `json:"mongoAcceptedRemote,omitempty"`
+	MongoWide           bool                             `json:"mongoWide"`
+	MongoLastOK         *time.Time                       `json:"mongoLastOK,omitempty"`
 	// MongoUser is the user name this app saved with the recorder's Mongo login, shown only while the recorder's own saved-at time still
 	// matches the record's. Never a password.
 	MongoUser        string `json:"mongoUser,omitempty"`
