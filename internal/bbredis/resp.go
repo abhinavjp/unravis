@@ -3,6 +3,7 @@ package bbredis
 import (
 	"bufio"
 	"bytes"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -95,6 +96,49 @@ func Dial(port int, timeout time.Duration) (*Client, error) {
 		return nil, err
 	}
 	return NewClient(conn, timeout), nil
+}
+
+// DialTLS connects to 127.0.0.1:port exactly as Dial does (the address is fixed, there is no host argument) and then speaks TLS
+// on that connection, with the setting's mode (see TLSSettings.ClientConfig). The ORDER is part of the contract:
+//
+//  1. the TCP connection to 127.0.0.1;
+//  2. the listener-owner check on that connection (TLSPeerCheck, ConnTrusted by default), BEFORE a single TLS byte is sent;
+//  3. the handshake, which checks the certificate unless the mode is insecure.
+//
+// A password is sent only after DialTLS returned, so never before 2 and (outside insecure) never before the certificate was
+// checked. A setting that is off dials plain (Dial). A failed check or handshake closes the connection and returns one of the
+// fixed errors (ErrUntrustedListener, ErrTLSName, ErrTLSUntrusted, ErrTLSInvalid, ErrTLSRefused); a timeout is returned as it is.
+func DialTLS(port int, timeout time.Duration, t TLSSettings) (*Client, error) {
+	if !t.Enabled() {
+		return Dial(port, timeout)
+	}
+	if port < 1 || port > 65535 {
+		return nil, ErrNotLocal
+	}
+	if !ValidTLS(t) {
+		return nil, ErrTLSSettings
+	}
+	cfg := t.ClientConfig()
+	if cfg == nil {
+		return nil, ErrTLSSettings
+	}
+	start := time.Now()
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), timeout)
+	if err != nil {
+		return nil, err
+	}
+	if TLSPeerCheck(conn, port) != nil {
+		_ = conn.Close() // nothing was sent: not a ClientHello, not a password
+		return nil, ErrUntrustedListener
+	}
+	_ = conn.SetDeadline(start.Add(timeout))
+	tc := tls.Client(conn, cfg)
+	if err := tc.Handshake(); err != nil {
+		_ = conn.Close()
+		return nil, ClassifyHandshake(err)
+	}
+	_ = conn.SetDeadline(time.Time{})
+	return NewClient(tc, timeout), nil
 }
 
 // NewClient wraps an open connection (used by tests).
