@@ -90,6 +90,9 @@ ul { padding: 0; list-style: none; }
 .enc-warn { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: var(--radius-sm); font-size: 13px; color: var(--text); }
 .enc-warn svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--bad); }
 .warnbox { margin-bottom: var(--space-2); }
+#warn:empty { display: none; }
+.enc-sub { display: block; font-size: 12px; color: var(--text-2); }
+.enc.flash { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-sm); }
 .warnbox p { margin: 0 0 var(--space-1); }
 .warnbox .r-acts { margin-top: var(--space-2); }
 .mark { flex: none; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; font-weight: 400; line-height: 1.6; color: var(--text-2); white-space: nowrap; }
@@ -600,10 +603,11 @@ svg.t { width: 16px; height: 16px; flex: none; }
     </div>
     <div class="proto-group" role="group" aria-label="Readings"><b>Readings</b>
       <button type="button" data-p="readings" data-v="has" aria-pressed="true">Has readings</button>
-      <button type="button" data-p="readings" data-v="none" aria-pressed="false">None yet</button></div>
+      <button type="button" data-p="readings" data-v="none" aria-pressed="false" aria-label="No readings yet">None</button></div>
     <div class="proto-group" role="group" aria-label="Recorder restart"><b>Restart</b>
       <button type="button" data-p="rstShow" data-v="none" aria-pressed="true">None</button>
       <button type="button" data-p="rstShow" data-v="restart" aria-pressed="false">Restarting</button>
+      <button type="button" data-p="rstShow" data-v="slow" aria-pressed="false">Slow</button>
       <button type="button" data-p="rstShow" data-v="uac" aria-pressed="false" aria-label="Waiting for the Windows permission window">Windows</button>
       <button type="button" data-p="rstShow" data-v="late" aria-pressed="false" aria-label="No answer after 90 seconds">Over 90 s</button></div>
     <div class="proto-group" role="group" aria-label="How the next restart ends"><b>Next</b>
@@ -658,7 +662,13 @@ const run = { remote: {}, auditPending: false, dk: null, sql: null, rec: 'on', s
 const RST = {
   title: 'Applying your change',
   restart: 'The recorder is restarting. This usually takes under a minute. You do not need to do anything.',
+  slow: 'This is taking longer than usual. You do not need to do anything yet.',
   uac: 'Waiting for your OK in the Windows permission window. It may be behind your other windows.',
+  uac2: 'If you pressed No or closed the window, press Try again.',
+  again2: 'Try again',
+  whyUac: 'Waiting for your answer in the Windows window',
+  whyLate: 'The recorder is not answering. Fix that first (see the red box)',
+  cannot: 'Cannot check right now: the recorder is not answering.',
   since: (n) => 'Started ' + n + ' s ago',
   note: 'Last reading before the restart',
   wait: 'Wait until the restart finishes',
@@ -669,7 +679,7 @@ const RST = {
   again: 'Checked again. Still no answer.',
   check: 'Check again'
 };
-const RST_MS = 6000, RST_UAC_MS = 4000, RST_LATE_MS = 8000;
+const RST_MS = 6000, RST_UAC_MS = 4000, RST_LATE_MS = 8000, RST_SLOW_MS = 5000; /* stand-ins: the app shows "longer than usual" from 60 s and "no answer" from 90 s */
 let rstT = 0, rstI = 0;
 /* What the row and cards show: waiting for Windows (the keeper handover waits too), restarting, or no answer. Another server never shows it. */
 function rstView() { if (ui.who !== 'pc') return null; if (ui.hs && ui.hs.k === 'waiting') return { k: 'uac' }; return ui.rst; }
@@ -679,9 +689,13 @@ const rstSecs = (r) => Math.max(0, Math.floor((Date.now() - r.t0) / 1000));
 const rstCountHtml = (v) => v && v.k === 'restart' ? ' <span class="rst-count" aria-hidden="true">' + esc(RST.since(rstSecs(v))) + '</span>' : '';
 function rstHead(v) {
   if (v.k === 'late') return { t: 'bad', h: RST.lateHead, sub: (v.again ? RST.again : RST.late1) + ' ' + RST.late2, late: true };
-  return { t: 'busy', h: RST.title, sub: v.k === 'uac' ? RST.uac : RST.restart, ctr: v.k === 'restart' };
+  return { t: 'busy', h: RST.title, sub: v.k === 'uac' ? RST.uac : rstSlow(v) ? RST.slow : RST.restart, ctr: v.k === 'restart', sub2: v.k === 'uac' ? RST.uac2 : '', again: v.k === 'uac' && !!ui.rst };
 }
-const rstWhy = (id) => rstBlock() ? '<span class="foot-hint rst-why" id="' + id + '">' + RST.wait + '</span>' : '';
+const rstSlow = (v) => v.k === 'restart' && (!!v.slow || rstSecs(v) >= 60);
+const rstReason = () => { const r = ui.rst; return !r ? '' : r.k === 'late' ? RST.whyLate : r.k === 'uac' ? RST.whyUac : RST.wait; };
+const againBtn = () => '<button type="button" class="btn" data-act="rst-again" data-key="rst-again">' + RST.again2 + '</button>';
+function rstAgain() { const r = ui.rst; if (!r || r.k !== 'uac') return; r.t0 = Date.now(); rstTimers(); rstRepaint(); }
+const rstWhy = (id) => rstBlock() ? '<span class="foot-hint rst-why" id="' + id + '">' + rstReason() + '</span>' : '';
 const rstDis = (h, id) => rstBlock() ? h.replace('<button ', '<button disabled aria-describedby="' + id + '" ') : h;
 function rstTick() { const r = ui.rst; document.querySelectorAll('.rst-count').forEach((e) => { e.textContent = r && r.k === 'restart' ? RST.since(rstSecs(r)) : ''; }); }
 function rstClear() { clearTimeout(rstT); clearInterval(rstI); rstT = rstI = 0; ui.rst = null; }
@@ -689,7 +703,11 @@ function rstPress(v) { document.querySelectorAll('[data-p="rstShow"]').forEach((
 function rstTimers() {
   const r = ui.rst; clearTimeout(rstT); if (!r || r.hold) return;
   if (r.k === 'uac') rstT = setTimeout(() => { if (ui.rst !== r) return; r.k = 'restart'; r.t0 = Date.now(); rstRepaint(); rstTimers(); }, RST_UAC_MS);
-  else if (r.k === 'restart') rstT = setTimeout(() => { if (ui.rst !== r) return; if (r.end === 'late') { r.k = 'late'; rstRepaint(); } else rstDone(); }, r.end === 'late' ? RST_LATE_MS : RST_MS);
+  else if (r.k === 'restart' && r.end === 'late') {
+    const left = Math.max(0, RST_SLOW_MS - (Date.now() - r.t0));
+    rstT = setTimeout(() => { if (ui.rst !== r) return; r.slow = true; rstRepaint(); rstT = setTimeout(() => { if (ui.rst !== r) return; r.k = 'late'; rstRepaint(); }, RST_LATE_MS - RST_SLOW_MS); }, left);
+  }
+  else if (r.k === 'restart') rstT = setTimeout(() => { if (ui.rst !== r) return; rstDone(); }, RST_MS);
 }
 /* Begin a restart. The caller draws the screen. o.after runs when the recorder answers (Stop sets Paused only then); o.ok is the confirmation. */
 function rstStart(why, o) {
@@ -700,7 +718,7 @@ function rstStart(why, o) {
 }
 function rstHold(v) {
   rstClear(); ui.rstOk = null; clearTimeout(ui.rstOkT); rstPress(v);
-  if (v !== 'none') { ui.rst = { k: v, t0: Date.now() - (v === 'restart' ? 12000 : 0), hold: true, o: {} }; rstI = setInterval(rstTick, 1000); }
+  if (v !== 'none') { ui.rst = { k: v === 'slow' ? 'restart' : v, t0: Date.now() - (v === 'restart' ? 12000 : v === 'slow' ? 70000 : 0), hold: true, o: {} }; rstI = setInterval(rstTick, 1000); }
   rstRepaint();
 }
 function rstDone() {
@@ -726,7 +744,7 @@ function rstRepaint() {
 function rstStrip() {
   const v = rstView(); if (!v) return '';
   const H = rstHead(v);
-  return '<div class="result ' + (H.late ? 'bad' : 'busy') + ' rst-strip" id="rst-strip" tabindex="-1"><span class="r-ico">' + ICON[H.late ? 'bad' : 'busy'] + '</span><span><strong>' + esc(H.h) + '.</strong> ' + esc(H.sub) + (H.ctr ? rstCountHtml(v) : '') + '</span>' + (H.late ? '<button type="button" class="btn" data-act="rst-check" data-key="rst-check">' + RST.check + '</button>' : '') + '</div>';
+  return '<div class="result ' + (H.late ? 'bad' : 'busy') + ' rst-strip" id="rst-strip" tabindex="-1"><span class="r-ico">' + ICON[H.late ? 'bad' : 'busy'] + '</span><span><strong>' + esc(H.h) + '.</strong> ' + esc(H.sub) + (H.ctr ? rstCountHtml(v) : '') + (H.sub2 ? '<br>' + esc(H.sub2) : '') + '</span>' + (H.late ? '<button type="button" class="btn" data-act="rst-check" data-key="rst-check">' + RST.check + '</button>' : H.again ? againBtn() : '') + '</div>';
 }
 
 /* Keeper handover (BL-999). Redis and MongoDB on this PC: Start recording (and Save and check) asks Windows for one administrator approval, then starts the Blackbox with the typed login.
@@ -1066,7 +1084,7 @@ function askSaveNow() {
   const m3 = pCommit(a.id); rstStart('save'); askGo(a, m3);
 }
 function askDiscard() { const a = ui.saveAsk; if (!a) return; if (a.id === 'disk') { ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; } else delete ui.capd[a.id]; askGo(a); }
-const askBtn = (label, act, cls, restarts) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-key="' + act + '" aria-describedby="ask-q"' + (restarts && rstBlock() ? ' disabled title="' + RST.wait + '"' : '') + '>' + label + '</button>';
+const askBtn = (label, act, cls, restarts) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-key="' + act + '" aria-describedby="ask-q"' + (restarts && rstBlock() ? ' disabled title="' + rstReason() + '"' : '') + '>' + label + '</button>';
 
 /* Which drives to watch (FID-22). A PROPOSAL, waiting for the owner's OK.
    Rule: the recordings drive is always watched and is the only one whose floor stops the recording. Other drives are only watched and reported.
@@ -1377,7 +1395,7 @@ function areas() {
     const late = rv.k === 'late';
     Object.assign(A[0], late ? { tone: 'bad', word: 'Unreachable', line: 'No answer for 90 s.', attn: true, say: '' } : { tone: 'busy', word: rv.k === 'uac' ? 'Waiting for you' : 'Restarting', line: 'Last read ' + lastRead() + '.', attn: false, say: '' });
     A[0].facts[0] = ['State', late ? 'Unreachable' : 'Restarting'];
-    for (const a of A.slice(1)) a.stale = true;
+    for (const a of A.slice(1)) { a.stale = true; if (late && isOff(a)) { a.line = RST.cannot; a.say = RST.cannot; a.unknown = true; a.word = 'Not checked'; } }
   }
   return A;
 }
@@ -1385,7 +1403,7 @@ const weight = (a) => (a.tone === 'idle' ? -1 : a.id === 'recorder' ? 3 : a.id =
 /* Off by choice (DEV-12): found and not turned on, or not there at all. Never a problem, never counted. */
 const isOff = (a) => a.mode === 'off' || a.mode === 'setup';
 const sortNeed = (l) => l.slice().sort((a, b) => weight(b) - weight(a));
-const lastChip = (a) => '<span class="chip busy">' + ICON[a.tone] + 'Last known: ' + esc(a.word) + '</span>';
+const lastChip = (a) => a.unknown ? '<span class="chip idle">' + ICON.idle + 'Not checked</span>' : '<span class="chip busy">' + ICON[a.tone] + 'Last known: ' + esc(a.word) + '</span>';
 const chipEl = (a) => '<span class="chip ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
 const stateEl = (a) => '<span class="state ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
 const helpQ = (a) => '<button type="button" class="q" data-act="help" data-id="' + a.id + '" aria-expanded="false" aria-controls="help-' + a.id + '" aria-label="What is ' + esc(a.name) + '?">?</button>';
@@ -1427,10 +1445,10 @@ const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' 
 const CHART_ICON = '<svg class="ci" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="m7.5 15 3.5-4.5 3 2.5 4.5-6"/></svg>';
 const CHART_CAP = 'Charts appear after the first reading, within about 15 s.';
 const noReadings = () => ui.readings === 'none';
-const chartsBtn = (where) => '<button type="button" class="btn" data-act="open-charts" data-where="' + where + '" aria-label="Open charts: web"' + (noReadings() || (where === 'row' && rstBlock()) ? ' disabled title="' + (noReadings() ? CHART_CAP : RST.wait) + '" aria-describedby="cc-' + where + '"' : '') + '>' + CHART_ICON + 'Open charts</button>';
+const chartsBtn = (where) => '<button type="button" class="btn" data-act="open-charts" data-where="' + where + '" aria-label="Open charts: web"' + (noReadings() || (where === 'row' && rstBlock()) ? ' disabled title="' + (noReadings() ? CHART_CAP : rstReason()) + '" aria-describedby="cc-' + where + '"' : '') + '>' + CHART_ICON + 'Open charts</button>';
 function renderOverview() {
   const A = areas(), need = A.filter((a) => a.attn), pc = ui.who === 'pc', H = headlineInfo(A);
-  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + '</div><div class="hl-act">' + (H.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check">' + RST.check + '</button> ' : '') + chartsBtn('banner') + '<span class="cc-note" id="cc-banner">' + (noReadings() ? CHART_CAP : '') + '</span></div></div>' + (rstOn() ? '<p class="rst-note">' + RST.note + '</p>' : '') + '<ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
+  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + (rstView() && H.sub2 ? '<p class="hint">' + esc(H.sub2) + '</p>' : '') + '</div><div class="hl-act">' + (H.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check">' + RST.check + '</button> ' : H.again ? againBtn() + ' ' : '') + chartsBtn('banner') + '<span class="cc-note" id="cc-banner">' + (noReadings() ? CHART_CAP : '') + '</span></div></div>' + (rstOn() ? '<p class="rst-note">' + RST.note + '</p>' : '') + '<ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
   return { body: h, left: btn('Close', { act: 'close', key: 'close' }), right: !pc && need.length ? NOTEBTN('admin') : '' };
 }
 const factsHtml = (a) => '<dl class="facts">' + a.facts.map((f) => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl>';
@@ -1647,7 +1665,10 @@ const LOCAL_HOST = /^(127\.0\.0\.1|localhost|::1)$/i;
 const SAVED_NAME = { sql: 'SQL Server', mongo: 'MongoDB', redis: 'Redis' };
 const savedList = (k) => k === 'sql' ? SQL_SAVED : k === 'mongo' ? MONGO_SAVED : (ui.data === 'real' ? [] : REDIS_SAVED).concat(run.rsaved);
 const ENC = [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']];
-const TLS = [['off', 'Off (this server does not use TLS)'], ['system', 'On, checked with this PC\'s trust list (use this when the server needs TLS)'], ['ca', 'On, with my company\'s CA file'], ['insecure', 'On, without checking the certificate (advanced)']];
+const ENCW = { off: 'Encryption off', system: 'Encryption on, checked with this PC\u2019s trust list', ca: 'Encryption on, with my company\u2019s certificate file (CA file)', insecure: 'Encryption on, certificate not checked' };
+const OFF_HINT = 'Ask whoever runs the database if you are not sure.';
+const RESBOX = '<div id="warn" aria-live="polite"></div><div id="res" role="status" aria-live="polite" tabindex="-1"></div>';
+const TLS = [['off', 'Off (this server does not use TLS)'], ['system', 'On, checked with this PC\'s trust list (use this when the server needs TLS)'], ['ca', 'On, with my company\'s certificate file (CA file)'], ['insecure', 'On, without checking the certificate (advanced)']];
 /* BL-1040. The address field decides what is this PC: its own name, own IP, localhost. Stand-ins for the real lookups. */
 const OWN_HOSTS = ['localhost', '127.0.0.1', '::1', SNAP.host.toLowerCase(), SNAP.host.toLowerCase() + '.corp.example.test', '192.168.1.23'];
 function uriHosts(u) {
@@ -1658,24 +1679,25 @@ function uriHosts(u) {
 const mongoRemote = (u) => uriHosts(u).filter((x) => !OWN_HOSTS.includes(x.host) && !/^127\./.test(x.host)).map((x) => x.host + ':' + (x.port || '27017')).join(', ');
 const warnKey = () => { const f = ui.fm.mongo; return mongoRemote(f.uri) + '|' + f.tls + '|' + (f.tt ? 1 : 0); };
 const WARN_MAIN = 'This address is another server. Readings of this PC (processor, disks) will not describe that server; the database figures come from that server over the network. To record that server\u2019s own processor and disks, install the Blackbox on it.';
-const WARN_ENC = { off: 'The connection would not be encrypted: the password could be read on the way.', insecure: 'The certificate is NOT checked, so Unravis cannot tell whether it reached the right server.', ok: 'The certificate is still checked and the password stays sealed. The Blackbox service will keep connecting to it over the network.' };
+const WARN_ENC = { off: 'The connection would not be encrypted: the password could be read on the way.', insecure: 'The certificate is NOT checked, so Unravis cannot tell whether it reached the right server.', ok: 'The certificate is still checked and the password stays protected on this PC. Unravis will keep reading it over the network.' };
+const CERT_NAME = 'db-1.example.test'; /* made-up stand-in */
 const TLS_WORDS = {
-  needs: 'This server needs an encrypted connection and Encryption is Off. Choose one of the On choices and try again. Nothing was saved.',
-  name: 'The certificate is for a different name than the address you typed. Use the name on the certificate, or ask whoever runs MongoDB. Nothing was saved.',
-  issuer: 'The certificate comes from a company this PC does not know. Choose On, with my company\'s CA file, and give the path of ca.pem. Nothing was saved.',
-  expired: 'The certificate has run out, or is not valid yet. Ask whoever runs MongoDB to renew it, and check the date on this PC. Nothing was saved.',
-  refused: 'The server answered but refused an encrypted connection. Check the port, or choose Off if this server does not use TLS. Nothing was saved.',
-  cabad: 'The CA file could not be read, or it is not a certificate. Check the path of ca.pem and try again. Nothing was saved.',
-  cakey: 'This file contains a private key. Use the CA file (ca.pem), never the server\'s key file. Nothing was saved.'
+  needs: 'This server needs an encrypted connection and Encryption is Off. Choose one of the On choices and try again.',
+  name: (x) => 'The certificate is for ' + CERT_NAME + ', not for ' + ((uriHosts((x.vals.find((v) => v[1] === 'srv') || [0, 0, ''])[2])[0] || { host: 'localhost' }).host) + '. Use ' + CERT_NAME + ', or ask whoever runs MongoDB.',
+  issuer: 'The certificate comes from a company this PC does not know. Choose On, with my company\'s certificate file (CA file), and give the path of ca.pem.',
+  expired: 'The certificate has run out, or is not valid yet. Ask whoever runs MongoDB to renew it, and check the date on this PC.',
+  refused: 'The server answered but refused an encrypted connection. Check the port, or choose Off if this server does not use TLS.',
+  cabad: 'The CA file could not be read, or it is not a certificate. Check the path of ca.pem and try again.',
+  cakey: 'This file contains a private key. Use the CA file (ca.pem), never the server\'s key file.'
 };
 /* Encryption: four radio choices, one helper line, then what the choice needs. */
 function encHtml(k, f) {
   const p = k === 'mongo' ? 'm' : 'r';
-  let h = '<div class="encw"><fieldset class="enc" aria-describedby="h-' + p + '-enc"><legend>Encryption</legend>' + TLS.map((o) => '<label class="enc-opt"><input type="radio" name="' + p + '-tls" id="' + p + '-tls-' + o[0] + '" value="' + o[0] + '"' + (f.tls === o[0] ? ' checked' : '') + '> <span>' + esc(o[1]) + '</span></label>').join('') + '</fieldset><span class="hint" id="h-' + p + '-enc">Encryption protects the password on the way to the server.</span></div>';
+  let h = '<div class="encw"><fieldset class="enc" aria-describedby="h-' + p + '-enc"><legend>Encryption</legend>' + TLS.map((o) => '<label class="enc-opt"><input type="radio" name="' + p + '-tls" id="' + p + '-tls-' + o[0] + '" value="' + o[0] + '"' + (f.tls === o[0] ? ' checked' : '') + '> <span>' + esc(o[1]) + (o[0] === 'off' ? '<span class="enc-sub">' + OFF_HINT + '</span>' : '') + '</span></label>').join('') + '</fieldset><span class="hint" id="h-' + p + '-enc">Encryption protects the password on the way to the server.</span></div>';
   if (f.tls === 'ca') h += fld(p + '-ca', 'Path of ca.pem on this PC', f.ca, { ph: 'C:\\certs\\ca.pem', hint: 'Use the CA file (ca.pem), never the server\'s key file.' });
   if (f.tls === 'insecure') h += '<p class="enc-warn" role="note">' + ICON.warn + '<span>The connection is still encrypted but Unravis cannot tell whether it reached the right server.</span></p>';
   if (k === 'redis' && (f.tls === 'system' || f.tls === 'ca')) h += fld('r-sn', 'Server name on its certificate (optional)', f.sname, { hint: 'Only needed when the certificate name is not the address.' });
-  return h;
+  return h + RESBOX; /* the warning and the result lines sit under the Encryption block, inside the scrolled form */
 }
 const AUTHS = [['sql', 'SQL Server Authentication'], ['windows', 'Windows Authentication']];
 const fmDef = () => ({
@@ -1711,7 +1733,7 @@ function sqlForm() {
   let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' });
   h += sel('f-auth', 'Authentication', AUTHS, f.auth, win ? 'The recorder signs in with its own Windows login. There is no password to keep.' : '') + sel('f-enc', 'Encrypt', ENC, f.enc) + chk('f-trust', 'Trust server certificate', f.trust);
   if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f) + chk('f-rem', 'Remember password', f.rem, 'Off: the password is not kept at all. On: it is kept on this computer, sealed to your Windows account, and never shown again.');
-  return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + '</div>';
+  return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + RESBOX + '</div>';
 }
 /* The one-line Windows note under the password, with its link. While Windows is being asked the note is hidden and the link stays usable. */
 function approveHtml(id) {
@@ -1732,6 +1754,7 @@ function dbForm(a) {
     if (kind !== 'signin') h += fld('r-host', 'Server (locked: this PC only)', f.host, { ro: true, hint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.' }) + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' }) + encHtml('redis', f);
     if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', pwRefused('redis') ? 'Password' : 'Password (optional)', f, pwRefused('redis') ? 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.' : 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.') + (kh ? approveHtml('redis') : '');
   }
+  if (!h.includes('id="res"')) h += RESBOX;
   h += '</div>';
   /* Windows is being asked: the boxes are locked until it answers (Cancel keeps what was typed). */
   return ui.hs && ui.hs.id === id && ui.hs.k === 'waiting' ? h.replace(/<(input|select)\b/g, '<$1 disabled') : h;
@@ -1794,8 +1817,8 @@ function renderDetail(c) {
     const full = c.key === 'whole' || a.kind === 'full', done = khOn(id) && ui.done && ui.done.id === id, wait = khOn(id) && ui.hs && ui.hs.id === id && ui.hs.k === 'waiting';
     if (done) {
       /* Recording started (BL-998): only the title row stays; Open status and Close are the way on. */
-      body = lead({ ...a, tone: 'good', word: 'Recording' }); back = '';
-      right = btn('Open status', { act: 'done-open', id, key: 'open-status', cls: 'primary', primary: true }) + btn('Close', { act: 'done-close', key: 'done-close' });
+      body = lead({ ...a, tone: 'good', word: 'Recording' }) + '<p>Charts and slow operations appear after the first reading, within about 15 s.</p>' + RESBOX; back = '';
+      right = btn('Back to status', { act: 'done-open', id, key: 'open-status', cls: 'primary', primary: true }) + btn('Close', { act: 'done-close', key: 'done-close' });
     } else {
       body = lead(wait ? { ...a, tone: 'idle', word: 'Needs you' } : a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
       right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check');
@@ -1830,7 +1853,7 @@ function renderDetail(c) {
     const G = pc && guideId(a) ? guideParts(id) : null;
     body = lead(a, G ? '' : sayP(a)) + (G ? G.html : pc ? gTick(id) : '') + (pc && id === 'mongo' && run.remote.mongo ? '<p>This PC reads ' + esc(run.remote.mongo.addr) + ' over the network. Processor and disk figures are still this PC\u2019s. Accepted on ' + esc(run.remote.mongo.at) + '.</p>' : '');
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Port</dt><dd>' + a.port + '</dd></div><div><dt>Sign-in</dt><dd>' + (run.cred[id] && !run.cred[id].spw ? 'No password' : 'Saved on this PC') + '</dd></div></dl>';
-    if (a.mode === 'setup') body += '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>' + offFacts(a);
+    if (a.mode === 'setup') body += (a.unknown ? '<p class="hint">' + esc(RST.cannot) + '</p>' : '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>') + offFacts(a);
     body += pc ? capSec : otherNote(a);
     if (pc) {
       if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
@@ -1854,7 +1877,7 @@ function renderDetail(c) {
   }
   if (!pc && !right && noteBtn) right = a.mode === 'setup' ? '' : a.mode === 'off' && a.offAsk ? btn('Copy a request for the server admin', { act: 'admin', key: 'admin' }) : noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
-  if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?' + (rstBlock() ? ' ' + RST.wait + '.' : '') + '</span>' + askBtn('Save and restart', 'ask-save', 'primary', true) + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
+  if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?' + (rstBlock() ? ' ' + rstReason() + '.' : '') + '</span>' + askBtn('Save and restart', 'ask-save', 'primary', true) + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
   return { body: '<div class="detail-wrap">' + rstStrip() + body + '</div>', left: back, right, foot, res };
 }
 /* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
@@ -1878,17 +1901,18 @@ function renderPop(focusSel, keepScroll) {
   const c = cur(), pc = ui.who === 'pc';
   const old = document.querySelector('.pop-body');
   const keep = keepScroll === false ? 0 : (old ? old.scrollTop : 0);
-  const scr = c ? renderDetail(c) : renderOverview();
+  const scr = c ? renderDetail(c) : renderOverview(), inl = scr.body.includes('id="res"');
   ui.t = performance.now();
   const popEl = document.getElementById('pop'); let live = document.getElementById('g-live'); if (live) live.remove();
   ui.redraw = true;
-  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot"><div id="warn" aria-live="polite"></div><div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div><div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>' + (scr.foot || '') + noteHtml() + '</div>';
+  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (inl ? '' : '<div id="warn" aria-live="polite"></div>') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div>' + (inl ? '' : '<div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>') + (scr.foot || '') + noteHtml() + '</div>';
   ui.redraw = false;
   if (!live) { live = document.createElement('div'); live.id = 'g-live'; live.className = 'sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); }
   popEl.appendChild(live); pMixed();
   const sb = document.querySelector('[data-act="snap"]'); if (sb && document.getElementById('snap-hint')) sb.setAttribute('aria-describedby', 'snap-hint');
   paintMsg(); paintWarn();
   document.querySelector('.pop-body').scrollTop = keep;
+  if (inl && ui.msg && !ui.warn) scrollRes();
   paintCopied();
   renderList();
   if (focusSel) { const t = document.querySelector(focusSel); if (t) t.focus({ preventScroll: true }); }
@@ -2054,12 +2078,18 @@ function classify(x) {
   for (const [f, k, v] of x.vals) if (/wrong|bad/i.test(v) && refusal[k]) return { r: 'rejected', field: f, why: refusal[k] };
   if (x.id !== 'sql') { const u = x.vals.find((v) => v[1] === 'usr'), w = x.vals.find((v) => v[1] === 'pw'); if (u && u[2] && w && !w[2] && !x.spw) return { r: 'rejected', field: w[0], why: 'You gave a user name but no password. Add the password or clear the user name.', blank: true }; }
   if (x.id !== 'sql') { const ar = areas().find((q) => q.id === x.id), w = x.vals.find((v) => v[1] === 'pw'); if (ar && ar.mode === 'fix' && ar.kind === 'signin' && w && !w[2] && (!ui.fm[x.id].pick || ui.fm[x.id].pick === (x.id === 'redis' ? 'r1' : 'm2'))) return { r: 'rejected', field: w[0], why: (x.id === 'redis' ? 'Redis' : 'MongoDB') + ' still refuses the saved password. Type the new password.', blank: true }; }
-  if (x.id === 'mongo' && x.form && ui.tlsOut !== 'none') return { r: 'tls', why: TLS_WORDS[ui.tlsOut] };
+  if (x.id === 'mongo' && x.form && ui.tlsOut !== 'none') return { r: 'tls', why: typeof TLS_WORDS[ui.tlsOut] === 'function' ? TLS_WORDS[ui.tlsOut](x) : TLS_WORDS[ui.tlsOut] };
   /* The stand-in: the same server and login as the failed one is still refused. A different server (a wrong name fixed) or a different login passes. */
   if (x.id === 'sql' && sqlBlocked() && (x.win || (x.vals.find((v) => v[1] === 'srv') || [0, 0, ''])[2] === 'sql01' && (x.vals.find((v) => v[1] === 'usr') || [0, 0, ''])[2] === SQLLOGIN)) return x.win ? { r: 'rejected', field: null, why: WIN_REFUSED } : { r: 'noaccess', why: PERM_TEXT };
   return { r: 'ok' };
 }
 const reachMsg = (srv, id) => id === 'redis' ? 'Could not reach Redis at ' + short(srv) + '. It may be switched off, or it uses a different port.' : 'Could not reach ' + short(id === 'mongo' ? hostOf(srv) : srv) + '. It may be switched off or the address is wrong.';
+/* Test only on a database form: where it connected, and with which Encryption choice. */
+const encWord = (id) => ENCW[ui.fm[id].tls] || ENCW.off;
+const addrOf = (x) => { const g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2]; return x.id === 'redis' ? ui.fm.redis.host + ':' + (g('port') || '6379') : hostOf(g('srv')); };
+const oldAddr = (id) => id === 'mongo' ? (hostOf(savedMongo()) || 'localhost:27017') : ui.fm.redis.host + ':' + ((run.cred.redis && (run.cred.redis.vals.find((v) => v[1] === 'port') || [])[2]) || '6379');
+const testText = (x) => x.id === 'sql' ? okText(x) : 'Connected to ' + addrOf(x) + ' with ' + encWord(x.id) + '. Nothing was saved.';
+const failTail = (x) => x.id === 'sql' ? '' : ' Nothing was saved.' + (areas().find((q) => q.id === x.id).mode === 'setup' ? '' : ' Recording continues with the connection you had (' + oldAddr(x.id) + ').');
 function okText(x) {
   const g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
   if (x.id === 'sql') return x.win ? 'Connected as the recorder’s Windows login. Read the server version only. Nothing was changed.' : 'Connected and signed in as ' + short(g('usr')) + '. Read the server version only. Nothing was changed.';
@@ -2088,7 +2118,7 @@ function submitForm(mode) {
     if (my !== job) { /* K20: the person left. The check still finishes, the state updates, and the result is kept in view. */
       const ok = r.r === 'ok', na = r.r === 'noaccess' && mode === 'save'; let res;
       if ((ok || na) && mode === 'save') res = applySave(x, false, na);
-      else res = ok ? 'Passed. ' + okText(x) : (mode === 'save' ? 'Not saved. ' : 'Failed. ') + (r.r === 'unreachable' ? reachMsg(r.srv, x.id) : r.why);
+      else res = ok ? 'Passed. ' + testText(x) : 'Failed. ' + (r.r === 'unreachable' ? reachMsg(r.srv, x.id) : r.why) + failTail(x);
       lateResult(x.id, res); refreshAll(); if ((ok || na) && mode === 'save') setConfirm(res); return;
     }
     ui.busy = false; setBusy(false, mode); finish(mode, x, r);
@@ -2102,7 +2132,7 @@ function finish(mode, x, r) {
   if (r.r === 'ok') {
     if (x.id === 'redis') run.rc = 0;
     if (mode === 'save') return commit(x, false);
-    setMsg('good', 'Passed.', okText(x), 'check'); focusRes(); scrollRes();
+    setMsg('good', 'Passed.', testText(x), 'check'); focusRes(); scrollRes();
     return;
   }
   if (r.r === 'noaccess') {
@@ -2116,7 +2146,7 @@ function finish(mode, x, r) {
   let why = un ? reachMsg(r.srv, x.id) : r.why;
   if (r.r === 'rejected' && x.id === 'redis' && r.field === 'r-pw' && !r.blank) { run.rc++; if (run.rc >= 2) { why = STILL_REDIS; const nb = document.querySelector('[data-key="admin"]'); if (nb) nb.hidden = false; } }
   if (r.r === 'rejected' && x.id !== 'sql' && r.field && !r.blank && /pw|usr/.test(r.field)) why = triedText(x) + ' ' + why;
-  setMsg('bad', mode === 'save' ? 'Not saved.' : 'Failed.', why, 'check', true);
+  setMsg('bad', 'Failed.', why + failTail(x), 'check', true);
   let f = null;
   if (!un && r.field) { f = document.getElementById(r.field); if (f) { f.setAttribute('aria-invalid', 'true'); const er = document.getElementById('e-' + r.field); if (er) { er.hidden = false; er.textContent = r.why; } } }
   if (!f) f = document.querySelector(mode === 'save' ? '[data-key="save"]' : '[data-key="test"]');
@@ -2136,6 +2166,7 @@ function paintWarn(focus) {
   const c = cur(), w = ui.warn;
   if (w && (!c || c.id !== 'mongo' || warnKey() !== w.key)) ui.warn = null;
   const sv = document.querySelector('[data-key="save"]'); if (sv) sv.classList.toggle('primary', !ui.warn);
+  const tb = document.querySelector('[data-key="test"]'); if (tb) tb.hidden = !!(ui.warn && ui.warn.mode === 'test'); /* the warning's own button replaces the footer's */
   if (!ui.warn) { el.innerHTML = ''; return; }
   const f = ui.fm.mongo, off = f.tls === 'off', say = off ? WARN_ENC.off : f.tls === 'insecure' ? WARN_ENC.insecure : WARN_ENC.ok;
   const test = ui.warn.mode === 'test';
@@ -2146,7 +2177,10 @@ function paintWarn(focus) {
 }
 function warnGo() { const w = ui.warn; if (!w) return; ui.warnOk[w.mode] = w.key; ui.warn = null; paintWarn(); if (w.mode === 'test') submitForm('test'); else doSave('mongo'); }
 function warnCancel() { ui.warn = null; paintWarn(); const b = document.querySelector('[data-key="save"]'); if (b) b.focus({ preventScroll: true }); }
-function warnChoose() { ui.warn = null; paintWarn(); const r = document.querySelector('input[name="m-tls"]:checked'); if (r) { r.focus(); r.scrollIntoView({ block: 'nearest' }); } }
+function warnChoose() {
+  ui.warn = null; paintWarn(); const r = document.querySelector('input[name="m-tls"]:checked'), g = document.querySelector('fieldset.enc');
+  if (r) r.focus({ preventScroll: true }); if (g) { g.scrollIntoView({ block: 'center' }); g.classList.add('flash'); clearTimeout(warnChoose.t); warnChoose.t = setTimeout(() => g.classList.remove('flash'), 2000); }
+}
 function doSave(id) { if (!ui.anyway) { if (!(khOn(id) && khStart())) submitForm('save'); } else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
 function scrollRes() { const r = document.getElementById('res'); if (r) r.scrollIntoView({ block: 'nearest' }); }
 /* Save: back to the status list with one confirmation line. untested = the Save (still no access) button. noaccess = signed in but cannot read the numbers. */
@@ -2166,7 +2200,7 @@ function applySave(x, untested, noaccess) {
     run.cred[id] = { spw: !!(x.spw || had), vals: x.vals.map((v) => v[1] === 'pw' && v[2] ? [v[0], v[1], '•'] : v) };
     ui.fm[id].pw = ''; ui.fm[id].spw = run.cred[id].spw;
     const nm = id === 'redis' ? 'Redis' : 'MongoDB';
-    conf = untested ? nm + ' saved, not tested.' : nm + ' saved. Connection works.';
+    conf = untested ? nm + ' saved, not tested.' : nm + ' saved. This PC now reads ' + addrOf(x) + ' with ' + encWord(id) + '.';
   }
   return conf;
 }
@@ -2348,6 +2382,7 @@ async function act(name, b) {
   else if (name === 'stop-no') { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
   else if (name === 'stop-yes') { if (rstBlock()) return; ui.stopAsk = false; ui.msg = null; rstStart('stop', { after: () => { run.rec = 'stopped'; }, ok: ['idle', 'Paused.', 'Nothing was deleted.'] }); renderPop('#rst-strip'); }
   else if (name === 'rst-check') rstCheck();
+  else if (name === 'rst-again') rstAgain();
   else if (name === 'snap') setMsg('good', 'Snapshot saved to', SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json', '', false, snapActs());
   else if (name === 'open-folder') setMsg('good', 'Opened.', key === 'r-open' ? SNAP.folder + '\\snapshots' : SNAP.folder, '', false, key === 'r-open' ? snapActs() : null);
   else if (name === 'copy-path') { const pth = b.dataset.path || SNAP.folder, ok = await copyText(pth); ui.copied = ok ? key : null; setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? pth : 'Select the path and copy it by hand.', '', false, key === 'r-copy' ? snapActs() : null); paintCopied(); }

@@ -98,7 +98,8 @@ type deps struct {
 	// diagProbe is the read-only .NET diagnostic probe (BL-110 step 1). Tests
 	// inject a fake; realDeps binds the real transport. Only the literal
 	// command diag-probe reaches it; the service entry points never do.
-	diagProbe func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	diagProbe     func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	restartStatus func(context.Context) []byte
 }
 
 func realDeps() deps {
@@ -113,10 +114,11 @@ func realDeps() deps {
 		// internal/setup's bbSvc adapter drops Account/SIDUnrestricted and would
 		// create the SQL service as LocalSystem. RevokeScript stays empty: the
 		// remove-sql command prints the script through the answer writer.
-		sqlMgr:    sqlMgr,
-		sqlRun:    runSQLServiceLoop,
-		diagProbe: realDiagProbe,
-		disk:      disk,
+		sqlMgr:        sqlMgr,
+		sqlRun:        runSQLServiceLoop,
+		diagProbe:     realDiagProbe,
+		restartStatus: readAppRestart,
+		disk:          disk,
 		exeDir: func() string {
 			p, err := blackbox.OSEnv{}.ExePath()
 			if err != nil {

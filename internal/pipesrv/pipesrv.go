@@ -15,9 +15,11 @@ import (
 	"net"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 
+	"api-audit-explorer/internal/clicore"
 	"api-audit-explorer/internal/pipesec"
 )
 
@@ -194,12 +196,17 @@ func Handler(served http.Handler, opts ...Option) http.Handler {
 			}
 		case RoleAG:
 			p := r.URL.Path
+			if pipesec.IsBlackboxImage(peerImageFrom(r.Context())) && p != clicore.BlackboxRestartPath {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
 			if path.Clean(p) != p || (!agRoutes[p] && !hasAnyPrefix(p, agPrefixes)) {
 				http.NotFound(w, r)
 				return
 			}
 			if cfg.cli != nil && strings.HasPrefix(p, CLIPrefix) {
-				if !pipesec.IsCLIImage(peerImageFrom(r.Context())) {
+				image := peerImageFrom(r.Context())
+				if !pipesec.IsCLIImage(image) && !(p == clicore.BlackboxRestartPath && pipesec.IsBlackboxImage(image)) {
 					http.Error(w, "forbidden", http.StatusForbidden)
 					return
 				}
@@ -268,6 +275,7 @@ func Open(listen ListenFunc, policy pipesec.PeerPolicy) (*Pipes, error) {
 	if p.UIName, p.UI, err = open(listen, uiName, pipesec.KindUI, policy); err != nil {
 		return nil, err
 	}
+	policy.AllowedBase = append(slices.Clone(policy.AllowedBase), "unravis-blackbox.exe")
 	if p.AGName, p.AG, err = open(listen, agName, pipesec.KindAG, policy); err != nil {
 		_ = p.UI.Close()
 		return nil, err

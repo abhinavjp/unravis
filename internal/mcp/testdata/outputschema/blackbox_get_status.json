@@ -58,6 +58,9 @@
       "description": "True when a source failed, a query ran short (timeout, row cap or error), the dashboard cut a page, records have no usable timing (quality counters), or rows were dropped to fit one response (see truncation). Read it before trusting totals or treating a page as complete.",
       "type": "boolean"
     },
+    "restarting": {
+      "type": "object"
+    },
     "schemaVersion": {
       "const": 1,
       "description": "Version of this envelope and schema. Changes only for a change that is not additive.",
