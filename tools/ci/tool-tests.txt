@@ -117,3 +117,4 @@ node tools/factory/merge/test-shadow.mjs
 node tools/factory/conduct/test-measure.mjs
 node tools/factory/merge/test-merge.mjs
 node tools/factory/judge/test-round-prep.mjs
+node tools/factory/dispatch/test-lint-causes.mjs

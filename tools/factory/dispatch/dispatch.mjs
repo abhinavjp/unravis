@@ -24,7 +24,7 @@ const recheckMs = 10 * 60_000;
 // attest.mjs has no structured code for this schema rejection.
 const invalidAttestResult = 'invalid result';
 const judgeRefusal = 'judge jobs need a transport that enforces the no-tools spec';
-const causeKinds = new Set(['request', 'decision', 'failed-gate', 'pull-request']);
+export const causeKinds = new Set(['request', 'decision', 'failed-gate', 'pull-request']);
 const judgeTemplates = new Set(['spec', 'plan', 'review', 'diagnosis', 'round-prep']);
 const text = (value) => typeof value === 'string' && Boolean(value.trim());
 const visibleCause = (request) => causeKinds.has(request.context?.cause?.kind) && text(request.context.cause.evidence);
