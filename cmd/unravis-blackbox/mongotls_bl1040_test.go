@@ -204,3 +204,19 @@ func TestBL1040HelpTextNamesBothFlagsAndTheRisk(t *testing.T) {
 		}
 	}
 }
+
+// BL-1040: the short names (-a, -t, -c) do the same as the long ones, for typing by hand on a server where nothing can be pasted.
+func TestBL1040ShortFlagsMatchTheLongOnes(t *testing.T) {
+	certPEM, _ := bl1040CAPEM(t)
+	file := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(file, []byte(certPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, path, _ := redisRig(t, credJSON("alice", "pw-planted-1040"))
+	mc := &mongoCall{databases: 2, mech: mechSHA256}
+	r.d.mongoCheck = mc.fn
+	c, out, _ := r.do("set-mongo-credentials", "--config", path, "-a", mongoAddr, "--credential-stdin", "--json", "-t", "custom", "-c", file)
+	if c != 0 || mc.tl.Mode != "custom" || mc.tl.CA != certPEM {
+		t.Fatalf("%d %s %+v", c, out, mc.tl)
+	}
+}

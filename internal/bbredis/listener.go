@@ -1,6 +1,9 @@
 package bbredis
 
-import "errors"
+import (
+	"errors"
+	"net"
+)
 
 // ErrUntrustedListener means whatever listens on the Redis port is not a program an administrator installed or a
 // Windows service account. The password is then NOT sent: any user may open a port above 1024 on Windows, so a
@@ -24,3 +27,7 @@ func trustDecision(tokenIsServiceAccount bool, pid uint32, activeServicePIDs fun
 	}
 	return pids[pid]
 }
+
+// TLSPeerCheck is the listener-owner check of DialTLS: it runs on the plain TCP connection, before the TLS handshake. It is a
+// variable so tests run without Windows (and can prove that nothing is sent when it fails).
+var TLSPeerCheck func(conn net.Conn, port int) error = ConnTrusted
