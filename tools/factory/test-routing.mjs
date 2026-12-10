@@ -1,15 +1,18 @@
 // Offline test for check-routing.mjs: builds temp git repos and runs the CLI in them.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from './git-test-helper.mjs';
 import { findWaiver, isProductFile } from './check-routing.mjs';
 
-const script = resolve(dirname(fileURLToPath(import.meta.url)), 'check-routing.mjs');
+const here = dirname(fileURLToPath(import.meta.url));
+const script = resolve(here, 'check-routing.mjs');
 const ROUTING = JSON.stringify({ enforceFrom: '2026-12-13', note: 'test' });
 const dirs = [];
+const restoreGitIdentity = installGitIdentity();
 
 const git = (cwd, ...args) => {
   const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
@@ -23,6 +26,7 @@ function repo({ files, message = 'change', routing = ROUTING }) {
   const cwd = mkdtempSync(join(tmpdir(), 'routing-'));
   dirs.push(cwd);
   git(cwd, 'init', '-q', '-b', 'main');
+  configureGitIdentity(cwd);
   if (routing !== null) put(cwd, 'tools/factory/routing.json', routing);
   put(cwd, 'README.md');
   git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'base');
@@ -107,5 +111,52 @@ assert.equal(r.code, 2);
 r = run(repo({ files: PRODUCT, routing: '{"enforceFrom":"soon"}' }), ...ON);
 assert.equal(r.code, 2);
 
+// --auto-start: turns a violation into exit 0 with auto-start message, no file written
+c = repo({ files: PRODUCT });
+r = run(c, '--auto-start', ...ON);
+assert.equal(r.code, 0, `--auto-start should exit 0, got ${r.code}: ${r.out}`);
+assert.match(r.out, /routing ok: auto-started x in CI \(no state file written\)/);
+// Verify no .forge directory was created
+assert.equal(existsSync(join(c, '.forge')), false, '--auto-start should not create .forge directory');
+
+// --auto-start with existing state: should still pass (routed case unchanged)
+r = run(repo({ files: { ...PRODUCT, '.forge/it/state.json': state('implement', { branch: 'feat/x' }) } }), '--branch', 'feat/x', '--auto-start', ...ON);
+assert.equal(r.code, 0);
+assert.match(r.out, /routing ok: it \(implement\)/);
+
+// --auto-start with waiver: should still pass (waived case unchanged)
+c = repo({ files: PRODUCT });
+const bodyFile2 = join(c, '..', `body2-${Date.now()}.md`);
+writeFileSync(bodyFile2, 'no-factory: emergency fix for production\n');
+r = run(c, '--pr-body-file', bodyFile2, '--auto-start', ...ON);
+assert.equal(r.code, 0);
+assert.match(r.out, /routing ok: waived/);
+rmSync(bodyFile2);
+
+// --auto-start with no product code: should still pass (none case unchanged)
+r = run(repo({ files: { 'docs/a.md': 'x' } }), '--auto-start', ...ON);
+assert.equal(r.code, 0);
+assert.match(r.out, /routing: no product code changed/);
+
+// --auto-start before enforceFrom: also passes with the auto-start message
+c = repo({ files: PRODUCT });
+r = run(c, '--auto-start', ...BEFORE);
+assert.equal(r.code, 0);
+assert.match(r.out, /routing ok: auto-started/);
+
+// --auto-start where pickItemName throws: keeps exit 1 (violation behaviour). Runs a COPY of the script next to a throwing stub, never the real files.
+{
+  const copy = mkdtempSync(join(tmpdir(), 'routing-throw-'));
+  try {
+    writeFileSync(join(copy, 'check-routing.mjs'), readFileSync(script, 'utf8'));
+    writeFileSync(join(copy, 'auto-start.mjs'), "export function pickItemName() { throw new Error('forced throw for test'); }\n");
+    c = repo({ files: PRODUCT });
+    const t = spawnSync('node', [join(copy, 'check-routing.mjs'), '--base', 'main', '--auto-start', ...ON], { cwd: c, encoding: 'utf8' });
+    assert.equal(t.status, 1, '--auto-start with a throwing pickItemName should exit 1: ' + t.stdout + t.stderr);
+    assert.match(t.stdout, /FAIL routing:/);
+  } finally { rmSync(copy, { recursive: true, force: true }); }
+}
+
 for (const d of dirs) rmSync(d, { recursive: true, force: true });
+restoreGitIdentity();
 console.log('test-routing ok');

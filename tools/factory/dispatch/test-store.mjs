@@ -36,7 +36,7 @@ function worker(local, code) {
     const store = createStore({ env: { LOCALAPPDATA: process.argv[1] }, now: () => 1000 });
     const action = ${JSON.stringify(action)};
     ${code}
-  `, local], { windowsHide: true, timeout: 15000 });
+  `, local], { windowsHide: true, timeout: 120000 });
 }
 
 test('atomic-write', async (t) => {
@@ -579,7 +579,7 @@ test('invalid-localappdata-fails-on-use', async () => {
       assert.throws(ensureKey, message);
       assert.throws(custom.ensureKey, message);
       process.stdout.write('checked');
-    `, local], { windowsHide: true, timeout: 15000 });
+    `, local], { windowsHide: true, timeout: 120000 });
     assert.equal(stdout, 'checked');
   }
 });

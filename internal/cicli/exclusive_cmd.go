@@ -82,7 +82,7 @@ func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, 
 		return exitFailed
 	}
 	defer release()
-	cmd := exec.CommandContext(ctx, args[split+1], args[split+2:]...) //nolint:gosec // the command is the caller's own
+	cmd := exec.CommandContext(ctx, args[split+1], args[split+2:]...) //nolint:gosec // winhide:ok interactive: runs in the caller's terminal with its stdin
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
 	cmd.Env = environ
 	if err := cmd.Run(); err != nil {

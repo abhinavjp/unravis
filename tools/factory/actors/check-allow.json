@@ -1,0 +1,18 @@
+{
+  "commands": [
+    {
+      "check": "git --no-optional-locks rev-parse --verify HEAD",
+      "command": "git",
+      "args": ["--no-optional-locks", "rev-parse", "--verify", "HEAD"],
+      "expect": { "type": "equals-rev" }
+    },
+    {
+      "check": "salt-test-ping",
+      "description": "Disabled example from Invoke-RemoteSalt.ps1: web01 is illustrative. The script writes local audit and pulled files, so a transport must prevent writes before this can be enabled.",
+      "enabled": false,
+      "command": "powershell",
+      "args": ["-NoProfile", "-File", "tools/remote/Invoke-RemoteSalt.ps1", "-Action", "Salt", "-Target", "web01", "-Fn", "test.ping"],
+      "expect": { "type": "regex", "pattern": "^== web01 ==\\r?\\ntrue\\r?\\n\\[saved: [^\\r\\n]+\\]\\r?\\n$" }
+    }
+  ]
+}

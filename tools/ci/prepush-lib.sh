@@ -38,9 +38,17 @@ pp_begin() {
     [ -n "$PP_TESTED_HEAD" ] || PP_TESTED_HEAD="$(git rev-parse --verify --quiet HEAD)"
     local log="$PP_LOG_DIR/$PP_RUN_ID-$PP_CUR.log"
     exec {PP_STDOUT}>&1 {PP_STDERR}>&2
-    exec > >(exec tee -a "$log" >&"$PP_STDOUT")
+    if [ "${PP_SCOPE:-full}" = scoped ]; then
+      exec > >(trap '' TERM; exec tee -a "$log" >&"$PP_STDOUT")
+    else
+      exec > >(exec tee -a "$log" >&"$PP_STDOUT")
+    fi
     PP_LOG_PIDS=("$!")
-    exec 2> >(exec tee -a "$log" >&"$PP_STDERR")
+    if [ "${PP_SCOPE:-full}" = scoped ]; then
+      exec 2> >(trap '' TERM; exec tee -a "$log" >&"$PP_STDERR")
+    else
+      exec 2> >(exec tee -a "$log" >&"$PP_STDERR")
+    fi
     PP_LOG_PIDS+=("$!")
   fi
   printf '\n== step %s/%s %s\n' "$PP_CUR" "$PP_TOTAL" "${PP_NAMES[$PP_CUR]}"
@@ -53,7 +61,9 @@ pp_close_log() {
   [ "${#PP_LOG_PIDS[@]}" -gt 0 ] || return 0
   exec >&"$PP_STDOUT" 2>&"$PP_STDERR" {PP_STDOUT}>&- {PP_STDERR}>&-
   # A background child can keep a pipe open after its step returns.
-  local pid deadline=$(( SECONDS + 5 ))
+  local pid close_secs=5
+  [ "${PP_SCOPE:-full}" != scoped ] || close_secs=1
+  local deadline=$(( SECONDS + close_secs ))
   for pid in "${PP_LOG_PIDS[@]}"; do
     while kill -0 "$pid" 2>/dev/null; do
       if [ "$SECONDS" -ge "$deadline" ]; then
@@ -143,11 +153,17 @@ if (failed) {
 let verdict = phase === "running" ? "running" : "uncertain";
 if (phase === "final") {
   if (failing) verdict = "fail";
-  else if (!dirty && steps.every(({ status }) => status === "ok" || status === "na")) verdict = "pass";
+  else if (scope === "full" && !dirty && steps.every(({ status }) => status === "ok" || status === "na")) verdict = "pass";
 }
 const result = { schema: "1", head, base: base || baseRef || "unknown", testedHead, startedAt, secs: Number(elapsed), steps, failing, verdict, required, dirty, scope, runId };
 if (phase === "ended-early") result.reason = phase;
 const file = resultPath();
+if (phase === "final" && steps.some(({ id }) => id === "post/10-impact.sh")) {
+  try {
+    const { preserveFacts } = await import("./tools/factory/lib/gate-impact.mjs");
+    Object.assign(result, preserveFacts(file, result));
+  } catch (err) { console.error(`prepush: warning: could not preserve gate facts: ${err.message}`); }
+}
 const errors = validate(result);
 if (errors.length) throw new Error(errors.join(", "));
 fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -198,7 +214,11 @@ pp_post() {
   local hook first=$(( PP_TOTAL + 1 )) i LC_ALL=C
   local hooks=()
   for hook in tools/ci/prepush-post/*.sh; do
-    [ -f "$hook" ] && [ -x "$hook" ] || continue
+    if [ "${1:-}" = impact ]; then
+      [ "$hook" = tools/ci/prepush-post/10-impact.sh ] && [ -f "$hook" ] || continue
+    else
+      [ -f "$hook" ] && [ -x "$hook" ] || continue
+    fi
     hooks+=("$hook")
     PP_TOTAL=$(( PP_TOTAL + 1 ))
     PP_IDS[$PP_TOTAL]="post/${hook##*/}"
@@ -207,7 +227,11 @@ pp_post() {
   for ((i=first; i<=PP_TOTAL; i++)); do
     hook="${hooks[$(( i - first ))]}"
     pp_begin "$i"
-    "$hook" || fail "prepush post-hook ${hook##*/}"
+    if [ "${1:-}" = impact ]; then
+      bash "$hook" || fail "prepush post-hook ${hook##*/}"
+    else
+      "$hook" || fail "prepush post-hook ${hook##*/}"
+    fi
     pp_end
   done
 }

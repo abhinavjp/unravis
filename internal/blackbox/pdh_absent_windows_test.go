@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -56,4 +57,36 @@ func TestPDHTolerantAllAbsentIsErrPDHAbsent(t *testing.T) {
 		t.Errorf("Paths = %v, want only %q", got, b)
 	}
 	src.Close()
+}
+
+// A host that has no "% Processor Performance" counter (older Windows, a VM, a server edition): the diskCpu query still opens, keeps
+// every other processor counter, and the missing one has no spec, so the series simply has no points for it.
+func TestDiskCPUOpensWithoutProcessorPerformance(t *testing.T) {
+	var fixed []string
+	for _, p := range diskCPUPaths() {
+		if !strings.HasPrefix(p, `\PhysicalDisk(`) { // the disk wildcards need a provider; the machine counters are the point here
+			fixed = append(fixed, p)
+		}
+	}
+	installAddStatus(t, map[string]uint32{perfPath: 0xC0000BB8}) // PDH_CSTATUS_NO_COUNTER
+	src, err := NewPDHSourceTolerant(fixed)
+	if err != nil {
+		t.Fatalf("one absent counter must not fail the query: %v", err)
+	}
+	defer src.Close()
+	have := map[string]bool{}
+	for _, p := range src.Paths() {
+		have[p] = true
+	}
+	if have[perfPath] {
+		t.Errorf("Paths() lists the absent %s", perfPath)
+	}
+	if !have[`\Processor Information(_Total)\% Processor Utility`] || len(have) != len(fixed)-1 {
+		t.Errorf("Paths() = %v, want every other machine counter kept", src.Paths())
+	}
+	for _, s := range diskCPUSpecs(src.Paths()) {
+		if s.Field == "perfPct" {
+			t.Errorf("a spec for the absent counter: %+v", s)
+		}
+	}
 }

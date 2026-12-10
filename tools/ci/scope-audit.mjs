@@ -48,7 +48,7 @@ function main() {
   if (total === 0) { console.log('scope-audit: no failing package or spec, nothing to audit.'); return; }
   console.log(`scope-audit: failing now: ${[...failures.packages, ...failures.specs].join(', ')}`);
   if (!base) { console.log('scope-audit: no known-green base commit, so no selection to compare with.'); return; }
-  const files = execFileSync('git', ['diff', '--no-renames', '--name-only', base, head], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
+  const files = execFileSync('git', ['diff', '--no-renames', '--name-only', base, head], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
   const impact = computeImpact(files, ctx);
   const r = audit(failures, impact);
   const rep = opt('--report', '');

@@ -20,6 +20,10 @@ const (
 	TopMem = 5
 	// maxProcRows bounds the merged top lists (selected targets may add rows).
 	maxProcRows = TopCPU + TopMem
+	// MaxAllProcRows is the hard cap of a sample in the "all" process scope (record.processScope): the rows beyond it are
+	// dropped, lowest processor change first, and counted in Sample.ProcsMore. The biggest memory users and the selected
+	// targets are kept even beyond it (a few rows more), so "all" always holds at least what "top" holds.
+	MaxAllProcRows = 600
 	// MaxLogEntries bounds the logs catalogue in one sample.
 	MaxLogEntries = 200
 )
@@ -45,8 +49,11 @@ type Sample struct {
 	// Volumes is the free space of every fixed local volume (drive letter only), read at most once a minute.
 	Volumes []VolumeFree `json:"volumes,omitempty"`
 
-	Procs []ProcRow  `json:"procs,omitempty"`
-	Logs  []LogEntry `json:"logs,omitempty"` // names, sizes and times only
+	Procs []ProcRow `json:"procs,omitempty"`
+	// ProcsMore is how many processes were running but not kept in Procs: only ever set in the "all" process scope, when the
+	// list went over MaxAllProcRows. Absent (0) means every process is in Procs, or the scope is topN (which keeps N by CPU and (N+1)/2 by memory).
+	ProcsMore int        `json:"procsMore,omitempty"`
+	Logs      []LogEntry `json:"logs,omitempty"` // names, sizes and times only
 
 	HTTP        *HTTPGroup        `json:"http,omitempty"`
 	IIS         *IISGroup         `json:"iis,omitempty"`

@@ -122,7 +122,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
 const backlogText = fs.readFileSync(path.join(root, 'docs', 'BACKLOG.md'), 'utf8');
 const allowances = parseAllowances(fs.readFileSync(path.join(root, 'tools', 'release', 'partial-groups.txt'), 'utf8'));
-for (const a of allowances) assert.match(a.expires, /^\d{4}-\d{2}-\d{2}$/, `allowance for ${a.group} needs an expiry date`);
+for (const a of allowances) assert.match(a.expires, /^(?:\d{4}-\d{2}-\d{2}|awaiting-owner-live-check)$/, `allowance for ${a.group} needs an expiry date or awaiting-owner-live-check`);
 assert.ok(groupItems(backlogText).length > 0, 'docs/BACKLOG.md has Group: fields');
 const realResult = checkFeatureGroups({ backlogText, allowances, today: '2000-01-01' });
 // Far-past date: every dated allowance is still valid. So this fails a pull request that leaves a group partly merged with no allowance and no off-by-default flag (deliberate: the gate is enforced on every PR, not only at release time). It never fails because time passed.

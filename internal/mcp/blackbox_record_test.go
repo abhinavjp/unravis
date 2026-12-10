@@ -95,6 +95,9 @@ func (f *bbrFake) serve(w http.ResponseWriter, r *http.Request) {
 			out["counters"] = map[string]any{"state": "some", "on": 3, "total": 13, "label": "3 of 13"}
 			out["textSize"] = 2000
 		}
+		if r.URL.Query().Get("area") == "recorder" {
+			out["processScope"] = "all"
+		}
 		out["hostPath"] = "PLANTED-PATH"
 		_ = json.NewEncoder(w).Encode(out)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/blackbox/this-pc/record/plan":

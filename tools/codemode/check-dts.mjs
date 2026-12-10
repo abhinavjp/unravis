@@ -28,7 +28,7 @@ writeFileSync(
 function compile(scriptPath) {
   copyFileSync(scriptPath, join(work, 'script.ts'));
   try {
-    execFileSync(process.execPath, [tsc, '-p', work], { stdio: 'pipe' });
+    execFileSync(process.execPath, [tsc, '-p', work], { windowsHide: true, stdio: 'pipe' });
     return { ok: true, output: '' };
   } catch (e) {
     return { ok: false, output: String(e.stdout || e.message) };

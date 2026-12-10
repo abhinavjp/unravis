@@ -16,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // Shared PCs run several jobs and other work at once, so GitHub's dedicated-runner
@@ -1272,6 +1274,7 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 		return err
 	}
 	cmd := exec.Command(sc.Path, sc.Args...) //nolint:gosec // running the workflow command is the point of the runner
+	winhide.Hide(cmd)
 	cmd.Dir = dir
 	cmd.Env = env.items
 	cmd.Stdout, cmd.Stderr = lw, lw

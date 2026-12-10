@@ -1,13 +1,15 @@
 // Records deterministic check results as factory gates (never an AI).
-// Usage: node tools/factory/sync.mjs [<item>] [--prepush pass|fail] [--completeness] [--fidelity] [--ci]
+// Usage: node tools/factory/sync.mjs [<item>] [--prepush <gate-result.json>] [--completeness] [--fidelity] [--ci]
 //   [--base <ref>] [--head <ref>] [--branch <name>] [--pr <n>] [--commit] [--dry-run] [--root <dir>]
 // Exit: 0 ok (also when a gate result is "fail"), 1 unexpected error, 2 bad arguments.
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { FactoryError, findRoot, parseArgs, requireValid } from './lib/cli-util.mjs';
-import { gate, listItems, readState } from './lib/state.mjs';
+import { classify, requiredSteps, resultPath, validate } from './lib/gate-result.mjs';
+import { evidenceEnforced, gate, listItems, readState, SYNC_EVIDENCE_DIR } from './lib/state.mjs';
 
 const { requiredGates } = JSON.parse(fs.readFileSync(new URL('./stages.json', import.meta.url), 'utf8'));
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -18,11 +20,14 @@ const OPTIONS = {
 };
 const BAD_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'action_required']);
 const JQ = '.check_runs[] | {name: .name, status: .status, conclusion: .conclusion}';
+const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+const STATE_FILE = /^\.forge\/[^/]+\/state\.json$/u;
 
 const firstLine = (text) => String(text ?? '').trim().split(/\r?\n/u)[0] ?? '';
+const legacyPrepush = (value) => value === 'pass' || value === 'fail';
 
 function git(root, args, timeout = 10000) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout, windowsHide: true });
+  return spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 64 << 20 });
 }
 
 // Which stage requires this gate (null when none).
@@ -102,13 +107,105 @@ function exitResult(r) {
   return r.status === 0 ? 'pass' : r.status === 1 ? 'fail' : 'error';
 }
 
+function resolveCommit(root, ref) {
+  const r = git(root, ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]);
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+
+function changedFiles(root, from, to) {
+  const r = git(root, ['diff', '--no-renames', '--name-only', '-z', from, to, '--']);
+  return r.status === 0 ? r.stdout.split('\0').filter(Boolean) : null;
+}
+
+function requiredAtHead(root, base, head) {
+  const files = COMMIT_ID.test(base) && changedFiles(root, base, head);
+  if (!files) return null;
+  const hooks = git(root, ['ls-tree', '-z', head, '--', 'tools/ci/prepush-post/']);
+  if (hooks.status !== 0) return null;
+  const required = requiredSteps(files);
+  for (const entry of hooks.stdout.split('\0')) {
+    const hook = /^\d+ blob [\da-f]+\ttools\/ci\/prepush-post\/([^/]+\.sh)$/u.exec(entry);
+    if (hook) required.push(`post/${hook[1]}`);
+  }
+  return required;
+}
+
+function checkPrepush(ctx, selection, branch, file) {
+  const uncertain = (note, observation) => ({ gate: 'prepush', result: 'uncertain', note, observation });
+  const selected = selection === true ? file : path.resolve(ctx.root, selection);
+  if (path.relative(file, selected)) return uncertain('prepush evidence must be the latest worktree gate result');
+  let result;
+  try {
+    result = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    return uncertain(error.code === 'ENOENT' ? 'gate-result.json is missing' : 'gate-result.json is unreadable or truncated');
+  }
+  const errors = validate(result);
+  if (errors.length) return uncertain(`invalid gate-result.json: ${errors.join(', ')}`);
+  const current = resolveCommit(ctx.root, 'HEAD');
+  if (result.head !== current || result.head !== ctx.head ||
+      (branch && resolveCommit(ctx.root, `refs/heads/${branch}`) !== current)) {
+    return uncertain('gate result head does not match the item branch and current HEAD', result);
+  }
+  if (result.testedHead !== result.head) {
+    const moved = COMMIT_ID.test(result.testedHead) ? changedFiles(ctx.root, result.testedHead, result.head) : null;
+    if (!moved?.length || moved.some((name) => !STATE_FILE.test(name)) ||
+        git(ctx.root, ['merge-base', '--is-ancestor', result.testedHead, result.head]).status !== 0) {
+      return uncertain('tested head changed beyond factory state files', result);
+    }
+  }
+  if (result.verdict === 'running') return uncertain('prepush is still running', result);
+  if (result.scope !== 'full') return uncertain('prepush result is scoped', result);
+  if (result.reason === 'ended-early') return uncertain('prepush ended early', result);
+  const failed = result.steps.find((step) => step.status === 'failed');
+  if (failed) {
+    const failure = result.failing?.step === failed.id ? result.failing : null;
+    const tail = failure?.tail.length ? failure.tail.join('\n').split(/\r\n|\r|\n/u).slice(-3) : [];
+    const note = [`prepush step ${failed.id} failed (${failure?.class ?? classify(tail)})`, ...tail].join('\n');
+    return { gate: 'prepush', result: 'fail', note, observation: result };
+  }
+  if (result.dirty) return uncertain('prepush ran with a dirty tree', result);
+  const required = requiredAtHead(ctx.root, result.base, result.head);
+  if (!required || required.length !== result.required.length || required.some((id) => !result.required.includes(id))) {
+    return uncertain('prepush required steps do not match the branch diff', result);
+  }
+  const statuses = new Map(result.steps.map(({ id, status }) => [id, status]));
+  const incomplete = required.filter((id) => statuses.get(id) !== 'ok');
+  if (incomplete.length) {
+    const steps = incomplete.map((id) => `${id} (${statuses.get(id) ?? 'missing'})`);
+    return uncertain(`incomplete prepush steps: ${steps.join(', ')}`, result);
+  }
+  if (result.verdict !== 'pass' || result.failing !== null || result.steps.some(({ status }) => !['ok', 'na'].includes(status))) {
+    return uncertain(`prepush did not finish with every applicable step ok (${result.verdict})`, result);
+  }
+  return { gate: 'prepush', result: 'pass', note: 'recorded from gate-result.json', observation: result };
+}
+
+// Keep the observed result after the next run replaces gate-result.json.
+function saveEvidence(resultFile, content, dryRun) {
+  const digest = createHash('sha256').update(content).digest('hex');
+  const ref = `gate-result:sha256:${digest}`;
+  const dir = path.join(path.dirname(resultFile), SYNC_EVIDENCE_DIR);
+  const file = path.join(dir, `${digest}.json`);
+  if (dryRun || fs.existsSync(file)) return ref;
+  fs.mkdirSync(dir, { recursive: true });
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temp, content, { flag: 'wx' });
+    fs.renameSync(temp, file);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+  return ref;
+}
+
 function checkCompleteness(ctx) {
   const script = ctx.completenessScript;
   const r = runScript(ctx.root, script, ['--mode', 'pr', '--base', ctx.base, '--head', ctx.head], 120000);
   const result = exitResult(r);
   const note = result === 'error' ? `completeness check could not run: ${r.error ? r.error.message : firstLine(r.stderr) || `exit ${r.status}`}`
     : 'recorded by tools/factory/sync.mjs from tools/completeness/check.mjs';
-  return { gate: 'packets-verified', result, evidence: [`completeness:${ctx.sha7}`], note };
+  return { gate: 'packets-verified', result, note, evidence: [`completeness:${ctx.sha7}`], observation: { exitCode: r.status } };
 }
 
 // check-fidelity-attest.mjs takes --base and --head (and an optional --pr-body-file); it reads
@@ -119,7 +216,7 @@ function checkFidelity(ctx) {
   if (result === 'pass' && /no approved-prototype screen touched/u.test(r.stdout ?? '')) result = 'skipped';
   const note = result === 'error' ? `fidelity check could not run: ${r.error ? r.error.message : firstLine(r.stderr) || `exit ${r.status}`}`
     : 'recorded by tools/factory/sync.mjs from tools/ci/check-fidelity-attest.mjs';
-  return { gate: 'fidelity-gate', result, evidence: [`fidelity:${ctx.sha7}`], note };
+  return { gate: 'fidelity-gate', result, note, evidence: [`fidelity:${ctx.sha7}`], observation: { exitCode: r.status } };
 }
 
 function checkCi(ctx) {
@@ -128,12 +225,12 @@ function checkCi(ctx) {
   const viaNode = /\.(mjs|js|cjs)$/iu.test(gh);
   const r = spawnSync(viaNode ? process.execPath : gh, viaNode ? [gh, ...args] : args,
     { cwd: ctx.root, encoding: 'utf8', timeout: ctx.ghTimeout, windowsHide: true });
-  const fail = (why) => ({ gate: 'ci-green', result: 'error', evidence: [], note: `gh failed: ${why}` });
+  const fail = (why) => ({ gate: 'ci-green', result: 'error', note: `gh failed: ${why}` });
   if (r.error) return fail(r.error.message);
   if (r.status !== 0) return fail(firstLine(r.stderr) || `exit ${r.status}`);
   const out = interpretChecks(r.stdout, ctx.requiredChecks);
   if (out.result === 'error') return fail(out.note);
-  return { gate: 'ci-green', result: out.result, evidence: [`ci:${ctx.sha7}:${out.count} checks`], note: out.note };
+  return { gate: 'ci-green', result: out.result, note: out.note, evidence: [`ci:${ctx.sha7}:${out.count} checks`], observation: { checks: r.stdout } };
 }
 
 function commitState(root, item, log) {
@@ -161,6 +258,8 @@ function findItem(root, { branch, pr }) {
 export function sync(options = {}) {
   const log = options.log ?? ((line) => console.log(line));
   const root = options.root;
+  const enforced = evidenceEnforced();
+  checkPrepushArgument(options.prepush, enforced);
   let item = options.item;
   if (!item) {
     let branch = options.branch;
@@ -189,9 +288,8 @@ export function sync(options = {}) {
   const headRef = options.head ?? 'HEAD';
   let ctx = null;
   if (run.length) {
-    const r = git(root, ['rev-parse', '--verify', `${headRef}^{commit}`]);
-    requireValid(r.status === 0, `Cannot resolve --head ${headRef}`);
-    const head = r.stdout.trim();
+    const head = resolveCommit(root, headRef);
+    requireValid(head, `Cannot resolve --head ${headRef}`);
     ctx = {
       root, head, sha7: head.slice(0, 7), base: options.base ?? 'main',
       completenessScript: options.completenessScript ?? process.env.FACTORY_COMPLETENESS_SCRIPT ?? path.join(REPO_TOOLS, 'completeness', 'check.mjs'),
@@ -202,30 +300,58 @@ export function sync(options = {}) {
     };
   }
   const recorded = [];
+  const archives = (name) => name === 'prepush' ? !legacyPrepush(options.prepush) : enforced;
+  const latestResultFile = run.some(archives) ? resultPath({ cwd: root, runner: (command, args, opts) =>
+    execFileSync(command, args, { ...opts, timeout: 10000, windowsHide: true }) }) : null;
   for (const name of run) {
-    let entry;
+    const archive = archives(name);
+    let checked;
     if (name === 'prepush') {
-      entry = { gate: 'prepush', result: options.prepush, evidence: [`prepush:${ctx.sha7}`], note: 'recorded by tools/ci/prepush.sh' };
-    } else if (name === 'packets-verified') entry = checkCompleteness(ctx);
-    else if (name === 'fidelity-gate') entry = checkFidelity(ctx);
-    else entry = checkCi(ctx);
-    const shown = `sync: ${item} ${entry.gate} ${entry.result} (${entry.evidence.join(', ') || entry.note})`;
-    if (isUnchanged(state, entry.gate, entry.result, ctx.head)) {
-      log(`sync: ${entry.gate} unchanged`);
+      checked = archive ? checkPrepush(ctx, options.prepush, state.links?.branch, latestResultFile) :
+        { gate: name, result: options.prepush, evidence: [`prepush:${ctx.sha7}`], note: 'recorded by tools/ci/prepush.sh' };
+    } else if (name === 'packets-verified') checked = checkCompleteness(ctx);
+    else if (name === 'fidelity-gate') checked = checkFidelity(ctx);
+    else checked = checkCi(ctx);
+    const { evidence: legacyEvidence = [], ...entry } = checked;
+    const unchanged = isUnchanged(state, name, entry.result, ctx.head);
+    if (unchanged && !(name === 'prepush' && archive)) {
+      log(`sync: ${name} unchanged`);
       continue;
     }
-    log(shown);
+    let evidence = legacyEvidence;
+    let detail = evidence.join(', ') || entry.note;
+    if (archive) {
+      const content = JSON.stringify({ head: ctx.head, base: ctx.base, ...entry }, null, 2) + '\n';
+      const ref = saveEvidence(latestResultFile, content, options.dryRun);
+      const latest = state.stages[state.stage].gates.filter((record) => record.name === name).at(-1);
+      if (unchanged && latest.evidence.includes(ref)) {
+        log(`sync: ${name} unchanged`);
+        continue;
+      }
+      evidence = [ref];
+      detail = firstLine(entry.note);
+    }
+    log(`sync: ${item} ${entry.gate} ${entry.result} (${detail})`);
     if (options.dryRun) continue;
-    gate(root, item, entry.gate, entry.result, { evidence: entry.evidence, rev: ctx.head, note: entry.note });
+    gate(root, item, entry.gate, entry.result, { evidence, rev: ctx.head, note: entry.note });
     recorded.push(entry.gate);
   }
   if (options.commit && !options.dryRun && recorded.length) commitState(root, item, log);
   return { item, recorded };
 }
 
+function checkPrepushArgument(value, enforced = evidenceEnforced()) {
+  if (value === undefined || value === true) return;
+  if (legacyPrepush(value)) {
+    requireValid(!enforced, '--prepush requires gate-result.json after the evidence cutover. Use --prepush <path-to-gate-result.json>.');
+  } else {
+    requireValid(typeof value === 'string' && path.basename(value) === 'gate-result.json', '--prepush requires a path to gate-result.json');
+  }
+}
+
 export function main(args) {
   const { positionals, values } = parseArgs(args, OPTIONS, [0, 1]);
-  if (values.prepush !== undefined) requireValid(['pass', 'fail'].includes(values.prepush), '--prepush must be pass or fail');
+  checkPrepushArgument(values.prepush);
   if (values.pr !== undefined) requireValid(/^[1-9][0-9]*$/u.test(values.pr), `Invalid --pr: ${values.pr}`);
   let root;
   try {

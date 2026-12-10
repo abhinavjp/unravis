@@ -144,7 +144,7 @@ var toolShapes = map[string]shape{
 		hint:   "ask for one area with area",
 	},
 	"blackbox_get_record": {
-		stable: []string{"area", "startingPoint", "basedOn", "custom", "changes", "selected", "counters", "textSize", "note"},
+		stable: []string{"area", "startingPoint", "basedOn", "custom", "changes", "selected", "counters", "textSize", "processScope", "note"},
 	},
 	"blackbox_check_connection": {
 		untrusted: []string{"version"},
@@ -190,6 +190,11 @@ var toolShapes = map[string]shape{
 	"ops_case":     opsShape,
 	"ops_audit":    opsShape,
 	"ops_live":     opsLiveShape,
+	"logs_list":    logsListShape,
+	"logs_tail":    logsLinesShape,
+	"logs_search":  logsLinesShape,
+	"diag_status":  diagStatusShape,
+	"diag_bundle":  diagBundleShape,
 	"servers_list": {
 		rows:      "items",
 		untrusted: []string{"items[].name", "items[].host", "items[].minionIds[]", "items[].folders[].dirs[]"},

@@ -1,7 +1,10 @@
 package blackbox
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,6 +82,102 @@ func TestDiskCPUUtilityAndSwitches(t *testing.T) {
 	}
 	if grp.CPU.ContextSwitchesPerSec == nil || *grp.CPU.ContextSwitchesPerSec != 52000 {
 		t.Fatalf("ContextSwitchesPerSec = %v, want 52000", grp.CPU.ContextSwitchesPerSec)
+	}
+}
+
+// --- diskCpu: processor speed against its normal speed (% Processor Performance) ---
+
+const perfPath = `\Processor Information(_Total)\% Processor Performance`
+
+func collectDiskCPUThrice(t *testing.T, g *diskCPUGroup) *DiskCPUGroup {
+	t.Helper()
+	var grp *DiskCPUGroup
+	for i := 0; i < 3; i++ {
+		grp = collectDiskCPU(t, g, time.Unix(1000, 0).Add(time.Duration(i)*15*time.Second))
+	}
+	return grp
+}
+
+func TestDiskCPUReadsPerformancePath(t *testing.T) {
+	found := false
+	for _, p := range diskCPUPaths() {
+		found = found || p == perfPath
+	}
+	if !found {
+		t.Fatalf("diskCPUPaths() has no %s", perfPath)
+	}
+	specs := diskCPUSpecs([]string{perfPath})
+	if len(specs) == 0 {
+		t.Fatal("no spec for the performance path")
+	}
+	if s := specs[0]; s.Path != perfPath || s.Field != "perfPct" || s.Kind != KindPDHRate {
+		t.Fatalf("spec = %+v, want perfPct as a PDH rate (a cooked percentage like Processor Utility)", s)
+	}
+}
+
+// BL-1017: % Processor Performance is recorded by default as perfPct (see docs/blackbox/BL-1017-footprint.md).
+
+// Below 100 is throttling or power saving, above 100 is boost: both are real and neither is capped. The field travels in the JSON.
+func TestBL1017DiskCPUPerfPct(t *testing.T) {
+	for _, want := range []float64{61.5, 100, 118.25} {
+		pu := `\Processor Information(_Total)\% Processor Utility`
+		src := &fakeDiskSource{paths: []string{pu, perfPath}, readings: []CounterReading{okReading(pu, 40), okReading(perfPath, want)}}
+		grp := collectDiskCPUThrice(t, newTestDiskCPU(src))
+		if grp == nil || grp.CPU == nil || grp.CPU.PerfPct == nil || *grp.CPU.PerfPct != want {
+			t.Fatalf("PerfPct = %+v, want %v (never capped at 100)", grp, want)
+		}
+		if grp.CPU.UtilityPct == nil || *grp.CPU.UtilityPct != 40 {
+			t.Fatalf("UtilityPct = %v, want 40 beside the new counter", grp.CPU.UtilityPct)
+		}
+		b, err := json.Marshal(grp)
+		if err != nil || !strings.Contains(string(b), `"perfPct":`+fmt.Sprint(want)) {
+			t.Fatalf("JSON %s (err %v) lacks perfPct %v", b, err, want)
+		}
+	}
+}
+
+// The first two valid readings are warm-up, like every cooked PDH counter: nothing is emitted from them.
+func TestDiskCPUPerfPctWaitsForTwoBaselines(t *testing.T) {
+	src := &fakeDiskSource{paths: []string{perfPath}, readings: []CounterReading{okReading(perfPath, 80)}}
+	g := newTestDiskCPU(src)
+	for i := 0; i < 2; i++ {
+		if grp := collectDiskCPU(t, g, time.Unix(1000, 0).Add(time.Duration(i)*15*time.Second)); grp != nil {
+			t.Fatalf("round %d emitted %+v during warm-up", i, grp)
+		}
+	}
+	if grp := collectDiskCPU(t, g, time.Unix(1030, 0)); grp == nil || grp.CPU == nil || grp.CPU.PerfPct == nil || *grp.CPU.PerfPct != 80 {
+		t.Fatalf("third round = %+v, want perfPct 80", grp)
+	}
+}
+
+// A machine without the counter (older Windows, a VM, a server edition that leaves it out): the group stays quiet about it, never
+// an error and never a 0. The other counters keep recording and the JSON has no perfPct key.
+func TestDiskCPUPerfPctToleratedMissing(t *testing.T) {
+	pu := `\Processor Information(_Total)\% Processor Utility`
+	cases := map[string]*fakeDiskSource{
+		"path not opened":            {paths: []string{pu}, readings: []CounterReading{okReading(pu, 55)}},
+		"path opened but no reading": {paths: []string{pu, perfPath}, readings: []CounterReading{okReading(pu, 55)}},
+		"reading not valid": {paths: []string{pu, perfPath}, readings: []CounterReading{okReading(pu, 55),
+			{Path: perfPath, Value: 0, Status: 0xC0000BB8, OK: false}}},
+		"reading not a number": {paths: []string{pu, perfPath}, readings: []CounterReading{okReading(pu, 55),
+			okReading(perfPath, math.NaN())}},
+	}
+	for name, src := range cases {
+		grp := collectDiskCPUThrice(t, newTestDiskCPU(src))
+		if grp == nil || grp.CPU == nil || grp.CPU.UtilityPct == nil {
+			t.Fatalf("%s: group = %+v, want the utility reading kept", name, grp)
+		}
+		if grp.CPU.PerfPct != nil {
+			t.Fatalf("%s: PerfPct = %v, want absent (never 0)", name, *grp.CPU.PerfPct)
+		}
+		if b, _ := json.Marshal(grp); strings.Contains(string(b), "perfPct") {
+			t.Fatalf("%s: JSON %s names perfPct", name, b)
+		}
+	}
+	// Nothing but the missing counter: the group has nothing valid and is left out, as for any quiet group.
+	only := &fakeDiskSource{paths: []string{perfPath}}
+	if grp := collectDiskCPUThrice(t, newTestDiskCPU(only)); grp != nil {
+		t.Fatalf("group = %+v, want nil when the only counter is missing", grp)
 	}
 }
 

@@ -191,6 +191,9 @@ func (b *Budget) Expired() bool {
 	return b.hit[CapWall] // the context may have marked it already
 }
 
+// MaxOut is the cap on bytes printed (as lowered by the caller).
+func (b *Budget) MaxOut() int64 { return b.maxOut }
+
 // Rows, Read and Out say what has been used so far.
 func (b *Budget) Rows() int {
 	b.mu.Lock()

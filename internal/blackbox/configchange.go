@@ -50,6 +50,7 @@ const (
 	OpSQLQueryText  = "sql-query-text" // BL-808: switch query text on or off
 	OpKeepDays      = "keep-days"      // D8: how many days of history housekeeping keeps (keepDays)
 	OpKeepMaxGB     = "keep-maxgb"     // D8: the size cap of the history in GB (maxGB)
+	OpProcessScope  = "process-scope"  // BL-1018: record the busiest processes (top10, default) or every process (all)
 
 	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
 	OpSQLExtraRemove = "sql-extra-remove" // take one out
@@ -119,6 +120,7 @@ type ChangeOp struct {
 
 	KeepDays int     // OpKeepDays: 1-365 (0 is refused, never "leave as is")
 	MaxGB    float64 // OpKeepMaxGB: 0.1-10000
+	Scope    string  // OpProcessScope: top5, top10, top20, top50, top100, all (or legacy "top")
 }
 
 // FormatGB writes a size cap the way the person typed it: 3 or 3.5, never 3.000000 or an exponent.
@@ -181,6 +183,8 @@ func (op ChangeOp) Describe() string {
 		return "keep.days " + strconv.Itoa(op.KeepDays)
 	case OpKeepMaxGB:
 		return "keep.maxGB " + FormatGB(op.MaxGB)
+	case OpProcessScope:
+		return "record.processScope " + op.Scope
 	case OpSQLExtraAdd:
 		return "sql.extras add " + op.Extra
 	case OpSQLExtraRemove:
@@ -332,6 +336,24 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 			return cfg, refused(fmt.Sprintf("The settings would not be valid: \"maxGB\" must be %.1f to %d", minMaxGB, maxMaxGB))
 		}
 		out.MaxGB = op.MaxGB
+	case OpProcessScope:
+		lvl, err := ParseProcessScope(op.Scope)
+		if err != nil {
+			return cfg, refused("Say top5, top10, top20, top50, top100 or all.")
+		}
+		if lvl.Value == "all" {
+			if !out.Record.Processes {
+				return cfg, refused("Every process needs the process list. Turn the process list on first.")
+			}
+			out.Record.ProcessScope = "all"
+		} else {
+			// top5, top10, top20, top50, top100: write the value (top10 clears the key)
+			if lvl.Value == "top10" {
+				out.Record.ProcessScope = "" // the key stays absent
+			} else {
+				out.Record.ProcessScope = lvl.Value
+			}
+		}
 	default:
 		return cfg, refused("That change is not one the Blackbox makes.")
 	}

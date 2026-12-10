@@ -7,7 +7,7 @@
     "area": {"type": "string"}, "startingPoint": {"type": "string", "description": "the starting point the ticks match, or custom"}, "basedOn": {"type": "string"}, "custom": {"type": "boolean"},
     "changes": {"type": "integer", "description": "how many ticks differ from basedOn"}, "selected": {"type": "array", "items": {"type": "string"}, "description": "the ticked item ids; always-on items are not listed"},
     "counters": {"type": ["object", "null"], "description": "the parent tick of the Windows counters (SQL Server only)", "properties": {"state": {"enum": ["none", "some", "all"]}, "on": {"type": "integer"}, "total": {"type": "integer"}, "label": {"type": "string"}}},
-    "textSize": {"type": ["integer", "null"], "description": "characters of a heavy query's text kept (SQL Server only)"}, "note": {"type": "string"}}},
+    "textSize": {"type": ["integer", "null"], "description": "characters of a heavy query's text kept (SQL Server only)"}, "processScope": {"type": ["string", "null"], "enum": ["top5", "top10", "top20", "top50", "top100", "all", "top", null], "description": "how many programs the Recorder area records: top10 is the default (top means top10), up to all (Recorder only)"}, "note": {"type": "string"}}},
   "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
   "examples": [{"command": "unravis blackbox record get --area sql -o json"}, {"command": "unravis blackbox record get --area recorder -o json"}]
 }

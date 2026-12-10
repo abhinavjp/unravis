@@ -39,7 +39,16 @@ type IISWorker struct {
 
 type DiskCPUGroup struct {
 	Disks []DiskSplit `json:"disks,omitempty"`
-	CPU   *CPUSplit   `json:"cpu,omitempty"`
+	// Total is the machine-wide PhysicalDisk(_Total) average read and write time, the figure Perfmon shows. It is not a disk and
+	// never appears in Disks.
+	Total *DiskTotal `json:"total,omitempty"`
+	CPU   *CPUSplit  `json:"cpu,omitempty"`
+}
+
+// DiskTotal holds the all-disks-together latencies in milliseconds (PDH reports seconds; Collect converts).
+type DiskTotal struct {
+	ReadMs  *float64 `json:"readMs,omitempty"`
+	WriteMs *float64 `json:"writeMs,omitempty"`
 }
 
 type DiskSplit struct {
@@ -59,7 +68,10 @@ type CPUSplit struct {
 	// UtilityPct is the modern CPU load (Windows Task Manager's number, frequency
 	// aware, can pass 100 on boost). ContextSwitchesPerSec is the machine-wide
 	// switch rate: a jump with flat CPU points at thread thrash.
-	UtilityPct            *float64 `json:"utilityPct,omitempty"`
+	UtilityPct *float64 `json:"utilityPct,omitempty"`
+	// PerfPct is the processor's actual speed as a percent of its normal speed (% Processor Performance). Under 100 the processor
+	// ran slower than normal (power saving or heat); above 100 it boosted.
+	PerfPct               *float64 `json:"perfPct,omitempty"`
 	ContextSwitchesPerSec *float64 `json:"contextSwitchesPerSec,omitempty"`
 }
 

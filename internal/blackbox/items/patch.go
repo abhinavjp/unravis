@@ -35,6 +35,8 @@ type Patch struct {
 	// Record is the Recorder's three switches; Collectors is the Recorder's two collector rows by recorder id (true is on).
 	Record     map[string]bool
 	Collectors map[string]bool
+	// ProcessScope is the Recorder area only: "all" writes record.processScope, "top5"/"top10"/"top20"/"top50"/"top100" write their value (top10 clears the key), and empty clears it.
+	ProcessScope string
 }
 
 // NeedsPerItemChecks says whether saving this patch writes sql.checks, which only a recorder that reports the capability understands.
@@ -50,6 +52,12 @@ func ConfigPatchFromSelection(area string, sel Selection) (Patch, error) {
 	switch area {
 	case AreaRecorder:
 		p := Patch{Area: area, Record: map[string]bool{}, Collectors: map[string]bool{}}
+		// ProcessScope: write the value unless it's top10 (which clears the key)
+		if sel.ProcessScope != "" {
+			if lvl, err := blackbox.ParseProcessScope(sel.ProcessScope); err == nil && lvl.Value != "top10" {
+				p.ProcessScope = sel.ProcessScope
+			}
+		}
 		for _, k := range recordSwitches {
 			p.Record[k] = sel.Ticks[k]
 		}
@@ -124,6 +132,12 @@ func (p Patch) Settings() map[string]any {
 		record := map[string]any{}
 		for _, k := range recordSwitches {
 			record[k] = p.Record[k]
+		}
+		// ProcessScope: write the value unless it's top10 (which clears the key)
+		if p.ProcessScope != "" {
+			if lvl, err := blackbox.ParseProcessScope(p.ProcessScope); err == nil && lvl.Value != "top10" {
+				record["processScope"] = p.ProcessScope
+			}
 		}
 		out["record"] = record
 		off := map[string]any{}
@@ -227,6 +241,14 @@ func (p Patch) Apply(cfg *blackbox.Config) {
 		cfg.Record.Processes = p.Record["processes"]
 		cfg.Record.LogsCatalogue = p.Record["logsCatalogue"]
 		cfg.Record.CopyLogsOnSnapshot = p.Record["copyLogsOnSnapshot"]
+		// ProcessScope: "all" writes the value, top10 clears it, other levels write their value
+		if p.ProcessScope == "" {
+			cfg.Record.ProcessScope = ""
+		} else if lvl, err := blackbox.ParseProcessScope(p.ProcessScope); err == nil && lvl.Value == "top10" {
+			cfg.Record.ProcessScope = ""
+		} else {
+			cfg.Record.ProcessScope = p.ProcessScope
+		}
 		for id, on := range p.Collectors {
 			var off *bool
 			if !on {

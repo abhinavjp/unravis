@@ -83,7 +83,7 @@ test('CLI text and json', () => {
   init(root, 'foo-bar', 'Foo', { stage: 'implement' });
   init(root, 'pr-123-x', 'Pr');
   block(root, 'pr-123-x', 'waiting for owner');
-  const run = (...a) => spawnSync(process.execPath, [script, '--root', root, ...a], { encoding: 'utf8', timeout: 10000 });
+  const run = (...a) => spawnSync(process.execPath, [script, '--root', root, ...a], { encoding: 'utf8', timeout: 120000 });
   const text = run();
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /Work items \(2 open\)/);

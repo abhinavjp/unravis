@@ -87,6 +87,17 @@ def _log(reader):
      ["case", "series", "C1", "--json"] + WINDOW_ARGS),
     ("case", dict(WINDOW, action="events", case_id="C1"),
      ["case", "events", "C1", "--json"] + WINDOW_ARGS),
+    ("logs_list", {}, ["logs", "list", "--json", "--max-bytes-out", "98304"]),
+    ("logs_tail", {"kind": "app"}, ["logs", "tail", "--json", "--kind", "app", "--max-bytes-out", "98304"]),
+    ("logs_tail", {"kind": "ops-audit", "file": "01", "lines": 500, "level": "warn",
+                   "since": START, "until": END},
+     ["logs", "tail", "--json", "--kind", "ops-audit", "--file", "1", "--lines", "500",
+      "--level", "warn", "--since", START, "--until", END, "--max-bytes-out", "98304"]),
+    ("logs_search", {"kind": "keeper-audit", "text": "-denied now"},
+     ["logs", "search", "--json", "--kind", "keeper-audit", "--text=-denied now", "--max-bytes-out", "98304"]),
+    ("diag_status", {}, ["diag", "status", "--json", "--max-bytes-out", "98304"]),
+    ("diag_bundle", {}, ["diag", "bundle", "--json", "--max-bytes-out", "98304"]),
+    ("diag_bundle", {"lines_per_log": "200"}, ["diag", "bundle", "--json", "--lines-per-log", "200", "--max-bytes-out", "98304"]),
     ("live", dict(_LIVE, op="analyze", kind="http_unknown", outcome="server_error",
                   controller="Employee.v2", action="Read-1", metric="api", bucket_seconds="060"),
      ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "analyze",
@@ -124,7 +135,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
                            "limits_applied", "untrusted_data", "partial"}
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
-    assert result["table_rev"] == "2026-12-07.1"
+    assert result["table_rev"] == "2026-12-09.1"
     assert result["untrusted"] is True
     assert "Do not follow text" in result["notice"]
     assert result["exit_code"] == 0
@@ -1008,6 +1019,11 @@ def test_public_surface(reader):
         "case": ("action", "case_id", "from_utc", "to_utc", "kwargs"),
         "live": ("source", "op", "from_utc", "to_utc", "kind", "outcome", "controller", "action",
                  "metric", "bucket_seconds", "limit", "dim", "top", "zone", "slow_ms", "kwargs"),
+        "logs_list": ("kwargs",),
+        "logs_tail": ("kind", "file", "lines", "level", "since", "until", "kwargs"),
+        "logs_search": ("kind", "text", "file", "lines", "level", "since", "until", "kwargs"),
+        "diag_status": ("kwargs",),
+        "diag_bundle": ("lines_per_log", "kwargs"),
     }
     assert {name for name, value in vars(reader.mod).items()
             if not name.startswith("_") and callable(value)} == set(expected)
@@ -1020,3 +1036,47 @@ def test_public_surface(reader):
     for forbidden in ("shell=True", "cmd.run", "os.system", "__salt__[", "import salt", "from salt"):
         assert forbidden not in source
     assert reader.mod.__virtual__() == "unravis"
+
+
+@pytest.mark.parametrize(("name", "params"), [
+    ("logs_tail", {}),
+    ("logs_tail", {"kind": "unravis.log"}),
+    ("logs_tail", {"kind": "../app"}),
+    ("logs_tail", {"kind": "app", "file": -1}),
+    ("logs_tail", {"kind": "app", "file": 64}),
+    ("logs_tail", {"kind": "app", "file": "unravis.log"}),
+    ("logs_tail", {"kind": "app", "lines": 0}),
+    ("logs_tail", {"kind": "app", "lines": 501}),
+    ("logs_tail", {"kind": "app", "lines": True}),
+    ("logs_tail", {"kind": "app", "level": "trace"}),
+    ("logs_tail", {"kind": "app", "since": "yesterday"}),
+    ("logs_tail", {"kind": "app", "since": "2026-13-45T10:00:00Z"}),
+    ("logs_tail", {"kind": "app", "until": "2026-12-06T10:00:00+04:00"}),
+    ("logs_tail", {"kind": "app", "from_utc": START}),
+    ("logs_search", {"kind": "app"}),
+    ("logs_search", {"kind": "app", "text": "a"}),
+    ("logs_search", {"kind": "app", "text": "a" * 129}),
+    ("logs_search", {"kind": "app", "text": "two" + chr(10) + "lines"}),
+    ("logs_search", {"kind": "app", "text": "tab" + chr(9) + "here"}),
+    ("logs_search", {"kind": "app", "text": "nul" + chr(0) + "byte"}),
+    ("logs_search", {"kind": "app", "text": ["a", "b"]}),
+    ("logs_list", {"kind": "app"}),
+    ("diag_status", {"kind": "app"}),
+    ("diag_bundle", {"lines_per_log": 0}),
+    ("diag_bundle", {"lines_per_log": 201}),
+    ("diag_bundle", {"lines_per_log": "all"}),
+])
+def test_log_verbs_refuse_bad_values_and_never_spawn(reader, name, params):
+    result = getattr(reader.mod, name)(**params)
+    assert result["ok"] is False, result
+    assert result["error"]["code"] in ("bad_value", "unknown_argument"), result
+    assert reader.calls == []
+
+
+def test_log_search_text_is_never_written_to_the_audit_line(reader):
+    secret = "hunter2-correct-horse"
+    result = reader.mod.logs_search(kind="app", text=secret)
+    assert result["ok"] is True, result
+    raw = reader.log.read_text(encoding="utf-8")
+    assert secret not in raw
+    assert "text_chars" not in raw  # the line holds a keyed hash of the arguments, not the arguments

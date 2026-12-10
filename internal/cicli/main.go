@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/localci"
+	"api-audit-explorer/internal/winhide"
 )
 
 const version = "0.1.0"
@@ -419,6 +420,7 @@ func loadConfig(path, workdir string) (*localci.LocalConfig, error) {
 
 func gitOut(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...) //nolint:gosec // fixed binary, controlled arguments
+	winhide.Hide(cmd)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err
@@ -609,6 +611,7 @@ var ghAuthToken = func(environ []string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", "auth", "token")
+	winhide.Hide(cmd)
 	cmd.Env = environ
 	out, err := cmd.Output()
 	if err != nil {

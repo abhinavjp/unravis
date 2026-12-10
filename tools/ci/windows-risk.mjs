@@ -75,7 +75,7 @@ function arg(name, dflt) { const i = process.argv.indexOf(name); return i > 0 ? 
 
 function main() {
   const base = arg('--base', 'origin/develop'), head = arg('--head', 'HEAD');
-  const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 << 20 });
+  const git = (...a) => execFileSync('git', a, { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20 });
   const mb = git('merge-base', base, head).trim();
   const patch = git('diff', '-U0', '-M', '--diff-filter=d', mb, head, '--', '*.go');
   let hits = scanPatch(patch);

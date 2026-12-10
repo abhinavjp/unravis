@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseBacklog } from '../completeness/lib/backlog.mjs';
 import { FactoryError, findRoot, parseArgs, requireValid } from './lib/cli-util.mjs';
-import { listItems, readState, unmetGates } from './lib/state.mjs';
+import { handRecordedGates, listItems, readState, unmetGates } from './lib/state.mjs';
 
 const ID = '[A-Z][A-Z0-9]*-\\d+[a-z]?';
 const DEPS = new RegExp(
@@ -49,6 +49,7 @@ function workItems(states) {
     rows.push({
       item: state.item, stage: state.stage, state: blockers.length ? 'blocked' : 'active',
       next: unmet[0] ?? null, blockers, at: state.stages[state.stage].updatedAt,
+      handRecorded: handRecordedGates(state),
     });
   }
   // Blocked first, then stale first.
@@ -94,7 +95,8 @@ export function formatText(queue, { limit = 15, note = '' } = {}) {
     const detail = w.state === 'blocked'
       ? `stage ${w.stage}: ` + w.blockers.map((b) => `open blocker ${b.id}: ${trim(b.text, 80)}`).join('; ')
       : `stage ${w.stage}, next gate: ${w.next ?? 'advance'}`;
-    lines.push(`  ${w.state.padEnd(9)} ${w.item}  ${detail}`);
+    const manual = (w.handRecorded ?? []).map(({ name }) => `${name} (hand-recorded)`).join(', ');
+    lines.push(`  ${w.state.padEnd(9)} ${w.item}  ${detail}${manual ? `; ${manual}` : ''}`);
   }
   if (note) lines.push(note);
   lines.push(`Ready backlog (top ${Math.min(limit, queue.counts.ready)} of ${queue.counts.ready})`);

@@ -81,7 +81,7 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {
 		"area": jsonType("string"), "startingPoint": jsonType("string"), "basedOn": jsonType("string"), "custom": jsonType("boolean"), "changes": jsonType("integer"),
-		"selected": jsonType("array"), "counters": jsonType("object", "null"), "textSize": jsonType("integer", "null"), "note": jsonType("string"),
+		"selected": jsonType("array"), "counters": jsonType("object", "null"), "textSize": jsonType("integer", "null"), "processScope": jsonType("string", "null"), "note": jsonType("string"),
 	},
 	"blackbox_set_record": {
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
@@ -111,6 +111,11 @@ var stableTypes = map[string]map[string]any{
 	"ops_case":       opsOutputTypes,
 	"ops_audit":      opsOutputTypes,
 	"ops_live":       opsOutputTypes,
+	"logs_list":      opsOutputTypes,
+	"logs_tail":      opsOutputTypes,
+	"logs_search":    opsOutputTypes,
+	"diag_status":    opsOutputTypes,
+	"diag_bundle":    opsOutputTypes,
 	"servers_list":   {"items": jsonType("array"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"servers_plan": {

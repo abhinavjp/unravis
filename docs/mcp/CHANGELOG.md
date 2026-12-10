@@ -6,6 +6,18 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 10
+
+BL-1022: five read-only tools that are the MCP door of `unravis logs` and `unravis diag` (docs/ops/LOGS-AND-DIAGNOSTICS.md): `logs_list`, `logs_tail`, `logs_search`, `diag_status` and `diag_bundle`. They let an AI that is helping fetch Unravis's own logs and a one-page health picture itself, instead of asking the person to run a command and paste the output. Like the ops tools they start the signed `bin\unravis.exe logs ... --json` (or `diag ...`) as a child process with a fixed argument list, so the command line's rules hold by construction.
+
+- `logs_list` and `diag_status` take no input. `logs_tail` takes `kind` (`app`, `crash`, `setup` or `blackbox`; required) and optional `file` (0 is the newest), `lines` (1 to 500), `level`, `since` and `until`. `logs_search` takes the same plus `text` (required, a literal of 2 to 128 characters). `diag_bundle` takes optional `linesPerLog` (1 to 200). A log is named by its kind and a file by its number: no path, no file name, no pattern is accepted.
+- Every line is scrubbed of secrets before it is counted, searched or shown, and every line is untrusted text: the envelope lists `data.lines[].text` (and `data.tails` for `diag_bundle`, `data.logs[].files[].name` for `logs_list`) under `untrusted.paths`. `coverage` partial means a cap cut the answer (at most 8 MiB read, 500 lines, about 96 KiB out): ask for fewer lines or a narrower range.
+- The administrator-only logs are not reachable here (`unravis ops logs` serves them). The tools are refused on a scoped bridge, share the 12 calls a minute and the one-call-at-a-time limit of the ops tools, and never change anything. They are in Code mode as `unravis.logs_list`, `unravis.logs_tail`, `unravis.logs_search`, `unravis.diag_status` and `unravis.diag_bundle`.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_check_connection`, `blackbox_get_fix_script`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`, `ops_live`, `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 9
 
 OPS-R4b-5 (BL-990): one more read-only tool, `ops_live`, the MCP door of `unravis ops live` (docs/ops/OPS-READER-SPEC.md section 6). It asks the Unravis key keeper of this PC for ONE typed read of ONE saved MongoDB audit source that an administrator marked AI-readable, through the signed `bin\unravis.exe ops live --json` run as a child process, exactly like the four ops tools of contract 7 (a fixed argument list built from typed, validated input, a scrubbed environment, no stdin, 90 seconds, one call at a time, 12 a minute, `--max-bytes-out 98304`, refused on a scoped bridge). The tool never takes a password, a query, a file or a path. Not checked against a real key keeper service or a real MongoDB source yet.

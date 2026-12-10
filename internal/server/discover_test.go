@@ -53,8 +53,16 @@ func discRow(date string, sec int) string {
 	return fmt.Sprintf("%s 00:00:%02d 192.0.2.10 GET /api/orders - 443 - 192.0.2.99 Mozilla/5.0 200 0 0 12\n", date, sec)
 }
 
-func discSiteXML(id, physical, inner string) string {
-	return `<site name="web-a ` + discSentinel + `" id="` + id + `">` +
+// discSiteXML is a site with no name attribute and the marker in an attribute
+// the scan does not keep. discNamedSiteXML gives it a name, which is kept.
+func discSiteXML(id, physical, inner string) string { return discNamedSiteXML("", id, physical, inner) }
+
+func discNamedSiteXML(name, id, physical, inner string) string {
+	nameAttr := ""
+	if name != "" {
+		nameAttr = `name="` + name + `" `
+	}
+	return `<site ` + nameAttr + `serverAutoStart="` + discSentinel + `" id="` + id + `">` +
 		`<application path="/" applicationPool="pool-a"><virtualDirectory path="/" physicalPath="` + physical + `" userName="` + discSentinel + `" password="` + discSentinel + `" /></application>` +
 		`<bindings><binding protocol="https" bindingInformation="198.51.100.7:443:web-a.example.test ` + discSentinel + `" /></bindings>` +
 		inner + `</site>`
@@ -1370,5 +1378,34 @@ func TestImportRunWindowFiltersAnImporterWithoutAProbe(t *testing.T) {
 	evs, rep, err = run(importer.Window{})
 	if err != nil || len(evs) != 4 || len(rep.KnownGaps) != 0 {
 		t.Fatalf("open window: events %d gaps %v err %v", len(evs), rep.KnownGaps, err)
+	}
+}
+
+func TestDiscoverScanCarriesTheIISSiteName(t *testing.T) {
+	f := newDiscFix(t, nil)
+	xml := discAppHostXML(discNamedSiteXML("Shop", "1", `D:\Sites\web-a`, `<logFile directory="`+discLogDir+`" />`))
+	f.fe.FS.AddFile(discAppHost, int64(len(xml)), discDay, []byte(xml))
+	id := f.startScan()
+	sc := f.waitScan(id)
+	fd := f.iisFinding(sc)
+	if fd.Display != "Shop (W3SVC1): u_ex010912.log and 1 more" || fd.SiteNames["W3SVC1"] != "Shop" || len(fd.Sites) != 1 || fd.Sites[0] != "W3SVC1" {
+		t.Errorf("finding = %q %v %v", fd.Display, fd.Sites, fd.SiteNames)
+	}
+	// The name is in the JSON the web wizard, the CLI and the tools read.
+	raw := f.req(http.MethodGet, "/api/discover/scans/"+id, "").Body.String()
+	if !strings.Contains(raw, `"siteNames":{"W3SVC1":"Shop"}`) || !strings.Contains(raw, `"display":"Shop (W3SVC1): u_ex010912.log and 1 more"`) {
+		t.Errorf("scan JSON = %s", raw)
+	}
+}
+
+func TestDiscoverScanNamelessSiteHasNoSiteNames(t *testing.T) {
+	f := newDiscFix(t, nil)
+	id, sc := f.scan()
+	fd := f.iisFinding(sc)
+	if fd.Display != "W3SVC1 (u_ex010912.log and 1 more)" || len(fd.SiteNames) != 0 {
+		t.Errorf("finding = %q %v", fd.Display, fd.SiteNames)
+	}
+	if raw := f.req(http.MethodGet, "/api/discover/scans/"+id, "").Body.String(); strings.Contains(raw, "siteNames") {
+		t.Errorf("a finding without names has no siteNames key: %s", raw)
 	}
 }

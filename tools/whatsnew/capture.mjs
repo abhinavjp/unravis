@@ -92,7 +92,7 @@ async function startDemo(exe) {
   child.stderr.on('data', (d) => { log += d; });
   const stop = () => {
     if (child.exitCode === null) {
-      if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
       else child.kill('SIGKILL');
     }
     try { rmSync(work, { recursive: true, force: true }); } catch { /* a leftover temp folder is harmless */ }
