@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "item": "bl1048-whatsnew-build",
+  "title": "Backlog: BL-1048 What's new window design, BL-1049 no false Unreachable during a recorder restart",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Backlog: BL-1048 What's new window design, BL-1049 no false Unreachable during a recorder restart"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1048-whatsnew-build\",\"thread\":null,\"backlog\":[\"BL-1048\",\"BL-1049\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1048-whatsnew-build",
+    "thread": null,
+    "backlog": [
+      "BL-1048",
+      "BL-1049"
+    ]
+  }
+}
