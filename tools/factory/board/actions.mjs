@@ -96,6 +96,22 @@ function noGithubWrites(run) {
   };
 }
 
+function runRefusal(reason) {
+  if (reason === 'paused') return 'The factory is paused.';
+  const level = /^effective autonomy below level (\d+)$/u.exec(reason ?? '');
+  if (level) return `This action needs autonomy level ${level[1]} or higher.`;
+  const messages = {
+    'not allow-listed auto action': 'This action is not allowed from the board.',
+    'task not in watchdog allow-list': 'This task is not allowed from the board.',
+    'worktree inventory unknown': 'The factory could not check which work folders are in use.',
+    'branch is checked out by a builder': 'A builder is already using this branch.',
+    'branch is unavailable or checked out': 'The branch is unavailable or already in use.',
+    'branch head or worktree changed': 'The branch or its work folder changed.',
+    'state change rejected by factory': 'The factory rejected the state change.',
+  };
+  return messages[reason] ?? (typeof reason === 'string' && reason ? `The action was refused: ${reason}.` : 'The action was refused.');
+}
+
 async function observeForBoard(root) {
   const exec = promisify(execFile);
   const runner = createRunner({ exec: (command, args, options) => {
@@ -128,9 +144,9 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
   const guardedRun = noGithubWrites(run);
   let serial = Promise.resolve();
   const authority = (minimum) => {
-    if (isPaused(env)) return 'paused';
-    if (effectiveLevel({ root, run: guardedRun }) < minimum) return `effective autonomy below level ${minimum}`;
-    return isPaused(env) ? 'paused' : null;
+    if (isPaused(env)) return 'The factory is paused.';
+    if (effectiveLevel({ root, run: guardedRun }) < minimum) return `This action needs autonomy level ${minimum} or higher.`;
+    return isPaused(env) ? 'The factory is paused.' : null;
   };
   async function log(type, result) {
     const record = await store.createRequest({ actionKey: `board-audit:${randomBytes(32).toString('hex')}`,
@@ -333,7 +349,9 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
         } else {
           const facts = await getFacts(root);
           const results = runActions([action], { root, env, run: guardedRun, act: true, facts, now });
-          outcome = { status: results[0]?.result === 'refused' ? 403 : 200, data: { result: results[0] } };
+          const refused = results[0]?.result === 'refused';
+          outcome = { status: refused ? 403 : 200, data: { result: results[0],
+            ...(refused ? { error: runRefusal(results[0]?.reason) } : {}) } };
         }
       } else if (type === 'ask-preview') outcome = { status: 200, data: preview };
       else {
@@ -347,6 +365,11 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
           schedulePreviews();
           outcome = { status: 200, data: { result: 'queued', requestId: request.id } };
         }
+      }
+      if (type.startsWith('ask') && outcome.status === 200) {
+        const autonomyLevel = effectiveLevel({ root, run: guardedRun });
+        outcome.data.autonomyLevel = autonomyLevel;
+        outcome.data.startsWhen = autonomyLevel >= 2 ? 'now' : 'autonomy level 2';
       }
       if (!await store.setStatus(entry.id, 'Done', { token: lease.lease.token, result: outcome })) {
         throw new Error('Action outcome unavailable');
