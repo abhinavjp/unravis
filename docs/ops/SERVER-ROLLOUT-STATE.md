@@ -33,11 +33,13 @@ nachi ran this by hand on BG-SRV-UK-01 in a normal (non-SYSTEM) PowerShell, user
 What this proves: the installed `unravis` and its one-shot reader start on UK-01 and report their limits. What it does not prove: the reader pin in `HKLM\SOFTWARE\Unravis`, the SYSTEM identity path, any real read, the Salt module, or SQL, retention and BL-804.
 The reader now also has `logs` and `diag` verbs (BL-1022).
 
-Next read-only checks on UK-01 (flags as in `docs/ops/OPS-READER-SPEC.md`; `unravis ops <verb> --help` is the final word) (nachi in the same terminal, or through the Salt `unravis.*` module once the Salt admin deploys it; each only reads; send the output back):
+Next read-only checks on UK-01 (flags as in `docs/ops/OPS-READER-SPEC.md`; `unravis ops <verb> --help` is the final word; where they differ, the source wins) (nachi in the same terminal, or through the Salt `unravis.*` module once the Salt admin deploys it; each only reads; send the output back):
 
-1. `unravis ops coverage --json`: per data type first and last record, gaps, `retention`, and the `sql` verdict (expect `too-many-rights` if the SQL recorder runs with profile "everything").
-2. `unravis ops blackbox --from <UTC now minus 1h>Z --to <UTC now>Z --events --summary --json`: reads real samples and events. Look for `events:1000:timeout` (BL-804).
-3. `unravis ops diag status --json` and `unravis ops logs search` on the `blackbox` kind for `events:1000|read-cap:events`.
+1. In an **elevated** PowerShell (the reader's audit folder `C:\ProgramData\Unravis\ops-audit` is SYSTEM and Administrators only; a normal shell gets `INTERNAL: The audit log could not be opened` on 2026-12-10).
+   Every data verb needs `--from` and `--to` (UTC with `Z`, at most 24 hours, ending before now), also `ops coverage`. `--summary` and `--events` cannot be combined.
+   `unravis ops coverage --from <UTC>Z --to <UTC>Z --json`: per data type first and last record, gaps, `retainedFrom`, staleness.
+2. `unravis ops blackbox --from <UTC>Z --to <UTC>Z --summary --json`, then the same with `--events` instead of `--summary`: real samples and events. Look for `events:1000:timeout` (BL-804).
+3. `unravis ops diag status --json`. If it still fails when elevated, run `Get-Acl C:\ProgramData\Unravis\ops-audit | fl`.
 4. `Get-ItemProperty HKLM:\SOFTWARE\Unravis | select OpsReader*` and compare `OpsReaderSHA256` with `(Get-FileHash 'C:\Program Files\Unravis\bin\unravis.exe').Hash` (the reader pin, OPS-R4B-I1).
 5. `unravis-blackbox sql-status --json` (SQL state and rights verdict) and `unravis-blackbox config show --json` (`keepDays`, `maxGB`).
 
@@ -75,3 +77,9 @@ BL-850 and BL-851 (Servers copy, owned by the remote server connect thread, not 
 
 The three threads above have nothing more to build for this rollout. The runbook is the one place for the steps; this note is the one place for the state.
 Update this file when a step passes or fails (date, what was read, what was changed), not the threads.
+
+## Finding 2026-12-10 (nachi's first run of the reader on UK-01, rc.88, normal shell)
+
+- `ops coverage` without a window: refused (INVALID_ARGUMENT, start time missing). The code needs a window on coverage; `OPS-READER-SPEC.md` still says it takes none. Spec to fix.
+- `ops blackbox ... --summary --events`: refused (cannot be combined). Spec line 22 shows both; spec to fix.
+- `ops diag status`: INTERNAL "audit log could not be opened". Probably a non-elevated shell against the admin-only audit folder; unconfirmed. If it also fails elevated, the folder or its access list is missing (installer, OPS-R4B-I1).
