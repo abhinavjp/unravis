@@ -40,6 +40,9 @@ test('served board preserves navigation and blocks writes', { skip: !browserAvai
   try {
     await page.goto(url + '#/overview?pv=needs');
     await page.locator('#proto-cur').waitFor();
+    const sampleApproval = page.locator('.cols4 a.ci[data-item="import-popup"]');
+    assert.match(await sampleApproval.innerText(), /Waits for your approval/);
+    assert.match(await sampleApproval.innerText(), /sample/);
     await page.locator('.cols4 a.ci').first().click();
     const panel = page.locator('#panel:not([hidden])');
     await panel.locator('[data-testid=pane]').waitFor();
@@ -69,6 +72,22 @@ test('served board preserves navigation and blocks writes', { skip: !browserAvai
     assert.equal(await page.locator('#ask').isDisabled(), true);
     assert.equal(await page.locator('[data-approve-open]').isDisabled(), true);
     assert.equal(await page.locator('[data-changes-open]').isDisabled(), true);
+    await page.goto(url + '#/jobs?pv=first');
+    await page.locator('#proto-cur').waitFor();
+    assert.doesNotMatch(await page.locator('#main').innerText(), /The hub does not answer\. The counts/);
+    await page.goto(url + '#/health?pv=first');
+    await page.locator('#proto-cur').waitFor();
+    assert.doesNotMatch(await page.locator('#h-n').locator('..').innerText(), /Hub does not answer/);
+    await page.goto(url + '#/efficiency?pv=first');
+    await page.locator('#proto-cur').waitFor();
+    assert.doesNotMatch(await page.locator('#main').innerText(), /GitHub could not be read/);
+    await page.goto(url + '#/overview?pv=healthy');
+    await page.locator('#proto-cur').waitFor();
+    assert.match(await page.locator('[data-testid=three-speed]').innerText(), /4 min check, 12 min full CI\s*sample/);
+    await page.goto(url + '#/efficiency?pv=healthy');
+    await page.locator('#proto-cur').waitFor();
+    assert.match(await page.locator('#h-sp').locator('..').innerText(), /4 min slowest 1 in 10 \(sample\)/);
+    assert.doesNotMatch(await page.locator('#h-sp').locator('..').innerText(), /n = null runs/);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(url + '#/overview');
     await page.locator('#proto-cur').waitFor();

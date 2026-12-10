@@ -10,6 +10,7 @@ import vm from 'node:vm';
 import { createBoardServer } from '../server.mjs';
 import { collect } from '../collect.mjs';
 import { checkBuild, checkHash, verify } from './verify.mjs';
+import { fixtureSnapshot } from '../../../prototypes/gates/factory-board/built-fixtures.mjs';
 
 const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const script = /<script>\n([\s\S]*)\n<\/script>/u.exec(html)[1];
@@ -347,4 +348,69 @@ test('gate record date and note remain available to the prototype detail', async
   assert.equal(gate.note, 'Recorded detail');
   const ui = await render(value, { hash: '#/work/alpha' });
   assert.match(ui.element('main').innerHTML, /Recorded detail/u);
+});
+
+test('previews distinguish sample approval from unknown observations', async () => {
+  const value = await fixtureSnapshot();
+  assert.equal(value.items.find((item) => item.item === 'import-popup').truth, 'unknown');
+  assert.equal(value.desk.count.unknown, true);
+  const ui = await render(value, { hash: '#/overview?pv=needs' });
+  const card = ui.element('main').innerHTML.match(/<a class="ci [^"]*"[^>]*data-item="import-popup"[^>]*>[\s\S]*?<\/a>/u)?.[0] ?? '';
+  assert.match(card, /Waits for your approval/u);
+  assert.match(card, /sample/u);
+  ui.location.hash = '#/overview';
+  ui.listeners['window:hashchange'][0].fn();
+  const realCard = ui.element('main').innerHTML.match(/<a class="ci [^"]*"[^>]*data-item="import-popup"[^>]*>[\s\S]*?<\/a>/u)?.[0] ?? '';
+  assert.doesNotMatch(realCard, /Waits for your approval|sample/u);
+  ui.location.hash = '#/overview?pv=gate';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /desk could not be fully read/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /Nothing needs you\./u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /GitHub could not be read/u);
+  ui.location.hash = '#/overview?pv=first';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /A new factory with no work yet/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /hub does not answer/iu);
+  for (const route of ['jobs', 'health']) {
+    ui.location.hash = `#/${route}?pv=first`;
+    ui.listeners['window:hashchange'][0].fn();
+    assert.doesNotMatch(ui.element('main').innerHTML, /The hub does not answer\. The counts|Hub<\/b> does not answer/iu, route);
+  }
+  ui.location.hash = '#/efficiency?pv=first';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.doesNotMatch(ui.element('main').innerHTML, /GitHub could not be read/u);
+  assert.match(ui.element('main').innerHTML, /not measured yet/u);
+  ui.location.hash = '#/efficiency?pv=gate';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.doesNotMatch(ui.element('main').innerHTML, /GitHub could not be read/u);
+  ui.location.hash = '#/efficiency?pv=source';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /GitHub could not be read/u);
+  const known = structuredClone(value);
+  const item = known.items.find((entry) => entry.item === 'import-popup');
+  item.merged = false;
+  item.truth = 'in-progress';
+  known.desk.count.unknown = false;
+  known.desk.count.values = [0];
+  known.numbers.speed = { ...known.numbers.speed, unknown: false, values: [180, 300],
+    text: '180 s check, 300 s full CI', source: 'observed timing' };
+  known.details.timing.pr = { n: 7, p90: 180, median: 120 };
+  known.details.timing.ci = { n: 8, p90: 300, median: 240 };
+  const knownUi = await render(known, { hash: '#/overview?pv=needs' });
+  const knownCard = knownUi.element('main').innerHTML.match(/<a class="ci [^"]*"[^>]*data-item="import-popup"[^>]*>[\s\S]*?<\/a>/u)?.[0] ?? '';
+  assert.match(knownCard, /Waits for your approval/u);
+  assert.match(knownCard, /sample/u);
+  assert.match(knownUi.element('main').innerHTML, /3<\/span> min check, <span data-num>5<\/span> min full CI/u);
+  knownUi.location.hash = '#/efficiency?pv=healthy';
+  knownUi.listeners['window:hashchange'][0].fn();
+  assert.match(knownUi.element('main').innerHTML, /n = 7 runs/u);
+  assert.match(knownUi.element('main').innerHTML, /n = 8 runs/u);
+  ui.location.hash = '#/overview?pv=healthy';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /4<\/span> min check, <span data-num>12<\/span> min full CI<span class="sm">sample<\/span>/u);
+  ui.location.hash = '#/efficiency?pv=healthy';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /4 min<\/b> slowest 1 in 10 \(sample\)/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /n = null runs/u);
+  assert.match(ui.element('main').innerHTML, /n = unknown runs/u);
 });

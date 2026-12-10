@@ -1886,20 +1886,25 @@ cardFacts = (item, tone, conductorOn) => {
   const facts = originalCardFacts(item, tone, conductorOn);
   facts.sample ||= !!item.sample || item.rows.some((row) => row.sample);
   if (!item.merged && !conductorOn) facts.owner =
-    LIVE.desk.items.some((row) => row.item === item.item) ? 'Waits for you' : 'unknown';
+    item.sampleNeed || LIVE.desk.items.some((row) => row.item === item.item) ? 'Waits for you' : 'unknown';
   return facts;
 };
 const originalItemPhrase = itemPhrase;
 itemPhrase = (item) => item.merged && !item.failed.length && !item.unproven.length &&
   item.rows.some((row) => row.liveLabel === 'Unknown')
   ? ['Checks unknown', 'warn'] : originalItemPhrase(item);
+let modelPreview = null;
 const originalDerive = derive;
 derive = (item, approvals, changes) => {
   const result = originalDerive(item, approvals, changes);
   const raw = LIVE.items.find((i) => i.item === item.item);
   const deskItem = LIVE.desk.items.some((row) => row.item === item.item);
+  // This preview deliberately adds an approval to the import item. Allow the
+  // prototype to construct that labelled sample even if its real status is unknown.
+  const sampleApproval = modelPreview === 'needs' && item.item === 'import-popup' &&
+    result.truth === 'in-progress';
   if (raw && !item.simMerged && !item.sv && !result.failed.length &&
-      (raw.merged === null && !deskItem || item.blockers.length && !deskItem && raw.merged !== true)) {
+      !sampleApproval && (raw.merged === null && !deskItem || item.blockers.length && !deskItem && raw.merged !== true)) {
     result.truth = result.group = 'unknown';
     result.line = 'Status unknown';
   }
@@ -1933,8 +1938,32 @@ itemPane = (F, id) => {
 
 const originalModel = model;
 model = (sc) => {
-  const F = originalModel(sc);
-  if (F.loading || F.firstRun) return F;
+  const previousPreview = modelPreview;
+  modelPreview = sc;
+  let F;
+  try { F = originalModel(sc); } finally { modelPreview = previousPreview; }
+  if (F.loading) return F;
+  if (F.firstRun) {
+    // The first-run preview invents an empty factory. Missing observations do
+    // not mean its hub is down or that GitHub rejected a read.
+    F.problems = F.problems.filter((p) => !['hub', 'gh'].includes(p.key));
+    F.blocked = F.blocked.filter((r) => r.problem !== 'hub');
+    F.board = F.board.filter((r) => r.row?.problem !== 'hub');
+    F.hub = { ...F.hub, ok: true, running: 0, waiting: 0 };
+    F.hubWaiting = 0;
+    F.blockedN = F.blocked.length;
+    F.blindN = F.problems.filter((p) => p.cls === 'blind').length;
+    F.noteN = F.problems.filter((p) => p.cls === 'note').length;
+    F.blockedUnknown = F.blindN > 0;
+    F.blockedShow = F.blockedUnknown ? (F.blockedN ? `${F.blockedN}+` : '?') : String(F.blockedN);
+    F.unhealthy = F.blockedN + F.blindN + F.noteN;
+    F.fig.blocked = F.blockedShow;
+    F.fig.board = F.board.length;
+    F.fig.health = F.unhealthy;
+    F.fig.jobs = 0;
+    F.state = homeState(F);
+    return F;
+  }
   // No hub reachability or ledger was supplied. An absent observation is not
   // evidence that a hub is down. Keep the explicitly invented hub previews.
   if (!['hub', 'several', 'disconnected'].includes(sc)) {
@@ -2019,7 +2048,7 @@ model = (sc) => {
 const originalInbox = inboxHome;
 inboxHome = (F) => {
   const html = originalInbox(F);
-  if (F.sc !== 'real' || !LIVE.desk.count.unknown || F.needs.length) return html;
+  if (F.firstRun || F.loading || !LIVE.desk.count.unknown || F.needs.length) return html;
   return html.replace(/<p class="calm">[\s\S]*?<\/p>/, '<p class="empty">Unknown: the desk could not be fully read.</p>');
 };
 const originalDelivered = deliveredLine;
@@ -2042,21 +2071,35 @@ const originalGroupedBoard = groupedBoard;
 groupedBoard = (F, sel, cap) => F.sc === 'real' && !F.board.length && !LIVE.sources.items.complete
   ? '<p class="empty">Work items: unknown.</p>' : originalGroupedBoard(F, sel, cap);
 const originalNumbers = threeNumbers;
+const speedModel = (F, speed) => !speed.unknown && speed.values.length >= 2
+  ? { st: 'ok', pr: speed.values[0], ci: speed.values[1],
+    over: speed.values[0] > F.lim.fastGateSeconds || speed.values[1] > F.lim.fullCiSeconds }
+  : { st: 'unknown' };
+const speedDetails = (html, speed) => !speed.unknown && speed.values.length >= 2
+  ? html.replace('Slowest pull request check, then full CI.', `${esc(speed.text)}. ${esc(speed.source)}. Slowest pull request check, then full CI.`)
+  : html.replace('unknown</span><span class="sub">GitHub could not be read, so speed is not known.',
+    `${esc(speed.unknown ? 'not measured yet' : speed.text)}${speed.sample ? ' <span class="sm">sample</span>' : ''}</span><span class="sub">${esc(speed.source)}.`);
 threeNumbers = (F) => {
-  if (F.sc !== 'real') return originalNumbers(F);
+  if (F.sc !== 'real') {
+    if (F.speedSample) {
+      const pr = F.speed[0][1].p90, ci = F.speed[1][1].p90;
+      return originalNumbers({ ...F, three: { ...F.three, speed: { st: 'ok', pr, ci,
+        over: pr > F.lim.fastGateSeconds || ci > F.lim.fullCiSeconds } } });
+    }
+    if (F.firstRun || F.loading || ['source', 'several'].includes(F.sc)) return originalNumbers(F);
+    const speed = LIVE.numbers.speed;
+    return speedDetails(originalNumbers({ ...F, three: { ...F.three, speed: speedModel(F, speed) },
+      speedSample: !!speed.sample }), speed);
+  }
   const { proven: proof, speed, handsOff: hands } = LIVE.numbers;
-  const speedPair = !speed.unknown && speed.values.length >= 2;
   const t = {
     verified: { n: proof.unknown ? '?' : proof.values[0] ?? '?', m: proof.unknown ? '?' : proof.values[1] ?? '?' },
-    speed: !speedPair ? { st: 'unknown' } : { st: 'ok', pr: speed.values[0], ci: speed.values[1],
-      over: speed.values[0] > F.lim.fastGateSeconds || speed.values[1] > F.lim.fullCiSeconds },
+    speed: speedModel(F, speed),
     hands: hands.unknown ? { st: 'none' } : { st: 'sample', text: hands.text },
   };
   let html = originalNumbers({ ...F, three: t, speedSample: !!speed.sample, verifiedSample: !!proof.sample });
   if (proof.unknown) html = html.replace(`${dn('?')} of ${dn('?')}`, 'not measured yet');
-  if (!speedPair) html = html.replace('unknown</span><span class="sub">GitHub could not be read, so speed is not known.',
-    `${esc(speed.unknown ? 'not measured yet' : speed.text)}${speed.sample ? ' <span class="sm">sample</span>' : ''}</span><span class="sub">${esc(speed.source)}.`);
-  else html = html.replace('Slowest pull request check, then full CI.', `${esc(speed.text)}. ${esc(speed.source)}. Slowest pull request check, then full CI.`);
+  html = speedDetails(html, speed);
   if (!hands.unknown && !hands.sample) html = html.replace(`${dn(hands.text)}<span class="sm">sample</span>`, dn(hands.text));
   return html;
 };
@@ -2170,15 +2213,17 @@ pageHealth = (F) => {
 };
 const originalEfficiency = pageEfficiency;
 pageEfficiency = (F) => {
-  let html = originalEfficiency(F)
+  const view = F.speedSample ? { ...F, gh: 'ok', speed: F.speed.map(([name, measure, ...rest]) =>
+    [name, { ...measure, n: Number.isSafeInteger(measure.n) && measure.n >= 0 ? measure.n : 'unknown' }, ...rest]) } : F;
+  let html = originalEfficiency(view)
   .replace('<b>8 to 10 min</b> for a full run, target 5 min. Not measured by this board', '<b>not measured yet</b> for a full run, target 5 min. Not measured by this board')
   .replace('0 of ? in the evidence report', 'unknown in the evidence report')
   .replace('0 were written afterwards from notes', 'unknown were written afterwards from notes')
   .replace('(all lanes, 0 jobs)', '(all lanes, unknown jobs)');
-  if (F.sc === 'real') {
+  if (!F.speedSample && !['source', 'several'].includes(F.sc)) {
     const speed = LIVE.numbers.speed;
     for (const [index, label] of ['Pull request check', 'Full CI'].entries()) {
-      const value = speed.unknown ? 'not measured yet' : `${mins(speed.values[index])}${speed.sample ? ' (sample)' : ''}. ${esc(speed.source)}`;
+      const value = F.firstRun || speed.unknown ? 'not measured yet' : `${mins(speed.values[index])}${speed.sample ? ' (sample)' : ''}. ${esc(speed.source)}`;
       html = html.replace(new RegExp(`<tr><th scope="row">${label}</th>[\\s\\S]*?</tr>`),
         `<tr><th scope="row">${label}</th><td colspan="3">${value}</td></tr>`);
     }
