@@ -154,8 +154,12 @@ function projectItem(state, { github, git, facts, rounds, dailyGates, sample, re
       const statusRecord = list(github?.heads?.[head]?.statuses).find((s) => s.context === `factory/${name}`);
       const manual = record?.manual === true || statusRecord?.description?.endsWith(' (hand-recorded)') === true;
       const evidence = list(gate?.evidence).filter((ref) => typeof ref === 'string');
-      let evidenceVerified = false;
-      try { evidenceVerified = evidence.length > 0 && evidence.every((ref) => resolves(ref) === true); } catch { /* Unknown evidence. */ }
+      const evidenceStatus = evidence.map((ref) => {
+        let verified = false;
+        try { verified = resolves(ref, gate?.rev) === true; } catch { /* Unknown evidence. */ }
+        return { ref, status: verified ? 'verified' : 'unverified' };
+      });
+      const evidenceVerified = evidenceStatus.length > 0 && evidenceStatus.every((entry) => entry.status === 'verified');
       const failed = gate?.state === 'fail' || record?.result === 'fail' && (!record.rev || record.rev === head);
       const valid = !failed && gate?.state === 'pass' && fullSha(head) && gate.rev === head && evidenceVerified;
       const status = valid ? 'proven' : failed ? 'failed'
@@ -163,6 +167,8 @@ function projectItem(state, { github, git, facts, rounds, dailyGates, sample, re
       const result = gate?.state && gate.state !== 'unknown' ? gate.state : record?.result ?? previous?.state ?? 'unknown';
       return { stage, name, result, status, rev: gate?.rev ?? record?.rev ?? null,
         evidence: evidence.length ? evidence : list(record?.evidence).filter((ref) => typeof ref === 'string'),
+        evidenceStatus: evidence.length ? evidenceStatus : list(record?.evidence).filter((ref) => typeof ref === 'string')
+          .map((ref) => ({ ref, status: 'unverified' })),
         manual, label: `${status === 'unproven' ? 'Recorded, unproven' : status === 'proven' ? 'Proven' : status === 'failed' ? 'Failed' : 'Unknown'}${manual ? ' (hand-recorded)' : ''}`,
         sample: !!(itemSample || record?.sample || gate?.sample || previous?.sample),
         ...(previous ? { lastKnown: safe(previous, {}) } : {}) };
@@ -236,12 +242,15 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
   const speedInput = metrics.speed;
   const speedAt = sourceTime(speedInput, null);
   const pr = speedInput?.pr, ci = speedInput?.ci;
-  const speedKnown = Number.isSafeInteger(pr?.n) && pr.n > 0 && finite(pr.p90) &&
+  const speedKnown = !speedInput?.unknown && Number.isSafeInteger(pr?.n) && pr.n > 0 && finite(pr.p90) &&
     Number.isSafeInteger(ci?.n) && ci.n > 0 && finite(ci.p90);
-  const speed = number(speedKnown ? [pr.p90, ci.p90] : null, { source: speedInput?.source ?? 'check timing',
+  const speedStale = speedAt && Date.parse(speedAt) <= clock && clock - Date.parse(speedAt) > 14 * 86400000;
+  const speed = number(speedKnown && !speedStale ? [pr.p90, ci.p90] : null, { source: speedInput?.source ?? 'check timing',
     at: speedAt, now: clock, sample: !!(sample || speedInput?.sample),
     text: speedKnown ? `${pr.p90} s check, ${ci.p90} s full CI` : undefined,
     size: speedKnown ? Math.min(pr.n, ci.n) : null });
+  if (speedStale) { speed.reason = 'stale'; speed.text = 'unknown-stale'; }
+  else if (speedInput?.unknown) speed.reason = speedInput.reason;
   const hands = metrics.handsOff;
   const handsKnown = Number.isSafeInteger(hands?.automatic) && hands.automatic >= 0 &&
     Number.isSafeInteger(hands?.total) && hands.total > 0 && hands.automatic <= hands.total;
@@ -284,7 +293,7 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
   const state = failed ? { word: 'Stuck', sentence: `${failed.title} has a failed check.` }
     : desk.length ? { word: 'Needs you', sentence: incomplete ? 'Something needs you; other conditions are unknown.' : 'Something needs you.' }
       : deliveredFailure ? { word: 'Problem', sentence: `${deliveredFailure.title} was delivered with a failed check.` }
-        : deliveredUnproven ? { word: 'Problem', sentence: `${deliveredUnproven.title} was delivered with checks not proven.` }
+        : deliveredUnproven ? { word: 'Cannot tell', sentence: `${deliveredUnproven.title} was delivered with checks not proven.` }
       : incomplete ? { word: 'Cannot tell', sentence: 'Some factory observations are unknown or stale.' }
         : { word: 'Healthy', sentence: 'No problems were observed.' };
   const deskCount = number(Array.isArray(rounds) && Array.isArray(conductor?.plan) && !roundRows.some((r) => r.kind === 'unknown') ? [desk.length] : null,

@@ -7,8 +7,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createBoardServer } from './server.mjs';
+import { collect } from './collect.mjs';
 
-const fixture = JSON.parse(fs.readFileSync(new URL('../../../docs/prototypes/factory-board/capture/snapshot.json', import.meta.url), 'utf8'));
+const fixture = collect({ now: () => Date.parse('2026-12-10T12:00:00Z') });
 const factory = fileURLToPath(new URL('../factory.mjs', import.meta.url));
 
 async function start(t, options = {}) {
@@ -79,8 +80,10 @@ test('path-traversal-refused', async (t) => {
 
 test('snapshot-endpoint-valid', async (t) => {
   let calls = 0;
-  const { address } = await start(t, { getSnapshot: async () => ({ ...fixture, capturedAt: `request-${++calls}` }) });
+  let clock = 0;
+  const { address } = await start(t, { now: () => clock, getSnapshot: async () => ({ ...fixture, capturedAt: `request-${++calls}` }) });
   const first = await request(address, '/api/snapshot');
+  clock += 20000;
   const second = await request(address, '/api/snapshot?fresh=1');
   assert.equal(first.status, 200);
   assert.match(first.headers['content-type'], /^application\/json/u);
@@ -116,4 +119,46 @@ test('snapshot-failure-is-unavailable', async (t) => {
   const response = await request(address, '/api/snapshot');
   assert.equal(response.status, 503);
   assert.equal(response.body, 'Snapshot unavailable');
+});
+
+test('cache shares in-flight work, expires, and never serves stale on failure', async (t) => {
+  let clock = 1000, calls = 0, release;
+  const { address } = await start(t, { now: () => clock, getSnapshot: () => {
+    calls++;
+    if (calls === 1) return new Promise((resolve) => { release = resolve; });
+    if (calls === 3) throw new Error('offline');
+    return { ...fixture, capturedAt: `capture-${calls}` };
+  } });
+  const first = request(address, '/api/snapshot');
+  const second = request(address, '/api/snapshot');
+  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  release({ ...fixture, capturedAt: 'original' });
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(calls, 1);
+  assert.equal(JSON.parse(a.body).capturedAt, 'original');
+  assert.equal(b.body, a.body);
+  clock += 19999;
+  assert.equal(JSON.parse((await request(address, '/api/snapshot')).body).capturedAt, 'original');
+  assert.equal(calls, 1);
+  clock++;
+  assert.equal(JSON.parse((await request(address, '/api/snapshot')).body).capturedAt, 'capture-2');
+  assert.equal(calls, 2);
+  clock += 20000;
+  assert.equal((await request(address, '/api/snapshot')).status, 503);
+  assert.equal(JSON.parse((await request(address, '/api/snapshot')).body).capturedAt, 'capture-4');
+  assert.equal(calls, 4);
+});
+
+test('cache age is measured from an earlier snapshot capture', async (t) => {
+  let clock = Date.parse('2026-12-10T12:00:30Z'), calls = 0;
+  const { address } = await start(t, { now: () => clock, getSnapshot: () => {
+    calls++;
+    return { ...fixture, capturedAt: new Date(clock - (calls === 1 ? 15000 : 0)).toISOString() };
+  } });
+  const first = await request(address, '/api/snapshot');
+  clock += 4999;
+  assert.equal((await request(address, '/api/snapshot')).body, first.body);
+  clock++;
+  assert.notEqual((await request(address, '/api/snapshot')).body, first.body);
+  assert.equal(calls, 2);
 });

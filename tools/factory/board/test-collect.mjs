@@ -11,7 +11,8 @@ const at = '2026-12-10T12:00:00.000Z';
 const now = () => Date.parse(at);
 const head = 'a'.repeat(40);
 const ref = 'https://example.test/check';
-const round = JSON.parse(fs.readFileSync(new URL('../../../.forge/factory-complete/decisions/R1.round.json', import.meta.url), 'utf8').replace(/^\uFEFF/u, ''));
+const round = { ...JSON.parse(fs.readFileSync(new URL('../../../docs/factory/vision/decisions/R1.round.json', import.meta.url), 'utf8').replace(/^\uFEFF/u, '')),
+  item: 'factory-complete', roundId: 'R1', revision: 1 };
 const stages = ['discover', 'prototype', 'clarify', 'spec', 'plan', 'implement', 'review', 'merge'];
 const state = (item, stage = 'implement') => ({
   schema: 1, item, title: item, stage,
@@ -139,11 +140,13 @@ test('unproven-not-passed', () => {
   const noMergedChecks = collect(observedMerged);
   assert.equal(noMergedChecks.items[0].truth, 'merged-unverified');
   assert.equal(noMergedChecks.numbers.proven.unknown, true);
+  assert.equal(noMergedChecks.state.word, 'Cannot tell');
   f.resolves = () => false;
   let result = collect(f);
   assert.equal(result.items[0].truth, 'merged-unverified');
   assert.ok(result.items[0].gates.every((gate) => gate.status === 'unproven'));
   assert.deepEqual(result.numbers.proven.values, [0, 1]);
+  assert.equal(result.state.word, 'Cannot tell');
   f.resolves = () => true;
   f.facts.items.delivered.packets.rev = 'b'.repeat(40);
   result = collect(f);
@@ -170,6 +173,21 @@ test('unproven-not-passed', () => {
   assert.equal(old.lastKnown.state, 'pass');
   assert.equal(lastKnown.numbers.proven.unknown, true);
   assert.equal(lastKnown.sources.items.source, 'daily snapshot (last known)');
+});
+
+test('speed is unknown when the newest measured run is over fourteen days old', () => {
+  const f = fixture();
+  const age = 14 * 86400000;
+  f.metrics = { speed: { observedAt: new Date(now() - age).toISOString(),
+    pr: { p90: 10, n: 2 }, ci: { p90: 20, n: 3 } } };
+  assert.deepEqual(collect(f).numbers.speed.values, [10, 20]);
+  f.metrics.speed.observedAt = new Date(now() - age - 1).toISOString();
+  const speed = collect(f).numbers.speed;
+  assert.equal(speed.unknown, true);
+  assert.equal(speed.reason, 'stale');
+  assert.equal(speed.text, 'unknown-stale');
+  assert.equal(speed.ageMs, age + 1);
+  assert.deepEqual(speed.values, []);
 });
 
 test('sample-data-tagged', () => {

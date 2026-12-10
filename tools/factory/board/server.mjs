@@ -38,8 +38,23 @@ function reply(res, status, body, type = 'text/plain; charset=utf-8') {
   res.end(body);
 }
 
-export function createBoardServer({ root, getSnapshot = collect, staticDir = uiDir } = {}) {
+export function createBoardServer({ root, getSnapshot = collect, staticDir = uiDir, now = Date.now } = {}) {
   const routes = new Map();
+  let cache, inFlight;
+  function snapshot() {
+    const at = now();
+    if (cache && at >= cache.at && at - cache.at < 20000) return Promise.resolve(cache.value);
+    if (!inFlight) {
+      inFlight = Promise.resolve().then(() => getSnapshot({ root })).then((value) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid snapshot');
+        const completedAt = now();
+        const capturedAt = Date.parse(value.capturedAt);
+        cache = { value, at: Number.isFinite(capturedAt) && capturedAt <= completedAt ? capturedAt : completedAt };
+        return value;
+      }).finally(() => { inFlight = undefined; });
+    }
+    return inFlight;
+  }
   const register = (method, route, handler) => {
     if (typeof method !== 'string' || !/^[A-Z]+$/u.test(method) ||
         typeof route !== 'string' || pathname(route) !== route || typeof handler !== 'function') {
@@ -51,9 +66,8 @@ export function createBoardServer({ root, getSnapshot = collect, staticDir = uiD
   };
   register('GET', '/api/snapshot', async (_req, res) => {
     try {
-      const snapshot = await getSnapshot({ root });
-      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) throw new Error('Invalid snapshot');
-      reply(res, 200, JSON.stringify(snapshot), 'application/json; charset=utf-8');
+      const value = await snapshot();
+      reply(res, 200, JSON.stringify(value), 'application/json; charset=utf-8');
     } catch {
       reply(res, 503, 'Snapshot unavailable');
     }

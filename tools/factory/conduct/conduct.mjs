@@ -14,8 +14,10 @@ import { createStore } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import { observe } from '../observe/index.mjs';
-import { createRunner } from '../observe/lib.mjs';
+import { createRunner, guard } from '../observe/lib.mjs';
 import { readSessions } from '../observe/sessions.mjs';
+import { readHubJobs } from '../observe/hub.mjs';
+import { readUsage } from '../observe/usage.mjs';
 import { readRounds } from '../rounds/read.mjs';
 import { readTouches } from '../touch/touch.mjs';
 import { evaluateGuard as evaluateMergeGuard } from '../merge/guard.mjs';
@@ -956,7 +958,8 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
 // Run the actual dry-run pipeline with disposable bookkeeping, while reading
 // requests, ledger, sessions and other inputs from the real state directory.
 export async function conductForBoard({ root = process.cwd(), env = process.env, stateDir,
-  run = runCommand, getFacts, getRounds = readRounds, now = Date.now, deadlineMs = 45000 } = {}) {
+  run = runCommand, getFacts, getRounds = readRounds, now = Date.now, deadlineMs = 45000,
+  observerMs = 12000, hubMs = 9000, onFacts, boardReaders = {}, hubs } = {}) {
   if (!path.isAbsolute(stateDir ?? '')) throw new Error('temporary state directory required');
   const local = localDir(env);
   const tempEnv = { ...env, LOCALAPPDATA: stateDir, UNRAVIS_FACTORY_DIR: path.join(stateDir, 'factory') };
@@ -965,11 +968,13 @@ export async function conductForBoard({ root = process.cwd(), env = process.env,
   const result = await conduct({ root, env: tempEnv, run, now, deadlineMs,
     getFacts: async () => {
       const runner = createRunner({ timeoutMs: 10000 });
-      const facts = getFacts ? await getFacts() : await observe({ budgetMs: Math.min(deadlineMs, 35000), runner: {
+      const facts = getFacts ? await getFacts() : await observe({ budgetMs: Math.min(deadlineMs, observerMs), hubs, runner: {
         git: (args) => runner.git(args, { cwd: root, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }),
         gh: (args) => runner.gh(args, { cwd: root, windowsHide: true }),
         fetch: runner.fetch,
-      }, readers: { sessions: () => readSessions({ stateDir: local }) } });
+      }, readers: { ...boardReaders, sessions: boardReaders.sessions ?? (() => readSessions({ stateDir: local })),
+        hub: (hub) => guard(() => (boardReaders.hub ?? readHubJobs)(hub, { timeoutMs: hubMs }), { timeoutMs: hubMs }),
+        usage: () => guard(() => (boardReaders.usage ?? readUsage)({ timeoutMs: hubMs }), { timeoutMs: hubMs }) } });
       const prepush = prepushLogs(facts?.prepush ?? readPrepush(root, run), env);
       let attestationReader;
       try {
@@ -1015,7 +1020,9 @@ export async function conductForBoard({ root = process.cwd(), env = process.env,
           items[item] = { ...items[item], attestationReader: items[item]?.attestationReader ?? attestationReader };
         }
       }
-      return { ...facts, items, prepush };
+      const enriched = { ...facts, items, prepush };
+      onFacts?.(enriched);
+      return enriched;
     },
     getLedger: () => ledger(root, path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl')),
     getRequests: () => requests,

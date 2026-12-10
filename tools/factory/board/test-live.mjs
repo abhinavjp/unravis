@@ -19,7 +19,8 @@ import { createBoardServer } from './server.mjs';
 
 const at = '2026-12-10T12:00:00.000Z';
 const now = () => Date.parse(at);
-const round = JSON.parse(fs.readFileSync(new URL('../../../.forge/factory-complete/decisions/R1.round.json', import.meta.url), 'utf8').replace(/^\uFEFF/u, ''));
+const round = { ...JSON.parse(fs.readFileSync(new URL('../../../docs/factory/vision/decisions/R1.round.json', import.meta.url), 'utf8').replace(/^\uFEFF/u, '')),
+  item: 'factory-complete', roundId: 'R1', revision: 1 };
 
 test('live sources project known data and preserve unknowns', async () => {
   const state = { item: 'example', stage: 'implement', stages: {}, links: {}, blockers: [] };
@@ -147,6 +148,219 @@ test('metrics use real PR workflow durations and do not infer missing values', a
   assert.deepEqual(metrics.speed.ci, { n: 3, p90: 300 });
   assert.ok(calls.every((call) => call.options.windowsHide && call.args[0] === 'api' && call.args.length === 2));
   assert.deepEqual(await readMetrics({ root: '/test', facts: { github: { unknown: true } }, runner }), {});
+});
+
+test('metrics timestamp comes from the newest used run, not the read time', async () => {
+  const old = now() - 20 * 86400000;
+  const runner = { gh: async (args) => ({ value: JSON.stringify(args[1].includes('workflows?')
+    ? { workflows: [{ name: 'Fast gate', state: 'active', id: 1 }, { name: 'CI', state: 'active', id: 2 }] }
+    : { workflow_runs: [
+      { event: args[1].includes('/1/') ? 'pull_request' : 'push', conclusion: 'success',
+        run_started_at: new Date(old - 10000).toISOString(), created_at: new Date(old).toISOString() },
+      { event: 'ignored', conclusion: 'success', run_started_at: at, updated_at: at },
+    ] }) }) };
+  const metrics = await readMetrics({ root: process.cwd(), facts: {}, now, runner });
+  assert.equal(metrics.speed.observedAt, new Date(old).toISOString());
+  const snapshot = await collectLive({ root: process.cwd(), now, sources: {
+    conduct: () => ({}), rounds: () => [], daily: () => null, metrics: () => metrics,
+  } });
+  assert.equal(snapshot.numbers.speed.unknown, true);
+  assert.equal(snapshot.numbers.speed.reason, 'stale');
+  assert.equal(snapshot.numbers.speed.ageMs, 20 * 86400000);
+});
+
+test('metrics command timeout remains a timeout even after partial results', async () => {
+  const runner = { gh: async (args) => {
+    if (args[1].includes('workflows?')) return { value: JSON.stringify({ workflows: [
+      { name: 'Fast gate', state: 'active', id: 1 }, { name: 'CI', state: 'active', id: 2 },
+    ] }) };
+    if (args[1].includes('/2/')) return { unknown: true, reason: 'timeout' };
+    return { value: JSON.stringify({ workflow_runs: [{ event: 'pull_request', conclusion: 'success',
+      run_started_at: new Date(now() - 10000).toISOString(), updated_at: at }] }) };
+  } };
+  const metrics = await readMetrics({ root: process.cwd(), now, runner });
+  assert.equal(metrics.speed.reason, 'timeout');
+  assert.deepEqual(metrics.speed.pr, { n: 1, p90: 10 });
+  const result = await collectLive({ root: process.cwd(), now, sources: {
+    conduct: () => ({}), rounds: () => [], daily: () => null, metrics: () => metrics,
+  } });
+  assert.equal(result.sources.metrics.reason, 'timeout');
+  assert.equal(result.numbers.speed.reason, 'timeout');
+  assert.deepEqual(result.numbers.speed.values, []);
+});
+
+test('evidence is resolved at the gate revision and external references remain unverified', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-rev-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const source = fileURLToPath(new URL('../../../', import.meta.url));
+  const root = path.join(dir, 'repo');
+  const git = (cwd, args) => {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git(dir, ['clone', '--no-hardlinks', source, root]);
+  const head = git(root, ['rev-parse', 'HEAD']);
+  git(root, ['remote', 'set-url', 'origin', 'https://dummy:secret@example.test/owner/project.git']);
+  const tracked = 'tools/factory/board/collect.mjs';
+  fs.rmSync(path.join(root, ...tracked.split('/')));
+  fs.writeFileSync(path.join(root, 'untracked.txt'), 'not in the commit');
+  const state = { item: 'demo', stage: 'implement', stages: {}, links: { pr: 1 }, blockers: [] };
+  const facts = { generatedAt: at, git: { snapshots: [
+    { ref: 'origin/develop', items: { demo: { value: state } } },
+    { ref: head, items: { demo: { value: state } } },
+  ] }, github: { value: { pulls: [{ number: 1, state: 'open', head: { sha: head, ref: 'demo' } }],
+    truncated: { pulls: false }, heads: {} } }, items: { demo: { packets: { state: 'pass', rev: head, evidence: tracked } } } };
+  const options = { root, now, sources: { conduct: () => ({ facts, conductor: { plan: [], passTime: at } }),
+    rounds: () => [], daily: () => null, metrics: () => ({}) } };
+  const gate = async (ref) => {
+    facts.items.demo.packets.evidence = ref;
+    return (await collectLive(options)).items[0].gates.find((g) => g.name === 'packets-verified');
+  };
+  assert.equal((await gate(tracked)).status, 'proven');
+  assert.equal((await gate(path.join(root, ...tracked.split('/')))).status, 'proven');
+  for (const ref of ['untracked.txt', 'https://example.test/proof', path.join(dir, 'outside.txt')]) {
+    const result = await gate(ref);
+    assert.equal(result.status, 'unproven');
+    assert.deepEqual(result.evidenceStatus, [{ ref, status: 'unverified' }]);
+  }
+  const fileUrlGate = await gate(pathToFileURL(path.join(root, ...tracked.split('/'))).href);
+  assert.equal(fileUrlGate.status, 'unproven');
+  assert.equal(fileUrlGate.evidenceStatus[0].status, 'unverified');
+  const result = await collectLive(options);
+  assert.equal(result.repo, 'owner/project');
+  assert.equal(result.host, 'local');
+  assert.equal(JSON.stringify(result).includes('secret'), false);
+});
+
+test('profile file URLs are redacted throughout the live snapshot', async () => {
+  const win = 'file:///C:/Users/Alice/AppData/Local/Unravis/factory/results/proof.json';
+  const home = path.join(os.tmpdir(), 'board-profile-alice');
+  const unix = pathToFileURL(path.join(home, 'private', 'proof.json')).href;
+  const result = await collectLive({ root: process.cwd(), env: { USERPROFILE: 'C:\\Users\\Alice', HOME: home }, now,
+    sources: { conduct: () => ({}), rounds: () => [], metrics: () => ({}),
+      daily: () => ({ summary: { evidence: [win, unix, 'file:///C:/Users/Alice'] } }) } });
+  assert.deepEqual(result.details.daily.summary.evidence, ['local-state:proof.json', 'local-state:proof.json', 'local-state:profile']);
+  assert.equal(JSON.stringify(result).includes('Alice'), false);
+  assert.equal(JSON.stringify(result).includes(home), false);
+});
+
+test('completed sources publish partial snapshots before a stalled source', async () => {
+  const progress = [];
+  const result = await collectLive({ root: process.cwd(), now, sourceTimeoutMs: 30,
+    onProgress: (snapshot) => progress.push(snapshot), sources: {
+      conduct: () => new Promise(() => {}), rounds: () => [], daily: () => null,
+      metrics: () => ({ speed: { observedAt: at, pr: { n: 1, p90: 5 }, ci: { n: 1, p90: 9 } } }),
+    } });
+  assert.ok(progress.some((snapshot) => snapshot.numbers.speed.values.join(',') === '5,9'));
+  assert.deepEqual(result.numbers.speed.values, [5, 9]);
+  assert.equal(result.sources.conductor.reason, 'timeout');
+});
+
+test('worker deadline returns completed partial sources', { skip: process.platform === 'win32' }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'board-slow-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(path.join(root, '.forge'));
+  fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nsleep 2\nexit 1\n', { mode: 0o755 });
+  const changes = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, LOCALAPPDATA: path.join(root, 'local'),
+    HUB_TOKEN_FILE: path.join(root, 'missing-token'), HUB_ENV: path.join(root, 'missing-hub') };
+  const original = Object.fromEntries(Object.keys(changes).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, changes);
+  t.after(() => { for (const [key, value] of Object.entries(original)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  } });
+  const result = await collectSnapshot({ root, timeoutMs: 500 });
+  assert.deepEqual(validateSnapshot(result), []);
+  assert.equal(result.sources.conductor.reason, 'timeout');
+  assert.equal(result.sources.metrics.reason, 'timeout');
+  assert.equal(result.numbers.speed.reason, 'timeout');
+});
+
+test('default endpoint survives stalled GitHub and caches the partial snapshot', { skip: process.platform === 'win32' }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'board-slow-endpoint-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(path.join(root, '.forge'));
+  fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nexec sleep 15\n', { mode: 0o755 });
+  const changes = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, LOCALAPPDATA: path.join(root, 'local'),
+    HUB_TOKEN_FILE: path.join(root, 'missing-token'), HUB_ENV: path.join(root, 'missing-hub') };
+  const original = Object.fromEntries(Object.keys(changes).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, changes);
+  t.after(() => { for (const [key, value] of Object.entries(original)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  } });
+  const board = createBoardServer({ root });
+  const address = await board.listen();
+  t.after(() => board.close());
+  const request = () => new Promise((resolve, reject) => {
+    http.get(`http://127.0.0.1:${address.port}/api/snapshot`, (res) => {
+      let body = '';
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, body }));
+    }).on('error', reject);
+  });
+  let start = performance.now();
+  const first = await request();
+  const firstMs = performance.now() - start;
+  assert.equal(first.status, 200);
+  assert.ok(firstMs < 30000, `first request took ${firstMs} ms`);
+  const snapshot = JSON.parse(first.body);
+  assert.equal(snapshot.sources.observer.github.reason, 'timeout');
+  assert.equal(snapshot.sources.metrics.reason, 'timeout');
+  start = performance.now();
+  const second = await request();
+  const secondMs = performance.now() - start;
+  assert.equal(second.body, first.body);
+  assert.ok(secondMs < 1000, `cached request took ${secondMs} ms`);
+  t.diagnostic(`stalled GitHub: first ${firstMs.toFixed(0)} ms, cached ${secondMs.toFixed(0)} ms`);
+});
+
+test('source timeouts preserve other parts and partial observations', async () => {
+  const facts = { generatedAt: at, git: { snapshots: [{ ref: 'origin/develop', items: {} }] },
+    github: { value: { pulls: [], truncated: { pulls: false } } }, hub: { unknown: true, reason: 'timeout' } };
+  const never = () => new Promise(() => {});
+  const progress = [];
+  const result = await collectLive({ root: process.cwd(), now, sourceTimeoutMs: 30, sources: {
+    conduct: ({ onFacts }) => { onFacts(facts); return never(); }, rounds: () => [], daily: () => null, metrics: never,
+  }, onProgress: (snapshot) => progress.push(snapshot) });
+  assert.equal(result.sources.conductor.reason, 'timeout');
+  assert.equal(result.sources.hub.reason, 'timeout');
+  assert.equal(result.sources.metrics.reason, 'timeout');
+  assert.equal(result.numbers.speed.reason, 'timeout');
+  assert.deepEqual(result.lanes[0].count.values, [0]);
+  assert.ok(progress.some((snapshot) => snapshot.lanes[0].count.values[0] === 0 &&
+    snapshot.sources.hub.reason === 'timeout'));
+  assert.deepEqual(validateSnapshot(result), []);
+});
+
+test('a slow hub does not discard healthy observer facts', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'board-hub-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let observed;
+  const result = await conductForBoard({ root, env: { LOCALAPPDATA: path.join(root, 'real') }, stateDir: path.join(root, 'temp'),
+    deadlineMs: 3000, observerMs: 1000, hubMs: 20, hubs: { local: { name: 'local' }, remote: { name: 'remote' } },
+    onFacts: (facts) => { observed = facts; }, run: () => ({ status: 1, stdout: '' }),
+    boardReaders: {
+      github: async () => ({ value: { pulls: [], truncated: { pulls: false } } }),
+      git: async () => ({ snapshots: [{ ref: 'origin/develop', items: {} }] }),
+      hub: async (hub) => hub.name === 'local' ? { value: { jobs: [], truncated: false } } : new Promise(() => {}),
+      usage: async () => ({ value: { pct5h: 10, pct7d: 20 } }),
+      sessions: async () => ({ episodes: {}, escalation: {} }),
+    } });
+  assert.equal(observed.hub.remote.reason, 'timeout');
+  assert.equal(observed.hub.local.value.truncated, false);
+  assert.deepEqual(result.facts.github.value.pulls, []);
+  const snapshot = await collectLive({ root, sources: {
+    conduct: () => result, rounds: () => [], daily: () => null, metrics: () => ({}),
+  } });
+  assert.equal(snapshot.sources.hub.remote.reason, 'timeout');
+  assert.equal(snapshot.sources.hub.local.unknown, false);
+  assert.equal(snapshot.sources.observer.github.unknown, false);
 });
 
 test('CLI validates before printing and accepts once', async () => {
