@@ -1,6 +1,9 @@
 package blackbox
 
 import (
+	"encoding/json"
+	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -192,5 +195,74 @@ func TestDiskCPURegisteredMandatory(t *testing.T) {
 	}
 	if reg.optional {
 		t.Fatal("diskCpu registered optional, want mandatory (false)")
+	}
+}
+
+// BL-1019: the PhysicalDisk(_Total) aggregate is recorded as its own block (the figure Perfmon shows as _Total), in milliseconds, and is never a
+// row of the disk list.
+func TestBL1019DiskCPUTotalLatencies(t *testing.T) {
+	rp, wp := `\PhysicalDisk(0 C:)\Avg. Disk sec/Read`, `\PhysicalDisk(0 C:)\Avg. Disk sec/Write`
+	trp, twp := `\PhysicalDisk(_Total)\Avg. Disk sec/Read`, `\PhysicalDisk(_Total)\Avg. Disk sec/Write`
+	src := &fakeDiskSource{
+		paths: []string{rp, wp, `\PhysicalDisk(1 D:)\Avg. Disk sec/Read`, trp, twp},
+		readings: []CounterReading{okReading(rp, 0.001), okReading(wp, 0.002), okReading(`\PhysicalDisk(1 D:)\Avg. Disk sec/Read`, 0.003),
+			okReading(trp, 0.0025), okReading(twp, 0.0125)},
+	}
+	grp := collectDiskCPU(t, newTestDiskCPU(src), time.Unix(1000, 0))
+	if grp == nil || grp.Total == nil || grp.Total.ReadMs == nil || grp.Total.WriteMs == nil {
+		t.Fatalf("group = %+v, want a total block with both latencies", grp)
+	}
+	if got := *grp.Total.ReadMs; got < 2.4999 || got > 2.5001 {
+		t.Fatalf("Total.ReadMs = %v, want 2.5 (0.0025 s x 1000)", got)
+	}
+	if got := *grp.Total.WriteMs; got < 12.4999 || got > 12.5001 {
+		t.Fatalf("Total.WriteMs = %v, want 12.5", got)
+	}
+	if len(grp.Disks) != 2 {
+		t.Fatalf("disks = %+v, want the 2 real disks only (the total is not a disk row)", grp.Disks)
+	}
+	for _, d := range grp.Disks {
+		if strings.Contains(d.Name, "Total") {
+			t.Fatalf("the aggregate leaked into the disk list: %+v", grp.Disks)
+		}
+	}
+	b, err := json.Marshal(grp)
+	if err != nil || !strings.Contains(string(b), `"total":{"readMs":2.5`) {
+		t.Fatalf("JSON %s (err %v) lacks the total block", b, err)
+	}
+}
+
+// A host without a _Total instance (or an unreadable one) keeps its per-disk rows and has no total: no error, never 0, no JSON key.
+func TestDiskCPUTotalToleratedMissing(t *testing.T) {
+	rp := `\PhysicalDisk(0 C:)\Avg. Disk sec/Read`
+	trp := `\PhysicalDisk(_Total)\Avg. Disk sec/Read`
+	for name, src := range map[string]*fakeDiskSource{
+		"no total path":     {paths: []string{rp}, readings: []CounterReading{okReading(rp, 0.001)}},
+		"total not read":    {paths: []string{rp, trp}, readings: []CounterReading{okReading(rp, 0.001)}},
+		"total not valid":   {paths: []string{rp, trp}, readings: []CounterReading{okReading(rp, 0.001), {Path: trp, Status: 0xC0000BB8, OK: false}}},
+		"total not numeric": {paths: []string{rp, trp}, readings: []CounterReading{okReading(rp, 0.001), okReading(trp, math.NaN())}},
+	} {
+		grp := collectDiskCPU(t, newTestDiskCPU(src), time.Unix(1000, 0))
+		if grp == nil || len(grp.Disks) != 1 || grp.Total != nil {
+			t.Fatalf("%s: group = %+v, want one disk and no total", name, grp)
+		}
+		if b, _ := json.Marshal(grp); strings.Contains(string(b), "total") {
+			t.Fatalf("%s: JSON %s names a total", name, b)
+		}
+	}
+	// Only the total is readable: the group still carries it.
+	only := &fakeDiskSource{paths: []string{trp}, readings: []CounterReading{okReading(trp, 0.004)}}
+	if grp := collectDiskCPU(t, newTestDiskCPU(only), time.Unix(1000, 0)); grp == nil || grp.Total == nil || len(grp.Disks) != 0 {
+		t.Fatalf("total only: group = %+v", grp)
+	} else if grp.Total.ReadMs == nil || grp.Total.WriteMs != nil {
+		// One half of the pair missing: the other half is kept, the missing one is absent (never 0), like a per-disk row.
+		t.Fatalf("total only: read=%v write=%v, want read set and write absent", grp.Total.ReadMs, grp.Total.WriteMs)
+	} else if b, _ := json.Marshal(grp.Total); strings.Contains(string(b), "writeMs") {
+		t.Fatalf("total only: JSON %s names writeMs", b)
+	}
+	// Nothing valid at all still leaves the group out.
+	none := &fakeDiskSource{paths: []string{trp}, readings: []CounterReading{{Path: trp, OK: false, Status: 1}}}
+	if grp := collectDiskCPU(t, newTestDiskCPU(none), time.Unix(1000, 0)); grp != nil {
+		t.Fatalf("group = %+v, want nil", grp)
 	}
 }

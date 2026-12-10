@@ -640,6 +640,8 @@ func buildCompReadings(s *compCounterSource) {
 	dpre := `\PhysicalDisk(0 C:)\`
 	s.add(dpre+"Avg. Disk sec/Read", 0.001)
 	s.add(dpre+"Avg. Disk sec/Write", 0.002)
+	s.add(`\PhysicalDisk(_Total)\Avg. Disk sec/Read`, 0.001) // the machine-wide total (BL-1019)
+	s.add(`\PhysicalDisk(_Total)\Avg. Disk sec/Write`, 0.002)
 	s.addRate(dpre+"Disk Reads/sec", 10, 0)
 	s.addRate(dpre+"Disk Writes/sec", 20, 0)
 	s.addRate(dpre+"Split IO/Sec", 1, 0)
@@ -647,6 +649,8 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\Processor(_Total)\% Privileged Time`, 8, 0)
 	s.addRate(`\Processor(_Total)\% DPC Time`, 1, 0)
 	s.addRate(`\Processor(_Total)\% Interrupt Time`, 0.5, 0)
+	s.addRate(`\Processor Information(_Total)\% Processor Utility`, 41, 0)
+	s.addRate(`\Processor Information(_Total)\% Processor Performance`, 93, 0)
 }
 
 // compEventSource is a fake per-channel event query: one new record per call so

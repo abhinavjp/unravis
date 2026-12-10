@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
-import { resultPath as gateResultPath } from '../lib/gate-result.mjs';
+import { resultPath as gateResultPath, historyDir, logDir } from '../lib/gate-result.mjs';
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
 import { resultPath as attestResultPath, validResult } from '../attest/attest.mjs';
@@ -18,6 +18,10 @@ import { createRunner } from '../observe/lib.mjs';
 import { readSessions } from '../observe/sessions.mjs';
 import { readRounds } from '../rounds/read.mjs';
 import { readTouches } from '../touch/touch.mjs';
+import { evaluateGuard as evaluateMergeGuard } from '../merge/guard.mjs';
+import { executeMerge } from '../merge/merge.mjs';
+import { comparePlans, readFactoryMerges, readPlans, recordPlan } from '../merge/shadow.mjs';
+import { show as showAutonomy } from './autonomy.mjs';
 import { deriveItem } from './derive.mjs';
 import { execute } from './executor.mjs';
 import { plan } from './planner.mjs';
@@ -40,6 +44,66 @@ const canonical = (value) => JSON.stringify(value, (_, entry) => entry && typeof
   ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
 const roundVersion = hash(['../rounds/read.mjs', '../../decisions/lib/round.mjs', '../../decisions/lib/answers.mjs']
   .map((file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8')).join('\0'));
+
+// The current observer does not provide base-bound status provenance, a trusted
+// author policy, risk classifications or complete merge outcomes. Never infer
+// those from a PR or from a successful status. A future observer may supply
+// mergeInputs and mergeReality as independent trusted observations.
+function mergeInput(pr, facts, level, { root, run }) {
+  let details;
+  const api = (endpoint) => {
+    try {
+      const result = run('gh', ['api', endpoint], root);
+      return result?.status === 0 && !result.error ? JSON.parse(result.stdout) : null;
+    } catch { return null; }
+  };
+  if (Number.isSafeInteger(pr.number) && pr.number > 0) {
+    const value = api(`repos/{owner}/{repo}/pulls/${pr.number}`);
+    if (value?.number === pr.number && value.state === 'open' && value.merged_at == null &&
+        value.closed_at == null && value.merged !== true && value.head?.sha === pr.head?.sha &&
+        value.base?.sha === pr.base?.sha) details = value;
+  }
+  if (!details) return null;
+  const supplied = facts?.mergeInputs?.[pr.number];
+  if (supplied?.input?.pr?.number === pr.number && supplied.input.pr.head === pr.head?.sha &&
+      supplied.input.pr.baseSha === pr.base?.sha && supplied.input.pr.state === 'open') {
+    return { ...supplied, input: { ...supplied.input, level } };
+  }
+  const known = (value) => value == null || typeof value === 'string' && !value.trim() ? undefined : value;
+  const head = pr.head?.sha, baseSha = pr.base?.sha;
+  const count = known(details.changed_files);
+  let files;
+  if (Number.isSafeInteger(count) && count > 0 && count <= 300) {
+    const entries = [];
+    for (let page = 1; page <= 3 && entries.length < count; page++) {
+      const part = api(`repos/{owner}/{repo}/pulls/${pr.number}/files?per_page=100&page=${page}`);
+      if (!Array.isArray(part) || !part.length || part.length > 100) break;
+      entries.push(...part);
+    }
+    if (entries.length === count) files = { head, complete: true, entries };
+  }
+  const input = { level, pr: { number: pr.number, head: known(head), baseSha: known(baseSha), state: details.state,
+    mergedAt: details.merged_at, closedAt: details.closed_at, changedFiles: count, headBranch: known(pr.head?.ref),
+    draft: known(details.draft), mergeable: known(details.mergeable), author: known(pr.user?.login),
+    headRepo: known(pr.head?.repo?.full_name), baseRepo: known(pr.base?.repo?.full_name), base: known(pr.base?.ref) },
+  files, labels: Array.isArray(details.labels) ? { head, complete: true, entries: details.labels.map((label) => label?.name) } : undefined };
+  return { input, policy: {}, repository: null };
+}
+
+function mergeEligibility(facts, directory, mergeLogDirectory, now) {
+  try {
+    const reality = facts?.mergeReality;
+    const clock = new Date(now()).toISOString();
+    if (reality?.asOf !== clock || reality.completeThrough !== clock) return false;
+    const factoryMerges = readFactoryMerges({ directory: mergeLogDirectory });
+    return comparePlans({ plans: readPlans({ directory }), outcomes: reality.outcomes, factoryMerges,
+      asOf: clock, completeThrough: clock }).eligible === true;
+  } catch { return false; }
+}
+
+// Separate, explicit allow-list: ordinary conductor actions cannot route to the
+// merge API, and the merge executor never receives a planner-supplied input.
+const mergeExecutors = Object.freeze({ merge: executeMerge });
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -281,6 +345,50 @@ function readPrepush(root, run) {
   } catch { return null; }
 }
 
+function failureHistory(env) {
+  const dir = historyDir(env);
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.name.endsWith('.json'));
+  } catch (error) {
+    return { item: 'factory-complete', historyComplete: error.code === 'ENOENT', history: [] };
+  }
+  try {
+    if (entries.length > 4096 || entries.some((entry) => !entry.isFile())) throw new Error('incomplete history');
+    let bytes = 0;
+    return { item: 'factory-complete', historyComplete: true, history: entries.sort((a, b) => a.name.localeCompare(b.name))
+      .map((entry) => {
+        const file = path.resolve(dir, entry.name);
+        const size = fs.statSync(file).size;
+        bytes += size;
+        if (size > 1024 * 1024 || bytes > 8 * 1024 * 1024) throw new Error('history too large');
+        return { result: JSON.parse(fs.readFileSync(file, 'utf8')), evidence: pathToFileURL(file).href };
+      }) };
+  } catch {
+    return { item: 'factory-complete', historyComplete: false, history: [] };
+  }
+}
+
+function prepushLogs(prepush, env) {
+  try {
+    const result = prepush?.result;
+    const step = result?.steps?.find((entry) => entry.id === result.failing?.step);
+    if (!step?.logFile || !path.isAbsolute(step.logFile)) return prepush;
+    const file = path.resolve(step.logFile);
+    if (path.dirname(file) !== path.resolve(logDir(env)) || !fs.lstatSync(file).isFile()) return prepush;
+    const fd = fs.openSync(file, 'r');
+    try {
+      const size = fs.fstatSync(fd).size;
+      const length = Math.min(size, 3000);
+      const buffer = Buffer.alloc(length);
+      const count = fs.readSync(fd, buffer, 0, length, size - length);
+      if (count !== length) return prepush;
+      const content = `${size > length ? '[tail only]\n' : ''}${buffer.toString('utf8')}`;
+      return { ...prepush, logs: { [step.logFile]: content } };
+    } finally { fs.closeSync(fd); }
+  } catch { return prepush; }
+}
+
 function ledger(root, file) {
   try {
     if (!path.isAbsolute(file)) return null;
@@ -477,7 +585,7 @@ function snapshotData(facts, actions, findings, at) {
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
   readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs,
-  getStarter = starter, recordShadow = recordPass, heartbeat = recordLiveness,
+  getStarter = starter, getFailureHistory = failureHistory, recordShadow = recordPass, heartbeat = recordLiveness,
   snapshotDay = writeDailySnapshot, measure = measurePass, touches = readTouches, deadlineMs = passDeadlineMs, onDeadline } = {}) {
   const started = performance.now();
   const passStart = now();
@@ -532,8 +640,8 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     if (!getFacts) {
       const runner = createRunner();
       getFacts = () => observe({ runner: {
-        git: (args) => runner.git(args, { cwd: root }),
-        gh: (args) => runner.gh(args, { cwd: root }),
+        git: (args) => runner.git(args, { cwd: root, windowsHide: true }),
+        gh: (args) => runner.gh(args, { cwd: root, windowsHide: true }),
         fetch: runner.fetch,
       }, hubs, readers: { sessions: () => readSessions({ stateDir: local }), ...readers } });
     }
@@ -541,7 +649,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl');
     const rows = await bounded(() => getLedger(root, autoFile));
     const requests = await bounded(() => getRequests(path.join(local, 'requests')));
-    const prepush = facts?.prepush ?? readPrepush(root, run);
+    const prepush = prepushLogs(facts?.prepush ?? readPrepush(root, run), env);
     const cacheFile = path.join(local, 'conductor-cache.json');
     const cached = readCache(cacheFile);
     const verified = verifiedAttestations(requests, facts, env, root, run, cached?.artifacts);
@@ -584,8 +692,50 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       if (error.code === 'PASS_DEADLINE') throw error;
       touchReport = { unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null };
     }
+    const history = await bounded(() => getFailureHistory(env));
     snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport,
+      failureHistory: facts?.failureHistory ?? history,
       starter: { ...ready, level: effectiveLevel({ root, run }) } };
+    // Manual plans must not publish the scheduled shadow-week directory.
+    // Acting/scheduled plans use the comparator's default evidence directory.
+    const mergeDirectory = act || scheduled ? shadowDir(env) : path.join(local, 'merge-shadow');
+    const mergeLogDirectory = path.join(local, 'conductor');
+    const github = facts?.github?.value ?? facts?.github;
+    const pulls = Array.isArray(github?.pulls) ? github.pulls.filter((pr) => pr?.state === 'open') : [];
+    const mergeContexts = new Map();
+    const mergePlans = [];
+    const authority = showAutonomy({ root, run, env, now: now() });
+    const mergeReadDeadline = performance.now() + Math.min(10000, remaining());
+    const mergeRead = (command, args, cwd) => {
+      const ms = Math.min(mergeReadDeadline - performance.now(), remaining());
+      if (ms <= 0) return { status: 1 };
+      if (originalRun !== runCommand) return originalRun(command, args, cwd);
+      return runCommand(command, args, cwd, (name, argv, options) =>
+        spawnSync(name, argv, { ...options, windowsHide: true, timeout: Math.max(1, Math.min(2000, ms)) }));
+    };
+    for (const pr of pulls) {
+      const context = mergeInput(pr, facts, authority.level, { root, run: mergeRead });
+      if (!context) {
+        mergePlans.push({ pr: pr.number, head: pr.head?.sha,
+          verdict: { decision: 'hold', reasons: ['merge plan skipped: read failed'] },
+          recorded: false, level: authority.level, eligible: false });
+        continue;
+      }
+      const verdict = evaluateMergeGuard(context.input, context.policy);
+      let recorded = false;
+      try {
+        recordPlan({ pr: pr.number, input: context.input, policy: context.policy },
+          { directory: mergeDirectory, root, run, now });
+        recorded = true;
+        mergeContexts.set(pr.number, context);
+      } catch { /* The plan explicitly reports that recording failed. */ }
+      mergePlans.push({ pr: pr.number, head: pr.head?.sha, verdict, recorded, level: authority.level, eligible: false });
+    }
+    if (authority.level === 3 && github?.truncated?.pulls === false && !github?.unknown &&
+        mergeEligibility(facts, mergeDirectory, mergeLogDirectory, now)) {
+      for (const entry of mergePlans) entry.eligible = true;
+    }
+    snapshot.mergePlans = mergePlans;
     phase = 'planning';
     actions = await bounded(() => makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true }));
     acting = act || scheduled && effectiveLevel({ root, run }) > 0;
@@ -600,9 +750,93 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     planHash = hash(canonical(hashActions));
     if (out) writeJson(path.resolve(out), actions);
     phase = 'execution';
-    const implementActions = actions.filter((entry) => entry.kind === 'claude' && entry.requestTemplate?.kind === 'implement');
-    const results = acting ? await bounded(() => runActions(actions.filter((entry) => entry.kind !== 'note' && !implementActions.includes(entry)),
+    const claudeActions = actions.filter((entry) => entry.kind === 'claude');
+    const implementActions = claudeActions.filter((entry) => entry.requestTemplate?.kind === 'implement');
+    const results = acting ? await bounded(() => runActions(actions.filter((entry) =>
+      entry.kind !== 'note' && entry.kind !== 'claude' && entry.command?.type !== 'merge'),
       { root, env, run, act: true, facts: snapshot, signal: controller.signal })) : [];
+    if (act && !isPaused(env) && !isPaused(process.env) && local === localDir(process.env)) {
+      for (const selected of actions.filter((entry) => entry.kind === 'auto' && entry.command?.type === 'merge')) {
+        const planned = mergePlans.find((entry) => entry.pr === selected.command.pr && entry.head === selected.command.head);
+        const original = mergeContexts.get(selected.command.pr);
+        if (!planned?.recorded || !planned.eligible || planned.verdict.decision !== 'merge' || !original) continue;
+        const freshFacts = await bounded(() => getFacts({ signal: controller.signal }));
+        const freshGithub = freshFacts?.github?.value ?? freshFacts?.github;
+        const matches = Array.isArray(freshGithub?.pulls) ? freshGithub.pulls.filter((pr) =>
+          pr?.state === 'open' && pr.number === planned.pr && pr.head?.sha === planned.head) : [];
+        const current = showAutonomy({ root, run, env, now: now() });
+        if (current.level !== 3 || isPaused(env) || isPaused(process.env) || freshGithub?.unknown ||
+            freshGithub?.truncated?.pulls !== false || matches.length !== 1 ||
+            !mergeEligibility(freshFacts, mergeDirectory, mergeLogDirectory, now)) continue;
+        const fresh = mergeInput(matches[0], freshFacts, current.level, { root, run: mergeRead });
+        if (!fresh) continue;
+        const verdict = evaluateMergeGuard(fresh.input, fresh.policy);
+        if (verdict.decision !== 'merge' || verdict.reasons.length ||
+            fresh.input.pr.baseSha !== original.input.pr.baseSha ||
+            canonical(fresh.policy) !== canonical(original.policy) || fresh.repository !== original.repository ||
+            isPaused(env) || isPaused(process.env) || showAutonomy({ root, run, env, now: now() }).level !== 3) continue;
+        const outcome = mergeExecutors.merge({ pr: planned.pr, input: fresh.input, policy: fresh.policy },
+          { root, env, run, now, repository: fresh.repository, act: true });
+        results.push({ action: selected, ...outcome });
+      }
+    }
+    if (acting && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
+      for (const selected of claudeActions.filter((entry) => !implementActions.includes(entry))) {
+        const template = selected.requestTemplate;
+        // Batch and preventive actions remain proposals until dedicated templates exist.
+        if (!template || ['hub-outcomes', 'propose-preventive-check'].includes(template.promptRef)) continue;
+        const context = { ...template.context };
+        if (template.promptRef === 'diagnose' && context.gateResult && context.logs) {
+          context.cause = { kind: 'failed-gate', evidence: `${context.gate} ${context.rev}` };
+        }
+        if (!['request', 'decision', 'failed-gate', 'pull-request'].includes(context.cause?.kind) ||
+            typeof context.cause.evidence !== 'string' || !context.cause.evidence.trim()) continue;
+        const candidate = { actionKey: selected.key, kind: template.kind, context };
+        try {
+          const latest = await bounded(() => getRequests(path.join(local, 'requests')));
+          if (!Array.isArray(latest) || !Array.isArray(rows)) throw new Error('request history unknown');
+          const starts = rows.map((record) => {
+            if (record?.context && Number.isSafeInteger(record.startedAt)) return record.context.diagnoseActionKey
+              ? { ...record, actionKey: record.context.diagnoseActionKey } : record;
+            const request = latest.find((value) => value.id === record?.actionId);
+            return request ? { actionKey: request.context?.diagnoseActionKey ?? request.actionKey, kind: request.kind, context: request.context,
+              startedAt: Date.parse(record.at) } : record;
+          });
+          const reserved = latest.filter((request) => ['Queued', 'Waiting for usage', 'Working'].includes(request.status));
+          for (const request of reserved) {
+            if (!starts.some((start) => start?.actionKey === request.actionKey)) {
+              starts.push({ actionKey: request.actionKey, kind: request.kind, context: request.context,
+                startedAt: Date.parse(request.createdAt) });
+            }
+          }
+          const sameAction = (request) => request.actionKey === selected.key ||
+            request.context?.diagnoseActionKey === selected.key;
+          if (latest.some((request) => sameAction(request) &&
+              ['Queued', 'Working', 'Needs you', 'Waiting for usage'].includes(request.status))) continue;
+          const decision = evaluateGuard({ request: candidate, usage: facts?.usage, running: reserved, starts,
+            now: Date.parse(facts.generatedAt), usageResetAt: facts.usageResetAt });
+          if (decision.decision !== 'start') continue;
+          fillPrompt(template.promptRef === 'diagnose' ? 'diagnosis' : template.promptRef, candidate, { env });
+          if (isPaused(env) || effectiveLevel({ root, run }) < 2 || isPaused(env)) break;
+          let actionKey = selected.key;
+          if (template.promptRef === 'diagnose' && latest.some(sameAction)) {
+            // Store ids are hashes of actionKey. Bind a subsequent diagnosis
+            // to its failure evidence while retaining the logical key for deduplication.
+            if (!context.gateResult) continue;
+            if (latest.some((request) => sameAction(request) &&
+                canonical(request.context?.gateResult) === canonical(context.gateResult))) continue;
+            actionKey = JSON.stringify(['diagnose-retry', selected.key, hash(canonical(context.gateResult))]);
+            context.diagnoseActionKey = selected.key;
+          }
+          const request = await bounded(() => createStore({ env, now }).createRequest({ ...candidate, actionKey,
+            title: selected.why, promptRef: template.promptRef }));
+          if (request.status === 'Queued') results.push({ action: selected, result: 'queued', requestId: request.id });
+        } catch (error) {
+          if (error.code === 'PASS_DEADLINE') throw error;
+          results.push({ action: selected, result: 'refused', reason: 'request facts or store unavailable' });
+        }
+      }
+    }
     if (acting && implementActions.length && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
       const selected = implementActions[0];
       const entry = ready.items?.find((candidate) => candidate.item === selected.item &&

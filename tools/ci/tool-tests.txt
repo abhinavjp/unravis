@@ -122,3 +122,7 @@ node tools/factory/touch/test-baseline.mjs
 node tools/factory/conduct/test-hub-batch.mjs
 node tools/factory/learn/test-propose.mjs
 node tools/factory/actors/test-check.mjs
+node tools/factory/dispatch/test-wiring-3.mjs
+node tools/factory/merge/test-wiring.mjs
+node tools/factory/conduct/test-chaos.mjs
+node tools/factory/dispatch/test-transport-pc.mjs
