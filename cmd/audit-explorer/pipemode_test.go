@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"net"
@@ -302,6 +303,26 @@ func TestServeOverPipeSameJSONAsLoopback(t *testing.T) {
 			t.Errorf("%s differs:\npipe: %.200s\ntcp:  %.200s", route, r.pipe, r.tcp)
 		}
 	}
+}
+
+func newPipeTestApp() string {
+	return "Test" + rand.Text()[:26]
+}
+
+// usePipeTestApp keeps the real pipe gate and gives its mutex and events a private app name.
+func usePipeTestApp(t *testing.T, app string) {
+	t.Helper()
+	names, err := instance.CurrentNames(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := pipeGateDepsFn
+	pipeGateDepsFn = func(runDir string, demo bool) gateDeps {
+		d := pipeGateDeps(runDir, demo)
+		d.names = func(string) (instance.Names, error) { return names, nil }
+		return d
+	}
+	t.Cleanup(func() { pipeGateDepsFn = old })
 }
 
 // pipeGateWith makes run use a fake singleton gate in pipe mode.

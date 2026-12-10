@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"os"
 
 	"golang.org/x/sys/windows"
@@ -13,6 +15,28 @@ import (
 func consoleStdin() bool {
 	var mode uint32
 	return windows.GetConsoleMode(windows.Handle(os.Stdin.Fd()), &mode) == nil // winok: Windows-only file
+}
+
+// readLineWithEcho reads one console line, leaving echo enabled and excluding the line ending from the answer.
+func readLineWithEcho(prompt string, limit int) ([]byte, error) {
+	_, _ = os.Stderr.WriteString(prompt)
+	out := make([]byte, 0, limit+1)
+	var one [1]byte
+	for {
+		if _, err := io.ReadFull(os.Stdin, one[:]); err != nil {
+			wipe(out)
+			return nil, err
+		}
+		if one[0] == '\n' {
+			return bytes.TrimSuffix(out, []byte{'\r'}), nil
+		}
+		// Allow a CR after the last byte in case the line ends in CRLF.
+		if len(out) > limit || (len(out) == limit && one[0] != '\r') {
+			wipe(out)
+			return nil, errors.New("input too long")
+		}
+		out = append(out, one[0])
+	}
 }
 
 // readSecretNoEcho prompts on standard error and reads one line from the console with echo off. The console mode is

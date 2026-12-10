@@ -3,7 +3,7 @@ package main
 // mongopassword.go: set-mongo-credentials and clear-mongo-credentials.
 //
 // The only commands that touch the stored Mongo login (internal/bbmongo/credential.go). They run as an administrator,
-// take the user and password from standard input as JSON or from the key keeper (never from an argument, so they are
+// take the user and password from the console, from standard input as JSON or by hand-over (never from an argument, so they are
 // not in a process list or a shell history), test the login against the Mongo on this PC before saving, seal it with the
 // machine key into the locked <folder>\mongo folder, and never print, log or answer with any part of it: every failure
 // is a fixed reason and a fixed sentence. The arguments carry only non-secret things: the address (without user or
@@ -25,6 +25,7 @@ import (
 )
 
 const maxMongoCredentialInput = 5 << 10 // room for the JSON around a 256 byte password and a 128 byte user name
+const maxMongoConsoleInput = 256
 
 const maxDatabasesAnswer = 9999
 
@@ -94,8 +95,7 @@ func realMongoCheck(addr, user, pw, authDb string, accept bool, tl tlsChoice) (i
 	return mongoCheckTLS(dialMongo, addr, user, pw, authDb, accept, tl)
 }
 
-// mongoSource says where the login comes from (exactly one of standard input JSON or a keeper hand-over) and the
-// non-secret arguments.
+// mongoSource holds the non-secret arguments and the source flags for the login.
 type mongoSource struct {
 	CredStdin  bool
 	HandoverID string
@@ -109,6 +109,8 @@ type mongoSource struct {
 	// AppPipe and Nonce: the login comes from the app's own one-time pipe (no key keeper on this PC). Never with the other sources.
 	AppPipe string
 	Nonce   string
+	// ExplicitSource suppresses the console fallback when a source flag was given with an empty value.
+	ExplicitSource bool
 }
 
 func (s mongoSource) valid() bool {
@@ -116,7 +118,7 @@ func (s mongoSource) valid() bool {
 		return !s.CredStdin && s.HandoverID == "" && s.Pipe == "" && validAppPipe(s.AppPipe) && validNonce(s.Nonce)
 	}
 	if s.HandoverID == "" && s.Pipe == "" {
-		return s.CredStdin
+		return true
 	}
 	return !s.CredStdin && validHandover(s.HandoverID, s.Pipe)
 }
@@ -333,7 +335,7 @@ func mongoCheckReason(err error) string {
 }
 
 // readMongoSecret returns the user and password, or the fixed reason it could not. Nothing is read or sent when the
-// flags name no source or more than one. With a hand-over, standard input is not read at all.
+// flags name more than one source. With a hand-over, standard input is not read at all.
 func (d deps) readMongoSecret(src mongoSource) (user, pw, reason string) {
 	if !src.valid() {
 		return "", "", reasonMongoInvalid
@@ -343,6 +345,12 @@ func (d deps) readMongoSecret(src mongoSource) (user, pw, reason string) {
 	}
 	if src.HandoverID != "" {
 		return d.mongoSecretFromKeeper(src)
+	}
+	if !src.CredStdin {
+		if !src.ExplicitSource && d.stdin == nil && stdinIsConsole() {
+			return mongoCredentialFromConsole()
+		}
+		return "", "", reasonMongoInvalid
 	}
 	in := d.stdin
 	if in == nil {
@@ -354,6 +362,20 @@ func (d deps) readMongoSecret(src mongoSource) (user, pw, reason string) {
 		return "", "", reasonMongoInvalid
 	}
 	return parseMongoCredential(raw, false)
+}
+
+func mongoCredentialFromConsole() (user, pw, reason string) {
+	rawUser, err := promptLine("Mongo user: ", maxMongoConsoleInput)
+	defer wipe(rawUser)
+	if err != nil {
+		return "", "", reasonMongoInvalid
+	}
+	rawPassword, err := promptSecret("Mongo password: ", maxMongoConsoleInput)
+	defer wipe(rawPassword)
+	if err != nil {
+		return "", "", reasonMongoInvalid
+	}
+	return validateMongoCredential(string(rawUser), string(rawPassword), false)
 }
 
 // mongoSecretFromApp takes the login from the app's one-time pipe. Every way it can fail is the one fixed reason.
@@ -392,14 +414,21 @@ func parseMongoCredential(raw []byte, fromKeeper bool) (user, pw, reason string)
 		User     string `json:"user"`
 		Password string `json:"password"`
 	}
-	if json.Unmarshal(raw, &doc) != nil || fromKeeper && (doc.V != 1 || doc.Kind != "mongo") || !bbmongo.ValidPassword(doc.Password) {
+	if json.Unmarshal(raw, &doc) != nil || fromKeeper && (doc.V != 1 || doc.Kind != "mongo") {
 		return "", "", reasonMongoInvalid
 	}
-	if !bbmongo.ValidUser(doc.User) {
+	return validateMongoCredential(doc.User, doc.Password, fromKeeper)
+}
+
+func validateMongoCredential(user, pw string, fromKeeper bool) (string, string, string) {
+	if !bbmongo.ValidPassword(pw) {
+		return "", "", reasonMongoInvalid
+	}
+	if !bbmongo.ValidUser(user) {
 		if fromKeeper {
 			return "", "", reasonMongoInvalid
 		}
 		return "", "", reasonMongoUserInvalid
 	}
-	return doc.User, doc.Password, ""
+	return user, pw, ""
 }
