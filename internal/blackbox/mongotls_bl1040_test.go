@@ -27,14 +27,16 @@ func TestBL1040HelperArgsCarryTheTLSFlagsInBothVariants(t *testing.T) {
 }
 
 func TestBL1040MongoHelperTLSRules(t *testing.T) {
-	for _, ok := range []MongoTLS{{}, {Mode: "off"}, {Mode: "system"}, {Mode: "insecure"}, {Mode: "custom", CAFile: `C:\a\ca.pem`}, {Mode: "custom", CAFile: "D:/ca.pem"},
-		{Mode: "custom", CAFile: `\\srv\share\ca.pem`}, {Mode: "custom", CAFile: "/etc/ca.pem"}} {
+	for _, ok := range []MongoTLS{{}, {Mode: "off"}, {Mode: "system"}, {Mode: "insecure"}, {Mode: "custom", CAFile: `C:\a\ca.pem`}, {Mode: "custom", CAFile: "D:/ca.pem"}} {
 		if err := mongoHelperTLS(ok); err != nil {
 			t.Errorf("%+v refused: %v", ok, err)
 		}
 	}
 	for _, bad := range []MongoTLS{{Mode: "strict"}, {Mode: "custom"}, {Mode: "custom", CAFile: "ca.pem"}, {Mode: "custom", CAFile: `C:ca.pem`},
-		{Mode: "system", CAFile: `C:\ca.pem`}, {CAFile: `C:\ca.pem`}, {Mode: "custom", CAFile: `C:\` + strings.Repeat("a", 260)}, {Mode: "custom", CAFile: "C:\\a\nb"}} {
+		{Mode: "system", CAFile: `C:\ca.pem`}, {CAFile: `C:\ca.pem`}, {Mode: "custom", CAFile: `C:\` + strings.Repeat("a", 260)}, {Mode: "custom", CAFile: "C:\\a\nb"},
+		// the helper runs elevated: no share, no device, no rooted path, no stream name
+		{Mode: "custom", CAFile: `\\srv\share\ca.pem`}, {Mode: "custom", CAFile: "/etc/ca.pem"}, {Mode: "custom", CAFile: `\\?\C:\ca.pem`},
+		{Mode: "custom", CAFile: `\\.\pipe\x`}, {Mode: "custom", CAFile: `C:\ca.pem:stream`}} {
 		if err := mongoHelperTLS(bad); err == nil {
 			t.Errorf("%+v accepted", bad)
 		}

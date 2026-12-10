@@ -19,13 +19,11 @@ func TestBL1040MongoRoutePassesTheTLSFlagsToTheHelper(t *testing.T) {
 		mode, path string
 		extra      []string
 	}{
-		"no tls fields":  {"", "", nil},
-		"off":            {"off", "", []string{"--mongo-tls", "off"}},
-		"system":         {"system", "", []string{"--mongo-tls", "system"}},
-		"insecure":       {"insecure", "", []string{"--mongo-tls", "insecure"}},
-		"custom":         {"custom", ca, []string{"--mongo-tls", "custom", "--mongo-ca-file", ca}},
-		"custom, a UNC":  {"custom", `\\files\share\ca.pem`, []string{"--mongo-tls", "custom", "--mongo-ca-file", `\\files\share\ca.pem`}},
-		"custom, rooted": {"custom", "/etc/ssl/ca.pem", []string{"--mongo-tls", "custom", "--mongo-ca-file", "/etc/ssl/ca.pem"}},
+		"no tls fields": {"", "", nil},
+		"off":           {"off", "", []string{"--mongo-tls", "off"}},
+		"system":        {"system", "", []string{"--mongo-tls", "system"}},
+		"insecure":      {"insecure", "", []string{"--mongo-tls", "insecure"}},
+		"custom":        {"custom", ca, []string{"--mongo-tls", "custom", "--mongo-ca-file", ca}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRedisEnv(t, mongoOKAnswer)
@@ -98,8 +96,8 @@ func TestBL1040SavedConnectionTLSIsMappedAndNeverAsksForCertificateText(t *testi
 		{"off", "mongodb://localhost", "off", ""},
 		{"system", "mongodb://localhost", "system", ""},
 		{"insecure", "mongodb://localhost", "insecure", ""},
-		{"", "mongodb://localhost", "system", ""},
-		{"uri", "mongodb://localhost", "system", ""},
+		{"", "mongodb://localhost", "off", ""}, // the URI default is a plain connection, as the app's own connector treats it
+		{"uri", "mongodb://localhost", "off", ""},
 		{"uri", "mongodb://localhost/?tls=false", "off", ""},
 		{"", "mongodb://localhost/?authSource=x&ssl=FALSE", "off", ""},
 		{"uri", "mongodb://localhost/?tls=true", "system", ""},

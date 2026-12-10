@@ -471,3 +471,29 @@ func TestBL1040ClosedPlainConnectionIsTLSNeededOnlyWithTLSOff(t *testing.T) {
 		t.Errorf("no answer at all: %v", got)
 	}
 }
+
+// BL-1040 security review: the CA text is kept as certificates only, a key file is refused, and a sealed file the loader would refuse is
+// never written.
+func TestBL1040NormalizeCAPEMKeepsCertificatesOnly(t *testing.T) {
+	ca := newTestCA(t, "norm ca")
+	noisy := "junk <>&\x01 before\n" + ca.pem + "\ntrailing text & more\n-----BEGIN PRIVATE KEY-----\nAAAA\n"
+	if _, ok := NormalizeCAPEM(noisy + "-----END PRIVATE KEY-----\n"); ok {
+		t.Fatal("a file with a private key block was accepted")
+	}
+	out, ok := NormalizeCAPEM("junk <>&\x01 before\n" + ca.pem + "\ntrailing text & more\n")
+	if !ok || strings.Contains(out, "junk") || strings.Contains(out, "trailing") || !strings.HasPrefix(out, "-----BEGIN CERTIFICATE-----") {
+		t.Fatalf("normalised = %q ok = %v", out, ok)
+	}
+	if _, ok := NormalizeCAPEM("not a certificate"); ok {
+		t.Fatal("text with no certificate was accepted")
+	}
+}
+
+func TestBL1040SaveRefusesAFileTheLoaderWouldRefuse(t *testing.T) {
+	dir := t.TempDir()
+	huge := strings.Repeat("A", maxCredentialFile+1)
+	err := SaveCredential(dir, Credential{User: "u", Password: "p", Host: "localhost", Port: 27017, TLSMode: TLSModeCustom, CACert: huge}, xorProtector{})
+	if err == nil {
+		t.Fatal("an over-size credential was written")
+	}
+}

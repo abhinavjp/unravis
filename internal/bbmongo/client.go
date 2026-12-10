@@ -106,7 +106,8 @@ func clientOptionsWith(c Credential, d *ctxDialer) *options.ClientOptions {
 		SetMaxPoolSize(1).
 		SetAppName(appName).
 		SetConnectTimeout(connectTimeout).
-		SetServerSelectionTimeout(selectionTimeout)
+		SetServerSelectionTimeout(selectionTimeout).
+		SetDisableOCSPEndpointCheck(true) // the recorder runs as SYSTEM: no outbound revocation lookups from it
 	if cfg := tlsConfigFor(c); cfg != nil {
 		o.SetTLSConfig(cfg)
 	}

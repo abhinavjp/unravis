@@ -613,16 +613,17 @@ type MongoTLS struct {
 	CAFile string
 }
 
-// MongoCAPathOK says whether p can be a CA file path: absolute (a drive path, a UNC path or a rooted path), at most 260 characters, no
-// control character.
+// MongoCAPathOK says whether p can be a CA file path: a local drive path (C:... or C:/...), at most 260 characters, no control
+// character. A UNC path, a \? or \. path, a rooted path and a stream name are refused: the helper runs elevated and must not open
+// a network share or a device.
 func MongoCAPathOK(p string) bool {
 	if p == "" || len(p) > 260 || strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		return false
 	}
-	if p[0] == '/' || p[0] == '\\' {
-		return true
+	if len(p) < 3 || strings.Contains(p[2:], ":") { // no stream name (C:\x:stream)
+		return false
 	}
-	return len(p) >= 3 && (p[1] == ':') && (p[2] == '\\' || p[2] == '/') && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z')
+	return p[1] == ':' && (p[2] == '\\' || p[2] == '/') && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z')
 }
 
 // mongoHelperTLS refuses a TLS setting the helper could not take, with the same fixed reason the helper would give.

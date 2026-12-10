@@ -278,7 +278,7 @@ func mongoTLSChoice(src mongoSource) (tlsChoice, string) {
 
 // readCAFile reads a CA certificate file: an absolute path, a regular file of at most bbmongo.MaxCACertBytes, certificate text only.
 func readCAFile(path string) (string, string) {
-	if path == "" || len(path) > 260 || !filepath.IsAbs(path) {
+	if !blackbox.MongoCAPathOK(path) || !filepath.IsAbs(path) { // a local drive path only: never a share or a device
 		return "", reasonMongoCAFile
 	}
 	f, err := os.Open(path) //nolint:gosec // an administrator names the file on purpose
@@ -296,10 +296,11 @@ func readCAFile(path string) (string, string) {
 	if bbmongo.CAHasPrivateKey(string(raw)) {
 		return "", reasonMongoCAKey // the key text is dropped here and never stored or shown
 	}
-	if !bbmongo.ValidCAPEM(string(raw)) {
+	pemText, ok := bbmongo.NormalizeCAPEM(string(raw)) // certificates only, re-encoded: nothing else from the file is kept
+	if !ok {
 		return "", reasonMongoCAFile
 	}
-	return string(raw), ""
+	return pemText, ""
 }
 
 func mongoCheckReason(err error) string {

@@ -75,6 +75,31 @@ func ValidTLSMode(m string) bool {
 	return false
 }
 
+// NormalizeCAPEM returns s re-encoded as its CERTIFICATE blocks only (any other text or block is dropped), or false when s holds a
+// private key, no certificate, or more than MaxCACertBytes. What is stored is therefore small and has a known size.
+func NormalizeCAPEM(s string) (string, bool) {
+	if CAHasPrivateKey(s) || len(s) > MaxCACertBytes || !utf8.ValidString(s) {
+		return "", false
+	}
+	var out []byte
+	rest := []byte(s)
+	for {
+		var b *pem.Block
+		b, rest = pem.Decode(rest)
+		if b == nil {
+			break
+		}
+		if b.Type != "CERTIFICATE" {
+			continue
+		}
+		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: b.Bytes})...)
+	}
+	if len(out) == 0 || !ValidCAPEM(string(out)) {
+		return "", false
+	}
+	return string(out), true
+}
+
 // CAHasPrivateKey says whether s holds a private key block of any kind (a server key file given by mistake).
 func CAHasPrivateKey(s string) bool {
 	rest := []byte(s)
@@ -203,7 +228,7 @@ func SaveCredential(dir string, c Credential, p sealedfile.Protector) error {
 	}
 	sealed, err := p.Protect(raw)
 	wipe(raw)
-	if err != nil {
+	if err != nil || len(sealed) > maxCredentialFile { // a file the loader would refuse is never written
 		return ErrCredential
 	}
 	if err := sealedfile.WriteAtomic(credentialPath(dir), "credential-*.tmp", sealed); err != nil {

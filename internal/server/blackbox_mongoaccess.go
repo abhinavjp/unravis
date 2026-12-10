@@ -125,6 +125,7 @@ func mongoSavedTLS(mode, uri string) (blackbox.MongoTLS, string) {
 	case "custom":
 		return blackbox.MongoTLS{}, "mongo-ca-file"
 	case "", "uri":
+		on := false
 		if i := strings.IndexByte(uri, '?'); i >= 0 {
 			q := uri[i+1:]
 			if j := strings.IndexByte(q, '#'); j >= 0 {
@@ -132,12 +133,16 @@ func mongoSavedTLS(mode, uri string) (blackbox.MongoTLS, string) {
 			}
 			for _, kv := range strings.Split(q, "&") {
 				k, v, _ := strings.Cut(kv, "=")
-				if (strings.EqualFold(k, "tls") || strings.EqualFold(k, "ssl")) && strings.EqualFold(v, "false") {
-					return blackbox.MongoTLS{Mode: bbmongo.TLSModeOff}, ""
+				lk := strings.ToLower(k)
+				if ((lk == "tls" || lk == "ssl") && strings.EqualFold(v, "true")) || (strings.HasPrefix(lk, "tls") && lk != "tls") {
+					on = true // any tls option (tlsInsecure, tlsCAFile, ...) means TLS is wanted: it is never loosened to plain
 				}
 			}
 		}
-		return blackbox.MongoTLS{Mode: bbmongo.TLSModeSystem}, ""
+		if on { // the URI default (no tls option) is a plain connection, as the app's own connector treats it
+			return blackbox.MongoTLS{Mode: bbmongo.TLSModeSystem}, ""
+		}
+		return blackbox.MongoTLS{Mode: bbmongo.TLSModeOff}, ""
 	}
 	return blackbox.MongoTLS{}, "mongo-tls-mode"
 }
