@@ -409,3 +409,22 @@ func TestMongoSavedAddress(t *testing.T) {
 		}
 	}
 }
+
+// BL-1040: the address rule of Start recording (mongoAddressReason) accepts this machine's own names and refuses another server.
+func TestBL1040MongoAddressReason(t *testing.T) {
+	old := mongoThisPC
+	t.Cleanup(func() { mongoThisPC = old })
+	mongoThisPC = func(host string) bool {
+		return host == "127.0.0.1" || host == "localhost" || host == "uk-01-mongo.brainpayroll.co.uk"
+	}
+	for address, want := range map[string]string{
+		"127.0.0.1:27017": "",
+		"mongodb://uk-01-mongo.brainpayroll.co.uk:27017": "",
+		"db.example.com:27017":                           "mongo-address-not-local",
+		"a@b:1":                                          "mongo-address-invalid",
+	} {
+		if got := mongoAddressReason(address); got != want {
+			t.Errorf("%q: reason %q, want %q", address, got, want)
+		}
+	}
+}

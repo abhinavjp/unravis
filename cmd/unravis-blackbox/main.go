@@ -329,6 +329,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	authDB := fs.String("auth-db", "", "the Mongo authentication database, admin when empty (set-mongo-credentials)")
 	appPipe := fs.String("app-pipe", "", "internal, set by Unravis: the app's one-time pipe the login is taken from (set-redis-password, set-mongo-credentials)")
 	handoverNonce := fs.String("handover-nonce", "", "internal, set by Unravis: the one-time word said first on that pipe (with --app-pipe)")
+	mongoTLS := fs.String("mongo-tls", "off", "Mongo encryption (set-mongo-credentials): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --mongo-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust)")
+	mongoCAFile := fs.String("mongo-ca-file", "", "full path of the CA certificate file (PEM) for --mongo-tls custom; read by this command and kept in the sealed login (set-mongo-credentials)")
 	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
 	enableSQL := fs.Bool("enable", false, "start the SQL service when it is set up (setup-sql)")
@@ -664,7 +666,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		states := cfg.CollectorStates()
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
 	case "set-mongo-credentials", "clear-mongo-credentials":
-		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, AppPipe: *appPipe, Nonce: *handoverNonce})
+		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce})
 	case "set-redis-password", "clear-redis-password":
 		return runRedisPassword(cmd, paths.ConfigPath, d, ans, redisSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, AppPipe: *appPipe, Nonce: *handoverNonce})
 	case "snapshot":
