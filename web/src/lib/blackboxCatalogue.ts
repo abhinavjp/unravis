@@ -50,11 +50,11 @@ export const RECORD_GROUPS: RecordGroup[] = [
       {
         id: 'machine.cpu',
         label: 'Processor detail',
-        hint: 'Jobs lined up for the processor, time spent on Windows and system work, and how fast the processor ran.',
+        hint: 'Jobs lined up for the processor, and time spent on Windows and system work.',
         details: {
-          what: 'How busy the processor is. It counts jobs waiting in line and time spent on system work, and how fast the processor ran compared with its normal speed.',
+          what: 'How busy the processor is. It counts jobs waiting in line and time spent on system work.',
           why: 'A long queue means programs are ready but cannot run yet. The other figures show where processor time went.',
-          watch: 'A queue that stays long. A rise in Windows or interrupt time. A speed under 100 %, which means the processor ran slow.',
+          watch: 'A queue that stays long, or an unusual rise in Windows or interrupt time.',
           stored: SAMPLE_NUMBERS
         }
       },
@@ -74,12 +74,12 @@ export const RECORD_GROUPS: RecordGroup[] = [
       {
         id: 'machine.disk',
         label: 'Disk detail',
-        hint: 'Read and write times, disk activity and split operations for each disk, and the read and write times of all disks together.',
+        hint: 'Read and write times, disk activity and split operations for each disk.',
         details: {
-          what: 'Read and write times, reads and writes per second, and split disk operations for each disk. It also keeps the read and write times of all disks together, the same figure Performance Monitor shows as _Total.',
+          what: 'Read and write times, reads and writes per second, and split disk operations for each disk.',
           why: 'Slow disk reads and writes can add delay to work across the server.',
           watch: 'Read or write times that stay in the tens of milliseconds, or an unusual change in disk activity.',
-          stored: 'A row per disk with its name and available figures, plus one read time and one write time for all disks together. Missing figures are left out, never saved as 0.'
+          stored: 'A row per disk with its name and available figures. Missing figures are left out, never saved as 0.'
         }
       },
       // source: groups_types.go TCPGroup and TCPStateCount.
