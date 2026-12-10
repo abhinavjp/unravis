@@ -58,6 +58,15 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
     key, kind: 'wait', item, why, since,
     command: { type: 'recheck', at }, guard: { reason: why, recheckAt: at }, evidence,
   }));
+  if (wiring) for (const entry of rows(facts.mergePlans)) {
+    const verdict = entry.verdict;
+    const runnable = Number.isFinite(now) && entry.recorded === true && entry.eligible === true && entry.level === 3 &&
+      verdict?.decision === 'merge' && Array.isArray(verdict.reasons) && verdict.reasons.length === 0;
+    add(action({ key: actionKey('merge', entry.pr, entry.head), kind: runnable ? 'auto' : 'wait', item: null,
+      why: `PR #${entry.pr}: merge guard ${verdict?.decision ?? 'unknown'}${verdict?.reasons?.length ? ` (${verdict.reasons.join('; ')})` : ''}${entry.recorded ? '' : '; shadow plan not recorded'}`,
+      since, command: runnable ? { type: 'merge', pr: entry.pr, head: entry.head } : { type: 'recheck', at: recheck },
+      guard: { level: 3, verdict, recorded: entry.recorded === true, eligible: entry.eligible === true }, evidence: [] }));
+  }
   if (!Number.isFinite(now)) {
     wait(null, actionKey('observation', 'facts-time-unknown'), 'Observation time is unknown', null);
     return [...output.values()];
