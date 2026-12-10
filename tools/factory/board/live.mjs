@@ -202,7 +202,7 @@ export async function collectLive({ root, env = process.env, stateDir, sources =
   const progress = () => {
     if (!onProgress) return;
     try {
-      const facts = { ...(progressInput?.facts ?? partialFacts), repo, host: 'local' };
+      const facts = { ...(progressInput?.facts ?? partialFacts), repo, host: 'local', rawHost: os.hostname() };
       const result = collect({ conductor: progressInput?.conductor, facts,
         rounds: progressInput?.rounds ?? progressRounds,
         daily: progressDaily, metrics: progressMetrics ?? { speed: { unknown: true, reason: 'pending' } }, now });
@@ -233,7 +233,7 @@ export async function collectLive({ root, env = process.env, stateDir, sources =
   const rounds = Array.isArray(input.rounds) ? input.rounds : Array.isArray(fallbackRounds) ? fallbackRounds : undefined;
   const daily = dailyResult?.unknown ? null : dailyResult;
   const metrics = metricsResult?.unknown ? { speed: metricsResult } : metricsResult ?? {};
-  const facts = { ...input.facts, repo, host: 'local' };
+  const facts = { ...input.facts, repo, host: 'local', rawHost: os.hostname() };
   const evidenceDeadline = performance.now() + 5000;
   const evidenceCache = new Map();
   const resolves = sources.resolves ?? ((ref, rev) => {

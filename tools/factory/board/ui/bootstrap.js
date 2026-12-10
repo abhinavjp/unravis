@@ -1,4 +1,4 @@
-// Only the API supplies observations. Never fall back to the prototype capture.
+// Fetch only the server's snapshot. Never fall back to the prototype capture.
 const requestHeaders = {};
 const token = new URL(location.href).searchParams.get('token');
 if (token) requestHeaders.Authorization = `Bearer ${token}`;
@@ -11,9 +11,6 @@ fetch('/api/snapshot', { headers: requestHeaders, cache: 'no-store' }).then((res
   if (!snapshot || !Array.isArray(snapshot.items) || !Array.isArray(snapshot.lanes) ||
       !snapshot.state || !snapshot.desk || !snapshot.numbers || !snapshot.details ||
       !Array.isArray(snapshot.stageOrder) || !snapshot.requiredGates ||
-      snapshot.items.some((i) => !/^[a-z0-9][a-z0-9-]*$/.test(i.item)) ||
-      (snapshot.details.rounds ?? []).filter((r) => !r.unknown && r.round).some((r) => !/^[a-z0-9][a-z0-9-]*$/.test(r.item) ||
-        !/^[a-zA-Z0-9_-]+$/.test(String(r.roundId)) || !/^[0-9]+$/.test(String(r.revision))) ||
       !Number.isFinite(Date.parse(snapshot.capturedAt))) throw new Error('Invalid snapshot');
   startBoard(snapshot);
 }).catch(() => {
@@ -21,41 +18,47 @@ fetch('/api/snapshot', { headers: requestHeaders, cache: 'no-store' }).then((res
 });
 
 function startBoard(snapshot) {
-// Isolate the prototype's store from both old prototype drafts and browser
-// storage. The controls remain in place; writes are guarded below.
+// The prototype's private preview store is not a source of live factory
+// facts. The existing read-only board must not import or write that store.
 const localStorage = { getItem: () => null, setItem: () => {} };
-const validDate = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v));
-const timing = snapshot.details.timing ?? {};
-const measured = (v) => ({ p90: v?.p90 ?? null, median: v?.median ?? null, n: v?.n ?? null });
+// The prototype model assumes all of its sources were read. Until that is
+// true, retain the conservative live views rather than interpreting missing
+// lists as zero or an unreadable hub as down.
 window.__LIVE__ = snapshot;
-window.__SNAPSHOT__ = {
+const raw = snapshot.facts;
+const RAW_READY = !!(raw && typeof raw.repo === 'string' && snapshot.context?.repo && snapshot.context?.evidence && snapshot.context?.build &&
+  Array.isArray(raw.stageOrder) && raw.requiredGates && raw.watchdogLastRun &&
+  ['ok', 'error'].includes(raw.sourceStatus?.gh) &&
+  typeof raw.sources?.items === 'string' && raw.sources.itemsComplete !== false &&
+  Array.isArray(raw.items) && raw.items.every((item) => item &&
+  typeof item.item === 'string' && typeof item.title === 'string' && typeof item.stage === 'string' &&
+  item.stages && Array.isArray(item.gates) &&
+  Array.isArray(item.blockers) && item.blockers.every((blocker) => typeof blocker?.text === 'string') &&
+  Array.isArray(item.history)) && Array.isArray(raw.openPrs) &&
+  raw.openPrs.every((pr) => typeof pr?.title === 'string' && typeof pr.draft === 'boolean' &&
+    pr.checks && ['total', 'done', 'failed'].every((key) => Number.isSafeInteger(pr.checks[key]) && pr.checks[key] >= 0)) &&
+  Array.isArray(raw.runsNow) && raw.prState && raw.items.every((item) => !item.links?.pr ||
+    ['OPEN', 'CLOSED', 'MERGED'].includes(raw.prState[item.links.pr]?.state)) &&
+  Number.isSafeInteger(raw.ledger?.entries) && raw.ledger.entries >= 0 && raw.ledger.byOutcome &&
+  Array.isArray(raw.ledger.recent) && raw.hubs &&
+  raw.hubs.local && raw.hubs.remote && Object.values(raw.hubs).every((hub) => hub && typeof hub.reachable === 'boolean' &&
+    (hub.truncated === undefined || hub.truncated === false) && (!hub.reachable || Array.isArray(hub.runningNow))) &&
+  ['Fast gate|pull_request', 'CI|push'].every((key) => Number.isFinite(raw.gateTimes?.measured?.[key]?.p90)) &&
+  raw.gateTimes?.limits && Array.isArray(raw.syncFlags) && raw.gateRecording);
+window.__SNAPSHOT__ = RAW_READY ? raw : {
   ...snapshot,
   items: snapshot.items.map((item) => ({ ...item,
-    stages: Object.fromEntries(snapshot.stageOrder.map((stage) => [stage, item.stages[stage] ?? 'unknown'])),
-    blockers: item.blockers.filter((b) => typeof b.text === 'string').map((b) =>
-      ({ ...b, since: validDate(b.since) ? b.since : undefined })),
-    history: item.history.filter((h) => typeof h.event === 'string' && validDate(h.at)),
-    gates: item.gates.filter((g) => g.status !== 'unknown').map((g) => ({ ...g, note: g.note ?? '' })),
+    blockers: item.blockers.filter((b) => typeof b.text === 'string' && Number.isFinite(Date.parse(b.since))),
+    history: item.history.filter((h) => typeof h.event === 'string' && Number.isFinite(Date.parse(h.at))),
   })),
   prState: Object.fromEntries(snapshot.items.filter((i) => i.links?.pr && i.pullRequest).map((i) =>
     [i.links.pr, { state: i.merged === true ? 'MERGED' : i.pullRequest.state?.toUpperCase(), mergedAt: i.pullRequest.mergedAt }])),
   hubs: {}, ledger: { entries: 0, byOutcome: {}, recent: [] }, runsNow: [], openPrs: [],
-  sourceStatus: { gh: 'error' },
-  gateTimes: { measured: { 'Fast gate|pull_request': measured(timing.pr), 'CI|push': measured(timing.ci) },
-    limits: { fastGateSeconds: timing.targetsSeconds?.pr ?? 300, fullCiSeconds: timing.targetsSeconds?.ci ?? 900 } },
+  sourceStatus: { gh: snapshot.facts?.sourceStatus?.gh ?? 'ok' }, gateTimes: { measured: {
+    'Fast gate|pull_request': { p90: null, median: null, n: null },
+    'CI|push': { p90: null, median: null, n: null },
+  }, limits: { fastGateSeconds: 300, fullCiSeconds: 900 } },
 };
-window.__REPO__ = { readAt: snapshot.sources?.items?.observedAt,
-  rounds: snapshot.details.rounds.filter((r) => !r.unknown && r.round).map((r) => ({
-    ...r.round, item: r.item, id: `${r.item}/${r.roundId}/${r.revision}`,
-    title: r.round.title ?? `Round ${r.roundId}`, status: r.status,
-    answeredAt: r.answers?.submittedAt, sample: !!r.sample,
-    questions: (Array.isArray(r.round.questions) ? r.round.questions : []).map((q) => {
-      const answer = r.answers?.answers?.find((a) => a.questionId === q.id);
-      const outputs = answer?.out && typeof answer.out === 'object' ? Object.entries(answer.out)
-        .map(([id, text]) => `${id}: ${text}`).join('; ') : '';
-      return { ...q, choices: Array.isArray(q.choices) ? q.choices : [],
-        ...(r.status === 'answered' ? { chosen: { label: outputs || answer?.custom || 'unknown' }, note: answer?.note } : {}) };
-    }),
-  })) };
-window.__EVIDENCE__ = {};
-window.__BUILD__ = null;
+window.__REPO__ = RAW_READY ? snapshot.context?.repo ?? {} : {};
+window.__EVIDENCE__ = RAW_READY ? snapshot.context?.evidence ?? {} : {};
+window.__BUILD__ = RAW_READY ? snapshot.context?.build ?? null : null;
