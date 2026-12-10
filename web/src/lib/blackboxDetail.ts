@@ -12,8 +12,8 @@ export interface Screen { view: View; id: StatusArea; key: string }
 export type Mode = 'ok' | 'saved' | 'setup' | 'grant' | 'signin' | 'address' | 'unknown';
 export type RecorderMode = 'on' | 'paused' | 'disk' | 'room' | 'service' | 'stopped' | 'unknown';
 export interface Button { key: string; label: string; style?: 'quiet' | 'primary' | 'danger'; screen?: Screen; path?: string }
-export interface Result { tone: Tone; lead: string; text: string; at?: string; actions?: Button[] }
-export interface Next { id: WholeKind; state: 'ok' | 'untested' | 'noaccess'; confirmation: string; text: string; first?: boolean; fixed?: boolean }
+export interface Result { tone: Tone; lead: string; text: string; at?: string; actions?: Button[]; /** The audit trail could not take the entry of a save of another server. Shown as its own amber line. */ audit?: string }
+export interface Next { id: WholeKind; state: 'ok' | 'untested' | 'noaccess'; confirmation: string; text: string; first?: boolean; fixed?: boolean; /** As Result.audit. */ audit?: string }
 export interface Checked { at: string; text: string }
 export interface SessionState { paused?: boolean; room?: boolean; db?: Partial<Record<WholeKind, Next['state']>>; windows?: boolean; sqlUser?: string }
 

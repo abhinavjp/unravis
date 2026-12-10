@@ -1,4 +1,4 @@
-import type { MongoCredentialRequest, ThisPc } from './blackbox';
+import type { MongoCredentialRequest, MongoTlsMode, ThisPc } from './blackbox';
 import { MONGOC_TEXT } from './copy/blackboxMongoCopy';
 
 /** The reason the server gives when the account can write and the first save needs the "I accept this" tick. */
@@ -82,11 +82,30 @@ export function mongoBodyOk(address: string, user: string, password: string): bo
   return user !== '' && byteLength(user) <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(user);
 }
 
-/** The request for "Save for the recorder". The password and the user are passed as typed, never trimmed. An empty sign-in database is left out. */
-export function mongoCredentialBody(address: string, user: string, password: string, authDb = '', acceptWide = false): MongoCredentialRequest {
+/** The Encryption part of a credential or test request: the person's choice, the CA file path with "custom", and the answer to a warning. */
+export interface MongoEncryption { tlsMode: MongoTlsMode; caCertificatePath?: string; acceptToken?: string }
+
+/**
+ * The request for "Save for the recorder" and "Test only". The password and the user are passed as typed, never trimmed. An empty sign-in
+ * database is left out. The Encryption choice is always sent (Off as "off"). The same request goes up again with the token to answer a warning.
+ */
+export function mongoCredentialBody(address: string, user: string, password: string, authDb = '', acceptWide = false, enc?: MongoEncryption): MongoCredentialRequest {
   const body: MongoCredentialRequest = { address: address.trim(), user, password };
   const db = authDb.trim();
   if (db) body.authDb = db;
   if (acceptWide) body.acceptWide = true;
+  if (enc) {
+    body.tlsMode = enc.tlsMode;
+    if (enc.tlsMode === 'custom') body.caCertificatePath = (enc.caCertificatePath ?? '').trim();
+    if (enc.acceptToken) { body.acceptRemote = true; body.acceptToken = enc.acceptToken; }
+  }
+  return body;
+}
+
+/** A saved connection is sent by its id alone. Only a stored Off is confirmed with tlsMode "off", which the server needs for another server. */
+export function mongoSavedBody(savedId: string, storedTls: string, acceptToken?: string): MongoCredentialRequest {
+  const body: MongoCredentialRequest = { savedId };
+  if (storedTls === 'off') body.tlsMode = 'off';
+  if (acceptToken) { body.acceptRemote = true; body.acceptToken = acceptToken; }
   return body;
 }

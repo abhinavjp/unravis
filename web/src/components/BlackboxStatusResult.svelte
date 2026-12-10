@@ -15,3 +15,9 @@
     {#if result.actions}<span class="r-acts">{#each result.actions as b (b.key)}{@render control(b)}{/each}</span>{/if}
   </span>
 </div>
+{#if result.audit}
+  <div class="result warn audit-line" data-testid="bb-audit-line">
+    <span class="r-ico"><Icon kind="warn" /></span>
+    <span>{result.audit}</span>
+  </div>
+{/if}

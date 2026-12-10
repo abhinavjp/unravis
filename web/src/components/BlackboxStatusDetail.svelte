@@ -52,6 +52,9 @@
       <span class="r-ico"><Icon kind={next.state === 'ok' ? 'good' : 'warn'} /></span>
       <span><strong>{next.fixed ? T.fixed : T.saved}</strong> {next.text}</span>
     </div>
+    {#if next.audit}
+      <div class="result warn audit-line" data-testid="bb-audit-line"><span class="r-ico"><Icon kind="warn" /></span><span>{next.audit}</span></div>
+    {/if}
     <p class="next-line">
       {#if next.state === 'noaccess'}<strong>{T.nextGrant}</strong> {T.nextDenied}
       {:else if next.state === 'untested'}<strong>{T.nextCheck}</strong> {T.nextUntested}

@@ -201,7 +201,20 @@ export interface ThisPc {
 export type RedisCredentialRequest = { user?: string; password: string } | { savedId: string }
 
 /** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
-export interface MongoCredentialRequest { address?: string; user?: string; password?: string; authDb?: string; acceptWide?: boolean; /** A saved connection of the Mongo list: the server resolves it, so the password is never sent from the page. Not with a user, password or address. */ savedId?: string }
+export interface MongoCredentialRequest {
+  address?: string; user?: string; password?: string; authDb?: string; acceptWide?: boolean;
+  /** The Encryption choice. Off is sent as "off", never left out, so the choice is the person's own. */
+  tlsMode?: MongoTlsMode;
+  /** Absolute path of the CA file on this PC. Only with tlsMode "custom". */
+  caCertificatePath?: string;
+  /** The answer to the other-server warning: the same request is sent again with this and the token the warning gave. */
+  acceptRemote?: boolean; acceptToken?: string;
+  /** A saved connection of the Mongo list: the server resolves it, so the password is never sent from the page. Not with a user, password or address. */ savedId?: string;
+}
+/** The Encryption choices the credential and test routes take. */
+export type MongoTlsMode = 'off' | 'system' | 'custom' | 'insecure';
+/** What a passed MongoDB credential or test call says. `auditWarning` is set when a save of another server could not be written to the audit trail. */
+export interface MongoCredentialAnswer { ok: boolean; databases?: number; warning?: string; auditWarning?: string }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {
@@ -340,6 +353,10 @@ export interface Refusal {
   reason: string;
   what?: string;
   next?: string;
+  /** The other-server warning's second sentence about the Encryption choice (MongoDB credential and test routes). */
+  warning?: string;
+  /** Sent with a warning: the same request, sent again with acceptRemote and this token, is the person's answer. */
+  acceptToken?: string;
   state?: StateInfo;
   existing?: BlackboxItem;
   /** Set when "turn SQL collection on" stopped because the login is not ready: the access report, with the script for what is missing. */
@@ -497,7 +514,7 @@ async function readRefusal(response: Response): Promise<Refusal> {
     status: response.status,
     error: typeof body.error === 'string' && body.error ? body.error : 'The Blackbox request failed (' + response.status + ').',
     reason: typeof body.reason === 'string' && body.reason ? body.reason : 'other',
-    what: body.what, next: body.next, state: body.state, existing: body.existing, report: body.report, problems: Array.isArray(body.problems) ? body.problems : undefined
+    what: body.what, next: body.next, warning: typeof body.warning === 'string' ? body.warning : undefined, acceptToken: typeof body.acceptToken === 'string' ? body.acceptToken : undefined, state: body.state, existing: body.existing, report: body.report, problems: Array.isArray(body.problems) ? body.problems : undefined
   };
 }
 
@@ -575,7 +592,9 @@ export const blackboxApi = {
   /** A fresh look at MongoDB through the recorder on this PC. */
   mongoCheck: () => call<ThisPc>('POST', '/this-pc/mongo/check', {}),
   /** Hands the typed MongoDB login to the recorder on this PC, which seals it. Nothing here keeps the body. */
-  mongoCredential: (body: MongoCredentialRequest, signal?: AbortSignal) => call<{ ok: boolean; databases?: number }>('POST', '/this-pc/mongo/credential', body, signal),
+  mongoCredential: (body: MongoCredentialRequest, signal?: AbortSignal) => call<MongoCredentialAnswer>('POST', '/this-pc/mongo/credential', body, signal),
+  /** The same login and checks as the credential call, but nothing is sealed or saved and the recorder is not restarted. */
+  mongoTest: (body: MongoCredentialRequest, signal?: AbortSignal) => call<MongoCredentialAnswer>('POST', '/this-pc/mongo/test', body, signal),
   /** Removes the saved MongoDB login. */
   mongoClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/mongo/credential/clear', {}),
   /** Deletes the SQL login saved on this PC and stops the SQL service. */

@@ -10,10 +10,12 @@ import { GUIDE } from './copy/blackboxGuideCopy';
 import { BB_TEXT } from './copy/blackboxCopy';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, diskResult, disksCheckResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
-import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, saveConnection, testConnection, validateConnection, type PartialConnection } from './blackboxStatusConnection';
+import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, encryptionWords, radioOf, saveConnection, shownAddress, testConnection, validateConnection, warnKey, type PartialConnection } from './blackboxStatusConnection';
 import { sqlCheckPassedLine, sqlSignInView } from './blackboxSql';
 import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
-import type { WholeKind, WholeProblem } from './blackboxWhole';
+import type { RemoteAsk, WholeKind, WholeProblem } from './blackboxWhole';
+import { canAnswer } from './blackboxWholeAsk';
+import type { ConnectionDraft } from './blackboxStatusConnection';
 import { cancelAllowed, createWatch, failureOf, secondsLeft, timedOut, type Failure, type Watch } from './blackboxApproval';
 import { APPROVAL } from './copy/blackboxApprovalCopy';
 import { visiblePoll } from './visibility';
@@ -50,7 +52,9 @@ export function statusRun(host: StatusHost, session: SessionState) {
     /** The last Windows approval problem. A blocked one keeps the primary button off. */
     failure: undefined as Failure | undefined,
     /** Recording started: the form is gone and the dialog says so. */
-    done: undefined as { kind: 'mongo' | 'redis'; address: string } | undefined
+    done: undefined as { kind: 'mongo' | 'redis'; address: string } | undefined,
+    /** The other-server warning, waiting for the person's answer. `mode` says whether Save or Test only asked, `key` what it was about. */
+    warning: undefined as { mode: 'save' | 'test'; key: string; plain: boolean; insecure: boolean; ask: RemoteAsk } | undefined
   });
   const initial = () => ({ sql: connectionDraft(host.pc(), 'sql'), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
   const drafts = $state(initial());
@@ -74,7 +78,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     stopTicker();
     epoch++;
     if (!mutation) state.busy = '';
-    Object.assign(state, { message: undefined, note: '', copied: '', problem: undefined, anyway: false, stop: false, fixed: '', failure: undefined, done: undefined });
+    Object.assign(state, { message: undefined, note: '', copied: '', problem: undefined, anyway: false, stop: false, fixed: '', failure: undefined, done: undefined, warning: undefined });
     if (password) for (const draft of Object.values(drafts)) draft.password = '';
   }
   function edited() {
@@ -82,7 +86,11 @@ export function statusRun(host: StatusHost, session: SessionState) {
     editedEpoch = ++epoch;
     // A blocked approval problem (no administrator, program changed) stays said: typing does not change it.
     Object.assign(state, { message: state.failure?.blocked ? state.message : undefined, problem: undefined, anyway: false, busy: '' });
+    // A changed address, Encryption choice, CA file or login database is a different question, so the warning is asked again.
+    if (state.warning && state.warning.key !== warnKey(drafts.mongo)) state.warning = undefined;
   }
+  /** The answer to the other-server warning: Cancel and Choose Encryption only close it, Go sends the same request again with its token. */
+  function closeWarning() { state.warning = undefined; }
   /** Windows is asking: lock the form, say so, and count the 2 minutes down. */
   function beginWaiting(kind: 'mongo' | 'redis', mine: number) {
     if (mine !== epoch || !watch) return;
@@ -113,11 +121,25 @@ export function statusRun(host: StatusHost, session: SessionState) {
       state.notice = T.finished(host.cards().find((c) => c.id === id)?.title ?? id, text);
     }
   }
+  /** The server asked about another server: the box appears under Encryption and the person answers it. */
+  function askAnswer(draft: ConnectionDraft, save: boolean, ask: RemoteAsk) {
+    const choice = radioOf(draft.tls);
+    state.warning = { mode: save ? 'save' : 'test', key: warnKey(draft), plain: choice === 'off', insecure: choice === 'insecure', ask };
+    host.focus(canAnswer(ask) && choice !== 'off' ? '[data-key="warn-go"]' : '[data-key="warn-choose"]');
+  }
+  /** What a failed save or test says after the reason: nothing was saved (unless a login stayed saved), and the old connection keeps recording. */
+  function failureText(kind: WholeKind, why: string, mode: Mode, kept: boolean): string {
+    if (kind === 'sql' || kept) return why;
+    const pc = host.pc();
+    const old = kind === 'redis' ? '127.0.0.1:' + (pc.settings?.redis?.port ?? 6379) : 'localhost:' + (pc.settings?.mongo?.port ?? 27017);
+    const said = why.trim().endsWith(FORM.nothingSaved) ? why.trim() : why.trim() + ' ' + FORM.nothingSaved;
+    return mode === 'setup' ? said : said + ' ' + FORM.keepsRecording(old);
+  }
   function setProblem(problem: WholeProblem) {
     state.problem = problem;
     host.focus('#' + problem.field);
   }
-  async function submit(kind: WholeKind, mode: Mode, partial: PartialConnection, save: boolean, name: string, refused: boolean) {
+  async function submit(kind: WholeKind, mode: Mode, partial: PartialConnection, save: boolean, name: string, refused: boolean, accept = false) {
     if (state.busy) return;
     const draft = $state.snapshot(drafts[kind]);
     if (save && kind === 'mongo' && partial !== 'signin' && !draft.address.trim()) {
@@ -133,6 +155,9 @@ export function statusRun(host: StatusHost, session: SessionState) {
       if (kind !== 'sql') result({ tone: 'bad', lead: save ? FORM.notSaved : T.failed, text: problem.message, at: host.when() }, false);
       return;
     }
+    // The same request goes again with the token of the warning the person just answered. Anything else asks again.
+    const token = accept && state.warning && state.warning.mode === (save ? 'save' : 'test') && state.warning.key === warnKey(draft) ? state.warning.ask.token : undefined;
+    state.warning = undefined;
     const mine = ++epoch;
     const startUntested = state.anyway;
     mutation = save;
@@ -144,11 +169,15 @@ export function statusRun(host: StatusHost, session: SessionState) {
     watch = mine_watch;
     try {
       const answer = save
-        ? await saveConnection(kind, draft, host.pc(), partial, startUntested, mine_watch)
-        : { outcome: await testConnection(kind, draft, partial) };
+        ? await saveConnection(kind, draft, host.pc(), partial, startUntested, mine_watch, token)
+        : { outcome: await testConnection(kind, draft, partial, token) };
       if ('found' in answer && answer.found) host.updatePc(answer.found);
       const o = answer.outcome;
       if (mine_watch?.ended === 'leave') return;
+      if (o.r === 'ask') {
+        if (mine === epoch) askAnswer(draft, save, o.ask);
+        return;
+      }
       if (mine_watch && mine === epoch && kind !== 'sql') {
         const db = kind as 'mongo' | 'redis';
         // Cancel keeps everything typed and says nothing more. The countdown ending is the same as Windows not being answered.
@@ -172,8 +201,9 @@ export function statusRun(host: StatusHost, session: SessionState) {
         state.anyway = o.r === 'unreachable';
         if (o.r === 'ok') checkResult(true, connectionTestWords(kind, draft), true, kind);
         else {
-          const lead = save && (!('kept' in answer) || !answer.kept) ? FORM.notSaved : T.failed;
-          result({ tone: 'bad', lead, text: o.why, at: host.when() }, false);
+          const kept = 'kept' in answer && !!answer.kept;
+          const lead = save && !kept ? FORM.notSaved : T.failed;
+          result({ tone: 'bad', lead, text: failureText(kind, o.why, mode, kept), at: host.when() }, false);
           host.focus(save ? '[data-key="save"]' : '[data-key="test"]');
         }
         return;
@@ -187,15 +217,21 @@ export function statusRun(host: StatusHost, session: SessionState) {
       await host.refresh();
       if (mine !== epoch) return;
       const next = nextOf(kind, name, mode, o.r === 'noaccess' ? 'noaccess' : o.r === 'unreachable' ? 'untested' : 'ok');
+      // The line of a saved MongoDB connection says where it reads and with which Encryption choice, as the prototype does.
+      if (kind === 'mongo' && partial !== 'signin' && next.state === 'ok' && !next.fixed) {
+        next.confirmation = FORM.savedMongo(shownAddress(draft.address), encryptionWords(draft));
+        next.text = next.confirmation.replace(/^MongoDB saved\. /, '');
+      }
+      const audit = kind === 'mongo' && 'audit' in answer && answer.audit ? answer.audit : undefined;
       session.db = { ...session.db, [kind]: next.state };
       // Start recording that worked: the form goes, the dialog says so, and Open status leads to the recording.
       if (mode === 'setup' && kind !== 'sql' && next.state === 'ok') {
         const address = kind === 'redis' ? '127.0.0.1:' + draft.port : draft.address.trim();
         state.done = { kind, address };
-        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: APPROVAL.doneText(address) });
+        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: APPROVAL.doneText(address), audit });
         return;
       }
-      host.onNext(next);
+      host.onNext(audit ? { ...next, audit } : next);
     } catch (error) {
       if (mine === epoch) checkResult(false, connectionFailure(error), true, kind);
     } finally {
@@ -388,7 +424,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     if (b.key === 'stop-yes' && mine === epoch) host.focus('[data-key="start-rec"]');
   }
 
-  return { state, drafts, guide, editGuide, clear, edited, setProblem, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
+  return { state, drafts, guide, editGuide, clear, edited, closeWarning, setProblem, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
 }
 
 const weight = (c: AreaCard) => c.tone === 'idle' ? -1 : c.id === 'recorder' ? 3 : c.id === 'disk' && c.tone === 'bad' ? 2 : c.tone === 'bad' ? 1 : 0;

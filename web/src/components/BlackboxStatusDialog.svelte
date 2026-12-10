@@ -23,6 +23,7 @@
   import StatusResult from './BlackboxStatusResult.svelte';
   import RestartStrip from './BlackboxRestartStrip.svelte';
   import { restartOf, restartHeadline, restartReason } from '../lib/blackboxRestart';
+  import Warning from './BlackboxStatusWarning.svelte';
   import { countdown } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
@@ -90,6 +91,8 @@
   }
   // The buttons that restart or stop the recorder, or save a change that restarts it.
   const restarts = new Set(['start-rec', 'stop', 'stop-yes', 'save', 'ask-save']);
+  /** The result lines of the MongoDB and Redis forms sit inside the scrolled form, under Encryption; every other screen keeps them in the footer. */
+  const resultInForm = $derived(screen?.view === 'db-change' && !!db && db !== 'sql' && !(db && status.done?.kind === db));
   const recorded = $derived(db && status.done?.kind === db ? status.done : undefined);
   /** The chip of the connection screen: Needs you while Windows is asked, Recording once it started. */
   const chip = $derived<{ tone: Tone; word: string } | undefined>(waiting ? { tone: 'idle', word: APPROVAL.chipWaiting } : recorded ? { tone: 'good', word: APPROVAL.chipDone } : undefined);
@@ -216,6 +219,20 @@
     resetScroll();
     focus('#dt');
   }
+  /** The other-server box. Choose Encryption and Cancel only close it; the other button sends the same request again with its token. */
+  async function answerWarning(key: 'warn-go' | 'warn-choose' | 'warn-cancel') {
+    const warning = status.warning;
+    if (!warning || !db || !card) return;
+    if (key === 'warn-go') { void runner.submit(db, mode, partial, warning.mode === 'save', card.title, refused, true); return; }
+    runner.closeWarning();
+    if (key === 'warn-cancel') { focus('[data-key="save"]'); return; }
+    await tick();
+    const group = dialog.querySelector<HTMLElement>('fieldset.enc');
+    dialog.querySelector<HTMLElement>('input[name="m-tls"]:checked')?.focus({ preventScroll: true });
+    group?.scrollIntoView({ block: 'center' });
+    group?.classList.add('flash');
+    setTimeout(() => group?.classList.remove('flash'), 2000);
+  }
   function act(b: Button) {
     if (b.key === 'approve-cancel') { runner.cancelWaiting(); return; }
     if (b.key === 'open-status') { openStatus(); return; }
@@ -231,7 +248,7 @@
   const gated = (b: Button): boolean => !!why && restarts.has(b.key);
   const footer = $derived(!card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
     : recorded ? [button('open-status', APPROVAL.openStatus, 'primary'), button('done-close', APPROVAL.close)]
-    : form ? [button('test', FORM.test), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, 'primary')]
+    : form ? [...(status.warning?.mode === 'test' ? [] : [button('test', FORM.test)]), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, status.warning ? undefined : 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
     : screen.view === 'sql-grant' ? guideActions
     : detailButtons(card, item, pc, mode, rec, !!showGuide, next));
@@ -248,6 +265,12 @@
   {#if hint}<span class="bcap">{@render press()}<span class="foot-hint" id={hint} hidden={b.key === 'save' && !status.anyway}>{b.key === 'save' ? FORM.anywayHint : T.snapshotHint}</span></span>
   {:else}{@render press()}{/if}
   {#if status.copied === b.key}<span class="copied" aria-hidden="true">{A.copied}</span>{/if}
+{/snippet}
+{#snippet formResults()}
+  <div id="warn" aria-live="polite">{#if status.warning}<Warning warning={status.warning} busy={!!status.busy} onAnswer={(k) => void answerWarning(k)} />{/if}</div>
+  <div id="res" role="status" aria-live="polite" tabindex="-1">
+    {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
+  </div>
 {/snippet}
 {#snippet guideContent()}
   {#if showGuide && kind && guide && words}
@@ -286,7 +309,7 @@
               {#if !recorded}
                 {#if say}<p>{say}</p>{/if}
                 <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
-                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
               {/if}
             {:else if screen.view === 'tz'}
               <TimeZone bind:value={status.zone} />
@@ -319,9 +342,11 @@
         {/if}
       </div>
     </div>
-    <div id="res" class:reserve={form || screen?.view === 'sql-grant'} role="status" aria-live="polite" tabindex="-1">
-      {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
-    </div>
+    {#if !resultInForm}
+      <div id="res" class:reserve={form || screen?.view === 'sql-grant'} role="status" aria-live="polite" tabindex="-1">
+        {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
+      </div>
+    {/if}
     {#if status.note}
       <section class="sec">
         <h4 class="sec-title">{A.adminTitle}</h4>

@@ -1,5 +1,5 @@
 import type { CheckConnectionAnswer } from './types';
-import { mongoAddressOk } from './blackboxMongo';
+import { mongoAddressOk, type MongoEncryption } from './blackboxMongo';
 import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
 import { BBS_TEXT as S } from './copy/blackboxStatusCopy';
 import type { TechCard } from './blackboxStatus';
@@ -12,7 +12,7 @@ export type WholeKind = 'sql' | 'redis' | 'mongo';
 
 export interface SqlWhole { server: string; windows: boolean; user: string; password: string; hasSavedPassword: boolean }
 export interface RedisWhole { port: string; user: string; password: string; hasSavedPassword: boolean }
-export interface MongoWhole { address: string; user: string; password: string; authDb?: string }
+export interface MongoWhole { address: string; user: string; password: string; authDb?: string; /** The Encryption choice, and the token that answers the other-server warning. */ enc?: MongoEncryption }
 /** Where the form stands: a failed card that was refused (sign-in rejected) needs a typed password; a saved connection may keep its own. */
 export interface WholeContext { refused: boolean; picked: boolean }
 /** The first problem decides where the focus goes. `all` lists every field that is wrong, so the form can mark them together. */
@@ -76,8 +76,20 @@ export function validateMongo(f: MongoWhole, ctx: WholeContext): WholeProblem | 
   return blankPassword(f.user, f.password, false, ctx, 'MongoDB');
 }
 
+/** The other-server warning of the MongoDB routes: what to say, and the token that answers it when the request is sent again. */
+export interface RemoteAsk {
+  reason: string;
+  /** The server's own main sentence. */
+  what: string;
+  /** The server's second sentence, about the Encryption choice. Empty when the choice was not made. */
+  warning: string;
+  token: string;
+}
+
 export type Outcome =
   | { r: 'ok' }
+  /** The address is another server: the person is asked before anything is sent to it. */
+  | { r: 'ask'; why: string; ask: RemoteAsk }
   | { r: 'rejected'; why: string; field?: string; code?: string }
   /** The server did not answer: the details may still be saved, untested. */
   | { r: 'unreachable'; why: string; code?: string }

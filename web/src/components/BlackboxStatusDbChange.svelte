@@ -7,10 +7,12 @@
   import Field from './BlackboxStatusField.svelte';
   import Saved from './BlackboxStatusSavedConnection.svelte';
   import Approval from './BlackboxStatusApproval.svelte';
+  import Encryption from './BlackboxStatusEncryption.svelte';
+  import type { Snippet } from 'svelte';
   import { addressHasLogin } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
 
-  let { kind, partial, draft, problem, refused, initial, locked = false, local = true, server = false, onEdit, onPick, onProblem, onWhole }: {
+  let { kind, partial, draft, problem, refused, initial, locked = false, local = true, server = false, results, onEdit, onPick, onProblem, onWhole }: {
     kind: 'redis' | 'mongo'; partial: PartialConnection; draft: ConnectionDraft; problem?: WholeProblem; refused: boolean; initial?: string;
     /** Windows is being asked: the boxes are locked. */
     locked?: boolean;
@@ -18,6 +20,8 @@
     local?: boolean;
     /** The page is opened on a server (the note says "this server"). */
     server?: boolean;
+    /** The other-server warning and the result lines. They sit under Encryption (under the port for Redis), inside the scrolled form. */
+    results?: Snippet;
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
     onPick: (value: ConnectionDraft) => void; onProblem: (p: WholeProblem) => void; onWhole: () => void;
   } = $props();
@@ -39,23 +43,27 @@
   {#if kind === 'mongo'}
     {#if partial !== 'signin'}
       <Field id="m-uri" label={T.address} value={draft.address} hint={T.addressHint} error={addressError} disabled={locked} onpaste={paste} onchange={(v) => onEdit('address', v)} />
-      <Field id="m-tls" label={T.tls} value={draft.tls} hint={T.tlsHint} options={T.tlsOptions} disabled={locked} onchange={(v) => onEdit('tls', v as ConnectionDraft['tls'])} />
+      <Encryption {draft} {problem} {locked} {onEdit} />
+      {@render results?.()}
     {/if}
     {#if partial !== 'address'}
       <Field id="m-usr" label={T.userOptional} value={draft.user} disabled={locked} onchange={(v) => onEdit('user', v)} />
       <Field id="m-pw" label={password} type="password" value={draft.password} placeholder={draft.savedPassword ? T.keepPassword : ''} hint={pwHint} error={problem?.field === 'm-pw' ? problem.message : ''} disabled={locked} resetKey={draft.pick} onchange={(v) => onEdit('password', v)} />
       {#if local}<Approval kind="mongo" {server} waiting={locked} />{/if}
       <Field id="m-auth" label={T.loginDb} value={draft.authDb} hint={T.loginDbHint} disabled={locked} onchange={(v) => onEdit('authDb', v)} />
+      {#if partial === 'signin'}{@render results?.()}{/if}
     {/if}
   {:else}
     {#if partial !== 'signin'}
       <Field id="r-host" label={T.redisServer} value="127.0.0.1" readonly hint={T.redisServerHint} disabled={locked} />
       <Field id="r-port" label={T.port} value={draft.port} hint={T.portHint} error={problem?.field === 'r-port' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('port', v)} />
+      {@render results?.()}
     {/if}
     {#if partial !== 'address'}
       <Field id="r-usr" label={T.userOptional} value={draft.user} placeholder={T.redisUser} hint={T.redisUserHint} disabled={locked} onchange={(v) => onEdit('user', v)} />
       <Field id="r-pw" label={password} type="password" value={draft.password} placeholder={draft.savedPassword ? T.keepPassword : ''} hint={pwHint} error={problem?.field === 'r-pw' ? problem.message : ''} disabled={locked} resetKey={draft.pick} onchange={(v) => onEdit('password', v)} />
       {#if local}<Approval kind="redis" {server} waiting={locked} />{/if}
+      {#if partial === 'signin'}{@render results?.()}{/if}
     {/if}
   {/if}
 </div>
