@@ -265,7 +265,8 @@ function captureFacts({ states, complete, observed, facts, metrics, capturedAt, 
     factoryStatus: usage ? { usage: { fiveHourPct: usage.pct5h ?? null, sevenDayPct: usage.pct7d ?? null } } : null,
     escalation: safe(!facts?.sessions?.escalation?.unknown ? facts?.sessions?.escalation?.value ?? null : null, null),
     watchdog: safe(!facts?.sessions?.episodes?.unknown ? facts?.sessions?.episodes?.value ?? null : null, null),
-    watchdogLastRun: null, watchdogRuns24h: null, ledger: null, hubs,
+    watchdogLastRun: null, watchdogRuns24h: null,
+    ledger: object(facts?.ledger) && !facts.ledger.unknown ? safe(facts.ledger, null) : null, hubs,
     gateRecording: null, syncFlags: null,
   };
 }
@@ -356,11 +357,16 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
     github.truncated?.heads?.[p.head.sha]?.statuses !== false);
   const activeUnknown = items.some((item) => item.merged !== true &&
     item.gates.some((gate) => gate.stage === item.stage && ['unknown', 'unproven'].includes(gate.status)));
+  const passAt = date(conductor?.passTime);
+  const liveness = conductor?.liveness;
+  const passAge = passAt && Date.parse(passAt) <= clock ? clock - Date.parse(passAt) : null;
+  const staleAge = liveness ? liveness.state === 'stale' && finite(liveness.ageSeconds) ? liveness.ageSeconds * 1000 : null
+    : passAge !== null && passAge > 2 * 60 * 60 * 1000 ? passAge : null;
   const incomplete = !complete || activeUnknown || !Array.isArray(rounds) || roundRows.some((r) => r.kind === 'unknown') ||
     !Array.isArray(conductor?.plan) || !factTime || !date(conductor?.passTime) ||
     clock - Date.parse(factTime) > 2 * 60 * 60 * 1000 || Date.parse(factTime) > clock ||
     clock - Date.parse(conductor.passTime) > 2 * 60 * 60 * 1000 || Date.parse(conductor.passTime) > clock ||
-    !!conductor?.error || health.length > 0 || facts?.usage?.unknown || !object(facts?.usage?.value) ||
+    !!conductor?.error || liveness && liveness.state !== 'alive' || health.length > 0 || facts?.usage?.unknown || !object(facts?.usage?.value) ||
     !object(hub) || hub.unknown || !Object.keys(hub).length ||
     Object.values(hub).some((h) => !h || h.unknown || h.value?.truncated !== false) ||
     !object(sessions) || sessions.unknown || !sessions.episodes || sessions.episodes.unknown ||
@@ -371,17 +377,26 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
   const failed = items.find((item) => item.truth === 'failing');
   const deliveredFailure = items.find((item) => item.merged && item.gates.some((gate) => gate.status === 'failed'));
   const deliveredUnproven = items.find((item) => item.truth === 'merged-unverified' && !item.absorbedBy);
+  const staleSentence = staleAge !== null
+    ? `The automatic mover (conductor) is stale; its last ${liveness ? 'successful signal' : 'pass'} was ${Math.floor(staleAge / 60000)} min ago.` : null;
   const state = failed ? { word: 'Stuck', sentence: `${failed.title} has a failed check.` }
     : desk.length ? { word: 'Needs you', sentence: incomplete ? 'Something needs you; other conditions are unknown.' : 'Something needs you.' }
+      : staleSentence ? { word: 'Cannot tell', sentence: staleSentence }
       : deliveredFailure ? { word: 'Problem', sentence: `${deliveredFailure.title} was delivered with a failed check.` }
         : deliveredUnproven ? { word: 'Cannot tell', sentence: `${deliveredUnproven.title} was delivered with checks not proven.` }
       : incomplete ? { word: 'Cannot tell', sentence: 'Some factory observations are unknown or stale.' }
         : { word: 'Healthy', sentence: 'No problems were observed.' };
-  const deskCount = number(Array.isArray(rounds) && Array.isArray(conductor?.plan) && !roundRows.some((r) => r.kind === 'unknown') ? [desk.length] : null,
+  const deskCount = number(Array.isArray(rounds) && Array.isArray(conductor?.plan) && passAge !== null &&
+    passAge <= 2 * 60 * 60 * 1000 && !roundRows.some((r) => r.kind === 'unknown') ? [desk.length] : null,
     { now: clock, at: date(conductor?.passTime), source: 'decision rounds and conductor plan', sample: sampleDesk, size: desk.length });
   const snapshot = {
     repo: typeof facts?.repo === 'string' ? facts.repo : null, capturedAt, host: typeof facts?.host === 'string' ? facts.host : null,
-    sources: { items: { source: nopts.source, observedAt: itemsAt, complete }, conductor: { observedAt: date(conductor?.passTime) } },
+    sources: { items: { source: nopts.source, observedAt: itemsAt, complete },
+      conductor: { observedAt: passAt, ...(liveness ? { liveness: safe(liveness, null) } : {}) },
+      hub: object(hub) && hub.unknown ? { unknown: true, reason: hub.reason ?? 'unavailable' }
+        : object(hub) ? Object.fromEntries(Object.entries(hub).map(([name, value]) =>
+          [name, value?.unknown ? { unknown: true, reason: value.reason ?? 'unavailable' } : { unknown: false }]))
+          : { unknown: true, reason: 'unavailable' } },
     items, stageOrder: stages.order, requiredGates: stages.requiredGates, optionalStages: stages.optional,
     facts: captureFacts({ states: validStates, complete, observed, facts, metrics, capturedAt, itemsAt, itemsSource }),
     sample: !!(sample || sampleItems || sampleDesk || speed.sample || handsOff.sample || usageOpts.sample),
@@ -391,7 +406,8 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
       health: safe(health, []), hubLoad: { label: 'Hub load proxy, not your Claude quota',
         fiveHour: usageNumber(usageValue?.pct5h), sevenDay: usageNumber(usageValue?.pct7d) },
       daily: object(dailyValue) ? safe(dailyValue, null) : null,
-      timing: { pr: safe(pr, null), ci: safe(ci, null), targetsSeconds: { pr: 300, ci: 900 } } },
+      timing: { pr: speed.unknown ? null : safe(pr, null), ci: speed.unknown ? null : safe(ci, null),
+        targetsSeconds: { pr: 300, ci: 900 } } },
   };
   const errors = validateSnapshot(snapshot);
   if (errors.length) throw new Error(`invalid board snapshot: ${errors.join(', ')}`);
