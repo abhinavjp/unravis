@@ -130,3 +130,4 @@ node tools/factory/board/test-collect.mjs
 node tools/factory/board/test-server.mjs
 node tools/factory/board/test-live.mjs
 node tools/factory/board/ui/test-ui.mjs
+node tools/factory/board/test-parity.mjs
