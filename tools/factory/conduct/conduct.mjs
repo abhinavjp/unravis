@@ -10,7 +10,7 @@ import { resultPath as gateResultPath, historyDir, logDir } from '../lib/gate-re
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
 import { resultPath as attestResultPath, validResult } from '../attest/attest.mjs';
-import { createStore } from '../dispatch/store.mjs';
+import { createStore, isWorkRequest } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import { observe } from '../observe/index.mjs';
@@ -582,6 +582,16 @@ function snapshotData(facts, actions, findings, at) {
     gates: incomplete ? unknown('gate observations incomplete') : gates, health };
 }
 
+export function buildJudgeRequest(selected) {
+  const template = selected.requestTemplate;
+  const context = { ...template.context };
+  if (template.promptRef === 'diagnose' && context.gateResult && context.logs) {
+    context.cause = { kind: 'failed-gate', evidence: `${context.gate} ${context.rev}` };
+  }
+  return { actionKey: selected.key, kind: template.kind, context,
+    title: selected.why, promptRef: template.promptRef };
+}
+
 // The planner owns gate derivation and always runs again. Only validated
 // decision-round parsing is cached, never an action list or an ACT result.
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
@@ -650,7 +660,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     const facts = await bounded(() => getFacts({ signal: controller.signal }));
     const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl');
     const rows = await bounded(() => getLedger(root, autoFile));
-    const requests = await bounded(() => getRequests(path.join(local, 'requests')));
+    const requests = await bounded(async () => { const value = await getRequests(path.join(local, 'requests')); return Array.isArray(value) ? value.filter(isWorkRequest) : value; });
     const prepush = prepushLogs(facts?.prepush ?? readPrepush(root, run), env);
     const cacheFile = path.join(local, 'conductor-cache.json');
     const cached = readCache(cacheFile);
@@ -787,15 +797,12 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         const template = selected.requestTemplate;
         // Batch and preventive actions remain proposals until dedicated templates exist.
         if (!template || ['hub-outcomes', 'propose-preventive-check'].includes(template.promptRef)) continue;
-        const context = { ...template.context };
-        if (template.promptRef === 'diagnose' && context.gateResult && context.logs) {
-          context.cause = { kind: 'failed-gate', evidence: `${context.gate} ${context.rev}` };
-        }
+        const { title, promptRef, ...candidate } = buildJudgeRequest(selected);
+        const context = candidate.context;
         if (!['request', 'decision', 'failed-gate', 'pull-request'].includes(context.cause?.kind) ||
             typeof context.cause.evidence !== 'string' || !context.cause.evidence.trim()) continue;
-        const candidate = { actionKey: selected.key, kind: template.kind, context };
         try {
-          const latest = await bounded(() => getRequests(path.join(local, 'requests')));
+          const latest = await bounded(async () => { const value = await getRequests(path.join(local, 'requests')); return Array.isArray(value) ? value.filter(isWorkRequest) : value; });
           if (!Array.isArray(latest) || !Array.isArray(rows)) throw new Error('request history unknown');
           const starts = rows.map((record) => {
             if (record?.context && Number.isSafeInteger(record.startedAt)) return record.context.diagnoseActionKey
@@ -831,7 +838,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
             context.diagnoseActionKey = selected.key;
           }
           const request = await bounded(() => createStore({ env, now }).createRequest({ ...candidate, actionKey,
-            title: selected.why, promptRef: template.promptRef }));
+            title, promptRef }));
           if (request.status === 'Queued') results.push({ action: selected, result: 'queued', requestId: request.id });
         } catch (error) {
           if (error.code === 'PASS_DEADLINE') throw error;
@@ -847,7 +854,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       if (entry && canonical(template) === canonical({ kind: 'implement', item: entry.item, packet: entry.packet,
         writeScope: entry.writeScope, proof: entry.proof, cause: entry.cause, rev: entry.rev,
         title: entry.title, definitionOfDone: entry.definitionOfDone })) {
-        const latest = await bounded(() => getRequests(path.join(local, 'requests')));
+        const latest = await bounded(async () => { const value = await getRequests(path.join(local, 'requests')); return Array.isArray(value) ? value.filter(isWorkRequest) : value; });
         const rechecked = await bounded(() => getStarter({ root, env, facts, requests: latest, run, signal: controller.signal }));
         const current = rechecked.items?.find((candidate) => canonical(candidate) === canonical(entry));
         const context = { item: entry.item, packet: entry.packet, writeScope: entry.writeScope, proof: entry.proof,

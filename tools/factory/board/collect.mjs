@@ -168,6 +168,7 @@ function projectItem(state, { github, git, facts, rounds, dailyGates, sample, re
         : gate?.state === 'pass' || record?.result === 'pass' || previous?.state === 'pass' ? 'unproven' : 'unknown';
       const result = gate?.state && gate.state !== 'unknown' ? gate.state : record?.result ?? previous?.state ?? 'unknown';
       return { stage, name, result, status, rev: gate?.rev ?? record?.rev ?? null,
+        at: date(record?.at), note: typeof record?.note === 'string' ? record.note : '',
         evidence: evidence.length ? evidence : list(record?.evidence).filter((ref) => typeof ref === 'string'),
         evidenceStatus: evidence.length ? evidenceStatus : list(record?.evidence).filter((ref) => typeof ref === 'string')
           .map((ref) => ({ ref, status: 'unverified' })),

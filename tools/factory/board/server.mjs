@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findRoot, parseArgs, requireValid } from '../lib/cli-util.mjs';
+import { registerActions } from './actions.mjs';
 
 const uiDir = fileURLToPath(new URL('./ui/', import.meta.url));
 const types = {
@@ -33,12 +34,12 @@ function inside(root, file) {
   return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
-function reply(res, status, body, type = 'text/plain; charset=utf-8') {
-  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+function reply(res, status, body, type = 'text/plain; charset=utf-8', headers = {}) {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
   res.end(body);
 }
 
-export function createBoardServer({ root, getSnapshot = collect, staticDir = uiDir, now = Date.now } = {}) {
+export function createBoardServer({ root, getSnapshot = collect, staticDir = uiDir, now = Date.now, actionOptions = {} } = {}) {
   const routes = new Map();
   let cache, inFlight;
   function snapshot() {
@@ -67,11 +68,20 @@ export function createBoardServer({ root, getSnapshot = collect, staticDir = uiD
   register('GET', '/api/snapshot', async (_req, res) => {
     try {
       const value = await snapshot();
-      reply(res, 200, JSON.stringify(value), 'application/json; charset=utf-8');
+      reply(res, 200, JSON.stringify(value), 'application/json; charset=utf-8',
+        { 'X-Board-Revision': actions.revision(value) });
     } catch {
       reply(res, 503, 'Snapshot unavailable');
     }
   });
+
+  const actions = registerActions({ ...actionOptions, root, register, snapshot, now,
+    refresh: async () => {
+      // Do not let an older in-flight collection overwrite a fresh one.
+      if (inFlight) await inFlight;
+      cache = undefined;
+      return snapshot();
+    } });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -98,7 +108,9 @@ export function createBoardServer({ root, getSnapshot = collect, staticDir = uiD
       const stat = await fs.stat(realFile);
       if (!stat.isFile()) return reply(res, 404, 'Not found');
       const contents = await fs.readFile(realFile);
-      return reply(res, 200, contents, types[path.extname(realFile).toLowerCase()] ?? 'application/octet-stream');
+      const headers = staticDir === uiDir && name === '/index.html'
+        ? { 'X-Board-Token': actions.token, 'X-Frame-Options': 'DENY' } : {};
+      return reply(res, 200, contents, types[path.extname(realFile).toLowerCase()] ?? 'application/octet-stream', headers);
     } catch {
       if (!res.headersSent) reply(res, 404, 'Not found');
       else res.destroy();
@@ -114,7 +126,10 @@ export function createBoardServer({ root, getSnapshot = collect, staticDir = uiD
         resolve(server.address());
       });
     }),
-    close: () => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())),
+    close: () => new Promise((resolve, reject) => {
+      actions.close();
+      server.close((error) => error ? reject(error) : resolve());
+    }),
   };
 }
 

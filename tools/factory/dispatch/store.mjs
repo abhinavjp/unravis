@@ -5,6 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 
+// Board action and audit records are the board's own log, never factory work: capacity, running-job and start counts ignore them.
+export const BOARD_RECORD_KINDS = Object.freeze(['board-action', 'board-audit']);
+export const isWorkRequest = (entry) => !BOARD_RECORD_KINDS.includes(entry?.kind);
+
 export const REQUEST_STATUSES = Object.freeze([
   'Waiting for usage', 'Queued', 'Working', 'Needs you', 'Done', 'Failed',
 ]);
