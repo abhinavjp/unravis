@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Visual style: the Unravis app shell as it is (same tokens, fonts, outlined buttons, chips); the Open status pop-up shows one headline and one fixed grid of eight identical cards that never move; a problem card turns red, never colour alone. Round 3: save runs the check first; capture settings per card are a PROPOSAL. Open charts is one outlined button with a chart icon plus words, in the list row and in the headline banner only, never on the cards; it stays visible and disabled with a one-line reason when nothing is recorded yet. -->
+<!-- Visual style: the Unravis app shell as it is (same tokens, fonts, outlined buttons, chips); the Open status pop-up shows one headline and one fixed grid of eight identical cards that never move; a problem card turns red, never colour alone. Round 3: save runs the check first; capture settings per card are a PROPOSAL. Open charts is one outlined button with a chart icon plus words, in the list row and in the headline banner only, never on the cards; it stays visible and disabled with a one-line reason when nothing is recorded yet. BL-999: the Redis and MongoDB "Set up ... recording" dialogs carry the approved keeper-handover states (Windows note and How is it handled, waiting with Cancel and counter, cancelled, no admin, program changed, timed out, login refused, recording started). Wording is the built app's (blackboxApprovalCopy.ts); the Windows answer is a stand-in driven by the typed password (see About this prototype). -->
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -72,6 +72,14 @@ ul { padding: 0; list-style: none; }
 .showpw input { width: 18px; height: 18px; margin: 0; }
 .copied { font-size: 13px; font-weight: 600; color: var(--tone-ok); align-self: center; }
 .result.idle { border-left-color: var(--pending); } .result.idle .r-ico { color: var(--text-2); }
+.result.warn { border-left-color: var(--warn); } .result.warn .r-ico { color: var(--warn); }
+/* Keeper handover (BL-999): the Windows note under the password, its four-fact list, and the Waiting counter. */
+.approve { display: grid; gap: var(--space-1); }
+.approve-line { margin: 0; }
+.approve-ico { vertical-align: -2px; margin-right: 4px; color: var(--text-2); }
+.approve-how { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) 28px; display: grid; gap: var(--space-1); background: var(--surface-2); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-2); }
+.approve-how[hidden] { display: none; }
+.count { align-self: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .proto-controls > #pbtn { display: none; }
 
 /* The Blackbox side panel: the screen the pop-up opens from. */
@@ -559,7 +567,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
       <button type="button" data-p="screen" data-v="case" aria-pressed="false">Case: add Redis</button></div>
     <button type="button" data-p="note" aria-expanded="false" aria-controls="pnote" aria-label="About this prototype">?</button>
   </div>
-  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p><p>Which drives to watch (FID-22) is a proposal, on the Disk space screen. In Drives, This PC shows C: and D: as read on 6 Dec; the other three are made up (E:, a USB stick F: and the share \\fileserver\backups). A path with nosuch, down or offline cannot be reached. Reading a share is new: until now the recorder skipped network drives. A share is now read on its own low-priority thread and is never cut off for being slow: Share slow shows Still waiting with the last good value, and Share not reachable shows Windows saying not found or access denied. That needs the owner’s OK.</p><p>Parity: CLI unravis blackbox disks list, get and set; MCP blackbox_list_drives, blackbox_get_disks and blackbox_set_disks (plan only); Code mode blackbox.drives.list(), blackbox.disks.get() and blackbox.disks.plan().</p></div>
+  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Start recording and Save and check on Redis or MongoDB on this PC ask Windows for one approval first. Windows is a stand-in here and nothing is sent. A password with cancel, noadmin, changed or timeout shows that answer; wait keeps Windows waiting (Cancel works, and the 2 minutes run out). Any other password is approved, then wrong or bad is refused by the database. No admin and Program changed switch Start recording off until you go Back.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p><p>Which drives to watch (FID-22) is a proposal, on the Disk space screen. In Drives, This PC shows C: and D: as read on 6 Dec; the other three are made up (E:, a USB stick F: and the share \\fileserver\backups). A path with nosuch, down or offline cannot be reached. Reading a share is new: until now the recorder skipped network drives. A share is now read on its own low-priority thread and is never cut off for being slow: Share slow shows Still waiting with the last good value, and Share not reachable shows Windows saying not found or access denied. That needs the owner’s OK.</p><p>Parity: CLI unravis blackbox disks list, get and set; MCP blackbox_list_drives, blackbox_get_disks and blackbox_set_disks (plan only); Code mode blackbox.drives.list(), blackbox.disks.get() and blackbox.disks.plan().</p></div>
 </div>
 <div class="win" id="win">
   <div class="shell-bar"><strong>Unravis</strong><span class="pill">Blackbox</span></div>
@@ -591,12 +599,38 @@ const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
 const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null };
 const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
+/* Keeper handover (BL-999). Redis and MongoDB on this PC: Start recording (and Save and check) asks Windows for one administrator approval, then starts the Blackbox with the typed login.
+   The words are the built app's (blackboxApprovalCopy.ts), approved by nachi on 7 Dec 2026 18:53 UTC in the keeper-handover prototype.
+   Prototype stand-in for Windows (nothing is sent): the answer follows the typed password. It says cancel (the Windows box is cancelled), noadmin (this account cannot approve), changed (the Blackbox program is not the one that came with Unravis), timeout (nobody answers in time) or wait (Windows keeps waiting: Cancel works and the 2 minutes run out). Any other password is approved. A password with wrong or bad is approved, then refused by the database. */
+const KH = {
+  note: 'Windows will ask you to approve this once: choose Yes in the box that appears. Unravis does not keep this password.',
+  how: 'How is it handled?',
+  lines: [
+    'The Blackbox is the small recorder program Unravis installs on this PC. Your password goes from this window straight to it, over a one-time private channel, and nowhere else.',
+    'Unravis does not keep it. It is never written to a file, a log or a command line.',
+    'Only the Blackbox keeps a protected copy on this PC, so recording continues after you close this window. You can stop it from the status page.',
+    'On a PC set up only for you, other programs running under your own Windows account could see the password while you type it, as with any password typed here.'
+  ],
+  waitLead: 'Windows is asking for your approval.',
+  waitText: 'Choose Yes in the Windows box that asks to allow changes. Nothing is saved until you do. If nobody answers in 2 minutes, nothing is saved. Cancel keeps what you typed.',
+  declined: ['The Windows permission prompt was cancelled.', 'Nothing was changed. Your details are still here. Press Try again and choose Yes.'],
+  noadmin: ['This account cannot approve administrator changes.', 'Sign in as an administrator, or use the pack and set the Blackbox up on the server by hand. The pack is the install folder Unravis writes for an administrator.'],
+  helper: ['The Blackbox program is not the one that came with Unravis, so it was not started.', 'Nothing was changed and your login was not sent anywhere. Reinstall Unravis to restore the program, then try again. If it keeps happening, tell whoever looks after this PC.'],
+  timeout: ['Windows was not answered in time.', 'Nothing was saved. Your details are still here. Press Try again when you can answer the Windows box.'],
+  refused: (id) => [(id === 'mongo' ? 'Mongo' : 'Redis') + ' refused this login.', 'Nothing was saved. Your details are still here. ' + (id === 'mongo' ? 'Check the user name, password and login database, then try again.' : 'Check the password, then try again.')],
+  done: (addr) => ['Recording started on this PC.', 'Recording ' + addr + '. Only the Blackbox keeps a protected copy of the login. Open status shows the recording and lets you stop it.'],
+  help: 'Starting it needs a Windows approval because it runs with administrator rights. Test only checks the login: it starts nothing and keeps nothing.',
+  shield: '<svg class="approve-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6z" /><path d="m9 12 2.2 2.2L15 10" /></svg>'
+};
+const khOn = (id) => ui.who === 'pc' && (id === 'redis' || id === 'mongo');
+const khClock = (n) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+ui.hs = null; ui.done = null; ui.how = {};
 const cwTouched = new Set();
 const lastRead = () => run.lastAt || SNAP.lastSaved;
 const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
 let job = 0, epoch = 0;
 function resetRun() {
-  job++; epoch++; clearTimeout(ui.cTimer);
+  job++; epoch++; clearTimeout(ui.cTimer); khStop(); ui.hs = null; ui.done = null; ui.how = {};
   run.dk = null; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = '';
   run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
   Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
@@ -1148,7 +1182,9 @@ const sqlGrant = () => (!run.sql || run.sql.noaccess) && (ui.data === 'many' || 
 const sqlRunning = () => run.sql ? !run.sql.untested && !run.sql.noaccess : ui.data === 'fine' && ui.prob !== 'sqlperm';
 function dbArea(id, name, port) {
   const d = ui.data, st = run.saved[id], lv = cfg(id).detail;
-  const base = { id, name, port, help: name + ' is a database. ' + (id === 'redis' ? 'Apps use it as a fast store.' : 'Apps use it to keep documents.'), admin: '' };
+  const core = name + ' is a database. ' + (id === 'redis' ? 'Apps use it as a fast store.' : 'Apps use it to keep documents.');
+  const tail = ui.who === 'pc' ? ' ' + KH.help : ''; /* on this PC the help also says why Windows is asked (BL-998); another server never starts it */
+  const base = { id, name, port, help: core + tail, admin: '' };
   if (st === 'ok' || (d === 'fine' && ui.prob !== id)) return { ...base, tone: 'good', word: 'Recording', line: detailLine(lv), attn: false, mode: 'ok', kind: 'full' };
   if (st === 'untested') return { ...base, tone: 'idle', word: 'Not tested', line: 'Saved. Not checked yet.', attn: false, mode: 'saved', kind: 'full', untested: true };
   if (ui.prob === id || (d === 'many' && id === 'redis')) {
@@ -1157,7 +1193,7 @@ function dbArea(id, name, port) {
       admin: rights ? (id === 'redis' ? 'Redis signs in, but may not read the figures. Please run this in redis-cli (safe to run twice):\n' + REDIS_CMD : 'MongoDB signs in, but may not read the figures. Please run this in mongosh (safe to run twice):\n' + MONGO_SCRIPT) : id === 'redis' ? 'The saved password is refused. Please set the right read-only password.' : 'The saved login is refused. Please set the right read-only login.' };
   }
   if (d === 'many') return { ...base, tone: 'bad', word: 'No answer', line: 'Nothing answered at ' + dbWhere(id) + '.', attn: true, mode: 'fix', kind: 'address', fixLabel: 'Change the address', say: 'Nothing answered at ' + dbWhere(id) + '. ' + name + ' may be switched off. Ask whoever runs it to start it. ' + WRONGADDR, admin: 'Nothing answers at ' + dbWhere(id) + '. Please check the address and port.' };
-  return { ...base, tone: 'idle', word: 'Not set up', line: 'Not found on ' + here() + '.' + (ui.who === 'pc' ? ' Set it up only if you use it.' : ''), attn: false, mode: 'setup', kind: 'full', offFact: 'Not set up', offAsk: name, fixLabel: 'Set up ' + name + ' recording', help: base.help + ' Nothing to do if you do not use it.' };
+  return { ...base, tone: 'idle', word: 'Not set up', line: 'Not found on ' + here() + '.' + (ui.who === 'pc' ? ' Set it up only if you use it.' : ''), attn: false, mode: 'setup', kind: 'full', offFact: 'Not set up', offAsk: name, fixLabel: 'Set up ' + name + ' recording', help: core + ' Nothing to do if you do not use it.' + tail };
 }
 function areas() {
   const s = SNAP, d = ui.data, many = d === 'many', A = [];
@@ -1505,19 +1541,28 @@ function sqlForm() {
   if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f) + chk('f-rem', 'Remember password', f.rem, 'Off: the password is not kept at all. On: it is kept on this computer, sealed to your Windows account, and never shown again.');
   return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + '</div>';
 }
+/* The one-line Windows note under the password, with its link. While Windows is being asked the note is hidden and the link stays usable. */
+function approveHtml(id) {
+  const open = !!ui.how[id], wait = !!(ui.hs && ui.hs.id === id && ui.hs.k === 'waiting');
+  return '<div class="approve"><p class="hint approve-line">' + (wait ? '' : '<span class="approve-note">' + KH.shield + esc(KH.note) + '</span> ')
+    + '<button type="button" class="linkbtn" data-act="how-handled" data-id="' + id + '" data-key="how-handled" aria-expanded="' + open + '" aria-controls="approve-how-' + id + '">' + KH.how + '</button></p>'
+    + '<ul class="approve-how" id="approve-how-' + id + '"' + (open ? '' : ' hidden') + '>' + KH.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></div>';
+}
 function dbForm(a) {
-  const id = a.id, kind = a.kind || 'full', f = ui.fm[id];
+  const id = a.id, kind = a.kind || 'full', f = ui.fm[id], kh = khOn(id);
   let h = '<div class="fields">';
   if (id === 'mongo') {
     if (kind === 'full') h += pickSel('mongo');
     if (kind !== 'signin') h += fld('m-uri', 'Connection address', f.uri, { hint: 'For example: mongodb://host:27017. If you type the user name and password below, leave them out of the address.' }) + sel('m-tls', 'Encryption and server trust', TLS, f.tls, 'Choose On unless your MongoDB uses its own certificate. Ask whoever runs it.');
-    if (kind !== 'address') h += fld('m-usr', 'User name (optional)', f.usr) + pwFld('m-pw', pwRefused('mongo') ? 'Password' : 'Password (optional)', f, pwRefused('mongo') ? 'MongoDB refused the saved login. Type the new password.' : '') + fld('m-auth', 'Login database (optional)', f.authSource);
+    if (kind !== 'address') h += fld('m-usr', 'User name (optional)', f.usr) + pwFld('m-pw', pwRefused('mongo') ? 'Password' : 'Password (optional)', f, pwRefused('mongo') ? 'MongoDB refused the saved login. Type the new password.' : '') + (kh ? approveHtml('mongo') : '') + fld('m-auth', 'Login database (optional)', f.authSource, { hint: 'The database that holds this user. If you are not sure, leave it as admin.' });
   } else {
     if (kind === 'full') h += pickSel('redis');
     if (kind !== 'signin') h += fld('r-host', 'Server (locked: this PC only)', f.host, { ro: true, hint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.' }) + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' });
-    if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', pwRefused('redis') ? 'Password' : 'Password (optional)', f, pwRefused('redis') ? 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.' : 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.');
+    if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', pwRefused('redis') ? 'Password' : 'Password (optional)', f, pwRefused('redis') ? 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.' : 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.') + (kh ? approveHtml('redis') : '');
   }
-  return h + '</div>';
+  h += '</div>';
+  /* Windows is being asked: the boxes are locked until it answers (Cancel keeps what was typed). */
+  return ui.hs && ui.hs.id === id && ui.hs.k === 'waiting' ? h.replace(/<(input|select)\b/g, '<$1 disabled') : h;
 }
 /* Choosing a saved connection fills the fields. The password is never shown. */
 function fmPick(k, v) {
@@ -1560,7 +1605,7 @@ function fmSet(id, el) {
 
 function renderDetail(c) {
   const a = areas().find((x) => x.id === c.id), pc = ui.who === 'pc', id = a.id, sub = c.to;
-  const back = btn('Back', { act: 'back', key: 'back' });
+  let back = btn('Back', { act: 'back', key: 'back' });
   let body = '', right = '', foot = '', res = false;
   const noteBtn = !pc ? NOTEBTN('admin') : '';
   const capOn = (ui.next && ui.next.id === id) ? true : id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
@@ -1573,9 +1618,16 @@ function renderDetail(c) {
     const G = guideParts('sql');
     body = lead(a) + G.html; right = G.btns; res = true;
   } else if (sub === 'db-change') {
-    const full = c.key === 'whole' || a.kind === 'full';
-    body = lead(a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
-    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check'); res = true;
+    const full = c.key === 'whole' || a.kind === 'full', done = khOn(id) && ui.done && ui.done.id === id, wait = khOn(id) && ui.hs && ui.hs.id === id && ui.hs.k === 'waiting';
+    if (done) {
+      /* Recording started (BL-998): only the title row stays; Open status and Close are the way on. */
+      body = lead({ ...a, tone: 'good', word: 'Recording' }); back = '';
+      right = btn('Open status', { act: 'done-open', id, key: 'open-status', cls: 'primary', primary: true }) + btn('Close', { act: 'done-close', key: 'done-close' });
+    } else {
+      body = lead(wait ? { ...a, tone: 'idle', word: 'Needs you' } : a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
+      right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check');
+    }
+    res = true;
   } else if (sub === 'tz') {
     body = lead(a) + '<div class="fld"><label for="z-sel">Show times in</label><select id="z-sel">' + ZONES.map((z, i) => '<option value="' + i + '"' + (i === ui.tzSel ? ' selected' : '') + '>' + esc(z[0] + ' (' + z[1] + ')') + '</option>').join('') + '</select></div>';
     right = btn('Save', { act: 'tz-save', key: 'tz-save', cls: 'primary', primary: true });
@@ -1640,10 +1692,13 @@ function setAnyway(on) {
   const h = document.getElementById('save-hint'); if (h) h.hidden = !on;
 }
 function formFoot(kind, label) {
-  const lab = ui.anyway ? ANY_LABEL : label;
-  return '<button type="button" class="btn" data-act="test" data-id="' + kind + '" data-key="test">Test only</button>'
+  /* Keeper handover: while Windows is asked both buttons are off; after a failure the main button says Try again, except when trying again cannot help (no admin, program changed): then it stays off with its first words. */
+  const hs = khOn(kind) && ui.hs && ui.hs.id === kind ? ui.hs : null, wait = !!hs && hs.k === 'waiting', blocked = !!hs && (hs.k === 'noadmin' || hs.k === 'helper'), retry = !!hs && !wait && !blocked;
+  const lab = retry ? 'Try again' : ui.anyway ? ANY_LABEL : label;
+  if (retry) label = lab;
+  return '<button type="button" class="btn" data-act="test" data-id="' + kind + '" data-key="test"' + (wait ? ' disabled' : '') + '>Test only</button>'
     + (kind === 'redis' ? '<button type="button" class="btn quiet" data-act="admin" data-key="admin"' + (run.rc >= 2 ? '' : ' hidden') + '>Copy a note for the server admin</button>' : '')
-    + '<span class="bcap"><button type="button" class="btn primary" data-act="save" data-id="' + kind + '" data-key="save" data-primary data-base="' + esc(label) + '" data-label="' + esc(lab) + '" aria-describedby="save-hint">' + esc(lab) + '</button><span class="foot-hint" id="save-hint"' + (ui.anyway ? '' : ' hidden') + '>' + ANY_HINT + '</span></span>';
+    + '<span class="bcap"><button type="button" class="btn primary" data-act="save" data-id="' + kind + '" data-key="save" data-primary data-base="' + esc(label) + '" data-label="' + esc(lab) + '" aria-describedby="save-hint"' + (wait || blocked ? ' disabled' : '') + '>' + esc(lab) + '</button><span class="foot-hint" id="save-hint"' + (ui.anyway ? '' : ' hidden') + '>' + ANY_HINT + '</span></span>';
 }
 function noteHtml() { return ui.note ? '<section class="sec"><h4 class="sec-title">Note for the server admin</h4><pre class="notebox" id="note" tabindex="0">' + esc(ui.note) + '</pre></section>' : ''; }
 function renderPop(focusSel, keepScroll) {
@@ -1729,7 +1784,7 @@ const clock = () => '3 Dec, ' + new Date().toLocaleTimeString('en-GB', { hour: '
 function setMsg(tone, leadTxt, text, kind, keepFocus, acts) { ui.msg = { tone, lead: leadTxt, text, kind: kind || '', at: kind === 'check' ? clock() : '', acts: acts || null }; paintMsg(); scrollRes(); if (!keepFocus) focusRes(); }
 function paintMsg() {
   const r = document.getElementById('res'); if (!r) return; const m = ui.msg;
-  r.innerHTML = m ? '<div class="result ' + m.tone + '"><span class="r-ico">' + ICON[m.tone] + '</span><span>' + (m.lead ? '<strong>' + esc(m.lead) + '</strong> ' : '') + esc(m.text) + (m.at ? ' <span class="at">Checked ' + esc(m.at) + '</span>' : '') + (m.acts ? '<span class="r-acts">' + m.acts.map((x) => btn(x[0], x[1])).join('') + '</span>' : '') + '</span></div>' : '';
+  r.innerHTML = m ? '<div class="result ' + m.tone + '"><span class="r-ico">' + ICON[m.tone] + '</span><span>' + (m.lead ? '<strong>' + esc(m.lead) + '</strong> ' : '') + esc(m.text) + (m.at ? ' <span class="at">Checked ' + esc(m.at) + '</span>' : '') + (m.acts ? '<span class="r-acts">' + (m.counter ? '<span class="count" id="kh-count">Waiting ' + khClock(ui.hs ? ui.hs.left : 0) + '</span>' : '') + m.acts.map((x) => btn(x[0], x[1])).join('') + '</span>' : '') + '</span></div>' : '';
 }
 /* "Copied." sits right next to the button that copied (H5). */
 function paintCopied() {
@@ -1740,7 +1795,7 @@ function paintCopied() {
 }
 function focusRes() { const r = document.getElementById('res'); if (r) r.focus({ preventScroll: true }); }
 /* Leaving a screen cancels a running check and clears the one-shot flags. */
-function leave() { job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
+function leave() { khStop(); ui.hs = null; ui.done = null; ui.how = {}; job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
 function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
 /* K21: a draft of How much to record is dropped when its card is left. K25: server, login and address stay for the session, a typed password does not. */
 function dropDrafts() { ui.capd = {}; ui.capMsg = {}; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = ''; }
@@ -1927,6 +1982,69 @@ const nextBanner = (id) => {
     : '<strong>Next: choose what to record.</strong> ' + (n.first ? 'The Recommended set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
   return '<div class="result ' + (n.bad ? 'idle' : 'good') + '" id="next-step"><span class="r-ico">' + ICON[n.bad ? 'warn' : 'good'] + '</span><span><strong>' + head + '</strong> ' + esc(n.conf.replace(/^(Redis|MongoDB|SQL sign-in|Sign-in) saved. /, '').replace(/^(Redis|MongoDB) saved, not tested./, 'Not tested yet.')) + '</span></div><p class="next-line">' + nxt + '</p>';
 };
+/* ===== Keeper handover (BL-999): Start recording on Redis or MongoDB on this PC asks Windows once, then starts the Blackbox with the typed login. ===== */
+function khStop() { if (ui.hs) { clearInterval(ui.hs.tick); clearTimeout(ui.hs.answer); ui.hs.tick = ui.hs.answer = 0; } }
+const KH_TONE = { declined: 'warn', noadmin: 'warn', helper: 'bad', timeout: 'warn', refused: 'warn' };
+function khFail(k) {
+  const h = ui.hs; if (!h) return; const id = h.id; khStop();
+  ui.hs = { id, k }; ui.busy = false;
+  const t = k === 'refused' ? KH.refused(id) : KH[k];
+  if (k === 'refused' && id === 'redis') { run.rc++; }
+  ui.msg = { tone: KH_TONE[k], lead: t[0], text: t[1], kind: '', at: '', acts: null };
+  renderPop(null, true);
+  const pwId = id === 'redis' ? 'r-pw' : 'm-pw', pw = document.getElementById(pwId), pr = document.querySelector('[data-key="save"]');
+  if (k === 'refused' && pw) pw.setAttribute('aria-invalid', 'true');
+  const tg = k === 'refused' ? pw : pr && !pr.disabled ? pr : document.querySelector('[data-key="test"]');
+  if (tg) tg.focus({ preventScroll: true });
+  if (id === 'redis' && run.rc >= 2) { const nb = document.querySelector('[data-key="admin"]'); if (nb) nb.hidden = false; }
+}
+function khFinish() {
+  const h = ui.hs; if (!h) return; const x = h.x, id = h.id; khStop();
+  const g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
+  const addr = id === 'redis' ? ui.fm.redis.host + ':' + (g('port') || '6379') : g('srv');
+  applySave(x, false, false); if (id === 'redis') run.rc = 0;
+  ui.hs = null; ui.busy = false; ui.done = { id, addr }; ui.confirm = null; ui.notice = '';
+  const t = KH.done(addr);
+  ui.msg = { tone: 'good', lead: t[0], text: t[1], kind: '', at: '', acts: null };
+  renderPop('[data-key="open-status"]', false);
+}
+function khAnswer() {
+  const h = ui.hs; if (!h || h.k !== 'waiting') return; clearInterval(h.tick); h.tick = 0;
+  if (h.how !== 'yes') return khFail(h.how);
+  const r = h.r; if (r.r === 'ok') return khFinish();
+  khFail('refused');
+}
+/* Start recording, Save and check, Try again. Returns false when the old path should handle it (shape errors, an address that cannot be reached). */
+function khStart() {
+  if (ui.busy || (ui.hs && ui.hs.k === 'waiting')) return true;
+  const c = cur(); if (!c) return true;
+  syncForm(); if (!validForm()) return true;
+  const x = readForm(), r = classify(x), id = x.id;
+  const loginRefused = r.r === 'rejected' && !r.blank && /^(r|m)-(pw|usr)$/.test(r.field || '');
+  if (r.r !== 'ok' && !loginRefused) return false;
+  const typed = (x.vals.find((v) => v[1] === 'pw') || [0, 0, ''])[2];
+  const how = /noadmin/i.test(typed) ? 'noadmin' : /changed/i.test(typed) ? 'helper' : /cancel/i.test(typed) ? 'declined' : /timeout/i.test(typed) ? 'timeout' : /wait/i.test(typed) ? 'wait' : 'yes';
+  ui.notice = ''; delete ui.checked[id]; ui.anyway = false; ui.note = ''; ui.copied = null;
+  const my = ++job, ep = epoch;
+  ui.hs = { id, k: 'waiting', left: 120, t0: performance.now(), x, r, how };
+  ui.msg = { tone: 'idle', lead: KH.waitLead, text: KH.waitText, kind: 'wait', at: '', counter: true, acts: [['Cancel', { act: 'approve-cancel', key: 'approve-cancel' }]] };
+  renderPop(null, true);
+  const h = ui.hs;
+  h.tick = setInterval(() => { if (ep !== epoch || ui.hs !== h) return; h.left--; if (h.left <= 0) { khFail('timeout'); return; } const e = document.getElementById('kh-count'); if (e) e.textContent = 'Waiting ' + khClock(h.left); }, 1000);
+  if (how !== 'wait') h.answer = setTimeout(() => { if (ep === epoch && ui.hs === h) khAnswer(); }, 300);
+  const cb = document.querySelector('[data-key="approve-cancel"]'); if (cb) cb.focus({ preventScroll: true });
+  return true;
+}
+/* Cancel keeps what was typed. A click in the first 0.8 s is ignored (a double-click on Start recording must not cancel). */
+function khCancel() {
+  const h = ui.hs; if (!h || h.k !== 'waiting' || performance.now() - h.t0 < 800) return;
+  const id = h.id; khStop(); ui.hs = null; ui.msg = null; job++;
+  renderPop('[data-key="save"]', true);
+}
+function khHow(b) {
+  const id = b.dataset.id, l = document.getElementById('approve-how-' + id); if (!l) return;
+  ui.how[id] = l.hidden; l.hidden = !l.hidden; b.setAttribute('aria-expanded', String(!l.hidden));
+}
 const noPrimary = (h) => h.replace(/class="btn primary"/g, 'class="btn"').replace(/ data-primary/g, '');
 function doneBtn() { const n = ui.next; if (!n) return; if (askSave({ k: 'back' }, document.querySelector('[data-key="done"]'))) return; const conf = n.conf; goBack(); setConfirm(conf); }
 /* What a saved Redis or MongoDB sign-in checks against. A password is shown as a dot, never kept. */
@@ -1978,7 +2096,11 @@ const snapActs = () => [['Copy the path', { act: 'copy-path', key: 'r-copy', cls
 async function act(name, b) {
   const id = b.dataset.id, key = b.dataset.key, fsel = '[data-key="' + key + '"]';
   if (name === 'check') doCheck(id);
-  else if (name === 'save') { if (!ui.anyway) submitForm('save'); else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
+  else if (name === 'save') { if (!ui.anyway) { if (!(khOn(id) && khStart())) submitForm('save'); } else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
+  else if (name === 'approve-cancel') khCancel();
+  else if (name === 'how-handled') khHow(b);
+  else if (name === 'done-open') { ui.nav = []; gotoScreen('detail', id, 'card:' + id); }
+  else if (name === 'done-close') closePop();
   else if (name === 'test') submitForm('test');
   else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
   else if (name === 'cap-discard') pDiscard(id);
@@ -2206,7 +2328,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
     const hb = pop.querySelector('.helpbox:not([hidden])');
-    if (hb) { hb.hidden = true; const q = pop.querySelector('[aria-controls="' + hb.id + '"]'); if (q) { q.setAttribute('aria-expanded', 'false'); q.focus(); } }
+    if (ui.hs && ui.hs.k === 'waiting') khCancel();
+    else if (hb) { hb.hidden = true; const q = pop.querySelector('[aria-controls="' + hb.id + '"]'); if (q) { q.setAttribute('aria-expanded', 'false'); q.focus(); } }
     else if (ui.saveAsk) askKeep();
     else if (ui.stopAsk) { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
     else if (ui.nav.length) { if (!askSave({ k: 'back' }, document.activeElement)) goBack(); }
