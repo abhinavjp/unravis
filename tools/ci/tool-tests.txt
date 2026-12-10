@@ -126,3 +126,4 @@ node tools/factory/dispatch/test-wiring-3.mjs
 node tools/factory/merge/test-wiring.mjs
 node tools/factory/conduct/test-chaos.mjs
 node tools/factory/dispatch/test-transport-pc.mjs
+node tools/factory/board/test-server.mjs
