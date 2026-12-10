@@ -54,7 +54,7 @@ func TestToolsListWithAndWithoutCode(t *testing.T) {
 	for _, d := range allTools() {
 		ten = append(ten, d["name"].(string))
 	}
-	if len(ten) != 38 {
+	if len(ten) != 39 {
 		t.Fatalf("the catalog has %d tools", len(ten))
 	}
 	off := dialCaller(t, &fakeCaller{}, false)

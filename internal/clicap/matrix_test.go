@@ -331,7 +331,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {

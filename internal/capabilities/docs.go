@@ -103,7 +103,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_series": {
-		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups. A stretch with no reading is a gap with a recordId, never zero.",
+		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
@@ -220,6 +220,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
 		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
+	},
+	"audit_get_source_coverage": {
+		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"source":"payroll-prod","start":"2026-12-01T00:00:00Z","end":"2026-12-08T00:00:00Z","sections":["stats","coverage"]}`,
+		Limits:  []string{"a coverage window of at most 31 days", "at most 100 field paths, 100 schema fields and 200 coverage rows (truncated says so)", "at most 30 source coverage calls a minute, one at a time"},
+		Refuses: []string{"document values, request payloads and any change to a source"},
 	},
 	"ops_blackbox": {
 		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
@@ -576,6 +583,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
 		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"sources show": {
+		Needs:   []string{"sources"},
+		Example: "unravis sources show payroll-prod -o json",
+		Limits:  []string{"at most 100 field paths and 100 schema fields", "at most 30 source calls a minute, one at a time"},
+		Refuses: []string{"document values and any change to a source"},
+	},
+	"sources coverage": {
+		Needs:   []string{"sources"},
+		Example: "unravis sources coverage payroll-prod --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z -o json",
+		Limits:  []string{"a window of at most 31 days", "at most 200 coverage rows", "a live source refuses the census unless the app runs with --allow-broad-scans"},
+		Refuses: []string{"document values and any change to a source"},
 	},
 	"sources list": {
 		Example: "unravis sources list -o json",

@@ -176,10 +176,10 @@ GET /api/sources	cli	sources.list
 POST /api/sources	ui-only	undecided, no plan item yet
 POST /api/sources/import-list	cli	sources.import
 DELETE /api/sources/{id}	ui-only	undecided, no plan item yet
-GET /api/sources/{id}/coverage	ui-only	undecided, no plan item yet
-GET /api/sources/{id}/fields	ui-only	undecided, no plan item yet
-GET /api/sources/{id}/schema	ui-only	undecided, no plan item yet
-GET /api/sources/{id}/stats	ui-only	undecided, no plan item yet
+GET /api/sources/{id}/coverage	cli	sources.coverage
+GET /api/sources/{id}/fields	cli	sources.show
+GET /api/sources/{id}/schema	cli	sources.show
+GET /api/sources/{id}/stats	cli	sources.show
 GET /api/sql-connections	cli	connections.list
 POST /api/sql-connections	ui-only	connection credential
 POST /api/sql-connections/access	ui-only	connection credential

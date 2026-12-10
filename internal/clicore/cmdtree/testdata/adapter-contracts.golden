@@ -56,8 +56,10 @@ operation servers.plan | Plans a pull of one saved folder without doing it: whic
 operation sources.aireadable.list | List the saved MongoDB links by id and label and say which are marked AI-readable, with the marked database...
 operation sources.aireadable.mark | Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one database, one collection a...
 operation sources.aireadable.unmark | Take the AI-readable mark away from one saved MongoDB link, so the AI reader is refused for it.
+operation sources.coverage | Read how complete one connected audit source is for a window of at most 31 days: per kind and day, how many...
 operation sources.import | Save many audit sources at once as links to connections that are already saved in the app (apply false is a...
 operation sources.list | Cached, no query.
+operation sources.show | Read what one connected audit source holds, through the app's own source routes: documents and the newest o...
 operation version | Print the version of the command line and the protocol it speaks.
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
@@ -108,7 +110,9 @@ native servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693
 native sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
 native sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
+native sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 native sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
+native sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 native version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 schema app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 schema app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
@@ -168,8 +172,10 @@ schema servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693
 schema sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
 schema sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
+schema sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
 schema sources.list | e5bbabbdb5308b8c92efae70ec5b2a77d8c8c3acebde9fc293d038ce96a787b1
+schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 schema version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 mcp audit_get_activity | d8c54cc4007b466d1a0aa059698372a997f352f860f5135dd212d6c7f52c0949
 mcp audit_get_guide | 540436cc1dc47abe082e8648943a42a10de714713a6b529cb2e0482413eac124
@@ -194,6 +200,8 @@ matrix audit.requests | gui=allow human=allow auto=scoped mcp=scoped sandbox=den
 matrix audit.slowest | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_slowest
 matrix audit.breakdown | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_breakdown
 matrix audit.activity | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_activity
+matrix sources.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.import | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.aireadable.mark | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.aireadable.unmark | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -328,6 +336,8 @@ command servers.plan | unravis servers plan
 command sources.aireadable.list | unravis sources ai-readable list
 command sources.aireadable.mark | unravis sources ai-readable mark
 command sources.aireadable.unmark | unravis sources ai-readable unmark
+command sources.coverage | unravis sources coverage
 command sources.import | unravis sources import-list
 command sources.list | unravis sources list
+command sources.show | unravis sources show
 command version | unravis version

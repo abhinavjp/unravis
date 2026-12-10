@@ -108,6 +108,11 @@ var stableTypes = map[string]map[string]any{
 		"missing": jsonType("boolean"), "untrustedFolder": jsonType("boolean"), "envs": jsonType("integer"), "sources": jsonType("integer"), "history": jsonType("array"),
 		"truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"audit_get_source_coverage": {
+		"sourceId": jsonType("string"), "sections": jsonType("array"), "stats": jsonType("object", "null"), "coverage": jsonType("object", "null"), "coverageRows": jsonType("array"),
+		"fieldPaths": jsonType("array"), "fieldsSampled": jsonType("integer"), "fieldsTruncated": jsonType("boolean"), "schemaFields": jsonType("array"), "schemaSampled": jsonType("integer"),
+		"sectionErrors": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
 	"ops_blackbox":   opsOutputTypes,
 	"ops_coverage":   opsOutputTypes,
 	"ops_case":       opsOutputTypes,

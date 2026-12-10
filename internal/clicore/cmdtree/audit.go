@@ -372,6 +372,7 @@ func (st *state) sourcesCmd() *cobra.Command {
 			})
 		},
 	})
+	g.AddCommand(st.sourcesDetailCmds()...)
 	g.AddCommand(st.importListCmd(), st.aiReadableCmd())
 	return g
 }

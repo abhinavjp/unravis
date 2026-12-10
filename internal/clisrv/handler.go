@@ -57,6 +57,14 @@ var serversTools = map[string]string{
 	"servers.plan":   "servers_plan",
 }
 
+// sourcesTools maps the two source-detail operations (GAP-12, BL-951) to the one MCP tool they run on the owner's bridge. The tool asks the
+// dashboard's own /api/sources/{id}/stats, /fields, /schema and /coverage routes, so the checks, the broad-scan refusal and the limits are the
+// screen's. Nothing is changed.
+var sourcesTools = map[string]string{
+	"sources.show":     "audit_get_source_coverage",
+	"sources.coverage": "audit_get_source_coverage",
+}
+
 // Limits of the wire (spec 3.5).
 const (
 	MaxRequestBytes  = 1 << 20
@@ -246,7 +254,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || sourcesTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if req.DeadlineMs > 0 {
@@ -280,6 +288,12 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		// The three read-only Servers verbs run the tool code of the MCP bridge (servers_*), with its limits (6 calls a minute, one at a
 		// time, the saved folders and folders inside them) and its allow-list of fields; the count is separate from an AI tool's own stdio server.
 		data, cerr = s.d.Backend.Call(ctx, serversTools[req.Op], args)
+	case sourcesTools[req.Op] != "":
+		// The two source-detail verbs run the tool code of the MCP bridge (audit_get_source_coverage), with its limits (30 calls a minute, one
+		// at a time, 100 field paths, 100 schema fields, 200 coverage rows) and its allow-list of fields. coverage needs a window; show has none.
+		if cerr = sourcesDetailArgs(req.Op, args); cerr == nil {
+			data, cerr = s.d.Backend.Call(ctx, sourcesTools[req.Op], args)
+		}
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":
@@ -563,4 +577,28 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(b, '\n'))
+}
+
+// sourcesDetailArgs checks what the operation name promises before the tool runs: sources.coverage names a window, sources.show does not and
+// reads no coverage. (The tool decides everything else.)
+func sourcesDetailArgs(op string, args json.RawMessage) *clicore.Error {
+	var in struct {
+		Start    *string  `json:"start"`
+		End      *string  `json:"end"`
+		Sections []string `json:"sections"`
+	}
+	if json.Unmarshal(args, &in) != nil {
+		return nil // the tool refuses an argument it does not know, in its own words
+	}
+	hasCoverage := false
+	for _, sec := range in.Sections {
+		hasCoverage = hasCoverage || sec == "coverage"
+	}
+	if op == "sources.coverage" && (in.Start == nil || in.End == nil) {
+		return clicore.NewError(clicore.CodeInvalidArgument, "sources coverage needs start and end.", "Give --start and --end, for example 2026-12-01T00:00:00Z.")
+	}
+	if op == "sources.show" && (in.Start != nil || in.End != nil || hasCoverage) {
+		return clicore.NewError(clicore.CodeInvalidArgument, "sources show reads no coverage window.", "Use 'unravis sources coverage SOURCE --start T --end T' for the coverage.")
+	}
+	return nil
 }

@@ -187,6 +187,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
 		hint:      "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
 	},
+	"audit_get_source_coverage": {
+		rows:      "schemaFields",
+		untrusted: []string{"coverage.tenantAttribution", "fieldPaths[].path", "fieldPaths[].types[]", "schemaFields[].name", "schemaFields[].types[]", "sectionErrors[].text"},
+		stable:    []string{"sourceId", "sections", "stats", "coverage", "coverageRows", "fieldPaths", "fieldsSampled", "fieldsTruncated", "schemaFields", "schemaSampled", "sectionErrors", "truncated", "note"},
+		hint:      "the schema list was cut: ask for the other sections (sections) or read the fields section alone",
+	},
 	"ops_blackbox": opsShape,
 	"ops_coverage": opsShape,
 	"ops_case":     opsShape,
