@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -478,12 +479,12 @@ func TestBL1046AuditOpenNamesItsReason(t *testing.T) {
 		action string
 	}{
 		{"access-denied", os.ErrPermission, "PERMISSION_DENIED", 4, false, "Run as administrator"},
-		{"missing", os.ErrNotExist, "PERMISSION_DENIED", 4, false, "Run as administrator"},
-		{"locked", auditlog.ErrLocked, "INCOMPLETE", 7, false, ""},
-		{"full", auditlog.ErrFull, "INTERNAL", 1, false, "administrator must free space"},
+		{"missing", os.ErrNotExist, "PERMISSION_DENIED", 4, false, "Run as administrator"}, {"full", syscall.ENOSPC, "INTERNAL", 1, false, "Do not delete or edit audit files"},
+		{"locked", auditlog.ErrLocked, "INCOMPLETE", 7, false, "again in a few seconds"},
+		{"full", auditlog.ErrFull, "INTERNAL", 1, false, "Do not delete or edit audit files"},
 		{"chain-broken", &auditlog.LineError{File: "secret", Line: 1}, "INTERNAL", 1, false, "Do not delete or edit"},
-		{"unavailable", auditlog.ErrNoAudit, "INTERNAL", 1, false, ""},
-		{"other", errors.New("unknown"), "INTERNAL", 1, false, ""},
+		{"unavailable", auditlog.ErrNoAudit, "INTERNAL", 1, false, "Ask an administrator"},
+		{"other", errors.New("unknown"), "INTERNAL", 1, false, "Ask an administrator"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.reason, func(t *testing.T) {
@@ -498,10 +499,10 @@ func TestBL1046AuditOpenNamesItsReason(t *testing.T) {
 				t.Errorf("error: %v", detail)
 			}
 			action, _ := detail["action"].(string)
-			if tc.action != "" && !strings.Contains(action, tc.action) {
+			if action == "" || !strings.Contains(action, tc.action) {
 				t.Errorf("action: %q", action)
 			}
-			if strings.Contains(r.err, "fake-secret-path") || strings.Contains(r.err, "FakeAccount") || strings.Contains(r.err, "secret") {
+			if strings.Contains(r.err, "fake-secret-path") || strings.Contains(r.err, "FakeAccount") || strings.Contains(r.err, "secret") || strings.Contains(r.out, "fake-secret-path") {
 				t.Errorf("cause leaked: %s", r.err)
 			}
 		})
@@ -599,7 +600,7 @@ func TestOpsOtherGuardErrorRunsNothing(t *testing.T) {
 	if r.code != 1 || errCode(t, r) != "INTERNAL" || e.calls != 0 {
 		t.Fatalf("%+v calls %d", r, e.calls)
 	}
-	if strings.Contains(r.err, "secret") {
+	if strings.Contains(r.err, "secret") || strings.Contains(r.out, "fake-secret-path") {
 		t.Errorf("the cause leaked: %s", r.err)
 	}
 	if recs := e.records(); len(recs) != 1 || recs[0].Outcome != auditlog.Failed {

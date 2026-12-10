@@ -2,4 +2,4 @@
 
 package auditlog
 
-func windowsAccessDenied(error) bool { return false }
+func windowsReason(error) string { return "" }

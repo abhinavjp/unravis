@@ -3,9 +3,11 @@ package auditlog
 import (
 	"errors"
 	"os"
+	"syscall"
 )
 
-// OpenReason classifies an open error without revealing its details.
+// OpenReason classifies an open error without revealing its details. The order matters: a sentinel of this package wins over a bare OS
+// error, because the sentinel says what the log itself found (a lock, a full folder, a broken chain).
 func OpenReason(err error) string {
 	switch {
 	case errors.Is(err, ErrLocked):
@@ -16,11 +18,17 @@ func OpenReason(err error) string {
 		return "chain-broken"
 	case errors.Is(err, ErrNoAudit):
 		return "unavailable"
-	case errors.Is(err, os.ErrPermission) || windowsAccessDenied(err):
+	}
+	if r := windowsReason(err); r != "" {
+		return r
+	}
+	switch {
+	case errors.Is(err, syscall.ENOSPC):
+		return "full"
+	case errors.Is(err, os.ErrPermission):
 		return "access-denied"
 	case errors.Is(err, os.ErrNotExist):
 		return "missing"
-	default:
-		return "other"
 	}
+	return "other"
 }

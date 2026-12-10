@@ -51,7 +51,7 @@ If 1 to 3 fail, `unravis ops live` ends PERMISSION_DENIED (exit 4) or UPSTREAM_U
 
 ## 4. Local checks first (no Salt; nachi or an administrator on the server)
 
-The first ops read needs PowerShell opened with Run as administrator or SYSTEM (as Salt runs it) to create the audit folder. An audit-open `access-denied` or `missing` response means run elevated (exit 4); `locked` means retry in a few seconds (exit 7); `full` means an administrator must free space or clear old audit files (exit 1); `chain-broken` means do not delete or edit the folder, an administrator reviews it first (exit 1). `unavailable` and `other` need administrator investigation (exit 1). Do not widen the folder DACL.
+The first ops read needs PowerShell opened with Run as administrator or SYSTEM (as Salt runs it) to create the audit folder. An audit-open `access-denied` or `missing` response means run elevated (exit 4); `locked` means retry in a few seconds (exit 7); `full` means do not delete audit files: free space elsewhere or find what blocks their clean-up (exit 1); `chain-broken` means do not delete or edit the folder, an administrator reviews it first (exit 1). `unavailable` and `other` need administrator investigation (exit 1). Do not widen the folder DACL.
 
 | # | Command (PowerShell on the server) | Expected | Result |
 |---|---|---|---|
