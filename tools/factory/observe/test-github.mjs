@@ -4,14 +4,16 @@ import fs from 'node:fs/promises';
 import { collect } from '../board/collect.mjs';
 import { plan } from '../conduct/planner.mjs';
 import { readGithub } from './github.mjs';
-import { createRunner, unknown } from './lib.mjs';
+import { observe } from './index.mjs';
+import { Budget, createRunner, unknown } from './lib.mjs';
 
 const routingUrl = new URL('../routing.json', import.meta.url);
 const routing = JSON.parse(await fs.readFile(routingUrl, 'utf8'));
 const [requiredCheck] = routing.requiredChecks;
 const runnerByteCap = 1024 * 1024;
 
-function fixture({ pulls = [], checks = {}, statuses = {}, workflows = [], runs = {}, failure } = {}) {
+function fixture(options = {}) {
+  const { pulls = [], checks = {}, statuses = {}, workflows = [], runs = {}, failure } = options;
   const calls = [];
   const requests = [];
   const bounded = createRunner({ maxBytes: runnerByteCap, exec: async (_command, [, url]) => {
@@ -43,13 +45,23 @@ function fixture({ pulls = [], checks = {}, statuses = {}, workflows = [], runs 
     const failed = typeof failure === 'function' ? failure(url) : failure && unknown(failure);
     return failed ?? bounded.gh(args);
   } };
-  return { runner, calls, requests };
+  return { runner, calls, requests, clone: () => fixture(options) };
 }
 const pr = (number, sha, state = 'open') => ({
   number, state, updated_at: '2026-12-01T00:00:00Z', merged_at: state === 'closed' ? '2026-01-01' : null, head: { sha },
 });
 const now = () => Date.parse('2026-12-10T12:00:00Z');
-const read = (f, options = {}) => readGithub({ runner: f.runner, now, ...options });
+// Observation and failure timestamps are generated per read, not fixture data.
+function comparable(value) {
+  return JSON.parse(JSON.stringify(value, (key, entry) =>
+    key === 'observedAt' || key === 'since' ? '<timestamp>' : entry));
+}
+const read = async (f, options = {}) => {
+  const sequential = await readGithub({ runner: f.runner, now, ...options, concurrency: 1 });
+  const parallel = await readGithub({ runner: f.clone().runner, now, ...options, concurrency: 4 });
+  assert.deepEqual(comparable(parallel), comparable(sequential));
+  return sequential;
+};
 
 test('890-pulls-with-bounded-reads', async () => {
   const open = [1, 446, 890].map((number) => pr(number, `sha-${number}`));
@@ -171,6 +183,14 @@ test('invalid-pagination-and-horizon-fail-closed', async () => {
   for (const options of [{ pullCap: 0 }, { closedHorizonDays: -1 }, { closedHorizonDays: NaN }, { now: () => NaN }]) {
     const f = fixture();
     assert.equal((await read(f, options)).unknown, true);
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test('invalid-concurrency-fails-closed', async () => {
+  for (const concurrency of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    const f = fixture();
+    assert.equal((await readGithub({ runner: f.runner, concurrency })).unknown, true);
     assert.equal(f.calls.length, 0);
   }
 });
@@ -435,4 +455,194 @@ test('merged-pr-heads-are-not-read', async () => {
   assert.equal(result.value.pulls.length, 2);
   assert.deepEqual(Object.keys(result.value.heads), ['a']);
   assert.equal(f.calls.some((url) => url.includes('/commits/b/')), false);
+});
+
+test('parallel-pool-reduces-seven-day-observer-time', async () => {
+  const current = Date.now();
+  const recent = Array.from({ length: 840 }, (_, i) => ({
+    ...pr(i + 10, `merged-${i}`, 'closed'), updated_at: new Date(current - 86400000).toISOString(),
+  }));
+  const stale = Array.from({ length: 60 }, (_, i) => ({
+    ...pr(i + 1000, `old-${i}`, 'closed'), updated_at: new Date(current - 40 * 86400000).toISOString(),
+  }));
+  const workflows = Array.from({ length: 4 }, (_, i) => ({ id: i + 1, name: `workflow-${i}` }));
+  const data = { pulls: [...[1, 2, 3].map((n) => pr(n, `head-${n}`)), ...recent, ...stale], workflows };
+  const delay = Number(process.env.GITHUB_TEST_DELAY_MS ?? 30);
+
+  async function measure(concurrency, throughObserver = false) {
+    const f = fixture(data);
+    let active = 0;
+    let maxActive = 0;
+    const started = [];
+    const runner = { gh: async (args) => {
+      started.push(args[1]);
+      maxActive = Math.max(maxActive, ++active);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        return await f.runner.gh(args);
+      } finally {
+        active--;
+      }
+    } };
+    const start = performance.now();
+    const result = throughObserver
+      ? (await observe({
+        runner, budgetMs: 12000, hubs: {},
+        readers: { git: ({ heads }) => ({ value: heads }), usage: () => ({}), sessions: () => ({}) },
+      })).github
+      : await readGithub({ runner, now: () => current, ...(concurrency === 4 ? {} : { concurrency }), closedHorizonDays: 7 });
+    return { result, elapsed: performance.now() - start, maxActive, started };
+  }
+
+  const sequential = await measure(1);
+  const parallel = await measure(4);
+  const observer = await measure(4, true);
+  assert.deepEqual(comparable(parallel.result), comparable(sequential.result));
+  assert.deepEqual(comparable(observer.result), comparable(sequential.result));
+  assert.equal(sequential.maxActive, 1);
+  assert.equal(parallel.maxActive, 4);
+  assert.equal(observer.maxActive, 4);
+  assert.ok(parallel.elapsed < sequential.elapsed * 0.65, `${parallel.elapsed} vs ${sequential.elapsed} ms`);
+  if (delay === 1000) assert.ok(observer.elapsed < 12000, `observer took ${observer.elapsed} ms`);
+  assert.equal(sequential.started.length, 27);
+  assert.equal(parallel.started.length, 29); // Two bounded speculative closed pages.
+  assert.ok(parallel.started[0].includes('state=open'));
+  assert.ok(parallel.started[1].includes('state=closed'));
+  for (const part of ['/check-runs?', '/statuses?', '/actions/workflows?', '/runs?']) {
+    assert.equal(parallel.started.filter((url) => url.includes(part)).length,
+      sequential.started.filter((url) => url.includes(part)).length);
+  }
+  assert.ok(parallel.started.filter((url) => url.includes('state=closed')).every((url) =>
+    Number(new URLSearchParams(url.split('?')[1]).get('page')) <= 17));
+  console.log(`  delayed calls: sequential ${sequential.elapsed.toFixed(0)}ms, parallel ${parallel.elapsed.toFixed(0)}ms, observe ${observer.elapsed.toFixed(0)}ms`);
+});
+
+test('speculative-pages-stop-in-order-and-ignore-later-failures', async () => {
+  const recent = Array.from({ length: 60 }, (_, i) => pr(i + 1, `recent-${i}`, 'closed'));
+  const stale = Array.from({ length: 60 }, (_, i) => ({
+    ...pr(i + 61, `stale-${i}`, 'closed'), updated_at: '2020-01-01T00:00:00Z',
+  }));
+  for (const [failurePage, reason, expected] of [[3, 'timeout', null], [2, 'rate-limit', 'rate-limit']]) {
+    const f = fixture({
+      pulls: [...recent, ...stale],
+      failure: (url) => url.includes('state=closed') && url.endsWith(`&page=${failurePage}`) ? unknown(reason) : undefined,
+    });
+    const runner = { gh: async (args) => {
+      if (args[1].includes('state=closed') && args[1].endsWith('&page=2')) await new Promise((r) => setTimeout(r, 20));
+      return f.runner.gh(args);
+    } };
+    const result = await readGithub({ runner, now, concurrency: 4 });
+    assert.ok(f.calls.some((url) => url.includes('state=closed') && url.endsWith('&page=3')));
+    if (expected) assert.equal(result.value.pulls.reason, expected);
+    else {
+      assert.deepEqual(result.value.pulls, recent);
+      assert.equal(result.value.truncated.pulls, false);
+    }
+  }
+
+  const bothFail = fixture({
+    pulls: recent,
+    failure: (url) => url.includes('state=closed') && url.endsWith('&page=2') ? unknown('timeout')
+      : url.includes('state=closed') && url.endsWith('&page=3') ? unknown('rate-limit') : undefined,
+  });
+  assert.equal((await readGithub({ runner: bothFail.runner, now, concurrency: 4 })).value.pulls.reason, 'timeout');
+
+  // A short second page also terminates before a failed speculative third page.
+  const short = fixture({
+    pulls: [...recent, pr(61, 'recent', 'closed')],
+    failure: (url) => url.includes('state=closed') && url.endsWith('&page=3') ? unknown('timeout') : undefined,
+  });
+  const shortResult = await readGithub({ runner: short.runner, now, concurrency: 4 });
+  assert.equal(shortResult.value.pulls.length, 61);
+  assert.equal(shortResult.value.truncated.pulls, false);
+});
+
+test('slow-speculative-failure-does-not-delay-stop', async () => {
+  const pulls = [
+    ...Array.from({ length: 60 }, (_, i) => pr(i + 1, 'recent', 'closed')),
+    ...Array.from({ length: 60 }, (_, i) => ({ ...pr(i + 61, 'old', 'closed'), updated_at: '2020-01-01' })),
+  ];
+  const f = fixture({ pulls });
+  let finish;
+  const blocked = new Promise((resolve) => { finish = resolve; });
+  let started = false;
+  const runner = { gh: async (args) => {
+    if (args[1].includes('state=closed') && args[1].endsWith('&page=3')) {
+      started = true;
+      await blocked;
+      return unknown('timeout');
+    }
+    return f.runner.gh(args);
+  } };
+  try {
+    const result = await Promise.race([
+      readGithub({ runner, now, concurrency: 4 }),
+      new Promise((resolve) => setTimeout(() => resolve(null), 500)),
+    ]);
+    assert.ok(started);
+    assert.ok(result, 'a discarded page blocked the result');
+    assert.equal(result.value.pulls.length, 60);
+    assert.equal(result.value.truncated.pulls, false);
+  } finally {
+    finish();
+  }
+});
+
+test('open-failure-does-not-wait-for-closed-pages', async () => {
+  const f = fixture({ pulls: Array.from({ length: 180 }, (_, i) => pr(i + 1, 'merged', 'closed')) });
+  let release;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  const runner = { gh: async (args) => {
+    if (args[1].includes('state=open')) return unknown('rate-limit');
+    if (args[1].includes('state=closed')) await blocked;
+    return f.runner.gh(args);
+  } };
+  try {
+    const result = await Promise.race([
+      readGithub({ runner, now, concurrency: 4 }),
+      new Promise((resolve) => setTimeout(() => resolve(null), 500)),
+    ]);
+    assert.ok(result);
+    assert.equal(result.value.pulls.reason, 'rate-limit');
+    assert.deepEqual(result.value.advisoryWorkflows, []);
+  } finally {
+    release();
+  }
+});
+
+test('out-of-order-head-and-workflow-completions-preserve-order', async () => {
+  const f = fixture({
+    pulls: [pr(1, 'a'), pr(2, 'b'), pr(3, 'a'), pr(4, 'c')],
+    workflows: [{ id: 1, name: 'one' }, { id: 2, name: 'two' }, { id: 3, name: 'three' }],
+    runs: { 1: [{ conclusion: 'failure', head_branch: 'develop' }], 3: [{ conclusion: 'failure', head_branch: 'develop' }] },
+    failure: (url) => url.includes('/2/runs?') ? unknown('timeout') : undefined,
+  });
+  const runner = { gh: async (args) => {
+    if (args[1].includes('/commits/a/') || args[1].includes('/1/runs?')) await new Promise((r) => setTimeout(r, 20));
+    return f.runner.gh(args);
+  } };
+  const { value } = await readGithub({ runner, now, concurrency: 4 });
+  assert.deepEqual(Object.keys(value.heads), ['a', 'b', 'c']);
+  assert.deepEqual(value.advisoryWorkflows.map(({ workflow }) => workflow.name), ['one', 'two', 'three']);
+  assert.equal(value.findings.reason, 'timeout');
+  assert.deepEqual(value.findings.partial.map(({ workflow }) => workflow), ['one', 'three']);
+  assert.equal(f.calls.filter((url) => url.includes('/check-runs?')).length, 3);
+  assert.equal(f.calls.filter((url) => url.includes('/statuses?')).length, 3);
+});
+
+test('spent-runner-budget-stops-queued-reads', async () => {
+  let clock = 0;
+  let calls = 0;
+  const budget = new Budget(10, () => clock);
+  const base = fixture({ pulls: [pr(1, 'a'), pr(2, 'b'), pr(3, 'c')] });
+  const runner = createRunner({ budget, exec: async (_command, args) => {
+    calls++;
+    const result = await base.runner.gh(args);
+    if (args[1].includes('/commits/')) clock = 10;
+    return { stdout: result.value };
+  } });
+  const { value } = await readGithub({ runner, now, concurrency: 4 });
+  assert.equal(value.advisoryWorkflows.reason, 'budget');
+  assert.ok(Object.values(value.heads).some((head) => head.checkRuns.reason === 'budget' || head.statuses.reason === 'budget'));
+  assert.ok(calls <= 6);
 });
