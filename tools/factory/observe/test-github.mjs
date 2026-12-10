@@ -51,10 +51,10 @@ test('complete-890-pull-history-with-bounded-reads', async () => {
   assert.deepEqual(value.pulls, pulls);
   assert.equal(value.truncated.pulls, false);
   assert.deepEqual(Object.keys(value.heads), ['sha-1', 'sha-446', 'sha-890']);
-  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 9);
+  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 15);
   assert.equal(f.calls.filter((url) => url.includes('/check-runs?')).length, 3);
   assert.equal(f.calls.filter((url) => url.includes('/statuses?')).length, 3);
-  assert.equal(f.calls.length, 16);
+  assert.equal(f.calls.length, 22);
   assert.ok(f.calls.length < 40, `expected fewer than 40 GitHub reads, got ${f.calls.length}`);
 });
 
@@ -98,12 +98,14 @@ test('complete-pulls-unblock-conductor-and-board', async () => {
 test('pull-cap-boundaries', async () => {
   const pulls = Array.from({ length: 1500 }, (_, i) => pr(i + 1, `sha-${i + 1}`, 'closed'));
   for (const [count, pullCap, truncated, pages] of [
-    [950, 950, false, 10], // Exact cap, short final page.
-    [1000, undefined, true, 10], // Default cap, full final page cannot prove the end.
-    [900, 1000, false, 10], // Full page below the cap, then an empty page.
-    [1000, 1001, false, 11], // A spare slot permits the empty page to prove the end.
-    [951, 950, true, 10], // A short page can still contain rows beyond the cap.
-    [1500, undefined, true, 10],
+    [950, 950, false, 16], // Exact cap, short final page.
+    [1020, undefined, true, 17], // Default cap, full final page cannot prove the end.
+    [1000, undefined, false, 17], // Exact default cap, short final page proves the end.
+    [960, 960, true, 16], // Exact cap, full final page cannot prove the end.
+    [960, 1000, false, 17], // Full page below the cap, then an empty page.
+    [960, 961, false, 17], // A spare slot permits the empty page to prove the end.
+    [951, 950, true, 16], // A short page can still contain rows beyond the cap.
+    [1500, undefined, true, 17],
   ]) {
     const f = fixture({ pulls: pulls.slice(0, count) });
     const { value } = await read(f, { pullCap });
@@ -128,31 +130,31 @@ test('failed-later-pull-page-remains-unknown', async () => {
   assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 2);
 
   const probe = fixture({
-    pulls: Array.from({ length: 1000 }, (_, i) => pr(i + 1, `sha-${i + 1}`, 'closed')),
-    failure: (url) => url.includes('/pulls?') && url.endsWith('&page=11') ? unknown('timeout') : undefined,
+    pulls: Array.from({ length: 960 }, (_, i) => pr(i + 1, `sha-${i + 1}`, 'closed')),
+    failure: (url) => url.includes('/pulls?') && url.endsWith('&page=17') ? unknown('timeout') : undefined,
   });
-  const probeResult = await read(probe, { pullCap: 1001 });
+  const probeResult = await read(probe, { pullCap: 961 });
   assert.equal(probeResult.value.pulls.unknown, true);
   assert.equal(probeResult.value.pulls.reason, 'timeout');
   assert.deepEqual(probeResult.value.truncated.pulls, probeResult.value.pulls);
-  assert.equal(probe.calls.filter((url) => url.includes('/pulls?')).length, 11);
+  assert.equal(probe.calls.filter((url) => url.includes('/pulls?')).length, 17);
 });
 
 test('paging-to-cap', async () => {
   const pulls = [pr(1, 'a'), pr(2, 'b'), pr(3, 'c'),
-    ...Array.from({ length: 100 }, (_, i) => pr(i + 4, `merged-${i}`, 'closed'))];
+    ...Array.from({ length: 60 }, (_, i) => pr(i + 4, `merged-${i}`, 'closed'))];
   const f = fixture({ pulls });
   const result = await read(f, { cap: 3, perPage: 2 });
   assert.deepEqual(result.value.pulls.map((p) => p.number), pulls.map((p) => p.number));
   assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 2);
-  assert.ok(f.calls.filter((url) => url.includes('/pulls?')).every((url) => url.includes('per_page=100')));
+  assert.ok(f.calls.filter((url) => url.includes('/pulls?')).every((url) => url.includes('per_page=60')));
   assert.ok(f.calls.filter((url) => url.includes('/check-runs?') || url.includes('/statuses?')
     || url.includes('/actions/workflows?')).every((url) => url.includes('per_page=2')));
 });
 test('truncated-flag', async () => {
   const full = await read(fixture({
     pulls: [pr(1, 'a'), pr(2, 'b'),
-      ...Array.from({ length: 98 }, (_, i) => pr(i + 3, `merged-${i}`, 'closed'))],
+      ...Array.from({ length: 58 }, (_, i) => pr(i + 3, `merged-${i}`, 'closed'))],
     checks: { a: [{ name: requiredCheck }, { name: 'lint' }] },
     statuses: { b: [{ context: 'one' }, { context: 'two' }] },
   }), { cap: 2, pullCap: 2 });
@@ -260,23 +262,25 @@ test('duplicate-prs-for-item', async () => {
 test('default-pr-pages-and-runner-byte-cap', async () => {
   const pulls = Array.from({ length: 100 }, (_, i) => ({ ...pr(i + 1, 'a'), body: 'x'.repeat(15_000) }));
   assert.ok(Buffer.byteLength(JSON.stringify(pulls)) > runnerByteCap);
-  assert.ok(Buffer.byteLength(JSON.stringify(pulls.slice(0, 20))) < runnerByteCap);
+  assert.ok(Buffer.byteLength(JSON.stringify(pulls.slice(0, 60))) < runnerByteCap);
   const oversized = await fixture({ pulls }).runner.gh(['api', 'repos/{owner}/{repo}/pulls?per_page=100']);
   assert.equal(oversized.reason, 'output-cap');
 
-  const f = fixture({ pulls: pulls.map((pull) => ({ ...pull, body: 'x'.repeat(5_000) })) });
+  const smallPulls = pulls.map((pull) => ({ ...pull, body: 'x'.repeat(5_000) }));
+  assert.ok(Buffer.byteLength(JSON.stringify(smallPulls.slice(0, 60))) < runnerByteCap);
+  const f = fixture({ pulls: smallPulls });
   const result = await read(f);
   assert.equal(result.value.pulls.length, 100);
   assert.equal(result.value.truncated.pulls, false);
   assert.deepEqual(f.calls.filter((url) => url.includes('/pulls?')), Array.from({ length: 2 }, (_, i) =>
-    `repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${i + 1}`));
+    `repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=60&page=${i + 1}`));
   const clamped = await read(f, { perPage: 100, pullCap: 100 });
   assert.equal(clamped.value.pulls.length, 100);
 });
 
 test('oversized-pr-page-leaves-workflows-observed', async () => {
-  const pulls = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'a'));
-  pulls[100].body = 'x'.repeat(runnerByteCap);
+  const pulls = Array.from({ length: 61 }, (_, i) => pr(i + 1, 'a'));
+  pulls[60].body = 'x'.repeat(runnerByteCap);
   const f = fixture({ pulls, workflows: [{ id: 1, name: 'nightly' }] });
   const { value } = await read(f);
   assert.equal(value.pulls.unknown, true);
