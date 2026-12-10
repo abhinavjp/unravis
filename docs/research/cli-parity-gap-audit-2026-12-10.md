@@ -59,8 +59,8 @@ Nachi asked for no questions overnight, so each call below took the recommended 
 | # | Value | Size | MoSCoW | Phase | rc | Gap | Backlog | CLI | MCP | Code Mode |
 |---|---|---|---|---|---|---|---|---|---|---|
 | GAP-01 | 5 | S | Must | P1 | rc.89 | Default ranking "Extra waiting" (impact) is not a sort option | BL-1047 (new) | partial | partial | partial |
-| GAP-02 | 5 | S | Must | P1 | rc.89 | Redis, Mongo, SQL error log and extra counters refused by CLI, MCP, Code Mode | BL-1048 (new) | partial | partial | partial |
-| GAP-03 | 5 | M | Must | P1 | rc.89 | Patterns panel (stalls, episodes, step days) | BL-1049 (new) | none | none | none |
+| GAP-02 | 5 | S | Must | P1 | rc.89 | Redis, Mongo, SQL error log and extra counters refused by CLI, MCP, Code Mode | BL-1074 (new) | partial | partial | partial |
+| GAP-03 | 5 | M | Must | P1 | rc.89 | Patterns panel (stalls, episodes, step days) | BL-1075 (new) | none | none | none |
 | GAP-04 | 5 | M | Must | P1 | rc.89 | `audit_compare` drops overview, rollups, load windows, request volume, timings, warnings | BL-1050 (new) | partial | partial | partial |
 | GAP-05 | 5 | M | Must | P1 | rc.89 | The server-side reader cannot open the SQL service files | BL-990 (OPS-R2) | partial | partial | partial |
 | GAP-06 | 5 | M | Must | P3 | rc.91 | Redis slowlog and latency rows, Mongo operation list | BL-1051 (new) | none | none | none |
@@ -143,7 +143,7 @@ Standard "done" for every build item (applies unless the row says otherwise): (1
 ### GAP-02 Redis, Mongo, SQL error log and extra counters refused by CLI, MCP, Code Mode
 
 - **Must** (value 5, size S, 1 h, read only). An AI cannot read a Redis or Mongo trend that the chart shows; a list change, not a new reader.
-- **Phase:** P1, rc.89. **Backlog:** BL-1048 (new). **Depends on:** none.
+- **Phase:** P1, rc.89. **Backlog:** BL-1074 (new). **Depends on:** none.
 - **Scope:** Add redis, mongo, mongoOps, sqlLog and extraCounters to the series group allow-list for the CLI, MCP and Code Mode (numeric leaves only), with the same caps.
 - **Out of scope:** Row-level slowlog and op lists (GAP-06).
 - **Done, beyond the standard list:** The unknown-group test now asserts the new groups answer; `blackbox_get_series` description and guide list the groups; contract bump.
@@ -154,7 +154,7 @@ Standard "done" for every build item (applies unless the row says otherwise): (1
 ### GAP-03 Patterns panel (stalls, episodes, step days)
 
 - **Must** (value 5, size M, 3 h, read only). Finds the repeating slow episodes; nothing else in the doors says "every day at 06:10".
-- **Phase:** P1, rc.89. **Backlog:** BL-1049 (new). **Depends on:** none.
+- **Phase:** P1, rc.89. **Backlog:** BL-1075 (new). **Depends on:** none.
 - **Scope:** `unravis audit patterns` plus tool `audit_get_patterns` and Code Mode function: episodes, concurrent stalls, repeat volleys, onset minute, idle-gap bands, step change, suggested split day, from the same Go rules the screen route runs.
 - **Out of scope:** Chart drawing; the saved results of the drawer.
 - **Done, beyond the standard list:** Answer text marked untrusted; one reference-window requirement documented; screen parity row updated; HelpNote `patterns` names the twin.
