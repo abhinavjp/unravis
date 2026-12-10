@@ -67,11 +67,11 @@ type BlackboxPC interface {
 	ClearRedisPassword(ctx context.Context) error
 	// SetMongoCredentials is the same for the Mongo user and password; it answers how many databases the login can see.
 	// ClearMongoCredentials deletes the saved login.
-	SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error)
+	SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool, tl blackbox.MongoTLS) (int, error)
 	ClearMongoCredentials(ctx context.Context) error
 	// SetMongoCredentialsPipe and SetRedisPasswordPipe are the same two calls for a PC with no key keeper: the typed login goes to the
 	// helper over a one-time private pipe the app serves, never by file, command line or environment. delivered says the helper took it.
-	SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool) (databases int, delivered bool, err error)
+	SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool, tl blackbox.MongoTLS) (databases int, delivered bool, err error)
 	SetRedisPasswordPipe(ctx context.Context, user, password string) (delivered bool, err error)
 }
 

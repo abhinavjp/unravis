@@ -123,6 +123,20 @@ If Redis or MongoDB runs on the same server, the recorder can also record number
 
 - `unravis-blackbox redis-status` and `unravis-blackbox mongo-status` say in plain words where each stands and the one next step. When a read-only user is the next step, they print the script for it (for `redis-cli` or `mongosh`) that you run yourself. For Redis the script creates a user named `unravis-bb` that can only run the read commands the recorder needs. They never connect and never read the login.
 - `set-redis-password` (Redis, only when it asks for a password) and `set-mongo-credentials` (needs `--mongo-address HOST:PORT`, where the host is `localhost`, this machine's own name or its own IP address; optional `--auth-db NAME`) test the login against the server and save it sealed for this PC. `--accept-wide` accepts a MongoDB user with more than read-only rights. `clear-redis-password` and `clear-mongo-credentials` remove the saved login.
+- **MongoDB encryption (TLS).** `set-mongo-credentials` takes `--mongo-tls off|system|custom|insecure` (default `off`: a plain connection, nothing changes for an existing login) and `--mongo-ca-file PATH`:
+  - `off`: no TLS. A Mongo that requires TLS closes this connection; the answer is `mongo-tls-needed` ("This Mongo may require an encrypted connection (TLS). Set Encryption to On ...").
+  - `system`: TLS, trusting the certificates this machine trusts (the Windows machine store, which is what the recorder reads: it runs as LocalSystem).
+  - `custom`: TLS, trusting only the CA certificate file you give with `--mongo-ca-file` (a full path, PEM text, certificates only: a file with a private key is refused). The system store is not added. The command reads the file (an administrator action) and keeps its text inside the sealed login.
+  - `insecure`: TLS, but the certificate is **not checked**. Use it only on a network you trust.
+
+  The certificate is always checked against the name you typed in `--mongo-address`, not against the address the Blackbox connects to, so type the name that is on the certificate (the server's own name, not `localhost`). The answers are fixed: `mongo-tls-name` (the name does not match), `mongo-tls-untrusted` (the issuer is not trusted; give the CA file), `mongo-tls-invalid` (expired or not valid yet), `mongo-tls-refused` (this Mongo did not take an encrypted connection; set Encryption to Off). `mongo-unreachable` now only means no answer at all.
+- **The uk-01 case.** Mongo 7.0 with `net.tls.mode: requireTLS`, a certificate for the server's host name and a private CA, `bindIp` 0.0.0.0:
+
+  ```
+  unravis-blackbox set-mongo-credentials --mongo-address uk-01-mongo.brainpayroll.co.uk:27017 --mongo-tls custom --mongo-ca-file "C:\path\ca.pem" --credential-stdin
+  ```
+
+  (or `--secret-handover ID --keeper-pipe NAME` instead of `--credential-stdin`; add `--auth-db NAME` and `--accept-wide` as needed). The user and password are read from standard input as JSON `{"user":"...","password":"..."}`, never from an argument.
 - The login is never printed, and it is not in `blackbox.json`, a pack or a case. These commands need an administrator. Unravis can hand a typed password to these commands through the key keeper, which holds it only until the command fetches it once.
 
 ## Use in a case
