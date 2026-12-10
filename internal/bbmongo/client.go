@@ -325,13 +325,13 @@ func ClassifyHandshake(err error) error {
 func probePlain(conn net.Conn) error {
 	doc, err := bson.Marshal(bson.D{{Key: "hello", Value: 1}, {Key: "$db", Value: "admin"}})
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // a document that cannot be built is not a server answer: the probe says nothing
 	}
 	const opMsg = 2013
 	total := 16 + 4 + 1 + len(doc)
 	msg := make([]byte, 0, total)
 	for _, v := range []uint32{uint32(total), 1, 0, opMsg, 0} { //nolint:gosec // a few dozen bytes
-		msg = append(msg, byte(v), byte(v>>8), byte(v>>16), byte(v>>24))
+		msg = append(msg, byte(v), byte(v>>8), byte(v>>16), byte(v>>24)) //nolint:gosec // little-endian bytes of a small number
 	}
 	msg = append(msg, 0) // section kind 0: one document
 	msg = append(msg, doc...)

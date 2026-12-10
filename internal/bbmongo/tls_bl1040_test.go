@@ -170,7 +170,7 @@ func TestBL1040OldSealedDocumentLoadsAsSystem(t *testing.T) {
 		t.Fatalf("old tls:true = %q (%q)", got.EffectiveTLSMode(), got.TLSMode)
 	}
 	// the new document keeps the old key
-	b, _ := json.Marshal(credentialDoc{V: 1, TLS: true})
+	b, _ := json.Marshal(credentialDoc{V: 1, TLS: true}) //nolint:gosec // a test document with no secret
 	if !strings.Contains(string(b), `"tls":true`) {
 		t.Error("the tls key is gone")
 	}
@@ -224,7 +224,8 @@ func TestBL1040BadPEMAndPrivateKeyRefused(t *testing.T) {
 
 func TestBL1040DamagedDocumentWithBadCAIsRefusedOnLoad(t *testing.T) {
 	dir := t.TempDir()
-	doc, _ := json.Marshal(credentialDoc{V: 1, User: "u", Pass: "pw", Host: "db.example.test", Port: 27017, AuthDB: "admin", TLS: true, TLSMode: TLSModeCustom, CACert: "nope"})
+	doc, _ := json.Marshal(credentialDoc{V: 1, User: "u", Pass: "pw", //nolint:gosec // a test document with a fake password
+		Host: "db.example.test", Port: 27017, AuthDB: "admin", TLS: true, TLSMode: TLSModeCustom, CACert: "nope"})
 	sealed, _ := mongoProtector.Protect(doc)
 	if err := os.WriteFile(filepath.Join(dir, CredentialFile), sealed, 0o600); err != nil {
 		t.Fatal(err)
