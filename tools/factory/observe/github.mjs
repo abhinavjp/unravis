@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import { createRunner, observed, unknown } from './lib.mjs';
 
 const PAGE_SIZE = 20;
-const PULL_PAGE_SIZE = 100;
+// 100 rows of pull-request JSON exceed the runner output cap (measured: output-cap on this repo), so pages stay at 60.
+const PULL_PAGE_SIZE = 60;
 const ROUTING_URL = new URL('../routing.json', import.meta.url);
 // routing.json lists required job/check names. Workflow display names are mapped here.
 const REQUIRED_WORKFLOW_FOR_CHECK = { 'fast-build': 'Fast gate' };
