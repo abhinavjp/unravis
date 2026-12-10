@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
-import { resultPath as gateResultPath } from '../lib/gate-result.mjs';
+import { resultPath as gateResultPath, historyDir, logDir } from '../lib/gate-result.mjs';
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
 import { resultPath as attestResultPath, validResult } from '../attest/attest.mjs';
@@ -281,6 +281,50 @@ function readPrepush(root, run) {
   } catch { return null; }
 }
 
+function failureHistory(env) {
+  const dir = historyDir(env);
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.name.endsWith('.json'));
+  } catch (error) {
+    return { item: 'factory-complete', historyComplete: error.code === 'ENOENT', history: [] };
+  }
+  try {
+    if (entries.length > 4096 || entries.some((entry) => !entry.isFile())) throw new Error('incomplete history');
+    let bytes = 0;
+    return { item: 'factory-complete', historyComplete: true, history: entries.sort((a, b) => a.name.localeCompare(b.name))
+      .map((entry) => {
+        const file = path.resolve(dir, entry.name);
+        const size = fs.statSync(file).size;
+        bytes += size;
+        if (size > 1024 * 1024 || bytes > 8 * 1024 * 1024) throw new Error('history too large');
+        return { result: JSON.parse(fs.readFileSync(file, 'utf8')), evidence: pathToFileURL(file).href };
+      }) };
+  } catch {
+    return { item: 'factory-complete', historyComplete: false, history: [] };
+  }
+}
+
+function prepushLogs(prepush, env) {
+  try {
+    const result = prepush?.result;
+    const step = result?.steps?.find((entry) => entry.id === result.failing?.step);
+    if (!step?.logFile || !path.isAbsolute(step.logFile)) return prepush;
+    const file = path.resolve(step.logFile);
+    if (path.dirname(file) !== path.resolve(logDir(env)) || !fs.lstatSync(file).isFile()) return prepush;
+    const fd = fs.openSync(file, 'r');
+    try {
+      const size = fs.fstatSync(fd).size;
+      const length = Math.min(size, 3000);
+      const buffer = Buffer.alloc(length);
+      const count = fs.readSync(fd, buffer, 0, length, size - length);
+      if (count !== length) return prepush;
+      const content = `${size > length ? '[tail only]\n' : ''}${buffer.toString('utf8')}`;
+      return { ...prepush, logs: { [step.logFile]: content } };
+    } finally { fs.closeSync(fd); }
+  } catch { return prepush; }
+}
+
 function ledger(root, file) {
   try {
     if (!path.isAbsolute(file)) return null;
@@ -477,7 +521,7 @@ function snapshotData(facts, actions, findings, at) {
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
   readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs,
-  getStarter = starter, recordShadow = recordPass, heartbeat = recordLiveness,
+  getStarter = starter, getFailureHistory = failureHistory, recordShadow = recordPass, heartbeat = recordLiveness,
   snapshotDay = writeDailySnapshot, measure = measurePass, touches = readTouches, deadlineMs = passDeadlineMs, onDeadline } = {}) {
   const started = performance.now();
   const passStart = now();
@@ -541,7 +585,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl');
     const rows = await bounded(() => getLedger(root, autoFile));
     const requests = await bounded(() => getRequests(path.join(local, 'requests')));
-    const prepush = facts?.prepush ?? readPrepush(root, run);
+    const prepush = prepushLogs(facts?.prepush ?? readPrepush(root, run), env);
     const cacheFile = path.join(local, 'conductor-cache.json');
     const cached = readCache(cacheFile);
     const verified = verifiedAttestations(requests, facts, env, root, run, cached?.artifacts);
@@ -584,7 +628,9 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       if (error.code === 'PASS_DEADLINE') throw error;
       touchReport = { unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null };
     }
+    const history = await bounded(() => getFailureHistory(env));
     snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport,
+      failureHistory: facts?.failureHistory ?? history,
       starter: { ...ready, level: effectiveLevel({ root, run }) } };
     phase = 'planning';
     actions = await bounded(() => makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true }));
@@ -600,9 +646,67 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     planHash = hash(canonical(hashActions));
     if (out) writeJson(path.resolve(out), actions);
     phase = 'execution';
-    const implementActions = actions.filter((entry) => entry.kind === 'claude' && entry.requestTemplate?.kind === 'implement');
-    const results = acting ? await bounded(() => runActions(actions.filter((entry) => entry.kind !== 'note' && !implementActions.includes(entry)),
+    const claudeActions = actions.filter((entry) => entry.kind === 'claude');
+    const implementActions = claudeActions.filter((entry) => entry.requestTemplate?.kind === 'implement');
+    const results = acting ? await bounded(() => runActions(actions.filter((entry) => entry.kind !== 'note' && entry.kind !== 'claude'),
       { root, env, run, act: true, facts: snapshot, signal: controller.signal })) : [];
+    if (acting && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
+      for (const selected of claudeActions.filter((entry) => !implementActions.includes(entry))) {
+        const template = selected.requestTemplate;
+        // Batch and preventive actions remain proposals until dedicated templates exist.
+        if (!template || ['hub-outcomes', 'propose-preventive-check'].includes(template.promptRef)) continue;
+        const context = { ...template.context };
+        if (template.promptRef === 'diagnose' && context.gateResult && context.logs) {
+          context.cause = { kind: 'failed-gate', evidence: `${context.gate} ${context.rev}` };
+        }
+        if (!['request', 'decision', 'failed-gate', 'pull-request'].includes(context.cause?.kind) ||
+            typeof context.cause.evidence !== 'string' || !context.cause.evidence.trim()) continue;
+        const candidate = { actionKey: selected.key, kind: template.kind, context };
+        try {
+          const latest = await bounded(() => getRequests(path.join(local, 'requests')));
+          if (!Array.isArray(latest) || !Array.isArray(rows)) throw new Error('request history unknown');
+          const starts = rows.map((record) => {
+            if (record?.context && Number.isSafeInteger(record.startedAt)) return record.context.diagnoseActionKey
+              ? { ...record, actionKey: record.context.diagnoseActionKey } : record;
+            const request = latest.find((value) => value.id === record?.actionId);
+            return request ? { actionKey: request.context?.diagnoseActionKey ?? request.actionKey, kind: request.kind, context: request.context,
+              startedAt: Date.parse(record.at) } : record;
+          });
+          const reserved = latest.filter((request) => ['Queued', 'Waiting for usage', 'Working'].includes(request.status));
+          for (const request of reserved) {
+            if (!starts.some((start) => start?.actionKey === request.actionKey)) {
+              starts.push({ actionKey: request.actionKey, kind: request.kind, context: request.context,
+                startedAt: Date.parse(request.createdAt) });
+            }
+          }
+          const sameAction = (request) => request.actionKey === selected.key ||
+            request.context?.diagnoseActionKey === selected.key;
+          if (latest.some((request) => sameAction(request) &&
+              ['Queued', 'Working', 'Needs you', 'Waiting for usage'].includes(request.status))) continue;
+          const decision = evaluateGuard({ request: candidate, usage: facts?.usage, running: reserved, starts,
+            now: Date.parse(facts.generatedAt), usageResetAt: facts.usageResetAt });
+          if (decision.decision !== 'start') continue;
+          fillPrompt(template.promptRef === 'diagnose' ? 'diagnosis' : template.promptRef, candidate, { env });
+          if (isPaused(env) || effectiveLevel({ root, run }) < 2 || isPaused(env)) break;
+          let actionKey = selected.key;
+          if (template.promptRef === 'diagnose' && latest.some(sameAction)) {
+            // Store ids are hashes of actionKey. Bind a subsequent diagnosis
+            // to its failure evidence while retaining the logical key for deduplication.
+            if (!context.gateResult) continue;
+            if (latest.some((request) => sameAction(request) &&
+                canonical(request.context?.gateResult) === canonical(context.gateResult))) continue;
+            actionKey = JSON.stringify(['diagnose-retry', selected.key, hash(canonical(context.gateResult))]);
+            context.diagnoseActionKey = selected.key;
+          }
+          const request = await bounded(() => createStore({ env, now }).createRequest({ ...candidate, actionKey,
+            title: selected.why, promptRef: template.promptRef }));
+          if (request.status === 'Queued') results.push({ action: selected, result: 'queued', requestId: request.id });
+        } catch (error) {
+          if (error.code === 'PASS_DEADLINE') throw error;
+          results.push({ action: selected, result: 'refused', reason: 'request facts or store unavailable' });
+        }
+      }
+    }
     if (acting && implementActions.length && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
       const selected = implementActions[0];
       const entry = ready.items?.find((candidate) => candidate.item === selected.item &&
