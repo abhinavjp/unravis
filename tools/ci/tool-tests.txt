@@ -129,3 +129,4 @@ node tools/factory/dispatch/test-transport-pc.mjs
 node tools/factory/board/test-collect.mjs
 node tools/factory/board/test-server.mjs
 node tools/factory/board/test-live.mjs
+node tools/factory/board/ui/test-ui.mjs
