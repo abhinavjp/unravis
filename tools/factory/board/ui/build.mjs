@@ -37,13 +37,26 @@ const scripts = ['bootstrap.js', 'core.js', 'views.js', 'approve.js', 'live.js',
 const prototypeRender = render;
 render = () => {
   prototypeRender();
-  $('banner').innerHTML = \`<span>Live, read \${esc(dayTime(LIVE.capturedAt))}</span>\`;
+  $('banner').innerHTML = connectionLost
+    ? \`<span>Disconnected. Last capture \${esc(dayTime(LIVE.capturedAt))}, about \${esc(capAgeNow())} ago. Reload when the server is back.</span>\`
+    : \`<span>Live, read \${esc(dayTime(LIVE.capturedAt))}</span>\`;
   $('foot-line').textContent = 'Factory observations are read-only. Requests and action records are saved in the request store at %LOCALAPPDATA%/Unravis/factory/requests; Tell also records a touch in touches.jsonl. The decision page saves answers in the work item files.';
   document.title = \`\${TITLES[ROUTE.page]} . Factory control centre\`;
   if (!RAW_READY) $('foot-src').textContent = \`Data: snapshot \${dayTime(S.capturedAt)}; evidence report not measured yet. Prototype build record not supplied by the snapshot.\`;
 };
 window.__render = render;
 render();
+let checkingConnection = false;
+const connectionTimer = setInterval(async () => {
+  if (connectionLost) { clearInterval(connectionTimer); return; }
+  if (checkingConnection) return;
+  checkingConnection = true;
+  try {
+    const response = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(1000) });
+    if (!response.ok || response.headers.get('x-board-token') !== window.__BOARD_TOKEN__) throw new Error('Disconnected');
+  } catch { clearInterval(connectionTimer); loseConnection(); }
+  finally { checkingConnection = false; }
+}, 1000);
 try {
   const notice = sessionStorage.getItem('board-stale');
   if (notice) { sessionStorage.removeItem('board-stale'); actionStatus('Board changed', notice); }

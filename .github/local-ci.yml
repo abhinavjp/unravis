@@ -37,8 +37,19 @@ jobs:
     desktop-sidecar:
       # The sidecar tests start the desktop app, which owns a per-user first-instance name (a mutex). Two copies on one PC
       # fight over it (the two matrix legs, or two runs the agent has going, or the app the owner has open): the loser
-      # exits 13. Hold the name for the whole job, so they take turns.
-      exclusive: desktop-first-instance
+      # exits 13. Hold the name only around the steps that start it (not the vet, which took 1 to 2 minutes of every
+      # leg), so they take turns and a person's pre-push waits for one step, not for a whole leg.
+      step-exclusive:
+        "Pipe security tests": desktop-first-instance
+        "Pipe server tests (BL-301)": desktop-first-instance
+        "Locator tests (BL-302)": desktop-first-instance
+        "Shutdown RPC tests (BL-303)": desktop-first-instance
+        "Adapter parity and Windows power policy": desktop-first-instance
+        "Real exe in pipe-only mode (no port, no session file, both pipes)": desktop-first-instance
+        "Real exe in pipe-only mode (a second listener on the same pipe name is refused)": desktop-first-instance
+        "Real exe, ten simultaneous starts (one owner)": desktop-first-instance
+        "Real exe, killed owner (stale locator replaced)": desktop-first-instance
+        "Real exe, locator file ACL (icacls)": desktop-first-instance
       step-watch:
         "Pipe security tests": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
         "Pipe server tests (BL-301)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"

@@ -896,6 +896,7 @@
    }
   },
   "specs": {
+   "factory-board.spec.ts": ["no-e2e"],
    "a11y.spec.ts": [
     "blackbox",
     "blackbox-charts",
