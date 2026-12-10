@@ -400,9 +400,10 @@ func (d deps) readRedisSecret(src redisSource) (user, pw, reason string) {
 	return "", pw, ""
 }
 
-// Seams for tests: whether standard input is a console, and the prompt that reads it with echo off.
+// Seams for tests: whether standard input is a console, and prompts with echo on or off.
 var (
 	stdinIsConsole = consoleStdin
+	promptLine     = readLineWithEcho
 	promptSecret   = readSecretNoEcho
 )
 

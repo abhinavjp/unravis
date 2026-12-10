@@ -22,13 +22,32 @@ Salt access for `rcagent`, the server update to the latest rc, nachi's typed go 
 | Salt module `unravis.*` (BL-991) | `tools/salt/_modules/unravis.py`: version, health, coverage, blackbox, audit, case, live (PRs 717, 728, 771). Read-only, no shell, one allow-list, signed-binary pin, local audit log. `unravis.live` is off by default (`allow_live`). Requirement for the Salt team: `docs/ops/SALT-AGENT-REQUIREMENT.md` | 232 unit tests with a fake reader. CI does not run them. Not deployed. Never run on a Salt master or minion. |
 | One-shot read-only ops reader (BL-990) | `unravis ops version, blackbox, coverage, case, audit, live` (PRs 725 to 790). Installer writes the reader pin under `HKLM\SOFTWARE\Unravis`. Audit-log lock bug fixed (PR 790, BL-1000) | Local elevated SYSTEM spike passed on 2026-12-07. Installer pin, service-account refusal and every live read are NOT verified on a real signed install. |
 
+## Update 2026-12-10: UK-01 is on rc.88 and the ops reader runs there
+
+nachi ran this by hand on BG-SRV-UK-01 in a normal (non-SYSTEM) PowerShell, user `btlsupport1` (screenshot in the project thread, 2026-12-10 19:42 UTC):
+
+- `unravis --version` printed `Unravis v0.1.0-rc.88 (commit d385543, built 2026-12-10)`. So the server was updated since rc.77 (2 Dec); the update blocker below is closed.
+- `unravis ops version` printed `opsSchema 1`, version 0.1.0-rc.88, commit d3855432f1a33fb0b41e2e442664c6d725131b12, window 24 hours (7 days for a summary), rows 5000, groups 4,
+  bytes read 268435456, bytes out 2097152, wall seconds 60, max readers 2, verbs `audit, blackbox, case, coverage, diag, live, logs, version`, untrusted text marked.
+
+What this proves: the installed `unravis` and its one-shot reader start on UK-01 and report their limits. What it does not prove: the reader pin in `HKLM\SOFTWARE\Unravis`, the SYSTEM identity path, any real read, the Salt module, or SQL, retention and BL-804.
+The reader now also has `logs` and `diag` verbs (BL-1022).
+
+Next read-only checks on UK-01 (flags as in `docs/ops/OPS-READER-SPEC.md`; `unravis ops <verb> --help` is the final word) (nachi in the same terminal, or through the Salt `unravis.*` module once the Salt admin deploys it; each only reads; send the output back):
+
+1. `unravis ops coverage --json`: per data type first and last record, gaps, `retention`, and the `sql` verdict (expect `too-many-rights` if the SQL recorder runs with profile "everything").
+2. `unravis ops blackbox --from <UTC now minus 1h>Z --to <UTC now>Z --events --summary --json`: reads real samples and events. Look for `events:1000:timeout` (BL-804).
+3. `unravis ops diag status --json` and `unravis ops logs search` on the `blackbox` kind for `events:1000|read-cap:events`.
+4. `Get-ItemProperty HKLM:\SOFTWARE\Unravis | select OpsReader*` and compare `OpsReaderSHA256` with `(Get-FileHash 'C:\Program Files\Unravis\bin\unravis.exe').Hash` (the reader pin, OPS-R4B-I1).
+5. `unravis-blackbox sql-status --json` (SQL state and rights verdict) and `unravis-blackbox config show --json` (`keepDays`, `maxGB`).
+
 ## What blocks the real check (in order)
 
 1. **Salt access.** Since about 2 Dec the master refuses `cmd.run` and `file.stats` for `rcagent` on BG-SRV-UK-01 (AuthorizationError). `test.ping` and
    `service.status` work. Fix is the Salt admin's: allow `cmd.run` and `file.*` for `rcagent` on BG-SRV-UK-01 (tier 2 in `REMOTE-SALT-SUDOERS.md`), or
    restore the passwordless `sudo -n` rule. nachi's earlier answer: not granted yet. The UK VPN must be up to reach 192.168.1.40.
    Until this is fixed every Salt step falls back to the manual route (runbook, route B).
-2. **Server version.** The last known version on UK-01 is rc.77 (2 Dec). The runbook starts with an update to the latest rc. nachi does this himself.
+2. **Server version.** Closed 2026-12-10: UK-01 runs rc.88 (see the update above). Update again only when a newer rc is needed.
 3. **nachi's typed go** for each write (grant, enable, keep.days, mark source, `allow_live`). Write flags on his PC (`REMOTE_MODE`, `SQL_GRANT_ALLOWED`) are off and stay off until then.
 4. **Salt admin deploys the module.** Unravis does not run `saltutil.sync_modules`. The admin reviews the file, pins its SHA-256, adds the ACL and `unravis.conf`
    with the real signer thumbprint.
