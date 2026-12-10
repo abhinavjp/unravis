@@ -10,7 +10,7 @@ import { createBoardServer } from './server.mjs';
 import { collect } from './collect.mjs';
 import { plan } from '../conduct/planner.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
-import { createStore } from '../dispatch/store.mjs';
+import { createStore, isWorkRequest } from '../dispatch/store.mjs';
 import { readRounds } from '../rounds/read.mjs';
 import { attest, resultPath } from '../attest/attest.mjs';
 import { signResult } from '../attest/sign.mjs';
@@ -21,7 +21,8 @@ const digest = (text) => createHash('sha256').update(text).digest('hex');
 const commit = 'a'.repeat(40);
 const html = '<html>the shown build</html>';
 const build = digest(html);
-const round = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../../.forge/factory-complete/decisions/R1.round.json', import.meta.url)), 'utf8').replace(/^\uFEFF/u, ''));
+const round = { ...JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../../docs/factory/vision/decisions/R1.round.json', import.meta.url)), 'utf8').replace(/^\uFEFF/u, '')),
+  item: 'factory-complete', roundId: 'R1', revision: 1 };
 const proofPaths = ['tools/factory/lib', 'tools/factory/conduct', 'tools/factory/dispatch', 'tools/factory/attest'];
 const hashes = Object.fromEntries(proofPaths.map((name, i) => [name, String(i + 1).repeat(40)]));
 
@@ -314,11 +315,39 @@ test('body-and-authority-guards', async (t) => {
   assert.equal((await f.post('ask-preview', await f.data({ actionId: 'ask' }))).status, 403);
 });
 
+for (const level of [0, 1]) {
+  test(`ask is refused in plain words and queues nothing at autonomy level ${level}`, async (t) => {
+    const f = await fixture(t);
+    f.setLevel(level);
+    const before = (await f.store.listRequests()).filter(isWorkRequest).length;
+    const preview = await f.post('ask-preview', await f.data({ actionId: 'ask' }));
+    assert.equal(preview.status, 403);
+    assert.match(JSON.stringify(preview.json), /autonomy level 2 or higher/u);
+    assert.equal((await f.store.listRequests()).filter(isWorkRequest).length, before);
+  });
+}
+
+test('ask queues and can start at autonomy level 2', async (t) => {
+  const f = await fixture(t);
+  f.setLevel(2);
+  const preview = await f.post('ask-preview', await f.data({ actionId: 'ask' }));
+  assert.equal(preview.status, 200);
+  assert.equal(preview.json.autonomyLevel, 2);
+  assert.equal(preview.json.startsWhen, 'now');
+  const confirmed = await f.post('ask-confirm', { revision: preview.json.revision, key: 'confirm-2',
+    actionId: 'ask', preview: preview.json.preview });
+  assert.equal(confirmed.status, 200);
+  assert.equal((await f.store.getRequest(confirmed.json.requestId)).status, 'Queued');
+});
+
 test('ask-refused-when-paused', async (t) => {
   const f = await fixture(t);
   const first = await f.post('ask-preview', await f.data({ actionId: 'ask' }));
   assert.equal(first.status, 200);
   f.pause();
+  const pausedPreview = await f.post('ask-preview', await f.data({ actionId: 'ask' }));
+  assert.equal(pausedPreview.status, 403);
+  assert.match(pausedPreview.json.error, /paused/u);
   const confirmed = await f.post('ask-confirm', {
     revision: first.json.revision, key: 'paused-confirm', actionId: 'ask', preview: first.json.preview,
   });
