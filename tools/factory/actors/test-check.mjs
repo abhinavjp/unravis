@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createStore } from '../dispatch/store.mjs';
 import { runCheck, tickWithEvidence } from './check.mjs';
 
@@ -36,6 +37,7 @@ async function fixture(t) {
     async canEnforce(spec) { lastSpec = spec; return true; },
     async run(spec) {
       calls++;
+      assert.equal(spec, lastSpec);
       assert.equal(spec.authorize(), true);
       return { status: 0, stdout: `${revision}\n`, stderr: '' };
     },
@@ -50,6 +52,24 @@ async function fixture(t) {
     .trim().split('\n').map((line) => JSON.parse(line));
   return { root, env, options, transport, store, request, log, calls: () => calls, spec: () => lastSpec };
 }
+
+// Isolate test allow-lists from the committed allow-list and from other tests.
+async function customRunner(f, entries) {
+  const dir = path.join(f.root, 'runner');
+  for (const name of ['actors', 'dispatch', 'lib']) fs.mkdirSync(path.join(dir, name), { recursive: true });
+  const source = fileURLToPath(new URL('..', import.meta.url));
+  for (const name of ['actors/check.mjs', 'dispatch/store.mjs', 'lib/control.mjs']) {
+    fs.copyFileSync(path.join(source, name), path.join(dir, name));
+  }
+  const allow = (commands) => fs.writeFileSync(path.join(dir, 'actors', 'check-allow.json'),
+    JSON.stringify({ commands }));
+  allow(entries);
+  return { ...await import(pathToFileURL(path.join(dir, 'actors', 'check.mjs')).href), allow };
+}
+
+const entry = (expect, overrides = {}) => ({
+  check: 'example', command: 'example', args: ['read'], expect, ...overrides,
+});
 
 test('write-command-refused', async (t) => {
   const f = await fixture(t);
@@ -67,7 +87,8 @@ test('allowed-command-output-attached', async (t) => {
   assert.equal(result.result, 'done');
   assert.equal(f.calls(), 1);
   assert.deepEqual(f.spec(), { command: 'git', args: ['--no-optional-locks', 'rev-parse', '--verify', 'HEAD'],
-    cwd: path.resolve(f.root), shell: false, readOnly: true, writeTools: false });
+    cwd: path.resolve(f.root), shell: false, readOnly: true, writeTools: false, timeoutMs: 30000, maxBytes: 16384,
+    windowsHide: true, env: {}, authorize: f.spec().authorize });
   const data = fs.readFileSync(result.evidence.path, 'utf8');
   const record = JSON.parse(data);
   assert.equal(createHash('sha256').update(data).digest('hex'), result.evidence.sha256);
@@ -218,4 +239,235 @@ test('tampered-evidence-cannot-authorize-tick', async (t) => {
     tick: async () => { ticks++; return true; } });
   assert.equal(result.reason, 'evidence unavailable');
   assert.equal(ticks, 0);
+});
+
+test('disabled-remote-example-is-documented-and-refused', async (t) => {
+  const list = JSON.parse(fs.readFileSync(new URL('./check-allow.json', import.meta.url), 'utf8'));
+  const salt = list.commands.find((command) => command.check === 'salt-test-ping');
+  assert.equal(salt.enabled, false);
+  assert.match(salt.description, /disabled example/iu);
+  assert.equal(salt.command, 'powershell');
+  assert.deepEqual(salt.args, ['-NoProfile', '-File', 'tools/remote/Invoke-RemoteSalt.ps1',
+    '-Action', 'Salt', '-Target', 'web01', '-Fn', 'test.ping']);
+  const f = await fixture(t);
+  assert.equal((await runCheck(await f.request('salt-test-ping'), f.options)).reason, 'command not allow-listed');
+  assert.equal(f.calls(), 0);
+});
+
+test('exact-spec-limits-and-scrubbed-environment', async (t) => {
+  const f = await fixture(t);
+  Object.assign(f.env, { PATH: 'path', SystemRoot: 'system', HOME: 'home', USERPROFILE: 'profile',
+    LANG: 'lang', GH_TOKEN: 'fake', GITHUB_TOKEN: 'fake', SSH_AUTH_SOCK: 'fake',
+    PASSWORD: 'fake', API_KEY: 'fake', CREDENTIALS: 'fake', UNRELATED: 'fake' });
+  const runner = await customRunner(f, [entry({ type: 'exact', value: 'yes' },
+    { timeoutMs: 1234, maxBytes: 42, envKeys: ['LANG'] })]);
+  const request = await f.request('example');
+  let enforced;
+  let launched = 0;
+  const transport = { kind: 'pc', canEnforce: async (spec) => {
+    enforced = spec;
+    assert.deepEqual({ ...spec, authorize: undefined }, {
+      command: 'example', args: ['read'], cwd: path.resolve(f.root), shell: false, readOnly: true, writeTools: false,
+      timeoutMs: 1234, maxBytes: 42, windowsHide: true,
+      env: { PATH: 'path', SystemRoot: 'system', HOME: 'home', USERPROFILE: 'profile', LANG: 'lang' },
+      authorize: undefined,
+    });
+    assert.equal(Object.isFrozen(spec), true);
+    assert.equal(Object.isFrozen(spec.env), true);
+    assert.equal(Object.isFrozen(spec.args), true);
+    return true;
+  }, run: async (spec) => {
+    launched++;
+    assert.equal(spec, enforced);
+    assert.equal(spec.authorize(), true);
+    return { status: 0, stdout: 'yes', stderr: '' };
+  } };
+  assert.equal((await runner.runCheck(request, { ...f.options, transport })).result, 'done');
+  assert.equal(enforced.authorize(), false);
+  assert.equal(launched, 1);
+  const denied = { ...transport, canEnforce: async (spec) => spec.timeoutMs !== 1234 };
+  assert.equal((await runner.runCheck(request, { ...f.options, transport: denied })).reason,
+    'PC transport cannot enforce read-only check');
+  assert.equal(launched, 1);
+  const mixedCase = { LOCALAPPDATA: f.root, Path: 'path', SYSTEMROOT: 'system', Home: 'home',
+    UserProfile: 'profile', Gh_ToKeN: 'fake' };
+  const caseTransport = { ...transport, canEnforce: async (spec) => {
+    enforced = spec;
+    assert.deepEqual(spec.env, process.platform === 'win32'
+      ? { Path: 'path', SYSTEMROOT: 'system', Home: 'home', UserProfile: 'profile' } : {});
+    return true;
+  } };
+  assert.equal((await runner.runCheck(request, { ...f.options, env: mixedCase, transport: caseTransport })).result, 'done');
+  assert.equal(launched, 2);
+});
+
+test('invalid-limits-and-secret-env-names-refuse', async (t) => {
+  const f = await fixture(t);
+  const good = entry({ type: 'exact', value: 'yes' });
+  const runner = await customRunner(f, [good]);
+  const request = await f.request('example');
+  for (const patch of [
+    { timeoutMs: 0 }, { timeoutMs: -1 }, { timeoutMs: 120001 }, { timeoutMs: 1.5 }, { timeoutMs: null },
+    { maxBytes: 0 }, { maxBytes: 65537 }, { maxBytes: '10' }, { maxBytes: null },
+    { envKeys: ['GH_TOKEN'] }, { envKeys: ['secret'] }, { envKeys: ['ssh_key'] },
+    { envKeys: ['password'] }, { envKeys: ['CREDS'] }, { envKeys: ['bad=name'] }, { envKeys: null },
+    { enabled: false }, { enabled: 'true' },
+  ]) {
+    runner.allow([{ ...good, ...patch }]);
+    assert.equal((await runner.runCheck(request, f.options)).reason, 'command not allow-listed', JSON.stringify(patch));
+  }
+  runner.allow([{ ...good, timeoutMs: 120000, maxBytes: 65536 }]);
+  const transport = { ...f.transport, run: async () => ({ status: 0, stdout: 'yes', stderr: '' }) };
+  assert.equal((await runner.runCheck(request, { ...f.options, transport })).result, 'done');
+});
+
+test('runner-deadline-disables-late-authorization-and-clears-timer', async (t) => {
+  const f = await fixture(t);
+  const runner = await customRunner(f, [entry({ type: 'exact', value: 'yes' }, { timeoutMs: 30 })]);
+  const request = await f.request('example');
+  let spec;
+  let finish;
+  const transport = { kind: 'pc', canEnforce: async () => true, run: (received) => {
+    spec = received;
+    return new Promise((resolve) => { finish = resolve; });
+  } };
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  const pending = new Set();
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    const timer = realSetTimeout(fn, ms, ...args);
+    if (ms === 30) pending.add(timer);
+    return timer;
+  };
+  globalThis.clearTimeout = (timer) => { pending.delete(timer); return realClearTimeout(timer); };
+  try {
+    assert.equal((await runner.runCheck(request, { ...f.options, transport })).reason, 'check timed out');
+    assert.equal(pending.size, 0);
+    assert.equal(spec.authorize(), false);
+    finish({ status: 0, stdout: 'yes', stderr: '' });
+    await Promise.resolve();
+    assert.equal(f.log().filter((item) => item.reason === 'evidence attached').length, 0);
+    for (const run of [
+      async () => ({ status: 0, stdout: 'yes', stderr: '' }),
+      async () => { throw new Error('failed'); },
+    ]) {
+      await runner.runCheck(request, { ...f.options, transport: { ...transport, run } });
+      assert.equal(pending.size, 0);
+    }
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});
+
+test('expect-rules-apply-to-output-and-signed-evidence', async (t) => {
+  const f = await fixture(t);
+  const runner = await customRunner(f, []);
+  const request = await f.request('example');
+  const options = { ...f.options, assess: async () => true, tick: async () => true };
+  for (const { expect, stdout, pass } of [
+    { expect: { type: 'equals-rev' }, stdout: `${revision}\n`, pass: true },
+    { expect: { type: 'equals-rev' }, stdout: `${revision}${' '.repeat(90)}`, pass: false },
+    { expect: { type: 'exact', value: 'hello\n' }, stdout: 'hello\n', pass: true },
+    { expect: { type: 'exact', value: 'hello' }, stdout: 'hello\n', pass: false },
+    { expect: { type: 'regex', pattern: '^(?:hello|hi) [0-9]+$' }, stdout: 'hi 123', pass: true },
+    { expect: { type: 'regex', pattern: '^hi$' }, stdout: 'hi\n', pass: false },
+    { expect: { type: 'regex', pattern: '^(ab)+$' }, stdout: 'abab', pass: true },
+    { expect: { type: 'json-subset', value: { web01: { ok: true }, list: [1, { x: null }] } },
+      stdout: '{"web01":{"ok":true,"extra":4},"list":[1,{"x":null,"y":2}],"extra":1}', pass: true },
+    { expect: { type: 'json-subset', value: { web01: { ok: true } } }, stdout: '{"web01":{"ok":false}}', pass: false },
+    { expect: { type: 'json-subset', value: { x: null } }, stdout: '{}', pass: false },
+    { expect: { type: 'json-subset', value: [1] }, stdout: '[1,2]', pass: false },
+    { expect: { type: 'json-subset', value: 1 }, stdout: 'not json', pass: false },
+  ]) {
+    runner.allow([entry(expect)]);
+    const transport = { ...f.transport, run: async () => ({ status: 0, stdout, stderr: '' }) };
+    const result = await runner.runCheck(request, { ...f.options, transport });
+    assert.equal(result.result, pass ? 'done' : 'refused', JSON.stringify({ expect, stdout }));
+    if (pass) {
+      // An independent assessment can inspect non-revision output too.
+      const assessed = await runner.tickWithEvidence(request, result.evidence, { ...options, assess: async ({ record }) => {
+        assert.equal(record.stdout, stdout);
+        return false;
+      } });
+      assert.equal(assessed.reason, 'evidence does not prove backlog item');
+      runner.allow([entry({ type: 'exact', value: 'a different result' })]);
+      assert.equal((await runner.tickWithEvidence(request, result.evidence, options)).reason, 'evidence unavailable');
+    }
+  }
+});
+
+test('non-revision-evidence-can-authorize-a-tick', async (t) => {
+  const f = await fixture(t);
+  const runner = await customRunner(f, [entry({ type: 'json-subset', value: { ready: true } })]);
+  const request = await f.request('example');
+  const transport = { ...f.transport, run: async () => ({
+    status: 0, stdout: '{"ready":true,"extra":"ok"}', stderr: '',
+  }) };
+  const result = await runner.runCheck(request, { ...f.options, transport });
+  assert.equal(result.result, 'done');
+  let ticks = 0;
+  const ticked = await runner.tickWithEvidence(request, result.evidence, { ...f.options,
+    assess: async ({ record }) => JSON.parse(record.stdout).ready === true,
+    tick: async () => { ticks++; return true; },
+  });
+  assert.equal(ticked.result, 'ticked');
+  assert.equal(ticks, 1);
+});
+
+test('invalid-expectations-and-unsafe-regex-refuse', async (t) => {
+  const f = await fixture(t);
+  const runner = await customRunner(f, []);
+  const request = await f.request('example');
+  for (const expect of [undefined, null, {}, { type: 'other' }, { type: 'exact', value: 1 },
+    { type: 'json-subset' }, { type: 'regex', pattern: 'hello' },
+    { type: 'regex', pattern: '^hello\\$' }, { type: 'regex', pattern: '^a|b$' },
+    { type: 'regex', pattern: `^${'a'.repeat(199)}$` }, { type: 'regex', pattern: '^($' },
+    { type: 'regex', pattern: '^(a+)+$' }, { type: 'regex', pattern: '^(?:a{2}){3}$' },
+    { type: 'regex', pattern: '^(a|aa)+$' }, { type: 'regex', pattern: '^((a|aa))+$' },
+    { type: 'regex', pattern: '^(a)\\1$' },
+  ]) {
+    runner.allow([entry(expect)]);
+    assert.equal((await runner.runCheck(request, f.options)).reason, 'command not allow-listed', JSON.stringify(expect));
+  }
+  assert.equal(f.calls(), 0);
+});
+
+test('output-cap-counts-utf8-bytes-before-matching', async (t) => {
+  const f = await fixture(t);
+  const request = await f.request('example');
+  const runner = await customRunner(f, [entry({ type: 'exact', value: 'éé' }, { maxBytes: 3 })]);
+  const transport = { ...f.transport, run: async () => ({ status: 0, stdout: 'éé', stderr: '' }) };
+  assert.equal((await runner.runCheck(request, { ...f.options, transport })).reason, 'check failed or output unknown');
+  runner.allow([entry({ type: 'exact', value: 'éé' }, { maxBytes: 4 })]);
+  const result = await runner.runCheck(request, { ...f.options, transport });
+  assert.equal(result.result, 'done');
+  runner.allow([entry({ type: 'exact', value: 'éé' }, { maxBytes: 3 })]);
+  assert.equal((await runner.tickWithEvidence(request, result.evidence, { ...f.options,
+    assess: async () => true, tick: async () => true })).reason, 'evidence unavailable');
+  runner.allow([entry({ type: 'exact', value: 'éé' }, { maxBytes: 4 })]);
+  for (const output of [
+    { status: 0, stdout: 'éé', stderr: 'x' },
+    { status: 1, stdout: 'éé', stderr: '' },
+    { status: 0, stdout: 'éé' },
+  ]) {
+    assert.equal((await runner.runCheck(request, { ...f.options, transport: { ...transport, run: async () => output } })).reason,
+      'check failed or output unknown');
+  }
+});
+
+test('maximum-output-evidence-can-be-assessed', async (t) => {
+  const f = await fixture(t);
+  const stdout = 'x'.repeat(65536);
+  const runner = await customRunner(f, [entry({ type: 'exact', value: stdout }, { maxBytes: 65536 })]);
+  const request = await f.request('example');
+  const transport = { ...f.transport, run: async () => ({ status: 0, stdout, stderr: '' }) };
+  const result = await runner.runCheck(request, { ...f.options, transport });
+  assert.equal(result.result, 'done');
+  assert.equal((await runner.tickWithEvidence(request, result.evidence, { ...f.options,
+    assess: async ({ record }) => record.stdout === stdout, tick: async () => true })).result, 'ticked');
+  runner.allow([entry({ type: 'exact', value: `${stdout}x` }, { maxBytes: 65536 })]);
+  assert.equal((await runner.runCheck(request, { ...f.options, transport: {
+    ...transport, run: async () => ({ status: 0, stdout: `${stdout}x`, stderr: '' }),
+  } })).reason, 'check failed or output unknown');
 });
