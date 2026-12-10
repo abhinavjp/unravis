@@ -261,13 +261,13 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
 	address, authDB, wide := req.Address, req.AuthDB, req.AcceptWide
-<<<<<<< HEAD
 	remote := req.remote
-=======
 	// Both routes (keeper and private pipe) show the Windows prompt, so both are marked (BL-1049).
-	ctx = h.bb.beginRestart(ctx, restartHandover)
-	defer h.bb.restart.End()
->>>>>>> claude/bl1049-restart-state
+	if !testOnly {
+		// A test-only check does not restart the recorder, so it carries no marker.
+		ctx = h.bb.beginRestart(ctx, restartHandover)
+		defer h.bb.restart.End()
+	}
 	tl := blackbox.MongoTLS{Mode: req.TLSMode, CAFile: req.CACertificatePath}
 	user, password := req.User, req.Password
 	if saved != nil {
