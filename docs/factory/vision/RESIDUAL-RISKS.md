@@ -44,3 +44,8 @@ Judge bundle boundaries and quoting reduce delimiter injection but cannot guaran
 - F-12.3-1: `autonomy.verify` must call `verifyL2Evidence` (tools/factory/judge/l2-evidence.mjs) for level 2, so a hand-written evidence file with a trivial test output cannot pass; the Opus review artifact is unauthenticated JSON in the repo, so anyone who can commit to develop could forge it (same property as the merge-plans evidence).
 - F-14.6-1: the usage-wait lint is only run by its own test; run it on the live request store from conduct or prepush once requests exist.
 - F-06.7-1: the retrospective touch baseline is a committed `unknown` placeholder; it needs the owner's chat and thread messages classified under the published rules (a human or reviewed session step), the tool cannot verify counts.
+
+## Follow-ups from wave 10 (batched judge action, preventive proposals, live check runner)
+- F-04.4-1: the batched judge action only proposes a judge request when five or more hub jobs older than 24 hours have no recorded outcome; planner wiring and the dispatcher guard (level 2) are TSK-18.4.
+- F-14.3-1: a recurring failure class that keeps failing creates one new proposal key per day while an earlier proposal is open; suppress while a request for the same class is active (daily cap still applies). Run ids and evidence text reach the judge only through the quoted-data path; a strict run id pattern would harden it further.
+- F-11.3-1: the read-only live check runner needs a transport with a `run(spec)` that honours timeoutMs, maxBytes, windowsHide and the scrubbed env (TSK-10.6 transport B); until then it fails closed. The only enabled check is `git rev-parse HEAD`; the remote Salt read-only check is not enabled and needs the owner's choice of check.
