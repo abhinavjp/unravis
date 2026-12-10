@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { collect } from '../../../factory/board/collect.mjs';
 import { registerActions } from '../../../factory/board/actions.mjs';
+import { captureInputs } from './capture-inputs.mjs';
 
 const capture = new URL('../../../../docs/prototypes/factory-board/capture/snapshot.json', import.meta.url);
 const prototype = new URL('../../../../docs/prototypes/factory-board/factory-board-prototype.html', import.meta.url);
@@ -18,7 +19,13 @@ export async function fixtureSnapshot() {
   const embeddedSnapshot = JSON.parse(embedded[1]);
   if (JSON.stringify(embeddedSnapshot) !== JSON.stringify(source)) throw new Error('Prototype capture differs from embedded snapshot');
   cached = {
-    ...collect({ now: () => Date.parse(source.capturedAt) }),
+    // The capture's facts (its decision rounds with questions and answers,
+    // the To-do desk, the health finding, the hub load) go through the
+    // production collector's own inputs, so the live views read the same
+    // facts the prototype derives from the same capture.
+    ...collect(captureInputs({ source, context: {
+      evidence: JSON.parse(embedded[2]), repo: JSON.parse(embedded[3]), build: JSON.parse(build[1]),
+    } })),
     facts: source,
     context: { evidence: JSON.parse(embedded[2]), repo: JSON.parse(embedded[3]), build: JSON.parse(build[1]) },
   };
