@@ -11,8 +11,8 @@ import { findRoot } from '../lib/cli-util.mjs';
 import { runCommand } from '../lib/control.mjs';
 import { createRunner } from '../observe/lib.mjs';
 
-const maxTime = 40000;
-const sourceTime = 15000;
+const maxTime = 60000;
+const sourceTime = 30000;
 let active;
 
 // Only the conductor's read-only commands are permitted through this runner.
@@ -223,7 +223,7 @@ export async function collectLive({ root, env = process.env, stateDir, sources =
   const metricsPromise = bounded(() => (sources.metrics ?? readMetrics)({ root, env, now }), sourceTimeoutMs)
     .then((value) => { if (value && !value.unknown) { progressMetrics = value; progress(); } return value; });
   const inputPromise = bounded(() => getPlan({ root, env, stateDir, deadlineMs: sourceTimeoutMs,
-    observerMs: Math.min(12000, sourceTimeoutMs * 0.8), hubMs: Math.min(9000, sourceTimeoutMs * 0.6),
+    observerMs: Math.min(25000, sourceTimeoutMs * 0.8), hubMs: Math.min(9000, sourceTimeoutMs * 0.6),
     onFacts: (facts) => { partialFacts = facts; progress(); } }), sourceTimeoutMs)
     .then((value) => { progressInput = value; progress(); return value; });
   const [inputResult, fallbackRounds, dailyResult, metricsResult] = await Promise.all([

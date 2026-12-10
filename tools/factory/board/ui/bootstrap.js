@@ -4,14 +4,23 @@ const token = new URL(location.href).searchParams.get('token');
 if (token) requestHeaders.Authorization = `Bearer ${token}`;
 document.getElementById('main').innerHTML = '<h1 id="h1">Loading</h1><p>Reading the factory. Nothing is known yet.</p>';
 document.getElementById('ask').disabled = true;
-fetch('/api/snapshot', { headers: requestHeaders, cache: 'no-store' }).then((response) => {
-  if (!response.ok) throw new Error('Snapshot unavailable');
-  return response.json();
-}).then((snapshot) => {
+Promise.all([
+  fetch('/', { cache: 'no-store' }).then((response) => {
+    if (!response.ok) throw new Error('Board unavailable');
+    return response.headers.get('x-board-token');
+  }),
+  fetch('/api/snapshot', { headers: requestHeaders, cache: 'no-store' }).then(async (response) => {
+    if (!response.ok) throw new Error('Snapshot unavailable');
+    return { snapshot: await response.json(), revision: response.headers.get('x-board-revision') };
+  }),
+]).then(([boardToken, { snapshot, revision }]) => {
   if (!snapshot || !Array.isArray(snapshot.items) || !Array.isArray(snapshot.lanes) ||
       !snapshot.state || !snapshot.desk || !snapshot.numbers || !snapshot.details ||
       !Array.isArray(snapshot.stageOrder) || !snapshot.requiredGates ||
-      !Number.isFinite(Date.parse(snapshot.capturedAt))) throw new Error('Invalid snapshot');
+      !Number.isFinite(Date.parse(snapshot.capturedAt)) || !/^[a-f0-9]{64}$/.test(boardToken ?? '') ||
+      !/^[a-f0-9]{64}$/.test(revision ?? '')) throw new Error('Invalid snapshot');
+  window.__BOARD_TOKEN__ = boardToken;
+  window.__BOARD_REVISION__ = revision;
   startBoard(snapshot);
 }).catch(() => {
   document.getElementById('main').innerHTML = '<h1 id="h1">Disconnected</h1><p role="alert">The snapshot is unavailable. Reload this page to try again.</p>';
