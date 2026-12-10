@@ -9,6 +9,7 @@ import (
 )
 
 const MongoRemoteAuditEvent = "other-server warning accepted"
+const MongoRemoteAuditWarning = "The Mongo login was saved. The administrator audit history could not be updated."
 
 // AuditMongoRemoteAcceptance appends to the installed recorder's administrator history,
 // with the recorder's Windows event source as a fallback.

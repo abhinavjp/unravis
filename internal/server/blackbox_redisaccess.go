@@ -21,6 +21,7 @@ import (
 // the real one; tests give a fake that records what it was handed.
 type secretHandover interface {
 	HandoverSecret(ctx context.Context, kind, user, password string) (keeper.SecretHandover, error)
+	HandoverMongoSecret(ctx context.Context, address, user, password string) (keeper.SecretHandover, error)
 	RevokeSecretHandover(ctx context.Context, id string) error
 }
 

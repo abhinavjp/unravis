@@ -8,10 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -177,9 +175,11 @@ type HelperAnswer struct {
 	Bytes               int64  `json:"bytes"`
 	Recordings          int    `json:"recordings"`
 	Logs                int    `json:"logs"`
-	// Databases is set-mongo-credentials' count of databases the login can see; nothing else of its answer is read.
+	// RemotePinSaved reports a sealed pin written by set-mongo-credentials.
+	RemotePinSaved      bool `json:"remotePinSaved"`
 	RemoteAuditRecorded bool `json:"remoteAuditRecorded"`
-	Databases           int  `json:"databases"`
+	// Databases is set-mongo-credentials' count of databases the login can see.
+	Databases int `json:"databases"`
 }
 
 // ThisPCError is a change that did not happen. Message is the plain sentence
@@ -710,7 +710,7 @@ func mongoHelperAddress(address, authDB string) (string, error) {
 	if perr != nil || (authDB != "" && !bbmongo.ValidAuthDB(authDB)) {
 		return "", &ThisPCError{Reason: ReasonInvalid, Message: "The Mongo address or authentication database is not valid. Use host:port, without a user name or password."}
 	}
-	return net.JoinHostPort(host, strconv.Itoa(port)), nil
+	return bbmongo.Address(host, port), nil
 }
 
 // SetMongoCredentialsPipe is SetMongoCredentials for a PC with no key keeper: the typed login is served to the helper once over a private

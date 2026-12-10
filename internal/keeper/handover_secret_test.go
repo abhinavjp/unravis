@@ -26,6 +26,7 @@ const (
 type secretDocGot struct {
 	V                    int
 	Kind, User, Password string
+	Address              string
 }
 
 func secretTakeAs(c *Client, id string) (secretDocGot, error) {
@@ -271,7 +272,7 @@ func TestSecretHandoverAnswerHoldsNoSecret(t *testing.T) {
 
 func mintMongo(t *testing.T, c *Client) SecretHandover {
 	t.Helper()
-	ho, err := c.HandoverSecret(context.Background(), "mongo", typedMongoUser, typedMongoSecret)
+	ho, err := c.HandoverMongoSecret(context.Background(), "localhost:27017", typedMongoUser, typedMongoSecret)
 	if err != nil || len(ho.ID) != 32 {
 		t.Fatalf("mint: %+v %v", ho, err)
 	}
@@ -283,7 +284,7 @@ func TestSecretHandoverMongoOneUse(t *testing.T) {
 	ho := mintMongo(t, h.client)
 	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
 	d, err := secretTakeAs(helper, ho.ID)
-	if err != nil || d.V != 1 || d.Kind != "mongo" || d.User != typedMongoUser || d.Password != typedMongoSecret {
+	if err != nil || d.V != 2 || d.Kind != "mongo" || d.User != typedMongoUser || d.Password != typedMongoSecret || d.Address != "localhost:27017" {
 		t.Fatalf("the helper did not get the secret: %v", err)
 	}
 	if _, err := secretTakeAs(helper, ho.ID); !isRefused(err) {
@@ -293,7 +294,7 @@ func TestSecretHandoverMongoOneUse(t *testing.T) {
 		t.Fatalf("the keeper still holds %d", got)
 	}
 	// A 128-byte user is accepted for mongo; the Redis cap stays 64.
-	if _, err := h.client.HandoverSecret(context.Background(), "mongo", strings.Repeat("u", 128), typedMongoSecret); err != nil {
+	if _, err := h.client.HandoverMongoSecret(context.Background(), "localhost:27017", strings.Repeat("u", 128), typedMongoSecret); err != nil {
 		t.Fatalf("128-byte mongo user: %v", err)
 	}
 	if _, err := h.client.HandoverSecret(context.Background(), "redis", strings.Repeat("u", 65), redisSecret); err == nil {
@@ -327,7 +328,7 @@ func TestSecretHandoverMongoNotInLogs(t *testing.T) {
 	if _, err := secretTakeAs(h.helperClient(testSID, 1), ho.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, errBad := h.client.HandoverSecret(context.Background(), "mongo", typedMongoUser+" x", typedMongoSecret)
+	_, errBad := h.client.HandoverMongoSecret(context.Background(), "localhost:27017", typedMongoUser+" x", typedMongoSecret)
 	if errBad == nil {
 		t.Fatal("a bad user must be refused")
 	}
@@ -349,11 +350,12 @@ func TestOkSecretArgsMongoCaps(t *testing.T) {
 		a    SecretHandoverArgs
 		want bool
 	}{
-		{"mongo ok", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p"}, true},
-		{"mongo password at cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 256)}, true},
-		{"mongo password over cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 257)}, false},
-		{"mongo empty user", SecretHandoverArgs{Kind: "mongo", Password: "p"}, false},
-		{"mongo empty password", SecretHandoverArgs{Kind: "mongo", User: "u"}, false},
+		{"mongo ok", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p", Address: "localhost:27017"}, true},
+		{"mongo password at cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 256), Address: "localhost:27017"}, true},
+		{"mongo password over cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 257), Address: "localhost:27017"}, false},
+		{"mongo empty user", SecretHandoverArgs{Kind: "mongo", Password: "p", Address: "localhost:27017"}, false},
+		{"mongo empty password", SecretHandoverArgs{Kind: "mongo", User: "u", Address: "localhost:27017"}, false},
+		{"mongo no address", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p"}, false},
 		{"redis long password", SecretHandoverArgs{Kind: "redis", Password: strings.Repeat("a", 4096)}, true},
 		{"redis empty user", SecretHandoverArgs{Kind: "redis", Password: "p"}, true},
 		{"redis over cap", SecretHandoverArgs{Kind: "redis", Password: strings.Repeat("a", 4097)}, false},

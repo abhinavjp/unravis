@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dotnetdiag"
@@ -770,7 +771,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
 	case "set-mongo-credentials", "clear-mongo-credentials":
 		explicitSource := typed["credential-stdin"] != nil || typed["secret-handover"] != nil || typed["keeper-pipe"] != nil || typed["app-pipe"] != nil || typed["handover-nonce"] != nil
-		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, AcceptRemote: acceptRemote, TestOnly: mongoTestOnly, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce, ExplicitSource: explicitSource})
+		explicitOff := (typed["mongo-tls"] != nil || typed["t"] != nil) && *mongoTLS == bbmongo.TLSModeOff
+		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, AcceptRemote: acceptRemote, TestOnly: mongoTestOnly, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce, ExplicitSource: explicitSource, ExplicitOff: explicitOff})
 	case "set-redis-password", "clear-redis-password", "set-redis-tls":
 		// Only a flag that was typed counts: the default "off" must not undo a saved setting.
 		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName}

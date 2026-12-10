@@ -41,11 +41,7 @@ func interfaceAddrs() ([]netip.Addr, error) {
 
 // localV4 says whether a is an IPv4 loopback address or an address of one of this machine's own interfaces.
 func localV4(a netip.Addr, own []netip.Addr) bool {
-	a = a.Unmap()
-	if !a.Is4() || a.IsUnspecified() || a.IsMulticast() || a.IsLinkLocalUnicast() || a == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
-		return false // never an address a program accepts a login on
-	}
-	return a.IsLoopback() || slices.Contains(own, a)
+	return pinnableIPv4(a) && (a.IsLoopback() || slices.Contains(own, a))
 }
 
 // ThisMachine says whether host (a name or an IPv4 literal) is this machine, and returns the IPv4 addresses it stands for
@@ -53,38 +49,85 @@ func localV4(a netip.Addr, own []netip.Addr) bool {
 // address and every IPv4 address is loopback or one of this machine's own. IPv6 is never ok: the connection and the
 // listener-owner check are IPv4 only.
 func ThisMachine(ctx context.Context, host string) (ips []netip.Addr, ok bool) {
-	ips, _, _ = machineTarget(ctx, host)
-	return ips, len(ips) != 0
+	ips, _, local, _ := machineTarget(ctx, host, false)
+	if !local {
+		return nil, false
+	}
+	return ips, true
 }
 
-// machineTarget also returns the first IPv4 candidate when the host is remote.
-// Both decisions use one lookup. A mixed name or wildcard can still reach a local listener.
-func machineTarget(ctx context.Context, host string) (local []netip.Addr, first netip.Addr, checkOwner bool) {
-	if strings.EqualFold(host, "localhost") {
-		return []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1})}, netip.Addr{}, true
+// EndpointForSetup classifies the host and takes the candidate IP for a remote pin from the same lookup.
+// It refuses a special-use address in the first position rather than changing the target.
+func EndpointForSetup(ctx context.Context, host string) (local bool, remoteIP string, err error) {
+	if !CanPinHost(host) {
+		return false, "", ErrAddressNotLocal
 	}
-	own, err := ownAddrs()
+	ips, _, local, _ := machineTarget(ctx, host, false)
+	if local {
+		return true, "", nil
+	}
+	if len(ips) == 0 {
+		return false, "", ErrUnreachable
+	}
+	if !pinnableIPv4(ips[0]) {
+		return false, "", ErrAddressNotLocal
+	}
+	return false, ips[0].String(), nil
+}
+
+// machineTarget classifies the addresses from one lookup and returns the local interface list
+// so the dialer can check ownership of the selected address, even for a mixed name.
+func machineTarget(ctx context.Context, host string, pinned bool) (ips, own []netip.Addr, local bool, err error) {
+	if !pinned && strings.EqualFold(host, "localhost") {
+		return resolveIPv4(ctx, host), nil, true, nil
+	}
+	own, err = ownAddrs()
 	if err != nil {
+		if pinned {
+			return nil, nil, false, ErrUntrustedListener
+		}
 		own = nil // nothing but loopback is local
 	}
-	if a, perr := netip.ParseAddr(host); perr == nil {
-		if a.Is4() && localV4(a, own) {
-			return []netip.Addr{a}, netip.Addr{}, true
+	ips = resolveIPv4(ctx, host)
+	if len(ips) == 0 {
+		return nil, own, false, nil
+	}
+	for _, a := range ips {
+		if !localV4(a, own) {
+			return ips, own, false, nil
 		}
-		a = a.Unmap()
+	}
+	// loopback first: mongod binds 127.0.0.1 by default
+	slices.SortFunc(ips, func(x, y netip.Addr) int {
+		if x.IsLoopback() != y.IsLoopback() {
+			if x.IsLoopback() {
+				return -1
+			}
+			return 1
+		}
+		return x.Compare(y)
+	})
+	return slices.Compact(ips), own, true, nil
+}
+
+func resolveIPv4(ctx context.Context, host string) []netip.Addr {
+	if strings.EqualFold(host, "localhost") {
+		return []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1})}
+	}
+	if a, err := netip.ParseAddr(host); err == nil {
 		if a.Is4() {
-			return nil, a, mustCheckOwner(a, own)
+			return []netip.Addr{a}
 		}
-		return nil, netip.Addr{}, false
+		return nil
 	}
 	if host == "" {
-		return nil, netip.Addr{}, false
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
-	found, err := lookupIP(ctx, host)
+	found, err := lookupIP(ctx, strings.ToLower(host))
 	if err != nil {
-		return nil, netip.Addr{}, false
+		return nil
 	}
 	var ips []netip.Addr
 	for _, f := range found {
@@ -96,30 +139,7 @@ func machineTarget(ctx context.Context, host string) (local []netip.Addr, first 
 			ips = append(ips, a)
 		}
 	}
-	if len(ips) == 0 {
-		return nil, netip.Addr{}, false
-	}
-	first = ips[0]
-	for _, a := range ips {
-		if !localV4(a, own) {
-			return nil, first, mustCheckOwner(first, own)
-		}
-	}
-	// loopback first: mongod binds 127.0.0.1 by default, so that is the address most likely to answer
-	slices.SortFunc(ips, func(x, y netip.Addr) int {
-		if x.IsLoopback() != y.IsLoopback() {
-			if x.IsLoopback() {
-				return -1
-			}
-			return 1
-		}
-		return x.Compare(y)
-	})
-	return slices.Compact(ips), netip.Addr{}, true
-}
-
-func mustCheckOwner(a netip.Addr, own []netip.Addr) bool {
-	return a.IsLoopback() || a.IsUnspecified() || slices.Contains(own, a)
+	return ips
 }
 
 // ThisMachineHost is ThisMachine for a caller that only needs the answer.

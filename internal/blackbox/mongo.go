@@ -260,7 +260,7 @@ func (g *mongoGroup) connect() string {
 	g.wide = cred.AcceptWide
 	s, err := mongoConnect(cred)
 	if err != nil {
-		return g.hold(MongoDown)
+		return g.hold(failState(err))
 	}
 	g.setSession(s)
 	ctx, cancel := context.WithTimeout(context.Background(), mongoLiveness)

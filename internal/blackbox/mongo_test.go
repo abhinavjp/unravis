@@ -140,14 +140,15 @@ func TestBL1040MongoCollectorUsesAndClearsPin(t *testing.T) {
 		t.Fatalf("unpinned credential reached the dial: %s, connects=%d", state, r.connects)
 	}
 	c.AcceptedRemote = bbmongo.Address(c.Host, c.Port)
+	c.AcceptedRemoteIP = c.Host
 	r.saveCredential(c)
 	r.clock = time.Now().Add(2 * time.Minute)
-	var passedPin string
+	var passedPin, passedIP string
 	mongoConnect = func(c bbmongo.Credential) (mongoSession, error) {
-		passedPin = c.AcceptedRemote
+		passedPin, passedIP = c.AcceptedRemote, c.AcceptedRemoteIP
 		return r.fake, nil
 	}
-	if state := r.collect(g).State; state != MongoOK || passedPin != c.AcceptedRemote {
+	if state := r.collect(g).State; state != MongoOK || passedPin != c.AcceptedRemote || passedIP != c.AcceptedRemoteIP {
 		t.Fatalf("accepted credential: state=%s passed pin=%q", state, passedPin)
 	}
 	st := ReadMongoStatus(r.cfg.Folder, r.clock)

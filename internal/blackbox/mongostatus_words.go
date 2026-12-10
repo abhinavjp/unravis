@@ -84,6 +84,9 @@ func DescribeMongo(st MongoStatus, now time.Time) MongoWords {
 		state = MongoWordNoCredentialNeeded
 	}
 	w.State, w.Say = state, mongoSay[state]
+	if state == MongoNotTrusted && w.AcceptedRemote {
+		w.Say = "The accepted MongoDB server could not be trusted, so the recorder sent no login. Review the endpoint and accept it again in Unravis."
+	}
 	return w
 }
 

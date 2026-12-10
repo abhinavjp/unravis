@@ -52,7 +52,7 @@ func TestMongoHandoverSavedGivesTicketOnlyAndIsTakenOnce(t *testing.T) {
 	h.noSavedMongoSecret()
 	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
 	d, err := secretTakeAs(helper, ho.ID)
-	if err != nil || d.V != 1 || d.Kind != "mongo" || d.User != savedMongoUser || d.Password != savedMongoSecret {
+	if err != nil || d.V != 2 || d.Kind != "mongo" || d.User != savedMongoUser || d.Password != savedMongoSecret || d.Address != "127.0.0.1:27017" {
 		t.Fatalf("the helper did not get the saved sign-in: %+v %v", d, err)
 	}
 	if _, err := secretTakeAs(helper, ho.ID); !isRefused(err) {
@@ -144,23 +144,23 @@ func TestBL1040MongoHandoverRequiresExactAcceptedAddress(t *testing.T) {
 	h := newHarness(t, nil)
 	store := NewMongoStore(h.client)
 	rec, err := store.Remember("remote", audit.ConnectionInput{
-		URI: "mongodb://203.0.113.9:27018", Username: savedMongoUser, Password: savedMongoSecret, TLSMode: "system",
+		URI: "mongodb://Db.Example.Test:27018", Username: savedMongoUser, Password: savedMongoSecret, TLSMode: "system",
 	}, "events", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, address := range []string{"", "203.0.113.8:27018", "203.0.113.9:27017"} {
+	for _, address := range []string{"db.example.test:27017", "other.example.test:27018", "Db.Example.Test:27018"} {
 		if ticket, err := store.HandoverSavedRemote(t.Context(), rec.ID, address); err == nil || ticket.ID != "" {
 			t.Fatalf("%q got a ticket for another endpoint", address)
 		}
 	}
-	ho, err := store.HandoverSavedRemote(t.Context(), rec.ID, "203.0.113.9:27018")
+	ho, err := store.HandoverSavedRemote(t.Context(), rec.ID, "db.example.test:27018")
 	if err != nil || ho.ID == "" {
 		t.Fatalf("the exact endpoint did not get a ticket: %v", err)
 	}
 	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
 	d, err := secretTakeAs(helper, ho.ID)
-	if err != nil || d.Password != savedMongoSecret {
+	if err != nil || d.V != 2 || d.Address != "db.example.test:27018" || d.Password != savedMongoSecret {
 		t.Fatal("the helper did not get the one-time login")
 	}
 	h.noSavedMongoSecret()

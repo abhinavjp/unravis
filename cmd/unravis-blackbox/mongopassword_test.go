@@ -27,15 +27,17 @@ type mongoCall struct {
 	accept     bool
 	tl         tlsChoice
 	pin        string
+	pinIP      string
 	mech       string
 	databases  int
 	err        error
 }
 
-func (c *mongoCall) fn(addr, user, pw, authDb string, accept bool, tl tlsChoice, pin string) (int, string, error) {
-	c.tl, c.pin = tl, pin
+func (c *mongoCall) fn(cred bbmongo.Credential) (int, string, error) {
+	c.tl = tlsChoice{Mode: cred.TLSMode, CA: cred.CACert}
+	c.pin, c.pinIP = cred.AcceptedRemote, cred.AcceptedRemoteIP
 	c.n++
-	c.addr, c.user, c.pass, c.authDB, c.accept = addr, user, pw, authDb, accept
+	c.addr, c.user, c.pass, c.authDB, c.accept = bbmongo.Address(cred.Host, cred.Port), cred.User, cred.Password, cred.AuthDB, cred.AcceptWide
 	return c.databases, c.mech, c.err
 }
 
@@ -52,7 +54,7 @@ func TestSetMongoFromHandover(t *testing.T) {
 	dir := mongoDir(r, path)
 	mc := &mongoCall{databases: 3, mech: mechSHA1}
 	r.d.mongoCheck = mc.fn
-	h := &handoverCall{answer: keeperDoc(1, "mongo", "bob", "bobs-pw")}
+	h := &handoverCall{answer: boundMongoDoc(t, "localhost:27018", "bob", "bobs-pw")}
 	r.d.secretHandover = h.fetch
 	c, out, errs := r.do("set-mongo-credentials", "--config", path, mongoAddrF, "localhost:27018", "--auth-db", "ops", "--accept-wide", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
 	if c != 0 || !strings.Contains(out, `"saved":true`) || !strings.Contains(out, `"databases":3`) {
@@ -102,8 +104,8 @@ func TestBL1040MongoCLIWarnsChecksAndAuditsAcceptance(t *testing.T) {
 	if code != exitFail || !strings.Contains(out, `"reason":"mongo-address-not-local"`) || check.n != 0 || bbmongo.HasCredential(dir) {
 		t.Fatalf("without acceptance: %d %s, checks %d", code, out, check.n)
 	}
-	code, out, stderr := r.do(append(args, "--accept-remote", "--test-only")...)
-	if code != exitOK || check.pin != endpoint || !strings.Contains(stderr, bbmongo.RemotePlainWarning) || bbmongo.HasCredential(dir) {
+	code, out, stderr := r.do(append(args, "--accept-remote", "--test-only", "--mongo-tls", "off")...)
+	if code != exitOK || check.pin != endpoint || check.pinIP != host || !strings.Contains(stderr, bbmongo.RemotePlainWarning) || bbmongo.HasCredential(dir) {
 		t.Fatalf("test only: %d %s %s, pin %q", code, out, stderr, check.pin)
 	}
 	prog, err := r.d.mgr.Env.ProgramDir()
@@ -116,13 +118,14 @@ func TestBL1040MongoCLIWarnsChecksAndAuditsAcceptance(t *testing.T) {
 		t.Fatalf("Test only wrote audit history: entries=%d problem=%q err=%v", len(entries), problem, err)
 	}
 	r.d.stdin = strings.NewReader(credJSON(user, pass))
-	code, out, stderr = r.do(append(args, "--accept-remote")...)
-	if code != exitOK || !strings.Contains(out, `"remoteAuditRecorded":true`) || !strings.Contains(stderr, bbmongo.RemoteWarning) || !strings.Contains(stderr, bbmongo.RemotePlainWarning) {
+	code, out, stderr = r.do(append(args, "--accept-remote", "--mongo-tls", "off")...)
+	if code != exitOK || !strings.Contains(out, `"remoteAuditRecorded":true`) || !strings.Contains(out, `"remotePinSaved":true`) ||
+		!strings.Contains(stderr, bbmongo.RemoteWarning) || !strings.Contains(stderr, bbmongo.RemotePlainWarning) {
 		t.Fatalf("accepted save: %d %s %s", code, out, stderr)
 	}
 	cred, found, err := bbmongo.LoadCredential(dir, testSealer{})
-	if err != nil || !found || cred.AcceptedRemote != endpoint {
-		t.Fatal("the accepted endpoint was not sealed")
+	if err != nil || !found || cred.AcceptedRemote != endpoint || cred.AcceptedRemoteIP != host {
+		t.Fatal("the accepted endpoint and IP were not sealed")
 	}
 	entries, problem, err = blackbox.ReadAudit(auditDir)
 	if err != nil || problem != "" || len(entries) != 1 {
@@ -185,8 +188,8 @@ func TestSetMongoWideRefusedUnlessAccepted(t *testing.T) {
 		return f
 	}
 	real := func(f *fakeMongo) mongoCheckFunc {
-		return func(addr, user, pw, authDb string, accept bool, tl tlsChoice, pin string) (int, string, error) {
-			return mongoCheckTLS(dialer(f, nil), addr, user, pw, authDb, accept, tl, pin)
+		return func(cred bbmongo.Credential) (int, string, error) {
+			return mongoCheckTLS(dialer(f, nil), cred)
 		}
 	}
 	r, path, _ := redisRig(t, credJSON("alice", "pw"))
@@ -212,7 +215,7 @@ func TestSetMongoNoSecretInAnyAnswer(t *testing.T) {
 			for _, handover := range []bool{false, true} {
 				r, path, _ := redisRig(t, credJSON(markUser, markPass))
 				r.d.mongoCheck = (&mongoCall{err: cerr, databases: 1}).fn
-				r.d.secretHandover = (&handoverCall{answer: keeperDoc(1, "mongo", markUser, markPass), answerFail: leakIf(handover, leak)}).fetch
+				r.d.secretHandover = (&handoverCall{answer: boundMongoDoc(t, mongoAddr, markUser, markPass), answerFail: leakIf(handover, leak)}).fetch
 				args := []string{"set-mongo-credentials", "--config", path, mongoAddrF, mongoAddr}
 				if handover {
 					args = append(args, secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe)

@@ -15,8 +15,17 @@ type SecretHandover struct {
 // HandoverSecret has the keeper keep a typed secret (kind "redis": a user name, which may be empty, and a password) for the Blackbox
 // helper, which fetches it once over the keeper's pipe. End the set-up with RevokeSecretHandover.
 func (c *Client) HandoverSecret(ctx context.Context, kind, user, password string) (SecretHandover, error) {
+	return c.handoverSecret(ctx, SecretHandoverArgs{Kind: kind, User: user, Password: password})
+}
+
+// HandoverMongoSecret binds a typed Mongo login to the canonical endpoint the helper will test.
+func (c *Client) HandoverMongoSecret(ctx context.Context, address, user, password string) (SecretHandover, error) {
+	return c.handoverSecret(ctx, SecretHandoverArgs{Kind: "mongo", User: user, Password: password, Address: address})
+}
+
+func (c *Client) handoverSecret(ctx context.Context, args SecretHandoverArgs) (SecretHandover, error) {
 	var out HandoverTicket
-	if err := c.Call(ctx, OpSecretHandover, SecretHandoverArgs{Kind: kind, User: user, Password: password}, &out); err != nil {
+	if err := c.Call(ctx, OpSecretHandover, args, &out); err != nil {
 		return SecretHandover{}, native(err, kindSecret)
 	}
 	if out.ID == "" {

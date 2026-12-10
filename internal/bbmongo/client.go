@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"syscall"
 	"time"
@@ -66,7 +67,7 @@ type Client struct {
 // NewClient connects lazily (the driver dials on the first command). TLS follows the credential's mode (see tlsConfigFor). The
 // password goes in an options.Credential, never in a URI.
 func NewClient(c Credential) (*Client, error) {
-	if c.AcceptedRemote != "" && c.RemotePin() == "" {
+	if !c.validRemotePin() {
 		return nil, ErrUntrustedListener
 	}
 	d := newDialer()
@@ -93,12 +94,17 @@ func clientOptions(c Credential) *options.ClientOptions { return clientOptionsWi
 
 func clientOptionsWith(c Credential, d *ctxDialer) *options.ClientOptions {
 	d.pin = c.AcceptedRemote
+	d.pinIP, _ = netip.ParseAddr(c.AcceptedRemoteIP)
+	address := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+	if d.pin != "" {
+		address = d.pin
+	}
 	authSource := c.AuthDB
 	if authSource == "" {
 		authSource = DefaultAuthDB
 	}
 	o := options.Client().
-		SetHosts([]string{net.JoinHostPort(c.Host, strconv.Itoa(c.Port))}).
+		SetHosts([]string{address}).
 		SetDirect(true).
 		SetAuth(options.Credential{
 			AuthMechanism: authMech(c),

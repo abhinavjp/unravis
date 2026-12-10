@@ -48,6 +48,10 @@ func (k *fakeSecretKeeper) HandoverSecret(_ context.Context, kind, user, passwor
 	return keeper.SecretHandover{ID: redisHandoffID, Pipe: redisPipe}, nil
 }
 
+func (k *fakeSecretKeeper) HandoverMongoSecret(ctx context.Context, _, user, password string) (keeper.SecretHandover, error) {
+	return k.HandoverSecret(ctx, "mongo", user, password)
+}
+
 func (k *fakeSecretKeeper) RevokeSecretHandover(ctx context.Context, id string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()

@@ -426,12 +426,13 @@ type bbListAnswer struct {
 }
 
 type bbFailure struct {
-	Error   string              `json:"error"`
-	Reason  string              `json:"reason"`
-	What    string              `json:"what,omitempty"`
-	Next    string              `json:"next,omitempty"`
-	State   *blackbox.StateInfo `json:"state,omitempty"`
-	Warning string              `json:"warning,omitempty"`
+	Error       string              `json:"error"`
+	Reason      string              `json:"reason"`
+	What        string              `json:"what,omitempty"`
+	Next        string              `json:"next,omitempty"`
+	State       *blackbox.StateInfo `json:"state,omitempty"`
+	Warning     string              `json:"warning,omitempty"`
+	AcceptToken string              `json:"acceptToken,omitempty"`
 	// Existing is the entry already in the list, on a duplicate.
 	Existing *bbItem `json:"existing,omitempty"`
 }

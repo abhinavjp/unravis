@@ -3,9 +3,11 @@ package bbmongo
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
+	"net/netip"
+	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"api-audit-explorer/internal/bbredis"
@@ -27,6 +29,7 @@ func IsUntrusted(err error) bool { return errors.Is(err, ErrUntrustedListener) }
 type ctxDialer struct {
 	dial      func(context.Context, string, string) (net.Conn, error)
 	pin       string
+	pinIP     netip.Addr
 	untrusted atomic.Bool // the last dial was refused; every other dial clears it. Server selection hides the dial error, so the client asks this for connection failures only
 }
 
@@ -38,42 +41,55 @@ func newDialer() *ctxDialer {
 // DialContext dials IPv4 only and ignores the network the driver names. It dials a literal from the lookup
 // used to classify the host. A remote login is confined to its single accepted endpoint.
 func (c *ctxDialer) DialContext(ctx context.Context, _, address string) (net.Conn, error) {
-	if c.pin != "" && c.pin != address {
-		c.untrusted.Store(true)
-		return nil, fmt.Errorf("dial: %w", ErrUntrustedListener)
+	pinned := c.pin != ""
+	if pinned && !strings.EqualFold(c.pin, address) {
+		return c.refuse()
 	}
 	host, p, err := net.SplitHostPort(address)
 	if err != nil {
 		c.untrusted.Store(false)
 		return nil, err
 	}
-	ips, first, checkOwner := machineTarget(ctx, host)
+	ips, own, local, err := machineTarget(ctx, host, pinned)
+	if err != nil || (!pinned && !local) {
+		return c.refuse()
+	}
+	var ip netip.Addr
 	switch {
-	case len(ips) != 0:
-		first = ips[0]
-	case c.pin == "":
-		c.untrusted.Store(true) // the login is never sent: nothing was dialled
-		return nil, fmt.Errorf("dial: %w", ErrUntrustedListener)
-	case !first.Is4():
+	case c.pinIP.IsValid():
+		if !slices.Contains(ips, c.pinIP) || !pinnableIPv4(c.pinIP) {
+			return c.refuse()
+		}
+		ip = c.pinIP
+	case len(ips) == 0:
 		c.untrusted.Store(false)
 		return nil, ErrUnreachable
+	default:
+		ip = ips[0]
+		if !pinnableIPv4(ip) {
+			return c.refuse()
+		}
 	}
-	conn, err := c.dial(ctx, "tcp4", net.JoinHostPort(first.String(), p))
+	conn, err := c.dial(ctx, "tcp4", net.JoinHostPort(ip.String(), p))
 	if err != nil {
 		c.untrusted.Store(false)
 		return nil, err
 	}
 	var port int
-	if checkOwner {
+	if localV4(ip, own) {
 		if port, err = strconv.Atoi(p); err == nil {
 			err = ListenerCheck(conn, port)
 		}
 	}
 	if err != nil {
 		_ = conn.Close()
-		c.untrusted.Store(true)
-		return nil, fmt.Errorf("dial: %w", ErrUntrustedListener)
+		return c.refuse()
 	}
 	c.untrusted.Store(false)
 	return conn, nil
+}
+
+func (c *ctxDialer) refuse() (net.Conn, error) {
+	c.untrusted.Store(true)
+	return nil, ErrUntrustedListener
 }

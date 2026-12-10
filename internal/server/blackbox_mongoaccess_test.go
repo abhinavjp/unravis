@@ -41,8 +41,12 @@ func TestBL1040MongoTestOnlyAndStartRecordingShareRemoteRule(t *testing.T) {
 	const endpoint = host + ":27019"
 	for _, path := range []string{mongoTestPath, mongoCredPath} {
 		t.Run(path, func(t *testing.T) {
-			r := newRedisEnv(t, mongoOKAnswer)
-			body := mongoBodyFor(endpoint, "ops", false)
+			answer := mongoOKAnswer
+			if path == mongoCredPath {
+				answer = `{"ok":true,"databases":3,"remotePinSaved":true}`
+			}
+			r := newRedisEnv(t, answer)
+			body := addMongoFields(mongoBodyFor(endpoint, "ops", false), `"tlsMode":"off"`)
 			res := r.post(path, body)
 			if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"mongo-remote-warning"`) ||
 				!strings.Contains(res.Body.String(), bbmongo.RemoteWarning) || !strings.Contains(res.Body.String(), bbmongo.RemotePlainWarning) {
@@ -51,7 +55,7 @@ func TestBL1040MongoTestOnlyAndStartRecordingShareRemoteRule(t *testing.T) {
 			if len(r.elev.calls()) != 0 || r.keeper.handoverCount() != 0 {
 				t.Fatal("a refusal reached the keeper or helper")
 			}
-			res = r.post(path, strings.TrimSuffix(body, "}")+`,"acceptRemote":true}`)
+			res = r.post(path, acceptMongoWarning(body, mongoWarningToken(t, res)))
 			argv := fmt.Sprint(r.elev.calls())
 			if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), bbmongo.RemotePlainWarning) ||
 				!strings.Contains(argv, "--accept-remote") || !strings.Contains(argv, endpoint) ||
@@ -82,13 +86,14 @@ func TestBL1040MongoTestOnlyAndStartRecordingShareRemoteRule(t *testing.T) {
 // BL-1040: acceptance still has to be supplied when the address comes from a saved connection.
 func TestBL1040MongoSavedConnectionNeedsExplicitAcceptance(t *testing.T) {
 	for _, path := range []string{mongoTestPath, mongoCredPath} {
-		store := &fakeMongoSaved{rec: savedMongoRec("mongodb://203.0.113.9:27017")}
+		store := &fakeMongoSaved{rec: savedMongoRec("mongodb://203.0.113.9:27017/?tls=true")}
 		b, k := savedMongoEnv(t, store)
-		res := b.post(path, `{"savedId":"m1"}`)
+		const body = `{"savedId":"m1"}`
+		res := b.post(path, body)
 		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "mongo-remote-warning") || store.resolved != 0 || k.handoverCount() != 0 {
 			t.Fatalf("%s resolved a secret before acceptance: %d %s", path, res.Code, res.Body)
 		}
-		res = b.post(path, `{"savedId":"m1","acceptRemote":true}`)
+		res = b.post(path, acceptMongoWarning(body, mongoWarningToken(t, res)))
 		if res.Code != http.StatusOK || k.handoverCount() != 1 {
 			t.Fatalf("%s did not proceed with an explicit acceptance: %d %s", path, res.Code, res.Body)
 		}
@@ -98,9 +103,11 @@ func TestBL1040MongoSavedConnectionNeedsExplicitAcceptance(t *testing.T) {
 // BL-1040: a keeper-held login is handed over only for the exact accepted endpoint.
 func TestBL1040MongoHeldConnectionPassesAcceptedEndpoint(t *testing.T) {
 	const address = "203.0.113.9:27018"
-	store := &fakeMongoSaved{rec: savedMongoRec("mongodb://" + address), held: true}
+	store := &fakeMongoSaved{rec: savedMongoRec("mongodb://" + address + "/?tls=true"), held: true}
 	b, k := savedMongoEnv(t, fakeMongoSavedHolder{store})
-	res := b.post(mongoCredPath, `{"savedId":"m1","acceptRemote":true}`)
+	const body = `{"savedId":"m1"}`
+	warning := b.post(mongoCredPath, body)
+	res := b.post(mongoCredPath, acceptMongoWarning(body, mongoWarningToken(t, warning)))
 	if res.Code != http.StatusOK || k.handoverCount() != 0 || len(store.handed) != 1 || store.handed[0] != "m1" || store.acceptedAddress != address {
 		t.Fatalf("keeper handover did not receive the acceptance: %d %s", res.Code, res.Body)
 	}
@@ -108,10 +115,11 @@ func TestBL1040MongoHeldConnectionPassesAcceptedEndpoint(t *testing.T) {
 
 // BL-1040: a helper that recorded the acceptance in the administrator history needs no app log fallback.
 func TestBL1040MongoAcceptanceAuditIsNotDuplicated(t *testing.T) {
-	r := newRedisEnv(t, `{"ok":true,"databases":3,"remoteAuditRecorded":true}`)
-	body := mongoBodyFor("203.0.113.9:27019", "", false)
-	res := r.post(mongoCredPath, strings.TrimSuffix(body, "}")+`,"acceptRemote":true,"tlsMode":"system"}`)
-	if res.Code != http.StatusOK || strings.Contains(r.log.String(), "other-server warning accepted") ||
+	r := newRedisEnv(t, `{"ok":true,"databases":3,"remotePinSaved":true,"remoteAuditRecorded":true}`)
+	body := addMongoFields(mongoBodyFor("203.0.113.9:27019", "", false), `"tlsMode":"system"`)
+	warning := r.post(mongoCredPath, body)
+	res := r.post(mongoCredPath, acceptMongoWarning(body, mongoWarningToken(t, warning)))
+	if res.Code != http.StatusOK || strings.Contains(r.log.String(), "other-server warning accepted") || strings.Contains(res.Body.String(), "auditWarning") ||
 		!strings.Contains(fmt.Sprint(r.elev.calls()), "--mongo-tls system") {
 		t.Fatalf("helper audit was duplicated or Encryption was dropped: %d %s", res.Code, res.Body)
 	}
@@ -181,10 +189,17 @@ func TestMongoCredentialRouteNeverEchoesSecret(t *testing.T) {
 }
 
 func TestMongoCredentialRefusesAHostThatIsNotThisPCBeforeAnythingIsSent(t *testing.T) {
-	for _, addr := range []string{"db.example.test:27017", "10.1.2.3:27017", "[2001:db8::1]:27017", "[::1]:27017", "mongodb://[::1]:27017"} {
+	for addr, reason := range map[string]string{
+		"db.example.test:27017": "mongo-remote-encryption-needed",
+		"10.1.2.3:27017":        "mongo-remote-encryption-needed",
+		"[2001:db8::1]:27017":   "mongo-address-not-local",
+		"[::1]:27017":           "mongo-address-not-local",
+		"mongodb://[::1]:27017": "mongo-address-not-local",
+		"169.254.169.254:27017": "mongo-address-not-local",
+	} {
 		r := newRedisEnv(t, mongoOKAnswer)
 		res := r.post(mongoCredPath, mongoBodyFor(addr, "", false))
-		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"mongo-remote-warning"`) {
+		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"`+reason+`"`) {
 			t.Errorf("%s: code %d, body %s", addr, res.Code, res.Body)
 		}
 		if len(r.keeper.handed) != 0 || len(r.elev.calls()) != 0 {
@@ -513,7 +528,7 @@ func TestBL1040MongoAddressReason(t *testing.T) {
 		"db.example.com:27017":                           "mongo-remote-warning",
 		"a@b:1":                                          "mongo-address-invalid",
 	} {
-		if got := mongoAddressReason(address); got != want {
+		if _, got := classifyMongoAddress(address); got != want {
 			t.Errorf("%q: reason %q, want %q", address, got, want)
 		}
 	}
