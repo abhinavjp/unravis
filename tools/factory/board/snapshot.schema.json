@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory board snapshot",
+  "type": "object",
+  "required": ["repo", "capturedAt", "host", "sources", "items", "stageOrder", "requiredGates", "optionalStages", "sample", "state", "desk", "lanes", "numbers", "details"],
+  "properties": {
+    "repo": { "type": ["string", "null"] },
+    "capturedAt": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT" },
+    "host": { "type": ["string", "null"] },
+    "sources": { "type": "object" },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "stageOrder": { "type": "array", "items": { "type": "string" } },
+    "requiredGates": { "type": "object" },
+    "optionalStages": { "type": "array", "items": { "type": "string" } },
+    "sample": { "type": "boolean" },
+    "state": {
+      "type": "object",
+      "required": ["word", "sentence", "sample"],
+      "properties": {
+        "word": { "enum": ["Healthy", "Needs you", "Stuck", "Problem", "Cannot tell"] },
+        "sentence": { "type": "string", "minLength": 1 },
+        "sample": { "type": "boolean" }
+      }
+    },
+    "desk": {
+      "type": "object",
+      "required": ["items", "count"],
+      "properties": {
+        "items": { "type": "array", "items": { "type": "object" } },
+        "count": { "$ref": "#/$defs/number" }
+      }
+    },
+    "lanes": {
+      "type": "array", "minItems": 4, "maxItems": 4,
+      "items": {
+        "type": "object", "required": ["id", "label", "hint", "items", "count"],
+        "properties": {
+          "id": { "enum": ["plan", "build", "check", "done"] },
+          "label": { "type": "string" },
+          "hint": { "type": "string" },
+          "items": { "type": "array", "items": { "type": "string" } },
+          "count": { "$ref": "#/$defs/number" }
+        }
+      }
+    },
+    "numbers": {
+      "type": "object", "required": ["proven", "speed", "handsOff"],
+      "properties": {
+        "proven": { "$ref": "#/$defs/number" },
+        "speed": { "$ref": "#/$defs/number" },
+        "handsOff": { "$ref": "#/$defs/number" }
+      }
+    },
+    "details": {
+      "type": "object", "required": ["plan", "rounds", "health", "hubLoad", "daily"],
+      "properties": {
+        "plan": { "type": "array", "items": { "type": "object" } },
+        "rounds": { "type": "array", "items": { "type": "object" } },
+        "health": { "type": "array", "items": { "type": "object" } },
+        "hubLoad": {
+          "type": "object", "required": ["label", "fiveHour", "sevenDay"],
+          "properties": {
+            "label": { "const": "Hub load proxy, not your Claude quota" },
+            "fiveHour": { "$ref": "#/$defs/number" },
+            "sevenDay": { "$ref": "#/$defs/number" }
+          }
+        },
+        "daily": { "type": ["object", "null"] }
+      }
+    }
+  },
+  "$defs": {
+    "number": {
+      "type": "object", "required": ["values", "text", "unknown", "sample", "source", "observedAt", "ageMs", "sampleSize"],
+      "properties": {
+        "values": { "type": "array", "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
+        "text": { "type": "string", "minLength": 1 },
+        "unknown": { "type": "boolean" },
+        "sample": { "type": "boolean" },
+        "source": { "type": "string", "minLength": 1 },
+        "observedAt": { "type": ["string", "null"] },
+        "ageMs": { "type": ["number", "null"], "minimum": 0 },
+        "sampleSize": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "item": {
+      "type": "object", "required": ["item", "title", "stage", "stages", "stageUpdatedAt", "unmet", "blockers", "links", "gates", "handoff", "history", "decisions", "merged", "lane", "stageTag", "truth", "sample"],
+      "properties": {
+        "item": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "stage": { "type": "string" },
+        "stages": { "type": "object" },
+        "stageUpdatedAt": { "type": ["string", "null"] },
+        "unmet": { "type": "array", "items": { "type": "string" } },
+        "blockers": { "type": "array", "items": { "type": "object" } },
+        "links": { "type": "object" },
+        "gates": { "type": "array", "items": { "$ref": "#/$defs/gate" } },
+        "handoff": { "type": ["object", "null"] },
+        "history": { "type": "array", "items": { "type": "object" } },
+        "decisions": { "type": "array", "items": { "type": "object" } },
+        "merged": { "type": ["boolean", "null"] },
+        "lane": { "enum": ["plan", "build", "check", "done", null] },
+        "stageTag": { "type": "string" },
+        "truth": { "enum": ["verified", "merged-unverified", "failing", "in-progress", "unknown"] },
+        "sample": { "type": "boolean" }
+      }
+    },
+    "gate": {
+      "type": "object", "required": ["stage", "name", "result", "status", "rev", "evidence", "manual", "label", "sample"],
+      "properties": {
+        "stage": { "type": "string" },
+        "name": { "type": "string" },
+        "result": { "type": "string" },
+        "status": { "enum": ["proven", "unproven", "failed", "unknown"] },
+        "rev": { "type": ["string", "null"] },
+        "evidence": { "type": "array", "items": { "type": "string" } },
+        "manual": { "type": "boolean" },
+        "label": { "type": "string" },
+        "sample": { "type": "boolean" }
+      }
+    }
+  }
+}

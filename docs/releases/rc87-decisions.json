@@ -1,0 +1,37 @@
+[
+ [
+  "D1",
+  "BL-1018 record every process: default off or on?",
+  "A. Off for everyone, a switch on \"What to record\" with its measured cost beside it (recommended).",
+  "B. On for Live hosts only. C. On everywhere.",
+  "Off keeps today's footprint on every server until a person chooses; the measured cost goes next to the switch."
+ ],
+ [
+  "D2",
+  "When is rc.87 cut?",
+  "A. As soon as the Must set and the counter PR are merged; the chart set follows in rc.88 (recommended).",
+  "B. Wait for the chart set (BL-1002, BL-1003) and its full gates, cut later.",
+  "The chart gates need a long run and a careful look at every picture; waiting delays the four Must fixes and the counters."
+ ],
+ [
+  "D3",
+  "BL-460 Mongo driver: bump it?",
+  "A. Take the fixed driver v1.17.7 only if a MongoDB 3.4 check passes; else take the Go point release alone (recommended).",
+  "B. Skip the driver, take only the Go point release. C. Defer BL-460.",
+  "The driver fixes a published vulnerability but may stop old MongoDB 3.4 servers from working."
+ ],
+ [
+  "D4",
+  "Confirm the Desktop app program is out of rc.87?",
+  "A. Yes, 152 items stay out; plan it as its own release train (recommended).",
+  "B. Pick a few items (signing, CSP, refuse-admin gate) for rc.87.",
+  "They are a separate program with its own plan; picking pieces now splits the team's attention."
+ ],
+ [
+  "D5",
+  "BL-1008 service state recorder: when?",
+  "A. rc.88, backend and prototype together (recommended).",
+  "B. rc.87 backend only, the screen later.",
+  "You gave a narrow go on 8 Dec; a backend-only half-feature needs a partial-group line and no screen shows it."
+ ]
+]

@@ -18,6 +18,7 @@ const scripts = {
   attest: 'attest/attest.mjs',
   dispatch: 'dispatch/dispatch.mjs',
   touch: 'touch/touch.mjs',
+  board: 'board/server.mjs',
 };
 
 function runScript(command, args) {

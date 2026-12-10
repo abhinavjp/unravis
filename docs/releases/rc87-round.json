@@ -1,0 +1,190 @@
+{
+ "storageKey": "rc87-plan-r1",
+ "title": "rc.87 plan: 5 decisions",
+ "subtitle": "Only you can decide these. The plan itself is in the explorer page.",
+ "build": "rc.87 plan round 1, 2026-12-09",
+ "purposeLine": "Settle five things that change what goes into the next release candidate.",
+ "minutes": 5,
+ "steps": [
+  "Read each question and the recommended answer.",
+  "Pick an option, or write your own, or say not sure.",
+  "Review and save."
+ ],
+ "glossary": [
+  [
+   "rc",
+   "A release candidate build, the step before a real release."
+  ],
+  [
+   "Live host",
+   "A server you marked as the one you investigate for real."
+  ],
+  [
+   "Builder-hour",
+   "One hour of one builder agent; three work at a time."
+  ]
+ ],
+ "coverLine": "Covers RC87-RECORD-ALL, RC87-CUT-TIME, RC87-MONGO-DRIVER, RC87-DESKTOP-OUT, RC87-SERVICE-RECORDER",
+ "blockHeader": "RC.87 PLAN DECISIONS",
+ "footerLine": "End of rc.87 plan decisions.",
+ "idOrder": [
+  "RC87-RECORD-ALL",
+  "RC87-CUT-TIME",
+  "RC87-MONGO-DRIVER",
+  "RC87-DESKTOP-OUT",
+  "RC87-SERVICE-RECORDER"
+ ],
+ "rounds": [
+  {
+   "id": "R1",
+   "title": "Round 1 of 1: rc.87",
+   "intro": "Five questions, each with a recommended answer.",
+   "questionIds": [
+    "d1",
+    "d2",
+    "d3",
+    "d4",
+    "d5"
+   ]
+  }
+ ],
+ "questions": [
+  {
+   "id": "d1",
+   "kind": "single",
+   "ids": [
+    "RC87-RECORD-ALL"
+   ],
+   "title": "BL-1018 record every process: default off or on?",
+   "why": "Off keeps today's footprint on every server until a person chooses; the measured cost goes next to the switch.",
+   "recommendation": "Off for everyone, a switch on \"What to record\" with its measured cost beside it. Off keeps today's footprint on every server until a person chooses; the measured cost goes next to the switch.",
+   "choices": [
+    {
+     "id": "off",
+     "label": "Off for everyone",
+     "means": "A switch on \"What to record\", with its measured cost beside it",
+     "out": "OFF",
+     "recommended": true
+    },
+    {
+     "id": "live",
+     "label": "On for Live hosts only",
+     "means": "On where you marked a host Live",
+     "out": "LIVE-ONLY"
+    },
+    {
+     "id": "on",
+     "label": "On everywhere",
+     "means": "Every recorder records every process",
+     "out": "ON"
+    }
+   ]
+  },
+  {
+   "id": "d2",
+   "kind": "single",
+   "ids": [
+    "RC87-CUT-TIME"
+   ],
+   "title": "When is rc.87 cut?",
+   "why": "The chart gates need a long run and a careful look at every picture; waiting delays the four Must fixes and the counters.",
+   "recommendation": "As soon as the Must set and the counter PR are merged; the chart set follows in rc.88. The chart gates need a long run and a careful look at every picture; waiting delays the four Must fixes and the counters.",
+   "choices": [
+    {
+     "id": "early",
+     "label": "Cut once the Must set and counters are merged",
+     "means": "The chart set follows in rc.88",
+     "out": "EARLY",
+     "recommended": true
+    },
+    {
+     "id": "late",
+     "label": "Wait for the chart set",
+     "means": "Cut later with the chart screens and their full gates",
+     "out": "LATE"
+    }
+   ]
+  },
+  {
+   "id": "d3",
+   "kind": "single",
+   "ids": [
+    "RC87-MONGO-DRIVER"
+   ],
+   "title": "BL-460 Mongo driver: bump it?",
+   "why": "The driver fixes a published vulnerability but may stop old MongoDB 3.4 servers from working.",
+   "recommendation": "Take the fixed driver v1.17.7 only if a MongoDB 3.4 check passes; else take the Go point release alone. The driver fixes a published vulnerability but may stop old MongoDB 3.4 servers from working.",
+   "choices": [
+    {
+     "id": "cond",
+     "label": "Driver only if a MongoDB 3.4 check passes",
+     "means": "Else take the Go point release alone",
+     "out": "CONDITIONAL",
+     "recommended": true
+    },
+    {
+     "id": "go",
+     "label": "Go point release only",
+     "means": "Leave the Mongo driver as it is",
+     "out": "GO-ONLY"
+    },
+    {
+     "id": "defer",
+     "label": "Defer BL-460",
+     "means": "The supply-chain scan stays non-blocking",
+     "out": "DEFER"
+    }
+   ]
+  },
+  {
+   "id": "d4",
+   "kind": "single",
+   "ids": [
+    "RC87-DESKTOP-OUT"
+   ],
+   "title": "Confirm the Desktop app program is out of rc.87?",
+   "why": "They are a separate program with its own plan; picking pieces now splits the team's attention.",
+   "recommendation": "Yes, 152 items stay out; plan it as its own release train. They are a separate program with its own plan; picking pieces now splits the team's attention.",
+   "choices": [
+    {
+     "id": "out",
+     "label": "Yes, out of rc.87",
+     "means": "Plan it as its own release train",
+     "out": "OUT",
+     "recommended": true
+    },
+    {
+     "id": "few",
+     "label": "Pick a few items",
+     "means": "Signing, CSP and the refuse-administrator gate for rc.87",
+     "out": "PICK-FEW"
+    }
+   ]
+  },
+  {
+   "id": "d5",
+   "kind": "single",
+   "ids": [
+    "RC87-SERVICE-RECORDER"
+   ],
+   "title": "BL-1008 service state recorder: when?",
+   "why": "You gave a narrow go on 8 Dec; a backend-only half-feature needs a partial-group line and no screen shows it.",
+   "recommendation": "rc.88, backend and prototype together. You gave a narrow go on 8 Dec; a backend-only half-feature needs a partial-group line and no screen shows it.",
+   "choices": [
+    {
+     "id": "r88",
+     "label": "rc.88",
+     "means": "Backend and prototype together",
+     "out": "RC88",
+     "recommended": true
+    },
+    {
+     "id": "r87",
+     "label": "rc.87 backend only",
+     "means": "The screen follows later",
+     "out": "RC87-BACKEND"
+    }
+   ]
+  }
+ ]
+}
