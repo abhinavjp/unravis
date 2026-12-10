@@ -84,7 +84,7 @@ async function openApproval(page: Page) {
   await expect(page.getByTestId('build-hash')).toBeVisible();
 }
 
-test('J1 first look and sources', async ({ page, makeBoard }, info) => {
+test('J1 first look and sources (BL-1080)', async ({ page, makeBoard }, info) => {
   const board = await makeBoard();
   await home(page, board);
   await shot(page, info, 'overview');
