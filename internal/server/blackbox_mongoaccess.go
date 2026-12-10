@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -71,13 +70,9 @@ func checkMongoCredential(w http.ResponseWriter, req *bbMongoCredentialReq) bool
 		}
 		return true
 	}
-	reason := ""
-	host, _, addrErr := bbmongo.ParseAddress(req.Address)
+	reason := mongoAddressReason(req.Address) // before the password goes to the keeper or a prompt
 	switch {
-	case addrErr != nil:
-		reason = "mongo-address-invalid"
-	case !mongoThisPC(host): // before the password goes to the keeper or a prompt
-		reason = "mongo-address-not-local"
+	case reason != "":
 	case !bbmongo.ValidUser(req.User):
 		reason = "mongo-user-invalid"
 	case !bbmongo.ValidPassword(req.Password):
@@ -92,13 +87,43 @@ func checkMongoCredential(w http.ResponseWriter, req *bbMongoCredentialReq) bool
 	return false
 }
 
-// mongoThisPC is the helper's rule: the login is only ever sent to a Mongo on this PC.
-func mongoThisPC(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
+// mongoThisPC is the helper's rule (bbmongo.ThisMachineHost): the login is only ever sent to a Mongo on this machine. A variable so tests can fake it.
+var mongoThisPC = bbmongo.ThisMachineHost
+
+// bbMongoAddressReq is the typed address of "Test only", with no user or password.
+type bbMongoAddressReq struct {
+	Address string `json:"address"`
+}
+
+// bbMongoAddress answers whether a typed Mongo address passes the same parse and this-machine rule as the login route,
+// before anything is connected to.
+func (h *handler) bbMongoAddress(w http.ResponseWriter, r *http.Request) {
+	var req bbMongoAddressReq
+	r.Body = http.MaxBytesReader(w, r.Body, bbMongoCredentialMaxBody)
+	if !decodeJSON(w, r, &req) {
+		return
 	}
-	a, err := netip.ParseAddr(host)
-	return err == nil && a.Is4() && a.IsLoopback() // IPv4 only: the connection and the listener-owner check are too
+	if !h.tests.allow() { // a name lookup per call: keep it to the same few a minute as the other tests
+		writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then try again.")
+		return
+	}
+	if reason := mongoAddressReason(req.Address); reason != "" {
+		writeMongoFailure(w, http.StatusBadRequest, reason)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true}, 256)
+}
+
+// mongoAddressReason is the fixed reason an address is refused, or "" when it is a Mongo on this machine.
+func mongoAddressReason(address string) string {
+	host, _, err := bbmongo.ParseAddress(address)
+	switch {
+	case err != nil:
+		return "mongo-address-invalid"
+	case !mongoThisPC(host):
+		return "mongo-address-not-local"
+	}
+	return ""
 }
 
 // bbMongoSavedStore is the saved Mongo list: the keeper's in the keeper layout, the per-user history otherwise.

@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/netip"
 	"os"
 	"strings"
 
@@ -46,8 +45,8 @@ var mongoReasonSentences = map[string]string{
 	reasonMongoInvalid:     "The Mongo user name or password is not valid. Use 1 to 128 characters for the user and 1 to 256 for the password, with no line break.",
 	reasonMongoUserInvalid: "The Mongo user name is not valid. Use 1 to 128 characters with no space or line break.",
 	reasonMongoAddress:     "The Mongo address is not valid. Use host:port, without a user name or password.",
-	reasonMongoNotLocal:    "The Mongo address is not on this machine. The Blackbox only logs in to Mongo on this machine. Use localhost or 127.0.0.1 and the port, for example localhost:27017. Nothing was saved.",
-	reasonMongoUnreachable: "Mongo did not answer on this machine. Check the address and that Mongo is running. Nothing was saved.",
+	reasonMongoNotLocal:    "This Mongo address is not on this machine. The Blackbox only logs in to a Mongo on the machine it runs on: use localhost, this machine's own name or its own IP address, and the port, for example localhost:27017. To record another server, install the Blackbox on that server. Nothing was saved.",
+	reasonMongoUnreachable: "Mongo did not answer at that address. Check that Mongo is running and the port is right. If Mongo listens only on this machine's own address (bindIp), type this machine's name or its own IP address instead of localhost. Nothing was saved.",
 	reasonMongoRefused:     "Mongo did not accept that user name and password. Nothing was saved.",
 	reasonMongoTooWide:     "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",
 	reasonMongoCannotRead:  "That Mongo user may not run the commands the recorder needs (serverStatus). Nothing was saved.",
@@ -101,14 +100,9 @@ func (s mongoSource) valid() bool {
 	return !s.CredStdin && validHandover(s.HandoverID, s.Pipe)
 }
 
-// mongoLocalHost applies the loopback rule: the password is only ever sent to a Mongo on this PC.
-func mongoLocalHost(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	a, err := netip.ParseAddr(host)
-	return err == nil && a.Is4() && a.IsLoopback() // IPv4 only: the connection and the listener-owner check are too
-}
+// mongoLocalHost applies the shared rule: the password is only ever sent to a Mongo on this machine (localhost, a
+// loopback or own address, or a name that resolves only to such addresses).
+func mongoLocalHost(host string) bool { return bbmongo.ThisMachineHost(host) }
 
 // mongoTarget validates the address argument and returns it parsed, or the fixed reason.
 func mongoTarget(addr string) (host string, port int, reason string) {
