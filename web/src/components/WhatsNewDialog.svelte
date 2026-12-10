@@ -211,7 +211,7 @@
   @supports selector(::-webkit-scrollbar) {
     /* Keep the thumb visible when Chromium reserves the gutter but hides its native scrollbar. */
     .scroll-area:global(.has-overflow) { background: linear-gradient(var(--surface-2), var(--surface-2)) right / var(--scrollbar-size) 100% no-repeat; }
-    .scroll-area:global(.has-overflow)::before { content: ""; position: absolute; top: var(--thumb-top); right: 2px; width: calc(var(--scrollbar-size) - 4px); height: var(--thumb-height); background: var(--text-2); border-radius: 4px; pointer-events: none; }
+    .scroll-area:global(.has-overflow)::before { content: ""; position: absolute; top: var(--thumb-top, 0px); right: 2px; width: calc(var(--scrollbar-size) - 4px); height: var(--thumb-height, 16px); background: var(--text-2); border-radius: 4px; pointer-events: none; }
   }
   @supports not selector(::-webkit-scrollbar) {
     .txt, .listing { scrollbar-color: var(--text-2) var(--surface-2); }
