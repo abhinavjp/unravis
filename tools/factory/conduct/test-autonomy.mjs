@@ -31,6 +31,7 @@ function fixture(t, level = 0) {
     if (args[0] === 'show') text = files.get(args[1].replace(/^origin\/develop:/u, ''));
     else if (args[0] === 'rev-parse') text = trees.get(args[1].replace(/^HEAD:/u, ''));
     else if (args[0] === 'status') text = state.dirty ? ' M changed\n' : '';
+    else if (args[0] === 'merge-base') text = state.baseOk === false ? undefined : '';
     return { status: text === undefined ? 1 : 0, stdout: text ?? '' };
   };
   const options = { root, env, run };
@@ -475,8 +476,8 @@ function dayLog(rows = 100, hours = 25, falseAt = -1) {
 }
 function replayL1(f, { log = dayLog(), report = {}, tamper = false } = {}) {
   f.l1(log);
-  const results = [...Array(58).fill('matched'), 'unverifiable', 'unverifiable'].map((result, i) => ({ merge: `m${i}`, result }));
-  const body = { requested: 60, reviewed: 60, matched: 58, mismatched: 0, unverifiable: 2, unlinked: 0, results, ...report };
+  const results = [...Array(58).fill('matched'), 'unverifiable', 'unverifiable'].map((result, i) => ({ merge: i.toString(16).padStart(40, 'a'), result }));
+  const body = { requested: 60, reviewed: 60, matched: 58, mismatched: 0, unverifiable: 2, synthetic: 50, base: 'b'.repeat(40), results, ...report };
   const text = JSON.stringify(body);
   f.put(`${evidenceDir}/replay-report.json`, text);
   f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), rule: 'replay-24h',
@@ -512,4 +513,14 @@ test('l1-without-named-rule-still-needs-seven-days', (t) => {
   const f = fixture(t);
   f.l1(dayLog());
   assert.match(verify(1, f.options).reason, /shadow week incomplete/u);
+});
+
+test('l1-replay-24h-refuses-foreign-base-and-duplicate-merges', (t) => {
+  const foreign = fixture(t);
+  replayL1(foreign);
+  foreign.state.baseOk = false;
+  assert.match(verify(1, foreign.options).reason, /replay base is not part of develop/u);
+  const duplicate = fixture(t);
+  replayL1(duplicate, { report: { results: Array(60).fill({ merge: 'a'.repeat(40), result: 'matched' }), matched: 60, unverifiable: 0 } });
+  assert.match(verify(1, duplicate.options).reason, /replay report invalid/u);
 });

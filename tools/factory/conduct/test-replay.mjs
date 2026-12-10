@@ -81,7 +81,7 @@ test('an earlier false advance is found even when the head was reopened', (t) =>
   assert.equal(report.matched, 0);
 });
 
-test('a PR with no linked factory work item is reported as unlinked, never as a match', (t) => {
+test('a PR with no linked factory work item is replayed on a synthetic item and marked as such', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-replay-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const run = (_command, args) => {
@@ -92,6 +92,7 @@ test('a PR with no linked factory work item is reported as unlinked, never as a 
     return { status: text === undefined ? 1 : 0, stdout: text ?? '' };
   };
   const report = replay({ count: 1, out: 'evidence' }, { root, run });
-  assert.deepEqual([report.matched, report.mismatched, report.unverifiable, report.unlinked], [0, 0, 0, 1]);
-  assert.match(fs.readFileSync(path.join(root, 'evidence/replay-report.md'), 'utf8'), /Unlinked \(no factory work item, proves nothing\): 1/u);
+  assert.deepEqual([report.matched, report.mismatched, report.unverifiable, report.synthetic], [1, 0, 0, 1]);
+  assert.equal(report.results[0].synthetic, true);
+  assert.match(fs.readFileSync(path.join(root, 'evidence/replay-report.md'), 'utf8'), /synthetic item[^\n]*: 1/u);
 });

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { deriveItem } from './derive.mjs';
-import { closeOnMerge, validateState } from '../lib/state.mjs';
+import { closeOnMerge, init, validateState } from '../lib/state.mjs';
 import { runCommand } from '../lib/control.mjs';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 
@@ -41,6 +41,11 @@ function close(state, pr, merge, merged) {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
+function syntheticState(pr) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-replay-'));
+  try { return init(root, 'replay-synthetic', 'Replay synthetic item', { links: { pr } }); } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
+
 function checkMerge(run, root, line) {
   const [merge, parentsText, title, ...extra] = line.split('\0');
   const parents = parentsText?.split(' ') ?? [];
@@ -52,19 +57,17 @@ function checkMerge(run, root, line) {
     const [base, head] = parents;
     const headStates = snapshot(run, root, head).filter((state) => state.links?.pr === pr);
     const baseStates = snapshot(run, root, base).filter((state) => state.links?.pr === pr);
-    // No factory work item was linked to this PR: the factory had nothing to advance, so it cannot have advanced it wrongly.
-    // Reported on its own line; it is neither a match nor unknown, and it proves nothing about this PR.
-    if (headStates.length === 0 && baseStates.length === 0) {
-      return { merge, pr, result: 'unlinked', reason: 'no factory work item was linked to this PR' };
-    }
-    if (headStates.length !== 1 || baseStates.length > 1 || baseStates.some((state) => state.item !== headStates[0].item)) {
+    // A PR with no factory work item is replayed against a synthetic item linked to it, so the real closed-by-merge
+    // and derive rules are still exercised on the real merge. Such a match is marked synthetic and counted separately.
+    const synthetic = headStates.length === 0 && baseStates.length === 0;
+    if (!synthetic && (headStates.length !== 1 || baseStates.length > 1 || baseStates.some((state) => state.item !== headStates[0].item))) {
       throw new Error('linked work item is missing or ambiguous');
     }
-    const state = headStates[0];
+    const state = synthetic ? syntheticState(pr) : headStates[0];
     const derive = (item, merged) => deriveItem({ state: item, head,
       pr: { number: pr, state: merged ? 'closed' : 'open', head: { sha: head }, ...(merged ? { merged_at: 'merged' } : {}) } });
     const file = `.forge/${state.item}/state.json`;
-    const changes = output(run, root, ['log', '--full-history', '--format=%H', base, head, '--', file])
+    const changes = synthetic ? [] : output(run, root, ['log', '--full-history', '--format=%H', base, head, '--', file])
       .split('\n').filter(Boolean);
     if (changes.some((commit) => !sha(commit))) throw new Error('work item history is unreadable');
     const history = changes.map((commit) => {
@@ -87,7 +90,7 @@ function checkMerge(run, root, line) {
         closed.stages.merge.closedBy?.mergeSha !== merge || after.stage !== 'done' || after.merged !== true) {
       throw new Error('delivery after merge could not be established');
     }
-    return { merge, pr, item: state.item, result: 'matched' };
+    return { merge, pr, item: state.item, result: 'matched', ...(synthetic ? { synthetic: true } : {}) };
   } catch (error) {
     return { merge, pr, result: 'unverifiable', reason: error.message };
   }
@@ -111,13 +114,13 @@ export function replay({ count = 60, out = 'docs/factory/vision/evidence' } = {}
   if (shallow === 'true') {
     while (results.length < count) results.push({ merge: null, result: 'unverifiable', reason: 'shallow history' });
   }
-  const report = { base, requested: count, reviewed: results.length, matched: 0, mismatched: 0, unverifiable: 0, unlinked: 0, results };
-  for (const entry of results) report[entry.result]++;
+  const report = { base, requested: count, reviewed: results.length, matched: 0, mismatched: 0, unverifiable: 0, synthetic: 0, results };
+  for (const entry of results) { report[entry.result]++; if (entry.synthetic) report.synthetic++; }
   const dest = path.resolve(root, out);
   fs.mkdirSync(dest, { recursive: true });
   fs.writeFileSync(path.join(dest, 'replay-report.json'), `${JSON.stringify(report, null, 2)}\n`);
   const linesMd = ['# Merge replay', '', `Base: ${base}`, `Requested: ${count}`, `Reviewed: ${report.reviewed}`, `Matched: ${report.matched}`,
-    `Mismatched (false advances): ${report.mismatched}`, `Unverifiable: ${report.unverifiable}`, `Unlinked (no factory work item, proves nothing): ${report.unlinked}`, '',
+    `Mismatched (false advances): ${report.mismatched}`, `Unverifiable: ${report.unverifiable}`, `Of the matched, replayed on a synthetic item because no factory work item was linked: ${report.synthetic}`, '',
     ...results.map((entry) => `- ${entry.merge ?? 'Missing merge'}${entry.pr ? ` (PR #${entry.pr})` : ''}: ${entry.result}${entry.reason ? `, ${entry.reason.replace(/[\r\n]/gu, ' ')}` : ''}`)];
   fs.writeFileSync(path.join(dest, 'replay-report.md'), `${linesMd.join('\n')}\n`);
   return report;
@@ -133,7 +136,7 @@ export function main(args) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const result = main(process.argv.slice(2));
-    console.log(`Replay: ${result.matched} matched, ${result.mismatched} false advances, ${result.unverifiable} unverifiable, ${result.unlinked} without a factory work item`);
+    console.log(`Replay: ${result.matched} matched, ${result.mismatched} false advances, ${result.unverifiable} unverifiable, ${result.synthetic} on synthetic items`);
     if (result.mismatched || result.unverifiable) process.exitCode = 1;
   } catch (error) {
     console.error(error.message);

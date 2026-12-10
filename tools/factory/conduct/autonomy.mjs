@@ -85,17 +85,25 @@ function replayProblem(evidence, root, run) {
     return 'replay report missing or tampered';
   }
   const report = json(text);
-  const keys = ['matched', 'mismatched', 'unverifiable', 'unlinked'];
-  if (!report || report.requested < 60 || !Number.isSafeInteger(report.reviewed) || report.reviewed < 60 ||
-      !keys.every((key) => Number.isSafeInteger(report[key]) && report[key] >= 0) ||
-      report.matched + report.mismatched + report.unverifiable + report.unlinked !== report.reviewed ||
+  const keys = ['matched', 'mismatched', 'unverifiable'];
+  const count = (value) => Number.isSafeInteger(value) && value >= 0;
+  if (!report || !Number.isSafeInteger(report.requested) || report.requested < 60 || report.reviewed !== report.requested ||
+      !keys.every((key) => count(report[key])) || !count(report.synthetic) || report.synthetic > report.matched ||
+      report.matched + report.mismatched + report.unverifiable !== report.reviewed ||
       !Array.isArray(report.results) || report.results.length !== report.reviewed ||
-      !keys.every((key) => report.results.filter((entry) => entry?.result === key).length === report[key])) {
+      !keys.every((key) => report.results.filter((entry) => entry?.result === key).length === report[key]) ||
+      new Set(report.results.map((entry) => entry?.merge)).size !== report.results.length ||
+      !report.results.every((entry) => validHash(entry?.merge))) {
     return 'replay report invalid';
   }
+  // The replayed merges must be real history of develop: the replay base is an ancestor of origin/develop.
+  if (!validHash(report.base)) return 'replay report invalid';
+  let ancestor;
+  try { ancestor = run('git', ['merge-base', '--is-ancestor', report.base, 'origin/develop'], root); } catch { ancestor = null; }
+  if (!ancestor || ancestor.error || ancestor.status !== 0) return 'replay base is not part of develop';
   if (report.mismatched !== 0) return 'replay contains false advances';
-  // Unknown is never a pass: at most one merge in ten may be unverifiable.
-  if (report.unverifiable * 10 > report.reviewed) return 'replay has too many unverifiable merges';
+  // Unknown is never a pass: at least nine merges in ten must be positively matched.
+  if (report.matched * 10 < report.reviewed * 9) return 'replay has too few matched merges';
   return null;
 }
 

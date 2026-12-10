@@ -58,19 +58,27 @@ function counts(report, rule) {
   return { passes: times.length, distinctDays: days, windowDays: span / day };
 }
 
-function replayEvidence(out, root, run) {
+function replayEvidence(out, root, run, expectedSha = null) {
   let report;
-  try { report = JSON.parse(fs.readFileSync(path.join(out, 'replay-report.json'), 'utf8')); } catch {
+  let replayText;
+  try { replayText = fs.readFileSync(path.join(out, 'replay-report.json'), 'utf8'); report = JSON.parse(replayText); } catch {
     throw new Error('Replay report JSON is missing or unreadable');
   }
   if (!fs.existsSync(path.join(out, 'replay-report.md'))) throw new Error('Replay report Markdown is missing');
   const head = git(run, root, ['rev-parse', 'origin/develop']).trim();
-  if (!validHash(head) || report.base !== head || !Number.isSafeInteger(report.requested) || report.requested < 1 ||
+  // At draft time the replay must be of the current develop tip. At finalize the owner's approving round has moved the tip,
+  // so the report must be the very file the draft hashed and its base must still be part of develop.
+  if (expectedSha !== null && hash(replayText) !== expectedSha) throw new Error('Replay report changed since the evidence draft');
+  if (expectedSha !== null) {
+    const ancestor = run('git', ['merge-base', '--is-ancestor', report.base, 'origin/develop'], root);
+    if (ancestor.error || ancestor.status !== 0) throw new Error('Replay base is not part of develop');
+  }
+  if (!validHash(head) || (expectedSha === null && report.base !== head) || !Number.isSafeInteger(report.requested) || report.requested < 1 ||
       !Number.isSafeInteger(report.reviewed) || report.reviewed < 0 || report.reviewed > report.requested ||
-      !['matched', 'mismatched', 'unverifiable', 'unlinked'].every((key) => Number.isSafeInteger(report[key]) && report[key] >= 0) ||
-      report.matched + report.mismatched + report.unverifiable + report.unlinked !== report.reviewed ||
+      !['matched', 'mismatched', 'unverifiable'].every((key) => Number.isSafeInteger(report[key]) && report[key] >= 0) ||
+      report.matched + report.mismatched + report.unverifiable !== report.reviewed ||
       !Array.isArray(report.results) || report.results.length !== report.reviewed ||
-      !['matched', 'mismatched', 'unverifiable', 'unlinked'].every((key) =>
+      !['matched', 'mismatched', 'unverifiable'].every((key) =>
         report.results.filter((entry) => entry?.result === key).length === report[key])) throw new Error('Replay report is invalid or stale');
   if (report.mismatched) throw new Error(`Replay contains ${report.mismatched} false advances`);
   return report;
@@ -110,7 +118,7 @@ export async function pack({ level, directory, out = defaultOut, rule = 'seven-d
       new Date(row.timestamp).toISOString() !== row.timestamp || Date.parse(row.timestamp) > now()) ||
       new Set(rows.map((row) => row.timestamp)).size !== rows.length) throw new Error('Shadow log is invalid');
     counts({ rows, falseAdvances: rows.reduce((sum, row) => sum + row.falseAdvances, 0) }, evidence.rule);
-    if (evidence.rule === 'replay-24h') replayEvidence(dest, root, run);
+    if (evidence.rule === 'replay-24h') replayEvidence(dest, root, run, evidence.replaySha256 ?? '');
     if (!['seven-day', 'replay-24h'].includes(evidence.rule) || !fs.existsSync(path.join(dest, 'shadow-week-report.md'))) {
       throw new Error('L1 draft rule or report is invalid');
     }
@@ -183,7 +191,7 @@ export async function pack({ level, directory, out = defaultOut, rule = 'seven-d
   write(path.join(dest, 'shadow-log.jsonl'), log);
   write(draft, `${JSON.stringify({ subject: bound, ...totals, rule, ...(replayText ? { replaySha256: hash(replayText) } : {}), shadowLogSha256: hash(log),
     falseAdvances: report.falseAdvances, ownerRound: null }, null, 2)}\n`);
-  return `L1 draft created${replay ? `; replay: ${replay.matched} matched, ${replay.unlinked} without a factory work item, ${replay.unverifiable} unverifiable (not passes)` : ''}`;
+  return `L1 draft created${replay ? `; replay: ${replay.matched} matched (${replay.synthetic} on synthetic items), ${replay.unverifiable} unverifiable (not passes)` : ''}`;
 }
 
 export async function main(args) {
