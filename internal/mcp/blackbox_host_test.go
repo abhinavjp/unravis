@@ -583,7 +583,7 @@ func TestBBCoverageOverviewComesFromTheListAlone(t *testing.T) {
 	if len(types) != 2 || types[0].(map[string]any)["type"] != "host_metrics" || types[1].(map[string]any)["type"] != "sql" {
 		t.Fatalf("data types: %v", types)
 	}
-	if sql := types[1].(map[string]any); sql["last"] != "2026-12-01T11:50:00Z" || sql["lagSeconds"].(float64) != 600 || sql["stale"] != true || sql["recorded"] != true {
+	if sql := types[1].(map[string]any); sql["last"] != "2026-12-01T11:50:00Z" || sql["lagSeconds"].(float64) != 600 || sql["stale"] != false || sql["recorded"] != true {
 		t.Errorf("sql: %v", sql)
 	}
 	// The second one stopped an hour ago: stale. The third has no facts at all: nothing recorded is stale, with no lag to quote.
@@ -762,9 +762,9 @@ func TestBBCoverageDetailPerDataType(t *testing.T) {
 	if proc["recorded"] != true || proc["first"] != "2026-12-01T10:00:00Z" || proc["last"] != "2026-12-01T10:12:00Z" || proc["stale"] != true || proc["lagSeconds"].(float64) != 6480 {
 		t.Errorf("processes: %v", proc)
 	}
-	// The event id counts have no time, so the type is recorded but cannot be called fresh.
+	// The event id counts have no time, so the type is recorded with no last or lag; it is not stale while the host heartbeat is fresh.
 	ev := byType["events"]
-	if ev["recorded"] != true || ev["last"] != nil || ev["stale"] != true || ev["lagSeconds"] != nil {
+	if ev["recorded"] != true || ev["last"] != nil || ev["stale"] != false || ev["lagSeconds"] != nil {
 		t.Errorf("events: %v", ev)
 	}
 	// ...and with no time there is no stretch to measure: recorded and gaps must not contradict each other (BL-963).
@@ -774,9 +774,9 @@ func TestBBCoverageDetailPerDataType(t *testing.T) {
 	if it["truncated"] != false {
 		t.Errorf("truncated: %v", it["truncated"])
 	}
-	// SQL is enabled but nothing is in the window: not recorded, stale, no gap count to invent.
+	// SQL is enabled but nothing is in the window: not recorded, not stale while the host heartbeat is fresh, no gap count to invent.
 	sql := byType["sql"]
-	if sql["recorded"] != false || sql["first"] != nil || sql["last"] != nil || sql["stale"] != true || sql["gaps"].(float64) != 0 {
+	if sql["recorded"] != false || sql["first"] != nil || sql["last"] != nil || sql["stale"] != false || sql["gaps"].(float64) != 0 {
 		t.Errorf("sql: %v", sql)
 	}
 	if !strings.Contains(out["note"].(string), "24 hours") {
