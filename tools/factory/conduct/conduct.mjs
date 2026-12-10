@@ -18,6 +18,10 @@ import { createRunner } from '../observe/lib.mjs';
 import { readSessions } from '../observe/sessions.mjs';
 import { readRounds } from '../rounds/read.mjs';
 import { readTouches } from '../touch/touch.mjs';
+import { evaluateGuard as evaluateMergeGuard } from '../merge/guard.mjs';
+import { executeMerge } from '../merge/merge.mjs';
+import { comparePlans, readFactoryMerges, readPlans, recordPlan } from '../merge/shadow.mjs';
+import { show as showAutonomy } from './autonomy.mjs';
 import { deriveItem } from './derive.mjs';
 import { execute } from './executor.mjs';
 import { plan } from './planner.mjs';
@@ -40,6 +44,66 @@ const canonical = (value) => JSON.stringify(value, (_, entry) => entry && typeof
   ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
 const roundVersion = hash(['../rounds/read.mjs', '../../decisions/lib/round.mjs', '../../decisions/lib/answers.mjs']
   .map((file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8')).join('\0'));
+
+// The current observer does not provide base-bound status provenance, a trusted
+// author policy, risk classifications or complete merge outcomes. Never infer
+// those from a PR or from a successful status. A future observer may supply
+// mergeInputs and mergeReality as independent trusted observations.
+function mergeInput(pr, facts, level, { root, run }) {
+  let details;
+  const api = (endpoint) => {
+    try {
+      const result = run('gh', ['api', endpoint], root);
+      return result?.status === 0 && !result.error ? JSON.parse(result.stdout) : null;
+    } catch { return null; }
+  };
+  if (Number.isSafeInteger(pr.number) && pr.number > 0) {
+    const value = api(`repos/{owner}/{repo}/pulls/${pr.number}`);
+    if (value?.number === pr.number && value.state === 'open' && value.merged_at == null &&
+        value.closed_at == null && value.merged !== true && value.head?.sha === pr.head?.sha &&
+        value.base?.sha === pr.base?.sha) details = value;
+  }
+  if (!details) return null;
+  const supplied = facts?.mergeInputs?.[pr.number];
+  if (supplied?.input?.pr?.number === pr.number && supplied.input.pr.head === pr.head?.sha &&
+      supplied.input.pr.baseSha === pr.base?.sha && supplied.input.pr.state === 'open') {
+    return { ...supplied, input: { ...supplied.input, level } };
+  }
+  const known = (value) => value == null || typeof value === 'string' && !value.trim() ? undefined : value;
+  const head = pr.head?.sha, baseSha = pr.base?.sha;
+  const count = known(details.changed_files);
+  let files;
+  if (Number.isSafeInteger(count) && count > 0 && count <= 300) {
+    const entries = [];
+    for (let page = 1; page <= 3 && entries.length < count; page++) {
+      const part = api(`repos/{owner}/{repo}/pulls/${pr.number}/files?per_page=100&page=${page}`);
+      if (!Array.isArray(part) || !part.length || part.length > 100) break;
+      entries.push(...part);
+    }
+    if (entries.length === count) files = { head, complete: true, entries };
+  }
+  const input = { level, pr: { number: pr.number, head: known(head), baseSha: known(baseSha), state: details.state,
+    mergedAt: details.merged_at, closedAt: details.closed_at, changedFiles: count, headBranch: known(pr.head?.ref),
+    draft: known(details.draft), mergeable: known(details.mergeable), author: known(pr.user?.login),
+    headRepo: known(pr.head?.repo?.full_name), baseRepo: known(pr.base?.repo?.full_name), base: known(pr.base?.ref) },
+  files, labels: Array.isArray(details.labels) ? { head, complete: true, entries: details.labels.map((label) => label?.name) } : undefined };
+  return { input, policy: {}, repository: null };
+}
+
+function mergeEligibility(facts, directory, mergeLogDirectory, now) {
+  try {
+    const reality = facts?.mergeReality;
+    const clock = new Date(now()).toISOString();
+    if (reality?.asOf !== clock || reality.completeThrough !== clock) return false;
+    const factoryMerges = readFactoryMerges({ directory: mergeLogDirectory });
+    return comparePlans({ plans: readPlans({ directory }), outcomes: reality.outcomes, factoryMerges,
+      asOf: clock, completeThrough: clock }).eligible === true;
+  } catch { return false; }
+}
+
+// Separate, explicit allow-list: ordinary conductor actions cannot route to the
+// merge API, and the merge executor never receives a planner-supplied input.
+const mergeExecutors = Object.freeze({ merge: executeMerge });
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -576,8 +640,8 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     if (!getFacts) {
       const runner = createRunner();
       getFacts = () => observe({ runner: {
-        git: (args) => runner.git(args, { cwd: root }),
-        gh: (args) => runner.gh(args, { cwd: root }),
+        git: (args) => runner.git(args, { cwd: root, windowsHide: true }),
+        gh: (args) => runner.gh(args, { cwd: root, windowsHide: true }),
         fetch: runner.fetch,
       }, hubs, readers: { sessions: () => readSessions({ stateDir: local }), ...readers } });
     }
@@ -632,6 +696,46 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport,
       failureHistory: facts?.failureHistory ?? history,
       starter: { ...ready, level: effectiveLevel({ root, run }) } };
+    // Manual plans must not publish the scheduled shadow-week directory.
+    // Acting/scheduled plans use the comparator's default evidence directory.
+    const mergeDirectory = act || scheduled ? shadowDir(env) : path.join(local, 'merge-shadow');
+    const mergeLogDirectory = path.join(local, 'conductor');
+    const github = facts?.github?.value ?? facts?.github;
+    const pulls = Array.isArray(github?.pulls) ? github.pulls.filter((pr) => pr?.state === 'open') : [];
+    const mergeContexts = new Map();
+    const mergePlans = [];
+    const authority = showAutonomy({ root, run, env, now: now() });
+    const mergeReadDeadline = performance.now() + Math.min(10000, remaining());
+    const mergeRead = (command, args, cwd) => {
+      const ms = Math.min(mergeReadDeadline - performance.now(), remaining());
+      if (ms <= 0) return { status: 1 };
+      if (originalRun !== runCommand) return originalRun(command, args, cwd);
+      return runCommand(command, args, cwd, (name, argv, options) =>
+        spawnSync(name, argv, { ...options, windowsHide: true, timeout: Math.max(1, Math.min(2000, ms)) }));
+    };
+    for (const pr of pulls) {
+      const context = mergeInput(pr, facts, authority.level, { root, run: mergeRead });
+      if (!context) {
+        mergePlans.push({ pr: pr.number, head: pr.head?.sha,
+          verdict: { decision: 'hold', reasons: ['merge plan skipped: read failed'] },
+          recorded: false, level: authority.level, eligible: false });
+        continue;
+      }
+      const verdict = evaluateMergeGuard(context.input, context.policy);
+      let recorded = false;
+      try {
+        recordPlan({ pr: pr.number, input: context.input, policy: context.policy },
+          { directory: mergeDirectory, root, run, now });
+        recorded = true;
+        mergeContexts.set(pr.number, context);
+      } catch { /* The plan explicitly reports that recording failed. */ }
+      mergePlans.push({ pr: pr.number, head: pr.head?.sha, verdict, recorded, level: authority.level, eligible: false });
+    }
+    if (authority.level === 3 && github?.truncated?.pulls === false && !github?.unknown &&
+        mergeEligibility(facts, mergeDirectory, mergeLogDirectory, now)) {
+      for (const entry of mergePlans) entry.eligible = true;
+    }
+    snapshot.mergePlans = mergePlans;
     phase = 'planning';
     actions = await bounded(() => makePlan(snapshot, undefined, rows, requests, facts?.usage, { wiring: true }));
     acting = act || scheduled && effectiveLevel({ root, run }) > 0;
@@ -648,8 +752,34 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     phase = 'execution';
     const claudeActions = actions.filter((entry) => entry.kind === 'claude');
     const implementActions = claudeActions.filter((entry) => entry.requestTemplate?.kind === 'implement');
-    const results = acting ? await bounded(() => runActions(actions.filter((entry) => entry.kind !== 'note' && entry.kind !== 'claude'),
+    const results = acting ? await bounded(() => runActions(actions.filter((entry) =>
+      entry.kind !== 'note' && entry.kind !== 'claude' && entry.command?.type !== 'merge'),
       { root, env, run, act: true, facts: snapshot, signal: controller.signal })) : [];
+    if (act && !isPaused(env) && !isPaused(process.env) && local === localDir(process.env)) {
+      for (const selected of actions.filter((entry) => entry.kind === 'auto' && entry.command?.type === 'merge')) {
+        const planned = mergePlans.find((entry) => entry.pr === selected.command.pr && entry.head === selected.command.head);
+        const original = mergeContexts.get(selected.command.pr);
+        if (!planned?.recorded || !planned.eligible || planned.verdict.decision !== 'merge' || !original) continue;
+        const freshFacts = await bounded(() => getFacts({ signal: controller.signal }));
+        const freshGithub = freshFacts?.github?.value ?? freshFacts?.github;
+        const matches = Array.isArray(freshGithub?.pulls) ? freshGithub.pulls.filter((pr) =>
+          pr?.state === 'open' && pr.number === planned.pr && pr.head?.sha === planned.head) : [];
+        const current = showAutonomy({ root, run, env, now: now() });
+        if (current.level !== 3 || isPaused(env) || isPaused(process.env) || freshGithub?.unknown ||
+            freshGithub?.truncated?.pulls !== false || matches.length !== 1 ||
+            !mergeEligibility(freshFacts, mergeDirectory, mergeLogDirectory, now)) continue;
+        const fresh = mergeInput(matches[0], freshFacts, current.level, { root, run: mergeRead });
+        if (!fresh) continue;
+        const verdict = evaluateMergeGuard(fresh.input, fresh.policy);
+        if (verdict.decision !== 'merge' || verdict.reasons.length ||
+            fresh.input.pr.baseSha !== original.input.pr.baseSha ||
+            canonical(fresh.policy) !== canonical(original.policy) || fresh.repository !== original.repository ||
+            isPaused(env) || isPaused(process.env) || showAutonomy({ root, run, env, now: now() }).level !== 3) continue;
+        const outcome = mergeExecutors.merge({ pr: planned.pr, input: fresh.input, policy: fresh.policy },
+          { root, env, run, now, repository: fresh.repository, act: true });
+        results.push({ action: selected, ...outcome });
+      }
+    }
     if (acting && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
       for (const selected of claudeActions.filter((entry) => !implementActions.includes(entry))) {
         const template = selected.requestTemplate;
