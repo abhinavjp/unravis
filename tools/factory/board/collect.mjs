@@ -306,3 +306,5 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
   if (errors.length) throw new Error(`invalid board snapshot: ${errors.join(', ')}`);
   return snapshot;
 }
+
+export { collectSnapshot } from './live.mjs';
