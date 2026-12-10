@@ -27,6 +27,7 @@ import { show as showAutonomy } from './autonomy.mjs';
 import { deriveItem } from './derive.mjs';
 import { execute } from './executor.mjs';
 import { plan } from './planner.mjs';
+import { readApprovalBuilds } from './approve-actions.mjs';
 import { dailySummary, writeDailySummary } from './daily-summary.mjs';
 import { recordLiveness } from './liveness.mjs';
 import { recordPass, shadowDir } from './shadow.mjs';
@@ -705,7 +706,8 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       touchReport = { unknown: true, reason: 'touch log unavailable', since: passTime, sampleSize: null, perReason: null, perWeek: null };
     }
     const history = await bounded(() => getFailureHistory(env));
-    snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport,
+    const approvalBuilds = readApprovalBuilds(requests, { root, run });
+    snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport, approvalBuilds,
       failureHistory: facts?.failureHistory ?? history,
       starter: { ...ready, level: effectiveLevel({ root, run }) } };
     // Manual plans must not publish the scheduled shadow-week directory.
