@@ -40,6 +40,8 @@ export const dbMode = (card: AreaCard, session?: SessionState): Mode => {
 };
 
 export function recorderMode(item: BlackboxItem, pc: ThisPc, session?: SessionState): RecorderMode {
+  // While Unravis restarts the recorder it is neither stopped nor missing: the buttons keep the place they had, switched off with a reason.
+  if (item.thisPc && item.restarting) return item.restarting.reason === 'start' || item.restarting.reason === 'stop' ? 'stopped' : 'on';
   if (session?.paused && item.thisPc) return 'paused';
   if (item.state.state === 'disk-low' && item.state.tone === 'bad') return 'disk';
   if (session?.room && item.thisPc) return 'room';
@@ -67,7 +69,7 @@ export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode
   // Off by choice or never set up: one fact, the state, and nothing else to read (DEV-12).
   if (card.off && card.id !== 'recorder') return [[L.state, card.off === 'setup' ? A.stateNotSetUp : A.off]];
   if (isNotKnown(card, item, mode)) return [[L.state, card.word]];
-  const state = rec === 'on' ? A.recorderOn : rec === 'paused' ? T.pausedWord : rec === 'disk' ? T.stoppedDisk : rec === 'service' ? T.stoppedService : card.word;
+  const state = item.thisPc && item.restarting ? card.word : rec === 'on' ? A.recorderOn : rec === 'paused' ? T.pausedWord : rec === 'disk' ? T.stoppedDisk : rec === 'service' ? T.stoppedService : card.word;
   let pairs: [string, string | undefined][];
   switch (card.id) {
     case 'recorder': pairs = [[L.state, state], [L.reads, interval && T.every(interval) || undefined], [L.lastReading, when(f?.lastSample)], [L.program, f?.version ?? (item.thisPc ? pc.recorderVersion : undefined)], [L.computer, f?.host ?? item.recorderHost], [L.targets, s?.targets?.map((t) => /^Tailscale/i.test(t.name) ? T.network : t.name).join(', ')]]; break;
@@ -123,6 +125,7 @@ export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mo
 }
 
 export function detailSay(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: Mode, rec: RecorderMode): string {
+  if (card.id === 'recorder' && item.thisPc && item.restarting) return '';
   if (card.id === 'recorder') return rec === 'paused' ? T.pausedSay : rec === 'room' ? T.room : rec === 'service' ? T.service : card.tone === 'good' ? '' : card.note;
   const floor = (item.thisPc ? pc.settings?.minFreePercent : undefined) ?? item.facts?.minFreePercent;
   // More than one place watched: the sentence comes with the summary (the recording drive first, then the quiet extras).

@@ -4,6 +4,8 @@
 </script>
 
 <script lang="ts">
+  import { restartGate } from '../lib/blackboxRestartGate.svelte';
+  import RestartWhy from './BlackboxRestartWhy.svelte';
   import { tick, untrack } from 'svelte';
   import { BlackboxError, blackboxApi, refusalText, type Settings } from '../lib/blackbox';
   import { loadItemsOnce } from '../lib/blackboxItemsApi';
@@ -176,10 +178,11 @@
       <div class="pbar" id="cap-bar" data-record-bar data-dirty="1">
         <span class="cue" data-record-cue>{leaveAsk ? DETAIL.answerAsk : T.notSavedYet}</span>
         {#if leaveAsk}{:else if ask}
-          <button type="button" class="primary-button" data-record-anyway disabled={busy} onclick={() => void save(true)}>{T.saveAnyway}</button>
+          <button type="button" class="primary-button" data-record-anyway disabled={busy || !!restartGate.reason} onclick={() => void save(true)}>{T.saveAnyway}</button>
           <button type="button" class="secondary-button" data-record-keep onclick={() => { ask = false; message = ''; }}>{T.keepEditing}</button>
         {:else}
-          <button type="button" class="btn primary" data-record-save data-act="cap-save" data-key="cap-save" disabled={busy} onclick={() => void save()}>{busy ? T.saving : T.save}</button>
+          <button type="button" class="btn primary" data-record-save data-act="cap-save" data-key="cap-save" disabled={busy || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-rec' : undefined} onclick={() => void save()}>{busy ? T.saving : T.save}</button>
+          <RestartWhy id="rst-why-rec" />
           <button type="button" class="btn" data-record-discard data-act="cap-discard" data-key="cap-discard" disabled={busy} onclick={discard}>{T.discard}</button>
         {/if}
         <span class="cap-status msg" class:bad role={bad ? 'alert' : 'status'} data-record-message>{message}</span>

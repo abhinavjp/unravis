@@ -21,11 +21,15 @@
   import DbChange from './BlackboxStatusDbChange.svelte';
   import TimeZone from './BlackboxStatusTimeZone.svelte';
   import StatusResult from './BlackboxStatusResult.svelte';
+  import RestartStrip from './BlackboxRestartStrip.svelte';
+  import { restartOf, restartHeadline, restartReason } from '../lib/blackboxRestart';
   import { countdown } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
-  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onCharts, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
+  let { item, cards, headline, initial, savedRedis = '', restartNote = '', pc, helpScripts, zone, when, onClose, onCharts, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
     item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
+    /** "Restarted. Recording again." once the recorder answers again after a restart (BL-1049). */
+    restartNote?: string;
     helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
     onClose: () => void; onCharts: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
     session: SessionState;
@@ -74,6 +78,18 @@
   const draft = $derived(db ? runner.drafts[db] : undefined);
   const refused = $derived(mode === 'signin' && card?.access !== 'denied');
   const waiting = $derived(status.waiting);
+  // BL-1049: the restart of the recorder on this PC. Neutral while it lasts, red only after the grace the server reports.
+  const restart = $derived(restartOf(item));
+  let again = $state(false);
+  $effect(() => { if (restart?.kind !== 'late') again = false; });
+  const shownHeadline = $derived(restart ? restartHeadline(restart, again) : headline);
+  const why = $derived(restartReason(restart));
+  async function checkAgain() {
+    await onRefresh();
+    again = restartOf(item)?.kind === 'late';
+  }
+  // The buttons that restart or stop the recorder, or save a change that restarts it.
+  const restarts = new Set(['start-rec', 'stop', 'stop-yes', 'save', 'ask-save']);
   const recorded = $derived(db && status.done?.kind === db ? status.done : undefined);
   /** The chip of the connection screen: Needs you while Windows is asked, Recording once it started. */
   const chip = $derived<{ tone: Tone; word: string } | undefined>(waiting ? { tone: 'idle', word: APPROVAL.chipWaiting } : recorded ? { tone: 'good', word: APPROVAL.chipDone } : undefined);
@@ -212,6 +228,7 @@
     }
     void runner.perform(b, screen, showGuide, kind);
   }
+  const gated = (b: Button): boolean => !!why && restarts.has(b.key);
   const footer = $derived(!card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
     : recorded ? [button('open-status', APPROVAL.openStatus, 'primary'), button('done-close', APPROVAL.close)]
     : form ? [button('test', FORM.test), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, 'primary')]
@@ -224,7 +241,7 @@
   {#snippet press()}
     <button type="button" class="btn {b.style ?? ''}" data-act={b.screen ? 'goto' : b.key === 'start-rec' ? 'rec-start' : b.key}
       data-tour={initial?.id === screen?.id && (b.key === 'g-check' || b.key === 'sub:db-change') ? 'connect-access' : undefined} data-to={b.screen?.view} data-id={b.screen?.id ?? screen?.id} data-key={b.key} data-primary={b.style === 'primary' ? '' : undefined}
-      aria-describedby={hint} disabled={!!status.busy && b.key !== 'approve-cancel' && (!b.screen || runner.mutation) || b.key === 'save' && !!status.failure?.blocked} onclick={() => act(b)}>
+      aria-describedby={hint ?? (gated(b) ? 'rst-why-f' : undefined)} disabled={!!status.busy && b.key !== 'approve-cancel' && (!b.screen || runner.mutation) || b.key === 'save' && !!status.failure?.blocked || gated(b)} onclick={() => act(b)}>
       {status.busy === b.key && !waiting && ['check', 'g-check', 'save', 'test'].includes(b.key) ? T.checking : b.label}
     </button>
   {/snippet}
@@ -251,6 +268,7 @@
     <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} />{/if}</h2>
   </div>
   <div class="pop-body" bind:this={body}>
+    {#if restart && screen}<RestartStrip view={restart} {again} onCheckAgain={() => void checkAgain()} />{/if}
     {#if screen && card}
       {#key screen.id + ':' + screen.view}
         {#if screen.view === 'detail'}
@@ -277,7 +295,8 @@
         {/if}
       {/key}
     {:else}
-      <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))}
+      <Overview {cards} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
+        restarting={!!restart} late={restart?.kind === 'late'} onCheckAgain={() => void checkAgain()} onOpen={(id) => navigate(screenFor(id))}
         {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
     {/if}
   </div>
@@ -285,9 +304,10 @@
     <div class="foot-row">
       <div class="foot-l">{#if !recorded}<button type="button" class="btn" data-act={screen ? 'back' : 'close'} data-key={screen ? 'back' : 'close'} onclick={() => maybeLeave(screen ? back : onClose)}>{screen ? BBW_TEXT.back : BB_TEXT.popClose}</button>{/if}</div>
       <div class="foot-r">
+        {#if why && (pending || status.stop || footer.some(gated))}<span class="foot-hint rst-why" id="rst-why-f">{why}</span>{/if}
         {#if pending}
           <span class="ask" id="ask-q">{T.ask}</span>
-          <button type="button" class="btn primary" data-act="ask-save" data-key="ask-save" aria-describedby="ask-q" onclick={() => void answerAsk('save')}>{T.save}</button>
+          <button type="button" class="btn primary" data-act="ask-save" data-key="ask-save" aria-describedby="ask-q{why ? ' rst-why-f' : ''}" disabled={!!why} onclick={() => void answerAsk('save')}>{T.save}</button>
           <button type="button" class="btn" data-act="ask-discard" data-key="ask-discard" aria-describedby="ask-q" onclick={() => void answerAsk('discard')}>{T.discard}</button>
           <button type="button" class="btn" data-act="ask-keep" data-key="ask-keep" aria-describedby="ask-q" onclick={() => void answerAsk('keep')}>{T.keep}</button>
         {:else if status.stop}

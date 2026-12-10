@@ -4,6 +4,8 @@
 </script>
 
 <script lang="ts">
+  import { restartGate } from '../lib/blackboxRestartGate.svelte';
+  import RestartWhy from './BlackboxRestartWhy.svelte';
   import { tick, untrack } from 'svelte';
   import { BlackboxError, blackboxApi, type Tone } from '../lib/blackbox';
   import {
@@ -329,7 +331,8 @@
         <div class="pbar" id="dk-bar" data-disks-bar data-dirty="1">
           <span class="cue">{leaveAsk ? DETAIL.answerAsk : T.notSavedYet}</span>
           {#if !leaveAsk}
-            <button type="button" class="btn primary" data-act="dk-save" data-key="dk-save" disabled={busy || !takes} onclick={() => void save()}>{busy ? T.saving : T.save}</button>
+            <button type="button" class="btn primary" data-act="dk-save" data-key="dk-save" disabled={busy || !takes || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-dk' : undefined} onclick={() => void save()}>{busy ? T.saving : T.save}</button>
+            <RestartWhy id="rst-why-dk" />
             <button type="button" class="btn" data-act="dk-discard" data-key="dk-discard" disabled={busy} onclick={discard}>{T.discard}</button>
           {/if}
           <span class="cap-status msg" class:bad id="dk-status" tabindex="-1" bind:this={statusEl} role={bad ? 'alert' : 'status'}>{message}</span>

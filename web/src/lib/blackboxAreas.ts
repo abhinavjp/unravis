@@ -9,7 +9,7 @@ import { diskSummary, type DiskSummary, type DisksStatus } from './blackboxDisks
 
 export type StatusArea = Exclude<TechCard['id'], 'sites'>;
 /** `off` marks a card that is off by choice ('off') or was never set up ('setup'): grey, never counted (DEV-12). */
-export type AreaCard = TechCard & { id: StatusArea; off?: 'off' | 'setup'; /** The Disk space card when more than one drive or path is watched (FID-22). */ disks?: DiskSummary };
+export type AreaCard = TechCard & { id: StatusArea; off?: 'off' | 'setup'; /** While the recorder restarts: the card shows its last reading ("Last known: ..."). `unknown` is a part that was not set up and cannot be checked now. */ stale?: boolean; unknown?: boolean; /** The Disk space card when more than one drive or path is watched (FID-22). */ disks?: DiskSummary };
 export const isOff = (c: AreaCard): boolean => c.off !== undefined;
 
 const DISK_WARN_PERCENT = 20;

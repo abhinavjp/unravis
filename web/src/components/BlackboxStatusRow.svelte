@@ -5,9 +5,18 @@
   import { BB_TEXT } from '../lib/copy/blackboxCopy';
   import Chip from './BlackboxStatusChip.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
+  import { restartHead, restartOf, restartReason } from '../lib/blackboxRestart';
 
-  let { item, cards, last, onOpen, onCharts }: { item: BlackboxItem; cards: AreaCard[]; last: string; onOpen: () => void; onCharts: () => void } = $props();
-  const row = $derived(statusRow(cards, item, last));
+  let { item, cards, last, restartNote = '', onOpen, onCharts }: { item: BlackboxItem; cards: AreaCard[]; last: string; restartNote?: string; onOpen: () => void; onCharts: () => void } = $props();
+  // BL-1049: while the recorder restarts the row is neutral, and red only after the grace the server reports.
+  const restart = $derived(restartOf(item));
+  const head = $derived(restart ? restartHead(restart) : null);
+  const row = $derived.by(() => {
+    const plain = statusRow(cards, item, last);
+    if (head) return { ...plain, tone: head.tone, word: head.text, on: false, line: head.counter ? head.sub + ' ' + head.counter : head.sub };
+    return restartNote && item.thisPc ? { ...plain, line: restartNote + ' ' + plain.line } : plain;
+  });
+  const why = $derived(restartReason(restart));
   const noReading = $derived(!item.facts?.lastSample);
   const wait = $derived(T.chartsWait(item.facts?.intervalSeconds));
 </script>
@@ -23,9 +32,9 @@
   <div class="row-btns">
     <button type="button" class="btn" data-open-for={item.id} data-act="open-status" aria-label={BB_TEXT.openStatus + ': ' + item.name} onclick={onOpen}>{BB_TEXT.openStatus}</button>
     <button type="button" class="btn" data-act="open-charts" data-where="row" data-charts-for={item.id} aria-label={T.chartsLabel(item.name)}
-      disabled={noReading} title={noReading ? wait : undefined} aria-describedby={noReading ? 'cc-row-' + item.id : undefined} onclick={onCharts}><Icon kind="chart" />{T.charts}</button>
+      disabled={noReading || !!why} title={noReading ? wait : why || undefined} aria-describedby={noReading || why ? 'cc-row-' + item.id : undefined} onclick={onCharts}><Icon kind="chart" />{T.charts}</button>
   </div>
-  {#if noReading}<p class="cc-note" id={'cc-row-' + item.id}>{wait}</p>{/if}
+  {#if noReading || why}<p class="cc-note" id={'cc-row-' + item.id}>{noReading ? wait : why}</p>{/if}
 </div>
 
 <style>

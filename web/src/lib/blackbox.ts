@@ -28,7 +28,7 @@ import { readSeriesBinary, SERIES_BINARY_TYPE, type SeriesRequest } from './blac
 
 const base = '/api/blackbox';
 
-export type PageState = 'running' | 'running-late' | 'stopped' | 'disk-low' | 'clock-differs' | 'not-found' | 'unreachable' | 'incomplete' | 'not-placed';
+export type PageState = 'restarting' | 'running' | 'running-late' | 'stopped' | 'disk-low' | 'clock-differs' | 'not-found' | 'unreachable' | 'incomplete' | 'not-placed';
 export type Tone = 'good' | 'warn' | 'bad' | 'idle';
 
 /** The nine states of A36, in the order the page documents them. */
@@ -82,6 +82,16 @@ export const wholePercent = (x: number): string => Math.round(x) + '%';
 
 export type LocationKind = 'folder' | 'share' | 'url';
 
+/** A restart that Unravis itself started on the recorder of this PC (status JSON `restarting`, internal/server/blackbox_restart.go). */
+export interface Restarting {
+  since: string;
+  /** What started it: apply, update, start, stop, level, keeper-handover or service-restart. */
+  reason: string;
+  waitingForWindows: boolean;
+  elapsedSeconds: number;
+  graceSeconds: number;
+}
+
 export interface BlackboxItem {
   id: string;
   name: string;
@@ -96,6 +106,10 @@ export interface BlackboxItem {
   addedAt: string;
   state: StateInfo;
   facts?: Facts;
+  /** Set while the recorder of this PC restarts after a change made here. Absent otherwise. */
+  restarting?: Restarting;
+  /** "Restarted. Recording again." on the one answer that sees the recorder back. */
+  restartNote?: string;
 }
 
 export interface ThisPc {
