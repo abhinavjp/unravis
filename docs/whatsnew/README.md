@@ -11,7 +11,7 @@ Add one file, `docs/whatsnew/fragments/<short-name>.json` (lower case, digits an
 ```json
 {
   "schema": 1,
-  "headline": "One plain line for the whole release (optional)",
+  "headline": "Charts now show what happened",
   "highlights": [
     {
       "label": "Charts",
@@ -25,6 +25,7 @@ Add one file, `docs/whatsnew/fragments/<short-name>.json` (lower case, digits an
 ```
 
 Write for someone who has never seen the app: no jargon, no ids, short sentences.
+Use at most eight words for the headline. Start each highlight with a sentence that says what the change means for the person reading it. Put command lines, flags and file names in the guide.
 A change nobody can see (build, tests, refactor) needs no file. Say "no visible change" in the pull request.
 
 ### Words or a picture (owner guideline, 9 Dec 2026)

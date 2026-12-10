@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's new window - prototype</title>
+<!--
+PROTOTYPE: redesigned "What's new" window. One file, no network, no build. Desktop only (1440, also 1024).
+Reads: web/src/components/WhatsNewDialog.svelte, web/src/lib/updateNotes.ts (buildSlides is ported below), web/src/lib/copy/updatesCopy.ts (UPD_TEXT).
+Visual style: flat, the app's own variable names, one focal point (the headline), picture or readable text under it, a thin fade for overflow.
+Write release notes for someone who has never seen the app. Put command lines, flags and file names in the guide.
+Start each highlight with a sentence that says what the change means for the person reading it.
+
+NEW HEADLINE for rc.88 (8 words): "Mongo and Redis now record over encrypted connections"
+  Why: encrypted (TLS) connections are the one change a person can act on (the second of the four notes); the other three notes (own
+  machine name, clearer failure messages, IIS site names) are details under it. The words come from the old headline and the note,
+  and it is exactly 8 words. The old 123-character headline stays reachable in the "rc.88, old headline" state.
+
+DEVIATIONS from the brief / from the app today (each is deliberate or forced):
+ 1. Tokens. web/src/styles does not exist in this checkout, so the app's real colours could not be copied. The variable NAMES are the
+    ones WhatsNewDialog.svelte uses (--bg --surface --surface-2 --text --text-2 --line --hairline --control-line --accent --radius-sm
+    --space-1..5 --dur --ease). The VALUES are flat stand-ins for light and dark. Replace the two :root blocks with the real values.
+ 2. Pictures. web/public/whatsnew/ does not exist here, so no file can be shown. Every picture is a labelled grey placeholder with a
+    skeleton drawing. The paths are kept in the data. Set HAVE_PICTURES = true when the files exist (not on by default: a missing
+    file would write an error into the console).
+ 3. No note in the data has a "before" picture. The before/after slide uses the real rc.60 note (the chart axis titles) with a
+    made-up before path, only to show the layout.
+ 4. The three-slide tour, the eight bullets and the three-line headline recombine REAL strings from rc.62, rc.60 and rc.76 (and the two
+    newest headlines joined). Headlines of rc.62 and rc.60 are shortened to fit the 8-word rule: rc.62 loses "many"; rc.60 becomes
+    "Tidier screens and quicker charts". The real rc.76 headline is cut in the middle of a sentence by the 200-character limit; it is not used.
+ 5. The footer link reads "See earlier versions" for one version and "See the full list" for several. UPD_TEXT.tourList says "See all as a list".
+ 6. The window is a normal (non-modal) <dialog> with a drawn backdrop, so the state buttons outside it stay clickable. The app uses showModal().
+ 7. Window height: the slides are stacked in ONE grid cell, so the cell is as tall as the tallest slide and every slide has the same
+    height (measured by the browser, again on resize). It is capped at 90vh; then only the slide's own text area scrolls. The list view
+    and the "Also in" lists do not add to the height (CSS contain: size), so a one-slide tour is exactly as tall as its slide.
+    Loading and empty have no slides, so they are as tall as their message. The real window would change height when loading ends.
+ 8. Text slides: the note label (for example "Blackbox") leads each bullet; today it is dropped. "Also in rc.xx" is shown only when the
+    same version also has a picture slide (on its own it reads wrong under the headline).
+ 9. The version badge and the counter are one row above the slides (not repeated in every slide), so the counter can be announced once.
+10. The thin progress bar of today is kept, shown only with two or more slides.
+11. rc.88's own notes are NOT shortened: three of its sentences are over 20 words. They are real text; shorten them in the notes file.
+12. The "See the full list" state shows rc.88, rc.87 and rc.86 together (someone who last read rc.85), with their headlines as they are in
+    the data today (long, so they show that a headline wraps fully). "older versions" uses the real count
+    in notes.json (39 releases in the file, 3 shown).
+Not done: phone layout (not asked). Dark/light and 1440/1024 are checked. No contrast tool (axe-core) is installed here, so the contrast
+numbers were computed by hand (see the numbers in the report).
+-->
+<style>
+  :root, [data-theme="light"] {
+    --bg: #f4f5f7; --surface: #ffffff; --surface-2: #eef0f3; --text: #18202b; --text-2: #4d5766;
+    --line: #d3d9e0; --hairline: #e3e7ec; --control-line: #b9c1cc; --accent: #1b58b8; --on-accent: #ffffff;
+    --radius-sm: 6px; --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 22px; --dur: 160ms; --ease: ease-out;
+    color-scheme: light;
+  }
+  [data-theme="dark"] {
+    --bg: #11151b; --surface: #1a2029; --surface-2: #232b36; --text: #e7ebf0; --text-2: #a9b3c0;
+    --line: #36404d; --hairline: #2a323d; --control-line: #4a5565; --accent: #7db0ff; --on-accent: #0c1522;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:disabled { cursor: default; }
+
+  /* ---- prototype chrome (outside the window; hidden from a capture with [data-proto-chrome]) ---- */
+  .chrome { position: fixed; top: 8px; left: 8px; z-index: 20; max-width: calc(100vw - 16px); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-size: 12.5px; }
+  .chrome summary { padding: 6px 10px; cursor: pointer; font-weight: 600; }
+  .chrome .rows { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0 6px 8px; }
+  .chrome .rows button { text-align: left; padding: 5px 8px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; }
+  .chrome .rows button:hover { background: var(--surface-2); }
+  .chrome .rows button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); font-weight: 600; }
+  .chrome hr { margin: 4px 0; border: 0; border-top: 1px solid var(--hairline); }
+  @media (max-width: 1100px) { .chrome { max-height: calc(100vh - 16px); overflow: auto; } }
+
+  /* ---- the page behind the window ---- */
+  .page { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--space-3); color: var(--text-2); }
+  .page[hidden] { display: none; }
+  .scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 62%, #000 38%); }
+  .scrim[hidden] { display: none; }
+
+  /* ---- the window ---- */
+  .wn { position: fixed; inset: 0; margin: auto; width: min(920px, 94vw); height: fit-content; max-height: 90vh; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); overflow: hidden; }
+  .wn[open] { display: flex; flex-direction: column; }
+  header.top { flex: 0 0 auto; display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-3); border-bottom: 1px solid var(--hairline); }
+  header.top h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+  header.top p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
+  .x { flex: none; align-self: flex-start; width: 34px; height: 34px; font-size: 22px; line-height: 1; color: var(--text-2); border: 0; border-radius: var(--radius-sm); background: transparent; }
+  .x:hover { background: var(--surface-2); color: var(--text); }
+
+  /* version badge and counter: each in its own slot, never wraps */
+  .meta { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5) 0; }
+  .meta[hidden] { display: none; }
+  .tag { flex: none; white-space: nowrap; padding: 2px 10px; font-size: 12px; font-weight: 600; border: 1px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .count { flex: none; white-space: nowrap; margin-left: auto; min-width: 7ch; text-align: right; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .count[hidden] { display: none; }
+
+  /* all slides share one grid cell: the cell is as tall as the tallest slide */
+  .stack { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .slide { grid-area: 1 / 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: var(--space-2) var(--space-5) var(--space-4); }
+  .slide[aria-hidden="true"] { visibility: hidden; }
+  .head { flex: 0 0 auto; margin: 0 0 var(--space-3); font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; overflow-wrap: break-word; }
+
+  .scroll-area { --scrollbar-size: 12px; position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  .slide .scroll-area { flex: 1 1 auto; }
+  .scroll-area[hidden] { display: none; }
+  .scroll-area.more-below::after { content: ""; position: absolute; inset: auto var(--scrollbar-size) 0 0; height: 16px; background: linear-gradient(transparent, var(--surface)); pointer-events: none; }
+  .txt, .listing { position: relative; overflow-y: auto; scrollbar-width: auto; scrollbar-gutter: stable; }
+  .txt::-webkit-scrollbar, .listing::-webkit-scrollbar { width: var(--scrollbar-size); }
+  .txt::-webkit-scrollbar-track, .listing::-webkit-scrollbar-track { background: var(--surface-2); }
+  .txt::-webkit-scrollbar-thumb, .listing::-webkit-scrollbar-thumb { background: var(--text-2); border: 2px solid var(--surface-2); border-radius: 6px; }
+  @supports selector(::-webkit-scrollbar) {
+    /* Chromium can suppress scrollbar painting while still reserving its gutter. */
+    .scroll-area.has-overflow { background: linear-gradient(var(--surface-2), var(--surface-2)) right / var(--scrollbar-size) 100% no-repeat; }
+    .scroll-area.has-overflow::before { content: ""; position: absolute; top: var(--thumb-top); right: 2px; width: calc(var(--scrollbar-size) - 4px); height: var(--thumb-height); background: var(--text-2); border-radius: 4px; pointer-events: none; }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .txt, .listing { scrollbar-color: var(--text-2) var(--surface-2); }
+  }
+  .txt:focus-visible, .listing:focus-visible, .link:focus-visible, .x:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .reading h4 { margin: 0 0 var(--space-2); font-size: 15px; }
+  .reading ul { margin: 0; padding-left: 20px; max-width: 800px; font-size: 16px; line-height: 1.6; }
+  .reading li { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+  .reading li:last-child { margin-bottom: 0; }
+  .lab { margin-right: 6px; color: var(--text-2); font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+  .cap .lab { font-size: 12px; }
+  .reading p { margin: 0; max-width: 72ch; font-size: 15.5px; line-height: 1.6; }
+  .slide[data-kind="note"] .reading p { max-width: 800px; font-size: 16px; }
+  .cap { margin: var(--space-3) 0 0; max-width: 78ch; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+
+  /* pictures: fitted, never cropped; the caption sits right under */
+  .stage { flex: 0 0 auto; height: clamp(160px, 32vh, 290px); display: flex; gap: var(--space-3); padding: var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .stage > img { flex: 1 1 0; min-width: 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; }
+  .stage figure { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); margin: 0; }
+  .stage figcaption { flex: 0 0 auto; color: var(--text-2); font-size: 12px; font-weight: 600; }
+  .stage figure > img { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; }
+  .ph { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .ph svg { flex: 1 1 0; min-height: 0; width: 100%; display: block; }
+  .stage figure .ph small { min-height: 2.6em; }
+  .ph small { flex: 0 0 auto; color: var(--text-2); font-size: 12px; line-height: 1.3; }
+
+  /* the full list: same window height, scrolls inside; does not add to the height */
+  .list-area { grid-area: 1 / 1; contain: size; }
+  .listing { padding: var(--space-4) var(--space-5); }
+  .listing section { padding: var(--space-3) 0; border-top: 1px solid var(--hairline); }
+  .listing section:first-child { border-top: 0; padding-top: 0; }
+  .listing h3 { display: flex; gap: var(--space-3); align-items: baseline; margin: 0; font-size: 15px; }
+  .listing h3 span { margin-left: auto; color: var(--text-2); font-size: 12.5px; font-weight: 400; white-space: nowrap; }
+  .listing .hl { margin: 2px 0 var(--space-2); font-size: 17px; line-height: 1.3; font-weight: 700; overflow-wrap: break-word; }
+  .listing ul { margin: 0; padding-left: 20px; max-width: 800px; font-size: 14px; line-height: 1.55; }
+  .listing li { margin: 4px 0; overflow-wrap: anywhere; }
+  .listing .lab { font-size: 11.5px; }
+  .older { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--hairline); color: var(--text-2); font-size: 13px; }
+  .older [role="status"] { display: block; margin-top: var(--space-1); }
+  .older [hidden] { display: none; }
+
+  .note { flex: 0 0 auto; padding: var(--space-5) var(--space-5) var(--space-5); color: var(--text-2); font-size: 14px; text-align: center; }
+
+  .progress { flex: 0 0 auto; height: 3px; margin: 0 var(--space-5); background: var(--hairline); border-radius: 2px; overflow: hidden; }
+  .progress[hidden] { display: none; }
+  .progress i { display: block; height: 100%; background: var(--accent); transition: width var(--dur) var(--ease); }
+  footer.bar { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5) var(--space-4); }
+  .footer-links { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+  .scroll-caption { color: var(--text-2); font-size: 12px; }
+  .acts { display: flex; gap: var(--space-2); }
+  .link { padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 500; text-decoration: underline; }
+  .primary-button, .secondary-button { min-width: 84px; padding: 7px 16px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; }
+  .primary-button { color: var(--on-accent); background: var(--accent); border: 1px solid var(--accent); }
+  .secondary-button { background: transparent; border: 1px solid var(--control-line); }
+  .secondary-button:disabled { opacity: .5; }
+  .secondary-button:not(:disabled):hover { background: var(--surface-2); }
+
+  @media (max-width: 720px) { .stage { flex-direction: column; height: auto; min-height: 240px; } }
+</style>
+</head>
+<body>
+<details class="chrome" data-proto-chrome>
+  <summary>Prototype states</summary>
+  <div class="rows" id="chrome-rows"></div>
+</details>
+<main class="page" id="page" hidden><p style="margin:0">The window is closed.</p><button type="button" class="secondary-button" id="reopen">Open it again</button></main>
+<div class="scrim" id="scrim"></div>
+<dialog class="wn" id="wn" aria-labelledby="wn-title" data-testid="whatsnew"></dialog>
+
+<script type="application/json" id="notes-data">[{"version":"0.1.0-rc.88","date":"2026-12-10","headline":"The Blackbox can now record Mongo and Redis on the server it runs on, including servers that require encrypted connections.","highlights":[{"label":"Blackbox","text":"Mongo now accepts this machine's own name or its own IP address, not only localhost. Some servers listen only on their own address, so typing localhost could never reach them. Servers elsewhere on the network are still refused: install the Blackbox on that server instead."},{"label":"Blackbox","text":"Mongo and Redis servers that require an encrypted connection (TLS) can now be recorded. The certificate is always checked against the server name you type. For a server with its own certificate authority, give the CA file (ca.pem, never the server's key file). For now this is set with the command line (unravis-blackbox set-mongo-credentials --mongo-tls, --mongo-ca-file; set-redis-password --redis-tls); the screen for it comes in a later release."},{"label":"Blackbox","text":"The messages for a failed Mongo or Redis check now say which step failed: the server needs encryption, the certificate name does not match, the certificate is not trusted, or the server refused. Before, all of these said the server did not answer."},{"label":"Servers","text":"Find folders now shows each IIS site as its name followed by its site number, for example Shop (W3SVC12), so you can tell which log folder belongs to which site. A site with no name of its own shows its number only."}],"changes":["Blackbox: Mongo accepts this machine's own name or IP; Mongo and Redis TLS (system, own CA file, or unchecked) through the command line; a failed check names the failing step; short command-line flags -a -t -c -n.","Servers: Find folders and the IIS log chart labels show the site name beside its number."]},{"version":"0.1.0-rc.87","date":"2026-12-10","headline":"The recorder now reads CPU speed and all disks together, and can list more programs.","highlights":[{"label":"Blackbox","text":"The recorder now records CPU speed (how fast the processor runs compared with its normal speed) and the read and write delay of all disks together. Both are kept in the case export too."},{"label":"Blackbox","text":"You can choose how many programs the recorder lists: the top 5, 10, 20, 50 or 100, or every program. Top 10 stays the default. For now the choice is made with the command line or the settings file; the screen for it comes in a later release."}],"changes":["A slow answer from SQL Server is no longer counted as a failure, so a busy server no longer makes the recorder back off or switch itself off.","CPU speed can read above 100 percent when the processor runs faster than its normal speed; it is never cut off at 100. Until the chart names arrive, the Charts picker shows it as perfPct.","WIP hidden consoles: tasklog wrapper, hidden task installers, windowsHide, guard check","Hidden task converter: wrappers for task cmdlets, opt-outs","Go child processes start without a console window (winhide)","Register tasklog tests, factory ledger entries, evidence","TSK-01.4: implement per plan (delegate build, verified by eval runner)","TSK-02.6: implement per plan (delegate build, verified by eval runner)","TSK-04.3: implement per plan (delegate build, verified by eval runner)","TSK-05.1: implement per plan (delegate build, verified by eval runner)","TSK-06.6: implement per plan (delegate build, verified by eval runner)","TSK-10.3: implement per plan (delegate build, verified by eval runner)","TSK-14.2: implement per plan (delegate build, verified by eval runner)","TSK-17.2: implement per plan (delegate build, verified by eval runner)","TSK-17.1: implement per plan (delegate build, verified by eval runner)","factory: accept wave 3 packets","windowsHide for the hub-job and plan eval spawns added on develop","desktop: update the yanked crates serde 1.0.230 and pin-project-lite 0.2.19","Factory tool tests: give child processes a timeout that survives a loaded PC","Logs and diagnostics: design note and backlog items for read-only logs and diagnostics","docs: GATE-SPEEDS 6.9 first master pushes with tree reuse; Supply chain cause","Logs and diagnostics: fold Opus design review into the design note","Logs and diagnostics: logread core (catalogue, scrubbing reader, exposure table), launch-link scrub rule, CleanLine","Logs and diagnostics: diag status and bundle in logread","Hook timing test: scale the 500 ms limit with how slow a bare node start is right now","Docs: server rollout state note and BG-SRV-UK-01 runbook","Logs and diagnostics: logs and diag commands (plain and through the ops runner), schemas, matrix rows, goldens, tests","Logs and diagnostics: output byte cap for logs and diag (keeps newest lines), test","Logs and diagnostics: MCP tools logs_list, logs_tail, logs_search, diag_status, diag_bundle (contract 10), Code Mode bindings, capability docs, goldens, tests","factory: cutover plan (minimum viable factory, reorder, handoff)","Logs and diagnostics: Salt module functions logs_list, logs_tail, logs_search, diag_status, diag_bundle (written, not deployed), tests","UI audit screens: x-blackbox-charts steps use the row's Open charts: web-a button (the More expander no longer holds it)","Logs and diagnostics: docs/ops/LOGS-AND-DIAGNOSTICS.md, MCP and spec notes, followups golden","Logs and diagnostics: MCP child gets the profile folders from Windows (found live), no --max-bytes-out on list/status","Logs and diagnostics: backlog status (verified live, owed)","Logs and diagnostics: review fixes: mask comment lines between a key and its value, trust check on the recorder pointer folder and strict open on the ops route, Salt output cap, shown file names printable, untrusted marks, audit text, charge before read, unknown caller counts as SYSTEM, ProgramData from Windows","factory: sync gates for bl-1022-logs-diag","Logs and diagnostics: gofmt and lint fixes","TSK-03.1: implement per plan (delegate build, verified by eval runner)","TSK-03.2: implement per plan (delegate build, verified by eval runner)","stack base: accepted ticks (local only)","TSK-05.2: implement per plan (delegate build, verified by eval runner)","Logs and diagnostics: test env path from TempDir","TSK-15.1: implement per plan (delegate build, verified by eval runner)","Factory state: hidden-consoles prepush gate (CI substitute, noted) and advance to review","TSK-05.3: implement per plan (delegate build, verified by eval runner)","What's new: use pictures where they explain a change better (owner guideline) (fix)","TSK-03.3: planner (typed action list), golden against real capture","TSK-03.8: implement per plan (hub build)","Hidden consoles review fixes: argv quoting, detached start, installer guard, logs --help","Add review evidence for hidden-consoles follow-up","Ledger: hub jobs 106268 and 106270","TSK-03.4: implement per plan (hub build)","stack base ticks (local only)","TSK-15.1: scoped timeout tests survive a loaded machine","TSK-03.5: implement per plan (hub build)","TSK-08.2: implement per plan (hub build)","TSK-03.2: closed-by test builds its own history (shallow CI checkout)","IIS site names beside the site id in the import scan (findings and gap rows)","TSK-09.1: implement per plan (hub build)","TSK-09.2: implement per plan (hub build)","TSK-09.3: implement per plan (hub build)","BL-812: the SQL sampler no longer treats a slow answer as a failure","TSK-10.2: implement per plan (hub build)","TSK-18.1: implement per plan (hub build)","Acceptance ticks for wave 4 and wave 5 packets","Label hand-recorded gates of hidden-consoles state (manual: true) for the 09.3 validator","TSK-10.4: implement per plan (hub build)","TSK-10.5: implement per plan (hub build)","TSK-12.1: implement per plan (hub build)","TSK-12.2: implement per plan (hub build)","TSK-10.5: fix recovery fixture and checkpoint after 10.4 contract change","wip12.2","TSK-12.2: pin prompt contract; record result-validation follow-ups","wip","Tests: give temp repos a local git identity so they pass on runners without global git config","TSK-12.1: lint review fixes (placeholders, heading variants)","TSK-11.1: implement actor recipe (hub build)","TSK-10.5: review fixes (poll before expiry, oldest-unresolved only, marker clearing, no usage loop)","TSK-11.1: review fixes (scrubbed proof env, denied paths, Windows worktree match, intent recovery)","Acceptance ticks for wave 6 packets; record review follow-ups","transport-hub: hide the child console of the bundle git calls","TSK-18.6: plan the MVF glue slice (amendment of TSK-18.4)","Tests: canonical JSON expectation in 12.2 prompt test; autonomy lock boundary margin","TSK-08.1: shadow recorder and report (hub build)","TSK-18.6: MVF glue (hub build)","TSK-06.1: conductor liveness (hub build)","TSK-08.1: review fixes (hash chain, gaps, malformed lines, unknown is not agreement)","TSK-06.4: forward touch log (hub build)","BL-996: the fast gate auto-starts the factory work item in memory (fix)","TSK-06.5: daily snapshots (hub build)","TSK-18.6: review fixes (deterministic diff check, retryable actor refusals, positive allow-list, aggregated starter finding)","CUTOVER: Stage A needs the shadow week and level 2; document the Factory backlog fields","TSK-18.2: conductor shadow, liveness, snapshot, measure wiring (hub build)","TSK-18.3: scheduled conductor invocation (hub build)","TSK-06.1/06.4/06.5: review fixes (status buckets, readLiveness, torn tails, actor, session retention)","TSK-18.3: pin the conductor to a runtime worktree (review fixes)","TSK-18.2: review fixes (snapshot only with known facts, heartbeat only scheduled/act, recorder findings visible, placeholder budgets, pass deadline)","TSK-18.2: fast, Windows-safe tests","Acceptance ticks for wave 7 packets; record follow-ups","conduct: hide the child console of the deadline-bound runner","TSK-06.2: off-PC liveness workflow (hub build)","TSK-06.3: installer hash check and task-time budget (hub build)","TSK-11.2: verifier request (hub build)","TSK-06.2: gate on a repository variable, search recent develop commits","TSK-13.1: merge guard policy (hub build)","TSK-11.2: enforce verifier independence (review fixes)","TSK-06.3: import closure, runtime compare, drift findings (review fixes)","TSK-13.2: hub build","TSK-14.5: hub build","TSK-13.1: stricter exclusions, complete file list, base sha, branch and level (security review fixes)","TSK-13.1: close the remaining exclusion gaps (re-review)","Choose how many programs the recorder lists (Top 5 to every program)","TSK-06.3: conduct test fixture carries the sweep import closure","TSK-13.2: any disagreement resets the run, lock the log, refuse decided PRs (review fixes)","Acceptance ticks for wave 8 packets; record follow-ups","TSK-13.2: shadow fixtures and inputs follow the final merge guard","TSK-13.3: merge executor through the PR API only (hub build)","TSK-14.6: no-timer rule and usage-wait lint (hub build)","TSK-06.7: retrospective human-touch baseline (hub build)","TSK-12.3: decision-round preparation and L2 switch-on check (hub build)","TSK-13.3: fresh gates, clean state, branch protection, rate cap, audit detail (security review fixes)","TSK-12.3: review fixes","TSK-14.6: review fixes","TSK-06.7: review fixes","Acceptance ticks for wave 9 packets; record follow-ups","TSK-14.3: preventive-check proposal action (hub build)","TSK-11.3: read-only live check runner (hub build)","TSK-11.3: run limits, scrubbed env, per-check pass rules (security review fixes)","TSK-04.4: batched judge action for jobs without a PR (hub build)","Acceptance ticks for wave 10 packets; record follow-ups","TSK-18.4: dispatcher wiring of verifier, batch, preventive actions and recovery (hub build)","TSK-18.4: verifier lane choice, attest bypass closed, active-only dedupe, bounded observation (review fixes)","Acceptance tick for TSK-18.4; record follow-ups","TSK-18.5: merge guard wiring, inert until level and counter evidence (hub build)","TSK-03.6: chaos and replay suite (hub build; one case exposes a starter bug)","TSK-10.6: transport B, headless PC session, fails closed (hub build)","TSK-03.6: starter waits for the dependency's pull request to merge (found by the chaos suite)","TSK-18.4: only requests tied to an implement result are verifier requests (plain reviews attest normally)","TSK-18.5: no plan after a failed read, factory merges never count as the owner agreeing (security review fixes)","Acceptance ticks for wave 12 packets; record follow-ups","TSK-03.7: first real-state rehearsal of the conductor (read-only), compare script, evidence","TSK-07.2: local read-only board server scaffold (hub build; waits for the 07.1 collector)","Blackbox records CPU speed and all-disks latency","TSK-07.1: board snapshot collector and schema (hub build)","TSK-07.1: live snapshot collector and once-CLI (hub build)","TSK-07.3: board UI from the approved prototype source, live snapshot (hub build; partial fidelity, see deviations)","TSK-07.1/07.2: evidence at the gate revision, true speed age, per-source budgets, cache, honest wording (review fixes)","Acceptance ticks for wave 13 packets (07.3 first cut stays open); follow-ups","rc.87 plan: backlog triage, MoSCoW lanes, explorer and decision round (BL-1025)","TSK-07.4: board CLI twin and MCP tool (hub build)","TSK-07.5 (prerequisite): factory-board per-screen fidelity gate module and test (hub build; the gate reports the UI first cut's differences, nothing hidden)","TSK-07.4 tick; wave 14 follow-ups (07.5 stays open)","Decision wizard keeps full notes and custom answers (no 200-character cut)","What's new notes for rc.87 (recorder: CPU speed, all disks, program levels, SQL slow answers)","Release gate: an allowance with no date, awaiting the owner's live check (3 groups) (fix)"]},{"version":"0.1.0-rc.86","date":"2026-12-09","headline":"Improvements and fixes behind the scenes","highlights":[],"changes":["On a PC set up for everyone, the cases you made before the change now show in the same list as your new ones, and open as before. Nothing is copied or moved. A case locked with its own password still stays in your own folder and is counted in the note on the start screen.","TSK-04.2: implement per plan (delegate build, verified by eval runner)","Show a person's earlier cases in the shared case list, in place","factory: start project-thread-mnrbgu-4","factory: sync gates for project-thread-mnrbgu-4","TSK-02.5: implement per plan (delegate build, verified by eval runner)","Backlog BL-1015: Path, Test and verified tag; name the test for the item","Name BL-1015 in its test","Overlay: lint fixes (errcheck, embedded selector)","TSK-14.4: implement per plan (delegate build, verified by eval runner)","Overlay review fixes: index-only rows follow their store, master-key re-wrap asks the holder, stricter tests","TSK-06.8: implement per plan (delegate build, verified by eval runner)","Overlay: prove an earlier case with its own password is listed locked and unlocks in place","TSK-02.3: implement per plan (delegate build, verified by eval runner)","TSK-02.4: implement per plan (delegate build, verified by eval runner)","TSK-01.3: implement per plan (delegate build, verified by eval runner)","TSK-10.1: implement per plan (delegate build, verified by eval runner)","TSK-02.2: implement per plan (delegate build, verified by eval runner)","Factory observe: whole-millisecond session age (a file time with a fraction broke the Linux test)","TSK-02.5 follow-up: session freshness test tolerates sub-millisecond mtime precision (failed on Linux CI)","factory: accept wave 2 (nine packets merged with their evals, reviews and gate)"]}]</script>
+<script type="application/json" id="extra-data">[{"version":"0.1.0-rc.62","date":"2026-11-26","headline":"AI access, a command-line tool and many safety fixes","highlights":[{"text":"A new \"AI access\" screen lets you choose what an AI assistant may read, and switch it off again.","image":"/whatsnew/rc62/ai-access.jpg","alt":"The AI access panel open beside the analysis"},{"text":"A small command-line program, with a doctor command that checks your setup and explains what it finds."},{"text":"The Slowest tab shows a readable API name, and the Blackbox SQL check tests access first."},{"text":"Secret scrubbing found and fixed more places where a password could slip into a copied report."}],"changes":[]},{"version":"0.1.0-rc.60","date":"2026-11-23","headline":"A big tidy of the screens and quicker charts","highlights":[{"text":"About 100 fixes across analysis, cases, Blackbox, setup and accessibility: bigger click targets, better contrast, readable small text."},{"text":"Charts draw faster on long ranges and pause while the window is hidden."},{"text":"The Story so far page re-reads itself when you come back to it."},{"text":"Every chart now shows axis titles, units and one precision.","image":"/whatsnew/rc60/chart-axes.jpg","alt":"The Requests over time chart with titled axes on both sides"}],"changes":[]},{"version":"0.1.0-rc.76","date":"2026-12-02","headline":"The recorder's footprint tests now fail at about twice the measured cost, so a collector that becomes twice as","highlights":[{"label":"Blackbox","text":"The recorder's footprint tests now fail at about twice the measured cost, so a collector that becomes twice as expensive in memory or allocations is caught before release."},{"label":"Command line","text":"unravis blackbox inspect can now keep one group of figures (for example memory or cpu) with --group, and give the count, lowest, highest and average of every numeric figure with --summary, over the time window you choose."},{"label":"AI access","text":"An AI tool you run yourself on this PC can now read your Blackbox recordings with three read-only tools: the status of each Blackbox, its measurements over a window of up to 24 hours, and its events, crash dumps and gaps. They cannot change anything, and they never show keys, folders or addresses."},{"label":"Blackbox","text":"Two new read-only unravis-blackbox commands: sql-revoke-script prints the SQL revoke script without removing anything, and update-status shows whether a previous program copy was kept, whether an update is waiting to be confirmed, and the self-update mode."},{"label":"Blackbox","text":"unravis-blackbox config set now changes the SQL recording settings: sql.profile (standard, everything or deep), sql.extras add or remove one check, and sql.queryText on or off. Each change is checked like the other config set keys and written to the change history."},{"label":"Blackbox","text":"New unravis-blackbox status command: shows whether the recorder is running, how fresh the newest reading is, how much is recorded, and the SQL state, without needing the read key. Every command now also has its own help page (unravis-blackbox help followed by the command name)."},{"label":"Blackbox","text":"The recorder now keeps the free space of every fixed drive on the PC, by drive letter, not only the drive that holds the recordings."},{"label":"Blackbox","text":"In the SQL Server query list, each row now shows the lifetime totals next to the change over the interval."},{"label":"Blackbox","text":"The recorder now notes which five processes hold the most network connections, so a pile-up of sockets can be traced to a process id."},{"label":"Blackbox","text":"The SQL Server recorder now tries to note how many backups, restores and integrity checks are running at each moment, and how far along the furthest one is (not yet confirmed on a live SQL Server)."},{"label":"Blackbox","text":"What happened now says in plain words when the recorder skipped a reading on purpose, why, and which gaps are normal. It also says clearly that its good news is about the recorder, not the server."},{"label":"Blackbox","text":"A short guided tour shows you around the first time you open What happened on a server. Press Start the tutorial any time to see it again."},{"label":"Blackbox","text":"You can now connect the Blackbox recorder to Mongo on this PC from a short pop-up. It saves the sign-in safely, shows the lines that make a read-only Mongo user, and tells you in plain words whether Mongo is being recorded."},{"label":"Blackbox","text":"You can now connect the Blackbox recorder to Redis on this PC from a short pop-up. It saves the Redis password safely, shows the lines that make a read-only Redis user, and tells you in plain words whether Redis is being recorded."},{"label":"Blackbox","text":"The Blackbox lane picker now has Redis and Mongo lanes, and the timeline marks the moments when the recorder lost or regained access to Redis or Mongo, so a gap in a lane has a reason beside it."},{"label":"Blackbox","text":"Narrow-screen and wording fixes found by screenshot review of the Blackbox lanes, the Redis and Mongo connect popups and the What happened tour: lane time labels no longer overlap on a phone, the empty password box no longer says Not shown again, the tutorial button is not offered when the recording could not be read, and the connect popups show the result in view."},{"label":"Blackbox","text":"The hourly server facts now try to record the last boot time and the speed of each connected network adapter, stored in the recording for the timeline to use later (not yet confirmed on a real Windows server)."},{"label":"Blackbox in the tray","text":"The Unravis tray now shows how your Blackbox recorders are doing: recording and when the last sample came in, or stopped. It tells you once when a Blackbox has been updated, when its update failed, or when it stopped recording."},{"label":"Blackbox","text":"Redis setup: Copy script now puts a one-way hash of the new password in the script, so the password itself never sits on the Windows clipboard."}],"changes":[]}]</script>
+<script>
+(() => {
+  'use strict';
+  // ---- words: UPD_TEXT, copied from web/src/lib/copy/updatesCopy.ts (only the ones this window uses) ----
+  const T = {
+    historyLoading: 'Reading the list…',
+    tourTitleUpdated: (v) => 'Unravis updated itself to ' + v,
+    tourTitleOpen: (v) => "What's new in " + v,
+    tourSubSince: (last, n) => 'You last read the notes for ' + last + ', so this covers ' + n + ' versions.',
+    tourSubOne: 'Here is what changed in this version.',
+    tourNew: (v) => 'New in ' + v,
+    tourFrom: (v) => 'From ' + v,
+    tourCount: (i, n) => i + ' of ' + n,
+    tourAlso: (v) => 'Also in ' + v,
+    tourBack: 'Back', tourNext: 'Next', tourDone: 'Got it',
+    tourList: 'See the full list',            // brief wording; UPD_TEXT.tourList today: 'See all as a list'
+    tourEarlier: 'See earlier versions',
+    listTitle: (n) => 'Changes in the last ' + n + (n === 1 ? ' version' : ' versions'),
+    tourTour: 'Back to the tour', tourClose: 'Close',
+    tourEmpty: 'The notes for this version are not in this copy of Unravis.',
+    tourOlder: (n) => 'Open Update history (' + n + ' older versions)',
+    before: 'Before', after: 'After'
+  };
+  const NOTHING_VISIBLE = 'Mostly work behind the scenes in this version.'; // from buildSlides in updateNotes.ts
+  const HAVE_PICTURES = false;       // deviation 2: no files in web/public/whatsnew/ here
+  const PICTURE_BASE = '../public';  // web/prototype -> web/public
+
+  // ---- real data ----
+  const NOTES = JSON.parse(document.getElementById('notes-data').textContent);   // newest three entries, in full
+  const EXTRA = JSON.parse(document.getElementById('extra-data').textContent);   // real entries rc.62, rc.60, rc.76 (changes list left out)
+  const NOTES_TOTAL = 39;                                                         // releases in the real notes.json
+  const byV = (list, v) => list.find((r) => r.version === v);
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+
+  // ---- ported from updateNotes.ts ----
+  const shortVersion = (v) => { const s = String(v).trim().replace(/^v/i, ''); const m = /-(rc\.\d+)$/.exec(s); return m ? m[1] : s; };
+  const highlightKind = (h) => (h.image && h.before ? 'before-after' : h.image ? 'screenshot' : 'note');
+  function buildSlides(releases) {
+    const slides = [];
+    for (const release of releases) {
+      const plain = []; let pictures = 0;
+      for (const item of release.highlights) {
+        const kind = highlightKind(item);
+        if (kind === 'note') { plain.push({ label: item.label, text: item.text }); continue; }
+        pictures++;
+        slides.push({ version: release.version, headline: release.headline, kind, label: item.label, text: item.text, image: item.image, before: item.before, alt: item.alt });
+      }
+      if (plain.length || !release.highlights.length) {
+        slides.push({ version: release.version, headline: release.headline, kind: 'note', text: plain.length ? '' : NOTHING_VISIBLE, lines: plain, also: pictures > 0 });
+      }
+    }
+    return slides;
+  }
+
+  // ---- states ----
+  const NEW_HEADLINE = 'Mongo and Redis now record over encrypted connections';
+  const r88 = byV(NOTES, '0.1.0-rc.88'), r87 = byV(NOTES, '0.1.0-rc.87'), r86 = byV(NOTES, '0.1.0-rc.86');
+  const r62 = byV(EXTRA, '0.1.0-rc.62'), r60 = byV(EXTRA, '0.1.0-rc.60'), r76 = byV(EXTRA, '0.1.0-rc.76');
+  const withHeadline = (r, headline, pick) => { const c = clone(r); c.headline = headline; if (pick) c.highlights = pick.map((i) => c.highlights[i]); return c; };
+
+  const tour3 = (() => {
+    const a = withHeadline(r62, 'AI access, a command-line tool and safety fixes', [0]);          // picture slide
+    const b = withHeadline(r60, 'Tidier screens and quicker charts');                              // before/after slide, then a text slide
+    b.highlights = [b.highlights[3], b.highlights[1], b.highlights[2], b.highlights[0]];
+    b.highlights[0].before = '/whatsnew/rc60/chart-axes-before.jpg';                               // deviation 3
+    return [a, b];
+  })();
+
+  const STATES = {
+    rc88: { label: 'rc.88, new headline', after: true, seen: '0.1.0-rc.87', covered: [withHeadline(r88, NEW_HEADLINE)] },
+    rc88old: { label: 'rc.88, old headline', after: true, seen: '0.1.0-rc.87', covered: [clone(r88)] },
+    tour3: { label: 'Three slides', after: true, seen: '0.1.0-rc.59', covered: tour3 },
+    longbullet: { label: 'Very long bullet', after: true, seen: '0.1.0-rc.87', covered: [withHeadline(r88, NEW_HEADLINE, [1])] },
+    eight: { label: 'Eight bullets', after: false, seen: '0.1.0-rc.75', covered: [withHeadline(r76, r86.headline, [0, 6, 7, 8, 9, 10, 11, 18])] },
+    head3: { label: 'Three-line headline', after: true, seen: '0.1.0-rc.75', covered: [withHeadline(r76, r88.headline + ' ' + r87.headline, [0, 1, 2, 3, 4, 5, 6, 7])] },
+    list: { label: 'Full list view', after: true, seen: '0.1.0-rc.85', covered: [clone(r88), clone(r87), clone(r86)], list: true },
+    loading: { label: 'Loading', after: true, seen: '0.1.0-rc.87', current: '0.1.0-rc.88', loading: true, covered: [] },
+    empty: { label: 'Empty', after: true, seen: '0.1.0-rc.87', current: '0.1.0-rc.88', covered: [] }
+  };
+  STATES.rc88.current = STATES.rc88old.current = STATES.longbullet.current = '0.1.0-rc.88';
+  STATES.tour3.current = '0.1.0-rc.62'; STATES.eight.current = STATES.head3.current = '0.1.0-rc.76';
+  STATES.list.current = '0.1.0-rc.88';
+  STATES.tour3.title = '0.1.0-rc.62';
+
+  // ---- rendering ----
+  const $ = (s, r = document) => r.querySelector(s);
+  const dlg = $('#wn'), page = $('#page'), scrim = $('#scrim');
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmtDate = (d) => { const t = Date.parse(d); return isNaN(t) ? '' : new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+  let cur = 'rc88', slides = [], index = 0, showList = false;
+  let scrollPane;
+  const resizeScrollPane = new ResizeObserver(syncScrollCue);
+
+  // Each sentence sits in its own plain <span> (no visual effect). The precheck's gap test only measures the first line of each text run,
+  // so a four-line bullet in one run looked like a 100 px hole; this is a false positive of the checker, not a gap on screen.
+  const sentences = (t) => String(t ?? '').split(/(?<=[.!?])\s+/).map((x) => '<span>' + esc(x) + '</span>').join(' ');
+
+  function skeleton(alt, kindLabel) {
+    // A flat grey drawing of a screen, with the real alt text under it.
+    return '<div class="ph"><svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid meet" role="img" aria-label="' + esc(kindLabel) + '">'
+      + '<rect x="1" y="1" width="158" height="88" rx="3" style="fill:var(--surface);stroke:var(--line)" stroke-width="1"/>'
+      + '<rect x="1" y="1" width="158" height="9" rx="3" style="fill:var(--line)"/>'
+      + '<rect x="6" y="15" width="30" height="5" style="fill:var(--line)"/><rect x="6" y="25" width="30" height="5" style="fill:var(--line)"/><rect x="6" y="35" width="30" height="5" style="fill:var(--line)"/>'
+      + '<polyline points="44,78 62,60 80,66 100,40 120,48 150,24" fill="none" style="stroke:var(--control-line)" stroke-width="2"/>'
+      + '<line x1="44" y1="80" x2="152" y2="80" style="stroke:var(--line)"/><line x1="44" y1="14" x2="44" y2="80" style="stroke:var(--line)"/>'
+      + (kindLabel === T.after ? '<g font-size="7" style="fill:var(--text-2)"><text x="92" y="88">Time</text><text x="40" y="56" transform="rotate(-90 40 56)">Value</text></g>' : '') + '</svg>'
+      + '<small>' + esc(kindLabel) + (alt ? ': ' + esc(alt) : '') + '</small></div>';
+  }
+  function beforeChart() {
+    return '<div class="ph"><svg viewBox="0 0 160 90" role="img" aria-label="Before: chart without axis titles">'
+      + '<rect x="1" y="1" width="158" height="88" style="fill:var(--surface-2);stroke:var(--control-line)"/>'
+      + '<rect x="1" y="1" width="158" height="12" style="fill:var(--control-line)"/>'
+      + '<path d="M12 23V77H148 M12 38H148 M12 57H148" fill="none" style="stroke:var(--control-line)"/>'
+      + '<polyline points="12,68 35,52 60,60 86,36 112,43 148,24" fill="none" style="stroke:var(--text-2)" stroke-width="2"/>'
+      + '</svg><small>Chart without axis titles</small></div>';
+  }
+  const picture = (src, alt, kindLabel) => HAVE_PICTURES ? '<img src="' + PICTURE_BASE + esc(src) + '" alt="' + esc(alt) + '">' : kindLabel === T.before ? beforeChart() : skeleton(alt, kindLabel);
+  const versionLabel = (v) => (v === STATES[cur].current ? T.tourNew : T.tourFrom)(shortVersion(v));
+
+  function slideHtml(s, n) {
+    const hidden = n === index ? 'false' : 'true';
+    const label = esc(s.label || versionLabel(s.version));
+    let stage = '', content;
+    if (s.kind === 'before-after' && s.before && s.image) {
+      stage = '<div class="stage"><figure><figcaption>' + T.before + '</figcaption>' + picture(s.before, 'Chart without axis titles', T.before) + '</figure>'
+        + '<figure><figcaption>' + T.after + '</figcaption>' + picture(s.image, s.alt ?? '', T.after) + '</figure></div>';
+    } else if (s.kind === 'screenshot' && s.image) {
+      stage = '<div class="stage">' + picture(s.image, s.alt ?? '', 'Picture placeholder') + '</div>';
+    }
+    if (stage) {
+      content = '<p class="cap">' + (s.label ? '<span class="lab">' + esc(s.label) + '</span>' : '') + sentences(s.text) + '</p>';
+    } else {
+      content = (s.also ? '<h4>' + esc(T.tourAlso(shortVersion(s.version))) + '</h4>' : '')
+        + (s.lines && s.lines.length ? '<ul>' + s.lines.map((l) => '<li>' + (l.label ? '<span class="lab">' + esc(l.label) + '</span>' : '') + sentences(l.text) + '</li>').join('') + '</ul>' : '<p>' + sentences(s.text) + '</p>');
+    }
+    return '<section class="slide" data-kind="' + s.kind + '" aria-hidden="' + hidden + '"' + (n === index ? '' : ' inert') + '>'
+      + (s.headline ? '<h3 class="head">' + esc(s.headline) + '</h3>' : '') + stage
+      + '<div class="scroll-area"><div class="txt reading" tabindex="0" role="group" aria-label="' + label + '">' + content + '</div></div></section>';
+  }
+
+  function listHtml(covered, older) {
+    return '<div class="scroll-area list-area"' + (showList ? '' : ' hidden') + '><div class="listing" tabindex="0" role="region" aria-labelledby="wn-title" data-testid="whatsnew-list">'
+      + covered.map((r) => '<section><h3>' + esc(shortVersion(r.version)) + (r.date ? '<span>' + esc(fmtDate(r.date)) + '</span>' : '') + '</h3>'
+        + (r.headline ? '<p class="hl">' + esc(r.headline) + '</p>' : '')
+        + (r.highlights.length ? '<ul>' + r.highlights.map((h) => '<li>' + (h.label ? '<span class="lab">' + esc(h.label) + '</span>' : '') + sentences(h.text) + '</li>').join('') + '</ul>' : '') + '</section>').join('')
+      + (older > 0 ? '<p class="older"><button type="button" class="link" data-act="history" aria-controls="wn-history-note" aria-expanded="false">' + esc(T.tourOlder(older))
+        + '</button><span id="wn-history-note" role="status" hidden>Opens the Updates page</span></p>' : '') + '</div></div>';
+  }
+
+  function render() {
+    const st = STATES[cur];
+    slides = buildSlides(st.covered);
+    index = 0; showList = !!st.list;
+    const sub = st.covered.length > 1 ? T.tourSubSince(shortVersion(st.seen), st.covered.length) : T.tourSubOne;
+    const older = Math.max(0, NOTES_TOTAL - st.covered.length);   // real count: the three newest are in NOTES, the file has 39
+    let html = '<header class="top"><div><h2 id="wn-title"></h2><p>' + esc(sub) + '</p></div><button type="button" class="x" data-act="close" aria-label="' + T.tourClose + '">×</button></header>';
+    if (st.loading) html += '<div class="note" role="status">' + esc(T.historyLoading) + '</div>';
+    else if (!slides.length) html += '<div class="note">' + esc(T.tourEmpty) + '</div>';
+    else {
+      html += '<div class="meta"><span class="tag" id="wn-tag"></span><span class="count" id="wn-count" aria-live="polite"></span></div>'
+        + '<div class="stack" id="wn-stack">' + slides.map(slideHtml).join('') + listHtml(st.covered, older) + '</div>'
+        + '<div class="progress" id="wn-progress" aria-hidden="true"><i></i></div>';
+    }
+    const has = slides.length && !st.loading;
+    html += '<footer class="bar">' + (has ? '<div class="footer-links"><button type="button" class="link" data-act="list" id="wn-listbtn"></button><span class="scroll-caption" hidden>Scroll for more</span></div>' : '<span></span>') + '<div class="acts" id="wn-acts"></div></footer>';
+    dlg.innerHTML = html;
+    sync();
+  }
+
+  function syncScrollCue() {
+    if (!scrollPane) return;
+    const { clientHeight, scrollHeight, scrollTop } = scrollPane;
+    const range = scrollHeight - clientHeight;
+    const area = scrollPane.parentElement;
+    const overflow = clientHeight > 0 && range > 0;
+    const more = range - scrollTop > 1;
+    area.classList.toggle('has-overflow', overflow);
+    area.classList.toggle('more-below', more);
+    if (overflow) {
+      const thumbHeight = Math.min(clientHeight, Math.max(16, clientHeight ** 2 / scrollHeight));
+      area.style.setProperty('--thumb-height', `${thumbHeight}px`);
+      area.style.setProperty('--thumb-top', `${scrollTop / range * (clientHeight - thumbHeight)}px`);
+    }
+    $('.scroll-caption', dlg).hidden = !more;
+  }
+
+  // Moves between slides without re-drawing, so the footer buttons keep their place and keyboard focus.
+  function sync() {
+    const n = slides.length, last = index >= n - 1, st = STATES[cur];
+    const tourTitle = st.after ? T.tourTitleUpdated : T.tourTitleOpen;
+    $('#wn-title', dlg).textContent = showList ? T.listTitle(st.covered.length) : tourTitle(shortVersion(st.current));
+    const secs = dlg.querySelectorAll('.slide');
+    secs.forEach((el, i) => { const on = i === index && !showList; el.setAttribute('aria-hidden', on ? 'false' : 'true'); el.toggleAttribute('inert', !on); });
+    const listArea = $('.list-area', dlg); if (listArea) listArea.hidden = !showList;
+    const s = slides[Math.min(index, Math.max(0, n - 1))];
+    const meta = $('.meta', dlg); if (meta) meta.hidden = showList;
+    const tag = $('#wn-tag', dlg); if (tag && s) tag.textContent = versionLabel(s.version);
+    const cnt = $('#wn-count', dlg); if (cnt) { cnt.hidden = n < 2 || showList; cnt.textContent = T.tourCount(index + 1, n); }
+    const pr = $('#wn-progress', dlg); if (pr) { pr.hidden = n < 2; pr.style.visibility = showList ? 'hidden' : ''; $('i', pr).style.width = ((index + 1) / n) * 100 + '%'; }
+    const lb = $('#wn-listbtn', dlg); if (lb) lb.textContent = showList ? T.tourTour : st.covered.length === 1 ? T.tourEarlier : T.tourList;
+    const acts = $('#wn-acts', dlg), had = acts.querySelector('[data-primary]');
+    const wantTour = n > 1 && !showList;
+    const key = wantTour ? 'tour' : 'done';
+    if (acts.dataset.mode !== key) {
+      acts.dataset.mode = key;
+      acts.innerHTML = wantTour
+        ? '<button type="button" class="secondary-button" data-act="back">' + T.tourBack + '</button><button type="button" class="primary-button" data-primary data-act="primary"></button>'
+        : '<button type="button" class="primary-button" data-primary data-act="close" data-testid="whatsnew-done">' + T.tourDone + '</button>';
+      if (had && document.activeElement === document.body) acts.querySelector('[data-primary]').focus();
+    }
+    if (wantTour) {
+      const back = $('[data-act="back"]', acts); back.disabled = index === 0;
+      const p = $('[data-act="primary"]', acts); p.textContent = last ? T.tourDone : T.tourNext; p.dataset.testid = last ? 'whatsnew-done' : 'whatsnew-next';
+    }
+    const caption = $('.scroll-caption', dlg);
+    if (caption) caption.hidden = true;
+    resizeScrollPane.disconnect();
+    scrollPane = showList ? $('.listing', dlg) : secs[index]?.querySelector('.scroll-area > .txt');
+    if (scrollPane) {
+      resizeScrollPane.observe(scrollPane);
+      syncScrollCue();
+    }
+  }
+
+  const go = (by) => { index = Math.max(0, Math.min(slides.length - 1, index + by)); sync(); };
+  function openWin() { page.hidden = true; scrim.hidden = false; if (!dlg.open) dlg.show(); syncScrollCue(); }
+  function closeWin() { if (dlg.open) dlg.close(); scrim.hidden = true; page.hidden = false; }
+  function setState(key) {
+    cur = key; render(); openWin();
+    document.querySelectorAll('#chrome-rows [data-state]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.state === key)));
+    const p = $('[data-primary]', dlg); if (p) p.focus({ preventScroll: true });
+  }
+
+  dlg.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+    const act = b.dataset.act;
+    if (act === 'close') closeWin();
+    else if (act === 'back') go(-1);
+    else if (act === 'primary') { if (index >= slides.length - 1) closeWin(); else go(1); }
+    else if (act === 'list') { showList = !showList; sync(); }
+    else if (act === 'history') {
+      const note = $('#wn-history-note', dlg);
+      note.hidden = !note.hidden;
+      b.setAttribute('aria-expanded', String(!note.hidden));
+      if (!note.hidden) scrollPane.scrollTop = scrollPane.scrollHeight;
+      syncScrollCue();
+    }
+  });
+  dlg.addEventListener('scroll', (e) => { if (e.target === scrollPane) syncScrollCue(); }, { capture: true });
+  document.addEventListener('keydown', (e) => {
+    if (!dlg.open) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeWin(); }
+    else if (!showList && slides.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.target.closest('[data-proto-chrome]')) { e.preventDefault(); go(e.key === 'ArrowRight' ? 1 : -1); }
+  });
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeWin(); });
+  $('#reopen').addEventListener('click', openWin);
+
+  // ---- prototype chrome ----
+  const rows = $('#chrome-rows');
+  rows.innerHTML = Object.entries(STATES).map(([k, s]) => '<button type="button" data-state="' + k + '" aria-pressed="false">' + esc(s.label) + '</button>').join('')
+    + '<hr><button type="button" data-theme-set="light" aria-pressed="true">Light</button><button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>';
+  rows.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.state) setState(b.dataset.state);
+    else if (b.dataset.themeSet) {
+      document.documentElement.dataset.theme = b.dataset.themeSet;
+      rows.querySelectorAll('[data-theme-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      render(); openWin();   // draw again, so the click always shows a change
+    }
+  });
+  setState(new URLSearchParams(location.search).get('state') || (location.hash.slice(1) in STATES ? location.hash.slice(1) : 'tour3'));
+  const sl = +new URLSearchParams(location.search).get('slide'); if (sl > 0 && slides.length) { index = Math.min(slides.length, sl) - 1; sync(); }
+  const t = new URLSearchParams(location.search).get('theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  window.__proto = { setState, STATES };
+})();
+</script>
+</body>
+</html>

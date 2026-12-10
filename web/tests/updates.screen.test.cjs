@@ -63,12 +63,15 @@ test('the tour covers what changed since the version last read, newest first, an
 
 test('slides: one per picture, then one text slide per version for the plain notes', () => {
   const slides = notes.buildSlides([
-    rel('0.1.0-rc.2', { highlights: [{ text: 'p', image: '/whatsnew/a.png' }, { text: 'q' }, { text: 'r', image: '/whatsnew/c.png', before: '/whatsnew/b.png' }] }),
-    rel('0.1.0-rc.1', { highlights: [] })
+    rel('0.1.0-rc.3', { highlights: [{ text: 'p', image: '/whatsnew/a.png' }, { label: 'Charts', text: 'q' }, { text: 'r', image: '/whatsnew/c.png', before: '/whatsnew/b.png' }] }),
+    rel('0.1.0-rc.2', { highlights: [] }),
+    rel('0.1.0-rc.1')
   ]);
-  assert.deepEqual(slides.map((s) => s.kind), ['screenshot', 'before-after', 'note', 'note']);
-  assert.deepEqual(slides[2].lines, ['q']);
+  assert.deepEqual(slides.map((s) => s.kind), ['screenshot', 'before-after', 'note', 'note', 'note']);
+  assert.deepEqual(slides[2].lines, [{ label: 'Charts', text: 'q' }]);
+  assert.equal(slides[2].also, true);
   assert.match(slides[3].text, /behind the scenes/);
+  assert.equal(slides[4].also, false);
 });
 
 test('the bundled notes file parses, is newest first and keeps every release', () => {

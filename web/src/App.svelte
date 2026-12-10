@@ -138,6 +138,10 @@
   });
   // Opens the Import files popup, so data can be added without leaving the analysis.
   function addData() { openCaseImport(); }
+  function openUpdateHistory() {
+    if (panels.sidePanel !== 'updates') openSidePanel('updates');
+    if (panels.sidePanel === 'updates') updates.historyRequested = true;
+  }
   // "Open timeline" in the popup's result: the timeline lives on the case page, so the analysis screen goes there first.
   function openTimeline() { if (app.screen !== 'case') openCaseHome(); openTracing(); }
 </script>
@@ -173,7 +177,7 @@
     {#if panels.sidePanel === 'servers'}<ServersPanel onClose={closeSidePanel} />{/if}
     {#if panels.sidePanel === 'mcp'}<McpAccessPanel onClose={closeSidePanel} />{/if}
     {#if panels.sidePanel === 'updates'}<UpdatesPanel onClose={closeSidePanel} />{/if}
-    {#if whatsNew.open}<WhatsNewDialog current={installedVersion} />{/if}
+    {#if whatsNew.open}<WhatsNewDialog current={installedVersion} onOpenHistory={openUpdateHistory} />{/if}
     {#if codeUi.open}<CodeModePopup />{/if}
 
     <main id="main-content" tabindex="-1" class="stage" class:with-drawer={depth === 2 && analysis != null} aria-busy={loading} inert={panels.modalOpen}>
