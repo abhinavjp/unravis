@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildQueue } from '../queue.mjs';
+import { buildQueue, parseDependencies } from '../queue.mjs';
 import { buildJudgeBundle } from '../attest/bundle.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
 import { listItems, readState } from '../lib/state.mjs';
@@ -57,7 +57,7 @@ export function starter({ root = process.cwd(), env = process.env, facts, reques
     const github = facts?.github?.value ?? facts?.github;
     if (!Array.isArray(requests) || requests.some((request) => request?.kind === 'implement' &&
           !/^[a-z0-9][a-z0-9-]*$/u.test(request.context?.item ?? '')) ||
-        !github || github.unknown || !Array.isArray(github.pulls) ||
+        !github || facts?.github?.unknown || github.unknown || !Array.isArray(github.pulls) ||
         github.truncated?.pulls !== false || github.pulls.some((pr) =>
           !pr || !pr.head || typeof pr.head.ref !== 'string' || !['open', 'closed'].includes(pr.state) ||
           typeof pr.title !== 'string' || !(pr.body === null || typeof pr.body === 'string') ||
@@ -88,6 +88,10 @@ export function starter({ root = process.cwd(), env = process.env, facts, reques
       /token|secret|password|passwd|pwd|api[_-]?key|auth|credential|cookie|private/iu.test(key) &&
       typeof value === 'string' && value.length >= 8));
     for (const row of queue.ready) {
+      // The queue checks backlog ticks, but a tick does not prove a PR merged.
+      if (parseDependencies(row.body).some((dep) => dep === row.id || github.pulls.some((pr) =>
+        (pr.state === 'open' || !pr.merged_at) &&
+        new RegExp(`(?<![a-z0-9])${dep}(?![a-z0-9])`, 'iu').test(`${pr.head.ref} ${pr.title} ${pr.body ?? ''}`)))) continue;
       if (!/(?:^|;)\s*(?:write scope|definition of done|proof)\s*:/iu.test(row.body)) {
         noFields++;
         continue;
