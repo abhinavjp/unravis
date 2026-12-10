@@ -56,9 +56,12 @@ async function postAction(type, fields, button) {
       actionStatus('Refused', reason);
       return null;
     }
-    // Only a preview (which changes nothing) may advance the revision: the pages here still show the data the owner saw,
-    // so after a write the next action is answered 409 and reloads the board instead of acting on a view that moved on.
-    if (type === 'ask-preview' && data.revision) window.__BOARD_REVISION__ = data.revision;
+    // The fresh snapshot and its revision are applied together: the page never shows data from one revision while the next action carries another.
+    if (data.revision && data.snapshot) {
+      window.__BOARD_REVISION__ = data.revision;
+      Object.assign(LIVE, data.snapshot);
+      if (RAW_READY && !projectionKnown(LIVE)) RAW_READY = false;
+    }
     actionEvents.set(identity, { title: identity, status: type === 'ask-confirm' ? 'Queued' : 'Answered',
       message: type === 'ask-confirm' ? 'The request was queued. Later status is not read here.' : 'The server answered.' });
     return data;

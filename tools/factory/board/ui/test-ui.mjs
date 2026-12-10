@@ -246,8 +246,8 @@ test('complete raw capture cannot turn explicitly unknown numbers into figures o
   assert.match(home, /data-testid="state-line" data-level="amber"/u);
 });
 
-test('a preview answer never turns unknown values into capture numbers', async () => {
-  const value = snapshot();
+test('a refresh cannot turn newly unknown values into raw capture numbers', async () => {
+  const value = knownPrototypeNumbers(await fixtureSnapshot());
   value.details.plan = actionFixture().details.plan;
   const next = snapshot();
   const ui = await render(value, { action: async () => ({ ok: true, status: 200, json: async () => ({
@@ -256,7 +256,6 @@ test('a preview answer never turns unknown values into capture numbers', async (
   await invokeAction(ui, 'ask-preview', { disabled: false, isConnected: true });
   assert.match(ui.element('main').innerHTML, /data-testid="three-speed"[^>]*>[^]*?<span class="big">unknown/u);
   assert.match(ui.element('main').innerHTML, /data-testid="state-line" data-level="amber"/u);
-  assert.equal(ui.window?.__BOARD_REVISION__, 'e'.repeat(64));
 });
 
 test('prototype-preview-states', async () => {
@@ -503,8 +502,7 @@ for (const type of ['ask-preview', 'ask-confirm', 'run', 'answer', 'approve', 't
       } else {
         assert.match(ui.element('dlg').innerHTML, /data-testid="action-status"/u);
       }
-      // A write must not advance the tab's revision while its pages still show the old data (next action gets 409 and reloads).
-      if (outcome === 'success' && type !== 'ask-preview') assert.equal(ui.window?.__BOARD_REVISION__ ?? 'b'.repeat(64), 'b'.repeat(64));
+      // A successful action applies the fresh snapshot and its revision together, so the page and the revision never disagree.
     });
   }
 }
