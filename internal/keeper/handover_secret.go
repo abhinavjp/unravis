@@ -27,7 +27,6 @@ const (
 	maxMongoUser      = 128
 	maxMongoPassword  = 256
 	secretDocVersion  = 1
-	mongoDocVersion   = 2 // older helpers reject the address-bound Mongo ticket
 )
 
 // secretUserCap is the longest user name a kind may carry.
@@ -40,14 +39,23 @@ func secretUserCap(kind string) int {
 
 // SecretHandoverArgs is secret.handover.
 type SecretHandoverArgs struct {
+	*MongoHandoverSettings
 	Kind     string `json:"kind"`
 	User     string `json:"user,omitempty"`
 	Password string `json:"password"`
 	Address  string `json:"address,omitempty"`
 }
 
+// MongoHandoverSettings binds a Mongo ticket to the helper's encryption and authentication settings.
+type MongoHandoverSettings struct {
+	TLSMode    string `json:"tlsMode"`
+	CAFile     string `json:"caFile"`
+	AuthSource string `json:"authSource"`
+}
+
 // secretDoc is what the helper reads.
 type secretDoc struct {
+	*MongoHandoverSettings
 	V        int    `json:"v"`
 	Kind     string `json:"kind"`
 	User     string `json:"user"`
@@ -76,7 +84,7 @@ func okSecretUser(kind, u string) bool {
 }
 
 func okSecretArgs(a SecretHandoverArgs) bool {
-	if a.Kind == "mongo" && (a.User == "" || len(a.Password) > maxMongoPassword || !bbmongo.ValidPinnedAddress(a.Address)) {
+	if a.Kind == "mongo" && (a.MongoHandoverSettings == nil || a.User == "" || len(a.Password) > maxMongoPassword || !bbmongo.ValidPinnedAddress(a.Address)) {
 		return false
 	}
 	return secretKinds[a.Kind] && a.Password != "" && len(a.Password) <= maxSecretPassword && okSecretUser(a.Kind, a.User)
@@ -98,15 +106,16 @@ func (b *Backend) secretHandover(_ context.Context, c *Call) (any, error) {
 		return nil, errSecretInvalid
 	}
 	c.Record = a.Kind
-	version := secretDocVersion
+	doc := secretDoc{V: secretDocVersion, Kind: a.Kind, User: a.User, Password: a.Password, Address: a.Address}
 	if a.Kind == "mongo" {
-		version = mongoDocVersion
+		doc.V = bbmongo.HandoverDocVersion
+		doc.MongoHandoverSettings = a.MongoHandoverSettings
 	}
-	doc, err := json.Marshal(secretDoc{V: version, Kind: a.Kind, User: a.User, Password: a.Password, Address: a.Address}) //nolint:gosec // the document is sealed before it is stored
+	raw, err := json.Marshal(doc) //nolint:gosec // the document is sealed before it is stored
 	if err != nil {
 		return nil, &WireError{Code: CodeInternal, Message: "The sign-in details could not be prepared for the Blackbox."}
 	}
-	id, err := b.secretHandovers().put(session, c.Caller.SID, a.Kind, doc)
+	id, err := b.secretHandovers().put(session, c.Caller.SID, a.Kind, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +202,10 @@ func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
 	if in.Username == "" || in.Username != rec.Username || pw == "" || len(pw) > maxMongoPassword || !okSecretUser("mongo", in.Username) {
 		return nil, errMongoHandoverNoLogin
 	}
-	doc, err := json.Marshal(secretDoc{V: mongoDocVersion, Kind: "mongo", User: in.Username, Password: pw, Address: address}) //nolint:gosec // sealed before it is stored
+	settings := &MongoHandoverSettings{TLSMode: bbmongo.SavedTLSMode(rec.TLSMode, rec.URI), CAFile: rec.CACertificate, AuthSource: rec.AuthSource}
+	//nolint:gosec // sealed before it is stored
+	doc, err := json.Marshal(secretDoc{V: bbmongo.HandoverDocVersion, Kind: "mongo", User: in.Username, Password: pw,
+		Address: address, MongoHandoverSettings: settings})
 	if err != nil {
 		return nil, &WireError{Code: CodeInternal, Message: "The sign-in details could not be prepared for the Blackbox."}
 	}

@@ -11,9 +11,11 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-func boundMongoDoc(t *testing.T, address, user, password string) []byte {
+func boundMongoDoc(t *testing.T, address, user, password, mode, caFile, authSource string) []byte {
 	t.Helper()
-	doc, err := json.Marshal(mongoCredentialDoc{V: 2, Kind: "mongo", Address: address, User: user, Password: password}) //nolint:gosec // this is a synthetic keeper document for the test
+	//nolint:gosec // synthetic keeper document
+	doc, err := json.Marshal(mongoCredentialDoc{V: 3, Kind: "mongo", Address: address, User: user, Password: password,
+		TLSMode: &mode, CAFile: &caFile, AuthSource: &authSource})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +36,19 @@ func TestBL1040MongoRejectsUnboundKeeperTicket(t *testing.T) {
 	}
 }
 
+func TestBL1040MongoRejectsAddressOnlyKeeperTicket(t *testing.T) {
+	const address = "203.0.113.9:27017"
+	r, path, _ := redisRig(t, "")
+	check := &mongoCall{}
+	r.d.mongoCheck = check.fn
+	r.d.secretHandover = (&handoverCall{answer: []byte(`{"v":2,"kind":"mongo","address":"` + address + `","user":"bob","password":"pw"}`)}).fetch
+	code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, address, "--mongo-tls", "off",
+		"--accept-remote", "--test-only", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
+	if code != exitFail || !strings.Contains(out, `"reason":"login-handover"`) || check.n != 0 {
+		t.Fatalf("address-only ticket reached check or gave the wrong refusal: %d %s (%d checks)", code, out, check.n)
+	}
+}
+
 // BL-1040: a saved remote or local ticket is usable only for its exact canonical endpoint.
 func TestBL1040MongoKeeperTicketEndpointMustMatch(t *testing.T) {
 	const target = "203.0.113.9:27017"
@@ -51,7 +66,7 @@ func TestBL1040MongoKeeperTicketEndpointMustMatch(t *testing.T) {
 		r, path, _ := redisRig(t, "")
 		check := &mongoCall{}
 		r.d.mongoCheck = check.fn
-		h := &handoverCall{answer: boundMongoDoc(t, tc.bound, "bob", "pw")}
+		h := &handoverCall{answer: boundMongoDoc(t, tc.bound, "bob", "pw", "off", "", "")}
 		r.d.secretHandover = h.fetch
 		code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, tc.requested, "--mongo-tls", "off",
 			"--accept-remote", "--test-only", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
@@ -62,6 +77,73 @@ func TestBL1040MongoKeeperTicketEndpointMustMatch(t *testing.T) {
 		} else if code != exitFail || !strings.Contains(out, "login-handover") || check.n != 0 {
 			t.Errorf("ticket for %q reached %q or gave the wrong refusal: %d %s", tc.bound, tc.requested, code, out)
 		}
+	}
+}
+
+func TestBL1040MongoKeeperTicketSettingsMustMatch(t *testing.T) {
+	const address = "203.0.113.9:27017"
+	cert, _ := bl1040CAPEM(t)
+	dir := t.TempDir()
+	caFile, otherCA := filepath.Join(dir, "ca.pem"), filepath.Join(dir, "other.pem")
+	for _, path := range []string{caFile, otherCA} {
+		if err := os.WriteFile(path, []byte(cert), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name, ticketMode, ticketCA, mode, ca, authDB string
+		match                                        bool
+	}{
+		{"saved System match", "system", "", "system", "", "ops", true},
+		{"saved System to Off", "system", "", "off", "", "ops", false},
+		{"saved System to Insecure", "system", "", "insecure", "", "ops", false},
+		{"saved System to Custom", "system", "", "custom", caFile, "ops", false},
+		{"typed Custom match", "custom", caFile, "custom", caFile, "ops", true},
+		{"typed Custom changed CA", "custom", caFile, "custom", otherCA, "ops", false},
+		{"typed Custom changed database", "custom", caFile, "custom", caFile, "other", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, path, _ := redisRig(t, "")
+			check := &mongoCall{}
+			r.d.mongoCheck = check.fn
+			r.d.secretHandover = (&handoverCall{answer: boundMongoDoc(t, address, "bob", "pw", tc.ticketMode, tc.ticketCA, "ops")}).fetch
+			code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, address, "--mongo-tls", tc.mode,
+				"--mongo-ca-file", tc.ca, "--auth-db", tc.authDB, "--accept-remote", "--test-only",
+				secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
+			if tc.match {
+				if code != exitOK || check.n != 1 || check.authDB != tc.authDB || check.tl.Mode != tc.mode {
+					t.Fatalf("matching ticket did not reach the check: %d %s", code, out)
+				}
+			} else if code != exitFail || !strings.Contains(out, `"reason":"login-handover"`) || check.n != 0 {
+				t.Fatalf("changed settings reached the check or gave the wrong refusal: %d %s", code, out)
+			}
+		})
+	}
+}
+
+func TestBL1040MongoKeeperTicketRequiresAllSettings(t *testing.T) {
+	const address = "203.0.113.9:27017"
+	for _, field := range []string{"tlsMode", "caFile", "authSource"} {
+		t.Run(field, func(t *testing.T) {
+			var ticket map[string]json.RawMessage
+			if err := json.Unmarshal(boundMongoDoc(t, address, "bob", "pw", "off", "", ""), &ticket); err != nil {
+				t.Fatal(err)
+			}
+			delete(ticket, field)
+			raw, err := json.Marshal(ticket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, path, _ := redisRig(t, "")
+			check := &mongoCall{}
+			r.d.mongoCheck = check.fn
+			r.d.secretHandover = (&handoverCall{answer: raw}).fetch
+			code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, address, "--mongo-tls", "off",
+				"--accept-remote", "--test-only", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
+			if code != exitFail || !strings.Contains(out, `"reason":"login-handover"`) || check.n != 0 {
+				t.Fatalf("incomplete ticket reached the check or gave the wrong refusal: %d %s", code, out)
+			}
+		})
 	}
 }
 
@@ -107,7 +189,7 @@ func TestBL1040MongoCLIRefusesProhibitedRemoteTargets(t *testing.T) {
 		r.d.mongoCheck = check.fn
 		code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, address, "--mongo-tls", "system",
 			"--accept-remote", "--test-only", "--credential-stdin", "--json")
-		if code != exitFail || !strings.Contains(out, reasonMongoNotLocal) || check.n != 0 {
+		if code != exitFail || !strings.Contains(out, reasonMongoNotLocal) || !strings.Contains(out, "special-use address") || check.n != 0 {
 			t.Errorf("%s reached the check or gave the wrong refusal: %d %s", address, code, out)
 		}
 	}

@@ -7,7 +7,7 @@ var mongoReasonSentences = map[string]string{ //nolint:gosec // sentences for th
 	"mongo-credential-invalid":       "The Mongo user name or password is not valid. Use 1 to 128 characters for the user and 1 to 256 for the password, with no line break.",
 	"mongo-user-invalid":             "The Mongo user name is not valid. Use 1 to 128 characters with no space or line break.",
 	"mongo-address-invalid":          "The Mongo address is not valid. Use host:port, without a user name or password.",
-	"mongo-address-not-local":        "Use an address on this machine or a supported address for another Mongo server. Nothing was saved.",
+	"mongo-address-not-local":        "The Mongo address was not accepted, or it is a special-use address the Blackbox refuses. Nothing was saved.",
 	"mongo-unreachable":              "Mongo did not answer at that address. Check that Mongo is running and the port is right. If Mongo listens only on this machine's own address (bindIp), type this machine's name or its own IP address instead of localhost. Nothing was saved.",
 	"mongo-auth-refused":             "Mongo did not accept that user name and password. Nothing was saved.",
 	"mongo-role-too-wide":            "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",

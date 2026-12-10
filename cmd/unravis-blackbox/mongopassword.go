@@ -186,16 +186,16 @@ func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
 	if !src.valid() {
 		return ans.failMongo(reasonMongoInvalid)
 	}
-	if !bbmongo.ValidTLSMode(src.TLSMode) || (src.TLSMode != bbmongo.TLSModeCustom && src.CAFile != "") {
-		return ans.failMongo(reasonMongoTLSMode)
-	}
 	var user, pw, reason string
 	if src.HandoverID != "" {
-		// Authenticate the keeper's endpoint before any lookup of the command-line host.
+		// Check the ticket's endpoint and settings before resolving the host or opening the CA file.
 		user, pw, reason = d.mongoSecretFromKeeper(src)
 		if reason != "" {
 			return ans.failMongo(reason)
 		}
+	}
+	if !bbmongo.ValidTLSMode(src.TLSMode) || (src.TLSMode != bbmongo.TLSModeCustom && src.CAFile != "") {
+		return ans.failMongo(reasonMongoTLSMode)
 	}
 	addr := bbmongo.Address(host, port)
 	local, ip, targetErr := bbmongo.EndpointForSetup(context.Background(), host)
@@ -411,19 +411,30 @@ func (d deps) mongoSecretFromKeeper(src mongoSource) (user, pw, reason string) {
 	doc, err := fetch(context.Background(), src.HandoverID, src.Pipe)
 	defer wipe(doc)
 	var bound mongoCredentialDoc
-	if err != nil || json.Unmarshal(doc, &bound) != nil || bound.V != 2 || bound.Kind != "mongo" ||
-		bound.Address != src.Address || !bbmongo.ValidPinnedAddress(bound.Address) {
+	if err != nil || json.Unmarshal(doc, &bound) != nil || bound.V != bbmongo.HandoverDocVersion || bound.Kind != "mongo" ||
+		bound.Address != src.Address || !bbmongo.ValidPinnedAddress(bound.Address) ||
+		bound.TLSMode == nil || bound.CAFile == nil || bound.AuthSource == nil ||
+		*bound.CAFile != src.CAFile || *bound.AuthSource != src.AuthDB {
+		return "", "", reasonLoginHandover
+	}
+	// Omitted TLS flags and explicit Off use the same encryption mode. Remote Off still requires the explicit flag.
+	ticketTLS := bbmongo.Credential{TLSMode: *bound.TLSMode}
+	requestedTLS := bbmongo.Credential{TLSMode: src.TLSMode}
+	if ticketTLS.EffectiveTLSMode() != requestedTLS.EffectiveTLSMode() {
 		return "", "", reasonLoginHandover
 	}
 	return validateMongoCredential(bound.User, bound.Password, true)
 }
 
 type mongoCredentialDoc struct {
-	V        int    `json:"v"`
-	Kind     string `json:"kind"`
-	User     string `json:"user"`
-	Password string `json:"password"`
-	Address  string `json:"address"`
+	V          int     `json:"v"`
+	Kind       string  `json:"kind"`
+	User       string  `json:"user"`
+	Password   string  `json:"password"`
+	Address    string  `json:"address"`
+	TLSMode    *string `json:"tlsMode,omitempty"`
+	CAFile     *string `json:"caFile,omitempty"`
+	AuthSource *string `json:"authSource,omitempty"`
 }
 
 // parseMongoCredential reads a v1 private app pipe document or the user and password from standard input.

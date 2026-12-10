@@ -52,7 +52,8 @@ func TestMongoHandoverSavedGivesTicketOnlyAndIsTakenOnce(t *testing.T) {
 	h.noSavedMongoSecret()
 	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
 	d, err := secretTakeAs(helper, ho.ID)
-	if err != nil || d.V != 2 || d.Kind != "mongo" || d.User != savedMongoUser || d.Password != savedMongoSecret || d.Address != "127.0.0.1:27017" {
+	if err != nil || d.V != 3 || d.Kind != "mongo" || d.User != savedMongoUser || d.Password != savedMongoSecret || d.Address != "127.0.0.1:27017" ||
+		d.MongoHandoverSettings == nil || *d.MongoHandoverSettings != (MongoHandoverSettings{TLSMode: "system", AuthSource: "admin"}) {
 		t.Fatalf("the helper did not get the saved sign-in: %+v %v", d, err)
 	}
 	if _, err := secretTakeAs(helper, ho.ID); !isRefused(err) {
@@ -144,7 +145,7 @@ func TestBL1040MongoHandoverRequiresExactAcceptedAddress(t *testing.T) {
 	h := newHarness(t, nil)
 	store := NewMongoStore(h.client)
 	rec, err := store.Remember("remote", audit.ConnectionInput{
-		URI: "mongodb://Db.Example.Test:27018", Username: savedMongoUser, Password: savedMongoSecret, TLSMode: "system",
+		URI: "mongodb://Db.Example.Test:27018/?tls=true", Username: savedMongoUser, Password: savedMongoSecret, TLSMode: "uri",
 	}, "events", true)
 	if err != nil {
 		t.Fatal(err)
@@ -160,8 +161,31 @@ func TestBL1040MongoHandoverRequiresExactAcceptedAddress(t *testing.T) {
 	}
 	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
 	d, err := secretTakeAs(helper, ho.ID)
-	if err != nil || d.V != 2 || d.Address != "db.example.test:27018" || d.Password != savedMongoSecret {
+	if err != nil || d.V != 3 || d.Address != "db.example.test:27018" || d.Password != savedMongoSecret ||
+		d.MongoHandoverSettings == nil || *d.MongoHandoverSettings != (MongoHandoverSettings{TLSMode: "system"}) {
 		t.Fatal("the helper did not get the one-time login")
 	}
 	h.noSavedMongoSecret()
+}
+
+func TestBL1040MongoSavedHandoverKeepsCAPathAndAuthSource(t *testing.T) {
+	h := newHarness(t, nil)
+	store := NewMongoStore(h.client)
+	const ca = `C:\Mongo\CA.pem`
+	rec, err := store.Remember("remote", audit.ConnectionInput{
+		URI: "mongodb://db.example.test", Username: savedMongoUser, Password: savedMongoSecret,
+		TLSMode: "custom", CACertificate: ca, AuthSource: "ops",
+	}, "events", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ho, err := store.HandoverSavedRemote(t.Context(), rec.ID, "db.example.test:27017")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := secretTakeAs(h.helperClient(testSID, 1), ho.ID)
+	want := MongoHandoverSettings{TLSMode: "custom", CAFile: ca, AuthSource: "ops"}
+	if err != nil || doc.V != 3 || doc.MongoHandoverSettings == nil || *doc.MongoHandoverSettings != want {
+		t.Fatalf("the ticket did not keep the saved settings: %v", err)
+	}
 }

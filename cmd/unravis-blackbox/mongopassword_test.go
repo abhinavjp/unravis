@@ -54,7 +54,7 @@ func TestSetMongoFromHandover(t *testing.T) {
 	dir := mongoDir(r, path)
 	mc := &mongoCall{databases: 3, mech: mechSHA1}
 	r.d.mongoCheck = mc.fn
-	h := &handoverCall{answer: boundMongoDoc(t, "localhost:27018", "bob", "bobs-pw")}
+	h := &handoverCall{answer: boundMongoDoc(t, "localhost:27018", "bob", "bobs-pw", "", "", "ops")}
 	r.d.secretHandover = h.fetch
 	c, out, errs := r.do("set-mongo-credentials", "--config", path, mongoAddrF, "localhost:27018", "--auth-db", "ops", "--accept-wide", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
 	if c != 0 || !strings.Contains(out, `"saved":true`) || !strings.Contains(out, `"databases":3`) {
@@ -215,7 +215,7 @@ func TestSetMongoNoSecretInAnyAnswer(t *testing.T) {
 			for _, handover := range []bool{false, true} {
 				r, path, _ := redisRig(t, credJSON(markUser, markPass))
 				r.d.mongoCheck = (&mongoCall{err: cerr, databases: 1}).fn
-				r.d.secretHandover = (&handoverCall{answer: boundMongoDoc(t, mongoAddr, markUser, markPass), answerFail: leakIf(handover, leak)}).fetch
+				r.d.secretHandover = (&handoverCall{answer: boundMongoDoc(t, mongoAddr, markUser, markPass, "", "", ""), answerFail: leakIf(handover, leak)}).fetch
 				args := []string{"set-mongo-credentials", "--config", path, mongoAddrF, mongoAddr}
 				if handover {
 					args = append(args, secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe)

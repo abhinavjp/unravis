@@ -39,6 +39,27 @@ const (
 // DefaultAuthDB is the authentication database used when none is given.
 const DefaultAuthDB = "admin"
 
+// HandoverDocVersion is the keeper's Mongo ticket version. Version 3 binds the TLS and authentication settings.
+const HandoverDocVersion = 3
+
+// SavedTLSMode resolves a saved link's URI-based TLS setting to the mode used by the Blackbox.
+// TLS options request certificate verification even if the URI itself would allow weaker checks.
+func SavedTLSMode(mode, uri string) string {
+	if mode != "" && mode != "uri" {
+		return mode
+	}
+	_, query, _ := strings.Cut(uri, "?")
+	query, _, _ = strings.Cut(query, "#")
+	for _, option := range strings.Split(query, "&") {
+		key, value, _ := strings.Cut(option, "=")
+		key = strings.ToLower(key)
+		if ((key == "tls" || key == "ssl") && strings.EqualFold(value, "true")) || (strings.HasPrefix(key, "tls") && key != "tls") {
+			return TLSModeSystem
+		}
+	}
+	return TLSModeOff
+}
+
 // ErrCredential is the one error of the store. It never carries a secret, a path or the cause.
 var ErrCredential = errors.New("bbmongo: the Mongo credential could not be saved or read")
 

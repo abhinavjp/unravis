@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"api-audit-explorer/internal/bbmongo"
+	"api-audit-explorer/internal/keeper"
 )
 
 func addMongoFields(body, fields string) string {
@@ -52,7 +54,7 @@ func TestBL1040MongoWarningTokenBindingAndExpiry(t *testing.T) {
 	}
 	body := bodyFor("mongodb://Db.Example.Test", "system")
 	token := mongoWarningToken(t, r.post(mongoTestPath, body))
-	expired := mongoAcceptKey.issue(address, "system", "", time.Now().Add(-mongoAcceptLife-time.Second))
+	expired := mongoAcceptKey.issue(mongoWarningScope{address: address, mode: "system", testOnly: true}, time.Now().Add(-mongoAcceptLife-time.Second))
 	for _, tc := range []struct{ name, body, token string }{
 		{"wrong host", bodyFor("other.example.test:27017", "system"), token},
 		{"wrong port", bodyFor("db.example.test:27018", "system"), token},
@@ -88,6 +90,80 @@ func TestBL1040MongoTokenBindsSavedID(t *testing.T) {
 	}
 	if res := b.post(mongoTestPath, acceptMongoWarning(second, fresh)); res.Code != http.StatusOK || k.handoverCount() != 1 {
 		t.Fatalf("token for the selected saved ID failed: %d %s", res.Code, res.Body)
+	}
+}
+
+func TestBL1040MongoTokenBindsCAAuthDBAndRoute(t *testing.T) {
+	const address = "203.0.113.9:27017"
+	bodyFor := func(ca, authDB string) string {
+		return addMongoFields(mongoBodyFor(address, authDB, false), fmt.Sprintf(`"tlsMode":"custom","caCertificatePath":%q`, ca))
+	}
+	const ca = `C:\mongo\ca.pem`
+	body := bodyFor(ca, "ops")
+	for _, tc := range []struct{ name, route, body string }{
+		{"changed CA", mongoTestPath, bodyFor(`C:\mongo\other.pem`, "ops")},
+		{"changed auth DB", mongoTestPath, bodyFor(ca, "other")},
+		{"start with a test token", mongoCredPath, body},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRedisEnv(t, mongoOKAnswer)
+			token := mongoWarningToken(t, r.post(mongoTestPath, body))
+			fresh := mongoWarningToken(t, r.post(tc.route, acceptMongoWarning(tc.body, token)))
+			if r.keeper.handoverCount() != 0 || len(r.elev.calls()) != 0 {
+				t.Fatal("token replay reached the keeper or helper")
+			}
+			res := r.post(tc.route, acceptMongoWarning(tc.body, fresh))
+			if res.Code != http.StatusOK || r.keeper.handoverCount() != 1 || len(r.elev.calls()) != 1 {
+				t.Fatalf("fresh token was refused: %d %s", res.Code, res.Body)
+			}
+		})
+	}
+}
+
+func TestBL1040MongoHandoverMatchesHelperAddress(t *testing.T) {
+	const canonical = "db.example.test:27017"
+	oldThisPC := mongoThisPC
+	mongoThisPC = func(string) bool { return false }
+	t.Cleanup(func() { mongoThisPC = oldThisPC })
+	for _, address := range []string{"Db.Example.Test:27017", "mongodb://Db.Example.Test"} {
+		t.Run(address, func(t *testing.T) {
+			uri := address
+			if !strings.HasPrefix(uri, "mongodb://") {
+				uri = "mongodb://" + uri
+			}
+			const ca = `C:\mongo\ca.pem`
+			rec := savedMongoRec(uri)
+			rec.AuthSource, rec.TLSMode = "ops", "system"
+			for _, source := range []string{"typed", "saved", "keeper-held saved"} {
+				t.Run(source, func(t *testing.T) {
+					store := &fakeMongoSaved{rec: rec, held: source == "keeper-held saved"}
+					r := newRedisEnv(t, mongoOKAnswer, func(h *handler) { h.mongoSaved = fakeMongoSavedHolder{store} })
+					body := addMongoFields(mongoBodyFor(address, "ops", false), fmt.Sprintf(`"tlsMode":"custom","caCertificatePath":%q`, ca))
+					wantSettings := keeper.MongoHandoverSettings{TLSMode: "custom", CAFile: ca, AuthSource: "ops"}
+					if source != "typed" {
+						body = `{"savedId":"m1"}`
+						wantSettings = keeper.MongoHandoverSettings{TLSMode: "system", AuthSource: "ops"}
+					}
+					token := mongoWarningToken(t, r.post(mongoTestPath, body))
+					res := r.post(mongoTestPath, acceptMongoWarning(body, token))
+					calls := r.elev.calls()
+					if res.Code != http.StatusOK || len(calls) != 1 {
+						t.Fatalf("expected one helper call: %d %s", res.Code, res.Body)
+					}
+					i := slices.Index(calls[0], "--mongo-address")
+					if i < 0 || i+1 >= len(calls[0]) || calls[0][i+1] != canonical {
+						t.Fatalf("helper did not receive the canonical address: %v", calls[0])
+					}
+					if store.held {
+						if len(store.handed) != 1 || store.acceptedAddress != calls[0][i+1] || r.keeper.handoverCount() != 0 {
+							t.Fatal("saved handover did not match the helper address")
+						}
+					} else if len(r.keeper.mongo) != 1 || r.keeper.mongo[0] != (fakeMongoHandover{address: calls[0][i+1], settings: wantSettings}) {
+						t.Fatalf("typed handover did not match the helper address or settings: %+v", r.keeper.mongo)
+					}
+				})
+			}
+		})
 	}
 }
 
