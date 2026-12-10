@@ -10,7 +10,7 @@ import { resultPath as gateResultPath, historyDir, logDir } from '../lib/gate-re
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
 import { resultPath as attestResultPath, validResult } from '../attest/attest.mjs';
-import { createStore } from '../dispatch/store.mjs';
+import { createStore, isWorkRequest } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import { observe } from '../observe/index.mjs';
@@ -660,7 +660,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     const facts = await bounded(() => getFacts({ signal: controller.signal }));
     const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl');
     const rows = await bounded(() => getLedger(root, autoFile));
-    const requests = await bounded(() => getRequests(path.join(local, 'requests')));
+    const requests = await bounded(async () => { const value = await getRequests(path.join(local, 'requests')); return Array.isArray(value) ? value.filter(isWorkRequest) : value; });
     const prepush = prepushLogs(facts?.prepush ?? readPrepush(root, run), env);
     const cacheFile = path.join(local, 'conductor-cache.json');
     const cached = readCache(cacheFile);
@@ -802,7 +802,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         if (!['request', 'decision', 'failed-gate', 'pull-request'].includes(context.cause?.kind) ||
             typeof context.cause.evidence !== 'string' || !context.cause.evidence.trim()) continue;
         try {
-          const latest = await bounded(() => getRequests(path.join(local, 'requests')));
+          const latest = await bounded(async () => { const value = await getRequests(path.join(local, 'requests')); return Array.isArray(value) ? value.filter(isWorkRequest) : value; });
           if (!Array.isArray(latest) || !Array.isArray(rows)) throw new Error('request history unknown');
           const starts = rows.map((record) => {
             if (record?.context && Number.isSafeInteger(record.startedAt)) return record.context.diagnoseActionKey
@@ -854,7 +854,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       if (entry && canonical(template) === canonical({ kind: 'implement', item: entry.item, packet: entry.packet,
         writeScope: entry.writeScope, proof: entry.proof, cause: entry.cause, rev: entry.rev,
         title: entry.title, definitionOfDone: entry.definitionOfDone })) {
-        const latest = await bounded(() => getRequests(path.join(local, 'requests')));
+        const latest = await bounded(async () => { const value = await getRequests(path.join(local, 'requests')); return Array.isArray(value) ? value.filter(isWorkRequest) : value; });
         const rechecked = await bounded(() => getStarter({ root, env, facts, requests: latest, run, signal: controller.signal }));
         const current = rechecked.items?.find((candidate) => canonical(candidate) === canonical(entry));
         const context = { item: entry.item, packet: entry.packet, writeScope: entry.writeScope, proof: entry.proof,
