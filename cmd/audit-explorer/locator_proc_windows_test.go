@@ -3,12 +3,15 @@
 package main
 
 import (
+	"context"
+	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/instance"
 	"api-audit-explorer/internal/locator"
 )
 
@@ -60,45 +63,124 @@ func waitLive(t *testing.T, path string) locator.Record {
 	return r
 }
 
-// TestTenConcurrentStartsOneOwner runs 10 copies of the real exe in pipe mode at once. Exactly one stays running, the other nine
-// exit 12 (attached), and the locator names the one owner.
+// TestPipeInstanceChild runs the real pipe server with the test's private instance name.
+func TestPipeInstanceChild(t *testing.T) {
+	args := flag.Args()
+	if len(args) != 3 || args[0] != "pipe-instance-child" {
+		t.Skip("subprocess entry point")
+	}
+	usePipeTestApp(t, args[1])
+	afterServing = func(cancel context.CancelFunc) {
+		// EOF on the parent-owned pipe lets the owner leave through normal shutdown.
+		go func() {
+			var buf [1]byte
+			_, _ = os.Stdin.Read(buf[:])
+			cancel()
+		}()
+	}
+	getenv := envOf(map[string]string{"AUDIT_CONFIG_DIR": args[2]})
+	if err := run([]string{"--pipe-server", "--demo"}, getenv); err != nil {
+		stderrUnusable = func() bool { return false }
+		reportFatal(err)
+	}
+}
+
+func startScopedSidecar(t *testing.T, exe, app, data string) *sidecar {
+	t.Helper()
+	cmd := exec.Command(exe, "-test.run=^TestPipeInstanceChild$", "-test.timeout=90s", "--", "pipe-instance-child", app, data)
+	cmd.Stderr = os.Stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		t.Fatal(err)
+	}
+	s := &sidecar{cmd: cmd, done: make(chan struct{})}
+	go func() { s.err = cmd.Wait(); close(s.done) }()
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		select {
+		case <-s.done:
+		case <-time.After(15 * time.Second):
+			t.Errorf("pid %d did not exit after stdin closed", cmd.Process.Pid)
+		}
+	})
+	return s
+}
+
+// TestTenConcurrentStartsOneOwner runs ten pipe-server subprocesses in one private scope.
+// Exactly one stays running, the other nine exit 12, and the locator names the owner.
 func TestTenConcurrentStartsOneOwner(t *testing.T) {
 	if testing.Short() {
-		t.Skip("builds and starts the exe")
+		t.Skip("starts ten pipe servers")
 	}
 	dir := t.TempDir()
-	exe := buildExe(t, dir)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newPipeTestApp()
 	data := filepath.Join(dir, "data")
 	if err := os.Mkdir(data, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	var procs []*sidecar
 	for range 10 {
-		procs = append(procs, startSidecar(t, exe, data))
+		procs = append(procs, startScopedSidecar(t, exe, app, data))
 	}
 	rec := waitLive(t, locator.FilePath(filepath.Join(data, "run"), true))
-	running, attached := 0, 0
+	names, err := instance.CurrentNames(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, first, err := instance.Acquire(names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if first {
+		t.Fatal("the subprocess owner did not hold the test mutex")
+	}
+	var owner *sidecar
 	deadline := time.After(30 * time.Second)
 	for _, p := range procs {
+		if p.cmd.Process.Pid == rec.PID {
+			owner = p
+			continue
+		}
 		select {
 		case <-p.done:
-			if ee, ok := p.err.(*exec.ExitError); ok && ee.ExitCode() == exitAttached {
-				attached++
-			} else {
+			if ee, ok := p.err.(*exec.ExitError); !ok || ee.ExitCode() != exitAttached {
 				t.Errorf("pid %d exited with %v, want exit %d", p.cmd.Process.Pid, p.err, exitAttached)
-			}
-		case <-time.After(2 * time.Second):
-			running++
-			if p.cmd.Process.Pid != rec.PID {
-				t.Errorf("running pid %d is not the locator's owner %d", p.cmd.Process.Pid, rec.PID)
 			}
 		case <-deadline:
 			t.Fatal("copies did not settle")
 		}
 	}
-	if running != 1 || attached != 9 {
-		t.Fatalf("running=%d attached=%d, want 1 and 9", running, attached)
+	if owner == nil {
+		t.Fatalf("locator pid %d is outside the test group", rec.PID)
 	}
+	select {
+	case <-owner.done:
+		t.Fatalf("owner pid %d exited early with %v", rec.PID, owner.err)
+	default:
+	}
+}
+
+func TestPipeInstanceScopesWithAnotherOwner(t *testing.T) {
+	names, err := instance.CurrentNames(newPipeTestApp())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, first, err := instance.Acquire(names)
+	if err != nil || !first {
+		t.Fatalf("create unrelated instance owner: first=%t, err=%v", first, err)
+	}
+	t.Cleanup(release)
+	t.Run("server cycles", TestServerStartStopLeavesNoGoroutines)
+	t.Run("concurrent starts", TestTenConcurrentStartsOneOwner)
 }
 
 // TestStaleLocatorReplacedAfterKill kills the owner hard (as taskkill /f does), checks the old locator is stale, starts again and
