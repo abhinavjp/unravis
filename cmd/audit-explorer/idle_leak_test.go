@@ -19,6 +19,7 @@ import (
 const idleGoroutineMax = 30
 
 func TestServerStartStopLeavesNoGoroutines(t *testing.T) {
+	usePipeTestApp(t, newPipeTestApp())
 	leakcheck.Cycles(t, 5, leakcheck.Options{IdleMax: idleGoroutineMax}, func(int) {
 		getenv := envOf(map[string]string{"AUDIT_CONFIG_DIR": t.TempDir(), "AUDIT_SESSION_TOKEN": testToken})
 		var ui, ag *memListener
