@@ -46,7 +46,7 @@ func TestBL1040RealKeeperTicketMatchesTheServerArgvForSavedRecords(t *testing.T)
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			saved, err := mongo.Remember("saved", audit.ConnectionInput{URI: c.uri, Username: "reader", Password: "pw-for-test-1", AuthSource: c.authSource, TLSMode: c.mode}, "events", true)
+			saved, err := mongo.Remember("saved", audit.ConnectionInput{URI: c.uri, Username: "reader", Password: "pw-for-test-1", AuthSource: c.authSource, TLSMode: c.mode}, "events", true) //nolint:gosec // test value
 			if err != nil {
 				t.Fatal(err)
 			}
