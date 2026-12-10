@@ -657,15 +657,15 @@ const run = { remote: {}, auditPending: false, dk: null, sql: null, rec: 'on', s
    The Restart buttons hold a state for review. Next restart chooses how the next real click ends. Check again gives (above) decides what Check again finds. */
 const RST = {
   title: 'Applying your change',
-  restart: 'The recorder is restarting. This usually takes under a minute.',
-  uac: 'Waiting for your OK in the Windows permission window.',
+  restart: 'The recorder is restarting. This usually takes under a minute. You do not need to do anything.',
+  uac: 'Waiting for your OK in the Windows permission window. It may be behind your other windows.',
   since: (n) => 'Started ' + n + ' s ago',
   note: 'Last reading before the restart',
   wait: 'Wait until the restart finishes',
   ok: ['good', 'Restarted.', 'Recording again.'],
   lateHead: 'Recorder unreachable',
-  late1: 'It has not answered for 90 seconds after the restart.',
-  late2: 'Check that the Blackbox service is running (Services > Unravis Blackbox), then press Check again.',
+  late1: 'The recorder has not answered for 90 seconds after the restart.',
+  late2: 'Open Windows Services, find "Unravis Blackbox" and start it if it is stopped. Then press Check again.',
   again: 'Checked again. Still no answer.',
   check: 'Check again'
 };
@@ -708,9 +708,8 @@ function rstDone() {
   if (r.o.after) r.o.after();
   const m = r.o.ok || RST.ok, t = m[1] + ' ' + m[2];
   ui.rstOk = t; clearTimeout(ui.rstOkT);
-  ui.rstOkT = setTimeout(() => { if (ui.rstOk === t) { ui.rstOk = null; paintSub(); renderList(); } }, 8000);
   rstRepaint();
-  if (popOpen() && cur()) setMsg(m[0], m[1], m[2], '', true);
+  if (popOpen() && cur()) { if (ui.done && ui.msg) { ui.msg.extra = t; paintMsg(); } else setMsg(m[0], m[1], m[2], '', true); }
 }
 /* Check again after the red state: it finds the recorder or it does not, as Check again gives says. */
 function rstCheck() {
@@ -1386,6 +1385,7 @@ const weight = (a) => (a.tone === 'idle' ? -1 : a.id === 'recorder' ? 3 : a.id =
 /* Off by choice (DEV-12): found and not turned on, or not there at all. Never a problem, never counted. */
 const isOff = (a) => a.mode === 'off' || a.mode === 'setup';
 const sortNeed = (l) => l.slice().sort((a, b) => weight(b) - weight(a));
+const lastChip = (a) => '<span class="chip busy">' + ICON[a.tone] + 'Last known: ' + esc(a.word) + '</span>';
 const chipEl = (a) => '<span class="chip ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
 const stateEl = (a) => '<span class="state ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
 const helpQ = (a) => '<button type="button" class="q" data-act="help" data-id="' + a.id + '" aria-expanded="false" aria-controls="help-' + a.id + '" aria-label="What is ' + esc(a.name) + '?">?</button>';
@@ -1423,11 +1423,11 @@ function paintSub() {
 }
 /* M16: the success line stays until the person does something else (opening a card, closing, switching). */
 function setConfirm(text) { clearTimeout(ui.cTimer); ui.confirm = text; paintSub(); }
-const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : isOff(a) ? ' off' : '') + (a.stale ? ' stale' : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span>' + (a.mark ? '<span class="mark">' + esc(a.mark) + '</span>' : '') + '<span class="chev">' + ICON.chev + '</span></span>' + chipEl(a) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
+const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : isOff(a) ? ' off' : '') + (a.stale ? ' stale' : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span>' + (a.mark ? '<span class="mark">' + esc(a.mark) + '</span>' : '') + '<span class="chev">' + ICON.chev + '</span></span>' + (a.stale ? lastChip(a) : chipEl(a)) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
 const CHART_ICON = '<svg class="ci" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="m7.5 15 3.5-4.5 3 2.5 4.5-6"/></svg>';
 const CHART_CAP = 'Charts appear after the first reading, within about 15 s.';
 const noReadings = () => ui.readings === 'none';
-const chartsBtn = (where) => '<button type="button" class="btn" data-act="open-charts" data-where="' + where + '" aria-label="Open charts: web"' + (noReadings() ? ' disabled title="' + CHART_CAP + '" aria-describedby="cc-' + where + '"' : '') + '>' + CHART_ICON + 'Open charts</button>';
+const chartsBtn = (where) => '<button type="button" class="btn" data-act="open-charts" data-where="' + where + '" aria-label="Open charts: web"' + (noReadings() || (where === 'row' && rstBlock()) ? ' disabled title="' + (noReadings() ? CHART_CAP : RST.wait) + '" aria-describedby="cc-' + where + '"' : '') + '>' + CHART_ICON + 'Open charts</button>';
 function renderOverview() {
   const A = areas(), need = A.filter((a) => a.attn), pc = ui.who === 'pc', H = headlineInfo(A);
   const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + '</div><div class="hl-act">' + (H.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check">' + RST.check + '</button> ' : '') + chartsBtn('banner') + '<span class="cc-note" id="cc-banner">' + (noReadings() ? CHART_CAP : '') + '</span></div></div>' + (rstOn() ? '<p class="rst-note">' + RST.note + '</p>' : '') + '<ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
@@ -1657,8 +1657,8 @@ function uriHosts(u) {
 /* Empty when the address is this PC, else the address as shown to the person (host:port). */
 const mongoRemote = (u) => uriHosts(u).filter((x) => !OWN_HOSTS.includes(x.host) && !/^127\./.test(x.host)).map((x) => x.host + ':' + (x.port || '27017')).join(', ');
 const warnKey = () => { const f = ui.fm.mongo; return mongoRemote(f.uri) + '|' + f.tls + '|' + (f.tt ? 1 : 0); };
-const WARN_MAIN = 'This address is another server. A Blackbox records the machine it runs on, so readings from here describe this PC, not that server. Install the Blackbox on that server to record it.';
-const WARN_ENC = { off: 'This is another server and the connection would not be encrypted. Choose an Encryption setting, or choose Off on purpose.', insecure: 'The certificate is NOT checked, so Unravis cannot tell whether it reached the right server.', ok: 'The certificate is still checked and the password stays sealed. The Blackbox service will keep connecting to it over the network.' };
+const WARN_MAIN = 'This address is another server. Readings of this PC (processor, disks) will not describe that server; the database figures come from that server over the network. To record that server\u2019s own processor and disks, install the Blackbox on it.';
+const WARN_ENC = { off: 'The connection would not be encrypted: the password could be read on the way.', insecure: 'The certificate is NOT checked, so Unravis cannot tell whether it reached the right server.', ok: 'The certificate is still checked and the password stays sealed. The Blackbox service will keep connecting to it over the network.' };
 const TLS_WORDS = {
   needs: 'This server needs an encrypted connection and Encryption is Off. Choose one of the On choices and try again. Nothing was saved.',
   name: 'The certificate is for a different name than the address you typed. Use the name on the certificate, or ask whoever runs MongoDB. Nothing was saved.',
@@ -1828,7 +1828,7 @@ function renderDetail(c) {
     }
   } else if (id === 'redis' || id === 'mongo') {
     const G = pc && guideId(a) ? guideParts(id) : null;
-    body = lead(a, G ? '' : sayP(a)) + (G ? G.html : pc ? gTick(id) : '') + (pc && id === 'mongo' && run.remote.mongo ? '<p>Recording from this PC to ' + esc(run.remote.mongo.addr) + '. Accepted on ' + esc(run.remote.mongo.at) + '.</p>' : '');
+    body = lead(a, G ? '' : sayP(a)) + (G ? G.html : pc ? gTick(id) : '') + (pc && id === 'mongo' && run.remote.mongo ? '<p>This PC reads ' + esc(run.remote.mongo.addr) + ' over the network. Processor and disk figures are still this PC\u2019s. Accepted on ' + esc(run.remote.mongo.at) + '.</p>' : '');
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Port</dt><dd>' + a.port + '</dd></div><div><dt>Sign-in</dt><dd>' + (run.cred[id] && !run.cred[id].spw ? 'No password' : 'Saved on this PC') + '</dd></div></dl>';
     if (a.mode === 'setup') body += '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>' + offFacts(a);
     body += pc ? capSec : otherNote(a);
@@ -1903,7 +1903,7 @@ function renderList() {
   const rv = rstView(), RH = rv ? rstHead(rv) : null;
   const ae = document.activeElement, hadFocus = ae && ae.dataset && ae.dataset.act === 'open-status', hadChartsFocus = !!(ae && ae.closest && ae.closest('#listrow') && ae.dataset.act === 'open-charts');
   const moreOpen = !!document.querySelector('#listrow .bb-more[open]');
-  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + (RH ? RH.t : tone) + '">' + ICON[RH ? RH.t : tone] + esc(RH ? RH.h : word) + '</span>' + (on && !RH ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (RH ? esc(RH.sub) + (RH.ctr ? rstCountHtml(rv) : '') : on ? (ui.rstOk ? esc(ui.rstOk) : noReadings() ? 'No reading yet.' : 'Last reading ' + esc(lastRead()) + '.') : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><div class="row-btns"><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button>' + chartsBtn('row') + (RH && RH.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check-row">' + RST.check + '</button>' : '') + '</div>' + (noReadings() ? '<span class="cc-note" id="cc-row">' + CHART_CAP + '</span>' : '') + '</div><details class="bb-more"' + (moreOpen ? ' open' : '') + '><summary>More about this recorder</summary><div class="bb-more-acts">' + ['Apply settings', 'Snapshot', 'Remove', 'Diagnostics', 'Use in a case', 'Check connection'].map((t) => '<button type="button" class="btn" data-act="more-inert"' + (t === 'Apply settings' && rstBlock() ? ' disabled' : '') + '>' + t + '</button>').join('') + '</div><p class="hint" id="more-note" role="status"' + (rstBlock() ? '>Apply settings: ' + RST.wait + '.' : ' hidden>') + '</p></details>';
+  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + (RH ? RH.t : tone) + '">' + ICON[RH ? RH.t : tone] + esc(RH ? RH.h : word) + '</span>' + (on && !RH ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (RH ? esc(RH.sub) + (RH.ctr ? rstCountHtml(rv) : '') : on ? (ui.rstOk ? esc(ui.rstOk) : noReadings() ? 'No reading yet.' : 'Last reading ' + esc(lastRead()) + '.') : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><div class="row-btns"><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button>' + chartsBtn('row') + (RH && RH.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check-row">' + RST.check + '</button>' : '') + '</div>' + (noReadings() ? '<span class="cc-note" id="cc-row">' + CHART_CAP + '</span>' : rstBlock() ? '<span class="cc-note" id="cc-row">' + RST.wait + '</span>' : '') + '</div><details class="bb-more"' + (moreOpen ? ' open' : '') + '><summary>More about this recorder</summary><div class="bb-more-acts">' + ['Apply settings', 'Snapshot', 'Remove', 'Diagnostics', 'Use in a case', 'Check connection'].map((t) => '<button type="button" class="btn" data-act="more-inert"' + (t === 'Apply settings' && rstBlock() ? ' disabled' : '') + '>' + t + '</button>').join('') + '</div><p class="hint" id="more-note" role="status"' + (rstBlock() ? '>Apply settings: ' + RST.wait + '.' : ' hidden>') + '</p></details>';
   if (hadFocus && !popOpen()) { const o = document.querySelector('[data-act="open-status"]'); ui.opener = o; if (o) o.focus(); }
   if (hadChartsFocus && !chartsOpen()) { const o = document.querySelector('#listrow [data-act="open-charts"]'); if (o) o.focus({ preventScroll: true }); }
 }
@@ -1960,7 +1960,7 @@ function setMsg(tone, leadTxt, text, kind, keepFocus, acts) { ui.msg = { tone, l
 function paintMsg() {
   const r = document.getElementById('res'); if (!r) return; const m = ui.msg;
   const au = ui.auditWarn ? '<div class="result warn audit-line"><span class="r-ico">' + ICON.warn + '</span><span>Saved, but the audit entry could not be written.</span></div>' : '';
-  r.innerHTML = (m ? '<div class="result ' + m.tone + '"><span class="r-ico">' + ICON[m.tone] + '</span><span>' + (m.lead ? '<strong>' + esc(m.lead) + '</strong> ' : '') + esc(m.text) + (m.at ? ' <span class="at">Checked ' + esc(m.at) + '</span>' : '') + (m.acts ? '<span class="r-acts">' + (m.counter ? '<span class="count" id="kh-count">Waiting ' + khClock(ui.hs ? ui.hs.left : 0) + '</span>' : '') + m.acts.map((x) => btn(x[0], x[1])).join('') + '</span>' : '') + '</span></div>' : '') + au;
+  r.innerHTML = (m ? '<div class="result ' + m.tone + '"><span class="r-ico">' + ICON[m.tone] + '</span><span>' + (m.lead ? '<strong>' + esc(m.lead) + '</strong> ' : '') + esc(m.text) + (m.extra ? '<br>' + esc(m.extra) : '') + (m.at ? ' <span class="at">Checked ' + esc(m.at) + '</span>' : '') + (m.acts ? '<span class="r-acts">' + (m.counter ? '<span class="count" id="kh-count">Waiting ' + khClock(ui.hs ? ui.hs.left : 0) + '</span>' : '') + m.acts.map((x) => btn(x[0], x[1])).join('') + '</span>' : '') + '</span></div>' : '') + au;
 }
 /* "Copied." sits right next to the button that copied (H5). */
 function paintCopied() {
@@ -1972,12 +1972,12 @@ function paintCopied() {
 function focusRes() { const r = document.getElementById('res'); if (r) r.focus({ preventScroll: true }); }
 /* Leaving a screen cancels a running check and clears the one-shot flags. */
 function leave() { ui.warn = null; ui.warnOk = {}; ui.auditWarn = false; khStop(); ui.hs = null; ui.done = null; ui.how = {}; job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
-function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; document.getElementById('pstates').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
+function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null;  ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; document.getElementById('pstates').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
 /* K21: a draft of How much to record is dropped when its card is left. K25: server, login and address stay for the session, a typed password does not. */
 function dropDrafts() { ui.capd = {}; ui.capMsg = {}; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = ''; }
 function clearPw() { for (const k of Object.keys(ui.fm)) ui.fm[k].pw = ''; }
 function closePop() {
-  leave(); clearTimeout(ui.cTimer); clearTimeout(ui.annT); ui.confirm = null; dropDrafts(); clearPw();
+  leave(); clearTimeout(ui.cTimer); clearTimeout(ui.annT); ui.confirm = null; ui.rstOk = null; dropDrafts(); clearPw();
   const lv = document.getElementById('g-live'); if (lv) lv.textContent = '';
   document.getElementById('scrim').hidden = true; document.getElementById('pstates').hidden = true; ui.nav = [];
   const o = document.querySelector('[data-act="open-status"]'); (o || ui.opener || document.body).focus();
@@ -1989,7 +1989,7 @@ function carryTyped(id) {
   if (p && p.value) f.pw = p.value; if (u && u.value) f.usr = u.value;
 }
 function gotoScreen(to, id, key) {
-  leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.notice = ''; ui.nav.push({ to, id, key });
+  leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.rstOk = null; ui.notice = ''; ui.nav.push({ to, id, key });
   /* The sign-in form keeps what was typed until a save works (G3). */
   if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r && r.method === 'windows' ? 'windows' : 'sql', spw: r ? r.method === 'login' : !!g }; }
   if (to === 'tz') ui.tzSel = Math.max(0, ZONES.findIndex((z) => z[0] === (run.tz ? run.tz.name : SNAP.tzName)));
@@ -2138,10 +2138,11 @@ function paintWarn(focus) {
   const sv = document.querySelector('[data-key="save"]'); if (sv) sv.classList.toggle('primary', !ui.warn);
   if (!ui.warn) { el.innerHTML = ''; return; }
   const f = ui.fm.mongo, off = f.tls === 'off', say = off ? WARN_ENC.off : f.tls === 'insecure' ? WARN_ENC.insecure : WARN_ENC.ok;
-  const go = off && !f.tt ? '<button type="button" class="btn primary" data-act="warn-choose" data-key="warn-choose">Choose Encryption</button>'
-    : '<button type="button" class="btn primary" data-act="warn-go" data-key="warn-go">' + (ui.warn.mode === 'test' ? 'Test only' : 'Save anyway') + '</button>';
+  const test = ui.warn.mode === 'test';
+  const go = off ? '<button type="button" class="btn" data-act="warn-go" data-key="warn-go">' + (test ? 'Test without encryption' : 'Save without encryption') + '</button><button type="button" class="btn" data-act="warn-choose" data-key="warn-choose">Choose Encryption</button>'
+    : '<button type="button" class="btn primary" data-act="warn-go" data-key="warn-go">' + (test ? 'Test only' : 'Save anyway') + '</button>';
   el.innerHTML = '<div class="result warn warnbox" role="group" aria-label="Another server"><span class="r-ico">' + ICON.warn + '</span><span><p>' + esc(WARN_MAIN) + '</p><p>' + esc(say) + '</p><span class="r-acts">' + go + '<button type="button" class="btn" data-act="warn-cancel" data-key="warn-cancel">Cancel</button></span></span></div>';
-  if (focus) { const g = el.querySelector('[data-key="warn-go"],[data-key="warn-choose"]'); if (g) g.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); }
+  if (focus) { const g = el.querySelector(off ? '[data-key="warn-choose"]' : '[data-key="warn-go"]'); if (g) g.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); }
 }
 function warnGo() { const w = ui.warn; if (!w) return; ui.warnOk[w.mode] = w.key; ui.warn = null; paintWarn(); if (w.mode === 'test') submitForm('test'); else doSave('mongo'); }
 function warnCancel() { ui.warn = null; paintWarn(); const b = document.querySelector('[data-key="save"]'); if (b) b.focus({ preventScroll: true }); }
