@@ -89,7 +89,7 @@ async function fixture(t) {
   };
   const enqueue = (changes = {}) => store.createRequest({
     actionKey: 'item/review', kind: 'judge', promptRef: 'review',
-    context: { item: 'item', gate: 'merge-sentinel', rev, cause: { kind: 'pull-request', evidence: 'pr/42' } },
+    context: { item: 'item', gate: 'goal-recorded', rev, cause: { kind: 'pull-request', evidence: 'pr/42' } },
     ...changes,
   });
   return { root, env, store, client, transport, options, enqueue, submissions, polls, jobs,
@@ -446,6 +446,41 @@ test('lane-allowlist-and-credentials-fail-closed', async (t) => {
   }
   assert.equal(createHubClient({ env: { ...env, FACTORY_HUB_IMPLEMENT_LANE: 'arbitrary',
     FACTORY_HUB_ALLOWED_LANES: 'arbitrary, Master-Opus' } }).canImplement(), false);
+});
+
+test('real client selects an independent judge lane from the configured list', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-independent-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const creds = path.join(dir, 'hub.env');
+  fs.writeFileSync(creds, 'CLOUD_HUB_URL=https://hub.invalid\nCLOUD_HUB_TOKEN=fixture\n');
+  const posted = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (new URL(url).pathname === '/api/uploads') return Response.json({ id: 'upload' });
+    posted.push(JSON.parse(options.body));
+    return Response.json({ id: 'review-job' });
+  });
+  const gpt = 'droid-jayeshk-gpt-6-1-terra';
+  const sameFamily = 'droid-jayeshk2-gpt-6-1-terra';
+  const kimi = 'droid-jayeshk-kimi-k3-1-pro';
+  const env = { HUB_ENV: creds, FACTORY_HUB_IMPLEMENT_LANE: gpt,
+    FACTORY_HUB_ALLOWED_LANES: [gpt, sameFamily, kimi].join(','),
+    FACTORY_HUB_JUDGE_LANE: [gpt, sameFamily, kimi].join(',') };
+  const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const client = createHubClient({ env, root: process.cwd() });
+  const request = { id: 'a'.repeat(64), context: { rev: revision,
+    mustDifferFrom: { lane: gpt, model: 'gpt-6-1-terra' } } };
+  assert.equal(await client.submit({ request, prompt: 'review', timeoutMs: 1000, authorize: () => true }), 'review-job');
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].lane, kimi);
+  env.FACTORY_HUB_JUDGE_LANE = sameFamily;
+  await assert.rejects(client.submit({ request, prompt: 'review', timeoutMs: 1000, authorize: () => true }),
+    (error) => error.code === 'FACTORY_NOT_SUBMITTED' && error.message === 'no independent lane');
+  assert.equal(posted.length, 1);
+  env.FACTORY_HUB_JUDGE_LANE = kimi;
+  request.context.mustDifferFrom.model = 'unknown';
+  await assert.rejects(client.submit({ request, prompt: 'review', timeoutMs: 1000, authorize: () => true }),
+    (error) => error.code === 'FACTORY_NOT_SUBMITTED' && error.message === 'no independent lane');
+  assert.equal(posted.length, 1);
 });
 
 test('default-dispatcher-starts-real-http-hub-job', async (t) => {

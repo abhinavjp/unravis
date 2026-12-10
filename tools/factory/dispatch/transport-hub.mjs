@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { judgeLaunchSpec } from '../attest/bundle.mjs';
 import { loadRemoteHub } from '../sweep/hub-jobs.mjs';
+import { independentLane } from '../actors/verify.mjs';
 
 const reference = (id) => `FACTORY-REF: ${id}`;
 const implementSpec = Object.freeze({ executor: 'hub-delegate', worktree: 'isolated', network: false,
@@ -20,6 +21,14 @@ const laneFor = (env) => {
     : String(env.FACTORY_HUB_ALLOWED_LANES).split(',').map((lane) => lane.trim());
   const lane = env.FACTORY_HUB_IMPLEMENT_LANE ?? env.FACTORY_HUB_JUDGE_LANE ?? defaultLanes[0];
   return allowed.every(validLane) && validLane(lane) && allowed.includes(lane) ? lane : null;
+};
+const verifierLaneFor = (env, implementer) => {
+  const allowed = env.FACTORY_HUB_ALLOWED_LANES === undefined ? defaultLanes
+    : String(env.FACTORY_HUB_ALLOWED_LANES).split(',').map((lane) => lane.trim());
+  const judges = env.FACTORY_HUB_JUDGE_LANE === undefined ? allowed
+    : String(env.FACTORY_HUB_JUDGE_LANE).split(',').map((lane) => lane.trim());
+  if (!allowed.every(validLane) || !judges.every(validLane) || judges.some((lane) => !allowed.includes(lane))) return null;
+  return judges.find((lane) => independentLane(implementer, lane)) ?? null;
 };
 const own = (job) => !Object.hasOwn(job, 'owner') || job.owner === 'claude-code';
 const matches = (job, ref) => [job?.prompt, job?.title].some((text) =>
@@ -121,7 +130,11 @@ export function createHubClient({ env = process.env, root = process.cwd() } = {}
       return { ...job, result: await call('GET', `${route}/result`) };
     },
     async submit({ request, prompt, timeoutMs, authorize }) {
-      const lane = laneFor(env);
+      const lane = request.context?.mustDifferFrom
+        ? verifierLaneFor(env, request.context.mustDifferFrom) : laneFor(env);
+      if (request.context?.mustDifferFrom && !lane) {
+        throw Object.assign(new Error('no independent lane'), { code: 'FACTORY_NOT_SUBMITTED' });
+      }
       if (!hub() || !lane) throw new Error('hub lane unavailable');
       const bundle = slimBundle(root, request.context?.rev);
       try {

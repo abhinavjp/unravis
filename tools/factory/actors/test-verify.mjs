@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { resultPath } from '../attest/attest.mjs';
+import { attest, main as attestMain, resultPath } from '../attest/attest.mjs';
 import { signResult } from '../attest/sign.mjs';
 import { judgeLaunchSpec } from '../attest/bundle.mjs';
 import { dispatch } from '../dispatch/dispatch.mjs';
@@ -322,6 +322,7 @@ test('dispatch-uses-transport-metadata-not-result-json', async (t) => {
   assert.equal(refused.result, 'refused');
   assert.match(refused.reason, /lane|model|metadata|independen/iu);
   assert.equal((await same.store.getRequest(review.id)).consumed, false);
+  assert.equal(fs.existsSync(resultPath(review.id, same.options.env)), false);
   assert.equal(same.writes.length, 0);
 
   const different = await fixture(t);
@@ -332,6 +333,23 @@ test('dispatch-uses-transport-metadata-not-result-json', async (t) => {
   assert.equal(written.verified.lane, 'review');
   assert.equal(written.verified.model, 'gpt-6');
   assert.equal(different.writes.length, 1);
+});
+
+test('plain-attest-and-cli-cannot-bypass-verifier-independence', async (t) => {
+  const f = await fixture(t);
+  const review = (await f.queue()).request;
+  const running = await f.start(review);
+  running.write({ lane: 'builder', model: 'sonnet' });
+  assert.deepEqual(await attest(review.id, f.options),
+    { result: 'refused', reason: 'verifier request: use attestVerifier' });
+  assert.deepEqual(await attestMain([review.id], f.options),
+    { result: 'refused', reason: 'verifier request: use attestVerifier' });
+  assert.equal((await f.store.getRequest(review.id)).consumed, false);
+  assert.equal(f.writes.length, 0);
+  assert.match((await running.call()).reason, /independent/u);
+  running.write({ lane: 'review', model: 'gpt-6' });
+  assert.equal((await running.call()).result, 'written');
+  assert.equal(f.writes.length, 1);
 });
 
 test('identifies-verifier-requests-for-attest-routing', async (t) => {

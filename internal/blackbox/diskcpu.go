@@ -9,7 +9,8 @@ import (
 func init() { RegisterGroup("diskCpu", false, newDiskCPUGroup) }
 
 // diskCPUPaths are the English PDH paths this group samples. The disk
-// wildcards expand per physical disk; the _Total aggregate is not a disk row.
+// wildcards expand per physical disk; the _Total aggregate is never a disk row, it is recorded on its own as the machine-wide total
+// (DiskCPUGroup.Total), the figure Perfmon shows for "_Total".
 func diskCPUPaths() []string {
 	return []string{
 		`\PhysicalDisk(*)\Avg. Disk sec/Read`,
@@ -22,6 +23,7 @@ func diskCPUPaths() []string {
 		`\Processor(_Total)\% DPC Time`,
 		`\Processor(_Total)\% Interrupt Time`,
 		`\Processor Information(_Total)\% Processor Utility`,
+		`\Processor Information(_Total)\% Processor Performance`,
 		`\System\Context Switches/sec`,
 	}
 }
@@ -102,6 +104,9 @@ func diskCPUSpecs(paths []string) []CounterSpec {
 			specs = append(specs, CounterSpec{Path: p, Field: "interruptPct", Kind: KindPDHRate})
 		case p == `\Processor Information(_Total)\% Processor Utility`:
 			specs = append(specs, CounterSpec{Path: p, Field: "utilityPct", Kind: KindPDHRate})
+		case p == `\Processor Information(_Total)\% Processor Performance`:
+			// A cooked percentage like Processor Utility (PDH formats it from two samples), so the same kind and the same warm-up gate.
+			specs = append(specs, CounterSpec{Path: p, Field: "perfPct", Kind: KindPDHRate})
 		case p == `\System\Context Switches/sec`:
 			specs = append(specs, CounterSpec{Path: p, Field: "ctxSwitches", Kind: KindPDHRate})
 		}
@@ -141,10 +146,24 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	out := g.eng.Process(now, readings)
 
 	byDisk := make(map[string]*DiskSplit)
+	var total DiskTotal
+	haveTotal := false
 	for field, v := range out {
 		inst, counter, ok := diskInstanceCounter(field)
-		if !ok || inst == "_Total" {
-			continue // per-disk rows only; the aggregate is not a disk
+		if !ok {
+			continue
+		}
+		if inst == "_Total" {
+			// The machine-wide aggregate is not a disk row: only its two latencies are kept, in their own block.
+			switch counter {
+			case "Avg. Disk sec/Read":
+				total.ReadMs = diskF64(v * 1000) // PDH reports seconds
+				haveTotal = true
+			case "Avg. Disk sec/Write":
+				total.WriteMs = diskF64(v * 1000)
+				haveTotal = true
+			}
+			continue
 		}
 		d := byDisk[inst]
 		if d == nil {
@@ -176,6 +195,9 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 			grp.Disks = append(grp.Disks, *byDisk[n])
 		}
 	}
+	if haveTotal {
+		grp.Total = &total
+	}
 	var cpu CPUSplit
 	have := false
 	if v, ok := out["queueLength"]; ok {
@@ -198,6 +220,10 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 		cpu.UtilityPct = diskF64(v) // can pass 100 on boost; never capped
 		have = true
 	}
+	if v, ok := out["perfPct"]; ok {
+		cpu.PerfPct = diskF64(v) // above 100 is boost, below 100 is throttling or power saving; never capped
+		have = true
+	}
 	if v, ok := out["ctxSwitches"]; ok {
 		cpu.ContextSwitchesPerSec = diskF64(v)
 		have = true
@@ -205,7 +231,7 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	if have {
 		grp.CPU = &cpu
 	}
-	if len(grp.Disks) == 0 && grp.CPU == nil {
+	if len(grp.Disks) == 0 && grp.CPU == nil && grp.Total == nil {
 		return nil, nil // nothing valid: omit the group, never zero-fill
 	}
 	return &grp, nil

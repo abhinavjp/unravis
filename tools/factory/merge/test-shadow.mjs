@@ -37,6 +37,9 @@ function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-merge-shadow-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const directory = path.resolve(root, 'shadow');
+  const mergeLogDirectory = path.join(root, 'conductor');
+  fs.mkdirSync(mergeLogDirectory);
+  fs.writeFileSync(path.join(mergeLogDirectory, 'merges.jsonl'), '');
   let tree = head, dirty = false;
   const run = (command, args) => {
     assert.equal(command, 'git');
@@ -50,7 +53,7 @@ function fixture(t) {
     return recordPlan({ pr, input: facts, policy, timestamp: at(ms) }, { directory, root, run, now: () => base + ms });
   };
   const read = () => readPlans({ directory });
-  return { root, directory, add, read, run, setTree: (value) => { tree = value; }, setDirty: (value) => { dirty = value; } };
+  return { root, directory, mergeLogDirectory, add, read, run, setTree: (value) => { tree = value; }, setDirty: (value) => { dirty = value; } };
 }
 
 function event(pr, result = 'merged', ms = 100, rev = head, actor = 'owner') {
@@ -87,6 +90,24 @@ test('ten-correct-enough', (t) => {
   assert.equal(complete.streak, 10);
   assert.equal(complete.eligible, true);
   assert.equal(report(f.read(), outcomes, { completeThrough: null }).eligible, false);
+});
+
+test('factory-merges-are-not-human-agreement', (t) => {
+  const f = fixture(t);
+  const outcomes = series(f, 10);
+  const factoryMerges = [{ pr: 1, head }];
+  const result = report(f.read(), outcomes, { factoryMerges });
+  assert.equal(result.comparisons[0].result, 'wrong');
+  assert.equal(result.comparisons[0].matched, false);
+  assert.equal(result.comparisons[0].reason, 'factory merge is not a human decision');
+  assert.equal(result.correctPlans, 9);
+  assert.equal(result.streak, 9);
+  assert.equal(result.eligible, false);
+  assert.equal(report(f.read(), outcomes, { factoryMerges: [{ pr: 1, head: 'b'.repeat(40) }] }).eligible, true);
+  assert.equal(report(f.read(), [], { factoryMerges }).comparisons[0].result, 'pending');
+  assert.equal(report(f.read(), [event(1, 'held')], { factoryMerges }).comparisons[0].result, 'wrong');
+  assert.equal(report(f.read(), [event(1)], { factoryMerges, completeThrough: null }).comparisons[0].result, 'wrong');
+  assert.throws(() => report(f.read(), outcomes, { factoryMerges: null }), /report/u);
 });
 
 test('wrong-plan-resets-streak-not-history', (t) => {
@@ -166,7 +187,10 @@ function authority(f) {
     put(file, value);
     return { path: file, sha256: digest(files.get(file)) };
   };
-  const round = JSON.parse(fs.readFileSync(new URL('../../../.forge/factory-complete/decisions/R1.round.json', import.meta.url)));
+  const round = JSON.parse(fs.readFileSync(new URL('../../../docs/factory/vision/decisions/R1.round.json', import.meta.url)));
+  round.item = 'factory-complete';
+  round.roundId = 'R1';
+  round.revision = 1;
   round.idOrder = round.idOrder.map((id) => id === 'FAC-Q3' ? 'FAC-L1' : id);
   const question = round.questions.find((entry) => entry.id === 'q-autonomy');
   question.ids = ['FAC-L1'];
@@ -202,7 +226,7 @@ test('evidence-binds-tree', (t) => {
   const f = fixture(t);
   const outcomes = series(f, 10);
   const a = authority(f);
-  const options = { root: f.root, directory: f.directory, run: a.run, now: () => base + 1000,
+  const options = { root: f.root, directory: f.directory, mergeLogDirectory: f.mergeLogDirectory, run: a.run, now: () => base + 1000,
     verifyCoverage: ({ asOf, completeThrough, recordedAt }) => recordedAt === asOf && completeThrough === asOf,
     verifyOutcome: (entry) => outcomes.includes(entry) };
   const produce = () => writeL3Evidence({ outcomes, completeThrough: at(1000),
@@ -246,6 +270,31 @@ test('evidence-binds-tree', (t) => {
   assert.match(verify(3, { ...options, now: base + 1000 }).reason, /ten correct/u);
 });
 
+test('evidence-excludes-factory-merges-and-requires-readable-log', (t) => {
+  const f = fixture(t);
+  const outcomes = series(f, 10);
+  const a = authority(f);
+  const mergeLogDirectory = path.join(f.root, 'merge-log');
+  fs.mkdirSync(mergeLogDirectory);
+  const log = path.join(mergeLogDirectory, 'merges.jsonl');
+  const options = { root: f.root, directory: f.directory, mergeLogDirectory, run: a.run, now: () => base + 1000,
+    verifyCoverage: () => true, verifyOutcome: () => true };
+  const produce = () => writeL3Evidence({ outcomes, completeThrough: at(1000),
+    reviewPath: `${evidenceDir}/opus.json` }, options);
+  assert.throws(produce, /merge log/u);
+  fs.writeFileSync(log, '');
+  assert.equal(produce().report.eligible, true);
+  const common = { invocation: 'one', pr: 1, head };
+  fs.writeFileSync(log, `${JSON.stringify({ event: 'intent', ...common })}\n${JSON.stringify({ event: 'outcome', result: 'merged', ...common })}\n`);
+  const result = produce().report;
+  assert.equal(result.comparisons[0].result, 'wrong');
+  assert.equal(result.comparisons[0].reason, 'factory merge is not a human decision');
+  assert.equal(result.eligible, false);
+  const saved = JSON.parse(fs.readFileSync(path.join(f.root, evidenceDir, 'merge-shadow-plans.json'), 'utf8'));
+  assert.equal(saved[0].matched, false);
+  assert.equal(saved[0].reason, 'factory merge is not a human decision');
+});
+
 test('generated-evidence-enforces-trailing-run', (t) => {
   const f = fixture(t);
   const a = authority(f);
@@ -256,7 +305,7 @@ test('generated-evidence-enforces-trailing-run', (t) => {
     f.add(i, i);
     outcomes.push(event(i));
   }
-  const options = { root: f.root, directory: f.directory, run: a.run, now: () => base + 1000,
+  const options = { root: f.root, directory: f.directory, mergeLogDirectory: f.mergeLogDirectory, run: a.run, now: () => base + 1000,
     verifyCoverage: () => true, verifyOutcome: () => true };
   const produce = () => {
     const result = writeL3Evidence({ outcomes, completeThrough: at(1000), reviewPath: `${evidenceDir}/opus.json` }, options);
@@ -304,7 +353,7 @@ test('missing-new-guard-inputs-are-not-recorded', (t) => {
       .map((field) => (facts, value) => { facts.pr[field] = value; }),
     ...gates.map((_, index) => (facts, value) => { facts.statuses.entries[index].baseSha = value; }),
   ];
-  for (const remove of missing) for (const value of [undefined, null]) {
+  for (const remove of missing) for (const value of [undefined, null, '', '  ']) {
     const facts = input();
     facts.pr.number = 1;
     remove(facts, value);
@@ -379,7 +428,7 @@ test('old-guard-plans-do-not-authorize-new-tree', (t) => {
   const a = authority(f);
   f.setTree('b'.repeat(40));
   const outcomes = series(f, 10);
-  const options = { root: f.root, directory: f.directory, run: a.run, now: () => base + 1000,
+  const options = { root: f.root, directory: f.directory, mergeLogDirectory: f.mergeLogDirectory, run: a.run, now: () => base + 1000,
     verifyCoverage: () => true, verifyOutcome: () => true };
   const produce = () => writeL3Evidence({ outcomes, completeThrough: at(1000),
     reviewPath: `${evidenceDir}/opus.json` }, options);

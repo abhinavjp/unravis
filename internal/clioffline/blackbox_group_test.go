@@ -196,3 +196,35 @@ func TestSummarizeCapKeepsTheSameFiguresEveryRun(t *testing.T) {
 		}
 	}
 }
+
+// The processor speed figure (% Processor Performance) is written by the real store, read back by the offline CLI and kept by the
+// diskCpu group filter; a sample from an older recorder has no such figure and stays without it (never 0).
+func TestInspectDiskCPUGroupCarriesPerfPct(t *testing.T) {
+	dir := recordWith(t, func(i int) blackbox.Sample {
+		cpu := &blackbox.CPUSplit{UtilityPct: f64(83)}
+		if i > 0 {
+			cpu.PerfPct = f64(137.5) // boost: above 100 is real and never capped
+		}
+		return blackbox.Sample{CPU: f64(10), DiskCPU: &blackbox.DiskCPUGroup{CPU: cpu, Total: &blackbox.DiskTotal{ReadMs: f64(2.5), WriteMs: f64(4)}}}
+	}, 2)
+	res, e := Inspect(context.Background(), dir, Options{Samples: 2, Group: "diskCpu"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	first := res.Samples.First
+	if len(first) != 2 || first[0].DiskCPU == nil || first[0].DiskCPU.CPU == nil || first[1].DiskCPU == nil || first[1].DiskCPU.CPU == nil {
+		t.Fatalf("diskCpu lost: %+v", first)
+	}
+	if first[0].DiskCPU.CPU.PerfPct != nil {
+		t.Errorf("an older sample got perfPct %v", *first[0].DiskCPU.CPU.PerfPct)
+	}
+	if p := first[1].DiskCPU.CPU.PerfPct; p == nil || *p != 137.5 {
+		t.Errorf("perfPct = %v, want 137.5", p)
+	}
+	if tt := first[1].DiskCPU.Total; tt == nil || tt.ReadMs == nil || *tt.ReadMs != 2.5 || tt.WriteMs == nil || *tt.WriteMs != 4 {
+		t.Errorf("the all-disks-together total did not come back: %+v", tt)
+	}
+	if first[1].CPU != nil {
+		t.Error("the group filter kept the host CPU figure")
+	}
+}

@@ -2,6 +2,8 @@ import { deriveItem } from './derive.mjs';
 import { action, actionKey } from './actions.mjs';
 import { escalationActions } from './escalation.mjs';
 import { dailySummary } from './daily-summary.mjs';
+import { hubBatchActions } from './hub-batch.mjs';
+import { proposeChecks } from '../learn/propose.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import stages from '../stages.json' with { type: 'json' };
 
@@ -56,6 +58,15 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
     key, kind: 'wait', item, why, since,
     command: { type: 'recheck', at }, guard: { reason: why, recheckAt: at }, evidence,
   }));
+  if (wiring) for (const entry of rows(facts.mergePlans)) {
+    const verdict = entry.verdict;
+    const runnable = Number.isFinite(now) && entry.recorded === true && entry.eligible === true && entry.level === 3 &&
+      verdict?.decision === 'merge' && Array.isArray(verdict.reasons) && verdict.reasons.length === 0;
+    add(action({ key: actionKey('merge', entry.pr, entry.head), kind: runnable ? 'auto' : 'wait', item: null,
+      why: `PR #${entry.pr}: merge guard ${verdict?.decision ?? 'unknown'}${verdict?.reasons?.length ? ` (${verdict.reasons.join('; ')})` : ''}${entry.recorded ? '' : '; shadow plan not recorded'}`,
+      since, command: runnable ? { type: 'merge', pr: entry.pr, head: entry.head } : { type: 'recheck', at: recheck },
+      guard: { level: 3, verdict, recorded: entry.recorded === true, eligible: entry.eligible === true }, evidence: [] }));
+  }
   if (!Number.isFinite(now)) {
     wait(null, actionKey('observation', 'facts-time-unknown'), 'Observation time is unknown', null);
     return [...output.values()];
@@ -92,9 +103,11 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
   const activeRequests = reqs.filter((entry) => ['Waiting for usage', 'Queued', 'Working', 'Needs you'].includes(entry.status));
   const running = Array.isArray(requests) ? activeRequests.filter((entry) => entry.status === 'Working') : null;
   const starts = Array.isArray(ledger) ? ledger.map((entry) => {
-    if (isObj(entry) && entry.context && Number.isSafeInteger(entry.startedAt)) return entry;
+    if (isObj(entry) && entry.context && Number.isSafeInteger(entry.startedAt)) return entry.context.diagnoseActionKey
+      ? { ...entry, actionKey: entry.context.diagnoseActionKey } : entry;
     const request = isObj(entry) && entry.actionId != null ? reqs.find((value) => value.id === entry.actionId) : undefined;
-    return request ? { actionKey: request.actionKey, kind: request.kind, context: request.context, startedAt: time(entry.at) } : entry;
+    return request ? { actionKey: request.context?.diagnoseActionKey ?? request.actionKey,
+      kind: request.kind, context: request.context, startedAt: time(entry.at) } : entry;
   }) : null;
   if (starts) {
     for (const request of activeRequests.filter((entry) => entry.status !== 'Needs you')) {
@@ -241,8 +254,11 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
         if (gate?.state !== 'fail') continue;
         const failureClass = name === 'prepush' ? failureClassOf(inputs.prepush?.result?.failing?.class) : 'other';
         const key = actionKey(item, name, failureClass);
-        if (activeRequests.some((request) => request.actionKey === key)) continue;
-        const template = { kind: 'judge', promptRef: 'diagnose', context: { item, gate: name, class: failureClass, rev: pr.head.sha } };
+        if (activeRequests.some((request) => request.actionKey === key ||
+            request.context?.diagnoseActionKey === key)) continue;
+        const template = { kind: 'judge', promptRef: 'diagnose', context: { item, gate: name, class: failureClass, rev: pr.head.sha,
+          ...(wiring && inputs.prepush?.result && inputs.prepush?.logs
+            ? { gateResult: inputs.prepush.result, logs: inputs.prepush.logs } : {}) } };
         const candidate = { actionKey: key, kind: template.kind, context: template.context };
         // Starts projected earlier in this pass count as running, so the parallel cap and the
         // one-job-per-item rule hold across the whole plan.
@@ -258,6 +274,22 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
       }
     } catch {
       wait(item, actionKey(item, 'malformed-input'), 'Work item inputs are malformed');
+    }
+  }
+  // These are proposals, not runnable requests: their dedicated prompt
+  // templates and an owner-visible event binding are not available yet.
+  for (const proposal of hubBatchActions(facts, ledger)) {
+    if (!reqs.some((request) => request.actionKey === proposal.key)) add(proposal);
+  }
+  if (facts.failureHistory) {
+    const proposals = proposeChecks({ ...facts.failureHistory, now, requests: Array.isArray(requests) ? requests : null,
+      starts, running: running && [...running, ...projected], usage, usageResetAt: facts.usageResetAt });
+    for (const finding of proposals.findings) health.push({ ...finding, since, evidence: [] });
+    for (const proposal of proposals.actions) {
+      const cls = proposal.requestTemplate?.context?.class ?? proposal.guard?.class;
+      if (activeRequests.some((request) => request.promptRef === 'propose-preventive-check' &&
+          request.context?.class === cls)) continue;
+      add(proposal);
     }
   }
   if (wiring && facts.starter) {
