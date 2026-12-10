@@ -20,6 +20,8 @@ export interface RecordWorld {
   saves: Record<string, unknown>[];
   /** What is saved now, per area. */
   saved: Record<Area, string[]>;
+  /** The Recorder level that is saved now (top5 ... all); absent reads as top10, as on the real route. */
+  scope?: string;
   /** When set, the next save is refused with this reason (409) until cleared. */
   refuse: string;
   /** Refuse the initial read until the test makes the recorder reachable again. */
@@ -41,10 +43,10 @@ export async function stubRecord(page: Page): Promise<RecordWorld> {
       const selected = world.saved[area];
       const base = setOf(area, FIRST[area]);
       const changes = new Set([...selected.filter((i) => !base.includes(i)), ...base.filter((i) => !selected.includes(i))]).size;
-      await route.fulfill({ json: { area, startingPoint: FIRST[area], basedOn: FIRST[area], custom: changes > 0, changes, selected } });
+      await route.fulfill({ json: { area, startingPoint: FIRST[area], basedOn: FIRST[area], custom: changes > 0, changes, selected, ...(area === 'recorder' && world.scope ? { processScope: world.scope } : {}) } });
       return;
     }
-    const body = req.postDataJSON() as { area: Area; startingPoint: string; tick: string[]; untick: string[] };
+    const body = req.postDataJSON() as { area: Area; startingPoint: string; tick: string[]; untick: string[]; processScope?: string };
     world.saves.push(body);
     if (world.refuse && !('saveAnyway' in body)) {
       await route.fulfill({ status: 409, json: { reason: world.refuse, error: 'The recorder could not check this.' } });
@@ -54,6 +56,7 @@ export async function stubRecord(page: Page): Promise<RecordWorld> {
     for (const id of body.tick) next.add(id);
     for (const id of body.untick) next.delete(id);
     world.saved[body.area] = [...next];
+    if (body.area === 'recorder' && body.processScope) world.scope = body.processScope;
     await route.fulfill({ json: { ok: true, changed: true, wrote: true, savedUntested: 'saveAnyway' in body, added: body.tick, removed: body.untick, customTicks: body.tick.length + body.untick.length > 0 } });
   });
   return world;

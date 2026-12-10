@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Choose how many programs the recorder lists. Top 10 stays the default; pick Top 5 up to Top 100, or every program, and see the disk each one uses a day before you save."
+    }
+  ],
+  "changes": ["Every program (up to 600 per reading) is now one pick in the Recorder's What to record list, with its cost of about 490 MB a day shown first."]
+}
