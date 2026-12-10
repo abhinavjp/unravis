@@ -241,15 +241,15 @@ type BlackboxFacts struct {
 }
 
 type BlackboxItem struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Kind        string         `json:"kind"`
-	ThisPC      bool           `json:"thisPc"`
-	HasKey      bool           `json:"hasKey"`
-	AddedAt     time.Time      `json:"addedAt"`
-	State       BlackboxState  `json:"state"`
-	StateReason string         `json:"stateReason,omitempty"`
-	Facts       *BlackboxFacts `json:"facts,omitempty"`
+	ID          string                  `json:"id"`
+	Name        string                  `json:"name"`
+	Kind        string                  `json:"kind"`
+	ThisPC      bool                    `json:"thisPc"`
+	HasKey      bool                    `json:"hasKey"`
+	AddedAt     time.Time               `json:"addedAt"`
+	State       BlackboxState           `json:"state"`
+	StateReason string                  `json:"stateReason,omitempty"`
+	Facts       *BlackboxFacts          `json:"facts,omitempty"`
 	Restarting  *statuscards.Restarting `json:"restarting,omitempty"`
 	// Headline and Cards are the Open status of the Blackbox (BBCK-8): the one line over the cards, and the eight cards of the window in
 	// plain words (statuscards). The headline is worked out over every card, whatever area was asked for.

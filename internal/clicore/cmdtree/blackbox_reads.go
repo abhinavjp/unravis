@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/clicore"
 )
 
@@ -45,7 +46,8 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 		"A column with nothing to show is left out. With no Blackbox saved it says so and exits 0. " +
 		"Under the rows, for each Blackbox: its headline (the one line over the cards), then one row per card: CARD is its name, STATE the word the window shows on it, NEEDS YOU says yes when it waits for you, and WHAT IT MEANS says what is wrong and what to do. " +
 		"Then, for a card that a script fixes, its steps and the command to run. A card the recorder cannot tell says so. " +
-		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, headline and cards)." +
+		"While the app is restarting the recorder on this PC after a change, the first line says: Applying your change: the recorder is restarting (since HH:MM:SS). With -o json the answer carries a restarting object (since, reason, waitingForWindows, elapsedSeconds, graceSeconds); it is left out otherwise. " +
+		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, headline and cards, and restarting when set)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --area sql\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json\n  unravis blackbox status --host UK-WEB-01",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
 	table: blackboxStatusTable}
@@ -149,7 +151,9 @@ func num2(f float64) string {
 
 func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 	var d struct {
-		Items []struct {
+		// Restarting is set only while the app itself is restarting the recorder on this PC (BL-1049).
+		Restarting *statuscards.Restarting `json:"restarting"`
+		Items      []struct {
 			ID    string `json:"id"`
 			Name  string `json:"name"`
 			Kind  string `json:"kind"`
@@ -176,6 +180,17 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 	if len(d.Items) == 0 {
 		_, err := io.WriteString(w, "No Blackbox is saved yet. Add one in the Unravis app (Blackbox page), then run this again.\n")
 		return err
+	}
+	if r := d.Restarting; r != nil && !r.Since.IsZero() && r.ElapsedSeconds < r.GraceSeconds {
+		if err := writeLine(w, statuscards.RestartLine(r.Since)); err != nil {
+			return err
+		}
+		if err := writeLine(w, r.Message()); err != nil {
+			return err
+		}
+		if err := writeLine(w, ""); err != nil {
+			return err
+		}
 	}
 	rows := make([][]string, len(d.Items))
 	for i, it := range d.Items {

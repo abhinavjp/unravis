@@ -37,7 +37,7 @@ var statusReasonSentences = map[string]string{
 func runStatus(folder, configPath string, d deps, ans answer) int {
 	var app struct {
 		Restarting *statuscards.Restarting `json:"restarting"`
-		Note string `json:"restartNote"`
+		Note       string                  `json:"restartNote"`
 	}
 	if folder == "" && d.restartStatus != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -61,12 +61,12 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	}
 	cfg, ok := statusConfig(folder, configPath)
 	if !ok {
-		return failStatus(ans, "invalid-config", fields, notice)
+		return failStatusNote(ans, "invalid-config", fields, notice)
 	}
 	src := blackbox.NewFolderSource(blackbox.Location{Kind: blackbox.LocFolder, Path: cfg.Folder})
 	mr, err := src.Manifest(context.Background())
 	if err != nil {
-		return failStatus(ans, statusReason(err), fields, notice)
+		return failStatusNote(ans, statusReason(err), fields, notice)
 	}
 	now := d.now().UTC()
 	rec := blackbox.RecorderStatus{}
@@ -127,7 +127,13 @@ func statusReason(err error) string {
 	return "other"
 }
 
-func failStatus(ans answer, reason string, fields map[string]any, notice string) int {
+func failStatus(ans answer, reason string) int {
+	return failStatusNote(ans, reason, map[string]any{}, "")
+}
+
+// failStatusNote is failStatus with the restart state of the app (BL-1049): fields carries the restarting object and notice the one
+// fixed restart sentence to add after the reason.
+func failStatusNote(ans answer, reason string, fields map[string]any, notice string) int {
 	msg, ok := statusReasonSentences[reason]
 	if !ok {
 		reason, msg = "other", statusReasonSentences["other"]

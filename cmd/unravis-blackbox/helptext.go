@@ -166,7 +166,11 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               where SQL recording stands, and the state of the service. "running-late"
               means the newest sample in the newest file is older than a few
               intervals. Needs no read key and starts nothing.
-              Options: --folder <dir> --json`,
+              When the Unravis app is running on this PC and is restarting this
+              recorder after a change, the first line says "Applying your change:
+              the recorder is restarting (since HH:MM:SS)" and --json carries a
+              restarting object. With no --folder given and the app not running,
+              nothing extra is printed. Options: --folder <dir> --json`,
 	"update-status": `  update-status  Read-only: say whether the installed program kept a previous copy
               (.old), whether an update is waiting to be confirmed, whether
               Unravis updates this recorder, and the self-update mode in the

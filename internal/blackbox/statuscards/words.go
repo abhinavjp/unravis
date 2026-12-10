@@ -10,12 +10,12 @@ import (
 
 // Restart words are shared by the status API, the tools, and the recorder CLI.
 const (
-	RestartHeadline      = "Applying your change"
-	RestartMessage       = "The recorder is restarting. This usually takes under a minute."
-	RestartWindows       = "Waiting for your OK in the Windows permission window."
-	RestartFirstReading  = "Waiting for the first reading"
-	RestartUnreachable   = "It has not answered for 90 seconds after the restart. Check that the Blackbox service is running (Services, Unravis Blackbox), then press Check again."
-	RestartedMessage     = "Restarted. Recording again."
+	RestartHeadline     = "Applying your change"
+	RestartMessage      = "The recorder is restarting. This usually takes under a minute."
+	RestartWindows      = "Waiting for your OK in the Windows permission window."
+	RestartFirstReading = "Waiting for the first reading"
+	RestartUnreachable  = "It has not answered for 90 seconds after the restart. Check that the Blackbox service is running (Services, Unravis Blackbox), then press Check again."
+	RestartedMessage    = "Restarted. Recording again."
 )
 
 // RestartLine is the short CLI summary, with the since-time in local time.

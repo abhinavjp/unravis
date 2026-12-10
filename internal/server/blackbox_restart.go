@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
 	"sync"
+	"time"
 
 	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/blackbox"
@@ -13,34 +13,41 @@ import (
 )
 
 const (
-	restartApply = "apply"
-	restartUpdate = "update"
-	restartStart = "start"
-	restartStop = "stop"
-	restartLevel = "level"
+	restartApply    = "apply"
+	restartUpdate   = "update"
+	restartStart    = "start"
+	restartStop     = "stop"
+	restartLevel    = "level"
 	restartHandover = "keeper-handover"
-	restartService = "service-restart"
-	restartExpiry = 5 * time.Minute
+	restartService  = "service-restart"
+	restartExpiry   = 5 * time.Minute
 )
 
 // restartState has one writer at a time (the action holding pcMu). Status
 // readers can observe recovery independently of the elevated helper.
 type restartState struct {
-	mu sync.Mutex
-	now func() time.Time
-	active, awaiting *statuscards.Restarting
-	generation uint64
+	mu                 sync.Mutex
+	now                func() time.Time
+	active, awaiting   *statuscards.Restarting
+	generation         uint64
 	recovered, sawDown bool
-	lastID, lastRun string
-	lastFacts *bbFacts
-	lastPC *bbThisPC
+	lastID, lastRun    string
+	lastFacts          *bbFacts
+	lastPC             *bbThisPC
+}
+
+func (s *restartState) clock() time.Time {
+	if s.now == nil {
+		return time.Now()
+	}
+	return s.now()
 }
 
 func (s *restartState) Begin(reason string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.generation++
-	s.active = &statuscards.Restarting{Since: s.now().UTC(), Reason: reason, GraceSeconds: statuscards.RestartGraceSeconds}
+	s.active = &statuscards.Restarting{Since: s.clock().UTC(), Reason: reason, GraceSeconds: statuscards.RestartGraceSeconds}
 	s.awaiting = nil
 	s.recovered, s.sawDown = false, false
 }
@@ -57,7 +64,7 @@ func (s *restartState) End() {
 func (s *restartState) expectReading() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.active != nil && !s.recovered && s.now().Sub(s.active.Since) < restartExpiry {
+	if s.active != nil && !s.recovered && s.clock().Sub(s.active.Since) < restartExpiry {
 		next := *s.active
 		next.WaitingForWindows = false
 		s.awaiting = &next
@@ -80,7 +87,7 @@ func (s *restartState) markerLocked() *statuscards.Restarting {
 	if m == nil || s.recovered {
 		return nil
 	}
-	elapsed := s.now().Sub(m.Since)
+	elapsed := s.clock().Sub(m.Since)
 	if elapsed >= restartExpiry {
 		s.active, s.awaiting = nil, nil
 		return nil
@@ -102,8 +109,8 @@ func (b *blackboxHub) beginRestart(ctx context.Context, reason string) context.C
 }
 
 type bbRestartStatus struct {
-	Restarting *statuscards.Restarting `json:"restarting,omitempty"`
-	RestartNote string `json:"restartNote,omitempty"`
+	Restarting  *statuscards.Restarting `json:"restarting,omitempty"`
+	RestartNote string                  `json:"restartNote,omitempty"`
 }
 
 // statusItem is the status-only read. Series, diagnostics and other reads
@@ -122,19 +129,25 @@ func (b *blackboxHub) restartStatus(it bbItem, l bbLook, generation uint64) bbIt
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.markerLocked()
+	if l.State.State == blackbox.SNotPlaced {
+		// A service that is not installed is not restarting: a removal behind
+		// the app's back must not leave a neutral card for five minutes.
+		return it
+	}
 	var readErr *blackbox.ReadError
 	unreachable := errors.As(l.Err, &readErr) && readErr.Kind == blackbox.ReadUnreachable
-	offline := unreachable || l.State.State == blackbox.SStopped || l.State.State == blackbox.SNotPlaced
+	offline := unreachable || l.State.State == blackbox.SStopped
 	if l.Reading != nil && !offline && generation == s.generation {
 		run := ""
 		if runs := l.Reading.Manifest.Runs; len(runs) != 0 {
 			run = runs[len(runs)-1].ID
 		}
-		// While the permission window is up, the old recorder can still
-		// answer. A changed run or a successful start reported by the
-		// helper also establishes recovery when no poll saw the outage.
+		// While the permission window is up, or before the helper has done
+		// anything, the old recorder can still answer: a good read alone is not
+		// a recovery (BL-1049). Recovery needs a poll that saw the outage, a
+		// start reported by the helper, or a changed run id.
 		if m != nil && m.Reason != restartStop && !m.WaitingForWindows &&
-			(s.sawDown || s.awaiting != nil || s.lastRun == "" || (run != "" && run != s.lastRun)) {
+			(s.sawDown || s.awaiting != nil || (run != "" && s.lastRun != "" && run != s.lastRun)) {
 			s.recovered, s.awaiting = true, nil
 			m = nil
 			it.RestartNote = statuscards.RestartedMessage
@@ -190,11 +203,11 @@ func (b *blackboxHub) statusPC(ctx context.Context, pc bbThisPC, item *bbItem) b
 func bbRestartCards(it bbItem, pc bbThisPC) (*statuscards.Headline, []statuscards.Card) {
 	data, err := json.Marshal(struct {
 		Item bbItem
-		PC bbThisPC
+		PC   bbThisPC
 	}{it, pc})
 	var input struct {
 		Item statuscards.Item
-		PC statuscards.ThisPC
+		PC   statuscards.ThisPC
 	}
 	if err != nil || json.Unmarshal(data, &input) != nil {
 		return nil, nil

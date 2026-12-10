@@ -336,8 +336,8 @@ type bbItem struct {
 type bbThisPC struct {
 	bbRestartStatus
 	Headline *statuscards.Headline `json:"headline,omitempty"`
-	Cards []statuscards.Card `json:"cards,omitempty"`
-	Facts *bbFacts `json:"facts,omitempty"`
+	Cards    []statuscards.Card    `json:"cards,omitempty"`
+	Facts    *bbFacts              `json:"facts,omitempty"`
 	// Available is true when this build can change the Blackbox on this PC.
 	Available bool `json:"available"`
 	// Scanned is false when this PC could not be asked (nothing is claimed then).

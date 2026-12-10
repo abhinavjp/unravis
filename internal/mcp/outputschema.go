@@ -56,7 +56,7 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array", "null"), "rows": jsonType("array"), "sources": jsonType("array", "null"),
 		"nextCursor": jsonType("string"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
-	"blackbox_get_status": {"items": jsonType("array"), "note": jsonType("string")},
+	"blackbox_get_status": {"items": jsonType("array"), "restarting": jsonType("object"), "note": jsonType("string")},
 	"blackbox_check_connection": {
 		"kind": jsonType("string"), "target": jsonType("string"), "ok": jsonType("boolean"), "reasonCode": jsonType("string"), "plain": jsonType("string"), "nextStep": jsonType("object"),
 		"version": jsonType("string"), "tookMs": jsonType("integer"), "note": jsonType("string"),

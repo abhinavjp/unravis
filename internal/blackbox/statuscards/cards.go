@@ -37,24 +37,24 @@ var Areas = []string{AreaRecorder, AreaSQL, AreaRedis, AreaMongo, AreaDisk, Area
 
 // Item is one Blackbox of GET /api/blackbox.
 type Item struct {
-	ThisPC bool   `json:"thisPc"`
-	State  State  `json:"state"`
-	Facts  *Facts `json:"facts"`
-	Restarting *Restarting `json:"restarting,omitempty"`
-	RestartNote string `json:"restartNote,omitempty"`
+	ThisPC      bool        `json:"thisPc"`
+	State       State       `json:"state"`
+	Facts       *Facts      `json:"facts"`
+	Restarting  *Restarting `json:"restarting,omitempty"`
+	RestartNote string      `json:"restartNote,omitempty"`
 }
 
 // Restarting is the current app-initiated operation on the local recorder.
 type Restarting struct {
-	Since time.Time `json:"since"`
-	Reason string `json:"reason"`
-	WaitingForWindows bool `json:"waitingForWindows"`
-	ElapsedSeconds int `json:"elapsedSeconds"`
-	GraceSeconds int `json:"graceSeconds"`
+	Since             time.Time `json:"since"`
+	Reason            string    `json:"reason"`
+	WaitingForWindows bool      `json:"waitingForWindows"`
+	ElapsedSeconds    int       `json:"elapsedSeconds"`
+	GraceSeconds      int       `json:"graceSeconds"`
 }
 
 const (
-	StateRestarting = "restarting"
+	StateRestarting     = "restarting"
 	RestartGraceSeconds = 90
 )
 
@@ -96,21 +96,21 @@ type SQLFacts struct {
 // ThisPC is the this-PC scan of the same answer: what the service manager and the recorder itself said about this machine. The scripts it
 // also carries are not decoded: the fix scripts come from FixFor.
 type ThisPC struct {
-	Available       bool       `json:"available"`
+	Available       bool        `json:"available"`
 	Restarting      *Restarting `json:"restarting,omitempty"`
-	Installed       bool       `json:"installed"`
-	SQLInstalled    bool       `json:"sqlInstalled"`
-	SQLRunning      bool       `json:"sqlRunning"`
-	SQLShowGrant    bool       `json:"sqlShowGrant"`
-	RedisState      string     `json:"redisState"`
-	RedisSay        string     `json:"redisSay"`
-	RedisShowScript bool       `json:"redisShowScript"`
-	RedisLastOK     *time.Time `json:"redisLastOK"`
-	MongoState      string     `json:"mongoState"`
-	MongoSay        string     `json:"mongoSay"`
-	MongoShowScript bool       `json:"mongoShowScript"`
-	MongoLastOK     *time.Time `json:"mongoLastOK"`
-	Settings        *Settings  `json:"settings"`
+	Installed       bool        `json:"installed"`
+	SQLInstalled    bool        `json:"sqlInstalled"`
+	SQLRunning      bool        `json:"sqlRunning"`
+	SQLShowGrant    bool        `json:"sqlShowGrant"`
+	RedisState      string      `json:"redisState"`
+	RedisSay        string      `json:"redisSay"`
+	RedisShowScript bool        `json:"redisShowScript"`
+	RedisLastOK     *time.Time  `json:"redisLastOK"`
+	MongoState      string      `json:"mongoState"`
+	MongoSay        string      `json:"mongoSay"`
+	MongoShowScript bool        `json:"mongoShowScript"`
+	MongoLastOK     *time.Time  `json:"mongoLastOK"`
+	Settings        *Settings   `json:"settings"`
 }
 
 // Settings is what the installed recorder runs with, cut to what the cards show.
@@ -200,9 +200,12 @@ func restartCards(it Item, cards []*Card) []Card {
 	names := []string{titleSQL, titleRedis, titleMongo, titleDisk, titleGaps, titleTime, titleFiles}
 	for i, area := range Areas[1:] {
 		card := cards[i+1]
-		if area != AreaTime && (it.Facts == nil || card == nil) {
+		if area != AreaTime && it.Facts == nil {
 			out = append(out, Card{ID: area, Title: names[i], Tone: ToneIdle, State: RestartFirstReading, Note: RestartFirstReading})
 			continue
+		}
+		if card == nil {
+			continue // a part that was not set up has no card in the normal answer either
 		}
 		if card.Tone == ToneBad || card.Tone == ToneWarn {
 			card.Tone = ToneIdle
