@@ -121,6 +121,19 @@ ul { padding: 0; list-style: none; }
 .headline.good { border-left-color: var(--tone-ok); } .headline.warn { border-left-color: var(--warn); } .headline.bad { border-left-color: var(--bad); }
 .headline .big-ico { flex: none; width: 32px; height: 32px; }
 .headline .big-ico svg { width: 32px; height: 32px; }
+.headline.busy { border-left-color: var(--pending); } .headline.busy .big-ico { color: var(--text-2); }
+.chip.busy, .state.busy { color: var(--text-2); }
+.result.busy { border-left-color: var(--pending); } .result.busy .r-ico { color: var(--text-2); }
+.spin { animation: rst-spin 1.2s linear infinite; }
+@keyframes rst-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.rst-count { margin-left: 6px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rst-note { margin-top: calc(var(--space-2) * -1); font-size: 12px; color: var(--text-2); }
+.card.stale { filter: saturate(.5); }
+.card.stale .card-top { color: var(--text-2); }
+.rst-strip { position: sticky; top: calc(var(--space-5) * -1); z-index: 2; align-items: center; background: var(--surface); }
+.rst-strip .btn { margin-left: auto; flex: none; }
+.rst-why { align-self: center; }
 .headline.idle { border-left-color: var(--pending); } .headline.idle .big-ico { color: var(--text-2); }
 .headline.good .big-ico { color: var(--tone-ok); } .headline.warn .big-ico { color: var(--warn); } .headline.bad .big-ico { color: var(--bad); }
 .headline h3 { font-size: 20px; line-height: 1.25; color: var(--text); }
@@ -559,6 +572,15 @@ svg.t { width: 16px; height: 16px; flex: none; }
     <div class="proto-group" role="group" aria-label="Readings"><b>Readings</b>
       <button type="button" data-p="readings" data-v="has" aria-pressed="true">Has readings</button>
       <button type="button" data-p="readings" data-v="none" aria-pressed="false">None yet</button></div>
+    <div class="proto-group" role="group" aria-label="Recorder restart"><b>Restart</b>
+      <button type="button" data-p="rstShow" data-v="none" aria-pressed="true">None</button>
+      <button type="button" data-p="rstShow" data-v="restart" aria-pressed="false">Restarting</button>
+      <button type="button" data-p="rstShow" data-v="uac" aria-pressed="false" aria-label="Waiting for the Windows permission window">Windows</button>
+      <button type="button" data-p="rstShow" data-v="late" aria-pressed="false" aria-label="No answer after 90 seconds">Over 90 s</button></div>
+    <div class="proto-group" role="group" aria-label="How the next restart ends"><b>Next</b>
+      <button type="button" data-p="rstEnd" data-v="ok" aria-pressed="true" aria-label="The recorder answers">Answers</button>
+      <button type="button" data-p="rstEnd" data-v="uac" aria-pressed="false" aria-label="Windows asks first">Windows first</button>
+      <button type="button" data-p="rstEnd" data-v="late" aria-pressed="false" aria-label="The recorder does not answer">No answer</button></div>
     <div class="proto-group" role="group" aria-label="Theme">
       <button type="button" data-p="theme" data-v="dark" aria-pressed="true">Dark</button>
       <button type="button" data-p="theme" data-v="light" aria-pressed="false">Light</button></div>
@@ -567,7 +589,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
       <button type="button" data-p="screen" data-v="case" aria-pressed="false">Case: add Redis</button></div>
     <button type="button" data-p="note" aria-expanded="false" aria-controls="pnote" aria-label="About this prototype">?</button>
   </div>
-  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Start recording and Save and check on Redis or MongoDB on this PC ask Windows for one approval first. Windows is a stand-in here and nothing is sent. A password with cancel, noadmin, changed or timeout shows that answer; wait keeps Windows waiting (Cancel works, and the 2 minutes run out). Any other password is approved, then wrong or bad is refused by the database. No admin and Program changed switch Start recording off until you go Back.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p><p>Which drives to watch (FID-22) is a proposal, on the Disk space screen. In Drives, This PC shows C: and D: as read on 6 Dec; the other three are made up (E:, a USB stick F: and the share \\fileserver\backups). A path with nosuch, down or offline cannot be reached. Reading a share is new: until now the recorder skipped network drives. A share is now read on its own low-priority thread and is never cut off for being slow: Share slow shows Still waiting with the last good value, and Share not reachable shows Windows saying not found or access denied. That needs the owner’s OK.</p><p>Parity: CLI unravis blackbox disks list, get and set; MCP blackbox_list_drives, blackbox_get_disks and blackbox_set_disks (plan only); Code mode blackbox.drives.list(), blackbox.disks.get() and blackbox.disks.plan().</p></div>
+  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Start recording and Save and check on Redis or MongoDB on this PC ask Windows for one approval first. Windows is a stand-in here and nothing is sent. A password with cancel, noadmin, changed or timeout shows that answer; wait keeps Windows waiting (Cancel works, and the 2 minutes run out). Any other password is approved, then wrong or bad is refused by the database. No admin and Program changed switch Start recording off until you go Back.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p><p>Which drives to watch (FID-22) is a proposal, on the Disk space screen. In Drives, This PC shows C: and D: as read on 6 Dec; the other three are made up (E:, a USB stick F: and the share \\fileserver\backups). A path with nosuch, down or offline cannot be reached. Reading a share is new: until now the recorder skipped network drives. A share is now read on its own low-priority thread and is never cut off for being slow: Share slow shows Still waiting with the last good value, and Share not reachable shows Windows saying not found or access denied. That needs the owner’s OK.</p><p>Restart (BL-1049): Save and restart, Start recording, Stop recorder and the Redis or MongoDB keeper handover show a calm Applying your change state on This PC, never an error. The time is shortened: the restart takes 6 s, the Windows prompt 4 s, and No answer turns red after 8 s (the app waits 90 s). The Restart buttons hold one state so you can look at it (Windows is the permission prompt, Over 90 s is the red state). Next picks how the next real click ends: the recorder Answers, Windows asks first, or there is No answer. Check again gives decides what Check again finds. Another server never changes.</p><p>Parity: CLI unravis blackbox disks list, get and set; MCP blackbox_list_drives, blackbox_get_disks and blackbox_set_disks (plan only); Code mode blackbox.drives.list(), blackbox.disks.get() and blackbox.disks.plan().</p></div>
 </div>
 <div class="win" id="win">
   <div class="shell-bar"><strong>Unravis</strong><span class="pill">Blackbox</span></div>
@@ -590,6 +612,7 @@ const ICON = {
   warn: I('<path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.1"/>'),
   bad: I('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16v.1"/>'),
   idle: I('<circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/>'),
+  busy: I('<circle cx="12" cy="12" r="9" opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9"/>').replace('<svg ', '<svg class="spin" '),
   rec: T('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>'),
   chev: T('<path d="m9 6 6 6-6 6"/>')
 };
@@ -597,8 +620,87 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
-const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null };
+const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null, rst: null, rstEnd: 'ok', rstOk: null, rstOkT: 0 };
 const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
+/* The recorder is restarting (BL-1049). A change that restarts the recorder (Save and restart, Start, Stop, a level change, the keeper handover) shows a NEUTRAL state, never an error:
+   host row "Applying your change", cards keep their last reading, buttons that act on the recorder are off. After 90 s without an answer the host row turns red and says what to check.
+   Only a restart that Unravis started itself is shown, so another server never changes. Stand-ins for time: the restart takes 6 s, the Windows prompt 4 s, and "no answer" turns red after 8 s (the app waits 90 s).
+   The Restart buttons hold a state for review. Next restart chooses how the next real click ends. Check again gives (above) decides what Check again finds. */
+const RST = {
+  title: 'Applying your change',
+  restart: 'The recorder is restarting. This usually takes under a minute.',
+  uac: 'Waiting for your OK in the Windows permission window.',
+  since: (n) => 'Started ' + n + ' s ago',
+  note: 'Last reading before the restart',
+  wait: 'Wait until the restart finishes',
+  ok: ['good', 'Restarted.', 'Recording again.'],
+  lateHead: 'Recorder unreachable',
+  late1: 'It has not answered for 90 seconds after the restart.',
+  late2: 'Check that the Blackbox service is running (Services > Unravis Blackbox), then press Check again.',
+  again: 'Checked again. Still no answer.',
+  check: 'Check again'
+};
+const RST_MS = 6000, RST_UAC_MS = 4000, RST_LATE_MS = 8000;
+let rstT = 0, rstI = 0;
+/* What the row and cards show: waiting for Windows (the keeper handover waits too), restarting, or no answer. Another server never shows it. */
+function rstView() { if (ui.who !== 'pc') return null; if (ui.hs && ui.hs.k === 'waiting') return { k: 'uac' }; return ui.rst; }
+const rstOn = () => !!rstView();
+const rstBlock = () => ui.who === 'pc' && !!ui.rst;
+const rstSecs = (r) => Math.max(0, Math.floor((Date.now() - r.t0) / 1000));
+const rstCountHtml = (v) => v && v.k === 'restart' ? ' <span class="rst-count" aria-hidden="true">' + esc(RST.since(rstSecs(v))) + '</span>' : '';
+function rstHead(v) {
+  if (v.k === 'late') return { t: 'bad', h: RST.lateHead, sub: (v.again ? RST.again : RST.late1) + ' ' + RST.late2, late: true };
+  return { t: 'busy', h: RST.title, sub: v.k === 'uac' ? RST.uac : RST.restart, ctr: v.k === 'restart' };
+}
+const rstWhy = (id) => rstBlock() ? '<span class="foot-hint rst-why" id="' + id + '">' + RST.wait + '</span>' : '';
+const rstDis = (h, id) => rstBlock() ? h.replace('<button ', '<button disabled aria-describedby="' + id + '" ') : h;
+function rstTick() { const r = ui.rst; document.querySelectorAll('.rst-count').forEach((e) => { e.textContent = r && r.k === 'restart' ? RST.since(rstSecs(r)) : ''; }); }
+function rstClear() { clearTimeout(rstT); clearInterval(rstI); rstT = rstI = 0; ui.rst = null; }
+function rstPress(v) { document.querySelectorAll('[data-p="rstShow"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); }
+function rstTimers() {
+  const r = ui.rst; clearTimeout(rstT); if (!r || r.hold) return;
+  if (r.k === 'uac') rstT = setTimeout(() => { if (ui.rst !== r) return; r.k = 'restart'; r.t0 = Date.now(); rstRepaint(); rstTimers(); }, RST_UAC_MS);
+  else if (r.k === 'restart') rstT = setTimeout(() => { if (ui.rst !== r) return; if (r.end === 'late') { r.k = 'late'; rstRepaint(); } else rstDone(); }, r.end === 'late' ? RST_LATE_MS : RST_MS);
+}
+/* Begin a restart. The caller draws the screen. o.after runs when the recorder answers (Stop sets Paused only then); o.ok is the confirmation. */
+function rstStart(why, o) {
+  if (ui.who !== 'pc') { if (o && o.after) o.after(); return; }
+  rstClear(); rstPress('none'); ui.rstOk = null; clearTimeout(ui.rstOkT);
+  ui.rst = { k: ui.rstEnd === 'uac' && !(o && o.noUac) ? 'uac' : 'restart', t0: Date.now(), why, end: ui.rstEnd, o: o || {} };
+  rstI = setInterval(rstTick, 1000); rstTimers(); renderList();
+}
+function rstHold(v) {
+  rstClear(); ui.rstOk = null; clearTimeout(ui.rstOkT); rstPress(v);
+  if (v !== 'none') { ui.rst = { k: v, t0: Date.now() - (v === 'restart' ? 12000 : 0), hold: true, o: {} }; rstI = setInterval(rstTick, 1000); }
+  rstRepaint();
+}
+function rstDone() {
+  const r = ui.rst; if (!r) return; rstClear(); rstPress('none');
+  if (r.o.after) r.o.after();
+  const m = r.o.ok || RST.ok, t = m[1] + ' ' + m[2];
+  ui.rstOk = t; clearTimeout(ui.rstOkT);
+  ui.rstOkT = setTimeout(() => { if (ui.rstOk === t) { ui.rstOk = null; paintSub(); renderList(); } }, 8000);
+  rstRepaint();
+  if (popOpen() && cur()) setMsg(m[0], m[1], m[2], '', true);
+}
+/* Check again after the red state: it finds the recorder or it does not, as Check again gives says. */
+function rstCheck() {
+  const r = ui.rst; if (!r || r.k !== 'late') return;
+  if (ui.outcome === 'pass') rstDone(); else { r.again = true; rstRepaint(); }
+}
+function rstRepaint() {
+  if (!popOpen()) { renderList(); return; }
+  const had = document.getElementById('pop').contains(document.activeElement), f = had ? selOf(document.activeElement) : '';
+  renderPop(f || null, true);
+  if (had && (!document.activeElement || document.activeElement === document.body)) { const t = document.getElementById('hl') || document.getElementById('dt'); if (t) t.focus({ preventScroll: true }); }
+}
+/* On a detail screen the same state sits at the top and stays in view while the body scrolls. */
+function rstStrip() {
+  const v = rstView(); if (!v) return '';
+  const H = rstHead(v);
+  return '<div class="result ' + (H.late ? 'bad' : 'busy') + ' rst-strip" id="rst-strip" tabindex="-1"><span class="r-ico">' + ICON[H.late ? 'bad' : 'busy'] + '</span><span><strong>' + esc(H.h) + '.</strong> ' + esc(H.sub) + (H.ctr ? rstCountHtml(v) : '') + '</span>' + (H.late ? '<button type="button" class="btn" data-act="rst-check" data-key="rst-check">' + RST.check + '</button>' : '') + '</div>';
+}
+
 /* Keeper handover (BL-999). Redis and MongoDB on this PC: Start recording (and Save and check) asks Windows for one administrator approval, then starts the Blackbox with the typed login.
    The words are the built app's (blackboxApprovalCopy.ts), approved by nachi on 7 Dec 2026 18:53 UTC in the keeper-handover prototype.
    Prototype stand-in for Windows (nothing is sent): the answer follows the typed password. It says cancel (the Windows box is cancelled), noadmin (this account cannot approve), changed (the Blackbox program is not the one that came with Unravis), timeout (nobody answers in time) or wait (Windows keeps waiting: Cancel works and the 2 minutes run out). Any other password is approved. A password with wrong or bad is approved, then refused by the database. */
@@ -630,6 +732,7 @@ const lastRead = () => run.lastAt || SNAP.lastSaved;
 const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
 let job = 0, epoch = 0;
 function resetRun() {
+  rstClear(); rstPress('none'); ui.rstOk = null; clearTimeout(ui.rstOkT);
   job++; epoch++; clearTimeout(ui.cTimer); khStop(); ui.hs = null; ui.done = null; ui.how = {};
   run.dk = null; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = '';
   run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
@@ -818,7 +921,7 @@ function pBar(id) {
   const msg = ui.capMsg[id] || '';
   if (pIsDirty(id) && ui.saveAsk) return '<div class="pbar" id="cap-bar" data-dirty="1"><span class="cue" id="cap-cue">Not saved yet. Answer the question at the bottom.</span></div>';
   if (!pIsDirty(id)) return '<div class="cap-clean" id="cap-bar" data-dirty="0"><span class="cap-status' + (msg ? ' good' : '') + '" id="cap-status" role="status" tabindex="-1">' + esc(msg) + '</span></div>';
-  return '<div class="pbar" id="cap-bar" data-dirty="1"><span class="cue" id="cap-cue">Not saved yet</span><button type="button" class="btn primary" data-act="cap-save" data-id="' + id + '" data-key="cap-save">Save</button><button type="button" class="btn" data-act="cap-discard" data-id="' + id + '" data-key="cap-discard">Discard</button><span class="cap-status" id="cap-status" role="status"></span></div>';
+  return '<div class="pbar" id="cap-bar" data-dirty="1"><span class="cue" id="cap-cue">Not saved yet</span>' + rstDis('<button type="button" class="btn primary" data-act="cap-save" data-id="' + id + '" data-key="cap-save">Save and restart</button>', 'rst-why-b') + '<button type="button" class="btn" data-act="cap-discard" data-id="' + id + '" data-key="cap-discard">Discard</button><span class="cap-status" id="cap-status" role="status"></span>' + rstWhy('rst-why-b') + '</div>';
 }
 function pBarSync(id) {
   const bar = document.getElementById('cap-bar'); if (!bar) return;
@@ -908,7 +1011,7 @@ function pSave(id) {
   if (id === 'sql' && dd.ticks.qtext && !dd.textOk) { ui.capOpen[id] = true; const st = document.getElementById('cap-status'); if (st) { st.textContent = 'Press Keep query text under Text of the heaviest queries, or untick it, before you save.'; st.className = 'cap-status bad'; } return; }
   const l = pList(id);
   if (l.some((x) => x[1])) { pBad(id, l); return; }
-  pCommit(id); renderPop('#cap-status');
+  pCommit(id); rstStart('save'); renderPop('#cap-status');
 }
 function pDiscard(id) { delete ui.capd[id]; ui.capOpen[id] = true; ui.capMsg[id] = 'Changes dropped.'; renderPop('#cap-status'); }
 /* M3: leaving a What to record panel with unsaved changes asks first. Keep editing puts focus back on what was pressed. */
@@ -928,13 +1031,14 @@ function askGo(a, msg) {
 }
 function askSaveNow() {
   const a = ui.saveAsk; if (!a) return;
-  if (a.id === 'disk') { const m = dkProblem(); if (m) { ui.saveAsk = null; ui.capOpen.drives = true; renderPop(null); dkBad(m); return; } askGo(a, dkCommit()); return; }
+  if (a.id === 'disk') { const m = dkProblem(); if (m) { ui.saveAsk = null; ui.capOpen.drives = true; renderPop(null); dkBad(m); return; } if (rstBlock()) return; const m2 = dkCommit(); rstStart('save'); askGo(a, m2); return; }
   const l = pList(a.id);
   if (l.some((x) => x[1])) { ui.saveAsk = null; ui.capOpen[a.id] = true; renderPop(null); pBad(a.id, l); return; }
-  askGo(a, pCommit(a.id));
+  if (rstBlock()) return;
+  const m3 = pCommit(a.id); rstStart('save'); askGo(a, m3);
 }
 function askDiscard() { const a = ui.saveAsk; if (!a) return; if (a.id === 'disk') { ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; } else delete ui.capd[a.id]; askGo(a); }
-const askBtn = (label, act, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-key="' + act + '" aria-describedby="ask-q">' + label + '</button>';
+const askBtn = (label, act, cls, restarts) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-key="' + act + '" aria-describedby="ask-q"' + (restarts && rstBlock() ? ' disabled title="' + RST.wait + '"' : '') + '>' + label + '</button>';
 
 /* Which drives to watch (FID-22). A PROPOSAL, waiting for the owner's OK.
    Rule: the recordings drive is always watched and is the only one whose floor stops the recording. Other drives are only watched and reported.
@@ -1063,7 +1167,7 @@ function dkBar() {
   const msg = ui.dkMsg || '';
   if (dkDirty() && ui.saveAsk) return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet. Answer the question at the bottom.</span></div>';
   if (!dkListDirty()) return '<div class="cap-clean" id="dk-bar" data-dirty="0"><span class="cap-status' + (msg ? ' good' : '') + '" id="dk-status" role="status" tabindex="-1">' + esc(msg) + '</span></div>';
-  return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet</span><button type="button" class="btn primary" data-act="dk-save" data-key="dk-save">Save</button><button type="button" class="btn" data-act="dk-discard" data-key="dk-discard">Discard</button><span class="cap-status" id="dk-status" role="status"></span></div>';
+  return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet</span>' + rstDis('<button type="button" class="btn primary" data-act="dk-save" data-key="dk-save">Save and restart</button>', 'rst-why-d') + '<button type="button" class="btn" data-act="dk-discard" data-key="dk-discard">Discard</button><span class="cap-status" id="dk-status" role="status"></span>' + rstWhy('rst-why-d') + '</div>';
 }
 function dkBarSync() {
   const bar = document.getElementById('dk-bar'); if (!bar) return;
@@ -1161,7 +1265,7 @@ function dkCommit() {
   run.dk = D; ui.dkd = null; ui.dkRes = null; ui.capOpen.drives = true;
   return (ui.dkMsg = 'Saved. Now: ' + dkShort(run.dk) + '.' + (run.dk.paths.some((p) => !p.ok || !dkReach(p.p).ok) ? " A path can't be read now. Recording is not affected." : ''));
 }
-function dkSave() { const m = dkProblem(); if (m) { dkBad(m); return; } dkCommit(); renderPop('#dk-status'); const s = document.getElementById('dk-status'); if (s) s.scrollIntoView({ block: 'nearest' }); }
+function dkSave() { const m = dkProblem(); if (m) { dkBad(m); return; } dkCommit(); rstStart('save'); renderPop('#dk-status'); const s = document.getElementById('dk-status'); if (s) s.scrollIntoView({ block: 'nearest' }); }
 function dkDiscard() { ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = 'Changes dropped.'; ui.capOpen.drives = true; renderPop('#dk-status'); }
 function dkOpen() { ui.capOpen.drives = true; const d = document.getElementById('dk'); if (!d) return; d.open = true; d.scrollIntoView({ block: 'start' }); const f = d.querySelector('[data-dk-master]'); if (f) f.focus({ preventScroll: true }); }
 /* Check again on the Disk screen: a watched path that did not answer is tried once more. */
@@ -1239,6 +1343,14 @@ function areas() {
   /* K19: after Stop recorder the tile keeps the other problems. */
   if (A[0].rs === 'user') { const o = A.filter((a) => a.attn && a.id !== 'recorder').map((a) => a.name); if (o.length) A[0].line += ' Also needs you: ' + (o.length > 2 ? o.length + ' other things' : o.join(', ')) + '.'; }
   for (const a of A) if (a.say === undefined) a.say = (a.tone === 'bad' || a.tone === 'warn' || a.mode === 'saved' || a.mode === 'untested') ? a.line : '';
+  /* BL-1049: while the recorder restarts the Recorder card is neutral and every other card keeps its last reading, dimmed. */
+  const rv = rstView();
+  if (rv) {
+    const late = rv.k === 'late';
+    Object.assign(A[0], late ? { tone: 'bad', word: 'Unreachable', line: 'No answer for 90 s.', attn: true, say: '' } : { tone: 'busy', word: rv.k === 'uac' ? 'Waiting for you' : 'Restarting', line: 'Last read ' + lastRead() + '.', attn: false, say: '' });
+    A[0].facts[0] = ['State', late ? 'Unreachable' : 'Restarting'];
+    for (const a of A.slice(1)) a.stale = true;
+  }
   return A;
 }
 const weight = (a) => (a.tone === 'idle' ? -1 : a.id === 'recorder' ? 3 : a.id === 'disk' && a.tone === 'bad' ? 2 : a.tone === 'bad' ? 1 : 0);
@@ -1262,6 +1374,7 @@ const NOTEBTN = (key) => btn('Copy a note for the server admin', { act: 'admin',
 
 /* The headline names the cards in one line. The sub line is reserved so the cards never move. */
 function headlineInfo(A) {
+  const rv = rstView(); if (rv) return rstHead(rv);
   const rec = A[0], need = A.filter((a) => a.attn), others = need.filter((a) => a.id !== 'recorder'), un = A.filter((a) => a.untested);
   let t, h, sub = '';
   if (rec.rs === 'user' && !others.length) { t = 'idle'; h = 'Recording is paused'; sub = 'You paused it. Open Recorder and press Start recording.'; }
@@ -1271,23 +1384,24 @@ function headlineInfo(A) {
   else { t = 'good'; h = 'Nothing needs you now'; const offs = A.filter((a) => a.id !== 'recorder' && isOff(a)).map((a) => a.id === 'sql' ? 'SQL Server' : a.name); sub = (noReadings() ? 'No reading yet' : 'Last reading ' + lastRead()) + '.' + (offs.length ? ' Not in use (optional): ' + offs.join(', ') + '.' : ''); }
   return { t, h, sub };
 }
-function subHtml(H) { return ui.confirm ? '<p id="hsub" class="ok-line" role="status">' + ICON.good + '<span>' + esc(ui.confirm) + '</span></p>' : '<p id="hsub" role="status">' + esc(ui.notice || H.sub) + '</p>'; }
+const okLine = () => rstView() ? '' : ui.confirm || ui.rstOk;
+function subHtml(H) { const ok = okLine(); return ok ? '<p id="hsub" class="ok-line" role="status">' + ICON.good + '<span>' + esc(ok) + '</span></p>' : '<p id="hsub" role="status">' + esc(rstView() ? H.sub : ui.notice || H.sub) + (H.ctr ? rstCountHtml(rstView()) : '') + '</p>'; }
 function paintSub() {
   const el = document.getElementById('hsub'); if (!el) return;
-  const H = headlineInfo(areas());
-  el.className = ui.confirm ? 'ok-line' : '';
-  el.innerHTML = ui.confirm ? ICON.good + '<span>' + esc(ui.confirm) + '</span>' : esc(ui.notice || H.sub);
+  const H = headlineInfo(areas()), ok = okLine();
+  el.className = ok ? 'ok-line' : '';
+  el.innerHTML = ok ? ICON.good + '<span>' + esc(ok) + '</span>' : esc(rstView() ? H.sub : ui.notice || H.sub) + (H.ctr ? rstCountHtml(rstView()) : '');
 }
 /* M16: the success line stays until the person does something else (opening a card, closing, switching). */
 function setConfirm(text) { clearTimeout(ui.cTimer); ui.confirm = text; paintSub(); }
-const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : isOff(a) ? ' off' : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span><span class="chev">' + ICON.chev + '</span></span>' + chipEl(a) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
+const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : isOff(a) ? ' off' : '') + (a.stale ? ' stale' : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span><span class="chev">' + ICON.chev + '</span></span>' + chipEl(a) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
 const CHART_ICON = '<svg class="ci" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="m7.5 15 3.5-4.5 3 2.5 4.5-6"/></svg>';
 const CHART_CAP = 'Charts appear after the first reading, within about 15 s.';
 const noReadings = () => ui.readings === 'none';
 const chartsBtn = (where) => '<button type="button" class="btn" data-act="open-charts" data-where="' + where + '" aria-label="Open charts: web"' + (noReadings() ? ' disabled title="' + CHART_CAP + '" aria-describedby="cc-' + where + '"' : '') + '>' + CHART_ICON + 'Open charts</button>';
 function renderOverview() {
   const A = areas(), need = A.filter((a) => a.attn), pc = ui.who === 'pc', H = headlineInfo(A);
-  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + '</div><div class="hl-act">' + chartsBtn('banner') + '<span class="cc-note" id="cc-banner">' + (noReadings() ? CHART_CAP : '') + '</span></div></div><ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
+  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + '</div><div class="hl-act">' + (H.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check">' + RST.check + '</button> ' : '') + chartsBtn('banner') + '<span class="cc-note" id="cc-banner">' + (noReadings() ? CHART_CAP : '') + '</span></div></div>' + (rstOn() ? '<p class="rst-note">' + RST.note + '</p>' : '') + '<ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
   return { body: h, left: btn('Close', { act: 'close', key: 'close' }), right: !pc && need.length ? NOTEBTN('admin') : '' };
 }
 const factsHtml = (a) => '<dl class="facts">' + a.facts.map((f) => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl>';
@@ -1310,7 +1424,7 @@ function capHtml(id) {
   h += '<details class="cap-custom" id="cap-custom"' + (ui.capCustom[id] ? ' open' : '') + '><summary>Custom</summary><div class="cap-fields">';
   for (const k of KNOBS[id]) h += k.sel ? '<div class="fld"><label for="c-' + k.k + '">' + k.label + '</label><select id="c-' + k.k + '">' + k.sel.map((o) => '<option value="' + o + '"' + (String(d.vals[k.k]) === String(o) ? ' selected' : '') + '>' + esc(k.fmt(o)) + '</option>').join('') + '</select></div>' : fld('c-' + k.k, k.label, d.vals[k.k]);
   h += '</div></details><p class="hint">More detail uses more disk and a little more CPU. The recorder slows itself if the PC is busy.</p>';
-  h += '<div class="cap-actions"><button type="button" class="btn primary" data-act="cap-save" data-id="' + id + '" data-key="cap-save">Save</button><span class="cap-status' + (ui.capMsg[id] ? ' good' : '') + '" id="cap-status" role="status">' + esc(ui.capMsg[id] || '') + '</span></div></div></details>';
+  h += '<div class="cap-actions">' + rstDis('<button type="button" class="btn primary" data-act="cap-save" data-id="' + id + '" data-key="cap-save">Save and restart</button>', 'rst-why-b') + '<span class="cap-status' + (ui.capMsg[id] ? ' good' : '') + '" id="cap-status" role="status">' + esc(ui.capMsg[id] || '') + '</span>' + rstWhy('rst-why-b') + '</div></div></details>';
   return h;
 }
 function capPaint(id) {
@@ -1330,7 +1444,7 @@ function capSave(id) {
   if (id === 'disk') { run.cap.files = { preset: matchPreset('files', { preset: null, vals: { days: vals.days } }), vals: { days: vals.days } }; delete ui.capd.files; }
   delete ui.capd[id]; ui.capOpen[id] = true; ui.msg = null;
   ui.capMsg[id] = 'Saved. Now: ' + CAPS[id].short(vals) + '.';
-  renderPop('[data-key="cap-save"]');
+  rstStart('save'); renderPop('#cap-status');
 }
 
 /* ===== Guided help (CHANGE 5). One "fix steps" family, two skins: a step page inside the pop-up (SQL) and an inline card (Redis, MongoDB, service).
@@ -1637,10 +1751,10 @@ function renderDetail(c) {
     if (pc) {
       right = '<span class="bcap">' + btn('Take a snapshot', { act: 'snap', key: 'snap', cls: 'quiet' }) + '<span class="foot-hint" id="snap-hint">Saves the current state to a file.</span></span>';
       if (a.rs === 'service') { /* the guide card holds the fix; Unravis never starts the service */ }
-      else if (a.rs === 'user') right += btn('Start recording', { act: 'rec-start', key: 'start-rec' });
-      else if (a.rs !== 'on') right += btn('Start recording', { act: 'rec-start', key: 'start-rec', cls: 'primary', primary: true });
-      else if (ui.stopAsk) foot = '', right = '<span class="ask">Stop recording on this PC? Nothing is deleted.</span>' + btn('Keep recording', { act: 'stop-no', key: 'stop-no' }) + btn('Yes, stop', { act: 'stop-yes', key: 'stop-yes', cls: 'danger' });
-      else right += btn('Stop recorder', { act: 'stop', key: 'stop', cls: 'danger' });
+      else if (a.rs === 'user') right += rstWhy('rst-why-f') + rstDis(btn('Start recording', { act: 'rec-start', key: 'start-rec' }), 'rst-why-f');
+      else if (a.rs !== 'on') right += rstWhy('rst-why-f') + rstDis(btn('Start recording', { act: 'rec-start', key: 'start-rec', cls: 'primary', primary: true }), 'rst-why-f');
+      else if (ui.stopAsk) foot = '', right = '<span class="ask">Stop recording on this PC? Nothing is deleted.</span>' + btn('Keep recording', { act: 'stop-no', key: 'stop-no' }) + rstDis(btn('Yes, stop', { act: 'stop-yes', key: 'stop-yes', cls: 'danger' }), 'rst-why-f');
+      else right += rstWhy('rst-why-f') + rstDis(btn('Stop recorder', { act: 'stop', key: 'stop', cls: 'danger' }), 'rst-why-f');
     }
   } else if (id === 'sql') {
     body = lead(a, sayP(a)) + (pc ? gTick('sql') : '') + (pc && a.mode === 'grant' && gkind('sql') === 'nologin' ? wholeHint('sql') : '');
@@ -1681,8 +1795,8 @@ function renderDetail(c) {
   }
   if (!pc && !right && noteBtn) right = a.mode === 'setup' ? '' : a.mode === 'off' && a.offAsk ? btn('Copy a request for the server admin', { act: 'admin', key: 'admin' }) : noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
-  if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
-  return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
+  if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?' + (rstBlock() ? ' ' + RST.wait + '.' : '') + '</span>' + askBtn('Save and restart', 'ask-save', 'primary', true) + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
+  return { body: '<div class="detail-wrap">' + rstStrip() + body + '</div>', left: back, right, foot, res };
 }
 /* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
 const ANY_LABEL = 'Save (still no access)', ANY_HINT = 'Saves it as not tested. Recording stays off until a check passes.';
@@ -1698,7 +1812,7 @@ function formFoot(kind, label) {
   if (retry) label = lab;
   return '<button type="button" class="btn" data-act="test" data-id="' + kind + '" data-key="test"' + (wait ? ' disabled' : '') + '>Test only</button>'
     + (kind === 'redis' ? '<button type="button" class="btn quiet" data-act="admin" data-key="admin"' + (run.rc >= 2 ? '' : ' hidden') + '>Copy a note for the server admin</button>' : '')
-    + '<span class="bcap"><button type="button" class="btn primary" data-act="save" data-id="' + kind + '" data-key="save" data-primary data-base="' + esc(label) + '" data-label="' + esc(lab) + '" aria-describedby="save-hint"' + (wait || blocked ? ' disabled' : '') + '>' + esc(lab) + '</button><span class="foot-hint" id="save-hint"' + (ui.anyway ? '' : ' hidden') + '>' + ANY_HINT + '</span></span>';
+    + '<span class="bcap"><button type="button" class="btn primary" data-act="save" data-id="' + kind + '" data-key="save" data-primary data-base="' + esc(label) + '" data-label="' + esc(lab) + '" aria-describedby="save-hint' + (rstBlock() ? ' rst-why-s' : '') + '"' + (wait || blocked || rstBlock() ? ' disabled' : '') + '>' + esc(lab) + '</button><span class="foot-hint" id="save-hint"' + (ui.anyway ? '' : ' hidden') + '>' + ANY_HINT + '</span>' + rstWhy('rst-why-s') + '</span>';
 }
 function noteHtml() { return ui.note ? '<section class="sec"><h4 class="sec-title">Note for the server admin</h4><pre class="notebox" id="note" tabindex="0">' + esc(ui.note) + '</pre></section>' : ''; }
 function renderPop(focusSel, keepScroll) {
@@ -1726,9 +1840,11 @@ function renderList() {
   const paused = rec.rs === 'user', tone = !on && !paused ? 'bad' : need ? (A.some((a) => a.attn && a.tone === 'bad') ? 'bad' : 'warn') : paused ? 'idle' : 'good';
   const needWord = need === 1 ? sn(nl[0]) + ' needs you' : need === 2 ? sn(nl[0]) + ' and ' + sn(nl[1]) + ' need you' : need ? sn(nl[0]) + ' and ' + (need - 1) + ' more need you' : 'Nothing needs you';
   const word = !on && !paused ? 'Recorder stopped' : paused ? 'Recorder paused' + (need ? '. ' + needWord : '') : needWord;
+  /* BL-1049: while the recorder restarts the row is neutral, and red only after 90 s without an answer. */
+  const rv = rstView(), RH = rv ? rstHead(rv) : null;
   const ae = document.activeElement, hadFocus = ae && ae.dataset && ae.dataset.act === 'open-status', hadChartsFocus = !!(ae && ae.closest && ae.closest('#listrow') && ae.dataset.act === 'open-charts');
   const moreOpen = !!document.querySelector('#listrow .bb-more[open]');
-  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + tone + '">' + ICON[tone] + word + '</span>' + (on ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (on ? (noReadings() ? 'No reading yet.' : 'Last reading ' + esc(lastRead()) + '.') : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><div class="row-btns"><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button>' + chartsBtn('row') + '</div>' + (noReadings() ? '<span class="cc-note" id="cc-row">' + CHART_CAP + '</span>' : '') + '</div><details class="bb-more"' + (moreOpen ? ' open' : '') + '><summary>More about this recorder</summary><div class="bb-more-acts">' + ['Apply settings', 'Snapshot', 'Remove', 'Diagnostics', 'Use in a case', 'Check connection'].map((t) => '<button type="button" class="btn" data-act="more-inert">' + t + '</button>').join('') + '</div><p class="hint" id="more-note" role="status" hidden></p></details>';
+  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + (RH ? RH.t : tone) + '">' + ICON[RH ? RH.t : tone] + esc(RH ? RH.h : word) + '</span>' + (on && !RH ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (RH ? esc(RH.sub) + (RH.ctr ? rstCountHtml(rv) : '') : on ? (ui.rstOk ? esc(ui.rstOk) : noReadings() ? 'No reading yet.' : 'Last reading ' + esc(lastRead()) + '.') : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><div class="row-btns"><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button>' + chartsBtn('row') + (RH && RH.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check-row">' + RST.check + '</button>' : '') + '</div>' + (noReadings() ? '<span class="cc-note" id="cc-row">' + CHART_CAP + '</span>' : '') + '</div><details class="bb-more"' + (moreOpen ? ' open' : '') + '><summary>More about this recorder</summary><div class="bb-more-acts">' + ['Apply settings', 'Snapshot', 'Remove', 'Diagnostics', 'Use in a case', 'Check connection'].map((t) => '<button type="button" class="btn" data-act="more-inert"' + (t === 'Apply settings' && rstBlock() ? ' disabled' : '') + '>' + t + '</button>').join('') + '</div><p class="hint" id="more-note" role="status"' + (rstBlock() ? '>Apply settings: ' + RST.wait + '.' : ' hidden>') + '</p></details>';
   if (hadFocus && !popOpen()) { const o = document.querySelector('[data-act="open-status"]'); ui.opener = o; if (o) o.focus(); }
   if (hadChartsFocus && !chartsOpen()) { const o = document.querySelector('#listrow [data-act="open-charts"]'); if (o) o.focus({ preventScroll: true }); }
 }
@@ -2004,6 +2120,7 @@ function khFinish() {
   const addr = id === 'redis' ? ui.fm.redis.host + ':' + (g('port') || '6379') : g('srv');
   const firstRun = areas().find((q) => q.id === id).mode === 'setup';
   const conf = applySave(x, false, false); if (id === 'redis') run.rc = 0;
+  rstStart('keeper', { noUac: true }); /* Windows said yes: the recorder now restarts with the login */
   if (!firstRun) {
     /* Save and check on a recording that already runs: the same next step as every other save (result box, What to record open, Done). */
     leave(); ui.nav = [{ to: 'detail', id, key: 'card:' + id }]; ui.confirm = null; ui.notice = '';
@@ -2105,15 +2222,15 @@ const snapActs = () => [['Copy the path', { act: 'copy-path', key: 'r-copy', cls
 async function act(name, b) {
   const id = b.dataset.id, key = b.dataset.key, fsel = '[data-key="' + key + '"]';
   if (name === 'check') doCheck(id);
-  else if (name === 'save') { if (!ui.anyway) { if (!(khOn(id) && khStart())) submitForm('save'); } else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
+  else if (name === 'save') { if (rstBlock()) return; if (!ui.anyway) { if (!(khOn(id) && khStart())) submitForm('save'); } else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
   else if (name === 'approve-cancel') khCancel();
   else if (name === 'how-handled') khHow(b);
   else if (name === 'done-open') { ui.nav = []; gotoScreen('detail', id, 'card:' + id); }
   else if (name === 'done-close') closePop();
   else if (name === 'test') submitForm('test');
-  else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
+  else if (name === 'cap-save') { if (rstBlock()) return; if (PNL[id]) pSave(id); else capSave(id); }
   else if (name === 'cap-discard') pDiscard(id);
-  else if (name === 'dk-save') dkSave();
+  else if (name === 'dk-save') { if (!rstBlock()) dkSave(); }
   else if (name === 'dk-discard') dkDiscard();
   else if (name === 'dk-add') dkAdd();
   else if (name === 'dk-test') dkTest();
@@ -2133,10 +2250,11 @@ async function act(name, b) {
     else if (dkRecheck()) { /* a watched path was tried again */ }
     else { const dk = areas().find((x) => x.id === 'disk').dk; if (dk) setMsg(dk.attn ? 'bad' : 'good', dk.attn ? 'Still needs a look.' : 'Checked.', dk.line, 'check'); else setMsg('good', 'Checked.', SNAP.freePct + '% free. Recording is allowed.', 'check'); }
   }
-  else if (name === 'rec-start') { if (ui.data === 'many' && !run.freed) setMsg('bad', 'Not started.', 'D: has less than ' + cfg('disk').floor + '% free.', '', false, [['Open Disk space', { act: 'goto', to: 'detail', id: 'disk', key: 'r-disk', cls: 'quiet' }]]); else { run.rec = 'on'; renderPop(null); setMsg('good', 'Started.', 'The recorder is recording again.'); } focusRes(); }
-  else if (name === 'stop') { ui.stopAsk = true; ui.msg = null; renderPop('[data-key="stop-no"]'); }
+  else if (name === 'rec-start') { if (rstBlock()) return; if (ui.data === 'many' && !run.freed) setMsg('bad', 'Not started.', 'D: has less than ' + cfg('disk').floor + '% free.', '', false, [['Open Disk space', { act: 'goto', to: 'detail', id: 'disk', key: 'r-disk', cls: 'quiet' }]]); else { rstStart('start', { after: () => { run.rec = 'on'; } }); ui.msg = null; renderPop('#rst-strip'); } focusRes(); }
+  else if (name === 'stop') { if (rstBlock()) return; ui.stopAsk = true; ui.msg = null; renderPop('[data-key="stop-no"]'); }
   else if (name === 'stop-no') { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
-  else if (name === 'stop-yes') { ui.stopAsk = false; run.rec = 'stopped'; ui.msg = { tone: 'idle', lead: 'Paused.', text: 'Nothing was deleted.', kind: '' }; renderPop('[data-key="start-rec"]'); scrollRes(); }
+  else if (name === 'stop-yes') { if (rstBlock()) return; ui.stopAsk = false; ui.msg = null; rstStart('stop', { after: () => { run.rec = 'stopped'; }, ok: ['idle', 'Paused.', 'Nothing was deleted.'] }); renderPop('#rst-strip'); }
+  else if (name === 'rst-check') rstCheck();
   else if (name === 'snap') setMsg('good', 'Snapshot saved to', SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json', '', false, snapActs());
   else if (name === 'open-folder') setMsg('good', 'Opened.', key === 'r-open' ? SNAP.folder + '\\snapshots' : SNAP.folder, '', false, key === 'r-open' ? snapActs() : null);
   else if (name === 'copy-path') { const pth = b.dataset.path || SNAP.folder, ok = await copyText(pth); ui.copied = ok ? key : null; setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? pth : 'Select the path and copy it by hand.', '', false, key === 'r-copy' ? snapActs() : null); paintCopied(); }
@@ -2254,6 +2372,8 @@ document.addEventListener('click', (e) => {
       document.querySelector('.drawer').hidden = cs; document.getElementById('casew').hidden = !cs; if (cs) { run.cwView = 'tiles'; run.cwAsk = false; cwTouched.clear(); renderCase(); }
       return;
     }
+    if (p.dataset.p === 'rstShow') { rstHold(p.dataset.v); return; }
+    if (p.dataset.p === 'rstEnd') { ui.rstEnd = p.dataset.v; document.querySelectorAll('[data-p="rstEnd"]').forEach((b) => b.setAttribute('aria-pressed', String(b === p))); return; }
     ui[p.dataset.p] = p.dataset.v;
     document.querySelectorAll('[data-p="' + p.dataset.p + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b === p)));
     if (p.dataset.p === 'theme') { document.documentElement.dataset.theme = p.dataset.v; return; }
