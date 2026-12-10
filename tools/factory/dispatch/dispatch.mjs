@@ -16,6 +16,8 @@ import { fillPrompt } from './fill.mjs';
 import { evaluateGuard } from './guard.mjs';
 import { createHubClient, createHubTransport } from './transport-hub.mjs';
 import { implement, implementPreconditions, runCommand as actorRunCommand } from '../actors/implement.mjs';
+import { queueVerifier, attestVerifier } from '../actors/verify.mjs';
+import { runCheck } from '../actors/check.mjs';
 import { safeScopePath } from '../conduct/starter.mjs';
 
 const leaseMs = 60_000;
@@ -27,7 +29,9 @@ const judgeRefusal = 'judge jobs need a transport that enforces the no-tools spe
 export const causeKinds = new Set(['request', 'decision', 'failed-gate', 'pull-request']);
 const judgeTemplates = new Set(['spec', 'plan', 'review', 'diagnosis', 'round-prep']);
 const text = (value) => typeof value === 'string' && Boolean(value.trim());
-const visibleCause = (request) => causeKinds.has(request.context?.cause?.kind) && text(request.context.cause.evidence);
+const visibleCause = (request) => causeKinds.has(request.context?.cause?.kind) && text(request.context.cause.evidence) &&
+  !/^(?:unknown|unavailable|none|n\/a|pending)$/iu.test(request.context.cause.evidence.trim()) &&
+  !/\b(?:cron|timer|interval|schedule|scheduled|retry)\b/iu.test(request.context.cause.evidence);
 const reviewLabel = 'deterministic diff check, independent review TSK-11.2 pending';
 const refusal = (reason) => ({ result: 'refused', reason: `diff check failed: ${reason}` });
 // The bundle scrubber is private; mirror its credential patterns, including
@@ -291,13 +295,54 @@ function withStarterFacts(transport, env) {
   } };
 }
 
+// Read immutable PR revisions and a complete diff, then re-read the PR so a
+// moving head cannot be mistaken for the patch just reviewed.
+function verifierFacts(request, { root, run }) {
+  try {
+    const url = request.result?.actor?.pr;
+    const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/u.exec(url ?? '');
+    if (!match) return null;
+    const api = (args) => {
+      const value = run('gh', ['api', ...args], root);
+      if (value?.status !== 0 || value.error || typeof value.stdout !== 'string') throw new Error('unavailable');
+      return value.stdout;
+    };
+    const route = `repos/${match[1]}/${match[2]}/pulls/${match[3]}`;
+    const first = JSON.parse(api([route]));
+    const head = first.head?.sha, base = first.base?.sha;
+    if (first.html_url !== url || first.state !== 'open' || first.base?.ref !== 'develop' ||
+        first.head?.repo?.full_name !== `${match[1]}/${match[2]}` ||
+        first.base?.repo?.full_name !== `${match[1]}/${match[2]}` ||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(head ?? '') ||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(base ?? '') ||
+        !Number.isSafeInteger(first.changed_files) || first.changed_files < 1 || first.changed_files >= 300) return null;
+    const comparison = JSON.parse(api([`repos/${match[1]}/${match[2]}/compare/${base}...${head}`]));
+    const mergeBase = comparison.merge_base_commit?.sha;
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(mergeBase ?? '') ||
+        comparison.base_commit?.sha !== base || !Array.isArray(comparison.commits) ||
+        !Number.isSafeInteger(comparison.total_commits) || comparison.total_commits !== comparison.commits.length ||
+        comparison.commits.at(-1)?.sha !== head ||
+        !Array.isArray(comparison.files) || comparison.files.length !== first.changed_files ||
+        comparison.files.some((file) => typeof file.patch !== 'string')) return null;
+    const patch = api(['-H', 'Accept: application/vnd.github.v3.diff', route]);
+    if (Buffer.byteLength(patch) > 8192 || !patch.startsWith('diff --git ') ||
+        /^(?:GIT binary patch|Binary files .* differ)$/mu.test(patch) ||
+        [...patch.matchAll(/^diff --git /gmu)].length !== first.changed_files) return null;
+    const last = JSON.parse(api([route]));
+    if (last.state !== 'open' || last.head?.sha !== head || last.base?.sha !== base ||
+        last.changed_files !== first.changed_files || last.html_url !== url) return null;
+    return { pull: { url, state: 'open', head }, diff: { base: mergeBase, head, patch }, complete: true };
+  } catch { return null; }
+}
+
 // A transport implements ready, canEnforce, canImplement, launch, find, poll.
 // It must obtain lane and model from transport metadata, never from result JSON.
 export async function dispatch({ root = process.cwd(), env = process.env, run = runCommand,
   store = createStore({ env }), transport = createHubTransport({ client: createHubClient({ env, root }),
     confirmationFile: path.join(localDir(env), 'hub-confirmation.json') }),
   getUsage = () => readUsage({ reader: () => fetchUsage({ env }) }), now = Date.now, delay = sleep, capMs = defaultCapMs,
-  handoff = attest, actor = implement, reviewDiff, guardConfig, usageResetAt } = {}) {
+  handoff = attest, actor = implement, reviewDiff, guardConfig, usageResetAt,
+  pcTransport, getVerifierFacts = verifierFacts } = {}) {
   if (!Number.isSafeInteger(capMs) || capMs <= 0) throw new TypeError('invalid job cap');
   transport = withStarterFacts(transport, env);
   let cachedLevel;
@@ -341,6 +386,15 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
       throw new Error('request history incomplete');
     }
     const starts = history(journal, requests);
+    // Retry a lost verifier handoff after restart. A completed implement is
+    // never resubmitted simply because PR observation was unavailable.
+    for (const source of requests.filter((entry) => entry.kind === 'implement' && entry.status === 'Done' &&
+        entry.result?.actor?.result === 'done' &&
+        !requests.some((other) => other.context?.implementRequestId === entry.id))) {
+      if (authority(true)) break;
+      const observed = await getVerifierFacts(source, { root, env, run });
+      if (observed) await queueVerifier(source.id, { ...observed, root, env, run, store });
+    }
     // Recover an expired lease before considering new work. In-flight jobs
     // still count against capacity even if their lease expired.
     const expired = requests.filter((entry) => entry.status === 'Working' && entry.lease.expiresAt <= now())
@@ -387,6 +441,28 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
         }
         let spec;
         try {
+          if (candidate.kind === 'check') {
+            const pc = pcTransport ?? (transport.kind === 'pc' ? transport : null);
+            if (!pc || pc.kind !== 'pc' || typeof pc.run !== 'function' || typeof pc.canEnforce !== 'function') {
+              await store.setStatus(candidate.id, 'Waiting for usage', { result: { reason: 'PC transport unavailable',
+                recheckAt: now() + recheckMs } });
+              continue;
+            }
+            fillPrompt('check', candidate, { env });
+            if (authority(true)) return { result: 'refused', reason: 'authority unavailable' };
+            if (candidate.status === 'Waiting for usage') await store.setStatus(candidate.id, 'Queued');
+            const claimed = reclaimed ?? await store.claim(candidate.id, 180_000);
+            if (!claimed) continue;
+            fs.appendFileSync(journal, `${JSON.stringify({ id: claimed.id, actionKey: claimed.actionKey, kind: claimed.kind,
+              context: { item: claimed.context.item, gate: claimed.context.gate, class: claimed.context.class },
+              startedAt: now(), intentId: randomUUID(), leaseToken: claimed.lease.token })}\n`,
+            { mode: 0o600, flush: true });
+            const outcome = await runCheck(claimed, { root, env, run, store, transport: pc, now });
+            if (authority(true)) return { result: 'wait', reason: 'authority unavailable' };
+            const recorded = await store.setStatus(claimed.id, outcome.result === 'done' ? 'Done' : 'Failed',
+              { token: claimed.lease.token, result: outcome });
+            return recorded ? { ...outcome, requestId: claimed.id } : { result: 'wait', reason: 'lease lost' };
+          }
           if (candidate.kind === 'judge') {
             try { spec = await requireJudgeSpec(transport); }
             catch {
@@ -579,8 +655,16 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
           const recorded = await store.setStatus(request.id, success ? 'Done' : 'Failed', {
             token: request.lease.token, result: { patch: signed, actor: actorResult },
           });
-          return recorded ? { result: success ? 'done' : 'failed', requestId: request.id, actor: actorResult }
-            : { result: 'wait', reason: 'lease lost' };
+          if (!recorded) return { result: 'wait', reason: 'lease lost' };
+          if (!success) return { result: 'failed', requestId: request.id, actor: actorResult };
+          let verification = { result: 'wait', reason: 'PR observation unavailable' };
+          if (!authority(true)) {
+            try {
+              const observed = await getVerifierFacts(recorded, { root, env, run });
+              if (observed) verification = await queueVerifier(request.id, { ...observed, root, env, run, store });
+            } catch { /* The persisted implementation remains eligible for recovery. */ }
+          }
+          return { result: 'done', requestId: request.id, actor: actorResult, verification };
         }
         const outcome = await handoff(request.id, { root, env, run, store, file, now });
         if (outcome.result !== 'refused' || outcome.reason !== invalidAttestResult) return { result: 'wait', reason: 'implementation handoff unavailable' };
@@ -591,7 +675,8 @@ export async function dispatch({ root = process.cwd(), env = process.env, run = 
       if (!validResult(signed)) return { result: 'wait', reason: 'invalid hub result' };
       if (authority(true)) return { result: 'wait', reason: 'authority unavailable' };
       const file = writeResult(request.id, signed, env);
-      const outcome = await handoff(request.id, { root, env, run, store, file, now });
+      const verifier = request.context?.implementRequestId || request.actionKey?.startsWith('["verify",');
+      const outcome = await (verifier ? attestVerifier : handoff)(request.id, { root, env, run, store, file, now });
       if (['written', 'unchanged'].includes(outcome.result)) {
         await store.setStatus(request.id, 'Done', { token: request.lease.token, result: signed });
       }
