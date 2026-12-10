@@ -14,8 +14,10 @@ import { createStore } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import { observe } from '../observe/index.mjs';
-import { createRunner } from '../observe/lib.mjs';
+import { createRunner, guard } from '../observe/lib.mjs';
 import { readSessions } from '../observe/sessions.mjs';
+import { readHubJobs } from '../observe/hub.mjs';
+import { readUsage } from '../observe/usage.mjs';
 import { readRounds } from '../rounds/read.mjs';
 import { readTouches } from '../touch/touch.mjs';
 import { evaluateGuard as evaluateMergeGuard } from '../merge/guard.mjs';
@@ -951,6 +953,90 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     }
   }
   return result;
+}
+
+// Run the actual dry-run pipeline with disposable bookkeeping, while reading
+// requests, ledger, sessions and other inputs from the real state directory.
+export async function conductForBoard({ root = process.cwd(), env = process.env, stateDir,
+  run = runCommand, getFacts, getRounds = readRounds, now = Date.now, deadlineMs = 45000,
+  observerMs = 12000, hubMs = 9000, onFacts, boardReaders = {}, hubs } = {}) {
+  if (!path.isAbsolute(stateDir ?? '')) throw new Error('temporary state directory required');
+  const local = localDir(env);
+  const tempEnv = { ...env, LOCALAPPDATA: stateDir, UNRAVIS_FACTORY_DIR: path.join(stateDir, 'factory') };
+  const requests = readRequests(path.join(local, 'requests'));
+  let observedSnapshot;
+  const result = await conduct({ root, env: tempEnv, run, now, deadlineMs,
+    getFacts: async () => {
+      const runner = createRunner({ timeoutMs: 10000 });
+      const facts = getFacts ? await getFacts() : await observe({ budgetMs: Math.min(deadlineMs, observerMs), hubs, runner: {
+        git: (args) => runner.git(args, { cwd: root, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }),
+        gh: (args) => runner.gh(args, { cwd: root, windowsHide: true }),
+        fetch: runner.fetch,
+      }, readers: { ...boardReaders, sessions: boardReaders.sessions ?? (() => readSessions({ stateDir: local })),
+        hub: (hub) => guard(() => (boardReaders.hub ?? readHubJobs)(hub, { timeoutMs: hubMs }), { timeoutMs: hubMs }),
+        usage: () => guard(() => (boardReaders.usage ?? readUsage)({ timeoutMs: hubMs }), { timeoutMs: hubMs }) } });
+      const prepush = prepushLogs(facts?.prepush ?? readPrepush(root, run), env);
+      let attestationReader;
+      try {
+        // Give the existing verifier a private key copy and a read-only view
+        // of the real results. Its signed cache can then only touch temp.
+        const keyFile = path.join(local, 'dispatch.key');
+        const info = fs.lstatSync(keyFile);
+        if (!info.isFile() || info.size !== 32 || !Array.isArray(requests)) throw new Error('no verification key');
+        const temporaryLocal = localDir(tempEnv);
+        fs.mkdirSync(temporaryLocal, { recursive: true, mode: 0o700 });
+        fs.copyFileSync(keyFile, path.join(temporaryLocal, 'dispatch.key'), fs.constants.COPYFILE_EXCL);
+        fs.symlinkSync(path.join(local, 'results'), path.join(temporaryLocal, 'results'), 'junction');
+        const urls = new Map();
+        for (const request of requests.filter((entry) => entry?.consumed)) {
+          try {
+            urls.set(pathToFileURL(attestResultPath(request.id, env)).href,
+              pathToFileURL(attestResultPath(request.id, tempEnv)).href);
+          } catch { /* Invalid request cannot be verified. */ }
+        }
+        const github = facts?.github?.value ?? facts?.github;
+        const heads = Object.fromEntries(Object.entries(github?.heads ?? {}).map(([head, value]) => [head, {
+          ...value, statuses: Array.isArray(value?.statuses) ? value.statuses.map((status) => ({
+            ...status, target_url: urls.get(status.target_url) ?? status.target_url,
+          })) : value?.statuses,
+        }]));
+        const adjusted = { ...github, heads };
+        const verificationFacts = { ...facts, github: facts?.github?.value ? { ...facts.github, value: adjusted } : adjusted };
+        const verified = verifiedAttestations(requests, verificationFacts, tempEnv, root, run);
+        const originalUrls = new Map([...urls].map(([original, temporary]) => [temporary, original]));
+        attestationReader = (input) => {
+          const value = verified.reader(input);
+          if (!value || !originalUrls.has(value.evidence)) return undefined;
+          // A paused real conductor must not carry an old attestation.
+          if (value.carryForward && isPaused(env)) return undefined;
+          return { ...value, evidence: originalUrls.get(value.evidence) };
+        };
+      } catch { /* Unavailable proof remains unknown. */ }
+      const items = { ...facts?.items };
+      for (const observed of Array.isArray(facts?.git?.snapshots) ? facts.git.snapshots : []) {
+        for (const entry of Object.values(observed?.items ?? {})) {
+          const item = entry?.value?.item;
+          if (typeof item !== 'string' || !attestationReader) continue;
+          items[item] = { ...items[item], attestationReader: items[item]?.attestationReader ?? attestationReader };
+        }
+      }
+      const enriched = { ...facts, items, prepush };
+      onFacts?.(enriched);
+      return enriched;
+    },
+    getLedger: () => ledger(root, path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl')),
+    getRequests: () => requests,
+    getRounds,
+    getStarter: (options) => starter({ ...options, env }),
+    getFailureHistory: () => failureHistory(env),
+    touches: (options) => readTouches({ ...options, env }),
+    snapshotDay: () => ({ written: true }),
+    makePlan: (facts, ...args) => {
+      observedSnapshot = facts;
+      return plan(facts, ...args);
+    },
+  });
+  return { conductor: result, facts: observedSnapshot, rounds: observedSnapshot?.rounds };
 }
 
 export async function main(args, options = {}) {
