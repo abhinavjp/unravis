@@ -338,6 +338,18 @@ type iisLogLayout struct {
 	Failed bool
 }
 
+// iisSiteShown is "Shop (W3SVC12)", or "W3SVC12" for a site with no name of its own: the same text the import scan shows.
+func iisSiteShown(id, name string) string {
+	key := "W3SVC" + strings.TrimLeft(strings.TrimSpace(id), "0")
+	if key == "W3SVC" {
+		key = "W3SVC0"
+	}
+	if n := iisShownSiteName(id, cleanIISSiteName(name)); n != "" {
+		return n + " (" + key + ")"
+	}
+	return key
+}
+
 func iisSources(env SourcesEnv, getenv func(string) string, windir string) []SourceEntry {
 	layout := iisLogLayoutOf(env, getenv, windir)
 	if layout.Central != nil {
@@ -345,7 +357,7 @@ func iisSources(env SourcesEnv, getenv func(string) string, windir string) []Sou
 	}
 	var out []SourceEntry
 	for _, s := range layout.Sites {
-		label := "IIS site " + s.Name
+		label := "IIS site " + iisSiteShown(s.ID, s.Name)
 		if s.LoggingOff {
 			label += " (logging off)"
 		}

@@ -178,7 +178,7 @@ func TestSourcesIISDefaultSite(t *testing.T) {
 	m.iis(iisXML(``, defSite, ``))
 	m.addDir(`C:\inetpub\logs\LogFiles\W3SVC1`, fFile("u_ex261127.log", 10, 5), fFile("x.txt", 1, 9))
 	e := find(t, discover(m, Config{}), "iis.site.1")
-	if e.Kind != SourceIIS || e.Label != "IIS site Default Web Site" || e.Pattern != "*.log" || e.Origin != "applicationHost.config" {
+	if e.Kind != SourceIIS || e.Label != "IIS site Default Web Site (W3SVC1)" || e.Pattern != "*.log" || e.Origin != "applicationHost.config" {
 		t.Fatalf("entry: %+v", e)
 	}
 	if e.Dir != `C:\inetpub\logs\LogFiles\W3SVC1` || e.Files != 1 || e.Bytes != 10 || e.Newest != 5 {
@@ -261,7 +261,7 @@ func TestSourcesIISLoggingOff(t *testing.T) {
 	m := newMachine()
 	m.iis(iisXML(``, `<site name="Quiet" id="3"><logFile enabled="false" logFormat="W3C"/></site>`, ``))
 	e := find(t, discover(m, Config{}), "iis.site.3")
-	if e.Label != "IIS site Quiet (logging off)" {
+	if e.Label != "IIS site Quiet (W3SVC3) (logging off)" {
 		t.Fatalf("label: %q", e.Label)
 	}
 }
