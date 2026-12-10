@@ -90,30 +90,6 @@ func checkMongoCredential(w http.ResponseWriter, req *bbMongoCredentialReq) bool
 // mongoThisPC is the helper's rule (bbmongo.ThisMachineHost): the login is only ever sent to a Mongo on this machine. A variable so tests can fake it.
 var mongoThisPC = bbmongo.ThisMachineHost
 
-// bbMongoAddressReq is the typed address of "Test only", with no user or password.
-type bbMongoAddressReq struct {
-	Address string `json:"address"`
-}
-
-// bbMongoAddress answers whether a typed Mongo address passes the same parse and this-machine rule as the login route,
-// before anything is connected to.
-func (h *handler) bbMongoAddress(w http.ResponseWriter, r *http.Request) {
-	var req bbMongoAddressReq
-	r.Body = http.MaxBytesReader(w, r.Body, bbMongoCredentialMaxBody)
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	if !h.tests.allow() { // a name lookup per call: keep it to the same few a minute as the other tests
-		writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then try again.")
-		return
-	}
-	if reason := mongoAddressReason(req.Address); reason != "" {
-		writeMongoFailure(w, http.StatusBadRequest, reason)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true}, 256)
-}
-
 // mongoAddressReason is the fixed reason an address is refused, or "" when it is a Mongo on this machine.
 func mongoAddressReason(address string) string {
 	host, _, err := bbmongo.ParseAddress(address)

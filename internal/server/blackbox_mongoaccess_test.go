@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"api-audit-explorer/internal/audit"
-	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/history"
 	"api-audit-explorer/internal/keeper"
 )
@@ -411,39 +410,21 @@ func TestMongoSavedAddress(t *testing.T) {
 	}
 }
 
-// BL-1040: "Test only" asks the server the same this-machine question as Start recording, with no user or password.
-func TestBL1040MongoAddressRoute(t *testing.T) {
+// BL-1040: the address rule of Start recording (mongoAddressReason) accepts this machine's own names and refuses another server.
+func TestBL1040MongoAddressReason(t *testing.T) {
 	old := mongoThisPC
 	t.Cleanup(func() { mongoThisPC = old })
 	mongoThisPC = func(host string) bool {
 		return host == "127.0.0.1" || host == "localhost" || host == "uk-01-mongo.brainpayroll.co.uk"
 	}
-	r := newRedisEnv(t, mongoOKAnswer)
-	cases := []struct {
-		name, body, reason string
-		code               int
-	}{
-		{"loopback", `{"address":"127.0.0.1:27017"}`, "", http.StatusOK},
-		{"own name with scheme", `{"address":"mongodb://uk-01-mongo.brainpayroll.co.uk:27017"}`, "", http.StatusOK},
-		{"remote", `{"address":"db.example.com:27017"}`, "mongo-address-not-local", http.StatusBadRequest},
-		{"not an address", `{"address":"a@b:1"}`, "mongo-address-invalid", http.StatusBadRequest},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			res := r.post("/api/blackbox/this-pc/mongo/address", c.body)
-			if res.Code != c.code {
-				t.Fatalf("code %d: %s", res.Code, res.Body)
-			}
-			if c.reason == "" {
-				if !strings.Contains(res.Body.String(), `"ok":true`) {
-					t.Fatalf("body %s", res.Body)
-				}
-				return
-			}
-			words, _ := blackbox.MongoReasonWords(c.reason)
-			if !strings.Contains(res.Body.String(), `"reason":"`+c.reason+`"`) || !strings.Contains(res.Body.String(), words[:40]) {
-				t.Fatalf("body %s", res.Body)
-			}
-		})
+	for address, want := range map[string]string{
+		"127.0.0.1:27017": "",
+		"mongodb://uk-01-mongo.brainpayroll.co.uk:27017": "",
+		"db.example.com:27017":                           "mongo-address-not-local",
+		"a@b:1":                                          "mongo-address-invalid",
+	} {
+		if got := mongoAddressReason(address); got != want {
+			t.Errorf("%q: reason %q, want %q", address, got, want)
+		}
 	}
 }
