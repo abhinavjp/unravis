@@ -17,6 +17,8 @@ const BACKLOG_ID = /^[A-Z][A-Z0-9]*-[A-Z]*[0-9]+$/u;
 const STAGE_KEYS = ['status', 'gates', 'updatedAt'];
 const CLOSED_BY_KEYS = ['pr', 'mergeSha', 'unmetGates'];
 const GATE_KEYS = ['name', 'result', 'evidence', 'rev', 'at', 'note'];
+const MANUAL_CUTOVER = '2026-12-09T00:00:00Z';
+const ATTESTED_GATES = new Set(['goal-recorded', 'goldfish-review', 'owner-approved', 'spec-complete', 'plan-complete', 'merge-sentinel']);
 const HANDOFF_KEYS = ['summary', 'next', 'updatedAt'];
 const BLOCKER_KEYS = ['id', 'text', 'since', 'resolvedAt'];
 const DECISION_KEYS = ['ref', 'summary'];
@@ -29,6 +31,7 @@ const GATE_RESULT_REF = /^gate-result:sha256:([0-9a-fA-F]{64})$/u;
 export const SYNC_EVIDENCE_DIR = 'sync-evidence';
 const stageName = (value) => order.includes(value) || value === 'done';
 const ordered = (object, keys) => Object.fromEntries(keys.map((key) => [key, object[key]]));
+const orderedGate = (gate) => ordered(gate, Object.hasOwn(gate, 'manual') ? [...GATE_KEYS, 'manual'] : GATE_KEYS);
 
 export function unmetGates(state) {
   if (state.stage === 'done') return [];
@@ -48,7 +51,8 @@ function openBlockers(state) {
 }
 
 function validateGate(gate, label) {
-  exactKeys(gate, GATE_KEYS, label);
+  const hasManual = gate !== null && typeof gate === 'object' && Object.hasOwn(gate, 'manual');
+  exactKeys(gate, hasManual ? [...GATE_KEYS, 'manual'] : GATE_KEYS, label);
   requireValid(nonempty(gate.name), `${label} has an empty name`);
   requireValid(RESULTS.includes(gate.result), `${label} has an invalid result`);
   requireValid(Array.isArray(gate.evidence) && gate.evidence.every((ref) => typeof ref === 'string'),
@@ -56,6 +60,9 @@ function validateGate(gate, label) {
   requireValid(gate.rev === null || (typeof gate.rev === 'string' && SHA.test(gate.rev)), `${label} has an invalid Git SHA`);
   requireValid(utc(gate.at), `${label} has an invalid UTC timestamp`);
   requireValid(gate.note === null || typeof gate.note === 'string', `${label} note must be a string or null`);
+  requireValid(hasManual ? typeof gate.manual === 'boolean'
+    : !ATTESTED_GATES.has(gate.name) || Date.parse(gate.at) < Date.parse(MANUAL_CUTOVER),
+  `${label} manual must be a boolean for attested records from 2026-12-09`);
 }
 
 export function evidenceEnforced() {
@@ -100,7 +107,7 @@ function resolvesEvidence(ref, context) {
 function validateGateEvidence(context, item, stage, index, gate, label) {
   if (context.enforced) {
     // Bind the snapshot to the item, stage and position so a copied record cannot reuse its exemption.
-    const hash = createHash('sha256').update(JSON.stringify([item, stage, index, ordered(gate, GATE_KEYS)])).digest('hex');
+    const hash = createHash('sha256').update(JSON.stringify([item, stage, index, orderedGate(gate)])).digest('hex');
     if (grandfathered.has(hash)) return;
     requireValid(gate.evidence.length > 0, `${label} (${gate.name} at ${gate.at}) has no evidence`);
   }
@@ -230,7 +237,21 @@ export function listItems(root) {
 }
 
 export function stateStatus(state) {
-  return { item: state.item, stage: state.stage, unmetGates: unmetGates(state).length, openBlockers: openBlockers(state).length };
+  const manual = handRecordedGates(state);
+  const summary = { item: state.item, stage: state.stage + (manual.length ? ` | ${manual.map(({ name }) => `${name} (hand-recorded)`).join(', ')}` : ''),
+    unmetGates: unmetGates(state).length, openBlockers: openBlockers(state).length };
+  // The CLI prints stage directly; keep the machine-readable stage unmodified.
+  if (manual.length) Object.defineProperty(summary, 'toJSON', {
+    value: () => ({ ...summary, stage: state.stage, handRecorded: manual }),
+  });
+  return summary;
+}
+
+export function handRecordedGates(state) {
+  return order.flatMap((stage) => {
+    const latest = new Map(state.stages[stage].gates.map((gate) => [gate.name, gate]));
+    return [...latest.values()].filter((gate) => gate.manual === true).map(({ name, result }) => ({ stage, name, result }));
+  });
 }
 
 function writeState(root, file, state) {
@@ -240,7 +261,7 @@ function writeState(root, file, state) {
   stable.stages = ordered(state.stages, order);
   for (const name of order) {
     const stage = ordered(state.stages[name], STAGE_KEYS);
-    stage.gates = stage.gates.map((gate) => ordered(gate, GATE_KEYS));
+    stage.gates = stage.gates.map(orderedGate);
     if (state.stages[name].closedBy) stage.closedBy = ordered(state.stages[name].closedBy, CLOSED_BY_KEYS);
     stable.stages[name] = stage;
   }
@@ -335,7 +356,9 @@ export function link(root, item, found) {
 export function nextSteps(state) {
   if (state.stage === 'done') return { item: state.item, stage: 'done', gates: [], then: null };
   const unmet = unmetGates(state);
-  const command = (name) => `node tools/factory/factory.mjs gate ${state.item} ${name} pass --evidence <path>`;
+  const command = (name) => ATTESTED_GATES.has(name)
+    ? 'request an attestation by queuing a dispatcher request for this item, gate and revision, then run node tools/factory/factory.mjs attest <request-id>'
+    : `node tools/factory/factory.mjs gate ${state.item} ${name} pass --evidence <path>`;
   return {
     item: state.item, stage: state.stage,
     required: requiredGates[state.stage], gates: unmet.map((name) => ({ gate: name, command: command(name) })),
@@ -376,14 +399,16 @@ function activateNext(state, at) {
   if (state.stage !== 'done') setStage(state, state.stage, 'active', at);
 }
 
-export function gate(root, item, name, result, { evidence = [], rev = null, note = null } = {}) {
+export function gate(root, item, name, result, { evidence = [], rev = null, note = null, manual = false } = {}) {
   return mutate(root, item, 'gate', (state, at) => {
-    const entry = { name, result, evidence, rev, at, note };
-    validateGate(entry, 'Gate');
     requireAllowed(state.stage !== 'done', 'No current stage for a gate');
+    requireAllowed(!ATTESTED_GATES.has(name) || manual === true,
+      `Request an attestation for ${name} by queuing a dispatcher request for this item, gate and revision, then run node tools/factory/factory.mjs attest <request-id>; to record by hand, pass --manual`);
+    const entry = { name, result, evidence, rev, at, note, manual };
+    validateGate(entry, 'Gate');
     state.stages[state.stage].gates.push(entry);
     state.stages[state.stage].updatedAt = at;
-    return [state.stage, `${name}: ${result}`];
+    return [state.stage, `${name}: ${result}${manual ? ' (hand-recorded)' : ''}`];
   });
 }
 
@@ -470,7 +495,7 @@ export function invalidate(root, item, from, reason) {
     const archive = { reason, stages: {} };
     for (const name of order.slice(index)) {
       const entry = state.stages[name];
-      archive.stages[name] = entry.gates.map((gate) => ordered(gate, GATE_KEYS));
+      archive.stages[name] = entry.gates.map(orderedGate);
       if (entry.closedBy) {
         archive.closedBy ??= {};
         archive.closedBy[name] = ordered(entry.closedBy, CLOSED_BY_KEYS);

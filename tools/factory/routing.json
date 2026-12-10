@@ -1,5 +1,5 @@
 {
   "enforceFrom": "2026-12-13",
   "requiredChecks": ["fast-build"],
-  "note": "Before this date (UTC) an unrouted product-code branch only warns; on or after it, check-routing fails. Change the date here, nowhere else. requiredChecks: the GitHub check names that decide ci-green in `factory sync --ci` (develop requires only fast-build)."
+  "note": "Before this date (UTC) an unrouted product-code branch only warns; on or after it, check-routing fails. Change the date here, nowhere else. requiredChecks: the GitHub check names that decide ci-green in `factory sync --ci` (develop requires only fast-build). CI runs with --auto-start so a cloud-pushed PR passes (item computed in memory, no file written); no-factory: still waives."
 }

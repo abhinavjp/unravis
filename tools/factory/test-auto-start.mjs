@@ -5,12 +5,14 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from './git-test-helper.mjs';
 import { autoStart, branchToItem, findBacklogIds } from './auto-start.mjs';
 import { validateState } from './lib/state.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = resolve(here, 'auto-start.mjs');
 const dirs = [];
+const restoreGitIdentity = installGitIdentity();
 
 const git = (cwd, ...args) => {
   const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
@@ -25,6 +27,7 @@ function repo({ branch = 'claude/project-thread-abc123', files = { 'internal/x/a
   const cwd = mkdtempSync(join(tmpdir(), 'autostart-'));
   dirs.push(cwd);
   git(cwd, 'init', '-q', '-b', 'main');
+  configureGitIdentity(cwd);
   put(cwd, 'docs/BACKLOG.md', '- [ ] **BL-123** x\n');
   put(cwd, 'README.md');
   mkdirSync(join(cwd, 'tools/factory'), { recursive: true });
@@ -161,5 +164,6 @@ try {
   }
 } finally {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  restoreGitIdentity();
 }
 console.log('ok');

@@ -40,7 +40,8 @@
           ],
           "rev": null,
           "at": "2026-12-08T10:27:06.074Z",
-          "note": null
+          "note": null,
+          "manual": true
         },
         {
           "name": "prepush",
@@ -50,7 +51,8 @@
           ],
           "rev": null,
           "at": "2026-12-09T12:26:36.496Z",
-          "note": "prepush.sh not run locally; GitHub fast-build green on PR 797 instead"
+          "note": "prepush.sh not run locally; GitHub fast-build green on PR 797 instead",
+          "manual": true
         }
       ],
       "updatedAt": "2026-12-09T12:26:36.580Z"
@@ -66,7 +68,8 @@
           ],
           "rev": null,
           "at": "2026-12-09T13:42:20.255Z",
-          "note": null
+          "note": null,
+          "manual": true
         }
       ],
       "updatedAt": "2026-12-09T13:42:20.255Z"

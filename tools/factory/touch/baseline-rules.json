@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "scope": "Count each distinct project chat or thread message involving nachi once, in the half-open UTC window [start, end). Exclude messages outside the window and duplicates across sources.",
+  "classification": "Use the first applicable rule in the order below. If a message cannot be classified with confidence, do not guess or treat it as routine; resolve it before writing a baseline. Examples are invented.",
+  "rules": [
+    {
+      "id": "decision",
+      "match": "A genuine choice between alternatives or a request for nachi to make that choice.",
+      "example": "Choose the blue or green release strategy."
+    },
+    {
+      "id": "direction",
+      "match": "A new project goal, priority, constraint or instruction about what work should be done.",
+      "example": "Prioritize the export workflow next."
+    },
+    {
+      "id": "feedback",
+      "match": "An assessment or requested change to an outcome, design or implementation.",
+      "example": "The layout needs clearer labels."
+    },
+    {
+      "id": "routine approval",
+      "match": "A routine sign-off or request for one that does not require a genuine decision, such as a procedural acknowledgment.",
+      "example": "Please acknowledge the standard checklist."
+    },
+    {
+      "id": "routine nudge",
+      "match": "A routine reminder, status follow-up or prompt to perform an already agreed step, without new direction or a genuine decision.",
+      "example": "Please run the usual check when ready."
+    }
+  ]
+}
