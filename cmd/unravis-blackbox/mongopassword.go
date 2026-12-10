@@ -49,6 +49,7 @@ const (
 	reasonMongoCAFile           = "mongo-ca-file"
 	reasonMongoCAKey            = "mongo-ca-key"
 	reasonMongoTLSMode          = "mongo-tls-mode"
+	reasonMongoHandoverMismatch = "mongo-handover-mismatch"
 	reasonMongoRemoteEncryption = "mongo-remote-encryption-needed"
 )
 
@@ -410,18 +411,21 @@ func (d deps) mongoSecretFromKeeper(src mongoSource) (user, pw, reason string) {
 	}
 	doc, err := fetch(context.Background(), src.HandoverID, src.Pipe)
 	defer wipe(doc)
+	if err != nil {
+		return "", "", reasonLoginHandover
+	}
 	var bound mongoCredentialDoc
-	if err != nil || json.Unmarshal(doc, &bound) != nil || bound.V != bbmongo.HandoverDocVersion || bound.Kind != "mongo" ||
+	if json.Unmarshal(doc, &bound) != nil || bound.V != bbmongo.HandoverDocVersion || bound.Kind != "mongo" ||
 		bound.Address != src.Address || !bbmongo.ValidPinnedAddress(bound.Address) ||
 		bound.TLSMode == nil || bound.CAFile == nil || bound.AuthSource == nil ||
 		*bound.CAFile != src.CAFile || *bound.AuthSource != src.AuthDB {
-		return "", "", reasonLoginHandover
+		return "", "", reasonMongoHandoverMismatch
 	}
 	// Omitted TLS flags and explicit Off use the same encryption mode. Remote Off still requires the explicit flag.
 	ticketTLS := bbmongo.Credential{TLSMode: *bound.TLSMode}
 	requestedTLS := bbmongo.Credential{TLSMode: src.TLSMode}
 	if ticketTLS.EffectiveTLSMode() != requestedTLS.EffectiveTLSMode() {
-		return "", "", reasonLoginHandover
+		return "", "", reasonMongoHandoverMismatch
 	}
 	return validateMongoCredential(bound.User, bound.Password, true)
 }

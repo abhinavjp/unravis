@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -168,10 +169,10 @@ func TestBL1040MongoHandoverRequiresExactAcceptedAddress(t *testing.T) {
 	h.noSavedMongoSecret()
 }
 
-func TestBL1040MongoSavedHandoverKeepsCAPathAndAuthSource(t *testing.T) {
+func TestBL1040MongoSavedHandoverRefusesCustomCA(t *testing.T) {
 	h := newHarness(t, nil)
 	store := NewMongoStore(h.client)
-	const ca = `C:\Mongo\CA.pem`
+	const ca = "-----BEGIN CERTIFICATE-----\nY2VydA==\n-----END CERTIFICATE-----\n"
 	rec, err := store.Remember("remote", audit.ConnectionInput{
 		URI: "mongodb://db.example.test", Username: savedMongoUser, Password: savedMongoSecret,
 		TLSMode: "custom", CACertificate: ca, AuthSource: "ops",
@@ -180,12 +181,12 @@ func TestBL1040MongoSavedHandoverKeepsCAPathAndAuthSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	ho, err := store.HandoverSavedRemote(t.Context(), rec.ID, "db.example.test:27017")
-	if err != nil {
-		t.Fatal(err)
+	var refusal *WireError
+	const want = "The saved Mongo link uses a custom CA. Enter the sign-in details with a CA file path instead. Nothing was saved."
+	if ho.ID != "" || !errors.As(err, &refusal) || refusal.Code != CodeInvalid || refusal.Message != want {
+		t.Fatalf("expected a fixed refusal and no ticket: %v", err)
 	}
-	doc, err := secretTakeAs(h.helperClient(testSID, 1), ho.ID)
-	want := MongoHandoverSettings{TLSMode: "custom", CAFile: ca, AuthSource: "ops"}
-	if err != nil || doc.V != 3 || doc.MongoHandoverSettings == nil || *doc.MongoHandoverSettings != want {
-		t.Fatalf("the ticket did not keep the saved settings: %v", err)
+	if h.backend.secretHandovers().held() != 0 {
+		t.Fatal("the keeper retained a ticket for a saved custom CA")
 	}
 }

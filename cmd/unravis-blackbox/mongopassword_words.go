@@ -7,7 +7,7 @@ var mongoReasonSentences = map[string]string{ //nolint:gosec // sentences for th
 	"mongo-credential-invalid":       "The Mongo user name or password is not valid. Use 1 to 128 characters for the user and 1 to 256 for the password, with no line break.",
 	"mongo-user-invalid":             "The Mongo user name is not valid. Use 1 to 128 characters with no space or line break.",
 	"mongo-address-invalid":          "The Mongo address is not valid. Use host:port, without a user name or password.",
-	"mongo-address-not-local":        "The Mongo address was not accepted, or it is a special-use address the Blackbox refuses. Nothing was saved.",
+	"mongo-address-not-local":        "The Mongo address was not accepted, or it is an IPv6 or special-use address the Blackbox refuses. Nothing was saved.",
 	"mongo-unreachable":              "Mongo did not answer at that address. Check that Mongo is running and the port is right. If Mongo listens only on this machine's own address (bindIp), type this machine's name or its own IP address instead of localhost. Nothing was saved.",
 	"mongo-auth-refused":             "Mongo did not accept that user name and password. Nothing was saved.",
 	"mongo-role-too-wide":            "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",
@@ -28,5 +28,6 @@ var mongoReasonSentences = map[string]string{ //nolint:gosec // sentences for th
 	"mongo-no-auth-needed":           "This Mongo does not ask for a login. Nothing was saved and nothing was sent.",
 	"mongo-credential-save":          "The Mongo login could not be saved or removed.",
 	"login-handover":                 "The password was not handed over in time, or was already used. Type it again and press Save.",
+	"mongo-handover-mismatch":        "The Blackbox and Unravis disagree about this connection's settings or versions. Update both to the same version, then try again. Nothing was saved.",
 	"mongo-needs-keeper":             "The key keeper is not set up on this machine, so the Mongo password cannot be handed over safely. Set it up first.",
 }

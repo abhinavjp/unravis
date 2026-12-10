@@ -188,6 +188,19 @@ func TestMongoCredentialRouteNeverEchoesSecret(t *testing.T) {
 	}
 }
 
+func TestBL1040MongoRouteWordsKeeperTicketMismatch(t *testing.T) {
+	const reason = "mongo-handover-mismatch"
+	const sentence = "The Blackbox and Unravis disagree about this connection's settings or versions. Update both to the same version, then try again. Nothing was saved."
+	r := newRedisEnv(t, helperFailure(reason))
+	res := r.post(mongoCredPath, mongoBody)
+	var failure bbFailure
+	decodeBody(t, res, &failure)
+	if res.Code != http.StatusUnprocessableEntity || failure.Reason != reason || failure.What != sentence || failure.Error != sentence {
+		t.Fatalf("wrong mismatch response: %d %s", res.Code, res.Body)
+	}
+	assertNoSecret(t, map[string]string{"body": res.Body.String()})
+}
+
 func TestMongoCredentialRefusesAHostThatIsNotThisPCBeforeAnythingIsSent(t *testing.T) {
 	for addr, reason := range map[string]string{
 		"db.example.test:27017": "mongo-remote-encryption-needed",

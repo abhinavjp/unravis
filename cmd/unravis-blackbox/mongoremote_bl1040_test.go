@@ -31,7 +31,7 @@ func TestBL1040MongoRejectsUnboundKeeperTicket(t *testing.T) {
 	r.d.secretHandover = h.fetch
 	code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, "203.0.113.9:27017",
 		"--mongo-tls", "off", "--accept-remote", "--test-only", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
-	if code != exitFail || !strings.Contains(out, "login-handover") || check.n != 0 {
+	if code != exitFail || !strings.Contains(out, `"reason":"mongo-handover-mismatch"`) || check.n != 0 {
 		t.Fatalf("unbound ticket reached check or gave the wrong refusal: %d %s (%d checks)", code, out, check.n)
 	}
 }
@@ -44,7 +44,7 @@ func TestBL1040MongoRejectsAddressOnlyKeeperTicket(t *testing.T) {
 	r.d.secretHandover = (&handoverCall{answer: []byte(`{"v":2,"kind":"mongo","address":"` + address + `","user":"bob","password":"pw"}`)}).fetch
 	code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, address, "--mongo-tls", "off",
 		"--accept-remote", "--test-only", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
-	if code != exitFail || !strings.Contains(out, `"reason":"login-handover"`) || check.n != 0 {
+	if code != exitFail || !strings.Contains(out, `"reason":"mongo-handover-mismatch"`) || check.n != 0 {
 		t.Fatalf("address-only ticket reached check or gave the wrong refusal: %d %s (%d checks)", code, out, check.n)
 	}
 }
@@ -74,7 +74,7 @@ func TestBL1040MongoKeeperTicketEndpointMustMatch(t *testing.T) {
 			if code != exitOK || check.n != 1 {
 				t.Errorf("exact endpoint refused: %d %s", code, out)
 			}
-		} else if code != exitFail || !strings.Contains(out, "login-handover") || check.n != 0 {
+		} else if code != exitFail || !strings.Contains(out, `"reason":"mongo-handover-mismatch"`) || check.n != 0 {
 			t.Errorf("ticket for %q reached %q or gave the wrong refusal: %d %s", tc.bound, tc.requested, code, out)
 		}
 	}
@@ -114,7 +114,7 @@ func TestBL1040MongoKeeperTicketSettingsMustMatch(t *testing.T) {
 				if code != exitOK || check.n != 1 || check.authDB != tc.authDB || check.tl.Mode != tc.mode {
 					t.Fatalf("matching ticket did not reach the check: %d %s", code, out)
 				}
-			} else if code != exitFail || !strings.Contains(out, `"reason":"login-handover"`) || check.n != 0 {
+			} else if code != exitFail || !strings.Contains(out, `"reason":"mongo-handover-mismatch"`) || check.n != 0 {
 				t.Fatalf("changed settings reached the check or gave the wrong refusal: %d %s", code, out)
 			}
 		})
@@ -123,7 +123,7 @@ func TestBL1040MongoKeeperTicketSettingsMustMatch(t *testing.T) {
 
 func TestBL1040MongoKeeperTicketRequiresAllSettings(t *testing.T) {
 	const address = "203.0.113.9:27017"
-	for _, field := range []string{"tlsMode", "caFile", "authSource"} {
+	for _, field := range []string{"address", "tlsMode", "caFile", "authSource"} {
 		t.Run(field, func(t *testing.T) {
 			var ticket map[string]json.RawMessage
 			if err := json.Unmarshal(boundMongoDoc(t, address, "bob", "pw", "off", "", ""), &ticket); err != nil {
@@ -140,8 +140,30 @@ func TestBL1040MongoKeeperTicketRequiresAllSettings(t *testing.T) {
 			r.d.secretHandover = (&handoverCall{answer: raw}).fetch
 			code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, address, "--mongo-tls", "off",
 				"--accept-remote", "--test-only", secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
-			if code != exitFail || !strings.Contains(out, `"reason":"login-handover"`) || check.n != 0 {
+			if code != exitFail || !strings.Contains(out, `"reason":"mongo-handover-mismatch"`) || check.n != 0 {
 				t.Fatalf("incomplete ticket reached the check or gave the wrong refusal: %d %s", code, out)
+			}
+		})
+	}
+}
+
+func TestBL1040MongoKeeperTicketVersionAndFetchFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason string
+		handover     *handoverCall
+	}{
+		{"future version", "mongo-handover-mismatch", &handoverCall{answer: []byte(`{"v":4,"kind":"mongo","address":"localhost:27017","user":"bob","password":"pw","tlsMode":"off","caFile":"","authSource":""}`)}},
+		{"fetch failed", "login-handover", &handoverCall{answerFail: errHandover}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, path, _ := redisRig(t, "")
+			check := &mongoCall{}
+			r.d.mongoCheck = check.fn
+			r.d.secretHandover = tc.handover.fetch
+			code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, mongoAddr, "--test-only",
+				secretHandoverFlags, testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
+			if code != exitFail || !strings.Contains(out, `"reason":"`+tc.reason+`"`) || check.n != 0 {
+				t.Fatalf("unexpected handover result: %d %s (%d checks)", code, out, check.n)
 			}
 		})
 	}
@@ -189,7 +211,7 @@ func TestBL1040MongoCLIRefusesProhibitedRemoteTargets(t *testing.T) {
 		r.d.mongoCheck = check.fn
 		code, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, address, "--mongo-tls", "system",
 			"--accept-remote", "--test-only", "--credential-stdin", "--json")
-		if code != exitFail || !strings.Contains(out, reasonMongoNotLocal) || !strings.Contains(out, "special-use address") || check.n != 0 {
+		if code != exitFail || !strings.Contains(out, reasonMongoNotLocal) || !strings.Contains(out, "an IPv6 or special-use address") || check.n != 0 {
 			t.Errorf("%s reached the check or gave the wrong refusal: %d %s", address, code, out)
 		}
 	}

@@ -195,6 +195,10 @@ func TestBL1040WordTablesAreIdentical(t *testing.T) {
 			t.Errorf("%s: %q", reason, s)
 		}
 	}
+	const mismatchWords = "The Blackbox and Unravis disagree about this connection's settings or versions. Update both to the same version, then try again. Nothing was saved."
+	if got := mongoReasonSentences["mongo-handover-mismatch"]; got != mismatchWords {
+		t.Errorf("mongo-handover-mismatch: %q", got)
+	}
 }
 
 func TestBL1040HelpTextNamesBothFlagsAndTheRisk(t *testing.T) {

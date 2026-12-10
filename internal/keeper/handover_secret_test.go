@@ -372,3 +372,30 @@ func TestOkSecretArgsMongoCaps(t *testing.T) {
 		}
 	}
 }
+
+func TestBL1040OkSecretArgsValidatesMongoSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings MongoHandoverSettings
+		want     bool
+	}{
+		{"default", MongoHandoverSettings{}, true},
+		{"system", MongoHandoverSettings{TLSMode: "system", AuthSource: "ops"}, true},
+		{"unknown mode", MongoHandoverSettings{TLSMode: "strict"}, false},
+		{"path with off", MongoHandoverSettings{TLSMode: "off", CAFile: `C:\mongo\ca.pem`}, false},
+		{"custom missing path", MongoHandoverSettings{TLSMode: "custom"}, false},
+		{"custom relative path", MongoHandoverSettings{TLSMode: "custom", CAFile: "ca.pem"}, false},
+		{"custom share", MongoHandoverSettings{TLSMode: "custom", CAFile: `\\mongo\certs\ca.pem`}, false},
+		{"custom path at cap", MongoHandoverSettings{TLSMode: "custom", CAFile: `C:\` + strings.Repeat("a", 257)}, true},
+		{"custom path over cap", MongoHandoverSettings{TLSMode: "custom", CAFile: `C:\` + strings.Repeat("a", 258)}, false},
+		{"invalid auth source", MongoHandoverSettings{AuthSource: "ops.db"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := SecretHandoverArgs{Kind: "mongo", User: typedMongoUser, Password: typedMongoSecret, Address: "localhost:27017",
+				MongoHandoverSettings: &tc.settings}
+			if got := okSecretArgs(a); got != tc.want {
+				t.Errorf("okSecretArgs = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
