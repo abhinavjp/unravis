@@ -1,10 +1,27 @@
 package statuscards
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
+
+// Restart words are shared by the status API, the tools, and the recorder CLI.
+const (
+	RestartHeadline      = "Applying your change"
+	RestartMessage       = "The recorder is restarting. This usually takes under a minute."
+	RestartWindows       = "Waiting for your OK in the Windows permission window."
+	RestartFirstReading  = "Waiting for the first reading"
+	RestartUnreachable   = "It has not answered for 90 seconds after the restart. Check that the Blackbox service is running (Services, Unravis Blackbox), then press Check again."
+	RestartedMessage     = "Restarted. Recording again."
+)
+
+// RestartLine is the short CLI summary, with the since-time in local time.
+func RestartLine(since time.Time) string {
+	return fmt.Sprintf("%s: the recorder is restarting (since %s)", RestartHeadline, since.Local().Format("15:04:05"))
+}
 
 // The plain words of the Open status cards. They are the same sentences the window shows (web/src/lib/copy/blackbox*Copy.ts); words_drift_test.go
 // fails when one of them is changed on one side only. Every chip starts with a capital letter, the way chip() does in the window.

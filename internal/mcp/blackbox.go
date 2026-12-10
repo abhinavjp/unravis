@@ -250,6 +250,7 @@ type BlackboxItem struct {
 	State       BlackboxState  `json:"state"`
 	StateReason string         `json:"stateReason,omitempty"`
 	Facts       *BlackboxFacts `json:"facts,omitempty"`
+	Restarting  *statuscards.Restarting `json:"restarting,omitempty"`
 	// Headline and Cards are the Open status of the Blackbox (BBCK-8): the one line over the cards, and the eight cards of the window in
 	// plain words (statuscards). The headline is worked out over every card, whatever area was asked for.
 	Headline *statuscards.Headline `json:"headline,omitempty"`
@@ -292,6 +293,9 @@ func bbWithCards(raw json.RawMessage, pc statuscards.ThisPC) (BlackboxItem, erro
 		return BlackboxItem{}, coded(CodeInternal, "local audit response was not valid data")
 	}
 	cleanItem(&item)
+	if !item.ThisPC {
+		item.Restarting, in.Restarting = nil, nil
+	}
 	bbUTCItem(&item)
 	cards := statuscards.Build(in, pc)
 	head := statuscards.HeadlineOf(cards, in)
@@ -583,14 +587,18 @@ func (b *Bridge) blackboxStatus(ctx context.Context, raw json.RawMessage) (any, 
 		}
 		return map[string]any{"items": bbOnlyArea([]BlackboxItem{item}, args.Area), "note": note}, nil
 	}
-	items, _, cached, err := b.bbStatusList(ctx, true)
+	items, pc, cached, err := b.bbStatusList(ctx, true)
 	if err != nil {
 		return nil, err
 	}
 	if cached {
 		note += " Served from a 30 second cache."
 	}
-	return map[string]any{"items": bbOnlyArea(items, args.Area), "note": note}, nil
+	out := map[string]any{"items": bbOnlyArea(items, args.Area), "note": note}
+	if pc.Restarting != nil {
+		out["restarting"] = pc.Restarting
+	}
+	return out, nil
 }
 
 // bbUTCItem puts every time of a list entry in UTC, so an answer never carries the recorder's local offset.
@@ -641,6 +649,10 @@ func (b *Bridge) bbStatusList(ctx context.Context, counted bool) ([]BlackboxItem
 	b.mu.Unlock()
 	b.bb.mu.Lock()
 	b.bb.list, b.bb.listPC, b.bb.listAt, b.bb.listToken = items, list.ThisPC, b.now(), token
+	// A restart can begin or finish at any time on a PC this app can manage.
+	if list.ThisPC.Available || list.ThisPC.Restarting != nil {
+		b.bb.listAt = time.Time{}
+	}
 	b.bb.mu.Unlock()
 	return items, list.ThisPC, false, nil
 }

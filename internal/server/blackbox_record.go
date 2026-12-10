@@ -566,7 +566,7 @@ func (h *handler) bbRecordSet(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
-	applied, ok := bbApplyHeld(ctx, w, pc, found, cfg)
+	applied, ok := h.bb.bbApplyHeld(ctx, w, pc, found, cfg)
 	if !ok {
 		return
 	}

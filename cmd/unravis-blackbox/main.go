@@ -98,6 +98,7 @@ type deps struct {
 	// inject a fake; realDeps binds the real transport. Only the literal
 	// command diag-probe reaches it; the service entry points never do.
 	diagProbe func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	restartStatus func(context.Context) []byte
 }
 
 func realDeps() deps {
@@ -115,6 +116,7 @@ func realDeps() deps {
 		sqlMgr:    sqlMgr,
 		sqlRun:    runSQLServiceLoop,
 		diagProbe: realDiagProbe,
+		restartStatus: readAppRestart,
 		disk:      disk,
 		exeDir: func() string {
 			p, err := blackbox.OSEnv{}.ExePath()

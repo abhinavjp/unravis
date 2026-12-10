@@ -201,6 +201,10 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	if !viaPipe {
+		ctx = h.bb.beginRestart(ctx, restartHandover)
+		defer h.bb.restart.End()
+	}
 	hasUser := req.User != ""
 	tl := req.tls() // the keeper hand-over below blanks req; a mode, a path and a name are not secrets
 	ho := keeper.SecretHandover{ID: bbRedisDemoHandoverID}

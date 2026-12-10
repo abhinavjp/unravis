@@ -267,6 +267,10 @@ func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
 	address, authDB, wide := req.Address, req.AuthDB, req.AcceptWide
+	if !viaPipe {
+		ctx = h.bb.beginRestart(ctx, restartHandover)
+		defer h.bb.restart.End()
+	}
 	tl := blackbox.MongoTLS{Mode: req.TLSMode, CAFile: req.CACertificatePath}
 	user, password := req.User, req.Password
 	if saved != nil {

@@ -91,6 +91,14 @@ type Elevator interface {
 	Run(ctx context.Context, exe string, args []string, elevated bool) ([]byte, error)
 }
 
+type windowsPermissionKey struct{}
+
+// WithWindowsPermissionObserver reports when the runas call is waiting on
+// Windows. The callback receives no helper arguments or credentials.
+func WithWindowsPermissionObserver(ctx context.Context, observe func(bool)) context.Context {
+	return context.WithValue(ctx, windowsPermissionKey{}, observe)
+}
+
 // HelperRequest is one call of the helper.
 type HelperRequest struct {
 	Op               Op
