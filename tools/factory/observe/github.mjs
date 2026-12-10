@@ -23,10 +23,14 @@ function commandFailure(failure) {
   return failure?.unknown ? failure : unknown('command');
 }
 
-async function readRows(runner, path, key) {
+// The pull list is projected server-side with gh --jq: full PR JSON is about 20 KB a row and overflows the runner output cap.
+// Only fields the factory reads are kept (body for item matching; head/base repo names for the fork checks).
+const PULL_PROJECTION = 'map(del(._links,.head.user,.base.user,.requested_reviewers,.requested_teams,.assignees,.assignee,.milestone) | .head.repo |= (if . then {full_name,fork} else . end) | .base.repo |= (if . then {full_name} else . end))';
+
+async function readRows(runner, path, key, jq) {
   let result;
   try {
-    result = await runner.gh(['api', path]);
+    result = await runner.gh(jq ? ['api', path, '--jq', jq] : ['api', path]);
   } catch (error) {
     return commandFailure(error);
   }
@@ -59,7 +63,7 @@ export async function readGithub({ runner = createRunner(), cap = 100, pullCap =
       const items = [];
       const join = path.includes('?') ? '&' : '?';
       for (let page = 1; items.length < limit; page++) {
-        const rows = await readRows(runner, `${path}${join}per_page=${size}&page=${page}`, key);
+        const rows = await readRows(runner, `${path}${join}per_page=${size}&page=${page}`, key, pullPages ? PULL_PROJECTION : undefined);
         if (rows.unknown) return { items: rows, truncated: rows };
         const remaining = limit - items.length;
         items.push(...rows.slice(0, remaining));
