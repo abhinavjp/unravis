@@ -43,7 +43,12 @@ The backlog thread stops starting builder sessions for items that fit Stage A. I
 
 ## 5. What is needed from nachi
 
-Nothing to start building. To switch Stage A on: nothing beyond the standing approvals (hub credentials already present on this PC). Two later items are his by design: setting the autonomy level above L1, and re-entering secrets such as the server password.
+Update 10 Dec: the engine is built (waves 5 and 6 merged, wave 7 adds the glue and the shadow-week recorders), but it cannot start Claude work yet. The autonomy level on this PC is 0, and no Claude job launches below level 2 (SPEC 2.6). Two things are his by design:
+
+1. The shadow week. The conductor must run in shadow for a week (scheduled run, TSK-18.3) before the level can move; TSK-08.3 then reports the evidence and nachi decides L1. The clock starts when the scheduled task is installed.
+2. Raising the level to L2 for Stage A, and re-entering secrets such as the server password.
+
+Until then the planner only shows ready Stage A items to the owner as "ready to start". An item is a Stage A candidate only when its backlog entry carries the three Factory fields on one line: `write scope: <paths>; definition of done: <text>; proof: node --test <test files>` (tooling, tests and documentation paths only). Items without them are not touched.
 
 ## 6. Timing
 

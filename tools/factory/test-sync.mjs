@@ -5,13 +5,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configureGitIdentity, installGitIdentity } from './git-test-helper.mjs';
 import { init, parseLinks, readState } from './lib/state.mjs';
 import { interpretChecks, plan, sync } from './sync.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), 'sync.mjs');
 const dirs = [];
+const restoreGitIdentity = installGitIdentity();
+const previousConfig = { GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM: process.env.GIT_CONFIG_SYSTEM };
 Object.assign(process.env, {
-  GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com',
   GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_CONFIG_SYSTEM: process.platform === 'win32' ? 'NUL' : '/dev/null',
 });
 
@@ -24,6 +26,7 @@ function repo(stage = 'implement') {
   const root = mkdtempSync(join(tmpdir(), 'sync-'));
   dirs.push(root);
   git(root, 'init', '-q', '-b', 'main');
+  configureGitIdentity(root);
   writeFileSync(join(root, 'README.md'), 'x\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base');
   git(root, 'checkout', '-q', '-b', 'feat/x');
@@ -185,6 +188,11 @@ try {
   console.log('ok');
 } finally {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  restoreGitIdentity();
+  for (const [key, value] of Object.entries(previousConfig)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 }
 
 // Walk an implement-stage item to merge by recording the required passing gates and advancing.
@@ -192,7 +200,7 @@ function advanceToMerge(r2) {
   const lib = advanceLib;
   for (const [stage, names] of [['implement', ['packets-verified', 'prepush']], ['review', ['merge-sentinel']]]) {
     assert.equal(readState(r2, 'x').stage, stage);
-    for (const n of names) lib.gate(r2, 'x', n, 'pass', { evidence: ['test'] });
+    for (const n of names) lib.gate(r2, 'x', n, 'pass', { evidence: ['test'], manual: n === 'merge-sentinel' });
     lib.advance(r2, 'x');
   }
   assert.equal(readState(r2, 'x').stage, 'merge');

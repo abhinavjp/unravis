@@ -1,0 +1,40 @@
+# Attestation residual risks
+
+Malware or a hostile process running as the same Windows user could read the dispatch key file or the board's per-run confirmation token. Defence in depth: restrict the key file with a user-only ACL, never put the key or its path in a job bundle or environment, and require interactive confirmation for owner approval. These controls do not isolate hostile processes running as the owner.
+
+Consumption precedes publication, so a crash, downgrade, pause or status-write failure after consumption can leave a result without a published status. It must not be replayed; recovery needs a new request.
+
+The request store does not record launch transport, lane or model, so attestation cannot independently compare these signed result fields with launch metadata.
+
+Judge bundle boundaries and quoting reduce delimiter injection but cannot guarantee that a model ignores hostile instructions. Secret scrubbing is heuristic. Truncated bundles cannot pass `canPass`, but the future dispatcher must actually enforce that check and the restricted launch spec.
+
+`acceptJudgeResult` checks schema shape, not authenticity. Signature and authority verification remain in `attest.mjs`. The optional `bundleDigest` is a transport extension, not part of the current result schema or its signature, so its match alone does not authenticate a bundle or result. The future dispatcher must authenticate that binding before treating it as provenance; the existing attestation path does not accept the extension as a signed result field.
+
+## Follow-ups from wave 6 (MVF engine)
+- F-12.2-1 findings validation (file+positive line) at result time not enforced by dispatch/attest.
+- F-12.2-2 diagnosis result (gate prepush, no attestation) cannot be carried back by dispatch ('invalid hub result').
+- F-12.2-3 review: diff.head === request rev not checked deterministically (only prompt text); gate must match template kind (review->merge-sentinel); fill.mjs maxFact 8192 chars makes review of real PR diffs throw (fails closed; need chunking or larger cap for diff).
+- F-12.2-4 scrubber redacts secrets inside the diff, reviewer not told.
+- F-12.1-1 lint-spec-plan.mjs wired into nothing: attest handoff for spec-complete/plan-complete does not run it (only prompt text promises it). Wire into attest handoff or verifier before judge gates count.
+- F-10.4/5 factory `dispatch` command should call dispatchWithRecovery (10.5); registration in factory.mjs; plain dispatch() has no resume of mid-job usage failure.
+- F-conduct: enforcers must call autonomy.verify() before level>0 (already listed); merge guard must protect evidence paths.
+- F-11.1-1: TSK-10.5 exposes no actor checkpoint read/write API or terminal-record creation; the implement actor keeps its own journal and mirrors each step through store requests. Add a checkpoint API for actors in the dispatch module.
+- F-11.1-2: environment scrubbing of proof and prepush is not an OS sandbox; the untrusted-patch proof should run in a restricted process (job object, low integrity) before level 3.
+- F-10.5-1: dispatch's `invalid hub result` and timeout paths use wall-clock expiry before polling in plain dispatch() (fixed only in the recovery path); wire `factory dispatch` to dispatchWithRecovery.
+
+## Follow-ups from wave 7 (shadow-week recorders and glue)
+- F-06.1-1: the liveness status is written once per 10-minute bucket on the develop head; the off-PC watch (TSK-06.2) is not built, so a dead scheduled task is only visible on the board and in the snapshot until then.
+- F-06.4-1: the touch log counts entries with actor `human`; nothing yet records human touches automatically (retrospective baseline TSK-06.7 and chat/thread counts are not built), so the summary reads `unknown` until touches are logged.
+- F-18.2-1: conduct budgets are placeholders (256 MB, 120 s) until TSK-14.5; measured 17.7 s and 150 MB peak RSS on the owner's PC on 9 Dec. Memory could be reduced by streaming the observer's PR list.
+- F-18.3-1: the scheduled conductor runs from a sparse runtime worktree pinned to origin/develop and refreshed on every pass; evidence binding of that runtime to the autonomy files (TSK-06.3 installer hash check) is not built.
+- F-18.6-1: the diff check before the actor commits is deterministic only; the independent verifier (TSK-11.2) is pending. Stage A items need the Factory backlog fields; none exist yet.
+- F-observer-1: the observer reads at most 60 PRs, so ten items show `Pull list is incomplete` and wait; look PRs up by branch.
+- F-08.1-1: realityFromFacts cannot yet capture human actions, so the shadow comparison stays incomplete until the touch log carries real entries (shadow compaction refuses incomplete reality by design).
+
+## Follow-ups from wave 8 (liveness workflow, hash check, verifier, merge guard)
+- F-06.2-1: the off-PC liveness workflow only runs when the repository variable FACTORY_LIVENESS_WATCH is `on`; it must be turned on when the scheduled conductor is installed (otherwise it stays skipped).
+- F-06.3-1: the installed-copy hash check does not cover the runtime worktree's code (it moves with origin/develop by design); the runtime HEAD commit is recorded, not alarmed.
+- F-11.2-1: the verifier request and its independence check exist (different lane and model family than the implementer, unknown refuses) but dispatch does not call them yet and `factory attest` on a verifier request is not blocked; wiring and lane selection by the transport are TSK-18.4.
+- F-13.1-1: the merge guard is a deny list (strict, fail closed) and is not called by anything yet; a future change should consider flipping to an allow list of known-safe paths before level 2 merges are switched on. The caller must supply the autonomy level from autonomy.verify().
+- F-13.2-1: the ten-plan counter requires ten consecutive agreeing plans for distinct PRs and any disagreement resets it (stricter than the spec text, which says ten correct plans); the owner may relax this. Its log lives under %LOCALAPPDATA% and only the report is committed.
+- F-14.5-1: measure.mjs is not wired into the conductor entry point and the whole-task peak memory, child count and network bytes are not measured (unknown stays unknown); its 100 MB constant differs from the conductor's placeholder 256 MB.

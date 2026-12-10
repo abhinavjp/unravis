@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FactoryError } from '../lib/cli-util.mjs';
 import { BlockedAction, executeAction, HOUSEKEEPING, recoveryFor } from './lib/actions.mjs';
 import { classifyHub, classifySession, classifyTasks, iso } from './lib/classify.mjs';
@@ -20,7 +22,7 @@ async function observe(paths, now, probes) {
   // One PowerShell process answers both lookups; a failed lookup yields null parts.
   const [lookup, hub] = await Promise.all([
     Promise.resolve().then(() => probes.lookupWindows([...new Set(candidates)], names)).catch(() => null),
-    checkHub(paths, now),
+    probes.checkHub(paths, now),
   ]);
   const starts = lookup?.starts instanceof Map ? lookup.starts : null;
   const tasks = Array.isArray(lookup?.tasks) ? lookup.tasks : null;
@@ -59,17 +61,101 @@ async function observe(paths, now, probes) {
 
 const writeJson = (file, value) => atomicWrite(file, JSON.stringify(value) + '\n');
 
+// The manifest is produced only by the installer. An ordinary repository
+// invocation has no installed copy to check.
+function installCheck(file, runtimeDir) {
+  if (!file) return { drift: [], runtimeHead: null };
+  let runtimeExists = false;
+  try { fs.statSync(runtimeDir); runtimeExists = true; } catch (error) { runtimeExists = error.code !== 'ENOENT'; }
+  let runtimeHead = null;
+  if (runtimeExists) {
+    const git = spawnSync('git', ['-C', runtimeDir, 'rev-parse', '--verify', 'HEAD'], {
+      encoding: 'utf8', timeout: 5000, windowsHide: true,
+    });
+    if (git.status === 0 && /^[a-f0-9]{40,64}$/iu.test(git.stdout.trim())) runtimeHead = git.stdout.trim().toLowerCase();
+  }
+  try {
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/u, ''));
+    if (manifest?.schema !== 1 || !Array.isArray(manifest.files) || !manifest.files.length) throw new Error('invalid manifest');
+    const drift = [];
+    for (const entry of manifest.files) {
+      if (!path.isAbsolute(entry.source ?? '') || !path.isAbsolute(entry.installed ?? '') ||
+          !/^[a-f0-9]{64}$/u.test(entry.sha256 ?? '')) throw new Error('invalid manifest');
+      // Schema 1 manifests from older installers have only an absolute source.
+      const legacyPath = entry.source.replaceAll('\\', '/').match(/(?:^|\/)(tools\/(?:factory|ci)\/.+)$/u)?.[1];
+      const repoPath = entry.repoPath ?? legacyPath;
+      if (repoPath !== undefined && (typeof repoPath !== 'string' ||
+          !/^[^/\\:]+(?:\/[^/\\:]+)*$/u.test(repoPath) || repoPath.split('/').some((part) => part === '..' || part === '.'))) {
+        throw new Error('invalid manifest');
+      }
+      try {
+        const installedHash = createHash('sha256').update(fs.readFileSync(entry.installed)).digest('hex');
+        const expectedHash = runtimeExists
+          ? createHash('sha256').update(fs.readFileSync(path.join(runtimeDir, repoPath ?? ''))).digest('hex')
+          : entry.sha256;
+        if (installedHash !== expectedHash) drift.push(entry.installed);
+      } catch { drift.push(entry.installed); }
+    }
+    return { drift, runtimeHead };
+  } catch {
+    return { drift: ['manifest missing or invalid'], runtimeHead };
+  }
+}
+
+function previousTaskMeasurement(file, conductorFile) {
+  const unknown = { seconds: null, conductorPeakBytes: null };
+  if (!file) return unknown;
+  try {
+    const index = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const run = index.tasks['factory-watchdog'].runs.at(-1);
+    const seconds = Number.isFinite(run.durationMs) && run.durationMs >= 0 ? run.durationMs / 1000 : null;
+    let conductorPeakBytes = null;
+    try {
+      const record = JSON.parse(fs.readFileSync(conductorFile, 'utf8'));
+      const at = Date.parse(record.passTime);
+      const start = Date.parse(run.start);
+      const end = Date.parse(run.end);
+      if (Number.isFinite(at) && Number.isFinite(start) && Number.isFinite(end) && at >= start && at <= end &&
+          Number.isFinite(record.peakMemoryBytes) && record.peakMemoryBytes >= 0) {
+        conductorPeakBytes = record.peakMemoryBytes;
+      }
+    } catch { /* The conductor may not have written a record for this run. */ }
+    return { seconds, conductorPeakBytes };
+  } catch {
+    return unknown;
+  }
+}
+
+function finding(id, classification, evidence, at, previous) {
+  const since = previous?.find((entry) => entry.id === id && Number.isFinite(Date.parse(entry.since)))?.since ?? at;
+  return {
+    id, kind: 'task', subject: { name: 'Unravis-FactoryWatchdog' }, class: classification, since,
+    evidence, suggestedAction: classification === 'hash-drift'
+      ? 'Review and reinstall the watchdog task from the repository.'
+      : 'Investigate the scheduled task resource budget.',
+    attempts: 0, lastAttemptAt: null, escalations: 1, lastEscalatedAt: at,
+  };
+}
+
 export async function runWatchdog(paths, options = {}) {
-  const started = performance.now();
-  const elapsed = () => Math.round(performance.now() - started);
+  const monotonicNow = options.monotonicNow ?? (() => performance.now());
+  const started = monotonicNow();
+  const elapsed = () => Math.round(monotonicNow() - started);
   const mode = paths.act ? 'act' : 'dry-run';
   const now = paths.now();
   const generatedAt = iso(now);
   const base = { schema: 1, host: paths.hostDomain, generatedAt };
-  const probes = { lookupWindows, dockerStatus, housekeeping: HOUSEKEEPING, ...options };
+  const probes = { lookupWindows, dockerStatus, checkHub, housekeeping: HOUSEKEEPING, ...options };
   // A manual dry-run never touches the state or escalation view of the scheduled --act run.
   const suffix = paths.act ? '' : '.dryrun';
   const stateFile = path.join(paths.stateDir, `watchdog${suffix}.json`);
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const installedDir = path.dirname(moduleDir);
+  const installed = path.basename(moduleDir) === 'watchdog' && path.basename(installedDir) === 'watchdog';
+  const manifestFile = options.manifestFile ?? (installed ? path.join(installedDir, 'install-hashes.json') : null);
+  const runtimeDir = options.runtimeDir ?? path.join(path.dirname(installedDir), 'runtime');
+  const taskLogIndex = options.taskLogIndex ?? (installed ? path.join(path.dirname(installedDir), 'logs', 'index.json') : null);
+  const conductorFile = options.conductorFile ?? (installed ? path.join(path.dirname(installedDir), 'conductor.json') : null);
   fs.mkdirSync(paths.stateDir, { recursive: true });
   const result = await withWatchdogLock(stateFile, async () => {
     const { state: old, quarantined } = readState(stateFile);
@@ -102,11 +188,36 @@ export async function runWatchdog(paths, options = {}) {
       entry.lastAttemptResult = `${name} ${result}`;
       actions.push({ command: name, result });
     }
-    const report = { ...base, open: escalation(open), deadRecords, unknown };
+    const checked = installCheck(manifestFile, runtimeDir);
+    const reportFile = path.join(paths.stateDir, `escalation${suffix}.json`);
+    let previous = [];
+    try { previous = JSON.parse(fs.readFileSync(reportFile, 'utf8')).open; } catch { /* first run */ }
+    if (!Array.isArray(previous)) previous = [];
+    const watchdogPeakBytes = (options.resourceUsage ?? process.resourceUsage)().maxRSS * 1024;
+    const seconds = elapsed() / 1000;
+    const task = previousTaskMeasurement(taskLogIndex, conductorFile);
+    const taskSeconds = task.seconds;
+    const measurement = { watchdogSeconds: seconds, watchdogPeakBytes, previousTaskSeconds: taskSeconds,
+      previousConductorPeakBytes: task.conductorPeakBytes,
+      ...(task.conductorPeakBytes === null ? {} : { taskPeakBytes: Math.max(watchdogPeakBytes, task.conductorPeakBytes) }) };
+    if (taskLogIndex) {
+      if (taskSeconds === null) unknown.push('unknown: previous scheduled task duration unavailable');
+    }
+    const findings = [];
+    if (checked.drift.length) findings.push(finding('task:watchdog-hash', 'hash-drift',
+      [checked.drift[0] === 'manifest missing or invalid' ? checked.drift[0]
+        : `${checked.drift.length} installed task file(s) differ or are unavailable`], generatedAt, previous));
+    // Enforcement beyond the scheduled task's five-minute ExecutionTimeLimit belongs to TSK-14.5.
+    if (taskLogIndex && (seconds > 120 || taskSeconds > 120 || watchdogPeakBytes > 100 * 1024 * 1024 ||
+        task.conductorPeakBytes > 100 * 1024 * 1024)) {
+      findings.push(finding('task:watchdog-budget', 'resource-budget',
+        [`watchdog ${seconds}s, peak ${watchdogPeakBytes} bytes; previous task ${taskSeconds ?? 'unknown'}s, conductor peak ${task.conductorPeakBytes ?? 'unknown'} bytes`], generatedAt, previous));
+    }
+    const report = { ...base, runtimeHead: checked.runtimeHead, open: [...escalation(open), ...findings], deadRecords, unknown, measurement };
     await writeJson(stateFile, state);
-    await writeJson(path.join(paths.stateDir, `escalation${suffix}.json`), report);
+    await writeJson(reportFile, report);
     await writeLog(path.join(paths.stateDir, 'watchdog.log'), JSON.stringify({
-      at: generatedAt, mode, counts, open: open.length, actions, unknown,
+      at: generatedAt, mode, runtimeHead: checked.runtimeHead, counts, open: report.open.length, actions, unknown, measurement,
       ...(quarantined ? { stateReset: `${path.basename(stateFile)} was invalid; moved to ${path.basename(quarantined)}` } : {}),
       elapsedMs: elapsed(),
     }));

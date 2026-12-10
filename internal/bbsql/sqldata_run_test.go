@@ -54,17 +54,15 @@ func TestTickThreadsCancelledContext(t *testing.T) {
 	}
 }
 
-// W10-08: a slow sampler is demoted after exactly three qualifying ticks even when
-// a fast sibling runs after it in the same tick; the fast sibling cannot erase the
-// strike, and one or two strikes do not demote early.
-func TestSlowDemotionMixedSamplers(t *testing.T) {
+// BL-812: slow demotion by duration is removed. A slow query does not increment
+// SlowStrikes or change the interval.
+func TestSlowDemotionRemovedMixedSamplers(t *testing.T) {
 	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
 	q := &recQuery{replies: map[string][]Row{
 		Statements["bb:requests"]:   fakeWaitRows(1),
 		Statements["bb:schedulers"]: {{}},
 	}}
-	// requests runs first (Kind order) and uses over half its 3 s budget; the
-	// fast schedulers query runs after it.
+	// requests runs first (Kind order) and uses over half its 3 s budget.
 	q.onQuery = func(text string) {
 		if text == Statements["bb:requests"] {
 			time.Sleep(quickLimit/2 + 100*time.Millisecond)
@@ -78,38 +76,25 @@ func TestSlowDemotionMixedSamplers(t *testing.T) {
 	if err := r.Tick(now); err != nil {
 		t.Fatalf("tick1: %v", err)
 	}
-	if got := r.CurrentState().SlowStrikes; got != 1 {
-		t.Fatalf("after tick1 strikes = %d, want 1 (the fast sibling erased the slow strike)", got)
+	// BL-812: OnSlow is a no-op; SlowStrikes is not incremented.
+	if got := r.CurrentState().SlowStrikes; got != 0 {
+		t.Fatalf("after tick1 strikes = %d, want 0 (OnSlow is no-op)", got)
 	}
 	if got := r.CurrentState().Interval; got != BaseInterval {
-		t.Fatalf("after tick1 interval = %v, want %v (no early demotion)", got, BaseInterval)
-	}
-	if err := r.Tick(now.Add(BaseInterval)); err != nil {
-		t.Fatalf("tick2: %v", err)
-	}
-	if got := r.CurrentState().SlowStrikes; got != 2 {
-		t.Fatalf("after tick2 strikes = %d, want 2", got)
-	}
-	if err := r.Tick(now.Add(2 * BaseInterval)); err != nil {
-		t.Fatalf("tick3: %v", err)
-	}
-	if got := r.CurrentState().Interval; got != DemotedInterval {
-		t.Fatalf("after three slow ticks interval = %v, want %v (demotion at the threshold)", got, DemotedInterval)
+		t.Fatalf("after tick1 interval = %v, want %v", got, BaseInterval)
 	}
 }
 
-// W7-06: the demotion floor applies only at the three-strike threshold, not for
-// any nonzero strike.
-func TestOnSuccessFloorOnlyAtThreshold(t *testing.T) {
+// BL-812: OnSuccess no longer has a slow floor; recovery is always to BaseInterval.
+func TestOnSuccessNoSlowFloorOnlyAtThreshold(t *testing.T) {
 	s := State{Interval: DemotedInterval, SlowStrikes: 1, State: StateOn}
 	s.OnSuccess()
 	if s.Interval != 30*time.Second {
-		t.Fatalf("one strike imposed the 60s floor: interval = %v, want 30s (floor only at the threshold)", s.Interval)
+		t.Fatalf("one strike imposed the 60s floor: interval = %v, want 30s (no slow floor)", s.Interval)
 	}
-	// At the threshold the floor holds.
 	s2 := State{Interval: DemotedInterval, SlowStrikes: SlowStrikeLimit, State: StateOn}
 	s2.OnSuccess()
-	if s2.Interval != DemotedInterval {
-		t.Fatalf("at the threshold interval = %v, want the 60s floor held", s2.Interval)
+	if s2.Interval != 30*time.Second {
+		t.Fatalf("at the threshold interval = %v, want 30s (no slow floor)", s2.Interval)
 	}
 }

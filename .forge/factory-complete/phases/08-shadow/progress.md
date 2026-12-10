@@ -1,5 +1,5 @@
 # Progress phase 08 W6b Shadow week and autonomy switch
 
-- [ ] TSK-08.1 Shadow recorder and report
-- [ ] TSK-08.2 Autonomy level file and guard
+- [x] TSK-08.1 Shadow recorder and report
+- [x] TSK-08.2 Autonomy level file and guard
 - [ ] TSK-08.3 Run the shadow week and decide L1
