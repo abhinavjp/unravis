@@ -2002,7 +2002,16 @@ function khFinish() {
   const h = ui.hs; if (!h) return; const x = h.x, id = h.id; khStop();
   const g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
   const addr = id === 'redis' ? ui.fm.redis.host + ':' + (g('port') || '6379') : g('srv');
-  applySave(x, false, false); if (id === 'redis') run.rc = 0;
+  const firstRun = areas().find((q) => q.id === id).mode === 'setup';
+  const conf = applySave(x, false, false); if (id === 'redis') run.rc = 0;
+  if (!firstRun) {
+    /* Save and check on a recording that already runs: the same next step as every other save (result box, What to record open, Done). */
+    leave(); ui.nav = [{ to: 'detail', id, key: 'card:' + id }]; ui.confirm = null; ui.notice = '';
+    ui.next = { id, conf, first: false, bad: false, noaccess: false, kh: true }; ui.capOpen[id] = true;
+    renderPop('[data-key="done"]', false);
+    announce(conf + ' Next: choose what to record.');
+    return;
+  }
   ui.hs = null; ui.busy = false; ui.done = { id, addr }; ui.confirm = null; ui.notice = '';
   const t = KH.done(addr);
   ui.msg = { tone: 'good', lead: t[0], text: t[1], kind: '', at: '', acts: null };
@@ -2257,7 +2266,7 @@ document.addEventListener('click', (e) => {
   if (name === 'open-status') openPop(b);
   else if (name === 'open-charts') openCharts(b);
   else if (name === 'more-inert') { const n = document.getElementById('more-note'); if (n) { n.textContent = 'Prototype only. ' + b.textContent + ' does nothing here.'; n.hidden = false; } }
-  else if (name === 'close') { if (!askSave({ k: 'close' }, b)) closePop(); }
+  else if (name === 'close') { if (ui.next && ui.next.kh) return; if (!askSave({ k: 'close' }, b)) closePop(); }
   else if (name === 'whole-swap') { syncForm(); cur().key = 'whole'; renderPop('#dt', false); announce('Showing the whole connection.'); }
   else if (name === 'goto') { if (b.dataset.key === 'whole') carryTyped(id); if (!askSave({ k: 'goto', to: b.dataset.to, id, key: b.dataset.key }, b)) gotoScreen(b.dataset.to, id, b.dataset.key); }
   else if (name === 'back') { if (!askSave({ k: 'back' }, b)) goBack(); }
