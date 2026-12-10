@@ -666,9 +666,10 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
           const latest = await bounded(() => getRequests(path.join(local, 'requests')));
           if (!Array.isArray(latest) || !Array.isArray(rows)) throw new Error('request history unknown');
           const starts = rows.map((record) => {
-            if (record?.context && Number.isSafeInteger(record.startedAt)) return record;
+            if (record?.context && Number.isSafeInteger(record.startedAt)) return record.context.diagnoseActionKey
+              ? { ...record, actionKey: record.context.diagnoseActionKey } : record;
             const request = latest.find((value) => value.id === record?.actionId);
-            return request ? { actionKey: request.actionKey, kind: request.kind, context: request.context,
+            return request ? { actionKey: request.context?.diagnoseActionKey ?? request.actionKey, kind: request.kind, context: request.context,
               startedAt: Date.parse(record.at) } : record;
           });
           const reserved = latest.filter((request) => ['Queued', 'Waiting for usage', 'Working'].includes(request.status));
@@ -678,15 +679,28 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
                 startedAt: Date.parse(request.createdAt) });
             }
           }
-          if (latest.some((request) => request.actionKey === selected.key)) continue;
+          const sameAction = (request) => request.actionKey === selected.key ||
+            request.context?.diagnoseActionKey === selected.key;
+          if (latest.some((request) => sameAction(request) &&
+              ['Queued', 'Working', 'Needs you', 'Waiting for usage'].includes(request.status))) continue;
           const decision = evaluateGuard({ request: candidate, usage: facts?.usage, running: reserved, starts,
             now: Date.parse(facts.generatedAt), usageResetAt: facts.usageResetAt });
           if (decision.decision !== 'start') continue;
           fillPrompt(template.promptRef === 'diagnose' ? 'diagnosis' : template.promptRef, candidate, { env });
           if (isPaused(env) || effectiveLevel({ root, run }) < 2 || isPaused(env)) break;
-          const request = await bounded(() => createStore({ env, now }).createRequest({ ...candidate,
+          let actionKey = selected.key;
+          if (template.promptRef === 'diagnose' && latest.some(sameAction)) {
+            // Store ids are hashes of actionKey. Bind a subsequent diagnosis
+            // to its failure evidence while retaining the logical key for deduplication.
+            if (!context.gateResult) continue;
+            if (latest.some((request) => sameAction(request) &&
+                canonical(request.context?.gateResult) === canonical(context.gateResult))) continue;
+            actionKey = JSON.stringify(['diagnose-retry', selected.key, hash(canonical(context.gateResult))]);
+            context.diagnoseActionKey = selected.key;
+          }
+          const request = await bounded(() => createStore({ env, now }).createRequest({ ...candidate, actionKey,
             title: selected.why, promptRef: template.promptRef }));
-          results.push({ action: selected, result: 'queued', requestId: request.id });
+          if (request.status === 'Queued') results.push({ action: selected, result: 'queued', requestId: request.id });
         } catch (error) {
           if (error.code === 'PASS_DEADLINE') throw error;
           results.push({ action: selected, result: 'refused', reason: 'request facts or store unavailable' });

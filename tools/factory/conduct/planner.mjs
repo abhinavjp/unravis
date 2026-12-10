@@ -94,9 +94,11 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
   const activeRequests = reqs.filter((entry) => ['Waiting for usage', 'Queued', 'Working', 'Needs you'].includes(entry.status));
   const running = Array.isArray(requests) ? activeRequests.filter((entry) => entry.status === 'Working') : null;
   const starts = Array.isArray(ledger) ? ledger.map((entry) => {
-    if (isObj(entry) && entry.context && Number.isSafeInteger(entry.startedAt)) return entry;
+    if (isObj(entry) && entry.context && Number.isSafeInteger(entry.startedAt)) return entry.context.diagnoseActionKey
+      ? { ...entry, actionKey: entry.context.diagnoseActionKey } : entry;
     const request = isObj(entry) && entry.actionId != null ? reqs.find((value) => value.id === entry.actionId) : undefined;
-    return request ? { actionKey: request.actionKey, kind: request.kind, context: request.context, startedAt: time(entry.at) } : entry;
+    return request ? { actionKey: request.context?.diagnoseActionKey ?? request.actionKey,
+      kind: request.kind, context: request.context, startedAt: time(entry.at) } : entry;
   }) : null;
   if (starts) {
     for (const request of activeRequests.filter((entry) => entry.status !== 'Needs you')) {
@@ -243,7 +245,8 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
         if (gate?.state !== 'fail') continue;
         const failureClass = name === 'prepush' ? failureClassOf(inputs.prepush?.result?.failing?.class) : 'other';
         const key = actionKey(item, name, failureClass);
-        if (activeRequests.some((request) => request.actionKey === key)) continue;
+        if (activeRequests.some((request) => request.actionKey === key ||
+            request.context?.diagnoseActionKey === key)) continue;
         const template = { kind: 'judge', promptRef: 'diagnose', context: { item, gate: name, class: failureClass, rev: pr.head.sha,
           ...(wiring && inputs.prepush?.result && inputs.prepush?.logs
             ? { gateResult: inputs.prepush.result, logs: inputs.prepush.logs } : {}) } };

@@ -10,6 +10,7 @@ import { conduct } from '../conduct/conduct.mjs';
 import { plan } from '../conduct/planner.mjs';
 import { judgeLaunchSpec } from '../attest/bundle.mjs';
 import { resultPath } from '../attest/attest.mjs';
+import { createHubClient, createHubTransport } from './transport-hub.mjs';
 
 const base = 'a'.repeat(40), head = 'b'.repeat(40);
 const pr = 'https://github.com/example/repo/pull/42';
@@ -87,7 +88,7 @@ function fixture(t) {
   const options = { root, env, run, store, transport, now, getUsage: async () => usage(),
     delay: async (ms) => { clock += ms; } };
   const pass = () => dispatch(['--root', root], options);
-  return { root, env, local, store, run, events, launches, options, facts, usage, pass,
+  return { root, env, local, store, run, events, launches, options, facts, usage, pass, pull,
     advance: (ms) => { clock += ms; }, disconnect: (value) => { disconnect = value; },
     level: (value) => { level = value; }, pause: () => fs.writeFileSync(path.join(local, 'PAUSE'), '') };
 }
@@ -129,6 +130,71 @@ test('claude-action-becomes-request', async (t) => {
   await conduct({ ...f.options, act: true, getFacts: async () => snapshot, getLedger: async () => [],
     getRounds: async () => [], getStarter: async () => ({ items: [] }), runActions: async () => [] });
   assert.equal((await f.store.listRequests()).length, 1);
+  f.advance(11 * 60_000);
+  snapshot.generatedAt = new Date(f.options.now()).toISOString();
+  snapshot.usage = f.usage();
+  failure.runId = 'run-2';
+  failure.startedAt = new Date(f.options.now() - 1000).toISOString();
+  const later = await conduct({ ...f.options, act: true, getFacts: async () => snapshot, getLedger: async () => [],
+    getRounds: async () => [], getStarter: async () => ({ items: [] }), runActions: async () => [] });
+  const requests = await f.store.listRequests();
+  assert.equal(requests.length, 2);
+  const retry = requests.find((entry) => entry.id !== request.id);
+  assert.equal(retry.status, 'Queued');
+  assert.equal(retry.context.diagnoseActionKey, request.actionKey);
+  assert.equal(retry.context.gateResult.runId, 'run-2');
+  assert.equal(later.results.filter((entry) => entry.result === 'queued').length, 1);
+  assert.equal((await f.pass()).result, 'failed');
+  assert.equal(f.launches.length, 2);
+  await conduct({ ...f.options, act: true, getFacts: async () => snapshot, getLedger: async () => [],
+    getRounds: async () => [], getStarter: async () => ({ items: [] }), runActions: async () => [] });
+  assert.equal((await f.store.listRequests()).length, 2);
+  f.advance(60_000);
+  snapshot.generatedAt = new Date(f.options.now()).toISOString();
+  snapshot.usage = f.usage();
+  failure.runId = 'run-3';
+  failure.startedAt = new Date(f.options.now() - 1000).toISOString();
+  await conduct({ ...f.options, act: true, getFacts: async () => snapshot, getLedger: async () => [],
+    getRounds: async () => [], getStarter: async () => ({ items: [] }), runActions: async () => [] });
+  const third = (await f.store.listRequests()).find((entry) => entry.context?.gateResult?.runId === 'run-3');
+  assert.equal(third.status, 'Queued');
+  assert.equal((await f.pass()).result, 'wait');
+  assert.match((await f.store.getRequest(third.id)).result.reason, /daily cap|cooldown/iu);
+  assert.equal(f.launches.length, 2);
+});
+
+test('conductor rechecks active and terminal diagnosis keys after planning', async (t) => {
+  for (const status of ['Queued', 'Working', 'Needs you', 'Waiting for usage', 'Done', 'Failed']) {
+    const f = fixture(t);
+    const key = JSON.stringify(['item', 'prepush', 'lint']);
+    const context = { item: 'item', gate: 'prepush', class: 'lint', rev: head,
+      gateResult: failedRun('old', f.options.now()), logs: { 'fail.log': 'failed' },
+      cause: { kind: 'failed-gate', evidence: `prepush ${head}` } };
+    const prior = await f.store.createRequest({ actionKey: key, kind: 'judge', promptRef: 'diagnose', context });
+    if (status === 'Waiting for usage') await f.store.setStatus(prior.id, status);
+    if (['Working', 'Needs you', 'Done', 'Failed'].includes(status)) {
+      const claimed = await f.store.claim(prior.id, 60_000);
+      if (status !== 'Working') await f.store.setStatus(prior.id, status, { token: claimed.lease.token });
+    }
+    const selected = { id: 'diagnosis', key, item: 'item', kind: 'claude', why: 'diagnose',
+      since: new Date(f.options.now()).toISOString(), guard: { level: 2 }, evidence: [],
+      requestTemplate: { kind: 'judge', promptRef: 'diagnose',
+        context: { ...context, gateResult: failedRun('new', f.options.now()) } } };
+    const options = { ...f.options, act: true, getFacts: async () => f.facts(), getLedger: async () => [],
+      getRounds: async () => [], getStarter: async () => ({ items: [] }),
+      makePlan: async () => [selected], runActions: async () => [] };
+    const first = await conduct(options);
+    const active = ['Queued', 'Working', 'Needs you', 'Waiting for usage'].includes(status);
+    assert.equal((await f.store.listRequests()).length, active ? 1 : 2, status);
+    assert.equal(first.results.filter((entry) => entry.result === 'queued').length, active ? 0 : 1, status);
+    if (!active) {
+      const retry = (await f.store.listRequests()).find((request) => request.id !== prior.id);
+      assert.equal(retry.context.diagnoseActionKey, key);
+      assert.equal(retry.context.gateResult.runId, 'new');
+      assert.equal((await conduct(options)).results.filter((entry) => entry.result === 'queued').length, 0);
+      assert.equal((await f.store.listRequests()).length, 2);
+    }
+  }
 });
 
 test('implement-result-queues-verifier', async (t) => {
@@ -292,6 +358,125 @@ test('verifier-handoff-retries-after-pr-observation-fails', async (t) => {
   assert.equal(f.launches.length, 1);
 });
 
+test('verifier recovery observes at most five recent completions per pass', async (t) => {
+  const f = fixture(t);
+  const day = 24 * 60 * 60_000;
+  const ages = [0, day, 2 * day, 3 * day, 4 * day, 5 * day, 7 * day, 7 * day + 1, -1];
+  const sources = [];
+  for (const [index, age] of ages.entries()) {
+    const queued = await f.store.createRequest({ actionKey: `source-${index}`, kind: 'implement',
+      context: { item: `item-${index}`, rev: base } });
+    const claimed = await f.store.claim(queued.id, 60_000);
+    sources.push(await f.store.setStatus(queued.id, 'Done', { token: claimed.lease.token,
+      result: { actor: { result: 'done', pr, rev: head }, finishedAt: new Date(f.options.now() - age).toISOString() } }));
+  }
+  const seen = [];
+  f.options.getVerifierFacts = async (source) => { seen.push(source.id); return null; };
+  await f.pass();
+  assert.equal(seen.length, 5);
+  assert.ok(seen.every((id) => sources.slice(0, 7).some((source) => source.id === id)));
+  const first = [...seen];
+  seen.length = 0;
+  await f.pass();
+  assert.equal(seen.length, 5);
+  assert.ok(seen.every((id) => sources.slice(0, 7).some((source) => source.id === id)));
+  assert.deepEqual(new Set([...first, ...seen]), new Set(sources.slice(0, 7).map((source) => source.id)));
+  f.advance(8 * day);
+  seen.length = 0;
+  await f.pass();
+  assert.deepEqual(seen, []);
+});
+
+test('immediate handoff shares the five-observation recovery budget', async (t) => {
+  const f = fixture(t);
+  for (let i = 0; i < 5; i++) {
+    const source = await f.store.createRequest({ actionKey: `older-${i}`, kind: 'implement',
+      context: { item: `older-${i}`, rev: base } });
+    const claimed = await f.store.claim(source.id, 60_000);
+    await f.store.setStatus(source.id, 'Done', { token: claimed.lease.token,
+      result: { actor: { result: 'done', pr, rev: head }, finishedAt: new Date(f.options.now()).toISOString() } });
+  }
+  const source = await f.store.createRequest({ actionKey: 'current', kind: 'implement', promptRef: 'implement',
+    context: { item: 'item', gate: 'implement', rev: base, packet: 'packet.md', writeScope: ['docs/a'],
+      proof: 'node --test', cause: { kind: 'request', evidence: 'BL-1' }, starter: true,
+      title: 'Improve docs', definitionOfDone: 'Document behavior' } });
+  f.options.actor = async (request) => ({ result: 'done', requestId: request.id, pr, rev: head });
+  const seen = [];
+  f.options.getVerifierFacts = async (record) => { seen.push(record.id); return null; };
+  const outcome = await f.pass();
+  assert.equal(outcome.result, 'done');
+  assert.equal(outcome.verification.reason, 'verifier observation deferred');
+  assert.equal(seen.length, 5);
+  assert.ok(!seen.includes(source.id));
+  await f.pass();
+  assert.ok(seen.includes(source.id));
+});
+
+test('default PR observer is bounded at its full API call cost', async (t) => {
+  const f = fixture(t);
+  for (let i = 0; i < 7; i++) {
+    const source = await f.store.createRequest({ actionKey: `observer-${i}`, kind: 'implement',
+      context: { item: `item-${i}`, rev: base } });
+    const claimed = await f.store.claim(source.id, 60_000);
+    await f.store.setStatus(source.id, 'Done', { token: claimed.lease.token,
+      result: { actor: { result: 'done', pr, rev: head }, finishedAt: new Date(f.options.now()).toISOString() } });
+  }
+  await f.pass();
+  assert.equal(f.events.filter((event) => event === 'observe-pr').length, 20);
+  assert.equal((await f.store.listRequests()).filter((request) => request.context.noVerifier).length, 5);
+  await f.pass();
+  assert.equal(f.events.filter((event) => event === 'observe-pr').length, 28);
+  assert.equal((await f.store.listRequests()).filter((request) => request.context.noVerifier).length, 7);
+  await f.pass();
+  assert.equal(f.events.filter((event) => event === 'observe-pr').length, 28);
+});
+
+test('losing authority during observation does not terminally mark a request', async (t) => {
+  const f = fixture(t);
+  const source = await f.store.createRequest({ actionKey: 'source-authority', kind: 'implement', promptRef: 'implement',
+    context: { item: 'item', gate: 'implement', rev: base, packet: 'packet.md', writeScope: ['docs/a'],
+      proof: 'node --test', cause: { kind: 'request', evidence: 'BL-1' }, starter: true,
+      title: 'Improve docs', definitionOfDone: 'Document behavior' } });
+  f.options.actor = async (request) => ({ result: 'done', requestId: request.id, pr, rev: head });
+  f.options.getVerifierFacts = async () => { f.level(1); return { closed: true }; };
+  const outcome = await f.pass();
+  assert.equal(outcome.verification.reason, 'authority unavailable');
+  assert.equal((await f.store.getRequest(source.id)).context.noVerifier, undefined);
+  f.level(2);
+  delete f.options.getVerifierFacts;
+  await f.pass();
+  assert.ok((await f.store.listRequests()).some((entry) => entry.context?.implementRequestId === source.id));
+});
+
+test('closed PR and refused verifier are terminal observations', async (t) => {
+  for (const mode of ['closed', 'merged', 'refused']) {
+    const f = fixture(t);
+    const source = await f.store.createRequest({ actionKey: `source-${mode}`, kind: 'implement', promptRef: 'implement',
+      context: { item: 'item', gate: 'implement', rev: base, packet: 'packet.md', writeScope: ['docs/a'],
+        proof: 'node --test', cause: { kind: 'request', evidence: 'BL-1' }, starter: true,
+        title: 'Improve docs', definitionOfDone: 'Document behavior' } });
+    f.options.actor = async (request) => ({ result: 'done', requestId: request.id, pr, rev: head });
+    if (mode === 'closed') f.pull.state = 'closed';
+    if (mode === 'merged') f.pull.merged = true;
+    let observations = 0;
+    if (mode === 'refused') f.options.getVerifierFacts = async () => {
+      observations++;
+      return { pull: { url: pr, state: 'open', head }, diff: { base, head, patch: 'bad' }, complete: true };
+    };
+    const outcome = await f.pass();
+    assert.equal(outcome.verification.result, 'refused');
+    const saved = await f.store.getRequest(source.id);
+    assert.equal(saved.context.noVerifier.reason,
+      mode === 'refused' ? 'PR head or complete diff unavailable' : 'PR closed or merged');
+    assert.equal((await f.store.listRequests()).length, 1);
+    const calls = f.events.filter((event) => event === 'observe-pr').length;
+    for (let i = 0; i < 3; i++) await f.pass();
+    assert.equal(f.events.filter((event) => event === 'observe-pr').length, calls);
+    assert.equal(observations, mode === 'refused' ? 1 : 0);
+    assert.equal(f.launches.length, 1);
+  }
+});
+
 test('verifier-result-uses-independent-handoff', async (t) => {
   const f = fixture(t);
   await f.store.createRequest({ actionKey: 'builder', kind: 'implement', promptRef: 'implement',
@@ -316,6 +501,47 @@ test('verifier-result-uses-independent-handoff', async (t) => {
   assert.equal(outcome.result, 'refused');
   assert.match(outcome.reason, /independent/u);
   assert.equal((await f.store.getRequest(review.id)).consumed, false);
+  assert.equal(fs.existsSync(resultPath(review.id, f.env)), false);
+});
+
+test('no independent lane fails once, including expired submission recovery', async (t) => {
+  for (const expired of [false, true]) {
+    const f = fixture(t);
+    await f.store.createRequest({ actionKey: 'builder', kind: 'implement', promptRef: 'implement',
+      context: { item: 'item', gate: 'implement', rev: base, packet: 'packet.md', writeScope: ['docs/a'],
+        proof: 'node --test', cause: { kind: 'request', evidence: 'BL-1' }, starter: true,
+        title: 'Improve docs', definitionOfDone: 'Document behavior' } });
+    f.options.actor = async (request) => ({ result: 'done', requestId: request.id, pr, rev: head });
+    const review = (await f.pass()).verification.request;
+    const credentials = path.join(f.root, 'hub.env');
+    fs.writeFileSync(credentials, 'CLOUD_HUB_URL=https://hub.invalid\nCLOUD_HUB_TOKEN=fixture\n');
+    Object.assign(f.env, { HUB_ENV: credentials, FACTORY_HUB_ALLOWED_LANES: 'droid-sonnet-5,droid-sonnet-6',
+      FACTORY_HUB_JUDGE_LANE: 'droid-sonnet-5,droid-sonnet-6' });
+    const real = createHubClient({ env: f.env, root: f.root });
+    let attempts = 0;
+    const client = { ...real, canEnforce: async () => true,
+      listJobs: async () => ({ complete: true, jobs: [{ id: 'prior', title: `FACTORY-REF: ${'f'.repeat(64)}` }] }),
+      submit: async (args) => { attempts++; return real.submit(args); } };
+    f.options.transport = createHubTransport({ client });
+    if (expired) {
+      const claimed = await f.store.claim(review.id, 60_000);
+      await f.store.markSubmitting(review.id, claimed.lease.token);
+      fs.appendFileSync(path.join(f.local, 'dispatch-starts.jsonl'), `${JSON.stringify({
+        id: review.id, actionKey: review.actionKey, kind: review.kind, context: { item: 'item', gate: 'merge-sentinel' },
+        startedAt: f.options.now(),
+      })}\n`);
+      f.advance(60_001);
+    }
+    assert.deepEqual(await f.pass(), { result: 'refused', reason: 'no independent lane' });
+    assert.equal((await f.store.getRequest(review.id)).status, 'Failed');
+    assert.equal((await f.store.getRequest(review.id)).result.reason, 'no independent lane');
+    for (let i = 0; i < 5; i++) {
+      f.advance(60_001);
+      await f.pass();
+    }
+    assert.equal(attempts, 1);
+    assert.equal(f.launches.length, 1);
+  }
 });
 
 test('check-without-pc-transport-waits', async (t) => {
@@ -336,5 +562,25 @@ test('unknown-cause-and-level-one-never-launch', async (t) => {
   assert.match((await f.pass()).reason, /no visible cause/u);
   f.level(1);
   assert.match((await f.pass()).reason, /below level 2/u);
+  assert.equal(f.launches.length, 0);
+});
+
+test('level zero neither queues nor dispatches wired actions', async (t) => {
+  const f = fixture(t);
+  const request = await f.store.createRequest({ actionKey: 'already-queued', kind: 'judge', promptRef: 'spec',
+    context: { item: 'item', gate: 'spec-complete', rev: head, evidence: 'facts',
+      cause: { kind: 'request', evidence: 'BL-1' } } });
+  f.level(0);
+  const before = await f.store.getRequest(request.id);
+  const selected = { id: 'diagnosis', key: 'diagnosis', kind: 'claude', item: 'item', why: 'diagnose',
+    since: new Date(f.options.now()).toISOString(), guard: { level: 2 }, evidence: [],
+    requestTemplate: { kind: 'judge', promptRef: 'diagnose', context: { item: 'item', gate: 'prepush',
+      class: 'lint', rev: head, gateResult: failedRun('new', f.options.now()), logs: { 'fail.log': 'failed' } } } };
+  const outcome = await conduct({ ...f.options, act: true, getFacts: async () => f.facts(),
+    getLedger: async () => [], getRounds: async () => [], getStarter: async () => ({ items: [] }),
+    makePlan: async () => [selected], runActions: async () => [] });
+  assert.equal(outcome.results.length, 0);
+  assert.match((await f.pass()).reason, /below level 2/u);
+  assert.deepEqual(await f.store.listRequests(), [before]);
   assert.equal(f.launches.length, 0);
 });
