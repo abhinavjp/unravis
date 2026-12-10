@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import { createRunner, observed, unknown } from './lib.mjs';
 
 const PAGE_SIZE = 20;
+const PULL_PAGE_SIZE = 100;
 const ROUTING_URL = new URL('../routing.json', import.meta.url);
 // routing.json lists required job/check names. Workflow display names are mapped here.
 const REQUIRED_WORKFLOW_FOR_CHECK = { 'fast-build': 'Fast gate' };
@@ -43,8 +44,8 @@ async function readRows(runner, path, key) {
   return rows;
 }
 
-// pullCap bounds the PR list (newest first): a live repo has hundreds of PRs and the head reads cost two calls each.
-export async function readGithub({ runner = createRunner(), cap = 100, pullCap = 60, perPage = PAGE_SIZE, requiredChecks } = {}) {
+// pullCap bounds the PR list (newest first); only open PRs need head reads.
+export async function readGithub({ runner = createRunner(), cap = 100, pullCap = 1000, perPage = PAGE_SIZE, requiredChecks } = {}) {
   try {
     if (!Number.isInteger(cap) || cap < 1 || !Number.isInteger(perPage) || perPage < 1) return unknown('invalid pagination');
     const required = requiredChecks ?? JSON.parse(await fs.readFile(ROUTING_URL, 'utf8')).requiredChecks;
@@ -53,20 +54,25 @@ export async function readGithub({ runner = createRunner(), cap = 100, pullCap =
       .filter(([check]) => required.includes(check)).map(([, workflow]) => workflow));
     const pageSize = Math.min(PAGE_SIZE, perPage, cap);
 
-    async function list(path, key, limit = cap) {
+    async function list(path, key, limit = cap, size = pageSize, pullPages = false) {
       const items = [];
       const join = path.includes('?') ? '&' : '?';
       for (let page = 1; items.length < limit; page++) {
-        const rows = await readRows(runner, `${path}${join}per_page=${pageSize}&page=${page}`, key);
+        const rows = await readRows(runner, `${path}${join}per_page=${size}&page=${page}`, key);
         if (rows.unknown) return { items: rows, truncated: rows };
-        items.push(...rows.slice(0, limit - items.length));
+        const remaining = limit - items.length;
+        items.push(...rows.slice(0, remaining));
+        if (pullPages && (items.length >= limit || rows.length < size)) {
+          // A short page proves the end only if it did not contain rows beyond the cap.
+          return { items, truncated: rows.length > remaining || (items.length >= limit && rows.length === size) };
+        }
         // Reaching the cap cannot establish that this list is complete.
-        if (items.length >= limit || rows.length < pageSize) break;
+        if (items.length >= limit || rows.length < size) break;
       }
       return { items, truncated: items.length >= limit };
     }
 
-    const pullList = await list('repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc', undefined, pullCap);
+    const pullList = await list('repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc', undefined, pullCap, PULL_PAGE_SIZE, true);
     const pulls = pullList.items.unknown ? pullList.items : pullList.items.filter((pr) => pr.state === 'open' || pr.merged_at);
     const heads = pulls.unknown ? pulls : {};
     const truncated = { pulls: pullList.truncated, heads: pulls.unknown ? pulls : {} };

@@ -1,6 +1,8 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { collect } from '../board/collect.mjs';
+import { plan } from '../conduct/planner.mjs';
 import { readGithub } from './github.mjs';
 import { createRunner, unknown } from './lib.mjs';
 
@@ -41,15 +43,116 @@ function fixture({ pulls = [], checks = {}, statuses = {}, workflows = [], runs 
 const pr = (number, sha, state = 'open') => ({ number, state, merged_at: state === 'closed' ? '2026-01-01' : null, head: { sha } });
 const read = (f, options = {}) => readGithub({ runner: f.runner, ...options });
 
-test('paging-to-cap', async () => {
-  const f = fixture({ pulls: [pr(1, 'a'), pr(2, 'b'), pr(3, 'c')] });
-  const result = await read(f, { cap: 3, perPage: 2 });
-  assert.deepEqual(result.value.pulls.map((p) => p.number), [1, 2, 3]);
+test('complete-890-pull-history-with-bounded-reads', async () => {
+  const open = new Set([1, 446, 890]);
+  const pulls = Array.from({ length: 890 }, (_, i) => pr(i + 1, `sha-${i + 1}`, open.has(i + 1) ? 'open' : 'closed'));
+  const f = fixture({ pulls });
+  const { value } = await read(f);
+  assert.deepEqual(value.pulls, pulls);
+  assert.equal(value.truncated.pulls, false);
+  assert.deepEqual(Object.keys(value.heads), ['sha-1', 'sha-446', 'sha-890']);
+  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 9);
+  assert.equal(f.calls.filter((url) => url.includes('/check-runs?')).length, 3);
+  assert.equal(f.calls.filter((url) => url.includes('/statuses?')).length, 3);
+  assert.equal(f.calls.length, 16);
+  assert.ok(f.calls.length < 40, `expected fewer than 40 GitHub reads, got ${f.calls.length}`);
+});
+
+test('complete-pulls-unblock-conductor-and-board', async () => {
+  const at = '2026-12-10T12:00:00.000Z';
+  const repo = { full_name: 'owner/repo' };
+  const open = new Set([1, 446, 890]);
+  const pulls = Array.from({ length: 890 }, (_, i) => {
+    const number = i + 1;
+    const pull = pr(number, number.toString(16).padStart(40, '0'), open.has(number) ? 'open' : 'closed');
+    pull.head.ref = number === 2 ? 'delivered' : `branch-${number}`;
+    pull.head.repo = repo;
+    pull.base = { ref: 'develop', repo };
+    pull.merge_commit_sha = 'a'.repeat(40);
+    return pull;
+  });
+  const states = ['planning', 'building', 'checking', 'delivered'].map((item, i) => ({
+    item, stage: ['discover', 'implement', 'review', 'implement'][i], stages: {},
+    links: { pr: null, branch: item, thread: null, backlog: [] }, blockers: [],
+  }));
+  const snapshots = [
+    { ref: 'origin/develop', items: Object.fromEntries(states.map((state) => [state.item, { value: state }])) },
+    ...pulls.filter((pull) => pull.state === 'open').map((pull) => ({ ref: pull.head.sha, items: {} })),
+  ];
+  const board = (github) => {
+    const facts = { generatedAt: at, github, git: { snapshots, links: [], divergences: [] } };
+    const actions = plan(facts, [states[3]], [], []);
+    return { actions, snapshot: collect({ facts, conductor: { plan: actions, passTime: at }, rounds: [], now: () => Date.parse(at) }) };
+  };
+  const incomplete = board(await read(fixture({ pulls }), { pullCap: 60 }));
+  assert.ok(incomplete.actions.some((action) => action.why === 'Pull list is incomplete, so the merged branch match is unverified'));
+  assert.ok(incomplete.snapshot.lanes.every((lane) => lane.count.unknown));
+
+  const complete = board(await read(fixture({ pulls })));
+  assert.ok(complete.actions.some((action) => action.command?.type === 'link' && action.command.pr === 2));
+  assert.equal(complete.actions.some((action) => action.why === 'Pull list is incomplete, so the merged branch match is unverified'), false);
+  assert.deepEqual(complete.snapshot.lanes.map((lane) => lane.count.values), [[1], [1], [1], [1]]);
+  assert.ok(complete.snapshot.lanes.every((lane) => !lane.count.unknown));
+});
+
+test('pull-cap-boundaries', async () => {
+  const pulls = Array.from({ length: 1500 }, (_, i) => pr(i + 1, `sha-${i + 1}`, 'closed'));
+  for (const [count, pullCap, truncated, pages] of [
+    [950, 950, false, 10], // Exact cap, short final page.
+    [1000, undefined, true, 10], // Default cap, full final page cannot prove the end.
+    [900, 1000, false, 10], // Full page below the cap, then an empty page.
+    [1000, 1001, false, 11], // A spare slot permits the empty page to prove the end.
+    [951, 950, true, 10], // A short page can still contain rows beyond the cap.
+    [1500, undefined, true, 10],
+  ]) {
+    const f = fixture({ pulls: pulls.slice(0, count) });
+    const { value } = await read(f, { pullCap });
+    assert.deepEqual(value.pulls, pulls.slice(0, Math.min(count, pullCap ?? 1000)));
+    assert.equal(value.truncated.pulls, truncated, `${count} pulls, cap ${pullCap}`);
+    assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, pages);
+  }
+});
+
+test('failed-later-pull-page-remains-unknown', async () => {
+  const pulls = Array.from({ length: 150 }, (_, i) => pr(i + 1, `sha-${i + 1}`, 'closed'));
+  const f = fixture({
+    pulls,
+    failure: (url) => url.includes('/pulls?') && url.endsWith('&page=2') ? unknown('rate-limit') : undefined,
+  });
+  const { value } = await read(f);
+  assert.equal(value.pulls.unknown, true);
+  assert.equal(value.pulls.reason, 'rate-limit');
+  assert.deepEqual(value.truncated.pulls, value.pulls);
+  assert.deepEqual(value.heads, value.pulls);
+  assert.deepEqual(value.truncated.heads, value.pulls);
   assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 2);
+
+  const probe = fixture({
+    pulls: Array.from({ length: 1000 }, (_, i) => pr(i + 1, `sha-${i + 1}`, 'closed')),
+    failure: (url) => url.includes('/pulls?') && url.endsWith('&page=11') ? unknown('timeout') : undefined,
+  });
+  const probeResult = await read(probe, { pullCap: 1001 });
+  assert.equal(probeResult.value.pulls.unknown, true);
+  assert.equal(probeResult.value.pulls.reason, 'timeout');
+  assert.deepEqual(probeResult.value.truncated.pulls, probeResult.value.pulls);
+  assert.equal(probe.calls.filter((url) => url.includes('/pulls?')).length, 11);
+});
+
+test('paging-to-cap', async () => {
+  const pulls = [pr(1, 'a'), pr(2, 'b'), pr(3, 'c'),
+    ...Array.from({ length: 100 }, (_, i) => pr(i + 4, `merged-${i}`, 'closed'))];
+  const f = fixture({ pulls });
+  const result = await read(f, { cap: 3, perPage: 2 });
+  assert.deepEqual(result.value.pulls.map((p) => p.number), pulls.map((p) => p.number));
+  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 2);
+  assert.ok(f.calls.filter((url) => url.includes('/pulls?')).every((url) => url.includes('per_page=100')));
+  assert.ok(f.calls.filter((url) => url.includes('/check-runs?') || url.includes('/statuses?')
+    || url.includes('/actions/workflows?')).every((url) => url.includes('per_page=2')));
 });
 test('truncated-flag', async () => {
   const full = await read(fixture({
-    pulls: [pr(1, 'a'), pr(2, 'b')],
+    pulls: [pr(1, 'a'), pr(2, 'b'),
+      ...Array.from({ length: 98 }, (_, i) => pr(i + 3, `merged-${i}`, 'closed'))],
     checks: { a: [{ name: requiredCheck }, { name: 'lint' }] },
     statuses: { b: [{ context: 'one' }, { context: 'two' }] },
   }), { cap: 2, pullCap: 2 });
@@ -154,28 +257,26 @@ test('duplicate-prs-for-item', async () => {
   assert.equal(f.calls.filter((url) => url.includes('/check-runs?')).length, 1);
 });
 
-test('default-pr-pages-stay-under-runner-byte-cap', async () => {
+test('default-pr-pages-and-runner-byte-cap', async () => {
   const pulls = Array.from({ length: 100 }, (_, i) => ({ ...pr(i + 1, 'a'), body: 'x'.repeat(15_000) }));
-  const f = fixture({ pulls });
   assert.ok(Buffer.byteLength(JSON.stringify(pulls)) > runnerByteCap);
   assert.ok(Buffer.byteLength(JSON.stringify(pulls.slice(0, 20))) < runnerByteCap);
-  const oversized = await f.runner.gh(['api', 'repos/{owner}/{repo}/pulls?per_page=100']);
+  const oversized = await fixture({ pulls }).runner.gh(['api', 'repos/{owner}/{repo}/pulls?per_page=100']);
   assert.equal(oversized.reason, 'output-cap');
-  f.calls.length = 0;
 
+  const f = fixture({ pulls: pulls.map((pull) => ({ ...pull, body: 'x'.repeat(5_000) })) });
   const result = await read(f);
-  // The live repo has hundreds of PRs: the default list stops at 60 and says so, instead of 25+ pages and ~2 calls per PR.
-  assert.equal(result.value.pulls.length, 60);
-  assert.equal(result.value.truncated.pulls, true);
-  assert.deepEqual(f.calls.filter((url) => url.includes('/pulls?')), Array.from({ length: 3 }, (_, i) =>
-    `repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=20&page=${i + 1}`));
+  assert.equal(result.value.pulls.length, 100);
+  assert.equal(result.value.truncated.pulls, false);
+  assert.deepEqual(f.calls.filter((url) => url.includes('/pulls?')), Array.from({ length: 2 }, (_, i) =>
+    `repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${i + 1}`));
   const clamped = await read(f, { perPage: 100, pullCap: 100 });
   assert.equal(clamped.value.pulls.length, 100);
 });
 
 test('oversized-pr-page-leaves-workflows-observed', async () => {
-  const pulls = Array.from({ length: 21 }, (_, i) => pr(i + 1, 'a'));
-  pulls[20].body = 'x'.repeat(runnerByteCap);
+  const pulls = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'a'));
+  pulls[100].body = 'x'.repeat(runnerByteCap);
   const f = fixture({ pulls, workflows: [{ id: 1, name: 'nightly' }] });
   const { value } = await read(f);
   assert.equal(value.pulls.unknown, true);
@@ -185,6 +286,7 @@ test('oversized-pr-page-leaves-workflows-observed', async () => {
   assert.deepEqual(value.truncated.heads, value.pulls);
   assert.equal(value.advisoryWorkflows[0].workflow.name, 'nightly');
   assert.equal(value.truncated.advisoryWorkflows, false);
+  assert.equal(f.calls.filter((url) => url.includes('/pulls?')).length, 2);
 });
 
 test('one-head-check-failure-leaves-other-results-observed', async () => {
