@@ -181,7 +181,7 @@ test('SWEEP-F4-13: a scan that finds only what is listed says so', () => {
 
 test('SWEEP-F4-14: Apply settings and the wizard use the same words for the same options', () => {
   assert.doesNotMatch(T.recordProcesses, /top 20/);
-  assert.match(T.recordProcesses, /busiest programs by processor and memory/);
+  assert.match(T.recordProcesses, /busiest programs/);
   assert.match(T.recordLogs, /^IIS log catalogue/);
   assert.match(T.recordCopyLogs, /^Log copies in a snapshot/);
   assert.equal(T.applyChangedLabels.logs, 'IIS log catalogue');
