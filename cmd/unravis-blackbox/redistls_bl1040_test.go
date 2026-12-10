@@ -851,3 +851,14 @@ func TestBL1040HelpTextNamesTheFlagsTheNewCommandAndTheRisk(t *testing.T) {
 		t.Errorf("set-redis-tls --help: %d %q", c, out)
 	}
 }
+
+// BL-1040: -t, -c and -n are short for --redis-tls, --redis-ca-file and --redis-server-name.
+func TestBL1040RedisShortFlagsMatchTheLongOnes(t *testing.T) {
+	certPEM, _ := bl1040CAPEM(t)
+	ca := bl1040WriteFile(t, t.TempDir(), "ca.pem", certPEM)
+	p := &probeCall{}
+	c, out, _, dir := bl1040RedisSet(t, p, "-t", "custom", "-c", ca, "-n", "redis.example.test")
+	if c != 0 || !bbredis.HasTLS(dir) || p.got.Mode != "custom" || p.got.CACert != certPEM || p.got.ServerName != "redis.example.test" {
+		t.Fatalf("%d %s %+v", c, out, p.got)
+	}
+}

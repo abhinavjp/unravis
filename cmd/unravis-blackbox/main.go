@@ -339,6 +339,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	redisTLS := fs.String("redis-tls", "off", "Redis encryption (set-redis-password, set-redis-tls): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --redis-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust)")
 	redisCAFile := fs.String("redis-ca-file", "", "full path of the CA certificate file (PEM) for --redis-tls custom; read by this command and kept in the sealed setting (set-redis-password, set-redis-tls)")
 	redisServerName := fs.String("redis-server-name", "", "the server name on Redis's certificate, required with --redis-tls system or custom; the connection itself is always to 127.0.0.1 (set-redis-password, set-redis-tls)")
+	// Short names for typing by hand on a server where nothing can be pasted (BL-1040): -a address, -t encryption, -c CA file, -n server name.
+	shortA := fs.String("a", "", "short for --mongo-address")
+	shortT := fs.String("t", "", "short for --mongo-tls (set-mongo-credentials) or --redis-tls (set-redis-password, set-redis-tls)")
+	shortC := fs.String("c", "", "short for --mongo-ca-file or --redis-ca-file")
+	shortN := fs.String("n", "", "short for --redis-server-name")
 	redisClear := fs.Bool("clear", false, "remove the saved Redis encryption setting (set-redis-tls)")
 	redisSkipTest := fs.Bool("skip-test", false, "save the Redis encryption setting without the PING test (set-redis-tls)")
 	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
@@ -354,6 +359,27 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	configSHA := fs.String("config-sha256", "", "SHA-256 of the settings file Unravis checked (install, apply)")
 	if err := fs.Parse(rest); err != nil {
 		return exitUsage
+	}
+	if *shortA != "" && *mongoAddress == "" {
+		*mongoAddress = *shortA
+	}
+	if *shortN != "" && *redisServerName == "" {
+		*redisServerName = *shortN
+	}
+	isRedisCmd := strings.Contains(cmd, "redis")
+	if *shortC != "" {
+		if isRedisCmd && *redisCAFile == "" {
+			*redisCAFile = *shortC
+		} else if !isRedisCmd && *mongoCAFile == "" {
+			*mongoCAFile = *shortC
+		}
+	}
+	if *shortT != "" {
+		if isRedisCmd {
+			*redisTLS = *shortT
+		} else {
+			*mongoTLS = *shortT
+		}
 	}
 	if bad := appPipeUsage(cmd, *appPipe, *handoverNonce, *keeperPipe, *secretHandover, *credStdin); bad != "" {
 		_, _ = fmt.Fprintln(stderr, bad)
@@ -681,7 +707,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		// Only a flag that was typed counts: the default "off" must not undo a saved setting.
 		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName}
 		fs.Visit(func(f *flag.Flag) {
-			if f.Name == "redis-tls" {
+			if f.Name == "redis-tls" || f.Name == "t" {
 				tf.Mode = *redisTLS
 			}
 		})

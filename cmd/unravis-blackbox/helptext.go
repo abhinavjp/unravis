@@ -99,7 +99,9 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               --redis-tls off|system|custom|insecure  required (see set-redis-password)
               --redis-ca-file <path>, --redis-server-name <name>  as in set-redis-password
               --skip-test  save without the PING test
-              --clear  remove the saved setting (Redis is then reached without TLS)`,
+              --clear  remove the saved setting (Redis is then reached without TLS)
+              Short names for typing by hand: -t is --redis-tls, -c is --redis-ca-file,
+              -n is --redis-server-name.`,
 	"redis-status": `  redis-status  Read-only: say in plain words where Redis recording stands and
               the one next step. Prints the read-only user script (for
               redis-cli, run by the owner) when that is the next step. Never
@@ -123,7 +125,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
                   checked: use only on a network you trust.
               --mongo-ca-file <path>  full path of the CA certificate file (PEM),
                   only with --mongo-tls custom; read by this command (an
-                  administrator action) and kept in the sealed login`,
+                  administrator action) and kept in the sealed login
+              Short names for typing by hand: -a is --mongo-address, -t is --mongo-tls,
+              -c is --mongo-ca-file. Example:
+              set-mongo-credentials -a uk-01-mongo.example.co.uk:27017 -t custom -c C:ca.pem`,
 	"clear-mongo-credentials": `  clear-mongo-credentials  Remove the saved login.`,
 	"mongo-status": `  mongo-status  Read-only: say in plain words where Mongo recording stands and
               the one next step. Prints the read-only user script (for
