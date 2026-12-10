@@ -38,3 +38,9 @@ Judge bundle boundaries and quoting reduce delimiter injection but cannot guaran
 - F-13.1-1: the merge guard is a deny list (strict, fail closed) and is not called by anything yet; a future change should consider flipping to an allow list of known-safe paths before level 2 merges are switched on. The caller must supply the autonomy level from autonomy.verify().
 - F-13.2-1: the ten-plan counter requires ten consecutive agreeing plans for distinct PRs and any disagreement resets it (stricter than the spec text, which says ten correct plans); the owner may relax this. Its log lives under %LOCALAPPDATA% and only the report is committed.
 - F-14.5-1: measure.mjs is not wired into the conductor entry point and the whole-task peak memory, child count and network bytes are not measured (unknown stays unknown); its 100 MB constant differs from the conductor's placeholder 256 MB.
+
+## Follow-ups from wave 9 (merge executor, round prep, usage-wait lint, touch baseline)
+- F-13.3-1: the merge executor is built and reviewed but not wired; before wiring (TSK-18.5) a dedicated non-admin token is preferred over the owner's admin token (branch-protection enforce_admins is checked and unknown refuses). Caps: 3 merges per hour, 10 per day.
+- F-12.3-1: `autonomy.verify` must call `verifyL2Evidence` (tools/factory/judge/l2-evidence.mjs) for level 2, so a hand-written evidence file with a trivial test output cannot pass; the Opus review artifact is unauthenticated JSON in the repo, so anyone who can commit to develop could forge it (same property as the merge-plans evidence).
+- F-14.6-1: the usage-wait lint is only run by its own test; run it on the live request store from conduct or prepush once requests exist.
+- F-06.7-1: the retrospective touch baseline is a committed `unknown` placeholder; it needs the owner's chat and thread messages classified under the published rules (a human or reviewed session step), the tool cannot verify counts.
