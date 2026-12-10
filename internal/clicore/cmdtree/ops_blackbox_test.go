@@ -789,7 +789,7 @@ func TestOpsCoverageStaleIsTrueAtTenMinutesAndFalseAtOne(t *testing.T) {
 			if host == nil || host["stale"] != c.stale || host["lagSeconds"] != c.lag {
 				t.Errorf("host_metrics %v", host)
 			}
-			// BL-1047: the sparse types follow the host heartbeat, whatever their own newest record is (hours old in this recording);
+			// BL-1076: the sparse types follow the host heartbeat, whatever their own newest record is (hours old in this recording);
 			// processes keep their own 5 minute rule and are stale here because their newest record is old.
 			for _, kind := range []string{"events", "sql"} {
 				if m := types[kind]; m == nil || m["stale"] != c.stale {

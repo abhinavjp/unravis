@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// BL-1047: sparse coverage types (events, sql) follow the host heartbeat instead of their own last timestamp.
-func TestBL1047EventsStaleFollowsHostHeartbeat(t *testing.T) {
+// BL-1076: sparse coverage types (events, sql) follow the host heartbeat instead of their own last timestamp.
+func TestBL1076EventsStaleFollowsHostHeartbeat(t *testing.T) {
 	now := bbClock
 	ptr := func(age time.Duration) *time.Time {
 		v := now.Add(-age)
@@ -50,7 +50,7 @@ func bbCoverageTypeByName(t *testing.T, out map[string]any, kind string) map[str
 	return nil
 }
 
-func TestBL1047CoverageDetailEventsStale(t *testing.T) {
+func TestBL1076CoverageDetailEventsStale(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		hostAge   time.Duration

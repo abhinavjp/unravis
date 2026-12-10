@@ -22,6 +22,6 @@ Read-only. Build: develop plus the coverage `sql` and `retention` change, run he
 ## Findings
 
 1. **Events stale flag is too eager.** `blackbox coverage --host web` showed `events ... lag 600 s, stale yes` while the host was recording. Events are sparse and bucket-accurate (10 minutes), so a quiet 10 minutes reads as stale. Follow-up: judge events and SQL staleness by the host heartbeat, not by the newest event bucket. Not changed here.
-   Fixed by BL-1047 (built, not yet re-run live).
+   Fixed by BL-1076 (built, not yet re-run live).
 2. **Remote recorders cannot report why SQL stopped** (rule C11 keeps `/status` at four SQL fields), so the coverage `sql` verdict is `not-reported` or `not-recording` for them. The `too-many-rights` verdict comes from `sql-status` on This PC; it is covered by tests and was not seen live, because This PC's SQL service is stopped and the helper runs through the pinned app.
 3. **Code mode** (`unravis code run`) writes a run record into an open case, so it was not run on the owner's cases; the MCP and Code mode tools call the same bridge code as the CLI verbs that passed.
