@@ -17,7 +17,7 @@ type helpGroup struct {
 // `help <verb>` and `<verb> --help` print the same words usageText shows.
 var helpGroups = []helpGroup{
 	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
-	{"Redis password (only when Redis on this machine asks for one):", []string{"set-redis-password", "clear-redis-password", "redis-status"}},
+	{"Redis password and encryption (only when Redis on this machine asks for a password or needs TLS):", []string{"set-redis-password", "clear-redis-password", "set-redis-tls", "redis-status"}},
 	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
 	{"Other commands:", []string{"config", "status", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
 }
@@ -77,8 +77,29 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               key keeper
               --app-pipe <name> --handover-nonce <word>  INTERNAL, set by Unravis
               on a PC with no key keeper: take the JSON from Unravis's one-time
-              private pipe. Never with the key keeper flags. Do not use by hand.`,
+              private pipe. Never with the key keeper flags. Do not use by hand.
+              --redis-tls off|system|custom|insecure  Redis encryption (default off:
+                  no TLS; a setting saved before stays as it is). system = TLS,
+                  trust the certificates this machine trusts. custom = TLS, trust
+                  only the CA file given with --redis-ca-file. insecure = TLS but
+                  the certificate is NOT checked (use only on a network you trust).
+              --redis-ca-file <path>  full path of the CA certificate (ca.pem) for
+                  custom; never the server's key file
+              --redis-server-name <name>  required with system and custom: the name on
+                  Redis's certificate (not localhost). The connection itself is
+                  always to this machine (127.0.0.1)
+              The password is never sent before the certificate was checked (unless
+              insecure) and the program on the Redis port was checked.`,
 	"clear-redis-password": `  clear-redis-password  Remove the saved password.`,
+	"set-redis-tls": `  set-redis-tls  Save how the Blackbox connects to Redis on this machine when
+              Redis needs TLS (tls-port), with or without a password. Tests it with
+              one PING first (no password is sent), then saves it sealed.
+              Administrator only. Example, a company CA:
+              set-redis-tls --redis-tls custom --redis-ca-file C:\certs\ca.pem --redis-server-name uk-01-redis.example.co.uk
+              --redis-tls off|system|custom|insecure  required (see set-redis-password)
+              --redis-ca-file <path>, --redis-server-name <name>  as in set-redis-password
+              --skip-test  save without the PING test
+              --clear  remove the saved setting (Redis is then reached without TLS)`,
 	"redis-status": `  redis-status  Read-only: say in plain words where Redis recording stands and
               the one next step. Prints the read-only user script (for
               redis-cli, run by the owner) when that is the next step. Never

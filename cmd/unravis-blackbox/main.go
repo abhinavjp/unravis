@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dotnetdiag"
 	"api-audit-explorer/internal/sealedfile"
@@ -57,6 +58,10 @@ type deps struct {
 	handover func(ctx context.Context, id, pipe string) ([]byte, error)
 	// redisCheck tests a Redis password against this PC's Redis (set-redis-password). Nil means the real check.
 	redisCheck func(port int, user, password string) error
+	// redisCheckTLS is the same test when the encryption setting is on (set-redis-password with --redis-tls, or a saved tls.sealed). Nil means the
+	// real check. redisProbe is the optional PING test of set-redis-tls. Nil means the real one.
+	redisCheckTLS func(port int, user, password string, t bbredis.TLSSettings) error
+	redisProbe    func(port int, t bbredis.TLSSettings) error
 	// mongoCheck tests a Mongo login against this PC's Mongo (set-mongo-credentials). Nil means the real check.
 	mongoCheck mongoCheckFunc
 	// secretHandover fetches the typed Redis secret from the key keeper (set-redis-password --secret-handover); nil means the real fetch.
@@ -331,6 +336,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	handoverNonce := fs.String("handover-nonce", "", "internal, set by Unravis: the one-time word said first on that pipe (with --app-pipe)")
 	mongoTLS := fs.String("mongo-tls", "off", "Mongo encryption (set-mongo-credentials): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --mongo-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust)")
 	mongoCAFile := fs.String("mongo-ca-file", "", "full path of the CA certificate file (PEM) for --mongo-tls custom; read by this command and kept in the sealed login (set-mongo-credentials)")
+	redisTLS := fs.String("redis-tls", "off", "Redis encryption (set-redis-password, set-redis-tls): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --redis-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust)")
+	redisCAFile := fs.String("redis-ca-file", "", "full path of the CA certificate file (PEM) for --redis-tls custom; read by this command and kept in the sealed setting (set-redis-password, set-redis-tls)")
+	redisServerName := fs.String("redis-server-name", "", "the server name on Redis's certificate, required with --redis-tls system or custom; the connection itself is always to 127.0.0.1 (set-redis-password, set-redis-tls)")
+	redisClear := fs.Bool("clear", false, "remove the saved Redis encryption setting (set-redis-tls)")
+	redisSkipTest := fs.Bool("skip-test", false, "save the Redis encryption setting without the PING test (set-redis-tls)")
 	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
 	enableSQL := fs.Bool("enable", false, "start the SQL service when it is set up (setup-sql)")
@@ -411,7 +421,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			}
 		}
 		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
-			cmd == "set-redis-password" || cmd == "clear-redis-password" ||
+			cmd == "set-redis-password" || cmd == "clear-redis-password" || cmd == "set-redis-tls" ||
 			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
 			// user can write to on a per-user install. Never take settings or a
@@ -667,8 +677,18 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
 	case "set-mongo-credentials", "clear-mongo-credentials":
 		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce})
-	case "set-redis-password", "clear-redis-password":
-		return runRedisPassword(cmd, paths.ConfigPath, d, ans, redisSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, AppPipe: *appPipe, Nonce: *handoverNonce})
+	case "set-redis-password", "clear-redis-password", "set-redis-tls":
+		// Only a flag that was typed counts: the default "off" must not undo a saved setting.
+		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName}
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "redis-tls" {
+				tf.Mode = *redisTLS
+			}
+		})
+		if cmd == "set-redis-tls" {
+			return runRedisTLS(paths.ConfigPath, d, ans, tf, *redisClear, *redisSkipTest)
+		}
+		return runRedisPassword(cmd, paths.ConfigPath, d, ans, redisSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, AppPipe: *appPipe, Nonce: *handoverNonce}, tf)
 	case "snapshot":
 		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
 		if err != nil {
