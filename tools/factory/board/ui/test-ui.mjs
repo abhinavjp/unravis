@@ -10,7 +10,7 @@ import vm from 'node:vm';
 import { createBoardServer } from '../server.mjs';
 import { collect } from '../collect.mjs';
 import { checkBuild, checkHash, verify } from './verify.mjs';
-import { fixtureSnapshot } from '../../../prototypes/gates/factory-board/built-fixtures.mjs';
+import { fixtureSnapshot, partialFixtureSnapshot } from '../../../prototypes/gates/factory-board/built-fixtures.mjs';
 
 const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const script = /<script>\n([\s\S]*)\n<\/script>/u.exec(html)[1];
@@ -172,6 +172,49 @@ test('unproven-and-unknown-items', async () => {
   assert.doesNotMatch(ui.element('main').innerHTML, /all required checks proven/u);
 });
 
+test('complete raw capture drives the prototype model, not projected headlines', async () => {
+  const value = await fixtureSnapshot();
+  const ui = await render({ ...value, state: { word: 'Problem', sentence: 'Projected headline must not appear.', sample: false } });
+  assert.match(ui.element('main').innerHTML, /Needs you/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /Projected headline must not appear/u);
+  assert.match(ui.element('main').innerHTML, /Show <span data-num>1<\/span> folded/u);
+  assert.equal(ui.element('ask').disabled, false);
+  let prevented = false;
+  const guard = ui.listeners.click.find((listener) => listener.capture);
+  guard.fn({ target: { closest: (selector) => !selector.startsWith('#ask, #tell, [data-act]') || selector.includes('[data-send]') },
+    preventDefault() { prevented = true; }, stopImmediatePropagation() {} });
+  assert.equal(prevented, true);
+  assert.match(ui.element('live').textContent, /read-only/i);
+  ui.location.hash = '#/work/blackbox-wizard-popup';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /data-filter="needs"/u);
+  ui.location.hash = '#/overview?pv=needs';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /data-item="import-popup"[\s\S]*?Waits for your approval/u);
+});
+
+test('partial raw sources cannot be mistaken for a complete prototype capture', async () => {
+  const value = await fixtureSnapshot();
+  for (const partial of [
+    { facts: { ...value.facts, sourceStatus: { gh: null } } },
+    { facts: { ...value.facts, hubs: { local: { reachable: true, runningNow: [], truncated: true } } } },
+    { facts: { ...value.facts, hubs: { ...value.facts.hubs, local: { ...value.facts.hubs.local, truncated: null } } } },
+    { facts: { ...value.facts, ledger: { ...value.facts.ledger, entries: null } } },
+    { facts: { ...value.facts, openPrs: [{ ...value.facts.openPrs[0], checks: null }] } },
+    { facts: { ...value.facts, runsNow: null } },
+    { facts: { ...value.facts, gateTimes: null } },
+    { facts: { ...value.facts, prState: null } },
+    { facts: { ...value.facts, syncFlags: null } },
+    { facts: { ...value.facts, watchdogLastRun: null } },
+    { facts: { ...value.facts, sources: { ...value.facts.sources, itemsComplete: false } } },
+    { context: null },
+  ]) {
+    const ui = await render({ ...value, ...partial });
+    assert.match(ui.element('main').innerHTML, /Cannot tell/u);
+    assert.equal(ui.element('ask').disabled, true);
+  }
+});
+
 test('prototype-preview-states', async () => {
   const ui = await render(snapshot());
   for (const state of ['healthy', 'needs', 'gate', 'limit', 'hub', 'source', 'dog', 'answer',
@@ -188,6 +231,10 @@ test('prototype-preview-states', async () => {
 
 test('fidelity-verifier-rejects-drift', () => {
   verify();
+  for (const file of ['core.js', 'views.js']) {
+    assert.equal(fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8'),
+      fs.readFileSync(new URL(`../../../../docs/prototypes/factory-board/src/${file}`, import.meta.url), 'utf8'));
+  }
   const hash = '11be2f48006a07d9a99631ae9604d8326bda84ae7ff878641c3695a1180f3d1e';
   assert.equal(checkHash(`${hash}\nMATCH: ok`, 0, hash), true);
   assert.equal(checkHash(`${hash}\nMISMATCH`, 0, hash), false);
@@ -303,6 +350,12 @@ test('partial observations retain unknown checks, blockers and hub values', asyn
   assert.match(ui.element('main').innerHTML, /25%/u);
   assert.match(ui.element('main').innerHTML, /Last 7 days<\/span><b>unknown/u);
   assert.doesNotMatch(ui.element('main').innerHTML, /Nothing needed one|nothing plans or moves work by itself/u);
+  value.facts.hubs = { local: { reachable: true, truncated: false, runningNow: [{ id: 'one' }, { id: 'two' }] } };
+  const knownHub = await render(value, { hash: '#/health' });
+  assert.match(knownHub.element('main').innerHTML, /Hub: 2 running/u);
+  value.facts.hubs.local.truncated = true;
+  const partialHub = await render(value, { hash: '#/health' });
+  assert.match(partialHub.element('main').innerHTML, /Hub: unknown/u);
   ui.location.hash = '#/health?pv=hub';
   ui.listeners['window:hashchange'][0].fn();
   assert.match(ui.element('main').innerHTML, /hub does not answer/iu);
@@ -348,10 +401,33 @@ test('gate record date and note remain available to the prototype detail', async
   assert.equal(gate.note, 'Recorded detail');
   const ui = await render(value, { hash: '#/work/alpha' });
   assert.match(ui.element('main').innerHTML, /Recorded detail/u);
+  gate.status = 'unknown';
+  gate.label = 'Unknown';
+  const unknown = await render(value, { hash: '#/work/alpha' });
+  assert.match(unknown.element('main').innerHTML, /Recorded detail/u);
+  assert.match(unknown.element('main').innerHTML, />Unknown<\/span>/u);
+});
+
+test('partial previews do not invent a failed hub and evidence filters apply', async () => {
+  const value = snapshot();
+  value.items = [{ item: 'alpha', title: 'Alpha', stage: 'implement', stages: {}, stageUpdatedAt: null,
+    unmet: [], blockers: [], links: {}, handoff: null, history: [], decisions: [], merged: null, lane: 'build',
+    truth: 'unknown', sample: false, gates: [
+      { stage: 'implement', name: 'prepush', result: 'pass', status: 'unproven', rev: null, evidence: [],
+        label: 'Recorded, unproven', manual: false, sample: false },
+    ] }];
+  const ui = await render(value, { hash: '#/overview?pv=gate' });
+  assert.doesNotMatch(ui.element('main').innerHTML, /The hub does not answer/u);
+  ui.location.hash = '#/evidence';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /Alpha/u);
+  const click = ui.listeners.click.find((listener) => !listener.capture).fn;
+  click({ target: { closest: (selector) => selector === '[data-efilter]' ? { dataset: { efilter: 'fail' } } : null } });
+  assert.doesNotMatch(ui.element('main').innerHTML, /Alpha/u);
 });
 
 test('previews distinguish sample approval from unknown observations', async () => {
-  const value = await fixtureSnapshot();
+  const value = await partialFixtureSnapshot();
   assert.equal(value.items.find((item) => item.item === 'import-popup').truth, 'unknown');
   assert.equal(value.desk.count.unknown, true);
   const ui = await render(value, { hash: '#/overview?pv=needs' });
@@ -367,6 +443,9 @@ test('previews distinguish sample approval from unknown observations', async () 
   assert.match(ui.element('main').innerHTML, /desk could not be fully read/u);
   assert.doesNotMatch(ui.element('main').innerHTML, /Nothing needs you\./u);
   assert.doesNotMatch(ui.element('main').innerHTML, /GitHub could not be read/u);
+  const gateFactory = ui.element('main').innerHTML.match(/<a class="ci [^"]*"[^>]*data-item="factory-complete"[^>]*>[\s\S]*?<\/a>/u)?.[0] ?? '';
+  assert.ok(gateFactory);
+  assert.doesNotMatch(gateFactory, /Waits for your approval/u);
   ui.location.hash = '#/overview?pv=first';
   ui.listeners['window:hashchange'][0].fn();
   assert.match(ui.element('main').innerHTML, /A new factory with no work yet/u);

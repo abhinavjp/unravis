@@ -84,7 +84,7 @@ async function fixture(t, { actionOptions = {}, now = Date.now, getSnapshot: ove
   const judge = { id: 'ask', key: 'judge-key', kind: 'claude', item: 'example', why: 'Prepare a spec',
     requestTemplate: { kind: 'judge', promptRef: 'spec', context: { item: 'example', rev: commit, evidence: 'source',
       cause: { kind: 'request', evidence: 'source' } } } };
-  const state = { sample: false, capturedAt: '2026-12-10T12:00:00.000Z', items: [],
+  const state = { sample: false, capturedAt: new Date(now()).toISOString(), items: [],
     details: { plan: [approval, auto, judge, bad], rounds: readRounds({ root }) } };
   const getSnapshot = () => {
     const value = structuredClone(state);
@@ -167,7 +167,7 @@ test('stale-revision-409', async (t) => {
 test('changed-snapshot-time-is-not-stale', async (t) => {
   const f = await fixture(t);
   const data = await f.data({ reason: 'feedback', text: 'hello' });
-  f.state.capturedAt = '2026-12-10T12:00:01.000Z';
+  f.state.capturedAt = new Date(Date.now() + 1000).toISOString();
   assert.equal((await f.post('tell', data)).status, 200);
   assert.equal(fs.existsSync(path.join(f.root, 'Unravis', 'factory', 'touches.jsonl')), true);
 });
@@ -358,11 +358,29 @@ test('revision-keeps-plan-and-round-changes', async (t) => {
     (state) => { state.details.plan[0].requestTemplate.build = 'f'.repeat(64); },
     (state) => { state.details.plan[2].requestTemplate.context.generatedAt = '2026-12-01T00:00:00Z'; },
     (state) => { state.details.plan[2].requestTemplate.context.since = '2026-12-01T00:00:00Z'; },
+    (state) => { state.details.plan[2].requestTemplate.context.observedAt = '2026-12-01T00:00:00Z'; },
     (state) => { state.details.rounds[0].revision++; },
     (state) => { state.details.rounds[0].round.generatedAt = '2026-12-01T00:00:00Z'; },
     (state) => { state.items.push({ item: 'new', stages: { plan: 'done' } }); },
+    (state) => { state.facts = { items: [{ item: 'alpha', gates: [{ name: 'prepush', result: 'fail' }] }] }; },
   ]) {
     const f = await fixture(t);
+    const data = await f.data({ reason: 'feedback', text: 'hello' });
+    change(f.state);
+    assert.equal((await f.post('tell', data)).status, 409);
+  }
+});
+
+test('revision-retains-raw-gate-and-action-payload', async (t) => {
+  for (const change of [
+    (state) => { state.facts.items[0].gates[0].result = 'fail'; },
+    (state) => { state.facts.items[0].gates[0].observedAt = '2026-12-02T00:00:00Z'; },
+    (state) => { state.details.plan[0].command.capturedAt = '2026-12-02T00:00:00Z'; },
+  ]) {
+    const f = await fixture(t);
+    f.state.facts = { sources: { itemsObservedAt: '2026-12-01T00:00:00Z' },
+      items: [{ item: 'alpha', gates: [{ name: 'prepush', result: 'pass', observedAt: '2026-12-01T00:00:00Z' }] }] };
+    f.state.details.plan[0].command = { type: 'run', capturedAt: '2026-12-01T00:00:00Z' };
     const data = await f.data({ reason: 'feedback', text: 'hello' });
     change(f.state);
     assert.equal((await f.post('tell', data)).status, 409);

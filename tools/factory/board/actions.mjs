@@ -28,9 +28,12 @@ const revision = (snapshot) => {
       ['health', 'decisions'].includes(path[4]) && path.length === 5;
     const health = path[0] === 'details' && path[1] === 'health';
     const evidence = path.includes('requestTemplate') || path[0] === 'details' && path[1] === 'rounds' ||
-      path[0] === 'items';
+      path[0] === 'items' || path[0] === 'facts' && path[1] === 'items' ||
+      plan && path[2] === 'command' && !(path[3] === 'content' &&
+        ['health', 'decisions'].includes(path[4]));
     return Object.fromEntries(Object.entries(value).filter(([key]) =>
-      !['capturedAt', 'observedAt', 'ageMs'].includes(key) &&
+      !(['capturedAt', 'observedAt', 'ageMs'].includes(key) && !evidence) &&
+      !(key === 'itemsObservedAt' && path[0] === 'facts' && path[1] === 'sources' && path.length === 2) &&
       !(key === 'generatedAt' && !evidence) &&
       !(key === 'since' && (actionRow || summary || health)) &&
       !(key === 'recheckAt' && (plan || path[0] === 'desk') && path.at(-1) === 'guard') &&

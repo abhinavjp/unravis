@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -35,6 +34,10 @@ type bbMongoCredentialReq struct {
 	Password   string `json:"password"`
 	AuthDB     string `json:"authDb"`
 	AcceptWide bool   `json:"acceptWide"`
+	// TLSMode is off (also when empty), system, custom or insecure. CACertificatePath is the absolute path of a CA file on this PC and
+	// comes only with custom; the helper reads the file itself, so the certificate text never passes through this route.
+	TLSMode           string `json:"tlsMode"`
+	CACertificatePath string `json:"caCertificatePath"`
 }
 
 // readMongoCredential reads and checks the body before anything else is done with it. The answers never hold a value of it.
@@ -65,19 +68,19 @@ func readMongoCredential(w http.ResponseWriter, r *http.Request, req *bbMongoCre
 func checkMongoCredential(w http.ResponseWriter, req *bbMongoCredentialReq) bool {
 	if req.SavedID != "" {
 		// A saved id never rides with typed values: the saved record is the whole of what is used.
-		if req.Address != "" || req.User != "" || req.Password != "" || req.AuthDB != "" {
+		if req.Address != "" || req.User != "" || req.Password != "" || req.AuthDB != "" || req.TLSMode != "" || req.CACertificatePath != "" {
 			writeMongoFailure(w, http.StatusBadRequest, "mongo-credential-invalid")
 			return false
 		}
 		return true
 	}
-	reason := ""
-	host, _, addrErr := bbmongo.ParseAddress(req.Address)
+	reason := mongoAddressReason(req.Address) // before the password goes to the keeper or a prompt
 	switch {
-	case addrErr != nil:
-		reason = "mongo-address-invalid"
-	case !mongoThisPC(host): // before the password goes to the keeper or a prompt
-		reason = "mongo-address-not-local"
+	case reason != "":
+	case !bbmongo.ValidTLSMode(req.TLSMode) || (req.CACertificatePath != "" && req.TLSMode != bbmongo.TLSModeCustom):
+		reason = "mongo-tls-mode"
+	case req.TLSMode == bbmongo.TLSModeCustom && !blackbox.MongoCAPathOK(req.CACertificatePath):
+		reason = "mongo-ca-file"
 	case !bbmongo.ValidUser(req.User):
 		reason = "mongo-user-invalid"
 	case !bbmongo.ValidPassword(req.Password):
@@ -92,13 +95,56 @@ func checkMongoCredential(w http.ResponseWriter, req *bbMongoCredentialReq) bool
 	return false
 }
 
-// mongoThisPC is the helper's rule: the login is only ever sent to a Mongo on this PC.
-func mongoThisPC(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
+// mongoThisPC is the helper's rule (bbmongo.ThisMachineHost): the login is only ever sent to a Mongo on this machine. A variable so tests can fake it.
+var mongoThisPC = bbmongo.ThisMachineHost
+
+// mongoAddressReason is the fixed reason an address is refused, or "" when it is a Mongo on this machine.
+func mongoAddressReason(address string) string {
+	host, _, err := bbmongo.ParseAddress(address)
+	switch {
+	case err != nil:
+		return "mongo-address-invalid"
+	case !mongoThisPC(host):
+		return "mongo-address-not-local"
 	}
-	a, err := netip.ParseAddr(host)
-	return err == nil && a.Is4() && a.IsLoopback() // IPv4 only: the connection and the listener-owner check are too
+	return ""
+}
+
+// mongoSavedTLS maps a saved connection's encryption setting (” | 'uri' | 'system' | 'custom' | 'insecure' | 'off') to the Blackbox's
+// modes. ” and 'uri' follow the URI's tls (or ssl) option and are system when it names none. A saved CA certificate cannot be handed
+// over yet (the key keeper's hand-over carries no CA text, and the route never carries certificate text), so 'custom' is refused with
+// the CA file reason, before anything is handed over; the owner types the connection with the CA file path instead.
+func mongoSavedTLS(mode, uri string) (blackbox.MongoTLS, string) {
+	switch mode {
+	case "off":
+		return blackbox.MongoTLS{Mode: bbmongo.TLSModeOff}, ""
+	case "system":
+		return blackbox.MongoTLS{Mode: bbmongo.TLSModeSystem}, ""
+	case "insecure":
+		return blackbox.MongoTLS{Mode: bbmongo.TLSModeInsecure}, ""
+	case "custom":
+		return blackbox.MongoTLS{}, "mongo-ca-file"
+	case "", "uri":
+		on := false
+		if i := strings.IndexByte(uri, '?'); i >= 0 {
+			q := uri[i+1:]
+			if j := strings.IndexByte(q, '#'); j >= 0 {
+				q = q[:j]
+			}
+			for _, kv := range strings.Split(q, "&") {
+				k, v, _ := strings.Cut(kv, "=")
+				lk := strings.ToLower(k)
+				if ((lk == "tls" || lk == "ssl") && strings.EqualFold(v, "true")) || (strings.HasPrefix(lk, "tls") && lk != "tls") {
+					on = true // any tls option (tlsInsecure, tlsCAFile, ...) means TLS is wanted: it is never loosened to plain
+				}
+			}
+		}
+		if on { // the URI default (no tls option) is a plain connection, as the app's own connector treats it
+			return blackbox.MongoTLS{Mode: bbmongo.TLSModeSystem}, ""
+		}
+		return blackbox.MongoTLS{Mode: bbmongo.TLSModeOff}, ""
+	}
+	return blackbox.MongoTLS{}, "mongo-tls-mode"
 }
 
 // bbMongoSavedStore is the saved Mongo list: the keeper's in the keeper layout, the per-user history otherwise.
@@ -221,10 +267,12 @@ func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
 	address, authDB, wide := req.Address, req.AuthDB, req.AcceptWide
+	tl := blackbox.MongoTLS{Mode: req.TLSMode, CAFile: req.CACertificatePath}
 	user, password := req.User, req.Password
 	if saved != nil {
 		address, authDB, user, password = saved.address, saved.authDB, saved.user, saved.password
 		saved.password = ""
+		tl = saved.tls
 	}
 	// The user and login database are kept for this app's own record (never the password); the strings below are blanked before the helper runs.
 	recUser, recAuthDB := user, authDB
@@ -261,14 +309,14 @@ func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if viaPipe {
 		var delivered bool
-		n, delivered, err = pc.SetMongoCredentialsPipe(ctx, user, password, address, authDB, wide)
+		n, delivered, err = pc.SetMongoCredentialsPipe(ctx, user, password, address, authDB, wide, tl)
 		h.event(r, "blackbox_login_handover", "kind", blackbox.HandoverMongo, "via", "private-pipe", "delivered", delivered, "outcome", bbHandoverOutcome(err))
 		user, password = "", ""
 		req = bbMongoCredentialReq{}
 	} else {
 		user, password = "", ""
 		req = bbMongoCredentialReq{}
-		n, err = pc.SetMongoCredentials(ctx, ho.ID, ho.Pipe, address, authDB, wide)
+		n, err = pc.SetMongoCredentials(ctx, ho.ID, ho.Pipe, address, authDB, wide, tl)
 	}
 	if err != nil {
 		bbMongoPCFailure(w, err)
@@ -278,7 +326,7 @@ func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 		// The recorder's own saved-at time is read back so the record can be matched to this very login later.
 		_ = h.bb.setup.saveMongo(recUser, recAuthDB, h.bb.mongoCredentialSavedAt(blackbox.FreshMongoStatus(r.Context())))
 	}
-	h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide)
+	h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide, "tlsMode", tl.Mode)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "databases": n}, 1024)
 }
 
@@ -317,6 +365,7 @@ func (d describeByList) Describe(id string) (history.Recent, error) {
 type bbMongoSaved struct {
 	address, authDB, user, password string
 	holder                          bbMongoSavedHolder
+	tls                             blackbox.MongoTLS
 }
 
 // bbMongoResolveSaved reads a saved connection and refuses, before any hand-over, a record that is not one local host and port
@@ -339,12 +388,16 @@ func (h *handler) bbMongoResolveSaved(w http.ResponseWriter, id string) *bbMongo
 	if reason == "" && (!rec.HasCredentials || !bbmongo.ValidUser(rec.Username) || (rec.AuthSource != "" && !bbmongo.ValidAuthDB(rec.AuthSource))) {
 		reason = "mongo-credential-invalid"
 	}
+	var tl blackbox.MongoTLS
+	if reason == "" {
+		tl, reason = mongoSavedTLS(string(rec.TLSMode), rec.URI)
+	}
 	if reason != "" {
 		writeMongoFailure(w, http.StatusBadRequest, reason)
 		return nil
 	}
 	in, err := store.Resolve(audit.ConnectionInput{SavedConnectionID: id, URI: rec.URI, Username: rec.Username, AuthSource: rec.AuthSource, TLSMode: rec.TLSMode, CACertificate: rec.CACertificate})
-	out := &bbMongoSaved{address: address, authDB: rec.AuthSource, user: rec.Username}
+	out := &bbMongoSaved{address: address, authDB: rec.AuthSource, user: rec.Username, tls: tl}
 	switch {
 	case err == nil:
 		out.password = in.Password

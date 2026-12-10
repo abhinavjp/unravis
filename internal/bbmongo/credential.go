@@ -1,7 +1,9 @@
 package bbmongo
 
 import (
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -19,7 +21,19 @@ import (
 // another host.
 const CredentialFile = "credential.sealed" //nolint:gosec // a file name, not a credential
 
-const maxCredentialFile = 4 << 10
+// maxCredentialFile bounds the sealed file: the CA text (up to MaxCACertBytes, longer once JSON-escaped and sealed) rides inside it.
+const maxCredentialFile = 256 << 10
+
+// The TLS modes of a Mongo login. The empty mode means "by the old tls flag": true is system, false is off.
+const (
+	TLSModeOff      = "off"      // a plain connection
+	TLSModeSystem   = "system"   // TLS, the machine's own trust store (the recorder is LocalSystem: the MACHINE store)
+	TLSModeCustom   = "custom"   // TLS, only the CA certificate(s) kept in the credential; the system roots are not added
+	TLSModeInsecure = "insecure" // TLS without checking the certificate (advanced; a network you trust only)
+
+	// MaxCACertBytes is the largest CA text a credential holds.
+	MaxCACertBytes = 64 << 10
+)
 
 // DefaultAuthDB is the authentication database used when none is given.
 const DefaultAuthDB = "admin"
@@ -34,9 +48,91 @@ type Credential struct {
 	Host       string
 	Port       int
 	AuthDB     string // empty is stored as "admin"
-	TLS        bool
+	TLS        bool   // the old flag: true with an empty TLSMode means TLSModeSystem
+	TLSMode    string // "" (by TLS), off, system, custom or insecure
+	CACert     string // PEM text of the CA certificate(s); only with TLSModeCustom; never logged or returned
 	Mech       string // "" lets the driver choose
 	AcceptWide bool   // the owner accepted a user with more rights than read-only
+}
+
+// EffectiveTLSMode is the mode the client uses: TLSMode, or the old tls flag when TLSMode is empty.
+func (c Credential) EffectiveTLSMode() string {
+	if c.TLSMode != "" {
+		return c.TLSMode
+	}
+	if c.TLS {
+		return TLSModeSystem
+	}
+	return TLSModeOff
+}
+
+// ValidTLSMode says whether m is a mode a credential can hold (the empty mode follows the old tls flag).
+func ValidTLSMode(m string) bool {
+	switch m {
+	case "", TLSModeOff, TLSModeSystem, TLSModeCustom, TLSModeInsecure:
+		return true
+	}
+	return false
+}
+
+// NormalizeCAPEM returns s re-encoded as its CERTIFICATE blocks only (any other text or block is dropped), or false when s holds a
+// private key, no certificate, or more than MaxCACertBytes. What is stored is therefore small and has a known size.
+func NormalizeCAPEM(s string) (string, bool) {
+	if CAHasPrivateKey(s) || len(s) > MaxCACertBytes || !utf8.ValidString(s) {
+		return "", false
+	}
+	var out []byte
+	rest := []byte(s)
+	for {
+		var b *pem.Block
+		b, rest = pem.Decode(rest)
+		if b == nil {
+			break
+		}
+		if b.Type != "CERTIFICATE" {
+			continue
+		}
+		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: b.Bytes})...)
+	}
+	if len(out) == 0 || !ValidCAPEM(string(out)) {
+		return "", false
+	}
+	return string(out), true
+}
+
+// CAHasPrivateKey says whether s holds a private key block of any kind (a server key file given by mistake).
+func CAHasPrivateKey(s string) bool {
+	rest := []byte(s)
+	for {
+		var b *pem.Block
+		b, rest = pem.Decode(rest)
+		if b == nil {
+			return false
+		}
+		if strings.Contains(strings.ToUpper(b.Type), "PRIVATE KEY") {
+			return true
+		}
+	}
+}
+
+// ValidCAPEM says whether s is certificate text a credential can hold: at most MaxCACertBytes, at least one certificate that
+// x509.CertPool.AppendCertsFromPEM takes, and no private key block of any kind.
+func ValidCAPEM(s string) bool {
+	if s == "" || len(s) > MaxCACertBytes || !utf8.ValidString(s) {
+		return false
+	}
+	rest := []byte(s)
+	for {
+		var b *pem.Block
+		b, rest = pem.Decode(rest)
+		if b == nil {
+			break
+		}
+		if strings.Contains(strings.ToUpper(b.Type), "PRIVATE KEY") {
+			return false
+		}
+	}
+	return x509.NewCertPool().AppendCertsFromPEM([]byte(s))
 }
 
 // credentialDoc is version 1 of the sealed document.
@@ -48,6 +144,8 @@ type credentialDoc struct {
 	Port       int    `json:"port"`
 	AuthDB     string `json:"authDb"`
 	TLS        bool   `json:"tls"`
+	TLSMode    string `json:"tlsMode,omitempty"`
+	CACert     string `json:"caCert,omitempty"`
 	Mech       string `json:"mech"`
 	AcceptWide bool   `json:"acceptWide"`
 }
@@ -85,7 +183,15 @@ func validMech(m string) bool {
 }
 
 func validCredential(d credentialDoc) bool {
-	if !ValidUser(d.User) || !ValidPassword(d.Pass) || !ValidAuthDB(d.AuthDB) || !validMech(d.Mech) {
+	if !ValidUser(d.User) || !ValidPassword(d.Pass) || !ValidAuthDB(d.AuthDB) || !validMech(d.Mech) || !ValidTLSMode(d.TLSMode) {
+		return false
+	}
+	// the CA text belongs to custom and only to it, and custom needs one that parses
+	if d.TLSMode == TLSModeCustom {
+		if !ValidCAPEM(d.CACert) {
+			return false
+		}
+	} else if d.CACert != "" {
 		return false
 	}
 	// the address must pass the parser too, so a damaged or planted document cannot name an odd host
@@ -103,7 +209,12 @@ func SaveCredential(dir string, c Credential, p sealedfile.Protector) error {
 	if c.AuthDB == "" {
 		c.AuthDB = DefaultAuthDB
 	}
-	doc := credentialDoc{V: 1, User: c.User, Pass: c.Password, Host: c.Host, Port: c.Port, AuthDB: c.AuthDB, TLS: c.TLS, Mech: c.Mech, AcceptWide: c.AcceptWide}
+	doc := credentialDoc{V: 1, User: c.User, Pass: c.Password, Host: c.Host, Port: c.Port, AuthDB: c.AuthDB, TLS: c.TLS, TLSMode: c.TLSMode, CACert: c.CACert, Mech: c.Mech, AcceptWide: c.AcceptWide}
+	if c.TLSMode != "" {
+		// An older program that reads only the tls flag must never fall back to a plain connection: it gets true for every mode but off,
+		// and then checks the certificate against the system roots (so it fails closed on custom and insecure).
+		doc.TLS = c.TLSMode != TLSModeOff
+	}
 	if p == nil || !validCredential(doc) {
 		return ErrCredential
 	}
@@ -117,7 +228,7 @@ func SaveCredential(dir string, c Credential, p sealedfile.Protector) error {
 	}
 	sealed, err := p.Protect(raw)
 	wipe(raw)
-	if err != nil {
+	if err != nil || len(sealed) > maxCredentialFile { // a file the loader would refuse is never written
 		return ErrCredential
 	}
 	if err := sealedfile.WriteAtomic(credentialPath(dir), "credential-*.tmp", sealed); err != nil {
@@ -156,7 +267,7 @@ func LoadCredential(dir string, p sealedfile.Protector) (c Credential, found boo
 	if json.Unmarshal(raw, &d) != nil || d.V != 1 || !validCredential(d) {
 		return Credential{}, true, ErrCredential
 	}
-	return Credential{User: d.User, Password: d.Pass, Host: d.Host, Port: d.Port, AuthDB: d.AuthDB, TLS: d.TLS, Mech: d.Mech, AcceptWide: d.AcceptWide}, true, nil
+	return Credential{User: d.User, Password: d.Pass, Host: d.Host, Port: d.Port, AuthDB: d.AuthDB, TLS: d.TLS, TLSMode: d.TLSMode, CACert: d.CACert, Mech: d.Mech, AcceptWide: d.AcceptWide}, true, nil
 }
 
 // HasCredential reports whether a credential file exists in dir (no secret is read).

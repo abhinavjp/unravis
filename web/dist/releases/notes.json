@@ -2,6 +2,33 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.88",
+      "date": "2026-12-10",
+      "headline": "The Blackbox can now record Mongo and Redis on the server it runs on, including servers that require encrypted connections.",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "Mongo now accepts this machine's own name or its own IP address, not only localhost. Some servers listen only on their own address, so typing localhost could never reach them. Servers elsewhere on the network are still refused: install the Blackbox on that server instead."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Mongo and Redis servers that require an encrypted connection (TLS) can now be recorded. The certificate is always checked against the server name you type. For a server with its own certificate authority, give the CA file (ca.pem, never the server's key file). For now this is set with the command line (unravis-blackbox set-mongo-credentials --mongo-tls, --mongo-ca-file; set-redis-password --redis-tls); the screen for it comes in a later release."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The messages for a failed Mongo or Redis check now say which step failed: the server needs encryption, the certificate name does not match, the certificate is not trusted, or the server refused. Before, all of these said the server did not answer."
+        },
+        {
+          "label": "Servers",
+          "text": "Find folders now shows each IIS site as its name followed by its site number, for example Shop (W3SVC12), so you can tell which log folder belongs to which site. A site with no name of its own shows its number only."
+        }
+      ],
+      "changes": [
+        "Blackbox: Mongo accepts this machine's own name or IP; Mongo and Redis TLS (system, own CA file, or unchecked) through the command line; a failed check names the failing step; short command-line flags -a -t -c -n.",
+        "Servers: Find folders and the IIS log chart labels show the site name beside its number."
+      ]
+    },
+    {
       "version": "0.1.0-rc.87",
       "date": "2026-12-10",
       "headline": "The recorder now reads CPU speed and all disks together, and can list more programs.",

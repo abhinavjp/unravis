@@ -151,7 +151,7 @@ func (x *bbIISLogSeries) add(t time.Time, g *blackbox.IISLogGroup) {
 
 // bbIISLogLabel names a line in plain words, with the site when the configuration gave it a name.
 func bbIISLogLabel(what, site, name string) string {
-	if name != "" {
+	if name = blackbox.IISShownName(site, name); name != "" {
 		return what + " (IIS site " + name + ", " + site + ")"
 	}
 	return what + " (IIS " + site + ")"
