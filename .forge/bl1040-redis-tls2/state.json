@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-10T11:12:08.968Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:3ed2e4f"
+          ],
+          "rev": "3ed2e4fcac4adccb445cbd61ddf8c6636916b199",
+          "at": "2026-12-10T11:12:15.109Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:3ed2e4f"
+          ],
+          "rev": "3ed2e4fcac4adccb445cbd61ddf8c6636916b199",
+          "at": "2026-12-10T11:12:29.768Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-10T11:12:29.768Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bl1040-redis-tls2\",\"thread\":null,\"backlog\":[\"BL-1040\"]}"
+    },
+    {
+      "at": "2026-12-10T11:12:15.109Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T11:12:29.768Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
