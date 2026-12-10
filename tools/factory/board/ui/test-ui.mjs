@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { createBoardServer } from '../server.mjs';
@@ -128,6 +131,9 @@ test('live-values-and-read-only', async () => {
   ui.location.hash = '#/decisions/alpha%2FR1%2F1';
   ui.listeners['window:hashchange'][0].fn();
   assert.match(ui.element('main').innerHTML, /Which route\?/u);
+  ui.location.hash = '#/decisions?pv=needs';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /alpha\/R1\/1\?pv=needs[\s\S]*?Pending/u);
 });
 
 test('snapshot-failure-and-sample', async () => {
@@ -191,4 +197,154 @@ test('fidelity-verifier-rejects-drift', () => {
   assert.ok(checkBuild('', '<p>&#84;ODO later</p>').length);
   assert.ok(checkBuild('', '<p>sample&#32;data</p>').length);
   assert.deepEqual(checkBuild('', '<div data-demo-fixture><p>sample data</p></div><script>const s="TODO";</script>'), []);
+});
+
+test('build embeds the approved renderers unchanged', () => {
+  const source = new URL('../../../../docs/prototypes/factory-board/src/', import.meta.url);
+  for (const name of ['core.js', 'views.js', 'approve.js', 'app.js']) {
+    assert.ok(script.includes(fs.readFileSync(new URL(name, source), 'utf8').replace(/\r\n/gu, '\n')), name);
+    assert.equal(fs.readFileSync(new URL(name, import.meta.url), 'utf8'), fs.readFileSync(new URL(name, source), 'utf8'), name);
+  }
+  assert.equal(fs.readFileSync(new URL('./template.html', import.meta.url), 'utf8'),
+    fs.readFileSync(new URL('index.html', source), 'utf8'));
+  assert.equal(fs.readFileSync(new URL('./board.css', import.meta.url), 'utf8'),
+    fs.readFileSync(new URL('board.css', source), 'utf8'));
+});
+
+test('build rejects prototype source drift', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-board-source-'));
+  try {
+    const source = path.join(root, 'docs/prototypes/factory-board');
+    const ui = path.join(root, 'tools/factory/board/ui');
+    fs.mkdirSync(source, { recursive: true });
+    fs.mkdirSync(ui, { recursive: true });
+    fs.cpSync(new URL('../../../../docs/prototypes/factory-board/src/', import.meta.url), path.join(source, 'src'), { recursive: true });
+    for (const name of ['factory-board-prototype.html', 'verify-hash.mjs']) {
+      fs.copyFileSync(new URL(`../../../../docs/prototypes/factory-board/${name}`, import.meta.url), path.join(source, name));
+    }
+    for (const name of ['build.mjs', 'verify.mjs', 'SOURCE.json']) {
+      fs.copyFileSync(new URL(name, import.meta.url), path.join(ui, name));
+    }
+    fs.appendFileSync(path.join(source, 'src/core.js'), '\n// source drift\n');
+    const result = spawnSync(process.execPath, [path.join(ui, 'build.mjs')], { encoding: 'utf8', windowsHide: true });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Prototype source differs from the approved build/u);
+    assert.equal(fs.existsSync(path.join(ui, 'index.html')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('prototype regions remain visible when observations are missing', async () => {
+  const ui = await render(snapshot());
+  for (const [page, expected] of [
+    ['work', /Filter the work board/u], ['jobs', /Filter jobs/u],
+    ['activity', /Filter activity/u], ['evidence', /Filter checks/u],
+    ['health', /Hub lane load \(proxy\)/u], ['efficiency', /Human touches/u],
+    ['approve/factory-complete', /What approving records/u],
+  ]) {
+    ui.location.hash = `#/${page}`;
+    ui.listeners['window:hashchange'][0].fn();
+    assert.match(ui.element('main').innerHTML, expected, page);
+    assert.doesNotMatch(ui.element('main').innerHTML, /(?:Job details|Activity|Approval) is not available/u);
+  }
+  ui.location.hash = '#/jobs';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /unknown/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /Last known, \d/u);
+  ui.location.hash = '#/efficiency';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /not measured yet/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /8 to 10 min|undefined/u);
+  ui.location.hash = '#/evidence';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /Other failures may be unknown/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /Nothing failed\./u);
+  ui.location.hash = '#/approve/factory-complete';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /an answer to this round was not observed/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /sample-0000/u);
+});
+
+test('read-only guard blocks repeated writes and submits', async () => {
+  const ui = await render(snapshot());
+  const click = ui.listeners.click.find((l) => l.capture).fn;
+  for (const name of ['data-send', 'data-approve', 'data-begin', 'data-sim', 'data-rst', 'data-ack', 'data-reset-confirm']) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let prevented = false, stopped = false;
+      click({ target: { closest: (selector) => selector.includes(name) }, preventDefault() { prevented = true; },
+        stopImmediatePropagation() { stopped = true; } });
+      assert.ok(prevented && stopped, name);
+    }
+  }
+  let prevented = false, stopped = false;
+  ui.listeners.submit.find((l) => l.capture).fn({ preventDefault() { prevented = true; }, stopImmediatePropagation() { stopped = true; } });
+  assert.ok(prevented && stopped);
+  assert.match(ui.element('foot-line').innerHTML, /Nothing is saved or sent/u);
+});
+
+test('partial observations retain unknown checks, blockers and hub values', async () => {
+  const value = snapshot();
+  value.items = [{ item: 'alpha', title: 'Alpha', stage: 'implement', stages: { implement: 'active' },
+    stageUpdatedAt: null, unmet: ['prepush'], blockers: [{ text: 'Waiting for a review' }],
+    links: {}, handoff: null, history: [], decisions: [], merged: null, lane: 'build', truth: 'unknown', sample: false,
+    gates: [{ stage: 'implement', name: 'prepush', result: 'unknown', status: 'unknown', rev: null,
+      evidence: [], manual: false, label: 'Unknown', sample: false }] }];
+  value.details.hubLoad.fiveHour = { ...value.details.hubLoad.fiveHour, unknown: false, values: [25], text: '25' };
+  const ui = await render(value, { hash: '#/work/alpha' });
+  const work = ui.element('main').innerHTML;
+  assert.match(work, /Waiting for a review/u);
+  assert.match(work, /Waiting since unknown/u);
+  assert.match(work, />Unknown<\/span>/u);
+  assert.doesNotMatch(work, /undefined|Invalid Date/u);
+  ui.location.hash = '#/health';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /25%/u);
+  assert.match(ui.element('main').innerHTML, /Last 7 days<\/span><b>unknown/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /Nothing needed one|nothing plans or moves work by itself/u);
+  ui.location.hash = '#/health?pv=hub';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /hub does not answer/iu);
+  value.items[0].stage = 'unknown';
+  value.items[0].lane = null;
+  const unplaced = await render(value);
+  assert.match(unplaced.element('main').innerHTML, /Unknown lane/u);
+  assert.match(unplaced.element('main').innerHTML, /href="#\/work\/alpha"/u);
+});
+
+test('recorded answers and superseded rounds retain their status', async () => {
+  const value = snapshot();
+  const round = { title: 'Choose', questions: [{ id: 'Q1', title: 'Which?', choices: [] }] };
+  value.details.rounds = [
+    { item: 'alpha', roundId: 'R1', revision: 1, status: 'answered', round,
+      answers: { submittedAt: at, answers: [{ questionId: 'Q1', out: { Q1: '<recorded>' }, note: 'A note' }] } },
+    { item: 'alpha', roundId: 'R1', revision: 2, status: 'superseded', round },
+  ];
+  const ui = await render(value, { hash: '#/decisions/alpha%2FR1%2F1' });
+  assert.match(ui.element('main').innerHTML, /Q1: &lt;recorded&gt;/u);
+  assert.match(ui.element('main').innerHTML, /A note/u);
+  ui.location.hash = '#/decisions/alpha%2FR1%2F2';
+  ui.listeners['window:hashchange'][0].fn();
+  assert.match(ui.element('main').innerHTML, /Superseded/u);
+  assert.doesNotMatch(ui.element('main').innerHTML, /id="answer-form"/u);
+  value.details.rounds[0].status = 'pending';
+  const pending = await render(value, { hash: '#/approve/factory-complete' });
+  assert.match(pending.element('main').innerHTML, /an answer to this round was not observed/u);
+  value.details.rounds[0].item = 'factory-complete';
+  value.details.rounds[0].status = 'answered';
+  const answered = await render(value, { hash: '#/approve/factory-complete' });
+  assert.match(answered.element('main').innerHTML, /Q1: &lt;recorded&gt;/u);
+  assert.doesNotMatch(answered.element('main').innerHTML, /it keeps ten percent/u);
+});
+
+test('gate record date and note remain available to the prototype detail', async () => {
+  const value = collect({ now: () => Date.parse(at), daily: { generatedAt: at, items: [{
+    item: 'alpha', title: 'Alpha', stage: 'implement', links: {}, blockers: [], history: [],
+    stages: { implement: { status: 'active', gates: [{ name: 'prepush', result: 'pass', at, note: 'Recorded detail' }] } },
+  }] } });
+  const gate = value.items[0].gates.find((row) => row.name === 'prepush');
+  assert.equal(gate.at, at);
+  assert.equal(gate.note, 'Recorded detail');
+  const ui = await render(value, { hash: '#/work/alpha' });
+  assert.match(ui.element('main').innerHTML, /Recorded detail/u);
 });
