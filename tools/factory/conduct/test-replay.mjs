@@ -80,3 +80,18 @@ test('an earlier false advance is found even when the head was reopened', (t) =>
   assert.equal(report.mismatched, 1);
   assert.equal(report.matched, 0);
 });
+
+test('a PR with no linked factory work item is reported as unlinked, never as a match', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-replay-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const run = (_command, args) => {
+    let text;
+    if (args[0] === 'rev-parse') text = args[1] === '--is-shallow-repository' ? 'false' : merge;
+    else if (args[0] === 'log') text = `${merge}\0${base} ${head}\0Merge pull request #7 from branch\n`;
+    else if (args[0] === 'ls-tree') text = '';
+    return { status: text === undefined ? 1 : 0, stdout: text ?? '' };
+  };
+  const report = replay({ count: 1, out: 'evidence' }, { root, run });
+  assert.deepEqual([report.matched, report.mismatched, report.unverifiable, report.unlinked], [0, 0, 0, 1]);
+  assert.match(fs.readFileSync(path.join(root, 'evidence/replay-report.md'), 'utf8'), /Unlinked \(no factory work item, proves nothing\): 1/u);
+});

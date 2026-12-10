@@ -476,7 +476,7 @@ function dayLog(rows = 100, hours = 25, falseAt = -1) {
 function replayL1(f, { log = dayLog(), report = {}, tamper = false } = {}) {
   f.l1(log);
   const results = [...Array(58).fill('matched'), 'unverifiable', 'unverifiable'].map((result, i) => ({ merge: `m${i}`, result }));
-  const body = { requested: 60, reviewed: 60, matched: 58, mismatched: 0, unverifiable: 2, results, ...report };
+  const body = { requested: 60, reviewed: 60, matched: 58, mismatched: 0, unverifiable: 2, unlinked: 0, results, ...report };
   const text = JSON.stringify(body);
   f.put(`${evidenceDir}/replay-report.json`, text);
   f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), rule: 'replay-24h',

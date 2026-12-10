@@ -52,6 +52,11 @@ function checkMerge(run, root, line) {
     const [base, head] = parents;
     const headStates = snapshot(run, root, head).filter((state) => state.links?.pr === pr);
     const baseStates = snapshot(run, root, base).filter((state) => state.links?.pr === pr);
+    // No factory work item was linked to this PR: the factory had nothing to advance, so it cannot have advanced it wrongly.
+    // Reported on its own line; it is neither a match nor unknown, and it proves nothing about this PR.
+    if (headStates.length === 0 && baseStates.length === 0) {
+      return { merge, pr, result: 'unlinked', reason: 'no factory work item was linked to this PR' };
+    }
     if (headStates.length !== 1 || baseStates.length > 1 || baseStates.some((state) => state.item !== headStates[0].item)) {
       throw new Error('linked work item is missing or ambiguous');
     }
@@ -106,13 +111,13 @@ export function replay({ count = 60, out = 'docs/factory/vision/evidence' } = {}
   if (shallow === 'true') {
     while (results.length < count) results.push({ merge: null, result: 'unverifiable', reason: 'shallow history' });
   }
-  const report = { base, requested: count, reviewed: results.length, matched: 0, mismatched: 0, unverifiable: 0, results };
+  const report = { base, requested: count, reviewed: results.length, matched: 0, mismatched: 0, unverifiable: 0, unlinked: 0, results };
   for (const entry of results) report[entry.result]++;
   const dest = path.resolve(root, out);
   fs.mkdirSync(dest, { recursive: true });
   fs.writeFileSync(path.join(dest, 'replay-report.json'), `${JSON.stringify(report, null, 2)}\n`);
   const linesMd = ['# Merge replay', '', `Base: ${base}`, `Requested: ${count}`, `Reviewed: ${report.reviewed}`, `Matched: ${report.matched}`,
-    `Mismatched (false advances): ${report.mismatched}`, `Unverifiable: ${report.unverifiable}`, '',
+    `Mismatched (false advances): ${report.mismatched}`, `Unverifiable: ${report.unverifiable}`, `Unlinked (no factory work item, proves nothing): ${report.unlinked}`, '',
     ...results.map((entry) => `- ${entry.merge ?? 'Missing merge'}${entry.pr ? ` (PR #${entry.pr})` : ''}: ${entry.result}${entry.reason ? `, ${entry.reason.replace(/[\r\n]/gu, ' ')}` : ''}`)];
   fs.writeFileSync(path.join(dest, 'replay-report.md'), `${linesMd.join('\n')}\n`);
   return report;
@@ -128,7 +133,7 @@ export function main(args) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const result = main(process.argv.slice(2));
-    console.log(`Replay: ${result.matched} matched, ${result.mismatched} false advances, ${result.unverifiable} unverifiable`);
+    console.log(`Replay: ${result.matched} matched, ${result.mismatched} false advances, ${result.unverifiable} unverifiable, ${result.unlinked} without a factory work item`);
     if (result.mismatched || result.unverifiable) process.exitCode = 1;
   } catch (error) {
     console.error(error.message);

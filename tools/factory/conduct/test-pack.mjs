@@ -134,13 +134,13 @@ test('replay rule requires a current report and preserves unknowns', async (t) =
   const request = { level: 1, directory: f.dir, out: f.out, rule: 'replay-24h' };
   await assert.rejects(pack(request, f.options), /Replay report JSON/u);
   fs.writeFileSync(path.join(f.out, 'replay-report.md'), 'report\n');
-  const report = { base: tree, requested: 1, reviewed: 1, matched: 0, mismatched: 1, unverifiable: 0,
+  const report = { base: tree, requested: 1, reviewed: 1, matched: 0, mismatched: 1, unverifiable: 0, unlinked: 0,
     results: [{ result: 'mismatched' }] };
   fs.writeFileSync(path.join(f.out, 'replay-report.json'), JSON.stringify(report));
   await assert.rejects(pack(request, f.options), /false advances/u);
   report.mismatched = 0; report.unverifiable = 1; report.results = [{ result: 'unverifiable' }];
   fs.writeFileSync(path.join(f.out, 'replay-report.json'), JSON.stringify(report));
-  assert.match(await pack(request, f.options), /1 unverifiable merges, not passes/u);
+  assert.match(await pack(request, f.options), /1 unverifiable \(not passes\)/u);
   assert.equal(JSON.parse(fs.readFileSync(path.join(f.out, 'autonomy-l1.draft.json'))).rule, 'replay-24h');
 });
 

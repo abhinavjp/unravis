@@ -67,10 +67,10 @@ function replayEvidence(out, root, run) {
   const head = git(run, root, ['rev-parse', 'origin/develop']).trim();
   if (!validHash(head) || report.base !== head || !Number.isSafeInteger(report.requested) || report.requested < 1 ||
       !Number.isSafeInteger(report.reviewed) || report.reviewed < 0 || report.reviewed > report.requested ||
-      !['matched', 'mismatched', 'unverifiable'].every((key) => Number.isSafeInteger(report[key]) && report[key] >= 0) ||
-      report.matched + report.mismatched + report.unverifiable !== report.reviewed ||
+      !['matched', 'mismatched', 'unverifiable', 'unlinked'].every((key) => Number.isSafeInteger(report[key]) && report[key] >= 0) ||
+      report.matched + report.mismatched + report.unverifiable + report.unlinked !== report.reviewed ||
       !Array.isArray(report.results) || report.results.length !== report.reviewed ||
-      !['matched', 'mismatched', 'unverifiable'].every((key) =>
+      !['matched', 'mismatched', 'unverifiable', 'unlinked'].every((key) =>
         report.results.filter((entry) => entry?.result === key).length === report[key])) throw new Error('Replay report is invalid or stale');
   if (report.mismatched) throw new Error(`Replay contains ${report.mismatched} false advances`);
   return report;
@@ -183,7 +183,7 @@ export async function pack({ level, directory, out = defaultOut, rule = 'seven-d
   write(path.join(dest, 'shadow-log.jsonl'), log);
   write(draft, `${JSON.stringify({ subject: bound, ...totals, rule, ...(replayText ? { replaySha256: hash(replayText) } : {}), shadowLogSha256: hash(log),
     falseAdvances: report.falseAdvances, ownerRound: null }, null, 2)}\n`);
-  return `L1 draft created${replay ? `; replay has ${replay.unverifiable} unverifiable merges, not passes` : ''}`;
+  return `L1 draft created${replay ? `; replay: ${replay.matched} matched, ${replay.unlinked} without a factory work item, ${replay.unverifiable} unverifiable (not passes)` : ''}`;
 }
 
 export async function main(args) {

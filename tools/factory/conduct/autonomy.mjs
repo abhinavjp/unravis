@@ -85,10 +85,10 @@ function replayProblem(evidence, root, run) {
     return 'replay report missing or tampered';
   }
   const report = json(text);
-  const keys = ['matched', 'mismatched', 'unverifiable'];
+  const keys = ['matched', 'mismatched', 'unverifiable', 'unlinked'];
   if (!report || report.requested < 60 || !Number.isSafeInteger(report.reviewed) || report.reviewed < 60 ||
       !keys.every((key) => Number.isSafeInteger(report[key]) && report[key] >= 0) ||
-      report.matched + report.mismatched + report.unverifiable !== report.reviewed ||
+      report.matched + report.mismatched + report.unverifiable + report.unlinked !== report.reviewed ||
       !Array.isArray(report.results) || report.results.length !== report.reviewed ||
       !keys.every((key) => report.results.filter((entry) => entry?.result === key).length === report[key])) {
     return 'replay report invalid';
