@@ -19,19 +19,19 @@ SYSTEM controls the box. No check inside Unravis can stop someone who already is
 ## 3. Commands
 
 ```
-unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] --json
+unravis ops blackbox  --from T --to T [--group NAME ...] [--events | --summary] --json   # --events and --summary cannot be combined (checked in rc.88)
 unravis ops audit     --from T --to T [--source NAME] [--kind K] [--include-text] --json   # recorded audit: events of the readable cases; --live is OPS-R4, not built
 unravis ops case      list | show ID | series ID --from T --to T [--bucket 1m|5m|15m|1h] | events ID --from T --to T [--include-text] --json   # list and show take no window
-unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
+unravis ops coverage  --from T --to T --json   # what is recorded in the window, per type, with gaps (from BL-963 logic); window at most 24 h, ends before now (checked in rc.88)
 unravis ops live      --source ID --op OP --from T --to T [--kind K] [--outcome O] [--controller C] [--action A] [--metric M] [--bucket-seconds N] [--limit N] [--dim D] [--top N] [--zone TZ] [--slow-ms N] --json   # OPS-R4b-5: one typed read of a MongoDB source marked AI-readable, via the Keeper
 ```
 
 `ops case list` and `ops case show ID` take **no window**: they return metadata only (id, kind, state, locked, and for a readable case its title, times and counts), read from the case files with no database opened, and are bounded by a row cap of 200 (a cut is partial, exit 7). They still write an audit line. `case series`, `case events` and recorded `audit` need the case database (opening it writes) and are not built.
 
-Rules for every verb that takes a window (every verb except `ops version`, `ops case list` and `ops case show`):
+Rules for every verb that takes a window (every verb except `ops version`, `ops case list` and `ops case show`; this includes `ops coverage`):
 
-- `--from` and `--to` are **required on the verbs that read rows over time**: `ops blackbox`, `ops audit`, `ops case series`, `ops case events`. UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
-- They are **not taken** (and refused as unknown flags) on `ops version`, `ops coverage`, `ops case list` and `ops case show`: those read no time-bound rows (coverage reports first and last record times itself). This is how the merged skeleton works (`NeedsWindow` per verb, PR 725).
+- `--from` and `--to` are **required on the verbs that read rows over time**: `ops blackbox`, `ops coverage`, `ops audit`, `ops case series`, `ops case events`, `ops live`. UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
+- They are **not taken** (and refused as unknown flags) on `ops version`, `ops case list` and `ops case show`: those read no time-bound rows. (`ops coverage` takes a window: the code has `NeedsWindow: true`, found 2026-12-10 on UK-01.) This is how the merged skeleton works (`NeedsWindow` per verb, PR 725).
 - `--json` is the only output the agent should use; a table is for humans. Envelope and exit codes are the existing fixed table (`internal/clicore/codes.go`); the reader adds none. Used as: 0 ok; 2 `INVALID_ARGUMENT` (bad flag or time); 4 `PERMISSION_DENIED` (policy, not SYSTEM, not signed, not marked) and `CASE_LOCKED` (sealed case); 5 `NOT_FOUND` (source, case or group; **not 3**, 3 is "dependency unavailable"); 7 `INCOMPLETE` for both a **partial** answer and **busy**; 1 `INTERNAL` (including: the audit line could not be written, so nothing is returned).
 - **Telling partial from busy (both exit 7, same code `INCOMPLETE`):** a *partial* answer prints data: `ok` is true, `meta.coverage` is `"partial"`, and the data lists the caps hit (`truncated`, `caps`). A *busy* answer prints an error envelope: `ok` is false, no data, and the message says another read is running (or that the reader slots are not accessible). Callers should read `ok` first. A retry is right for busy and wrong for partial (narrow the window or lower the groups instead).
 - `ops version` exists (merged in PR 725): `unravis ops version --json` returns the reader version, schema version (`opsSchema`), fixed caps, guard limits and the list of verbs. It takes no window, no slot and writes no audit line. The Salt module can call it to learn the verbs and caps.
