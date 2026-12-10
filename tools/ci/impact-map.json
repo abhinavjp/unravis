@@ -925,6 +925,18 @@
    "case-wizard-redis-save.spec.ts": [
     "case-wizard"
    ],
+   "bb-restart-state.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-levels.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-mongo-encryption.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-redis-encryption.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-status-mongo.spec.ts": [
     "blackbox"
    ],
