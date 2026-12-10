@@ -122,6 +122,14 @@ var toolShapes = map[string]shape{
 		stable:    []string{"start", "end", "sourceIds", "rows", "sources", "nextCursor", "truncated", "note"},
 		hint:      "repeat the same call with a smaller limit; rows after the last one shown were not returned",
 	},
+	"audit_get_patterns": {
+		rows: "stalls",
+		untrusted: []string{"stalls[].sourceId", "stalls[].controller", "stalls[].action", "episodes[].operations[]", "findings[].headline", "repeats[].operation", "concentration[].key",
+			"stepChange.operations[].operation", "stepChange.operations[].reason", "stepChange.sharing[]", "idleGaps.partialReason", "coverage.note", "warnings[]", "provenance[].note"},
+		stable: []string{"start", "end", "sourceIds", "timeZone", "params", "recurrence", "findings", "episodes", "stalls", "volleys", "repeats", "onsetMinutes", "concentration",
+			"idleGaps", "stepChange", "quality", "coverage", "stallsTruncated", "truncated", "warnings", "answerCounts", "note"},
+		hint: "repeat the call with a shorter window or a higher stallMs; stalls after the last one shown were not returned (answerCounts has the full count)",
+	},
 	"blackbox_get_status": {
 		rows:      "items",
 		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub"},

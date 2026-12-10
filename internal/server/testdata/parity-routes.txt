@@ -166,7 +166,7 @@ GET /api/mcp/profiles	planned	OPS-15
 POST /api/mcp/profiles/{id}/{action}	planned	OPS-15
 POST /api/mcp/resume	planned	OPS-15
 POST /api/mcp/stop	planned	OPS-15
-POST /api/patterns	ui-only	undecided, no plan item yet
+POST /api/patterns	cli	audit.patterns
 POST /api/payload	ui-only	payload
 POST /api/probe/reachable	ui-only	connection credential
 POST /api/record	ui-only	payload

@@ -397,7 +397,7 @@ func (b *Bridge) session() (string, string, error) {
 
 func (b *Bridge) request(ctx context.Context, path string, input, output any) error {
 	switch path {
-	case "/api/info", "/api/sources", "/api/analyze", "/api/requests", "/api/activity", "/api/slowest", "/api/breakdown":
+	case "/api/info", "/api/sources", "/api/analyze", "/api/requests", "/api/activity", "/api/slowest", "/api/breakdown", "/api/patterns":
 	default:
 		return coded(CodeInternal, "audit operation is not allowed")
 	}

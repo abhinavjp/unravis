@@ -6,6 +6,7 @@ operation audit.breakdown | Live query.
 operation audit.compare | Live query.
 operation audit.groups | Cached, no query.
 operation audit.guide | Cached, no query.
+operation audit.patterns | Live query.
 operation audit.requests | Live query.
 operation audit.slowest | Live query.
 operation audit.timeline | Cached, no query.
@@ -122,6 +123,7 @@ schema audit.breakdown | 0186e0cf844c680d6b63471b7e2c90fed79f352b0341cd618008b14
 schema audit.compare | d8790f1b052a43c6ff2164fc1d70d23cfdd2a65c6fe2aed168fc08efadfcae47
 schema audit.groups | 8b99e85c755f60d8a15c4a182aeb11e991df1cf0b6cd902acaa729a0617558ab
 schema audit.guide | 55efa9942d65a17fa93231bb641fdd7c570a6aec682015ded604305c17a9ba52
+schema audit.patterns | 8338ba9c9c114155bdcbaabe34b913f36fd00e4737f4ca05eacee880bbd86a88
 schema audit.requests | 6124577e893fd8eb664ba92ae0b8eb1e6c829f3eb4e330734109b735628e20b8
 schema audit.slowest | 8015bb4598661661098fba55e42204f7cc6ec2335f5da6a7f562028c60d3c0c0
 schema audit.timeline | 0e2e4c3e44786e946a23dfb8b768e9548e0ada4340708e3a0a33100c8358ba9d
@@ -200,6 +202,7 @@ matrix audit.requests | gui=allow human=allow auto=scoped mcp=scoped sandbox=den
 matrix audit.slowest | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_slowest
 matrix audit.breakdown | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_breakdown
 matrix audit.activity | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_activity
+matrix audit.patterns | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.import | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -286,6 +289,7 @@ command audit.breakdown | unravis audit breakdown
 command audit.compare | unravis audit compare
 command audit.groups | unravis audit groups
 command audit.guide | unravis audit guide
+command audit.patterns | unravis audit patterns
 command audit.requests | unravis audit requests
 command audit.slowest | unravis audit slowest
 command audit.timeline | unravis audit timeline

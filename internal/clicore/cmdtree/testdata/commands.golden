@@ -8,6 +8,7 @@ unravis audit breakdown | --dim string, --include-ip bool, --result-id string, -
 unravis audit compare | --action string, --audit-id string, --baseline-end string, --baseline-start string, --bucket-seconds int, --completion string, --controller string, --end string, --kind string, --limit int, --metric string, --operation string, --outcome string, --sort string, --source stringArray, --start string, --status-code stringArray, --ui-version stringArray, --url-contains string, --user-agent-contains string, --user-id stringArray, --user-ip stringArray
 unravis audit groups | --limit int, --offset int, --result-id string, --search string, --sort string, --state string
 unravis audit guide | 
+unravis audit patterns | --end string, --episode-gap-seconds int, --idle-gaps bool, --source stringArray, --stall-ms float64, --start string, --step-end string, --step-start string, --time-zone string
 unravis audit requests | --api-key string, --cursor string, --limit int, --max-bytes int64, --max-rows int, --result-id string
 unravis audit slowest | --cursor string, --limit int, --max-bytes int64, --max-rows int, --min-ms float64, --result-id string
 unravis audit timeline | --api-key string, --result-id string

@@ -65,6 +65,12 @@ var sourcesTools = map[string]string{
 	"sources.coverage": "audit_get_source_coverage",
 }
 
+// patternsTools maps the Patterns operation (GAP-03, BL-1075) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own
+// POST /api/patterns, so the rules are the screen's (audit.RunPatterns). Nothing is changed.
+var patternsTools = map[string]string{
+	"audit.patterns": "audit_get_patterns",
+}
+
 // Limits of the wire (spec 3.5).
 const (
 	MaxRequestBytes  = 1 << 20
@@ -254,7 +260,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || sourcesTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if req.DeadlineMs > 0 {
@@ -294,6 +300,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		if cerr = sourcesDetailArgs(req.Op, args); cerr == nil {
 			data, cerr = s.d.Backend.Call(ctx, sourcesTools[req.Op], args)
 		}
+	case patternsTools[req.Op] != "":
+		// The Patterns verb runs the tool code of the MCP bridge (audit_get_patterns), with its caps (200 stalls, 100 episodes) and its allow-list
+		// of fields: no record id, and user ids hidden until the app allows identifiers.
+		data, cerr = s.d.Backend.Call(ctx, patternsTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":

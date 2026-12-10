@@ -58,6 +58,13 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array", "null"), "rows": jsonType("array"), "sources": jsonType("array", "null"),
 		"nextCursor": jsonType("string"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
+	"audit_get_patterns": {
+		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array"), "timeZone": jsonType("string"), "params": jsonType("object"),
+		"recurrence": jsonType("string"), "findings": jsonType("array"), "episodes": jsonType("array"), "stalls": jsonType("array"), "volleys": jsonType("array"),
+		"repeats": jsonType("array"), "onsetMinutes": jsonType("array"), "concentration": jsonType("array"), "idleGaps": jsonType("object", "null"),
+		"stepChange": jsonType("object", "null"), "quality": jsonType("object"), "coverage": jsonType("object", "null"), "stallsTruncated": jsonType("boolean"),
+		"truncated": jsonType("boolean"), "warnings": jsonType("array"), "answerCounts": jsonType("object"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
 	"blackbox_get_status": {"items": jsonType("array"), "note": jsonType("string")},
 	"blackbox_check_connection": {
 		"kind": jsonType("string"), "target": jsonType("string"), "ok": jsonType("boolean"), "reasonCode": jsonType("string"), "plain": jsonType("string"), "nextStep": jsonType("object"),

@@ -72,6 +72,10 @@ var matrix = []Row{
 	{Op: "audit.slowest", Tool: "audit_get_slowest", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.breakdown", Tool: "audit_get_breakdown", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.activity", Tool: "audit_get_activity", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
+	// GAP-03 (BL-1075): 'unravis audit patterns' runs the MCP tool audit_get_patterns on the owner's bridge (the dashboard's own POST /api/patterns:
+	// stalls, episodes, volleys, onset minutes, quiet-gap bands, step change). Like sources.show it has no tool column: it is outside the ten tools
+	// a host grant reaches, and the person's own command line only. A host grant and an automation profile never reach it.
+	{Op: "audit.patterns", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-12 (BL-951): 'unravis sources show' and 'unravis sources coverage' run the MCP tool audit_get_source_coverage on the owner's bridge (the
 	// dashboard's own source routes). Read only, and the person's own command line only: a host grant and an automation profile never reach them.
 	{Op: "sources.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

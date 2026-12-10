@@ -117,6 +117,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 	switch name {
 	case "audit_get_activity":
 		return b.activity(ctx, raw)
+	case "audit_get_patterns":
+		return b.patterns(ctx, raw)
 	case "audit_get_guide":
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err

@@ -139,6 +139,13 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "audit_get_activity":
 		return map[string]any{"sourceIds": array(stringSchema()), "sources": sources,
 			"rows": array(b.projected([]string{"sourceId", "controller", "action", "kind", "outcome", "initiatedAt", "completedAt", "durationMs", "apiTimeMs", "auditCreateTimeMs", "payloadRecordTimeMs"}))}
+	case "audit_get_patterns":
+		return map[string]any{"params": of(audit.PatternParams{}), "findings": array(of(audit.Finding{})), "episodes": array(of(audit.Episode{})),
+			"stalls": array(of(PatternStall{})), "volleys": array(of(PatternVolley{})), "repeats": array(of(PatternRepeat{})),
+			"onsetMinutes": array(of(audit.OnsetMinute{})), "concentration": array(of(PatternConcentration{})), "idleGaps": nullable(of(audit.IdleGaps{})),
+			"stepChange": nullable(of(audit.StepChange{})), "quality": of(audit.PatternQuality{}), "coverage": nullable(of(audit.PatternCoverage{})),
+			"warnings": array(stringSchema()), "sourceIds": array(stringSchema()), "provenance": provenance,
+			"answerCounts": map[string]any{"type": "object", "additionalProperties": integerSchema()}}
 	case "blackbox_get_status":
 		return map[string]any{"items": array(of(BlackboxItem{}))}
 	case "blackbox_check_connection":

@@ -95,6 +95,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","limit":50}`,
 		Limits:  []string{"window of at most 24 hours", "newest first; follow the cursor"},
 	},
+	"audit_get_patterns": {
+		Summary: "Find the repeating slow episodes of the sources in one window, as the Patterns panel does: stalls, episodes, repeat volleys, the minute of the hour they start, quiet-gap bands, and the step change with a suggested split day. No reference window is needed; the step change has its own (stepStart and stepEnd).",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T06:00:00Z","end":"2026-12-02T06:00:00Z","stallMs":30000}`,
+		Limits:  []string{"window of at most 7 days", "step change window of at most 120 days, whole days", "idleGaps and the step change are not run on a live source", "at most 200 stalls, 60 episodes and 40 findings shown; answerCounts has the full counts"},
+		Refuses: []string{"record ids, URLs, payloads, IP addresses and user agents; user ids read hidden-<rank> unless the person allowed identifiers"},
+	},
 	"blackbox_get_status": {
 		Summary: "List the saved Blackboxes and how each recorder is doing, or check one by id or by host name. Each comes with its Open status: a headline and the eight cards in plain words, each with what is wrong and what to do. Give area to keep one card.",
 		Needs:   []string{"app", "blackbox"},
@@ -437,6 +444,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis audit requests --result-id <resultId> --api-key <apiKey> -o jsonl",
 		Limits:  []string{"newest first", "with -o jsonl: at most 1000 rows and 64 MiB by default (--max-rows, --max-bytes)"},
 		Refuses: []string{"payloads, raw URLs, IP addresses, user agents and headers"},
+	},
+	"audit patterns": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit patterns --source <source-id> --start 2026-12-01T06:00:00Z --end 2026-12-02T06:00:00Z --stall-ms 30000 -o json",
+		Limits:  []string{"window of at most 7 days", "the step change (--step-start and --step-end, the one extra window) covers at most 120 whole days", "--idle-gaps and the step change are not run on a live source", "at most 200 stalls, 60 episodes and 40 findings shown"},
+		Refuses: []string{"record ids, URLs, payloads, IP addresses and user agents; user ids are hidden unless the app was started with --mcp-allow-identifiers"},
 	},
 	"audit slowest": {
 		Needs:   []string{"result"},
