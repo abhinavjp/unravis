@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -73,6 +74,20 @@ type httpGroup struct {
 	changed  func() bool
 	cores    int
 	owned    bool // factory created the source: Close owns it
+
+	loadPoolSites   func() map[string]iisPoolSites
+	poolSites       map[string]iisPoolSites
+	poolSitesReadAt time.Time
+}
+
+// httpPoolSitesDefault reads IIS configuration independently of request-log collection.
+var httpPoolSitesDefault = func() map[string]iisPoolSites {
+	env := OSSourcesEnv()
+	cfg, err := readIISConfig(env, sourcesWindir(sourcesGetenv(env)))
+	if err != nil {
+		return nil
+	}
+	return cfg.queueSites()
 }
 
 func newHTTPGroup(d GroupDeps) (Group, error) {
@@ -87,7 +102,7 @@ func newHTTPGroup(d GroupDeps) (Group, error) {
 		}
 		src, owned = p, true
 	}
-	g := &httpGroup{src: src, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned}
+	g := &httpGroup{src: src, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned, loadPoolSites: httpPoolSitesDefault}
 	g.rebuild(httpPathsOf(src))
 	return g, nil
 }
@@ -193,7 +208,12 @@ func (g *httpGroup) Collect(now time.Time, dt float64) (any, error) {
 		}
 		q := byPool[c.pool]
 		if q == nil {
-			q = &HTTPQueue{Pool: c.pool}
+			if g.poolSitesReadAt.IsZero() || now.Before(g.poolSitesReadAt) || now.Sub(g.poolSitesReadAt) >= sourcesRefreshMin*time.Minute {
+				g.poolSites = g.loadPoolSites()
+				g.poolSitesReadAt = now
+			}
+			sites := g.poolSites[strings.ToLower(c.pool)]
+			q = &HTTPQueue{Pool: c.pool, Sites: slices.Clone(sites.names), SitesMore: sites.more}
 			byPool[c.pool] = q
 		}
 		switch c.field {

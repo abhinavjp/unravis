@@ -180,7 +180,7 @@ func (st *state) opsDiagStatusCmd() *cobra.Command {
 	c, _ := st.opsVerb(spec, "status",
 		"One page of findings about this server's logs and disk, plain words, with the logs it can read (one JSON answer, read only)",
 		"Findings (ok, warn, fail or unknown, each a plain sentence): for each log whether it exists and can be read, how many error and warn lines the app log has in the last 24 hours (parsed from untrusted text), whether the recorder's diagnostics log is still being written, whether a crash report is recent, and the free space of the drive that holds the logs. A caller that is SYSTEM does not see the per-user logs. Reads at most 1 MiB of the app log. Caps can only be lowered.",
-		"  unravis ops diag status --json")
+		"  # First read: run in an elevated PowerShell or as SYSTEM\n  unravis ops diag status --json")
 	return c
 }
 
