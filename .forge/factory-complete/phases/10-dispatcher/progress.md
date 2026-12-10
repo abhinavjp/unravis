@@ -5,4 +5,4 @@
 - [x] TSK-10.3 Usage guard, caps and cooldowns
 - [x] TSK-10.4 Dispatcher loop with hub transport
 - [x] TSK-10.5 Recovery: checkpoints and resume
-- [ ] TSK-10.6 Transport B: headless PC session
+- [x] TSK-10.6 Transport B: headless PC session

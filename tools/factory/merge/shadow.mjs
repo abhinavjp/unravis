@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { shadowDir } from '../conduct/shadow.mjs';
 import { runCommand } from '../lib/control.mjs';
@@ -16,6 +17,7 @@ const time = (value) => typeof value === 'string' && Number.isFinite(Date.parse(
   new Date(value).toISOString() === value;
 const prNumber = (value) => Number.isSafeInteger(value) && value > 0;
 const text = (value) => typeof value === 'string' && Boolean(value.trim());
+const missing = (value) => value == null || typeof value === 'string' && !value.trim();
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const pair = (row) => JSON.stringify([row.pr, row.head]);
 
@@ -123,6 +125,55 @@ export function readPlans({ directory = shadowDir() } = {}) {
   return withPlanLock(directory, () => readPlansLocked(directory).records);
 }
 
+// An absent, incomplete or unresolved log cannot establish that a merge was
+// human. The executor writes an intent before issuing the merge request.
+export function readFactoryMerges({ directory = path.join(process.env.LOCALAPPDATA ||
+  path.join(os.homedir(), 'AppData', 'Local'), 'Unravis', 'factory', 'conductor') } = {}) {
+  const present = (file) => {
+    try { fs.lstatSync(file); return true; } catch (error) {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    }
+  };
+  const busy = () => present(path.join(directory, 'merges.lock')) ||
+    present(path.join(directory, 'merges-unlogged.jsonl'));
+  try {
+    if (!path.isAbsolute(directory)) throw new Error('invalid merge log directory');
+    if (busy()) throw new Error('unresolved merge activity');
+    const file = path.join(directory, 'merges.jsonl');
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > 16 * 1024 * 1024) throw new Error('invalid merge log');
+    const contents = fs.readFileSync(file, 'utf8');
+    if (contents && !contents.endsWith('\n')) throw new Error('incomplete merge log');
+    const pending = new Map(), seen = new Set(), merges = [];
+    for (const line of contents ? contents.slice(0, -1).split('\n') : []) {
+      const row = JSON.parse(line);
+      if (!object(row) || !text(row.invocation) || !['intent', 'outcome'].includes(row.event)) {
+        throw new Error('invalid merge log record');
+      }
+      if (row.event === 'intent') {
+        if (seen.has(row.invocation)) throw new Error('duplicate merge intent');
+        seen.add(row.invocation);
+        pending.set(row.invocation, row);
+      } else {
+        const intent = pending.get(row.invocation);
+        if (!intent || row.pr !== intent.pr || row.head !== intent.head ||
+            !['merged', 'merged-unlogged', 'refused', 'dry-run', 'unknown'].includes(row.result)) {
+          throw new Error('invalid merge outcome');
+        }
+        pending.delete(row.invocation);
+        if (row.result === 'unknown') throw new Error('unknown merge outcome');
+        if (row.result === 'merged' || row.result === 'merged-unlogged') {
+          if (!prNumber(row.pr) || !sha(row.head)) throw new Error('invalid factory merge');
+          merges.push({ pr: row.pr, head: row.head });
+        }
+      }
+    }
+    if (pending.size || busy()) throw new Error('unresolved merge activity');
+    return merges;
+  } catch { throw new Error('merge log unreadable or activity unknown'); }
+}
+
 // input and policy have exactly the trust requirements of evaluateGuard.
 // Only the guard's actual decision is recorded, never a caller-supplied verdict.
 export function recordPlan({ pr, input, policy, timestamp }, {
@@ -133,11 +184,11 @@ export function recordPlan({ pr, input, policy, timestamp }, {
   }
   // Do not manufacture missing guard facts. Invalid but present facts are left
   // to the guard, so its hold and reasons remain part of the shadow record.
-  if (input.level == null ||
+  if (missing(input.level) ||
       ['baseSha', 'changedFiles', 'headBranch', 'headRepo', 'baseRepo', 'draft', 'mergeable']
-        .some((field) => input.pr[field] == null) ||
+        .some((field) => missing(input.pr[field])) ||
       Array.isArray(input.statuses?.entries) &&
-        input.statuses.entries.some((status) => object(status) && status.baseSha == null)) {
+        input.statuses.entries.some((status) => object(status) && missing(status.baseSha))) {
     throw new Error('missing merge guard inputs');
   }
   if (input.pr.state !== 'open' || input.pr.mergedAt != null || input.pr.closedAt != null) {
@@ -166,8 +217,9 @@ export function recordPlan({ pr, input, policy, timestamp }, {
 // For merged/closed outcomes, at is GitHub's merge/close timestamp, not observation time.
 // "held" means the owner explicitly agreed, not merely that the PR stayed open.
 // Coverage through asOf is required to establish that a later revert is absent.
-export function comparePlans({ plans, outcomes, asOf, completeThrough = null } = {}) {
-  if (!Array.isArray(plans) || !Array.isArray(outcomes) || !time(asOf) ||
+export function comparePlans({ plans, outcomes, factoryMerges = [], asOf, completeThrough = null } = {}) {
+  if (!Array.isArray(plans) || !Array.isArray(outcomes) || !Array.isArray(factoryMerges) ||
+      factoryMerges.some((row) => !object(row) || !prNumber(row.pr) || !sha(row.head)) || !time(asOf) ||
       completeThrough !== null && (!time(completeThrough) || completeThrough > asOf) ||
       plans.some((row, index) => !validPlan(row) || row.timestamp > asOf ||
         index > 0 && row.timestamp < plans[index - 1].timestamp)) throw new Error('invalid merge shadow report');
@@ -179,6 +231,7 @@ export function comparePlans({ plans, outcomes, asOf, completeThrough = null } =
     }
   }
   const complete = completeThrough === asOf;
+  const factoryPairs = new Set(factoryMerges.map(pair));
   const byPair = new Map();
   for (const event of outcomes) {
     if (event.at > asOf) continue;
@@ -195,12 +248,16 @@ export function comparePlans({ plans, outcomes, asOf, completeThrough = null } =
     const excluded = events.find((event) => event.result === 'excluded' && event.actor !== 'unknown');
     const closed = events.find((event) => event.result === 'closed' && event.actor !== 'unknown');
     let result = 'pending';
-    if (plan.plan === 'merge') {
+    const factoryDecision = events.length > 0 && factoryPairs.has(pair(plan));
+    if (factoryDecision) result = 'wrong';
+    else if (plan.plan === 'merge') {
       if (reverted || closed || !merged && (held || excluded)) result = 'wrong';
       else if (complete && merged?.actor === 'owner' && !events.some((event) => event.actor === 'unknown')) result = 'correct';
     } else if (merged && merged.actor !== 'unknown') result = 'wrong';
     else if (complete && (held || excluded || closed) && !merged && !events.some((event) => event.actor === 'unknown')) result = 'correct';
-    return { ...plan, result, matched: result === 'correct', outcomes: events.map(({ pr, head, at, result, actor, evidence }) =>
+    return { ...plan, result, matched: result === 'correct',
+      ...(factoryDecision ? { reason: 'factory merge is not a human decision' } : {}),
+      outcomes: events.map(({ pr, head, at, result, actor, evidence }) =>
       ({ pr, head, at, result, actor, evidence })) };
   });
   const correct = new Set();
@@ -250,7 +307,7 @@ function writeAtomic(file, content) {
 // level: the existing verifier also checks L1, L2, the review and the evidence.
 // Rewriting the plan artifact even below ten invalidates any older L3 evidence.
 export function writeL3Evidence({ outcomes, completeThrough, asOf = completeThrough, reviewPath }, {
-  root = process.cwd(), directory = shadowDir(), run = runCommand, now = Date.now, verifyOutcome, verifyCoverage,
+  root = process.cwd(), directory = shadowDir(), mergeLogDirectory, run = runCommand, now = Date.now, verifyOutcome, verifyCoverage,
 } = {}) {
   root = path.resolve(root);
   const planPath = `${evidenceDir}/merge-shadow-plans.json`;
@@ -273,7 +330,8 @@ export function writeL3Evidence({ outcomes, completeThrough, asOf = completeThro
     hashes[file] = hash;
   }
   const plans = readPlans({ directory }).filter((row) => row.guardTree === hashes['tools/factory/merge']);
-  const report = comparePlans({ plans, outcomes, asOf, completeThrough });
+  const factoryMerges = readFactoryMerges({ directory: mergeLogDirectory });
+  const report = comparePlans({ plans, outcomes, factoryMerges, asOf, completeThrough });
   if (!report.complete) throw new Error('merge outcome coverage is incomplete');
   if (typeof verifyOutcome !== 'function' || typeof verifyCoverage !== 'function' ||
       verifyCoverage({ plans, outcomes, asOf, completeThrough, recordedAt: new Date(clock).toISOString() }) !== true ||
@@ -287,8 +345,8 @@ export function writeL3Evidence({ outcomes, completeThrough, asOf = completeThro
   if (review?.reviewer !== 'opus' || review?.status !== 'approved' || !object(review.treeHash) ||
       Object.keys(review.treeHash).length !== paths.length ||
       paths.some((file) => review.treeHash[file] !== hashes[file])) throw new Error('Opus review missing or invalid');
-  const planText = `${JSON.stringify(report.comparisons.map(({ pr, head, guardTree, plan, matched, timestamp, reasons, result, outcomes }) =>
-    ({ pr, head, guardTree, plan, matched, timestamp, reasons, result, outcomes })))}\n`;
+  const planText = `${JSON.stringify(report.comparisons.map(({ pr, head, guardTree, plan, matched, timestamp, reasons, result, reason, outcomes }) =>
+    ({ pr, head, guardTree, plan, matched, timestamp, reasons, result, ...(reason ? { reason } : {}), outcomes })))}\n`;
   const evidence = { subject: { paths, treeHash: hashes }, mergePlans: { path: planPath, sha256: digest(planText) },
     opusReview: { path: reviewPath, sha256: digest(reviewText) } };
   const target = path.join(root, ...evidenceDir.split('/'));
