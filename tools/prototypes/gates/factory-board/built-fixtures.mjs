@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { collect } from '../../../factory/board/collect.mjs';
+import { registerActions } from '../../../factory/board/actions.mjs';
 
 const capture = new URL('../../../../docs/prototypes/factory-board/capture/snapshot.json', import.meta.url);
 const prototype = new URL('../../../../docs/prototypes/factory-board/factory-board-prototype.html', import.meta.url);
@@ -34,6 +35,21 @@ export async function partialFixtureSnapshot() {
     daily: { generatedAt: source.capturedAt, items: [...source.items, complete.context.repo.factoryComplete] } });
 }
 
+// The built board's bootstrap refuses a snapshot that is not signed with the
+// revision header the production server sends. Ask the production action
+// library for that revision (the same function the server calls) rather than
+// re-implementing the rule, so the stubbed answer is shaped like the real one.
+let revisionOf;
+async function fixtureRevision() {
+  const snapshot = await fixtureSnapshot();
+  if (!revisionOf) {
+    const actions = registerActions({ register() {}, snapshot: async () => snapshot, refresh: async () => snapshot });
+    revisionOf = actions.revision;
+    actions.close();
+  }
+  return revisionOf(snapshot);
+}
+
 export async function configureBuilt(page, fixture, url, clock) {
   const target = new URL(url);
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || target.username || target.password) {
@@ -41,10 +57,11 @@ export async function configureBuilt(page, fixture, url, clock) {
   }
   await page.clock.setFixedTime(new Date(clock));
   const snapshot = await fixtureSnapshot();
+  const revision = await fixtureRevision();
   await page.route('**/*', async (route) => {
     const request = new URL(route.request().url());
     if (request.origin !== target.origin) return route.abort('blockedbyclient');
-    if (request.pathname === '/api/snapshot') return route.fulfill({ json: snapshot });
+    if (request.pathname === '/api/snapshot') return route.fulfill({ json: snapshot, headers: { 'x-board-revision': revision } });
     return route.continue();
   });
 }
