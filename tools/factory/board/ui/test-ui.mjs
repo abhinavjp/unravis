@@ -415,6 +415,8 @@ for (const type of ['ask-preview', 'ask-confirm', 'run', 'answer', 'approve', 't
       } else {
         assert.match(ui.element('dlg').innerHTML, /data-testid="action-status"/u);
       }
+      // A write must not advance the tab's revision while its pages still show the old data (next action gets 409 and reloads).
+      if (outcome === 'success' && type !== 'ask-preview') assert.equal(ui.window?.__BOARD_REVISION__ ?? 'b'.repeat(64), 'b'.repeat(64));
     });
   }
 }
