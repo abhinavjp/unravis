@@ -392,7 +392,7 @@ var (
 		// The three IIS queue totals of the Blackbox http group (Windows counter names, and its own derived rate).
 		"Requests In Application Queue", "Current Blocked Async I/O Requests", "Blocked Async I/O Requests/sec",
 		// More host figures the Blackbox reads (memory lists, CPU utility) and two it sums or converts itself.
-		"Modified Page List Bytes", "% Processor Utility", "Standby Bytes", "Memory Ballooned")
+		"Modified Page List Bytes", "% Processor Utility", "% Processor Performance", "Standby Bytes", "Memory Ballooned")
 )
 
 var counterObjectCanon = canonicalValues(counterObjects)
