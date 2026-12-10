@@ -1,0 +1,1276 @@
+[
+  {
+    "id": "e67931311381a09b5161e9f73890d9f5fa47a9ede5f1feb85136920fdc5c666e",
+    "key": "[\"bl-1002-iis-log-chart\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1002-iis-log-chart",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "ff94c076c75e59f74c030118af4da73bcb2344f40b93f4687463c50c955d8c94",
+    "key": "[\"bl-1003-iis-queue-chart\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1003-iis-queue-chart",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "24fba64b9274b37197477991bb94367caef8f9bc87a56b2d47730076ada3516b",
+    "key": "[\"bl-1004-sql-deadlocks-top-statements\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1004-sql-deadlocks-top-statements",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "f93793abbc87f165024f5d72a0bdc3079eff4cfda6515ca368086d5fdb41a0c0",
+    "key": "[\"bl-1005-coverage-screen\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1005-coverage-screen",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "50f67afaa53e29c7d401366cc3e5ce67b43087123d644a5217d0741a7694114c",
+    "key": "[\"bl-1006-bulk-add-sources\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1006-bulk-add-sources",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "13510b990557e3f9eb08be611346162390d10141e8dfd147b31ce9510b6cf99c",
+    "key": "[\"bl-1007-ai-readable-mark\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1007-ai-readable-mark",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "e189db711441a53c3909be22aa1190a681de1ae8d4a4c84cc88204a7bfa395a0",
+    "key": "[\"bl-1008-service-state-recorder\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1008-service-state-recorder",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "d488afd339643831b300b3c24d6d71e3f3195b51b7575fe17ed2f06828d5d840",
+    "key": "[\"bl-1009-fast-paths\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1009-fast-paths",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "b982b3d874410a85c10663b3efb513958473673d536e95de45a5e07d81735c55",
+    "key": "[\"bl-1010-central-pull\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1010-central-pull",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "a0ef7a5ae3f882baaf30f51c1e0b0ffc4e1691ccba2614166ebd7dbb351d5d62",
+    "key": "[\"bl-1012-ranked-answers\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl-1012-ranked-answers",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "aa4f3ca44a8fcb572b2e1c0925bf73bd731f85030249f8702f1279b4221cb798",
+    "key": "[\"bl-1022-logs-diag\",\"merge-unverified\",860]",
+    "kind": "wait",
+    "item": "bl-1022-logs-diag",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "3320d88f4f53cc473376ce8eba852e39a896bde8a5c33a1da76eafba056111de",
+    "key": "[\"bl1000-flaky-tests\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "bl1000-flaky-tests",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "34dce5d12c5dc35d8211712033293dc6ecf97f4865adab4b464e94217389fd63",
+    "key": "[\"blackbox-open-charts\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "blackbox-open-charts",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "4aa6e7af323e2900970fb41e38e2cdd7119d112a73543e56e1908f5684be5765",
+    "key": "[\"blackbox-wizard-popup\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "blackbox-wizard-popup",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "ac10b148bd4841b4f95f5339a48d7a135e9221d45c7399234ae8e854ccd66e19",
+    "key": "[\"blackbox-wizard-popup\",\"unlinked\"]",
+    "kind": "wait",
+    "item": "blackbox-wizard-popup",
+    "why": "Unlinked work item",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Unlinked work item",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "27df1546765036813a2eca905bc7c40b70ebe498cba93dd03cbf14b95fca8490",
+    "key": "[\"charts-engine-hardening\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "charts-engine-hardening",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "392acdc386f2ccfb3583beb3e5ff7ecd64f591d75865990e5306d3213947106d",
+    "key": "[\"charts-engine-hardening\",\"unlinked\"]",
+    "kind": "wait",
+    "item": "charts-engine-hardening",
+    "why": "Unlinked work item",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Unlinked work item",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "712785fbc13240fa9d47b71a00908dc18887e1e96c1d52b9c41dd5279ef2df7f",
+    "key": "[\"ci-fix-ops-acl-1796600000\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ci-fix-ops-acl-1796600000",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "478da3fceb7bdfb3832e3b89242a876ec19a494951e9e812ca2e9031c8833e65",
+    "key": "[\"connect-tour-restore-p1\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "connect-tour-restore-p1",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "f6306b3b536b2d18fb52a107ea32f000d814011227ad38545d5839ec3d0a0f2a",
+    "key": "[\"connect-wording-w2\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "connect-wording-w2",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "581851f45a1cee7465258e54523c56b694fca6dd2d592cef32d1f78eb5495e91",
+    "key": "[\"factory-board\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "factory-board",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "85ba8775a71cab07de89e76553b76508b45316b2a8c73864866e18ef2a1257f1",
+    "key": "[\"factory-complete\",\"merge-unverified\",822]",
+    "kind": "wait",
+    "item": "factory-complete",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "5d7cb66341a9f49aad30ec0c3bdd50c8871854d33108b32ee8da22b797cca7b3",
+    "key": "[\"fix-bbpath-reader-race\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "fix-bbpath-reader-race",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "bf3ace1a0083e0738a072732291360364205ee7d73f0e0a76ef75a26db6b30fc",
+    "key": "[\"gate-speed-n3\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "gate-speed-n3",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "bd03b92ce12b72b0ac62df803f876243f4f6b8b0272e9af56b2b01a22f17bac9",
+    "key": "[\"hidden-consoles\",\"pr-ambiguous\"]",
+    "kind": "wait",
+    "item": "hidden-consoles",
+    "why": "Multiple pull requests match this item",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Multiple pull requests match this item",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "36e14321e57a6340a6b061475ab7aae080a71a79f7114f6659c95f2abf7a55c2",
+    "key": "[\"hidden-consoles-followup\",\"merge-unverified\",863]",
+    "kind": "wait",
+    "item": "hidden-consoles-followup",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "32b789da406c018cf3ecd084cf1c24b23441811cf1fd90bce267f7f6dd901d35",
+    "key": "[\"import-popup\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "import-popup",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "263098919d04991625bcbc2682a0f0aa43515db04bf101b8d4874fab7ecedc1c",
+    "key": "[\"import-popup\",\"unlinked\"]",
+    "kind": "wait",
+    "item": "import-popup",
+    "why": "Unlinked work item",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Unlinked work item",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "ff179143be6a54655f348868d31a471780083e15cbebca287d3d1e11dce74c54",
+    "key": "[\"investigation-timeline\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "investigation-timeline",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "42e0264e4e866c82ccd40639e96bc2cf0e3d0db006260103079d40d5f94ba777",
+    "key": "[\"investigation-timeline\",\"unlinked\"]",
+    "kind": "wait",
+    "item": "investigation-timeline",
+    "why": "Unlinked work item",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Unlinked work item",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "ddf4b79e309565bec036988439b065cddfcaf8f835689b86925d36a26ec96f4e",
+    "key": "[\"keeper-setup-button\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "keeper-setup-button",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "5c59a0fa7a12f72263a290f1a3d2f0597b587d88f156f63ef4405f2365d5a202",
+    "key": "[\"localci-timeout-l1\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "localci-timeout-l1",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "2f060c208c5de8da09329bbaed9f6f9b0e810dc5ea3176fd3e0656f13e50fcbd",
+    "key": "[\"merge\",865,\"4812b58b8b98ca874399b68fe2da46150cebb96f\"]",
+    "kind": "wait",
+    "item": null,
+    "why": "PR #865: merge guard hold (level below 2; Trusted author policy is unknown; PR author is not the owner or factory; PR is not mergeable or mergeability is unknown; excluded path: .forge/rc87-plan/decisions/R1.round.json; excluded path: .forge/rc87-plan/goal.md; excluded path: .forge/rc87-plan/state.json; excluded path: docs/releases/RC87-PLAN.md; excluded path: docs/releases/build-rc87-plan.mjs; excluded path: docs/releases/build-rc87-round.mjs; excluded path: docs/releases/rc87-decisions.json; excluded path: docs/releases/rc87-explorer.html; excluded path: docs/releases/rc87-groomed.json; excluded path: docs/releases/rc87-round.json; Blockers are unknown or incomplete at head; Risk classification is unknown or incomplete at head; Trusted required gate list is unknown or incomplete; Gate statuses are unknown or incomplete at head); shadow plan not recorded",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "level": 3,
+      "verdict": {
+        "decision": "hold",
+        "reasons": [
+          "level below 2",
+          "Trusted author policy is unknown",
+          "PR author is not the owner or factory",
+          "PR is not mergeable or mergeability is unknown",
+          "excluded path: .forge/rc87-plan/decisions/R1.round.json",
+          "excluded path: .forge/rc87-plan/goal.md",
+          "excluded path: .forge/rc87-plan/state.json",
+          "excluded path: docs/releases/RC87-PLAN.md",
+          "excluded path: docs/releases/build-rc87-plan.mjs",
+          "excluded path: docs/releases/build-rc87-round.mjs",
+          "excluded path: docs/releases/rc87-decisions.json",
+          "excluded path: docs/releases/rc87-explorer.html",
+          "excluded path: docs/releases/rc87-groomed.json",
+          "excluded path: docs/releases/rc87-round.json",
+          "Blockers are unknown or incomplete at head",
+          "Risk classification is unknown or incomplete at head",
+          "Trusted required gate list is unknown or incomplete",
+          "Gate statuses are unknown or incomplete at head"
+        ]
+      },
+      "recorded": false,
+      "eligible": false
+    },
+    "evidence": []
+  },
+  {
+    "id": "5f28304dffe2ee45e99a0d98c7732e1bcd9f054781ecc930385cfbf15d6f8614",
+    "key": "[\"merge\",876,\"310617d0b1bcb29ee3211227831c89d50c408b16\"]",
+    "kind": "wait",
+    "item": null,
+    "why": "PR #876: merge guard hold (level below 2; Trusted author policy is unknown; PR author is not the owner or factory; excluded path: .forge/rc87-cpu-perf-counter/state.json; excluded path: web/tests/blackbox.charts.test.cjs; Blockers are unknown or incomplete at head; Risk classification is unknown or incomplete at head; Trusted required gate list is unknown or incomplete; Gate statuses are unknown or incomplete at head)",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "level": 3,
+      "verdict": {
+        "decision": "hold",
+        "reasons": [
+          "level below 2",
+          "Trusted author policy is unknown",
+          "PR author is not the owner or factory",
+          "excluded path: .forge/rc87-cpu-perf-counter/state.json",
+          "excluded path: web/tests/blackbox.charts.test.cjs",
+          "Blockers are unknown or incomplete at head",
+          "Risk classification is unknown or incomplete at head",
+          "Trusted required gate list is unknown or incomplete",
+          "Gate statuses are unknown or incomplete at head"
+        ]
+      },
+      "recorded": true,
+      "eligible": false
+    },
+    "evidence": []
+  },
+  {
+    "id": "dd9cb544cf52729dcab36f034709322ac1c4df1524f726244f48072d9e11e804",
+    "key": "[\"merge\",877,\"f5acf3559b7538705c9ae7bba892b49cadc46213\"]",
+    "kind": "wait",
+    "item": null,
+    "why": "PR #877: merge guard hold (level below 2; Trusted author policy is unknown; PR author is not the owner or factory; PR head branch is not a claude branch; excluded path: .forge/factory-complete/phases/03-planner/progress.md; excluded path: .forge/factory-complete/phases/10-dispatcher/progress.md; excluded path: .forge/factory-complete/phases/18-integration/progress.md; excluded path: docs/factory/vision/RESIDUAL-RISKS.md; excluded path: tools/ci/tool-tests.txt; excluded path: tools/factory/conduct/conduct.mjs; excluded path: tools/factory/conduct/fixtures/chaos/child.mjs; excluded path: tools/factory/conduct/fixtures/chaos/harness.mjs; excluded path: tools/factory/conduct/planner.mjs; excluded path: tools/factory/conduct/starter.mjs; excluded path: tools/factory/conduct/test-chaos.mjs; excluded path: tools/factory/conduct/test-wiring-3.mjs; excluded path: tools/factory/dispatch/test-transport-pc.mjs; excluded path: tools/factory/dispatch/transport-pc.mjs; excluded path: tools/factory/merge/shadow.mjs; excluded path: tools/factory/merge/test-shadow.mjs; excluded path: tools/factory/merge/test-wiring.mjs; Blockers are unknown or incomplete at head; Risk classification is unknown or incomplete at head; Trusted required gate list is unknown or incomplete; Gate statuses are unknown or incomplete at head)",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "level": 3,
+      "verdict": {
+        "decision": "hold",
+        "reasons": [
+          "level below 2",
+          "Trusted author policy is unknown",
+          "PR author is not the owner or factory",
+          "PR head branch is not a claude branch",
+          "excluded path: .forge/factory-complete/phases/03-planner/progress.md",
+          "excluded path: .forge/factory-complete/phases/10-dispatcher/progress.md",
+          "excluded path: .forge/factory-complete/phases/18-integration/progress.md",
+          "excluded path: docs/factory/vision/RESIDUAL-RISKS.md",
+          "excluded path: tools/ci/tool-tests.txt",
+          "excluded path: tools/factory/conduct/conduct.mjs",
+          "excluded path: tools/factory/conduct/fixtures/chaos/child.mjs",
+          "excluded path: tools/factory/conduct/fixtures/chaos/harness.mjs",
+          "excluded path: tools/factory/conduct/planner.mjs",
+          "excluded path: tools/factory/conduct/starter.mjs",
+          "excluded path: tools/factory/conduct/test-chaos.mjs",
+          "excluded path: tools/factory/conduct/test-wiring-3.mjs",
+          "excluded path: tools/factory/dispatch/test-transport-pc.mjs",
+          "excluded path: tools/factory/dispatch/transport-pc.mjs",
+          "excluded path: tools/factory/merge/shadow.mjs",
+          "excluded path: tools/factory/merge/test-shadow.mjs",
+          "excluded path: tools/factory/merge/test-wiring.mjs",
+          "Blockers are unknown or incomplete at head",
+          "Risk classification is unknown or incomplete at head",
+          "Trusted required gate list is unknown or incomplete",
+          "Gate statuses are unknown or incomplete at head"
+        ]
+      },
+      "recorded": true,
+      "eligible": false
+    },
+    "evidence": []
+  },
+  {
+    "id": "a7a5170b69d2d5e28fb6ff0a395c1a9135e1a56b687501054ccae800723558e4",
+    "key": "[\"observation\",\"github\"]",
+    "kind": "wait",
+    "item": null,
+    "why": "GitHub pull list is incomplete",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "GitHub pull list is incomplete",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "e82243d5af2283224b9236e9810aae8c4548a730a526a91e530af196c0109d4d",
+    "key": "[\"open-charts-pr\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "open-charts-pr",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "5b6866b508428eac03ad56f51242747d58a86acada809d9a21a3f1c1d92b2b33",
+    "key": "[\"ops-auditlog-chain\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-auditlog-chain",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "5a4f92ee5096dabf6d68d919bf5ccc5bab6d52eb4ce59bf3a668aafd9cf3fbb4",
+    "key": "[\"ops-installer-pin\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-installer-pin",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "c266644907e26b3f231f248d4027102700124d6ffbc55ea4cd4a83a1dcddb89e",
+    "key": "[\"ops-keeper-hardening\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-keeper-hardening",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "636ba7fb5f4fe854868f50049439022d056242d949cbc8e1d0a6a66cee3ed818",
+    "key": "[\"ops-lint-windows-1796587639\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-lint-windows-1796587639",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "5aebe745fda5e9913a607c04df9255f3796c0bc5007717d4964ba7beef96faed",
+    "key": "[\"ops-live-f2\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-live-f2",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "2376c05d9e4273c630fd2176870dea83eb9103a2bc5f0ea6f3813d2c285da7eb",
+    "key": "[\"ops-r4a-keeper-caller\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-r4a-keeper-caller",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "b41ffa1d35662545cb6015671017d161954a4a6be847b43a3d5c0f342fdb5e15",
+    "key": "[\"ops-r4b-live-reader\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-r4b-live-reader",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "a0034bb4006a5e05c0f3c7dda0e4fd9be85bca66bf54b4bfb00e7be4407e3022",
+    "key": "[\"ops-r4b-mark-cli\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-r4b-mark-cli",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "3fc484b899900c3f9f31c55a82fab4779b2a8dc3d0ab02465f9db77b3938854a",
+    "key": "[\"ops-r4b-policy-keeper\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "ops-r4b-policy-keeper",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "ac6282ecafdc87fd1d63a397672c4cc1786c2f98679454e4518134ff7a5e34b2",
+    "key": "[\"pr-289-fast-gate-manual\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "pr-289-fast-gate-manual",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "977d0bc8ed0c6611b9e2cf332ce24be898f7a09e9de863ec37565f5b1e823c62",
+    "key": "[\"pr-636-update-reload\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "pr-636-update-reload",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "530cb86beabca9085eeec0041c64711ab4243eca3198db04d2ba92ecc6feb10c",
+    "key": "[\"pr-693-bb-status-fidelity\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "pr-693-bb-status-fidelity",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "598cd99a937c4db233cda260814c031f546e219fb83ed4d55d0f74f7257aea9c",
+    "key": "[\"pr-714-iis-queue-counters\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "pr-714-iis-queue-counters",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "0a64c36c44b06c53cac51e1f8c7b5ba8f2d73e165978b436464f9b7380a6ac58",
+    "key": "[\"pr-723-retention-live-hosts\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "pr-723-retention-live-hosts",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "388a2774fb23d4093565957e02f152376ffc6f072a56153578e2dcc7b1915981",
+    "key": "[\"project-thread-mnrbgu\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "project-thread-mnrbgu",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "d147dc36db9f67d3888e75e11b521e2939c9edd2ecb5a97c929d5354f921abee",
+    "key": "[\"project-thread-mnrbgu-2\",\"merge-unverified\",834]",
+    "kind": "wait",
+    "item": "project-thread-mnrbgu-2",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "4c02aacf142dda38bc43a6faf05a6ca564dd81a06bdf7db4e1f2883fe3d40e0c",
+    "key": "[\"project-thread-mnrbgu-4\",\"merge-unverified\",844]",
+    "kind": "wait",
+    "item": "project-thread-mnrbgu-4",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "69836611adbc93387a4a7ff11bbfd408dd1c7bee96c2f863fc1f1ef838954517",
+    "key": "[\"rc84-bl1002-p01-iis-series-keys\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "rc84-bl1002-p01-iis-series-keys",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "438255a3db251f5d8e773a0edfdfdd351321c042d2dc064d42c6dbfcbf319c4b",
+    "key": "[\"rc84-bl1002-p02-demo-iis\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "rc84-bl1002-p02-demo-iis",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "65a49898940add34d78d01597ef40e3c4ddc574e70f0d278842b536d6c49f01c",
+    "key": "[\"rc84-bl1002-p03-doors\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "rc84-bl1002-p03-doors",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "8be2afa3e7ab48c28c68886bef6e06007df9e489608c4c61937154fd3a3721f1",
+    "key": "[\"rc84-bl1002-p14-left-out\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "rc84-bl1002-p14-left-out",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "8dff86888cb1eaa0deaf4c775481cffe431b479edbdb63eee6703020c37f7914",
+    "key": "[\"rc84-bl1005-p01-coverage-core\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "rc84-bl1005-p01-coverage-core",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "ced4c2087c2f9c91d738abcc3e8f8c1ed366fb3d9fa2881825534e597cba05b6",
+    "key": "[\"rc84-bl1009-p03-minute-fold\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "rc84-bl1009-p03-minute-fold",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "e61f642dae4b83410ed804f2d3a9003be0d0ec64e7cd1065d83447fe845f4605",
+    "key": "[\"rc84-bl1009-p15-audit-planner\",\"merge-unverified\",819]",
+    "kind": "wait",
+    "item": "rc84-bl1009-p15-audit-planner",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "da451dc1187168291ceaa38d69e34e62fbdb8031730699ea78b7273cdb3a4a47",
+    "key": "[\"rc87-bl812-load-not-duration\",\"merge-unverified\",866]",
+    "kind": "wait",
+    "item": "rc87-bl812-load-not-duration",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "382664171b51a2264f50fb5c9bdaca4b6fc0efcc560a0364ba3103434c89edf1",
+    "key": "[\"rc87-cpu-perf-counter\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "rc87-cpu-perf-counter",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "3fc51d32db1c32b189f07fdd28a7bec9a50977b4703ddc396011ce86419357e1",
+    "key": "[\"rc87-iis-site-names\",\"merge-unverified\",861]",
+    "kind": "wait",
+    "item": "rc87-iis-site-names",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "daac2f93d3ac27ff233b6667065a9bba59fc913a4381bf3e8def5e2bf07ee699",
+    "key": "[\"rc87-plan\",\"no-branch\"]",
+    "kind": "wait",
+    "item": "rc87-plan",
+    "why": "No verified open pull request branch",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "No verified open pull request branch",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "2d2310c599b7a8d8d9643684874d28b82fefd261174fc6f931a50f499d0bce77",
+    "key": "[\"rc87-proc-cap-measure\",\"merge-unverified\",871]",
+    "kind": "wait",
+    "item": "rc87-proc-cap-measure",
+    "why": "Pull list is incomplete, so the merged branch match is unverified",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "recheck",
+      "at": "2026-12-10T02:24:07.373Z"
+    },
+    "guard": {
+      "reason": "Pull list is incomplete, so the merged branch match is unverified",
+      "recheckAt": "2026-12-10T02:24:07.373Z"
+    },
+    "evidence": []
+  },
+  {
+    "id": "6076b98cbe362c6c76367fbeeaec2cf1be7ad25560416122d9c5a221e6d9e75d",
+    "key": "summary-2026-12-10",
+    "kind": "note",
+    "item": null,
+    "why": "Daily decisions and factory health summary",
+    "since": "2026-12-10T02:14:07.373Z",
+    "command": {
+      "type": "write-daily-summary",
+      "filename": "summary-2026-12-10.json",
+      "content": {
+        "date": "2026-12-10",
+        "decisions": [],
+        "health": [
+          {
+            "kind": "starter-unknown",
+            "reason": "Requests or pull requests are unknown or incomplete",
+            "since": "2026-12-10T02:14:07.373Z",
+            "evidence": [
+              "docs/BACKLOG.md"
+            ]
+          },
+          {
+            "kind": "advisory-red-workflow",
+            "workflow": "Nightly fuzz",
+            "since": "2026-12-09T15:05:45Z",
+            "evidence": [
+              "https://github.com/abhinavjp/unravis/actions/runs/48331948985"
+            ]
+          },
+          {
+            "kind": "advisory-red-workflow",
+            "workflow": "UI audit",
+            "since": "2026-12-07T13:22:12Z",
+            "evidence": [
+              "https://github.com/abhinavjp/unravis/actions/runs/47829803011"
+            ]
+          },
+          {
+            "kind": "watchdog-unknown",
+            "reason": "escalation.json missing",
+            "since": "2026-12-10T02:13:44.785Z",
+            "evidence": []
+          },
+          {
+            "kind": "planner-health",
+            "reason": "GitHub pull list is incomplete",
+            "since": "2026-12-10T02:14:07.373Z",
+            "evidence": []
+          },
+          {
+            "kind": "planner-health",
+            "reason": "Unlinked work item",
+            "since": "2026-12-10T02:14:07.373Z",
+            "evidence": []
+          },
+          {
+            "kind": "planner-health",
+            "reason": "Unlinked work item",
+            "since": "2026-12-10T02:14:07.373Z",
+            "evidence": []
+          },
+          {
+            "kind": "planner-health",
+            "reason": "Unlinked work item",
+            "since": "2026-12-10T02:14:07.373Z",
+            "evidence": []
+          },
+          {
+            "kind": "planner-health",
+            "reason": "Unlinked work item",
+            "since": "2026-12-10T02:14:07.373Z",
+            "evidence": []
+          }
+        ]
+      }
+    },
+    "guard": {
+      "local": true
+    },
+    "evidence": []
+  }
+]
