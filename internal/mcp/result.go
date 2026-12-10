@@ -73,9 +73,11 @@ var toolShapes = map[string]shape{
 	},
 	"audit_compare": {
 		rows: "groups", offsetPaged: true,
-		untrusted: withSources("groups[].key", "groups[].controller", "groups[].action", "groups[].kind", "groups[].outcome"),
-		stable:    []string{"groups", "matchedGroups", "totalGroups", "offset", "nextOffset", "sort", "resultId", "query", "sources", "quality", "comparableGroups", "groupsWithoutReliableRatio", "recordedEvents", "approximate", "expiresInSeconds", "interpretation"},
-		hint:      "read the rest with audit_get_groups from nextOffset, or lower limit",
+		untrusted: withSources("groups[].key", "groups[].controller", "groups[].action", "groups[].kind", "groups[].outcome",
+			"overview[].kind", "rollups[].controller", "rollups[].action", "rollups[].kind", "requestVolume[].controller", "requestVolume[].action", "warnings[]"),
+		stable: []string{"groups", "matchedGroups", "totalGroups", "offset", "nextOffset", "sort", "resultId", "query", "sources", "quality", "comparableGroups", "groupsWithoutReliableRatio", "recordedEvents", "approximate",
+			"overview", "rollups", "loadWindows", "requestVolume", "timings", "warnings", "answerCounts", "expiresInSeconds", "interpretation"},
+		hint: "read the rest with audit_get_groups from nextOffset, or lower limit",
 	},
 	"audit_get_groups": {
 		rows: "groups", offsetPaged: true,

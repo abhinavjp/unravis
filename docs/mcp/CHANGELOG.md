@@ -6,6 +6,18 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 11
+
+BL-1047 and BL-1050 (gap audit GAP-01 and GAP-04): `audit_compare` and `audit_get_groups` rank by `impact` by default, and `audit_compare` returns the first-view fields of the dashboard.
+
+- `sort` has a new value, `impact` (the extra waiting: the current mean minus the reference mean, times the current request count; `impactMs` on a group), and it is now the default for `audit_compare` and `audit_get_groups`, the order the screen's "Extra waiting" uses. `p95_delta_ms`, `p95_ratio` and `current_count` still work when named. A caller that sent no `sort` now gets a different order, which is why this is a bump. A group that was not compared has no impact and sorts last.
+- `audit_compare` returns six more lists from the same analysis the `/api/analyze` screen route answers, all capped: `overview` (one row per request kind with its reference window and deltas, at most four), `rollups` (one row per API and kind, the busiest 100 by events), `loadWindows` (request count and timing per time slot, the busiest 120, without the histogram), `requestVolume` (starts per API per slot, the largest 200), `timings` (database read time per source and period) and `warnings` (at most 20, each cut to 500 bytes), plus `answerCounts` (how many rows each list held before the cap). The six together are held to 48 KiB of JSON (about 100 KiB on the wire, where the answer is sent twice), inside the 256 KiB frame budget. Names and warnings are audit data and are listed under `untrusted.paths`. On a host grant with small-count suppression a row that rests on a count below the minimum is left out.
+- The description of `audit_compare` no longer points at a rollup that was never returned.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_check_connection`, `blackbox_get_fix_script`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`, `ops_live`, `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 10
 
 BL-1022: five read-only tools that are the MCP door of `unravis logs` and `unravis diag` (docs/ops/LOGS-AND-DIAGNOSTICS.md): `logs_list`, `logs_tail`, `logs_search`, `diag_status` and `diag_bundle`. They let an AI that is helping fetch Unravis's own logs and a one-page health picture itself, instead of asking the person to run a command and paste the output. Like the ops tools they start the signed `bin\unravis.exe logs ... --json` (or `diag ...`) as a child process with a fixed argument list, so the command line's rules hold by construction.

@@ -148,7 +148,7 @@
       },
       {
         "name": "audit_compare",
-        "summary": "Compare how slow each API was in one period against an earlier reference period. Returns ranked groups and a resultId.",
+        "summary": "Compare how slow each API was in one period against an earlier reference period. Returns groups ranked by extra waiting (sort impact, the screen's order) and a resultId, plus the screen's first-view fields: overview, per-API rollups, load windows, request volume, timings and warnings.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -320,7 +320,7 @@
           },
           {
             "name": "sort",
-            "type": "enum p95_delta_ms|p95_ratio|current_count",
+            "type": "enum impact|p95_delta_ms|p95_ratio|current_count",
             "required": false
           }
         ],
@@ -338,13 +338,15 @@
             "metric": "total",
             "bucketSeconds": 60
           },
-          "limit": 20
+          "limit": 20,
+          "sort": "impact"
         },
         "limits": [
           "one comparison at a time: a second one is refused, not queued",
           "can take up to five minutes; give the client a timeout of at least 310 seconds",
           "each source is queried once per period",
-          "only the latest result is kept, for ten minutes"
+          "only the latest result is kept, for ten minutes",
+          "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"
         ],
         "refuses": [
           "user ids, user agents, IP addresses, URLs and audit ids: they read hidden-<rank> and cannot be filtered on, unless the app was started with --mcp-allow-identifiers"
@@ -385,7 +387,7 @@
           },
           {
             "name": "sort",
-            "type": "enum p95_delta_ms|p95_ratio|current_count",
+            "type": "enum impact|p95_delta_ms|p95_ratio|current_count",
             "required": false
           },
           {
@@ -397,7 +399,7 @@
         "example": {
           "resultId": "<resultId>",
           "limit": 20,
-          "sort": "p95_delta_ms"
+          "sort": "impact"
         },
         "limits": [
           "20 groups a page by default"
@@ -2110,7 +2112,7 @@
             "name": "--sort",
             "type": "string",
             "required": false,
-            "description": "order: p95_delta_ms, p95_ratio or current_count"
+            "description": "order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count"
           },
           {
             "name": "--status-code",
@@ -2199,7 +2201,7 @@
             "name": "--sort",
             "type": "string",
             "required": false,
-            "description": "order: p95_delta_ms, p95_ratio or current_count"
+            "description": "order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count"
           },
           {
             "name": "--state",

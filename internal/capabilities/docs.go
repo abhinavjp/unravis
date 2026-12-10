@@ -45,16 +45,16 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"credentials and connection details: only labels and ids come back"},
 	},
 	"audit_compare": {
-		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns ranked groups and a resultId.",
+		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns groups ranked by extra waiting (sort impact, the screen's order) and a resultId, plus the screen's first-view fields: overview, per-API rollups, load windows, request volume, timings and warnings.",
 		Needs:   []string{"app", "sources"},
-		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":60},"limit":20}`,
-		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes"},
+		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":60},"limit":20,"sort":"impact"}`,
+		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit_get_groups": {
 		Summary: "Page, search and sort the groups of the latest comparison. No new query on the sources.",
 		Needs:   []string{"result"},
-		Example: `{"resultId":"<resultId>","limit":20,"sort":"p95_delta_ms"}`,
+		Example: `{"resultId":"<resultId>","limit":20,"sort":"impact"}`,
 		Limits:  []string{"20 groups a page by default"},
 	},
 	"audit_get_timeline": {

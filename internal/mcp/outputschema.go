@@ -26,6 +26,8 @@ var stableTypes = map[string]map[string]any{
 		"sources": jsonType("array", "null"), "quality": jsonType("object"), "comparableGroups": jsonType("integer"),
 		"groupsWithoutReliableRatio": jsonType("integer"), "recordedEvents": jsonType("object"), "approximate": jsonType("boolean"),
 		"expiresInSeconds": jsonType("integer"), "interpretation": jsonType("string"), "provenance": jsonType("array"),
+		"overview": jsonType("array"), "rollups": jsonType("array"), "loadWindows": jsonType("array"), "requestVolume": jsonType("array"), "timings": jsonType("array"),
+		"warnings": jsonType("array"), "answerCounts": jsonType("object"),
 	},
 	"audit_get_groups": {
 		"groups": jsonType("array"), "matchedGroups": jsonType("integer"), "totalGroups": jsonType("integer"), "offset": jsonType("integer"),
