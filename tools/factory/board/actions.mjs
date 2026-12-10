@@ -1,0 +1,260 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createStore } from '../dispatch/store.mjs';
+import { fillPrompt } from '../dispatch/fill.mjs';
+import { execute } from '../conduct/executor.mjs';
+import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
+import { observe } from '../observe/index.mjs';
+import { createRunner } from '../observe/lib.mjs';
+import { recordTouch } from '../touch/touch.mjs';
+import { readRounds } from '../rounds/read.mjs';
+import { startServer } from '../../decisions/lib/serve.mjs';
+
+const limit = 16 * 1024;
+const id = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/u.test(v);
+const hash = (v) => createHash('sha256').update(v).digest('hex');
+const revision = (snapshot) => hash(JSON.stringify(snapshot));
+const own = (object, keys) => object && typeof object === 'object' && !Array.isArray(object) &&
+  Object.keys(object).length === keys.length && keys.every((key) => Object.hasOwn(object, key));
+const json = (res, status, value) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff' });
+  res.end(JSON.stringify(value));
+};
+
+async function body(req) {
+  if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(req.headers['content-type'] ?? '')) {
+    return { error: 415 };
+  }
+  if (Number(req.headers['content-length'] ?? 0) > limit) return { error: 413 };
+  const chunks = [];
+  let size = 0, oversized = false;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) oversized = true;
+    else chunks.push(chunk);
+  }
+  if (oversized) return { error: 413 };
+  try { return { value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))) }; }
+  catch { return { error: 400 }; }
+}
+
+function requestFor(action) {
+  const template = action?.requestTemplate;
+  if (action?.kind !== 'claude' || !template || typeof action.key !== 'string') return null;
+  if (template.kind === 'implement') {
+    return { actionKey: action.key, kind: 'implement', title: template.title ?? action.why,
+      promptRef: 'implement', context: { ...template, gate: 'implement' } };
+  }
+  if (template.kind !== 'judge' || !['spec', 'plan', 'review', 'diagnose', 'round-prep'].includes(template.promptRef)) return null;
+  return { actionKey: action.key, kind: 'judge', title: action.why,
+    promptRef: template.promptRef, context: template.context };
+}
+
+// This runner is shared by authority checks and the executor. The board has no
+// authority to publish statuses, push, or invoke arbitrary GitHub commands.
+function noGithubWrites(run) {
+  return (command, args, root) => {
+    if (command === 'gh') return { status: 1, stdout: '' };
+    if (command === 'git' && args[0] === 'push') return { status: 1, stdout: '' };
+    return run(command, args, root);
+  };
+}
+
+async function observeForBoard(root) {
+  const exec = promisify(execFile);
+  const runner = createRunner({ exec: (command, args, options) =>
+    exec(command, args, { ...options, cwd: root, windowsHide: true }) });
+  return observe({ runner });
+}
+
+export function registerActions({ register, snapshot, refresh, root = process.cwd(), env = process.env,
+  run = runCommand, getFacts = observeForBoard, store = createStore({ env }), openRound = startServer,
+  runActions = execute, touch = recordTouch, now = Date.now }) {
+  const token = randomBytes(32).toString('hex');
+  const expected = Buffer.from(token, 'hex');
+  const previews = new Map();
+  const opened = new Set();
+  const guardedRun = noGithubWrites(run);
+  let serial = Promise.resolve();
+  const authority = (minimum) => {
+    if (isPaused(env)) return 'paused';
+    if (effectiveLevel({ root, run: guardedRun }) < minimum) return `effective autonomy below level ${minimum}`;
+    return isPaused(env) ? 'paused' : null;
+  };
+  async function log(type, result) {
+    const record = await store.createRequest({ actionKey: `board-audit:${randomBytes(32).toString('hex')}`,
+      kind: 'board-audit', context: { at: new Date(now()).toISOString(), actor: 'board', type, result } });
+    const lease = await store.claim(record.id, 60_000);
+    if (!lease || !await store.setStatus(record.id, 'Done', { token: lease.lease.token })) {
+      throw new Error('Audit unavailable');
+    }
+  }
+  const find = (s, actionId) => {
+    const found = (s.details?.plan ?? []).filter((a) => a?.id === actionId && !a.sample);
+    return found.length === 1 ? found[0] : null;
+  };
+  const goodToken = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value) &&
+    timingSafeEqual(expected, Buffer.from(value, 'hex'));
+
+  async function handle(type, req, res) {
+    if (req.headers.origin !== `http://${req.headers.host}` || !goodToken(req.headers['x-board-token'])) {
+      return json(res, 403, { error: 'Forbidden' });
+    }
+    const parsed = await body(req);
+    if (parsed.error) return json(res, parsed.error, { error: 'Invalid body' });
+    const value = parsed.value;
+    const keys = {
+      approve: ['revision', 'key', 'actionId', 'build', 'confirm'],
+      run: ['revision', 'key', 'actionId'],
+      answer: ['revision', 'key', 'item', 'round'],
+      tell: ['revision', 'key', 'reason', 'text'],
+      'ask-preview': ['revision', 'key', 'actionId'],
+      'ask-confirm': ['revision', 'key', 'actionId', 'preview'],
+    }[type];
+    if (!own(value, keys) || !id(value.key) || typeof value.revision !== 'string' || !/^[a-f0-9]{64}$/u.test(value.revision) ||
+        ('actionId' in value && !id(value.actionId)) ||
+        (type === 'answer' && (typeof value.item !== 'string' || typeof value.round !== 'string' ||
+          !/^[a-z0-9][a-z0-9-]{0,127}$/u.test(value.item) || !/^R[1-9]\d{0,8}$/u.test(value.round))) ||
+        (type === 'tell' && (!['direction', 'feedback', 'nudge'].includes(value.reason) ||
+          typeof value.text !== 'string' || !value.text.trim() || value.text.length > 2000)) ||
+        (type === 'approve' && (typeof value.build !== 'string' || typeof value.confirm !== 'string' ||
+          !/^[a-f0-9]{64}$/u.test(value.build) || !/^[a-f0-9]{8}$/u.test(value.confirm))) ||
+        (type === 'ask-confirm' && (typeof value.preview !== 'string' || !/^[a-f0-9]{64}$/u.test(value.preview)))) {
+      return json(res, 400, { error: 'Invalid action' });
+    }
+    const work = async () => {
+      await log(type, 'attempt');
+      const minimum = type.startsWith('ask') ? 2 : 1;
+      const blocked = authority(minimum);
+      if (blocked) return { status: 403, data: { error: blocked } };
+      const digest = hash(JSON.stringify([type, value]));
+      const actionKey = `board-action:${value.key}`;
+      const previous = await store.getRequest(hash(actionKey));
+      if (previous) {
+        if (previous.context?.digest !== digest) return { status: 409, data: { error: 'Idempotency key already used' } };
+        if (previous.status === 'Done' && previous.result) return previous.result;
+        return { status: 409, data: { error: 'Action already in progress or incomplete' } };
+      }
+      const shown = await snapshot();
+      if (revision(shown) !== value.revision) return { status: 409, data: { error: 'Stale revision' } };
+      if (shown.sample === true) return { status: 403, data: { error: 'Sample data is not actionable' } };
+      // A fresh observation must agree exactly with what the user saw.
+      const current = await refresh();
+      if (revision(current) !== value.revision) return { status: 409, data: { error: 'Stale revision' } };
+      const action = 'actionId' in value ? find(current, value.actionId) : null;
+      if ('actionId' in value && !action) return { status: 409, data: { error: 'Action unavailable' } };
+      let preview;
+      if (type.startsWith('ask')) {
+        const request = requestFor(action);
+        if (!request) return { status: 400, data: { error: 'Request unavailable' } };
+        const template = request.promptRef === 'diagnose' ? 'diagnosis' : request.promptRef;
+        const prompt = fillPrompt(template, request, { env });
+        if (type === 'ask-preview') {
+          const ticket = randomBytes(32).toString('hex');
+          previews.set(ticket, { actionId: value.actionId, revision: value.revision, prompt });
+          preview = { prompt, preview: ticket };
+        } else {
+          const saved = previews.get(value.preview);
+          if (!saved || saved.actionId !== value.actionId || saved.revision !== value.revision || saved.prompt !== prompt) {
+            return { status: 409, data: { error: 'Preview required' } };
+          }
+          preview = { request, ticket: value.preview };
+        }
+      }
+      if (type === 'approve') {
+        const approval = action.requestTemplate;
+        const commit = approval?.commit;
+        const file = approval?.path;
+        if (action.kind !== 'you' || approval?.kind !== 'approve-prototype' ||
+            typeof commit !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(commit) ||
+            typeof file !== 'string' || !/^docs\/prototypes\/[A-Za-z0-9_./-]+\.html$/u.test(file) ||
+            file.split('/').some((part) => !part || part === '.' || part === '..')) {
+          return { status: 409, data: { error: 'Approval evidence unavailable' } };
+        }
+        const result = guardedRun('git', ['show', `${commit}:${file}`], root);
+        if (result?.error || result?.status !== 0 || typeof result.stdout !== 'string') {
+          return { status: 409, data: { error: 'Build unavailable' } };
+        }
+        const actual = hash(result.stdout);
+        if (actual !== value.build || value.confirm !== actual.slice(0, 8) || approval.build !== actual) {
+          return { status: 409, data: { error: 'Build hash changed' } };
+        }
+        // attest currently publishes a GitHub commit status. Calling it here
+        // would violate the board's explicit no-GitHub-writes boundary.
+        return { status: 503, data: { error: 'Local owner attestation writer unavailable' } };
+      }
+      const entry = await store.createRequest({ actionKey, kind: 'board-action',
+        context: { digest, actor: 'board', type, ...(type === 'tell' ? { reason: value.reason, text: value.text } : {}) } });
+      if (entry.context?.digest !== digest || entry.status !== 'Queued') {
+        return { status: 409, data: { error: 'Idempotency key already used' } };
+      }
+      const lease = await store.claim(entry.id, 30 * 365 * 24 * 60 * 60 * 1000);
+      if (!lease) return { status: 409, data: { error: 'Action already in progress or incomplete' } };
+      await log(type, 'intent');
+      let outcome;
+      const stopped = authority(minimum);
+      if (stopped) outcome = { status: 403, data: { error: stopped } };
+      else if (type === 'tell') {
+        touch(value.reason, { env, now, actor: 'human' });
+        outcome = { status: 200, data: { result: 'recorded' } };
+      } else if (type === 'answer') {
+        const rounds = (current.details?.rounds ?? []).filter((r) => r.item === value.item && r.roundId === value.round &&
+          r.status === 'pending' && !r.unknown && !r.sample);
+        const actual = readRounds({ root }).filter((r) => r.item === value.item && r.roundId === value.round &&
+          r.status === 'pending' && !r.unknown);
+        if (rounds.length !== 1 || actual.length !== 1 || actual[0].revision !== rounds[0].revision ||
+            JSON.stringify(actual[0].round) !== JSON.stringify(rounds[0].round)) {
+          outcome = { status: 409, data: { error: 'Round unavailable' } };
+        }
+        else {
+          const server = await openRound({ root, item: value.item, roundId: value.round });
+          opened.add(server);
+          server.done.finally(() => opened.delete(server));
+          touch('decision', { env, now, actor: 'human' });
+          outcome = { status: 200, data: { result: 'opened', url: server.url } };
+        }
+      } else if (type === 'run') {
+        if (action.kind !== 'auto' || action.command?.type === 'record-observed-gate') {
+          outcome = { status: 403, data: { error: 'Action is not available to the board' } };
+        } else {
+          const facts = await getFacts(root);
+          const results = runActions([action], { root, env, run: guardedRun, act: true, facts, now });
+          outcome = { status: results[0]?.result === 'refused' ? 403 : 200, data: { result: results[0] } };
+        }
+      } else if (type === 'ask-preview') outcome = { status: 200, data: preview };
+      else {
+        const request = await store.createRequest(preview.request);
+        if (!['Queued', 'Waiting for usage'].includes(request.status) ||
+            request.kind !== preview.request.kind || request.promptRef !== preview.request.promptRef ||
+            JSON.stringify(request.context) !== JSON.stringify(preview.request.context)) {
+          outcome = { status: 409, data: { error: 'Request key already used' } };
+        } else {
+          previews.delete(preview.ticket);
+          outcome = { status: 200, data: { result: 'queued', requestId: request.id } };
+        }
+      }
+      outcome.data.snapshot = await refresh();
+      outcome.data.revision = revision(outcome.data.snapshot);
+      if (type === 'ask-preview' && previews.has(preview.preview)) {
+        previews.get(preview.preview).revision = outcome.data.revision;
+      }
+      await store.setStatus(entry.id, 'Done', { token: lease.lease.token, result: outcome });
+      await log(type, String(outcome.status));
+      return outcome;
+    };
+    const result = serial.then(work);
+    serial = result.catch(() => {});
+    try {
+      const outcome = await result;
+      return json(res, outcome.status, outcome.data);
+    } catch {
+      return json(res, 503, { error: 'Action unavailable' });
+    }
+  }
+  for (const type of ['approve', 'run', 'answer', 'tell', 'ask-preview', 'ask-confirm']) {
+    register('POST', `/api/actions/${type}`, (req, res) => handle(type, req, res));
+  }
+  return { token, revision, close: () => { for (const server of opened) server.close(); } };
+}
