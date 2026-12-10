@@ -634,14 +634,14 @@ html.panel-open{overflow:hidden}
 <body>
 <a class="skip" href="#main">Skip to the page content</a>
 <header class="top" id="top">
-  <a class="brand" id="brand" href="#/overview"><b>Factory control centre</b> <span class="tag">prototype</span></a>
+  <a class="brand" id="brand" href="#/overview"><b>Factory control centre</b></a>
   <span class="schip" id="schip" data-testid="state-chip"></span>
   <div class="tools">
     <button type="button" class="btn ask" id="ask">Ask Claude</button>
     <nav aria-label="Pages"><details class="menu" id="menu"><summary>Details</summary><ul id="menu-list"></ul></details></nav>
   </div>
 </header>
-<div class="chrome" id="chrome"><div id="banner" class="banner" role="status"></div><details class="proto" id="proto"></details></div>
+<div class="chrome" id="chrome"><div id="banner" class="banner" role="status"></div><details class="proto" id="proto" hidden></details></div>
 <div id="banner2" aria-live="polite"></div>
 <main id="main" tabindex="-1"></main>
 <footer class="foot-bar"><p id="foot-line"></p><p id="foot-src" class="small"></p></footer>
@@ -655,14 +655,23 @@ const token = new URL(location.href).searchParams.get('token');
 if (token) requestHeaders.Authorization = `Bearer ${token}`;
 document.getElementById('main').innerHTML = '<h1 id="h1">Loading</h1><p>Reading the factory. Nothing is known yet.</p>';
 document.getElementById('ask').disabled = true;
-fetch('/api/snapshot', { headers: requestHeaders, cache: 'no-store' }).then((response) => {
-  if (!response.ok) throw new Error('Snapshot unavailable');
-  return response.json();
-}).then((snapshot) => {
+Promise.all([
+  fetch('/', { cache: 'no-store' }).then((response) => {
+    if (!response.ok) throw new Error('Board unavailable');
+    return response.headers.get('x-board-token');
+  }),
+  fetch('/api/snapshot', { headers: requestHeaders, cache: 'no-store' }).then(async (response) => {
+    if (!response.ok) throw new Error('Snapshot unavailable');
+    return { snapshot: await response.json(), revision: response.headers.get('x-board-revision') };
+  }),
+]).then(([boardToken, { snapshot, revision }]) => {
   if (!snapshot || !Array.isArray(snapshot.items) || !Array.isArray(snapshot.lanes) ||
       !snapshot.state || !snapshot.desk || !snapshot.numbers || !snapshot.details ||
       !Array.isArray(snapshot.stageOrder) || !snapshot.requiredGates ||
-      !Number.isFinite(Date.parse(snapshot.capturedAt))) throw new Error('Invalid snapshot');
+      !Number.isFinite(Date.parse(snapshot.capturedAt)) || !/^[a-f0-9]{64}$/.test(boardToken ?? '') ||
+      !/^[a-f0-9]{64}$/.test(revision ?? '')) throw new Error('Invalid snapshot');
+  window.__BOARD_TOKEN__ = boardToken;
+  window.__BOARD_REVISION__ = revision;
   startBoard(snapshot);
 }).catch(() => {
   document.getElementById('main').innerHTML = '<h1 id="h1">Disconnected</h1><p role="alert">The snapshot is unavailable. Reload this page to try again.</p>';
@@ -1920,10 +1929,14 @@ function projectLive(F) {
 
 const prototypeInbox = inboxHome, prototypeBoard = boardHome, prototypeThree = threeNumbers;
 inboxHome = (F) => {
-  if (RAW_READY || F.firstRun || F.loading) return prototypeInbox(F);
+  if (F.firstRun || F.loading) return prototypeInbox(F);
   const count = LIVE.desk.count;
-  const needs = F.sc === 'real' ? F.needs : [...F.real.needs, ...F.needs.filter((r) => r.sample)];
-  const cards = needs.map((r) => `<li class="card" data-testid="inbox-card"><p class="ct"><b>${esc(r.title)}</b>${r.sample ? ' ' + chip('sample', 'amber') : ''}</p><p class="cw">${esc(r.why)}</p>${r.path ? `<a class="btn ask" href="${H(r.path)}">${esc(r.btn)}</a>` : ''}</li>`).join('');
+  const cards = LIVE.desk.items.map((r) => {
+    const approval = r.requestTemplate?.kind === 'approve-prototype';
+    const round = LIVE.details.rounds.find((x) => x.item === r.item && x.roundId === r.round && x.status === 'pending');
+    const path = approval ? `approve/${encodeURIComponent(r.item)}` : round ? `decisions/${encodeURIComponent(roundKey(round))}` : null;
+    return `<li class="card" data-testid="inbox-card"><p class="ct"><b>${esc(r.title ?? round?.round?.title ?? r.why ?? 'Needs you')}</b></p><p class="cw">${esc(r.why ?? '')}</p>${path ? `<a class="btn ask" href="${H(path)}">${approval ? 'Review and approve' : 'Answer'}</a>` : ''}</li>`;
+  }).join('');
   return `<h2 id="h-needs">To do <span data-testid="desk-count" title="${esc(sourceNote(count))}">${labelled(count)}</span></h2>${cards ? `<ul class="cards">${cards}</ul>` : ''}${count.unknown ? '<p class="calm">Unknown: the desk could not be fully read.</p>' : !cards ? '<p class="calm">Nothing needs you.</p>' : ''}`;
 };
 boardHome = (F) => {
@@ -1962,10 +1975,12 @@ function liveItemPane(F, id) {
   if (!i) return '<p class="empty">Select a work item on the left to see its story.</p>';
   const rows = i.rows.map((r) => `<li class="gate"><span class="gn"><b>${esc(STAGE_NAME[r.stage] ?? r.stage)}:</b> ${esc(gateText(r.name))}</span><span class="gr">${esc(r.label)}</span>${r.rec?.note ? `<span class="gm">${esc(r.rec.note)}</span>` : ''}${r.at ? `<span class="gm">${esc(dayTime(r.at))}</span>` : ''}${r.rev ? `<span class="gm">Revision: ${esc(r.rev)}</span>` : ''}${r.evidence?.length ? `<span class="gm">Evidence: ${esc(r.evidence.join(', '))}</span>` : ''}${r.sample ? ' <span class="sm">sample</span>' : ''}</li>`).join('');
   const notes = i.blockers.map((b) => `<p><b>Waiting since ${b.since && Number.isFinite(Date.parse(b.since)) ? esc(day(b.since)) : 'unknown'}:</b> ${esc(b.text)}</p>`).join('');
-  return `<h2 id="pane-h" tabindex="-1">${esc(i.title)}</h2><p class="slug">${esc(i.item)}</p><p data-testid="pane-line">${esc(i.line)}${i.sample ? ' (sample)' : ''}</p>${notes}<h3>Checks</h3><ul class="gates">${rows || '<li class="small">No checks apply yet.</li>'}</ul>`;
+  return `<h2 id="pane-h" tabindex="-1">${esc(i.title)}</h2><p class="slug">${esc(i.item)}</p><p data-testid="pane-line">${esc(i.line)}${i.sample ? ' (sample)' : ''}</p>${notes}<h3>Checks</h3><ul class="gates">${rows || '<li class="small">No checks apply yet.</li>'}</ul><div class="foot">${planButtons(i.item)}</div>`;
 }
 const prototypePane = itemPane;
-itemPane = (F, id) => !RAW_READY ? liveItemPane(F, id) : prototypePane(F, id);
+itemPane = (F, id) => RAW_READY
+  ? prototypePane(F, id).replace(/<button\b[^>]*\bdata-act="[^"]*"[^>]*>[\s\S]*?<\/button>/g, '') + planButtons(id)
+  : liveItemPane(F, id);
 function liveWork(F, route) {
   const sel = route.id && F.byId[route.id] ? route.id : F.items[0]?.item;
   const shown = F.items.filter((i) => FILTER === 'all' || FILTER === 'blocked' && i.truth === 'failing' ||
@@ -1974,11 +1989,14 @@ function liveWork(F, route) {
   return `<h1 id="h1" tabindex="-1">Work</h1>${lead('Every item the factory tracks, with its story. Pick one on the left to read it; nothing here runs anything.')}<div class="split"><section class="list" aria-label="Work board"><div class="chips" role="group" aria-label="Filter the work board">${FILTERS.map(([key, label]) => `<button type="button" class="fchip" data-filter="${key}" aria-pressed="${FILTER === key}">${label}</button>`).join('')}</div><div class="boardwide" data-testid="board">${shown.map((i) => `<a class="irow" href="${H('work/' + encodeURIComponent(i.item))}"><span class="rt"><span class="t">${esc(i.ktitle)}${i.sample ? ' ' + chip('sample', 'amber') : ''}</span><span class="ln">${esc(i.line)}${i.lane ? '' : ' · Unknown lane'}</span></span></a>`).join('') || '<p class="empty">Work items: unknown or none observed.</p>'}</div></section><aside class="pane" aria-label="Work item detail" data-testid="pane">${liveItemPane(F, sel)}</aside></div>`;
 }
 function liveDecisions(F, route) {
-  const selected = F.rounds.find((r) => r.id === route.id) ?? F.rounds[0];
-  const entries = F.rounds.map((r) => `<tr><th><a href="${H('decisions/' + esc(r.id))}">${esc(r.roundId ?? r.id)}</a></th><td>${esc(r.item)}</td><td>${esc(r.status[0].toUpperCase() + r.status.slice(1))}${r.sample ? ' (sample)' : ''}</td></tr>`).join('');
+  const rounds = LIVE.details.rounds.filter((r) => !r.unknown && r.round && r.status).map((r) => ({
+    ...r, id: roundKey(r), title: r.round.title ?? `Round ${r.roundId}`, questions: r.round.questions ?? [],
+  }));
+  const selected = rounds.find((r) => r.id === route.id) ?? rounds[0];
+  const entries = rounds.map((r) => `<tr><th><a href="${H('decisions/' + esc(r.id))}">${esc(r.roundId ?? r.id)}</a></th><td>${esc(r.item)}</td><td>${esc(r.status[0].toUpperCase() + r.status.slice(1))}${r.sample ? ' (sample)' : ''}</td></tr>`).join('');
   const detail = !selected ? '<p class="empty">No rounds observed.</p>'
     : selected.sample && selected.status === 'pending' ? roundPane(F, selected.id)
-      : `<h2 id="pane-h">${esc(selected.title)}</h2><p>${esc(selected.status[0].toUpperCase() + selected.status.slice(1))}</p><ol>${selected.questions.map((q) => `<li>${esc(q.title ?? q.id)}${Array.isArray(q.choices) && q.choices.length ? `<ul>${q.choices.map((choice) => `<li>${esc(choice.label ?? choice.id)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>${answerDetails(selected)}`;
+      : `<h2 id="pane-h">${esc(selected.title)}</h2><p>${esc(selected.status[0].toUpperCase() + selected.status.slice(1))}</p><ol>${selected.questions.map((q) => `<li>${esc(q.title ?? q.id)}${Array.isArray(q.choices) && q.choices.length ? `<ul>${q.choices.map((choice) => `<li>${esc(choice.label ?? choice.id)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>${answerDetails(selected)}${selected.status === 'pending' ? `<button type="button" class="btn ask" data-live-answer="${esc(selected.id)}" ${actionDisabled('answer', { item: selected.item, round: selected.roundId }) ? 'disabled' : ''}>Answer</button>` : ''}`;
   return `<h1 id="h1">Decisions</h1>${lead('Your answers and approvals live here.')}<div class="split"><section class="list"><table class="tbl"><thead><tr><th>Round</th><th>Item</th><th>Status</th></tr></thead><tbody>${entries}</tbody></table></section><aside class="pane" data-testid="pane">${detail}</aside></div>`;
 }
 function liveEvidence(F) {
@@ -1995,7 +2013,7 @@ function liveHealth(F) {
   const known = !downPreview && !F.firstRun && hubs.length > 0 && hubs.every((h) =>
     h?.reachable === true && h.truncated === false && Array.isArray(h.runningNow));
   const running = known ? `${hubs.reduce((n, h) => n + h.runningNow.length, 0)} running` : 'unknown';
-  return `<h1 id="h1">Health</h1>${lead('Is anything stuck or unreadable?')}<section><h2 class="sub">Problems now</h2>${F.sc === 'hub' ? '<p>The hub does not answer (sample).</p>' : LIVE.details.health.map((h) => `<p>${esc(h.title ?? h.reason ?? h.why ?? JSON.stringify(h))}${h.sample ? ' (sample)' : ''}</p>`).join('') || '<p>See the state line for current observations.</p>'}</section><section data-testid="hub-load"><h2 class="sub">Hub lane load (proxy)</h2><p>${esc(u.label)}</p><ul class="bars">${bar('Last 5 hours', u.fiveHour)}${bar('Last 7 days', u.sevenDay)}</ul></section><section><h2 class="sub">Automatic mover (conductor) and autonomy</h2><ul>${LIVE.details.plan.map((a) => `<li>${esc(a.kind)}: ${esc(a.why ?? a.id ?? 'unknown')}${a.sample ? ' (sample)' : ''}</li>`).join('') || '<li>No plan rows observed.</li>'}</ul></section><section><h2 id="h-n">Running now</h2><p>Hub: ${running}.</p></section>`;
+  return `<h1 id="h1">Health</h1>${lead('Is anything stuck or unreadable?')}<section><h2 class="sub">Problems now</h2>${F.sc === 'hub' ? '<p>The hub does not answer (sample).</p>' : LIVE.details.health.map((h) => `<p>${esc(h.title ?? h.reason ?? h.why ?? JSON.stringify(h))}${h.sample ? ' (sample)' : ''}</p>`).join('') || '<p>See the state line for current observations.</p>'}</section><section data-testid="hub-load"><h2 class="sub">Hub lane load (proxy)</h2><p>${esc(u.label)}</p><ul class="bars">${bar('Last 5 hours', u.fiveHour)}${bar('Last 7 days', u.sevenDay)}</ul></section><section><h2 class="sub">Automatic mover (conductor) and autonomy</h2><ul>${LIVE.details.plan.map((a) => `<li>${esc(a.kind)}: ${esc(a.why ?? a.id ?? 'unknown')}${a.sample ? ' (sample)' : ''} ${planButton(a)}</li>`).join('') || '<li>No plan rows observed.</li>'}</ul></section><section><h2 id="h-n">Running now</h2><p>Hub: ${running}.</p></section>`;
 }
 function liveEfficiency(F) {
   const timing = (kind, sample) => {
@@ -2011,7 +2029,8 @@ function answerDetails(round) {
 }
 function liveApprove(F, route) {
   const r = F.rounds.find((round) => round.item === route.id && round.status === 'answered');
-  return `<h1 id="h1">Approval</h1><section><h2>What approving records</h2><p>Approval is read-only; the build revision is unknown.</p>${r ? answerDetails(r) : '<p>an answer to this round was not observed</p>'}<button type="button" data-approve-open disabled>Approve</button><button type="button" data-changes-open disabled>Request changes</button></section>`;
+  const a = LIVE.details.plan.find((entry) => entry.item === route.id && entry.requestTemplate?.kind === 'approve-prototype' && !entry.sample);
+  return `<h1 id="h1">Approval</h1><section><h2>What approving records</h2>${a ? `<p>Build hash (SHA-256): <code data-testid="build-hash">${esc(a.requestTemplate.build)}</code></p><label for="live-confirm">Type the first 8 characters of the build hash</label><input id="live-confirm" maxlength="8" autocomplete="off"><div class="foot"><button type="button" class="btn ask" data-live-approve="${esc(a.id)}" ${actionDisabled('approve', { actionId: a.id }) ? 'disabled' : ''}>Approve</button></div>` : '<p>The build revision is unknown.</p>'}${r ? answerDetails(r) : '<p>an answer to this round was not observed</p>'}</section>`;
 }
 function liveJobs(F) {
   const ledger = F.firstRun ? { entries: 0, recent: [] } : LIVE.facts?.ledger;
@@ -2022,7 +2041,8 @@ function liveJobs(F) {
 }
 function liveActivity(F) {
   const entries = AFILTER === 'you' ? [] : F.items.flatMap((i) => i.history.map((h) => ({ item: i.item, ...h })));
-  return `<h1 id="h1">Activity</h1><div class="chips" role="group" aria-label="Filter activity">${AF.map(([key, label]) => `<button type="button" class="fchip" data-afilter="${key}" aria-pressed="${AFILTER === key}">${label}</button>`).join('')}</div><p>Other activity may be unknown.</p>${entries.length ? `<ul style="overflow-wrap:anywhere">${entries.map((h) => `<li>${esc(h.item)}: ${esc(h.event ?? 'unknown')} ${esc(h.detail ?? '')}</li>`).join('')}</ul>` : '<p>No matching activity observed.</p>'}`;
+  const requests = [...actionEvents.values()].reverse().map((r) => `<li class="req"><p><b>${esc(r.title)}</b> ${chip(r.status)}</p><p class="small">${esc(r.message)}</p></li>`).join('');
+  return `<h1 id="h1">Activity</h1><div class="chips" role="group" aria-label="Filter activity">${AF.map(([key, label]) => `<button type="button" class="fchip" data-afilter="${key}" aria-pressed="${AFILTER === key}">${label}</button>`).join('')}</div><div class="split"><section class="list"><p>Other activity may be unknown.</p>${entries.length ? `<ul style="overflow-wrap:anywhere">${entries.map((h) => `<li>${esc(h.item)}: ${esc(h.event ?? 'unknown')} ${esc(h.detail ?? '')}</li>`).join('')}</ul>` : '<p>No matching activity observed.</p>'}</section><aside class="pane" aria-label="Your requests"><h2 id="pane-h">Your requests</h2><p class="small">Last responses in this tab. Reloading does not show later request status.</p>${requests ? `<ul class="reqs">${requests}</ul>` : '<p>No requests in this tab.</p>'}</aside></div>`;
 }
 const LIVE_PAGES = { work: liveWork, decisions: liveDecisions, evidence: liveEvidence, health: liveHealth,
   efficiency: liveEfficiency, jobs: liveJobs, activity: liveActivity, approve: liveApprove };
@@ -2070,7 +2090,7 @@ model = (sc) => {
 for (const [name, page] of Object.entries(LIVE_PAGES)) {
   const original = { work: pageWork, decisions: pageDecisions, evidence: pageEvidence, health: pageHealth,
     efficiency: pageEfficiency, jobs: pageJobs, activity: pageActivity, approve: pageApprove }[name];
-  const adapted = (F, route) => RAW_READY ? original(F, route) : page(F, route);
+  const adapted = (F, route) => RAW_READY && !['decisions', 'health', 'approve', 'activity'].includes(name) ? original(F, route) : page(F, route);
   if (name === 'work') pageWork = adapted;
   else if (name === 'decisions') pageDecisions = adapted;
   else if (name === 'evidence') pageEvidence = adapted;
@@ -2080,35 +2100,151 @@ for (const [name, page] of Object.entries(LIVE_PAGES)) {
   else if (name === 'activity') pageActivity = adapted;
   else pageApprove = adapted;
 }
-const originalTop = renderTop;
-renderTop = (F, route) => { originalTop(F, route); if (!RAW_READY) $('ask').disabled = true; };
-function disableActions() {
-  document.querySelectorAll('#answer-form button[type="submit"], [data-approve-open], [data-changes-open], [data-begin], [data-send], [data-sim], [data-rst], [data-ack], [data-reset-confirm]')
-    .forEach((button) => { button.disabled = true; });
-}
 
-document.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
-document.addEventListener('click', (e) => {
-  if (e.target.closest?.('#ask, #tell, [data-act], [data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) {
-    if (RAW_READY && e.target.closest?.('#ask, #tell, [data-act]') &&
-        !e.target.closest?.('[data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) return;
+// Only planner actions carry the authority and evidence required by the server.
+const busyActions = new Set(), refusedActions = new Map(), actionEvents = new Map();
+const planAction = (id) => LIVE.details.plan.find((a) => a.id === id && !a.sample);
+function planButton(a) {
+  if (!a || a.sample || !['claude', 'auto'].includes(a.kind)) return '';
+  const key = `${a.kind === 'claude' ? 'ask' : 'run'}:${a.id}`;
+  const disabled = busyActions.has(key) || refusedActions.has(key);
+  return `<button type="button" class="btn ${a.kind === 'claude' ? 'ask' : ''}" data-live-plan="${esc(a.id)}" ${disabled ? 'disabled' : ''}>${a.kind === 'claude' ? 'Ask Claude' : 'Run'}</button>${refusedActions.has(key) ? ` <span class="small">${esc(refusedActions.get(key))}</span>` : ''}`;
+}
+const planButtons = (item) => LIVE.details.plan.filter((a) => a.item === item).map(planButton).join(' ');
+const actionId = (type, fields) => `${type.startsWith('ask') ? 'ask' : type}:${fields.actionId ?? (type === 'answer' ? `${fields.item}/${fields.round}` : fields.reason ?? type)}`;
+const actionDisabled = (type, fields) => busyActions.has(actionId(type, fields)) || refusedActions.has(actionId(type, fields));
+const plainReason = (reason) => {
+  const text = typeof reason === 'string' ? reason : 'The server could not complete this action.';
+  return text.replace(/^effective autonomy below level (\d+)$/i, 'This action needs autonomy level $1 or higher.')
+    .replace(/^paused$/i, 'The factory is paused.');
+};
+function actionStatus(title, text, extra = '') {
+  openDialog(`<div class="dh"><h2 id="dlg-title" tabindex="-1">${esc(title)}</h2>${dClose}</div><p role="status" data-testid="action-status">${esc(text)}</p>${extra}<div class="foot"><button type="button" class="btn quiet" data-close>Close</button></div>`, '#dlg-title');
+  say(text);
+}
+async function postAction(type, fields, button) {
+  const identity = actionId(type, fields);
+  if (busyActions.has(identity) || refusedActions.has(identity)) return null;
+  busyActions.add(identity);
+  actionEvents.set(identity, { title: identity, status: 'Working', message: 'Waiting for the server.' });
+  const label = button?.textContent;
+  if (button) { button.disabled = true; button.textContent = 'Working…'; }
+  say('Working…');
+  try {
+    const response = await fetch(`/api/actions/${type}`, { method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'x-board-token': window.__BOARD_TOKEN__ },
+      body: JSON.stringify({ revision: window.__BOARD_REVISION__, key: crypto.randomUUID().toLowerCase(), ...fields }) });
+    const data = await response.json();
+    if (response.status === 409 && data.error === 'Stale revision') {
+      // Reload, never replay the write. The next page announces why it changed.
+      sessionStorage.setItem('board-stale', 'The board changed; look again');
+      location.reload();
+      return null;
+    }
+    if (!response.ok) {
+      const reason = plainReason(data.error ?? data.result?.reason);
+      actionEvents.set(identity, { title: identity, status: 'Refused', message: reason });
+      if (response.status === 403) {
+        refusedActions.set(identity, reason);
+        window.__render?.();
+      }
+      actionStatus('Refused', reason);
+      return null;
+    }
+    if (data.revision && data.snapshot) {
+      window.__BOARD_REVISION__ = data.revision;
+      Object.assign(LIVE, data.snapshot);
+    }
+    actionEvents.set(identity, { title: identity, status: type === 'ask-confirm' ? 'Queued' : 'Answered',
+      message: type === 'ask-confirm' ? 'The request was queued. Later status is not read here.' : 'The server answered.' });
+    return data;
+  } catch {
+    actionEvents.set(identity, { title: identity, status: 'Failed', message: 'The server did not answer.' });
+    actionStatus('Could not complete', 'The server did not answer. Look again before trying.');
+    return null;
+  } finally {
+    busyActions.delete(identity);
+    if (button && button.isConnected) { button.disabled = refusedActions.has(identity); button.textContent = label; }
+    window.__render?.();
+  }
+}
+async function openPlan(id, button) {
+  const a = planAction(id);
+  if (!a) return actionStatus('Unavailable', 'This action is not in the current plan.');
+  if (a.kind === 'auto') {
+    openDialog(`<div class="dh"><h2 id="dlg-title" tabindex="-1">${esc(a.why ?? 'Run')}</h2>${dClose}</div><h3>Command</h3><pre class="code">${esc(JSON.stringify(a.command, null, 2))}</pre><div class="foot"><button type="button" class="btn" data-live-run="${esc(a.id)}">Run now</button><button type="button" class="btn quiet" data-close>Cancel</button></div>`, '#dlg-title');
+    return;
+  }
+  const data = await postAction('ask-preview', { actionId: id }, button);
+  if (!data) return;
+  openDialog(`<div class="dh"><h2 id="dlg-title" tabindex="-1">${esc(a.why ?? 'Ask Claude')}</h2>${dClose}</div><h3>What Claude will be told</h3><textarea id="dr-prompt" rows="9" readonly>${esc(data.prompt)}</textarea><p class="small">This is the exact request. It cannot be edited here.</p><div class="foot"><button type="button" class="btn ask" data-live-confirm="${esc(id)}" data-preview="${esc(data.preview)}">Send to Claude</button><button type="button" class="btn quiet" data-close>Cancel</button></div>`, '#dlg-title');
+}
+function composer() {
+  const actions = LIVE.details.plan.filter((a) => a.kind === 'claude' && !a.sample);
+  openDialog(`<div class="dh"><h2 id="dlg-title" tabindex="-1">Tell the factory or ask Claude</h2>${dClose}</div><h3>Ask Claude</h3><p class="small">Choose a request from the current plan. Typed questions are not supported by the server.</p>${actions.map((a) => `<p>${esc(a.why ?? a.id)} ${planButton(a)}</p>`).join('') || '<p>No Claude request is in the current plan.</p>'}<form id="live-tell"><label for="cp-type">What is this?</label><select id="cp-type"><option value="direction">Direction</option><option value="feedback">Feedback</option><option value="nudge">Nudge</option></select><label for="cp-text">What should happen?</label><textarea id="cp-text" rows="6" maxlength="2000" required></textarea><p class="small">Tell records this as a human touch; it does not start Claude.</p><div class="foot"><button type="submit" class="btn ask">Tell</button><button type="button" class="btn quiet" data-close>Cancel</button></div></form>`, '#dlg-title');
+}
+viewHelp = () => openDialog(`<div class="dh"><h2 id="dlg-title" tabindex="-1">How to read this page</h2>${dClose}</div><p>The board reads a snapshot of the factory. Action buttons send requests to the local server; requests and action records are saved in the factory request store. The decision page saves answers.</p><p>Hub load is a proxy, not your Claude quota. Cloud threads are not visible from this PC.</p><div class="foot"><button type="button" class="btn quiet" data-close>Close</button></div>`, '#dlg-title');
+document.addEventListener('submit', async (e) => {
+  const form = e.target;
+  if (form.id !== 'live-tell') {
+    // Prototype-only forms have no server equivalent.
     e.preventDefault(); e.stopImmediatePropagation();
-    $('live').textContent = 'This board is read-only. No action was saved or sent.';
+    return;
+  }
+  e.preventDefault(); e.stopImmediatePropagation();
+  const text = $('cp-text').value.trim();
+  if (!text) return;
+  const data = await postAction('tell', { reason: $('cp-type').value, text }, form.querySelector('[type=submit]'));
+  if (data) actionStatus('Recorded', 'Your message was recorded as a human touch.');
+}, true);
+document.addEventListener('click', async (e) => {
+  const target = e.target;
+  const match = (s) => target.closest?.(s);
+  let el;
+  if ((el = match('#ask, #tell, [data-begin]'))) {
+    e.preventDefault(); e.stopImmediatePropagation(); composer(); return;
+  }
+  if ((el = match('[data-live-plan]'))) {
+    e.preventDefault(); e.stopImmediatePropagation(); await openPlan(el.dataset.livePlan, el); return;
+  }
+  if ((el = match('[data-live-run]'))) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const data = await postAction('run', { actionId: el.dataset.liveRun }, el);
+    if (data) actionStatus('Answered', plainReason(data.result?.reason ?? data.result?.result ?? 'Done.'));
+    return;
+  }
+  if ((el = match('[data-live-confirm]'))) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const data = await postAction('ask-confirm', { actionId: el.dataset.liveConfirm, preview: el.dataset.preview }, el);
+    if (data) actionStatus('Queued', 'Queued. The dispatcher can start it when ready.');
+    return;
+  }
+  if ((el = match('[data-live-answer]'))) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const round = LIVE.details.rounds.find((r) => roundKey(r) === el.dataset.liveAnswer);
+    if (!round) return;
+    const data = await postAction('answer', { item: round.item, round: round.roundId }, el);
+    if (data) {
+      let url;
+      try { const parsed = new URL(data.url); if (parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1') url = parsed.href; } catch {}
+      actionStatus('Answer', url ? 'The decision page is ready.' : 'The decision page could not be opened.',
+        url ? `<p><a class="btn ask" href="${esc(url)}" target="_blank" rel="noopener">Open decision page</a></p>` : '');
+    }
+    return;
+  }
+  if ((el = match('[data-live-approve]'))) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const a = planAction(el.dataset.liveApprove), confirm = $('live-confirm').value.trim();
+    if (!a || !/^[a-f0-9]{8}$/.test(confirm)) return actionStatus('Approval', 'Type the first 8 characters of the build hash.');
+    const data = await postAction('approve', { actionId: a.id, build: a.requestTemplate.build, confirm }, el);
+    if (data) actionStatus('Answered', 'Approval recorded.');
+    return;
+  }
+  if (match('[data-act], [data-send], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    actionStatus('Unavailable', 'This control has no action in the current plan.');
   }
 }, true);
-
-// A draft can be inspected, but this read-only server has no action backend.
-const prototypeComposer = viewComposer, prototypeAction = viewAction;
-function markReadOnlyDialog() {
-  if (!RAW_READY) return;
-  const notice = document.createElement('p');
-  notice.setAttribute('role', 'status');
-  notice.textContent = 'Read-only board: this draft cannot be saved or sent.';
-  dlg().appendChild(notice);
-  dlg().querySelectorAll('[type="submit"], [data-send]').forEach((button) => { button.disabled = true; });
-}
-viewComposer = (...args) => { prototypeComposer(...args); markReadOnlyDialog(); };
-viewAction = (...args) => { prototypeAction(...args); markReadOnlyDialog(); };
 
 // app.js: router, render loop, events. window.__render lets the store re-render after commit(event).
 let ROUTE = { page: 'overview', id: null };
@@ -2308,14 +2444,19 @@ onRoute();
 document.getElementById('menu').addEventListener('focusout', (e) => { const m = document.getElementById('menu'); if (m.open && e.relatedTarget && !m.contains(e.relatedTarget)) m.open = false; });
 
 const prototypeRender = render;
-$('proto').innerHTML = $('proto').innerHTML.replace('Saved in this browser only. The real build writes', 'Prototype drafts would be saved in this browser only. This read-only board saves nothing. The real build writes');
 render = () => {
   prototypeRender();
-  $('foot-line').innerHTML = 'Read-only board. Nothing is saved or sent; prototype drafts would be saved in this browser only. <button type="button" class="btn quiet" data-reset>Reset prototype state</button>';
+  $('banner').innerHTML = `<span>Live, read ${esc(dayTime(LIVE.capturedAt))}</span>`;
+  $('foot-line').textContent = 'Factory observations are read-only. Requests and action records are saved in the request store at %LOCALAPPDATA%/Unravis/factory/requests; Tell also records a touch in touches.jsonl. The decision page saves answers in the work item files.';
+  document.title = `${TITLES[ROUTE.page]} . Factory control centre`;
   if (!RAW_READY) $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence report not measured yet. Prototype build record not supplied by the snapshot.`;
-  disableActions();
 };
+window.__render = render;
 render();
+try {
+  const notice = sessionStorage.getItem('board-stale');
+  if (notice) { sessionStorage.removeItem('board-stale'); actionStatus('Board changed', notice); }
+} catch {}
 }
 
 </script>

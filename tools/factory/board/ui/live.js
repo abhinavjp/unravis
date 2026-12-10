@@ -66,10 +66,14 @@ function projectLive(F) {
 
 const prototypeInbox = inboxHome, prototypeBoard = boardHome, prototypeThree = threeNumbers;
 inboxHome = (F) => {
-  if (RAW_READY || F.firstRun || F.loading) return prototypeInbox(F);
+  if (F.firstRun || F.loading) return prototypeInbox(F);
   const count = LIVE.desk.count;
-  const needs = F.sc === 'real' ? F.needs : [...F.real.needs, ...F.needs.filter((r) => r.sample)];
-  const cards = needs.map((r) => `<li class="card" data-testid="inbox-card"><p class="ct"><b>${esc(r.title)}</b>${r.sample ? ' ' + chip('sample', 'amber') : ''}</p><p class="cw">${esc(r.why)}</p>${r.path ? `<a class="btn ask" href="${H(r.path)}">${esc(r.btn)}</a>` : ''}</li>`).join('');
+  const cards = LIVE.desk.items.map((r) => {
+    const approval = r.requestTemplate?.kind === 'approve-prototype';
+    const round = LIVE.details.rounds.find((x) => x.item === r.item && x.roundId === r.round && x.status === 'pending');
+    const path = approval ? `approve/${encodeURIComponent(r.item)}` : round ? `decisions/${encodeURIComponent(roundKey(round))}` : null;
+    return `<li class="card" data-testid="inbox-card"><p class="ct"><b>${esc(r.title ?? round?.round?.title ?? r.why ?? 'Needs you')}</b></p><p class="cw">${esc(r.why ?? '')}</p>${path ? `<a class="btn ask" href="${H(path)}">${approval ? 'Review and approve' : 'Answer'}</a>` : ''}</li>`;
+  }).join('');
   return `<h2 id="h-needs">To do <span data-testid="desk-count" title="${esc(sourceNote(count))}">${labelled(count)}</span></h2>${cards ? `<ul class="cards">${cards}</ul>` : ''}${count.unknown ? '<p class="calm">Unknown: the desk could not be fully read.</p>' : !cards ? '<p class="calm">Nothing needs you.</p>' : ''}`;
 };
 boardHome = (F) => {
@@ -108,10 +112,12 @@ function liveItemPane(F, id) {
   if (!i) return '<p class="empty">Select a work item on the left to see its story.</p>';
   const rows = i.rows.map((r) => `<li class="gate"><span class="gn"><b>${esc(STAGE_NAME[r.stage] ?? r.stage)}:</b> ${esc(gateText(r.name))}</span><span class="gr">${esc(r.label)}</span>${r.rec?.note ? `<span class="gm">${esc(r.rec.note)}</span>` : ''}${r.at ? `<span class="gm">${esc(dayTime(r.at))}</span>` : ''}${r.rev ? `<span class="gm">Revision: ${esc(r.rev)}</span>` : ''}${r.evidence?.length ? `<span class="gm">Evidence: ${esc(r.evidence.join(', '))}</span>` : ''}${r.sample ? ' <span class="sm">sample</span>' : ''}</li>`).join('');
   const notes = i.blockers.map((b) => `<p><b>Waiting since ${b.since && Number.isFinite(Date.parse(b.since)) ? esc(day(b.since)) : 'unknown'}:</b> ${esc(b.text)}</p>`).join('');
-  return `<h2 id="pane-h" tabindex="-1">${esc(i.title)}</h2><p class="slug">${esc(i.item)}</p><p data-testid="pane-line">${esc(i.line)}${i.sample ? ' (sample)' : ''}</p>${notes}<h3>Checks</h3><ul class="gates">${rows || '<li class="small">No checks apply yet.</li>'}</ul>`;
+  return `<h2 id="pane-h" tabindex="-1">${esc(i.title)}</h2><p class="slug">${esc(i.item)}</p><p data-testid="pane-line">${esc(i.line)}${i.sample ? ' (sample)' : ''}</p>${notes}<h3>Checks</h3><ul class="gates">${rows || '<li class="small">No checks apply yet.</li>'}</ul><div class="foot">${planButtons(i.item)}</div>`;
 }
 const prototypePane = itemPane;
-itemPane = (F, id) => !RAW_READY ? liveItemPane(F, id) : prototypePane(F, id);
+itemPane = (F, id) => RAW_READY
+  ? prototypePane(F, id).replace(/<button\b[^>]*\bdata-act="[^"]*"[^>]*>[\s\S]*?<\/button>/g, '') + planButtons(id)
+  : liveItemPane(F, id);
 function liveWork(F, route) {
   const sel = route.id && F.byId[route.id] ? route.id : F.items[0]?.item;
   const shown = F.items.filter((i) => FILTER === 'all' || FILTER === 'blocked' && i.truth === 'failing' ||
@@ -120,11 +126,14 @@ function liveWork(F, route) {
   return `<h1 id="h1" tabindex="-1">Work</h1>${lead('Every item the factory tracks, with its story. Pick one on the left to read it; nothing here runs anything.')}<div class="split"><section class="list" aria-label="Work board"><div class="chips" role="group" aria-label="Filter the work board">${FILTERS.map(([key, label]) => `<button type="button" class="fchip" data-filter="${key}" aria-pressed="${FILTER === key}">${label}</button>`).join('')}</div><div class="boardwide" data-testid="board">${shown.map((i) => `<a class="irow" href="${H('work/' + encodeURIComponent(i.item))}"><span class="rt"><span class="t">${esc(i.ktitle)}${i.sample ? ' ' + chip('sample', 'amber') : ''}</span><span class="ln">${esc(i.line)}${i.lane ? '' : ' · Unknown lane'}</span></span></a>`).join('') || '<p class="empty">Work items: unknown or none observed.</p>'}</div></section><aside class="pane" aria-label="Work item detail" data-testid="pane">${liveItemPane(F, sel)}</aside></div>`;
 }
 function liveDecisions(F, route) {
-  const selected = F.rounds.find((r) => r.id === route.id) ?? F.rounds[0];
-  const entries = F.rounds.map((r) => `<tr><th><a href="${H('decisions/' + esc(r.id))}">${esc(r.roundId ?? r.id)}</a></th><td>${esc(r.item)}</td><td>${esc(r.status[0].toUpperCase() + r.status.slice(1))}${r.sample ? ' (sample)' : ''}</td></tr>`).join('');
+  const rounds = LIVE.details.rounds.filter((r) => !r.unknown && r.round && r.status).map((r) => ({
+    ...r, id: roundKey(r), title: r.round.title ?? `Round ${r.roundId}`, questions: r.round.questions ?? [],
+  }));
+  const selected = rounds.find((r) => r.id === route.id) ?? rounds[0];
+  const entries = rounds.map((r) => `<tr><th><a href="${H('decisions/' + esc(r.id))}">${esc(r.roundId ?? r.id)}</a></th><td>${esc(r.item)}</td><td>${esc(r.status[0].toUpperCase() + r.status.slice(1))}${r.sample ? ' (sample)' : ''}</td></tr>`).join('');
   const detail = !selected ? '<p class="empty">No rounds observed.</p>'
     : selected.sample && selected.status === 'pending' ? roundPane(F, selected.id)
-      : `<h2 id="pane-h">${esc(selected.title)}</h2><p>${esc(selected.status[0].toUpperCase() + selected.status.slice(1))}</p><ol>${selected.questions.map((q) => `<li>${esc(q.title ?? q.id)}${Array.isArray(q.choices) && q.choices.length ? `<ul>${q.choices.map((choice) => `<li>${esc(choice.label ?? choice.id)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>${answerDetails(selected)}`;
+      : `<h2 id="pane-h">${esc(selected.title)}</h2><p>${esc(selected.status[0].toUpperCase() + selected.status.slice(1))}</p><ol>${selected.questions.map((q) => `<li>${esc(q.title ?? q.id)}${Array.isArray(q.choices) && q.choices.length ? `<ul>${q.choices.map((choice) => `<li>${esc(choice.label ?? choice.id)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>${answerDetails(selected)}${selected.status === 'pending' ? `<button type="button" class="btn ask" data-live-answer="${esc(selected.id)}" ${actionDisabled('answer', { item: selected.item, round: selected.roundId }) ? 'disabled' : ''}>Answer</button>` : ''}`;
   return `<h1 id="h1">Decisions</h1>${lead('Your answers and approvals live here.')}<div class="split"><section class="list"><table class="tbl"><thead><tr><th>Round</th><th>Item</th><th>Status</th></tr></thead><tbody>${entries}</tbody></table></section><aside class="pane" data-testid="pane">${detail}</aside></div>`;
 }
 function liveEvidence(F) {
@@ -141,7 +150,7 @@ function liveHealth(F) {
   const known = !downPreview && !F.firstRun && hubs.length > 0 && hubs.every((h) =>
     h?.reachable === true && h.truncated === false && Array.isArray(h.runningNow));
   const running = known ? `${hubs.reduce((n, h) => n + h.runningNow.length, 0)} running` : 'unknown';
-  return `<h1 id="h1">Health</h1>${lead('Is anything stuck or unreadable?')}<section><h2 class="sub">Problems now</h2>${F.sc === 'hub' ? '<p>The hub does not answer (sample).</p>' : LIVE.details.health.map((h) => `<p>${esc(h.title ?? h.reason ?? h.why ?? JSON.stringify(h))}${h.sample ? ' (sample)' : ''}</p>`).join('') || '<p>See the state line for current observations.</p>'}</section><section data-testid="hub-load"><h2 class="sub">Hub lane load (proxy)</h2><p>${esc(u.label)}</p><ul class="bars">${bar('Last 5 hours', u.fiveHour)}${bar('Last 7 days', u.sevenDay)}</ul></section><section><h2 class="sub">Automatic mover (conductor) and autonomy</h2><ul>${LIVE.details.plan.map((a) => `<li>${esc(a.kind)}: ${esc(a.why ?? a.id ?? 'unknown')}${a.sample ? ' (sample)' : ''}</li>`).join('') || '<li>No plan rows observed.</li>'}</ul></section><section><h2 id="h-n">Running now</h2><p>Hub: ${running}.</p></section>`;
+  return `<h1 id="h1">Health</h1>${lead('Is anything stuck or unreadable?')}<section><h2 class="sub">Problems now</h2>${F.sc === 'hub' ? '<p>The hub does not answer (sample).</p>' : LIVE.details.health.map((h) => `<p>${esc(h.title ?? h.reason ?? h.why ?? JSON.stringify(h))}${h.sample ? ' (sample)' : ''}</p>`).join('') || '<p>See the state line for current observations.</p>'}</section><section data-testid="hub-load"><h2 class="sub">Hub lane load (proxy)</h2><p>${esc(u.label)}</p><ul class="bars">${bar('Last 5 hours', u.fiveHour)}${bar('Last 7 days', u.sevenDay)}</ul></section><section><h2 class="sub">Automatic mover (conductor) and autonomy</h2><ul>${LIVE.details.plan.map((a) => `<li>${esc(a.kind)}: ${esc(a.why ?? a.id ?? 'unknown')}${a.sample ? ' (sample)' : ''} ${planButton(a)}</li>`).join('') || '<li>No plan rows observed.</li>'}</ul></section><section><h2 id="h-n">Running now</h2><p>Hub: ${running}.</p></section>`;
 }
 function liveEfficiency(F) {
   const timing = (kind, sample) => {
@@ -157,7 +166,8 @@ function answerDetails(round) {
 }
 function liveApprove(F, route) {
   const r = F.rounds.find((round) => round.item === route.id && round.status === 'answered');
-  return `<h1 id="h1">Approval</h1><section><h2>What approving records</h2><p>Approval is read-only; the build revision is unknown.</p>${r ? answerDetails(r) : '<p>an answer to this round was not observed</p>'}<button type="button" data-approve-open disabled>Approve</button><button type="button" data-changes-open disabled>Request changes</button></section>`;
+  const a = LIVE.details.plan.find((entry) => entry.item === route.id && entry.requestTemplate?.kind === 'approve-prototype' && !entry.sample);
+  return `<h1 id="h1">Approval</h1><section><h2>What approving records</h2>${a ? `<p>Build hash (SHA-256): <code data-testid="build-hash">${esc(a.requestTemplate.build)}</code></p><label for="live-confirm">Type the first 8 characters of the build hash</label><input id="live-confirm" maxlength="8" autocomplete="off"><div class="foot"><button type="button" class="btn ask" data-live-approve="${esc(a.id)}" ${actionDisabled('approve', { actionId: a.id }) ? 'disabled' : ''}>Approve</button></div>` : '<p>The build revision is unknown.</p>'}${r ? answerDetails(r) : '<p>an answer to this round was not observed</p>'}</section>`;
 }
 function liveJobs(F) {
   const ledger = F.firstRun ? { entries: 0, recent: [] } : LIVE.facts?.ledger;
@@ -168,7 +178,8 @@ function liveJobs(F) {
 }
 function liveActivity(F) {
   const entries = AFILTER === 'you' ? [] : F.items.flatMap((i) => i.history.map((h) => ({ item: i.item, ...h })));
-  return `<h1 id="h1">Activity</h1><div class="chips" role="group" aria-label="Filter activity">${AF.map(([key, label]) => `<button type="button" class="fchip" data-afilter="${key}" aria-pressed="${AFILTER === key}">${label}</button>`).join('')}</div><p>Other activity may be unknown.</p>${entries.length ? `<ul style="overflow-wrap:anywhere">${entries.map((h) => `<li>${esc(h.item)}: ${esc(h.event ?? 'unknown')} ${esc(h.detail ?? '')}</li>`).join('')}</ul>` : '<p>No matching activity observed.</p>'}`;
+  const requests = [...actionEvents.values()].reverse().map((r) => `<li class="req"><p><b>${esc(r.title)}</b> ${chip(r.status)}</p><p class="small">${esc(r.message)}</p></li>`).join('');
+  return `<h1 id="h1">Activity</h1><div class="chips" role="group" aria-label="Filter activity">${AF.map(([key, label]) => `<button type="button" class="fchip" data-afilter="${key}" aria-pressed="${AFILTER === key}">${label}</button>`).join('')}</div><div class="split"><section class="list"><p>Other activity may be unknown.</p>${entries.length ? `<ul style="overflow-wrap:anywhere">${entries.map((h) => `<li>${esc(h.item)}: ${esc(h.event ?? 'unknown')} ${esc(h.detail ?? '')}</li>`).join('')}</ul>` : '<p>No matching activity observed.</p>'}</section><aside class="pane" aria-label="Your requests"><h2 id="pane-h">Your requests</h2><p class="small">Last responses in this tab. Reloading does not show later request status.</p>${requests ? `<ul class="reqs">${requests}</ul>` : '<p>No requests in this tab.</p>'}</aside></div>`;
 }
 const LIVE_PAGES = { work: liveWork, decisions: liveDecisions, evidence: liveEvidence, health: liveHealth,
   efficiency: liveEfficiency, jobs: liveJobs, activity: liveActivity, approve: liveApprove };
@@ -216,7 +227,7 @@ model = (sc) => {
 for (const [name, page] of Object.entries(LIVE_PAGES)) {
   const original = { work: pageWork, decisions: pageDecisions, evidence: pageEvidence, health: pageHealth,
     efficiency: pageEfficiency, jobs: pageJobs, activity: pageActivity, approve: pageApprove }[name];
-  const adapted = (F, route) => RAW_READY ? original(F, route) : page(F, route);
+  const adapted = (F, route) => RAW_READY && !['decisions', 'health', 'approve', 'activity'].includes(name) ? original(F, route) : page(F, route);
   if (name === 'work') pageWork = adapted;
   else if (name === 'decisions') pageDecisions = adapted;
   else if (name === 'evidence') pageEvidence = adapted;
@@ -226,32 +237,3 @@ for (const [name, page] of Object.entries(LIVE_PAGES)) {
   else if (name === 'activity') pageActivity = adapted;
   else pageApprove = adapted;
 }
-const originalTop = renderTop;
-renderTop = (F, route) => { originalTop(F, route); if (!RAW_READY) $('ask').disabled = true; };
-function disableActions() {
-  document.querySelectorAll('#answer-form button[type="submit"], [data-approve-open], [data-changes-open], [data-begin], [data-send], [data-sim], [data-rst], [data-ack], [data-reset-confirm]')
-    .forEach((button) => { button.disabled = true; });
-}
-
-document.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
-document.addEventListener('click', (e) => {
-  if (e.target.closest?.('#ask, #tell, [data-act], [data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) {
-    if (RAW_READY && e.target.closest?.('#ask, #tell, [data-act]') &&
-        !e.target.closest?.('[data-send], [data-begin], [data-approve], [data-approve-open], [data-changes-open], [data-sim], [data-rst], [data-ack], [data-reset], [data-reset-confirm]')) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    $('live').textContent = 'This board is read-only. No action was saved or sent.';
-  }
-}, true);
-
-// A draft can be inspected, but this read-only server has no action backend.
-const prototypeComposer = viewComposer, prototypeAction = viewAction;
-function markReadOnlyDialog() {
-  if (!RAW_READY) return;
-  const notice = document.createElement('p');
-  notice.setAttribute('role', 'status');
-  notice.textContent = 'Read-only board: this draft cannot be saved or sent.';
-  dlg().appendChild(notice);
-  dlg().querySelectorAll('[type="submit"], [data-send]').forEach((button) => { button.disabled = true; });
-}
-viewComposer = (...args) => { prototypeComposer(...args); markReadOnlyDialog(); };
-viewAction = (...args) => { prototypeAction(...args); markReadOnlyDialog(); };
