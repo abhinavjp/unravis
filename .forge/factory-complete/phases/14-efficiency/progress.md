@@ -5,4 +5,4 @@
 - [ ] TSK-14.3 Preventive-check proposal action
 - [x] TSK-14.4 Advisory model router
 - [x] TSK-14.5 Task-run resource measurement and budget test
-- [ ] TSK-14.6 No-timer rule and usage-wait lint
+- [x] TSK-14.6 No-timer rule and usage-wait lint
