@@ -1,5 +1,8 @@
 // Produce switch-on artifacts only after the current tree has passed all checks.
 // Usage: node tools/factory/judge/l2-evidence.mjs <committed Opus review path> | --verify
+// Follow-up: autonomy.verify must call verifyL2Evidence from
+// tools/factory/judge/l2-evidence.mjs for L2; refactor the current verify(2)
+// call in verifyL2Evidence to avoid recursion when wiring it in.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -9,7 +12,9 @@ import { verify } from '../conduct/autonomy.mjs';
 import { runCommand } from '../lib/control.mjs';
 
 const evidenceDir = 'docs/factory/vision/evidence';
-const paths = ['tools/factory/lib', 'tools/factory/conduct', 'tools/factory/dispatch', 'tools/factory/attest', 'tools'];
+const paths = ['tools/factory/lib', 'tools/factory/conduct', 'tools/factory/dispatch', 'tools/factory/attest',
+  'tools/factory/judge', 'tools/factory/actors', 'tools/factory/merge'];
+const autonomyPath = 'tools/factory/autonomy.json';
 const reviewPaths = ['tools/factory/dispatch', 'tools/factory/attest'];
 const tests = ['test-store.mjs', 'test-guard.mjs', 'test-dispatch.mjs', 'test-recovery.mjs']
   .map((name) => `tools/factory/dispatch/${name}`);
@@ -30,13 +35,16 @@ function subject(run, root) {
     throw new Error('working tree has uncommitted changes or cannot be read');
   }
   const tree = output(run, root, ['rev-parse', 'HEAD^{tree}'])?.trim();
+  const optional = output(run, root, ['ls-tree', 'HEAD', '--', autonomyPath]);
+  if (optional === null) throw new Error('cannot read tested tree');
+  const subjectPaths = optional.trim() ? [...paths, autonomyPath] : paths;
   const treeHash = {};
-  for (const file of paths) treeHash[file] = output(run, root, ['rev-parse', `HEAD:${file}`])?.trim();
-  if (!hash(tree) || paths.some((file) => !hash(treeHash[file]))) throw new Error('cannot read tested tree');
-  if (paths.some((file) => output(run, root, ['rev-parse', `${tree}:${file}`])?.trim() !== treeHash[file])) {
+  for (const file of subjectPaths) treeHash[file] = output(run, root, ['rev-parse', `HEAD:${file}`])?.trim();
+  if (!hash(tree) || subjectPaths.some((file) => !hash(treeHash[file]))) throw new Error('cannot read tested tree');
+  if (subjectPaths.some((file) => output(run, root, ['rev-parse', `${tree}:${file}`])?.trim() !== treeHash[file])) {
     throw new Error('tested tree does not match subject');
   }
-  return { tree, paths, treeHash };
+  return { tree, paths: subjectPaths, treeHash };
 }
 
 function authorityRevision(run, root) {
@@ -148,9 +156,12 @@ export function verifyL2Evidence({ root = process.cwd(), run = runCommand, now =
   const read = (file) => output(run, root, ['show', `origin/develop:${file}`]);
   const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
   const evidence = json(read(`${evidenceDir}/autonomy-l2.json`));
-  if (!evidence || !Array.isArray(evidence.subject?.paths) ||
-      !paths.every((file) => evidence.subject.paths.includes(file)) ||
-      !hash(evidence.testedTree)) return false;
+  if (!evidence || !Array.isArray(evidence.subject?.paths) || !hash(evidence.testedTree)) return false;
+  const optional = output(run, root, ['ls-tree', evidence.testedTree, '--', autonomyPath]);
+  if (optional === null) return false;
+  const subjectPaths = optional.trim() ? [...paths, autonomyPath] : paths;
+  if (evidence.subject.paths.length !== subjectPaths.length ||
+      !subjectPaths.every((file) => evidence.subject.paths.includes(file))) return false;
   if (evidence.subject.paths.some((file) =>
     output(run, root, ['rev-parse', `${evidence.testedTree}:${file}`])?.trim() !== evidence.subject.treeHash[file])) return false;
   const reviewRef = evidence.opusReview;

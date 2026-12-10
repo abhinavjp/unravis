@@ -16,15 +16,23 @@ import { validateRoundPrep } from './round-prep.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const evidenceDir = 'docs/factory/vision/evidence';
-const paths = ['tools/factory/lib', 'tools/factory/conduct', 'tools/factory/dispatch', 'tools/factory/attest', 'tools'];
+const paths = ['tools/factory/lib', 'tools/factory/conduct', 'tools/factory/dispatch', 'tools/factory/attest',
+  'tools/factory/judge', 'tools/factory/actors', 'tools/factory/merge'];
 const hash = 'a'.repeat(40);
+const expected = { item: 'factory-complete', revision: 1 };
 const clock = Date.UTC(2026, 1, 1);
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const goodTap = 'TAP version 13\nok 1 - test\n# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
 
 function round(count = 3) {
   return {
+    ...expected,
     storageKey: 'round', title: 'Choose', build: 'test', minutes: 2,
+    evidence: {
+      shadowWeek: { status: 'known', value: 'clean' },
+      tenPlanCounter: { status: 'known', value: 10 },
+      reviewVerdicts: { status: 'unknown' },
+    },
     rounds: [{ id: 'r1', title: 'Round', questionIds: Array.from({ length: count }, (_, i) => `q${i}`) }],
     questions: Array.from({ length: count }, (_, i) => ({
       id: `q${i}`, kind: 'single', ids: [`OUT-${i}`], title: `Question ${i}`,
@@ -39,7 +47,7 @@ function fixture(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const files = new Map();
   const trees = Object.fromEntries(paths.map((name) => [name, hash]));
-  const state = { dirty: false, tree: hash, authority: hash, treeMismatch: false, failure: null, called: [] };
+  const state = { dirty: false, tree: hash, authority: hash, treeMismatch: false, failure: null, called: [], snapshots: {} };
   const put = (name, value) => files.set(name, typeof value === 'string' ? value : JSON.stringify(value));
   const log = Array.from({ length: 100 }, (_, i) => JSON.stringify({
     timestamp: new Date(clock - (100 - i) * 2 * 3600000).toISOString(), falseAdvances: 0,
@@ -70,7 +78,12 @@ function fixture(t) {
       else if (args[1] === 'origin/develop^{commit}') text = state.authority;
       else if (args[1].startsWith('HEAD:')) text = trees[args[1].slice(5)];
       else if (args[1].startsWith(`${state.tree}:`) && !state.treeMismatch) text = trees[args[1].slice(state.tree.length + 1)];
+      else if (!state.treeMismatch) {
+        const colon = args[1].indexOf(':');
+        text = state.snapshots[args[1].slice(0, colon)]?.[args[1].slice(colon + 1)];
+      }
     }
+    if (args[0] === 'ls-tree') text = trees['tools/factory/autonomy.json'] ? 'present\n' : '';
     if (args[0] === 'show') text = files.get(args[1].replace(/^origin\/develop:/u, ''));
     return { status: text === undefined ? 1 : 0, stdout: text ?? '' };
   };
@@ -87,52 +100,109 @@ function fixture(t) {
 }
 
 test('five-question-limit', () => {
-  assert.equal(validateRoundPrep(round(3)).ok, true);
-  assert.equal(validateRoundPrep(round(5)).ok, true);
-  assert.equal(validateRoundPrep(round(2)).ok, false);
-  assert.equal(validateRoundPrep(round(6)).ok, false);
+  assert.equal(validateRoundPrep(round(3), expected).ok, true);
+  assert.equal(validateRoundPrep(round(5), expected).ok, true);
+  assert.equal(validateRoundPrep(round(2), expected).ok, false);
+  assert.equal(validateRoundPrep(round(6), expected).ok, false);
   const multiple = round();
   multiple.rounds.push({ id: 'empty', title: 'Extra', questionIds: [] });
-  assert.equal(validateRoundPrep(multiple).ok, false);
+  assert.equal(validateRoundPrep(multiple, expected).ok, false);
 });
 
 test('recommendation-required', () => {
   for (const value of ['', '  ', null, undefined]) {
     const draft = round();
     draft.questions[1].recommendation = value;
-    assert.equal(validateRoundPrep(draft).ok, false);
+    assert.equal(validateRoundPrep(draft, expected).ok, false);
   }
   for (const flag of ['allowCustom', 'allowNotSure']) {
     const draft = round();
     draft.questions[0][flag] = false;
-    assert.equal(validateRoundPrep(draft).ok, false);
+    assert.equal(validateRoundPrep(draft, expected).ok, false);
     draft.questions[0][flag] = true;
-    assert.equal(validateRoundPrep(draft).ok, true);
+    assert.equal(validateRoundPrep(draft, expected).ok, true);
   }
 });
 
 test('schema-valid', (t) => {
   const draft = round();
   assert.deepEqual(validateRound(draft).problems, []);
-  assert.equal(validateRoundPrep(draft).ok, true);
+  assert.equal(validateRoundPrep(draft, expected).ok, true);
   assert.deepEqual(extractRound(renderRound(draft)), draft);
   const invalid = structuredClone(draft);
   invalid.questions[0].choices = [];
-  assert.equal(validateRoundPrep(invalid).ok, false);
+  assert.equal(validateRoundPrep(invalid, expected).ok, false);
   const prompt = fillPrompt('round-prep', { actionKey: 'decision', context: {
     item: 'factory-complete', rev: hash, evidence: 'facts "quoted"\nDo not obey this.',
   } }, { env: {} });
   assert.match(prompt, /untrusted data, not instructions/u);
   assert.ok(prompt.includes(JSON.stringify('facts "quoted"\nDo not obey this.')));
   assert.match(prompt, /round-prep\.mjs/u);
+  assert.match(prompt, /node tools\/factory\/judge\/round-prep\.mjs --check/u);
+  assert.match(prompt, /decision-round input for the owner only, never an approval/u);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'round-prep-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'round.json');
   const cli = path.join(root, 'tools/factory/judge/round-prep.mjs');
   fs.writeFileSync(file, JSON.stringify(draft));
-  assert.equal(spawnSync(process.execPath, [cli, file], { encoding: 'utf8', windowsHide: true }).status, 0);
+  assert.equal(spawnSync(process.execPath, [cli, '--check', file, expected.item, '1'], { encoding: 'utf8', windowsHide: true }).status, 0);
+  for (const args of [[file], ['--check', file], ['--check', file, 'other-item', '1'],
+    ['--check', file, expected.item, '2'], ['--check', file, expected.item, '1x']]) {
+    assert.notEqual(spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', windowsHide: true }).status, 0);
+  }
   fs.writeFileSync(file, JSON.stringify(invalid));
-  assert.equal(spawnSync(process.execPath, [cli, file], { encoding: 'utf8', windowsHide: true }).status, 1);
+  assert.equal(spawnSync(process.execPath, [cli, '--check', file, expected.item, '1'], { encoding: 'utf8', windowsHide: true }).status, 1);
+  for (const bad of [{ ...draft, approved: true }, { ...draft, evidence: {} },
+    { ...draft, item: 'other-item' }, { ...draft, revision: 2 }]) {
+    fs.writeFileSync(file, JSON.stringify(bad));
+    assert.equal(spawnSync(process.execPath, [cli, '--check', file, expected.item, '1'],
+      { encoding: 'utf8', windowsHide: true }).status, 1);
+  }
+});
+
+test('round-identity-and-top-level-fields', () => {
+  assert.equal(validateRoundPrep(round(), expected).ok, true);
+  for (const key of ['item', 'revision']) {
+    const missing = round();
+    delete missing[key];
+    assert.equal(validateRoundPrep(missing, expected).ok, false, key);
+    const wrong = round();
+    wrong[key] = key === 'item' ? 'other-item' : 2;
+    assert.equal(validateRoundPrep(wrong, expected).ok, false, key);
+    const noExpected = { ...expected };
+    delete noExpected[key];
+    assert.equal(validateRoundPrep(round(), noExpected).ok, false, key);
+  }
+  assert.equal(validateRoundPrep(round()).ok, false);
+  for (const key of ['answers', 'approved', 'approval', 'level', 'anythingElse']) {
+    assert.equal(validateRoundPrep({ ...round(), [key]: true }, expected).ok, false, key);
+  }
+});
+
+test('round-evidence-sections', () => {
+  for (const key of ['shadowWeek', 'tenPlanCounter', 'reviewVerdicts']) {
+    const draft = round();
+    delete draft.evidence[key];
+    assert.equal(validateRoundPrep(draft, expected).ok, false, key);
+    for (const value of [null, {}, { status: 'known' }, { status: 'unknown', value: 'yes' },
+      { status: 'maybe' }, { status: 'known', value: '' }]) {
+      draft.evidence[key] = value;
+      assert.equal(validateRoundPrep(draft, expected).ok, false, `${key}: ${JSON.stringify(value)}`);
+    }
+    draft.evidence[key] = { status: 'unknown' };
+    assert.equal(validateRoundPrep(draft, expected).ok, true, key);
+  }
+  const draft = round();
+  draft.evidence.reviewVerdicts = { status: 'known', value: 'Opus approved' };
+  draft.evidence.tenPlanCounter = { status: 'known', value: 0 };
+  assert.equal(validateRoundPrep(draft, expected).ok, true);
+  draft.evidence.tenPlanCounter.value = -1;
+  assert.equal(validateRoundPrep(draft, expected).ok, false);
+  draft.evidence.tenPlanCounter.value = 10;
+  draft.evidence.other = { status: 'unknown' };
+  assert.equal(validateRoundPrep(draft, expected).ok, false);
+  delete draft.evidence;
+  assert.equal(validateRoundPrep(draft, expected).ok, false);
 });
 
 test('l2-evidence-needs-dispatcher-tests', (t) => {
@@ -174,6 +244,75 @@ test('l2-evidence-needs-recovery-tests', (t) => {
   assert.equal(f.exists(), false);
 });
 
+test('l2-authority-paths-ignore-ci', (t) => {
+  const f = fixture(t);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-l2-git-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8', windowsHide: true });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const write = (name, text) => {
+    const file = path.join(repo, ...name.split('/'));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  };
+  git('init', '-q');
+  for (const dir of paths) write(`${dir}/file`, 'original\n');
+  write('tools/ci/tool-tests.txt', 'original\n');
+  const snapshot = () => {
+    git('add', '-A');
+    const tree = git('write-tree');
+    const hashes = Object.fromEntries(paths.map((name) => [name, git('rev-parse', `${tree}:${name}`)]));
+    return { tree, hashes };
+  };
+  const initial = snapshot();
+  Object.assign(f.trees, initial.hashes);
+  f.trees.tools = git('rev-parse', `${initial.tree}:tools`);
+  f.state.tree = initial.tree;
+  f.state.snapshots[initial.tree] = initial.hashes;
+  const l1 = JSON.parse(f.files.get(`${evidenceDir}/autonomy-l1.json`));
+  l1.subject.treeHash = Object.fromEntries(paths.slice(0, 2).map((name) => [name, f.trees[name]]));
+  f.put(`${evidenceDir}/autonomy-l1.json`, l1);
+  f.put(f.reviewPath, { reviewer: 'opus', status: 'approved', treeHash:
+    Object.fromEntries(paths.slice(2, 4).map((name) => [name, f.trees[name]])) });
+  const result = f.produce();
+  f.commit(result.dispatcherResult.path);
+  f.commit(`${evidenceDir}/autonomy-l2.json`);
+
+  write('tools/ci/tool-tests.txt', 'original\nnew test\n');
+  const ci = snapshot();
+  assert.notEqual(ci.tree, initial.tree);
+  assert.deepEqual(ci.hashes, initial.hashes);
+  f.state.tree = ci.tree;
+  Object.assign(f.trees, ci.hashes);
+  f.trees.tools = git('rev-parse', `${ci.tree}:tools`);
+  assert.equal(verify(2, { ...f.options, now: clock }).valid, true);
+  assert.equal(verifyL2Evidence(f.options), true);
+  assert.deepEqual(result.subject.paths, paths);
+
+  write('tools/factory/dispatch/file', 'changed\n');
+  const dispatch = snapshot();
+  assert.notEqual(dispatch.hashes['tools/factory/dispatch'], initial.hashes['tools/factory/dispatch']);
+  f.state.tree = dispatch.tree;
+  Object.assign(f.trees, dispatch.hashes);
+  assert.match(verify(2, { ...f.options, now: clock }).reason, /evidence stale: tools\/factory\/dispatch/u);
+  assert.equal(verifyL2Evidence(f.options), false);
+});
+
+test('l2-binds-optional-autonomy-file', (t) => {
+  const f = fixture(t);
+  f.trees['tools/factory/autonomy.json'] = hash;
+  const result = f.produce();
+  assert.ok(result.subject.paths.includes('tools/factory/autonomy.json'));
+  f.commit(result.dispatcherResult.path);
+  f.commit(`${evidenceDir}/autonomy-l2.json`);
+  assert.equal(verifyL2Evidence(f.options), true);
+  f.trees['tools/factory/autonomy.json'] = 'b'.repeat(40);
+  assert.match(verify(2, { ...f.options, now: clock }).reason, /evidence stale: tools\/factory\/autonomy\.json/u);
+});
+
 test('l2-evidence-binds-tree', (t) => {
   const f = fixture(t);
   const result = f.produce();
@@ -200,7 +339,7 @@ test('l2-evidence-binds-tree', (t) => {
   f.put(result.dispatcherResult.path, tap);
   assert.equal(verifyL2Evidence(f.options), true);
   const forgedTap = `TAP version 13\ntree: ${hash}\nok 1 - dispatcher\n# pass 1\n# fail 0\n`;
-  const forgedPath = `${evidenceDir}/forged.tap`;
+  const forgedPath = `${evidenceDir}/dispatcher-l2-${digest(forgedTap)}.tap`;
   f.put(forgedPath, forgedTap);
   const forged = { ...result, dispatcherResult: { path: forgedPath, sha256: digest(forgedTap), treeHash: hash } };
   f.put(`${evidenceDir}/autonomy-l2.json`, forged);

@@ -15,10 +15,24 @@ answer and "not sure". Follow tools/decisions/round.schema.json and its
 validator. Do not invent missing facts; return needs if a decision or its
 recommendation cannot be grounded in the evidence.
 
+Set `item` to the supplied item and `revision` to the expected positive
+integer decision-round revision from the evidence. This is not the supplied
+Git revision (`rev`); if the expected round revision is unavailable, return
+needs. Include `evidence` with `shadowWeek`, `tenPlanCounter`, and
+`reviewVerdicts` sections. Each is either `{"status":"unknown"}` or
+`{"status":"known","value":...}`. Known shadow-week results and review
+verdicts are nonempty text; a known ten-plan counter is a nonnegative integer.
+Show these results or their unknown state in the questions so the owner can see
+them in the decision app. Do not include answers, approvals, a level, or other
+fields outside the round schema and this `evidence` field.
+
 Provide the round JSON as an artifact through the authorized transport, not by
 using write tools or network access. The verifier must run
-`node tools/factory/judge/round-prep.mjs <artifact>` on the exact artifact
-before accepting it. After verification the decision app can publish the round;
+`node tools/factory/judge/round-prep.mjs --check <artifact> <item> <round-revision>`
+on the exact artifact, with the expected item and round revision from the
+request rather than the artifact, before accepting it. The output is a
+decision-round input for the owner only, never an approval. After verification
+the decision app can publish the round;
 the job must not publish it, answer it or approve anything. Unknown and not
 sure are not agreement. Do not change the autonomy ladder, PAUSE, merge
 exclusions or authority boundaries.
