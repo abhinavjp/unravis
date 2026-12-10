@@ -11,6 +11,9 @@ const root = path.resolve(__dirname, '../../..');
 const importModule = new Function('url', 'return import(url)') as (url: string) => Promise<any>;
 const evidence = path.join(root, 'docs/factory/vision/evidence/board-evidence');
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+const changed = execFileSync('git', ['status', '--porcelain', '--', 'tools/factory/board', 'tools/e2e/specs/factory-board.spec.ts'],
+  { cwd: root, encoding: 'utf8' }).trim().length > 0;
+let runStarted = 0;
 type Board = any;
 type Fixtures = { makeBoard: (options?: object) => Promise<Board> };
 const test = base.extend<Fixtures>({
@@ -28,9 +31,15 @@ const test = base.extend<Fixtures>({
 
 test.beforeAll(({}, info) => {
   if (process.env.E2E_EVIDENCE !== '1' || info.workerIndex !== 0) return;
+  runStarted = Date.now();
   fs.mkdirSync(evidence, { recursive: true });
   fs.writeFileSync(path.join(evidence, 'journeys.md'),
-    `# Board journey evidence\n\nRevision: \`${revision}\`. Fixture observations and isolated action store unless stated otherwise.\n\n| Journey | State | Viewport | Revision | Result |\n|---|---|---|---|---|\n`);
+    `# Board journey evidence\n\nRevision: \`${revision}\`${changed ? ' (with uncommitted board/test changes)' : ''}. Fixture observations and isolated action store unless stated otherwise.\n\n| Journey | State | Viewport | Revision | Result | Screenshots |\n|---|---|---|---|---|---|\n`);
+});
+test.afterAll(({}, info) => {
+  if (process.env.E2E_EVIDENCE === '1' && info.workerIndex === 0 && runStarted) {
+    fs.appendFileSync(path.join(evidence, 'journeys.md'), `\nRun time: ${((Date.now() - runStarted) / 1000).toFixed(1)} s.\n`);
+  }
 });
 
 async function shot(page: Page, info: TestInfo, step: string) {
@@ -45,14 +54,17 @@ test.afterEach(async ({ page }, info) => {
   if (process.env.E2E_EVIDENCE !== '1') return;
   const [id, ...state] = info.title.split(' ');
   const result = info.status === 'passed' ? 'pass' : info.status === 'skipped' ? 'skip' : 'fail';
+  const screenshots: string[] = [];
   if (result === 'pass') for (const attachment of info.attachments) {
     if (attachment.name.startsWith('board:') && attachment.path) {
-      fs.copyFileSync(attachment.path, path.join(evidence, attachment.name.slice(6)));
+      const name = attachment.name.slice(6);
+      fs.copyFileSync(attachment.path, path.join(evidence, name));
+      screenshots.push(`[${name}](${name})`);
     }
   }
   const viewport = page.viewportSize();
   fs.appendFileSync(path.join(evidence, 'journeys.md'),
-    `| ${id} | ${state.join(' ').replaceAll('|', '/')} | ${viewport?.width ?? '?'}x${viewport?.height ?? '?'} | ${revision.slice(0, 12)} | ${result} |\n`);
+    `| ${id} | ${state.join(' ').replaceAll('|', '/')} | ${viewport?.width ?? '?'}x${viewport?.height ?? '?'} | ${revision.slice(0, 12)} | ${result} | ${screenshots.join(', ')} |\n`);
 });
 
 async function home(page: Page, board: Board) {
@@ -170,7 +182,7 @@ test('J8 delegated job outcome', async ({ page, makeBoard }, info) => {
   await expect(page.locator('main')).toContainText('Fixed the failed test');
 });
 
-test('J9 approve exact build and evidence', async ({ page, makeBoard }, info) => {
+test('J9 approve exact build and evidence', async ({ page, context, makeBoard }, info) => {
   const board = await makeBoard();
   await home(page, board);
   await shot(page, info, 'desk');
@@ -180,6 +192,12 @@ test('J9 approve exact build and evidence', async ({ page, makeBoard }, info) =>
   // Continue through the write even if the revision/evidence display is absent.
   await expect.soft(page.locator('main')).toContainText('docs/prototypes/example.html', { timeout: 1000 });
   await expect.soft(page.locator('main')).toContainText('Review evidence', { timeout: 1000 });
+  await expect(page.locator('main')).toContainText('Review evidence was not observed');
+  const opened = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Open this exact build' }).click();
+  const buildPage = await opened;
+  await expect(buildPage.locator('body')).toHaveText('the shown build');
+  await buildPage.close();
   await page.locator('#live-confirm').fill(board.build.slice(0, 8));
   const response = page.waitForResponse('**/api/actions/approve');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
@@ -191,6 +209,19 @@ test('J9 approve exact build and evidence', async ({ page, makeBoard }, info) =>
   await page.locator('#brand').click();
   await expect(page.getByTestId('desk-count')).toHaveText('1');
   await expect(page.getByTestId('inbox-card')).toHaveCount(1);
+});
+
+test('J9 opens recorded review evidence without a GitHub remote', async ({ page, context, makeBoard }, info) => {
+  const board = await makeBoard({ scenario: 'review' });
+  await home(page, board);
+  await openApproval(page);
+  await shot(page, info, 'review-evidence');
+  const opened = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'docs/reviews/report.md' }).click();
+  const evidencePage = await opened;
+  await expect(evidencePage.locator('body')).toContainText('Review report');
+  await shot(evidencePage, info, 'review-document');
+  await evidencePage.close();
 });
 
 test('J10 decision page and earlier answer', async ({ page, context, makeBoard }, info) => {
@@ -227,6 +258,8 @@ test('J11 job to work item', async ({ page, makeBoard }, info) => {
   await shot(page, info, 'jobs');
   await expect(page.getByRole('link', { name: /alpha/i })).toBeVisible();
   await shot(page, info, 'link');
+  await page.getByRole('link', { name: /alpha/i }).click();
+  await expect(page.getByTestId('pane')).toContainText('Repair the failed check');
 });
 
 test('J12 conductor stale and recovery', async ({ page, makeBoard }, info) => {
@@ -235,6 +268,7 @@ test('J12 conductor stale and recovery', async ({ page, makeBoard }, info) => {
   await shot(page, info, 'overview');
   await expect(page.getByTestId('state-line')).toContainText(/conductor|automatic mover/i);
   await expect(page.getByTestId('state-line')).toContainText(/stale|silent|hours| h /i);
+  await expect(page.getByTestId('desk-count')).toHaveText(/unknown/i);
   await nav(page, 'health');
   await expect(page.locator('main')).toContainText(/restart|recovery/i);
   await shot(page, info, 'recovery');
@@ -304,6 +338,18 @@ test('state-connection-lost disables stale actions', async ({ page, makeBoard },
   await expect(page.locator('#ask')).toBeDisabled({ timeout: 2500 });
   await expect(page.locator('body')).toContainText(/disconnected/i);
   await shot(page, info, 'disconnected');
+});
+
+test('state-connection-lost on approval disables confirmation', async ({ page, makeBoard }, info) => {
+  const board = await makeBoard();
+  await home(page, board);
+  await openApproval(page);
+  await page.locator('#live-confirm').fill(board.build.slice(0, 8));
+  await board.shutdown();
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled({ timeout: 2500 });
+  await expect(page.locator('body')).toContainText(/disconnected/i);
+  expect((await board.store.listRequests()).find((r: any) => r.actionKey === 'owner-approval').consumed).toBe(false);
+  await shot(page, info, 'approval');
 });
 
 test('unknown values never become numbers', async ({ page, makeBoard }, info) => {

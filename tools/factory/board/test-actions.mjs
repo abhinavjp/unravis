@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,6 +17,7 @@ import { attest, resultPath } from '../attest/attest.mjs';
 import { signResult } from '../attest/sign.mjs';
 import { buildJudgeRequest } from '../conduct/conduct.mjs';
 import { dispatch } from '../dispatch/dispatch.mjs';
+import { runCommand } from '../lib/control.mjs';
 
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const commit = 'a'.repeat(40);
@@ -31,7 +33,10 @@ function request(address, target, { method = 'GET', headers = {}, payload } = {}
     const req = http.request({ host: '127.0.0.1', port: address.port, path: target, method, headers }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }));
+      res.on('end', () => {
+        const bytes = Buffer.concat(chunks);
+        resolve({ status: res.statusCode, headers: res.headers, body: bytes.toString(), bytes });
+      });
     });
     req.on('error', reject);
     req.end(payload);
@@ -71,6 +76,7 @@ async function fixture(t, { actionOptions = {}, now = Date.now, getSnapshot: ove
       return ok(JSON.stringify({ subject: { treeHash: hashes } }));
     }
     if (args[0] === 'show' && args[1] === `${commit}:docs/prototypes/example.html`) return ok(file);
+    if (args[0] === 'show' && args[1] === `${commit}:docs/reviews/report.md`) return ok('Review report');
     if (args[0] === 'status') return ok();
     if (args[0] === 'rev-parse') return ok(`${hashes[args[1].slice(5)] ?? ''}\n`);
     if (args[0] === 'worktree') return ok('');
@@ -124,6 +130,53 @@ async function fixture(t, { actionOptions = {}, now = Date.now, getSnapshot: ove
 }
 
 const approvalData = (f) => f.data({ actionId: 'approve', build, confirm: build.slice(0, 8) });
+
+test('exact approval build is revision-bound, hash-checked and sandboxed', async (t) => {
+  const f = await fixture(t);
+  const { revision } = await f.snapshot();
+  const url = `/api/approval-build?id=approve&revision=${revision}`;
+  const response = await request(f.address, url);
+  assert.equal(response.status, 200);
+  assert.equal(response.body, html);
+  assert.match(response.headers['content-security-policy'], /sandbox allow-scripts/u);
+  assert.equal(response.headers['cross-origin-resource-policy'], 'same-origin');
+  assert.equal((await request(f.address, `/api/approval-build?id=approve&revision=${'b'.repeat(64)}`)).status, 409);
+  assert.equal((await request(f.address, `/api/approval-build?id=../secret&revision=${revision}`)).status, 400);
+  f.setFile('changed');
+  assert.equal((await request(f.address, url)).status, 409);
+});
+
+test('approval evidence opens only a recorded path at its recorded revision', async (t) => {
+  const f = await fixture(t);
+  f.state.items = [{ item: round.item, gates: [{ name: 'goldfish-review', rev: commit,
+    evidence: ['docs/reviews/report.md', '../outside'] }] }];
+  const { revision } = await f.snapshot();
+  const url = `/api/approval-evidence?id=approve&revision=${revision}&gate=goldfish-review&index=0`;
+  const response = await request(f.address, url);
+  assert.equal(response.status, 200);
+  assert.equal(response.body, 'Review report');
+  assert.match(response.headers['content-type'], /^text\/plain/u);
+  assert.match(response.headers['content-security-policy'], /sandbox/u);
+  assert.equal((await request(f.address, url.replace('index=0', 'index=1'))).status, 409);
+  assert.equal((await request(f.address, url.replace('goldfish-review', 'owner-approved'))).status, 400);
+  assert.equal((await request(f.address, url.replace(revision, 'b'.repeat(64)))).status, 409);
+});
+
+test('approval evidence serves real git image bytes intact', async (t) => {
+  const f = await fixture(t, { actionOptions: { run: runCommand } });
+  const git = (args, input) => execFileSync('git', args, { cwd: f.root, input, encoding: 'utf8', windowsHide: true }).trim();
+  git(['init', '-q']);
+  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0xff, 0xfe]);
+  fs.writeFileSync(path.join(f.root, 'review.png'), image);
+  const blob = git(['hash-object', '-w', 'review.png']);
+  const tree = git(['mktree'], `100644 blob ${blob}\treview.png\n`);
+  f.state.items = [{ item: round.item, gates: [{ name: 'goldfish-review', rev: tree, evidence: ['review.png'] }] }];
+  const { revision } = await f.snapshot();
+  const response = await request(f.address, `/api/approval-evidence?id=approve&revision=${revision}&gate=goldfish-review&index=0`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers['content-type'], 'image/png');
+  assert.deepEqual(response.bytes, image);
+});
 
 test('approve-writes-attestation-with-shown-hash', async (t) => {
   const f = await fixture(t);
@@ -422,6 +475,7 @@ test('revision-ignores-observation-times-but-not-semantic-times', async (t) => {
     count++;
     value.capturedAt = new Date(1700000000000 + count * 1000).toISOString();
     value.sources = { items: { observedAt: value.capturedAt } };
+    value.sources.conductor = { liveness: { state: 'alive', passAt: '2026-12-01T00:00:00Z', ageSeconds: count } };
     value.numbers = { proven: { ageMs: count, observedAt: value.capturedAt } };
     value.details.plan[0].since = value.capturedAt;
     value.details.plan.push({ id: 'wait', kind: 'wait', since: value.capturedAt,

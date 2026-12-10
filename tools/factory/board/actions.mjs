@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createStore } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
@@ -33,6 +33,7 @@ const revision = (snapshot) => {
         ['health', 'decisions'].includes(path[4]));
     return Object.fromEntries(Object.entries(value).filter(([key]) =>
       !(['capturedAt', 'observedAt', 'ageMs'].includes(key) && !evidence) &&
+      !(key === 'ageSeconds' && path.join('/') === 'sources/conductor/liveness') &&
       !(key === 'itemsObservedAt' && path[0] === 'facts' && path[1] === 'sources' && path.length === 2) &&
       !(key === 'generatedAt' && !evidence) &&
       !(key === 'since' && (actionRow || summary || health)) &&
@@ -170,6 +171,61 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
   };
   const goodToken = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value) &&
     timingSafeEqual(expected, Buffer.from(value, 'hex'));
+
+  register('GET', '/api/approval-build', async (req, res) => {
+    const query = new URL(req.url, `http://${req.headers.host}`).searchParams;
+    const actionId = query.get('id'), shownRevision = query.get('revision');
+    if ([...query.keys()].length !== 2 || !id(actionId) || !/^[a-f0-9]{64}$/u.test(shownRevision ?? '')) {
+      return json(res, 400, { error: 'Invalid build request' });
+    }
+    const shown = await snapshot();
+    const action = find(shown, actionId), build = action?.requestTemplate;
+    if (shown.sample || revision(shown) !== shownRevision || action?.kind !== 'you' ||
+        build?.kind !== 'approve-prototype' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(build.commit ?? '') ||
+        !/^docs\/prototypes\/[A-Za-z0-9_./-]+\.html$/u.test(build.path ?? '') ||
+        build.path.split('/').some((part) => !part || part === '.' || part === '..') ||
+        !/^[a-f0-9]{64}$/u.test(build.build ?? '')) return json(res, 409, { error: 'Build unavailable' });
+    const result = guardedRun('git', ['show', `${build.commit}:${build.path}`], root);
+    if (result?.error || result?.status !== 0 || typeof result.stdout !== 'string' || hash(result.stdout) !== build.build) {
+      return json(res, 409, { error: 'Build unavailable' });
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:" });
+    res.end(result.stdout);
+  });
+
+  register('GET', '/api/approval-evidence', async (req, res) => {
+    const query = new URL(req.url, `http://${req.headers.host}`).searchParams;
+    const actionId = query.get('id'), shownRevision = query.get('revision'), name = query.get('gate'), index = query.get('index');
+    if ([...query.keys()].length !== 4 || !id(actionId) || !/^[a-f0-9]{64}$/u.test(shownRevision ?? '') ||
+        !['goldfish-review', 'fidelity-gate'].includes(name) || !/^(?:0|[1-9]\d{0,3})$/u.test(index ?? '')) {
+      return json(res, 400, { error: 'Invalid evidence request' });
+    }
+    const shown = await snapshot();
+    const action = find(shown, actionId);
+    const item = shown.items?.find((entry) => entry.item === action?.item);
+    const gate = item?.gates?.find((entry) => entry.name === name);
+    const ref = gate?.evidence?.[Number(index)], rev = gate?.rev;
+    if (shown.sample || revision(shown) !== shownRevision || action?.kind !== 'you' ||
+        action.requestTemplate?.kind !== 'approve-prototype' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(rev ?? '') ||
+        typeof ref !== 'string' || !/^[A-Za-z0-9_./-]+$/u.test(ref) ||
+        ref.split('/').some((part) => !part || part === '.' || part === '..')) {
+      return json(res, 409, { error: 'Evidence unavailable' });
+    }
+    const args = ['show', `${rev}:${ref}`];
+    const result = run === runCommand
+      ? runCommand('git', args, root, (command, argv, options) => spawnSync(command, argv, { ...options, encoding: null, windowsHide: true }))
+      : guardedRun('git', args, root);
+    if (result?.error || result?.status !== 0 || !(typeof result.stdout === 'string' || Buffer.isBuffer(result.stdout))) {
+      return json(res, 409, { error: 'Evidence unavailable' });
+    }
+    const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }[ref.split('.').at(-1).toLowerCase()]
+      ?? 'text/plain; charset=utf-8';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "sandbox; default-src 'none'" });
+    res.end(result.stdout);
+  });
 
   async function handle(type, req, res) {
     if (req.headers.origin !== `http://${req.headers.host}` || !goodToken(req.headers['x-board-token'])) {

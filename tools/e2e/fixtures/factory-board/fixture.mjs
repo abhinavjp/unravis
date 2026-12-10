@@ -53,6 +53,7 @@ export async function startBoard({ scenario = 'normal', level = 2 } = {}) {
     if (args[0] === 'show' && args[1] === 'origin/develop:tools/factory/autonomy.json') return ok(JSON.stringify({ level }));
     if (args[0] === 'show' && /^origin\/develop:docs\/factory\/vision\/evidence\/autonomy-l[12]\.json$/u.test(args[1])) return ok(JSON.stringify({ subject: { treeHash: hashes } }));
     if (args[0] === 'show' && args[1] === `${commit}:docs/prototypes/example.html`) return ok(html);
+    if (args[0] === 'show' && args[1] === `${commit}:docs/reviews/report.md`) return ok('Review report');
     if (args[0] === 'status') return ok();
     if (args[0] === 'rev-parse') return ok(`${hashes[args[1].slice(5)] ?? ''}\n`);
     return { status: 1, stdout: '' };
@@ -101,6 +102,11 @@ export async function startBoard({ scenario = 'normal', level = 2 } = {}) {
     if (scenario === 'jobs') snapshot.facts.ledger = { entries: 1, recent: [
       { id: 'job-42', outcome: 'accepted', item: 'alpha', summary: 'Fixed the failed test' },
     ] };
+    if (scenario === 'review') snapshot.items.push({ ...structuredClone(snapshot.items[0]),
+      item: 'factory-complete', title: 'Finished factory', stage: 'prototype', gates: [
+        { stage: 'prototype', name: 'goldfish-review', result: 'pass', status: 'proven', label: 'Passed',
+          rev: commit, evidence: ['docs/reviews/report.md'], manual: false, sample: false },
+      ] });
     if (scenario === 'hub') snapshot.sources.hub = { unknown: true, reason: 'unreachable' };
     if (changed) snapshot.state.sentence = 'The board has changed.';
     return snapshot;
