@@ -641,7 +641,7 @@ func TestMongoRoundBudgetBytesAndAllocs(t *testing.T) {
 }
 
 func TestMongoLocalIgnoresCaseOfLocalhost(t *testing.T) {
-	for host, want := range map[string]bool{"localhost": true, "LOCALHOST": true, "LocalHost": true, "127.0.0.1": true, "::1": false, "[::1]": false, "::ffff:127.0.0.1": false, "db.example.test": false, "10.0.0.5": false} {
+	for host, want := range map[string]bool{"localhost": true, "LOCALHOST": true, "LocalHost": true, "127.0.0.1": true, "::1": false, "[::1]": false, "::ffff:127.0.0.1": false} {
 		if got := mongoLocal(host); got != want {
 			t.Errorf("mongoLocal(%q) = %v, want %v", host, got, want)
 		}

@@ -94,7 +94,15 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               by hand.
               --mongo-address <host:port>  required, on this machine, no user or password
               --auth-db <name>  authentication database (admin when empty)
-              --accept-wide  accept a user with more than read-only rights`,
+              --accept-wide  accept a user with more than read-only rights
+              --mongo-tls off|system|custom|insecure  Mongo encryption (default off:
+                  no TLS). system = TLS, trust the certificates this machine
+                  trusts. custom = TLS, trust only the CA file given with
+                  --mongo-ca-file. insecure = TLS but the certificate is NOT
+                  checked: use only on a network you trust.
+              --mongo-ca-file <path>  full path of the CA certificate file (PEM),
+                  only with --mongo-tls custom; read by this command (an
+                  administrator action) and kept in the sealed login`,
 	"clear-mongo-credentials": `  clear-mongo-credentials  Remove the saved login.`,
 	"mongo-status": `  mongo-status  Read-only: say in plain words where Mongo recording stands and
               the one next step. Prints the read-only user script (for
