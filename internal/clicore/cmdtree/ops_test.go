@@ -468,8 +468,8 @@ func TestOpsAuditThatCannotBeOpenedFailsBeforeTheVerbRuns(t *testing.T) {
 	}
 }
 
-// TestBL1046AuditOpenNamesItsReason covers BL-1046 and keeps underlying details private.
-func TestBL1046AuditOpenNamesItsReason(t *testing.T) {
+// TestBL1077AuditOpenNamesItsReason covers BL-1077 and keeps underlying details private.
+func TestBL1077AuditOpenNamesItsReason(t *testing.T) {
 	cases := []struct {
 		reason string
 		cause  error
