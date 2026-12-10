@@ -7,6 +7,7 @@ import { createStore } from '../dispatch/store.mjs';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
+import { isVerifierRequest } from '../actors/verify.mjs';
 
 const gates = new Set(['goal-recorded', 'goldfish-review', 'owner-approved', 'spec-complete', 'plan-complete', 'merge-sentinel']);
 const hex64 = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
@@ -18,6 +19,7 @@ const maxArtifactBytes = 64 * 1024 * 1024;
 const maxArtifacts = 64;
 const maxArtifactPath = 260;
 const localTransports = new Set(['local', 'session']);
+export const verifierAttestation = Symbol('verifier attestation');
 
 // This is also the on-disk contract for the future dispatcher.
 export function resultPath(id, env = process.env) {
@@ -98,7 +100,7 @@ function artifactMatches(directory, artifact) {
 // argument or a job cannot install this verifier.
 export async function attest(id, { root = process.cwd(), env = process.env, run = runCommand,
   store = createStore({ env }), file = resultPath(id, env), by, build, confirmToken, confirmOwner,
-  now = Date.now } = {}) {
+  now = Date.now, verifierAuthorization } = {}) {
   const level = by === 'owner-desk' ? 1 : 2;
   const authority = () => {
     if (isPaused(env)) return refused('paused');
@@ -112,6 +114,9 @@ export async function attest(id, { root = process.cwd(), env = process.env, run 
     let blocked = authority();
     if (blocked) return blocked;
     const request = await store.getRequest(id);
+    if (isVerifierRequest(request) && verifierAuthorization !== verifierAttestation) {
+      return refused('verifier request: use attestVerifier');
+    }
     if (!request || request.id !== id || request.state !== 'running' || request.status !== 'Working' || request.consumed ||
         !request.lease || !Number.isSafeInteger(request.lease.expiresAt) || request.lease.expiresAt <= now()) return refused('request is not running');
     const { value, mtimeMs } = readResult(file);
