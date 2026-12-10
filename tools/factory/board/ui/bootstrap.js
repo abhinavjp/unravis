@@ -27,6 +27,7 @@ Promise.all([
 });
 
 function startBoard(snapshot) {
+let connectionLost = false;
 // The prototype's private preview store is not a source of live factory
 // facts. The existing read-only board must not import or write that store.
 const localStorage = { getItem: () => null, setItem: () => {} };
@@ -35,7 +36,10 @@ const localStorage = { getItem: () => null, setItem: () => {} };
 // lists as zero or an unreadable hub as down.
 window.__LIVE__ = snapshot;
 const raw = snapshot.facts;
-const RAW_READY = !!(raw && typeof raw.repo === 'string' && snapshot.context?.repo && snapshot.context?.evidence && snapshot.context?.build &&
+const projectionKnown = (value) => !value.desk.count.unknown && value.lanes.every((lane) => !lane.count.unknown) &&
+  Object.values(value.numbers).every((number) => !number.unknown);
+let RAW_READY = !!(raw && typeof raw.repo === 'string' && snapshot.context?.repo && snapshot.context?.evidence && snapshot.context?.build &&
+  projectionKnown(snapshot) &&
   Array.isArray(raw.stageOrder) && raw.requiredGates && raw.watchdogLastRun &&
   ['ok', 'error'].includes(raw.sourceStatus?.gh) &&
   typeof raw.sources?.items === 'string' && raw.sources.itemsComplete !== false &&
