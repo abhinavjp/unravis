@@ -115,11 +115,11 @@
       "detect": "enable-sql waits for the Service Control Manager to show Running; the handler sends Running before it loads settings, proves the folder or reads the login",
       "recover": "Windows restarts it 5 s, 15 s, 60 s, repeating",
       "surface": "'enabled and running'; one Info event line; status flaps",
-      "test": "only the clean stop is tested",
-      "gap": "Falsely reports success; no post-start health gate (host Install and Update have one)",
+      "test": "TestEnableSQLFailsWhenServiceExitsAfterStart, TestSQLStaysUp_* (cmd/unravis-blackbox/sql_health_test.go); mutation-checked: removing the call fails the test",
+      "gap": "Fixed: enable-sql now polls the service for 4 s after Running and answers service-exited or service-unreadable with a fixed sentence (the service handler itself still sends Running before it loads its settings)",
       "sev": "high",
-      "status": "S3",
-      "proof": "S5: induce a settings refusal and expect enable-sql to fail with the reason",
+      "status": "fixed-S3b",
+      "proof": "S5: induce a settings refusal and expect enable-sql to fail with the reason Local proof only; the hosted harness scenario for it is not written (UNVERIFIED on a real service).",
       "refs": "sqlservice_windows.go:57-72; sqlservice.go:1045-1050"
     },
     {
@@ -295,13 +295,13 @@
       "area": "dependency",
       "scenario": "SQL Server down, wrong port or instance, certificate renewed",
       "detect": "connect or tls failure",
-      "recover": "back-off to 15 min; after 10 failures (about 76 min) the reader LATCHES OFF for good; only enable-sql clears it",
+      "recover": "back-off to 15 min and keep retrying at that cap; only a permission or rights-ceiling failure latches off (account-lockout safe); status shows backing-off with the failure count and the reason; recovers by itself when SQL Server is back",
       "surface": "status 'turned itself off'; no recording marker; service shows Running",
-      "test": "backoff_test (pure)",
-      "gap": "A routine patch or failover kills recording until a human acts",
+      "test": "TestConnectionTroubleKeepsRetrying, TestParseStateAcceptsLongTroubleAndKeepsOldLatch (internal/bbsql)",
+      "gap": "Fixed for connection trouble; the latch for permission and ceiling failures is kept on purpose",
       "sev": "high",
-      "status": "S4",
-      "proof": "S5 stop SQL for 2 h simulated, restart, expect recovery without a human",
+      "status": "fixed-S3b",
+      "proof": "S5 stop SQL for 2 h simulated, restart, expect recovery without a human Local proof with a fake SQL runner; not run against a real SQL Server (UNVERIFIED).",
       "refs": "backoff.go:17-81; runner.go:448-462,694-718"
     },
     {
@@ -424,10 +424,10 @@
       "recover": "restart loop with no recording",
       "surface": "one Info line (absent if the event source cannot open)",
       "test": "none for the exit path",
-      "gap": "Recorder records nothing; no last-known-good fallback",
+      "gap": "Fixed. The service starts from the last-known-good copy (kept from the first successful start, refreshed after 90 s healthy, and written by install and apply), then the previous copy, then the settings copy kept for Scan this PC. With no copy at all it starts on default settings only when the default recording folder holds a manifest written in the last 7 days (name and interval come from it, nothing is pruned while it runs like this), with one settings-fallback note; otherwise it still stops with the named reason in the event log. Still open: no doctor reason or web label for the fallback note (BL-1104).",
       "sev": "high",
-      "status": "S4",
-      "proof": "S5 corrupt the file, expect last-known-good run plus a visible marker OBSERVED (hosted windows-2022 run 48824798082, R04): corrupt settings then restart left the service Stopped, no recording kept, no visible reason.",
+      "status": "fixed-PR935-minute-zero",
+      "proof": "S5 corrupt the file, expect last-known-good run plus a visible marker OBSERVED (hosted windows-2022 run 48824798082, R04): corrupt settings then restart left the service Stopped, no recording kept, no visible reason. Local: unit tests with mutation check; Linux and Windows CI green. Harness R04 now expects a pass (hosted run result in the PR that flipped it).",
       "refs": "cmd service_windows.go:56-122"
     },
     {

@@ -138,3 +138,4 @@ node tools/factory/board/test-board-records.mjs
 node tools/factory/conduct/test-pack.mjs
 node tools/factory/conduct/test-replay.mjs
 node tools/blackbox/build-failure-modes.mjs --check
+node tools/instant/test-bench.mjs

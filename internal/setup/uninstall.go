@@ -171,7 +171,7 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 		}
 	}
 	if !keepHostFiles {
-		for _, f := range []string{keyPath, cfgPath, cfgPath + ".bak", exe, filepath.Join(p.Layout.BlackboxDir, blackbox.ManagedMarkerName), filepath.Join(p.Layout.BlackboxDir, blackbox.StoppedByUserMarkerName)} {
+		for _, f := range []string{keyPath, cfgPath, cfgPath + ".bak", cfgPath + blackbox.LastKnownGoodSuffix, exe, filepath.Join(p.Layout.BlackboxDir, blackbox.ManagedMarkerName), filepath.Join(p.Layout.BlackboxDir, blackbox.StoppedByUserMarkerName)} {
 			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
 				if t != nil {
 					t.log("could not remove " + f + ": " + err.Error())
