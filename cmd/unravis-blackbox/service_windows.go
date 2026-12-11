@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/eventlog"
@@ -61,30 +62,24 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 		defer el.Close()
 		logf = func(f string, a ...any) { _ = el.Info(1, fmt.Sprintf(f, a...)) }
 	}
-	cfg, fellBackTo, loadErr, err := blackbox.LoadConfigWithFallback(h.cfgPath)
+	s, err := blackbox.LoadStartSettings(h.cfgPath)
 	if err != nil {
 		if logf != nil {
-			logf("cannot start: the settings file could not be read")
-			if reason := blackbox.PlainReason(loadErr); reason != "" {
-				logf("%s", reason)
+			msg := "cannot start: the settings file, the last-known-good copy and the previous copy could not be read."
+			if reason := blackbox.PlainReason(s.LoadErr); reason != "" {
+				msg += " " + reason
 			}
+			logf("%s", msg)
 		}
 		return false, 1
 	}
-	if fellBackTo == "" {
-		if werr := blackbox.WriteLastKnownGood(h.cfgPath, cfg); werr != nil && logf != nil {
-			if reason := blackbox.PlainReason(werr); reason != "" {
-				logf("could not keep last-known-good settings: %s", reason)
-			} else {
-				logf("could not keep last-known-good settings")
-			}
-		}
-	} else if logf != nil {
-		logf("%s", blackbox.SettingsFallbackDetail(fellBackTo))
-	}
+	cfg := s.Config
 	// Keep a copy of the settings that "Scan this PC" can read (the program folder is for administrators only). Best effort.
-	if perr := blackbox.PublishThisPC(blackbox.OSEnv{}, cfg); perr != nil && logf != nil {
-		logf("could not keep the settings copy for Scan this PC: %v", perr)
+	// Skip on a fallback start so stale settings do not overwrite the Scan-this-PC copy.
+	if s.FellBackTo == "" {
+		if perr := blackbox.PublishThisPC(blackbox.OSEnv{}, cfg); perr != nil && logf != nil {
+			logf("could not keep the settings copy for Scan this PC: %v", perr)
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -94,7 +89,7 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 		Version:          version,
 		Log:              logf,
 		CrashCapture:     true,
-		SettingsFallback: fellBackTo,
+		SettingsFallback: s.FellBackTo,
 	}
 	// Crash capture (RV-BB-10) is installed inside hostRun, a few milliseconds after the updater below starts: a panic in the updater goroutine
 	// in that first moment is not recorded. Every panic after it is, in any goroutine (the runtime crash output is process wide).
@@ -116,10 +111,19 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	go func() {
 		done <- h.d.hostRun(ctx, opts)
 	}()
+	var ended atomic.Bool
+	logfOrNoop := func(msg string) {
+		if logf != nil {
+			logf("%s", msg)
+		}
+	}
+	stop := s.PromoteWhenHealthy(h.cfgPath, blackbox.LastKnownGoodAfter, func() bool { return !ended.Load() }, logfOrNoop)
+	defer stop()
 	status <- svc.Status{State: svc.Running, Accepts: accepted}
 	for {
 		select {
 		case err := <-done:
+			ended.Store(true)
 			cancel()
 			if err != nil {
 				if logf != nil {
@@ -133,6 +137,7 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 			case svc.Interrogate:
 				status <- c.CurrentStatus
 			case svc.Stop, svc.Shutdown:
+				ended.Store(true)
 				status <- svc.Status{State: svc.StopPending}
 				cancel()
 				<-done
