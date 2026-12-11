@@ -26,10 +26,28 @@ export function ensureGoidx(dir = stateDir()) {
   const tag = sha1(fs.readFileSync(srcFile)).slice(0, 12);
   const exe = path.join(dir, `goidx-${tag}${process.platform === 'win32' ? '.exe' : ''}`);
   if (fs.existsSync(exe)) return exe;
-  const r = spawnSync('go', ['build', '-o', exe, './tools/instant/goidx'], { cwd: root, encoding: 'utf8', windowsHide: true });
-  if (r.status !== 0) throw new Error(`building goidx failed: ${r.stderr || r.stdout}`);
-  for (const f of fs.readdirSync(dir)) if (f.startsWith('goidx-') && path.join(dir, f) !== exe) fs.rmSync(path.join(dir, f), { force: true });
+  // Build under a private name and rename: two runs at once never execute a half-written file, and the loser of the rename race just uses the winner's.
+  const tmp = `${exe}.tmp-${process.pid}${process.platform === 'win32' ? '.exe' : ''}`;
+  const r = spawnSync('go', ['build', '-o', tmp, './tools/instant/goidx'], { cwd: root, encoding: 'utf8', windowsHide: true });
+  if (r.status !== 0) { fs.rmSync(tmp, { force: true }); throw new Error(`building goidx failed: ${r.stderr || r.stdout}`); }
+  try { fs.renameSync(tmp, exe); } catch { fs.rmSync(tmp, { force: true }); if (!fs.existsSync(exe)) throw new Error('could not install the goidx build'); }
+  // old builds are removed when nothing runs them (a running exe cannot be deleted on Windows: that is fine, the next run retries)
+  for (const f of fs.readdirSync(dir)) if (/^goidx-[0-9a-f]{12}(\.exe)?$/.test(f) && path.join(dir, f) !== exe) { try { fs.rmSync(path.join(dir, f), { force: true }); } catch { /* in use */ } }
   return exe;
+}
+
+export function moduleOf(cwd = root) { return (fs.readFileSync(path.join(cwd, 'go.mod'), 'utf8').match(/^module\s+(\S+)/m) || [])[1]; }
+
+/** import path -> package name, read from the index records (non-test files only). Pure. */
+export function namesFromRecords(recs, mod) {
+  const out = {};
+  for (const r of recs) {
+    if (!r || r.error || !r.pkg || r.path.endsWith('_test.go')) continue;
+    const i = r.path.lastIndexOf('/');
+    const dir = i < 0 ? '' : r.path.slice(0, i);
+    out[dir ? `${mod}/${dir}` : mod] = r.pkg;
+  }
+  return out;
 }
 
 /** import path -> package name for the module's own packages (go list). */
@@ -43,7 +61,7 @@ export function packageNames() {
 /** Tracked and untracked (not ignored) Go files, as slash paths, in the working tree. */
 export function goFiles(cwd = root) {
   const out = git(['ls-files', '-co', '--exclude-standard', '-z', '--', '*.go'], cwd);
-  return out.split('\0').filter((f) => f && !/(^|\/)(vendor|node_modules|testdata|dist)\//.test(f) && fs.existsSync(path.join(cwd, f))).sort();
+  return [...new Set(out.split('\0'))].filter((f) => f && !/(^|\/)(vendor|node_modules|testdata|dist)\//.test(f) && fs.existsSync(path.join(cwd, f))).sort();
 }
 
 function runGoidx(exe, namesFile, specs, cwd) {
@@ -80,14 +98,25 @@ export function indexTree({ cwd = root, dir = stateDir(), names } = {}) {
     if (k && k.sha === sha) { next[f] = { ...k, size: st.size, mtimeMs: st.mtimeMs }; continue; }
     todo.push([f, abs, st, sha]);
   }
-  if (todo.length) {
-    const namesFile = path.join(dir, 'names.json');
-    const nm = names || cache.names || packageNames();
+  const namesFile = path.join(dir, 'names.json');
+  const parse = (list, nm) => {
     fs.writeFileSync(namesFile, JSON.stringify(nm));
-    cache.names = nm;
-    const recs = runGoidx(exe, namesFile, todo.map(([f, abs]) => [f, abs]), cwd);
+    const recs = runGoidx(exe, namesFile, list.map(([f, abs]) => [f, abs]), cwd);
     const byPath = new Map(recs.map((r) => [r.path, r]));
-    for (const [f, , st, sha] of todo) next[f] = { size: st.size, mtimeMs: st.mtimeMs, sha, rec: byPath.get(f) };
+    for (const [f, , st, sha] of list) next[f] = { size: st.size, mtimeMs: st.mtimeMs, sha, rec: byPath.get(f) };
+  };
+  if (todo.length) {
+    cache.names = names || cache.names || packageNames();
+    parse(todo, cache.names);
+  }
+  // Import aliases were resolved with package names that came from `go list`. A package added or renamed since then would leave every
+  // importer's records resolved with a stale name, so compare with the names the records themselves now carry (their package clauses);
+  // on a difference parse everything again with the fresh names. Cheap in the common case: no go list, one pass over the records.
+  const fresh = namesFromRecords(files.map((f) => next[f].rec), moduleOf(cwd));
+  if (!names && Object.entries(fresh).some(([ip, n]) => cache.names[ip] !== n)) {
+    cache.names = { ...cache.names, ...fresh };
+    const all = files.map((f) => { const abs = path.join(cwd, f); const st = fs.statSync(abs); return [f, abs, st, sha1(fs.readFileSync(abs))]; });
+    parse(all, cache.names);
   }
   cache.files = next;
   fs.writeFileSync(cacheFile, JSON.stringify(cache));

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { indexTree, indexAt } from './lib/index.mjs';
 import { buildGraph, diffIndex, importClosure } from './lib/graph.mjs';
-import { buildMatrix, checkMatrix, routeRegex, urlLiterals, explain } from './matrix/matrix.mjs';
+import { buildMatrix, checkMatrix, routeRegex, urlLiterals, urlVerbs, verbOk, explain } from './matrix/matrix.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'instant-test-'));
 const home = path.join(tmp, 'home');
@@ -155,6 +155,71 @@ func TestOtherRoute(t *testing.T) { _ = "GET /api/other" }
     const r2 = select(null, () => W('b/b.go', fs.readFileSync(path.join(fx, 'b/b.go'), 'utf8').replace('import "fx/a"', 'import (\n\t"fmt"\n\t"fx/a"\n)\n\nvar _ = fmt.Sprint')));
     restore();
     assert.ok(r2.diff.pkgLevel.has('b'));
+  });
+
+  ok('review: duplicate init functions and load-time order are not collapsed', () => {
+    W('a/two.go', 'package a\n\nvar log []string\n\nfunc init() { log = append(log, "1") }\n\nfunc init() { log = append(log, "2") }\n');
+    git('add', '-A'); git('commit', '-qm', 'two inits');
+    const r1 = select(null, () => W('a/two.go', fs.readFileSync(path.join(fx, 'a/two.go'), 'utf8').replace('"1"', '"one"')));
+    assert.ok(r1.diff.pkgLevel.has('a'), 'editing the FIRST init must widen');
+    git('checkout', '-q', '--', '.');
+    const r2 = select(null, () => W('a/two.go', 'package a\n\nvar log []string\n\nfunc init() { log = append(log, "2") }\n\nfunc init() { log = append(log, "1") }\n'));
+    assert.ok(r2.diff.pkgLevel.has('a'), 'swapping two inits changes behaviour');
+    git('checkout', '-q', '--', '.'); git('reset', '-q', '--hard', baseRev);
+  });
+
+  ok('review: receiver kind, non-function declarations, syntax errors, file-name constraints and directives widen', () => {
+    const rp = select(null, () => W('a/a.go', fs.readFileSync(path.join(fx, 'a/a.go'), 'utf8').replace('func (b Box) Get', 'func (b *Box) Get')));
+    restore();
+    assert.ok(rp.diff.pkgLevel.has('a'), 'value to pointer receiver moves the method set');
+    const rt = select(null, () => W('a/a.go', fs.readFileSync(path.join(fx, 'a/a.go'), 'utf8').replace('type Box struct{ V int }', 'type Box struct{ V int; W int }')));
+    restore();
+    assert.ok(rt.diff.pkgLevel.has('a'), 'a type edit cannot be mapped by coverage');
+    const rs = select(null, () => W('a/a.go', fs.readFileSync(path.join(fx, 'a/a.go'), 'utf8') + '\nfunc Broken( {\n'));
+    restore();
+    assert.ok(rs.diff.pkgLevel.has('a') && rs.diff.uncertain.length, 'a syntax error is unparseable, never a smaller file');
+    W('a/plat.go', 'package a\n\nfunc plat() int { return 1 }\n');
+    git('add', '-A'); git('commit', '-qm', 'plat');
+    const rn = select(null, () => { git('mv', 'a/plat.go', 'a/plat_windows.go'); });
+    assert.ok(rn.diff.pkgLevel.has('a'), 'renaming to _windows.go changes which builds see the file');
+    git('reset', '-q', '--hard', baseRev); git('clean', '-fdq');
+    W('a/emb.go', 'package a\n\nimport _ "embed"\n\n//go:embed one.txt\nvar one string\n\nvar two string\n');
+    git('add', '-A'); git('commit', '-qm', 'embed');
+    const re = select(null, () => W('a/emb.go', 'package a\n\nimport _ "embed"\n\nvar one string\n\n//go:embed one.txt\nvar two string\n'));
+    assert.ok(re.diff.pkgLevel.has('a'), 'moving go:embed to another var changes what is embedded where');
+    git('reset', '-q', '--hard', baseRev); git('clean', '-fdq');
+  });
+
+  ok('review: an implicit const repetition follows the const it repeats', () => {
+    W('a/k.go', 'package a\n\nconst (\n\tA string = "x"\n\tB\n)\n');
+    git('add', '-A'); git('commit', '-qm', 'k');
+    const r = select(null, () => W('a/k.go', 'package a\n\nconst (\n\tA string = "y"\n\tB\n)\n'));
+    assert.deepEqual(r.diff.seeds.map((x) => x.key).sort(), ['A', 'B']);
+    git('reset', '-q', '--hard', baseRev); git('clean', '-fdq');
+  });
+
+  ok('review: a renamed package clause refreshes the alias names of unchanged importers', () => {
+    index(); // fills the cache with names from the fixture
+    const before = indexTree({ cwd: fx, dir: home }).files.find((f) => f.path === 'b/b.go');
+    assert.equal(before.imports.a, 'fx/a');
+    W('a/a.go', fs.readFileSync(path.join(fx, 'a/a.go'), 'utf8').replace('package a', 'package aa'));
+    W('a/a_test.go', fs.readFileSync(path.join(fx, 'a/a_test.go'), 'utf8').replace('package a', 'package aa'));
+    W('b/b.go', fs.readFileSync(path.join(fx, 'b/b.go'), 'utf8').replace('import "fx/a"', 'import "fx/a"\n\nvar _ = aa.Greet').replace('a.Greet("b")', 'aa.Greet("b")'));
+    const after = indexTree({ cwd: fx, dir: home }).files.find((f) => f.path === 'b/b.go');
+    assert.equal(after.imports.aa, 'fx/a', 'the importer resolves the new package name');
+    restore();
+    indexTree({ cwd: fx, dir: home });
+  });
+
+  ok('review: route evidence needs the verb (a GET does not test a DELETE); verb-aware urls', () => {
+    const v = urlVerbs("await request.post('/api/x'); await fetch('/api/y', { method: 'DELETE' }); get('/api/z'); const u = `/api/w`;");
+    assert.deepEqual([...v.get('/api/x')], ['POST']);
+    assert.deepEqual([...v.get('/api/y')], ['DELETE']);
+    assert.equal(v.get('/api/w').size, 0);
+    assert.equal(verbOk('GET', v.get('/api/w')), true);
+    assert.equal(verbOk('DELETE', v.get('/api/w')), false);
+    assert.equal(verbOk('POST', v.get('/api/x')), true);
+    assert.equal(verbOk('DELETE', v.get('/api/x')), false);
   });
 
   ok('an unrelated added function is a plain seed; a predeclared name is structural', () => {

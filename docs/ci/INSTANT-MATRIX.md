@@ -22,7 +22,7 @@ Warm, build and check take about 0.6 to 0.7 s for the whole tree; the first run 
 | Risks | `risk-map.json` rules (critical or sensitive) and the crypto-import auto tag |
 | Test cases | Go `Test*` functions per package, e2e specs, tool tests |
 
-Current develop: 168 packages, 11,044 Go tests, 354 features, 139 journeys, 622 web modules, 41,765 declarations. 70 routes have an e2e journey, 150 have a Go test; 49 of 118 specs call a known route; 40 packages carry risks (21 critical).
+Current develop: 168 packages, 11,089 Go tests, 354 features, 139 journeys, 622 web modules, 41,765 declarations. 70 routes have an e2e journey, 150 have a Go test; 49 of 118 specs call a known route; 59 packages carry risks (21 critical).
 
 ## Checks
 
@@ -32,7 +32,11 @@ Hard failures (exit 1, never baselined), all of the kind "a map names something 
 - `impact-map.json` naming an e2e spec, a `reads` path or a sidecar consumer package that does not exist;
 - a critical package with no tests.
 
-Ratcheted gaps (63 today, in `baseline.json`): routes documented but not registered by any handler (11), registered routes without any Go test or journey (44), packages without tests (8: cmd/homestretch, cmd/unravis-ci, cmd/unravis-perfdata, internal/capdata, internal/discover/fake, internal/mcp/envguard, internal/racedetect, internal/remote/transport). A new gap fails the check; a fixed gap must be removed from the baseline so the ratchet only tightens.
+Ratcheted gaps (107 today, in `baseline.json`): routes documented but not registered by any handler (11), registered routes without a Go test or journey that shows the route's verb (88), packages without tests (8: cmd/homestretch, cmd/unravis-ci, cmd/unravis-perfdata, internal/capdata, internal/discover/fake, internal/mcp/envguard, internal/racedetect, internal/remote/transport). A new gap fails the check; a fixed gap must be removed from the baseline so the ratchet only tightens. `check --against <ref>` also fails when the baseline grew compared with that revision, so a hand edit cannot add a known gap instead of a test.
+
+Route coverage needs verb evidence. A spec or Go test counts as testing `DELETE /api/x` only when the source shows DELETE next to that URL (`request.delete(...)`, `method: 'DELETE'`, `"DELETE /api/x"`, `http.MethodDelete`, a bare `"DELETE"` literal); a plain URL with no verb counts for a GET route only. The first version credited every verb of a path from one GET and hid 45 untested mutating routes. The over-approximate link (a URL may mean any verb) is kept separately for selection, where extra tests are cheap and a missed one is not.
+
+Risk rules accept `dir/**` (the directory and everything below it), so a package added later is covered without editing the file; imports of crypto packages are matched by prefix. The "package without tests" gap ignores only a last path segment named `testdata`, `testutil` or ending in `test`.
 
 ## `why`
 
@@ -41,3 +45,5 @@ Ratcheted gaps (63 today, in `baseline.json`): routes documented but not registe
 ## Limits
 
 Names are matched without types, so the matrix over-approximates links (it may attach a route to a handler of the same name in another package) and never under-approximates them on purpose. Over-approximation costs extra tests; it cannot hide one. Dynamic route registration (routes built from runtime data) is invisible to a parser and shows up as an "unregistered" gap, not as a silent pass. See [INSTANT-DESIGN.md](INSTANT-DESIGN.md) for how selection and validation use the matrix.
+
+Generated `.go` files that are gitignored are not indexed (the index lists `git ls-files -co --exclude-standard`); the repository has none today, and a package that needs one must keep it tracked.

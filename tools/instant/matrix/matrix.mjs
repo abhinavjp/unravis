@@ -30,6 +30,30 @@ export function urlLiterals(text) {
   return out;
 }
 
+const VERBS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+/** URL literal -> the HTTP verbs the source shows next to it (request.post('/api/x'), {method: 'DELETE'}, "POST /api/x"). Empty set = unknown. */
+export function urlVerbs(text) {
+  const out = new Map();
+  for (const m of text.matchAll(/(['"`])((?:[A-Z]+\s+)?\/api\/[^'"`\n]*)\1/g)) {
+    let lit = m[2];
+    const verbs = new Set();
+    const lead = /^([A-Z]+)\s+/.exec(lit);
+    if (lead && VERBS.includes(lead[1])) { verbs.add(lead[1]); lit = lit.slice(lead[0].length); }
+    const before = text.slice(Math.max(0, m.index - 60), m.index);
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 140);
+    const b = /\.(get|post|put|patch|delete)\(\s*$/i.exec(before) || /\bhttp\.Method(Get|Post|Put|Patch|Delete)\b[^\n]*$/i.exec(before);
+    if (b) verbs.add(b[1].toUpperCase());
+    const af = /^[^)]*?method\s*:\s*['"`]([A-Za-z]+)['"`]/.exec(after);
+    if (af) verbs.add(af[1].toUpperCase());
+    const u = lit.replace(/\$\{[^}]*\}/g, 'x').replace(/%[sdvq]/g, 'x').split('?')[0];
+    const set = out.get(u) || out.set(u, new Set()).get(u);
+    for (const v of verbs) set.add(v);
+  }
+  return out;
+}
+/** A literal counts as TESTING a route only with verb evidence: the same verb, or no verb shown and a GET route (a plain URL is a read). */
+export function verbOk(routeVerb, shown) { return !routeVerb || (shown.size ? shown.has(routeVerb) : routeVerb === 'GET'); }
+
 export function buildMatrix({ root, index, modulePath, risk, entry, map, specs, webSources }) {
   const g = buildGraph(index, modulePath);
   const pkgs = new Map();
@@ -62,11 +86,15 @@ export function buildMatrix({ root, index, modulePath, risk, entry, map, specs, 
     if (f.error || f.path.endsWith('_test.go')) continue;
     const p = pkgs.get(dirOf(f.path));
     if (!p) continue;
-    for (const imp of Object.values(f.imports || {})) if (crypto.has(imp) && !p.cryptoUse) p.cryptoUse = true;
+    for (const imp of Object.values(f.imports || {})) if (!p.cryptoUse && [...crypto].some((c) => imp === c || imp.startsWith(`${c}/`))) p.cryptoUse = true;
   }
   for (const rule of risk.rules) {
     const hit = [];
-    for (const dir of rule.dirs) { const p = pkgs.get(dir); if (p) { hit.push(dir); p.risks.push({ rule: rule.id, tag: rule.tag, policy: rule.policy }); } }
+    for (const pattern of rule.dirs) {
+      // `internal/remote/**` is the directory and everything below it: a package added later is covered without editing this file
+      const list = pattern.endsWith('/**') ? [...pkgs.keys()].filter((d) => d === pattern.slice(0, -3) || d.startsWith(pattern.slice(0, -2))) : [pattern];
+      for (const dir of list) { const p = pkgs.get(dir); if (p && !hit.includes(dir)) { hit.push(dir); p.risks.push({ rule: rule.id, tag: rule.tag, policy: rule.policy }); } }
+    }
     matched.set(rule.id, hit);
   }
   for (const p of pkgs.values()) {
@@ -85,7 +113,7 @@ export function buildMatrix({ root, index, modulePath, risk, entry, map, specs, 
   const features = [];
   const addFeature = (kind, key, ui, extra = {}) => features.push({ kind, key, ui: ui || null, ...extra });
   for (const [key, v] of Object.entries(entry.routes || {})) {
-    const found = byFull.get(key) || (verbOf(key) ? [] : byPath.get(key)) || byPath.get(pathOf(key)) || [];
+    const found = byFull.get(key) || (verbOf(key) ? null : byPath.get(key)) || (byPath.get(pathOf(key)) || []).filter((r) => !verbOf(r.pattern));
     const handlerDirs = sorted(new Set(found.map((r) => r.dir)));
     const handlers = sorted(new Set(found.flatMap((r) => r.refs.filter((n) => g.byDirName.has(`${r.dir}\0${n}`) || g.methodsByName.has(n)).map((n) => `${r.dir}:${n}`))));
     addFeature('route', key, v.ui, { dirs: handlerDirs, handlers, registered: found.length > 0 });
@@ -102,30 +130,44 @@ export function buildMatrix({ root, index, modulePath, risk, entry, map, specs, 
   const journeys = [];
   for (const [name, text] of Object.entries(specs)) {
     const areas = map.e2e?.specs?.[name] || [];
-    const lits = urlLiterals(text);
-    const routes = new Set();
-    for (const u of lits) for (const r of routeRes) if (r.re.test(u)) routes.add(r.f.key);
+    const lits = urlVerbs(text);
+    const routes = new Set(), proven = new Set();
+    for (const [u, shown] of lits) for (const r of routeRes) if (r.re.test(u)) { routes.add(r.f.key); if (verbOk(r.verb, shown)) proven.add(r.f.key); }
     const tests = (text.match(/^\s*test\(/gm) || []).length;
-    journeys.push({ kind: 'e2e', id: name, areas: [...areas].sort(), routes: sorted(routes), tests, urlLiterals: lits.size });
+    journeys.push({ kind: 'e2e', id: name, areas: [...areas].sort(), routes: sorted(routes), proven: sorted(proven), tests, urlLiterals: lits.size });
   }
   for (const [area, screens] of Object.entries(map.uiaudit?.areas || {})) journeys.push({ kind: 'uiaudit', id: area, areas: [area], screens: screens.length });
-  const routeJourneys = new Map();
-  for (const j of journeys) for (const r of j.routes || []) (routeJourneys.get(r) || routeJourneys.set(r, []).get(r)).push(j.id);
-  for (const f of routeFeatures) f.journeys = sorted(routeJourneys.get(f.key) || []);
+  // journeys: every route a spec's URL could mean (selection must over-approximate). provenBy: the ones with verb evidence (the gap check).
+  const routeJourneys = new Map(), routeProven = new Map();
+  for (const j of journeys) {
+    for (const r of j.routes || []) (routeJourneys.get(r) || routeJourneys.set(r, []).get(r)).push(j.id);
+    for (const r of j.proven || []) (routeProven.get(r) || routeProven.set(r, []).get(r)).push(j.id);
+  }
+  for (const f of routeFeatures) { f.journeys = sorted(routeJourneys.get(f.key) || []); f.provenBy = sorted(routeProven.get(f.key) || []); }
 
   // Go tests that name a route (a test is a journey too: a request against the real handler)
-  const goRouteTests = new Map();
+  const goRouteTests = new Map(), goProven = new Map();
   for (const f of index) {
     if (f.error || !f.path.endsWith('_test.go')) continue;
     for (const d of f.decls) {
       if (!d.test) continue;
       for (const u of d.str || []) {
+        if (VERBS.includes(u)) continue; // a bare verb literal is evidence, not a URL
+        const lead = /^([A-Z]+)\s+/.exec(u);
+        // verbs the test shows anywhere in its body: "POST /x" literals, a bare "POST", http.MethodPost. Coarse (per test, not per call) but evidence.
+        const shown = new Set(lead && VERBS.includes(lead[1]) ? [lead[1]] : []);
+        for (const v of d.str || []) if (VERBS.includes(v)) shown.add(v);
+        for (const q of d.q || []) { const mm = /^net\/http\.Method(Get|Post|Put|Patch|Delete)$/.exec(q); if (mm) shown.add(mm[1].toUpperCase()); }
         const url = u.replace(/^[A-Z]+\s+/, '').replace(/%[sdvq]/g, 'x').split('?')[0];
-        for (const r of routeRes) if (r.re.test(url)) (goRouteTests.get(r.f.key) || goRouteTests.set(r.f.key, new Set()).get(r.f.key)).add(`${dirOf(f.path)}:${d.name}`);
+        for (const r of routeRes) if (r.re.test(url)) {
+          const id = `${dirOf(f.path)}:${d.name}`;
+          (goRouteTests.get(r.f.key) || goRouteTests.set(r.f.key, new Set()).get(r.f.key)).add(id);
+          if (verbOk(r.verb, shown)) (goProven.get(r.f.key) || goProven.set(r.f.key, new Set()).get(r.f.key)).add(id);
+        }
       }
     }
   }
-  for (const f of routeFeatures) f.goTests = sorted(goRouteTests.get(f.key) || []);
+  for (const f of routeFeatures) { f.goTests = sorted(goRouteTests.get(f.key) || []); f.provenGoTests = sorted(goProven.get(f.key) || []); }
 
   // web modules -> routes they call
   const web = [];
@@ -153,7 +195,7 @@ export function checkMatrix(m, { map, risk, root }) {
   const hard = [], gaps = new Set();
   // wrong mappings: things the maps name that no longer exist
   for (const rule of risk.rules) if (!(m.ruleHits[rule.id] || []).length) hard.push(`risk rule ${rule.id}: none of its dirs is a package any more (${rule.dirs.join(', ')})`);
-  for (const rule of risk.rules) for (const d of rule.dirs) if (!m.packages.some((p) => p.dir === d)) hard.push(`risk rule ${rule.id}: ${d} is not a package (renamed or removed?)`);
+  for (const rule of risk.rules) for (const d of rule.dirs.filter((x) => !x.endsWith('/**'))) if (!m.packages.some((p) => p.dir === d)) hard.push(`risk rule ${rule.id}: ${d} is not a package (renamed or removed?)`);
   const specNames = new Set(m.journeys.filter((j) => j.kind === 'e2e').map((j) => j.id));
   for (const s of Object.keys(map.e2e?.specs || {})) if (!specNames.has(s)) hard.push(`impact-map e2e.specs names ${s}, which does not exist`);
   for (const r of map.reads || []) for (const p of r.paths || []) if (!/[*?]/.test(p) && !exists(root, p)) hard.push(`impact-map reads names ${p}, which does not exist`);
@@ -162,12 +204,12 @@ export function checkMatrix(m, { map, risk, root }) {
   for (const p of m.packages) if (p.risks.some((r) => r.policy === 'critical') && p.tests.length === 0) hard.push(`${p.dir} is security-critical and has no tests`);
   // ratchet gaps
   for (const p of m.packages) {
-    if (p.files > 0 && p.tests.length === 0 && !/(^|\/)(testdata|.*test.*)$/.test(p.dir) && !p.dir.startsWith('tools/')) gaps.add(`pkg-no-tests:${p.dir}`);
+    if (p.files > 0 && p.tests.length === 0 && !/(^|\/)(testdata|testutil|[^/]*test)$/.test(p.dir) && !p.dir.startsWith('tools/')) gaps.add(`pkg-no-tests:${p.dir}`);
   }
   for (const f of m.features) {
     if (f.kind !== 'route') continue;
     if (!f.registered) gaps.add(`route-unregistered:${f.key}`);
-    else if (!f.journeys.length && !f.goTests.length) gaps.add(`route-untested:${f.key}`);
+    else if (!f.provenBy.length && !f.provenGoTests.length) gaps.add(`route-untested:${f.key}`); // verb evidence only: a GET in a spec does not test the DELETE on the same path
   }
   for (const j of m.journeys) if (j.kind === 'e2e' && j.tests > 0 && j.routes.length === 0 && j.areas.length === 0) gaps.add(`spec-unmapped:${j.id}`);
   return { hard, gaps: sorted(gaps) };

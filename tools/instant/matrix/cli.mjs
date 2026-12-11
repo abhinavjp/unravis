@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Instant impact matrix: build, check, explain.
 //   node tools/instant/matrix/cli.mjs build [--out file]          the matrix as JSON (byte-stable)
-//   node tools/instant/matrix/cli.mjs check [--json] [--write-baseline]   exit 0 ok, 1 problems, 2 usage
+//   node tools/instant/matrix/cli.mjs check [--json] [--write-baseline] [--against <ref>]   exit 0 ok, 1 problems, 2 usage
 //   node tools/instant/matrix/cli.mjs why <file> ... | --base <ref> [--head <ref>]   the chain for changed files
 // Reads the Go index (tools/instant/goidx, cached in the Instant state folder), entrypoints.json, impact-map.json, the e2e specs and
 // risk-map.json. Self-test: node tools/instant/test-instant.mjs.
@@ -57,7 +57,18 @@ function main() {
   const known = new Set(base?.gaps || []);
   const fresh = res.gaps.filter((g) => !known.has(g));
   const gone = [...known].filter((g) => !res.gaps.includes(g));
-  const problems = [...res.hard.map((h) => `FAIL ${h}`), ...fresh.map((g) => `FAIL new gap ${g}: add a test or map it; do not add it to baseline.json`), ...gone.map((g) => `FAIL gap fixed, remove it from tools/instant/matrix/baseline.json: ${g}`)];
+  // The baseline may only shrink. --against <ref> compares it with the one at a base revision, so a hand edit that ADDS a known gap
+  // (instead of a test or a mapping) fails in review.
+  const against = opt('--against', '');
+  let grew = [];
+  if (against) {
+    try {
+      const old = JSON.parse(git(['show', `${against}:tools/instant/matrix/baseline.json`]));
+      const oldSet = new Set(old.gaps || []);
+      grew = [...known].filter((g) => !oldSet.has(g));
+    } catch { /* no baseline at that revision yet: this change creates it */ }
+  }
+  const problems = [...grew.map((g) => `FAIL baseline grew against ${against}: ${g} (a baseline entry may only be removed)`), ...res.hard.map((h) => `FAIL ${h}`), ...fresh.map((g) => `FAIL new gap ${g}: add a test or map it; do not add it to baseline.json`), ...gone.map((g) => `FAIL gap fixed, remove it from tools/instant/matrix/baseline.json: ${g}`)];
   if (a.includes('--json')) console.log(JSON.stringify({ hard: res.hard, newGaps: fresh, fixedGaps: gone, knownGaps: res.gaps.length }, null, 1));
   else { for (const p of problems) console.error(p); console.log(`matrix check: ${problems.length ? 'PROBLEMS' : 'ok'} (${res.hard.length} hard, ${fresh.length} new gaps, ${gone.length} fixed gaps, ${res.gaps.length} known gaps; ${m.counts.packages} packages, ${m.counts.features} features)`); }
   process.exit(problems.length ? 1 : 0);

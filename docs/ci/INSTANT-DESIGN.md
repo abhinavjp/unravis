@@ -12,7 +12,7 @@ Measured starting point: [INSTANT-BASELINE.md](INSTANT-BASELINE.md). The numbers
 ## Layers
 
 1. **Index** (`tools/instant/goidx`, `lib/index.mjs`). A go/parser-only indexer (no type check) that records every declaration, a comment-free hash of it, the names it references, imports, routes it serves and special constructs. 2,885 files in about 0.9 s cold, 0 s when stat and hash caches hit. State lives in `%LOCALAPPDATA%\Unravis\instant` (override with `INSTANT_HOME`), never in the repo.
-2. **Change classification** (`lib/graph.mjs`). Base index against head index gives, per file, the declarations whose body changed and the changes that coverage cannot reason about (a method added or removed, `init`, package-level effect vars, imports, build tags, embeds, cgo, linkname, a predeclared name shadowed, an unparseable file). The second kind is called pkgLevel and always widens to the whole package.
+2. **Change classification** (`lib/graph.mjs`). Base index against head index gives, per file, the declarations whose body changed and the changes that coverage cannot reason about (a method added or removed, a method whose receiver changes between value and pointer, `init` and package-level effect vars including their order, imports, build tags and the implicit constraint of a `_windows.go` style file name, embeds, cgo preambles and any `//go:` directive with its owner, a predeclared name shadowed, a type, const or var changed, a syntax error). The second kind is called pkgLevel and always widens to the whole package.
 3. **Matrix** (`matrix/`). Code, dependencies, features, user journeys, risks and tests joined into one byte-stable JSON. See [INSTANT-MATRIX.md](INSTANT-MATRIX.md).
 4. **Selection** (next slices). Recorded per-test coverage chooses which tests of an affected package run. Structural changes, risk tiers and uncertainty widen the run. See below.
 5. **Result store** (next slices). Content-addressed pass records. A test run is skipped only when every input hash is identical to a recorded pass.
@@ -41,7 +41,7 @@ For each Go test, record which declarations its run executes (coverage blocks ma
 
 Widen to the whole package (never narrow) when any of these hold:
 
-- the change is pkgLevel (see layer 2), or touches a non-function declaration (type, const, var), or a test file, or testdata, or go.mod/go.sum;
+- the change is pkgLevel (see layer 2), or touches a non-function declaration (type, const, var: they have no statements, so coverage cannot map them), or a test file, or testdata, or go.mod/go.sum;
 - the package defines `TestMain`, uses cgo or linkname, or its tests spawn processes that run built code (about 33 packages import `os/exec`; most spawn `cmd /c` or re-exec `os.Args[0]`, 10 build or run executables) until their spawn dependencies are declared;
 - a test is new, or has no recorded entry;
 - the package carries a risk tag (below);

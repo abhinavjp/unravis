@@ -86,6 +86,7 @@ export function diffIndex(base, head) {
       if (only.build) mark(dir, `${path}: ${b ? 'removed' : 'added'} file with a build constraint`);
       if ((only.embeds || []).length) mark(dir, `${path}: ${b ? 'removed' : 'added'} file with go:embed`);
       if ((only.special || []).length) mark(dir, `${path}: ${b ? 'removed' : 'added'} file using ${only.special.join(',')}`);
+      if (only.pragmas) mark(dir, `${path}: ${b ? 'removed' : 'added'} file with compiler directives`);
       for (const d of only.decls) classifyAddRemove(dir, path, d, b ? 'removed' : 'added', seeds, mark, !!b);
       continue;
     }
@@ -94,6 +95,8 @@ export function diffIndex(base, head) {
     if ((b.build || '') !== (h.build || '')) mark(dir, `${path}: build constraint changed`);
     if (JSON.stringify(b.embeds || []) !== JSON.stringify(h.embeds || [])) mark(dir, `${path}: go:embed changed`);
     if (JSON.stringify(b.special || []) !== JSON.stringify(h.special || [])) mark(dir, `${path}: special directives changed`);
+    if ((b.pragmas || '') !== (h.pragmas || '')) mark(dir, `${path}: a compiler directive or the cgo preamble changed`);
+    if ((b.effectOrder || '') !== (h.effectOrder || '')) mark(dir, `${path}: the order or content of load-time declarations changed (init order is behaviour)`);
     const bd = new Map(b.decls.map((d) => [d.key, d]));
     const hd = new Map(h.decls.map((d) => [d.key, d]));
     for (const [key, d] of hd) {
@@ -101,7 +104,10 @@ export function diffIndex(base, head) {
       if (!o) { classifyAddRemove(dir, path, d, 'added', seeds, mark, false); continue; }
       if (o.hash === d.hash) continue;
       if (d.effect || o.effect) mark(dir, `${path}: ${key} runs at load time (init or initialised var)`);
-      if (d.kind === 'method' && o.kind === 'method') { /* a body or signature edit: callers refer to the name, so the walk reaches them */ }
+      if (d.kind === 'method' && o.kind === 'method' && !!d.ptr !== !!o.ptr) mark(dir, `${path}: ${key} changed receiver kind (moves the method set of its type)`);
+      // Coverage can only be recorded for code that executes. A type, const or var has no statements, so a change to one cannot be mapped to
+      // tests by coverage (interface method lists, embedded fields, struct tags, constant values, tables): widen to the package.
+      if (d.kind !== 'func' && d.kind !== 'method') mark(dir, `${path}: ${d.kind} ${key} changed (not a function: coverage cannot map it)`);
       seeds.push({ file: path, key, why: 'changed' });
     }
     for (const [key, d] of bd) if (!hd.has(key)) classifyAddRemove(dir, path, d, 'removed', seeds, mark, true);
@@ -112,6 +118,7 @@ export function diffIndex(base, head) {
 function classifyAddRemove(dir, path, d, what, seeds, mark, inBase) {
   if (d.kind === 'method') { mark(dir, `${path}: method ${d.key} ${what} (may change which interfaces a type satisfies)`); return; }
   if (d.effect) { mark(dir, `${path}: ${d.key} ${what} and runs at load time`); return; }
+  if (d.kind !== 'func') { mark(dir, `${path}: ${d.kind} ${d.key} ${what} (not a function: coverage cannot map it)`); return; }
   if (UNIVERSE.has(d.name)) { mark(dir, `${path}: ${d.key} ${what} and shadows a predeclared name`); return; }
   seeds.push({ file: path, key: d.key, why: what, inBase });
 }

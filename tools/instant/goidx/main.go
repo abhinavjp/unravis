@@ -49,6 +49,7 @@ type Decl struct {
 	Fields []string `json:"fields,omitempty"` // struct field names (types only), interface method names
 	Test   string   `json:"test,omitempty"`   // Test, Benchmark, Example or Fuzz for test entry points
 	Effect bool     `json:"effect,omitempty"` // runs at load time: init(), or a var whose initializer calls something
+	Ptr    bool     `json:"ptr,omitempty"`    // method with a pointer receiver (a change moves the type's method set)
 }
 
 // Route is a call like mux.HandleFunc("GET /api/x", s.handleX): the pattern and the names the other arguments refer to.
@@ -59,16 +60,18 @@ type Route struct {
 
 // File is one indexed file.
 type File struct {
-	Path     string            `json:"path"`
-	Pkg      string            `json:"pkg"`
-	Imports  map[string]string `json:"imports"` // alias -> import path
-	ImpHash  string            `json:"impHash"` // hash of the sorted import list
-	Build    string            `json:"build,omitempty"`
-	Embeds   []string          `json:"embeds,omitempty"`
-	Special  []string          `json:"special,omitempty"` // cgo, linkname, dotimport, reflect-dispatch
-	Decls    []Decl            `json:"decls"`
-	TestMain bool              `json:"testMain,omitempty"`
-	Error    string            `json:"error,omitempty"`
+	Path        string            `json:"path"`
+	Pkg         string            `json:"pkg"`
+	Imports     map[string]string `json:"imports"` // alias -> import path
+	ImpHash     string            `json:"impHash"` // hash of the sorted import list
+	Build       string            `json:"build,omitempty"`
+	Pragmas     string            `json:"pragmas,omitempty"`     // hash of every //go: and //export directive and the cgo preamble
+	EffectOrder string            `json:"effectOrder,omitempty"` // hash of the load-time declarations in source order (init order is behaviour)
+	Embeds      []string          `json:"embeds,omitempty"`
+	Special     []string          `json:"special,omitempty"` // cgo, linkname, dotimport, reflect-dispatch
+	Decls       []Decl            `json:"decls"`
+	TestMain    bool              `json:"testMain,omitempty"`
+	Error       string            `json:"error,omitempty"`
 }
 
 // keepStr: extra string literals to retain in Str (feature names such as MCP tool names), from -keep.
@@ -176,6 +179,9 @@ func locals(n ast.Node) map[string]struct{} {
 	return l
 }
 
+// httpVerbs: a bare verb literal next to a request is the evidence of WHICH route a test calls (httptest.NewRequest("POST", url, ...)).
+var httpVerbs = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true}
+
 func collect(n ast.Node, imports map[string]string, r *refs) {
 	shadow := locals(n)
 	ast.Inspect(n, func(x ast.Node) bool {
@@ -199,7 +205,7 @@ func collect(n ast.Node, imports map[string]string, r *refs) {
 		case *ast.BasicLit:
 			if t.Kind == token.STRING {
 				if s, err := strconv.Unquote(t.Value); err == nil && len(s) <= 200 {
-					if _, keep := keepStr[s]; keep || routeLike.MatchString(s) {
+					if _, keep := keepStr[s]; keep || routeLike.MatchString(s) || httpVerbs[s] {
 						r.str[s] = struct{}{}
 					}
 				}
@@ -396,11 +402,107 @@ func testKind(name string, isTestFile bool, fn *ast.FuncDecl) string {
 	return ""
 }
 
+var goosList = map[string]bool{"aix": true, "android": true, "darwin": true, "dragonfly": true, "freebsd": true, "hurd": true, "illumos": true, "ios": true, "js": true, "linux": true, "nacl": true, "netbsd": true, "openbsd": true, "plan9": true, "solaris": true, "wasip1": true, "windows": true, "zos": true}
+var goarchList = map[string]bool{"386": true, "amd64": true, "amd64p32": true, "arm": true, "armbe": true, "arm64": true, "arm64be": true, "loong64": true, "mips": true, "mipsle": true, "mips64": true, "mips64le": true, "mips64p32": true, "mips64p32le": true, "ppc": true, "ppc64": true, "ppc64le": true, "riscv": true, "riscv64": true, "s390": true, "s390x": true, "sparc": true, "sparc64": true, "wasm": true}
+
+// fileTag is the implicit build constraint a file name carries (x_windows.go, x_linux_arm64_test.go): renaming a file changes which builds see it.
+func fileTag(label string) string {
+	name := strings.TrimSuffix(filepath.Base(label), ".go")
+	name = strings.TrimSuffix(name, "_test")
+	parts := strings.Split(name, "_")
+	n := len(parts)
+	if n >= 3 && goosList[parts[n-2]] && goarchList[parts[n-1]] {
+		return parts[n-2] + "_" + parts[n-1]
+	}
+	if n >= 2 && (goosList[parts[n-1]] || goarchList[parts[n-1]]) {
+		return parts[n-1]
+	}
+	return ""
+}
+
+// pragmaHash covers what a declaration hash cannot: compiler directives (//go:linkname, //go:embed, //go:build, //export, //go:noinline ...)
+// with their exact text, and the cgo preamble above import "C". Moving a directive or retargeting it changes the hash.
+func pragmaHash(af *ast.File) string {
+	var parts []string
+	isPragma := func(t string) bool {
+		return strings.HasPrefix(t, "//go:") || strings.HasPrefix(t, "//export ") || strings.HasPrefix(t, "// +build")
+	}
+	for _, cg := range af.Comments {
+		for _, c := range cg.List {
+			if isPragma(c.Text) {
+				parts = append(parts, "text|"+c.Text) // text only: a line number would change on every edit above it
+			}
+		}
+	}
+	// the owner matters too: moving //go:embed from one var to the next changes what is embedded where
+	owned := func(owner string, cg *ast.CommentGroup) {
+		if cg == nil {
+			return
+		}
+		for _, c := range cg.List {
+			if isPragma(c.Text) {
+				parts = append(parts, "owner|"+owner+"|"+c.Text)
+			}
+		}
+	}
+	for _, d := range af.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			owned(d.Name.Name, d.Doc)
+		case *ast.GenDecl:
+			if d.Tok == token.IMPORT {
+				for _, sp := range d.Specs {
+					if is, ok := sp.(*ast.ImportSpec); ok {
+						if p, _ := strconv.Unquote(is.Path.Value); p == "C" {
+							for _, g := range []*ast.CommentGroup{d.Doc, is.Doc} {
+								if g != nil {
+									parts = append(parts, "cgo|"+g.Text())
+								}
+							}
+						}
+					}
+				}
+				continue
+			}
+			first := ""
+			if len(d.Specs) > 0 {
+				switch sp := d.Specs[0].(type) {
+				case *ast.ValueSpec:
+					if len(sp.Names) > 0 {
+						first = sp.Names[0].Name
+					}
+				case *ast.TypeSpec:
+					first = sp.Name.Name
+				}
+			}
+			owned(first, d.Doc)
+			for _, sp := range d.Specs {
+				switch sp := sp.(type) {
+				case *ast.ValueSpec:
+					owner := ""
+					if len(sp.Names) > 0 {
+						owner = sp.Names[0].Name
+					}
+					owned(owner, sp.Doc)
+				case *ast.TypeSpec:
+					owned(sp.Name.Name, sp.Doc)
+				}
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	sort.Strings(parts)
+	return hashOf([]byte(strings.Join(parts, "\n")))
+}
+
 func indexFile(label, path string) File {
 	f := File{Path: filepath.ToSlash(label), Imports: map[string]string{}, Decls: []Decl{}}
 	fset := token.NewFileSet()
 	af, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
-	if err != nil && af == nil {
+	if err != nil {
+		// ParseFile returns a partial tree for a syntax error: that is still an unparseable file, never a quietly smaller one.
 		f.Error = err.Error()
 		return f
 	}
@@ -456,6 +558,10 @@ func indexFile(label, path string) File {
 		}
 	}
 	sort.Strings(f.Embeds)
+	f.Pragmas = pragmaHash(af)
+	if tag := fileTag(label); tag != "" {
+		f.Build = strings.TrimSpace(f.Build + " filetag:" + tag)
+	}
 
 	// Doc and trailing comments are not part of a declaration's meaning: drop them so a comment edit leaves the hash alone.
 	ast.Inspect(af, func(x ast.Node) bool {
@@ -483,6 +589,7 @@ func indexFile(label, path string) File {
 			if d.Recv != nil && len(d.Recv.List) > 0 {
 				dc.Kind = "method"
 				dc.Recv = recvName(d.Recv.List[0].Type)
+				_, dc.Ptr = d.Recv.List[0].Type.(*ast.StarExpr)
 				dc.Key = dc.Recv + "." + dc.Name
 			}
 			if dc.Kind == "func" && (dc.Name == "init" || dc.Name == "main") {
@@ -503,6 +610,7 @@ func indexFile(label, path string) File {
 			}
 			blockIota := d.Tok == token.CONST && hasIota(d)
 			blockHash := ""
+			lastExplicit := "" // an implicit repetition (a const with no value) means whatever the previous spec said
 			if blockIota {
 				blockHash = hashOf(printNode(fset, d))
 			}
@@ -539,6 +647,13 @@ func indexFile(label, path string) File {
 						kind = "const"
 					}
 					h := hashOf(printNode(fset, sp))
+					if d.Tok == token.CONST && !blockIota {
+						if len(sp.Values) == 0 && sp.Type == nil {
+							h = hashOf(append(printNode(fset, sp), lastExplicit...))
+						} else {
+							lastExplicit = string(printNode(fset, sp))
+						}
+					}
 					if blockIota {
 						h = blockHash
 					}
@@ -559,6 +674,22 @@ func indexFile(label, path string) File {
 				}
 			}
 		}
+	}
+	// Two declarations with one key (several init functions, blank vars) must not collapse into one: number the later ones in source order.
+	seen := map[string]int{}
+	var eff []string
+	for i := range f.Decls {
+		d := &f.Decls[i]
+		if n := seen[d.Key]; n > 0 {
+			d.Key = fmt.Sprintf("%s#%d", d.Key, n)
+		}
+		seen[f.Decls[i].Key]++
+		if d.Effect {
+			eff = append(eff, d.Hash)
+		}
+	}
+	if len(eff) > 0 {
+		f.EffectOrder = hashOf([]byte(strings.Join(eff, "\n")))
 	}
 	sort.SliceStable(f.Decls, func(i, j int) bool { return f.Decls[i].Key < f.Decls[j].Key })
 	sort.Strings(f.Special)
