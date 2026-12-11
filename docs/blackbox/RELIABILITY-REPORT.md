@@ -52,11 +52,11 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 | The web shows the new `settings-fallback` and repair notes with a generic title; the status screen has no doctor view | UI | BL-1101 and a label item, both need the prototype pipeline |
 | Doctor does not yet report "running on last-known-good settings" | doctor | BL-1104 |
 
-## 5. State at the time of writing
+## 5. State at the time of writing (11 Dec 2026, 18:15 UTC)
 
-- Merged: 928, 930, 931, 932, 933.
-- Open at the time of writing: 929 (harness), 934 (doctor doors), 935 (settings fallback). Each merges when its required check is green on the head commit; the final state is in the pull requests.
-- Release gate recommendation: do not ship an rc that contains the doctor before 934 (doors) is in; make `blackbox-reliability` a pre-promote check (BL-1102) when the shard timeout is fixed.
+- Merged into `develop`: 928, 930, 931, 932, 933, 934 (doctor doors, merge 9e6d95508).
+- Not merged, blocked by CI only: 935 (settings last-known-good) and 929 (harness). Both finished with the required check `fast-build` red because a Windows or Linux test shard was cancelled at the 8-minute job limit on two attempts (runs [48841593302](https://github.com/abhinavjp/unravis/actions/runs/48841593302) and [48839970726](https://github.com/abhinavjp/unravis/actions/runs/48839970726)); no test failed. 929's hosted reliability job passed on its head commit ([48839970949](https://github.com/abhinavjp/unravis/actions/runs/48839970949)). Until they merge, harness scenario R04 stays a named known gap (FM-032) and the clean-machine harness is not yet on `develop`.
+- Release gate recommendation: do not ship an rc that contains the doctor without 935 (a corrupt settings file otherwise still stops recording); make `blackbox-reliability` a pre-promote check (BL-1102) once the shard-timeout problem is fixed.
 
 ## 6. How to reproduce the proof
 
