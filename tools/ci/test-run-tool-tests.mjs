@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { parseList, root, runTests } from './run-tool-tests.mjs'
+import { buildList } from './prepush-tool-list.mjs'
 
 // Frozen from origin/develop's 53-command step; independent of shallow CI refs.
 const original = [
@@ -77,6 +78,10 @@ const blocks = []
 assert.equal(await runTests(entries.map(e => ({ ...e, command: `node() { printf '%s\\n' 'manifest-${e.index}'; }; ${e.command}` })), 3, block => blocks.push(block)), 0)
 for (const entry of entries) assert.equal(blocks.filter(b => b.split('\n').includes(`manifest-${entry.index}`)).length, 1)
 
+// prepush step 4 builds its list from the manifest: weights and serial markers are kept, unknown commands run as they are, duplicates once
+assert.equal(buildList(['tools/a.mjs', 'tools/b.mjs', 'tools/a.mjs'], ['node --test t.mjs', 'node tools/b.mjs'], '@12 serial node tools/a.mjs\n# c\n@7 node tools/c.mjs\n'),
+  '@12 serial node tools/a.mjs\nnode tools/b.mjs\nnode --test t.mjs\n')
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-tests-'))
 try {
   const fixture = path.join(dir, 'fixture.mjs')
@@ -134,6 +139,20 @@ process.exitCode = Number(code);
   const stillFails = run(['--jobs', '2'], { ...process.env, LOCAL_CI_RUNNER: 'true' })
   assert.equal(stillFails.status, 1)
   assert.match(stillFails.stdout, /tool tests: 0 ok, 1 failed/)
+  // --quiet: passing commands print nothing, a failing one prints in full, the summary stays
+  fs.writeFileSync(list, `${command('calm')}\n${command('loud', 5)}\n`)
+  const quiet = run(['--jobs', '2', '--quiet'])
+  assert.equal(quiet.status, 1)
+  assert.doesNotMatch(quiet.stdout, /begin-calm/)
+  assert.match(quiet.stdout, /begin-loud\r?\nend-loud/)
+  assert.match(quiet.stdout, /tool tests: 1 ok, 1 failed/)
+  assert.match(quiet.stdout, /slowest: /)
+  // --retry-failed is the flag form of LOCAL_CI_RUNNER, so prepush need not put that variable into every child's environment
+  fs.writeFileSync(list, `node ${quote(flaky.replaceAll('\\', '/'))} ${quote(marker.replaceAll('\\', '/'))}\n`)
+  fs.rmSync(marker, { force: true })
+  assert.equal(run(['--jobs', '1', '--retry-failed'], { ...process.env, LOCAL_CI_RUNNER: 'false' }).status, 0)
+  fs.writeFileSync(list, `${command('polite')}\n`)
+  assert.equal(run(['--jobs', '2', '--nice']).status, 0) // priority is best effort, never a failure
   for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--jobs', n]).status, 1)
   fs.writeFileSync(list, `${command('success')}\n`)
   for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)
