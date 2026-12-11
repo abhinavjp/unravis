@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"strconv"
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
@@ -89,10 +90,16 @@ func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
 			}
 		case run.State == "auto-off":
 			w.State = SQLWordTurnedOff
-			w.Say = "The SQL reader turned itself off after repeated failures. Fix the cause, then enable-sql."
+			w.Say = "The SQL reader is switched off. Fix the cause shown, then run enable-sql."
 			w.Next = "enable-sql"
 		case run.Enabled && run.State == "on" && run.LastOK != nil:
 			w.State, w.Say = SQLWordWorking, "SQL is being recorded."
+		case run.State == "backing-off" && run.Failures >= bbsql.AutoOffFailures:
+			w.State = SQLWordWaiting
+			w.Say = "SQL has not answered for " + strconv.Itoa(run.Failures) + " reads in a row. The reader keeps trying every 15 minutes and starts recording again by itself when SQL answers. Check that SQL Server is running and that the port, instance and certificate are right."
+			if s := SQLReasonSay(run.Reason); s != "" {
+				w.Say += " Last reason: " + s
+			}
 		default:
 			w.State = SQLWordWaiting
 			w.Say = "The SQL service is running but has not had a good read yet (state " + safeWord(run.State) + ")."
