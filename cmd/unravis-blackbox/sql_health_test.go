@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -111,11 +112,27 @@ func TestSQLStaysUp_StopsOnThirdPollEvenIfLaterPollsRun(t *testing.T) {
 	}
 }
 
-func TestSQLStaysUp_StateError(t *testing.T) {
+func TestSQLStaysUp_TransientSingleError(t *testing.T) {
 	withFastSQLHealthTiming(t, 4*time.Millisecond, 500*time.Microsecond)
 	svc := &fakeSQLHealthService{
 		errAt: 2,
-		err:   errors.New("access denied"),
+		err:   errors.New("transient"),
+	}
+
+	reason, ok := sqlStaysUp(svc)
+	if !ok || reason != "" {
+		t.Fatalf("sqlStaysUp() = (%q, %v), want (\"\", true)", reason, ok)
+	}
+	wantPolls := int(sqlHealthWindow / sqlHealthPoll)
+	if svc.calls != wantPolls {
+		t.Fatalf("State calls = %d, want %d", svc.calls, wantPolls)
+	}
+}
+
+func TestSQLStaysUp_TwoErrorsInARow(t *testing.T) {
+	withFastSQLHealthTiming(t, 4*time.Millisecond, 500*time.Microsecond)
+	svc := &fakeSQLHealthService{
+		err: errors.New("access denied"),
 	}
 
 	reason, ok := sqlStaysUp(svc)
@@ -124,6 +141,38 @@ func TestSQLStaysUp_StateError(t *testing.T) {
 	}
 	if svc.calls != 2 {
 		t.Fatalf("State calls = %d, want 2", svc.calls)
+	}
+}
+
+func TestSQLStaysUp_ErrorOnLastPoll(t *testing.T) {
+	withFastSQLHealthTiming(t, 4*time.Millisecond, 500*time.Microsecond)
+	wantPolls := int(sqlHealthWindow / sqlHealthPoll)
+	svc := &fakeSQLHealthService{
+		errAt: wantPolls,
+		err:   errors.New("access denied"),
+	}
+
+	reason, ok := sqlStaysUp(svc)
+	if ok || reason != sqlReasonServiceUnreadable {
+		t.Fatalf("sqlStaysUp() = (%q, %v), want (%q, false)", reason, ok, sqlReasonServiceUnreadable)
+	}
+	if svc.calls != wantPolls {
+		t.Fatalf("State calls = %d, want %d", svc.calls, wantPolls)
+	}
+}
+
+func TestSQLStaysUp_StuckStartPending(t *testing.T) {
+	withFastSQLHealthTiming(t, 4*time.Millisecond, 500*time.Microsecond)
+	svc := &fakeSQLHealthService{
+		states: []blackbox.SvcState{blackbox.SvcStartPending},
+	}
+
+	reason, ok := sqlStaysUp(svc)
+	if ok || reason != sqlReasonServiceExited {
+		t.Fatalf("sqlStaysUp() = (%q, %v), want (%q, false)", reason, ok, sqlReasonServiceExited)
+	}
+	if svc.calls != 3 {
+		t.Fatalf("State calls = %d, want 3", svc.calls)
 	}
 }
 
@@ -244,5 +293,44 @@ func TestEnableSQLSucceedsWhenServiceStaysUp(t *testing.T) {
 	}
 	if got := jsonAnswer(t, out); got["ok"] != true {
 		t.Fatalf("not ok: %v", got)
+	}
+}
+
+func TestSetupSQLEnableFailsWhenServiceExitsAfterStart(t *testing.T) {
+	g := newSQLRig(t)
+	if c, out, errs := g.do("install-sql"); c != 0 {
+		t.Fatalf("install-sql: %d %s %s", c, out, errs)
+	}
+	g.d.sqlMgr.Svc = &exitingSQLSvc{fakeSQLSvc: g.svc}
+	c, out, _ := g.do("setup-sql", "--windows-signin", "--enable", "--json")
+	if c != exitFail {
+		t.Fatalf("setup-sql --enable-sql reported success for a service that stopped again: %d %s", c, out)
+	}
+	got := jsonAnswer(t, out)
+	msg, _ := got["message"].(string)
+	if got["ok"] != false || got["reason"] != sqlReasonServiceExited || !strings.HasPrefix(msg, "The login was saved.") {
+		t.Fatalf("wrong answer: %v", got)
+	}
+}
+
+func TestRestartSQLRunningHealthGate(t *testing.T) {
+	g := newSQLRig(t)
+	if c, out, errs := g.do("install-sql"); c != 0 {
+		t.Fatalf("install-sql: %d %s %s", c, out, errs)
+	}
+	if c, out, errs := g.do("enable-sql"); c != 0 {
+		t.Fatalf("enable-sql: %d %s %s", c, out, errs)
+	}
+	cfgPath := filepath.Join(g.env.prog, defaultConfigName)
+
+	restarted, note := restartSQLRunning(g.d, cfgPath)
+	if !restarted || !strings.Contains(note, "restarted so it uses the new setting") {
+		t.Fatalf("healthy restartSQLRunning() = (%v, %q), want (true, ...)", restarted, note)
+	}
+
+	g.d.sqlMgr.Svc = &exitingSQLSvc{fakeSQLSvc: g.svc}
+	restarted, note = restartSQLRunning(g.d, cfgPath)
+	if restarted || !strings.Contains(note, "stopped again") {
+		t.Fatalf("exiting restartSQLRunning() = (%v, %q), want (false, ...stopped again...)", restarted, note)
 	}
 }

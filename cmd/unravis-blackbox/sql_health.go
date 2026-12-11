@@ -28,17 +28,40 @@ func sqlStaysUp(svc blackbox.ServiceControl) (reason string, ok bool) {
 	if svc == nil || sqlHealthPoll <= 0 {
 		return "", true
 	}
+	errStreak := 0
+	poll := 0
 	for elapsed := time.Duration(0); elapsed < sqlHealthWindow; elapsed += sqlHealthPoll {
+		poll++
+		isLast := elapsed+sqlHealthPoll >= sqlHealthWindow
 		sqlHealthSleep(sqlHealthPoll)
 		st, err := svc.State(blackbox.SQLServiceName)
 		if err != nil {
-			return sqlReasonServiceUnreadable, false
+			errStreak++
+			if errStreak >= 2 || isLast {
+				return sqlReasonServiceUnreadable, false
+			}
+			continue
 		}
-		if st != blackbox.SvcRunning && st != blackbox.SvcStartPending {
-			return sqlReasonServiceExited, false
+		errStreak = 0
+		if st == blackbox.SvcRunning {
+			continue
 		}
+		if st == blackbox.SvcStartPending && poll <= 2 && !isLast {
+			continue
+		}
+		return sqlReasonServiceExited, false
 	}
 	return "", true
+}
+
+func enableSQLChecked(d deps, cfg blackbox.Config, configPath string) (healthReason string, err error) {
+	if err := d.sqlMgr.EnableSQL(cfg, configPath); err != nil {
+		return "", err
+	}
+	if reason, ok := sqlStaysUp(d.sqlMgr.Svc); !ok {
+		return reason, nil
+	}
+	return "", nil
 }
 
 func sqlHealthFailure(reason string) (string, bool) {
