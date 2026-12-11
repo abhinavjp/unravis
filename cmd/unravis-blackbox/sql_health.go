@@ -56,7 +56,7 @@ func (a answer) failSQLReason(reason, msg string) int {
 	if a.asJSON {
 		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg})
 	} else {
-		fmt.Fprintln(a.err, msg)
+		_, _ = fmt.Fprintln(a.err, msg)
 	}
 	return exitFail
 }

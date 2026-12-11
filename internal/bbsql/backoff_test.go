@@ -48,7 +48,7 @@ func TestBackoffDoubles(t *testing.T) {
 	}
 }
 
-func TestBackoffTenFailuresAutoOff(t *testing.T) {
+func TestBackoffNonPermissionFailuresStayBackingOff(t *testing.T) {
 	s := NewState()
 	for i := 0; i < 9; i++ {
 		s.OnFailure(false, false)
@@ -56,12 +56,82 @@ func TestBackoffTenFailuresAutoOff(t *testing.T) {
 	if s.AutoOff {
 		t.Fatal("auto-off before ten failures")
 	}
+	if s.LongTrouble() {
+		t.Fatal("LongTrouble true before ten failures")
+	}
 	s.OnFailure(false, false)
-	if !s.AutoOff || s.State != StateAutoOff {
-		t.Fatalf("after ten failures: autoOff = %v state = %q", s.AutoOff, s.State)
+	if s.AutoOff || s.State != StateBackingOff {
+		t.Fatalf("after ten failures: autoOff = %v state = %q, want backing-off without auto-off", s.AutoOff, s.State)
 	}
 	if s.Interval != MaxInterval {
 		t.Fatalf("interval = %v, want cap %v", s.Interval, MaxInterval)
+	}
+	if s.Failures != 10 || !s.LongTrouble() {
+		t.Fatalf("after ten failures: failures = %d LongTrouble = %v", s.Failures, s.LongTrouble())
+	}
+	for i := 10; i < 50; i++ {
+		s.OnFailure(false, false)
+	}
+	if s.AutoOff || s.State != StateBackingOff {
+		t.Fatalf("after fifty failures: autoOff = %v state = %q, want backing-off without auto-off", s.AutoOff, s.State)
+	}
+	if s.Interval != MaxInterval {
+		t.Fatalf("after fifty failures: interval = %v, want cap %v", s.Interval, MaxInterval)
+	}
+	if s.Failures != 50 || !s.LongTrouble() {
+		t.Fatalf("after fifty failures: failures = %d LongTrouble = %v", s.Failures, s.LongTrouble())
+	}
+}
+
+func TestBackoffPermissionAfterConnectFailuresLatches(t *testing.T) {
+	s := NewState()
+	for i := 0; i < 9; i++ {
+		s.OnFailure(false, false)
+	}
+	s.OnFailure(true, false)
+	if !s.AutoOff || s.State != StateDenied {
+		t.Fatalf("permission after 9 connect failures: autoOff = %v state = %q, want denied auto-off", s.AutoOff, s.State)
+	}
+	if s.Failures != 10 || s.LongTrouble() {
+		t.Fatalf("permission latch: failures = %d LongTrouble = %v", s.Failures, s.LongTrouble())
+	}
+	s.OnSuccess()
+	if !s.AutoOff || s.State != StateDenied {
+		t.Fatalf("OnSuccess cleared permission latch: autoOff = %v state = %q", s.AutoOff, s.State)
+	}
+}
+
+func TestBackoffSuccessAfterThirtyFailures(t *testing.T) {
+	s := NewState()
+	for i := 0; i < 30; i++ {
+		s.OnFailure(false, false)
+	}
+	if s.Interval != MaxInterval || s.Failures != 30 || !s.LongTrouble() {
+		t.Fatalf("setup: %+v", s)
+	}
+	s.OnSuccess()
+	if s.AutoOff || s.State != StateOn || s.Failures != 0 || s.LongTrouble() {
+		t.Fatalf("after success: %+v", s)
+	}
+	if s.Interval != MaxInterval/2 {
+		t.Fatalf("interval after first success = %v, want %v", s.Interval, MaxInterval/2)
+	}
+	s.OnSuccess()
+	if s.Interval != MaxInterval/4 || s.State != StateOn {
+		t.Fatalf("interval after second success = %v state = %q, want %v on", s.Interval, s.State, MaxInterval/4)
+	}
+}
+
+func TestBackoffFailuresCapped(t *testing.T) {
+	s := NewState()
+	s.Failures = maxFailures - 1
+	s.OnFailure(false, false)
+	if s.Failures != maxFailures {
+		t.Fatalf("failures = %d, want %d", s.Failures, maxFailures)
+	}
+	s.OnFailure(false, false)
+	if s.Failures != maxFailures || s.AutoOff || s.State != StateBackingOff {
+		t.Fatalf("after cap: %+v", s)
 	}
 }
 
@@ -115,18 +185,28 @@ func TestAutoOffSurvivesReload(t *testing.T) {
 			t.Fatal("OnSuccess cleared persisted auto-off")
 		}
 	}
-	// Ten-failure auto-off also survives, and a tampered "on" label cannot
-	// re-enable a persisted auto-off.
+	// Persisted 50-failure backing-off state survives Save/Load without latching.
 	s2 := NewState()
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 50; i++ {
 		s2.OnFailure(false, false)
 	}
 	if err := Save(path, s2); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Load(path)
-	if err != nil || !got.AutoOff || got.State != StateAutoOff {
-		t.Fatalf("ten-failure reload: %+v err = %v", got, err)
+	if err != nil || got.AutoOff || got.State != StateBackingOff || got.Failures != 50 || got.Interval != MaxInterval || !got.LongTrouble() {
+		t.Fatalf("fifty-failure reload: %+v err = %v", got, err)
+	}
+	// A persisted state written by the old code (autoOff true, failures 10,
+	// state auto-off) still loads as AutoOff and is never silently cleared.
+	files[path] = []byte(`{"interval":900000000000,"failures":10,"autoOff":true,"slowStrikes":0,"state":"auto-off"}`)
+	got, err = Load(path)
+	if err != nil || !got.AutoOff || got.State != StateAutoOff || got.Failures != 10 || got.LongTrouble() {
+		t.Fatalf("old auto-off reload: %+v err = %v", got, err)
+	}
+	got.OnSuccess()
+	if !got.AutoOff || got.State != StateAutoOff {
+		t.Fatalf("OnSuccess cleared old persisted auto-off: %+v", got)
 	}
 	// W7-04: an incomplete record whose latch disagrees with its label is REFUSED
 	// outright, not silently relabelled. The outcome is still fail-closed auto-off,
