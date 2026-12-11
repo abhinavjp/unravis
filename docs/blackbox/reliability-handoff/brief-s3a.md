@@ -1,0 +1,30 @@
+# Brief S3a: unravis-setup must know the recorder's SQL service (upgrade, uninstall, recovery flag)
+
+Repository root is the current directory (Go module). Do not commit or push. Edit only the "Allowed files". If the Go toolchain is missing, say so, write the code and tests carefully, and report it.
+
+## Why
+Catalogue `docs/blackbox/FAILURE-MODES.md` rows FM-011, FM-018, FM-019. The Blackbox recorder has two Windows services: the host `UnravisBlackbox` and the opt-in `UnravisBlackboxSql` (virtual account `NT SERVICE\UnravisBlackboxSql`). `unravis-setup` (the installer, `internal/setup`, `cmd/unravis-setup`) manages the host service and the keeper, and knows NOTHING about the SQL service:
+1. **FM-018 upgrade**: `Plan.stopServices` / `restartServices` (`internal/setup/plan.go:288-336`) skip the SQL service, and `blackboxKeep` replaces the recorder program with `t.PlaceFile(staged, exe)` (`plan.go` ~line 876, `txn.go:106-133`). The running SQL service keeps the old image, and the new program file may lack the read permission the SQL service account needs. The recorder's own `update` command already handles both: `internal/blackbox/service_update.go` (`finishSQLUpdate`, `restoreSQLLaunchAccess`, stops SQL before the swap, restores the grant after, restarts only if it was running). Setup must do the equivalent.
+2. **FM-019 uninstall**: `Plan.removeBlackbox` (`internal/setup/uninstall.go:105-137`) builds `blackbox.Manager{Svc, Env, Disk}` WITHOUT the `SQL` field, so the SQL service, its install record, the launch permissions and the saved login are left behind; a later `install-sql` then says "already exists". The recorder CLI sets this field in `cmd/unravis-blackbox/main.go` (look at `realDeps`, around lines 105-135, and how `Manager.Remove` uses `m.SQL` in `internal/blackbox/service.go` ~849-949).
+3. **FM-011 recovery flag**: `osServices.Create` in `internal/setup/os_windows.go` (~385-405) sets restart actions with `SetRecoveryActions` but NOT `SetRecoveryActionsOnNonCrashFailures(true)`, and swallows the error (`_ =`). Without the flag, a recorder that exits with code 1 or 2 stays dead. `internal/blackbox/service_windows.go:105-146` (`WinService.Create`) does it right: use the same actions and flag. A failure to set recovery must not abort an install, but it must be logged through whatever logging the setup transaction has (`t.log`) so it is never silent. Share one function if you can do so without a large refactor; otherwise mirror it with a comment pointing at the other.
+
+## Required behaviour
+- Upgrade (and repair): before the recorder program is replaced, stop the SQL service if it exists and is running; record that it was running; after the program is placed, restore the SQL service account's read permission on the new program and settings the same way `update` does (reuse the existing code by exporting a small method on `blackbox.Manager`, for example `RestoreSQLLaunchAfterReplace(progDir string) (granted bool, err error)`, instead of duplicating ACL code); start the SQL service again ONLY if it was running before (never arm a service that was stopped or turned off by the owner: a stopped SQL service stays stopped). A failure to restore or restart is logged and surfaced in the same way a failed host restart is (it must not undo the upgrade) and the setup result must say plainly that the SQL service did not come back and the fix (`unravis-blackbox enable-sql`).
+- If the SQL service is not installed, nothing changes anywhere (no new calls that can fail for machines without SQL).
+- Uninstall: the Manager gets the same SQL manager as the recorder CLI so Remove stops and deletes `UnravisBlackboxSql` and cleans its record, launch grants and login, exactly as `unravis-blackbox remove` does. Respect the existing "keep recordings" choices. A failure is listed in the leftovers list (`p.leftf`), never swallowed.
+- Recovery flag as above, for every service setup creates (host and keeper).
+- Hard rule: NEVER change the ACLs, owners or roles of anything beyond what the existing recorder code already does (additive read entries for its own service account only). Do not weaken any check. Do not loosen `verifySettingsFolderChain` or anything in `sqlservice*.go`.
+
+## Allowed files
+`internal/setup/plan.go`, `internal/setup/uninstall.go`, `internal/setup/os_windows.go`, `internal/setup/system.go` (only if an interface method must be added), the setup fakes and new test files under `internal/setup/` (new `plan_sql_test.go`, `uninstall_sql_test.go`), `internal/blackbox/service_update.go` and a NEW `internal/blackbox/sql_after_replace.go` (only to export the small method), and tests for it in a NEW `internal/blackbox/sql_after_replace_test.go`. Touch nothing else (rc.90 is editing `internal/blackbox/sqlservice*.go`, `settings_open_windows.go`, `thispc.go`: do not edit them).
+
+## Tests (required, with the existing fakes; see `internal/setup/plan_restart_test.go`, `uninstall_*_test.go`, `internal/blackbox/service_update_test.go`)
+1. Upgrade with the SQL service present and running: it is stopped before the program is replaced, the launch access is restored after, and it is started again.
+2. Upgrade with the SQL service present and STOPPED: it stays stopped; nothing started.
+3. Upgrade with no SQL service: no SQL calls at all.
+4. Upgrade where restoring fails: the SQL service stays stopped, the upgrade completes, the result names the SQL service and the fix.
+5. Uninstall with the SQL service present: it is removed and nothing of it remains in the fake; a failure becomes a leftover line.
+6. Create sets recovery actions and the non-crash flag for every service (fake the Windows layer as the existing tests do; if the Windows API cannot be faked, test the function that builds the actions and flag value, and say what is untested).
+
+## Verify
+`go build ./... && go vet ./internal/setup/ ./internal/blackbox/ && go test ./internal/setup/... ./internal/blackbox/ -count=1`. Report files changed, commands and results, and every assumption you could not verify.
