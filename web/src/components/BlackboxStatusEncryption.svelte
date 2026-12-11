@@ -25,7 +25,7 @@
     <legend>{T.encryptionLegend}</legend>
     {#each options as [key, label] (key)}
       <label class="enc-opt">
-        <input type="radio" name="{p}-tls" id="{p}-tls-{key}" value={key} checked={choice === key} disabled={locked} onclick={() => onEdit('tls', key)} />
+        <input type="radio" data-testid="bb-enc-{p}-{key}" name="{p}-tls" id="{p}-tls-{key}" value={key} checked={choice === key} disabled={locked} onclick={() => onEdit('tls', key)} />
         <span>{label}{#if key === 'off'}<span class="enc-sub">{T.encryptionOffHint}</span>{/if}</span>
       </label>
     {/each}
