@@ -260,7 +260,7 @@ func TestSourceCoverageFailuresAreFixedAndNeverEchoUpstreamText(t *testing.T) {
 func TestSourceCoverageListsAreCappedAndCleaned(t *testing.T) {
 	f := newScFake(t)
 	f.many = 250
-	f.hostile = "‮\x1b[31m"
+	f.hostile = "\u202e\x1b[31m"
 	out, err := scCall(t, f.bridge(), `{"source":"payroll-prod","sections":["fields","schema"]}`)
 	if err != nil {
 		t.Fatal(err)
@@ -269,7 +269,7 @@ func TestSourceCoverageListsAreCappedAndCleaned(t *testing.T) {
 		t.Errorf("caps: %d %d %v", len(out["fieldPaths"].([]any)), len(out["schemaFields"].([]any)), out["truncated"])
 	}
 	raw := scJSON(t, out)
-	if strings.ContainsAny(raw, "‮") || strings.Contains(raw, `\u001b`) {
+	if strings.ContainsAny(raw, "\u202e") || strings.Contains(raw, `\u001b`) {
 		t.Errorf("control or bidi characters reached the answer")
 	}
 	// The answer stays inside the frame budget even when every list is full.

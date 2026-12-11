@@ -598,7 +598,7 @@ func sourcesDetailArgs(op string, args json.RawMessage) *clicore.Error {
 		Sections []string `json:"sections"`
 	}
 	if json.Unmarshal(args, &in) != nil {
-		return nil // the tool refuses an argument it does not know, in its own words
+		return nil //nolint:nilerr // the tool refuses an argument it does not know, in its own words
 	}
 	hasCoverage := false
 	for _, sec := range in.Sections {
