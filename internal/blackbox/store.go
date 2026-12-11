@@ -56,6 +56,10 @@ type Store struct {
 	removeFile func(string) error
 	// sleep is time.Sleep; tests replace it to see when the store pauses.
 	sleep func(time.Duration)
+	// statFn is os.Stat; tests replace it to count stat calls.
+	statFn func(string) (os.FileInfo, error)
+	// mkdirFn is os.MkdirAll; tests make it fail to test throttled error events.
+	mkdirFn func(string, os.FileMode) error
 
 	firstOfRun    bool
 	priorClean    bool
@@ -77,9 +81,16 @@ type Store struct {
 	// is rewritten on events (gap, hour roll, interval change, stop) and every
 	// manifestWriteEvery. Sample lines are fsynced per sample only when the
 	// interval is 30 s or more, else every syncEveryN samples or syncEvery.
-	lastWrite time.Time
-	lastSync  time.Time
-	unsynced  int
+	lastWrite                 time.Time
+	lastSync                  time.Time
+	lastFolderCheck           time.Time
+	lastFolderErr             time.Time
+	lastFileMissing           time.Time
+	lastManifestRebuilt       time.Time
+	suppressedFileMissing     int
+	suppressedManifestRebuilt int
+	needManifestWrite         bool
+	unsynced                  int
 }
 
 // Sample fsync batching, used only at an interval under syncPerSampleFrom.
@@ -87,6 +98,12 @@ const (
 	syncPerSampleFrom = 30 // seconds
 	syncEveryN        = 4
 	syncEvery         = 60 * time.Second
+)
+
+// Folder/manifest health check cadence and error-event throttle.
+const (
+	folderCheckEvery = 10 * time.Second
+	folderErrorEvery = time.Minute
 )
 
 // OpenStore opens (and when needed creates) the recordings folder. It repairs
@@ -211,6 +228,17 @@ func removeStrayTemps(dir string) {
 // dropped, files that differ from their entry (or have none) are scanned, and a
 // torn last line is cut off.
 func (s *Store) reconcile(now time.Time) {
+	s.reconcileFiles(now, true)
+}
+
+// reconcileQuiet reconciles the manifest with the files on disk without
+// emitting per-file events, returning the number of dropped file entries and
+// their total sample count.
+func (s *Store) reconcileQuiet(now time.Time) (dropped, droppedSamples int) {
+	return s.reconcileFiles(now, false)
+}
+
+func (s *Store) reconcileFiles(now time.Time, emitEvents bool) (dropped, droppedSamples int) {
 	onDisk := map[string]os.FileInfo{}
 	for _, n := range listRecordingFiles(s.dir) {
 		if st, err := os.Stat(filepath.Join(s.dir, n)); err == nil {
@@ -222,13 +250,17 @@ func (s *Store) reconcile(now time.Time) {
 	for _, f := range s.m.Files {
 		st, ok := onDisk[f.Name]
 		if !ok {
-			s.event(now, EventFileMissing, f.Name)
+			dropped++
+			droppedSamples += f.Samples
+			if emitEvents {
+				s.event(now, EventFileMissing, f.Name)
+			}
 			continue
 		}
 		have[f.Name] = true
 		if st.Size() != f.Bytes {
 			if e, repaired, err := scanFile(filepath.Join(s.dir, f.Name)); err == nil {
-				if repaired {
+				if repaired && emitEvents {
 					s.event(now, EventFileRepaired, f.Name)
 				}
 				f = e
@@ -242,7 +274,7 @@ func (s *Store) reconcile(now time.Time) {
 			continue
 		}
 		if e, repaired, err := scanFile(filepath.Join(s.dir, n)); err == nil {
-			if repaired {
+			if repaired && emitEvents {
 				s.event(now, EventFileRepaired, n)
 			}
 			s.m.Files = append(s.m.Files, e)
@@ -252,11 +284,14 @@ func (s *Store) reconcile(now time.Time) {
 	sortFiles(s.m.Files)
 	if n := len(s.m.Files); n > 0 {
 		if e, repaired, err := scanFile(filepath.Join(s.dir, s.m.Files[n-1].Name)); err == nil && repaired {
-			s.event(now, EventFileRepaired, e.Name)
+			if emitEvents {
+				s.event(now, EventFileRepaired, e.Name)
+			}
 			s.m.Files[n-1] = e
 		}
 	}
 	s.recomputeCoverage()
+	return dropped, droppedSamples
 }
 
 // scanFile reads one recording file: it cuts off a torn last line (no final
@@ -465,12 +500,14 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 	line = append(line, '\n')
 
 	name := FileNameFor(smp.T)
-	mustWrite := s.curN != name // an hour roll (or the first sample of a run)
+	rolled := s.curN != name // an hour roll (or the first sample of a run)
+	mustWrite := rolled
+	repaired := s.checkFolderLocked(s.now(), &mustWrite)
 	if err := s.openFileLocked(name); err != nil {
 		return err
 	}
-	if mustWrite {
-		s.unsynced = 0 // the roll synced the file it left
+	if rolled || repaired {
+		s.unsynced = 0 // the roll or repair synced the file it left
 	}
 	before, err := s.cur.Seek(0, 2)
 	if err != nil {
@@ -548,7 +585,7 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 		t := smp.T
 		s.m.LastSample = &t
 	}
-	if mustWrite || s.lastWrite.IsZero() || clock.Sub(s.lastWrite) >= manifestWriteEvery || clock.Before(s.lastWrite) {
+	if mustWrite || s.needManifestWrite || s.lastWrite.IsZero() || clock.Sub(s.lastWrite) >= manifestWriteEvery || clock.Before(s.lastWrite) {
 		_ = s.writeManifestLocked(false)
 	}
 	return nil
@@ -590,6 +627,134 @@ func (s *Store) entryLocked(name string, t time.Time) *FileEntry {
 		}
 	}
 	return nil
+}
+
+func (s *Store) stat(path string) (os.FileInfo, error) {
+	if s.statFn != nil {
+		return s.statFn(path)
+	}
+	return os.Stat(path)
+}
+
+func (s *Store) mkdirAll(path string, perm os.FileMode) error {
+	if s.mkdirFn != nil {
+		return s.mkdirFn(path, perm)
+	}
+	return os.MkdirAll(path, perm)
+}
+
+func (s *Store) folderCheckFailLocked(clock time.Time) {
+	if !s.lastFolderErr.IsZero() && clock.Sub(s.lastFolderErr) < folderErrorEvery && !clock.Before(s.lastFolderErr) {
+		return
+	}
+	s.lastFolderErr = clock
+	s.event(clock, EventWriteFailed, codeWriteFailed)
+}
+
+func (s *Store) recordRepairEventLocked(clock time.Time, kind, detail string) {
+	var last *time.Time
+	var suppressed *int
+	switch kind {
+	case EventFileMissing:
+		last = &s.lastFileMissing
+		suppressed = &s.suppressedFileMissing
+	case EventManifestRebuilt:
+		last = &s.lastManifestRebuilt
+		suppressed = &s.suppressedManifestRebuilt
+	default:
+		s.event(clock, kind, detail)
+		return
+	}
+	if !last.IsZero() && clock.Sub(*last) < folderErrorEvery && !clock.Before(*last) {
+		*suppressed++
+		return
+	}
+	if *suppressed > 0 {
+		detail = fmt.Sprintf("%s; %d earlier repairs suppressed", detail, *suppressed)
+		*suppressed = 0
+	}
+	*last = clock
+	s.event(clock, kind, detail)
+}
+
+// checkFolderLocked checks at most once every folderCheckEvery that the
+// recording folder, manifest, and open hour file still exist, repairing what
+// went missing so recording and status keep working. It returns true when the
+// open hour file was synced and closed during repair.
+func (s *Store) checkFolderLocked(clock time.Time, mustWrite *bool) bool {
+	if !s.lastFolderCheck.IsZero() && clock.Sub(s.lastFolderCheck) < folderCheckEvery && !clock.Before(s.lastFolderCheck) {
+		return false
+	}
+	s.lastFolderCheck = clock
+
+	if _, err := s.stat(s.dir); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			s.folderCheckFailLocked(clock)
+			return false
+		}
+		if s.cur != nil {
+			_ = s.cur.Sync()
+			_ = s.cur.Close()
+			s.cur, s.curN = nil, ""
+		}
+		if err := s.mkdirAll(s.dir, 0o755); err != nil {
+			s.folderCheckFailLocked(clock)
+			return false
+		}
+		dropped, _ := s.reconcileQuiet(clock)
+		detail := "recording folder was removed; created again"
+		if dropped > 0 {
+			detail = fmt.Sprintf("%s; %d earlier recording files were gone", detail, dropped)
+		}
+		detail += "; recording may have missed up to 10 seconds"
+		s.recordRepairEventLocked(clock, EventFileMissing, detail)
+		s.needManifestWrite = true
+		*mustWrite = true
+		return true
+	}
+
+	if _, err := s.stat(filepath.Join(s.dir, ManifestName)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			dropped, _ := s.reconcileQuiet(clock)
+			detail := "manifest file was missing; written again from memory"
+			if dropped > 0 {
+				detail = fmt.Sprintf("%s; %d earlier recording files were gone", detail, dropped)
+			}
+			s.recordRepairEventLocked(clock, EventManifestRebuilt, detail)
+			s.needManifestWrite = true
+			*mustWrite = true
+			_ = s.writeManifestLocked(false)
+			if !s.manifestOK {
+				s.folderCheckFailLocked(clock)
+			}
+		} else {
+			s.folderCheckFailLocked(clock)
+		}
+	}
+
+	repaired := false
+	if s.cur != nil && s.curN != "" {
+		if _, err := s.stat(filepath.Join(s.dir, s.curN)); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				_ = s.cur.Sync()
+				_ = s.cur.Close()
+				s.cur, s.curN = nil, ""
+				dropped, _ := s.reconcileQuiet(clock)
+				detail := "recording file was missing"
+				if dropped > 0 {
+					detail = fmt.Sprintf("%s; %d earlier recording files were gone", detail, dropped)
+				}
+				detail += "; recording may have missed up to 10 seconds"
+				s.recordRepairEventLocked(clock, EventFileMissing, detail)
+				s.needManifestWrite = true
+				*mustWrite = true
+				repaired = true
+			} else {
+				s.folderCheckFailLocked(clock)
+			}
+		}
+	}
+	return repaired
 }
 
 func (s *Store) openFileLocked(name string) error {
@@ -657,6 +822,7 @@ func (s *Store) writeManifestLocked(sync bool) error {
 		}
 		if werr = writeFileAtomicSync(path, data, 0o644, sync); werr == nil {
 			s.manifestOK = true
+			s.needManifestWrite = false
 			s.lastWrite = s.now()
 			return nil
 		}
