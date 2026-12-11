@@ -1,0 +1,37 @@
+Unravis
+Patterns
+Ledger
+Export
+Add files
+Data reference time 11 Dec 14:32 GMT+0
+2 sources
+Explain simply
+Blackbox
+Glossary
+◐
+Range
+Last 15 min
+Last hour
+Last 4 hours
+Run analysis
+Requests
+508
+in the selected period
+Completion
+98.4%
+500 completed
+Observed P95
+256 ms
+5.0x the earlier period
+4xx
+0
+0.0% of requests
+5xx
+0
+0.0% of requests
+Operation	Calls	P95
+Payroll.Run	112	612 ms
+Employee.List	201	140 ms
+Leave.Balance	95	98 ms
+Auth.Token	100	41 ms
+Prototype guide
