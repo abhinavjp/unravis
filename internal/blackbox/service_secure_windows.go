@@ -56,6 +56,18 @@ func finalPath(h windows.Handle) (string, error) {
 	return strings.TrimPrefix(p, `\\?\`), nil
 }
 
+// checkedFolderPath judges the real path of an open folder against the path that was checked. A path that could not be read at all is its own
+// error (nothing is known about the folder, so it is not said to have changed); ErrFolderChanged is only for a real mismatch.
+func checkedFolderPath(got string, gerr error, want string) error {
+	if gerr != nil {
+		return fmt.Errorf("blackbox: could not verify the folder's path: %w", gerr)
+	}
+	if !samePath(got, want) {
+		return fmt.Errorf("%w: it is not at the place it was checked", ErrFolderChanged)
+	}
+	return nil
+}
+
 // enableOwnerPrivilege turns on the privilege that lets an administrator give a
 // folder to the Administrators group. It is best effort: without it the open
 // below simply does not ask for the right to change the owner.
@@ -111,8 +123,9 @@ func secureDirHandle(dir string, usersRead, setOwner bool) error {
 	}
 	defer windows.CloseHandle(h)
 
-	if got, gerr := finalPath(h); gerr != nil || !samePath(got, dir) {
-		return fmt.Errorf("%w: it is not at the place it was checked", ErrFolderChanged)
+	got, gerr := finalPath(h)
+	if err := checkedFolderPath(got, gerr, dir); err != nil {
+		return err
 	}
 	cur, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
@@ -188,8 +201,9 @@ func extendDirAccess(path, sddl, serviceSID string) ([]SetupWarning, error) {
 		return nil, err
 	}
 	defer windows.CloseHandle(h)
-	if got, err := finalPath(h); err != nil || !samePath(got, path) {
-		return nil, ErrFolderChanged
+	got, gerr := finalPath(h)
+	if err := checkedFolderPath(got, gerr, path); err != nil {
+		return nil, err
 	}
 	return extendObjectAccess(h, path, sddl, serviceSID, true)
 }

@@ -29,6 +29,7 @@ var sqlStageWords = map[string]string{
 	"service-remove":    "Windows could not remove the SQL service. Close any open Services windows, then rerun unravis-blackbox remove-sql in an administrator PowerShell.",
 	"login-cleanup":     "Windows removed the SQL service but could not delete its saved SQL sign-in. Close programs using the SQL data folder, then delete login.sealed from it in an administrator PowerShell.",
 	"text-cleanup":      "Windows removed the SQL service but could not delete all kept query text. Close programs using the SQL data folder, then delete its bb-sqlq- files.",
+	"delete-data":       "The SQL service was taken out of Windows, but its SQL data folder could not be cleared. Close programs using that folder, then clear it in an administrator PowerShell.",
 	"launch-cleanup":    "Windows removed the SQL service but could not finish cleaning up its own launch grants. Close programs using the installed recorder files, then retry unravis-blackbox remove-sql.",
 	"not-admin":         "Windows requires an administrator to change the SQL service. Run the command in an administrator PowerShell.",
 	"already-installed": "The SQL service is already installed. Run unravis-blackbox enable-sql to start it.",

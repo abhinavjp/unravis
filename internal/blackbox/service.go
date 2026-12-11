@@ -396,7 +396,17 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	lockErr := func(cause error) error {
 		return &InstallError{Reason: ReasonOther, Message: fmt.Sprintf("Could not make %s safe (only administrators may change it): %s", progDir, cause.Error()), Cause: cause}
 	}
-	if _, err := os.Lstat(progDir); errors.Is(err, os.ErrNotExist) {
+	if _, err := lstatProgDir(progDir); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			// Anything but "not there" (access denied, a bad path, a failing disk) is not a reason to go on and not a reason to create:
+			// nothing was changed.
+			reason := err
+			var pe *fs.PathError
+			if errors.As(err, &pe) {
+				reason = pe.Err
+			}
+			return res, &InstallError{Reason: ReasonOther, Message: fmt.Sprintf("Could not check %s: %s. Nothing was changed.", progDir, reason.Error()), Cause: err}
+		}
 		if err := m.createFolder(progDir, false, &undo); err != nil {
 			return res, lockErr(err)
 		}
@@ -1045,6 +1055,9 @@ func folderNames(dir string) map[string]bool {
 	return m
 }
 
+// lstatProgDir reads the program folder's entry. It is a variable only so a test can answer an error that is not "not there".
+var lstatProgDir = os.Lstat
+
 // additiveOwnerProblem is the check the additive permission path (the program
 // folder the owner may have customised) makes BEFORE it writes anything: the
 // object must be owned by SYSTEM, BUILTIN\Administrators or NT SERVICE\TrustedInstaller.
@@ -1066,7 +1079,7 @@ func additiveOwnerProblem(path, ownerSID string, name func(string) (string, bool
 	if who == "" {
 		who = "no account"
 	}
-	return fmt.Errorf("%s belongs to %s, not to SYSTEM or Administrators, so its permissions were left unchanged. Give it to Administrators and run the install again", path, who)
+	return fmt.Errorf("%s belongs to %s, not to SYSTEM or Administrators, so its permissions were left unchanged and nothing was installed", path, who)
 }
 
 // additiveLinkProblem refuses a file with more than one name: a hard link would

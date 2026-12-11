@@ -189,8 +189,9 @@ func isInstalledConfigPath(progDir, configPath string) bool {
 // It does nothing when the SQL service is not installed, or when its install
 // record binds another settings file (a custom --config is the operator's to
 // lock, never the installer's). A missing or unreadable record means install-sql
-// never finished, so there is nothing to restore either.
-func (m *SQLManager) ResecureSettings(configPath string) error {
+// never finished, so there is nothing to restore either. Warnings about the folders
+// above the file are added to the optional lists; a caller with none passes nothing.
+func (m *SQLManager) ResecureSettings(configPath string, warnings ...*[]SetupWarning) error {
 	st, err := m.Svc.State(SQLServiceName)
 	if err != nil {
 		return err
@@ -223,7 +224,7 @@ func (m *SQLManager) ResecureSettings(configPath string) error {
 	if err := lockSQLConfigFile(m.Env, configPath); err != nil {
 		return err
 	}
-	if err := verifySQLSettings(m.Env, configPath); err != nil {
+	if err := verifySQLSettings(m.Env, configPath, warnings...); err != nil {
 		return err
 	}
 	return granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), configPath, sid)
@@ -1114,10 +1115,11 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string, warnings ...*[]Set
 // ConfirmLoginDir proves that the SQL data folder a saved login would go into is the one install-sql made and locked, and returns it.
 // A saved login is sealed with the machine key, so the folder's access list is its only protection: the folder is taken from the admin-locked
 // install record (never from a settings file alone), the settings file is proved administrator-locked, and the folder's lock is written again
-// before anything is saved into it. Any doubt refuses. It never starts, stops or changes the service.
-func (m *SQLManager) ConfirmLoginDir(cfg Config, configPath string) (string, error) {
+// before anything is saved into it. Any doubt refuses. It never starts, stops or changes the service. Warnings about the folders above the
+// settings file and the install record are added to the optional lists.
+func (m *SQLManager) ConfirmLoginDir(cfg Config, configPath string, warnings ...*[]SetupWarning) (string, error) {
 	if err := cfg.Validate(); err != nil {
-		return "", err
+		return "", SQLConfigError(err)
 	}
 	if strings.TrimSpace(configPath) == "" || !filepath.IsAbs(configPath) {
 		return "", &InstallError{Reason: ReasonOther, Stage: "config-path", Message: "The SQL service needs the absolute settings-file path it was installed with (--config)."}
@@ -1137,7 +1139,7 @@ func (m *SQLManager) ConfirmLoginDir(cfg Config, configPath string) (string, err
 		return "", &InstallError{Reason: ReasonOther, Stage: "program-dir", Message: "Could not find the Program Files folder.", Cause: perr}
 	}
 	markerPath := sqlInstallMarkerPath(progDir)
-	if verr := verifySQLRecord(m.Env, markerPath); verr != nil {
+	if verr := verifySQLRecord(m.Env, markerPath, warnings...); verr != nil {
 		return "", &InstallError{Reason: ReasonOther, Stage: "record-lock", Message: "The SQL service install record is not locked to administrators, so nothing was saved. Re-run install-sql.", Cause: verr}
 	}
 	installedFolder, merr := readSQLInstallMarker(markerPath)
@@ -1147,7 +1149,7 @@ func (m *SQLManager) ConfirmLoginDir(cfg Config, configPath string) (string, err
 	if cfg.Folder != installedFolder {
 		return "", &InstallError{Reason: ReasonOther, Stage: "folder-mismatch", Message: "The settings file does not match the folder the SQL service was installed with. Re-run install-sql."}
 	}
-	if verr := verifySQLSettings(m.Env, configPath); verr != nil {
+	if verr := verifySQLSettings(m.Env, configPath, warnings...); verr != nil {
 		return "", &InstallError{Reason: ReasonOther, Stage: "config-lock", Message: "The settings file for the SQL service is not locked to administrators, so nothing was saved. Re-run install-sql.", Cause: verr}
 	}
 	sec, ok := m.Env.(sqlDirSecurer)
@@ -1286,8 +1288,8 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	// text people typed, and nothing is running that would ever clean it up. Only the query text files are removed here.
 	textErr := PurgeSQLQueryText(SQLDataDir(cfg.Folder))
 	if m.DeleteData {
-		if rerr := os.RemoveAll(SQLDataDir(cfg.Folder)); rerr != nil {
-			return rerr
+		if rerr := removeSQLData(SQLDataDir(cfg.Folder)); rerr != nil {
+			return SQLStageError("delete-data", rerr)
 		}
 	}
 	if loginErr != nil {
@@ -1301,6 +1303,9 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	}
 	return nil
 }
+
+// removeSQLData deletes the SQL data folder when remove-sql was asked to delete the data. It is a variable only so a test can make it fail.
+var removeSQLData = os.RemoveAll
 
 // waitSQL polls the SQL service until it reaches want or the time is up.
 func (m *SQLManager) waitSQL(want SvcState, within time.Duration) error {

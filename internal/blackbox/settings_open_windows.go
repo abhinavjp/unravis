@@ -66,9 +66,9 @@ func readVerifiedSettings(path string, warn ...func(SetupWarning)) ([]byte, erro
 //     list need; the service holds FILE_GENERIC_READ on the file (maskSQLSettings).
 //  2. On the handle: a disk file, not a folder, not a reparse point, one name, within maxConfigBytes (settingsHandleProblem).
 //  3. The handle's real path equals the path asked for, so a folder above that was swapped for a link after the chain check is caught.
-//  4. Read the owner and DACL from the handle, and report extra change rights.
+//  4. Read the owner and DACL from the handle: an untrusted owner, or a list that lets anyone but SYSTEM and Administrators change the file, is refused.
 //  5. The bytes come from the same handle.
-func readOpenedSettings(path string, warn ...func(SetupWarning)) ([]byte, error) {
+func readOpenedSettings(path string, _ ...func(SetupWarning)) ([]byte, error) {
 	clean := filepath.Clean(path)
 	p, err := windows.UTF16PtrFromString(clean)
 	if err != nil {
@@ -119,14 +119,23 @@ func readOpenedSettings(path string, warn ...func(SetupWarning)) ([]byte, error)
 	if err != nil {
 		return nil, refuse(WordAccess, err)
 	}
-	warnings, err := settingsDescriptorWarnings(clean, sd, false)
+	// The file is the product's own and a SYSTEM service trusts what it says: a person who can change it can redirect the service. So the
+	// file itself is judged strictly, from the handle: an untrusted owner (the owner can always re-grant themselves write) and any list that
+	// lets someone other than SYSTEM or Administrators change it are refused. The folders above it are the user's and only warn, at
+	// install and enable, where the list of those folders can be read; the service holds traverse only, so it does not look at them.
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return nil, refuse(WordAccess, err)
+	}
+	if owner == nil || !trustedFileOwner(owner.String()) {
+		return nil, refuse(WordOwner, errors.New("blackbox: the settings file has an untrusted owner"))
+	}
+	list, err := describeSD(sd, "the settings file")
 	if err != nil {
 		return nil, refuse(WordList, err)
 	}
-	for _, report := range warn {
-		for _, warning := range warnings {
-			report(warning)
-		}
+	if err := adminOnlyDACL(list.present, listACEs(list)); err != nil {
+		return nil, refuse(WordList, err)
 	}
 	if afterSettingsOpen != nil {
 		afterSettingsOpen()

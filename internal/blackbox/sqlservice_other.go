@@ -59,3 +59,13 @@ func (OSEnv) VerifySQLSettings(string) ([]SetupWarning, error) { return nil, err
 func (OSEnv) ReadVerifiedSettingsWithWarnings(string, func(SetupWarning)) ([]byte, error) {
 	return nil, errNoService
 }
+
+// VerifyAdminOnlyFileWithWarnings is not available off Windows (fails closed).
+func (OSEnv) VerifyAdminOnlyFileWithWarnings(string) ([]SetupWarning, error) {
+	return nil, errNoService
+}
+
+// SecureSQLDirWithWarnings is not available off Windows: the SQL service only exists there.
+func (OSEnv) SecureSQLDirWithWarnings(string, string, bool) ([]SetupWarning, error) {
+	return nil, errNoService
+}

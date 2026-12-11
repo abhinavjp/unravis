@@ -238,7 +238,7 @@ func resolveSettingsPath(path string) (string, error) {
 	return filepath.Clean(resolved), nil
 }
 
-// verifySettingsFileOnly checks the path and that the file has a readable access list.
+// verifySettingsFileOnly checks the path, then the file itself: a trusted owner and a list nobody else can change.
 func verifySettingsFileOnly(path string) error {
 	// No EvalSymlinks here: it lists folders on the way, and the service holds only traverse on the program folder. The path string the
 	// service will open is the one judged, and refuseSettingsFileChain refuses a link or reparse point anywhere on it.
@@ -252,11 +252,8 @@ func verifySettingsFileOnly(path string) error {
 	if err := localDriveProblem(clean[:2]); err != nil {
 		return err
 	}
-	if err := refuseSettingsFileChain(clean); err != nil {
-		return err
-	}
-	_, err := inspectSettingsPermissions(clean, false)
-	return err
+	// The file is the product's own and a SYSTEM service trusts it: owner and list are proved strictly (the chain check is inside).
+	return verifySettingsFileResolved(clean)
 }
 
 // verifySettingsFileResolved is verifySettingsFileOnly for a path already resolved by resolveSettingsPath.
@@ -286,19 +283,11 @@ func verifySettingsFileResolved(path string) error {
 	return adminOnlyDACL(present, aces)
 }
 
+// inspectSQLSettings is the proof the settings file gets at install, enable, the launch grant and the confirm of a saved login: the FILE is
+// proved exactly as before (a trusted owner, and nobody else able to change it; a file that fails is refused), while the folders above
+// it are the user's own and only produce warnings. Nothing is changed.
 func inspectSQLSettings(path string) ([]SetupWarning, error) {
-	resolved, err := resolveSettingsPath(path)
-	if err != nil {
-		return nil, err
-	}
-	if err := refuseSettingsFileChain(resolved); err != nil {
-		return nil, err
-	}
-	warnings, err := inspectSettingsPermissions(resolved, false)
-	if err != nil {
-		return nil, err
-	}
-	return append(warnings, ancestorWarnings(resolved)...), nil
+	return verifyAdminOnlyFileWarnings(path)
 }
 
 // ancestorWarnings reports, as warnings only, who besides SYSTEM, Administrators
@@ -309,7 +298,7 @@ func ancestorWarnings(path string) []SetupWarning {
 	for p := filepath.Dir(path); ; p = filepath.Dir(p) {
 		found, err := inspectSettingsPermissions(p, true)
 		if err != nil {
-			found = []SetupWarning{{Code: "sql-settings-access-unverified", Path: p, Kind: "warning", Text: "Unravis could not check who can change this folder. (" + p + ")"}}
+			found = []SetupWarning{ancestorProblemWarning(p, err)}
 		}
 		warnings = append(warnings, found...)
 		if filepath.Dir(p) == p {
@@ -1047,9 +1036,17 @@ func ownerSIDFromWindows(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return ownerFromDescriptor(sd)
+}
+
+// ownerFromDescriptor is the owner SID of a descriptor that was read. A descriptor with no owner is an error, never a nil SID to print.
+func ownerFromDescriptor(sd *windows.SECURITY_DESCRIPTOR) (string, error) {
 	sid, _, err := sd.Owner()
 	if err != nil {
 		return "", err
+	}
+	if sid == nil {
+		return "", errors.New("blackbox: could not read the owner")
 	}
 	return sid.String(), nil
 }

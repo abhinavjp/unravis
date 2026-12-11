@@ -16,6 +16,22 @@ type SetupWarning struct {
 	Kind    string `json:"kind,omitempty"`
 }
 
+// errNoAccessList is a NULL access list: it grants every right to everyone. It is its own error so a folder above the settings can be
+// reported as the loud warning it is, instead of being folded into "could not check".
+var errNoAccessList = errors.New("blackbox: the settings object has no access list")
+
+// ancestorProblemWarning is the warning for a folder above the settings whose permissions could not be listed. A NULL list is a loud
+// warning in its own words (Everyone can change the folder); any other failure (an entry of a kind this program does not know, an
+// unreadable list) stays "could not check". It only describes; nothing is changed.
+func ancestorProblemWarning(path string, err error) SetupWarning {
+	if errors.Is(err, errNoAccessList) {
+		return SetupWarning{Code: "sql-settings-access", Path: path, Account: "Everyone", Kind: "warning",
+			Text: "Everyone can change this folder, and so anything the recorder keeps in it. Nothing was changed. (" + path + ")"}
+	}
+	return SetupWarning{Code: "sql-settings-access-unverified", Path: path, Kind: "warning",
+		Text: "Unravis could not check who can change this folder. Nothing was changed. (" + path + ")"}
+}
+
 type permissionFinding struct {
 	Path, Trustee, Kind string
 	Folder              bool
@@ -23,7 +39,7 @@ type permissionFinding struct {
 
 func settingsPermissionFindings(path, owner string, present bool, aces []fileACE, folder bool) ([]permissionFinding, error) {
 	if !present {
-		return nil, errors.New("blackbox: the settings object has no access list")
+		return nil, errNoAccessList
 	}
 	var findings []permissionFinding
 	if owner == "" {
