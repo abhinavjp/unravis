@@ -43,6 +43,8 @@ function deskRows(F) {
 const protoInboxCard = inboxCard, protoDeskCard = deskCard;
 const wireCard = (r, html) => {
   let out = r.time === 'unknown' ? html.replace('<span class="tm"></span>', '<span class="tm">time unknown</span>') : html;
+  const long = /^about (\d+) min$/u.exec(r.time ?? '');
+  if (long && Number(long[1]) > 30) out = out.replace('a few minutes', `about ${long[1]} min`);
   const plan = r.kind === 'live' ? planClaude(r.item) : null;
   if (plan) out = out.replace(/data-act="[^"]*" data-fk="[^"]*"/u, `data-live-plan="${esc(plan.id)}"`);
   return out;
