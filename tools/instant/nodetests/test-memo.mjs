@@ -22,10 +22,15 @@ if (mode === 'copy') { const e = { ...process.env }; void e; }
 if (mode === 'missing') { if (fs.existsSync(root + '/flag')) process.exit(3); }
 if (mode === 'self-write') { fs.writeFileSync(root + '/w.txt', String(Date.now())); read('w.txt'); }
 if (mode === 'fail') process.exit(3);
+if (mode === 'deep') { if (fs.readdirSync(root + '/d', { recursive: true }).length > 4) process.exit(3); }
+if (mode === 'untraced') { const cp = await import('node:child_process'); cp.spawnSync(process.execPath, [root + '/child.mjs', root], { env: { PATH: process.env.PATH } }); }
+if (mode === 'fork') { const cp = await import('node:child_process'); await new Promise((r) => cp.fork(root + '/child.mjs', [root], { env: { PATH: process.env.PATH } }).on('exit', r)); }
+if (mode === 'killed') { const cp = await import('node:child_process'); const c = cp.spawn(process.execPath, [root + '/child.mjs', root, 'hang']); await new Promise((r) => setTimeout(r, 1500)); c.kill('SIGKILL'); }
 `);
 const cmd = (mode) => `node ${q(script)} ${q(root)} ${mode}`;
 const entries = (...modes) => modes.map((m, i) => ({ command: cmd(m), weight: 0, serial: false, index: i }));
-W('a.txt', 'one'); W('d/x', ''); 
+W('a.txt', 'one'); W('d/x', ''); W('child.mjs', `import fs from 'node:fs'; const [root, m] = process.argv.slice(2); fs.readFileSync(root + '/a.txt'); fs.readFileSync(root + '/hidden.txt'); if (m === 'hang') setInterval(() => {}, 1000);`); W('hidden.txt', 'h');
+
 const memoFile = path.join(dir, 'memo.json');
 const run = async (modes, env = {}) => {
   const saved = { ...process.env }; Object.assign(process.env, env);
@@ -99,6 +104,20 @@ try {
       assert.ok(!out.join('').includes('[skipped]'), 'run ' + i);
       memo.close();
     }
+  });
+  await ok('a Node child with its own environment, a fork, or a killed child cannot hide an input', async () => {
+    for (const m of ['untraced', 'fork', 'killed']) {
+      await run([m]); await run([m]);
+      assert.ok(!skipped(await run([m]), m), `${m} must not be skipped`);
+    }
+  });
+  await ok('a file added deep inside a recursively listed directory runs it again', async () => {
+    W('d/sub/deeper/z', '');
+    await run(['deep']);
+    assert.ok(skipped(await run(['deep']), 'deep'));
+    W('d/sub/deeper/z2', '');
+    assert.ok(!skipped(await run(['deep']), 'deep'));
+    fs.rmSync(path.join(root, 'd/sub'), { recursive: true });
   });
   await ok('a corrupt or missing memo file means "run everything", never an error', async () => {
     fs.writeFileSync(memoFile, '{not json');

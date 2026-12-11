@@ -72,7 +72,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
       print(`[retry] ${first.command} failed (exit ${first.code}); running it once more, alone\n`)
       results.splice(results.indexOf(first), 1)
       await run({ index: first.index, command: first.command, weight: first.weight, serial: true, forceRun: true })
-      if (results.at(-1)?.code === 0) flaky.push(first.command)
+      if (results.at(-1)?.code === 0) { flaky.push(first.command); if (memo) memo.forget(first.command) } // a flake is not a proof: it runs again next time
     }
   }
   const failed = results.filter(result => result.code !== 0)
