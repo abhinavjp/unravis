@@ -92,13 +92,9 @@ func (p *bl1049Probe) SetRedisPasswordPipe(ctx context.Context, user, password s
 	p.probe()
 	return p.simPC.SetRedisPasswordPipe(ctx, user, password, tl)
 }
-func (p *bl1049Probe) SetMongoCredentials(ctx context.Context, id, pipe, address, authDB string, wide bool, tl blackbox.MongoTLS) (int, error) {
+func (p *bl1049Probe) RunMongoCredential(ctx context.Context, req blackbox.HelperRequest) (blackbox.HelperAnswer, error) {
 	p.probe()
-	return p.simPC.SetMongoCredentials(ctx, id, pipe, address, authDB, wide, tl)
-}
-func (p *bl1049Probe) SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, wide bool, tl blackbox.MongoTLS) (int, bool, error) {
-	p.probe()
-	return p.simPC.SetMongoCredentialsPipe(ctx, user, password, address, authDB, wide, tl)
+	return p.simPC.RunMongoCredential(ctx, req)
 }
 
 // bl1049Marker is what the cheap restart view of the this-PC route says: the reason, and whether a marker is set at all.

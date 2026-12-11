@@ -261,13 +261,10 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
 	address, authDB, wide := req.Address, req.AuthDB, req.AcceptWide
-<<<<<<< HEAD
 	// Both routes (keeper and private pipe) show the Windows prompt, so both are marked (BL-1049).
 	ctx = h.bb.beginRestart(ctx, restartHandover)
 	defer h.bb.restart.End()
-=======
 	remote := req.remote
->>>>>>> origin/develop
 	tl := blackbox.MongoTLS{Mode: req.TLSMode, CAFile: req.CACertificatePath}
 	user, password := req.User, req.Password
 	if saved != nil {
