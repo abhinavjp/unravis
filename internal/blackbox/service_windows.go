@@ -39,15 +39,29 @@ func secureSDDL(usersRead bool) string {
 	return sddl
 }
 
-// SecureDir makes Administrators the owner of dir (SEC-03: an owner can always
-// change the permissions back, so a folder another account made would stay that
-// account's), gives SYSTEM and Administrators full control, removes every
-// inherited permission, and, with usersRead, lets ordinary users read and list
-// it. What is already inside gets the same rights. The folder is opened once
-// without following a link and everything is applied through that handle
-// (SEC-FIX-06); a folder owned by another account is refused (SEC-FIX-05).
+// SecureDir makes Administrators the owner of dir, gives SYSTEM and
+// Administrators full control, removes every inherited permission, and, with
+// usersRead, lets ordinary users read and list it. What is already inside gets the
+// same rights. The folder is opened once without following a link and everything
+// is applied through that handle (SEC-FIX-06); a folder owned by another account
+// is refused (SEC-FIX-05).
+//
+// This is the lock on folders the PRODUCT creates and owns (public config,
+// credential folders, config-changes folder, recordings). It is never additive:
+// the "warn, never block" rule is about the folders the user already owns, and
+// those go through SecureExistingDir only.
 func (OSEnv) SecureDir(dir string, usersRead bool) error {
 	return secureDirHandle(dir, usersRead, true)
+}
+
+// SecureExistingDir is the additive path for the install-time PROGRAM folder only,
+// which the owner may already have customised (for example an extra full-control
+// entry for another administrator account). It adds the missing recorder entries,
+// keeps every existing permission and reports the extra ones as warnings. It
+// refuses, changing nothing, an object owned by an account other than SYSTEM,
+// Administrators or TrustedInstaller. It is not used for any other folder.
+func (OSEnv) SecureExistingDir(dir string, usersRead bool) ([]SetupWarning, error) {
+	return extendDirAccess(dir, secureSDDL(usersRead), "")
 }
 
 func connect() (*mgr.Mgr, error) { return mgr.Connect() }

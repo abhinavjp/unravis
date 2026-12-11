@@ -491,7 +491,7 @@ func TestPromoteWhenHealthy_ReportsWriteError(t *testing.T) {
 		if !strings.Contains(msg, "The settings that worked could not be kept as a copy (last-known-good).") {
 			t.Fatalf("unexpected report message: %q", msg)
 		}
-	case <-time.After(180 * time.Millisecond):
+	case <-time.After(5 * time.Second): // generous: the report arrives after ~15 ms; the wait only matters when it never comes
 		t.Fatal("expected report on write error")
 	}
 }

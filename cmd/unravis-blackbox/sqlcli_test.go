@@ -81,11 +81,8 @@ type sqlRig struct {
 // installed settings), then swaps in the SQL fakes.
 func newSQLRig(t *testing.T) *sqlRig {
 	t.Helper()
-	r := newRig(t)
-	if c, out, errs := r.do(append([]string{"install", "--name", "box-1"}, r.args...)...); c != 0 {
-		t.Fatalf("host install: %d %s %s", c, out, errs)
-	}
-	return wireSQLRig(r)
+	// The host install comes from a settings file with a log folder of this PC (the default C:\inetpub path is not a full path on Linux).
+	return wireSQLRig(installedRig(t))
 }
 
 // wireSQLRig puts the SQL fakes on a rig that already has the host installed.

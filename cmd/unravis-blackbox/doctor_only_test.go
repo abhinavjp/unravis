@@ -40,3 +40,11 @@ func TestRunDoctorArgsBadOnlyExits2WithoutOutput(t *testing.T) {
 		t.Fatalf("expected no partial output on stdout, got %q", out.String())
 	}
 }
+
+// The real entry point must accept --only: it was once parsed only by a helper that run() never called, so the flag was rejected.
+func TestRunAcceptsDoctorOnlyFlag(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"doctor", "--only", "bogus-id"}, &out, &errb, realDeps()); code != exitUsage {
+		t.Fatalf("unknown id: exit %d, want %d (stderr %q)", code, exitUsage, errb.String())
+	}
+}

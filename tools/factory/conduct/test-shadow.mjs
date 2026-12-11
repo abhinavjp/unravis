@@ -347,6 +347,25 @@ test('cadence coverage counts occupied slots and reports bounded timestamp gaps'
   assert.equal(report(directory, [], options).complete, false);
 });
 
+test('gap-free irregular log is steady but not complete; a gap breaks steady', (t) => {
+  const timestamp = (minutes) => new Date(Date.parse(at(9, 0)) + minutes * 60000).toISOString();
+  const options = { from: timestamp(0), to: timestamp(160), asOf: timestamp(160), realityCompleteThrough: timestamp(160) };
+  const free = fixture(t);
+  for (let minutes = 0; minutes <= 150; minutes += 15) recordPass({ plan: [], facts: facts(timestamp(minutes)) }, { directory: free });
+  const result = report(free, [], options);
+  assert.ok(result.coverage < 0.9);
+  assert.equal(result.missedPasses.gaps.length, 0);
+  assert.equal(result.steady, true);
+  assert.equal(result.complete, false);
+  assert.match(formatShadowReport(result), /Coverage: /);
+  const gapped = fixture(t);
+  for (const minutes of [0, 15, 30, 75, 90, 105, 120, 135, 150]) recordPass({ plan: [], facts: facts(timestamp(minutes)) }, { directory: gapped });
+  const broken = report(gapped, [], options);
+  assert.ok(broken.coverage < 0.9);
+  assert.equal(broken.missedPasses.gaps.length, 1);
+  assert.equal(broken.steady, false);
+});
+
 test('missed-pass gap examples are capped without capping the count', (t) => {
   const directory = fixture(t);
   const timestamp = (minutes) => new Date(Date.parse(at(9, 0)) + minutes * 60000).toISOString();

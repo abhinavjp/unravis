@@ -397,7 +397,7 @@ func TestIISWorkerWireBackwardCompatible(t *testing.T) {
 func TestSQLStatusHugeFileOff(t *testing.T) {
 	g := newSrvRig(t)
 	dir := SQLDataDir(g.s.Dir())
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "status.json")
@@ -441,7 +441,7 @@ func TestSQLStatusSizeBoundary(t *testing.T) {
 func TestSQLStatusNonRegularOff(t *testing.T) {
 	g := newSrvRig(t)
 	dir := SQLDataDir(g.s.Dir())
-	if err := os.MkdirAll(filepath.Join(dir, "status.json"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "status.json"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if d := statusSQL(t, g); d.Enabled || d.State != "off" || d.Failures != 0 || d.LastOK != nil {
@@ -538,7 +538,7 @@ func TestHandleFileRefusesJunctionEntry(t *testing.T) {
 func TestHandleFileRefusesNonRegularEntry(t *testing.T) {
 	g := newSrvRig(t)
 	name := "bb-20261027-13.ndjson"
-	if err := os.Mkdir(filepath.Join(g.s.Dir(), name), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(g.s.Dir(), name), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	resp, body := g.get(t, "/files/"+name, g.key)
@@ -571,7 +571,7 @@ func TestOpenRecordingFileRefusesAncestorSubstitution(t *testing.T) {
 	}
 	// A real subdirectory with a link LEAF is refused too.
 	sub := filepath.Join(root, "sub")
-	if err := os.Mkdir(sub, 0o755); err != nil {
+	if err := os.Mkdir(sub, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	makeFileLink(t, filepath.Join(sub, name), filepath.Join(priv, name))

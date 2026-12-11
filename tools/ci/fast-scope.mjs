@@ -26,7 +26,7 @@ const WIDE = /^(go\.mod$|go\.sum$|go\.work(\.sum)?$|\.golangci[^/]*$|build\.ps1$
 // Paths outside web/ that the web tests read: the list lives in web-scope.mjs, which the web job of fast-gate.yml also runs.
 // Kept as a name for the self-test: true when the path is one of them (web/ itself excluded).
 export const CROSS_WEB = { test: (f) => !f.replace(/\\/g, '/').startsWith('web/') && touchesWeb(f) };
-const OUTSIDE_GO = /^(desktop\/|tools\/(ci|e2e|screens|security|desktop|release)\/|\.github\/(?!workflows\/ci\.yml$))/;
+const OUTSIDE_GO = /^(desktop\/|tools\/(ci|e2e|screens|security|desktop|release|instant)\/|\.github\/(?!workflows\/ci\.yml$))/;
 
 /** Glob (** crosses folders, * and ? do not) -> RegExp. */
 export function globToRe(g) {

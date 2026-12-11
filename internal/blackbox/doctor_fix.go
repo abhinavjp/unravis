@@ -37,7 +37,7 @@ var fixCatalogue = []FixSpec{
 	{
 		Action:    FixInstallSQL,
 		Title:     "Add the SQL reader service",
-		Consent:   `Unravis will ask Windows for administrator approval, then add the small Blackbox SQL reader service and set it to sign in to SQL Server as its own Windows identity (NT SERVICE\UnravisBlackboxSql). It does not change any existing SQL login, role or permission, and it does not start recording yet.`,
+		Consent:   `Unravis will ask Windows for administrator approval, then add the small Blackbox SQL reader service and set it to sign in to SQL Server as its own Windows identity (NT SERVICE\UnravisBlackboxSql). It only runs when no SQL reader service exists yet, does not change any existing SQL login, role or permission, and does not start recording yet.`,
 		Checks:    []string{CheckSQLService, CheckSQLInstallRecord},
 		NeedsPort: false,
 		Manual:    []string{"unravis-blackbox install-sql"},
@@ -45,7 +45,7 @@ var fixCatalogue = []FixSpec{
 	{
 		Action:    FixSetSQLPort,
 		Title:     "Save the SQL Server port",
-		Consent:   "Unravis will ask Windows for administrator approval, then save the SQL Server port you confirm (it is written into the Blackbox settings; the recorder restarts to use it).",
+		Consent:   "Unravis will ask Windows for administrator approval, then save the SQL Server port you confirm (it is written into the Blackbox settings and replaces the SQL instance name there; the recorder restarts to use it).",
 		Checks:    []string{CheckSQLPort, CheckSQLReader},
 		NeedsPort: true,
 		Manual:    []string{"unravis-blackbox config set probe.port <number>"},
@@ -108,10 +108,12 @@ var _ FixPC = (*ThisPC)(nil)
 
 // FixInput carries the validated caller inputs for RunFix.
 type FixInput struct {
-	Action        FixAction
-	Port          int
-	Settings      *Config
-	SQLLoginSaved bool
+	Action   FixAction
+	Port     int
+	Settings *Config
+	// SQLBlock is why install-sql must not run now ("" = nothing blocks it): the answer is decided by the caller from a fresh read,
+	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-state-unknown.
+	SQLBlock string
 }
 
 // FixResult is the user-facing outcome of RunFix.
@@ -155,15 +157,8 @@ func RunFix(ctx context.Context, pc FixPC, in FixInput) FixResult {
 		err = pc.Start(ctx)
 		doneSay = "The recorder was started. Recording resumes in about 15 seconds."
 	case FixInstallSQL:
-		if in.SQLLoginSaved {
-			return FixResult{
-				Action:  spec.Action,
-				Outcome: FixRefused,
-				Reason:  "sql-login-saved",
-				Say:     "A SQL login is already saved, so Unravis will not switch the sign-in for you.",
-				Next:    "Clear the saved SQL login first if you want to switch to Windows sign-in.",
-				Manual:  slices.Clone(spec.Manual),
-			}
+		if in.SQLBlock != "" {
+			return sqlBlockedResult(spec, in.SQLBlock)
 		}
 		// Always use Windows sign-in and never enable before the owner runs the SQL grant.
 		_, err = pc.SetupSQL(ctx, "", "", true, false)
@@ -191,7 +186,7 @@ func RunFix(ctx context.Context, pc FixPC, in FixInput) FixResult {
 		}
 		cfg := *in.Settings
 		cfg.Probe.Port = in.Port
-		cfg.Probe.Instance = ""
+		cfg.Probe.Instance = "" // the port replaces the instance name; the consent line says so
 		if verr := cfg.Validate(); verr != nil {
 			return FixResult{
 				Action:  spec.Action,
@@ -285,4 +280,23 @@ func mapFixError(action FixAction, err error) FixResult {
 		Say:     what,
 		Next:    next,
 	}
+}
+
+// sqlBlockedResult is the refusal for install-sql over something that already exists or cannot be read. The helper stops a running SQL
+// service and removes a saved login when it switches to Windows sign-in, so the fix only ever runs on a PC with no SQL service yet.
+func sqlBlockedResult(spec FixSpec, reason string) FixResult {
+	r := FixResult{Action: spec.Action, Outcome: FixRefused, Reason: reason, Manual: slices.Clone(spec.Manual)}
+	switch reason {
+	case "sql-login-saved":
+		r.Say = "A SQL login is already saved, so Unravis will not switch the sign-in for you."
+		r.Next = "Clear the saved SQL login first if you want to switch to Windows sign-in."
+	case "sql-already-installed":
+		r.Say = "The SQL reader service is already installed here, so Unravis will not touch it. Changing its sign-in would stop collection that may be working."
+		r.Next = "Use the SQL steps on this screen to fix its sign-in or start it."
+	default:
+		r.Reason = "sql-state-unknown"
+		r.Say = "Unravis could not read the current SQL reader state, so it will not change it."
+		r.Next = "Check the recorder is running and try again."
+	}
+	return r
 }

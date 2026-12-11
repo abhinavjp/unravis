@@ -85,7 +85,11 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.bb.pcMu.Unlock()
 
-	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
+	timeout := bbActionTimeout
+	if spec.Action == blackbox.FixInstallSQL {
+		timeout = bbSQLSetupTimeout // install, a stop of up to 30 s and a start: the same bound as the SQL setup route
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 
 	switch spec.Action {
@@ -103,16 +107,16 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 			settings = found.Settings
 		}
 	}
-	sqlLoginSaved := false
+	sqlBlock := ""
 	if spec.Action == blackbox.FixInstallSQL {
-		sqlLoginSaved = h.bb.sqlLoginIsSaved(ctx)
+		sqlBlock = h.bb.sqlInstallBlock(ctx)
 	}
 
 	res := blackbox.RunFix(ctx, pc, blackbox.FixInput{
-		Action:        spec.Action,
-		Port:          body.Port,
-		Settings:      settings,
-		SQLLoginSaved: sqlLoginSaved,
+		Action:   spec.Action,
+		Port:     body.Port,
+		Settings: settings,
+		SQLBlock: sqlBlock,
 	})
 	if res.Outcome == blackbox.FixDone && spec.Action == blackbox.FixStartRecorder {
 		h.bb.restart.expectReading()
@@ -148,7 +152,7 @@ func findBBDoctorFixSpec(action blackbox.FixAction) (blackbox.FixSpec, bool) {
 func (h *handler) verifyDoctorFix(parent context.Context, spec blackbox.FixSpec, res *blackbox.FixResult) []bbDoctorFixVerify {
 	vctx, cancel := context.WithTimeout(parent, bbDoctorFixVerifyTimeout)
 	defer cancel()
-	raw, err := h.bb.deps.Doctor(vctx)
+	raw, err := h.bb.deps.Doctor(blackbox.FreshSQLStatus(vctx))
 	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
 		return []bbDoctorFixVerify{}
 	}
@@ -181,22 +185,45 @@ func (h *handler) verifyDoctorFix(parent context.Context, spec blackbox.FixSpec,
 	return verify
 }
 
-// sqlLoginIsSaved says whether the recorder reports a saved SQL login ("sql" sign-in). Install-sql sets up Windows sign-in, so it must never
-// run over a saved SQL login: that would switch the sign-in without the person asking. A recorder that cannot be asked, or an older one that
-// prints no sign-in method, is "not saved" (a PC with no SQL service yet has nothing saved); the helper's own refusal wording still applies.
-func (b *blackboxHub) sqlLoginIsSaved(ctx context.Context) bool {
-	if b.deps.SQLStatus == nil {
-		return false
+// sqlInstallBlock decides, from fresh reads, whether the install-sql fix may run: "" only when the recorder's doctor can be read and says
+// the SQL reader service is not installed (or not configured) and no SQL login is reported saved. Anything unreadable is "sql-state-unknown";
+// the helper stops a running SQL service and removes a saved login when it switches to Windows sign-in, so it never runs over something that exists.
+func (b *blackboxHub) sqlInstallBlock(ctx context.Context) string {
+	if b.deps.Doctor == nil {
+		return "sql-state-unknown"
 	}
-	ctx, cancel := context.WithTimeout(ctx, bbSQLStatusTimeout)
-	defer cancel()
-	raw, err := b.deps.SQLStatus(ctx)
-	if err != nil || len(raw) == 0 || len(raw) > bbSQLStatusMaxIn {
-		return false
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "sql-state-unknown"
 	}
-	var doc bbSQLStatusDoc
-	if json.Unmarshal(raw, &doc) != nil || !doc.OK {
-		return false
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "sql-state-unknown"
 	}
-	return doc.SQL.SignIn == "sql"
+	found := false
+	for _, c := range ans.Checks {
+		if c.ID != blackbox.CheckSQLService {
+			continue
+		}
+		found = true
+		if c.Reason != blackbox.DoctorReasonNotInstalled && c.Reason != blackbox.DoctorReasonNotConfigured {
+			return "sql-already-installed"
+		}
+	}
+	if !found {
+		return "sql-state-unknown"
+	}
+	if b.deps.SQLStatus != nil {
+		sctx, scancel := context.WithTimeout(ctx, bbSQLStatusTimeout)
+		defer scancel()
+		if sraw, serr := b.deps.SQLStatus(sctx); serr == nil && len(sraw) > 0 && len(sraw) <= bbSQLStatusMaxIn {
+			var doc bbSQLStatusDoc
+			if json.Unmarshal(sraw, &doc) == nil && doc.OK && doc.SQL.SignIn == "sql" {
+				return "sql-login-saved"
+			}
+		}
+	}
+	return ""
 }

@@ -75,7 +75,7 @@ func runDoctorArgs(configPath string, d deps, ans answer, args []string) int {
 				return 2
 			}
 			i++
-			parsed, err := parseDoctorOnly(args[i])
+			parsed, err := parseDoctorOnly(args[i]) //nolint:gosec // i+1 < len(args) was checked above
 			if err != nil {
 				_, _ = fmt.Fprintf(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", err)
 				return 2

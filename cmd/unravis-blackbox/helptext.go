@@ -24,7 +24,10 @@ var helpGroups = []helpGroup{
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
 	"install": `  install     Install and start the recorder as the UnravisBlackbox service.
-              Prints the read key once. Options: --name --folder --port --bind`,
+              Prints the read key once. Options: --name --folder --port --bind
+              Extra permissions that other accounts already have on the
+              program folder are reported as warnings; nothing is changed or
+              removed.`,
 	"start": `  start       Start the service.`,
 	"stop":  `  stop        Stop the service. The current run is closed cleanly.`,
 	"apply": `  apply       Save the settings to the installed blackbox.json and restart
@@ -37,10 +40,15 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
 	"install-sql": `  install-sql Install the SQL service (UnravisBlackboxSql) under its own
               virtual account, STOPPED, then print the grant to run in SSMS.
               The Blackbox never runs the grant for you. After the grant,
-              activate the service with enable-sql.`,
+              activate the service with enable-sql.
+              Extra permissions that other accounts already have on the
+              program folder or the settings folder are reported as warnings;
+              nothing is changed or removed.`,
 	"enable-sql": `  enable-sql  Activate the installed SQL service after the owner grant:
               confirms the installed settings and folder, clears the
-              persisted off latch (owner-only) and starts the service.`,
+              persisted off latch (owner-only) and starts the service.
+              Warnings about extra permissions on the settings folder are
+              shown the same way and never stop the start.`,
 	"sql-status": `  sql-status  Read-only: say in plain words where SQL recording stands (not
               installed, needs the grant, working, turned off) and the one
               next step. Prints the grant text when that is the next step.
@@ -121,7 +129,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               by hand.
               --mongo-address <host:port>  required, no user or password
               --auth-db <name>  authentication database (admin when empty)
-              --accept-wide  accept a user with more than read-only rights
+              --accept-wide  no longer needed; accepted for old scripts
               --accept-remote  accept the warning for another server and pin
                   this exact address. Off and Insecure also pin its IPv4
                   address. For a remote server, type --mongo-tls off explicitly

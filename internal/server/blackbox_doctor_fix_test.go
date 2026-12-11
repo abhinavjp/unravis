@@ -279,27 +279,6 @@ func TestBBDoctorFixSetSQLPortInvalidPortRefusedWithoutCallingPC(t *testing.T) {
 	}
 }
 
-// Documents TODO(BL-fix-sqlsaved): SQLLoginSaved is currently passed as false so
-// install-sql proceeds with Windows sign-in and enable=false.
-func TestBBDoctorFixInstallSQLDocumentsSQLLoginSavedFalse(t *testing.T) {
-	pc := &fixFakePC{}
-	h := newFixTestHandler(BlackboxDeps{ThisPC: pc})
-	rec := postFixRequest(h, `{"action":"install-sql"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status=%d, want 200", rec.Code)
-	}
-	var ans bbDoctorFixAnswer
-	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
-		t.Fatal(err)
-	}
-	if ans.Result.Outcome != blackbox.FixDone {
-		t.Fatalf("unexpected result: %+v", ans.Result)
-	}
-	if pc.setupCalls != 1 || !pc.setupWin || pc.setupEnable {
-		t.Fatalf("unexpected setup calls: count=%d win=%v enable=%v", pc.setupCalls, pc.setupWin, pc.setupEnable)
-	}
-}
-
 func TestBBDoctorFixConcurrentLockReturns409(t *testing.T) {
 	entered := make(chan struct{})
 	gate := make(chan struct{})
@@ -346,37 +325,99 @@ func TestBBDoctorFixVerifyDoesNotConsumeProbeRateLimitTokens(t *testing.T) {
 	}
 }
 
-func TestBBDoctorFixInstallSQLRefusedWhenASQLLoginIsSaved(t *testing.T) {
+func installSQLDoctor(reason, state string) func(context.Context) ([]byte, error) {
+	return func(context.Context) ([]byte, error) {
+		return []byte(`{"version":"1","verdict":"degraded","checks":[{"id":"sql-service","state":"` + state + `","reason":"` + reason + `","say":"x"}]}`), nil
+	}
+}
+
+func runInstallSQLFix(t *testing.T, deps BlackboxDeps) (*fixFakePC, bbDoctorFixAnswer) {
+	t.Helper()
 	pc := &fixFakePC{}
-	h := newFixTestHandler(BlackboxDeps{
-		ThisPC: pc,
-		SQLStatus: func(context.Context) ([]byte, error) {
-			return []byte(`{"ok":true,"sql":{"state":"ok","signIn":"sql"}}`), nil
-		},
-	})
+	deps.ThisPC = pc
+	h := newFixTestHandler(deps)
 	rec := postFixRequest(h, `{"action":"install-sql"}`)
 	var ans bbDoctorFixAnswer
 	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
 		t.Fatal(err)
 	}
-	if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != "sql-login-saved" {
-		t.Fatalf("a saved SQL login must stop install-sql: %+v", ans.Result)
+	return pc, ans
+}
+
+// install-sql runs only when a fresh doctor read says no SQL reader service exists. Every other answer, including no answer, refuses before the prompt.
+func TestBBDoctorFixInstallSQLFailsClosed(t *testing.T) {
+	cases := []struct {
+		name   string
+		deps   BlackboxDeps
+		reason string
+	}{
+		{"no-doctor", BlackboxDeps{}, "sql-state-unknown"},
+		{"doctor-error", BlackboxDeps{Doctor: func(context.Context) ([]byte, error) { return nil, errors.New("down") }}, "sql-state-unknown"},
+		{"doctor-garbage", BlackboxDeps{Doctor: func(context.Context) ([]byte, error) { return []byte("nope"), nil }}, "sql-state-unknown"},
+		{"no-sql-check", BlackboxDeps{Doctor: func(context.Context) ([]byte, error) {
+			return []byte(`{"version":"1","verdict":"healthy","checks":[{"id":"recording","state":"ok","say":"x"}]}`), nil
+		}}, "sql-state-unknown"},
+		{"already-installed-and-working", BlackboxDeps{Doctor: installSQLDoctor("", "ok")}, "sql-already-installed"},
+		{"already-installed-stopped", BlackboxDeps{Doctor: installSQLDoctor("stopped", "fail")}, "sql-already-installed"},
+		{"login-saved", BlackboxDeps{
+			Doctor: installSQLDoctor("not-installed", "fail"),
+			SQLStatus: func(context.Context) ([]byte, error) {
+				return []byte(`{"ok":true,"sql":{"state":"ok","signIn":"sql"}}`), nil
+			},
+		}, "sql-login-saved"},
 	}
-	if pc.setupCalls != 0 {
-		t.Fatalf("the PC was asked to set up SQL %d times over a saved login", pc.setupCalls)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pc, ans := runInstallSQLFix(t, tc.deps)
+			if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != tc.reason {
+				t.Fatalf("want refused/%s, got %+v", tc.reason, ans.Result)
+			}
+			if pc.setupCalls != 0 {
+				t.Fatalf("the PC was asked to set up SQL %d times", pc.setupCalls)
+			}
+		})
 	}
 }
 
-func TestBBDoctorFixInstallSQLRunsWhenSignInIsWindows(t *testing.T) {
-	pc := &fixFakePC{}
-	h := newFixTestHandler(BlackboxDeps{
-		ThisPC: pc,
-		SQLStatus: func(context.Context) ([]byte, error) {
-			return []byte(`{"ok":true,"sql":{"state":"ok","signIn":"windows"}}`), nil
-		},
-	})
-	postFixRequest(h, `{"action":"install-sql"}`)
-	if pc.setupCalls != 1 {
-		t.Fatalf("setupCalls=%d, want 1", pc.setupCalls)
+func TestBBDoctorFixInstallSQLRunsOnlyWhenNothingIsInstalled(t *testing.T) {
+	for _, reason := range []string{"not-installed", "not-configured"} {
+		t.Run(reason, func(t *testing.T) {
+			pc, ans := runInstallSQLFix(t, BlackboxDeps{
+				Doctor: installSQLDoctor(reason, "fail"),
+				SQLStatus: func(context.Context) ([]byte, error) {
+					return []byte(`{"ok":true,"sql":{"state":"unknown","signIn":"none"}}`), nil
+				},
+			})
+			if ans.Result.Outcome != blackbox.FixDone && ans.Result.Outcome != blackbox.FixPartial {
+				t.Fatalf("unexpected result: %+v", ans.Result)
+			}
+			if pc.setupCalls != 1 || !pc.setupWin || pc.setupEnable {
+				t.Fatalf("setup calls=%d win=%v enable=%v, want 1 windows no-enable", pc.setupCalls, pc.setupWin, pc.setupEnable)
+			}
+		})
+	}
+}
+
+// The route table entry is the contract the matrix and the parity checks read: one POST route, no other verb.
+func TestBBDoctorFixRouteAcceptsOnlyPost(t *testing.T) {
+	var found *route
+	for i := range routes {
+		if routes[i].pattern == "/api/blackbox/this-pc/doctor/fix" {
+			found = &routes[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("POST /api/blackbox/this-pc/doctor/fix is not registered")
+	}
+	if len(found.methods) != 1 || found.methods[http.MethodPost] == nil {
+		t.Fatalf("methods = %v, want POST only", found.methods)
+	}
+	h := newFixTestHandler(BlackboxDeps{ThisPC: &fixFakePC{}})
+	req := httptest.NewRequest(http.MethodPost, "/api/blackbox/this-pc/doctor/fix", strings.NewReader(`{"action":"nope"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.bbDoctorFix(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d, want 400 for an unknown action", rec.Code)
 	}
 }

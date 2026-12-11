@@ -87,6 +87,7 @@ const (
 // MongoGroup is the sample block of the core Mongo collector (mongo.status, mongo.cache and mongo.repl). Numbers and
 // fixed names only. Numbers and Words are the M4 shape and stay for older samples; the collector fills the typed blocks.
 type MongoGroup struct {
+	Note    string             `json:"note,omitempty"`
 	State   string             `json:"state"`
 	Numbers map[string]float64 `json:"numbers,omitempty"`
 	Words   map[string]string  `json:"words,omitempty"`
