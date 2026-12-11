@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-11T01:49:27.315Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:1303aa6"
+          ],
+          "rev": "1303aa61699ae13feef9106f090254239ff55627",
+          "at": "2026-12-11T01:49:35.038Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:1303aa6"
+          ],
+          "rev": "1303aa61699ae13feef9106f090254239ff55627",
+          "at": "2026-12-11T01:49:46.246Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-11T01:49:46.246Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bl1045-site-names\",\"thread\":null,\"backlog\":[\"BL-1045\"]}"
+    },
+    {
+      "at": "2026-12-11T01:49:35.038Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T01:49:46.246Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
