@@ -16,4 +16,9 @@ export const deviations = [
     note: 'Buttons connected to the action backend, accepted by nachi on 10 Dec 2026 (owner decision, quoted: "It should be connected with Claude automatically"): the action row of a work item or detail pane shows the current plan\'s live actions (Ask Claude / Run / Answer, POSTing to the local board action server at /api/actions/*) instead of the prototype\'s browser-local save buttons, and the buttons are enabled, not disabled. The Ask Claude control in the header opens the live composer, which posts Tell and ask requests to the same backend. Recorded in docs/prototypes/contracts/factory-board.md under "Deviations accepted by the owner".',
     mask: ['.pane .foot', '.pscroll .foot'],
   },
+  {
+    id: 'DEV-3', approved: true, routes: ['overview'],
+    note: 'Headline figures stay "unknown" when the collector cannot establish them, accepted by nachi on 11 Dec 2026 (question FAC-A3, owner decision, quoted: "FAC-A3: unknown"): the overview prints "unknown" in the lane counts, "Delivered checks: unknown.", Proven and Hands-off, and the state line carries the collector\'s sentence, instead of the prototype\'s derived figures and count-based sentence. Masked on the overview route only, on both sides. Recorded in docs/prototypes/contracts/factory-board.md under "Deviations accepted by the owner".',
+    mask: ['[data-testid^="col-n-"]', '[data-testid="delivered-line"]', '[data-testid="three-verified"] .big', '[data-testid="three-hands"] .big', '[data-testid="state-sentence"]', '.drows [data-showall]'],
+  },
 ];

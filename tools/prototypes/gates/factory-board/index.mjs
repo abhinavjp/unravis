@@ -11,8 +11,10 @@ const clock = '2026-12-08T12:00:00.000Z';
 // structural snapshot and the screenshot alike. Everything outside the masks
 // is still compared and still fails. A style rule, not one-time hidden
 // attributes, because re-renders rebuild the masked elements.
-const acceptedMask = deviations.flatMap(({ mask }) => mask).join(', ');
-async function maskAcceptedRegions(page) {
+// A deviation with `routes` is masked only on those routes.
+async function maskAcceptedRegions(page, fixture) {
+  const acceptedMask = deviations.filter(({ routes }) => !routes || routes.includes(fixture.route))
+    .flatMap(({ mask }) => mask).join(', ');
   await page.addStyleTag({ content: acceptedMask + '{display:none!important}' });
 }
 
@@ -70,7 +72,7 @@ export const hooks = {
     await page.goto(new URL(hash, page.url()).href, { waitUntil: 'load' });
     await page.reload({ waitUntil: 'load' });
     await page.evaluate(() => { document.querySelector('#proto').hidden = true; });
-    await maskAcceptedRegions(page);
+    await maskAcceptedRegions(page, fixture);
     if (fixture.panel) {
       await page.locator(`.cols4 a.ci[data-item="${fixture.panel}"]`).click();
     }
@@ -83,7 +85,7 @@ export const hooks = {
   async openBuilt(page, fixture) {
     await openBuilt(page, fixture);
     await page.evaluate(() => { document.querySelector('#proto').hidden = true; });
-    await maskAcceptedRegions(page);
+    await maskAcceptedRegions(page, fixture);
     if (fixture.panel) {
       await page.locator(`.cols4 a.ci[data-item="${fixture.panel}"]`).click();
     }
