@@ -1612,6 +1612,9 @@
    "update.spec.ts": [
     "updates"
    ],
+   "whatsnew-window.spec.ts": [
+    "updates"
+   ],
    "window-picker.spec.ts": [
     "timeline",
     "blackbox",

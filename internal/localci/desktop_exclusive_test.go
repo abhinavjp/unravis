@@ -32,8 +32,22 @@ func TestDesktopWorkflowYAML(t *testing.T) {
 			t.Fatalf("%s: lock or watcher regression: %+v", file, override)
 		}
 	}
-	if cfg.Override("ci.yml", "desktop-sidecar").Exclusive != "desktop-first-instance" {
-		t.Fatal("sidecar must retain its job lock")
+	// The sidecar job holds the name only around the steps that start the app (a job-wide hold made a person's pre-push wait for a whole leg).
+	sidecar := cfg.Override("ci.yml", "desktop-sidecar")
+	if sidecar.Exclusive != "" || len(sidecar.StepExclusive) < 10 {
+		t.Fatalf("sidecar must lock its app-starting steps, not the whole job: %+v", sidecar)
+	}
+	wf, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for step, res := range sidecar.StepExclusive {
+		if res != "desktop-first-instance" {
+			t.Fatalf("step %q locks %q", step, res)
+		}
+		if !strings.Contains(string(wf), "- name: "+step) {
+			t.Fatalf("local-ci.yml locks a step that ci.yml does not have: %q", step)
+		}
 	}
 	t.Log("YAML parsed: local-ci.yml")
 }
