@@ -409,6 +409,8 @@ type FakeServices struct {
 	Faults *Faults
 	// Log lists every call, for tests that check order.
 	Log []string
+	// RecoveryErr holds optional per-service recovery setup errors returned once by TakeRecoveryError.
+	RecoveryErr map[string]error
 }
 
 func (s *FakeServices) get(name string) *fakeService {
@@ -513,6 +515,18 @@ func (s *FakeServices) Delete(name string) error {
 	}
 	delete(s.m, strings.ToLower(name))
 	return nil
+}
+
+func (s *FakeServices) TakeRecoveryError(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.RecoveryErr == nil {
+		return nil
+	}
+	k := strings.ToLower(name)
+	err := s.RecoveryErr[k]
+	delete(s.RecoveryErr, k)
+	return err
 }
 
 // Put adds a service as if it were already installed.
@@ -832,6 +846,8 @@ type Fakes struct {
 	ImageErr error
 	// ProbeErr makes the Blackbox status check fail.
 	ProbeErr error
+	// SQLGranted records every GrantSQLLaunchAccess call ("exe config sid").
+	SQLGranted []string
 	// LaterDeleted lists files DeleteLater was asked to remove.
 	LaterDeleted []string
 	// AskQuitCalls counts the calls of the AskQuit that UseAskQuit installs; AskQuitErr is what it returns (nil: success).
@@ -874,6 +890,10 @@ func NewFakeSystem(version string) (*System, *Fakes) {
 			return Image{SHA256: sum, Signer: f.Signers[strings.ToLower(path)]}, nil
 		},
 		Probe: func(string, int, string) error { return f.ProbeErr },
+		GrantSQLLaunchAccess: func(exePath, configPath, sid string) error {
+			f.SQLGranted = append(f.SQLGranted, exePath+" "+configPath+" "+sid)
+			return faults.check("sql.GrantLaunchAccess")
+		},
 		RunVersion: func(exe string) (string, error) {
 			if err := faults.check("run.Version"); err != nil {
 				return "", err

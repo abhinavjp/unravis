@@ -30,7 +30,7 @@ func (f *cliFakeDoctorEnv) ServiceState(name string) (blackbox.SvcState, error) 
 func (f *cliFakeDoctorEnv) ServiceDetail(string) (blackbox.ServiceDetail, error) {
 	return blackbox.ServiceDetail{StartType: "auto", HasRecovery: true, NonCrashFailures: true}, nil
 }
-func (f *cliFakeDoctorEnv) HasStoppedByPersonMarker() bool { return false }
+func (f *cliFakeDoctorEnv) HasStoppedByPersonMarker() (bool, error) { return false, nil }
 func (f *cliFakeDoctorEnv) LoadSettings() blackbox.DoctorConfigResult {
 	cfg := blackbox.Default()
 	cfg.Name = "box-1"
@@ -51,11 +51,11 @@ func (f *cliFakeDoctorEnv) SQLStatus(string, time.Time) (blackbox.SQLStatus, bla
 	return blackbox.SQLStatus{Enabled: true, State: "on", LastOK: &last}, blackbox.SQLFacts{}, time.Minute, true
 }
 func (f *cliFakeDoctorEnv) SQLLatchAutoOff(string) (bool, error) { return false, nil }
-func (f *cliFakeDoctorEnv) MongoStatus(string, time.Time) blackbox.MongoStatus {
-	return blackbox.MongoStatus{State: blackbox.MongoOK, HasCredential: true}
+func (f *cliFakeDoctorEnv) MongoStatus(string, time.Time) (blackbox.MongoStatus, error) {
+	return blackbox.MongoStatus{State: blackbox.MongoOK, HasCredential: true}, nil
 }
-func (f *cliFakeDoctorEnv) RedisStatus(string, time.Time) blackbox.RedisStatus {
-	return blackbox.RedisStatus{State: blackbox.RedisOK, HasCredential: true}
+func (f *cliFakeDoctorEnv) RedisStatus(string, time.Time) (blackbox.RedisStatus, error) {
+	return blackbox.RedisStatus{State: blackbox.RedisOK, HasCredential: true}, nil
 }
 func (f *cliFakeDoctorEnv) DialLocalTCP(int, time.Duration) error { return nil }
 func (f *cliFakeDoctorEnv) SQLInstallRecord() blackbox.DoctorSQLInstallRecord {
@@ -190,9 +190,36 @@ func TestDoctorCLIDoesNotFallBackToExeDirSettings(t *testing.T) {
 	}
 }
 
+func TestDoctorCLIRelativeConfigBecomesAbsolute(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	var gotConfigPath string
+	orig := newDoctorEnv
+	newDoctorEnv = func(configPath string, d deps) blackbox.DoctorEnv {
+		gotConfigPath = configPath
+		return &cliFakeDoctorEnv{admin: true, hostSvc: blackbox.SvcRunning, sqlSvc: blackbox.SvcRunning, now: now}
+	}
+	t.Cleanup(func() { newDoctorEnv = orig })
+
+	r := newRig(t)
+	r.d.now = func() time.Time { return now }
+	code, _, errs := r.do("doctor", "--config", "relative.json", "--json")
+	if code != exitOK || errs != "" {
+		t.Fatalf("code=%d err=%q", code, errs)
+	}
+	if !filepath.IsAbs(gotConfigPath) {
+		t.Fatalf("doctor --config relative.json passed non-absolute path %q", gotConfigPath)
+	}
+}
+
 func TestDoctorRegistryCommandsExistInHelpTextAndHaveRequiredArgs(t *testing.T) {
 	for _, entry := range blackbox.DoctorReasonRegistryEntries() {
 		for _, step := range entry.Fix {
+			lower := strings.ToLower(step)
+			for _, bad := range []string{"remove that account", "narrow", "revoke", "remove access", "remove write"} {
+				if strings.Contains(lower, bad) {
+					t.Errorf("%s:%s fix step tells user to narrow/revoke access (%q): %q", entry.CheckID, entry.Reason, bad, step)
+				}
+			}
 			idx := strings.Index(step, "unravis-blackbox ")
 			if idx < 0 {
 				continue
