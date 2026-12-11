@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -35,16 +36,17 @@ import (
 func NewOSSystem() (*System, error) {
 	m := osMachine{}
 	s := &System{
-		Reg: osRegistry{}, Env: osEnv{}, Svc: osServices{}, FW: osFirewall{}, Sec: osSecurity{}, Proc: osProcesses{}, Mach: m,
-		Disk:        blackbox.OSDisk{},
-		Paths:       osPaths{},
-		Trust:       datadir.TrustInstalled,
-		ReadPin:     datadir.ReadReaderPin,
-		Image:       inspectImage,
-		Probe:       blackbox.OSEnv{}.ProbeStatus,
-		RunVersion:  runVersion,
-		DeleteLater: deleteLater,
-		Lock:        setupLock,
+		Reg: osRegistry{}, Env: osEnv{}, Svc: &osServices{}, FW: osFirewall{}, Sec: osSecurity{}, Proc: osProcesses{}, Mach: m,
+		Disk:                 blackbox.OSDisk{},
+		Paths:                osPaths{},
+		Trust:                datadir.TrustInstalled,
+		ReadPin:              datadir.ReadReaderPin,
+		Image:                inspectImage,
+		Probe:                blackbox.OSEnv{}.ProbeStatus,
+		GrantSQLLaunchAccess: blackbox.OSEnv{}.GrantSQLLaunchAccess,
+		RunVersion:           runVersion,
+		DeleteLater:          deleteLater,
+		Lock:                 setupLock,
 	}
 	// A token that cannot be read leaves AskQuit nil: setup then ends the app after the person's yes, as before.
 	if names, err := instance.CurrentNames(instance.DefaultApp); err == nil {
@@ -324,7 +326,10 @@ func daclProtected(sddl string) bool {
 
 /* ------------------------------------------------------------ services */
 
-type osServices struct{}
+type osServices struct {
+	mu          sync.Mutex
+	recoveryErr map[string]error
+}
 
 // withService opens the SC manager and the service with full rights, for the calls (Create goes through mgr.Connect directly,
 // Config, SetConfig and Delete here) that really need to change or remove the service.
@@ -357,7 +362,7 @@ func withServiceAccess(scAccess, svcAccess uint32, name string, f func(s *mgr.Se
 	return f(s)
 }
 
-func (osServices) State(name string) (blackbox.SvcState, error) {
+func (*osServices) State(name string) (blackbox.SvcState, error) {
 	st := blackbox.SvcNotInstalled
 	err := withServiceAccess(windows.SC_MANAGER_CONNECT, windows.SERVICE_QUERY_STATUS, name, func(s *mgr.Service) error {
 		q, err := s.Query()
@@ -382,7 +387,29 @@ func (osServices) State(name string) (blackbox.SvcState, error) {
 	return st, err
 }
 
-func (osServices) Create(spec ServiceSpec) error {
+// recoverySetter is the part of a Windows service handle setSetupRecovery uses.
+// Mirrors internal/blackbox/service_windows.go (recoverySetter, recoveryActions, setRecovery).
+type recoverySetter interface {
+	SetRecoveryActions([]mgr.RecoveryAction, uint32) error
+	SetRecoveryActionsOnNonCrashFailures(bool) error
+}
+
+var setupRecoveryActions = []mgr.RecoveryAction{
+	{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
+	{Type: mgr.ServiceRestart, Delay: 15 * time.Second},
+	{Type: mgr.ServiceRestart, Delay: 60 * time.Second},
+}
+
+// setSetupRecovery makes Windows restart the service after a crash and also after it
+// exits with an error (non-crash failures are ignored without the flag).
+func setSetupRecovery(s recoverySetter) error {
+	if err := s.SetRecoveryActions(setupRecoveryActions, 86400); err != nil {
+		return err
+	}
+	return s.SetRecoveryActionsOnNonCrashFailures(true)
+}
+
+func (o *osServices) Create(spec ServiceSpec) error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -398,13 +425,31 @@ func (osServices) Create(spec ServiceSpec) error {
 		return err
 	}
 	defer s.Close()
-	// Restart after a crash: quickly twice, then after a minute; the count resets after a day. Best effort.
-	_ = s.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 15 * time.Second}, {Type: mgr.ServiceRestart, Delay: time.Minute}}, 86400)
+	if err := setSetupRecovery(s); err != nil {
+		o.mu.Lock()
+		if o.recoveryErr == nil {
+			o.recoveryErr = map[string]error{}
+		}
+		o.recoveryErr[strings.ToLower(spec.Name)] = err
+		o.mu.Unlock()
+	}
 	return nil
 }
 
-func (osServices) Config(name string) (ServiceSpec, error) {
+// TakeRecoveryError returns and clears any non-fatal recovery setup error recorded by Create.
+func (o *osServices) TakeRecoveryError(name string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.recoveryErr == nil {
+		return nil
+	}
+	k := strings.ToLower(name)
+	err := o.recoveryErr[k]
+	delete(o.recoveryErr, k)
+	return err
+}
+
+func (*osServices) Config(name string) (ServiceSpec, error) {
 	var spec ServiceSpec
 	err := withService(name, func(s *mgr.Service) error {
 		c, err := s.Config()
@@ -427,7 +472,7 @@ func (osServices) Config(name string) (ServiceSpec, error) {
 }
 
 // SetConfig changes the program and its names; the account is passed as "no change", so a keeper's sealed files stay readable.
-func (osServices) SetConfig(spec ServiceSpec) error {
+func (*osServices) SetConfig(spec ServiceSpec) error {
 	return withService(spec.Name, func(s *mgr.Service) error {
 		cmd := windows.EscapeArg(spec.ExePath)
 		for _, a := range spec.Args {
@@ -445,7 +490,7 @@ func (osServices) SetConfig(spec ServiceSpec) error {
 	})
 }
 
-func (osServices) Start(name string) error {
+func (*osServices) Start(name string) error {
 	err := withServiceAccess(windows.SC_MANAGER_CONNECT, windows.SERVICE_START|windows.SERVICE_QUERY_STATUS, name, func(s *mgr.Service) error {
 		err := s.Start()
 		if errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
@@ -459,7 +504,7 @@ func (osServices) Start(name string) error {
 	return err
 }
 
-func (osServices) Stop(name string) error {
+func (*osServices) Stop(name string) error {
 	err := withServiceAccess(windows.SC_MANAGER_CONNECT, windows.SERVICE_STOP|windows.SERVICE_QUERY_STATUS, name, func(s *mgr.Service) error {
 		_, err := s.Control(svc.Stop)
 		if errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
@@ -473,7 +518,7 @@ func (osServices) Stop(name string) error {
 	return err
 }
 
-func (osServices) Delete(name string) error {
+func (*osServices) Delete(name string) error {
 	err := withService(name, func(s *mgr.Service) error { return s.Delete() })
 	if errors.Is(err, ErrNotFound) {
 		return nil

@@ -518,7 +518,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
 			cmd == "set-redis-password" || cmd == "clear-redis-password" || cmd == "set-redis-tls" ||
-			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" {
+			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" || cmd == "doctor" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
 			// user can write to on a per-user install. Never take settings or a
 			// key file from there: use the installed copy (which may be missing,
@@ -538,9 +538,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	// relative path would resolve against the SCM's different working
 	// directory at service startup and read a different (or no) file.
 	switch cmd {
-	case "install-sql", "remove-sql", "enable-sql", "set-sql-login", "clear-sql-login", "setup-sql", "sql-fetch-cert":
-		if abs, err := filepath.Abs(paths.ConfigPath); err == nil {
-			paths.ConfigPath = abs
+	case "install-sql", "remove-sql", "enable-sql", "set-sql-login", "clear-sql-login", "setup-sql", "sql-fetch-cert", "doctor":
+		if paths.ConfigPath != "" {
+			if abs, err := filepath.Abs(paths.ConfigPath); err == nil {
+				paths.ConfigPath = abs
+			}
 		}
 	}
 
@@ -756,6 +758,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(text, extra)
 	case "status":
 		return runStatus(*folder, paths.ConfigPath, d, ans)
+	case "doctor":
+		return runDoctor(paths.ConfigPath, d, ans)
 	case "sql-revoke-script":
 		return runSQLRevokeScript(ans)
 	case "update-status":
