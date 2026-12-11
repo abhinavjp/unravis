@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
-import { captureStateNamed, shouldComparePictures } from './gate/capture.mjs';
+import { captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
 import { withPageRetry } from './gate/driver.mjs';
 import { crawlKey } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
@@ -718,4 +718,15 @@ test('a built entry failure is never picture-compared and a failed job is named'
     return true;
   });
   assert.equal(await captureStateNamed(async () => 5, { id: 's' }, 'dark', '1440'), 5);
+});
+
+test('a missing page snapshot fails unless something already explains it', () => {
+  const ok = { protoResult: {}, builtResult: {}, limit: false, protoSnapshot: { regions: [] }, builtSnapshot: { regions: [] } };
+  assert.equal(missingSnapshotFailure(ok), null);
+  assert.equal(missingSnapshotFailure({ ...ok, builtSnapshot: null }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure({ ...ok, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { entryFailure: 'no entry' }, builtSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { missing: 1 }, builtSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, protoResult: { missing: 1 }, protoSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, limit: { id: 'L-1' }, builtSnapshot: null }), null);
 });

@@ -17,6 +17,13 @@ export function shouldComparePictures({ protoResult, builtResult, limit, deviati
     !builtResult.unreproducible && !limit && deviations.length === 0;
 }
 
+// A missing snapshot must never pass silently: unless a missing step, a failed entry or an unreproducible fixture (or its documented limit) already fails or explains it, the state fails.
+export function missingSnapshotFailure({ protoResult, builtResult, limit, protoSnapshot, builtSnapshot }) {
+  if ((protoSnapshot && builtSnapshot) || limit || protoResult.missing || builtResult.missing || builtResult.entryFailure || builtResult.unreproducible) return null;
+  const which = !protoSnapshot && !builtSnapshot ? 'prototype and built' : protoSnapshot ? 'built' : 'prototype';
+  return 'no page snapshot was taken for the ' + which + ' page';
+}
+
 export async function captureStateNamed(capture, state, theme, viewport) {
   try {
     return await capture();
@@ -162,6 +169,8 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   if (built.result.unreproducible && !limit) diffs.push(failure('fixture', 'UNREPRODUCIBLE: ' + built.result.unreproducible));
   if (built.diagnostics.errors.length) diffs.push(failure('console and page errors', built.diagnostics.errors));
   if (built.diagnostics.requests.length) diffs.push(failure('failed requests', built.diagnostics.requests));
+  const noSnapshot = missingSnapshotFailure({ protoResult: proto.result, builtResult: built.result, limit, protoSnapshot: proto.snapshot, builtSnapshot: built.snapshot });
+  if (noSnapshot) diffs.push(failure('page snapshot', noSnapshot));
 
   const judge = shouldComparePictures({ protoResult: proto.result, builtResult: built.result, limit, deviations,
     protoSnapshot: proto.snapshot, builtSnapshot: built.snapshot });
