@@ -1,0 +1,114 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { cancelAllowed, countdown } from '../lib/blackboxApproval';
+  import { FIX_WAIT_SECONDS, endLines, type FixEnd } from '../lib/blackboxDoctor';
+  import { DOC as T } from '../lib/copy/blackboxDoctorCopy';
+  import Cmd from './BlackboxDoctorCmd.svelte';
+  import Icon from './BlackboxStatusIcon.svelte';
+
+  /**
+   * One change Unravis can make after Windows approval, in every state it can be in: ready (the consent words and one button), waiting for the
+   * Windows box, reading the result, ended (cancelled, not allowed, failed, timed out, refused, busy, could not be asked), and the copy
+   * command that stays collapsed unless running it here is not possible.
+   */
+  let { id, consent, label, cmd, where = 'admin', worked = '', canRun, notYet = '', end, waiting, startedAt = 0, now, verifying = false, disabled = false, why = '', primary = false, onRun, onCancel, onCheck }: {
+    id: string; consent: string; label: string; cmd: string; where?: 'admin' | 'ps'; worked?: string;
+    /** False when Unravis cannot make this change (not built yet, or the full check is not in this version). */
+    canRun: boolean; notYet?: string;
+    end?: FixEnd; waiting: boolean; startedAt?: number; now: number; verifying?: boolean;
+    disabled?: boolean; why?: string;
+    /** The Enter key in the port box presses this button. */
+    primary?: boolean;
+    onRun: () => void; onCancel: () => void; onCheck: () => void;
+  } = $props();
+
+  let open = $state(false);
+  let root = $state<HTMLElement>();
+  const left = $derived(Math.max(0, FIX_WAIT_SECONDS - Math.floor((now - startedAt) / 1000)));
+  const lines = $derived(end ? endLines(end) : undefined);
+  /** The copy command opens by itself only when running it here cannot work (or did not). */
+  const forced = $derived(!canRun || (!!end && ['not-permitted', 'refused', 'cancelled', 'timed-out', 'failed', 'stopped'].includes(end.outcome)));
+  const text = $derived(cmd || end?.manual[0] || '');
+
+  $effect(() => {
+    // A new state (waiting, ended) takes the focus so the person (and a screen reader) lands on what just happened.
+    if (waiting || (end && end.outcome !== 'done')) void tick().then(() => root?.querySelector<HTMLElement>('[data-doctor-focus]')?.focus({ preventScroll: false }));
+  });
+  function cancel() { if (cancelAllowed(startedAt, Date.now())) onCancel(); }
+</script>
+
+<div class="dc-run" bind:this={root} data-doctor-run={id}>
+  {#if waiting}
+    <div class="dc-wait" data-state="waiting" data-doctor-focus tabindex="-1" role="status">
+      <p class="dc-wait-h"><Icon kind="rec" size={16} /><b>{T.waitLead}</b><span class="dc-count" data-doctor-counter>{T.waitCounter(countdown(left))}</span></p>
+      <p>{T.waitText}</p>
+      <div class="dc-row"><button type="button" class="btn" data-act="doctor-cancel" data-key={'dc-cancel-' + id} onclick={cancel}>{T.waitCancel}</button></div>
+    </div>
+  {:else if verifying}
+    <p class="dc-say" role="status" data-state="verifying"><span class="dc-spin" aria-hidden="true"></span>{T.waitVerify}</p>
+  {:else if end}
+    {#if end.outcome === 'done'}
+      <div class="dc-ok" role="status" data-state="done"><Icon kind="good" size={14} /><span>{T.out.done}</span></div>
+    {:else}
+      <div class={end.outcome === 'partial' ? 'dc-note' : 'dc-err'} role="alert" data-state={end.outcome} data-doctor-focus tabindex="-1">
+        <p><b>{lines?.say}</b></p>
+        {#if lines?.next}<p>{lines.next}</p>{/if}
+        <div class="dc-row">
+          {#if end.outcome === 'timed-out' || end.outcome === 'stopped' || end.outcome === 'network' || end.outcome === 'unexpected'}
+            <button type="button" class="btn primary" data-act="doctor-check-now" data-key={'dc-chk-' + id} onclick={onCheck}>{T.checkNowAfter}</button>
+          {/if}
+          {#if canRun && end.outcome !== 'not-permitted' && end.outcome !== 'session'}
+            <button type="button" class="btn" data-act="doctor-run" data-key={'dc-run-' + id} {disabled} onclick={onRun}>{end.outcome === 'cancelled' ? T.askAgain : T.tryAgain}</button>
+          {/if}
+        </div>
+      </div>
+    {/if}
+  {:else if canRun}
+    <div class="dc-consent" data-state="ready">
+      <p>{consent}</p>
+      <div class="dc-row">
+        <button type="button" class="btn primary" data-act="doctor-run" data-key={'dc-run-' + id} data-primary={primary ? '' : undefined} {disabled} title={disabled ? why : undefined} aria-describedby={disabled && why ? 'dc-why-' + id : undefined} onclick={onRun}>{label}</button>
+        {#if disabled && why}<span class="dc-see" id={'dc-why-' + id}>{why}</span>{/if}
+      </div>
+    </div>
+  {:else if notYet}
+    <p class="dc-see" data-state="not-yet">{notYet}</p>
+  {/if}
+  {#if text}
+    <details class="dc-fb" open={open || forced} ontoggle={(e) => { open = e.currentTarget.open; }}>
+      <summary data-act="doctor-fallback" data-key={'dc-fb-' + id}>{T.copyHeading}</summary>
+      <div class="dc-fb-in">
+        {#if where === 'admin'}<p class="dc-see">{T.copyAdminHow}</p>{/if}
+        <Cmd {id} {text} />
+        {#if worked}<p class="dc-see"><b>{T.whenItWorked}</b> {worked} {T.noPressNeeded}</p>{/if}
+      </div>
+    </details>
+  {/if}
+</div>
+
+<style>
+  .dc-run { display: grid; gap: 8px; }
+  .dc-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .dc-consent { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); }
+  .dc-consent p, .dc-wait p, .dc-err p, .dc-note p { margin: 0; font-size: 13px; }
+  .dc-wait { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface-2); }
+  .dc-wait:focus { outline: none; }
+  .dc-wait:focus-visible, .dc-err:focus-visible, .dc-note:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .dc-wait-h { display: flex; align-items: center; gap: 8px; }
+  .dc-wait-h b { font-size: 14px; font-weight: 600; }
+  .dc-count { margin-left: auto; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .dc-err { display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); }
+  .dc-note { display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
+  .dc-err:focus, .dc-note:focus { outline: none; }
+  .dc-ok { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--tone-ok); border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; }
+  .dc-ok :global(svg) { color: var(--tone-ok); flex: none; }
+  .dc-say { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+  .dc-see { margin: 0; font-size: 13px; color: var(--text-2); }
+  .dc-spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: dc-spin .9s linear infinite; }
+  @keyframes dc-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .dc-spin { animation: none; } }
+  .dc-fb { margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 6px; }
+  .dc-fb > summary { cursor: pointer; font-size: 13px; color: var(--text-2); padding: 4px 0; min-height: 28px; }
+  .dc-fb > summary:hover { color: var(--text); }
+  .dc-fb-in { display: grid; gap: 8px; padding: 6px 0 2px; }
+</style>

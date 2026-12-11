@@ -7,7 +7,7 @@ import type { WholeKind } from './blackboxWhole';
 import { sqlSignInView } from './blackboxSql';
 import { DISKS } from './copy/blackboxDisksCopy';
 
-export type View = 'detail' | 'sql-setup' | 'sql-grant' | 'db-change' | 'tz';
+export type View = 'detail' | 'sql-setup' | 'sql-grant' | 'db-change' | 'tz' | 'doctor';
 export interface Screen { view: View; id: StatusArea; key: string }
 export type Mode = 'ok' | 'saved' | 'setup' | 'grant' | 'signin' | 'address' | 'unknown';
 export type RecorderMode = 'on' | 'paused' | 'disk' | 'room' | 'service' | 'stopped' | 'unknown';
@@ -20,6 +20,8 @@ export interface SessionState { paused?: boolean; room?: boolean; db?: Partial<R
 export const isDatabase = (id?: StatusArea): id is WholeKind => id === 'sql' || id === 'redis' || id === 'mongo';
 export const connectionView = (id: WholeKind): View => id === 'sql' ? 'sql-setup' : 'db-change';
 export const screenFor = (id: StatusArea, key = `card:${id}`, view: View = 'detail'): Screen => ({ id, key, view });
+/** The Check this PC screen. `key` is the data-key of the control that opened it, so Back lands the focus there again. */
+export const doctorScreen = (key: string, id: StatusArea = 'recorder'): Screen => ({ id, key, view: 'doctor' });
 export const button = (key: string, label: string, style?: Button['style'], screen?: Screen): Button => ({ key, label, style, screen });
 export const wholeButton = (id: WholeKind): Button => button('whole', T.whole, undefined, screenFor(id, 'whole', connectionView(id)));
 export const adminButton = button('admin', A.copyAdmin, 'primary');

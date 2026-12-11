@@ -1,0 +1,283 @@
+import type { LintEntry } from './copylint';
+
+/**
+ * Words for the Blackbox "Check this PC" screen (the doctor), inside the status pop-up. Approved prototype: docs/prototypes/blackbox-doctor-journey.
+ * Every message says what happened, why, and what to do. The sentences of the checks themselves come from the recorder (its closed list).
+ */
+export const DOC = {
+  /** Entry points (six places in the prototype; the status pop-up has these four). */
+  checkPc: 'Check this PC',
+  findWhy: 'Find out why',
+  notSureRecorder: 'Not sure why it stopped? Check this PC',
+  notSureSql: 'Not sure why? Check this PC',
+  screenTitle: 'Check this PC',
+
+  /** The check is running. */
+  runningTitle: 'Checking this PC',
+  runningSub: (host: string) => `Asking the recorder program on ${host}. Usually a few seconds, at most 15.`,
+  runningSlow: 'Taking longer than usual.',
+  runningLooking: (list: string) => `Looking at: ${list}.`,
+  runningReadOnly: 'Reading only. Nothing on this PC is changed. If you go back, the check just stops.',
+  seconds: (n: number) => `${n} s`,
+
+  /** The check itself could not be done (not a verdict on the recorder). */
+  failedTitle: 'The check could not be done',
+  failedAbout: 'This is about the check, not about your recorder.',
+  failedNothing: 'Nothing was checked, so nothing here says your recorder is fine or broken.',
+  failedRetry: 'Try again',
+  failedOpenRecorder: 'Open the recorder card',
+  failedKeep: 'Could not re-check just now. This list is from the last check.',
+  failedStepsFromLast: 'Your steps from the last check',
+  fail: {
+    unavailable: { say: 'The check is not available in this build.', next: 'Check that unravis-blackbox is next to this program, then try again.' },
+    unsupported: { say: 'The Blackbox on this PC is too old to run the check.', next: 'Update it from the Blackbox screen.' },
+    blocked: { say: 'The Blackbox program on this PC could not be verified, so the check was not run.', next: 'Reinstall the Blackbox from the Blackbox screen.' },
+    timeout: { say: 'The check did not finish in time.', next: 'Wait a minute and try again. If it keeps happening, let Unravis run the full check with Windows approval.' },
+    unreadable: { say: 'The check did not answer in a form this app understands.', next: 'Update the Blackbox on this PC from the Blackbox screen and try again.' },
+    rate: { say: 'Too many tries in a minute.', next: 'Wait a minute and try again. Unravis keeps checking by itself once the minute is over.' },
+    network: { say: 'Unravis could not be reached, so the check did not run.', next: 'Check that Unravis is still running on this PC, then try again.' },
+    session: { say: 'This page lost its link to Unravis.', next: 'Open Unravis again from the link it printed when it started.' },
+    other: { say: 'The check could not be done.', next: 'Try again in a minute. If it keeps happening, let Unravis run the full check with Windows approval.' }
+  },
+
+  /** The verdict headline. */
+  titleFixed: 'Fixed. Nothing wrong found on this PC',
+  titleFixedPartial: 'Fixed. Everything that could be checked is fine',
+  titleClean: 'Nothing wrong found on this PC',
+  titleCleanSkipped: 'No problems found in what could be checked',
+  titleWarn: 'The recorder is working. One thing to know.',
+  subFine: (n: number) => `${n} checks fine.`,
+  subSkipped: (n: number) => ` ${n} could not run without administrator rights.`,
+  subWarnSkipped: (n: number) => `${n} checks could not run without administrator rights.`,
+  subSteps: (n: number) => `${n} things need fixing. Do them in this order.`,
+  subAlsoStops: (list: string) => `This also stops: ${list}.`,
+  subSame1: 'Nothing changed since the last check. If a step reported an error, read it first.',
+  subSame3: 'Still the same after three checks. That happens. Checking again changes nothing on your PC.',
+  done: 'Done',
+  continueSql: 'Back to SQL Server',
+  checkNow: 'Check now',
+  checkedJust: 'Checked just now',
+  checkedAt: 'Checked',
+  checkedOn: 'on',
+  thisPc: '(this PC)',
+  checkNumber: (n: number) => `check ${n}`,
+  doneSince: 'Done since the last check:',
+  checking: 'Checking...',
+  checkingSlow: 'Checking, taking longer than usual...',
+  autoNote: 'Re-checks by itself every 10 s while this is open.',
+  autoPaused: 'Not re-checking while this tab is hidden.',
+  autoBackoff: 'Too many checks in a minute. Re-checking slower for a short while.',
+  stale: (min: number) => `This result is ${min} minutes old. The PC may have changed.`,
+  partialBanner: (what: string) => `${what} ran and made its change, but the check still finds a problem. Nothing was undone. The steps below are updated.`,
+  warnTitle: (what: string) => `${what}: a warning, not a problem`,
+  warnNote: 'You do not have to do anything. The recorder works and nothing is blocked.',
+
+  /** The steps. */
+  nextHeading: 'Do this next',
+  nextHeadingThen: 'Then',
+  nextSub: 'Unravis does each step for you after Windows approves it, then checks the result by itself.',
+  sqlHeading: 'SQL recording',
+  sqlLeft: (left: number, n: number) => `${left} of ${n} left. This list ticks itself when the check sees a step done.`,
+  thenCount: (n: number) => `${n} step${n === 1 ? '' : 's'}`,
+  thenLeft: (n: number) => `${n} to do`,
+  later: (i: number, prev: number) => `Step ${i}. Do this after step ${prev}.`,
+  stepDone: 'Done. The check saw it.',
+  stepOutput: 'Done.',
+
+  /** Consent block. */
+  consentPc: 'Unravis will ask Windows for your approval, then do this for you and check the result by itself.',
+  runIt: 'Ask Windows, then run it',
+  askAgain: 'Ask again',
+  tryAgain: 'Try again',
+  copyHeading: "Can't run it here? Copy the command",
+  copyAdminHow: 'Right-click the Start button, then choose Windows PowerShell (Admin) or Terminal (Admin). Windows asks you to approve it.',
+  copy: 'Copy',
+  copied: 'Copied',
+  copyLabel: (text: string) => `Copy command: ${text}`,
+  copyByHand: 'Select the text below and copy it by hand.',
+  whenItWorked: 'When it worked:',
+  noPressNeeded: 'Unravis checks by itself, so you do not need to press anything.',
+  notYet: 'Unravis cannot do this step for you in this version yet. Use the command below on this PC. Unravis then checks the result by itself.',
+  manualWhere: { admin: 'Windows PowerShell, Run as administrator', ssms: 'SQL Server Management Studio, on the SQL Server', cm: 'SQL Server Configuration Manager' },
+
+  /** Waiting for the Windows box. The server gives Windows 3 minutes. */
+  waitLead: 'Waiting for Windows approval',
+  waitText: 'Windows is asking for your approval. Choose Yes in the Windows box on this PC. Nothing changes until you do. If nobody answers in 3 minutes, nothing changes.',
+  waitCounter: (time: string) => `Waiting ${time}`,
+  waitCancel: 'Cancel',
+  waitCancelled: 'You stopped waiting. If you still choose Yes in the Windows box, the change happens anyway. This screen then checks and shows the result.',
+  waitRunning: 'Windows approved. Running the change...',
+  waitVerify: 'Done. Checking the result...',
+
+  /** What happened when the change ran. The recorder's own sentence is shown first when it gave one. */
+  out: {
+    done: 'Done. Unravis is checking the result by itself.',
+    cancelled: 'You did not approve it, so nothing ran and nothing changed.',
+    cancelledNext: 'Press the button again and choose Yes when Windows asks.',
+    notPermitted: 'Windows cannot ask for approval here. This account is not an administrator, so Unravis cannot make this change. Nothing changed.',
+    notPermittedNext: 'Ask an administrator to sign in, or give them the command below.',
+    failed: 'The change did not work. Nothing was left half done.',
+    failedNext: 'Press Try again. If it fails again, use the command below.',
+    timedOut: 'The change did not finish in time. It may or may not have happened. The check below shows which.',
+    timedOutNext: 'Press Check now to find out before you try again.',
+    refused: 'Windows ran it, but the change was refused (for example by security software). Nothing changed.',
+    refusedNext: 'Press Try again. If it keeps being refused, give the command below to an administrator.',
+    busy: 'Another change to the Blackbox on this PC is still running. Nothing was started.',
+    busyNext: 'Let it finish, then press the button again.',
+    network: 'Unravis could not be reached. It is not known if the change ran.',
+    networkNext: 'Check that Unravis is still running, then press Check now.',
+    session: 'This page lost its link to Unravis. It is not known if the change ran.',
+    sessionNext: 'Open Unravis again from the link it printed when it started.',
+    stopped: 'You stopped waiting. Nothing is known about the change yet.',
+    stoppedNext: 'The check below shows if it happened.',
+    partial: 'The change was made, but the check still finds a problem. Nothing was undone.',
+    partialNext: 'The steps below are updated. Do the next one.'
+  },
+  checkNowAfter: 'Check now',
+
+  /** The SQL port step. */
+  portTitle: 'Tell the recorder which port SQL Server uses',
+  portLabelFound: (port: number) => `Found ${port} (read from this PC)`,
+  portLabelOther: (port: number) => `Port to use (Unravis found ${port} on this PC)`,
+  portLabelNone: 'SQL Server port',
+  portDifferent: 'Use a different port',
+  portUseFound: (port: number) => `Use the one found (${port})`,
+  portNone: 'Unravis could not read the port from this PC, so type it. It is the TCP port number of your SQL Server, such as 1433 or 1655. Not sure? Ask whoever runs SQL Server.',
+  portBad: 'A port is a number from 1 to 65535.',
+  portNeed: 'Type a port from 1 to 65535 first.',
+  portReading: 'Reading the port from this PC...',
+  portNotListening: 'SQL Server is set to this port, but nothing answers on it right now. Start SQL Server, then use this port.',
+
+  /** The SQL grant step: copy only, never run by Unravis. */
+  grantTitle: 'Run the grant in SQL Server Management Studio',
+  grantWho: 'This step is for whoever looks after your SQL Server (your IT person). It lets the recorder read SQL performance numbers. Until it is done, SQL is not recorded; everything else is.',
+  grantOpen: 'Open a new query window on the SQL Server, paste the script, run it.',
+  grantWorked: 'SSMS says Commands completed successfully. It is safe to run twice. Your data is not changed.',
+  grantCannot: 'Unravis cannot run this one for you. The Blackbox only prints it and never signs in to SQL Server as an administrator. A SQL administrator runs it, or you do in SSMS.',
+  grantCopyNote: 'Copy a note for the SQL administrator',
+  grantCopiedNote: 'Copied the note',
+  grantAck: 'I ran it. Go on to the next step',
+  grantAckHint: 'The check cannot see the grant until SQL is on (the next step confirms it).',
+  grantAcked: 'You marked this as done. The check cannot confirm it until SQL is on. It will tell you then if SQL still refuses.',
+  grantUndo: 'Undo',
+  grantRefused: 'SQL Server still refuses the recorder. Run the grant again, or ask your SQL administrator.',
+  grantOther: 'Rather use a SQL Server login of your own?',
+  grantChange: 'Change the sign-in',
+  grantScriptLabel: 'Copy the grant script',
+  grantNoScript: 'Unravis does not have the grant script ready for this SQL Server. The guided steps for SQL Server print it.',
+  grantOpenGuide: 'Open the guided SQL steps',
+  grantScriptHead: 'Copy the grant script',
+  grantNote: (script: string) => 'Hello,\n\nPlease run this script on the SQL Server as an administrator (in SQL Server Management Studio). It lets the Unravis Blackbox recorder read SQL Server activity. It only grants read rights and is safe to run twice. It changes no data.\n\n' + script + '\n\nThank you.',
+
+  /** Skipped, optional and fine rows. */
+  skippedHead: (n: number, names: string) => `${n} check${n === 1 ? ' was' : 's were'} skipped: ${names}. A skipped check is not a pass.`,
+  fullConsent: 'Unravis will ask Windows for administrator approval, then run the full health check with administrator rights, so the two checks that were skipped can run. The check only reads; nothing is changed.',
+  fullButton: 'Run the full check with approval',
+  failedFull: 'Let Unravis run the full check with Windows approval.',
+  snapshotTitle: 'Still stuck? Save the recorder\u2019s own notes for support.',
+  snapshotNote: 'This saves a copy of what the recorder recorded and its log into one folder. It changes nothing.',
+  snapshotButton: 'Save a snapshot for support',
+  snapshotBusy: 'Saving the snapshot...',
+  snapshotSaved: (dir: string, size: string) => `Saved ${size} to ${dir}. Send that folder to support.`,
+  snapshotFailed: 'The snapshot could not be saved. Nothing was changed.',
+  snapshotFailedNext: 'Try again in a minute.',
+  fullRunning: 'Running the full check as administrator...',
+  fullNotBuilt: 'Unravis cannot run the full check for you in this version yet. Use the command below instead.',
+  fullDone: 'The full check finished. The skipped checks now have results.',
+  couldNotCheck: 'Could not check',
+  needsAdmin: 'Needs administrator rights, so it was not checked.',
+  notSetUp: 'Not set up. Optional.',
+  notInUse: 'Not in use, optional',
+  notInUseRow: 'Not set up. Nothing is broken.',
+  fine: 'Fine',
+  fineAdmin: 'Fine. Checked as administrator.',
+  fineRow: 'Fine',
+  coverNote: (host: string) => `This check reads ${host} only. It cannot see other servers.`,
+  coverHelp: 'What this check does not cover',
+  coverHelpText: 'Not covered: other servers, whether SQL Server itself is healthy, and anything that needs administrator rights unless you approve the full check. It reads and never changes.',
+
+  /** The doctor on another server. */
+  remoteTitle: (name: string) => `The check has to run on ${name}`,
+  remoteNote: (name: string) => `Unravis can only check the PC it runs on. ${name} is another server, so a person there has to run it. Nothing here changes ${name}.`
+};
+
+/** Plain titles of the twelve checks. */
+export const CHECK_TITLE: Record<string, string> = {
+  'elevation': 'Administrator rights', 'host-service': 'Recorder service', 'recording': 'Recording', 'settings': 'Settings file',
+  'sql-service': 'SQL service', 'sql-reader': 'SQL reader', 'sql-port': 'SQL Server port', 'sql-install-record': 'SQL install record',
+  'mongo': 'MongoDB', 'redis': 'Redis', 'program-folder-rights': 'Program folder rights', 'leftovers': 'Leftover files'
+};
+
+/** The headline of one failing check (check id + "." + reason). A reason with no line of its own uses the title of the check. */
+export const CHECK_HEAD: Record<string, string> = {
+  'host-service.not-installed': 'The recorder is not installed on this PC',
+  'host-service.stopped': 'The recorder is not running',
+  'host-service.stopped-by-person': 'The recorder was stopped on purpose',
+  'host-service.start-disabled': 'The recorder is switched off in Windows',
+  'recording.folder-missing': 'The recordings folder is missing',
+  'recording.no-samples': 'Nothing is being recorded yet',
+  'recording.late': 'The recorder has stopped recording',
+  'settings.invalid': "The recorder's settings file is damaged",
+  'sql-service.not-installed': 'SQL recording is not set up on this PC',
+  'sql-service.stopped': 'SQL recording is switched off',
+  'sql-reader.login': 'SQL Server refused the recorder',
+  'sql-reader.denied': 'SQL Server refused the recorder',
+  'sql-reader.rights': 'SQL Server refused the recorder',
+  'sql-port.port-not-set': 'The recorder cannot find SQL Server',
+  'sql-port.nothing-listening': 'The recorder cannot find SQL Server'
+};
+
+/** What a step is, in plain words, by the recorder command it runs. Used when the step has no consent text from the recorder. */
+export const STEP_WORDS: Record<string, { title: string; does: string; worked: string }> = {
+  'start': { title: 'Start the recorder', does: 'It only starts the recorder service.', worked: 'The command finishes without an error. Recording resumes within about 15 seconds.' },
+  'install': { title: 'Install the recorder on this PC', does: 'It adds the recorder service and starts it. It prints a read key once.', worked: 'It prints a read key once. Keep it. Then the service is running.' },
+  'install-sql': { title: 'Add the SQL recording service', does: 'It only adds the recorder’s own SQL service. It changes nothing in SQL Server.', worked: 'It says the SQL service is installed and prints the grant script for the next step.' },
+  'enable-sql': { title: 'Turn SQL recording on', does: 'It starts the SQL reader with the recorder’s own Windows login.', worked: 'It says SQL collection is on. The first samples show in a minute.' },
+  'apply': { title: 'Rewrite the settings file', does: 'It writes the recorder’s settings file again and restarts the recorder. Your recordings are not touched.', worked: 'It says the settings were saved and the recorder restarted.' },
+  'update': { title: 'Update the recorder', does: 'It replaces the recorder program with the newer one that came with Unravis.', worked: 'It says the recorder was updated and is running.' },
+  'sc.exe': { title: 'Let Windows start the service', does: 'It switches the service from disabled to automatic start. It changes nothing else.', worked: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
+  'config': { title: 'Change one recorder setting', does: 'It saves one setting in the recorder’s settings file. It does not touch SQL Server.', worked: 'It says the setting was saved.' },
+  'sql-fetch-cert': { title: 'Trust the SQL Server certificate', does: 'It reads the certificate SQL Server shows and saves its fingerprint for the recorder.', worked: 'It says the certificate was saved.' },
+  'remove-sql': { title: 'Remove the old SQL service record', does: 'It removes the recorder’s own SQL service. It changes nothing in SQL Server.', worked: 'It says the SQL service was removed.' },
+  'doctor': { title: 'Run the full check', does: 'It runs the same read-only check again with administrator rights, so the skipped checks can run. It changes nothing.', worked: 'It prints one line per check and the steps for anything not fine.' }
+};
+
+/** Every approved text, for the copy lint test. */
+export function doctorLintEntries(): LintEntry[] {
+  const out: LintEntry[] = [];
+  const add = (id: string, text: string) => out.push({ id: 'doctor.' + id, text });
+  const walk = (prefix: string, value: unknown) => {
+    if (typeof value === 'string') add(prefix, value);
+    else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) walk(prefix + '.' + k, v);
+  };
+  walk('DOC', DOC);
+  // The words with a number or a name in them, built with sample arguments.
+  add('runningSub', DOC.runningSub('WEB-A'));
+  add('runningLooking', DOC.runningLooking('recorder service, recording'));
+  add('subFine', DOC.subFine(7));
+  add('subSkipped', DOC.subSkipped(2));
+  add('subWarnSkipped', DOC.subWarnSkipped(2));
+  add('subSteps', DOC.subSteps(2));
+  add('subAlsoStops', DOC.subAlsoStops('Recording'));
+  add('stale', DOC.stale(12));
+  add('partialBanner', DOC.partialBanner('Start the recorder'));
+  add('warnTitle', DOC.warnTitle('Program folder rights'));
+  add('sqlLeft', DOC.sqlLeft(3, 4));
+  add('thenCount', DOC.thenCount(2));
+  add('thenLeft', DOC.thenLeft(3));
+  add('later', DOC.later(2, 1));
+  add('copyLabel', DOC.copyLabel('unravis-blackbox start'));
+  add('waitCounter', DOC.waitCounter('2:59'));
+  add('portLabelFound', DOC.portLabelFound(1433));
+  add('portLabelOther', DOC.portLabelOther(1433));
+  add('portUseFound', DOC.portUseFound(1433));
+  add('skippedHead', DOC.skippedHead(2, 'SQL install record and Program folder rights'));
+  add('coverNote', DOC.coverNote('WEB-A'));
+  add('snapshotSaved', DOC.snapshotSaved('C:\\ProgramData\\UnravisBlackbox\\snapshots', '1.2 MB'));
+  add('remoteTitle', DOC.remoteTitle('web-b'));
+  add('remoteNote', DOC.remoteNote('web-b'));
+  for (const [k, v] of Object.entries(CHECK_HEAD)) add('head.' + k, v);
+  for (const [k, v] of Object.entries(CHECK_TITLE)) add('title.' + k, v);
+  for (const [k, v] of Object.entries(STEP_WORDS)) { add('step.' + k + '.title', v.title); add('step.' + k + '.does', v.does); add('step.' + k + '.worked', v.worked); }
+  return out;
+}

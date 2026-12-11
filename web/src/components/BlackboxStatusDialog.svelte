@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { BlackboxItem, HelpScripts, ThisPc, Tone } from '../lib/blackbox';
   import { needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
-  import { adminButton, button, dbMode, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
+  import { adminButton, button, dbMode, doctorScreen, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
   import { editConnection, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
   import { guideButtons, guideId, guideKind, guideWords } from '../lib/blackboxStatusGuide';
   import { statusRun } from '../lib/blackboxStatusRun.svelte';
@@ -12,6 +12,9 @@
   import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
   import { FORM } from '../lib/copy/blackboxConnectionCopy';
   import { BBW_TEXT } from '../lib/copy/blackboxWholeCopy';
+  import { DOC } from '../lib/copy/blackboxDoctorCopy';
+  import { doctor } from '../lib/blackboxDoctorRun.svelte';
+  import Doctor from './BlackboxDoctor.svelte';
   import Chip from './BlackboxStatusChip.svelte';
   import Overview from './BlackboxStatusOverview.svelte';
   import Detail from './BlackboxStatusDetail.svelte';
@@ -32,7 +35,7 @@
     /** Which drives are watched (this PC only), read by the panel and polled while the status is open. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
   } = $props();
-  const initialNav = (): Screen[] => initial ? initial.view === 'detail' ? [initial] : [screenFor(initial.id), initial] : [];
+  const initialNav = (): Screen[] => initial ? initial.view === 'detail' || initial.view === 'doctor' ? [initial] : [screenFor(initial.id), initial] : [];
   let nav = $state(untrack(initialNav));
   let dialog: HTMLDialogElement;
   let body: HTMLElement;
@@ -59,6 +62,10 @@
   }, session));
   const status = runner.state;
   const screen = $derived(nav.at(-1));
+  const doctorOpen = $derived(screen?.view === 'doctor');
+  /** Check this PC is offered for this PC only: the recorder it asks is the one on this computer. */
+  const canDoctor = $derived(item.thisPc && pc.installed !== false);
+  const trouble = $derived(cards.some(needsYou));
   const card = $derived(cards.find((c) => c.id === screen?.id));
   const mode = $derived(card ? dbMode(card, session) : 'unknown');
   const rec = $derived(recorderMode(item, pc, session));
@@ -159,7 +166,8 @@
     event.preventDefault();
     event.stopPropagation();
     const openHelp = dialog.querySelector<HTMLElement>('[aria-expanded="true"][data-act="help"]');
-    if (status.waiting) runner.cancelWaiting();
+    if (doctorOpen && doctor.state.fixing) doctor.cancelWait();
+    else if (status.waiting) runner.cancelWaiting();
     else if (openHelp) { openHelp.click(); openHelp.focus(); }
     else if (pending) void answerAsk('keep');
     else if (status.stop) void runner.perform(button('stop-no', BB_TEXT.stopKeep), screen);
@@ -212,7 +220,8 @@
     }
     void runner.perform(b, screen, showGuide, kind);
   }
-  const footer = $derived(!card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
+  const footer = $derived(doctorOpen ? []
+    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : canDoctor && !trouble ? [button('doctor-foot', DOC.checkPc, 'quiet', doctorScreen('doctor-foot'))] : []
     : recorded ? [button('open-status', APPROVAL.openStatus, 'primary'), button('done-close', APPROVAL.close)]
     : form ? [button('test', FORM.test), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
@@ -251,10 +260,14 @@
     <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} />{/if}</h2>
   </div>
   <div class="pop-body" bind:this={body}>
-    {#if screen && card}
+    {#if screen && doctorOpen}
+      <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' ? 'sql' : 'status'}
+        onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(back)} onRecorder={() => navigate(screenFor('recorder'))}
+        onSignIn={() => navigate(screenFor('sql', 'sub:db-change', 'sql-setup'))} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
+    {:else if screen && card}
       {#key screen.id + ':' + screen.view}
         {#if screen.view === 'detail'}
-          <Detail {card} {item} {pc} {mode} {rec} {zone} {when} {session} checked={status.checked[card.id]} {next} guide={showGuide ? guideContent : undefined}
+          <Detail {card} {item} {pc} {mode} {rec} {zone} {when} {session} onDoctor={canDoctor ? () => navigate(doctorScreen('doctor-' + card.id, card.id)) : undefined} checked={status.checked[card.id]} {next} guide={showGuide ? guideContent : undefined}
             fixed={status.fixed} ask={!!pending} bind:dirty bind:picker onSaved={onRefresh} {disks} {onDisks} openDisk={() => navigate(screenFor('disk', 'goto-disk'))} />
         {:else}
           <div class="detail-wrap">
@@ -277,7 +290,7 @@
         {/if}
       {/key}
     {:else}
-      <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))}
+      <Overview {cards} onDoctor={canDoctor && trouble ? () => navigate(doctorScreen('doctor-why')) : undefined} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))}
         {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
     {/if}
   </div>

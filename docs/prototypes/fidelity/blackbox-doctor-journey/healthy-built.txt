@@ -1,0 +1,24 @@
+×
+web-a
+This PC
+No problems found in what could be checked
+
+8 checks fine. 2 could not run without administrator rights.
+
+Check now
+Checked just now 11 Dec, 21:59 on web-a (this PC)
+2 checks were skipped: Program folder rights and Leftover files. A skipped check is not a pass.
+
+Unravis will ask Windows for administrator approval, then run the full health check with administrator rights, so the two checks that were skipped can run. The check only reads; nothing is changed.
+
+Run the full check with approval
+Can't run it here? Copy the command
+Could not check
+2
+Not in use, optional
+2
+Fine
+8
+?
+This check reads web-a only. It cannot see other servers.
+Back
