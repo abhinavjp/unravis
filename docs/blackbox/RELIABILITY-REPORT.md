@@ -66,8 +66,8 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 
 The Salt read verb `blackbox.doctor` is not built (the Salt tool is not in `develop` yet). Everything it needs already exists:
 
-- Command to run on the target (Windows, read-only, safe without elevation): `unravis-blackbox.exe doctor --json` (path: the installed recorder, `C:\Program Files\Unravis Blackbox\unravis-blackbox.exe` unless the install folder was changed).
+- Command to run on the target (Windows, read-only, safe without elevation): `unravis-blackbox.exe doctor --json` (the installed recorder's own exe; use the path from the install, not a guessed one).
 - It reads only; it never writes, starts, stops or changes anything. Without administrator rights it reports the admin-only checks as skipped, never as passed.
-- Output: one JSON document on stdout (`checks[]` with `id`, `status`, `reasonCode`, `say`, `fix`, plus the overall verdict). Exit code 0 means ok; 1 means degraded or failing (still valid output, do not treat it as a command failure).
-- Safety: cap the output at 128 KiB, run with a 10-15 s timeout, strip control characters, and show only `say` and `fix` text to people and AI hosts (the doctor's closed catalogue; account names appear only in the local copy, never forwarded). The app already does exactly this in `internal/blackbox/program_doctor.go` and `internal/server/blackbox_doctor.go`: model the verb on them and on the existing read verb for the SQL status (`blackbox.sqlstatus`).
+- Output: one JSON document on stdout (`version`, `at`, `verdict`, `elevated`, and `checks[]` with `id`, `state`, `reason`, `say`, `fix[]`, `facts`). Exit code 0 means ok; 1 means degraded or failing (still valid output, do not treat it as a command failure).
+- Safety: cap the output at 128 KiB, run with a 10-15 s timeout, strip control characters, and show only `say` and `fix` (the closed catalogue sentences) to AI hosts; `facts` may name accounts or paths and stays local. The app already does exactly this in `internal/blackbox/program_doctor.go` and `internal/server/blackbox_doctor.go`: model the verb on them and on the existing read verb for the SQL status (`blackbox.sqlstatus`).
 - Not for remote writes: no fix is run by the verb. Fix steps are text for a person to run after their own approval.
