@@ -41,6 +41,10 @@
         {
           "label": "What's new",
           "text": "The What's new window now shows the whole headline of each release, without a cut-off line or a badge that wraps, and its height follows the slide you are on."
+        },
+        {
+          "label": "Blackbox",
+          "text": "While the recorder restarts after you change a Blackbox setting, the status now says it is applying your change, not that it is unreachable or stopped. The restart notice on the status screens comes in the next release."
         }
       ],
       "changes": [
@@ -102,7 +106,11 @@
         "Residual risks from the renderer security review",
         "Board hardening: validate item names from git paths, long estimates in minutes",
         "rc.89 CLI, MCP and Code Mode packs: compare ranking and fields, series groups, source coverage, patterns",
-        "BL-1040: the Blackbox can read another server's MongoDB after you accept it (pinned, warned, audited)"
+        "BL-1040: the Blackbox can read another server's MongoDB after you accept it (pinned, warned, audited)",
+        "What's new notes for rc.89 (command line, AI tools and Code mode reads; the screens come in rc.90)",
+        "Tool tests: on the local runner a failed command gets one more go, alone",
+        "BL-1048: name the item in a test title so its targeted run finds a test (release gate R4)",
+        "BL-1049: restart state: the status says Applying your change, not Unreachable, while the recorder restarts (backend, CLI, MCP, Code Mode)"
       ]
     },
     {
