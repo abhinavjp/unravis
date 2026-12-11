@@ -317,6 +317,30 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .wz-figs { margin: 0; padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 36px); }
 .wz-figs > summary { cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
 .wz-figs > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lv-wrap { display: grid; gap: 2px; margin: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 36px); padding-left: var(--space-3); border-left: 2px solid var(--line); min-width: 0; }
+.lv-saved { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); }
+.lv { margin: 0; padding: 0; border: 0; min-width: 0; }
+.lv legend { padding: 0 0 var(--space-1) 0; font-weight: 600; font-size: 13px; }
+.lv-o { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; min-height: 32px; padding: 2px 6px 2px 0; cursor: pointer; font-size: 13px; }
+.lv-o.off { color: var(--text-2); cursor: default; }
+.lv-o.sel .lv-n { font-weight: 600; }
+.lv-o input[type="radio"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.lv-c { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.lv-o.all .lv-c { color: var(--warn); font-weight: 600; }
+.lv-reason { margin: 0; font-size: 13px; color: var(--text-2); }
+.lv-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.lv-say { margin: 0; font-size: 13px; color: var(--text); }
+.lv-say.pend { margin-top: var(--space-1); padding: 6px 10px; border-left: 3px solid var(--line-strong, var(--line)); }
+.lv-more > summary { cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+.lv-more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lv-more-body { display: grid; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2); font-size: 13px; }
+.lv-more-body p { margin: 0; }
+.lv-cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lv-cmp th, .lv-cmp td { padding: 6px 8px; border-top: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; vertical-align: top; }
+.lv-cmp thead th { border-top: 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.lv-cmp tbody th { font-weight: 400; color: var(--text-2); }
+.lv-cmp td { font-weight: 600; }
+.lv-code { margin: 0; padding: var(--space-3); background: var(--bg); border: 1px solid var(--control-line, var(--line)); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .figs { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .fig { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; font-size: 12px; border-top: 1px solid var(--line); }
 .fig:first-child { border-top: 0; }
@@ -345,7 +369,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
   .cap textarea, .fields textarea { min-height: 96px; }
   .opt, .pre { min-height: 44px; }
   .wz-h { min-height: 48px; }
-  .wz-figs > summary { min-height: 44px; }
+  .wz-figs > summary { min-height: 44px; } .lv-wrap { margin-left: 0; } .lv-o { min-height: 44px; } .lv-o input[type="radio"] { width: 22px; height: 22px; } .lv-more > summary { min-height: 44px; }
   .linkbtn { min-height: 44px; }
   .showpw, .fld .showpw { min-height: 44px; }
   .showpw input { width: 22px; height: 22px; }
@@ -819,7 +843,7 @@ const SQL13 = ['Batch requests per second', 'User connections', 'Lock waits per 
 const RROWS = [
   { id: 'machine', t: 'The whole machine', d: 'Processor, memory, disk and network of this server.', tag: 'always on', f: ['Core figures', 'Processor detail', 'Memory detail', 'Disk detail', 'Network detail'] },
   { id: 'iis', t: 'Web server (IIS)', d: 'Queues and workers of your websites.', tag: 'when present', f: ['Requests waiting to reach a website', 'Activity in watched web app pools', 'ASP.NET requests and restarts', '.NET Framework memory and threads'] },
-  { id: 'processes', key: 'processes', t: 'Process list', d: 'The top 10 by processor and top 5 by memory, plus any you watch.', f: ['Busiest programs and programs you watch'] },
+  { id: 'processes', key: 'processes', t: 'Process list', d: 'The busiest programs, plus any you watch.', f: ['Busiest programs and programs you watch'] },
   { id: 'watched', t: 'Watched programs', d: 'Extra detail for the apps and services you watch.', tag: 'when present', f: ['.NET 10 processor and memory', 'Disk and memory activity for watched programs'] },
   { id: 'events', t: 'Selected Windows events', d: 'A fixed list of known trouble events, not every event. Never the message text.', tag: 'when present', f: ['System log', 'Application log'] },
   { id: 'logsCatalogue', key: 'logsCatalogue', t: 'IIS log catalogue', d: 'A list of log files, not what is in them.', f: ['Log file names, sizes and times'], extra: 'folders' },
@@ -916,12 +940,32 @@ const rowLive = (r, d) => (!r.key || !!d.ticks[r.key]) && !(r.extra === 'counter
 const sqlHostN = () => SQLH.filter((h) => pSaved('sql').ticks[h.key]).length;
 const pFigs = (d) => RROWS.reduce((n, r) => n + (r.id === 'sqlhost' ? sqlHostN() : rowLive(r, d) ? r.f.length : 0), 0);
 const pReset = (id, d) => { d.pinned = false; d.ticks = { ...PNL[id].pre[d.basedOn] }; if (id === 'recorder') { d.every = SNAP.intervalSeconds; d.folders = LOGF; } };
-const pSig = (id, d) => JSON.stringify([pPick(id, d), PNL[id].keys.map((k) => d.ticks[k] ? 1 : 0), d.every || 0, String(d.folders || '').trim(), String(d.counters || '').trim(), d.size || 0]);
+const pSig = (id, d) => JSON.stringify([pPick(id, d), PNL[id].keys.map((k) => d.ticks[k] ? 1 : 0), d.every || 0, d.scope || 'top10', String(d.folders || '').trim(), String(d.counters || '').trim(), d.size || 0]);
 const pDirty = (id) => pSig(id, pDraft(id)) !== pSig(id, pSaved(id));
 const pShort = (id, d) => { const pk = pPick(id, d); if (id === 'recorder') return PNAME[pk] + ', every ' + d.every + ' s'; if (id === 'sql' && pk === 'custom') { const s = sqlStat(d); return 'Custom, ' + s.hn + ' of 13 counters, ' + plural(s.n, 'extra check'); } return PNAME[pk]; };
 const TICKI = I('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), DASHI = I('<path d="M7 12h10"/>');
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 function figList(f, key, on, onf) { return '<ul class="figs">' + f.map((n, i) => { const o = onf ? onf(i) : on; return '<li class="fig' + (o ? '' : ' off') + '"><span class="m">' + (o ? TICKI : DASHI) + '</span><span>' + esc(n) + '</span><span class="fm">' + (onf ? (o ? '' : 'not recorded') : !key ? 'recorded on its own' : o ? '' : 'not recorded') + '</span></li>'; }).join('') + '</ul>'; }
+/* BL-1018 level picker under Process list: same words and markup as the built Recorder form. Costs are measured figures (14 MB a day at Top 10). */
+const LVL = [{ v: 'top5', n: 'Top 5', cpu: 5, mem: 3, day: 7, days: 7 }, { v: 'top10', n: 'Top 10 (default)', cpu: 10, mem: 5, day: 14, days: 7 }, { v: 'top20', n: 'Top 20', cpu: 20, mem: 10, day: 26, days: 7 }, { v: 'top50', n: 'Top 50', cpu: 50, mem: 25, day: 61, days: 7 }, { v: 'top100', n: 'Top 100', cpu: 100, mem: 50, day: 117, days: 7 }, { v: 'all', n: 'Every program (safety limit 600)', day: 490, days: 4 }];
+const lvName = (v) => ((LVL.find((l) => l.v === v) || LVL[1]).n.replace(' (default)', '').replace(' (safety limit 600)', ''));
+const lvDay = (v) => (LVL.find((l) => l.v === v) || LVL[1]).day + ' MB a day';
+const lvPend = (sv, v) => sv === v ? '' : v === 'all' ? 'Not saved yet. This lists every running program each time it records, about ' + lvDay('all') + '. Press Save to confirm.' : v === 'top10' ? 'Not saved yet. Press Save to go back to the Top 10, about ' + lvDay('top10') + '.' : 'Not saved yet. Press Save to record the ' + lvName(v) + ', about ' + lvDay(v) + '.';
+const LVMORE = ['Each Top level keeps that many of the busiest programs by processor, plus about half as many of the biggest by memory. Server speed is hardly touched: about 0.5 ms of work each time it records. The list of running programs is read again every time it records, so "every program" means every program running at that moment. The safety limit of 600 is fixed: any program beyond it is counted, not listed, and recording never stops.', 'Your existing recordings stay until the 2 GB history limit is reached; then the oldest go first. At the Top levels that is about 7 days. With every program it is about 4, so the oldest 3 days are removed sooner. A small quiet program can be missed below every program.', 'Saved for each program: its name, when it started, and how much processor and memory it uses. Never its path or command line.'];
+function lvPicker(id, d) {
+  const sv = (pSaved(id).scope || 'top10'), now = d.scope || 'top10', blocked = !d.ticks.processes ? 'pl' : ui.recOld ? 'old' : '';
+  const reason = blocked === 'old' ? 'This recorder is too old for this. Update the recorder first.' : blocked === 'pl' ? 'Nothing is recorded while Process list is off. Turn it on to choose.' : now === 'all' ? 'Every running program, up to 600. Keeps about 4 days, not 7.' : '';
+  const pend = blocked ? '' : lvPend(sv, now);
+  return '<div class="lv-wrap" data-levels>' + (blocked !== 'pl' ? '<p class="lv-saved" data-levels-saved>Saved now: ' + lvName(sv) + '.</p>' : '')
+    + '<fieldset class="lv" data-levels-group' + (blocked ? ' disabled' : '') + '><legend>How many programs to record, and disk used a day</legend>'
+    + LVL.map((l) => '<label class="lv-o' + (l.v === 'all' ? ' all' : '') + (blocked ? ' off' : '') + (!blocked && now === l.v ? ' sel' : '') + '"><input type="radio" name="scope-level" value="' + l.v + '" data-level="' + l.v + '"' + (!blocked && now === l.v ? ' checked' : '') + (blocked ? ' disabled' : '') + '><span class="lv-n">' + l.n + '</span><span class="lv-c">' + l.day + ' MB a day</span></label>').join('') + '</fieldset>'
+    + (reason ? '<p class="lv-reason" data-levels-reason>' + reason + '</p>' : '')
+    + (blocked === 'old' ? '<div class="lv-act"><button type="button" class="btn" data-act="levels-update" data-key="levels-update" data-levels-update>Update the recorder</button><span class="hint" role="status" aria-live="polite" data-levels-update-note></span></div>' : '')
+    + '<p class="lv-say' + (pend ? ' pend' : '') + '" role="status" aria-live="polite" data-levels-pending>' + pend + '</p>'
+    + '<details class="lv-more" data-levels-fold' + (ui.lvFold ? ' open' : '') + '><summary>' + (ui.lvFold ? 'Less detail' : 'Cost and history details') + '</summary><div class="lv-more-body"><table class="lv-cmp"><caption class="sr">What each level costs. One reading every 15 seconds, measured on 9 Dec 2026 on a PC with 608 programs.</caption><thead><tr><th scope="col">Level</th><th scope="col">Rows each time</th><th scope="col">Disk a day</th><th scope="col">History kept</th></tr></thead><tbody>'
+    + LVL.map((l) => '<tr><th scope="row">' + l.n + '</th><td>' + (l.cpu ? 'up to ' + (l.cpu + l.mem) : 'all, up to 600') + '</td><td>' + l.day + ' MB</td><td>' + l.days + ' days</td></tr>').join('') + '</tbody></table>'
+    + LVMORE.map((p) => '<p>' + esc(p) + '</p>').join('') + '<p class="hint">To see a change from a terminal (you still save it here):</p><pre class="lv-code">unravis blackbox record set --area recorder --process-scope top50</pre></div></details></div>';
+}
 function pRow(id, r, d) {
   const on = r.key ? !!d.ticks[r.key] : true, lock = !r.key, live = rowLive(r, d);
   /* A check that needs another is tied to it: the tag says so and the tick follows it. */
@@ -935,6 +979,7 @@ function pRow(id, r, d) {
   if (r.extra === 'counters' && on) h += '<div class="wz-extra"><label for="p-counters">Counters</label><textarea id="p-counters" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-counters e-p-counters">' + esc(d.counters) + '</textarea><span class="hint" id="h-p-counters">Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.</span><span class="f-err" id="e-p-counters" hidden></span></div>';
   if (r.extra === 'qsize' && on) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
   if (r.extra === 'qsize' && on) h += d.textOk ? '<p class="hint wz-extra" data-text-kept role="status">Query text is now recorded.</p>' : '<div class="wz-extra" data-text-consent><p class="hint">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.</p><div class="pk-bar"><button type="button" class="linkbtn" data-act="text-keep" data-id="' + id + '" data-key="text-keep">Keep query text</button><button type="button" class="linkbtn" data-act="text-cancel" data-id="' + id + '" data-key="text-cancel">Do not keep it</button></div></div>';
+  if (r.id === 'processes' && id === 'recorder') h += lvPicker(id, d);
   if (r.f) h += '<details class="wz-figs" data-k="' + r.id + '"' + (ui.capFold[id + ':' + r.id] ? ' open' : '') + '><summary>What is recorded</summary>' + (dRest ? '<p class="hint">' + esc(dRest) + '</p>' : '') + (r.note ? '<p class="hint">' + esc(r.note) + '</p>' : '') + figList(r.f, !!r.key, live, sh ? (i) => !!pSaved('sql').ticks[SQLH[i].key] : null) + '</details>';
   if (ui.tie && ui.tie.id === id && ui.tie.key === r.key) h += '<p class="tie-note" aria-hidden="true">' + esc(ui.tie.text) + '</p>';
   return h + '</div>';
@@ -1023,6 +1068,7 @@ function pChange(t, id) {
     if (!t.checked) { const kids = Object.keys(dep).filter((x) => dep[x] === k && d.ticks[x]); kids.forEach((x) => { d.ticks[x] = 0; }); if (kids.length) say = 'Also unticked ' + kids.map((x) => rowTitle(id, x)).join(' and ') + ', which needs it.'; }
     if (!d.ticks.qtext) d.textOk = 0; const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-tick="' + k + '"]', say ? { key: k, text: say } : null); pLive(say);
   }
+  else if (t.name === 'scope-level') { d.scope = t.value; pRepaint(id, '[data-level="' + t.value + '"]'); pLive(''); pBarSync(id); }
   else if (t.id === 'p-every') { d.every = Number(t.value); pEdited(id); }
   else if (t.id === 'p-size') { d.size = Number(t.value); pEdited(id); }
   else return false;
@@ -2538,6 +2584,7 @@ document.addEventListener('toggle', (e) => {
   if (t.id === 'cap') ui.capOpen[c.id] = t.open;
   else if (t.id === 'dk') ui.capOpen.drives = t.open;
   else if (t.id === 'cap-custom') ui.capCustom[c.id] = t.open;
+  else if (t.dataset && 'levelsFold' in t.dataset) { ui.lvFold = t.open; const sm = t.querySelector('summary'); if (sm) sm.textContent = t.open ? 'Less detail' : 'Cost and history details'; }
   else if (t.dataset && t.dataset.k) ui.capFold[c.id + ':' + t.dataset.k] = t.open;
 }, true);
 /* Any edit to a form clears the result line, resets the main button and cancels a running check. */
