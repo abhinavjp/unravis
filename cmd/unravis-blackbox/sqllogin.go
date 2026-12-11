@@ -341,8 +341,13 @@ func runSetupSQL(a answer, d deps, configPath string, src loginSource, windows, 
 		publishSignIn(d, cfg.Folder, blackbox.SQLSignInSQL, fields)
 	}
 	if enable || (wasRunning && !windows) {
-		if err := d.sqlMgr.EnableSQL(cfg, configPath, &warnings); err != nil {
+		reason, err := enableSQLChecked(d, cfg, configPath, &warnings)
+		if err != nil {
 			return a.failSQL(err)
+		}
+		if reason != "" {
+			sentence, _ := sqlHealthFailure(reason)
+			return a.failSQLReason(reason, "The login was saved. "+sentence)
 		}
 		fields["started"] = true
 	} else {
