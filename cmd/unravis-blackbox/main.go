@@ -844,6 +844,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if err := d.sqlMgr.EnableSQL(cfg, paths.ConfigPath); err != nil {
 			return ans.failSQL(err)
 		}
+		// FM-013: Running is not proof. If the service exits a moment later, say so instead of reporting success.
+		if reason, ok := sqlStaysUp(d.sqlMgr.Svc); !ok {
+			sentence, _ := sqlHealthFailure(reason)
+			return ans.failSQLReason(reason, sentence)
+		}
 		return ans.ok("The "+blackbox.SQLServiceName+" service is enabled and running. It samples only while the rights ceiling passes.",
 			map[string]any{"service": blackbox.SQLServiceName, "started": true})
 	case "remove-sql":

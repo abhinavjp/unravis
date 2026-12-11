@@ -1,0 +1,248 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"api-audit-explorer/internal/blackbox"
+)
+
+type fakeSQLHealthService struct {
+	states []blackbox.SvcState
+	errAt  int
+	err    error
+	calls  int
+	names  []string
+}
+
+func (f *fakeSQLHealthService) State(name string) (blackbox.SvcState, error) {
+	f.calls++
+	f.names = append(f.names, name)
+	if f.err != nil && (f.errAt == 0 || f.calls == f.errAt) {
+		return blackbox.SvcNotInstalled, f.err
+	}
+	if len(f.states) == 0 {
+		return blackbox.SvcRunning, nil
+	}
+	idx := f.calls - 1
+	if idx >= len(f.states) {
+		idx = len(f.states) - 1
+	}
+	return f.states[idx], nil
+}
+
+func (f *fakeSQLHealthService) Create(spec blackbox.ServiceSpec) error { return nil }
+func (f *fakeSQLHealthService) Start(name string) error                { return nil }
+func (f *fakeSQLHealthService) Stop(name string) error                 { return nil }
+func (f *fakeSQLHealthService) Delete(name string) error               { return nil }
+
+func withFastSQLHealthTiming(t *testing.T, window, poll time.Duration) *int {
+	t.Helper()
+	origWindow := sqlHealthWindow
+	origPoll := sqlHealthPoll
+	origSleep := sqlHealthSleep
+	sleeps := 0
+	sqlHealthWindow = window
+	sqlHealthPoll = poll
+	sqlHealthSleep = func(d time.Duration) {
+		sleeps++
+	}
+	t.Cleanup(func() {
+		sqlHealthWindow = origWindow
+		sqlHealthPoll = origPoll
+		sqlHealthSleep = origSleep
+	})
+	return &sleeps
+}
+
+func TestSQLStaysUp_StaysRunningThroughWindow(t *testing.T) {
+	sleeps := withFastSQLHealthTiming(t, 4*time.Millisecond, 500*time.Microsecond)
+	svc := &fakeSQLHealthService{
+		states: []blackbox.SvcState{
+			blackbox.SvcStartPending,
+			blackbox.SvcRunning,
+		},
+	}
+
+	reason, ok := sqlStaysUp(svc)
+	if !ok || reason != "" {
+		t.Fatalf("sqlStaysUp() = (%q, %v), want (\"\", true)", reason, ok)
+	}
+	wantPolls := int(sqlHealthWindow / sqlHealthPoll)
+	if svc.calls != wantPolls {
+		t.Fatalf("State calls = %d, want %d", svc.calls, wantPolls)
+	}
+	if *sleeps != wantPolls {
+		t.Fatalf("sleeps = %d, want %d", *sleeps, wantPolls)
+	}
+	for _, name := range svc.names {
+		if name != blackbox.SQLServiceName {
+			t.Fatalf("State called with %q, want %q", name, blackbox.SQLServiceName)
+		}
+	}
+}
+
+func TestSQLStaysUp_StopsOnThirdPollEvenIfLaterPollsRun(t *testing.T) {
+	withFastSQLHealthTiming(t, 4*time.Millisecond, 500*time.Microsecond)
+	svc := &fakeSQLHealthService{
+		states: []blackbox.SvcState{
+			blackbox.SvcRunning,
+			blackbox.SvcRunning,
+			blackbox.SvcStopped,
+			blackbox.SvcRunning,
+			blackbox.SvcRunning,
+			blackbox.SvcRunning,
+			blackbox.SvcRunning,
+			blackbox.SvcRunning,
+		},
+	}
+
+	reason, ok := sqlStaysUp(svc)
+	if ok || reason != sqlReasonServiceExited {
+		t.Fatalf("sqlStaysUp() = (%q, %v), want (%q, false)", reason, ok, sqlReasonServiceExited)
+	}
+	if svc.calls != 3 {
+		t.Fatalf("State calls = %d, want 3 (must fail on first non-running poll)", svc.calls)
+	}
+}
+
+func TestSQLStaysUp_StateError(t *testing.T) {
+	withFastSQLHealthTiming(t, 4*time.Millisecond, 500*time.Microsecond)
+	svc := &fakeSQLHealthService{
+		errAt: 2,
+		err:   errors.New("access denied"),
+	}
+
+	reason, ok := sqlStaysUp(svc)
+	if ok || reason != sqlReasonServiceUnreadable {
+		t.Fatalf("sqlStaysUp() = (%q, %v), want (%q, false)", reason, ok, sqlReasonServiceUnreadable)
+	}
+	if svc.calls != 2 {
+		t.Fatalf("State calls = %d, want 2", svc.calls)
+	}
+}
+
+func TestSQLStaysUp_NilService(t *testing.T) {
+	sleeps := withFastSQLHealthTiming(t, 4*time.Millisecond, 500*time.Microsecond)
+
+	reason, ok := sqlStaysUp(nil)
+	if !ok || reason != "" {
+		t.Fatalf("sqlStaysUp(nil) = (%q, %v), want (\"\", true)", reason, ok)
+	}
+	if *sleeps != 0 {
+		t.Fatalf("sleeps = %d, want 0", *sleeps)
+	}
+}
+
+func TestSQLHealthSentencesSafe(t *testing.T) {
+	for _, reason := range []string{sqlReasonServiceExited, sqlReasonServiceUnreadable} {
+		msg, ok := sqlHealthFailure(reason)
+		if !ok || msg == "" {
+			t.Fatalf("sqlHealthFailure(%q) = (%q, %v), want non-empty true", reason, msg, ok)
+		}
+		if strings.Contains(msg, `\`) {
+			t.Fatalf("sentence for %q contains backslash: %q", reason, msg)
+		}
+		if strings.Contains(msg, "Error") {
+			t.Fatalf("sentence for %q contains Error: %q", reason, msg)
+		}
+		if strings.Contains(msg, "C:") || strings.Contains(msg, "/") {
+			t.Fatalf("sentence for %q contains path-like text: %q", reason, msg)
+		}
+	}
+	if msg, ok := sqlHealthFailure("unknown"); ok || msg != "" {
+		t.Fatalf("sqlHealthFailure(unknown) = (%q, %v), want (\"\", false)", msg, ok)
+	}
+}
+
+func TestAnswerFailSQLReason(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	ans := answer{out: &out, err: &errBuf, asJSON: true}
+	code := ans.failSQLReason(sqlReasonServiceExited, sqlSentenceServiceExited)
+	if code != exitFail {
+		t.Fatalf("failSQLReason(json) = %d, want %d", code, exitFail)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
+	if got["ok"] != false || got["reason"] != sqlReasonServiceExited || got["message"] != sqlSentenceServiceExited {
+		t.Fatalf("json = %#v", got)
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	ans = answer{out: &out, err: &errBuf, asJSON: false}
+	code = ans.failSQLReason(sqlReasonServiceUnreadable, sqlSentenceServiceUnreadable)
+	if code != exitFail {
+		t.Fatalf("failSQLReason(text) = %d, want %d", code, exitFail)
+	}
+	if strings.TrimSpace(errBuf.String()) != sqlSentenceServiceUnreadable {
+		t.Fatalf("stderr = %q, want %q", errBuf.String(), sqlSentenceServiceUnreadable)
+	}
+}
+
+// TestMain removes the real waiting of the post-start health check from every test in this package.
+func TestMain(m *testing.M) {
+	sqlHealthSleep = func(time.Duration) {}
+	os.Exit(m.Run())
+}
+
+// exitingSQLSvc reports Running right after Start and Stopped afterwards: a service that dies a moment after the Service Control Manager said Running.
+type exitingSQLSvc struct {
+	*fakeSQLSvc
+	started bool
+	polls   int
+}
+
+func (s *exitingSQLSvc) Start(name string) error {
+	s.started = true
+	return s.fakeSQLSvc.Start(name)
+}
+
+func (s *exitingSQLSvc) State(name string) (blackbox.SvcState, error) {
+	if s.started {
+		s.polls++
+		if s.polls > 1 {
+			return blackbox.SvcStopped, nil
+		}
+	}
+	return s.fakeSQLSvc.State(name)
+}
+
+// FM-013: enable-sql must not report success when the SQL service exits after it was started.
+func TestEnableSQLFailsWhenServiceExitsAfterStart(t *testing.T) {
+	g := newSQLRig(t)
+	if c, out, errs := g.do("install-sql"); c != 0 {
+		t.Fatalf("install-sql: %d %s %s", c, out, errs)
+	}
+	g.d.sqlMgr.Svc = &exitingSQLSvc{fakeSQLSvc: g.svc}
+	c, out, _ := g.do("enable-sql", "--json")
+	if c != exitFail {
+		t.Fatalf("enable-sql reported success for a service that stopped again: %d %s", c, out)
+	}
+	got := jsonAnswer(t, out)
+	if got["ok"] != false || got["reason"] != sqlReasonServiceExited || got["message"] != sqlSentenceServiceExited {
+		t.Fatalf("wrong answer: %v", got)
+	}
+}
+
+// A service that stays up keeps the old success answer (the check must not break the good case).
+func TestEnableSQLSucceedsWhenServiceStaysUp(t *testing.T) {
+	g := newSQLRig(t)
+	if c, out, errs := g.do("install-sql"); c != 0 {
+		t.Fatalf("install-sql: %d %s %s", c, out, errs)
+	}
+	c, out, errs := g.do("enable-sql", "--json")
+	if c != 0 {
+		t.Fatalf("enable-sql: %d %s %s", c, out, errs)
+	}
+	if got := jsonAnswer(t, out); got["ok"] != true {
+		t.Fatalf("not ok: %v", got)
+	}
+}
