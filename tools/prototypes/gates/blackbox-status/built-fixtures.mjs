@@ -403,7 +403,7 @@ export async function configureBuilt(page, fixture, url) {
       ...(sqlNoLogin ? { sqlReason: 'login' } : {}),
       // The recorder's own words on how it signs in (a newer recorder): the prototype's default is its Windows login; the "many problems" and
       // "No access" data use the saved login blackbox_reader on sql01, which the app knows from its own record of the set-up.
-      sqlSignInFacts: true, recorderCapabilities: ['sql.perItemChecks', 'sql.signInFacts', 'sql.textAnyBase', 'sql.textPurge'],
+      sqlSignInFacts: true, recorderCapabilities: ['sql.perItemChecks', 'sql.signInFacts', 'sql.textAnyBase', 'sql.textPurge', 'record.processScope', 'disk.drives'],
       ...(() => {
         const typed = sqlSet.value;
         const saved = typed ? !typed.windows : sqlDenied;
