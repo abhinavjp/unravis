@@ -96,7 +96,7 @@ export async function configureBuilt(page, fixture, url) {
     await page.route('**/api/blackbox/' + path, async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
       if (flag !== undefined) stopped = flag;
-      if (path === 'this-pc/start') started = true;
+      if (path === 'this-pc/start') { started = true; handedOver.add('start'); }
       return route.fulfill({ json: body });
     });
   }
