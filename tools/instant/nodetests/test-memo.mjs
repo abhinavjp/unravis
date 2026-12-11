@@ -39,7 +39,9 @@ const run = async (modes, env = {}) => {
   try { const code = await runTests(entries(...modes), 2, (b) => out.push(b), false, false, false, memo); return { code, text: out.join(''), memo }; }
   finally { for (const k of Object.keys(env)) delete process.env[k]; Object.assign(process.env, saved); memo.close(); }
 };
-const skipped = (r, mode) => r.text.includes(`[skipped] ${cmd(mode)}`);
+const skipped = (r, mode) => { const yes = r.text.includes(`[skipped] ${cmd(mode)}`); if (!yes) lastWhy = `${mode}: ${new Memo({ root, file: memoFile }).decide(cmd(mode))}`; return yes; };
+let lastWhy = '';
+process.on('exit', (c) => { if (c) console.error('last memo decision: ' + lastWhy); });
 
 let n = 0;
 const ok = async (name, fn) => { await fn(); n++; console.log(`ok ${name}`); };

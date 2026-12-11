@@ -21,7 +21,8 @@ export function inputHash(root, rel, kind = 'file') {
   const abs = path.join(root, rel);
   try {
     const st = fs.statSync(abs);
-    if (st.isDirectory()) return 'd:' + sha(fs.readdirSync(abs).sort().join('\n'));
+    // a directory that was only stat-ed (an existence check, a path walk) depends on nothing inside it; only a listing does
+    if (st.isDirectory()) return kind === 'dir' ? 'd:' + sha(fs.readdirSync(abs).sort().join('\n')) : 'D';
     if (kind === 'dir') return 'absent';
     return 'f:' + sha(fs.readFileSync(abs));
   } catch { return 'absent'; }
