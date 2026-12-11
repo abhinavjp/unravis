@@ -57,7 +57,7 @@ func (c *statusCache) get(ctx context.Context, ask func(context.Context) ([]byte
 }
 
 // askStatusVerb runs `<verb> --json` without elevation, after the guard has approved the program.
-func askStatusVerb(ctx context.Context, elev Elevator, program string, guard func(string) (func(), error), verb string) ([]byte, error) {
+func askStatusVerb(ctx context.Context, elev Elevator, program string, guard func(string) (func(), error), verb string, extra ...string) ([]byte, error) {
 	if guard != nil {
 		release, err := guard(program)
 		if err != nil {
@@ -69,5 +69,5 @@ func askStatusVerb(ctx context.Context, elev Elevator, program string, guard fun
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	return elev.Run(ctx, program, []string{verb, "--json"}, false)
+	return elev.Run(ctx, program, append([]string{verb, "--json"}, extra...), false)
 }
