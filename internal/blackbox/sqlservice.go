@@ -887,12 +887,12 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 		return &InstallError{Reason: ReasonFolder, Stage: "data-folder", Message: "The SQL data folder could not be made and locked for the SQL service only.", Cause: cause}
 	}
 	created := false
- if err := os.Mkdir(dir, 0o700); err == nil {
-  created = true
-  undo.add(func() { _ = os.Remove(dir) })
- } else if !errors.Is(err, os.ErrExist) {
-  return folderErr(err)
- }
+	if _, serr := os.Lstat(dir); errors.Is(serr, os.ErrNotExist) {
+		created = true
+	}
+	if derr := ensureDir(dir, &undo); derr != nil {
+		return folderErr(derr)
+	}
 	// Lock AND own the folder before the service exists, so no SQL data is ever
 	// written somewhere ordinary users can read. SecureSQLDir verifies the ancestors
 	// and the existing children before it mutates anything (W7-03), then writes the

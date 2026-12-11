@@ -386,11 +386,11 @@ func TestCeilingRunsAtEveryConnect(t *testing.T) {
 	}
 }
 
-// TestPermissionFailureIsDeniedAndOwnerOnly: permission, login and ceiling
+// TestPermissionFailureIsDeniedAndOwnerOnly: permission and login
 // failures go straight to auto-off, which no later tick can clear.
 func TestPermissionFailureIsDeniedAndOwnerOnly(t *testing.T) {
 	now := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
-	for _, code := range []string{CodePermission, CodeLoginFailed, CodeTooManyRights} {
+	for _, code := range []string{CodePermission, CodeLoginFailed} {
 		q := &recQuery{replies: map[string][]Row{Statements["bb:waits"]: fakeWaitRows(1)}}
 		q.errFor = func(text string) error {
 			if text == Statements["bb:ceiling_role"] {

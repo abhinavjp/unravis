@@ -214,7 +214,7 @@ func RightsWarning(err error) string {
 	switch {
 	case errors.Is(err, ErrTooManyRights):
 		return "This SQL login has more rights than it needs to read server figures. Unravis still only reads."
-	case IsCeilingFailure(err) && Classify(err).Code != CodeLoginFailed:
+	case errors.Is(err, errCeilingUnreadable):
 		return "Unravis could not check all SQL login rights. Unravis still only reads."
 	default:
 		return ""

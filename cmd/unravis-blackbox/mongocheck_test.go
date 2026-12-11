@@ -228,13 +228,25 @@ func TestMongoCheckNeverLeaksSecretsOrRoles(t *testing.T) {
 		},
 	}
 	for i, dial := range cases {
-		_, _, _, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
-		if err == nil {
+		_, _, warning, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
+		if i == 0 {
+			// rc.90: wide rights are a warning, never a refusal.
+			if err != nil {
+				t.Fatalf("case 0: wide rights refused: %v", err)
+			}
+			if warning == "" {
+				t.Fatalf("case 0: no wide-rights warning")
+			}
+		} else if err == nil {
 			t.Fatalf("case %d: no error", i)
 		}
+		text := warning
+		if err != nil {
+			text += " " + err.Error()
+		}
 		for _, bad := range []string{checkUser, checkPass, "planted", "Action"} {
-			if strings.Contains(err.Error(), bad) {
-				t.Errorf("case %d: error %q carries %q", i, err, bad)
+			if strings.Contains(text, bad) {
+				t.Errorf("case %d: output %q carries %q", i, text, bad)
 			}
 		}
 	}
