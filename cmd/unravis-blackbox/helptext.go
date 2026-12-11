@@ -19,7 +19,7 @@ var helpGroups = []helpGroup{
 	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
 	{"Redis password and encryption (only when Redis on this machine asks for a password or needs TLS):", []string{"set-redis-password", "clear-redis-password", "set-redis-tls", "redis-status"}},
 	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
-	{"Other commands:", []string{"config", "status", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
+	{"Other commands:", []string{"config", "status", "doctor", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
 }
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
@@ -176,6 +176,13 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               the recorder is restarting (since HH:MM:SS)" and --json carries a
               restarting object. With no --folder given and the app not running,
               nothing extra is printed. Options: --folder <dir> --json`,
+	"doctor": `  doctor      Read-only: check every dependency of the recorder on this machine
+              (elevation, services, recording, settings, SQL service/reader/port/record,
+              Mongo, Redis, program folder rights, leftovers) and print the real
+              reason and ordered fix steps for anything not ok.
+              Usage: unravis-blackbox doctor [--config <file>] [--json]
+              Options: --config <file> --json
+              Example: unravis-blackbox doctor --json`,
 	"update-status": `  update-status  Read-only: say whether the installed program kept a previous copy
               (.old), whether an update is waiting to be confirmed, whether
               Unravis updates this recorder, and the self-update mode in the
