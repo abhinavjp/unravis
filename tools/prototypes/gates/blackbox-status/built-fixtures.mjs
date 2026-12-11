@@ -463,9 +463,10 @@ export async function configureBuilt(page, fixture, url) {
         .some(([key, area]) => world.sent.includes(key) && worksFor(area));
       if (item.thisPc && restartReason) {
         item.restarting = { since: '2026-12-03T12:16:00Z', reason: restartReason, waitingForWindows: false, elapsedSeconds: 0, graceSeconds: 90 };
-        item.state = { ...item.state, state: 'restarting', label: 'Applying your change', tone: 'idle', readiness: 'Partly ready' };
+        // The server keeps the reported disk pause while the recorder still answers during a restart.
+        if (state !== 'disk-low') item.state = { ...item.state, state: 'restarting', label: 'Applying your change', tone: 'idle', readiness: 'Partly ready' };
       }
-      item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state,
+      item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state: state === 'disk-low' ? 'running' : state,
         freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 44.5 : freeGB,
         ...(disksStatus() ? { disks: disksStatus() } : {}),
         gaps: fine ? 2 : snap.gaps, longestGapSeconds: fine ? 180 : snap.longestGapSeconds,

@@ -91,6 +91,16 @@ test('the recorder screen keeps Stop or Start in place, to be switched off', () 
   assert.deepEqual(keys(restarting({ reason: 'start' })), ['snap', 'start-rec']);
 });
 
+test('a recorder that still reports a disk pause during a restart keeps the disk actions', () => {
+  const pc = { installed: true, scanned: true, running: true };
+  const item = restarting({ reason: 'level' }, 'disk-low');
+  item.state.tone = 'bad';
+  const mode = recorderMode(item, pc);
+  assert.equal(mode, 'disk');
+  assert.deepEqual(detailButtons(card('recorder'), item, pc, 'unknown', mode, false).map((b) => b.key), ['snap', 'start-rec']);
+  assert.equal(recorderMode({ ...item, state: { ...item.state, tone: 'warn' } }, pc), 'on');
+});
+
 test('the words are the prototype words and pass the copy lint', () => {
   const proto = src('prototype', 'blackbox-status-charts-PROTOTYPE.html');
   for (const key of ['title', 'restart', 'slow', 'note', 'lateHead', 'late1', 'late2', 'cannot', 'whyWait', 'whyWindows', 'whyLate']) {
