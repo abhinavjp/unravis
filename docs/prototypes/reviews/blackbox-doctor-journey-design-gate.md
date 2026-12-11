@@ -49,3 +49,16 @@ Read BlackboxSqlCollect.svelte, BlackboxStatusSqlSetup.svelte, blackboxConnectio
 | Done/Check again duplicate "Check again" in footer | Rejected: headline button is sticky now |
 
 Stopped at two rounds. Nothing here is live-verified; all states are simulated.
+
+# v2.1 (nachi feedback: consent-based actions, seamless SQL path)
+Changes: skipped admin checks now have one consent button (simulated Windows prompt, results return in place, copy command only on decline or when approval is unavailable); every fix step the app can really do (start, folder via start, install, install-sql, enable-sql) shows the exact command, a consent line and "Ask Windows, then run it", Copy stays; SQL steps are one list that ticks itself via a quiet re-check every 10 s (simulated, in place, no screens, pauses while typing or hidden, stops on close); the grant is copy-only with a plain reason and a note for the SQL administrator. Real-code findings (internal/blackbox/thispc.go, cmd/unravis-blackbox/grant.go, internal/server/blackbox_doctor.go): the app can run Start, Install, SQL setup elevated through the approval helper; the grant is only ever printed; the doctor route runs un-elevated, so the elevated full check and a "re-check only these checks" mode are NEEDS-NEW-BACKEND; probe limiter is 30 per window.
+Precheck (final): FAIL 0.
+Round 3 (3 new fresh Sonnet reviewers on changed screens; replies r3-*.md). No Blocker. All three found the same Major: "Mark it done" on the grant gave a false tick and a dead end.
+| Finding | Result |
+|---|---|
+| Grant marked done shows "The check saw it", list dead end | Fixed: acknowledgement is not a tick and does not count as done; step reopens with "SQL Server still refuses the recorder"; Undo link |
+| "Mark it done" buried | Fixed: visible button "I ran it. Go on to the next step" |
+| Grant jargon, no consequence stated | Fixed: plain line for whoever looks after SQL Server, "Until it is done, SQL is not recorded; everything else is" |
+| Esc at the Windows prompt did not say declined | Fixed |
+| Stale timer after scenario switch | Rejected: harness only |
+Stopped after one round plus these fixes (verified with a scripted run: out-of-order run now ends with the reopened grant step).

@@ -41,8 +41,8 @@ function mk(id, state, reason) {
   const e = REG[id + '.' + reason] || REG['any.' + reason] || { say: '', fix: [] };
   return { id, state, reason: reason || '', say: e.say, fix: state === 'ok' ? [] : e.fix.slice() };
 }
-function evalChecks(pc) {
-  const el = pc.elevatedApp, c = [];
+function evalChecks(pc, elev) {
+  const el = pc.elevatedApp || !!elev, c = [];
   c.push(el ? mk('elevation', 'ok', '') : mk('elevation', 'warn', 'not-elevated'));
   c.push(pc.host === 'running' ? mk('host-service', 'ok', '') : mk('host-service', 'fail', pc.host === 'none' ? 'not-installed' : pc.host === 'disabled' ? 'start-disabled' : 'stopped'));
   c.push(pc.folder === 'missing' ? mk('recording', 'fail', 'folder-missing') : pc.host === 'none' ? mk('recording', 'fail', 'no-samples') : pc.host !== 'running' ? mk('recording', 'fail', 'late') : mk('recording', 'ok', ''));
@@ -116,5 +116,8 @@ const SCEN = {
   settings: { label: 'Settings damaged', pc: { settings: 'invalid' } },
   folder: { label: 'Recordings folder missing', pc: { folder: 'missing' } },
   login: { label: 'SQL login refused', pc: { sqlSvc: 'running', grant: false } },
-  wide: { label: 'Wide folder rights (warning)', pc: { rights: 'wide', elevatedApp: true } }
+  wide: { label: 'Wide folder rights (warning)', pc: { rights: 'wide' } }
 };
+
+const SQLIDS = ['sql-service', 'sql-reader', 'sql-port'];
+const PORT_HELP = 'Find the port first. In SQL Server Configuration Manager open SQL Server Network Configuration, then Protocols, then TCP/IP, then Properties, then the IP Addresses tab. The number next to TCP Port is the port. Not sure? Ask whoever runs SQL Server.';

@@ -15,10 +15,10 @@ const S = {
   theme: 'dark', guide: false, scen: 'healthy',
   pc: { ...BASE }, shown: null,
   clock0: mkClock(), t0: Date.now(), skew: 0,
-  opts: { runForMe: true, clipBlocked: false, failNext: false, speed: 'fast' },
+  opts: { runForMe: true, clipBlocked: false, failNext: false, speed: 'fast', auto: true, noApproval: false, autoMs: 10000 },
   ui: { drawer: false, dlg: null, stripDismissed: null, opener: null, toast: '', uac: null, helpOpen: {}, ask: null, busy: null, sqlLine: null },
   dlg: { item: 'web-a', stack: ['overview'] },
-  doc: { phase: 'none', res: null, prev: null, err: null, startAt: 0, copied: {}, sel: null, repeats: 0, runs: [], from: null, fixed: [], cmds: {}, port: '' },
+  doc: { phase: 'none', res: null, prev: null, err: null, startAt: 0, copied: {}, sel: null, repeats: 0, runs: [], from: null, fixed: [], cmds: {}, port: '', sqlSeen: {}, grantAck: false, adminKeep: null, checking: false, note: '', lastAt: 0, stepDone: [] },
   srv: { tab: 'admin', out: 'Windows PowerShell\nPS C:\\> ', draft: '' },
   timers: {}, _guideKey: null
 };
@@ -26,8 +26,8 @@ const now = () => S.clock0 + (Date.now() - S.t0) + S.skew;
 const hm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 function snap() { return JSON.parse(JSON.stringify(S.pc)); }
 S.shown = snap();
-function resetDoc() { clearTimeout(S.timers.run); clearInterval(S.timers.tick); S.doc = { phase: 'none', res: null, prev: null, err: null, startAt: 0, copied: {}, sel: null, repeats: 0, runs: [], from: null, fixed: [], cmds: {}, port: '' }; }
-function setScen(k) { S.form = null; clearTimeout(S.timers.runme); S.ui.runFail = null; S.ui.ask = null; S.ui.uac = null; S.ui.busy = null; if (S.ui.dlg && S.dlg) S.dlg.stack = ['overview']; S.scen = k; S.pc = { ...BASE, ...SCEN[k].pc }; S.shown = snap(); resetDoc(); S._guideKey = null; }
+function resetDoc() { clearTimeout(S.timers.runme); clearTimeout(S.timers.run); clearInterval(S.timers.tick); S.doc = { phase: 'none', res: null, prev: null, err: null, startAt: 0, copied: {}, sel: null, repeats: 0, runs: [], from: null, fixed: [], cmds: {}, port: '', sqlSeen: {}, grantAck: false, adminKeep: null, checking: false, note: '', lastAt: 0, stepDone: [] }; }
+function setScen(k) { S.form = null; S.ui.declined = null; clearTimeout(S.timers.runme); S.ui.runFail = null; S.ui.ask = null; S.ui.uac = null; S.ui.busy = null; if (S.ui.dlg && S.dlg) S.dlg.stack = ['overview']; S.scen = k; S.pc = { ...BASE, ...SCEN[k].pc }; S.shown = snap(); resetDoc(); S._guideKey = null; }
 
 /* ===== derived product status (this PC) ===== */
 function cardsOf(p) {
@@ -78,7 +78,7 @@ function remoteCards(id) {
 }
 
 /* ===== doctor: run, finish, derive ===== */
-const SPEED = { fast: 2200, slow: 11000, timeout: 15000, blocked: 1400, unreadable: 1400, old: 1200, unavailable: 800 };
+const SPEED = { rate: 600, fast: 2200, slow: 11000, timeout: 15000, blocked: 1400, unreadable: 1400, old: 1200, unavailable: 800 };
 const FAILS = {
   timeout: { say: 'The check did not finish in time.', next: 'Wait a minute and try again. If it keeps happening, run this on this PC.', cmd: 'unravis-blackbox doctor' },
   blocked: { say: 'The Blackbox program on this PC could not be verified, so the check was not run.', next: 'Reinstall the Blackbox from the Blackbox screen.' },
@@ -89,32 +89,60 @@ const FAILS = {
 };
 function startRun(from) {
   const d = S.doc;
-  if (d.phase === 'running') return;
+  if (d.phase === 'running' || d.checking) return;
   d.runs = d.runs.filter(t => now() - t < 60000);
-  if (d.runs.length >= 6) { d.phase = 'failed'; d.err = 'rate'; render(); return; }
+  if (d.runs.length >= 30) { if (from === 'auto') return; d.checking = false; d.phase = 'failed'; d.err = 'rate'; render(); return; }
   d.runs.push(now());
-  d.phase = 'running'; d.err = null; d.startAt = Date.now();
+  d.err = null; d.startAt = Date.now(); d.note = '';
   clearTimeout(S.timers.run); clearInterval(S.timers.tick);
-  S.timers.tick = setInterval(() => { if (S.doc.phase === 'running') render(); else clearInterval(S.timers.tick); }, 700);
-  S.timers.run = setTimeout(() => finishRun(), SPEED[S.opts.speed] || 2200);
-  render(); announce('Checking this PC.'); setTimeout(focusHead, 30);
+  if (d.res && d.phase === 'result') d.checking = true; else d.phase = 'running';
+  if (from !== 'auto') S.timers.tick = setInterval(() => { if (S.doc.phase === 'running' || S.doc.checking) render(); else clearInterval(S.timers.tick); }, 700);
+  const ms = from === 'auto' || from === 'runforme' ? 900 : (SPEED[S.opts.speed] || 2200);
+  S.timers.run = setTimeout(() => finishRun(from), ms);
+  render();
+  if (from !== 'auto') { announce('Checking this PC.'); setTimeout(focusHead, 30); }
 }
-function finishRun() {
+function finishRun(from) {
   const d = S.doc; clearInterval(S.timers.tick);
-  if (d.phase !== 'running') return;
+  if (d.phase !== 'running' && !d.checking) return;
   const sp = S.opts.speed;
-  if (FAILS[sp]) { d.phase = 'failed'; d.err = sp; render(); setTimeout(focusHead, 30); return; }
-  const checks = evalChecks(S.pc);
-  d.count = (d.count || 0) + 1; const res = { at: now(), checks, host: S.pc.hostName, ms: SPEED[sp], n: d.count };
+  if (FAILS[sp] && from !== 'runforme') {
+    d.checking = false;
+    if (from === 'auto') { d.note = 'Could not re-check just now. This list is from the last check.'; render(); return; }
+    d.phase = 'failed'; d.err = sp; render(); setTimeout(focusHead, 30); return;
+  }
+  const an = ingest(from);
+  d.checking = false; d.phase = 'result';
+  render();
+  if (from === 'auto') { if (d.stepDone.length) announce('Done: ' + d.stepDone.join(', ') + '.'); }
+  else { announce('Check finished. ' + verdictOf(an).title + '.'); setTimeout(focusHead, 30); }
+}
+/* One read-only pass. Administrator-only results from an approved full check are kept for the rows a normal pass cannot see. */
+function ingest(from, elev) {
+  const d = S.doc;
+  let checks = evalChecks(S.pc, elev);
+  if (elev) { d.adminKeep = {}; checks.forEach(c => { if (['sql-install-record', 'program-folder-rights', 'elevation'].includes(c.id)) d.adminKeep[c.id] = c; }); d.adminAt = now(); }
+  else if (d.adminKeep) checks = checks.map(c => (c.state === 'skipped' && c.reason === 'needs-admin' && d.adminKeep[c.id]) ? d.adminKeep[c.id] : c);
+  d.count = (d.count || 0) + 1;
+  const res = { at: now(), checks, host: S.pc.hostName, n: d.count, elev: !!elev };
   const an = analyse(checks);
   res.sig = an.roots.map(r => r.id + '.' + r.reason).join('|');
   const prevAn = d.res ? analyse(d.res.checks) : null;
-  d.fixed = prevAn ? prevAn.bad.filter(b => !an.bad.some(n => n.id === b.id)).map(b => TITLE[b.id]) : [];
-  d.repeats = d.res && d.res.sig === res.sig && res.sig ? d.repeats + 1 : 0;
-  d.prev = d.res; d.res = res; d.phase = 'result'; if (d.repeats === 0) d.copied = {}; d.sel = null;
+  const doneNow = prevAn ? prevAn.bad.filter(b => !an.bad.some(n => n.id === b.id)).map(b => TITLE[b.id]) : [];
+  d.stepDone = doneNow;
+  d.fixed = doneNow.length ? doneNow : (from === 'auto' ? d.fixed : []);
+  if (from !== 'auto') { d.repeats = d.res && d.res.sig === res.sig && res.sig ? d.repeats + 1 : 0; if (d.repeats === 0) d.copied = {}; }
+  d.prev = d.res; d.res = res; d.sel = null; d.lastAt = Date.now();
   S.shown = snap(); S.ui.sqlLine = null;
-  render(); announce('Check finished. ' + verdictOf(an).title + '.');
-  setTimeout(focusHead, 30);
+  return an;
+}
+function autoTick() {
+  const d = S.doc;
+  if (!S.opts.auto || !S.ui.dlg || !S.dlg || S.dlg.stack[S.dlg.stack.length - 1] !== 'doctor' || d.phase !== 'result' || d.checking || S.ui.uac || S.ui.busy || document.visibilityState === 'hidden') return;
+  if (Date.now() - d.lastAt < S.opts.autoMs) return;
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest('.dlg') && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+  startRun('auto');
 }
 function verdictOf(an) {
   if (an.roots.length) {
@@ -181,34 +209,39 @@ function cmdBox(key, text, where, ph) {
 }
 function copyPayload(key) {
   if (key === 'note' || key === 'note2') return remoteNote(S.dlg.item);
+  if (key === 'sqlnote') return 'Hello,\n\nPlease run this script on the SQL Server as an administrator (in SQL Server Management Studio). It lets the Unravis Blackbox recorder read SQL Server activity. It only grants read rights and is safe to run twice. It changes no data.\n\n' + SQL_GRANT + '\n\nThank you.';
   if (key.startsWith('grant')) return SQL_GRANT;
   const hit = S.doc.cmds[key];
   if (hit) return hit.cmd + (hit.ph ? ' ' + (S.doc.port || '') : '');
   return key;
 }
-function stepsHtml(root, isCurrent = true) {
-  const list = stepsFor(root), total = list.length;
-  let cur = list.findIndex((s, i) => !S.doc.copied[root.id + i] && !S.doc.copied['grant-' + root.id + i]);
-  if (cur < 0) cur = total - 1;
+function stepsHtml(root, isCurrent = true) { return renderSteps(stepsFor(root), root.id, isCurrent, null); }
+function renderSteps(list, rid, isCurrent, done) {
+  const total = list.length;
+  let cur = done ? list.findIndex((s, i) => !done[i] && !s.unknown) : list.findIndex((s, i) => !S.doc.copied[rid + i] && !S.doc.copied['grant-' + rid + i]);
+  if (cur < 0) cur = done ? total : total - 1;
   let h = '<ol class="steps">';
   list.forEach((s, i) => {
-    const key = root.id + i;
-    const later = i > cur && isCurrent;
-    const isCur = i === cur && isCurrent;
-    const copied = S.doc.copied[key] || S.doc.copied['grant-' + key];
+    const key = rid + i;
+    if (done && done[i]) { h += `<li class="step is-done"><span class="n ok" aria-hidden="true">\u2713</span><div class="step-t"><b>${esc(s.doneText || s.title)}</b><span class="tiny">Done. The check saw it.</span></div></li>`; return; }
+    const later = i > cur && isCurrent, isCur = (i === cur || (!!done && !!s.unknown)) && isCurrent;
     let body = '';
     if (s.kind === 'cmd') {
-      body = `<div class="step-t"><b>${esc(s.title)}</b><span class="where">${ic(s.where === 'admin' ? 'shield' : 'rec', 13)}${esc(WHERE[s.where])}</span></div>${cmdBox(key, s.cmd, s.where, s.ph)}`;
-      if (isCur && s.info.see) body += `<p class="see"><b>When it worked:</b> ${esc(s.info.see)}${i === total - 1 ? ' Then press Check again.' : ''}</p>`;
-      if (isCur && s.info.btn && S.opts.runForMe && !s.ph && s.where === 'admin') body += runMe(s, key);
+      body = `<div class="step-t"><b>${esc(s.title)}</b><span class="where">${ic(s.where === 'admin' ? 'shield' : 'rec', 13)}${esc(WHERE[s.where])}</span></div>${isCur && s.help ? `<p class="see">${esc(s.help)}</p>` : ''}${cmdBox(key, s.cmd, s.where, s.ph)}`;
+      if (isCur && s.info.see) body += `<p class="see"><b>When it worked:</b> ${esc(s.info.see)}${i === total - 1 && !done ? ' Then press Check now.' : ''}</p>`;
+      if (isCur && s.info.btn && !s.ph && s.where === 'admin') body += runMe(s, key);
     } else if (s.kind === 'ssms') {
       S.doc.cmds['grant-' + key] = { cmd: SQL_GRANT, ph: '' };
       const dc = S.doc.copied['grant-' + key];
       body = `<div class="step-t"><b>${esc(s.title)}</b><span class="where">${ic('rec', 13)}${esc(WHERE.ssms)}</span></div>
+        ${isCur ? '<p class="see">This step is for whoever looks after your SQL Server (your IT person). It lets the recorder read SQL performance numbers. Until it is done, SQL is not recorded; everything else is.</p>' : ''}${s.refused ? '<div class="inline-error" role="alert">SQL Server still refuses the recorder. Run the grant again, or ask your SQL administrator.</div>' : ''}
         <p class="see">Open a new query window on the SQL Server, paste the script, run it.</p>
         <div class="cmd"><code style="white-space:pre-wrap;font-size:12px">${esc(SQL_GRANT.split('\n').filter(l => !l.startsWith('--')).join('\n'))}</code><button class="cp" data-act="copy" data-k="grant-${key}" data-key="cp-grant-${key}" data-done="${dc ? 'true' : 'false'}" aria-label="Copy the grant script">${dc ? 'Copied' : 'Copy'}</button></div>
-        ${S.doc.sel === 'grant-' + key ? `<p class="note">Select the text below and copy it by hand.</p><textarea class="script" id="selbox" readonly rows="6" data-key="selbox">${esc(SQL_GRANT)}</textarea>` : ''}
-        ${isCur ? '<p class="see"><b>When it worked:</b> SSMS says Commands completed successfully. It is safe to run twice. Your data is not changed.</p><p class="see">Rather use a SQL Server login of your own? <button class="link" data-act="goto" data-to="sqlform" data-key="tosqlform2">Change the sign-in</button></p>' : ''}`;
+        ${S.doc.sel === 'grant-' + key ? `<p class="note">Select the text below and copy it by hand.</p><textarea class="script" id="selbox" readonly rows="6" data-key="selbox">${esc(SQL_GRANT)}</textarea>` : ''}`;
+      if (isCur) body += `<p class="see"><b>When it worked:</b> SSMS says Commands completed successfully. It is safe to run twice. Your data is not changed.</p>
+        <p class="see"><b>Unravis cannot run this one for you.</b> The Blackbox only prints it and never signs in to SQL Server as an administrator. A SQL administrator runs it, or you do in SSMS. <button class="link" data-act="copy" data-k="sqlnote" data-key="cp-sqlnote">${S.doc.copied.sqlnote ? 'Copied the note' : 'Copy a note for the SQL administrator'}</button></p>
+        ${s.acked ? '<p class="see"><b>You marked this as done.</b> The check cannot confirm it until SQL is on. It will tell you then if SQL still refuses. <button class="link" data-act="unack-grant" data-key="unack">Undo</button></p>' : (s.unknown ? '<div class="btnrow"><button class="secondary-button" data-act="ack-grant" data-key="ackgrant">I ran it. Go on to the next step</button><span class="tiny">The check cannot see the grant until SQL is on (the next step confirms it).</span></div>' : '')}
+        <p class="see">Rather use a SQL Server login of your own? <button class="link" data-act="goto" data-to="sqlform" data-key="tosqlform2">Change the sign-in</button></p>`;
     } else {
       body = `<div class="step-t"><b>${esc(s.title)}</b>${s.where ? `<span class="where">${esc(WHERE[s.where])}</span>` : ''}</div>${s.detail ? `<p class="see">${esc(s.detail)}</p>` : ''}${isCur && s.see ? `<p class="see">${esc(s.see)}</p><p class="see"><b>When it worked:</b> ${esc(s.done)}</p>` : ''}`;
     }
@@ -217,13 +250,40 @@ function stepsHtml(root, isCurrent = true) {
   return h + '</ol>';
 }
 function runMe(s, key) {
-  const a = S.ui.ask;
-  if (a && a.key === key) return `<div class="ask" role="group" aria-label="Run this for me">
-     <p><b>Windows will ask you to approve administrator access.</b> It will run:</p><p><code>${esc(s.cmd)}</code></p><p>${esc(s.info.does)} Choosing No changes nothing.</p>
-     <div class="runme"><button class="primary-button" data-act="ask-go" data-key="askgo">Ask Windows</button><button class="quiet-button" data-act="ask-cancel">Cancel</button></div></div>`;
-  if (S.ui.runFail === key) return `<div class="inline-error" role="alert">Windows ran it, but the change was refused. Nothing changed.<div class="btnrow" style="margin-top:8px"><button class="quiet-button" data-act="ask" data-k="${key}" data-key="run-${key}">Try again</button><span class="tiny">Or copy the command above and run it yourself.</span></div></div>`;
-  if (S.ui.busy === key) return `<p class="say" role="status">${s.info.btn === 'start' ? 'Starting. Windows may ask for approval. If you do not see it, check the taskbar.' : 'Working. Windows may ask for administrator approval.'}</p>`;
-  return `<div class="runme"><button class="quiet-button" data-act="ask" data-k="${key}" data-key="run-${key}">Run this for me\u2026</button><span class="tiny">This PC only. Windows asks first.</span></div>`;
+  if (!S.opts.runForMe) return '';
+  if (S.opts.noApproval) return '<p class="see">Windows approval is not available here, for example on a standard account. Copy the command and run it in an administrator window.</p>';
+  if (S.ui.busy === key) return '<p class="say" role="status">Windows approved. Running the command...</p>';
+  const fb = '<span class="tiny">Or copy the command above and run it yourself.</span>';
+  if (S.ui.runFail === key) return `<div class="inline-error" role="alert">Windows ran it, but the change was refused. Nothing changed.<div class="btnrow" style="margin-top:8px"><button class="quiet-button" data-act="ask-go" data-k="${key}" data-key="run-${key}">Try again</button>${fb}</div></div>`;
+  if (S.ui.declined === key) return `<div class="inline-error" role="alert">You did not approve it. Nothing changed.<div class="btnrow" style="margin-top:8px"><button class="quiet-button" data-act="ask-go" data-k="${key}" data-key="run-${key}">Ask again</button>${fb}</div></div>`;
+  return `<div class="consent"><p>Unravis will ask Windows for administrator approval, then run exactly the command above. ${esc(s.info.does)}</p><div class="runme"><button class="primary-button" data-act="ask-go" data-k="${key}" data-key="run-${key}">Ask Windows, then run it</button>${fb}</div></div>`;
+}
+function sqlSteps(an) {
+  const d = S.doc, by = an.by, svc = by['sql-service'], rd = by['sql-reader'], pt = by['sql-port'];
+  if (!svc) return null;
+  const seen = d.sqlSeen, out = [];
+  const add = (id, relevant, done, step) => { if (relevant || seen[id]) { if (relevant) seen[id] = true; out.push({ step, done }); } };
+  const notInst = svc.state === 'fail' && svc.reason === 'not-installed';
+  add('port', pt.state === 'fail', pt.state === 'ok', { ...cmdStep('unravis-blackbox config set probe.port <port>', 'admin'), help: PORT_HELP, doneText: 'The recorder knows the SQL Server port' });
+  add('install', notInst, svc.reason !== 'not-installed', { ...cmdStep('unravis-blackbox install-sql', 'admin'), doneText: 'The SQL recording service is added' });
+  if (rd.state === 'fail' && d.grantAck) { d.grantAck = false; d.grantRefused = true; }
+  if (rd.state === 'ok') d.grantRefused = false;
+  add('grant', svc.state === 'fail' || rd.state === 'fail', rd.state === 'ok', { kind: 'ssms', title: 'Run the grant in SQL Server Management Studio', unknown: rd.state !== 'fail' && rd.state !== 'ok', acked: !!d.grantAck, refused: !!d.grantRefused && rd.state === 'fail', doneText: 'SQL Server accepts the recorder' });
+  add('enable', svc.state === 'fail', svc.state === 'ok', { ...cmdStep('unravis-blackbox enable-sql', 'admin'), doneText: 'SQL recording is on' });
+  return { list: out.map(o => o.step), done: out.map(o => o.done) };
+}
+function sqlPlanHtml(an) {
+  const p = sqlSteps(an); if (!p || !p.list.length) return { html: '', n: 0, left: 0 };
+  return { html: renderSteps(p.list, 'sql', true, p.done), n: p.list.length, left: p.done.filter(x => !x).length };
+}
+function adminBlock(an) {
+  const n = an.admin.length, names = an.admin.map(c => TITLE[c.id]).join(' and ');
+  const head = `<div class="bundle"><b>${n} check${n === 1 ? ' was' : 's were'} skipped: ${esc(names)}. A skipped check is not a pass.</b>`;
+  const fb = m => `<span class="tiny">${m}</span><span class="where" style="justify-self:start">${ic('shield', 13)}${WHERE.admin}</span>${cmdBox('doctor-full', 'unravis-blackbox doctor', 'admin')}</div>`;
+  if (S.opts.noApproval) return head + fb('Windows approval is not available here, for example on a standard account. Run the full check yourself in an administrator window. It only reads.');
+  if (S.ui.busy === 'fullcheck') return head + '<p class="say" role="status">Windows approved. Running the read-only check...</p></div>';
+  if (S.ui.declined === 'fullcheck') return head + '<p class="say bad" role="alert">You did not approve it. Nothing ran.</p><div class="runme"><button class="primary-button" data-act="ask-full" data-key="fullcheck">Ask again</button></div>' + fb('Or run it yourself in an administrator window. It only reads.');
+  return head + '<p>Unravis will ask Windows for administrator approval and run a read-only check. It changes nothing.</p><div class="runme"><button class="primary-button" data-act="ask-full" data-key="fullcheck">Run the full check with approval</button></div></div>';
 }
 function rowText(c) {
   if (c.reason === 'needs-admin') return 'Needs administrator rights, so it was not checked.';
@@ -236,32 +296,38 @@ function resultView() {
   const hasProblems = an.roots.length > 0;
   if (hasProblems) d.everBad = true;
   const success = !hasProblems && !an.warn.length && !!d.everBad;
-  const fixedLine = d.fixed.length ? `<span>${ic('good', 14)} Fixed since the last check: <b>${esc(d.fixed.join(', '))}</b></span>` : '';
+  const fixedLine = d.fixed.length ? `<span>${ic('good', 14)} Done since the last check: <b>${esc(d.fixed.join(', '))}</b></span>` : '';
   const title = success ? (an.admin.length ? 'Fixed. Everything that could be checked is fine' : 'Fixed. Nothing wrong found on this PC') : v.title;
   const sub = success ? v.sub : (d.repeats === 1 && hasProblems ? 'Nothing changed since the last check. Did the command report an error in the PowerShell window you opened?' : d.repeats >= 2 && hasProblems ? 'Still the same after three checks. That happens. Checking again changes nothing on your PC.' : v.sub);
+  const sqlGo = (d.from === 'sqlsetup' || d.from === 'sqlform');
+  const el = Math.floor((Date.now() - d.startAt) / 1000);
   let h = `<div class="doc"><div class="headline ${v.tone}"><span class="big-ico">${ic(v.tone === 'good' ? 'good' : v.tone === 'warn' ? 'warn' : 'bad', 32)}</span>
     <div class="hl-txt"><h3 id="dt" tabindex="-1">${esc(title)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
-    <div class="hl-act">${success ? `<button class="primary-button" style="min-height:40px;font-size:14px" data-act="${(d.from === 'sqlsetup' || d.from === 'sqlform') ? 'continue-sql' : 'done'}" data-key="finish">${(d.from === 'sqlsetup' || d.from === 'sqlform') ? 'Continue with Collect SQL data' : 'Done'}</button><button class="btn" data-act="check" data-key="recheck">Check again</button>` : `<button class="btn strong" data-act="check" data-key="recheck">Check again</button>`}</div></div>`;
-  h += `<div class="doc-meta"><span>${age < 60000 ? 'Checked just now' : 'Checked'} <b>${hm(res.at)}</b> on <b>${esc(res.host)}</b> (this PC)${res.n > 1 ? ` \u00b7 check ${res.n}` : ''}</span>${fixedLine}</div>`;
-  if (stale) h += `<div class="stale" role="status">${ic('warn', 16)}<span>This result is ${mins} minutes old. The PC may have changed.</span><button class="btn" data-act="check" data-key="recheck2">Check again</button></div>`;
+    <div class="hl-act">${success ? `<button class="primary-button" style="min-height:40px;font-size:14px" data-act="${sqlGo ? 'continue-sql' : 'done'}" data-key="finish">${sqlGo ? 'Continue with Collect SQL data' : 'Done'}</button><button class="btn" data-act="check" data-key="recheck">Check now</button>` : `<button class="btn strong" data-act="check" data-key="recheck">Check now</button>`}</div></div>`;
+  h += `<div class="doc-meta"><span>${age < 60000 ? 'Checked just now' : 'Checked'} <b>${hm(res.at)}</b> on <b>${esc(res.host)}</b> (this PC)${res.n > 1 ? ` \u00b7 check ${res.n}` : ''}</span>${fixedLine}${d.checking ? `<span class="chk" role="status"><span class="spin"></span>Checking${el >= 8 ? ', taking longer than usual' : ''}...</span>` : (S.opts.auto && !stale ? '<span class="tiny">Re-checks by itself every 10 s while this is open.</span>' : '')}${d.note ? `<span class="tiny">${esc(d.note)}</span>` : ''}</div>`;
+  if (stale) h += `<div class="stale" role="status">${ic('warn', 16)}<span>This result is ${mins} minutes old. The PC may have changed.</span><button class="btn" data-act="check" data-key="recheck2">Check now</button></div>`;
+  const sqlActive = an.bad.some(c => SQLIDS.includes(c.id));
+  const roots = an.roots.filter(r => !SQLIDS.includes(r.id));
   if (hasProblems) {
-    const r = an.roots[0];
-    h += `<div><div class="next-h"><h4>Do this next</h4><span class="tiny">Copy each command and run it yourself. The check itself only reads.</span></div><p class="see" style="margin:0 0 8px">Administrator window: right-click the Start button, then choose Windows PowerShell (Admin) or Terminal (Admin). Windows asks you to approve it.</p>${stepsHtml(r)}</div>`;
-    for (const r2 of an.roots.slice(1)) h += `<details class="fold" style="border:1px solid var(--line)"><summary>Then: ${esc(HEAD[r2.id + '.' + r2.reason] || TITLE[r2.id])}<span class="count">${stepsFor(r2).length} step${stepsFor(r2).length === 1 ? '' : 's'}</span></summary><div style="padding:0 14px 14px">${stepsHtml(r2, false)}</div></details>`;
+    const plan = sqlActive ? sqlPlanHtml(an) : null;
+    const planLead = plan && plan.n ? `<div class="next-h"><h4>${roots.length ? 'Then' : 'Do this next'}: SQL recording</h4><span class="tiny">${plan.left} of ${plan.n} left. This list ticks itself when the check sees a step done.</span></div>${plan.html}` : '';
+    const nextSub = 'Copy each command and run it yourself, or let Unravis ask Windows to run it. The check itself only reads.';
+    const hint = '<p class="see" style="margin:0 0 8px">Administrator window: right-click the Start button, then choose Windows PowerShell (Admin) or Terminal (Admin). Windows asks you to approve it.</p>';
+    if (roots.length) h += `<div><div class="next-h"><h4>Do this next</h4><span class="tiny">${nextSub}</span></div>${hint}${stepsHtml(roots[0])}</div>`;
+    else if (plan && plan.n) h += `<div><div class="next-h"><h4>Do this next: SQL recording</h4><span class="tiny">${plan.left} of ${plan.n} left. This list ticks itself when the check sees a step done.</span></div><p class="see" style="margin:0 0 4px">${nextSub}</p>${hint}${plan.html}</div>`;
+    if (roots.length) { for (const r2 of roots.slice(1)) h += `<details class="fold" style="border:1px solid var(--line)"><summary>Then: ${esc(HEAD[r2.id + '.' + r2.reason] || TITLE[r2.id])}<span class="count">${stepsFor(r2).length} step${stepsFor(r2).length === 1 ? '' : 's'}</span></summary><div style="padding:0 14px 14px">${stepsHtml(r2, false)}</div></details>`; if (planLead) h += `<details class="fold" style="border:1px solid var(--line)"><summary>Then: SQL recording<span class="count">${plan.left} to do</span></summary><div style="padding:0 14px 14px">${plan.html}</div></details>`; }
     if (d.repeats >= 2) h += `<div class="bundle"><b>Still stuck? Send the recorder's own notes to support.</b><span class="tiny">This saves what the recorder recorded in the last 2 hours into one zip. It changes nothing.</span><span class="where" style="justify-self:start">${ic('shield', 13)}${WHERE.admin}</span>${cmdBox('bundle', 'unravis-blackbox bundle --since 2h', 'admin')}<span class="tiny">If a server admin runs this PC, send them the same text.</span></div>`;
   }
   for (const w of an.warn) h += `<div class="headline warn" style="min-height:0"><span class="big-ico">${ic('warn', 28)}</span><div class="hl-txt"><h3 style="font-size:16px">${esc(TITLE[w.id])}: a warning, not a problem</h3><p style="font-size:14px;color:var(--text)">${esc(w.say)}.</p><p>You do not have to do anything. The recorder works and nothing is blocked.</p></div></div>`;
-  if (!hasProblems && an.admin.length) h += `<div class="bundle"><b>${an.admin.length} checks were skipped. A skipped check is not a pass.</b><span class="tiny">They need administrator rights. To include them, run the full check in an administrator window. It only reads.</span><span class="where" style="justify-self:start">${ic('shield', 13)}${WHERE.admin}</span>${cmdBox('doctor-full', 'unravis-blackbox doctor', 'admin')}</div>`;
-  const openCould = false;
+  if (!hasProblems && an.admin.length) h += adminBlock(an);
   h += '<div class="folds">';
   if (an.admin.length || an.other.length) {
-    h += `<details class="fold" ${openCould ? 'open' : ''}><summary>${ic('off', 16)}Could not check<span class="count">${an.admin.length + an.other.length}</span></summary><ul class="rows">${an.admin.concat(an.other).map(c => `<li><b>${TITLE[c.id]}</b><span>${esc(rowText(c))}</span></li>`).join('')}
-      </ul></details>`;
+    h += `<details class="fold"><summary>${ic('off', 16)}Could not check<span class="count">${an.admin.length + an.other.length}</span></summary><ul class="rows">${an.admin.concat(an.other).map(c => `<li><b>${TITLE[c.id]}</b><span>${esc(rowText(c))}</span></li>`).join('')}${hasProblems && an.admin.length ? `<li class="blk">${adminBlock(an)}</li>` : ''}</ul></details>`;
   }
   const opt = [...new Set(an.optional.map(c => c.id.startsWith('sql') ? 'SQL Server' : TITLE[c.id]))];
   if (opt.length) h += `<details class="fold"><summary>${ic('off', 16)}Not in use, optional<span class="count">${opt.length}</span></summary><ul class="rows">${opt.map(n => `<li><b>${n}</b><span>Not set up. Nothing is broken.</span></li>`).join('')}</ul></details>`;
-  h += `<details class="fold"><summary>${ic('good', 16)}Fine<span class="count">${an.fine.length}</span></summary><ul class="rows">${an.fine.map(c => `<li><b>${TITLE[c.id]}</b><span>Fine</span></li>`).join('')}</ul></details></div>`;
-  h += `<div class="foot-note"><button class="help" data-act="help" data-k="cover" aria-expanded="${!!S.ui.helpOpen.cover}" aria-label="What this check does not cover">?</button><span>This check reads ${esc(res.host)} only. It cannot see other servers.</span></div>${S.ui.helpOpen.cover ? '<p class="helpnote">Not covered: other servers, whether SQL Server itself is healthy, and anything that needs administrator rights unless you run the full check. It reads and never changes.</p>' : ''}`;
+  h += `<details class="fold"><summary>${ic('good', 16)}Fine<span class="count">${an.fine.length}</span></summary><ul class="rows">${an.fine.map(c => `<li><b>${TITLE[c.id]}</b><span>Fine${d.adminKeep && d.adminKeep[c.id] ? '. Checked as administrator.' : ''}</span></li>`).join('')}</ul></details></div>`;
+  h += `<div class="foot-note"><button class="help" data-act="help" data-k="cover" aria-expanded="${!!S.ui.helpOpen.cover}" aria-label="What this check does not cover">?</button><span>This check reads ${esc(res.host)} only. It cannot see other servers.</span></div>${S.ui.helpOpen.cover ? '<p class="helpnote">Not covered: other servers, whether SQL Server itself is healthy, and anything that needs administrator rights unless you approve the full check. It reads and never changes.</p>' : ''}`;
   return h + '</div>';
 }
 function remoteNote(id) {
@@ -442,16 +508,25 @@ function guideHtml() {
    <label><input type="checkbox" data-act="opt" data-k="elevatedApp" ${S.pc.elevatedApp ? 'checked' : ''}> Unravis was started as administrator (the real app normally is not)</label></section>
   <section><h3>3. Make things go wrong <span class="sim-mark">simulated</span></h3>
    <label><input type="checkbox" data-act="opt" data-k="failNext" ${S.opts.failNext ? 'checked' : ''}> Fix commands fail (security software, wrong rights)</label>
+   <label><input type="checkbox" data-act="opt" data-k="noApproval" ${S.opts.noApproval ? 'checked' : ''}> Windows approval unavailable (standard account, policy)</label>
+   <label><input type="checkbox" data-act="opt" data-k="auto" ${S.opts.auto ? 'checked' : ''}> The check screen re-checks by itself every 10 s</label>
    <label><input type="checkbox" data-act="opt" data-k="clipBlocked" ${S.opts.clipBlocked ? 'checked' : ''}> Clipboard blocked (Copy cannot work)</label>
-   <label>The check behaves like: <select data-act="speed" aria-label="How the check behaves">${sel('fast', 'normal (2 s)')}${sel('slow', 'slow (11 s)')}${sel('timeout', 'times out (15 s)')}${sel('blocked', 'program cannot be verified')}${sel('unreadable', 'answer unreadable')}${sel('old', 'recorder too old')}${sel('unavailable', 'not in this build')}</select></label>
+   <label>The check behaves like: <select data-act="speed" aria-label="How the check behaves">${sel('fast', 'normal (2 s)')}${sel('rate', 'rate limit reached')}${sel('slow', 'slow (11 s)')}${sel('timeout', 'times out (15 s)')}${sel('blocked', 'program cannot be verified')}${sel('unreadable', 'answer unreadable')}${sel('old', 'recorder too old')}${sel('unavailable', 'not in this build')}</select></label>
    <div class="row"><button class="sc" data-act="skip">Skip 10 minutes (simulated clock ${hm(now())})</button></div></section>
   <section><h3>4. The other window <span class="sim-mark">simulated</span></h3><p class="tiny">Stands in for the server's own windows. Paste what you copied, then press Run. Only the commands from the steps work.</p>
    <div class="srv"><div class="srv-tabs" role="tablist">${[['ps', 'PowerShell'], ['admin', 'PowerShell (admin)'], ['ssms', 'SSMS']].map(t => `<button role="tab" data-act="srvtab" data-k="${t[0]}" aria-selected="${S.srv.tab === t[0]}">${t[1]}</button>`).join('')}</div><pre id="srvout" aria-live="polite">${esc(S.srv.out)}</pre><textarea id="srvin" aria-label="Paste here" placeholder="Paste here, then press Run">${esc(S.srv.draft)}</textarea><button class="go" data-act="srvrun">Run</button></div></section>
-  <section><h3>5. Needs an owner decision</h3><label><input type="checkbox" data-act="opt" data-k="runForMe" ${S.opts.runForMe ? 'checked' : ''}> Show "Run this for me\u2026" on steps that already have a status button (Start, Install, Turn on SQL). Copy stays the default. Never for another server.</label></section>
+  <section><h3>5. Needs an owner decision</h3><label><input type="checkbox" data-act="opt" data-k="runForMe" ${S.opts.runForMe ? 'checked' : ''}> Offer "Ask Windows, then run it" on steps the app can really do (start, install, SQL service, turn SQL on) and on the full check. Copy stays as the fallback. Never for another server.</label></section>
   <section><h3>Where it lives, and why</h3><p>One home: the Blackbox status pop-up the person already opens. When something needs you, the headline gains one button, <b>Find out why</b>. When nothing does, the footer offers <b>Check this PC</b>. The result is one more screen inside that pop-up and Back lands on the cards. It is not a card, because a card is a continuing area and this is a one-time question. It is not a drawer, because that would cover the status being explained. Every other door uses the same two words: the recorder card, the strip under the header, the header dot and a failed action.</p></section>
   <section><h3>Prototype vs final application</h3><table><tr><th>Part</th><th>Here</th><th>Final</th></tr>
    <tr><td>Check result</td><td class="sim">Simulated</td><td>GET /api/blackbox/this-pc/doctor: one answer, 15 s budget, rate limited, no streaming. Sentences and steps come from the registry.</td></tr>
    <tr><td>SQL sign-in choices</td><td>Real labels, <span class="sim">simulated</span> test and save. Dummy login: unravis_reader / Dummy-Pass-123</td><td>Two choices exist for the recorder: Windows Authentication (the recorder's own login NT SERVICE\\UnravisBlackboxSql, default here per BL-1089) and SQL Server Authentication. Encrypt: Mandatory, Optional (refused: the recorder always encrypts), Strict. Trust server certificate. Remember password. Saved connections. Database and name optional. The Windows identity of whoever is logged in is NOT offered for the recorder: it runs as a service and the backend refuses it ("Only a SQL login can be saved for the Blackbox").</td></tr>
+   <tr><td>Ask Windows, then run it: start the recorder, create the recordings folder</td><td><span class="sim">Simulated approval and run</span></td><td>REAL-APP-SUPPORTED. The Start operation runs the recorder program through the Windows approval prompt (internal/blackbox/thispc.go OpStart). Registry maps a missing folder to start.</td></tr>
+   <tr><td>Ask Windows, then run it: install the recorder</td><td><span class="sim">Simulated</span></td><td>REAL-APP-SUPPORTED (OpInstall, the Place a Blackbox button).</td></tr>
+   <tr><td>Ask Windows, then run it: add the SQL service (install-sql) and turn SQL on (enable-sql)</td><td><span class="sim">Simulated</span></td><td>REAL-APP-SUPPORTED (OpSQLSetup, Windows sign-in: the first call adds the service and prints the grant, the second starts it).</td></tr>
+   <tr><td>Apply the SQL grant for the person, with a SQL administrator login typed once</td><td>Not offered</td><td>NOT POSSIBLE BY DESIGN. The Blackbox and the app only print the grant script (cmd/unravis-blackbox/grant.go: "it never executes them"). No code path takes a one-time administrator login. A saved SQL login (mode login) must already have the rights. The step says so and offers a note for the SQL administrator.</td></tr>
+   <tr><td>Full check with administrator approval (skipped rows become results)</td><td><span class="sim">Simulated approval and result</span></td><td>NEEDS-NEW-BACKEND (small). The approval helper can run any recorder verb elevated, but the doctor route only runs doctor un-elevated and no operation exists for it. Each use asks for approval again, so later quiet re-checks keep the last administrator-only results.</td></tr>
+   <tr><td>Set the SQL port with approval</td><td>Copy only</td><td>NEEDS-NEW-BACKEND. The apply operation exists but is not wired to a single setting.</td></tr>
+   <tr><td>Quiet re-check every 10 s while the check screen is open</td><td><span class="sim">Simulated detection</span></td><td>REAL-APP-SUPPORTED with a cost: the same read-only route, one full 12-check pass (about 1.5 s) each time, sharing the 30-per-window probe limit. A cheaper "re-check only these checks" mode is NEEDS-NEW-BACKEND. The doctor does not test SQL encryption or reachability (that lives in the SQL connection test), so TLS is not in the one list.</td></tr>
    <tr><td>MongoDB and Redis</td><td>Not modelled</td><td>Their real forms are unchanged. The check only lists them as fine or not in use. Mongo: address, user, password, login database, encryption and trust. Redis: this PC only, port, user, password.</td></tr>
    <tr><td>Progress</td><td>Honest wait, rows resolve together</td><td>One answer at the end. Row-by-row needs a backend change.</td></tr>
    <tr><td>Run time</td><td class="sim">2 s</td><td>1.5 s measured on the dev PC. Up to 15 s.</td></tr>
@@ -470,7 +545,7 @@ function guideHtml() {
 }
 
 /* ===== render ===== */
-function guideKey() { return [S.scen, S.pc.elevatedApp, S.opts.runForMe, S.opts.failNext, S.opts.clipBlocked, S.opts.speed, S.srv.tab, S.srv.out.length, hm(now())].join('|'); }
+function guideKey() { return [S.scen, S.pc.elevatedApp, S.opts.runForMe, S.opts.failNext, S.opts.clipBlocked, S.opts.speed, S.opts.auto, S.opts.noApproval, S.srv.tab, S.srv.out.length, hm(now())].join('|'); }
 function uacHtml() {
   return `<div class="uac" role="alertdialog" aria-labelledby="uact"><div><header id="uact">User Account Control <span class="sim-mark" style="color:#fff;border-color:#fff">simulated</span></header><div class="b"><p class="tiny" style="color:#fff">Windows is waiting for your answer. Choose Yes to let the command run.</p><p><b>Do you want to allow this app to make changes to your device?</b></p><p>Unravis Blackbox (unravis-blackbox.exe)</p><p style="color:#555">${esc(S.ui.uac.cmd)}</p></div><footer><button class="y" data-act="uac-yes" data-key="uacyes">Yes</button><button data-act="uac-no">No</button></footer></div></div>`;
 }
@@ -503,8 +578,8 @@ function toast(m) { S.ui.toast = m; render(); clearTimeout(S.timers.toast); S.ti
 function openDrawer() { S.ui.drawer = true; render(); setTimeout(focusHead, 30); }
 function closeDrawer() { S.ui.drawer = false; render(); const b = document.querySelector('[data-key="hdr-bb"]'); if (b) b.focus(); }
 function openDlg(item, stack, openerKey) { S.ui.opener = openerKey || null; S.dlg = { item, stack: stack || ['overview'] }; S.ui.dlg = true; render(); setTimeout(focusHead, 30); }
-function stopRun() { clearTimeout(S.timers.run); clearInterval(S.timers.tick); if (S.doc.phase === 'running') S.doc.phase = S.doc.res ? 'result' : 'none'; }
-function closeDlg() { stopRun(); S.ui.runFail = null; S.ui.dlg = null; S.ui.ask = null; S.ui.uac = null; S.ui.busy = null; render(); const b = document.querySelector(`[data-key="${S.ui.opener}"]`) || document.querySelector('[data-key="hdr-bb"]'); if (b) b.focus(); }
+function stopRun() { clearTimeout(S.timers.run); clearInterval(S.timers.tick); S.doc.checking = false; if (S.doc.phase === 'running') S.doc.phase = S.doc.res ? 'result' : 'none'; }
+function closeDlg() { stopRun(); S.ui.runFail = null; S.ui.declined = null; S.ui.dlg = null; S.ui.ask = null; S.ui.uac = null; S.ui.busy = null; render(); const b = document.querySelector(`[data-key="${S.ui.opener}"]`) || document.querySelector('[data-key="hdr-bb"]'); if (b) b.focus(); }
 function pushView(v) { S.dlg.stack.push(v); S.doc.sel = null; render(); setTimeout(focusHead, 30); }
 function backView() {
   if (S.dlg.stack.length <= 1) return closeDlg();
@@ -592,11 +667,20 @@ document.addEventListener('click', async e => {
       return;
     }
     case 'help': S.ui.helpOpen[b.dataset.k] = !S.ui.helpOpen[b.dataset.k]; return render();
-    case 'ask': S.ui.runFail = null; S.ui.ask = { key: b.dataset.k }; render(); return setTimeout(() => { const g = document.querySelector('[data-key=askgo]'); if (g) g.focus(); }, 20);
+    case 'ask-full': S.ui.declined = null; S.ui.uac = { cmd: 'unravis-blackbox doctor', key: 'fullcheck', elev: true }; render(); return setTimeout(() => { const g = document.querySelector('[data-key=uacyes]'); if (g) g.focus(); }, 20);
+    case 'ack-grant': S.doc.grantAck = true; S.doc.grantRefused = false; return render();
+    case 'unack-grant': S.doc.grantAck = false; return render();
     case 'ask-cancel': S.ui.ask = null; return render();
-    case 'ask-go': S.ui.uac = { cmd: S.doc.cmds[S.ui.ask.key].cmd, key: S.ui.ask.key }; render(); return setTimeout(() => { const g = document.querySelector('[data-key=uacyes]'); if (g) g.focus(); }, 20);
-    case 'uac-no': S.ui.uac = null; S.ui.ask = null; return toast('Windows did not get approval. Nothing changed.');
-    case 'uac-yes': { const u = S.ui.uac; S.ui.uac = null; S.ui.busy = u.key; S.ui.ask = null; S.ui.runFail = null; render(); S.timers.runme = setTimeout(() => { const out = execCmd(u.cmd, 'admin'); S.ui.busy = null; if (S.opts.failNext) { S.ui.runFail = u.key; render(); return; } if (!S.ui.dlg) { S.shown = snap(); toast('The command ran. Open the check to confirm.'); return; } S.doc.copied[u.key] = true; render(); startRun('runforme'); }, 1100); return; }
+    case 'ask-go': S.ui.runFail = null; S.ui.declined = null; S.ui.uac = { cmd: S.doc.cmds[b.dataset.k].cmd, key: b.dataset.k }; render(); return setTimeout(() => { const g = document.querySelector('[data-key=uacyes]'); if (g) g.focus(); }, 20);
+    case 'uac-no': S.ui.declined = S.ui.uac.key; S.ui.uac = null; return render();
+    case 'uac-yes': { const u = S.ui.uac; S.ui.uac = null; S.ui.busy = u.key; S.ui.runFail = null; S.ui.declined = null; render(); S.timers.runme = setTimeout(() => {
+      S.ui.busy = null;
+      if (u.elev) { if (!S.ui.dlg) { toast('The full check finished. Open Check this PC to see it.'); return; } ingest('again', true); S.doc.phase = 'result'; render(); announce('Full check finished. Skipped checks now have results.'); return; }
+      execCmd(u.cmd, 'admin');
+      if (S.opts.failNext) { S.ui.runFail = u.key; render(); return; }
+      if (!S.ui.dlg) { S.shown = snap(); toast('The command ran. Open the check to confirm.'); return; }
+      render(); startRun('runforme');
+    }, 1100); return; }
     case 'scen': setScen(b.dataset.k); return render();
     case 'skip': S.skew += 10 * 60 * 1000; S.doc.runs = []; S._guideKey = null; return render();
     case 'srvtab': S.srv.tab = b.dataset.k; S._guideKey = null; return render();
@@ -624,7 +708,7 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (e.target.id === 'srvin') return;
-    if (S.ui.uac) { S.ui.uac = null; render(); return; }
+    if (S.ui.uac) { S.ui.declined = S.ui.uac.key; S.ui.uac = null; render(); return; }
     if (S.ui.ask) { S.ui.ask = null; render(); return; }
     if (S.ui.dlg) { backView(); e.preventDefault(); return; }
     if (S.ui.drawer) { closeDrawer(); return; }
@@ -656,7 +740,7 @@ function applyHash() {
   S.theme = /light/.test(h) ? 'light' : 'dark';
   if (h.startsWith('sc=')) {
     const [name, view] = h.slice(3).replace(/[;&]light/, '').split(':');
-    S.opts = { runForMe: true, clipBlocked: false, failNext: false, speed: 'fast' };
+    S.opts = { runForMe: true, clipBlocked: false, failNext: false, speed: 'fast', auto: true, noApproval: false, autoMs: 10000 };
     setScen(SCEN[name] ? name : 'healthy');
     render();
     if (view === 'drawer') openDrawer();
@@ -669,6 +753,7 @@ function applyHash() {
   render();
 }
 window.addEventListener('hashchange', applyHash);
+setInterval(autoTick, 1000);
 document.addEventListener('DOMContentLoaded', () => {
   $('#pillg').addEventListener('click', () => { S.guide = true; render(); });
   setInterval(() => { if (!S.ui.dlg && !S.ui.drawer) return; render(); }, 30000);

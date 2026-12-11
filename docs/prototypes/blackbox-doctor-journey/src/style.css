@@ -256,3 +256,9 @@ h1, h2, h3, h4 { font-weight: 600; letter-spacing: -.01em; }
 .pw{display:flex;gap:8px;align-items:center}.inline-ok{padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--tone-ok);border-radius:2px;font-size:13px;font-weight:600}
 
 #portin{width:12em}
+
+.consent{display:grid;gap:8px;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:2px;background:var(--surface-2)}.consent p{font-size:13px}
+.step.is-done{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 14px;opacity:.85}.step.is-done .n.ok{background:var(--tone-ok);border-color:var(--tone-ok);color:#fff;position:static}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}.spin{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spn .9s linear infinite}@keyframes spn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.rows li.blk{display:block}.sqlplan{display:grid;gap:8px}
