@@ -172,6 +172,7 @@ function Invoke-SettingsDamageCase {
             Remove-Item -LiteralPath ($cfgPath + '.bak') -Force -ErrorAction SilentlyContinue
             $lkgPresent = Test-Path -LiteralPath $lkgPath
         }
+        $damageUtc = [DateTime]::UtcNow
         Set-Content -LiteralPath $cfgPath -Value '{corrupt-settings-test' -Encoding utf8 -Force
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('start', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-start-corrupt')
 
@@ -196,10 +197,12 @@ function Invoke-SettingsDamageCase {
             $mf = Join-Path $Context.DataFolder 'manifest.json'
             if (Test-Path -LiteralPath $mf) {
                 $mj = Get-Content -LiteralPath $mf -Raw | ConvertFrom-Json
-                $hasNote = [bool]($mj.events | Where-Object { $_.kind -eq 'settings-fallback' })
+                # Only a note written by THIS start counts (the manifest keeps older events, and R04 ran just before R04b).
+                $hasNote = [bool]($mj.events | Where-Object { $_.kind -eq 'settings-fallback' -and (([DateTime]$_.t).ToUniversalTime() -ge $damageUtc) -and ((-not $MinuteZero) -or ($_.detail -match 'Scan this PC')) })
             }
         } catch { $hasNote = $false }
-        $status = if (($keptRecording -and $hasNote) -or $visibleReason) { 'pass' } else { 'fail' }
+        # Minute zero must keep recording AND say so; the old "stopped with a visible reason" outcome is not a pass any more.
+        $status = if ($MinuteZero) { if ($keptRecording -and $hasNote) { 'pass' } else { 'fail' } } elseif (($keptRecording -and $hasNote) -or $visibleReason) { 'pass' } else { 'fail' }
         $obs = "lkgPresent=$lkgPresent; svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder

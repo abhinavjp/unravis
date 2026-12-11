@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -678,11 +679,28 @@ func TestLoadStartSettings_FallbackLeavesFilesUntouched(t *testing.T) {
 	}
 }
 
+// The fallback tests must never read this PC's real settings copy or recordings folder (an installed PC has both): default both to nothing.
+func init() {
+	PublicConfigDir = func() string { return "" }
+	degradedFolder = func() string { return filepath.Join(os.TempDir(), "unravis-no-such-recordings-folder") }
+}
+
 func withPublicConfigDir(t *testing.T, dir string) {
 	t.Helper()
 	prev := PublicConfigDir
 	PublicConfigDir = func() string { return dir }
 	t.Cleanup(func() { PublicConfigDir = prev })
+}
+
+func writeDegradedManifest(t *testing.T, dir, name string, updated time.Time, interval int) {
+	t.Helper()
+	data, err := json.Marshal(Manifest{Format: 1, Name: name, IntervalSeconds: interval, Updated: updated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func withDegradedRig(t *testing.T, folder string, base Config) {
@@ -859,9 +877,7 @@ func TestDegradedStartSettings(t *testing.T) {
 		if err := os.MkdirAll(recDir, 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(recDir, ManifestName), []byte("{}"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeDegradedManifest(t, recDir, "UK-01", time.Now(), 30)
 		base := testFallbackConfig(t, "ignored", DefaultPort)
 		base.Bind = "0.0.0.0"
 		withDegradedRig(t, recDir, base)
@@ -884,8 +900,15 @@ func TestDegradedStartSettings(t *testing.T) {
 		if s.Config.Bind != DefaultBind {
 			t.Fatalf("Bind = %q, want %q", s.Config.Bind, DefaultBind)
 		}
-		if s.Config.Name != wantHostName {
-			t.Fatalf("Name = %q, want %q", s.Config.Name, wantHostName)
+		if s.Config.Name != "UK-01" {
+			t.Fatalf("Name = %q, want the name kept in the manifest", s.Config.Name)
+		}
+		if s.Config.IntervalSeconds != 30 {
+			t.Fatalf("IntervalSeconds = %d, want 30 from the manifest", s.Config.IntervalSeconds)
+		}
+		// Nothing recorded under the real settings may be pruned by a start on defaults (housekeeping at its widest limits).
+		if s.Config.KeepDays != maxKeepDays || s.Config.MaxGB != maxMaxGB {
+			t.Fatalf("housekeeping = %d days / %v GB, want the widest limits", s.Config.KeepDays, s.Config.MaxGB)
 		}
 		if s.Config.Folder != recDir {
 			t.Fatalf("Folder = %q, want %q", s.Config.Folder, recDir)
@@ -921,9 +944,7 @@ func TestDegradedStartSettings(t *testing.T) {
 		if err := os.MkdirAll(recDir, 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(recDir, ManifestName), []byte("{}"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeDegradedManifest(t, recDir, "UK-01", time.Now(), 30)
 		withDegradedRig(t, recDir, testFallbackConfig(t, "ignored", DefaultPort))
 
 		missingPath := filepath.Join(dir, "blackbox.json")
@@ -942,9 +963,7 @@ func TestDegradedStartSettings(t *testing.T) {
 		if err := os.MkdirAll(recDir, 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(recDir, ManifestName), []byte("{}"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeDegradedManifest(t, recDir, "UK-01", time.Now(), 30)
 		badBase := testFallbackConfig(t, "ignored", DefaultPort)
 		badBase.Port = 0
 		withDegradedRig(t, recDir, badBase)
@@ -962,17 +981,73 @@ func TestDegradedStartSettings(t *testing.T) {
 		}
 	})
 
+	degradedRig := func(t *testing.T, name string, updated time.Time, interval int) (cfgPath string) {
+		t.Helper()
+		withPublicConfigDir(t, t.TempDir())
+		recDir := filepath.Join(t.TempDir(), "recordings")
+		if err := os.MkdirAll(recDir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		writeDegradedManifest(t, recDir, name, updated, interval)
+		withDegradedRig(t, recDir, testFallbackConfig(t, "ignored", DefaultPort))
+		cfgPath = filepath.Join(t.TempDir(), "blackbox.json")
+		if err := os.WriteFile(cfgPath, []byte("{corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return cfgPath
+	}
+
+	t.Run("refused when the manifest is old (the host may have moved folders)", func(t *testing.T) {
+		cfgPath := degradedRig(t, "UK-01", time.Now().Add(-degradedManifestMaxAge-time.Hour), 30)
+		if _, ok := DegradedStartSettings(cfgPath, errors.New("corrupt")); ok {
+			t.Fatal("expected DegradedStartSettings to refuse a manifest older than a week")
+		}
+	})
+
+	t.Run("refused when the manifest is unreadable or has no time", func(t *testing.T) {
+		cfgPath := degradedRig(t, "UK-01", time.Time{}, 30)
+		if _, ok := DegradedStartSettings(cfgPath, errors.New("corrupt")); ok {
+			t.Fatal("expected DegradedStartSettings to refuse a manifest without an update time")
+		}
+	})
+
+	t.Run("refused when the folder is a file", func(t *testing.T) {
+		cfgPath := degradedRig(t, "UK-01", time.Now(), 30)
+		file := filepath.Join(t.TempDir(), "recordings-file")
+		if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		withDegradedRig(t, file, testFallbackConfig(t, "ignored", DefaultPort))
+		if _, ok := DegradedStartSettings(cfgPath, errors.New("corrupt")); ok {
+			t.Fatal("expected DegradedStartSettings to refuse a folder that is a file")
+		}
+	})
+
+	t.Run("name falls back to the host name and an odd interval to the default", func(t *testing.T) {
+		cfgPath := degradedRig(t, "not a valid name!", time.Now(), 7)
+		s, ok := DegradedStartSettings(cfgPath, errors.New("corrupt"))
+		if !ok {
+			t.Fatal("expected a degraded start")
+		}
+		if s.Config.Name != wantHostName {
+			t.Fatalf("Name = %q, want %q", s.Config.Name, wantHostName)
+		}
+		if s.Config.IntervalSeconds != DefaultIntervalSecond {
+			t.Fatalf("IntervalSeconds = %d, want the default %d", s.Config.IntervalSeconds, DefaultIntervalSecond)
+		}
+	})
+
 	t.Run("driveExists controls default folder choice", func(t *testing.T) {
 		prev := driveExists
 		t.Cleanup(func() { driveExists = prev })
 
 		driveExists = func(root string) bool { return root == `D:\` }
-		if got := degradedFolder(); got != DefaultFolder {
-			t.Fatalf("degradedFolder() with D: = %q, want %q", got, DefaultFolder)
+		if got := ChooseFolder(driveExists); got != DefaultFolder {
+			t.Fatalf("ChooseFolder(driveExists) with D: = %q, want %q", got, DefaultFolder)
 		}
 		driveExists = func(string) bool { return false }
-		if got := degradedFolder(); got != FallbackFolder {
-			t.Fatalf("degradedFolder() without D: = %q, want %q", got, FallbackFolder)
+		if got := ChooseFolder(driveExists); got != FallbackFolder {
+			t.Fatalf("ChooseFolder(driveExists) without D: = %q, want %q", got, FallbackFolder)
 		}
 	})
 }

@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,6 +28,7 @@ var (
 	driveExists        = func(root string) bool { _, err := os.Stat(root); return err == nil }
 	degradedBaseConfig = Default
 	degradedFolder     = func() string { return ChooseFolder(driveExists) }
+	degradedNow        = time.Now
 )
 
 // StartSettings holds the settings loaded for a service start, whether a
@@ -59,11 +61,17 @@ func LoadStartSettings(path string) (StartSettings, error) {
 	}, nil
 }
 
+// degradedManifestMaxAge is how recently the recordings folder's manifest must have been written for it to count as the folder in use
+// (a recorder rewrites it every few minutes). An old manifest may belong to a host that moved to another folder.
+const degradedManifestMaxAge = 7 * 24 * time.Hour
+
 // DegradedStartSettings builds a safe default StartSettings when path exists
 // but could not be read or validated and every saved copy also failed. It
-// succeeds only when Default() with the host name, loopback bind, and chosen
-// recordings folder passes Validate and that folder already exists with a
-// manifest.
+// succeeds only when the chosen default recordings folder holds a manifest
+// that was written recently. The name and interval come from that manifest.
+// Housekeeping is set to its widest limits (365 days, 10000 GB) so a start on
+// defaults never deletes recordings made under the real settings; the free
+// space rule still protects the drive.
 func DegradedStartSettings(path string, loadErr error) (StartSettings, bool) {
 	if errors.Is(loadErr, os.ErrNotExist) {
 		return StartSettings{}, false
@@ -72,21 +80,38 @@ func DegradedStartSettings(path string, loadErr error) (StartSettings, bool) {
 		return StartSettings{}, false
 	}
 	cfg := degradedBaseConfig()
-	name, err := os.Hostname()
-	if err != nil || name == "" || len(name) > maxNameLen || !nameRe.MatchString(name) {
-		name = "this-pc"
-	}
-	cfg.Name = name
-	cfg.Bind = DefaultBind
 	cfg.Folder = degradedFolder()
-	if err := cfg.Validate(); err != nil {
-		return StartSettings{}, false
-	}
 	info, err := os.Stat(cfg.Folder)
 	if err != nil || !info.IsDir() {
 		return StartSettings{}, false
 	}
-	if _, err := os.Stat(filepath.Join(cfg.Folder, ManifestName)); err != nil {
+	raw, err := os.ReadFile(filepath.Join(cfg.Folder, ManifestName))
+	if err != nil {
+		return StartSettings{}, false
+	}
+	var m Manifest
+	if json.Unmarshal(raw, &m) != nil || m.Updated.IsZero() || degradedNow().Sub(m.Updated) > degradedManifestMaxAge {
+		return StartSettings{}, false
+	}
+	name := m.Name
+	if name == "" || len(name) > maxNameLen || !nameRe.MatchString(name) {
+		name, _ = os.Hostname()
+	}
+	if name == "" || len(name) > maxNameLen || !nameRe.MatchString(name) {
+		name = "this-pc"
+	}
+	cfg.Name = name
+	cfg.Bind = DefaultBind
+	cfg.KeepDays = maxKeepDays
+	cfg.MaxGB = maxMaxGB
+	if m.IntervalSeconds > 0 {
+		kept := cfg.IntervalSeconds
+		cfg.IntervalSeconds = m.IntervalSeconds
+		if cfg.Validate() != nil {
+			cfg.IntervalSeconds = kept // only the allowed steps are kept; anything else goes back to the default
+		}
+	}
+	if err := cfg.Validate(); err != nil {
 		return StartSettings{}, false
 	}
 	return StartSettings{
@@ -204,7 +229,7 @@ func SettingsFallbackDetail(kind string) string {
 	case "this-pc":
 		return "The settings file could not be read, so the recorder started with the settings copy kept for Scan this PC. Fix or restore blackbox.json, then restart the recorder." + fallbackLoopbackNotice
 	case "defaults":
-		return "The settings file could not be read and no saved copy exists, so the recorder started with its default settings and is still recording to its existing folder. Fix or restore blackbox.json, then restart the recorder. Check the settings after restoring: port, retention and which servers are recorded may differ." + fallbackLoopbackNotice
+		return "The settings file could not be read and no saved copy exists, so the recorder started with its default settings and is still recording to its existing folder. Nothing is deleted while it runs like this. Fix or restore blackbox.json, then restart the recorder. Check the settings after restoring: port, retention and which servers are recorded may differ." + fallbackLoopbackNotice
 	default:
 		return ""
 	}
