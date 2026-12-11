@@ -590,7 +590,7 @@ const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
 const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null };
-const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
+const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], ssaved: [], msaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
 const cwTouched = new Set();
 const lastRead = () => run.lastAt || SNAP.lastSaved;
 const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
@@ -598,7 +598,7 @@ let job = 0, epoch = 0;
 function resetRun() {
   job++; epoch++; clearTimeout(ui.cTimer);
   run.dk = null; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = '';
-  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
+  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.ssaved = []; run.msaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
   Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
 }
 const methodName = (m) => m === 'windows' ? 'the recorder’s Windows login' : 'saved SQL login';
@@ -1466,18 +1466,25 @@ const REDIS_SAVED = [
 /* The recorder reads Redis on this PC only, so a saved Redis on another computer shows greyed out in the Blackbox form. */
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost|::1)$/i;
 const SAVED_NAME = { sql: 'SQL Server', mongo: 'MongoDB', redis: 'Redis' };
-const savedList = (k) => k === 'sql' ? SQL_SAVED : k === 'mongo' ? MONGO_SAVED : (ui.data === 'real' ? [] : REDIS_SAVED).concat(run.rsaved);
+const savedList = (k) => k === 'sql' ? SQL_SAVED.concat(run.ssaved) : k === 'mongo' ? MONGO_SAVED.concat(run.msaved) : (ui.data === 'real' ? [] : REDIS_SAVED).concat(run.rsaved);
 const ENC = [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']];
 const TLS = [['system', 'On: verify the certificate'], ['custom', 'On: use a certificate file'], ['insecure', 'On: skip verification (advanced)'], ['uri', 'As set in the address'], ['off', 'Off']];
 const AUTHS = [['sql', 'SQL Server Authentication'], ['windows', 'Windows Authentication']];
+/* On this PC the form starts on the recorder's own Windows account and suggests it. */
+const authOpts = () => ui.who === 'pc' ? [['windows', 'Windows account of the recorder (suggested)'], ['sql', 'My own SQL login']] : AUTHS;
+const RECORDER_LOGIN = 'NT SERVICE\\UnravisBlackboxSql';
+/* This PC's own names and address. A server typed as one of these (with an optional ,port or \instance) is this PC. */
+const OWN_NAMES = ['web', 'desktop-qqdvsd1', '192.168.4.2', '.', '(local)', 'localhost', '127.0.0.1'];
+const isOwnPc = (srv) => ui.who === 'pc' && OWN_NAMES.includes(String(srv).trim().split('\\')[0].split(',')[0].trim().toLowerCase());
+const OWN_NOTE = 'That is this PC, so the recorder’s own Windows account is used.';
 const fmDef = () => ({
-  sql: { pick: '', srv: '', auth: 'sql', enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
-  mongo: { pick: '', uri: 'mongodb://localhost:27017', tls: 'system', usr: '', pw: '', authSource: '', spw: false, fresh: false },
-  redis: { pick: '', host: '127.0.0.1', port: '6379', usr: '', pw: '', spw: false, fresh: false }
+  sql: { pick: '', srv: '', auth: ui.who === 'pc' ? 'windows' : 'sql', keep: true, enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
+  mongo: { pick: '', keep: true, uri: 'mongodb://localhost:27017', tls: 'system', usr: '', pw: '', authSource: '', spw: false, fresh: false },
+  redis: { pick: '', keep: true, host: '127.0.0.1', port: '6379', usr: '', pw: '', spw: false, fresh: false }
 });
 ui.fm = fmDef();
 /* One table for every form field: the id, which form it belongs to, and the key in ui.fm. */
-const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'],
+const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'], 'f-save-sql': ['sql', 'keep'], 'f-save-mongo': ['mongo', 'keep'], 'f-save-redis': ['redis', 'keep'],
   'm-uri': ['mongo', 'uri'], 'm-tls': ['mongo', 'tls'], 'm-usr': ['mongo', 'usr'], 'm-pw': ['mongo', 'pw'], 'm-auth': ['mongo', 'authSource'],
   'r-port': ['redis', 'port'], 'r-usr': ['redis', 'usr'], 'r-pw': ['redis', 'pw'] };
 const CLRPICK = ['f-srv', 'f-usr', 'm-uri', 'm-usr', 'm-auth', 'r-usr'];
@@ -1498,12 +1505,21 @@ const pickSel = (k) => {
 };
 const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick && !ui.fm[id].fresh); };
 const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : f.fresh ? 'The saved password is not used. Type one if it is needed.' : (dh || '') });
+const KEEP_HINT = 'Unticked: it is used now and not kept in the list. Your password is never shown again.', KEEP_DONE = 'Already saved.';
+/* One row above the foot buttons. Ticked and locked while a saved connection is picked. */
+const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick; return '<div class="fld"><label class="showpw" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection for next time</label><span class="hint" id="h-f-save-' + k + '">' + (on ? KEEP_DONE : KEEP_HINT) + '</span></div>'; };
+/* The ready-to-copy read-only script of the guided SQL step, reused as is. */
+function sqlWinBlock() {
+  const g = gs('sql'), S = gInfo('sql', { ...g, step: 1 });
+  return '<div class="fld" id="f-win"><p class="hint">The recorder signs in as ' + RECORDER_LOGIN + '. No user name or password to type.</p>' + S.fields + '<p class="g-do">' + esc(S.instr) + '</p><pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Check again</button></div></div>';
+}
 function sqlForm() {
-  const f = ui.fm.sql, win = f.auth === 'windows';
-  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' });
-  h += sel('f-auth', 'Authentication', AUTHS, f.auth, win ? 'The recorder signs in with its own Windows login. There is no password to keep.' : '') + sel('f-enc', 'Encrypt', ENC, f.enc) + chk('f-trust', 'Trust server certificate', f.trust);
+  const f = ui.fm.sql, win = f.auth === 'windows', pc = ui.who === 'pc';
+  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' }) + (pc ? '<p class="hint" id="f-own" role="status"' + (isOwnPc(f.srv) ? '' : ' hidden') + '>' + OWN_NOTE + '</p>' : '');
+  h += sel('f-auth', 'Authentication', authOpts(), f.auth, pc ? (win ? '' : 'Use this only if you do not want the recorder’s own account.') : win ? 'The recorder signs in with its own Windows login. There is no password to keep.' : '') + sel('f-enc', 'Encrypt', ENC, f.enc) + chk('f-trust', 'Trust server certificate', f.trust);
+  if (win && pc) h += sqlWinBlock();
   if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f) + chk('f-rem', 'Remember password', f.rem, 'Off: the password is not kept at all. On: it is kept on this computer, sealed to your Windows account, and never shown again.');
-  return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + '</div>';
+  return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + saveRow('sql') + '</div>';
 }
 function dbForm(a) {
   const id = a.id, kind = a.kind || 'full', f = ui.fm[id];
@@ -1517,13 +1533,13 @@ function dbForm(a) {
     if (kind !== 'signin') h += fld('r-host', 'Server (locked: this PC only)', f.host, { ro: true, hint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.' }) + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' });
     if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', pwRefused('redis') ? 'Password' : 'Password (optional)', f, pwRefused('redis') ? 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.' : 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.');
   }
-  return h + '</div>';
+  return h + (kind === 'full' ? saveRow(id) : '') + '</div>';
 }
 /* Choosing a saved connection fills the fields. The password is never shown. */
 function fmPick(k, v) {
   const f = ui.fm[k]; f.repl = '';
   if (k === 'sql') {
-    const s = SQL_SAVED.find((x) => x.id === v);
+    const s = savedList('sql').find((x) => x.id === v);
     f.pick = s ? s.id : ''; f.spw = !!(s && s.hasPassword); f.pw = ''; f.fresh = false;
     if (s) f.repl = ((f.srv && f.srv !== s.server) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { srv: s.server, auth: s.auth, enc: s.encrypt, trust: s.trustServerCertificate, usr: s.username, db: s.database, name: s.label, rem: s.hasPassword });
@@ -1533,7 +1549,7 @@ function fmPick(k, v) {
     if (s) f.repl = ((f.host !== '127.0.0.1' && f.host !== s.host) || (f.port !== '6379' && f.port !== String(s.port)) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { host: s.host, port: String(s.port), usr: s.username });
   } else {
-    const s = MONGO_SAVED.find((x) => x.id === v);
+    const s = savedList('mongo').find((x) => x.id === v);
     f.pick = s ? s.id : ''; f.spw = !!(s && s.hasCredentials); f.pw = ''; f.fresh = false;
     if (s) f.repl = ((f.uri !== 'mongodb://localhost:27017' && f.uri !== s.uri) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { uri: s.uri, tls: s.tlsMode, usr: s.username, authSource: s.authSource });
@@ -1545,10 +1561,12 @@ function fmSet(id, el) {
   const m = FMID[id], f = ui.fm[m[0]];
   f[m[1]] = el.type === 'checkbox' ? el.checked : el.value; if (f.repl) { f.repl = ''; const rh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (rh && !f.fresh) rh.textContent = ''; }
   if (m[0] === 'sql') ui.sqlDraft = true;
+  if (id === 'f-srv') { const on = document.getElementById('f-own'); if (on) on.hidden = !isOwnPc(f.srv); }
   if ((f.pick || f.spw) && clearsPick(id, f)) {
     f.pick = ''; f.spw = false; f.fresh = true;
     /* M9: the name and Remember password belonged to the saved connection. Edited in place so the caret stays put. */
     if (m[0] === 'sql') { f.name = ''; f.rem = false; const nm = document.getElementById('f-name'); if (nm) nm.value = ''; const rm = document.getElementById('f-rem'); if (rm) rm.checked = false; }
+    const sv = document.getElementById('f-save-' + m[0]); if (sv) { sv.disabled = false; sv.checked = !!f.keep; const sh = document.getElementById('h-f-save-' + m[0]); if (sh) sh.textContent = KEEP_HINT; }
     const fh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (fh) fh.textContent = FRESH;
     const p = document.getElementById(PICKID[m[0]] || '-'); if (p) p.value = '';
     const pw = document.getElementById(PWID[m[0]]); if (pw) pw.placeholder = '';
@@ -1760,7 +1778,7 @@ function carryTyped(id) {
 function gotoScreen(to, id, key) {
   leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.notice = ''; ui.nav.push({ to, id, key });
   /* The sign-in form keeps what was typed until a save works (G3). */
-  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r && r.method === 'windows' ? 'windows' : 'sql', spw: r ? r.method === 'login' : !!g }; }
+  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r ? (r.method === 'windows' ? 'windows' : 'sql') : g ? 'sql' : fmDef().sql.auth, spw: r ? r.method === 'login' : !!g }; }
   if (to === 'tz') ui.tzSel = Math.max(0, ZONES.findIndex((z) => z[0] === (run.tz ? run.tz.name : SNAP.tzName)));
   renderPop(to === 'sql-grant' ? '#g-h' : '#dt', false);
 }
@@ -1809,9 +1827,9 @@ function validForm() {
 const WIN_REFUSED = 'This Windows login cannot read the numbers the recorder reads. The server admin must give it access.';
 function fmX(id) {
   const f = ui.fm[id], one = (s) => String(s).replace(/[\r\n]+/g, ' ').trim();
-  if (id === 'sql') { const win = f.auth === 'windows'; return { id, win, spw: !win && f.spw, vals: win ? [['f-srv', 'srv', one(f.srv)]] : [['f-srv', 'srv', one(f.srv)], ['f-usr', 'usr', one(f.usr)], ['f-pw', 'pw', f.pw]] }; }
-  if (id === 'mongo') return { id, spw: f.spw, vals: [['m-uri', 'srv', f.uri.trim()], ['m-usr', 'usr', one(f.usr)], ['m-pw', 'pw', f.pw]] };
-  return { id, spw: f.spw, vals: [['r-port', 'port', f.port.trim()], ['r-usr', 'usr', one(f.usr)], ['r-pw', 'pw', f.pw]] };
+  if (id === 'sql') { const win = f.auth === 'windows'; return { id, keep: f.keep && !f.pick, win, spw: !win && f.spw, vals: win ? [['f-srv', 'srv', one(f.srv)]] : [['f-srv', 'srv', one(f.srv)], ['f-usr', 'usr', one(f.usr)], ['f-pw', 'pw', f.pw]] }; }
+  if (id === 'mongo') return { id, keep: f.keep && !f.pick, spw: f.spw, vals: [['m-uri', 'srv', f.uri.trim()], ['m-usr', 'usr', one(f.usr)], ['m-pw', 'pw', f.pw]] };
+  return { id, keep: f.keep && !f.pick, spw: f.spw, vals: [['r-port', 'port', f.port.trim()], ['r-usr', 'usr', one(f.usr)], ['r-pw', 'pw', f.pw]] };
 }
 const readForm = () => fmX(cur().to === 'sql-setup' ? 'sql' : cur().id);
 function classify(x) {
@@ -1892,6 +1910,23 @@ function finish(mode, x, r) {
   scrollRes();
 }
 function scrollRes() { const r = document.getElementById('res'); if (r) r.scrollIntoView({ block: 'nearest' }); }
+/* "Save this connection for next time": the new entry joins that form's saved list, so the picker shows it. The same connection is kept once. */
+function keepConn(x) {
+  const id = x.id, f = ui.fm[id], g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2], L = savedList(id);
+  if (id === 'sql') {
+    const srv = g('srv'), win = !!x.win, usr = win ? '' : g('usr'), e = { id: 'sn' + (run.ssaved.length + 1), label: f.name.trim() || srv, server: srv, host: srv, port: 1433, auth: win ? 'windows' : 'sql', username: usr, database: f.db.trim(), encrypt: f.enc, trustServerCertificate: !!f.trust, hasPassword: !win && !!f.rem && !!(g('pw') || x.spw) };
+    const o = L.find((q) => q.server === srv && q.auth === e.auth && q.username === usr), i = run.ssaved.findIndex((q) => q === o);
+    if (i >= 0) { e.id = o.id; run.ssaved[i] = e; } else if (!o) run.ssaved.push(e);
+  } else if (id === 'mongo') {
+    const uri = g('srv'), e = { id: 'mn' + (run.msaved.length + 1), label: hostOf(uri) || uri, uri, username: g('usr'), authSource: f.authSource.trim(), tlsMode: f.tls, hasCredentials: !!(g('usr') || g('pw') || x.spw) };
+    const o = L.find((q) => q.uri === uri && q.username === e.username), i = run.msaved.findIndex((q) => q === o);
+    if (i >= 0) { e.id = o.id; run.msaved[i] = e; f.pick = e.id; } else if (!o) { run.msaved.push(e); f.pick = e.id; } else f.pick = o.id;
+  } else {
+    const port = Number(g('port')), usr = g('usr'), e = { id: 'rn' + (run.rsaved.length + 1), label: 'Redis on ' + f.host + ':' + port, host: f.host, port, username: usr, hasPassword: !!(g('pw') || x.spw) };
+    const o = L.find((q) => q.host === f.host && q.port === port && q.username === usr), i = run.rsaved.findIndex((q) => q === o);
+    if (i >= 0) { e.id = o.id; run.rsaved[i] = e; f.pick = e.id; } else if (!o) { run.rsaved.push(e); f.pick = e.id; } else f.pick = o.id;
+  }
+}
 /* Save: back to the status list with one confirmation line. untested = the Save (still no access) button. noaccess = signed in but cannot read the numbers. */
 function applySave(x, untested, noaccess) {
   const id = x.id, g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
@@ -1901,12 +1936,14 @@ function applySave(x, untested, noaccess) {
     const was = sqlRunning(), l = !x.win;
     run.sql = { method: l ? 'login' : 'windows', srv: g('srv'), usr: l ? g('usr') : '', name: ui.fm.sql.name.trim(), untested: !!untested, noaccess: !!noaccess };
     ui.sqlDraft = false; ui.fm.sql.pw = '';
+    if (x.keep) keepConn(x);
     conf = noaccess ? 'Sign-in saved. It still cannot read the numbers the recorder reads, so recording is off.' : untested ? 'Saved, not tested. SQL is not recording.' : was ? 'SQL sign-in saved. Connection works.' : 'SQL recording started. Connection works.';
   } else {
     run.saved[id] = untested ? 'untested' : 'ok';
     const had = x.vals.some((v) => v[1] === 'pw' && v[2]);
     run.cred[id] = { spw: !!(x.spw || had), vals: x.vals.map((v) => v[1] === 'pw' && v[2] ? [v[0], v[1], '•'] : v) };
     ui.fm[id].pw = ''; ui.fm[id].spw = run.cred[id].spw;
+    if (x.keep) keepConn(x);
     const nm = id === 'redis' ? 'Redis' : 'MongoDB';
     conf = untested ? nm + ' saved, not tested.' : nm + ' saved. Connection works.';
   }
@@ -1980,6 +2017,13 @@ async function act(name, b) {
   if (name === 'check') doCheck(id);
   else if (name === 'save') { if (!ui.anyway) submitForm('save'); else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
   else if (name === 'test') submitForm('test');
+  else if (name === 'sql-again') {
+    syncForm(); if (!validForm()) return;
+    const x = readForm(); let r = classify(x); ui.msg = null;
+    if (ui.outcome === 'pass' && r.r === 'rejected' && r.why === WIN_REFUSED) r = { r: 'ok' };
+    if (r.r === 'ok') setMsg('good', 'Passed.', okText(x), 'check'); else setMsg('bad', 'Failed.', r.r === 'unreachable' ? reachMsg(r.srv, 'sql') : r.why, 'check', true);
+    focusRes(); scrollRes();
+  }
   else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
   else if (name === 'cap-discard') pDiscard(id);
   else if (name === 'dk-save') dkSave();
