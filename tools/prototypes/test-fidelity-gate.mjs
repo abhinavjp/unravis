@@ -10,7 +10,7 @@ import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
 import { captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
-import { withPageRetry } from './gate/driver.mjs';
+import { entryFailureText, runPath, withPageRetry } from './gate/driver.mjs';
 import { crawlKey } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
 import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
@@ -729,4 +729,27 @@ test('a missing page snapshot fails unless something already explains it', () =>
   assert.equal(missingSnapshotFailure({ ...ok, builtResult: { missing: 1 }, builtSnapshot: null }), null);
   assert.equal(missingSnapshotFailure({ ...ok, protoResult: { missing: 1 }, protoSnapshot: null }), null);
   assert.equal(missingSnapshotFailure({ ...ok, limit: { id: 'L-1' }, builtSnapshot: null }), null);
+  // An explanation on one side never hides a missing snapshot on the other side.
+  const both = { ...ok, protoSnapshot: null, builtSnapshot: null };
+  assert.equal(missingSnapshotFailure({ ...ok, limit: { id: 'L-1' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { missing: 1 }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { entryFailure: 'x' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { unreproducible: 'x' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, protoResult: { missing: 1 }, builtSnapshot: null }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure(both), 'no page snapshot was taken for the prototype and built page');
+  assert.equal(missingSnapshotFailure({ ...both, protoResult: { missing: 1 } }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure({ ...both, limit: { id: 'L-1' } }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...both, protoResult: { missing: 1 }, limit: { id: 'L-1' } }), null);
+});
+
+test('an entry failure always has non-empty text', async () => {
+  const fallback = 'the built page did not reach its entry step';
+  assert.equal(entryFailureText(new Error()), fallback);
+  assert.equal(entryFailureText(new Error('\nsecond line')), fallback);
+  assert.equal(entryFailureText(new Error('first\nsecond')), 'first');
+  // Through the real entry path: an empty-message openBuilt error still yields a truthy entryFailure.
+  const page = { goto: async () => null };
+  const gate = { protoPath: 'x.html', hooks: { openBuilt: async () => { throw new Error(); } } };
+  const result = await runPath(page, 'built', {}, [], { gate, builtUrl: 'http://localhost/', containerHints: [] });
+  assert.equal(result.entryFailure, fallback);
 });

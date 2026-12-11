@@ -17,11 +17,12 @@ export function shouldComparePictures({ protoResult, builtResult, limit, deviati
     !builtResult.unreproducible && !limit && deviations.length === 0;
 }
 
-// A missing snapshot must never pass silently: unless a missing step, a failed entry or an unreproducible fixture (or its documented limit) already fails or explains it, the state fails.
+// A missing snapshot must never pass silently: each side's snapshot is excused only by its own explanation (the prototype by a missing step; the built page by a limit, a missing step, a failed entry or an unreproducible fixture).
 export function missingSnapshotFailure({ protoResult, builtResult, limit, protoSnapshot, builtSnapshot }) {
-  if ((protoSnapshot && builtSnapshot) || limit || protoResult.missing || builtResult.missing || builtResult.entryFailure || builtResult.unreproducible) return null;
-  const which = !protoSnapshot && !builtSnapshot ? 'prototype and built' : protoSnapshot ? 'built' : 'prototype';
-  return 'no page snapshot was taken for the ' + which + ' page';
+  const protoGone = !protoSnapshot && !protoResult.missing;
+  const builtGone = !builtSnapshot && !(limit || builtResult.missing || builtResult.entryFailure || builtResult.unreproducible);
+  if (!protoGone && !builtGone) return null;
+  return 'no page snapshot was taken for the ' + (protoGone && builtGone ? 'prototype and built' : protoGone ? 'prototype' : 'built') + ' page';
 }
 
 export async function captureStateNamed(capture, state, theme, viewport) {
