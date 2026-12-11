@@ -29,7 +29,6 @@ func TestParseStateRefusesUntrustedRecords(t *testing.T) {
 		{"latch without label", `{"interval":15000000000,"failures":0,"autoOff":true,"slowStrikes":0,"state":"on"}`},
 		{"label without latch", `{"interval":15000000000,"failures":0,"autoOff":false,"slowStrikes":0,"state":"auto-off"}`},
 		{"denied without latch", `{"interval":15000000000,"failures":0,"autoOff":false,"slowStrikes":0,"state":"denied"}`},
-		{"threshold not latched", `{"interval":900000000000,"failures":10,"autoOff":false,"slowStrikes":0,"state":"backing-off"}`},
 		{"not json", `garbage`},
 	} {
 		if _, err := parseState([]byte(tc.body)); err == nil {
@@ -128,5 +127,17 @@ func TestAutoOffLatchRetriesUntilItLands(t *testing.T) {
 	got, err := Load(statePath)
 	if err != nil || !got.AutoOff || got.State != StateDenied {
 		t.Fatalf("reload after recovery = %+v err = %v, want the denied latch", got, err)
+	}
+}
+
+// A long run of connection failures with no latch is a valid record now (FM-007); an old latched record still loads latched.
+func TestParseStateAcceptsLongTroubleAndKeepsOldLatch(t *testing.T) {
+	s, err := parseState([]byte(`{"interval":900000000000,"failures":50,"autoOff":false,"slowStrikes":0,"state":"backing-off"}`))
+	if err != nil || s.AutoOff || !s.LongTrouble() {
+		t.Fatalf("long trouble: %+v %v", s, err)
+	}
+	o, err := parseState([]byte(`{"interval":900000000000,"failures":10,"autoOff":true,"slowStrikes":0,"state":"auto-off"}`))
+	if err != nil || !o.AutoOff {
+		t.Fatalf("an old latch must still load latched: %+v %v", o, err)
 	}
 }

@@ -18,8 +18,11 @@ const (
 	BaseInterval    = 15 * time.Second
 	MaxInterval     = 15 * time.Minute
 	DemotedInterval = 60 * time.Second
+	// AutoOffFailures is the number of consecutive failures after which the
+	// status reports the trouble as long-lasting (FM-007).
 	AutoOffFailures = 10
 	SlowStrikeLimit = 3
+	maxFailures     = 1000000
 )
 
 // Fixed states: the only strings ever persisted. No error text, instance
@@ -58,11 +61,24 @@ func (s *State) OnSuccess() {
 	s.State = StateOn
 }
 
-// OnFailure doubles the interval (15 s base, 15 min cap). Ten failures in a
-// row, any permission error, or a C8 ceiling failure latches AutoOff; the
-// state is denied for permission/ceiling, auto-off otherwise.
+// LongTrouble reports whether connection trouble has persisted for at least
+// AutoOffFailures consecutive failures while still retrying at MaxInterval
+// (not latched off).
+func (s State) LongTrouble() bool {
+	return !s.AutoOff && s.Failures >= AutoOffFailures
+}
+
+// OnFailure doubles the interval (15 s base, 15 min cap) and increments
+// Failures (capped at maxFailures). Any permission error or C8 ceiling
+// failure latches AutoOff with StateDenied; connection and other transient
+// failures stay in StateBackingOff so the reader keeps retrying at MaxInterval.
 func (s *State) OnFailure(permission, ceiling bool) {
-	s.Failures++
+	if s.Failures < maxFailures {
+		s.Failures++
+	}
+	if s.Failures > maxFailures {
+		s.Failures = maxFailures
+	}
 	if s.Interval < BaseInterval {
 		s.Interval = BaseInterval
 	}
@@ -70,14 +86,15 @@ func (s *State) OnFailure(permission, ceiling bool) {
 	if s.Interval > MaxInterval {
 		s.Interval = MaxInterval
 	}
-	s.State = StateBackingOff
-	if s.Failures >= AutoOffFailures || permission || ceiling {
+	if permission || ceiling {
 		s.AutoOff = true
-		s.State = StateAutoOff
-		if permission || ceiling {
-			s.State = StateDenied
-		}
+		s.State = StateDenied
+		return
 	}
+	if s.AutoOff {
+		return
+	}
+	s.State = StateBackingOff
 }
 
 // OnSlow is a no-op for BL-812: slow demotion by duration is removed. The
@@ -175,12 +192,9 @@ func parseState(data []byte) (State, error) {
 	default:
 		return State{}, errStateCorrupt
 	}
-	// The latch and its label must agree, and a reached failure threshold must
-	// already be latched: neither may be relabelled into an enabled state.
+	// The latch and its label must agree: neither may be relabelled into an
+	// enabled state.
 	if s.AutoOff != (s.State == StateAutoOff || s.State == StateDenied) {
-		return State{}, errStateCorrupt
-	}
-	if !s.AutoOff && s.Failures >= AutoOffFailures {
 		return State{}, errStateCorrupt
 	}
 	s.normalize()
@@ -226,6 +240,9 @@ func (s *State) normalize() {
 	}
 	if s.Failures < 0 {
 		s.Failures = 0
+	}
+	if s.Failures > maxFailures {
+		s.Failures = maxFailures
 	}
 	if s.SlowStrikes < 0 {
 		s.SlowStrikes = 0
