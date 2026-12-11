@@ -19,6 +19,9 @@ Goal (nachi, 11 Dec 2026): a routine change gets trustworthy CI and regression f
 6. **GitHub is minutes, not seconds, and cannot be one second.** Fast gate: pull request 382 s median (longest job `go-tests-windows 4/4` 338 s), push to develop 181 s. Full CI: 640 s median on push, 836 s nightly (longest jobs: `go-tests 3/4` 397 s, `go-race 3/4` 421 s). The required check `fast-build` itself takes 3 s because it only collects results. Runner start, checkout and cache restore cost tens of seconds per job, so on GitHub the lever is **not running jobs whose inputs did not change**, not making them faster.
 7. **Cold cache is not the problem.** A cold `go build ./...` of the whole module is 28 s (23 to 29), cold small-package test 7.3 s. Warm-versus-cold matters for CI cache restore (15 to 55 s per job today), not for the developer loop.
 
+8. **The pre-push gate takes 268 to 282 s even when no Go file changed.** `bash tools/ci/prepush.sh --base origin/develop --no-fetch --skip-web` on this very change (tools and docs only; every Go step reported SKIPPED) ran 268 s (exit 0) and 282 s (exit 1, see finding 9), one run each, loaded PC. Almost all of it is step 4: a serial loop (`tools/ci/prepush.sh`, the `for t in tools/ci/test-*.mjs ...` line) over every CI-tool test plus the factory, decisions and prototype tests, regardless of which files changed. Selecting and parallelising the tool tests is the cheapest large win after the Go work.
+9. **A Windows checkout can fake red.** With `core.autocrlf=true` (the Git for Windows default) three tool tests (`test-fast-gate-jobs`, `test-watchdog`, `test-decisions`) fail on CRLF line endings that Linux CI never sees; with `core.autocrlf=false` they pass. The 268 s run is from the second kind of checkout.
+
 ## What this means for the design
 
 | Floor today | Needed for about one second |
