@@ -152,6 +152,20 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .facts div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); font-size: 13px; }
 .facts div:last-child { border-bottom: 0; }
 .facts dt { color: var(--text-2); } .facts dd { text-align: right; color: var(--text); overflow-wrap: anywhere; }
+.acct { display: grid; gap: 4px; font-size: 13px; }
+.acct div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--space-3); }
+.acct dt { color: var(--text-2); } .acct dd { color: var(--text); overflow-wrap: anywhere; }
+.code-i { font-family: var(--mono); font-size: 12px; }
+.cap-list, .cap-grp { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.cap-list > summary, .cap-grp > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 40px; padding: 6px var(--space-3); font-weight: 600; }
+.cap-list > summary::-webkit-details-marker, .cap-grp > summary::-webkit-details-marker { display: none; }
+.cap-list > summary::before, .cap-grp > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--text-2); border-bottom: 2px solid var(--text-2); transform: rotate(-45deg); flex: none; margin-right: 4px; }
+.cap-list[open] > summary::before, .cap-grp[open] > summary::before { transform: rotate(45deg); }
+.cap-list > summary:focus-visible, .cap-grp > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cap-in { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3); }
+.cap-grp > .cap-in { padding: var(--space-2) var(--space-3) var(--space-3); }
+.cap-grp > .wz-list { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.cap-one { font-size: 14px; color: var(--text); }
 .choice { display: grid; gap: var(--space-2); border: 0; padding: 0; margin: 0; }
 .choice legend { padding: 0; margin-bottom: var(--space-2); }
 .opt { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); }
@@ -589,8 +603,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
-const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null };
-const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
+const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capList: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null };
+const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], ssaved: [], msaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
 const cwTouched = new Set();
 const lastRead = () => run.lastAt || SNAP.lastSaved;
 const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
@@ -598,8 +612,8 @@ let job = 0, epoch = 0;
 function resetRun() {
   job++; epoch++; clearTimeout(ui.cTimer);
   run.dk = null; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = '';
-  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
-  Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
+  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.ssaved = []; run.msaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
+  Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capList: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
 }
 const methodName = (m) => m === 'windows' ? 'the recorder’s Windows login' : 'saved SQL login';
 const cur = () => ui.nav[ui.nav.length - 1] || null;
@@ -791,24 +805,29 @@ function pBarSync(id) {
   if (bar.dataset.dirty === (pIsDirty(id) ? '1' : '0')) { const st = document.getElementById('cap-status'); if (st) { st.textContent = ''; st.className = 'cap-status'; } return; }
   bar.outerHTML = pBar(id);
 }
+/* Ticked rows of one theme group, counted from the draft. */
+const pGrpN = (g, d) => g.rows.filter((r) => d.ticks[r.key]).length;
+const capOpenL = (k, dflt) => !!(ui.capList[k] || dflt);
 function recBody(id) {
   const P = PNL[id], d = pDraft(id), pk = pPick(id, d);
   let h = '<fieldset class="wz-pre' + (P.opts.length === 4 ? ' p4' : '') + '"><legend>Starting point</legend>' + P.opts.map((o) => '<label class="pre"><span class="pre-top"><input type="radio" name="cp" value="' + o[0] + '"' + (pk === o[0] ? ' checked' : '') + '> ' + o[1] + '</span><small>' + esc(o[2]) + '</small></label>').join('') + '</fieldset>';
   h += '<p class="based" id="cap-based">' + pSay(id, d, pk) + '</p>';
   if (ui.tie && ui.tie.id === id && ui.tie.key === 'preset') h += '<p class="tie-note" aria-hidden="true">' + esc(ui.tie.text) + '</p>' + (ui.undo && ui.undo.id === id ? '<button type="button" class="linkbtn" data-act="p-undo" data-id="' + id + '" data-key="p-undo">Undo</button>' : '');
-  if (id === 'sql') h += '<p class="hint" id="cap-gloss">Counters are numbers Windows keeps about SQL Server. Checks are questions the recorder asks it. Load is the extra work it puts on the server: Light is hardly noticed, Heavier can be felt on a busy server.</p>';
+  h += '<p class="cap-one" id="cap-one">' + (pk === 'custom' ? 'Your own list.' : PNAME[pk] + ' is a good start. You can leave it as it is.') + '</p>' + (id === 'sql' ? '<p class="hint" id="cap-gloss">Counters are numbers Windows keeps. Checks are questions the recorder asks. Load is the extra work on the server.</p>' : '');
+  let g = '';
   if (id === 'recorder') {
-    h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + RROWS.map((r) => pRow(id, r, d)).join('') + '</div>';
-    h += '<div class="fld"><label for="p-every">How often</label><select id="p-every">' + [5, 15, 30, 60].map((n) => '<option value="' + n + '"' + (d.every === n ? ' selected' : '') + '>' + n + ' s</option>').join('') + '</select><span class="hint">Every 5 s keeps 3 times as much as every 15 s. Every 60 s keeps a quarter.</span></div>';
+    g += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + RROWS.map((r) => pRow(id, r, d)).join('') + '</div>';
+    g += '<div class="fld"><label for="p-every">How often</label><select id="p-every">' + [5, 15, 30, 60].map((n) => '<option value="' + n + '"' + (d.every === n ? ' selected' : '') + '>' + n + ' s</option>').join('') + '</select><span class="hint">Every 5 s keeps 3 times as much as every 15 s. Every 60 s keeps a quarter.</span></div>';
   } else if (id === 'sql') {
-    h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-groups"><div class="wz-list">' + pRow(id, SQLALWAYS, d) + '</div><div class="wz-list"><h5 class="wz-h3">Windows counters</h5>' + sqlHostRow(d) + '</div>';
-    h += '<p class="hint">The checks below need View server state. A check the login cannot read is skipped. The others keep recording.</p>';
-    h += SQLCK.map((g) => '<div class="wz-list"><h5 class="wz-h3">' + esc(g.theme) + '</h5>' + g.rows.map((r) => pRow(id, r, d)).join('') + '</div>').join('') + '</div>';
+    g += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-groups"><div class="wz-list">' + pRow(id, SQLALWAYS, d) + '</div><div class="wz-list"><h5 class="wz-h3">Windows counters</h5>' + sqlHostRow(d) + '</div>';
+    g += '<p class="hint">The checks below need View server state. A check the login cannot read is skipped. The others keep recording.</p>';
+    g += SQLCK.map((q, i) => '<details class="cap-grp" data-cl="' + id + '.' + i + '"' + (capOpenL(id + '.' + i) ? ' open' : '') + '><summary>' + esc(q.theme) + ' <span class="chip" data-chip="g' + i + '">' + pGrpN(q, d) + ' of ' + q.rows.length + ' on</span></summary><div class="wz-list">' + q.rows.map((r) => pRow(id, r, d)).join('') + '</div></details>').join('') + '</div>';
   } else {
-    h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + XROWS[id].map((r) => pRow(id, r, d)).join('') + '</div>';
-    if (id === 'mongo') h += '<p class="hint">The server figures are always recorded.</p>';
-    if (id === 'redis') h += '<p class="hint">Only this PC’s own Redis is read. Keys and values are never recorded.</p>';
+    g += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + XROWS[id].map((r) => pRow(id, r, d)).join('') + '</div>';
+    if (id === 'mongo') g += '<p class="hint">The server figures are always recorded.</p>';
+    if (id === 'redis') g += '<p class="hint">Only this PC’s own Redis is read. Keys and values are never recorded.</p>';
   }
+  h += '<details id="cap-list" class="cap-list" data-cl="' + id + '"' + (capOpenL(id, pk === 'custom') ? ' open' : '') + '><summary>Pick items one by one</summary><div class="cap-in">' + g + '</div></details>';
   return h + pBar(id);
 }
 const recHtml = (id) => { ui.tie = null; return recHtml0(id); };
@@ -823,6 +842,8 @@ function pRepaint(id, focusSel, tie) {
 function pEdited(id) {
   const d = pDraft(id), pk = pPick(id, d), b = document.getElementById('cap-based');
   if (b) b.innerHTML = pSay(id, d, pk);
+  const one = document.getElementById('cap-one'); if (one) one.textContent = pk === 'custom' ? 'Your own list.' : PNAME[pk] + ' is a good start. You can leave it as it is.';
+  document.querySelectorAll('#cap-body [data-chip]').forEach((c) => { const k = c.dataset.chip; const q = SQLCK[+k.slice(1)]; c.textContent = pGrpN(q, d) + ' of ' + q.rows.length + ' on'; });
   document.querySelectorAll('input[name="cp"]').forEach((r) => { r.checked = r.value === pk; });
   ui.tie = null; document.querySelectorAll('#cap-body .tie-note').forEach((n) => n.remove());
   delete ui.capMsg[id]; pBarSync(id);
@@ -1466,18 +1487,24 @@ const REDIS_SAVED = [
 /* The recorder reads Redis on this PC only, so a saved Redis on another computer shows greyed out in the Blackbox form. */
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost|::1)$/i;
 const SAVED_NAME = { sql: 'SQL Server', mongo: 'MongoDB', redis: 'Redis' };
-const savedList = (k) => k === 'sql' ? SQL_SAVED : k === 'mongo' ? MONGO_SAVED : (ui.data === 'real' ? [] : REDIS_SAVED).concat(run.rsaved);
+const savedList = (k) => k === 'sql' ? SQL_SAVED.concat(run.ssaved) : k === 'mongo' ? MONGO_SAVED.concat(run.msaved) : (ui.data === 'real' ? [] : REDIS_SAVED).concat(run.rsaved);
 const ENC = [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']];
 const TLS = [['system', 'On: verify the certificate'], ['custom', 'On: use a certificate file'], ['insecure', 'On: skip verification (advanced)'], ['uri', 'As set in the address'], ['off', 'Off']];
-const AUTHS = [['sql', 'SQL Server Authentication'], ['windows', 'Windows Authentication']];
+/* On this PC and on another server the form starts on the recorder's own Windows account and suggests it. */
+const authOpts = () => [['windows', 'Windows account of the recorder (suggested)'], ['sql', 'My own SQL login']];
+const RECORDER_LOGIN = 'NT SERVICE\\UnravisBlackboxSql';
+/* This PC's own names and address. A server typed as one of these (with an optional ,port or \instance) is this PC. */
+const OWN_NAMES = ['web', 'desktop-qqdvsd1', '192.168.4.2', '.', '(local)', 'localhost', '127.0.0.1'];
+const isOwnPc = (srv) => ui.who === 'pc' && OWN_NAMES.includes(String(srv).trim().split('\\')[0].split(',')[0].trim().toLowerCase());
+const OWN_NOTE = 'That is this PC, so the recorder’s own Windows account is used.';
 const fmDef = () => ({
-  sql: { pick: '', srv: '', auth: 'sql', enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
-  mongo: { pick: '', uri: 'mongodb://localhost:27017', tls: 'system', usr: '', pw: '', authSource: '', spw: false, fresh: false },
-  redis: { pick: '', host: '127.0.0.1', port: '6379', usr: '', pw: '', spw: false, fresh: false }
+  sql: { pick: '', srv: '', auth: 'windows', keep: true, enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
+  mongo: { pick: '', keep: true, uri: 'mongodb://localhost:27017', tls: 'system', usr: '', pw: '', authSource: '', spw: false, fresh: false },
+  redis: { pick: '', keep: true, host: '127.0.0.1', port: '6379', usr: '', pw: '', spw: false, fresh: false }
 });
 ui.fm = fmDef();
 /* One table for every form field: the id, which form it belongs to, and the key in ui.fm. */
-const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'],
+const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'], 'f-save-sql': ['sql', 'keep'], 'f-save-mongo': ['mongo', 'keep'], 'f-save-redis': ['redis', 'keep'],
   'm-uri': ['mongo', 'uri'], 'm-tls': ['mongo', 'tls'], 'm-usr': ['mongo', 'usr'], 'm-pw': ['mongo', 'pw'], 'm-auth': ['mongo', 'authSource'],
   'r-port': ['redis', 'port'], 'r-usr': ['redis', 'usr'], 'r-pw': ['redis', 'pw'] };
 const CLRPICK = ['f-srv', 'f-usr', 'm-uri', 'm-usr', 'm-auth', 'r-usr'];
@@ -1498,10 +1525,21 @@ const pickSel = (k) => {
 };
 const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick && !ui.fm[id].fresh); };
 const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : f.fresh ? 'The saved password is not used. Type one if it is needed.' : (dh || '') });
+const KEEP_HINT = 'Not ticked: used now, not kept.', KEEP_ON = 'It will be in your saved list next time.', KEEP_DONE = 'Already saved.';
+const keepTxt = (f) => (f.pick ? KEEP_DONE : f.keep ? KEEP_ON : KEEP_HINT);
+/* One row above the foot buttons. Ticked and locked while a saved connection is picked. */
+const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick; return '<div class="fld save-row" style="display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-2);justify-content:flex-start;text-align:left"><label class="showpw" style="min-height:0;white-space:nowrap" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection for next time</label><span class="hint" style="white-space:nowrap" id="h-f-save-' + k + '">' + keepTxt(f) + '</span></div>'; };
+/* The ready-to-copy read-only script of the guided SQL step, reused as is. */
+const sqlAcct = () => '<dl class="acct" id="f-acct"><div><dt>Account</dt><dd><code class="code-i">' + RECORDER_LOGIN + '</code></dd></div><div><dt>What it is</dt><dd>A Windows service account with no password. It can read SQL Server’s health numbers and database names. It cannot read what is inside your tables or change anything.</dd></div></dl>';
+function sqlWinBlock() {
+  const g = gs('sql'), S = gInfo('sql', { ...g, step: 1 });
+  return '<div class="fld" id="f-win">' + (ui.who === 'pc' ? '' : '<p class="hint">The recorder on that server signs in as ' + RECORDER_LOGIN + ' there. Run the script in that server’s SQL Server.</p>') + '<details id="f-script" class="cap-grp" data-cl="sqlscript"' + (capOpenL('sqlscript') ? ' open' : '') + '><summary>If Test only cannot read the health numbers: copy the permission script</summary><div class="cap-in">' + S.fields + '<p class="hint">Run this script only if Test only says it cannot read the health numbers.</p><p class="g-do">' + esc(S.instr) + '</p><pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Check again</button></div></div></details></div>';
+}
 function sqlForm() {
-  const f = ui.fm.sql, win = f.auth === 'windows';
-  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' });
-  h += sel('f-auth', 'Authentication', AUTHS, f.auth, win ? 'The recorder signs in with its own Windows login. There is no password to keep.' : '') + sel('f-enc', 'Encrypt', ENC, f.enc) + chk('f-trust', 'Trust server certificate', f.trust);
+  const f = ui.fm.sql, win = f.auth === 'windows', pc = ui.who === 'pc';
+  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: pc ? 'This computer: type its name, a dot (.) or localhost. The port goes after a comma, for example web,1433.' : 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' }) + (pc ? '<p class="hint" id="f-own" role="status"' + (win && isOwnPc(f.srv) ? '' : ' hidden') + '>' + OWN_NOTE + '</p>' : '');
+  h += sel('f-auth', 'Authentication', authOpts(), f.auth, win ? '' : 'Use this only if you do not want the recorder’s own account.') + (win ? sqlAcct() : '') + sel('f-enc', 'Encrypt', ENC, f.enc) + chk('f-trust', 'Trust server certificate', f.trust);
+  if (win) h += sqlWinBlock();
   if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f) + chk('f-rem', 'Remember password', f.rem, 'Off: the password is not kept at all. On: it is kept on this computer, sealed to your Windows account, and never shown again.');
   return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + '</div>';
 }
@@ -1523,7 +1561,7 @@ function dbForm(a) {
 function fmPick(k, v) {
   const f = ui.fm[k]; f.repl = '';
   if (k === 'sql') {
-    const s = SQL_SAVED.find((x) => x.id === v);
+    const s = savedList('sql').find((x) => x.id === v);
     f.pick = s ? s.id : ''; f.spw = !!(s && s.hasPassword); f.pw = ''; f.fresh = false;
     if (s) f.repl = ((f.srv && f.srv !== s.server) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { srv: s.server, auth: s.auth, enc: s.encrypt, trust: s.trustServerCertificate, usr: s.username, db: s.database, name: s.label, rem: s.hasPassword });
@@ -1533,7 +1571,7 @@ function fmPick(k, v) {
     if (s) f.repl = ((f.host !== '127.0.0.1' && f.host !== s.host) || (f.port !== '6379' && f.port !== String(s.port)) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { host: s.host, port: String(s.port), usr: s.username });
   } else {
-    const s = MONGO_SAVED.find((x) => x.id === v);
+    const s = savedList('mongo').find((x) => x.id === v);
     f.pick = s ? s.id : ''; f.spw = !!(s && s.hasCredentials); f.pw = ''; f.fresh = false;
     if (s) f.repl = ((f.uri !== 'mongodb://localhost:27017' && f.uri !== s.uri) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { uri: s.uri, tls: s.tlsMode, usr: s.username, authSource: s.authSource });
@@ -1545,10 +1583,13 @@ function fmSet(id, el) {
   const m = FMID[id], f = ui.fm[m[0]];
   f[m[1]] = el.type === 'checkbox' ? el.checked : el.value; if (f.repl) { f.repl = ''; const rh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (rh && !f.fresh) rh.textContent = ''; }
   if (m[0] === 'sql') ui.sqlDraft = true;
+  if (m[1] === 'keep') { const kh = document.getElementById('h-' + id); if (kh) kh.textContent = keepTxt(f); }
+  if (id === 'f-srv') { const on = document.getElementById('f-own'); if (on) on.hidden = !(f.auth === 'windows' && isOwnPc(f.srv)); }
   if ((f.pick || f.spw) && clearsPick(id, f)) {
     f.pick = ''; f.spw = false; f.fresh = true;
     /* M9: the name and Remember password belonged to the saved connection. Edited in place so the caret stays put. */
     if (m[0] === 'sql') { f.name = ''; f.rem = false; const nm = document.getElementById('f-name'); if (nm) nm.value = ''; const rm = document.getElementById('f-rem'); if (rm) rm.checked = false; }
+    const sv = document.getElementById('f-save-' + m[0]); if (sv) { sv.disabled = false; sv.checked = !!f.keep; const sh = document.getElementById('h-f-save-' + m[0]); if (sh) sh.textContent = keepTxt(f); }
     const fh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (fh) fh.textContent = FRESH;
     const p = document.getElementById(PICKID[m[0]] || '-'); if (p) p.value = '';
     const pw = document.getElementById(PWID[m[0]]); if (pw) pw.placeholder = '';
@@ -1561,21 +1602,21 @@ function fmSet(id, el) {
 function renderDetail(c) {
   const a = areas().find((x) => x.id === c.id), pc = ui.who === 'pc', id = a.id, sub = c.to;
   const back = btn('Back', { act: 'back', key: 'back' });
-  let body = '', right = '', foot = '', res = false;
+  let body = '', right = '', foot = '', res = false, pre = '';
   const noteBtn = !pc ? NOTEBTN('admin') : '';
   const capOn = (ui.next && ui.next.id === id) ? true : id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
   const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? (id === 'disk' ? dkHtml() : '') + capHtml(id) : '') : '';
   if (sub === 'sql-setup') {
     const on = sqlRunning();
     body = lead(a) + sqlForm() + (on ? '' : '<p class="hint">Recording starts with the Standard set. Once it runs, change it under What to record.</p>');
-    right = formFoot('sql', on || sqlGrant() ? 'Save and check' : 'Start recording'); res = true;
+    right = formFoot('sql', on || sqlGrant() ? 'Save and check' : 'Start recording'); res = true; pre = saveRow('sql');
   } else if (sub === 'sql-grant') {
     const G = guideParts('sql');
     body = lead(a) + G.html; right = G.btns; res = true;
   } else if (sub === 'db-change') {
     const full = c.key === 'whole' || a.kind === 'full';
     body = lead(a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
-    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check'); res = true;
+    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check'); res = true; if (full) pre = saveRow(id);
   } else if (sub === 'tz') {
     body = lead(a) + '<div class="fld"><label for="z-sel">Show times in</label><select id="z-sel">' + ZONES.map((z, i) => '<option value="' + i + '"' + (i === ui.tzSel ? ' selected' : '') + '>' + esc(z[0] + ' (' + z[1] + ')') + '</option>').join('') + '</select></div>';
     right = btn('Save', { act: 'tz-save', key: 'tz-save', cls: 'primary', primary: true });
@@ -1630,7 +1671,7 @@ function renderDetail(c) {
   if (!pc && !right && noteBtn) right = a.mode === 'setup' ? '' : a.mode === 'off' && a.offAsk ? btn('Copy a request for the server admin', { act: 'admin', key: 'admin' }) : noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
   if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
-  return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
+  return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res, pre };
 }
 /* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
 const ANY_LABEL = 'Save (still no access)', ANY_HINT = 'Saves it as not tested. Recording stays off until a check passes.';
@@ -1654,7 +1695,7 @@ function renderPop(focusSel, keepScroll) {
   ui.t = performance.now();
   const popEl = document.getElementById('pop'); let live = document.getElementById('g-live'); if (live) live.remove();
   ui.redraw = true;
-  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot"><div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div><div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>' + (scr.foot || '') + noteHtml() + '</div>';
+  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (scr.pre || '') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div><div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>' + (scr.foot || '') + noteHtml() + '</div>';
   ui.redraw = false;
   if (!live) { live = document.createElement('div'); live.id = 'g-live'; live.className = 'sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); }
   popEl.appendChild(live); pMixed();
@@ -1760,7 +1801,7 @@ function carryTyped(id) {
 function gotoScreen(to, id, key) {
   leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.notice = ''; ui.nav.push({ to, id, key });
   /* The sign-in form keeps what was typed until a save works (G3). */
-  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r && r.method === 'windows' ? 'windows' : 'sql', spw: r ? r.method === 'login' : !!g }; }
+  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r ? (r.method === 'windows' ? 'windows' : 'sql') : g ? 'sql' : fmDef().sql.auth, spw: r ? r.method === 'login' : !!g }; }
   if (to === 'tz') ui.tzSel = Math.max(0, ZONES.findIndex((z) => z[0] === (run.tz ? run.tz.name : SNAP.tzName)));
   renderPop(to === 'sql-grant' ? '#g-h' : '#dt', false);
 }
@@ -1809,9 +1850,9 @@ function validForm() {
 const WIN_REFUSED = 'This Windows login cannot read the numbers the recorder reads. The server admin must give it access.';
 function fmX(id) {
   const f = ui.fm[id], one = (s) => String(s).replace(/[\r\n]+/g, ' ').trim();
-  if (id === 'sql') { const win = f.auth === 'windows'; return { id, win, spw: !win && f.spw, vals: win ? [['f-srv', 'srv', one(f.srv)]] : [['f-srv', 'srv', one(f.srv)], ['f-usr', 'usr', one(f.usr)], ['f-pw', 'pw', f.pw]] }; }
-  if (id === 'mongo') return { id, spw: f.spw, vals: [['m-uri', 'srv', f.uri.trim()], ['m-usr', 'usr', one(f.usr)], ['m-pw', 'pw', f.pw]] };
-  return { id, spw: f.spw, vals: [['r-port', 'port', f.port.trim()], ['r-usr', 'usr', one(f.usr)], ['r-pw', 'pw', f.pw]] };
+  if (id === 'sql') { const win = f.auth === 'windows'; return { id, keep: f.keep && !f.pick, win, spw: !win && f.spw, vals: win ? [['f-srv', 'srv', one(f.srv)]] : [['f-srv', 'srv', one(f.srv)], ['f-usr', 'usr', one(f.usr)], ['f-pw', 'pw', f.pw]] }; }
+  if (id === 'mongo') return { id, keep: f.keep && !f.pick, spw: f.spw, vals: [['m-uri', 'srv', f.uri.trim()], ['m-usr', 'usr', one(f.usr)], ['m-pw', 'pw', f.pw]] };
+  return { id, keep: f.keep && !f.pick, spw: f.spw, vals: [['r-port', 'port', f.port.trim()], ['r-usr', 'usr', one(f.usr)], ['r-pw', 'pw', f.pw]] };
 }
 const readForm = () => fmX(cur().to === 'sql-setup' ? 'sql' : cur().id);
 function classify(x) {
@@ -1892,23 +1933,45 @@ function finish(mode, x, r) {
   scrollRes();
 }
 function scrollRes() { const r = document.getElementById('res'); if (r) r.scrollIntoView({ block: 'nearest' }); }
+/* "Save this connection for next time": the new entry joins that form's saved list, so the picker shows it. The same connection is kept once. */
+function keepConn(x) {
+  const id = x.id, f = ui.fm[id], g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2], L = savedList(id);
+  if (id === 'sql') {
+    const srv = g('srv'), win = !!x.win, usr = win ? '' : g('usr'), e = { id: 'sn' + (run.ssaved.length + 1), label: f.name.trim() || srv, server: srv, host: srv, port: 1433, auth: win ? 'windows' : 'sql', username: usr, database: f.db.trim(), encrypt: f.enc, trustServerCertificate: !!f.trust, hasPassword: !win && !!f.rem && !!(g('pw') || x.spw) };
+    const o = L.find((q) => q.server === srv && q.auth === e.auth && q.username === usr), i = run.ssaved.findIndex((q) => q === o);
+    if (i >= 0) { e.id = o.id; run.ssaved[i] = e; } else if (!o) run.ssaved.push(e);
+  } else if (id === 'mongo') {
+    const uri = g('srv'), e = { id: 'mn' + (run.msaved.length + 1), label: hostOf(uri) || uri, uri, username: g('usr'), authSource: f.authSource.trim(), tlsMode: f.tls, hasCredentials: !!(g('usr') || g('pw') || x.spw) };
+    const o = L.find((q) => q.uri === uri && q.username === e.username), i = run.msaved.findIndex((q) => q === o);
+    if (i >= 0) { e.id = o.id; run.msaved[i] = e; f.pick = e.id; } else if (!o) { run.msaved.push(e); f.pick = e.id; } else f.pick = o.id;
+  } else {
+    const port = Number(g('port')), usr = g('usr'), e = { id: 'rn' + (run.rsaved.length + 1), label: 'Redis on ' + f.host + ':' + port, host: f.host, port, username: usr, hasPassword: !!(g('pw') || x.spw) };
+    const o = L.find((q) => q.host === f.host && q.port === port && q.username === usr), i = run.rsaved.findIndex((q) => q === o);
+    if (i >= 0) { e.id = o.id; run.rsaved[i] = e; f.pick = e.id; } else if (!o) { run.rsaved.push(e); f.pick = e.id; } else f.pick = o.id;
+  }
+}
+/* The Save row exists for the SQL form and the whole Mongo/Redis form. */
+const hasSaveRow = (id) => { if (id === 'sql') return true; const c = cur(), a = areas().find((q) => q.id === id); return !!(a && (a.kind === 'full' || (c && c.key === 'whole'))); };
 /* Save: back to the status list with one confirmation line. untested = the Save (still no access) button. noaccess = signed in but cannot read the numbers. */
 function applySave(x, untested, noaccess) {
-  const id = x.id, g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
+  const id = x.id, kc = hasSaveRow(id) ? (x.keep ? ' Kept in your saved list.' : ui.fm[id].pick ? '' : ' Not added to your saved list.') : '', g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
   let conf; delete ui.checked[id]; if (!untested && !noaccess) run.lastAt = clock();
   if (!noaccess) delete run.gd[id]; /* a saved whole connection ends any guided fix */
   if (id === 'sql') {
     const was = sqlRunning(), l = !x.win;
     run.sql = { method: l ? 'login' : 'windows', srv: g('srv'), usr: l ? g('usr') : '', name: ui.fm.sql.name.trim(), untested: !!untested, noaccess: !!noaccess };
     ui.sqlDraft = false; ui.fm.sql.pw = '';
+    if (x.keep) keepConn(x);
     conf = noaccess ? 'Sign-in saved. It still cannot read the numbers the recorder reads, so recording is off.' : untested ? 'Saved, not tested. SQL is not recording.' : was ? 'SQL sign-in saved. Connection works.' : 'SQL recording started. Connection works.';
+    conf += kc;
   } else {
     run.saved[id] = untested ? 'untested' : 'ok';
     const had = x.vals.some((v) => v[1] === 'pw' && v[2]);
     run.cred[id] = { spw: !!(x.spw || had), vals: x.vals.map((v) => v[1] === 'pw' && v[2] ? [v[0], v[1], '•'] : v) };
     ui.fm[id].pw = ''; ui.fm[id].spw = run.cred[id].spw;
+    if (x.keep) keepConn(x);
     const nm = id === 'redis' ? 'Redis' : 'MongoDB';
-    conf = untested ? nm + ' saved, not tested.' : nm + ' saved. Connection works.';
+    conf = (untested ? nm + ' saved, not tested.' : nm + ' saved. Connection works.') + kc;
   }
   return conf;
 }
@@ -1924,7 +1987,7 @@ const nextBanner = (id) => {
   const n = ui.next, head = n.fixed ? 'Fixed.' : 'Saved.';
   const nxt = n.noaccess ? '<strong>Next: give the login access.</strong> Recording stays off until the login can read the numbers. Use the button below.'
     : n.bad ? '<strong>Next: press Check connection.</strong> Recording starts only after the check passes. You can look at what will be recorded below.'
-    : '<strong>Next: choose what to record.</strong> ' + (n.first ? 'The Recommended set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
+    : '<strong>Next: choose what to record.</strong> ' + (n.first ? 'The ' + PNAME[pPick(id, pDraft(id))] + ' set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
   return '<div class="result ' + (n.bad ? 'idle' : 'good') + '" id="next-step"><span class="r-ico">' + ICON[n.bad ? 'warn' : 'good'] + '</span><span><strong>' + head + '</strong> ' + esc(n.conf.replace(/^(Redis|MongoDB|SQL sign-in|Sign-in) saved. /, '').replace(/^(Redis|MongoDB) saved, not tested./, 'Not tested yet.')) + '</span></div><p class="next-line">' + nxt + '</p>';
 };
 const noPrimary = (h) => h.replace(/class="btn primary"/g, 'class="btn"').replace(/ data-primary/g, '');
@@ -1980,6 +2043,13 @@ async function act(name, b) {
   if (name === 'check') doCheck(id);
   else if (name === 'save') { if (!ui.anyway) submitForm('save'); else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
   else if (name === 'test') submitForm('test');
+  else if (name === 'sql-again') {
+    syncForm(); if (!validForm()) return;
+    const x = readForm(); let r = classify(x); ui.msg = null;
+    if (ui.outcome === 'pass' && r.r === 'rejected' && r.why === WIN_REFUSED) r = { r: 'ok' };
+    if (r.r === 'ok') setMsg('good', 'Passed.', okText(x), 'check'); else setMsg('bad', 'Failed.', r.r === 'unreachable' ? reachMsg(r.srv, 'sql') : r.why, 'check', true);
+    focusRes(); scrollRes();
+  }
   else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
   else if (name === 'cap-discard') pDiscard(id);
   else if (name === 'dk-save') dkSave();
@@ -2154,6 +2224,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('toggle', (e) => {
   const t = e.target, c = cur(); if (!c || !t.classList) return;
   if (t.id === 'cap') ui.capOpen[c.id] = t.open;
+  else if (t.dataset && t.dataset.cl) ui.capList[t.dataset.cl] = t.open;
   else if (t.id === 'dk') ui.capOpen.drives = t.open;
   else if (t.id === 'cap-custom') ui.capCustom[c.id] = t.open;
   else if (t.dataset && t.dataset.k) ui.capFold[c.id + ':' + t.dataset.k] = t.open;
