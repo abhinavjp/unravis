@@ -26,17 +26,19 @@ function Invoke-ScenarioR12 {
 
     $user = 'bbstd'
     $pw = New-RandomPassword
+    $secPw = ConvertTo-SecureString -String $pw -AsPlainText -Force
     New-Item -ItemType Directory -Force -Path $evDir | Out-Null
     $outFile = Join-Path $evDir 'std-stdout.txt'
     $errFile = Join-Path $evDir 'std-stderr.txt'
 
     try {
-        $addUser = Invoke-LoggedCommand -FilePath 'net.exe' -ArgumentList @('user', $user, $pw, '/add') -EvidenceDir $evDir -Label 'net-user-add' -RedactCommand
-        if ($addUser.ExitCode -ne 0) {
-            throw "[CleanupFailed] Could not create local user ${user}: $($addUser.Combined)"
+        try {
+            [void](New-LocalUser -Name $user -Password $secPw -Description 'Blackbox reliability test standard user' -ErrorAction Stop)
+        } catch {
+            $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
+            return New-ScenarioResult -Id $id -Title $title -FM 'FM-003' -Status 'skipped' -Expectation $exp -Observed "Could not create local user ${user}: $($_.Exception.Message)" -Evidence $evFiles
         }
 
-        $secPw = ConvertTo-SecureString -String $pw -AsPlainText -Force
         $cred = [pscredential]::new("$env:COMPUTERNAME\$user", $secPw)
         $exitCode = -1
         try {
@@ -70,7 +72,9 @@ function Invoke-ScenarioR12 {
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-003' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
     } finally {
-        [void](Invoke-LoggedCommand -FilePath 'net.exe' -ArgumentList @('user', $user, '/delete') -EvidenceDir $evDir -Label 'cleanup-net-user-del')
+        if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) {
+            Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
+        }
         if (Get-Service -Name 'UnravisBlackboxSql' -ErrorAction SilentlyContinue) {
             [void](Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('remove-sql', '--confirm-name', 'reliability') -EvidenceDir $evDir -Label 'cleanup-remove-sql')
         }
@@ -86,13 +90,19 @@ function Invoke-ScenarioR13 {
 
     $user = 'btlsupport1'
     $pw = New-RandomPassword
+    $secPw = ConvertTo-SecureString -String $pw -AsPlainText -Force
     $progDir = 'C:\Program Files\Unravis Blackbox'
 
     try {
-        $addUser = Invoke-LoggedCommand -FilePath 'net.exe' -ArgumentList @('user', $user, $pw, '/add') -EvidenceDir $evDir -Label 'net-user-add' -RedactCommand
-        $addGrp = Invoke-LoggedCommand -FilePath 'net.exe' -ArgumentList @('localgroup', 'Administrators', $user, '/add') -EvidenceDir $evDir -Label 'net-localgroup-add'
+        try {
+            [void](New-LocalUser -Name $user -Password $secPw -Description 'Blackbox reliability test admin user' -ErrorAction Stop)
+            Add-LocalGroupMember -Group 'Administrators' -Member $user -ErrorAction Stop
+        } catch {
+            $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
+            return New-ScenarioResult -Id $id -Title $title -FM 'FM-009' -Status 'skipped' -Expectation $exp -Observed "Could not create local admin user ${user}: $($_.Exception.Message)" -Evidence $evFiles
+        }
         $grant = Invoke-LoggedCommand -FilePath 'icacls.exe' -ArgumentList @($progDir, '/grant', "${user}:(OI)(CI)(M)") -EvidenceDir $evDir -Label 'icacls-grant'
-        if ($addUser.ExitCode -ne 0 -or $addGrp.ExitCode -ne 0 -or $grant.ExitCode -ne 0) {
+        if ($grant.ExitCode -ne 0) {
             throw "[CleanupFailed] R13 setup failed for $user."
         }
 
@@ -106,12 +116,19 @@ function Invoke-ScenarioR13 {
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-009' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
     } finally {
         $remAce = Invoke-LoggedCommand -FilePath 'icacls.exe' -ArgumentList @($progDir, '/remove', $user) -EvidenceDir $evDir -Label 'cleanup-icacls-remove'
-        [void](Invoke-LoggedCommand -FilePath 'net.exe' -ArgumentList @('localgroup', 'Administrators', $user, '/delete') -EvidenceDir $evDir -Label 'cleanup-localgroup-del')
-        $delUser = Invoke-LoggedCommand -FilePath 'net.exe' -ArgumentList @('user', $user, '/delete') -EvidenceDir $evDir -Label 'cleanup-net-user-del'
+        Remove-LocalGroupMember -Group 'Administrators' -Member $user -ErrorAction SilentlyContinue
+        $userRemoved = $true
+        if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) {
+            try {
+                Remove-LocalUser -Name $user -ErrorAction Stop
+            } catch {
+                $userRemoved = $false
+            }
+        }
         if (Get-Service -Name 'UnravisBlackboxSql' -ErrorAction SilentlyContinue) {
             [void](Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('remove-sql', '--confirm-name', 'reliability') -EvidenceDir $evDir -Label 'cleanup-remove-sql')
         }
-        if ($remAce.ExitCode -ne 0 -or $delUser.ExitCode -ne 0) {
+        if ($remAce.ExitCode -ne 0 -or -not $userRemoved) {
             throw "[CleanupFailed] R13 cleanup could not remove ACE or user $user."
         }
     }

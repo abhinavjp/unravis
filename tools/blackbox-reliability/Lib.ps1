@@ -220,10 +220,114 @@ function Get-FreeLocalPort {
 }
 
 function New-RandomPassword {
-    $bytes = [byte[]]::new(18)
+    $bytes = [byte[]]::new(15)
     [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-    # Ensure Windows complexity (upper, lower, digit, symbol) without printing.
-    return 'Bb!' + [Convert]::ToBase64String($bytes) + '9a'
+    # 24-char password with Windows complexity (upper, lower, digit, symbol) without printing.
+    $b64 = [Convert]::ToBase64String($bytes)
+    return 'Bb!' + $b64.Substring(0, 19) + '9a'
+}
+
+function Test-FailureFlagTrue {
+    <#
+    .SYNOPSIS
+      Checks whether sc.exe qfailureflag stdout reports FAILURE_ACTIONS_ON_NONCRASH_FAILURES: TRUE.
+    #>
+    [CmdletBinding()]
+    param([string]$QFailureFlagStdout)
+    if ([string]::IsNullOrEmpty($QFailureFlagStdout)) { return $false }
+    return ($QFailureFlagStdout -imatch 'FAILURE_ACTIONS_ON_NONCRASH_FAILURES:\s+TRUE')
+}
+
+function Get-QFailureRestartDelays {
+    <#
+    .SYNOPSIS
+      Extracts RESTART action delay values (in ms) from sc.exe qfailure stdout.
+    #>
+    [CmdletBinding()]
+    param([string]$QFailureStdout)
+    if ([string]::IsNullOrEmpty($QFailureStdout)) { return @() }
+    $matches = [regex]::Matches(
+        $QFailureStdout,
+        'RESTART\s+--\s+Delay\s*=\s*(\d+)\s+milliseconds',
+        [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+    )
+    $delays = [System.Collections.Generic.List[int]]::new()
+    foreach ($m in $matches) {
+        $delays.Add([int]$m.Groups[1].Value)
+    }
+    return $delays.ToArray()
+}
+
+function Test-QFailureRestarts {
+    <#
+    .SYNOPSIS
+      Verifies that sc.exe qfailure stdout has the expected RESTART actions and delays.
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$QFailureStdout,
+        [int[]]$ExpectedDelays = @(5000, 15000, 60000)
+    )
+    $delays = @(Get-QFailureRestartDelays -QFailureStdout $QFailureStdout)
+    $ok = ($delays.Count -eq $ExpectedDelays.Count)
+    if ($ok) {
+        for ($i = 0; $i -lt $ExpectedDelays.Count; $i++) {
+            if ($delays[$i] -ne $ExpectedDelays[$i]) {
+                $ok = $false
+                break
+            }
+        }
+    }
+    return [pscustomobject]@{
+        Ok     = $ok
+        Count  = $delays.Count
+        Delays = $delays
+    }
+}
+
+function Get-LastSampleDeltaSeconds {
+    <#
+    .SYNOPSIS
+      Parses two ISO-8601 lastSample timestamps and returns (After - Before) in seconds, or $null if invalid.
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$Before,
+        [string]$After
+    )
+    if ([string]::IsNullOrWhiteSpace($Before) -or [string]::IsNullOrWhiteSpace($After)) {
+        return $null
+    }
+    $styles = [System.Globalization.DateTimeStyles]::RoundtripKind
+    $culture = [System.Globalization.CultureInfo]::InvariantCulture
+    $dtBefore = [datetimeoffset]::MinValue
+    $dtAfter = [datetimeoffset]::MinValue
+    if (-not [datetimeoffset]::TryParse($Before, $culture, $styles, [ref]$dtBefore)) {
+        return $null
+    }
+    if (-not [datetimeoffset]::TryParse($After, $culture, $styles, [ref]$dtAfter)) {
+        return $null
+    }
+    return ($dtAfter - $dtBefore).TotalSeconds
+}
+
+function Test-LastSampleAdvanced {
+    <#
+    .SYNOPSIS
+      Returns $true when both ISO timestamps parse and After is at least MinSeconds later than Before (or strictly greater when MinSeconds <= 0).
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$Before,
+        [string]$After,
+        [double]$MinSeconds = 0
+    )
+    $delta = Get-LastSampleDeltaSeconds -Before $Before -After $After
+    if ($null -eq $delta) { return $false }
+    if ($MinSeconds -le 0) {
+        return ($delta -gt 0)
+    }
+    return ($delta -ge $MinSeconds)
 }
 
 function Invoke-LoggedCommand {
@@ -350,14 +454,13 @@ function Save-ScenarioEvidence {
     $files.Add('icacls.txt')
 
     $sources = @('UnravisBlackbox', 'UnravisBlackboxSql', 'Service Control Manager')
+    $sinceLocal = $RunStartUtc.ToLocalTime()
     foreach ($logName in @('Application', 'System')) {
         $evtFile = "events-$logName.txt"
         try {
-            $evts = Get-WinEvent -FilterHashtable @{
-                LogName      = $logName
-                ProviderName = $sources
-                StartTime    = $RunStartUtc.ToLocalTime()
-            } -MaxEvents 50 -ErrorAction SilentlyContinue
+            $evts = Get-WinEvent -LogName $logName -MaxEvents 200 -ErrorAction Stop |
+                Where-Object { $_.TimeCreated -ge $sinceLocal -and ($sources -contains $_.ProviderName) } |
+                Select-Object -First 50
             if ($evts) {
                 $lines = $evts | ForEach-Object {
                     "$($_.TimeCreated.ToString('o')) [$($_.LevelDisplayName)] $($_.ProviderName) (Id $($_.Id)): $($_.Message -replace '\r?\n', ' ')"

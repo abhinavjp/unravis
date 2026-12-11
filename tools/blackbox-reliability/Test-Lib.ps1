@@ -95,6 +95,60 @@ Assert-True (Test-Path -LiteralPath $expPath) 'expectations.json exists'
 $expObj = Get-Content -LiteralPath $expPath -Raw | ConvertFrom-Json
 Assert-Equal (Get-ExpectationForScenario -Id 'R00' -Expectations $expObj) 'pass' 'R00 expectation loaded'
 Assert-Equal (Get-ExpectationForScenario -Id 'R03' -Expectations $expObj) 'known-gap:FM-040' 'R03 expectation loaded'
+Assert-Equal (Get-ExpectationForScenario -Id 'R04' -Expectations $expObj) 'known-gap:FM-032' 'R04 expectation loaded'
+Assert-Equal (Get-ExpectationForScenario -Id 'R05b' -Expectations $expObj) 'known-gap:FM-013' 'R05b expectation loaded'
+Assert-Equal (Get-ExpectationForScenario -Id 'R06' -Expectations $expObj) 'pass' 'R06 expectation flipped to pass'
+Assert-Equal (Get-ExpectationForScenario -Id 'R14' -Expectations $expObj) 'known-gap:FM-007' 'R14 expectation loaded'
+
+# --- sc.exe qfailureflag & qfailure parsing tests ---
+$qflagTrue = @"
+[SC] QueryServiceConfig2 SUCCESS
+
+SERVICE_NAME: UnravisBlackbox
+        FAILURE_ACTIONS_ON_NONCRASH_FAILURES:  TRUE
+"@
+Assert-True (Test-FailureFlagTrue -QFailureFlagStdout $qflagTrue) 'Test-FailureFlagTrue matches TRUE'
+Assert-True (Test-FailureFlagTrue -QFailureFlagStdout 'FAILURE_ACTIONS_ON_NONCRASH_FAILURES:   true') 'Test-FailureFlagTrue is case-insensitive'
+Assert-True (-not (Test-FailureFlagTrue -QFailureFlagStdout 'FAILURE_ACTIONS_ON_NONCRASH_FAILURES:  FALSE')) 'Test-FailureFlagTrue rejects FALSE'
+Assert-True (-not (Test-FailureFlagTrue -QFailureFlagStdout '')) 'Test-FailureFlagTrue rejects empty'
+
+$qfailOk = @"
+[SC] QueryServiceConfig2 SUCCESS
+
+SERVICE_NAME: UnravisBlackbox
+        RESET_PERIOD (in seconds)    : 86400
+        FAILURE_ACTIONS              : RESTART -- Delay = 5000 milliseconds.
+                                       RESTART -- Delay = 15000 milliseconds.
+                                       RESTART -- Delay = 60000 milliseconds.
+"@
+$rf1 = Test-QFailureRestarts -QFailureStdout $qfailOk
+Assert-True $rf1.Ok 'Test-QFailureRestarts accepts 5000/15000/60000'
+Assert-Equal $rf1.Count 3 'Test-QFailureRestarts counts 3 actions'
+
+$qfailWrongDelay = @"
+        FAILURE_ACTIONS              : RESTART -- Delay = 5000 milliseconds.
+                                       RESTART -- Delay = 10000 milliseconds.
+                                       RESTART -- Delay = 60000 milliseconds.
+"@
+Assert-True (-not (Test-QFailureRestarts -QFailureStdout $qfailWrongDelay).Ok) 'Test-QFailureRestarts rejects wrong delay'
+Assert-True (-not (Test-QFailureRestarts -QFailureStdout 'RESTART -- Delay = 5000 milliseconds.').Ok) 'Test-QFailureRestarts rejects fewer than 3 actions'
+
+# --- lastSample comparison helper tests ---
+$t0 = '2026-12-11T15:00:00.0000000Z'
+$t20 = '2026-12-11T15:00:21.5000000Z'
+$t35 = '2026-12-11T15:00:35.0000000Z'
+Assert-True (Test-LastSampleAdvanced -Before $t0 -After $t20) 'Test-LastSampleAdvanced detects advance > 0s'
+Assert-True (-not (Test-LastSampleAdvanced -Before $t0 -After $t0)) 'Test-LastSampleAdvanced rejects equal timestamps'
+Assert-True (-not (Test-LastSampleAdvanced -Before $t20 -After $t0)) 'Test-LastSampleAdvanced rejects backwards timestamps'
+Assert-True (Test-LastSampleAdvanced -Before $t0 -After $t35 -MinSeconds 30) 'Test-LastSampleAdvanced accepts >= 30s advance'
+Assert-True (-not (Test-LastSampleAdvanced -Before $t0 -After $t20 -MinSeconds 30)) 'Test-LastSampleAdvanced rejects < 30s when MinSeconds=30'
+Assert-True (-not (Test-LastSampleAdvanced -Before '' -After $t20)) 'Test-LastSampleAdvanced rejects empty Before'
+Assert-True (-not (Test-LastSampleAdvanced -Before $t0 -After 'not-a-date')) 'Test-LastSampleAdvanced rejects invalid After'
+
+# --- New-RandomPassword tests ---
+$pw = New-RandomPassword
+Assert-Equal $pw.Length 24 'New-RandomPassword generates 24-char password'
+Assert-True ($pw -cmatch '[A-Z]' -and $pw -cmatch '[a-z]' -and $pw -match '[0-9]' -and $pw -match '[^A-Za-z0-9]') 'New-RandomPassword satisfies complexity'
 
 if ($script:Failures -gt 0) {
     Write-Host "$($script:Failures) test(s) failed." -ForegroundColor Red

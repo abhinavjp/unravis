@@ -57,31 +57,33 @@ function Invoke-ScenarioR01 {
 
     $firstPoll = Wait-Until -TimeoutSeconds 45 -PollSeconds 3 -Condition {
         $st = Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-poll-1'
-        if ($st.Json -and $st.Json.ok -and $st.Json.samples -ge 1) { return $st.Json }
+        if ($st.Json -and $st.Json.ok -and -not [string]::IsNullOrWhiteSpace([string]$st.Json.lastSample)) { return $st.Json }
         return $null
     }
 
     $secondPoll = $null
     if ($firstPoll.Success) {
-        $initialSamples = [int]$firstPoll.Value.samples
+        $initialLastSample = [string]$firstPoll.Value.lastSample
+        Start-Sleep -Seconds 20
         $secondPoll = Wait-Until -TimeoutSeconds 45 -PollSeconds 3 -Condition {
             $st = Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-poll-2'
-            if ($st.Json -and $st.Json.ok -and [int]$st.Json.samples -gt $initialSamples) { return $st.Json }
+            if ($st.Json -and $st.Json.ok -and (Test-LastSampleAdvanced -Before $initialLastSample -After ([string]$st.Json.lastSample))) {
+                return $st.Json
+            }
             return $null
         }
     }
 
     $qfail = Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('qfailure', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-qfailure'
     $qflag = Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('qfailureflag', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-qfailureflag'
-    $restartCount = ([regex]::Matches($qfail.Stdout, 'RESTART')).Count
-    $has3Restarts = $restartCount -ge 3
-    $hasFailureFlag = $qflag.Stdout -match 'FAILURE_ACTIONS_ON_NONCRASH_FAILURES\s*:\s*1|:\s*1\b'
+    $restartCheck = Test-QFailureRestarts -QFailureStdout $qfail.Stdout -ExpectedDelays @(5000, 15000, 60000)
+    $hasFailureFlag = Test-FailureFlagTrue -QFailureFlagStdout $qflag.Stdout
 
-    $ok = ($installRes.ExitCode -eq 0) -and $waitSvc.Success -and $firstPoll.Success -and ($null -ne $secondPoll -and $secondPoll.Success) -and $has3Restarts -and $hasFailureFlag
+    $ok = ($installRes.ExitCode -eq 0) -and $waitSvc.Success -and $firstPoll.Success -and ($null -ne $secondPoll -and $secondPoll.Success) -and $restartCheck.Ok -and $hasFailureFlag
     $status = if ($ok) { 'pass' } else { 'fail' }
-    $s1 = if ($firstPoll.Success) { $firstPoll.Value.samples } else { 0 }
-    $s2 = if ($secondPoll -and $secondPoll.Success) { $secondPoll.Value.samples } else { $s1 }
-    $obs = "installExit=$($installRes.ExitCode); svcRunning=$($waitSvc.Success) ($($waitSvc.ElapsedSeconds)s); samples=$s1->$s2; restarts=$restartCount; failureFlag=$hasFailureFlag"
+    $ls1 = if ($firstPoll.Success) { [string]$firstPoll.Value.lastSample } else { 'none' }
+    $ls2 = if ($secondPoll -and $secondPoll.Success) { [string]$secondPoll.Value.lastSample } else { $ls1 }
+    $obs = "installExit=$($installRes.ExitCode); svcRunning=$($waitSvc.Success) ($($waitSvc.ElapsedSeconds)s); lastSample=$ls1->$ls2; restartActions=$($restartCheck.Count) ($($restartCheck.Delays -join '/')); failureFlag=$hasFailureFlag"
 
     $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
     return New-ScenarioResult -Id $id -Title $title -FM 'FM-011' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
@@ -96,7 +98,7 @@ function Invoke-ScenarioR02 {
 
     $oldPid = Get-ServicePid -ServiceName 'UnravisBlackbox'
     $before = (Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-before-kill').Json
-    $beforeSamples = if ($before) { [int]$before.samples } else { 0 }
+    $beforeLastSample = if ($before) { [string]$before.lastSample } else { '' }
 
     if ($oldPid -le 0) {
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
@@ -116,7 +118,9 @@ function Invoke-ScenarioR02 {
     if ($waitBack.Success) {
         $waitSamples = Wait-Until -TimeoutSeconds 45 -PollSeconds 3 -Condition {
             $st = Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-after-kill'
-            if ($st.Json -and $st.Json.ok -and [int]$st.Json.samples -gt $beforeSamples) { return $st.Json }
+            if ($st.Json -and $st.Json.ok -and (Test-LastSampleAdvanced -Before $beforeLastSample -After ([string]$st.Json.lastSample))) {
+                return $st.Json
+            }
             return $null
         }
     }
@@ -124,8 +128,8 @@ function Invoke-ScenarioR02 {
     $ok = ($killRes.ExitCode -eq 0) -and $waitBack.Success -and ($null -ne $waitSamples -and $waitSamples.Success)
     $status = if ($ok) { 'pass' } else { 'fail' }
     $newPidVal = if ($waitBack.Success) { $waitBack.Value } else { 0 }
-    $afterSamples = if ($waitSamples -and $waitSamples.Success) { $waitSamples.Value.samples } else { $beforeSamples }
-    $obs = "oldPid=$oldPid; newPid=$newPidVal (in $($waitBack.ElapsedSeconds)s); samples=$beforeSamples->$afterSamples"
+    $afterLastSample = if ($waitSamples -and $waitSamples.Success) { [string]$waitSamples.Value.lastSample } else { $beforeLastSample }
+    $obs = "oldPid=$oldPid; newPid=$newPidVal (in $($waitBack.ElapsedSeconds)s); lastSample=$beforeLastSample->$afterLastSample"
 
     $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
     return New-ScenarioResult -Id $id -Title $title -FM 'FM-011' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles

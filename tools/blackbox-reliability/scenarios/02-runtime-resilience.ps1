@@ -11,6 +11,7 @@ function Invoke-ScenarioR08 {
     $pidBefore = Get-ServicePid -ServiceName 'UnravisBlackbox'
     $stBefore = (Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-before-cpu').Json
     $samplesBefore = if ($stBefore) { [int]$stBefore.samples } else { 0 }
+    $lsBefore = if ($stBefore) { [string]$stBefore.lastSample } else { '' }
 
     $jobs = [System.Collections.Generic.List[object]]::new()
     try {
@@ -40,14 +41,19 @@ function Invoke-ScenarioR08 {
     }
 
     $pidAfter = Get-ServicePid -ServiceName 'UnravisBlackbox'
+    $svcAfter = Get-Service -Name 'UnravisBlackbox' -ErrorAction SilentlyContinue
+    $svcRunning = ($null -ne $svcAfter -and $svcAfter.Status -eq 'Running')
     $stAfter = (Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-after-cpu').Json
     $samplesAfter = if ($stAfter) { [int]$stAfter.samples } else { $samplesBefore }
     $delta = $samplesAfter - $samplesBefore
+    $lsAfter = if ($stAfter) { [string]$stAfter.lastSample } else { '' }
+    $lsDelta = Get-LastSampleDeltaSeconds -Before $lsBefore -After $lsAfter
+    $lsAdvanced = Test-LastSampleAdvanced -Before $lsBefore -After $lsAfter -MinSeconds 30
 
-    # Default interval is 15s -> 60s should produce ~4 samples; within 2x tolerance requires >= 2.
-    $ok = ($pidBefore -gt 0) -and ($pidAfter -eq $pidBefore) -and ($delta -ge 2)
+    $ok = ($pidBefore -gt 0) -and ($pidAfter -eq $pidBefore) -and $svcRunning -and $lsAdvanced
     $status = if ($ok) { 'pass' } else { 'fail' }
-    $obs = "cores=$cores; pid=$pidBefore->$pidAfter; samples=$samplesBefore->$samplesAfter (delta=$delta)"
+    $lsDeltaStr = if ($null -ne $lsDelta) { "$([Math]::Round($lsDelta, 1))s" } else { 'n/a' }
+    $obs = "cores=$cores; pid=$pidBefore->$pidAfter; svcRunning=$svcRunning; lastSampleDelta=$lsDeltaStr ($lsBefore->$lsAfter); samples=$samplesBefore->$samplesAfter (delta=$delta)"
 
     $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
     return New-ScenarioResult -Id $id -Title $title -FM 'FM-043' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
@@ -60,6 +66,9 @@ function Invoke-ScenarioR03 {
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
 
+    $stBefore = (Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-before-delete').Json
+    $lsBefore = if ($stBefore) { [string]$stBefore.lastSample } else { '' }
+
     try {
         if (Test-Path -LiteralPath $Context.DataFolder) {
             Remove-Item -LiteralPath $Context.DataFolder -Recurse -Force -ErrorAction SilentlyContinue
@@ -68,14 +77,23 @@ function Invoke-ScenarioR03 {
         $waitRecreated = Wait-Until -TimeoutSeconds 120 -PollSeconds 5 -Condition {
             if (-not (Test-Path -LiteralPath $Context.DataFolder)) { return $null }
             $st = Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-poll'
-            if ($st.Json -and $st.Json.ok -and $st.Json.samples -ge 1) { return $st.Json }
+            if ($st.Json -and $st.Json.ok) {
+                $afterLs = [string]$st.Json.lastSample
+                if ([string]::IsNullOrWhiteSpace($lsBefore)) {
+                    if (-not [string]::IsNullOrWhiteSpace($afterLs)) { return $st.Json }
+                } elseif (Test-LastSampleAdvanced -Before $lsBefore -After $afterLs) {
+                    return $st.Json
+                }
+            }
             return $null
         }
 
+        $stFinal = Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-final'
+        $finalRaw = ($stFinal.Raw.Combined -replace '\r?\n', ' ').Trim()
         $folderBack = Test-Path -LiteralPath $Context.DataFolder
         $hasGap = $waitRecreated.Success -and ([int]$waitRecreated.Value.gaps -ge 1)
         $status = if ($waitRecreated.Success -and $folderBack -and $hasGap) { 'pass' } else { 'fail' }
-        $obs = "folderRecreated=$folderBack; samplesResumed=$($waitRecreated.Success) (in $($waitRecreated.ElapsedSeconds)s); gapVisible=$hasGap"
+        $obs = "folderRecreated=$folderBack; samplesResumed=$($waitRecreated.Success) (in $($waitRecreated.ElapsedSeconds)s); gapVisible=$hasGap; finalStatus=$finalRaw"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-040' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles

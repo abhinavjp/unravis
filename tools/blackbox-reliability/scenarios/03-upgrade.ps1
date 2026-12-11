@@ -14,7 +14,7 @@ function Invoke-ScenarioR10 {
 
     $wantHash = (Get-FileHash -LiteralPath $Context.SecondBinaryPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $stBefore = (Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-before-update').Json
-    $samplesBefore = if ($stBefore) { [int]$stBefore.samples } else { 0 }
+    $lsBefore = if ($stBefore) { [string]$stBefore.lastSample } else { '' }
 
     $updRes = Invoke-LoggedCommand -FilePath $Context.SecondBinaryPath -ArgumentList @(
         'update', '--expect-sha256', $wantHash, '--json'
@@ -33,14 +33,16 @@ function Invoke-ScenarioR10 {
 
     $waitSamples = Wait-Until -TimeoutSeconds 45 -PollSeconds 3 -Condition {
         $st = Get-StatusJsonSafe -BinaryPath $Context.SecondBinaryPath -EvidenceDir $evDir -Label 'status-after-update'
-        if ($st.Json -and $st.Json.ok -and [int]$st.Json.samples -gt $samplesBefore) { return $st.Json }
+        if ($st.Json -and $st.Json.ok -and (Test-LastSampleAdvanced -Before $lsBefore -After ([string]$st.Json.lastSample))) {
+            return $st.Json
+        }
         return $null
     }
 
     $ok = ($updRes.ExitCode -eq 0) -and $waitRun.Success -and ($gotHash -eq $wantHash) -and $waitSamples.Success
     $status = if ($ok) { 'pass' } else { 'fail' }
-    $afterSamples = if ($waitSamples.Success) { $waitSamples.Value.samples } else { $samplesBefore }
-    $obs = "updateExit=$($updRes.ExitCode); hashMatch=$($gotHash -eq $wantHash); running=$($waitRun.Success); samples=$samplesBefore->$afterSamples"
+    $lsAfter = if ($waitSamples.Success) { [string]$waitSamples.Value.lastSample } else { $lsBefore }
+    $obs = "updateExit=$($updRes.ExitCode); hashMatch=$($gotHash -eq $wantHash); running=$($waitRun.Success); lastSample=$lsBefore->$lsAfter"
 
     $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.SecondBinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
     return New-ScenarioResult -Id $id -Title $title -FM 'FM-021' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
