@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"syscall"
 	"time"
@@ -66,6 +67,9 @@ type Client struct {
 // NewClient connects lazily (the driver dials on the first command). TLS follows the credential's mode (see tlsConfigFor). The
 // password goes in an options.Credential, never in a URI.
 func NewClient(c Credential) (*Client, error) {
+	if !c.validRemotePin() {
+		return nil, ErrUntrustedListener
+	}
 	d := newDialer()
 	mc, err := mongo.Connect(clientOptionsWith(c, d))
 	if err != nil {
@@ -89,12 +93,18 @@ func authMech(c Credential) string {
 func clientOptions(c Credential) *options.ClientOptions { return clientOptionsWith(c, newDialer()) }
 
 func clientOptionsWith(c Credential, d *ctxDialer) *options.ClientOptions {
+	d.pin = c.AcceptedRemote
+	d.pinIP, _ = netip.ParseAddr(c.AcceptedRemoteIP)
+	address := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+	if d.pin != "" {
+		address = d.pin
+	}
 	authSource := c.AuthDB
 	if authSource == "" {
 		authSource = DefaultAuthDB
 	}
 	o := options.Client().
-		SetHosts([]string{net.JoinHostPort(c.Host, strconv.Itoa(c.Port))}).
+		SetHosts([]string{address}).
 		SetDirect(true).
 		SetAuth(options.Credential{
 			AuthMechanism: authMech(c),
@@ -290,7 +300,11 @@ const probeTimeout = 3 * time.Second
 func probeTLS(ctx context.Context, d *ctxDialer, host string, port int, cfg *tls.Config) error {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	if d.pin != "" {
+		addr = Address(host, port)
+	}
+	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil
 	}

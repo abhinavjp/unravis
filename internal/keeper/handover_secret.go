@@ -8,6 +8,7 @@ import (
 
 	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/bbmongo"
+	"api-audit-explorer/internal/blackbox"
 )
 
 // The typed-secret hand-over: the same one-time, in-memory, elevated-only, same-session hand-over as the SQL one (handover.go), for a
@@ -39,17 +40,28 @@ func secretUserCap(kind string) int {
 
 // SecretHandoverArgs is secret.handover.
 type SecretHandoverArgs struct {
+	*MongoHandoverSettings
 	Kind     string `json:"kind"`
 	User     string `json:"user,omitempty"`
 	Password string `json:"password"`
+	Address  string `json:"address,omitempty"`
+}
+
+// MongoHandoverSettings binds a Mongo ticket to the helper's encryption and authentication settings.
+type MongoHandoverSettings struct {
+	TLSMode    string `json:"tlsMode"`
+	CAFile     string `json:"caFile"`
+	AuthSource string `json:"authSource"`
 }
 
 // secretDoc is what the helper reads.
 type secretDoc struct {
+	*MongoHandoverSettings
 	V        int    `json:"v"`
 	Kind     string `json:"kind"`
 	User     string `json:"user"`
 	Password string `json:"password"`
+	Address  string `json:"address,omitempty"`
 }
 
 var errSecretInvalid = &WireError{Code: CodeInvalid, Message: "The sign-in details cannot be held for the Blackbox. Check the kind, the user name and the password."}
@@ -73,10 +85,21 @@ func okSecretUser(kind, u string) bool {
 }
 
 func okSecretArgs(a SecretHandoverArgs) bool {
-	if a.Kind == "mongo" && (a.User == "" || len(a.Password) > maxMongoPassword) { // the helper's own caps
+	if a.Kind == "mongo" && (!okMongoHandoverSettings(a.MongoHandoverSettings) || a.User == "" ||
+		len(a.Password) > maxMongoPassword || !bbmongo.ValidPinnedAddress(a.Address)) {
 		return false
 	}
 	return secretKinds[a.Kind] && a.Password != "" && len(a.Password) <= maxSecretPassword && okSecretUser(a.Kind, a.User)
+}
+
+func okMongoHandoverSettings(s *MongoHandoverSettings) bool {
+	if s == nil || !bbmongo.ValidTLSMode(s.TLSMode) || (s.AuthSource != "" && !bbmongo.ValidAuthDB(s.AuthSource)) {
+		return false
+	}
+	if s.TLSMode == bbmongo.TLSModeCustom {
+		return blackbox.MongoCAPathOK(s.CAFile)
+	}
+	return s.CAFile == ""
 }
 
 // secretHandover keeps a typed secret for the Blackbox helper and answers with the one-time id only.
@@ -95,11 +118,16 @@ func (b *Backend) secretHandover(_ context.Context, c *Call) (any, error) {
 		return nil, errSecretInvalid
 	}
 	c.Record = a.Kind
-	doc, err := json.Marshal(secretDoc{V: secretDocVersion, Kind: a.Kind, User: a.User, Password: a.Password}) //nolint:gosec // the document is sealed before it is stored
+	doc := secretDoc{V: secretDocVersion, Kind: a.Kind, User: a.User, Password: a.Password, Address: a.Address}
+	if a.Kind == "mongo" {
+		doc.V = bbmongo.HandoverDocVersion
+		doc.MongoHandoverSettings = a.MongoHandoverSettings
+	}
+	raw, err := json.Marshal(doc) //nolint:gosec // the document is sealed before it is stored
 	if err != nil {
 		return nil, &WireError{Code: CodeInternal, Message: "The sign-in details could not be prepared for the Blackbox."}
 	}
-	id, err := b.secretHandovers().put(session, c.Caller.SID, a.Kind, doc)
+	id, err := b.secretHandovers().put(session, c.Caller.SID, a.Kind, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -136,40 +164,21 @@ func (b *Backend) secretHandoverRevoke(_ context.Context, c *Call) (any, error) 
 	return map[string]bool{"ok": true}, nil
 }
 
-var errMongoHandoverNotLocal = &WireError{Code: CodeInvalid, Message: "The Blackbox reads MongoDB on this PC only, and this saved link names another server."}
+var errMongoHandoverAddress = &WireError{Code: CodeInvalid, Message: "The saved Mongo link needs one address on this PC or the exact address accepted for another server."}
 
-// mongoHandoverLocal is true when uri names exactly one host:port, not mongodb+srv://, and that host is this PC (localhost, a loopback or own address, or a name that resolves only to such addresses). The same rule the app applies before it asks for the hand-over.
-func mongoHandoverLocal(uri string) bool {
-	rest := strings.TrimSpace(uri)
-	lower := strings.ToLower(rest)
-	switch {
-	case strings.HasPrefix(lower, "mongodb+srv://"):
-		return false
-	case strings.HasPrefix(lower, "mongodb://"):
-		rest = rest[len("mongodb://"):]
-	}
-	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
-		rest = rest[:i]
-	}
-	if i := strings.LastIndex(rest, "@"); i >= 0 {
-		rest = rest[i+1:]
-	}
-	if rest == "" || strings.Contains(rest, ",") {
-		return false
-	}
-	host := rest
-	if i := strings.LastIndex(rest, ":"); i > strings.LastIndex(rest, "]") {
-		host = rest[:i]
-	}
-	return bbmongo.ThisMachineHost(host)
+type mongoHandoverArgs struct {
+	ID             string `json:"id"`
+	AcceptedRemote string `json:"acceptedRemote,omitempty"`
 }
 
 var errMongoHandoverNoLogin = &WireError{Code: CodeInvalid, Message: "This saved MongoDB link has no stored sign-in the Blackbox can use. Enter the sign-in details instead."}
 
+var errMongoHandoverCustomCA = &WireError{Code: CodeInvalid, Message: "The saved Mongo link uses a custom CA. Enter the sign-in details with a CA file path instead. Nothing was saved."}
+
 // mongoHandover keeps the stored sign-in of a saved MongoDB link for the Blackbox helper and answers with the one-time id only. The
 // password is read here, inside the keeper, and never leaves it except through secret.handover.take. The audit Record is the kind word.
 func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
-	var a IDArgs
+	var a mongoHandoverArgs
 	if err := c.Decode(&a); err != nil {
 		return nil, err
 	}
@@ -185,10 +194,20 @@ func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
 	if !rec.HasCredentials {
 		return nil, errMongoHandoverNoLogin
 	}
-	// The recorder reads MongoDB on this PC only, so the keeper checks the address itself, on the same record the password comes from:
-	// a link edited after the app looked at it cannot send its password to another host.
-	if !mongoHandoverLocal(rec.URI) {
-		return nil, errMongoHandoverNotLocal
+	mode := bbmongo.SavedTLSMode(rec.TLSMode, rec.URI)
+	if mode == bbmongo.TLSModeCustom {
+		return nil, errMongoHandoverCustomCA
+	}
+	// Compare against the same record from which the password is read. The keeper
+	// brokers a one-time handover and never creates an acceptance or edits a login.
+	address, err := bbmongo.SavedAddress(rec.URI)
+	if err != nil || !bbmongo.ValidPinnedAddress(address) {
+		return nil, errMongoHandoverAddress
+	}
+	host, _, _ := bbmongo.ParseAddress(address)
+	if (a.AcceptedRemote == "" && !bbmongo.ThisMachineHost(host)) ||
+		(a.AcceptedRemote != "" && a.AcceptedRemote != address) {
+		return nil, errMongoHandoverAddress
 	}
 	in, err := b.mongoResolve(audit.ConnectionInput{
 		URI: rec.URI, Username: rec.Username, AuthSource: rec.AuthSource, TLSMode: rec.TLSMode, CACertificate: rec.CACertificate,
@@ -201,7 +220,10 @@ func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
 	if in.Username == "" || in.Username != rec.Username || pw == "" || len(pw) > maxMongoPassword || !okSecretUser("mongo", in.Username) {
 		return nil, errMongoHandoverNoLogin
 	}
-	doc, err := json.Marshal(secretDoc{V: secretDocVersion, Kind: "mongo", User: in.Username, Password: pw}) //nolint:gosec // sealed before it is stored
+	settings := &MongoHandoverSettings{TLSMode: mode, AuthSource: rec.AuthSource}
+	//nolint:gosec // sealed before it is stored
+	doc, err := json.Marshal(secretDoc{V: bbmongo.HandoverDocVersion, Kind: "mongo", User: in.Username, Password: pw,
+		Address: address, MongoHandoverSettings: settings})
 	if err != nil {
 		return nil, &WireError{Code: CodeInternal, Message: "The sign-in details could not be prepared for the Blackbox."}
 	}

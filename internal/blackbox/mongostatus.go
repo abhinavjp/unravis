@@ -13,7 +13,7 @@ import (
 
 // M7: the Mongo group's small public status file. <folder>\mongo is locked to SYSTEM and Administrators, so an unelevated
 // `mongo-status` cannot read anything in it. The group therefore writes this file NEXT TO that folder. It holds closed-set
-// words, flags and a number only: never the user name, the password, an address, a path, a database name or an error text.
+// words, flags, a number and the accepted remote endpoint, if any. It contains no login or CA details.
 
 // MongoStatusFile is the name of the public status file, inside the Blackbox folder (not inside the locked mongo folder).
 const MongoStatusFile = "mongo-status.json"
@@ -25,7 +25,7 @@ const (
 	mongoStatusMaxBytes = 4096
 	mongoStatusMaxAge   = 24 * time.Hour
 	mongoStatusRewrite  = time.Hour       // the file is rewritten at least this often while the group runs
-	mongoCredCheckEvery = time.Minute     // how often the saved-credential flag is looked at (one Lstat)
+	mongoCredCheckEvery = time.Minute     // how often a local or absent credential is checked
 	mongoStatusSkew     = 5 * time.Minute // a writtenAt this far ahead of the clock is not trusted
 	mongoVersionDigits  = 3               // a major version longer than this is not a version
 	mongoMaxMajor       = 999
@@ -33,12 +33,14 @@ const (
 
 // MongoStatus is the public status of the Mongo group.
 type MongoStatus struct {
-	State         string     `json:"state"`
-	LastOK        *time.Time `json:"lastOK,omitempty"`
-	VersionMajor  int        `json:"versionMajor"`
-	HasCredential bool       `json:"hasCredential"`
-	ReplicaSet    bool       `json:"replicaSet"`
-	Wide          bool       `json:"wide"` // the owner accepted an account with more rights than read-only
+	State                 string     `json:"state"`
+	LastOK                *time.Time `json:"lastOK,omitempty"`
+	VersionMajor          int        `json:"versionMajor"`
+	HasCredential         bool       `json:"hasCredential"`
+	ReplicaSet            bool       `json:"replicaSet"`
+	Wide                  bool       `json:"wide"` // the owner accepted an account with more rights than read-only
+	AcceptedRemote        bool       `json:"acceptedRemote"`
+	AcceptedRemoteAddress string     `json:"acceptedRemoteAddress,omitempty"`
 	// CredentialSavedAt is when the sealed login was last written (UTC, whole seconds), only with HasCredential. It is a time, never
 	// a name: an app that kept the user name when it saved the login shows it only while this time still matches its own record.
 	CredentialSavedAt *time.Time `json:"credentialSavedAt,omitempty"`
@@ -60,6 +62,7 @@ type mongoPublished struct {
 	cred    bool
 	replica bool
 	wide    bool
+	pin     string
 	saved   time.Time // when the sealed login was written; zero with no login
 }
 
@@ -76,6 +79,40 @@ func mongoMajorOf(v string) int {
 	return n
 }
 
+// Read the seal only when the credential changes. Watch a pinned credential
+// every round so a clear or replacement closes any session to the old endpoint.
+func (g *mongoGroup) refreshMongoCredential(now time.Time) {
+	if g.acceptedRemote == "" && !g.credAt.IsZero() && !now.Before(g.credAt) && now.Sub(g.credAt) < mongoCredCheckEvery {
+		return
+	}
+	g.credAt = now
+	mod := bbmongo.CredentialModTime(g.dir)
+	has := !mod.IsZero() || bbmongo.HasCredential(g.dir)
+	if mod.Equal(g.credMod) && has == g.cred {
+		return
+	}
+	oldPin := g.acceptedRemote
+	g.cred, g.credMod, g.acceptedRemote = has, mod, ""
+	if has {
+		g.acceptedRemote = g.readMongoStatusPin()
+	}
+	if oldPin != "" || g.acceptedRemote != "" {
+		g.drop()
+		g.holdState, g.backoff = "", 0
+	}
+}
+
+func (g *mongoGroup) readMongoStatusPin() string {
+	if prot, err := mongoProtector(); err == nil {
+		if cred, found, err := bbmongo.LoadCredential(g.dir, prot); err == nil && found {
+			return cred.RemotePin()
+		}
+	}
+	// Retry a seal that could not be read at the next credential check.
+	g.credMod = time.Time{}
+	return ""
+}
+
 // publish records the state of this sample and rewrites the status file only when the state, the major version, the
 // replica-set flag, the accepted-wide flag or the saved-credential flag changed, or the last write is over an hour old.
 // The unchanged path compares a few values and allocates nothing. A failed write is silent and is tried again on the
@@ -88,26 +125,13 @@ func (g *mongoGroup) publish(now time.Time, out *MongoGroup) {
 	if out.State == MongoOK {
 		g.lastOK = now
 	}
-	cur := mongoPublished{state: out.State, major: g.major, replica: g.replica, wide: g.wide}
-	changed := cur.state != g.pub.state || cur.major != g.pub.major || cur.replica != g.pub.replica || cur.wide != g.pub.wide
-	saved := g.pub.saved
-	if changed || g.credAt.IsZero() || now.Sub(g.credAt) >= mongoCredCheckEvery || now.Before(g.credAt) {
-		g.cred, g.credAt = bbmongo.HasCredential(g.dir), now
-		saved = time.Time{}
-		if g.cred { // one more stat of the same file, in the same minute check
-			if t := bbmongo.CredentialModTime(g.dir); !t.IsZero() {
-				saved = t.UTC().Truncate(time.Second)
-			}
-		}
-	}
-	if !g.cred {
-		saved = time.Time{}
-	}
-	cur.cred, cur.saved = g.cred, saved
-	if !changed && g.cred == g.pub.cred && saved.Equal(g.pub.saved) && !g.pubAt.IsZero() && now.Sub(g.pubAt) < mongoStatusRewrite && !now.Before(g.pubAt) {
+	saved := g.credMod.UTC().Truncate(time.Second)
+	cur := mongoPublished{state: out.State, major: g.major, replica: g.replica, wide: g.wide, cred: g.cred, saved: saved, pin: g.acceptedRemote}
+	if cur == g.pub && !g.pubAt.IsZero() && now.Sub(g.pubAt) < mongoStatusRewrite && !now.Before(g.pubAt) {
 		return
 	}
-	st := MongoStatus{State: cur.state, VersionMajor: cur.major, HasCredential: cur.cred, ReplicaSet: cur.replica, Wide: cur.wide, WrittenAt: now.UTC()}
+	st := MongoStatus{State: cur.state, VersionMajor: cur.major, HasCredential: cur.cred, ReplicaSet: cur.replica, Wide: cur.wide, WrittenAt: now.UTC(),
+		AcceptedRemote: cur.pin != "", AcceptedRemoteAddress: cur.pin}
 	if !saved.IsZero() {
 		st.CredentialSavedAt = &saved
 	}
@@ -183,7 +207,9 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 		Wide          *bool      `json:"wide"`
 		WrittenAt     *time.Time `json:"writtenAt"`
 		// optional: an older file has none
-		CredentialSavedAt *time.Time `json:"credentialSavedAt"`
+		CredentialSavedAt     *time.Time `json:"credentialSavedAt"`
+		AcceptedRemote        bool       `json:"acceptedRemote"`
+		AcceptedRemoteAddress string     `json:"acceptedRemoteAddress"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -203,6 +229,9 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 		return unknown
 	}
 	st := MongoStatus{State: *p.State, LastOK: p.LastOK, VersionMajor: *p.VersionMajor, HasCredential: *p.HasCredential, ReplicaSet: *p.ReplicaSet, Wide: *p.Wide, WrittenAt: *p.WrittenAt}
+	if st.HasCredential && p.AcceptedRemote && bbmongo.ValidPinnedAddress(p.AcceptedRemoteAddress) {
+		st.AcceptedRemote, st.AcceptedRemoteAddress = true, p.AcceptedRemoteAddress
+	}
 	// The saved-at time is a courtesy: one that does not fit (no login, zero, in the future) is dropped and the rest is kept.
 	// A dropped time can only hide a name in the app, never show a wrong one.
 	if t := p.CredentialSavedAt; t != nil && *p.HasCredential && !t.IsZero() && !t.After(now.Add(mongoStatusSkew)) {

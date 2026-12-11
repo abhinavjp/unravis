@@ -24,8 +24,10 @@ const (
 )
 
 type secretDocGot struct {
+	*MongoHandoverSettings
 	V                    int
 	Kind, User, Password string
+	Address              string
 }
 
 func secretTakeAs(c *Client, id string) (secretDocGot, error) {
@@ -269,21 +271,24 @@ func TestSecretHandoverAnswerHoldsNoSecret(t *testing.T) {
 	h.noRedisSecret()
 }
 
+var typedMongoSettings = MongoHandoverSettings{TLSMode: "custom", CAFile: `C:\mongo\Ca.pem`, AuthSource: "ops"}
+
 func mintMongo(t *testing.T, c *Client) SecretHandover {
 	t.Helper()
-	ho, err := c.HandoverSecret(context.Background(), "mongo", typedMongoUser, typedMongoSecret)
+	ho, err := c.HandoverMongoSecret(context.Background(), "localhost:27017", typedMongoUser, typedMongoSecret, typedMongoSettings)
 	if err != nil || len(ho.ID) != 32 {
 		t.Fatalf("mint: %+v %v", ho, err)
 	}
 	return ho
 }
 
-func TestSecretHandoverMongoOneUse(t *testing.T) {
+func TestBL1040SecretHandoverMongoOneUse(t *testing.T) {
 	h := newHarness(t, nil)
 	ho := mintMongo(t, h.client)
 	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
 	d, err := secretTakeAs(helper, ho.ID)
-	if err != nil || d.V != 1 || d.Kind != "mongo" || d.User != typedMongoUser || d.Password != typedMongoSecret {
+	if err != nil || d.V != 3 || d.Kind != "mongo" || d.User != typedMongoUser || d.Password != typedMongoSecret || d.Address != "localhost:27017" ||
+		d.MongoHandoverSettings == nil || *d.MongoHandoverSettings != typedMongoSettings {
 		t.Fatalf("the helper did not get the secret: %v", err)
 	}
 	if _, err := secretTakeAs(helper, ho.ID); !isRefused(err) {
@@ -293,7 +298,7 @@ func TestSecretHandoverMongoOneUse(t *testing.T) {
 		t.Fatalf("the keeper still holds %d", got)
 	}
 	// A 128-byte user is accepted for mongo; the Redis cap stays 64.
-	if _, err := h.client.HandoverSecret(context.Background(), "mongo", strings.Repeat("u", 128), typedMongoSecret); err != nil {
+	if _, err := h.client.HandoverMongoSecret(context.Background(), "localhost:27017", strings.Repeat("u", 128), typedMongoSecret, typedMongoSettings); err != nil {
 		t.Fatalf("128-byte mongo user: %v", err)
 	}
 	if _, err := h.client.HandoverSecret(context.Background(), "redis", strings.Repeat("u", 65), redisSecret); err == nil {
@@ -327,7 +332,7 @@ func TestSecretHandoverMongoNotInLogs(t *testing.T) {
 	if _, err := secretTakeAs(h.helperClient(testSID, 1), ho.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, errBad := h.client.HandoverSecret(context.Background(), "mongo", typedMongoUser+" x", typedMongoSecret)
+	_, errBad := h.client.HandoverMongoSecret(context.Background(), "localhost:27017", typedMongoUser+" x", typedMongoSecret, typedMongoSettings)
 	if errBad == nil {
 		t.Fatal("a bad user must be refused")
 	}
@@ -349,11 +354,13 @@ func TestOkSecretArgsMongoCaps(t *testing.T) {
 		a    SecretHandoverArgs
 		want bool
 	}{
-		{"mongo ok", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p"}, true},
-		{"mongo password at cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 256)}, true},
-		{"mongo password over cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 257)}, false},
-		{"mongo empty user", SecretHandoverArgs{Kind: "mongo", Password: "p"}, false},
-		{"mongo empty password", SecretHandoverArgs{Kind: "mongo", User: "u"}, false},
+		{"mongo ok", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p", Address: "localhost:27017", MongoHandoverSettings: &typedMongoSettings}, true},
+		{"mongo password at cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 256), Address: "localhost:27017", MongoHandoverSettings: &typedMongoSettings}, true},
+		{"mongo password over cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 257), Address: "localhost:27017", MongoHandoverSettings: &typedMongoSettings}, false},
+		{"mongo empty user", SecretHandoverArgs{Kind: "mongo", Password: "p", Address: "localhost:27017", MongoHandoverSettings: &typedMongoSettings}, false},
+		{"mongo empty password", SecretHandoverArgs{Kind: "mongo", User: "u", Address: "localhost:27017", MongoHandoverSettings: &typedMongoSettings}, false},
+		{"mongo no address", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p", MongoHandoverSettings: &typedMongoSettings}, false},
+		{"mongo no settings", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p", Address: "localhost:27017"}, false},
 		{"redis long password", SecretHandoverArgs{Kind: "redis", Password: strings.Repeat("a", 4096)}, true},
 		{"redis empty user", SecretHandoverArgs{Kind: "redis", Password: "p"}, true},
 		{"redis over cap", SecretHandoverArgs{Kind: "redis", Password: strings.Repeat("a", 4097)}, false},
@@ -363,5 +370,32 @@ func TestOkSecretArgsMongoCaps(t *testing.T) {
 		if got := okSecretArgs(c.a); got != c.want {
 			t.Errorf("%s: okSecretArgs = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestBL1040OkSecretArgsValidatesMongoSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings MongoHandoverSettings
+		want     bool
+	}{
+		{"default", MongoHandoverSettings{}, true},
+		{"system", MongoHandoverSettings{TLSMode: "system", AuthSource: "ops"}, true},
+		{"unknown mode", MongoHandoverSettings{TLSMode: "strict"}, false},
+		{"path with off", MongoHandoverSettings{TLSMode: "off", CAFile: `C:\mongo\ca.pem`}, false},
+		{"custom missing path", MongoHandoverSettings{TLSMode: "custom"}, false},
+		{"custom relative path", MongoHandoverSettings{TLSMode: "custom", CAFile: "ca.pem"}, false},
+		{"custom share", MongoHandoverSettings{TLSMode: "custom", CAFile: `\\mongo\certs\ca.pem`}, false},
+		{"custom path at cap", MongoHandoverSettings{TLSMode: "custom", CAFile: `C:\` + strings.Repeat("a", 257)}, true},
+		{"custom path over cap", MongoHandoverSettings{TLSMode: "custom", CAFile: `C:\` + strings.Repeat("a", 258)}, false},
+		{"invalid auth source", MongoHandoverSettings{AuthSource: "ops.db"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := SecretHandoverArgs{Kind: "mongo", User: typedMongoUser, Password: typedMongoSecret, Address: "localhost:27017",
+				MongoHandoverSettings: &tc.settings}
+			if got := okSecretArgs(a); got != tc.want {
+				t.Errorf("okSecretArgs = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

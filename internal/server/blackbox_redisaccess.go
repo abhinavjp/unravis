@@ -21,6 +21,7 @@ import (
 // the real one; tests give a fake that records what it was handed.
 type secretHandover interface {
 	HandoverSecret(ctx context.Context, kind, user, password string) (keeper.SecretHandover, error)
+	HandoverMongoSecret(ctx context.Context, address, user, password string, settings keeper.MongoHandoverSettings) (keeper.SecretHandover, error)
 	RevokeSecretHandover(ctx context.Context, id string) error
 }
 
@@ -201,6 +202,9 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	// Both routes (keeper and private pipe) show the Windows prompt, so both are marked (BL-1049).
+	ctx = h.bb.beginRestart(ctx, restartHandover)
+	defer h.bb.restart.End()
 	hasUser := req.User != ""
 	tl := req.tls() // the keeper hand-over below blanks req; a mode, a path and a name are not secrets
 	ho := keeper.SecretHandover{ID: bbRedisDemoHandoverID}

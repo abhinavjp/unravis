@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -52,7 +53,8 @@ func TestMongoHandoverSavedGivesTicketOnlyAndIsTakenOnce(t *testing.T) {
 	h.noSavedMongoSecret()
 	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
 	d, err := secretTakeAs(helper, ho.ID)
-	if err != nil || d.V != 1 || d.Kind != "mongo" || d.User != savedMongoUser || d.Password != savedMongoSecret {
+	if err != nil || d.V != 3 || d.Kind != "mongo" || d.User != savedMongoUser || d.Password != savedMongoSecret || d.Address != "127.0.0.1:27017" ||
+		d.MongoHandoverSettings == nil || *d.MongoHandoverSettings != (MongoHandoverSettings{TLSMode: "system", AuthSource: "admin"}) {
 		t.Fatalf("the helper did not get the saved sign-in: %+v %v", d, err)
 	}
 	if _, err := secretTakeAs(helper, ho.ID); !isRefused(err) {
@@ -136,5 +138,55 @@ func TestMongoHandoverSavedRefusesAnotherServer(t *testing.T) {
 	}
 	if got := h.backend.secretHandovers().held(); got != 0 {
 		t.Fatalf("a refusal kept %d", got)
+	}
+}
+
+// BL-1040: matching the selected endpoint permits a ticket. A different host or port never gets one.
+func TestBL1040MongoHandoverRequiresExactAcceptedAddress(t *testing.T) {
+	h := newHarness(t, nil)
+	store := NewMongoStore(h.client)
+	rec, err := store.Remember("remote", audit.ConnectionInput{
+		URI: "mongodb://Db.Example.Test:27018/?tls=true", Username: savedMongoUser, Password: savedMongoSecret, TLSMode: "uri",
+	}, "events", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{"db.example.test:27017", "other.example.test:27018", "Db.Example.Test:27018"} {
+		if ticket, err := store.HandoverSavedRemote(t.Context(), rec.ID, address); err == nil || ticket.ID != "" {
+			t.Fatalf("%q got a ticket for another endpoint", address)
+		}
+	}
+	ho, err := store.HandoverSavedRemote(t.Context(), rec.ID, "db.example.test:27018")
+	if err != nil || ho.ID == "" {
+		t.Fatalf("the exact endpoint did not get a ticket: %v", err)
+	}
+	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
+	d, err := secretTakeAs(helper, ho.ID)
+	if err != nil || d.V != 3 || d.Address != "db.example.test:27018" || d.Password != savedMongoSecret ||
+		d.MongoHandoverSettings == nil || *d.MongoHandoverSettings != (MongoHandoverSettings{TLSMode: "system"}) {
+		t.Fatal("the helper did not get the one-time login")
+	}
+	h.noSavedMongoSecret()
+}
+
+func TestBL1040MongoSavedHandoverRefusesCustomCA(t *testing.T) {
+	h := newHarness(t, nil)
+	store := NewMongoStore(h.client)
+	const ca = "-----BEGIN CERTIFICATE-----\nY2VydA==\n-----END CERTIFICATE-----\n"
+	rec, err := store.Remember("remote", audit.ConnectionInput{
+		URI: "mongodb://db.example.test", Username: savedMongoUser, Password: savedMongoSecret,
+		TLSMode: "custom", CACertificate: ca, AuthSource: "ops",
+	}, "events", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ho, err := store.HandoverSavedRemote(t.Context(), rec.ID, "db.example.test:27017")
+	var refusal *WireError
+	const want = "The saved Mongo link uses a custom CA. Enter the sign-in details with a CA file path instead. Nothing was saved."
+	if ho.ID != "" || !errors.As(err, &refusal) || refusal.Code != CodeInvalid || refusal.Message != want {
+		t.Fatalf("expected a fixed refusal and no ticket: %v", err)
+	}
+	if h.backend.secretHandovers().held() != 0 {
+		t.Fatal("the keeper retained a ticket for a saved custom CA")
 	}
 }

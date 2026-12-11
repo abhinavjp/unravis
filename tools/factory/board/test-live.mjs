@@ -16,11 +16,41 @@ import { createStore } from '../dispatch/store.mjs';
 import { resultPath } from '../attest/attest.mjs';
 import { signResult } from '../attest/sign.mjs';
 import { createBoardServer } from './server.mjs';
+import { addEntry } from '../lib/ledger.mjs';
 
 const at = '2026-12-10T12:00:00.000Z';
 const now = () => Date.parse(at);
 const round = { ...JSON.parse(fs.readFileSync(new URL('../../../docs/factory/vision/decisions/R1.round.json', import.meta.url), 'utf8').replace(/^\uFEFF/u, '')),
   item: 'factory-complete', roundId: 'R1', revision: 1 };
+
+test('live board reads ledger jobs and actual conductor liveness without inventing either', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'board-ledger-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const env = { LOCALAPPDATA: root };
+  const local = path.join(root, 'Unravis', 'factory');
+  fs.mkdirSync(local, { recursive: true });
+  fs.writeFileSync(path.join(local, 'liveness.json'), JSON.stringify({ schema: 1,
+    passAt: '2026-12-10T09:00:00.000Z', lastSuccessfulAt: '2026-12-10T09:00:00.000Z',
+    state: 'success', status: 'written', paused: false }));
+  addEntry(root, { id: 'job-42', at, item: 'alpha', task: 'Fix the test', taskType: 'implement',
+    harness: 'hub', lane: null, model: null, effort: null, outcome: 'accepted', firstPassAccepted: null,
+    scopeViolations: null, retries: null, elapsedSeconds: null, tokensIn: null, tokensOut: null,
+    tokensCached: null, tokensTotal: null, costUsd: null, costBasis: null, claudeVerifyMinutes: null,
+    claudeVerifyTokens: null, notes: 'Fixed the failed test' });
+  const options = { root, env, now, sources: {
+    conduct: () => ({ conductor: { plan: [], passTime: at }, facts: { generatedAt: at }, rounds: [] }),
+    daily: () => null, metrics: () => ({}),
+  } };
+  const result = await collectLive(options);
+  assert.equal(result.facts.ledger.entries, 1);
+  assert.equal(result.facts.ledger.recent[0].item, 'alpha');
+  assert.equal(result.facts.ledger.recent[0].notes, 'Fixed the failed test');
+  assert.equal(result.sources.conductor.liveness.state, 'stale');
+  assert.match(result.state.sentence, /conductor.*stale/u);
+  fs.writeFileSync(path.join(local, 'ledger-auto.jsonl'), 'bad data\n');
+  const invalid = await collectLive(options);
+  assert.equal(invalid.facts.ledger, null);
+});
 
 test('live sources project known data and preserve unknowns', async () => {
   const state = { item: 'example', stage: 'implement', stages: {}, links: {}, blockers: [] };
