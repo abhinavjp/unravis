@@ -73,6 +73,11 @@ var stableTypes = map[string]map[string]any{
 	"connections_list":        {"connections": jsonType("array"), "unreadable": jsonType("array"), "note": jsonType("string")},
 	"connections_forget":      {"kind": jsonType("string"), "found": jsonType("boolean"), "applied": jsonType("boolean"), "note": jsonType("string")},
 	"blackbox_get_fix_script": {"kind": jsonType("string"), "why": jsonType("string"), "steps": jsonType("array"), "script": jsonType("string"), "note": jsonType("string")},
+	"blackbox_doctor": {
+		"supported": jsonType("boolean"), "version": jsonType("string"), "at": jsonType("string"),
+		"verdict": map[string]any{"type": "string", "enum": []any{"healthy", "degraded", "failing", "unknown"}},
+		"say":     jsonType("string"), "checks": jsonType("array"), "text": jsonType("string"),
+	},
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
 		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),

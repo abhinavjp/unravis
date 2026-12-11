@@ -9,7 +9,7 @@ package mcp
 // a bump. Every bump needs a new "## Contract N" section in docs/mcp/CHANGELOG.md listing the tool names after the change; the test
 // TestBL893ChangelogMatchesContract fails when the tool list changes without that, or when the section for this number is missing. The test
 // sees names only, so a change to a schema with the same names is the author's to bump (reviewers: check this).
-const ContractVersion = 12
+const ContractVersion = 13
 
 // serverCatalog is the one list the stdio server registers its tools from and reports its tool names from: the forty tools, then the
 // two code-mode tools (in this order) when withCode.
