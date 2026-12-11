@@ -179,6 +179,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"text only: nothing is run and no server is read", "why is for SQL Server only", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a real password: the script holds a placeholder or a prompt"},
 	},
+	"blackbox_doctor": {
+		Summary: "Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis) and name the reason and the fix steps for each problem. Read-only: it fixes nothing.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{}`,
+		Limits:  []string{"read-only: nothing is started, stopped, installed or changed", "the recorder on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant"},
+	},
 	"connections_list": {
 		Summary: "List the database connections the app has saved, by kind, name, host, port and user. Use a name with blackbox_check_connection.",
 		Needs:   []string{"app", "blackbox"},
@@ -489,6 +496,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox coverage --host UK-WEB-01 -o json",
 		Limits:  []string{"id or host, not both; neither lists every Blackbox from the recorders' own status", "the detail reads the last 24 hours and uses up to 3 Blackbox calls", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+	},
+	"blackbox doctor": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox doctor -o json",
+		Limits:  []string{"read-only: nothing is started, stopped, installed or changed", "the recorder on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant"},
 	},
 	"blackbox items": {
 		Needs:   []string{"blackbox"},
