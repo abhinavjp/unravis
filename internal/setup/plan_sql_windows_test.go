@@ -189,9 +189,10 @@ func TestUpgradeWhenSQLRestoreFailsCompletesAndSurfacesFix(t *testing.T) {
 	if !strings.Contains(res.Message, "not recording") {
 		t.Fatalf("result message %q does not say SQL service is not recording", res.Message)
 	}
-	if !strings.Contains(res.Message, sqlRepairFix) {
-		t.Fatalf("result message %q does not name fix %q", res.Message, sqlRepairFix)
+	if !strings.Contains(res.Message, sqlRepairFix(o.Blackbox.Name, false)) {
+		t.Fatalf("result message %q does not name fix %q", res.Message, sqlRepairFix(o.Blackbox.Name, false))
 	}
+	assertNoRawErrorOrPath(t, res.Notes, `C:\secret\path`)
 }
 
 func TestUpgradeRollbackRestartsSQLServiceAndRestoresOldExe(t *testing.T) {
@@ -303,9 +304,10 @@ func TestUpgradeWhenSQLStartFailsAfterGrantSurfacesFix(t *testing.T) {
 	if !strings.Contains(res.Message, "not recording") {
 		t.Fatalf("result message %q does not say SQL service is not recording", res.Message)
 	}
-	if !strings.Contains(res.Message, sqlRepairFix) {
-		t.Fatalf("result message %q does not name fix %q", res.Message, sqlRepairFix)
+	if !strings.Contains(res.Message, sqlRepairFix(o.Blackbox.Name, false)) {
+		t.Fatalf("result message %q does not name fix %q", res.Message, sqlRepairFix(o.Blackbox.Name, false))
 	}
+	assertNoRawErrorOrPath(t, res.Notes, `C:\secret\path`)
 }
 
 func TestCreateLogsRecoveryFailureThroughTxn(t *testing.T) {
@@ -328,6 +330,114 @@ func TestCreateLogsRecoveryFailureThroughTxn(t *testing.T) {
 }
 
 // A leftover recorder SQL service alone still needs administrator approval up front: setup stops and removes it as an administrator.
+func assertNoRawErrorOrPath(t *testing.T, items []string, injected string) {
+	t.Helper()
+	for _, item := range items {
+		if strings.Contains(item, `\\`) || strings.Contains(item, `:\`) || (injected != "" && strings.Contains(item, injected)) {
+			t.Fatalf("user-facing message leaked raw error or path: %q", item)
+		}
+	}
+}
+
+type stateErrOnReplaceSvc struct {
+	Services
+	target    string
+	err       error
+	seenStop  bool
+	failAfter int
+	calls     int
+}
+
+func (s *stateErrOnReplaceSvc) Stop(name string) error {
+	if name == s.target {
+		s.seenStop = true
+	}
+	return s.Services.Stop(name)
+}
+
+func (s *stateErrOnReplaceSvc) State(name string) (blackbox.SvcState, error) {
+	if name == s.target && s.seenStop {
+		s.calls++
+		if s.calls >= s.failAfter {
+			return 0, s.err
+		}
+	}
+	return s.Services.State(name)
+}
+
+func TestUpgradeRestartsSQLWhenStopErroredWithWasTrue(t *testing.T) {
+	e, o, l := setupInstalledWithBlackbox(t, "1.0.0")
+	e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcRunning)
+	writeFakeSQLInstallMarker(t, l, o)
+
+	const leakyErr = `C:\secret\path stop timeout`
+	e.f.Faults.Once("svc.Stop:"+blackbox.SQLServiceName, errors.New(leakyErr))
+	origGrant := e.sys.GrantSQLLaunchAccess
+	e.sys.GrantSQLLaunchAccess = func(exe, cfg, sid string) error {
+		// Simulate the service finishing its stop after stopServices timed out.
+		e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcStopped)
+		return origGrant(exe, cfg, sid)
+	}
+
+	e.f.Svc.Log = nil
+	e.r.Payload = testPayload(t, "1.1.0", true)
+	e.f.Versions[strings.ToLower(l.AppExe)] = "unravis 1.1.0"
+
+	res := e.mustRun(OpUpgrade, Options{}, UninstallOptions{})
+	if svcState(e, blackbox.SQLServiceName) != blackbox.SvcRunning {
+		t.Fatalf("SQL service state = %s, want running after upgrade", svcState(e, blackbox.SQLServiceName))
+	}
+	if !svcLogContains(e.f.Svc.Log, "Start "+blackbox.SQLServiceName) {
+		t.Fatalf("expected Start for SQL service after stop error with was=true, log = %v", e.f.Svc.Log)
+	}
+	if len(res.Notes) == 0 {
+		t.Fatal("expected visible note when SQL stop failed")
+	}
+	assertNoRawErrorOrPath(t, res.Notes, leakyErr)
+}
+
+func TestUpgradeWhenSQLStateErrorsAfterReplaceAddsFixedNote(t *testing.T) {
+	e, o, l := setupInstalledWithBlackbox(t, "1.0.0")
+	e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcRunning)
+	writeFakeSQLInstallMarker(t, l, o)
+
+	const leakyErr = `C:\secret\path state failed`
+	e.sys.Svc = &stateErrOnReplaceSvc{
+		Services:  e.sys.Svc,
+		target:    blackbox.SQLServiceName,
+		err:       errors.New(leakyErr),
+		failAfter: 2,
+	}
+	e.r.Payload = testPayload(t, "1.1.0", true)
+	e.f.Versions[strings.ToLower(l.AppExe)] = "unravis 1.1.0"
+
+	res := e.mustRun(OpUpgrade, Options{}, UninstallOptions{})
+	if len(res.Notes) == 0 {
+		t.Fatal("expected a note when State(SQL) errored after replace")
+	}
+	if !strings.Contains(res.Message, "--confirm-name "+o.Blackbox.Name) {
+		t.Fatalf("expected --confirm-name %s in message %q", o.Blackbox.Name, res.Message)
+	}
+	assertNoRawErrorOrPath(t, res.Notes, leakyErr)
+}
+
+func TestUpgradeWhenSQLRestoreReturnsNotGrantedUsesInstallSQLFix(t *testing.T) {
+	e, o, l := setupInstalledWithBlackbox(t, "1.0.0")
+	e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcRunning)
+
+	e.r.Payload = testPayload(t, "1.1.0", true)
+	e.f.Versions[strings.ToLower(l.AppExe)] = "unravis 1.1.0"
+
+	res := e.mustRun(OpUpgrade, Options{}, UninstallOptions{})
+	if !strings.Contains(res.Message, "install-sql again") {
+		t.Fatalf("expected install-sql again in message %q", res.Message)
+	}
+	if !strings.Contains(res.Message, "--confirm-name "+o.Blackbox.Name) {
+		t.Fatalf("expected --confirm-name %s in message %q", o.Blackbox.Name, res.Message)
+	}
+	assertNoRawErrorOrPath(t, res.Notes, "")
+}
+
 func TestNeedsAdminForALeftoverSQLServiceAlone(t *testing.T) {
 	e := newEnv(t, "1.0.0")
 	o := e.userOpts()
