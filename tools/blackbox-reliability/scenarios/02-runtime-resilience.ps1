@@ -157,8 +157,18 @@ function Invoke-ScenarioR04 {
         $keptRecording = $stFinal.Json -and $stFinal.Json.ok -and $svcState -eq 'Running'
         $visibleReason = $stFinal.Json -and (-not $stFinal.Json.ok) -and ($stFinal.Json.message -match 'corrupt|settings')
 
-        $status = if ($keptRecording -or $visibleReason) { 'pass' } else { 'fail' }
-        $obs = "svcState=$svcState; keptRecording=$keptRecording; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
+        # PR 935: a damaged settings file no longer ends recording. The service starts from its last-known-good copy and leaves one visible
+        # note in the recording; both must be true for a pass (recording alone would be a silent fallback).
+        $hasNote = $false
+        try {
+            $mf = Join-Path $Context.DataFolder 'manifest.json'
+            if (Test-Path -LiteralPath $mf) {
+                $mj = Get-Content -LiteralPath $mf -Raw | ConvertFrom-Json
+                $hasNote = [bool]($mj.events | Where-Object { $_.kind -eq 'settings-fallback' })
+            }
+        } catch { $hasNote = $false }
+        $status = if (($keptRecording -and $hasNote) -or $visibleReason) { 'pass' } else { 'fail' }
+        $obs = "svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-032' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
