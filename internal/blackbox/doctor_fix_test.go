@@ -3,6 +3,7 @@ package blackbox
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -44,8 +45,11 @@ func (f *fakeFixPC) SetupSQL(_ context.Context, loginFile, loginSHA string, wind
 	return SQLSetupOutcome{Installed: true}, f.setupErr
 }
 
-func validFixSettings() Config {
+func validFixSettings(t *testing.T) Config {
+	t.Helper()
 	cfg := Default()
+	cfg.Folder = filepath.Join(t.TempDir(), "recordings")
+	cfg.LogPaths = []string{filepath.Join(t.TempDir(), "logs")}
 	cfg.Name = "web-b"
 	cfg.Probe.Port = 0
 	cfg.Probe.Instance = "SQL2022"
@@ -185,7 +189,7 @@ func TestRunFixOutcomesForEveryAction(t *testing.T) {
 					applyErr: tc.err,
 					setupErr: tc.err,
 				}
-				cfg := validFixSettings()
+				cfg := validFixSettings(t)
 				res := RunFix(t.Context(), pc, FixInput{
 					Action:   action,
 					Port:     1433,
@@ -250,7 +254,7 @@ func TestRunFixRefusals(t *testing.T) {
 	for _, port := range []int{0, -1, 65536, 99999} {
 		t.Run("invalid-port", func(t *testing.T) {
 			pc := &fakeFixPC{}
-			cfg := validFixSettings()
+			cfg := validFixSettings(t)
 			res := RunFix(t.Context(), pc, FixInput{
 				Action:   FixSetSQLPort,
 				Port:     port,
@@ -278,7 +282,7 @@ func TestRunFixRefusals(t *testing.T) {
 
 	t.Run("set-sql-port-invalid-settings", func(t *testing.T) {
 		pc := &fakeFixPC{}
-		cfg := validFixSettings()
+		cfg := validFixSettings(t)
 		cfg.Folder = `C:\Windows\System32` // winok: refused on both systems (a system folder on Windows, a relative name on Linux)
 		res := RunFix(t.Context(), pc, FixInput{Action: FixSetSQLPort, Port: 1433, Settings: &cfg})
 		if res.Outcome != FixRefused || res.Reason != ReasonInvalid || len(res.Manual) == 0 {
@@ -292,7 +296,7 @@ func TestRunFixRefusals(t *testing.T) {
 
 func TestRunFixSetSQLPortCopiesSettingsAndClearsInstance(t *testing.T) {
 	pc := &fakeFixPC{}
-	orig := validFixSettings()
+	orig := validFixSettings(t)
 	orig.Probe.Port = 0
 	orig.Probe.Instance = "SQL2022"
 

@@ -380,3 +380,27 @@ func TestBBDoctorFixInstallSQLRunsWhenSignInIsWindows(t *testing.T) {
 		t.Fatalf("setupCalls=%d, want 1", pc.setupCalls)
 	}
 }
+
+// The route table entry is the contract the matrix and the parity checks read: one POST route, no other verb.
+func TestBBDoctorFixRouteAcceptsOnlyPost(t *testing.T) {
+	var found *route
+	for i := range routes {
+		if routes[i].pattern == "/api/blackbox/this-pc/doctor/fix" {
+			found = &routes[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("POST /api/blackbox/this-pc/doctor/fix is not registered")
+	}
+	if len(found.methods) != 1 || found.methods[http.MethodPost] == nil {
+		t.Fatalf("methods = %v, want POST only", found.methods)
+	}
+	h := newFixTestHandler(BlackboxDeps{ThisPC: &fixFakePC{}})
+	req := httptest.NewRequest(http.MethodPost, "/api/blackbox/this-pc/doctor/fix", strings.NewReader(`{"action":"nope"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.bbDoctorFix(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d, want 400 for an unknown action", rec.Code)
+	}
+}
