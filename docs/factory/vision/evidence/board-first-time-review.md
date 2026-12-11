@@ -22,3 +22,15 @@ Reviewer: a fresh Sonnet agent with no product knowledge, shown only the Playwri
 | Several screenshots look identical (j2, j3, empty vs healthy) | fixture and spec weakness | spec to assert a distinct state per journey: F-07.7-5 |
 
 Second round: after the fixes above are merged, re-run this review once on fresh screenshots.
+
+## Round 2 (11 Dec 2026, fresh Sonnet reviewer, screenshots regenerated after the renderer rebuild)
+Still reported, with triage:
+| Finding | Class | Action |
+| --- | --- | --- |
+| Status words ("Unknown", "Failed") print over the check labels in the work panel (j3-reason, j4-preview) | build defect, still present | F-07.7-1 stays open: layout fix in the pane check list needed (pane CSS comes from the prototype, so confirm the prototype shows the same before changing) |
+| Header says "Live, read ..." while the data line says "snapshot ..." | wording left from the prototype (DEV-1 covers the header only) | F-07.7-3 stays open: change the data-source line wording, owner-accepted wording rule applies |
+| "Stuck" badge persists on the approval and recorded pages; "Approval recorded" beside "build revision is unknown" | fixture states (the journey fixture is stuck on purpose and has no build record) | no change; the real data path is judged on the live board |
+| "0 of 0" under Proven | fixture state with one item; unknown is not shown as a number elsewhere | F-07.7-2 reduced: re-check on live data |
+| Request title "Investigate the failed check" vs body "# Prepare a specification" | fixture task template | no change |
+| No back link on Evidence, Health, decision and review-document pages; jargon (conductor, Chip, Bar, n =, SHA-256) | prototype-level | F-07.7-4 stays parked for a prototype round with nachi |
+Two rounds are used; further rounds only after F-07.7-1 and F-07.7-3 are fixed.
