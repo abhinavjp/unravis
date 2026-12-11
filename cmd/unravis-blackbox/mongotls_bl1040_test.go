@@ -170,7 +170,7 @@ func TestBL1040CheckGivesTheDialerTheTLSSetting(t *testing.T) {
 		seen = c
 		return nil, errors.New("stop")
 	}
-	_, _, err := mongoCheckTLS(dial, bbmongo.Credential{Host: "localhost", Port: 27017, User: "u", Password: "pw", TLSMode: "custom", CACert: "PEM-TEXT"})
+	_, _, _, err := mongoCheckTLS(dial, bbmongo.Credential{Host: "localhost", Port: 27017, User: "u", Password: "pw", TLSMode: "custom", CACert: "PEM-TEXT"})
 	if !errors.Is(err, errMongoUnreachable) || seen.TLSMode != "custom" || seen.CACert != "PEM-TEXT" || seen.Host != "localhost" {
 		t.Fatalf("%v %+v", err, seen)
 	}

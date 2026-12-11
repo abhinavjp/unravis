@@ -1,9 +1,7 @@
 package main
 
 // mongocheck.go: the connect test of set-mongo-credentials. It logs in, reads the account's own privileges with
-// connectionStatus (never by trying a write), refuses an account wider than the allow-list unless the owner accepted
-// it, and proves serverStatus is allowed. Every failure is one of the fixed errors below; none carries the user name,
-// the password, a role or an action.
+// connectionStatus, reports extra rights as a warning (never a refusal) and proves serverStatus is allowed.
 
 import (
 	"context"
@@ -17,7 +15,6 @@ var (
 	errMongoInvalid     = errors.New("mongo credential not valid")
 	errMongoUnreachable = errors.New("mongo unreachable")
 	errMongoRefused     = errors.New("mongo refused the login")
-	errMongoTooWide     = errors.New("mongo account too wide")
 	errMongoCannotRead  = errors.New("mongo account may not read")
 	errMongoNotTrusted  = errors.New("mongo port not trusted")
 
@@ -56,65 +53,64 @@ type tlsChoice struct {
 // mongoCheck tests a login against the Mongo at addr and returns the number of databases the account can list, or
 // -1 when that is not allowed. The password goes only into the driver's credential, never into an argument or a URI.
 func mongoCheck(addr, user, pw, authDb string, accept bool) (databases int, err error) {
-	databases, _, err = mongoCheckWith(dialMongo, addr, user, pw, authDb, accept)
+	databases, _, _, err = mongoCheckWith(dialMongo, addr, user, pw, authDb, accept)
 	return databases, err
 }
 
 // mongoCheckWith is mongoCheckTLS with a plain connection.
-func mongoCheckWith(dial mongoDialer, addr, user, pw, authDb string, accept bool) (databases int, mech string, err error) {
+func mongoCheckWith(dial mongoDialer, addr, user, pw, authDb string, accept bool) (databases int, mech string, warning string, err error) {
 	host, port, err := bbmongo.ParseAddress(addr)
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	return mongoCheckTLS(dial, bbmongo.Credential{Host: host, Port: port, User: user, Password: pw, AuthDB: authDb, AcceptWide: accept})
 }
 
+// A failed check that got as far as reading the privileges still returns the warning it computed, beside the error.
 // mongoCheckTLS also returns the mechanism that worked, for the credential that is saved. SCRAM-SHA-256 is tried
 // first; SCRAM-SHA-1 only when the server refuses it (a server older than 4.0 has no 256). A wrong password fails both.
-func mongoCheckTLS(dial mongoDialer, cred bbmongo.Credential) (databases int, mech string, err error) {
+func mongoCheckTLS(dial mongoDialer, cred bbmongo.Credential) (databases int, mech string, warning string, err error) {
 	if cred.AuthDB == "" {
 		cred.AuthDB = bbmongo.DefaultAuthDB
 	}
 	if !bbmongo.ValidUser(cred.User) || !bbmongo.ValidPassword(cred.Password) || !bbmongo.ValidAuthDB(cred.AuthDB) {
-		return 0, "", errMongoInvalid
+		return 0, "", "", errMongoInvalid
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), mongoCheckTimeout)
 	defer cancel()
 	for _, m := range []string{mechSHA256, mechSHA1} {
 		cred.Mech = m
-		n, cerr := checkOnce(ctx, dial, cred, cred.AcceptWide)
+		n, warning, cerr := checkOnce(ctx, dial, cred)
 		if errors.Is(cerr, errMongoRefused) && m == mechSHA256 {
 			continue
 		}
-		return n, m, cerr
+		return n, m, warning, cerr
 	}
-	return 0, "", errMongoRefused
+	return 0, "", "", errMongoRefused
 }
 
-func checkOnce(ctx context.Context, dial mongoDialer, cred bbmongo.Credential, accept bool) (int, error) {
+func checkOnce(ctx context.Context, dial mongoDialer, cred bbmongo.Credential) (int, string, error) {
 	s, err := dial(cred)
 	if err != nil {
-		return 0, mapMongoErr(err)
+		return 0, "", mapMongoErr(err)
 	}
 	defer s.Close(ctx)
 	if _, err := s.Run(ctx, bbmongo.CmdHello); err != nil {
-		return 0, mapMongoErr(err)
+		return 0, "", mapMongoErr(err)
 	}
 	status, err := s.Run(ctx, bbmongo.CmdConnectionStatus)
-	if err != nil {
-		return 0, mapMongoErr(err)
+	if err != nil && !errors.Is(err, bbmongo.ErrNoAccess) {
+		return 0, "", mapMongoErr(err) // refused, untrusted, TLS and unreachable keep their own answers
 	}
-	privs, ok := bbmongo.Privileges(status)
-	if (!ok || bbmongo.TooWide(privs)) && !accept {
-		return 0, errMongoTooWide
-	}
+	warning := bbmongo.RightsWarning(status)
 	if _, err := s.Run(ctx, bbmongo.CmdServerStatus); err != nil {
 		if errors.Is(err, bbmongo.ErrNoAccess) {
-			return 0, errMongoCannotRead
+			return 0, "", errMongoCannotRead
 		}
-		return 0, mapMongoErr(err)
+		// The rights warning was already computed: it goes back with the failure, never dropped.
+		return 0, warning, mapMongoErr(err)
 	}
-	return countDatabases(ctx, s), nil
+	return countDatabases(ctx, s), warning, nil
 }
 
 func countDatabases(ctx context.Context, s mongoSession) int {

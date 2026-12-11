@@ -42,6 +42,7 @@ type MongoWords struct {
 	Wide                  bool       `json:"wide"`
 	AcceptedRemote        bool       `json:"acceptedRemote"`
 	AcceptedRemoteAddress string     `json:"acceptedRemoteAddress,omitempty"`
+	Note                  string     `json:"note,omitempty"`
 	LastOK                *time.Time `json:"lastOK,omitempty"`
 }
 
@@ -52,7 +53,7 @@ var mongoSay = map[string]string{ //nolint:gosec // sentences for the owner, not
 	MongoAuthRefused:            "MongoDB refused the saved login. Check it, or make a read-only user for the recorder and save that one.",
 	MongoDown:                   "MongoDB is not answering on this machine right now. The recorder will look again shortly.",
 	MongoNotTrusted:             "A program that is not an installed Mongo service is using the Mongo port, so the recorder sent no login to it.",
-	MongoWide:                   "The saved MongoDB user may do more than read, so the recorder sent nothing. Make a read-only user with the script below and save that one.",
+	MongoWide:                   "The saved MongoDB user may do more than read. This is only a warning: the recorder still records and only reads. A read-only user (script below) would be safer, but nothing needs changing.",
 	MongoDenied:                 "MongoDB let the recorder in, but this user may not read the MongoDB figures. Give it read-only rights with the script below.",
 	MongoWordNotInstalled:       "MongoDB is not installed on this machine.",
 	MongoWordUnknown:            "The recorder has not reported on MongoDB yet. If MongoDB is not on this machine, nothing is needed.",
@@ -70,7 +71,7 @@ func mongoNeedsUser(state string) bool {
 // DescribeMongo turns the public status into plain words. It is a pure function, so the whole table is testable.
 // Only a fixed state word comes out: anything else reads as "unknown".
 func DescribeMongo(st MongoStatus, now time.Time) MongoWords {
-	w := MongoWords{Version: st.VersionMajor, ReplicaSet: st.ReplicaSet, HasCredential: st.HasCredential, Wide: st.Wide}
+	w := MongoWords{Version: st.VersionMajor, ReplicaSet: st.ReplicaSet, HasCredential: st.HasCredential, Wide: st.Wide, Note: st.Note}
 	w.AcceptedRemote, w.AcceptedRemoteAddress = st.AcceptedRemote, st.AcceptedRemoteAddress
 	if st.LastOK != nil && !st.LastOK.After(now) {
 		w.LastOK = st.LastOK

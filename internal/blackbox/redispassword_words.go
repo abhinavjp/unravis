@@ -10,7 +10,7 @@ var redisReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"redis-password-invalid": "The Redis password is not valid. Use 1 to 256 characters with no line break.",
 	"redis-unreachable":      "Redis did not answer on this machine. Check the port in the Blackbox settings and that Redis is running. Nothing was saved.",
 	"redis-password-refused": "Redis did not accept that password. Nothing was saved.",
-	"redis-password-save":    "The Redis password could not be saved or removed.",
+	"redis-password-save":    "The Redis password could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
 	"redis-no-password":      "This Redis does not ask for a password. Nothing was saved and nothing was sent.",
 	"redis-not-trusted":      "The program on the Redis port is not an installed program or a service. The password was not sent and nothing was saved.",
 	"redis-user-invalid":     "The Redis user name is not valid. Use 1 to 64 characters with no space or line break.",
@@ -27,7 +27,7 @@ var redisReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"redis-ca-file":       "The CA file could not be read or is not a certificate. Nothing was saved.",
 	"redis-ca-key":        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
 	"redis-tls-mode":      "The encryption setting is not valid. Use off, system or custom (each with the server name on the certificate, custom also with a CA file) or insecure. Nothing was saved.",
-	"redis-tls-save":      "The Redis encryption setting could not be saved or removed.",
+	"redis-tls-save":      "The Redis encryption setting could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
 }
 
 // RedisReasonWords is the fixed sentence for one of the Redis password reasons. ok is false for any other reason.
