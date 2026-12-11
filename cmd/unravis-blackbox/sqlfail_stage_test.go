@@ -73,3 +73,60 @@ func TestSetMongoWideWarningPrintsInTextAnswer(t *testing.T) {
 		t.Errorf("text answer: %q", s)
 	}
 }
+
+// The CLI's JSON answer always carries "warnings" as an array ([] when empty, never null) and cuts a long list to 20 plus one notice.
+// (The web answer omits the field when empty; the CLI never does.)
+func TestCLIAnswerWarningsAreAnArrayAndCapped(t *testing.T) {
+	run := func(fields map[string]any) map[string]any {
+		var out, errb bytes.Buffer
+		if code := (answer{out: &out, err: &errb, asJSON: true}).ok("done", fields); code != exitOK {
+			t.Fatalf("exit %d", code)
+		}
+		if strings.Contains(out.String(), `"warnings":null`) {
+			t.Fatalf("warnings is null: %s", out.String())
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	var none []blackbox.SetupWarning
+	for _, fields := range []map[string]any{
+		{"service": "x", "warnings": none},
+		{"service": "x", "warnings": []blackbox.SetupWarning{}},
+		{"service": "x", "warnings": []blackbox.SetupWarning(nil), "started": true},
+	} {
+		doc := run(fields)
+		list, ok := doc["warnings"].([]any)
+		if !ok || len(list) != 0 || doc["ok"] != true {
+			t.Fatalf("warnings = %#v", doc["warnings"])
+		}
+	}
+	var many []blackbox.SetupWarning
+	for i := 0; i < 500; i++ {
+		many = append(many, blackbox.SetupWarning{Code: "permissions-left-as-is", Kind: "notice", Text: strings.Repeat("t", 100)})
+	}
+	doc := run(map[string]any{"warnings": many})
+	list, _ := doc["warnings"].([]any)
+	last, _ := list[len(list)-1].(map[string]any)
+	if len(list) != 21 || last["code"] != "more-warnings" || last["text"] != "and 480 more similar entries" {
+		t.Fatalf("warnings = %d, last %v", len(list), last)
+	}
+	// The text answer prints the same capped list.
+	var out, errb bytes.Buffer
+	(answer{out: &out, err: &errb}).ok("done", map[string]any{"warnings": many})
+	if !strings.Contains(out.String(), "and 480 more similar entries") || strings.Count(out.String(), "\n") > 25 {
+		t.Fatalf("text answer: %q", out.String())
+	}
+}
+
+// The Mongo wide-login sentence is true on this version and on an older helper that still refuses with the same reason.
+func TestMongoTooWideSentenceIsTrueOnBothVersions(t *testing.T) {
+	s := mongoReasonSentences["mongo-role-too-wide"]
+	for _, want := range []string{"can do more than read (for example write)", "Unravis only reads", "On this version the login is accepted and saved; on an older version run the command again after updating."} {
+		if !strings.Contains(s, want) {
+			t.Errorf("sentence %q lacks %q", s, want)
+		}
+	}
+}

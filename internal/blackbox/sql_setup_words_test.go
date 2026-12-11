@@ -60,7 +60,33 @@ func TestSQLStageErrorNeverCarriesTheCause(t *testing.T) {
 // their own packages; this keeps the Mongo owner sentence in step).
 func TestMongoTooWideSentenceIsAWarning(t *testing.T) {
 	s, ok := MongoReasonWords("mongo-role-too-wide")
-	if !ok || !strings.Contains(s, "only a warning") || strings.Contains(s, "Nothing was saved") {
+	if !ok || !strings.Contains(s, "On this version the login is accepted and saved; on an older version run the command again after updating.") || strings.Contains(s, "Nothing was saved") || strings.Contains(s, "only a warning") {
 		t.Fatalf("sentence = %q", s)
+	}
+}
+
+// SQLConfigError keeps the reasons every surface reported before the stage sentences: a validation problem is "invalid-config"
+// (the probe port only adds its stage), anything else is returned untouched with its own reason.
+func TestSQLConfigErrorKeepsTheOldReasons(t *testing.T) {
+	bad := Default()
+	bad.Port = 0
+	var ie *InstallError
+	err := SQLConfigError(bad.Validate())
+	if !errors.As(err, &ie) || ie.Reason != "invalid-config" || ie.Stage != "config-invalid" {
+		t.Fatalf("validation = %#v", err)
+	}
+	if !errors.Is(err, ErrInvalidConfig) {
+		t.Fatal("the cause is lost")
+	}
+	probe := SQLConfigError(invalidf(`"probe.port" must be 1 to 65535`))
+	if !errors.As(probe, &ie) || ie.Reason != "invalid-config" || ie.Stage != "probe-port" {
+		t.Fatalf("probe port = %#v", probe)
+	}
+	unreadable := errors.New("open blackbox.json: access is denied")
+	if got := SQLConfigError(unreadable); got != unreadable {
+		t.Fatalf("a non-validation error was rewritten: %#v", got)
+	}
+	if SQLConfigError(nil) != nil {
+		t.Fatal("nil became an error")
 	}
 }

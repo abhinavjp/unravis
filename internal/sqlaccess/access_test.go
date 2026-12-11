@@ -18,6 +18,7 @@ type fake struct {
 	writable []map[string]any
 	deny     map[string]bool // statement tag -> permission error
 	broken   map[string]bool // statement tag -> an error that is not a permission refusal
+	errs     map[string]error
 	whoErr   error
 	sent     []string
 }
@@ -33,6 +34,9 @@ func tag(text string) string {
 func (f *fake) Query(_ context.Context, text string) ([]map[string]any, error) {
 	t := strings.TrimSpace(tag(text))
 	f.sent = append(f.sent, t)
+	if err := f.errs[t]; err != nil {
+		return nil, err
+	}
 	if f.broken[t] {
 		return nil, errors.New("something else went wrong")
 	}
@@ -329,5 +333,53 @@ func TestCheckIdsAreUnique(t *testing.T) {
 	}
 	if state(r, CheckDatabases) != Failed {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// The probe agrees with the runner: a refused login or a permission refusal during the rights check is a failure, never Ready.
+func TestRightsCheckLoginAndPermissionFailuresAreNotReady(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"login failed", errors.New("Login failed for user 'unravis_reader'"), "refused this login"},
+		{"permission", errors.New("The SELECT permission was denied on the object"), "not allowed to read its own rights"},
+		{"other", errors.New("something else went wrong"), "could not be completed"},
+	} {
+		f := goodFake()
+		f.errs = map[string]error{"bb:ceiling_role": tc.err}
+		r := Run(context.Background(), f, nil)
+		if r.Ready || r.Verdict == VerdictReady || state(r, CheckRights) != Failed {
+			t.Fatalf("%s: %+v", tc.name, r)
+		}
+		found := false
+		for _, c := range r.Checks {
+			if c.ID == CheckRights {
+				found = strings.Contains(c.Detail, tc.want)
+				for _, leak := range []string{"unravis_reader", "SELECT"} {
+					if strings.Contains(c.Detail, leak) {
+						t.Fatalf("%s: driver text in %q", tc.name, c.Detail)
+					}
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no sentence with %q in %+v", tc.name, tc.want, r.Checks)
+		}
+	}
+}
+
+// RightsWarning, Classify and the probe stay in step for the two warning cases.
+func TestRightsOutcomeWarningsMatchTheRunner(t *testing.T) {
+	f := goodFake()
+	f.role["sysadmin"] = int64(1)
+	if r := Run(context.Background(), f, nil); !r.Ready || state(r, CheckRights) != Warning {
+		t.Fatalf("too many rights: %+v", r)
+	}
+	f = goodFake()
+	f.role["perm_empty"] = int64(1)
+	if r := Run(context.Background(), f, nil); !r.Ready || state(r, CheckRights) != Warning {
+		t.Fatalf("unreadable rights: %+v", r)
 	}
 }

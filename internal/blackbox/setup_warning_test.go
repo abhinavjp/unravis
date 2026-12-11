@@ -1,6 +1,8 @@
 package blackbox
 
 import (
+	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -103,7 +105,7 @@ func TestSettingsPermissionFindingsAndWarnings(t *testing.T) {
 			owner: sidAdministratorsSID, present: true, folder: false,
 			aces:         []fileACE{fullControlACE(sidBtlSupport, 0)},
 			resolve:      resolver(nameBtlSupport, true),
-			wantFindings: 1, wantKind: "administrator", wantFinding: "change", wantInText: "settings file",
+			wantFindings: 1, wantKind: "administrator", wantFinding: "change", wantInText: "can change this; any program",
 		},
 		{
 			name:  "SYSTEM, Administrators and TrustedInstaller produce nothing",
@@ -196,8 +198,11 @@ func TestSettingsPermissionFindingsAndWarnings(t *testing.T) {
 			if !strings.Contains(w.Text, tc.wantInText) {
 				t.Fatalf("warning text %q does not contain %q", w.Text, tc.wantInText)
 			}
-			if tc.wantKind == "administrator" && !strings.Contains(w.Text, "changes nothing") {
-				t.Fatalf("an administrator notice must say it changes nothing: %q", w.Text)
+			if !strings.Contains(w.Text, "Nothing was changed.") {
+				t.Fatalf("a warning must say nothing was changed: %q", w.Text)
+			}
+			if tc.wantKind == "administrator" && !strings.Contains(w.Text, "is an administrator and can change this; any program that account starts without elevation can too.") {
+				t.Fatalf("an administrator warning must say the elevation risk: %q", w.Text)
 			}
 		})
 	}
@@ -216,13 +221,18 @@ func TestSettingsWarningsDeduplicate(t *testing.T) {
 	}
 }
 
-// Existing permissions are reported as left alone, as a notice, in words that
-// never advise removing anything.
-func TestPreservedPermissionWarningsAreNoticesOnly(t *testing.T) {
+// Existing permissions are reported as left alone, in words that never advise
+// removing anything. An outside trustee with change rights is a warning; a
+// read-only trustee, CREATOR OWNER and a deny entry stay notices.
+func TestPreservedPermissionWarningsSplitByChangeRights(t *testing.T) {
+	const creatorOwner = "S-1-3-0"
 	aces := []fileACE{
 		fullControlACE(sidSystemSID, 0x03),
 		fullControlACE(sidAdministratorsSID, 0x03),
 		fullControlACE(sidBtlSupport, 0x03),
+		{Type: 0x0, Flags: 0x03, Mask: 0x001200A9, Trustee: sidBuiltinUsers},
+		fullControlACE(creatorOwner, 0x03),
+		{Type: 0x1, Flags: 0x03, Mask: 0x001F01FF, Trustee: sidPlainUser},
 	}
 	warnings := preservedPermissionWarnings(warnTestFolder, sidAdministratorsSID, aces, "S-1-5-80-1-2-3-4-5",
 		func(sid string) (string, bool) {
@@ -231,12 +241,118 @@ func TestPreservedPermissionWarningsAreNoticesOnly(t *testing.T) {
 			}
 			return sid, false
 		})
-	if len(warnings) != 1 {
-		t.Fatalf("warnings = %+v, want exactly one (only the unknown account)", warnings)
+	kinds := map[string]string{}
+	for _, w := range warnings {
+		if w.Code != "permissions-left-as-is" {
+			t.Fatalf("unexpected code in %+v", w)
+		}
+		if _, dup := kinds[w.Account]; dup {
+			t.Fatalf("%s reported twice: %+v", w.Account, warnings)
+		}
+		kinds[w.Account] = w.Kind
 	}
-	w := warnings[0]
-	if w.Code != "permissions-left-as-is" || w.Kind != "notice" || w.Account != nameBtlSupport {
-		t.Fatalf("unexpected warning %+v", w)
+	want := map[string]string{nameBtlSupport: "warning", sidBuiltinUsers: "notice", creatorOwner: "notice", sidPlainUser: "notice"}
+	if len(kinds) != len(want) {
+		t.Fatalf("kinds = %v, want %v", kinds, want)
+	}
+	for k, v := range want {
+		if kinds[k] != v {
+			t.Fatalf("kinds = %v, want %v", kinds, want)
+		}
+	}
+	for _, w := range warnings {
+		if w.Kind == "warning" && w.Text != nameBtlSupport+" can replace or edit what the recorder runs. Nothing was changed." {
+			t.Fatalf("warning wording = %q", w.Text)
+		}
 	}
 	requireWarningsClean(t, warnings)
+}
+
+// A trustee listed first read-only and then with change rights is one warning.
+func TestPreservedPermissionWarningsOneEntryPerTrustee(t *testing.T) {
+	aces := []fileACE{
+		{Type: 0x0, Flags: 0x03, Mask: 0x001200A9, Trustee: sidBtlSupport},
+		fullControlACE(sidBtlSupport, 0x03),
+	}
+	warnings := preservedPermissionWarnings(warnTestFolder, sidAdministratorsSID, aces, "S-1-5-80-1-2-3-4-5",
+		func(string) (string, bool) { return nameBtlSupport, false })
+	if len(warnings) != 1 || warnings[0].Kind != "warning" {
+		t.Fatalf("warnings = %+v, want one warning", warnings)
+	}
+}
+
+func TestSettingsWarningWording(t *testing.T) {
+	resolve := func(admin bool) func(string) (string, bool) {
+		return func(string) (string, bool) { return nameBtlSupport, admin }
+	}
+	ace := []fileACE{fullControlACE(sidBtlSupport, 0)}
+	for _, tc := range []struct {
+		folder, admin bool
+		want          string
+	}{
+		{false, false, nameBtlSupport + " can change the settings the SQL service reads. They could point its recordings and its saved SQL sign-in somewhere they can read. Nothing was changed."},
+		{true, false, nameBtlSupport + " can replace or edit what the recorder runs. Nothing was changed."},
+		{true, true, nameBtlSupport + " is an administrator and can change this; any program that account starts without elevation can too. Nothing was changed."},
+		{false, true, nameBtlSupport + " is an administrator and can change this; any program that account starts without elevation can too. Nothing was changed."},
+	} {
+		findings, err := settingsPermissionFindings(warnTestFolder, sidAdministratorsSID, true, ace, tc.folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		warnings := settingsWarnings(findings, resolve(tc.admin))
+		if len(warnings) != 1 || warnings[0].Text != tc.want {
+			t.Fatalf("folder=%v admin=%v: %+v, want %q", tc.folder, tc.admin, warnings, tc.want)
+		}
+		requireWarningsClean(t, warnings)
+	}
+}
+
+// An owner that could not be read is a warning, never silence.
+func TestUnreadableOwnerIsAWarning(t *testing.T) {
+	for _, owner := range []string{""} {
+		findings, err := settingsPermissionFindings(warnTestSettings, owner, true, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(findings) != 1 || findings[0].Kind != "unchecked" {
+			t.Fatalf("findings = %+v, want one unchecked", findings)
+		}
+		warnings := settingsWarnings(findings, func(s string) (string, bool) { return s, false })
+		if len(warnings) != 1 || warnings[0].Kind != "warning" ||
+			warnings[0].Text != "Unravis could not check who owns "+warnTestSettings+". Nothing was changed." {
+			t.Fatalf("warnings = %+v", warnings)
+		}
+		requireWarningsClean(t, warnings)
+	}
+}
+
+func TestCapSetupWarnings(t *testing.T) {
+	var many []SetupWarning
+	for i := 0; i < 500; i++ {
+		many = append(many, SetupWarning{Code: "sql-settings-access", Kind: "warning", Text: strings.Repeat("x", 200) + strconv.Itoa(i), Path: warnTestFolder})
+	}
+	got := CapSetupWarnings(many, 20)
+	if len(got) != 21 {
+		t.Fatalf("len = %d, want 21", len(got))
+	}
+	last := got[20]
+	if last.Code != "more-warnings" || last.Kind != "notice" || last.Text != "and 480 more similar entries" {
+		t.Fatalf("last = %+v", last)
+	}
+	if len(many) != 500 {
+		t.Fatal("the input list was changed")
+	}
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) >= 16<<10 {
+		t.Fatalf("capped list is %d bytes, want under 16 KiB", len(raw))
+	}
+	if short := CapSetupWarnings(many[:3], 20); len(short) != 3 {
+		t.Fatalf("a short list was changed: %+v", short)
+	}
+	if none := CapSetupWarnings(nil, 20); len(none) != 0 {
+		t.Fatalf("nil became %+v", none)
+	}
 }

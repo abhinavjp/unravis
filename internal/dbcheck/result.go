@@ -11,11 +11,8 @@
 package dbcheck
 
 import (
-	"net"
 	"strconv"
-	"strings"
 	"time"
-	"unicode"
 )
 
 // Budget is how long one check may take before it answers "timeout".
@@ -111,19 +108,13 @@ const SQLServiceNotInstalledFix = "Install it with: unravis-blackbox setup-sql, 
 
 // SQLServiceNotInstalled reports the recorder check without implying that the typed server was contacted. The reason
 // code is the unchanged not_set_up; only the sentence and the additive Fix say what was checked.
-func SQLServiceNotInstalled(host string, port int) Result {
+func SQLServiceNotInstalled(_ string, port int) Result {
+	// The typed host is never echoed: it may carry anything a person typed, a secret included (a value such as user:secret passes a
+	// letters-digits-colon check). Only the port, a number, can be repeated.
 	res := Build(KindSQL, ReasonNotSetUp, "")
 	res.Fix = SQLServiceNotInstalledFix
 	res.Plain = "The recorder's SQL service is not installed on this PC, so it has not read SQL Server yet. " + res.Fix
-	host = strings.TrimSpace(host)
-	if host != "" && len(host) <= 255 && strings.IndexFunc(host, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".-_:[]", r)
-	}) == -1 {
-		if port > 0 && port <= 65535 {
-			host = net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))
-		}
-		res.Plain += " Requested address: " + host + "."
-	} else if host == "" && port > 0 && port <= 65535 {
+	if port > 0 && port <= 65535 {
 		res.Plain += " Requested port: " + strconv.Itoa(port) + "."
 	}
 	return res
@@ -191,7 +182,7 @@ func Build(kind, reason, version string) Result {
 	case ReasonTooManyRights:
 		// rc.90: kept for old pages and files. It is a warning, not a refusal: nothing needs to change.
 		res.Plain = "The sign-in works. This login can do more than read, which is only a warning: Unravis still only reads."
-		res.NextStep = NextStep{"Check again", ActionRetry}
+		res.NextStep = NextStep{"Change the saved sign-in", ActionChangeSaved}
 	case ReasonDriverTooOld:
 		res.Plain = "The server was reached, but its version is one this app cannot read yet."
 		res.NextStep = NextStep{"Ask the server admin about the version", ActionAskServerAdmin}

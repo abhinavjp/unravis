@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -29,6 +31,9 @@ type bbSQLSetupReq struct {
 }
 
 // bbSQLSetupAnswer is what a finished setup says. GrantScript is set only for Windows sign-in.
+//
+// Warnings rule: this web answer omits "warnings" when there are none (omitempty); the CLI JSON answer always carries an array. Both cut the
+// list with blackbox.CapSetupWarnings so a setup that already succeeded is never turned into an oversized answer.
 type bbSQLSetupAnswer struct {
 	Warnings    []blackbox.SetupWarning `json:"warnings,omitempty"`
 	OK          bool                    `json:"ok"`
@@ -170,7 +175,7 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	h.rememberSQLSetup(req, out, typedServer, typedLogin)
 	h.event(r, "blackbox_sql_setup", "mode", req.Mode, "enable", req.Enable, "started", out.Started)
-	writeJSON(w, http.StatusOK, bbSQLSetupAnswer{OK: true, Installed: out.Installed, LoginSaved: out.LoginSaved, Started: out.Started, GrantScript: out.GrantScript, Warnings: out.Warnings}, 16<<10)
+	writeJSON(w, http.StatusOK, bbSQLSetupAnswer{OK: true, Installed: out.Installed, LoginSaved: out.LoginSaved, Started: out.Started, GrantScript: out.GrantScript, Warnings: blackbox.CapSetupWarningsDefault(out.Warnings)}, 16<<10)
 }
 
 // bbSQLClearLogin deletes the saved SQL login on this PC (one prompt) and stops the SQL service.
@@ -212,6 +217,20 @@ func (h *handler) rememberSQLSetup(req bbSQLSetupReq, out blackbox.SQLSetupOutco
 	_ = h.bb.setup.saveSQL("windows", "", "", "", time.Time{})
 }
 
+// bbCapture holds what bbPCFailure wrote, so the stage can be added to the same answer.
+type bbCapture struct {
+	header http.Header
+	body   bytes.Buffer
+	code   int
+}
+
+func (c *bbCapture) Header() http.Header         { return c.header }
+func (c *bbCapture) Write(b []byte) (int, error) { return c.body.Write(b) }
+func (c *bbCapture) WriteHeader(code int)        { c.code = code }
+
+// bbSQLSetupFailure answers a failed SQL setup. The JSON contract is the one bbPCFailure always had: "error" keeps the helper's own message,
+// "reason" and "what" are unchanged, and only the stage sentence is added: it goes in "next" (and the stage name in "stage"). A failure with
+// no stage of its own, and a reason that has no stage sentence (a plain "other" included), is answered exactly as bbPCFailure answers it.
 func bbSQLSetupFailure(w http.ResponseWriter, err error) {
 	var failure *blackbox.ThisPCError
 	if errors.As(err, &failure) {
@@ -222,13 +241,19 @@ func bbSQLSetupFailure(w http.ResponseWriter, err error) {
 				stage = failure.Reason
 			case "invalid-config":
 				stage = "config-invalid"
-			case "other":
-				stage = "helper-result"
 			}
 		}
 		if text, ok := blackbox.SQLStageWords(stage); ok {
-			writeJSON(w, http.StatusUnprocessableEntity, bbFailure{Error: text, What: text, Reason: failure.Reason, Stage: stage, Next: text}, 4096)
-			return
+			// Build the generic answer with the one shared function, then add the stage.
+			rec := &bbCapture{header: http.Header{}, code: http.StatusOK}
+			bbPCFailure(rec, err)
+			var body bbFailure
+			if json.Unmarshal(rec.body.Bytes(), &body) == nil {
+				body.Stage = stage
+				body.Next = text
+				writeJSON(w, rec.code, body, 4096)
+				return
+			}
 		}
 	}
 	bbPCFailure(w, err)

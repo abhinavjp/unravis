@@ -155,11 +155,33 @@ type answer struct {
 	asJSON bool
 }
 
+// normalizeWarnings is the one place the CLI answer's warnings are shaped.
+// The rule: the CLI's JSON answer always carries "warnings" as an array when the
+// answer has that field at all ([] when empty, never null), and the list is
+// capped by blackbox.CapSetupWarnings. (The web UI answer omits the field when
+// there are none: bbSQLSetupAnswer uses omitempty.)
+func normalizeWarnings(fields map[string]any) {
+	raw, has := fields["warnings"]
+	if !has {
+		return
+	}
+	warnings, isList := raw.([]blackbox.SetupWarning)
+	if !isList && raw != nil {
+		return // not a setup-warning list: leave it alone
+	}
+	warnings = blackbox.CapSetupWarningsDefault(warnings)
+	if warnings == nil {
+		warnings = []blackbox.SetupWarning{}
+	}
+	fields["warnings"] = warnings
+}
+
 func (a answer) ok(text string, fields map[string]any) int {
+	if fields == nil {
+		fields = map[string]any{}
+	}
+	normalizeWarnings(fields)
 	if a.asJSON {
-		if fields == nil {
-			fields = map[string]any{}
-		}
 		fields["ok"] = true
 		_ = json.NewEncoder(a.out).Encode(fields)
 		return exitOK

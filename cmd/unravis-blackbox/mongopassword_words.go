@@ -10,7 +10,7 @@ var mongoReasonSentences = map[string]string{ //nolint:gosec // sentences for th
 	"mongo-address-not-local":        "The Mongo address was not accepted, or it is an IPv6 or special-use address the Blackbox refuses. Nothing was saved.",
 	"mongo-unreachable":              "Mongo did not answer at that address. Check that Mongo is running and the port is right. If Mongo listens only on this machine's own address (bindIp), type this machine's name or its own IP address instead of localhost. Nothing was saved.",
 	"mongo-auth-refused":             "Mongo did not accept that user name and password. Nothing was saved.",
-	"mongo-role-too-wide":            "That Mongo user may do more than read server figures. This is only a warning: the login is still accepted and saved, and Unravis still only reads. A monitoring-only user would be safer, but nothing needs changing for this to work.",
+	"mongo-role-too-wide":            "This MongoDB login can do more than read (for example write). Unravis only reads. On this version the login is accepted and saved; on an older version run the command again after updating.",
 	"mongo-cannot-read":              "That Mongo user may not run the commands the recorder needs (serverStatus). Nothing was saved.",
 	"mongo-not-trusted":              "The Mongo endpoint could not be trusted. If the accepted server's address changed, review it and accept it again. Nothing was saved.",
 	"mongo-tls-needed":               "Mongo closed the connection before it answered. This Mongo may require an encrypted connection (TLS). Set Encryption to On and try again. Nothing was saved.",

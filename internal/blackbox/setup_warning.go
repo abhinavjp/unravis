@@ -3,6 +3,7 @@ package blackbox
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -25,7 +26,10 @@ func settingsPermissionFindings(path, owner string, present bool, aces []fileACE
 		return nil, errors.New("blackbox: the settings object has no access list")
 	}
 	var findings []permissionFinding
-	if owner != "" && !trustedChainOwner(owner) {
+	if owner == "" {
+		// An owner that could not be read is never silently fine.
+		findings = append(findings, permissionFinding{path, "", "unchecked", folder})
+	} else if !trustedChainOwner(owner) {
 		findings = append(findings, permissionFinding{path, owner, "owner", folder})
 	}
 	mask := adminOnlyWriteMask
@@ -50,17 +54,39 @@ func settingsPermissionFindings(path, owner string, present bool, aces []fileACE
 	return findings, nil
 }
 
+// Warning wording. It says what the risk is and that nothing was changed; it
+// never tells anyone to remove a permission, and it carries no secret, role or
+// typed host.
+func settingsFileRiskText(name string) string {
+	return name + " can change the settings the SQL service reads. They could point its recordings and its saved SQL sign-in somewhere they can read. Nothing was changed."
+}
+
+func programFolderRiskText(name string) string {
+	return name + " can replace or edit what the recorder runs. Nothing was changed."
+}
+
+func administratorRiskText(name string) string {
+	return name + " is an administrator and can change this; any program that account starts without elevation can too. Nothing was changed."
+}
+
 func settingsWarnings(findings []permissionFinding, resolve func(string) (string, bool)) []SetupWarning {
 	var warnings []SetupWarning
 	for _, finding := range findings {
-		name, admin := resolve(finding.Trustee)
-		warning := SetupWarning{Code: "sql-settings-access", Path: finding.Path, Account: name, Kind: "warning"}
-		warning.Text = name + " can change the program the SQL service runs; only administrators should be able to. (" + finding.Path + ")"
-		if admin {
-			warning.Kind = "administrator"
-			warning.Text = name + " can change this folder; it is an administrator, so this changes nothing. (" + finding.Path + ")"
-			if !finding.Folder {
-				warning.Text = name + " can change this settings file; it is an administrator, so this changes nothing. (" + finding.Path + ")"
+		var warning SetupWarning
+		if finding.Kind == "unchecked" {
+			warning = SetupWarning{Code: "sql-settings-access-unverified", Path: finding.Path, Kind: "warning",
+				Text: "Unravis could not check who owns " + finding.Path + ". Nothing was changed."}
+		} else {
+			name, admin := resolve(finding.Trustee)
+			warning = SetupWarning{Code: "sql-settings-access", Path: finding.Path, Account: name, Kind: "warning"}
+			if finding.Folder {
+				warning.Text = programFolderRiskText(name)
+			} else {
+				warning.Text = settingsFileRiskText(name)
+			}
+			if admin {
+				warning.Kind = "administrator"
+				warning.Text = administratorRiskText(name)
 			}
 		}
 		if !slices.Contains(warnings, warning) {
@@ -70,7 +96,21 @@ func settingsWarnings(findings []permissionFinding, resolve func(string) (string
 	return warnings
 }
 
+// sidCreatorOwner is CREATOR OWNER, a placeholder entry that never names a person.
+const sidCreatorOwner = "S-1-3-0"
+
 func preservedPermissionWarnings(path, owner string, aces []fileACE, serviceSID string, resolve func(string) (string, bool)) []SetupWarning {
+	// A trustee with an allow entry that applies to this folder and carries
+	// change rights is a warning; every other outside trustee is a notice.
+	canChange := map[string]bool{}
+	for _, ace := range aces {
+		switch ace.Type {
+		case 0x0, 0x5, 0x9, 0xB:
+			if ace.Flags&aceInheritOnly == 0 && ace.Mask&adminOnlyDirChangeMask != 0 && !strings.EqualFold(ace.Trustee, sidCreatorOwner) {
+				canChange[strings.ToUpper(ace.Trustee)] = true
+			}
+		}
+	}
 	var warnings []SetupWarning
 	report := func(trustee string) {
 		hostSID, _ := sqlServiceSID(ServiceName)
@@ -80,6 +120,10 @@ func preservedPermissionWarnings(path, owner string, aces []fileACE, serviceSID 
 		}
 		name, _ := resolve(trustee)
 		warning := SetupWarning{Code: "permissions-left-as-is", Text: "Existing permissions for " + name + " were left as they were. (" + path + ")", Path: path, Account: name, Kind: "notice"}
+		if canChange[strings.ToUpper(trustee)] {
+			warning.Kind = "warning"
+			warning.Text = programFolderRiskText(name)
+		}
 		if !slices.Contains(warnings, warning) {
 			warnings = append(warnings, warning)
 		}
@@ -89,4 +133,29 @@ func preservedPermissionWarnings(path, owner string, aces []fileACE, serviceSID 
 		report(ace.Trustee)
 	}
 	return warnings
+}
+
+// maxSetupWarnings is the number of warnings every surface carries before the
+// rest are folded into one "more-warnings" notice.
+const maxSetupWarnings = 20
+
+// CapSetupWarnings keeps the first max warnings and, when there were more, adds
+// one notice that says how many were left out. It is the one place the list is
+// cut, so the CLI answer and the web answer agree and a setup that already
+// succeeded cannot be turned into an oversized answer. It never changes w.
+func CapSetupWarnings(w []SetupWarning, max int) []SetupWarning {
+	if max < 0 {
+		max = 0
+	}
+	if len(w) <= max {
+		return w
+	}
+	out := make([]SetupWarning, 0, max+1)
+	out = append(out, w[:max]...)
+	return append(out, SetupWarning{Code: "more-warnings", Kind: "notice", Text: "and " + strconv.Itoa(len(w)-max) + " more similar entries"})
+}
+
+// CapSetupWarningsDefault applies the shared limit of maxSetupWarnings.
+func CapSetupWarningsDefault(w []SetupWarning) []SetupWarning {
+	return CapSetupWarnings(w, maxSetupWarnings)
 }

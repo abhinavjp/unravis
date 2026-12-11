@@ -148,3 +148,16 @@ func TestFromRecorderRedis(t *testing.T) {
 		}
 	}
 }
+
+// ReasonTooManyRights is still produced (FromRecorderMongo "wide" from an old status file, FromSQLAccess too-many-rights), so its
+// next step keeps the action it had in the JSON contract: change-saved, not retry.
+func TestTooManyRightsKeepsItsOriginalAction(t *testing.T) {
+	for _, kind := range []string{KindSQL, KindRedis, KindMongo} {
+		if got := Build(kind, ReasonTooManyRights, "").NextStep.Action; got != ActionChangeSaved {
+			t.Fatalf("%s: action = %q, want %q", kind, got, ActionChangeSaved)
+		}
+	}
+	if FromRecorderMongo("wide") != ReasonTooManyRights || FromSQLAccess(sqlaccess.Report{Verdict: sqlaccess.VerdictTooMany}) != ReasonTooManyRights {
+		t.Fatal("the reason is no longer produced; revisit this test")
+	}
+}

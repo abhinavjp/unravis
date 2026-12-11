@@ -147,17 +147,12 @@ func Run(ctx context.Context, q Querier, connectErr error) Report {
 	viewAnyDB = num(rows[0]["view_any_db"]) == 1
 	rep.Checks = append(rep.Checks, Check{CheckConnect, Passed, "Reach the server and sign in", "Connected" + versionWords(rep.Version) + "."})
 
-	// Rights inspection is advisory (rc.90). The read statements below establish whether the login works.
-	cerr := bbsql.CheckCeiling(ctx, adapter{q})
-	if cerr == nil {
-		rep.Checks = append(rep.Checks, Check{CheckRights, Passed, "Server rights checked", "Only connect and view server state."})
-	} else {
-		warning := bbsql.RightsWarning(cerr)
-		if warning == "" {
-			warning = "Unravis could not check all SQL login rights. Unravis still only reads."
-		}
-		rep.Checks = append(rep.Checks, Check{CheckRights, Warning, "Server rights checked", warning})
-	}
+	// Rights inspection (rc.90): only "more rights than needed" and "could not read all the rights" are warnings, exactly as the
+	// recorder's runner decides (rightsOutcome). A refused or failed login is a failure here too, so the probe never says Ready where
+	// the runner would stop.
+	rightsState, rightsDetail := rightsOutcome(bbsql.CheckCeiling(ctx, adapter{q}))
+	rep.Checks = append(rep.Checks, Check{CheckRights, rightsState, "Server rights checked", rightsDetail})
+	rightsFailed := rightsState == Failed
 	// Read access: run each fixed read statement once.
 	var denied, other []string
 	for _, s := range samplers {
@@ -226,7 +221,7 @@ func Run(ctx context.Context, q Querier, connectErr error) Report {
 	case missingState || missingAnyDB:
 		rep.Verdict = VerdictNeedsGrant
 		rep.Script = GrantScript(login, major, missingState, missingAnyDB)
-	case len(denied) > 0 || len(other) > 0:
+	case len(denied) > 0 || len(other) > 0 || rightsFailed:
 		rep.Verdict = VerdictUnreadable
 	default:
 		rep.Verdict = VerdictReady
@@ -236,6 +231,26 @@ func Run(ctx context.Context, q Querier, connectErr error) Report {
 		rep.Checks = append(rep.Checks, Check{CheckDatabases, Failed, "Can see every database", "The login is missing VIEW ANY DATABASE. Ask a SQL administrator to run the displayed grant."})
 	}
 	return rep
+}
+
+// rightsOutcome turns the result of the rights check into a check state and one fixed sentence. It is the only place the probe decides
+// what a rights-check error means, and it asks the same helpers the recorder's runner asks: bbsql.RightsWarning says which errors are a
+// warning (too many rights; not all rights readable), every other error is a failure, and bbsql.Classify names a refused login or a
+// permission refusal so each gets its own sentence. No driver text reaches the answer.
+func rightsOutcome(err error) (st, detail string) {
+	if err == nil {
+		return Passed, "Only connect and view server state."
+	}
+	if warning := bbsql.RightsWarning(err); warning != "" {
+		return Warning, warning
+	}
+	switch bbsql.Classify(err).Code {
+	case bbsql.CodeLoginFailed:
+		return Failed, "The server refused this login while its rights were being checked. Check the name and password."
+	case bbsql.CodePermission:
+		return Failed, "The login was not allowed to read its own rights, so the rights check could not finish. Ask the server's admin."
+	}
+	return Failed, "The rights check could not be completed. Try again."
 }
 
 func versionWords(v string) string {

@@ -1,6 +1,9 @@
 package blackbox
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 var sqlStageWords = map[string]string{
 	"config-path":       "The SQL service needs the absolute path of its settings file. Pass that file with --config.",
@@ -48,9 +51,17 @@ func SQLStageError(stage string, cause error) error {
 	return &InstallError{Reason: ReasonOther, Stage: stage, Message: words, Cause: cause}
 }
 
+// SQLConfigError turns a settings problem into the SQL setup answer. Its reason is the one every surface reported before the stage
+// sentences existed: a settings file or value that is not valid is "invalid-config" (the probe port only adds its own stage sentence,
+// it is not a reason of its own). An error that is NOT a validation problem (the file could not be read, say) is returned untouched,
+// so it keeps the reason it always had and is never reported as an invalid file.
 func SQLConfigError(err error) error {
-	if err != nil && strings.Contains(err.Error(), "\"probe.port\" must") {
-		return SQLStageError("probe-port", err)
+	if err == nil || !errors.Is(err, ErrInvalidConfig) {
+		return err
 	}
-	return &InstallError{Reason: "invalid-config", Stage: "config-invalid", Message: sqlStageWords["config-invalid"], Cause: err}
+	stage := "config-invalid"
+	if strings.Contains(err.Error(), "\"probe.port\" must") {
+		stage = "probe-port"
+	}
+	return &InstallError{Reason: ReasonInvalid, Stage: stage, Message: sqlStageWords[stage], Cause: err}
 }
