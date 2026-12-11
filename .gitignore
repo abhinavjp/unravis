@@ -68,3 +68,5 @@ Thumbs.db
 
 # Build-fidelity gate prototype-side cache (content-addressed, safe to delete)
 /.fidelity-cache/
+# scratch folders of the CI tool tests (a test that is killed leaves one behind)
+tools/ci/.test-run-*/

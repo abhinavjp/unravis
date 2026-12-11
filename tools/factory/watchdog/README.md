@@ -73,7 +73,7 @@ The installer mirrors the relative module layout under
 `%LOCALAPPDATA%\Unravis\factory\watchdog`. The task launcher calls the
 installed `watchdog\watchdog.mjs --act` every ten minutes while the user
 is logged on. The task hides its window, ignores overlapping runs, and
-has a five-minute execution limit.
+has a fifteen-minute execution limit (it was five; a conductor step that ran 322 s on 11 Dec was past it, and Task Scheduler ends the whole process tree at the limit).
 
 ## Verification
 

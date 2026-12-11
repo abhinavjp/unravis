@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE: Blackbox "Check this PC" (doctor)</title>
+<!-- Visual style: same tokens, panel and outlined buttons as web/prototype/blackbox-status-PROTOTYPE.html (approved), desktop first.
+     Data: every sentence and fix step is copied from the closed reason registry in internal/blackbox/doctor.go (doctorReasonRegistry) at commit 766288d3c;
+     the JSON shape is `unravis-blackbox doctor --json` (docs/blackbox/DOCTOR.md). The 7 payloads are SAMPLE states, not a live recorder.
+     Parity: CLI `unravis blackbox doctor`, MCP tool `blackbox_doctor`, Code Mode `unravis.blackbox.doctor()` return this same JSON. -->
+<style>
+:root {
+  --bg:#050807; --surface:#0a0f0d; --surface-2:#101714; --line:#1a2621; --control-line:#6b8478;
+  --text:#eef3f1; --text-2:#93a39b; --accent:#3fd6b0; --accent-ink:#03130e; --warn:#e3b341; --bad:#ff7b72;
+  --tone-ok:#3fb27f; --pending:#8fa39a; --focus:#7ff0d0; --scrim:rgb(2 5 9 / 62%);
+  --font:"IBM Plex Sans","Segoe UI Variable Text",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+:root[data-theme="light"] {
+  --bg:#f5f5f3; --surface:#fff; --surface-2:#eeeeeb; --line:#d9d9d4; --control-line:#74808f;
+  --text:#16191d; --text-2:#4a525c; --accent:#0b6b57; --accent-ink:#fff; --warn:#96600a; --bad:#b02a3d;
+  --tone-ok:#176b43; --pending:#5b6878; --focus:#0b6b57; --scrim:rgb(20 28 40 / 38%);
+}
+* { box-sizing:border-box; }
+html,body { margin:0; }
+body { background:var(--bg); color:var(--text); font:15px/1.45 var(--font); min-height:100vh; }
+button { font:inherit; color:inherit; cursor:pointer; }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.proto { background:#f3c74d; color:#1d1700; padding:8px 16px; display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center; font-size:13px; }
+.proto b { font-weight:700; margin-right:6px; }
+.proto-group { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.proto select { font:inherit; font-size:13px; background:#f3c74d; color:#1d1700; border:1px solid #1d1700; padding:4px 8px; }
+.proto button { background:transparent; border:1px solid #1d1700; padding:4px 10px; font-size:13px; color:#1d1700; }
+.proto button[aria-pressed="true"] { background:#1d1700; color:#f3c74d; }
+.app { height:56px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; padding:0 16px; background:var(--surface); }
+.app b { font-size:15px; } .app span { color:var(--text-2); font-size:13px; }
+.page { max-width:560px; margin:32px auto; padding:0 16px; }
+.page h1 { font-size:20px; margin:0 0 16px; }
+.reccard { border:1px solid var(--line); background:var(--surface); padding:16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.btn { background:transparent; border:1px solid var(--control-line); padding:9px 16px; font-size:14px; border-radius:2px; color:var(--text); }
+.btn:hover { border-color:var(--text); }
+.btn.small { padding:5px 10px; font-size:13px; }
+dialog { position:fixed; z-index:51; left:50%; top:calc(var(--tb,56px) + 12px); transform:translateX(-50%); margin:0; width:min(1100px,calc(100vw - 24px)); max-height:calc(100vh - var(--tb,56px) - 24px); padding:0; border:1px solid var(--line); background:var(--bg); color:var(--text); display:none; flex-direction:column; }
+dialog[open] { display:flex; }
+.scrim { position:fixed; inset:0; z-index:50; background:var(--scrim); display:none; }
+body.dopen .scrim { display:block; } body.dopen .app, body.dopen .page { visibility:hidden; }
+.proto { position:relative; z-index:60; }
+.adm svg { width:14px; height:14px; }
+.dh { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--surface); flex-wrap:wrap; }
+.dh h2 { font-size:18px; margin:0; } .dh .where { color:var(--text-2); font-size:13px; }
+.dh .sp { flex:1; }
+.xbtn { background:transparent; border:1px solid transparent; width:36px; height:36px; font-size:20px; line-height:1; }
+.xbtn:hover { border-color:var(--control-line); }
+.db { padding:20px; overflow:auto; flex:1; }
+.df { padding:12px 20px; border-top:1px solid var(--line); background:var(--surface); }
+.cols { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; align-items:start; }
+@media (max-width:900px) { .cols { grid-template-columns:1fr; } }
+.stack { display:grid; gap:16px; }
+.banner { display:flex; gap:14px; align-items:center; padding:18px 20px; border:1px solid var(--line); border-left:4px solid var(--tone); background:var(--surface); flex-wrap:wrap; }
+.banner h3 { margin:0; font-size:20px; font-weight:600; }
+.banner .sub { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+.banner svg { width:30px; height:30px; flex:none; color:var(--tone); }
+[data-v="healthy"] { --tone:var(--tone-ok); } [data-v="failing"] { --tone:var(--bad); } [data-v="degraded"] { --tone:var(--warn); } [data-v="unknown"] { --tone:var(--pending); }
+.cnt { display:inline-flex; gap:6px; align-items:center; font-size:13px; color:var(--text-2); border:1px solid var(--line); padding:2px 8px; border-radius:2px; }
+.cnt b { color:var(--text); }
+.card { border:1px solid var(--line); background:var(--surface); }
+.card.prob { border-left:4px solid var(--tone); }
+.s-fail { --tone:var(--bad); } .s-warn { --tone:var(--warn); } .s-unknown { --tone:var(--pending); } .s-ok { --tone:var(--tone-ok); } .s-skipped { --tone:var(--pending); }
+.chead { display:flex; gap:10px; align-items:center; padding:14px 16px 4px; flex-wrap:wrap; }
+.chead svg, .chip svg, .row svg { width:18px; height:18px; flex:none; color:var(--tone); }
+.chead h4 { margin:0; font-size:16px; font-weight:600; }
+.chip { display:inline-flex; gap:6px; align-items:center; font-size:13px; font-weight:600; color:var(--tone); border:1px solid var(--tone); padding:1px 8px 1px 6px; border-radius:2px; }
+.chip svg { width:14px; height:14px; }
+.say { margin:0; padding:4px 16px 12px; }
+.steps-h { padding:0 16px; font-size:13px; font-weight:600; color:var(--text-2); text-transform:none; margin:4px 0 8px; }
+ol.steps { list-style:none; margin:0; padding:0 16px 12px; display:grid; gap:10px; counter-reset:s; }
+ol.steps li { display:grid; grid-template-columns:28px minmax(0,1fr); gap:10px; align-items:start; counter-increment:s; }
+ol.steps li::before { content:counter(s); width:26px; height:26px; border:1px solid var(--control-line); border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:600; }
+.lab { font-size:14px; } .lab .adm { display:inline-flex; gap:5px; align-items:center; font-size:12px; font-weight:600; color:var(--text-2); border:1px solid var(--line); padding:0 6px; margin-right:6px; border-radius:2px; }
+.cmd { display:flex; gap:8px; align-items:stretch; margin-top:6px; }
+.cmd code { flex:1; min-width:0; font:13px/1.4 var(--mono); background:var(--surface-2); border:1px solid var(--line); padding:7px 10px; overflow-wrap:anywhere; }
+.cmd .btn { white-space:nowrap; min-width:76px; }
+details.fold { border-top:1px solid var(--line); }
+details.fold > summary { cursor:pointer; padding:10px 16px; font-size:13px; color:var(--text-2); list-style:none; display:flex; gap:8px; align-items:center; }
+details.fold > summary::before { content:"\25B8"; display:inline-block; transition:transform .15s; }
+details.fold[open] > summary::before { transform:rotate(90deg); }
+details.fold > summary::-webkit-details-marker { display:none; }
+.fbody { padding:2px 16px 14px; font-size:13px; color:var(--text-2); display:grid; gap:4px; }
+.fbody dl { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:2px 12px; } .fbody dt { color:var(--text-2); } .fbody dd { margin:0; color:var(--text); font-family:var(--mono); font-size:12px; }
+.sec { border:1px solid var(--line); background:var(--surface); }
+.sec > h3 { margin:0; padding:12px 16px; font-size:14px; font-weight:600; display:flex; gap:8px; align-items:center; }
+.sec > h3 .n { color:var(--text-2); font-weight:400; }
+.help { width:22px; height:22px; border-radius:50%; border:1px solid var(--control-line); background:transparent; font-size:12px; font-weight:700; padding:0; line-height:1; }
+.helpnote { margin:0 16px 10px; padding:8px 10px; background:var(--surface-2); font-size:13px; color:var(--text-2); border-left:3px solid var(--control-line); }
+.row { display:grid; grid-template-columns:20px minmax(0,1fr); gap:10px; padding:10px 16px; border-top:1px solid var(--line); align-items:start; }
+.row .t { font-weight:600; font-size:14px; } .row .d { font-size:13.5px; color:var(--text-2); }
+.row .who { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:2px; }
+.row .who span { font-size:13px; font-weight:600; border:1px solid var(--line); padding:0 7px; border-radius:2px; }
+.row .note { font-size:13px; color:var(--text-2); margin-top:2px; }
+details.fold.inrow { border-top:0; margin:0 -16px -4px; }
+.side h3 { margin:0; padding:12px 16px 6px; font-size:14px; font-weight:600; }
+.now { list-style:none; margin:0; padding:0 16px 12px; display:grid; gap:6px; }
+.now li { display:flex; gap:8px; align-items:center; font-size:14px; }
+.now li svg { width:18px; height:18px; color:var(--tone); flex:none; }
+.now li span.w { color:var(--tone); font-weight:600; font-size:13px; border:1px solid var(--tone); padding:0 6px; border-radius:2px; }
+.nocover { list-style:none; margin:0; padding:0 16px 14px; display:grid; gap:8px; font-size:13.5px; }
+.nocover li { display:grid; grid-template-columns:18px 1fr; gap:8px; }
+.nocover svg { width:16px; height:16px; color:var(--pending); margin-top:2px; }
+.live { font-size:13px; color:var(--text-2); }
+.top { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+.top .live { flex:1; }
+@media (prefers-reduced-motion:reduce) { details.fold > summary::before { transition:none; } }
+.hn:not([hidden]) { display:block; margin:6px 0 2px; padding:8px 10px; background:var(--surface-2); border-left:3px solid var(--control-line); font-size:13px; font-weight:400; color:var(--text-2); }
+.again { padding:0 16px 12px; font-size:13px; color:var(--text-2); }
+.big { font-weight:700; margin-left:auto; color:var(--tone); }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5L22 20.5H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5M12 17.6v.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.2 9.4a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1-1.4 2M12 16.8v.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-skipped" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3"/><path d="M8 12h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.6-8 9-4.8-1.4-8-4.5-8-9V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="proto" role="region" aria-label="Prototype controls">
+  <span><b>PROTOTYPE, not Unravis</b></span>
+  <label class="proto-group"><b>State</b><select id="scSel" aria-label="State shown">
+    <option value="allfine">All fine</option><option value="sqlmissing" selected>SQL service not installed</option><option value="notadmin">Not administrator</option><option value="nofolder">Recording folder missing</option><option value="badsettings">Settings damaged</option><option value="mostskipped">Mostly skipped</option><option value="widerights">Wide folder rights</option></select></label>
+  <button type="button" id="themeBtn" aria-pressed="false">Light</button>
+</div>
+<header class="app"><b>Unravis</b><span>Blackbox</span></header>
+<main class="page">
+  <h1>Blackbox</h1>
+  <div class="reccard"><b>web</b><span class="live">this PC</span><button class="btn" type="button" id="openStatus">Open status</button></div>
+</main>
+
+<div class="scrim" aria-hidden="true"></div>
+<dialog id="dlg" aria-labelledby="dtitle" role="dialog" aria-modal="true"><div id="view"></div></dialog>
+
+<script>
+const DATA = {"allfine":{"version":"unravis-blackbox 1.0","at":"2026-12-11T14:02:07Z","verdict":"healthy","elevated":true,"checks":[{"id":"elevation","state":"ok","say":"Running as administrator."},{"id":"host-service","state":"ok","say":"The UnravisBlackbox service is installed, running, and configured to restart on failure.","facts":{"service":"UnravisBlackbox","state":"running","startType":"auto","recoveryActions":true,"nonCrashFailures":true}},{"id":"recording","state":"ok","say":"Recording is active and samples are arriving on time.","facts":{"samples":5760,"freePercent":63}},{"id":"settings","state":"ok","say":"The settings file is present and valid.","facts":{"publicCopy":false}},{"id":"sql-service","state":"ok","say":"The UnravisBlackboxSql service is installed, running, and configured to restart on failure.","facts":{"service":"UnravisBlackboxSql","state":"running","startType":"auto","recoveryActions":true,"nonCrashFailures":true}},{"id":"sql-reader","state":"ok","say":"The SQL reader is sampling."},{"id":"sql-port","state":"ok","say":"SQL port 127.0.0.1:1433 is accepting local connections.","facts":{"port":1433,"default":true}},{"id":"sql-install-record","state":"ok","say":"The SQL install record is present, matches the active settings, and the settings file is locked."},{"id":"mongo","state":"skipped","reason":"not-configured","say":"MongoDB recording is not configured.","fix":["Optional: to record MongoDB. Run as administrator: unravis-blackbox config set mongo.status on"]},{"id":"redis","state":"skipped","reason":"not-configured","say":"Redis recording is not configured.","fix":["Optional: to record Redis. Run as administrator: unravis-blackbox config set redis.info on"]},{"id":"program-folder-rights","state":"ok","say":"Only SYSTEM, Administrators, and TrustedInstaller can change files in the recorder's program folder."},{"id":"leftovers","state":"ok","say":"No leftover services or install records were found."}]},"sqlmissing":{"version":"unravis-blackbox 1.0","at":"2026-12-11T14:02:07Z","verdict":"failing","elevated":true,"checks":[{"id":"elevation","state":"ok","say":"Running as administrator."},{"id":"host-service","state":"ok","say":"The UnravisBlackbox service is installed, running, and configured to restart on failure.","facts":{"service":"UnravisBlackbox","state":"running","startType":"auto","recoveryActions":true,"nonCrashFailures":true}},{"id":"recording","state":"ok","say":"Recording is active and samples are arriving on time.","facts":{"samples":5760,"freePercent":63}},{"id":"settings","state":"ok","say":"The settings file is present and valid.","facts":{"publicCopy":false}},{"id":"sql-service","state":"fail","reason":"not-installed","say":"The SQL recording service is not installed, so SQL recording cannot run.","fix":["Run as administrator: unravis-blackbox install-sql","Run the grant it prints in SQL Server Management Studio","Run as administrator: unravis-blackbox enable-sql"],"facts":{"service":"UnravisBlackboxSql"}},{"id":"sql-reader","state":"skipped","reason":"not-installed","say":"The SQL reader cannot run because the SQL service is not installed.","fix":["Run as administrator: unravis-blackbox install-sql"]},{"id":"sql-port","state":"ok","say":"SQL port 127.0.0.1:1433 is accepting local connections.","facts":{"port":1433,"default":true}},{"id":"sql-install-record","state":"skipped","reason":"record-missing","say":"The SQL service is not installed, so no SQL install record is expected.","fix":["Run as administrator: unravis-blackbox install-sql"]},{"id":"mongo","state":"skipped","reason":"not-configured","say":"MongoDB recording is not configured.","fix":["Optional: to record MongoDB. Run as administrator: unravis-blackbox config set mongo.status on"]},{"id":"redis","state":"skipped","reason":"not-configured","say":"Redis recording is not configured.","fix":["Optional: to record Redis. Run as administrator: unravis-blackbox config set redis.info on"]},{"id":"program-folder-rights","state":"ok","say":"Only SYSTEM, Administrators, and TrustedInstaller can change files in the recorder's program folder."},{"id":"leftovers","state":"ok","say":"No leftover services or install records were found."}]},"notadmin":{"version":"unravis-blackbox 1.0","at":"2026-12-11T14:02:07Z","verdict":"degraded","elevated":false,"checks":[{"id":"elevation","state":"warn","reason":"not-elevated","say":"Not running as administrator, so admin-only checks were skipped.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"host-service","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"],"facts":{"service":"UnravisBlackbox"}},{"id":"recording","state":"ok","say":"Recording is active and samples are arriving on time.","facts":{"samples":5760,"freePercent":63}},{"id":"settings","state":"ok","say":"The settings file could not be read directly (not running as administrator); using the public settings copy, which is valid.","facts":{"publicCopy":true}},{"id":"sql-service","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"],"facts":{"service":"UnravisBlackboxSql"}},{"id":"sql-reader","state":"ok","say":"The SQL reader is sampling."},{"id":"sql-port","state":"ok","say":"SQL port 127.0.0.1:1433 is accepting local connections.","facts":{"port":1433,"default":true}},{"id":"sql-install-record","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"mongo","state":"skipped","reason":"not-configured","say":"MongoDB recording is not configured.","fix":["Optional: to record MongoDB. Run as administrator: unravis-blackbox config set mongo.status on"]},{"id":"redis","state":"skipped","reason":"not-configured","say":"Redis recording is not configured.","fix":["Optional: to record Redis. Run as administrator: unravis-blackbox config set redis.info on"]},{"id":"program-folder-rights","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"leftovers","state":"ok","say":"No leftover services or install records were found."}]},"nofolder":{"version":"unravis-blackbox 1.0","at":"2026-12-11T14:02:07Z","verdict":"failing","elevated":true,"checks":[{"id":"elevation","state":"ok","say":"Running as administrator."},{"id":"host-service","state":"ok","say":"The UnravisBlackbox service is installed, running, and configured to restart on failure.","facts":{"service":"UnravisBlackbox","state":"running","startType":"auto","recoveryActions":true,"nonCrashFailures":true}},{"id":"recording","state":"fail","reason":"folder-missing","say":"The recordings folder does not exist.","fix":["Run as administrator: unravis-blackbox start"]},{"id":"settings","state":"ok","say":"The settings file is present and valid.","facts":{"publicCopy":false}},{"id":"sql-service","state":"skipped","reason":"not-configured","say":"SQL Server recording is not configured on this machine.","fix":["Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql"]},{"id":"sql-reader","state":"skipped","reason":"not-configured","say":"SQL Server recording is not configured on this machine.","fix":["Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql"]},{"id":"sql-port","state":"skipped","reason":"not-configured","say":"SQL Server recording is not configured on this machine.","fix":["Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql"]},{"id":"sql-install-record","state":"skipped","reason":"not-configured","say":"SQL Server recording is not configured on this machine.","fix":["Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql"]},{"id":"mongo","state":"skipped","reason":"not-configured","say":"MongoDB recording is not configured.","fix":["Optional: to record MongoDB. Run as administrator: unravis-blackbox config set mongo.status on"]},{"id":"redis","state":"skipped","reason":"not-configured","say":"Redis recording is not configured.","fix":["Optional: to record Redis. Run as administrator: unravis-blackbox config set redis.info on"]},{"id":"program-folder-rights","state":"ok","say":"Only SYSTEM, Administrators, and TrustedInstaller can change files in the recorder's program folder."},{"id":"leftovers","state":"ok","say":"No leftover services or install records were found."}]},"badsettings":{"version":"unravis-blackbox 1.0","at":"2026-12-11T14:02:07Z","verdict":"failing","elevated":true,"checks":[{"id":"elevation","state":"ok","say":"Running as administrator."},{"id":"host-service","state":"ok","say":"The UnravisBlackbox service is installed, running, and configured to restart on failure.","facts":{"service":"UnravisBlackbox","state":"running","startType":"auto","recoveryActions":true,"nonCrashFailures":true}},{"id":"recording","state":"skipped","reason":"unreadable","say":"Skipped because the recorder settings could not be read.","fix":["Run as administrator: unravis-blackbox apply"]},{"id":"settings","state":"fail","reason":"invalid","say":"The settings file is not valid.","fix":["Run as administrator: unravis-blackbox apply"]},{"id":"sql-service","state":"skipped","reason":"not-configured","say":"SQL Server recording is not configured on this machine.","fix":["Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql"]},{"id":"sql-reader","state":"skipped","reason":"not-configured","say":"SQL Server recording is not configured on this machine.","fix":["Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql"]},{"id":"sql-port","state":"skipped","reason":"not-configured","say":"SQL Server recording is not configured on this machine.","fix":["Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql"]},{"id":"sql-install-record","state":"skipped","reason":"not-configured","say":"SQL Server recording is not configured on this machine.","fix":["Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql"]},{"id":"mongo","state":"skipped","reason":"unreadable","say":"Skipped because the recorder settings could not be read.","fix":["Run as administrator: unravis-blackbox apply"]},{"id":"redis","state":"skipped","reason":"unreadable","say":"Skipped because the recorder settings could not be read.","fix":["Run as administrator: unravis-blackbox apply"]},{"id":"program-folder-rights","state":"ok","say":"Only SYSTEM, Administrators, and TrustedInstaller can change files in the recorder's program folder."},{"id":"leftovers","state":"ok","say":"No leftover services or install records were found."}]},"mostskipped":{"version":"unravis-blackbox 1.0","at":"2026-12-11T14:02:07Z","verdict":"degraded","elevated":false,"checks":[{"id":"elevation","state":"warn","reason":"not-elevated","say":"Not running as administrator, so admin-only checks were skipped.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"host-service","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"],"facts":{"service":"UnravisBlackbox"}},{"id":"recording","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"settings","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"sql-service","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"],"facts":{"service":"UnravisBlackboxSql"}},{"id":"sql-reader","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"sql-port","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"sql-install-record","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"mongo","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"redis","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"program-folder-rights","state":"skipped","reason":"needs-admin","say":"Skipped because this command is not running as administrator.","fix":["Run this command from an elevated (Run as administrator) prompt"]},{"id":"leftovers","state":"ok","say":"No leftover services or install records were found."}]},"widerights":{"version":"unravis-blackbox 1.0","at":"2026-12-11T14:02:07Z","verdict":"degraded","elevated":true,"checks":[{"id":"elevation","state":"ok","say":"Running as administrator."},{"id":"host-service","state":"ok","say":"The UnravisBlackbox service is installed, running, and configured to restart on failure.","facts":{"service":"UnravisBlackbox","state":"running","startType":"auto","recoveryActions":true,"nonCrashFailures":true}},{"id":"recording","state":"ok","say":"Recording is active and samples are arriving on time.","facts":{"samples":5760,"freePercent":63}},{"id":"settings","state":"ok","say":"The settings file is present and valid.","facts":{"publicCopy":false}},{"id":"sql-service","state":"ok","say":"The UnravisBlackboxSql service is installed, running, and configured to restart on failure.","facts":{"service":"UnravisBlackboxSql","state":"running","startType":"auto","recoveryActions":true,"nonCrashFailures":true}},{"id":"sql-reader","state":"ok","say":"The SQL reader is sampling."},{"id":"sql-port","state":"ok","say":"SQL port 127.0.0.1:1433 is accepting local connections.","facts":{"port":1433,"default":true}},{"id":"sql-install-record","state":"ok","say":"The SQL install record is present, matches the active settings, and the settings file is locked."},{"id":"mongo","state":"skipped","reason":"not-configured","say":"MongoDB recording is not configured.","fix":["Optional: to record MongoDB. Run as administrator: unravis-blackbox config set mongo.status on"]},{"id":"redis","state":"skipped","reason":"not-configured","say":"Redis recording is not configured.","fix":["Optional: to record Redis. Run as administrator: unravis-blackbox config set redis.info on"]},{"id":"program-folder-rights","state":"warn","reason":"named-account-can-write","say":"BUILTIN\\Users can change files in the recorder's program folder, so it could replace the recorder program","fix":["No action is required for the recorder to work (warning only: the named account can change files in the program folder, so it could replace the recorder program)."],"facts":{"accounts":["BUILTIN\\Users"]}},{"id":"leftovers","state":"ok","say":"No leftover services or install records were found."}]}};
+const TITLE = { 'elevation':'Administrator rights', 'host-service':'Recorder service', 'recording':'Recordings', 'settings':'Settings file', 'sql-service':'SQL recording service', 'sql-reader':'SQL reader', 'sql-port':'SQL Server port', 'sql-install-record':'SQL install record', 'mongo':'MongoDB', 'redis':'Redis', 'program-folder-rights':'Who can change the program folder', 'leftovers':'Left behind after uninstall' };
+const ASKS = { 'elevation':'Is this check running as administrator?', 'host-service':'Is the recorder service installed, set to start by itself, running, and set to restart after a failure?', 'recording':'Are samples arriving on time, and is the recording folder there with free space?', 'settings':'Does the settings file read correctly and match this program?', 'sql-service':'Is the SQL recording service installed, set to start by itself, running, and set to restart after a failure?', 'sql-reader':'Is the SQL reader sampling? If it turned itself off or was refused, why?', 'sql-port':'Which port does the SQL reader use, and is anything listening on it on this PC?', 'sql-install-record':'Is the SQL install record there, and does the service point at this settings file?', 'mongo':'Is MongoDB recording set up, and what state is it in?', 'redis':'Is Redis recording set up, and what state is it in?', 'program-folder-rights':'Which accounts other than SYSTEM, Administrators and the SQL service account can write to the program folder?', 'leftovers':'Is a service, install record or permission left behind after an uninstall?' };
+const SW = { ok:'Fine', warn:'Warning', fail:'Problem', unknown:"Can't tell", skipped:'Skipped' };
+const ELEV_STEP = 'Run this command from an elevated (Run as administrator) prompt';
+const NOT_CONF = 'not-configured';
+let scKey = 'sqlmissing', view = 'status', opener = null;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const icon = (s) => `<svg aria-hidden="true"><use href="#i-${s}"/></svg>`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function parseStep(raw) {
+  if (raw === ELEV_STEP) return { prose: raw, admin: false, cmd: 'unravis-blackbox doctor' };
+  let m = raw.match(/^(.*?)\s*Run as administrator:\s*(.+)$/);
+  if (m) return { prose: m[1].replace(/[:\s]+$/, ''), admin: true, cmd: m[2] };
+  m = raw.match(/^(unravis-blackbox[^(]*?)\s*(?:\((.*)\))?$/);
+  if (m) return { prose: m[2] ? m[2][0].toUpperCase() + m[2].slice(1) : '', admin: false, cmd: m[1] };
+  return { prose: raw, admin: false, cmd: '' };
+}
+function stepHtml(raw) {
+  const p = parseStep(raw);
+  const lab = (/grant/.test(p.prose) ? esc(p.prose) + ' ' + helpBtn(GRANT) : '') || (p.admin ? `<span class="adm">${icon('shield')}As administrator</span>` : '') + esc(p.prose);
+  const cmd = p.cmd ? `<div class="cmd"><code>${esc(p.cmd)}</code><button type="button" class="btn small" data-copy="${esc(p.cmd)}" aria-label="Copy command: ${esc(p.cmd)}">Copy</button></div>` : '';
+  return `<li><div>${lab ? `<div class="lab">${lab}</div>` : ''}${cmd}</div></li>`;
+}
+const HOWTO = 'Commands run in a Windows terminal: search for Terminal or PowerShell, right-click it, choose Run as administrator, paste the command and press Enter. The command unravis-blackbox doctor is this same check run from the command line.';
+const GRANT = 'The install command prints a short SQL script (the grant). Run it in SQL Server Management Studio, a Microsoft tool for SQL Server, so the recorder is allowed to read SQL health numbers.';
+let hid = 0;
+const helpBtn = (txt) => { const id = 'h' + (++hid); return `<button class="help" type="button" data-help="${id}" aria-expanded="false" aria-label="Help">?</button><span class="hn" id="${id}" hidden>${esc(txt)}</span>`; };
+const stepsHtml = (fix, again) => `<div class="steps-h">Steps ${helpBtn(HOWTO)}</div><ol class="steps">${fix.map(stepHtml).join('')}</ol>${again ? '<div class="again">Then press Check again.</div>' : ''}`;
+function noAction(c) { return c.fix && c.fix.length === 1 && /^No action is required/.test(c.fix[0]); }
+function detailsHtml(c) {
+  const facts = c.facts ? Object.entries(c.facts).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : v)}</dd>`).join('') : '';
+  return `<details class="fold"><summary>Details</summary><div class="fbody">${noAction(c) && c.fix[0].includes(' (') ? `<div>${esc(c.fix[0].slice(c.fix[0].indexOf(' (') + 2).replace(/\)\.?$/, '').replace(/^./, (x) => x.toUpperCase()))}.</div>` : ''}<div>${esc(ASKS[c.id])}</div><dl>${c.reason ? `<dt>reason word</dt><dd>${esc(c.reason)}</dd>` : ''}${facts}</dl></div></details>`;
+}
+function analyse(rep) {
+  const probs = rep.checks.filter((c) => ['fail', 'unknown', 'warn'].includes(c.state)).sort((a, b) => ['fail', 'unknown', 'warn'].indexOf(a.state) - ['fail', 'unknown', 'warn'].indexOf(b.state));
+  const skipped = rep.checks.filter((c) => c.state === 'skipped' && c.reason !== NOT_CONF);
+  const optional = rep.checks.filter((c) => c.state === 'skipped' && c.reason === NOT_CONF);
+  const fine = rep.checks.filter((c) => c.state === 'ok');
+  const adminSkips = skipped.filter((c) => c.reason === 'needs-admin').length;
+  return { probs, skipped, optional, fine, adminSkips, bad: probs.filter((c) => c.state !== 'warn') };
+}
+function headline(rep, a) {
+  if (rep.verdict === 'healthy') return 'All fine. Nothing needs you.';
+  if (a.bad.length) { const names = a.bad.slice(0, 2).map((c) => TITLE[c.id]).join(', '); return `${plural(a.bad.length, 'thing needs', 'things need')} you: ${names}`; }
+  if (!rep.elevated && a.adminSkips >= 6) return `Can't tell: ${a.adminSkips} checks need administrator.`;
+  if (!rep.elevated && a.adminSkips) return `Partly checked: ${plural(a.adminSkips, 'check needs', 'checks need')} administrator.`;
+  if (rep.verdict === 'unknown') return "Can't tell yet.";
+  return `Works, with ${plural(a.probs.length, 'warning', 'warnings')}.`;
+}
+const verdictIcon = { healthy:'ok', failing:'fail', degraded:'warn', unknown:'unknown' };
+
+function groupSkipped(list) {
+  const g = new Map();
+  for (const c of list) { const k = c.reason + '|' + c.say; if (!g.has(k)) g.set(k, []); g.get(k).push(c); }
+  return [...g.values()];
+}
+function coveredBy(probs, fix) {
+  if (!fix || !fix.length) return false;
+  return probs.some((p) => p.fix && fix.every((s) => p.fix.includes(s)));
+}
+function doctorHtml() {
+  const rep = DATA[scKey], a = analyse(rep);
+  const probCards = a.probs.map((c) => `<article class="card prob s-${c.state}" aria-labelledby="p-${c.id}"><div class="chead">${icon(c.state)}<h4 id="p-${c.id}">${esc(TITLE[c.id])}</h4><span class="chip">${SW[c.state]}</span></div>
+    <p class="say">${esc(c.say)}</p>${noAction(c) ? `<p class="say"><b>${esc(c.fix[0].split(' (')[0])}</b></p>` : (c.fix && c.fix.length ? stepsHtml(c.fix, true) : '')}${detailsHtml(c)}</article>`).join('');
+  const skipRows = groupSkipped(a.skipped).map((g) => {
+    const c0 = g[0], same = coveredBy(a.probs, c0.fix);
+    const who = g.map((c) => `<span>${esc(TITLE[c.id])}</span>`).join('');
+    const fix = same ? `<div class="note">Same steps as the problem card.</div>` : (c0.fix && c0.fix.length ? `<details class="fold inrow"><summary>How to fix</summary>${stepsHtml(c0.fix)}</details>` : '');
+    return `<div class="row s-skipped">${icon('skipped')}<div><div class="who">${who}</div><div class="d">${esc(c0.say)}</div>${fix}</div></div>`;
+  }).join('');
+  const optRows = groupSkipped(a.optional).map((g) => {
+    const c0 = g[0];
+    const who = g.map((c) => `<span>${esc(TITLE[c.id])}</span>`).join('');
+    const fixes = [...new Set(g.map((c) => (c.fix || [])[0]).filter(Boolean))];
+    return `<div class="row s-skipped">${icon('dash')}<div><div class="who">${who}</div><div class="d">${esc(c0.say)}</div>${fixes.length ? `<details class="fold inrow"><summary>If you want it</summary>${fixes.length ? `<ol class="steps">${fixes.map((f) => stepHtml(f)).join('')}</ol>` : ''}</details>` : ''}</div></div>`;
+  }).join('');
+  const fineRows = a.fine.map((c) => `<div class="row s-ok">${icon('ok')}<div><div class="t">${esc(TITLE[c.id])}</div><div class="d">${esc(c.say)}</div></div></div>`).join('');
+  const nowIds = ['host-service', 'recording', 'settings'];
+  const nowSt = nowIds.map((id) => rep.checks.find((x) => x.id === id).state);
+  const ans = nowSt.includes('fail') ? ['fail', 'No'] : nowSt.every((s) => s === 'ok') ? ['ok', 'Yes'] : ['unknown', "Can't tell"];
+  const now = nowIds.map((id) => { const c = rep.checks.find((x) => x.id === id); return `<li class="s-${c.state}">${icon(c.state)}<span>${esc(TITLE[id])}</span>${c.state === 'ok' ? '' : `<span class="w">${SW[c.state]}</span>`}</li>`; }).join('');
+  return `
+  <div class="dh"><button class="btn small" type="button" id="back">\u2039 Blackbox status</button><h2 id="dtitle">Check this PC</h2><span class="where">web \u00b7 This PC</span><span class="sp"></span><button class="xbtn" type="button" id="close" aria-label="Close">\u00d7</button></div>
+  <div class="db"><div class="top"><span class="live" id="live">Checked 11 Dec, 14:02 UTC</span><button class="btn small" type="button" id="again">Check again</button></div>
+  <div class="cols"><div class="stack">
+    <section class="banner" data-v="${rep.verdict}" aria-label="Result">${icon(verdictIcon[rep.verdict])}<h3>${esc(headline(rep, a))}</h3></section>
+    ${probCards}
+    ${a.skipped.length ? `<details class="card fold" style="border-top:1px solid var(--line)"><summary>Skipped (${a.skipped.length})</summary><p class="helpnote">A skipped check could not run. It is never counted as fine.</p>${skipRows}</details>` : ''}
+    ${a.optional.length ? `<details class="card fold" style="border-top:1px solid var(--line)"><summary>Optional, not set up (${a.optional.length})</summary>${optRows}</details>` : ''}
+    ${a.fine.length ? `<details class="card fold" style="border-top:1px solid var(--line)"><summary>${plural(a.fine.length, 'check', 'checks')} fine</summary>${fineRows}</details>` : ''}
+  </div>
+  <aside class="stack side"><section class="card s-${ans[0]}"><h3>Is the recorder itself working? <span class="big">${ans[1]}</span></h3><ul class="now">${now}</ul></section>
+  <section class="card"><h3>A green result does not prove</h3><ul class="nocover">
+    <li>${icon('dash')}<span>Other servers (only this PC is checked)</span></li>
+    <li>${icon('dash')}<span>SQL logins work (no connection is opened)</span></li>
+    <li>${icon('dash')}<span>Recorded numbers are right</span></li></ul></section></aside></div></div>
+`;
+}
+function statusHtml() {
+  const rep = DATA[scKey], a = analyse(rep);
+  return `
+  <div class="dh"><h2 id="dtitle">web</h2><span class="where">This PC</span><span class="sp"></span><button class="xbtn" type="button" id="close" aria-label="Close">\u00d7</button></div>
+  <div class="db"><div class="stack">
+    <section class="banner" data-v="${rep.verdict}">${icon(verdictIcon[rep.verdict])}<h3>${esc(headline(rep, a))}</h3></section>
+    <section class="card"><p class="say" style="padding-top:14px">Checks every part of the recorder on this PC. Changes nothing.</p><div style="padding:0 16px 14px"><button class="btn" type="button" id="toDoctor">Check this PC</button></div></section>
+  </div></div>
+  <div class="df"><button class="btn" type="button" id="close2">Close</button></div>`;
+}
+function render(focusSel) {
+  $('#view').innerHTML = view === 'doctor' ? doctorHtml() : statusHtml();
+  if (focusSel) { const el = $(focusSel); if (el) el.focus(); }
+}
+function openDlg() { $('#dlg').show(); document.body.classList.add('dopen'); }
+function closeDlg() { $('#dlg').close(); document.body.classList.remove('dopen'); view = 'status'; if (opener) opener.focus(); }
+function fitTb() { document.documentElement.style.setProperty('--tb', $('.proto').offsetHeight + 'px'); }
+window.addEventListener('resize', fitTb);
+function copyText(t, btn) {
+  const done = () => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy'; }, 1600); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, () => fb());
+  else fb();
+  function fb() { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); done(); }
+}
+function setScenario(k) {
+  scKey = k;
+  $('#scSel').value = k;
+  if ($('#dlg').open) render();
+}
+$('#scSel').addEventListener('change', (e) => setScenario(e.target.value));
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.id === 'themeBtn') { const l = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = l ? 'light' : 'dark'; t.textContent = l ? 'Dark' : 'Light'; t.setAttribute('aria-pressed', String(l)); return; }
+  if (t.id === 'openStatus') { opener = t; view = 'status'; openDlg(); render('#toDoctor'); return; }
+  if (t.id === 'toDoctor') { view = 'doctor'; render('#back'); return; }
+  if (t.id === 'back') { view = 'status'; render('#toDoctor'); return; }
+  if (t.id === 'close' || t.id === 'close2') return closeDlg();
+  if (t.id === 'again') { $('#live').textContent = 'Checked again at 14:03 UTC. Nothing changed.'; return; }
+  if (t.dataset.copy) return copyText(t.dataset.copy, t);
+  if (t.dataset.help) { const n = document.getElementById(t.dataset.help); n.hidden = !n.hidden; t.setAttribute('aria-expanded', String(!n.hidden)); }
+});
+document.addEventListener('keydown', (e) => {
+  const d = $('#dlg'); if (!d.open) return;
+  if (e.key === 'Escape') { e.preventDefault(); if (view === 'doctor') { view = 'status'; render('#toDoctor'); } else closeDlg(); return; }
+  if (e.key === 'Tab' && d.contains(document.activeElement)) {
+    const f = [...d.querySelectorAll('button, summary, [href]')].filter((x) => x.offsetParent !== null); if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+const fromHash = () => { const m = location.hash.match(/sc=(\w+)/); setScenario(m && DATA[m[1]] ? m[1] : 'sqlmissing'); };
+window.addEventListener('hashchange', fromHash);
+fromHash();
+opener = $('#openStatus'); view = 'doctor'; fitTb(); openDlg(); render('#back');
+</script>
+</body>
+</html>

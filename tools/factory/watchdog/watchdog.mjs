@@ -207,7 +207,7 @@ export async function runWatchdog(paths, options = {}) {
     if (checked.drift.length) findings.push(finding('task:watchdog-hash', 'hash-drift',
       [checked.drift[0] === 'manifest missing or invalid' ? checked.drift[0]
         : `${checked.drift.length} installed task file(s) differ or are unavailable`], generatedAt, previous));
-    // Enforcement beyond the scheduled task's five-minute ExecutionTimeLimit belongs to TSK-14.5.
+    // Enforcement beyond the scheduled task's fifteen-minute ExecutionTimeLimit belongs to TSK-14.5.
     if (taskLogIndex && (seconds > 120 || taskSeconds > 120 || watchdogPeakBytes > 100 * 1024 * 1024 ||
         task.conductorPeakBytes > 100 * 1024 * 1024)) {
       findings.push(finding('task:watchdog-budget', 'resource-budget',
@@ -251,7 +251,7 @@ export async function main(args, { env, clock, print = console.log, table = cons
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  // A hung probe must not hold the lock: the run ends itself after 150 s (the task also has a 5 minute limit).
+  // A hung probe must not hold the lock: the run ends itself after 150 s (the task also has a 15 minute limit).
   setTimeout(() => { console.error('Watchdog exceeded 150 s and stopped'); process.exit(1); }, 150_000).unref();
   try {
     const result = await main(process.argv.slice(2));

@@ -774,3 +774,8 @@ test('over-budget-finding', async (t) => {
   const log = fs.readFileSync(path.join(f.paths.stateDir, 'watchdog.log'), 'utf8').trim().split('\n').map(JSON.parse).at(-1);
   assert.deepEqual(log.measurement, time.measurement);
 });
+
+test('the installed task has a fifteen minute limit, longer than the watchdog and conductor steps together', () => {
+  const install = fs.readFileSync(fileURLToPath(new URL('./Install-Watchdog.ps1', import.meta.url)), 'utf8');
+  assert.match(install, /New-ScheduledTaskSettingsSet -ExecutionTimeLimit \(New-TimeSpan -Minutes 15\)/u);
+});
