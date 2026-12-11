@@ -34,16 +34,22 @@ type DoctorConfigResult struct {
 
 // DoctorRecordingFacts holds the recording folder and manifest facts for the doctor.
 type DoctorRecordingFacts struct {
-	FolderExists        bool
-	FolderWritable      bool
-	FolderWritableKnown bool
-	FreePercent         float64
-	FreeKnown           bool
-	Samples             int64
-	Gaps                int
-	CadenceSeconds      int
-	LastSample          *time.Time
-	ManifestErr         error
+	FolderExists   bool
+	FolderErr      error
+	FreePercent    float64
+	FreeKnown      bool
+	Samples        int64
+	Gaps           int
+	CadenceSeconds int
+	LastSample     *time.Time
+	ManifestErr    error
+	TimedOut       bool
+}
+
+// DoctorProgramFolderRights holds the classified write accounts and unknown-ACE flag for the program folder.
+type DoctorProgramFolderRights struct {
+	Accounts   []string
+	UnknownACE bool
 }
 
 // DoctorSQLInstallRecord holds the persisted SQL install record facts for the doctor.
@@ -65,7 +71,7 @@ type DoctorLeftovers struct {
 // Maximum footprint per RunDoctor call:
 //   - 2 service state queries + 2 service detail queries (UnravisBlackbox, UnravisBlackboxSql)
 //   - at most 8 file reads (settings or public copy, stopped-by-user marker, manifest, sql-status, sql state.json, mongo-status, redis-status, sql install record)
-//   - at most 2 folder/ACL reads (recordings folder stat/free/write-probe, program folder DACL)
+//   - at most 2 folder/ACL reads (recordings folder stat/free, program folder DACL)
 //   - at most 1 local TCP dial to 127.0.0.1 with a 1 s timeout
 //   - zero loops, zero goroutines left running.
 type DoctorEnv interface {
@@ -81,7 +87,7 @@ type DoctorEnv interface {
 	RedisStatus(folder string, now time.Time) RedisStatus
 	DialLocalTCP(port int, timeout time.Duration) error
 	SQLInstallRecord() DoctorSQLInstallRecord
-	ProgramFolderWriteAccounts() ([]string, error)
+	ProgramFolderRights() (DoctorProgramFolderRights, error)
 	Leftovers() DoctorLeftovers
 }
 
@@ -93,6 +99,37 @@ type OSDoctorEnv struct {
 	Svc        ServiceControl
 	DetailSvc  ServiceDetailReader
 	Disk       DiskSpace
+	Timeout    time.Duration
+}
+
+const defaultDoctorCallTimeout = 2 * time.Second
+
+func (e *OSDoctorEnv) callTimeout() time.Duration {
+	if e != nil && e.Timeout > 0 {
+		return e.Timeout
+	}
+	return defaultDoctorCallTimeout
+}
+
+// withDeadline runs fn in a goroutine and waits up to d for its result.
+// The buffered channel ensures fn never blocks if it finishes after d.
+func withDeadline[T any](d time.Duration, fn func() T) (T, bool) {
+	if d <= 0 {
+		d = defaultDoctorCallTimeout
+	}
+	ch := make(chan T, 1)
+	go func() {
+		ch <- fn()
+	}()
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case v := <-ch:
+		return v, true
+	case <-timer.C:
+		var zero T
+		return zero, false
+	}
 }
 
 // NewOSDoctorEnv constructs an OSDoctorEnv for the given optional configPath.
@@ -119,8 +156,11 @@ func (e *OSDoctorEnv) HasStoppedByPersonMarker() bool {
 	if dir == "" {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(dir, StoppedByUserMarkerName))
-	return err == nil
+	ok, completed := withDeadline(e.callTimeout(), func() bool {
+		_, err := os.Stat(filepath.Join(dir, StoppedByUserMarkerName))
+		return err == nil
+	})
+	return completed && ok
 }
 
 // LoadSettings reads the active blackbox.json, falling back to the public settings copy when
@@ -131,45 +171,81 @@ func (e *OSDoctorEnv) LoadSettings() DoctorConfigResult {
 		if dir := e.progDir(); dir != "" {
 			path = filepath.Join(dir, ConfigFileName)
 		} else {
-			path = ConfigFileName
+			return DoctorConfigResult{Err: os.ErrNotExist}
 		}
 	}
-	cfg, err := LoadConfig(path)
-	if err == nil {
-		return DoctorConfigResult{Config: cfg, ConfigPath: path}
-	}
-	if !e.IsAdmin() {
-		if pub := PublicConfigPath(); pub != "" {
-			if pcfg, perr := LoadConfig(pub); perr == nil {
-				return DoctorConfigResult{Config: pcfg, ConfigPath: path, FromPublic: true}
+	res, completed := withDeadline(e.callTimeout(), func() DoctorConfigResult {
+		cfg, err := LoadConfig(path)
+		if err == nil {
+			return DoctorConfigResult{Config: cfg, ConfigPath: path}
+		}
+		if !e.IsAdmin() {
+			if pub := PublicConfigPath(); pub != "" {
+				if pcfg, perr := LoadConfig(pub); perr == nil {
+					return DoctorConfigResult{Config: pcfg, ConfigPath: path, FromPublic: true}
+				}
 			}
 		}
+		return DoctorConfigResult{ConfigPath: path, Err: err}
+	})
+	if !completed {
+		return DoctorConfigResult{ConfigPath: path, Err: context.DeadlineExceeded}
 	}
-	return DoctorConfigResult{ConfigPath: path, Err: err}
+	return res
 }
 
-// RecordingFacts reads the recordings folder existence, writability, free space and manifest.
+// RecordingFacts reads the recordings folder existence, free space and manifest without writing.
 func (e *OSDoctorEnv) RecordingFacts(folder string) DoctorRecordingFacts {
 	var f DoctorRecordingFacts
 	if folder == "" {
 		return f
 	}
-	info, err := os.Stat(folder)
-	if err != nil || !info.IsDir() {
+	type statRes struct {
+		info os.FileInfo
+		err  error
+	}
+	sr, completed := withDeadline(e.callTimeout(), func() statRes {
+		info, err := os.Stat(folder)
+		return statRes{info: info, err: err}
+	})
+	if !completed {
+		f.TimedOut = true
+		return f
+	}
+	if sr.err != nil {
+		if !os.IsNotExist(sr.err) {
+			f.FolderErr = sr.err
+		}
+		return f
+	}
+	if !sr.info.IsDir() {
 		return f
 	}
 	f.FolderExists = true
-	if e.IsAdmin() {
-		f.FolderWritableKnown = true
-		f.FolderWritable = OSEnv{}.FolderWritable(folder) == nil
-	}
 	if e.Disk != nil {
-		if di, derr := e.Disk.Free(folder); derr == nil && di.Total > 0 {
-			f.FreePercent, f.FreeKnown = di.FreePercent(), true
+		type diskRes struct {
+			di  DiskInfo
+			err error
+		}
+		dr, dok := withDeadline(e.callTimeout(), func() diskRes {
+			di, derr := e.Disk.Free(folder)
+			return diskRes{di: di, err: derr}
+		})
+		if !dok {
+			f.TimedOut = true
+			return f
+		}
+		if dr.err == nil && dr.di.Total > 0 {
+			f.FreePercent, f.FreeKnown = dr.di.FreePercent(), true
 		}
 	}
-	mr, merr := NewFolderSource(Location{Kind: LocFolder, Path: folder}).Manifest(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), e.callTimeout())
+	defer cancel()
+	mr, merr := NewFolderSource(Location{Kind: LocFolder, Path: folder}).Manifest(ctx)
 	if merr != nil {
+		if errors.Is(merr, context.DeadlineExceeded) {
+			f.TimedOut = true
+		}
 		f.ManifestErr = merr
 		return f
 	}
@@ -185,24 +261,36 @@ func (e *OSDoctorEnv) SQLStatus(folder string, now time.Time) (SQLStatus, SQLFac
 	if folder == "" {
 		return SQLStatus{}, SQLFacts{}, 0, false
 	}
-	if pub, ok := ReadSQLPublic(folder, now); ok {
-		age := now.Sub(pub.WrittenAt)
-		if age < 0 {
-			age = 0
-		}
-		st := SQLStatus{
-			Enabled:  pub.State == "on" || pub.State == "backing-off",
-			State:    pub.State,
-			LastOK:   pub.LastOK,
-			Failures: pub.Failures,
-			Reason:   pub.Reason,
-			Code:     pub.Code,
-			FailedAt: pub.FailedAt,
-		}
-		return st, SQLFacts{SignIn: pub.SignIn, LoginSavedAt: pub.LoginSavedAt}, age, true
+	type sqlRes struct {
+		st    SQLStatus
+		facts SQLFacts
+		age   time.Duration
+		found bool
 	}
-	st, facts := ReadSQLStatusFacts(folder, now)
-	return st, facts, 0, st.State != "" && st.State != "off"
+	res, completed := withDeadline(e.callTimeout(), func() sqlRes {
+		if pub, ok := ReadSQLPublic(folder, now); ok {
+			age := now.Sub(pub.WrittenAt)
+			if age < 0 {
+				age = 0
+			}
+			st := SQLStatus{
+				Enabled:  pub.State == "on" || pub.State == "backing-off",
+				State:    pub.State,
+				LastOK:   pub.LastOK,
+				Failures: pub.Failures,
+				Reason:   pub.Reason,
+				Code:     pub.Code,
+				FailedAt: pub.FailedAt,
+			}
+			return sqlRes{st: st, facts: SQLFacts{SignIn: pub.SignIn, LoginSavedAt: pub.LoginSavedAt}, age: age, found: true}
+		}
+		st, facts := ReadSQLStatusFacts(folder, now)
+		return sqlRes{st: st, facts: facts, found: st.State != "" && st.State != "off"}
+	})
+	if !completed {
+		return SQLStatus{}, SQLFacts{}, 0, false
+	}
+	return res.st, res.facts, res.age, res.found
 }
 
 // SQLLatchAutoOff reads the persisted SQL latch state file when accessible.
@@ -210,11 +298,21 @@ func (e *OSDoctorEnv) SQLLatchAutoOff(folder string) (bool, error) {
 	if folder == "" {
 		return false, os.ErrNotExist
 	}
-	st, err := bbsql.Load(bbsql.StatePath(folder))
-	if err != nil {
-		return false, err
+	type latchRes struct {
+		autoOff bool
+		err     error
 	}
-	return st.AutoOff, nil
+	res, completed := withDeadline(e.callTimeout(), func() latchRes {
+		st, err := bbsql.Load(bbsql.StatePath(folder))
+		if err != nil {
+			return latchRes{err: err}
+		}
+		return latchRes{autoOff: st.AutoOff}
+	})
+	if !completed {
+		return false, context.DeadlineExceeded
+	}
+	return res.autoOff, res.err
 }
 
 // MongoStatus reads the public Mongo status file.
@@ -222,7 +320,13 @@ func (e *OSDoctorEnv) MongoStatus(folder string, now time.Time) MongoStatus {
 	if folder == "" {
 		return MongoStatus{State: MongoWordUnknown}
 	}
-	return ReadMongoStatus(folder, now)
+	st, completed := withDeadline(e.callTimeout(), func() MongoStatus {
+		return ReadMongoStatus(folder, now)
+	})
+	if !completed {
+		return MongoStatus{State: MongoWordUnknown}
+	}
+	return st
 }
 
 // RedisStatus reads the public Redis status file.
@@ -230,7 +334,13 @@ func (e *OSDoctorEnv) RedisStatus(folder string, now time.Time) RedisStatus {
 	if folder == "" {
 		return RedisStatus{State: RedisWordUnknown}
 	}
-	return ReadRedisStatus(folder, now)
+	st, completed := withDeadline(e.callTimeout(), func() RedisStatus {
+		return ReadRedisStatus(folder, now)
+	})
+	if !completed {
+		return RedisStatus{State: RedisWordUnknown}
+	}
+	return st
 }
 
 // DialLocalTCP performs a single loopback TCP dial to 127.0.0.1:port with the given timeout.
@@ -255,39 +365,51 @@ func (e *OSDoctorEnv) SQLInstallRecord() DoctorSQLInstallRecord {
 	if dir == "" {
 		return DoctorSQLInstallRecord{Unreadable: true}
 	}
-	rec, err := readSQLInstallRecord(sqlInstallMarkerPath(dir))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return DoctorSQLInstallRecord{Present: false}
+	res, completed := withDeadline(e.callTimeout(), func() DoctorSQLInstallRecord {
+		rec, err := readSQLInstallRecord(sqlInstallMarkerPath(dir))
+		if err != nil {
+			if os.IsNotExist(err) {
+				return DoctorSQLInstallRecord{Present: false}
+			}
+			return DoctorSQLInstallRecord{Unreadable: true}
 		}
+		locked := true
+		if rec.Config != "" {
+			if verr := (OSEnv{}).VerifySettingsFileForStart(rec.Config); verr != nil {
+				locked = false
+			}
+		}
+		return DoctorSQLInstallRecord{
+			Present:        true,
+			Folder:         rec.Folder,
+			ConfigPath:     rec.Config,
+			SettingsLocked: locked,
+		}
+	})
+	if !completed {
 		return DoctorSQLInstallRecord{Unreadable: true}
 	}
-	locked := true
-	if rec.Config != "" {
-		if verr := (OSEnv{}).VerifySettingsFileForStart(rec.Config); verr != nil {
-			locked = false
-		}
-	}
-	return DoctorSQLInstallRecord{
-		Present:        true,
-		Folder:         rec.Folder,
-		ConfigPath:     rec.Config,
-		SettingsLocked: locked,
-	}
+	return res
 }
 
 // Leftovers checks for an orphan SQL install record or leftover files when services are absent.
 func (e *OSDoctorEnv) Leftovers() DoctorLeftovers {
-	var out DoctorLeftovers
 	dir := e.progDir()
 	if dir == "" {
+		return DoctorLeftovers{}
+	}
+	res, completed := withDeadline(e.callTimeout(), func() DoctorLeftovers {
+		var out DoctorLeftovers
+		if _, err := os.Stat(sqlInstallMarkerPath(dir)); err == nil {
+			out.OrphanSQLRecord = true
+		}
+		if _, err := os.Stat(filepath.Join(dir, ConfigFileName)); err == nil {
+			out.OrphanFiles = true
+		}
 		return out
+	})
+	if !completed {
+		return DoctorLeftovers{}
 	}
-	if _, err := os.Stat(sqlInstallMarkerPath(dir)); err == nil {
-		out.OrphanSQLRecord = true
-	}
-	if _, err := os.Stat(filepath.Join(dir, ConfigFileName)); err == nil {
-		out.OrphanFiles = true
-	}
-	return out
+	return res
 }

@@ -19,6 +19,11 @@ func (e *OSDoctorEnv) ServiceState(name string) (SvcState, error) {
 	return SvcNotInstalled, errDoctorUnsupported
 }
 
+// ServiceDetail returns errDoctorUnsupported on non-Windows platforms.
+func (WinService) ServiceDetail(string) (ServiceDetail, error) {
+	return ServiceDetail{}, errDoctorUnsupported
+}
+
 // ServiceDetail delegates to e.DetailSvc when injected or returns an error on non-Windows.
 func (e *OSDoctorEnv) ServiceDetail(name string) (ServiceDetail, error) {
 	if e.DetailSvc != nil {
@@ -27,7 +32,7 @@ func (e *OSDoctorEnv) ServiceDetail(name string) (ServiceDetail, error) {
 	return ServiceDetail{}, errDoctorUnsupported
 }
 
-// ProgramFolderWriteAccounts returns an unreadable error on non-Windows platforms.
-func (e *OSDoctorEnv) ProgramFolderWriteAccounts() ([]string, error) {
-	return nil, errDoctorUnsupported
+// ProgramFolderRights returns an unreadable error on non-Windows platforms.
+func (e *OSDoctorEnv) ProgramFolderRights() (DoctorProgramFolderRights, error) {
+	return DoctorProgramFolderRights{}, errDoctorUnsupported
 }
