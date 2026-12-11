@@ -24,7 +24,7 @@ New copy (Go):
 - `internal/restarthandoff`: just before launching setup, the old app writes `update-restart.json` (port, session token, expiry) in the session folder, owner-only, written atomically. Any older record is removed first, and removed again if the write fails (a Windows rename onto a locked file), so a failed write never leaves a stale record to adopt. The new copy claims it once at startup by renaming it to a unique name, reads that, and deletes it. A failed rename means no record; a claimed file that cannot be deleted can never be claimed again, and a later start sweeps it once it is 10 s old (the claim time is in its name; a younger one may belong to another start that began a moment ago). The same sweep removes leftover `.restart-*.tmp` files older than the record life. The record lives 2 minutes. A slower setup (a long administrator prompt) only costs the page its reload: the new copy then starts on a new address and opens its own page, as it always did.
 - If the old port binds, the new copy uses the same port and token, so the old page's session is still valid and its recovery call succeeds. The bind is retried every 250 ms for up to 4 s (the old process may still be exiting) before giving up.
 - If the port is taken, the new copy starts as before (new token, random port). The old page cannot reach it, which is the "new window" outcome above, and the new copy opens one tab.
-- On the same port the new copy waits 20 s for a verified `POST /api/ui/returned` before opening a browser tab. If the old page calls it, no tab opens. If it does not, one tab opens after 20 s. If that open fails, the one-time link is printed to the console as for any start that opened no browser (never to the log), and the launch code lives 10 minutes in this case, longer than the wait.
+- On the same port the new copy waits 45 s for a verified `POST /api/ui/returned` before opening a browser tab. If the old page calls it, no tab opens. If it does not, one tab opens after 45 s. If that open fails, the one-time link is printed to the console as for any start that opened no browser (never to the log), and the launch code lives 10 minutes in this case, longer than the wait.
 - The record is removed again if setup could not be launched (this includes a setup program that closes within 3 s), and by a timer if the old app is still running once the record's life is over (a cancelled or failed setup). If the write fails the update still goes ahead.
 - A record is written, and taken, only by an interactive start of the real app (`startIsInteractive`: not `--no-browser`, never pipe mode, with or without `--loopback`, and Windows only) whose port and session the person did not choose. So a token given in `AUDIT_SESSION_TOKEN` is never copied to disk, and `--port`, `--demo` and pipe runs write and take nothing.
 
@@ -45,7 +45,7 @@ The nonce stops replay, the two labels stop a reflected proof, and the port stop
 | Port free (usual) | Reloads by itself onto the new version | Same port and session, opens no tab |
 | Port taken | Says "opened in a new window" after 401 or 90 s | New port, opens one tab |
 | Record missing, expired or unreadable | Same as port taken | Same as port taken |
-| Old page closed | n/a | Opens one tab after 20 s |
+| Old page closed | n/a | Opens one tab after 45 s |
 | Tray-only restart (`--background`, no browser) | Reloads by itself (same port and session are kept; the tray start counts as interactive) | Opens no tab, as always |
 
 ## Security note

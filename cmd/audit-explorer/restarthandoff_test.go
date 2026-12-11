@@ -106,6 +106,27 @@ func TestRestartSessionLeavesTheRecordAloneForAStartThePersonConfigured(t *testi
 	}
 }
 
+func TestRestartSessionDeletesAnExpiredRecordEvenWhenTheStartIsNotEligible(t *testing.T) {
+	path := writeHandoff(t, freePort(t))
+	token, l, err := restartSession(path, false, handoffNow.Add(restarthandoff.Life+time.Second), loopbackListen, mintOther, noWait)
+	if err != nil || l != nil || token == handoffToken {
+		t.Fatalf("got token kept=%v listener=%v err=%v", token == handoffToken, l, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("an expired record must be deleted even when this start is not eligible")
+	}
+}
+
+func TestRestartSessionKeepsAStillValidRecordWhenTheStartIsNotEligible(t *testing.T) {
+	path := writeHandoff(t, freePort(t))
+	if _, _, err := restartSession(path, false, handoffNow.Add(time.Minute), loopbackListen, mintOther, noWait); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("a still-valid record must stay for the copy that can use it")
+	}
+}
+
 func TestRestartSessionReportsAMintFailure(t *testing.T) {
 	_, _, err := restartSession("", true, handoffNow, loopbackListen, func() (string, error) { return "", errors.New("no entropy") }, noWait)
 	if err == nil {

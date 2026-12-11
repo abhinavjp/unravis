@@ -17,8 +17,10 @@ import (
 // when it can, and opens no second browser page when the page that pressed Update now comes back to it. Anything unusual falls back to the
 // old behaviour: a random port, a new session, and a new page.
 
-// restartReturnGrace is how long a page opened before the update has to come back before the new copy opens a page of its own.
-const restartReturnGrace = 20 * time.Second
+// restartReturnGrace is how long a page opened before the update has to come back before the new copy opens a page of its own. A tab in the
+// background probes late because browsers slow its timers, so the new copy waits 45 s: still below the 90 s the page waits, and below the
+// record's 2 min life.
+const restartReturnGrace = 45 * time.Second
 
 // A port the old copy has just closed can take a moment to free (the old process is still exiting, or the system holds it briefly), and a
 // new copy that gave up at once would start a second page for nothing. It asks again every restartListenStep for up to restartListenWait
@@ -81,6 +83,10 @@ func withRestartHandoff(launch server.Launcher, path string, port int, token str
 // listener, and the caller listens as it always did. The record is always consumed. A port that is not free yet is asked for again for a
 // few seconds (wait sleeps between tries) before the copy gives up and takes another address.
 func restartSession(path string, eligible bool, now time.Time, listen func(int) (net.Listener, error), mint func() (string, error), wait func(time.Duration)) (token string, listener net.Listener, err error) {
+	if path != "" && !eligible {
+		// A start that will not take the record still must not leave an expired or malformed one behind: it holds a live session token.
+		restarthandoff.RemoveExpired(path, now)
+	}
 	if eligible && path != "" {
 		if rec, ok := restarthandoff.Take(path, now); ok {
 			for waited := time.Duration(0); ; waited += restartListenStep {
