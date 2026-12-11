@@ -56,7 +56,7 @@ var redisReasonSentences = map[string]string{
 	reasonRedisInvalid:     "The Redis password is not valid. Use 1 to 256 characters with no line break, on standard input.",
 	reasonRedisUnreachable: "Redis did not answer on this machine. Check the port in the Blackbox settings and that Redis is running. Nothing was saved.",
 	reasonRedisRefused:     "Redis did not accept that password. Nothing was saved.",
-	reasonRedisSave:        "The Redis password could not be saved or removed.",
+	reasonRedisSave:        "The Redis password could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
 	reasonRedisNoPassword:  "This Redis does not ask for a password. Nothing was saved and nothing was sent.",
 	reasonRedisNotTrusted:  "The program on the Redis port is not an installed program or a service. The password was not sent and nothing was saved.",
 
@@ -72,11 +72,17 @@ var redisReasonSentences = map[string]string{
 	reasonRedisCAFile:       "The CA file could not be read or is not a certificate. Nothing was saved.",
 	reasonRedisCAKey:        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
 	reasonRedisTLSMode:      "The encryption setting is not valid. Use off, system or custom (each with the server name on the certificate, custom also with a CA file) or insecure. Nothing was saved.",
-	reasonRedisTLSSave:      "The Redis encryption setting could not be saved or removed.",
+	reasonRedisTLSSave:      "The Redis encryption setting could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
 }
+
+// redisUnknownReasonSentence is the one answer for a reason this build has no sentence for: it still says what to do.
+const redisUnknownReasonSentence = "The Redis command could not be completed. Run it again in an administrator PowerShell; if it fails again, run unravis-blackbox status and check that Redis is running."
 
 func (a answer) failRedis(reason string) int {
 	msg := redisReasonSentences[reason]
+	if msg == "" {
+		msg = redisUnknownReasonSentence
+	}
 	if a.asJSON {
 		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg})
 	} else {

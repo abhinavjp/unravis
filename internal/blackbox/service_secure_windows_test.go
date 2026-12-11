@@ -158,3 +158,39 @@ func TestCreateSecureDirMakesItProtectedAndRefusesAnExistingName(t *testing.T) {
 		t.Fatalf("an existing folder was not refused: %v", err)
 	}
 }
+
+// openACLFile keeps ErrFolderChanged for an object that is a reparse point or a folder; a failed query is its own, wrapped error.
+func TestACLFileHandleProblemSeparatesTheCases(t *testing.T) {
+	boom := errors.New("access is denied")
+	cases := []struct {
+		name        string
+		err         error
+		attrs       uint32
+		wantChanged bool
+		wantWrapped bool
+		wantNil     bool
+	}{
+		{name: "plain file", wantNil: true},
+		{name: "reparse point", attrs: windows.FILE_ATTRIBUTE_REPARSE_POINT, wantChanged: true},
+		{name: "folder", attrs: windows.FILE_ATTRIBUTE_DIRECTORY, wantChanged: true},
+		{name: "query failed", err: boom, wantWrapped: true},
+		{name: "query failed on a reparse point", err: boom, attrs: windows.FILE_ATTRIBUTE_REPARSE_POINT, wantWrapped: true},
+	}
+	for _, c := range cases {
+		got := aclFileHandleProblem(`C:\x\f.bin`, c.err, c.attrs)
+		switch {
+		case c.wantNil:
+			if got != nil {
+				t.Errorf("%s: got %v, want nil", c.name, got)
+			}
+		case c.wantChanged:
+			if !errors.Is(got, ErrFolderChanged) {
+				t.Errorf("%s: got %v, want ErrFolderChanged", c.name, got)
+			}
+		case c.wantWrapped:
+			if got == nil || errors.Is(got, ErrFolderChanged) || !errors.Is(got, boom) {
+				t.Errorf("%s: got %v, want the real error wrapped and not ErrFolderChanged", c.name, got)
+			}
+		}
+	}
+}

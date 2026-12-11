@@ -332,6 +332,10 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 		return
 	}
 	response := map[string]any{"ok": true, "databases": result.Databases}
+	if len(result.Warnings) != 0 {
+		response["warnings"] = result.Warnings
+		response["wideWarned"] = result.WideWarned
+	}
 	if !testOnly {
 		if result.RemotePinSaved && !h.demo {
 			response["remoteAuditRecorded"] = result.RemoteAuditRecorded
@@ -349,12 +353,12 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 			// The recorder's own saved-at time is read back so the record can be matched to this very login later.
 			_ = h.bb.setup.saveMongo(recUser, recAuthDB, h.bb.mongoCredentialSavedAt(blackbox.FreshMongoStatus(r.Context())))
 		}
-		h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide, "tlsMode", tl.Mode)
+		h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide, "wideWarned", result.WideWarned, "tlsMode", tl.Mode)
 	}
 	if remote && mongoPlain(tl.Mode) {
 		response["warning"] = bbmongo.RemotePlainWarning
 	}
-	writeJSON(w, http.StatusOK, response, 1024)
+	writeJSON(w, http.StatusOK, response, 4096)
 }
 
 // bbMongoSavedStore is the handler's saved Mongo list (nil when none is wired).

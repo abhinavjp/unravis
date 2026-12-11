@@ -39,7 +39,7 @@ const (
 
 func init() {
 	sqlReasonSentences[reasonLoginInvalid] = "The SQL login settings are not valid. Check the server name, login and password."
-	sqlReasonSentences[reasonLoginSave] = "The SQL login could not be saved or removed."
+	sqlReasonSentences[reasonLoginSave] = "The SQL login could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space."
 	sqlReasonSentences[reasonLoginNoSQL] = "Install the SQL service first (install-sql). The login is saved inside its locked folder."
 }
 
@@ -56,9 +56,12 @@ type loginErr string
 func (e loginErr) Error() string { return string(e) }
 
 func (a answer) failLogin(reason string) int {
-	msg := sqlReasonSentences[reason]
+	msg, ok := blackbox.SQLStageWords(reason)
+	if !ok {
+		msg = sqlReasonSentences[reason]
+	}
 	if a.asJSON {
-		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg})
+		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "stage": reason, "message": msg})
 	} else {
 		_, _ = fmt.Fprintln(a.err, msg)
 	}
@@ -279,14 +282,20 @@ func runSetupSQL(a answer, d deps, configPath string, src loginSource, windows, 
 	}
 	st, err := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
 	if err != nil {
-		return a.failSQL(err)
+		return a.failSQL(blackbox.SQLStageError("service-query", err))
 	}
 	fields := map[string]any{"service": blackbox.SQLServiceName}
+	var warnings []blackbox.SetupWarning
 	if st == blackbox.SvcNotInstalled {
-		if err := d.sqlMgr.InstallSQL(cfg, configPath); err != nil {
+		if err := d.sqlMgr.InstallSQL(cfg, configPath, &warnings); err != nil {
 			return a.failSQL(err)
 		}
 		fields["installed"] = true
+	} else {
+		warnings, err = d.sqlMgr.CheckSQLSettings(configPath)
+		if err != nil {
+			return a.failSQL(blackbox.SQLStageError("config-lock", err))
+		}
 	}
 	// The folder is proved only now: the install record and the folder lock exist once install-sql has run.
 	dir, err := d.sqlLoginDir(configPath)
@@ -304,7 +313,7 @@ func runSetupSQL(a answer, d deps, configPath string, src loginSource, windows, 
 	}
 	if wasRunning {
 		if err := stopSQLService(d, 30*time.Second); err != nil {
-			return a.failSQL(err)
+			return a.failSQL(blackbox.SQLStageError("service-stop", err))
 		}
 		fields["stopped"] = true
 	}
@@ -317,7 +326,7 @@ func runSetupSQL(a answer, d deps, configPath string, src loginSource, windows, 
 		if !enable {
 			// Stopped is not enough for a service that starts by itself: latch it off until the owner has run the grant and enables it.
 			if err := d.sqlMgr.UnarmSQL(cfg); err != nil {
-				return a.failSQL(err)
+				return a.failSQL(blackbox.SQLStageError("state-write", err))
 			}
 		}
 		fields["loginSaved"] = false
@@ -332,7 +341,7 @@ func runSetupSQL(a answer, d deps, configPath string, src loginSource, windows, 
 		publishSignIn(d, cfg.Folder, blackbox.SQLSignInSQL, fields)
 	}
 	if enable || (wasRunning && !windows) {
-		reason, err := enableSQLChecked(d, cfg, configPath)
+		reason, err := enableSQLChecked(d, cfg, configPath, &warnings)
 		if err != nil {
 			return a.failSQL(err)
 		}
@@ -344,6 +353,7 @@ func runSetupSQL(a answer, d deps, configPath string, src loginSource, windows, 
 	} else {
 		fields["started"] = false
 	}
+	fields["warnings"] = warnings
 	return a.ok("The SQL service is set up.", fields)
 }
 
