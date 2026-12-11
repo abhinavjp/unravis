@@ -116,7 +116,7 @@ Flags:
       --metric string                timing: total or api (default "total")
       --operation string             only this Controller.Action
       --outcome string               outcome: all, success, failure, client_error, server_error (default "all")
-      --sort string                  order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count
+      --sort string                  group ranking: impact (extra waiting), p95_delta_ms, p95_ratio or current_count (default "impact")
       --source stringArray           source id (repeat for more, 1 to 8)
       --start string                 start of the period (RFC 3339)
       --status-code stringArray      only this status code (repeat)
@@ -153,7 +153,7 @@ Flags:
       --offset int         first group to show
       --result-id string   the result id that 'audit compare' printed
       --search string      only groups whose controller, action, source, type or outcome contains this text
-      --sort string        order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count
+      --sort string        group ranking: impact (extra waiting), p95_delta_ms, p95_ratio or current_count (default "impact")
       --state string       only groups in this state: compared, missing_current, missing_reference, insufficient_data, undefined_baseline
 
 Global Flags:

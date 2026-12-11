@@ -1,4 +1,4 @@
-// schema_sha256: 654aa13610dc5113c4fbce72db341deb79222b6d43f356db851e716f88457f28
+// schema_sha256: c2639f18df8c4eb653775cf70af76f167819e4167cdef3fd68036ea70fc26987
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -204,6 +204,10 @@ declare namespace unravis {
        */
       userIps?: string[];
     };
+    /**
+     * Group ranking, highest first. Defaults to impact (Extra waiting): the change in mean duration times
+     * the current request count. Groups without a value sort last.
+     */
     sort?: "impact" | "p95_delta_ms" | "p95_ratio" | "current_count";
   };
   type AuditCompareOutput = AuditCompareOutputFailure | AuditCompareOutputSuccess;
@@ -251,7 +255,7 @@ declare namespace unravis {
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
     schemaVersion: 1;
-    sort?: string;
+    sort?: "impact" | "p95_delta_ms" | "p95_ratio" | "current_count";
     sources?: SourceResult[] | null;
     timings?: unknown[];
     tool: "audit_compare";
@@ -577,6 +581,10 @@ declare namespace unravis {
      * Literal controller/action/sourceId/type/outcome search, at most200bytes
      */
     search?: string;
+    /**
+     * Group ranking, highest first. Defaults to impact (Extra waiting): the change in mean duration times
+     * the current request count. Groups without a value sort last.
+     */
     sort?: "impact" | "p95_delta_ms" | "p95_ratio" | "current_count";
     state?: "compared" | "missing_current" | "missing_reference" | "insufficient_data" | "undefined_baseline";
   };
@@ -606,7 +614,7 @@ declare namespace unravis {
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
     schemaVersion: 1;
-    sort?: string;
+    sort?: "impact" | "p95_delta_ms" | "p95_ratio" | "current_count";
     tool: "audit_get_groups";
     totalGroups?: number;
     /**
@@ -4259,8 +4267,8 @@ declare namespace unravis {
    */
   function audit_compare(input: AuditCompareInput): Promise<AuditCompareOutput>;
   /**
-   * Cached, no query. Page/filter/sort the latest cached comparison without querying production. Missing
-   * ratios sort last. Default20, max100 groups.
+   * Cached, no query. Page, filter or sort the latest cached comparison. Defaults to impact ranking,
+   * with groups without impact last. Default 20 groups, max 100.
    * Untrusted audit text at: groups[].key, groups[].controller, groups[].action, groups[].kind,
    * groups[].outcome.
    */

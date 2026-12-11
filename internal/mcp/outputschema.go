@@ -22,7 +22,7 @@ var stableTypes = map[string]map[string]any{
 	"audit_list_sources": {"sources": jsonType("array"), "note": jsonType("string")},
 	"audit_compare": {
 		"groups": jsonType("array"), "matchedGroups": jsonType("integer"), "totalGroups": jsonType("integer"), "offset": jsonType("integer"),
-		"nextOffset": jsonType("integer", "null"), "sort": jsonType("string"), "resultId": jsonType("string"), "query": jsonType("object"),
+		"nextOffset": jsonType("integer", "null"), "sort": map[string]any{"type": "string", "enum": groupSorts}, "resultId": jsonType("string"), "query": jsonType("object"),
 		"sources": jsonType("array", "null"), "quality": jsonType("object"), "comparableGroups": jsonType("integer"),
 		"groupsWithoutReliableRatio": jsonType("integer"), "recordedEvents": jsonType("object"), "approximate": jsonType("boolean"),
 		"expiresInSeconds": jsonType("integer"), "interpretation": jsonType("string"), "provenance": jsonType("array"),
@@ -31,7 +31,7 @@ var stableTypes = map[string]map[string]any{
 	},
 	"audit_get_groups": {
 		"groups": jsonType("array"), "matchedGroups": jsonType("integer"), "totalGroups": jsonType("integer"), "offset": jsonType("integer"),
-		"nextOffset": jsonType("integer", "null"), "sort": jsonType("string"), "resultId": jsonType("string"),
+		"nextOffset": jsonType("integer", "null"), "sort": map[string]any{"type": "string", "enum": groupSorts}, "resultId": jsonType("string"),
 	},
 	"audit_get_timeline": {
 		"resultId": jsonType("string"), "query": jsonType("object"), "group": jsonType("object"), "points": jsonType("array"), "note": jsonType("string"),

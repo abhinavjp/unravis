@@ -354,6 +354,49 @@ func TestParityCompareAndFollowUps(t *testing.T) {
 	checkActivityAgainstDashboard(t, o, activity, actCLI)
 }
 
+func TestBL1047AuditSortParity(t *testing.T) {
+	o := newOwner(t, nil, fixedClock)
+	b := o.bridge()
+
+	for _, tc := range []struct {
+		name, sort, want string
+	}{
+		{"omitted", "", "impact"},
+		{"explicit impact", "impact", "impact"},
+		{"unknown", "extra_waiting", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := o.windowArgs()
+			flags := append([]string{"audit", "compare", "--json"}, o.window()...)
+			if tc.sort != "" {
+				args["sort"] = tc.sort
+				flags = append(flags, "--sort", tc.sort)
+			}
+			r := o.run(flags...)
+			raw, err := json.Marshal(args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mc, err := b.Call(t.Context(), "audit_compare", raw)
+			if tc.want == "" {
+				if r.code != clicore.ExitUsage || errCode(t, r) != string(clicore.CodeInvalidArgument) || mcp.Code(err) != mcp.CodeInvalidArguments {
+					t.Fatalf("unknown sort: CLI %+v, MCP %v", r, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := data(t, r)["sort"]; got != tc.want {
+				t.Errorf("CLI sort %v, want %s", got, tc.want)
+			}
+			if got := mc.(map[string]any)["sort"]; got != tc.want {
+				t.Errorf("MCP sort %v, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 // checkAgainstDashboard is the leg that does not go through the MCP bridge: the dashboard's own /api/analyze, the call of the web
 // page, is asked the same question, and every group that the command line shows must have the numbers of that raw row.
 func checkAgainstDashboard(t *testing.T, o *owner, query any, cli map[string]any) {
