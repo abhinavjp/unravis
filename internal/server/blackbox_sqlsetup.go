@@ -139,6 +139,12 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbSQLSetupTimeout)
 	defer cancel()
+	reason := restartService
+	if handover != nil {
+		reason = restartHandover
+	}
+	ctx = h.bb.beginRestart(ctx, reason)
+	defer h.bb.restart.End()
 	var out blackbox.SQLSetupOutcome
 	var err error
 	if handover != nil {
@@ -177,6 +183,8 @@ func (h *handler) bbSQLClearLogin(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	ctx = h.bb.beginRestart(ctx, restartStop)
+	defer h.bb.restart.End()
 	if err := pc.ClearSQLLogin(ctx); err != nil {
 		bbPCFailure(w, err)
 		return

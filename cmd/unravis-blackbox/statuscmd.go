@@ -5,11 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/statuscards"
+	"api-audit-explorer/internal/cliattach"
 )
+
+func readAppRestart(ctx context.Context) []byte {
+	return cliattach.Default(os.Executable, "unravis-blackbox/"+version).BlackboxRestart(ctx)
+}
 
 // statusReasonSentences are the ONLY messages `status` may print for a failure: one fixed sentence per reason word,
 // never err.Error(), so no path or OS text reaches the terminal or --json. The words are blackbox.ReadKind plus the two
@@ -28,14 +35,38 @@ var statusReasonSentences = map[string]string{
 // newest recording file (the recorder rewrites the manifest only every few minutes). It also reads the service state and
 // the public SQL status file, and nothing else.
 func runStatus(folder, configPath string, d deps, ans answer) int {
+	var app struct {
+		Restarting *statuscards.Restarting `json:"restarting"`
+		Note       string                  `json:"restartNote"`
+	}
+	if folder == "" && d.restartStatus != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		raw := d.restartStatus(ctx)
+		cancel()
+		if json.Unmarshal(raw, &app) != nil {
+			app.Restarting, app.Note = nil, ""
+		}
+	}
+	fields := map[string]any{}
+	var notice string
+	if r := app.Restarting; r != nil && !r.Since.IsZero() {
+		fields["restarting"] = r
+		if r.ElapsedSeconds < r.GraceSeconds {
+			fields["state"] = statuscards.StateRestarting
+			return ans.ok(statuscards.RestartLine(r.Since)+"\n"+r.Message(), fields)
+		}
+		notice = statuscards.RestartUnreachable
+	} else if app.Note == statuscards.RestartedMessage {
+		notice = app.Note
+	}
 	cfg, ok := statusConfig(folder, configPath)
 	if !ok {
-		return failStatus(ans, "invalid-config")
+		return failStatusNote(ans, "invalid-config", fields, notice)
 	}
 	src := blackbox.NewFolderSource(blackbox.Location{Kind: blackbox.LocFolder, Path: cfg.Folder})
 	mr, err := src.Manifest(context.Background())
 	if err != nil {
-		return failStatus(ans, statusReason(err))
+		return failStatusNote(ans, statusReason(err), fields, notice)
 	}
 	now := d.now().UTC()
 	rec := blackbox.RecorderStatus{}
@@ -49,11 +80,9 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	sql := describeSQLForStatus(d, cfg.Folder, now)
 	state := recorderState(svc, svcErr, doc.LastSample, now, mr.Manifest.CadenceSeconds())
 
-	fields := map[string]any{
-		"version": version, "state": state, "service": serviceWord(svc, svcErr),
-		"intervalSeconds": doc.IntervalSeconds, "samples": doc.Samples, "files": doc.Files, "bytes": doc.Bytes, "gaps": doc.Gaps,
-		"recorderVersion": cleanVersion(doc.Version), "sql": sql,
-	}
+	fields["version"], fields["state"], fields["service"] = version, state, serviceWord(svc, svcErr)
+	fields["intervalSeconds"], fields["samples"], fields["files"] = doc.IntervalSeconds, doc.Samples, doc.Files
+	fields["bytes"], fields["gaps"], fields["recorderVersion"], fields["sql"] = doc.Bytes, doc.Gaps, cleanVersion(doc.Version), sql
 	if doc.FirstSample != nil {
 		fields["firstSample"] = doc.FirstSample.UTC()
 	}
@@ -63,7 +92,12 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	if doc.FreePercent != nil {
 		fields["freePercent"] = *doc.FreePercent
 	}
-	return ans.ok(statusText(fields, doc, sql), fields)
+	line := statusText(fields, doc, sql)
+	if notice != "" {
+		line += "\n" + notice
+		fields["restartNote"] = notice
+	}
+	return ans.ok(line, fields)
 }
 
 // statusConfig is the settings the status reads. --folder wins; without it the settings file must give the folder.
@@ -94,12 +128,22 @@ func statusReason(err error) string {
 }
 
 func failStatus(ans answer, reason string) int {
+	return failStatusNote(ans, reason, map[string]any{}, "")
+}
+
+// failStatusNote is failStatus with the restart state of the app (BL-1049): fields carries the restarting object and notice the one
+// fixed restart sentence to add after the reason.
+func failStatusNote(ans answer, reason string, fields map[string]any, notice string) int {
 	msg, ok := statusReasonSentences[reason]
 	if !ok {
 		reason, msg = "other", statusReasonSentences["other"]
 	}
+	if notice != "" {
+		msg += " " + notice
+	}
 	if ans.asJSON {
-		_ = json.NewEncoder(ans.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg})
+		fields["ok"], fields["reason"], fields["message"] = false, reason, msg
+		_ = json.NewEncoder(ans.out).Encode(fields)
 	} else {
 		_, _ = fmt.Fprintln(ans.err, msg)
 	}

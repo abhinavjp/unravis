@@ -125,7 +125,28 @@ func Handler(d Deps) http.Handler {
 	mux.HandleFunc("/cli/v1/hello", s.hello)
 	mux.HandleFunc("/cli/v1/op", s.op)
 	mux.HandleFunc("/cli/v1/cancel", s.cancel)
+	mux.HandleFunc(clicore.BlackboxRestartPath, s.blackboxRestart)
 	return mux
+}
+
+func (s *server) blackboxRestart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.d.Internal == nil {
+		http.NotFound(w, r)
+		return
+	}
+	status, body, err := s.d.Internal(r.Context(), blackboxRestartView)
+	if err != nil || status != http.StatusOK {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }
 
 type server struct {

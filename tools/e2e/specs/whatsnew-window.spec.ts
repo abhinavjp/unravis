@@ -34,7 +34,7 @@ async function openWindow(page: Page, demo: { base: string; token: string }, o: 
 
 const one = (headline: string, notes: Note[]) => ({ current: 88, seen: 87, releases: [release(88, headline, notes), release(87, 'Older one', [{ text: 'Something older.' }])] });
 
-test('WNW-01: a 25-word headline wraps in full, with no ellipsis and nothing clipped', async ({ page, demo }) => {
+test('BL-1048 WNW-01: a 25-word headline wraps in full, with no ellipsis and nothing clipped', async ({ page, demo }) => {
   const headline = words(25);
   const box = await openWindow(page, demo, one(headline, [{ text: 'A short note.' }]));
   const head = box.locator('.slide[aria-hidden="false"] .head');

@@ -1,4 +1,4 @@
-// schema_sha256: 6d1dcab1d13b2444cbe7edaaabc3677c7a29a9ceac3a169c4cc61cbdff222227
+// schema_sha256: 654aa13610dc5113c4fbce72db341deb79222b6d43f356db851e716f88457f28
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2016,6 +2016,7 @@ declare namespace unravis {
      * truncation). Read it before trusting totals or treating a page as complete.
      */
     partial: boolean;
+    restarting?: Restarting;
     /**
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
@@ -2061,6 +2062,7 @@ declare namespace unravis {
     id: string;
     kind: string;
     name: string;
+    restarting?: Restarting;
     state: BlackboxState;
     stateReason?: string;
     thisPc: boolean;
@@ -3864,6 +3866,16 @@ declare namespace unravis {
   type Range = {
     max?: number;
     min?: number;
+  };
+  type Restarting = {
+    elapsedSeconds: number;
+    graceSeconds: number;
+    reason: string;
+    /**
+     * [format date-time]
+     */
+    since: string;
+    waitingForWindows: boolean;
   };
   type ScFieldCov = {
     nonNull: number;

@@ -18,6 +18,7 @@ import (
 
 	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/discover"
 	"api-audit-explorer/internal/discover/configparse"
@@ -126,6 +127,7 @@ type blackboxHub struct {
 	deps        BlackboxDeps
 	stagingRoot string
 	pcMu        sync.Mutex // one change to this PC at a time
+	restart     restartState
 	probes      connectionTestLimiter
 	// reveals is the budget of "show the read key". It is separate from probes,
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
@@ -137,6 +139,7 @@ type blackboxHub struct {
 
 func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b := &blackboxHub{deps: d}
+	b.restart.now = b.now
 	b.probes.limit = 30
 	b.reveals.limit = 5
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
@@ -321,6 +324,7 @@ func bbUpdateFrom(u *blackbox.UpdateStatus) *bbUpdate {
 
 type bbItem struct {
 	bbsaved.Entry
+	bbRestartStatus
 	State blackbox.StateInfo `json:"state"`
 	// StateReason repeats State.Reason at the top of the item so the screen can
 	// say why a Blackbox is unreachable even when there are no facts to show:
@@ -330,6 +334,10 @@ type bbItem struct {
 }
 
 type bbThisPC struct {
+	bbRestartStatus
+	Headline *statuscards.Headline `json:"headline,omitempty"`
+	Cards    []statuscards.Card    `json:"cards,omitempty"`
+	Facts    *bbFacts              `json:"facts,omitempty"`
 	// Available is true when this build can change the Blackbox on this PC.
 	Available bool `json:"available"`
 	// Scanned is false when this PC could not be asked (nothing is claimed then).
@@ -648,13 +656,16 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found, scanErr := b.scan()
+	_, generation := b.restart.snapshot()
 	items := make([]bbItem, len(entries))
+	looks := make([]bbLook, len(entries))
 	var wg sync.WaitGroup
 	for i := range entries {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			items[i] = b.item(entries[i], b.lookEntry(r.Context(), entries[i], found))
+			looks[i] = b.lookEntry(r.Context(), entries[i], found)
+			items[i] = b.item(entries[i], looks[i])
 		}(i)
 	}
 	wg.Wait()
@@ -676,9 +687,20 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 		items[i].ThisPC = entries[i].ThisPC
 	}
 	pc := b.thisPCBlock(entries, found, scanErr)
-	b.fillSQL(r.Context(), &pc)
-	b.fillRedis(r.Context(), &pc)
-	b.fillMongo(r.Context(), &pc)
+	var local *bbItem
+	for i := range items {
+		if items[i].ID == pc.ListID {
+			items[i] = b.restartStatus(items[i], looks[i], generation)
+			local = &items[i]
+			break
+		}
+	}
+	pc = b.statusPC(r.Context(), pc, local)
+	if local != nil {
+		pc.bbRestartStatus = local.bbRestartStatus
+	} else {
+		pc.Restarting, _ = b.restart.snapshot()
+	}
 	b.markUpdate(&pc, items)
 	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil, HelpScripts: bbHelpScripts{SQL: blackbox.SQLGrantScript, Redis: blackbox.RedisAclScript(), Mongo: blackbox.MongoAclScript()}}, maxResponseBytes)
 }
@@ -733,17 +755,54 @@ func (h *handler) bbThisPCScan(w http.ResponseWriter, r *http.Request) {
 	if !h.bbReady(w) {
 		return
 	}
-	entries, err := h.bb.deps.Store.List()
+	b := h.bb
+	marker, _ := b.restart.snapshot()
+	restartOnly := r.URL.Query().Get("view") == "restart"
+	if restartOnly {
+		w.Header().Set("Cache-Control", "no-store")
+		if marker == nil {
+			writeJSON(w, http.StatusOK, bbRestartStatus{}, 1024)
+			return
+		}
+	}
+	entries, err := b.deps.Store.List()
 	if err != nil {
 		bbStoreFailure(w, err)
 		return
 	}
-	found, scanErr := h.bb.scan()
-	pc := h.bb.thisPCBlock(entries, found, scanErr)
-	h.bb.fillSQL(blackbox.FreshSQLStatus(r.Context()), &pc)
-	h.bb.fillRedis(r.Context(), &pc)
-	h.bb.fillMongo(r.Context(), &pc)
-	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax+bbRedisScriptMax+bbMongoScriptMax)
+	found, scanErr := b.scan()
+	pc := b.thisPCBlock(entries, found, scanErr)
+	var local *bbItem
+	if marker != nil {
+		for _, e := range entries {
+			if e.ID == pc.ListID {
+				e.ThisPC = true
+				item := b.statusItem(r.Context(), e, found)
+				local = &item
+				break
+			}
+		}
+		if local == nil {
+			item := bbItem{Entry: bbsaved.Entry{ThisPC: true}}
+			_, generation := b.restart.snapshot()
+			localState := bbLook{State: stoppedHere()}
+			item = b.restartStatus(item, localState, generation)
+			local = &item
+		}
+	}
+	if restartOnly {
+		writeJSON(w, http.StatusOK, local.bbRestartStatus, 1024)
+		return
+	}
+	pc = b.statusPC(blackbox.FreshSQLStatus(r.Context()), pc, local)
+	if local != nil {
+		pc.bbRestartStatus = local.bbRestartStatus
+		if local.Restarting != nil || local.RestartNote != "" {
+			pc.Facts = local.Facts
+			pc.Headline, pc.Cards = bbRestartCards(*local, pc)
+		}
+	}
+	writeJSON(w, http.StatusOK, pc, 32768+bbSQLScriptMax+bbRedisScriptMax+bbMongoScriptMax)
 }
 
 /* ------------------------------------------------------- wizard targets */
@@ -1083,7 +1142,12 @@ func (h *handler) bbCheck(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	found, _ := h.bb.scan()
-	writeJSON(w, http.StatusOK, h.bb.item(e, h.bb.lookEntry(r.Context(), e, found)), 16384)
+	if !e.ThisPC {
+		if marker, _ := h.bb.restart.snapshot(); marker != nil && h.bb.isThisPCEntry(id) {
+			e.ThisPC = true
+		}
+	}
+	writeJSON(w, http.StatusOK, h.bb.statusItem(r.Context(), e, found), 16384)
 }
 
 // bbDiagResponse is the Diagnostics view: the plain-words cause, the newest log
@@ -1474,6 +1538,8 @@ func (h *handler) bbInstall(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	ctx = h.bb.beginRestart(ctx, restartStart)
+	defer h.bb.restart.End()
 	out, err := pc.Install(ctx, cfg)
 	if err != nil {
 		bbPCFailure(w, err)
@@ -1509,6 +1575,7 @@ func (h *handler) bbInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g, _ := h.bb.deps.Store.Get(e.ID)
+	h.bb.restart.expectReading()
 	writeJSON(w, http.StatusCreated, struct {
 		Installed bool   `json:"installed"`
 		Name      string `json:"name"`
@@ -1531,15 +1598,19 @@ func (h *handler) bbStartStop(w http.ResponseWriter, r *http.Request, start bool
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
-	var err error
+	reason, action := restartStop, pc.Stop
 	if start {
-		err = pc.Start(ctx)
-	} else {
-		err = pc.Stop(ctx)
+		reason, action = restartStart, pc.Start
 	}
+	ctx = h.bb.beginRestart(ctx, reason)
+	defer h.bb.restart.End()
+	err := action(ctx)
 	if err != nil {
 		bbPCFailure(w, err)
 		return
+	}
+	if start {
+		h.bb.restart.expectReading()
 	}
 	writeJSON(w, http.StatusOK, struct {
 		OK      bool `json:"ok"`
@@ -1620,7 +1691,7 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
-	out, ok := bbApplyHeld(ctx, w, pc, found, cfg)
+	out, ok := h.bb.bbApplyHeld(ctx, w, pc, found, cfg)
 	if ok {
 		// Keeping query text is always logged (the switch and the size, never any text), also when it is switched on by a whole settings
 		// body from the Place a Blackbox pop-up.
@@ -1641,13 +1712,22 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 
 // bbApplyHeld writes cfg through the apply-and-restart path. The caller holds the this-PC lock. A failure is already answered and ok is
 // false; otherwise the answer is returned for the caller to send (or to build on).
-func bbApplyHeld(ctx context.Context, w http.ResponseWriter, pc BlackboxPC, found *blackbox.LocalFound, cfg blackbox.Config) (bbApplyAnswer, bool) {
+func (b *blackboxHub) bbApplyHeld(ctx context.Context, w http.ResponseWriter, pc BlackboxPC, found *blackbox.LocalFound, cfg blackbox.Config) (bbApplyAnswer, bool) {
+	reason := restartApply
+	if found != nil && found.Settings != nil && found.Settings.Record.ProcessScope != cfg.Record.ProcessScope {
+		reason = restartLevel
+	}
+	ctx = b.beginRestart(ctx, reason)
+	defer b.restart.End()
 	applied, err := pc.Apply(ctx, cfg)
 	if err != nil {
 		bbPCFailure(w, err)
 		return bbApplyAnswer{}, false
 	}
 	out := bbApplyAnswer{OK: true, Restarted: applied.Restarted, BindWarning: blackbox.BindWarning(cfg.Bind)}
+	if applied.Restarted {
+		b.restart.expectReading()
+	}
 	if applied.SQLSettingsUnlocked {
 		out.SQLWarning = blackbox.SQLSettingsUnlockedText
 	}
@@ -1719,6 +1799,8 @@ func (h *handler) bbRemoveThisPC(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	ctx = h.bb.beginRestart(ctx, restartStop)
+	defer h.bb.restart.End()
 	out, err := pc.Remove(ctx, name, body.DeleteRecordings, body.ConfirmName)
 	// A stale entry whose service is already gone has nothing left to remove but
 	// the entry itself: that is what the person pressed Remove for.
@@ -1769,10 +1851,15 @@ func (h *handler) bbUpdate(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	ctx = h.bb.beginRestart(ctx, restartUpdate)
+	defer h.bb.restart.End()
 	out, err := pc.Update(ctx)
 	if err != nil {
 		bbPCFailure(w, err)
 		return
+	}
+	if out.Restarted {
+		h.bb.restart.expectReading()
 	}
 	writeJSON(w, http.StatusOK, struct {
 		OK         bool   `json:"ok"`

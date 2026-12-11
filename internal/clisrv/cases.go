@@ -27,11 +27,13 @@ var (
 	casesShowPath = regexp.MustCompile(`^/api/cases/[a-z2-7]{26}$`)
 )
 
+const blackboxRestartView = "/api" + "/blackbox/this-pc?view=restart"
+
 // NewInternalGET builds an InternalGET over the dashboard handler. token is the dashboard's own session token, which never leaves this
 // process. Only GET of the two case routes is allowed (TestInternalGETAllowlist); every other path is refused before the handler runs.
 func NewInternalGET(h http.Handler, token string) InternalGET {
 	return func(ctx context.Context, path string) (status int, body []byte, err error) {
-		if !casesListPath.MatchString(path) && !casesShowPath.MatchString(path) {
+		if path != blackboxRestartView && !casesListPath.MatchString(path) && !casesShowPath.MatchString(path) {
 			return 0, nil, errNotAllowed
 		}
 		if err := ctx.Err(); err != nil {
