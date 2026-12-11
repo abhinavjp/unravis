@@ -19,17 +19,28 @@ export function parseList(text) {
   })
 }
 
-export async function runTests(entries, jobs, print = block => process.stdout.write(block), quiet = false, retry = process.env.LOCAL_CI_RUNNER === 'true', nice = false) {
+export async function runTests(entries, jobs, print = block => process.stdout.write(block), quiet = false, retry = process.env.LOCAL_CI_RUNNER === 'true', nice = false, memo = null) {
   if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error('--jobs must be a positive integer')
   const started = performance.now()
   const queue = [...entries].sort((a, b) => b.weight - a.weight || a.index - b.index)
   const results = []
   const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git/bin/bash.exe') : 'bash'
   async function run(entry) {
+    // memo (local only, tools/instant/nodetests/memo.mjs): a command that passed with byte-identical inputs is not run again
+    if (memo && !entry.forceRun) {
+      const why = memo.decide(entry.command)
+      if (!why) {
+        results.push({ ...entry, code: 0, signal: null, seconds: 0, skipped: true })
+        if (!quiet) print(`[skipped] ${entry.command} (passed before with identical inputs)\n`)
+        return
+      }
+    }
     const start = performance.now()
+    const startedMs = Date.now()
+    const traced = memo ? memo.traceEnv(entry.command, `${entry.index}-${results.length}`) : null
     const chunks = []
     const result = await new Promise(resolve => {
-      const child = spawn(bash, ['-c', entry.command], { windowsHide: true, cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+      const child = spawn(bash, ['-c', entry.command], { windowsHide: true, cwd: root, env: traced ? { ...process.env, ...traced.env } : process.env, stdio: ['ignore', 'pipe', 'pipe'] })
       // nice: below-normal priority, so a pool on a shared PC yields to the person and to other threads (best effort)
       if (nice && child.pid) { try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* not allowed: run at normal priority */ } }
       child.stdout.on('data', chunk => chunks.push(chunk))
@@ -38,6 +49,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
       child.on('close', (code, signal) => resolve({ ...entry, code, signal, seconds: (performance.now() - start) / 1000 }))
     })
     results.push(result)
+    if (memo) { if (result.code === 0) memo.recordPass(entry.command, traced.out, startedMs); else memo.forget(entry.command) }
     const output = Buffer.concat(chunks).toString()
     // quiet: a passing command prints nothing, a failing one prints in full (its output is the evidence)
     if (!quiet || result.code !== 0) print(`[${result.code === 0 ? 'ok' : 'FAILED'}] ${entry.command} (${result.seconds.toFixed(2)} s)\n${output}${output && !output.endsWith('\n') ? '\n' : ''}`)
@@ -59,16 +71,18 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
     for (const first of results.filter(result => result.code !== 0)) {
       print(`[retry] ${first.command} failed (exit ${first.code}); running it once more, alone\n`)
       results.splice(results.indexOf(first), 1)
-      await run({ index: first.index, command: first.command, weight: first.weight, serial: true })
-      if (results.at(-1)?.code === 0) flaky.push(first.command)
+      await run({ index: first.index, command: first.command, weight: first.weight, serial: true, forceRun: true })
+      if (results.at(-1)?.code === 0) { flaky.push(first.command); if (memo) memo.forget(first.command) } // a flake is not a proof: it runs again next time
     }
   }
   const failed = results.filter(result => result.code !== 0)
+  const skipped = results.filter(result => result.skipped).length
+  if (memo) memo.save()
   // a pass on the retry is still a flake: say so where it cannot be missed (the first failure's output is printed above)
   for (const command of flaky) print(`[flaky] ${command} failed, then passed on retry\n`)
   if (failed.length) print('Failed commands:\n' + failed.map(result => `  ${result.command} (exit ${result.code}, signal ${result.signal ?? 'none'})`).join('\n') + '\n')
   if (quiet) print('slowest: ' + [...results].sort((a, b) => b.seconds - a.seconds).slice(0, 4).map(result => `${result.command.replace(/^node (--test )?/, '')} ${result.seconds.toFixed(0)} s`).join(', ') + '\n')
-  print(`tool tests: ${results.length - failed.length} ok, ${failed.length} failed, wall ${((performance.now() - started) / 1000).toFixed(2)} s (sequential would be ${results.reduce((sum, result) => sum + result.seconds, 0).toFixed(2)} s)\n`)
+  print(`tool tests: ${results.length - failed.length} ok${skipped ? ` (${skipped} skipped: identical inputs to a recorded pass)` : ''}, ${failed.length} failed, wall ${((performance.now() - started) / 1000).toFixed(2)} s (sequential would be ${results.reduce((sum, result) => sum + result.seconds, 0).toFixed(2)} s)\n`)
   return failed.length ? 1 : 0
 }
 
@@ -78,16 +92,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     let list = path.join(root, 'tools/ci/tool-tests.txt')
     let quiet = false
     let nice = false
+    let memoFile = null
     let retry = process.env.LOCAL_CI_RUNNER === 'true'
     for (let i = 2; i < process.argv.length; i++) {
       if (process.argv[i] === '--jobs') jobs = Number(process.argv[++i])
       else if (process.argv[i] === '--quiet') quiet = true
       else if (process.argv[i] === '--retry-failed') retry = true
       else if (process.argv[i] === '--nice') nice = true
+      else if (process.argv[i] === '--memo') memoFile = process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? path.resolve(process.argv[++i]) : 'default'
       else if (process.argv[i] === '--list') list = path.resolve(process.argv[++i])
       else throw new Error(`Unknown argument: ${process.argv[i]}`)
     }
-    process.exitCode = await runTests(parseList(fs.readFileSync(list, 'utf8')), jobs, undefined, quiet, retry, nice)
+    let memo = null
+    if (memoFile) {
+      const { Memo, defaultMemoFile } = await import('../instant/nodetests/memo.mjs')
+      memo = new Memo({ root, file: memoFile === 'default' ? defaultMemoFile() : memoFile })
+      process.on('exit', () => memo.close())
+    }
+    process.exitCode = await runTests(parseList(fs.readFileSync(list, 'utf8')), jobs, undefined, quiet, retry, nice, memo)
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

@@ -203,13 +203,14 @@ else
 pp_begin 4
 bad_t=0
 # One pool instead of a serial loop (measured in docs/ci/INSTANT-BASELINE.md: 268 s serial on a tools-only change). Each command keeps its
-# weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
+# weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. The memo is on (PREPUSH_MEMO=0 turns it off): it skips a command that passed before with byte-identical inputs (tools/instant/nodetests/memo.mjs; local only, CI always runs everything). PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
 node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
   "node tools/factory/factory.mjs validate" "node tools/factory/matrix/check-matrix.mjs" "node tools/factory/factory.mjs ledger validate" \
   "node --test tools/prototypes/test-attest.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/ci/no-real-dialogs.mjs" \
   "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
+memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
 if [ "$bad_t" = 0 ]; then
-  node tools/ci/run-tool-tests.mjs --retry-failed --nice --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet >"$tmp/t.out" 2>&1 || { bad_t=1; fail "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
+  node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet >"$tmp/t.out" 2>&1 || { bad_t=1; fail "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
 fi
 [ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
 pp_end
