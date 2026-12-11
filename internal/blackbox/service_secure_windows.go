@@ -194,6 +194,10 @@ func extendDirAccess(path, sddl, serviceSID string) ([]SetupWarning, error) {
 	return extendObjectAccess(h, path, sddl, serviceSID, true)
 }
 
+// additiveOwnerCheck is the owner rule of the additive path. It is a variable only so a
+// test can run that path on a folder the test account owns; production is additiveOwnerProblem.
+var additiveOwnerCheck = additiveOwnerProblem
+
 func extendObjectAccess(h windows.Handle, path, sddl, serviceSID string, directory bool) ([]SetupWarning, error) {
 	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
@@ -210,6 +214,11 @@ func extendObjectAccess(h windows.Handle, path, sddl, serviceSID string, directo
 	var ownerSID string
 	if owner != nil {
 		ownerSID = owner.String()
+	}
+	// Refuse before anything is written: an object owned by an ordinary account
+	// is theirs to re-open, and adding entries to it would bless it.
+	if err := additiveOwnerCheck(path, ownerSID, windowsAccount); err != nil {
+		return nil, err
 	}
 	warnings := preservedPermissionWarnings(path, ownerSID, listACEs(existing), serviceSID, windowsAccount)
 	if !existing.present {
@@ -289,6 +298,11 @@ func openACLFile(path string, access uint32) (windows.Handle, error) {
 	if err != nil || info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != 0 {
 		windows.CloseHandle(h)
 		return 0, ErrFolderChanged
+	}
+	// A file with another name (a hard link) is refused before anything is read or written.
+	if lerr := additiveLinkProblem(path, info.NumberOfLinks); lerr != nil {
+		windows.CloseHandle(h)
+		return 0, lerr
 	}
 	return h, nil
 }

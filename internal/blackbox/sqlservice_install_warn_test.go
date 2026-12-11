@@ -9,9 +9,9 @@ import (
 
 // warnSQLEnv is the fake SQL environment plus the two optional seams the real
 // OSEnv has on Windows: VerifySQLSettings (returns warnings with the proof) and
-// SecureSQLDirWithWarnings (the additive data-folder path). It records how the
-// data folder was reached, so a test can prove an existing folder is never
-// replaced.
+// SecureSQLDirWithWarnings (a thin wrapper over the SAME lock SecureSQLDir
+// applies: the SQL data folder is the product's own and is never handled
+// additively). It records how the data folder was reached.
 type warnSQLEnv struct {
 	*fakeSQLEnv
 	// verify answers VerifySQLSettings. Nil means the btlsupport1 list.
@@ -39,6 +39,8 @@ func (e *warnSQLEnv) VerifySQLSettings(path string) ([]SetupWarning, error) {
 
 func (e *warnSQLEnv) SecureSQLDirWithWarnings(dir, sid string, created bool) ([]SetupWarning, error) {
 	e.secureCalls = append(e.secureCalls, warnSecureCall{dir, sid, created})
+	// Like the real wrapper, the lock itself is the one SecureSQLDir applies.
+	_ = e.fakeSQLEnv.SecureSQLDir(dir, sid)
 	return e.secureWarnings, e.secureErr
 }
 
@@ -103,17 +105,17 @@ func TestInstallSQLWithAnExtraPermissionWarnsAndInstalls(t *testing.T) {
 	if g.svc.did("create") != 1 || g.svc.state != SvcStopped {
 		t.Fatalf("the service was not created and left stopped: %v %s", g.svc.calls, g.svc.state)
 	}
-	// The pre-existing data folder went through the additive path (created=false)
-	// and the replacing SecureSQLDir was never called.
+	// The pre-existing data folder is adopted (created=false) through the same
+	// full lock a new one gets: the product's own folder is never left additive.
 	if len(env.secureCalls) != 1 {
-		t.Fatalf("additive folder path calls = %+v, want one", env.secureCalls)
+		t.Fatalf("data folder lock calls = %+v, want one", env.secureCalls)
 	}
 	call := env.secureCalls[0]
 	if call.created || call.dir != dir {
 		t.Fatalf("the existing folder was reached as %+v, want created=false for %s", call, dir)
 	}
-	if len(env.sqlLocked) != 0 {
-		t.Fatalf("the DACL-replacing SecureSQLDir was called on an existing folder: %v", env.sqlLocked)
+	if len(env.sqlLocked) != 1 || env.sqlLocked[0] != dir+" "+mustSQLSID(t) {
+		t.Fatalf("the existing SQL data folder was not locked to the SQL service, SYSTEM and Administrators: %v", env.sqlLocked)
 	}
 }
 

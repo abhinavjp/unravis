@@ -33,17 +33,19 @@ var (
 	_ [int(aceTypeAllow) - int(windows.ACCESS_ALLOWED_ACE_TYPE)]struct{}
 )
 
-// SecureSQLDir adds the SQL service entries to an existing settings data folder.
-func (env OSEnv) SecureSQLDir(dir, sid string) error {
-	warnings, err := env.SecureSQLDirWithWarnings(dir, sid, false)
-	for _, warning := range warnings {
-		_ = env.writeAdminEvent(warning.Code + " " + warning.Text)
-	}
-	return err
-}
+// SecureSQLDir locks the SQL data folder to the SQL service SID, SYSTEM and
+// Administrators: a protected DACL and Administrators as owner, written in one
+// descriptor, after the ancestors and the existing children are proved to belong
+// to a trusted owner (W7-03, R1-s1). It is never additive: the SQL data folder is a
+// folder the PRODUCT owns, so it keeps its original lock.
+func (OSEnv) SecureSQLDir(dir, sid string) error { return secureSQLDir(dir, sid) }
 
+// SecureSQLDirWithWarnings is a thin wrapper over the same lock. created is only
+// reported by the caller; the lock is identical for a folder this install made and
+// for one it adopts, and no warnings are produced (nothing is left as it was).
 func (OSEnv) SecureSQLDirWithWarnings(dir, sid string, created bool) ([]SetupWarning, error) {
-	return secureSQLDataDir(dir, sid, created)
+	_ = created
+	return nil, secureSQLDir(dir, sid)
 }
 
 // GrantSQLLaunchAccess gives the SQL service SID the least-privilege rights it
@@ -64,6 +66,11 @@ func (OSEnv) GrantSQLLaunchAccess(exePath, configPath, sid string) error {
 
 // VerifyAdminOnlyFile verifies the private SQL install record.
 func (OSEnv) VerifyAdminOnlyFile(path string) error { return verifyAdminOnlyFile(path) }
+
+// VerifyAdminOnlyFileWithWarnings is VerifyAdminOnlyFile plus the warnings about the folders above the record.
+func (OSEnv) VerifyAdminOnlyFileWithWarnings(path string) ([]SetupWarning, error) {
+	return verifyAdminOnlyFileWarnings(path)
+}
 
 func (OSEnv) VerifySQLSettings(path string) ([]SetupWarning, error) { return inspectSQLSettings(path) }
 
@@ -86,8 +93,31 @@ func (OSEnv) ReadVerifiedSettingsWithWarnings(path string, warn func(SetupWarnin
 // proves both halves. No inheritance: the record's lock is its own.
 func (OSEnv) LockSQLInstallMarker(path string) error { return lockSQLInstallMarker(path) }
 
-// LockSQLSettingsFile checks the installed settings path without changing its permissions.
-func (OSEnv) LockSQLSettingsFile(path string) error { return verifySettingsFileOnly(path) }
+// LockSQLSettingsFile locks the settings file the SQL service binds (the product's
+// own installed file) to administrators: Administrators as owner and a protected
+// DACL for SYSTEM and Administrators, in one write. It touches the FILE only, never
+// the folders above it: those are the user's, and install-sql warns about them.
+func (OSEnv) LockSQLSettingsFile(path string) error { return lockSQLSettingsFile(path) }
+
+// lockSQLSettingsFile refuses a path that is not a plain local absolute file with a
+// link-free chain (nothing is written then), and otherwise applies lockAdminOnlyFile
+// to that one file.
+func lockSQLSettingsFile(path string) error {
+	if err := settingsPathProblem(path); err != nil {
+		return err
+	}
+	clean := filepath.Clean(path)
+	if !filepath.IsAbs(clean) {
+		return fmt.Errorf("blackbox: the settings file path must be absolute")
+	}
+	if err := localDriveProblem(clean[:2]); err != nil {
+		return err
+	}
+	if err := refuseSettingsFileChain(clean); err != nil {
+		return err
+	}
+	return lockAdminOnlyFile(clean)
+}
 
 // lockSQLInstallMarker applies the admin-only owner and protected DACL to the
 // record in one write.
@@ -156,16 +186,27 @@ func refuseSettingsFileChain(path string) error {
 
 // verifyAdminOnlyFile is the real Windows proof behind OSEnv.VerifyAdminOnlyFile.
 func verifyAdminOnlyFile(path string) error {
+	_, err := verifyAdminOnlyFileWarnings(path)
+	return err
+}
+
+// verifyAdminOnlyFileWarnings proves the FILE itself exactly as before: a trusted
+// owner (SYSTEM or Administrators) and a DACL nobody else can change. The folders
+// above it are the user's own: an extra owner or an extra change entry on one of
+// them is a warning (inspectSettingsPermissions per ancestor), never a refusal. A
+// link or an alias anywhere on the path is still refused, because the proof is
+// only about the file the service will really open (BL-140).
+func verifyAdminOnlyFileWarnings(path string) ([]SetupWarning, error) {
 	// The final path is resolved ONCE and every check below reads that same path, so a link, a short 8.3 name or a case alias cannot make
 	// the file and the folders above it be judged under different names (BL-140).
 	resolved, err := resolveSettingsPath(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := verifySettingsFileResolved(resolved); err != nil {
-		return err
+		return nil, err
 	}
-	return nil
+	return ancestorWarnings(resolved), nil
 }
 
 // resolveSettingsPath refuses a network or device path, then returns the file's final path (links, short names and case resolved). A path
@@ -257,14 +298,22 @@ func inspectSQLSettings(path string) ([]SetupWarning, error) {
 	if err != nil {
 		return nil, err
 	}
-	for p := filepath.Dir(resolved); ; p = filepath.Dir(p) {
+	return append(warnings, ancestorWarnings(resolved)...), nil
+}
+
+// ancestorWarnings reports, as warnings only, who besides SYSTEM, Administrators
+// and TrustedInstaller owns or can change a folder above path, up to the drive
+// root. A folder whose list cannot be read is reported as unverified, not refused.
+func ancestorWarnings(path string) []SetupWarning {
+	var warnings []SetupWarning
+	for p := filepath.Dir(path); ; p = filepath.Dir(p) {
 		found, err := inspectSettingsPermissions(p, true)
 		if err != nil {
 			found = []SetupWarning{{Code: "sql-settings-access-unverified", Path: p, Kind: "warning", Text: "Unravis could not check who can change this folder. (" + p + ")"}}
 		}
 		warnings = append(warnings, found...)
 		if filepath.Dir(p) == p {
-			return warnings, nil
+			return warnings
 		}
 	}
 }
@@ -429,79 +478,103 @@ func describeACEBytes(raw []byte, what string) (fileACE, error) {
 	return a, nil
 }
 
+// secureSQLDir applies sqlSDDL(sid) to dir as a protected DACL after the
+// adoption checks, and re-secures every existing child file the same way.
 func secureSQLDir(dir, sid string) error {
-	_, err := secureSQLDataDir(dir, sid, false)
-	return err
-}
-
-func secureSQLDataDir(dir, sid string, created bool) ([]SetupWarning, error) {
 	dir = filepath.Clean(dir)
-	if err := settingsPathProblem(dir); err != nil {
-		return nil, err
+	if !filepath.IsAbs(dir) {
+		return fmt.Errorf("blackbox: the SQL data folder path must be absolute")
 	}
-	if err := localDriveProblem(dir[:2]); err != nil {
-		return nil, err
-	}
+	self := currentTokenSID()
+	// 1. The whole ancestor chain must be free of reparse points (a junction
+	// could redirect the privileged ACL mutation) and have a trusted owner.
 	for p := dir; ; p = filepath.Dir(p) {
 		attrs, err := fileAttributes(p)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-			return nil, errors.New("blackbox: refusing a reparse point in the SQL data folder chain")
+			return fmt.Errorf("blackbox: refusing a reparse point in the SQL data folder chain")
 		}
 		if attrs&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
-			return nil, ErrFolderChanged
+			return fmt.Errorf("blackbox: the SQL data folder chain contains a non-directory")
+		}
+		owner, err := ownerSID(p)
+		if err != nil {
+			return err
+		}
+		if !trustedOwner(owner, self) {
+			return fmt.Errorf("blackbox: the SQL data folder chain has an untrusted owner")
 		}
 		if filepath.Dir(p) == p {
 			break
 		}
 	}
-	if created {
-		if err := lockAndOwnSQLDir(dir, sid); err != nil {
-			return nil, err
-		}
-		owner, err := ownerSID(dir)
-		if err != nil {
-			return nil, err
-		}
-		if !trustedSQLFolderOwner(owner, sid) {
-			return nil, errSQLFolderOwner
-		}
-		return nil, nil
-	}
-	// Inspect the existing children before adding any entries. Preserve their owners and ACLs.
+	// 2. Enumerate and verify every existing child BEFORE mutating anything:
+	// only regular files with trusted owners are adopted; a subfolder, a
+	// reparse point or an unowned file refuses the whole operation (safe
+	// rollback: nothing has been changed yet).
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	for _, entry := range entries {
-		attrs, err := fileAttributes(filepath.Join(dir, entry.Name()))
+	var children []string
+	for _, e := range entries {
+		child := filepath.Join(dir, e.Name())
+		attrs, err := fileAttributes(child)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if attrs&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
-			return nil, errors.New("blackbox: an SQL data entry is a directory or reparse point")
+		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+			return fmt.Errorf("blackbox: refusing a reparse point inside the SQL data folder")
 		}
+		if attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
+			return fmt.Errorf("blackbox: the SQL data folder holds an unexpected subfolder")
+		}
+		owner, err := ownerSID(child)
+		if err != nil {
+			return err
+		}
+		if !trustedChildOwner(owner, self, sid) {
+			return fmt.Errorf("blackbox: an existing SQL data file has an untrusted owner")
+		}
+		children = append(children, child)
 	}
-	warnings, err := extendDirAccess(dir, sqlSDDL(sid), sid)
+	// 3. Lock the folder and give it its owner in ONE write (R1-s1), then prove
+	// the owner landed, then re-lock each verified child, so explicit/protected
+	// child ACEs are replaced, not merely supplemented. A child keeps its own
+	// owner: the sampler's rule is about the folder it is handed.
+	if err := lockAndOwnSQLDir(dir, sid); err != nil {
+		return err
+	}
+	folderOwner, err := ownerSID(dir)
 	if err != nil {
-		return warnings, err
+		return err
 	}
-	for _, entry := range entries {
-		path := filepath.Join(dir, entry.Name())
-		h, err := openACLFile(path, windows.READ_CONTROL)
-		if err != nil {
-			return warnings, err
-		}
-		found, err := extendObjectAccess(h, path, sqlSDDL(sid), sid, false)
-		windows.CloseHandle(h)
-		warnings = append(warnings, found...)
-		if err != nil {
-			return warnings, err
+	if !trustedSQLFolderOwner(folderOwner, sid) {
+		return fmt.Errorf("%w (the folder kept a different owner)", errSQLFolderOwner)
+	}
+	for _, child := range children {
+		if err := setProtectedDACL(child, sid); err != nil {
+			return err
 		}
 	}
-	return warnings, nil
+	return nil
+}
+
+// setProtectedDACL writes sqlSDDL(sid) as the object's protected DACL.
+func setProtectedDACL(path, sid string) error {
+	sd, err := windows.SecurityDescriptorFromString(sqlSDDL(sid))
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return setNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		nil, nil, dacl, nil)
 }
 
 // Privilege names, as Windows spells them (x/sys has no constant for either).

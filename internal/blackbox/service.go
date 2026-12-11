@@ -1044,3 +1044,37 @@ func folderNames(dir string) map[string]bool {
 	}
 	return m
 }
+
+// additiveOwnerProblem is the check the additive permission path (the program
+// folder the owner may have customised) makes BEFORE it writes anything: the
+// object must be owned by SYSTEM, BUILTIN\Administrators or NT SERVICE\TrustedInstaller.
+// An owner holds implicit WRITE_DAC whatever the list says, so a folder or file
+// owned by an ordinary account is one that account can re-open at any time; the
+// additive path must not bless it by adding entries to it. It changes nothing: the
+// caller refuses and leaves the object exactly as it found it. name turns a SID
+// into an account name for the sentence (nil or no answer: the SID is shown).
+func additiveOwnerProblem(path, ownerSID string, name func(string) (string, bool)) error {
+	if ownerSID != "" && trustedChainOwner(ownerSID) {
+		return nil
+	}
+	who := ownerSID
+	if name != nil && ownerSID != "" {
+		if n, _ := name(ownerSID); n != "" {
+			who = n
+		}
+	}
+	if who == "" {
+		who = "no account"
+	}
+	return fmt.Errorf("%s belongs to %s, not to SYSTEM or Administrators, so its permissions were left unchanged. Give it to Administrators and run the install again", path, who)
+}
+
+// additiveLinkProblem refuses a file with more than one name: a hard link would
+// let a file that somebody else can write stand where the product expects its own,
+// and changing its access list would change it under both names.
+func additiveLinkProblem(path string, links uint32) error {
+	if links == 1 {
+		return nil
+	}
+	return fmt.Errorf("%w: %s has %d names (a hard link), so its permissions were left unchanged", ErrFolderChanged, path, links)
+}
