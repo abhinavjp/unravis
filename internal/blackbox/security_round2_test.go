@@ -123,9 +123,10 @@ func (e *recordWarnEnv) VerifyAdminOnlyFileWithWarnings(path string) ([]SetupWar
 	return e.recordWarnings, nil
 }
 
+// ancestorOwnerWarning is built the way production builds it, through settingsWarnings, so the wording cannot go stale.
 func ancestorOwnerWarning(path string) SetupWarning {
-	return SetupWarning{Code: "sql-settings-access", Path: path, Account: `PC\other-admin`, Kind: "administrator",
-		Text: `PC\other-admin can change the program the SQL service runs; only administrators should be able to. (` + path + `)`}
+	return settingsWarnings([]permissionFinding{{Path: path, Trustee: "S-1-5-21-1-2-3-500", Kind: "change", Folder: true}},
+		func(string) (string, bool) { return `PC\other-admin`, true })[0]
 }
 
 // S3: an extra owner or change entry on a folder above the install record is a

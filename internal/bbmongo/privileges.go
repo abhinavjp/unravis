@@ -75,8 +75,8 @@ func TooWide(privileges []bson.Raw) bool {
 
 // RightsWarning describes extra capabilities without echoing database names or server text.
 func RightsWarning(reply bson.Raw) string {
-	const reads = " Unravis still only reads."
-	const unchecked = "Unravis could not check what this user can do."
+	const reads = rightsReads
+	const unchecked = rightsUnchecked
 	privileges, ok := Privileges(reply)
 	if !ok {
 		return unchecked + reads
@@ -106,33 +106,92 @@ func RightsWarning(reply bson.Raw) string {
 		return ""
 	}
 	slices.Sort(capabilities)
-	return "This MongoDB user can do more than read server figures. Extra capabilities include " +
-		strings.Join(capabilities, ", ") + "." + reads
+	return rightsOpen + strings.Join(capabilities, ", ") + rightsClose
 }
 
+// capabilityGroups is the one table behind every capability phrase of RightsWarning. ValidRightsNote reads the closed set of
+// phrases from it too, so the writer and the checker cannot drift apart.
+var capabilityGroups = []struct {
+	phrase  string
+	actions []string
+}{
+	{"reading database documents", []string{"find", "changeStream"}},
+	{"writing database documents", []string{"insert", "update", "remove", "bypassDocumentValidation"}},
+	{"deleting collections, databases or indexes", []string{"dropCollection", "dropDatabase", "dropIndex"}},
+	{"changing collections or indexes", []string{"createCollection", "createIndex", "renameCollectionSameDB", "collMod"}},
+	{"managing users or roles", []string{"createUser", "dropUser", "changePassword", "grantRole", "revokeRole", "createRole", "dropRole"}},
+	{"changing or stopping the server", []string{"shutdown", "setParameter", "setFreeMonitoring", "replSetConfigure"}},
+	{"stopping operations or cursors", []string{"killop", "killAnyCursor", "killCursors"}},
+	{"unrestricted database and server operations", []string{"anyAction"}},
+	{"reading additional database metadata", []string{"listCollections", "listIndexes", "listDatabases", "collStats", "dbStats", "indexStats"}},
+}
+
+// defaultCapability is the phrase for every action the table does not name.
+const defaultCapability = "running additional MongoDB commands"
+
+const (
+	rightsUnchecked = "Unravis could not check what this user can do."
+	rightsReads     = " Unravis still only reads."
+	rightsOpen      = "This MongoDB user can do more than read server figures. Extra capabilities include "
+	rightsClose     = "." + rightsReads
+)
+
 func extraCapability(action string) string {
-	switch action {
-	case "find", "changeStream":
-		return "reading database documents"
-	case "insert", "update", "remove", "bypassDocumentValidation":
-		return "writing database documents"
-	case "dropCollection", "dropDatabase", "dropIndex":
-		return "deleting collections, databases or indexes"
-	case "createCollection", "createIndex", "renameCollectionSameDB", "collMod":
-		return "changing collections or indexes"
-	case "createUser", "dropUser", "changePassword", "grantRole", "revokeRole", "createRole", "dropRole":
-		return "managing users or roles"
-	case "shutdown", "setParameter", "setFreeMonitoring", "replSetConfigure":
-		return "changing or stopping the server"
-	case "killop", "killAnyCursor", "killCursors":
-		return "stopping operations or cursors"
-	case "anyAction":
-		return "unrestricted database and server operations"
-	case "listCollections", "listIndexes", "listDatabases", "collStats", "dbStats", "indexStats":
-		return "reading additional database metadata"
-	default:
-		return "running additional MongoDB commands"
+	for _, g := range capabilityGroups {
+		if slices.Contains(g.actions, action) {
+			return g.phrase
+		}
 	}
+	return defaultCapability
+}
+
+// CapabilityPhrases returns every capability phrase RightsWarning can write, sorted.
+func CapabilityPhrases() []string {
+	out := []string{defaultCapability}
+	for _, g := range capabilityGroups {
+		out = append(out, g.phrase)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// ValidRightsNote reports whether s is exactly a string RightsWarning can return (and not ""): the "could not check" sentence, or
+// the fixed opening, a sorted list without repeats of the fixed capability phrases, and the fixed ending. Phrases may contain
+// commas, so the list is read phrase by phrase, never split on commas. No action, role or database name is ever accepted.
+func ValidRightsNote(s string) bool {
+	if s == rightsUnchecked+rightsReads {
+		return true
+	}
+	list, ok := strings.CutPrefix(s, rightsOpen)
+	if !ok {
+		return false
+	}
+	list, ok = strings.CutSuffix(list, rightsClose)
+	if !ok || list == "" {
+		return false
+	}
+	phrases := CapabilityPhrases()
+	last := ""
+	for list != "" {
+		matched := ""
+		for _, p := range phrases {
+			rest, has := strings.CutPrefix(list, p)
+			if has && (rest == "" || strings.HasPrefix(rest, ", ")) {
+				matched = p
+				break
+			}
+		}
+		if matched == "" || matched <= last {
+			return false
+		}
+		last = matched
+		list = strings.TrimPrefix(list[len(matched):], ", ")
+		// A trailing ", " leaves nothing to read after the separator.
+		if list == "" && strings.HasSuffix(s, ", "+rightsClose) {
+			return false
+		}
+	}
+	return true
 }
 
 func privilegeAllowed(p bson.Raw) bool {

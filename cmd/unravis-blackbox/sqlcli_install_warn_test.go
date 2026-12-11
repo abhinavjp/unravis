@@ -61,7 +61,14 @@ func newWarnCLIRig(t *testing.T) (*sqlRig, *warnCLIEnv) {
 // SQL rights, not Windows permissions.
 func requireCleanOutput(t *testing.T, what, text string, env *warnCLIEnv) {
 	t.Helper()
-	lower := strings.ToLower(strings.ReplaceAll(text, grantScript, ""))
+	text = strings.ReplaceAll(text, grantScript, "")
+	// A path (a temp folder name can hold any word) is not advice; take each warning's path out before the scan.
+	for _, w := range env.warnings {
+		if w.Path != "" {
+			text = strings.ReplaceAll(text, w.Path, "")
+		}
+	}
+	lower := strings.ToLower(text)
 	banned := append([]string{
 		env.secretPassword, env.secretToken, env.secretRole,
 		"password", "token", "sysadmin", "db_owner", "securityadmin", "serveradmin", "clusteradmin",

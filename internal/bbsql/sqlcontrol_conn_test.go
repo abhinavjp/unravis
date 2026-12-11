@@ -36,6 +36,7 @@ type genConnector struct {
 	mu           sync.Mutex
 	gens         []*genConn
 	roleOverride Row           // when set, replaces the compliant role row
+	roleErr      error         // when set, the rights check (bb:ceiling_role) fails with this error
 	connectDelay time.Duration // Connect sleeps this long, ignoring ctx
 	block        bool          // new connections block on sampler queries
 }
@@ -46,7 +47,7 @@ func (c *genConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	g := &genConn{id: len(c.gens) + 1, closeCh: make(chan struct{}), role: c.roleOverride, block: c.block}
+	g := &genConn{id: len(c.gens) + 1, closeCh: make(chan struct{}), role: c.roleOverride, roleErr: c.roleErr, block: c.block}
 	c.gens = append(c.gens, g)
 	return g, nil
 }
@@ -70,6 +71,7 @@ type genConn struct {
 	closed  bool
 	closeCh chan struct{}
 	role    Row
+	roleErr error
 	block   bool // sampler queries block until close/ctx, ignoring ctx return
 	bad     bool // next query returns driver.ErrBadConn (pool retry trigger)
 }
@@ -129,6 +131,9 @@ func (s genStmt) QueryContext(ctx context.Context, _ []driver.NamedValue) (drive
 	}
 	switch s.q {
 	case Statements["bb:ceiling_role"]:
+		if s.c.roleErr != nil {
+			return nil, s.c.roleErr
+		}
 		row := s.c.role
 		if row == nil {
 			row = Row{}
@@ -246,10 +251,10 @@ func TestEveryGenerationProvesCeilingFirst(t *testing.T) {
 	}
 }
 
-// TestOverprivilegedGenerationNeverSamples (rc.90, warn and allow): a generation whose ceiling proof finds extra
+// TestOverprivilegedLoginStillSamplesWithAWarning (rc.90, warn and allow): a generation whose ceiling proof finds extra
 // rights is NOT refused. The controls still run first, the connection stays open and the sampler goes through, and the
 // proof's error carries the fixed wide-rights warning (never a refusal).
-func TestOverprivilegedGenerationNeverSamples(t *testing.T) {
+func TestOverprivilegedLoginStillSamplesWithAWarning(t *testing.T) {
 	role := Row{}
 	for _, name := range ceilingRoleNames {
 		role[name] = int64(0)
@@ -275,9 +280,36 @@ func TestOverprivilegedGenerationNeverSamples(t *testing.T) {
 	if gens[0].isClosed() {
 		t.Error("the connection of a wide login was closed")
 	}
-	// The proof itself still names the extra rights, as a warning the callers show.
-	if w := RightsWarning(CheckCeiling(context.Background(), &ceilingFake{role: []Row{role}})); w == "" {
-		t.Error("no wide-rights warning for a sysadmin login")
+	// The proof itself still names the extra rights, as the fixed warning the runner records.
+	if w := RightsWarning(CheckCeiling(context.Background(), &ceilingFake{role: []Row{role}})); w != rightsWarnTooMany {
+		t.Errorf("wide-rights warning for a sysadmin login = %q, want the fixed note", w)
+	}
+}
+
+// Control: a rights check that fails for a permission reason is still a refusal: the connection is closed and nothing is sampled.
+func TestPermissionFailureOfTheRightsCheckStillClosesAndDenies(t *testing.T) {
+	gc := &genConnector{roleErr: mssql.Error{Number: 229, Message: "The SELECT permission was denied"}}
+	db := newGenDB(t, gc)
+	_, err := DBQueryer{DB: db}.Query(context.Background(), Statements["bb:schedulers"])
+	if err == nil {
+		t.Fatal("a login whose rights check was denied sampled")
+	}
+	if !IsCeilingFailure(err) || Classify(err).Code != CodePermission {
+		t.Fatalf("error = %v, want a permission failure that keeps its C8 origin", err)
+	}
+	gens := gc.generations()
+	if len(gens) == 0 {
+		t.Fatal("no connection was made")
+	}
+	for _, g := range gens {
+		if !g.isClosed() {
+			t.Error("a connection whose rights check was denied stayed open")
+		}
+		for _, text := range g.texts() {
+			if text == Statements["bb:schedulers"] {
+				t.Fatalf("the sampler ran after a denied rights check: %v", g.texts())
+			}
+		}
 	}
 }
 

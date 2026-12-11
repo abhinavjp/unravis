@@ -43,10 +43,21 @@ func requireNoStripAdvice(t *testing.T, what, text string) {
 	}
 }
 
+// warningTextWithoutPath is the warning text with its path taken out (the " (path)" tail, then any other mention of the path). A
+// temp directory name such as TestXResecure... must not trip the scan for forbidden words.
+func warningTextWithoutPath(w SetupWarning) string {
+	text := w.Text
+	if w.Path != "" {
+		text = strings.ReplaceAll(text, " ("+w.Path+")", "")
+		text = strings.ReplaceAll(text, w.Path, "")
+	}
+	return text
+}
+
 func requireWarningsClean(t *testing.T, warnings []SetupWarning) {
 	t.Helper()
 	for i, w := range warnings {
-		requireNoStripAdvice(t, "warning text", w.Text)
+		requireNoStripAdvice(t, "warning text", warningTextWithoutPath(w))
 		requireNoStripAdvice(t, "warning code", w.Code)
 		requireNoStripAdvice(t, "warning account", w.Account)
 		requireNoStripAdvice(t, "warning kind", w.Kind)

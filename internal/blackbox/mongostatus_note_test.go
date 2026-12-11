@@ -12,6 +12,12 @@ import (
 	"api-audit-explorer/internal/bbmongo"
 )
 
+const (
+	mongoNoteUnchecked = "Unravis could not check what this user can do. Unravis still only reads."
+	mongoNoteOpen      = "This MongoDB user can do more than read server figures. Extra capabilities include "
+	mongoNoteClose     = ". Unravis still only reads."
+)
+
 // One action for each capability phrase RightsWarning can write, plus one that falls to its default.
 var mongoNoteActions = []string{
 	"find", "insert", "dropCollection", "createCollection", "createUser", "shutdown", "killop", "anyAction", "listCollections", "someFutureAction",
@@ -26,13 +32,13 @@ func TestValidMongoNoteMatchesRightsWarning(t *testing.T) {
 		if note == "" || !ValidMongoNote(note) {
 			t.Fatalf("RightsWarning for %q = %q, ValidMongoNote rejects it", action, note)
 		}
-		for _, c := range mongoNoteCapabilities {
+		for _, c := range bbmongo.CapabilityPhrases() {
 			if strings.Contains(note, c) {
 				covered[c] = true
 			}
 		}
 	}
-	for _, c := range mongoNoteCapabilities {
+	for _, c := range bbmongo.CapabilityPhrases() {
 		if !covered[c] {
 			t.Fatalf("capability %q is not produced by any action: the list is out of step with bbmongo", c)
 		}
@@ -45,6 +51,46 @@ func TestValidMongoNoteMatchesRightsWarning(t *testing.T) {
 	unchecked := bbmongo.RightsWarning(mongoDoc(t, bson.D{{Key: "ok", Value: 1}}))
 	if !ValidMongoNote(unchecked) {
 		t.Fatalf("the could-not-check note %q is rejected", unchecked)
+	}
+}
+
+// Every subset of the capability phrases, written as RightsWarning writes it (sorted, ", " between), is accepted.
+func TestValidMongoNoteAcceptsEveryPhraseCombination(t *testing.T) {
+	phrases := bbmongo.CapabilityPhrases()
+	for mask := 1; mask < 1<<len(phrases); mask++ {
+		var picked []string
+		for i, p := range phrases {
+			if mask&(1<<i) != 0 {
+				picked = append(picked, p)
+			}
+		}
+		note := mongoNoteOpen + strings.Join(picked, ", ") + mongoNoteClose
+		if !ValidMongoNote(note) {
+			t.Fatalf("combination rejected: %q", note)
+		}
+	}
+}
+
+func TestValidMongoNoteRefusesNamesAndLongText(t *testing.T) {
+	for _, s := range []string{
+		mongoNoteOpen + "dropCollection" + mongoNoteClose,
+		mongoNoteOpen + "reading database documents, dropCollection" + mongoNoteClose,
+		mongoNoteOpen + "reading database documents, " + mongoNoteClose,
+		mongoNoteOpen + "deleting collections" + mongoNoteClose,
+		mongoNoteOpen + "deleting collections, databases or indexes, and more" + mongoNoteClose,
+		mongoNoteOpen + strings.Repeat("reading database documents, ", 500) + mongoNoteClose,
+		strings.Repeat("x", 100000),
+	} {
+		if ValidMongoNote(s) {
+			t.Fatalf("accepted: %.80q", s)
+		}
+	}
+	for _, c := range bbmongo.CapabilityPhrases() {
+		for _, name := range []string{"dropCollection", "anyAction", "root", "clusterAdmin", "createUser"} {
+			if strings.Contains(c, name) {
+				t.Fatalf("phrase %q carries the name %q", c, name)
+			}
+		}
 	}
 }
 
