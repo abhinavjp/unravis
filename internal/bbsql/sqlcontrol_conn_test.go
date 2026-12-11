@@ -20,6 +20,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -245,9 +246,9 @@ func TestEveryGenerationProvesCeilingFirst(t *testing.T) {
 	}
 }
 
-// TestOverprivilegedGenerationNeverSamples: a generation whose ceiling proof
-// refuses is closed, the error keeps the fixed code and C8 origin, and no
-// sampler text ever reaches it.
+// TestOverprivilegedGenerationNeverSamples (rc.90, warn and allow): a generation whose ceiling proof finds extra
+// rights is NOT refused. The controls still run first, the connection stays open and the sampler goes through, and the
+// proof's error carries the fixed wide-rights warning (never a refusal).
 func TestOverprivilegedGenerationNeverSamples(t *testing.T) {
 	role := Row{}
 	for _, name := range ceilingRoleNames {
@@ -257,31 +258,31 @@ func TestOverprivilegedGenerationNeverSamples(t *testing.T) {
 	gc := &genConnector{roleOverride: role}
 	db := newGenDB(t, gc)
 	q := DBQueryer{DB: db}
-	_, err := q.Query(context.Background(), Statements["bb:schedulers"])
-	if err == nil {
-		t.Fatal("an over-privileged generation was admitted")
+	if _, err := q.Query(context.Background(), Statements["bb:schedulers"]); err != nil {
+		t.Fatalf("a login with extra rights was refused: %v", err)
 	}
-	var e *Error
-	if !errors.As(err, &e) || e.Code != CodeTooManyRights {
-		t.Fatalf("err = %v, want too-many-rights", err)
+	gens := gc.generations()
+	if len(gens) != 1 {
+		t.Fatalf("generations = %d, want 1", len(gens))
 	}
-	if !IsCeilingFailure(err) {
-		t.Fatalf("the admission error lost its C8 origin: %v", err)
+	texts := gens[0].texts()
+	if len(texts) < 2 || texts[0] != Statements["bb:ceiling_role"] {
+		t.Fatalf("the rights check did not run first: %v", texts)
 	}
-	for _, g := range gc.generations() {
-		if !g.isClosed() {
-			t.Errorf("gen %d was not closed after a failed admission", g.id)
-		}
-		for _, text := range g.texts() {
-			if text != Statements["bb:ceiling_role"] && text != Statements["bb:ceiling_perms"] {
-				t.Errorf("gen %d sent a sampler on an unproved session: %q", g.id, text)
-			}
-		}
+	if texts[len(texts)-1] != Statements["bb:schedulers"] {
+		t.Fatalf("the sampler did not run on the wide login: %v", texts)
+	}
+	if gens[0].isClosed() {
+		t.Error("the connection of a wide login was closed")
+	}
+	// The proof itself still names the extra rights, as a warning the callers show.
+	if w := RightsWarning(CheckCeiling(context.Background(), &ceilingFake{role: []Row{role}})); w == "" {
+		t.Error("no wide-rights warning for a sysadmin login")
 	}
 }
 
-// TestUnreadableProofLatchesOrigin: an unreadable proof (NULL flag) at
-// admission keeps the generic public code but the C8 origin (W9-03).
+// TestUnreadableProofLatchesOrigin (rc.90): an unreadable proof (NULL flag) at admission is "could not check", a warning:
+// the connection is admitted. The proof error still has the C8 origin and the generic public code.
 func TestUnreadableProofLatchesOrigin(t *testing.T) {
 	role := Row{}
 	for _, name := range ceilingRoleNames {
@@ -290,12 +291,18 @@ func TestUnreadableProofLatchesOrigin(t *testing.T) {
 	role["perm_empty"] = nil // unreadable
 	gc := &genConnector{roleOverride: role}
 	db := newGenDB(t, gc)
-	_, err := DBQueryer{DB: db}.Query(context.Background(), Statements["bb:schedulers"])
+	if _, err := (DBQueryer{DB: db}).Query(context.Background(), Statements["bb:schedulers"]); err != nil {
+		t.Fatalf("an unreadable proof refused the login: %v", err)
+	}
+	err := CheckCeiling(context.Background(), &ceilingFake{role: []Row{role}})
 	if err == nil || !IsCeilingFailure(err) {
-		t.Fatalf("unreadable proof: %v, want a C8-origin failure", err)
+		t.Fatalf("unreadable proof: %v, want a C8-origin error", err)
 	}
 	if Classify(err).Code != CodeFailed {
 		t.Fatalf("public code = %q, want the generic failed", Classify(err).Code)
+	}
+	if w := RightsWarning(err); !strings.Contains(w, "could not check") {
+		t.Fatalf("warning = %q, want could-not-check", w)
 	}
 }
 

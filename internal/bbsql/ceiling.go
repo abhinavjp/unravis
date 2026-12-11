@@ -211,12 +211,12 @@ func ceilingName(v any) (string, bool) {
 
 // RightsWarning explains an advisory result of the rights inspection.
 func RightsWarning(err error) string {
- switch {
- case errors.Is(err, ErrTooManyRights):
-  return "This SQL login has more rights than it needs to read server figures. Unravis still only reads."
- case IsCeilingFailure(err) && Classify(err).Code != CodeLoginFailed:
-  return "Unravis could not check all SQL login rights. Unravis still only reads."
- default:
-  return ""
- }
+	switch {
+	case errors.Is(err, ErrTooManyRights):
+		return "This SQL login has more rights than it needs to read server figures. Unravis still only reads."
+	case IsCeilingFailure(err) && Classify(err).Code != CodeLoginFailed:
+		return "Unravis could not check all SQL login rights. Unravis still only reads."
+	default:
+		return ""
+	}
 }

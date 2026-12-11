@@ -99,29 +99,45 @@ func TestCheckListDatabasesIsOptional(t *testing.T) {
 	}
 }
 
-func TestCheckRefusesWideUnlessAccepted(t *testing.T) {
+func TestCheckWarnsOnWideNeverRefuses(t *testing.T) {
 	wide := func() *fakeMongo {
 		f := okMongo(t)
 		f.replies[bbmongo.CmdConnectionStatus] = statusReply(t, bson.A{"find", "insert"}, bson.D{{Key: "db", Value: "shop"}, {Key: "collection", Value: ""}})
 		return f
 	}
+	// Without the accept flag the login passes, the figures are still proved, and the warning names what it can do.
 	f := wide()
-	if _, _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoTooWide) {
-		t.Fatalf("err = %v", err)
+	n, _, warning, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false)
+	if err != nil || n != 2 {
+		t.Fatalf("wide login refused: n=%d err=%v", n, err)
 	}
+	if !strings.Contains(warning, "reading database documents") || !strings.Contains(warning, "writing database documents") || !strings.Contains(warning, "Unravis still only reads") {
+		t.Errorf("warning = %q", warning)
+	}
+	if strings.Contains(warning, "shop") {
+		t.Errorf("the warning carries a database name: %q", warning)
+	}
+	sawStatus := false
 	for _, c := range f.sent {
-		if c == bbmongo.CmdServerStatus {
-			t.Error("serverStatus sent after a too-wide verdict")
-		}
+		sawStatus = sawStatus || c == bbmongo.CmdServerStatus
 	}
-	if _, _, _, err := mongoCheckWith(dialer(wide(), nil), "db.example.test:27017", checkUser, checkPass, "", true); err != nil {
-		t.Errorf("accepted account refused: %v", err)
+	if !sawStatus {
+		t.Error("serverStatus was not proved for a wide login")
 	}
-	// a reply with no privilege list cannot be proved small
+	// The old flag is accepted and changes nothing.
+	if _, _, w2, err := mongoCheckWith(dialer(wide(), nil), "db.example.test:27017", checkUser, checkPass, "", true); err != nil || w2 != warning {
+		t.Errorf("with the old flag: err=%v warning=%q", err, w2)
+	}
+	// A reply with no privilege list cannot be checked: a warning, not a refusal.
 	f = okMongo(t)
 	f.replies[bbmongo.CmdConnectionStatus] = rawOf(t, bson.D{{Key: "ok", Value: 1}})
-	if _, _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoTooWide) {
-		t.Errorf("no list: %v", err)
+	_, _, w3, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false)
+	if err != nil || !strings.Contains(w3, "could not check what this user can do") {
+		t.Errorf("no list: err=%v warning=%q", err, w3)
+	}
+	// A narrow login carries no warning.
+	if _, _, w4, err := mongoCheckWith(dialer(okMongo(t), nil), "db.example.test:27017", checkUser, checkPass, "", false); err != nil || w4 != "" {
+		t.Errorf("narrow login: err=%v warning=%q", err, w4)
 	}
 }
 

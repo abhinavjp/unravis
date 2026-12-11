@@ -148,23 +148,37 @@ func TestMissingViewAnyDatabaseAlone(t *testing.T) {
 }
 
 func TestTooManyRightsRefusedWithReadOnlyLoginScript(t *testing.T) {
+	// rc.90: extra rights are a warning, never a refusal. The login is ready, the rights line is a warning that says
+	// Unravis still only reads, and the read-only login script is still on offer as a choice.
 	f := goodFake()
 	f.role["sysadmin"] = int64(1)
 	r := Run(context.Background(), f, nil)
-	if r.Ready || r.Verdict != VerdictTooMany || state(r, CheckRights) != Failed {
+	if !r.Ready || r.Verdict != VerdictReady || state(r, CheckRights) != Warning {
 		t.Fatalf("%+v", r)
 	}
-	if !strings.Contains(r.Script, "CREATE LOGIN [unravis_reader]") || strings.Contains(r.Script, "GRANT CONTROL") {
-		t.Fatalf("script:\n%s", r.Script)
+	for _, c := range r.Checks {
+		if c.ID == CheckRights && (!strings.Contains(c.Detail, "more rights") || !strings.Contains(c.Detail, "still only reads")) {
+			t.Fatalf("rights detail %q", c.Detail)
+		}
+	}
+	script := ReadOnlyLoginScript(15)
+	if !strings.Contains(script, "CREATE LOGIN [unravis_reader]") || strings.Contains(script, "GRANT CONTROL") {
+		t.Fatalf("script:\n%s", script)
 	}
 }
 
 func TestUnreadableRightsFailClosed(t *testing.T) {
+	// rc.90: rights that cannot be read are "could not check", a warning. The read checks decide whether the login works.
 	f := goodFake()
 	f.role["perm_empty"] = int64(1)
 	r := Run(context.Background(), f, nil)
-	if r.Ready || r.Verdict != VerdictUnreadable {
+	if !r.Ready || r.Verdict != VerdictReady || state(r, CheckRights) != Warning {
 		t.Fatalf("%+v", r)
+	}
+	for _, c := range r.Checks {
+		if c.ID == CheckRights && !strings.Contains(c.Detail, "could not check") {
+			t.Fatalf("rights detail %q", c.Detail)
+		}
 	}
 }
 

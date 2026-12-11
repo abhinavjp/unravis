@@ -53,8 +53,15 @@ const (
 	reasonMongoRemoteEncryption = "mongo-remote-encryption-needed"
 )
 
+// mongoUnknownReasonSentence is the one answer for a reason this build has no sentence for: it still says what to do.
+const mongoUnknownReasonSentence = "The Mongo command could not be completed. Run it again in an administrator PowerShell; if it fails again, run unravis-blackbox status and check that MongoDB is running."
+
 func (a answer) failMongo(reason string) int {
-	return a.failMongoWithWords(reason, mongoReasonSentences[reason])
+	msg, ok := mongoReasonSentences[reason]
+	if !ok || msg == "" {
+		msg = mongoUnknownReasonSentence
+	}
+	return a.failMongoWithWords(reason, msg)
 }
 
 func (a answer) failMongoWithWords(reason, msg string) int {

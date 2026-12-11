@@ -147,15 +147,17 @@ func Run(ctx context.Context, q Querier, connectErr error) Report {
 	viewAnyDB = num(rows[0]["view_any_db"]) == 1
 	rep.Checks = append(rep.Checks, Check{CheckConnect, Passed, "Reach the server and sign in", "Connected" + versionWords(rep.Version) + "."})
 
- // Rights inspection is advisory. The read statements below establish whether the login works.
- cerr := bbsql.CheckCeiling(ctx, adapter{q})
- if cerr == nil {
-  rep.Checks = append(rep.Checks, Check{CheckRights, Passed, "Server rights checked", "Only connect and view server state."})
- } else {
-  warning := bbsql.RightsWarning(cerr)
-  if warning == "" { warning = "Unravis could not check all SQL login rights. Unravis still only reads." }
-  rep.Checks = append(rep.Checks, Check{CheckRights, Warning, "Server rights checked", warning})
- }
+	// Rights inspection is advisory (rc.90). The read statements below establish whether the login works.
+	cerr := bbsql.CheckCeiling(ctx, adapter{q})
+	if cerr == nil {
+		rep.Checks = append(rep.Checks, Check{CheckRights, Passed, "Server rights checked", "Only connect and view server state."})
+	} else {
+		warning := bbsql.RightsWarning(cerr)
+		if warning == "" {
+			warning = "Unravis could not check all SQL login rights. Unravis still only reads."
+		}
+		rep.Checks = append(rep.Checks, Check{CheckRights, Warning, "Server rights checked", warning})
+	}
 	// Read access: run each fixed read statement once.
 	var denied, other []string
 	for _, s := range samplers {
@@ -180,8 +182,10 @@ func Run(ctx context.Context, q Querier, connectErr error) Report {
 		rep.Checks = append(rep.Checks, Check{CheckRead, Passed, "Can read the activity views", "Running requests, waits, schedulers, memory grants, tempdb and file times were all readable."})
 	case missingState:
 		right := "VIEW SERVER STATE"
- if major >= 16 { right = "VIEW SERVER PERFORMANCE STATE" }
- d := "The login is missing " + right + ". Ask a SQL administrator to run the displayed grant."
+		if major >= 16 {
+			right = "VIEW SERVER PERFORMANCE STATE"
+		}
+		d := "The login is missing " + right + ". Ask a SQL administrator to run the displayed grant."
 		if len(denied) > 0 {
 			d = "Refused: " + strings.Join(denied, ", ") + ". " + d
 		}

@@ -181,7 +181,7 @@ func TestSetMongoBothSourcesRefused(t *testing.T) {
 	}
 }
 
-func TestSetMongoWideRefusedUnlessAccepted(t *testing.T) {
+func TestSetMongoWideSavesWithWarning(t *testing.T) {
 	wide := func() *fakeMongo {
 		f := okMongo(t)
 		f.replies[bbmongo.CmdConnectionStatus] = statusReply(t, bson.A{"find", "insert"}, bson.D{{Key: "db", Value: "shop"}, {Key: "collection", Value: ""}})
@@ -192,24 +192,27 @@ func TestSetMongoWideRefusedUnlessAccepted(t *testing.T) {
 			return mongoCheckTLS(dialer(f, nil), cred)
 		}
 	}
+	// No flag: saved, with the warning code and a sentence naming what the user can do.
 	r, path, _ := redisRig(t, credJSON("alice", "pw"))
 	r.d.mongoCheck = real(wide())
 	c, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, mongoAddr, "--credential-stdin", "--json")
-	if c != exitFail || !strings.Contains(out, reasonMongoTooWide) || bbmongo.HasCredential(mongoDir(r, path)) {
-		t.Fatalf("wide without accept: %d %s", c, out)
+	if c != 0 || !bbmongo.HasCredential(mongoDir(r, path)) || !strings.Contains(out, `"saved":true`) || !strings.Contains(out, `"wideWarned":true`) ||
+		!strings.Contains(out, `"wide-rights"`) || !strings.Contains(out, "writing database documents") {
+		t.Fatalf("wide without the flag: %d %s", c, out)
 	}
+	// The old flag still works and is harmless.
 	r, path, _ = redisRig(t, credJSON("alice", "pw"))
 	r.d.mongoCheck = real(wide())
 	c, out, _ = r.do("set-mongo-credentials", "--config", path, mongoAddrF, mongoAddr, "--credential-stdin", "--accept-wide", "--json")
-	got, found, err := bbmongo.LoadCredential(mongoDir(r, path), testSealer{})
-	if c != 0 || err != nil || !found || !got.AcceptWide {
-		t.Fatalf("wide with accept: %d %s %v %v", c, out, found, err)
+	_, found, err := bbmongo.LoadCredential(mongoDir(r, path), testSealer{})
+	if c != 0 || err != nil || !found || !strings.Contains(out, `"wide-rights"`) {
+		t.Fatalf("wide with the old flag: %d %s %v %v", c, out, found, err)
 	}
 }
 
 func TestSetMongoNoSecretInAnyAnswer(t *testing.T) {
 	leak := errors.New("failed for " + markUser + " " + markPass)
-	reasons := []error{nil, errMongoInvalid, errMongoUnreachable, errMongoRefused, errMongoTooWide, errMongoCannotRead, bbmongo.ErrAddress, leak}
+	reasons := []error{nil, errMongoInvalid, errMongoUnreachable, errMongoRefused, errMongoCannotRead, bbmongo.ErrAddress, leak}
 	for _, asJSON := range []bool{true, false} {
 		for _, cerr := range reasons {
 			for _, handover := range []bool{false, true} {
@@ -258,7 +261,7 @@ func assertNoMongoSecret(t *testing.T, texts ...string) {
 }
 
 func TestSetMongoSavesNothingOnFailure(t *testing.T) {
-	for _, cerr := range []error{errMongoInvalid, errMongoUnreachable, errMongoRefused, errMongoTooWide, errMongoCannotRead, errors.New("other")} {
+	for _, cerr := range []error{errMongoInvalid, errMongoUnreachable, errMongoRefused, errMongoCannotRead, errors.New("other")} {
 		r, path, _ := redisRig(t, credJSON("alice", "pw"))
 		r.d.mongoCheck = (&mongoCall{err: cerr}).fn
 		c, _, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, mongoAddr, "--credential-stdin", "--json")

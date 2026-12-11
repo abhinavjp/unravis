@@ -1335,9 +1335,8 @@ func TestTruncatedFlagReachesTheLine(t *testing.T) {
 	}
 }
 
-// TestUnreadableCeilingProofLatchesImmediately: an unreadable C8 proof carries
-// the generic failed code but a C8 origin, so the runner latches denied on the
-// first tick instead of backing off for ten (W9-03).
+// TestUnreadableCeilingProofLatchesImmediately (rc.90): an unreadable C8 proof is "could not check what this login can
+// do", a warning. The tick succeeds, the sampler runs, and nothing latches denied or auto-off.
 func TestUnreadableCeilingProofLatchesImmediately(t *testing.T) {
 	now := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
 	q := &recQuery{replies: map[string][]Row{Statements["bb:waits"]: fakeWaitRows(1)}}
@@ -1351,12 +1350,15 @@ func TestUnreadableCeilingProofLatchesImmediately(t *testing.T) {
 		now:      now,
 		samplers: []Sampler{baseSampler("bb:waits", "waits")},
 	})
-	if err := r.Tick(now); err == nil {
-		t.Fatal("tick succeeded with an unreadable ceiling proof")
+	if err := r.Tick(now); err != nil {
+		t.Fatalf("tick failed on an unreadable rights proof: %v", err)
 	}
 	st := r.CurrentState()
-	if !st.AutoOff || st.State != StateDenied {
-		t.Fatalf("state = %+v, want auto-off/denied after one unreadable proof", st)
+	if st.AutoOff || st.State == StateDenied {
+		t.Fatalf("state = %+v, want recording to go on after an unreadable proof", st)
+	}
+	if got := q.countID("bb:waits"); got != 1 {
+		t.Errorf("%d sampler statements sent, want 1", got)
 	}
 }
 

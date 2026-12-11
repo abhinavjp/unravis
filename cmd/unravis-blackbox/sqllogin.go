@@ -39,7 +39,7 @@ const (
 
 func init() {
 	sqlReasonSentences[reasonLoginInvalid] = "The SQL login settings are not valid. Check the server name, login and password."
-	sqlReasonSentences[reasonLoginSave] = "The SQL login could not be saved or removed."
+	sqlReasonSentences[reasonLoginSave] = "The SQL login could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space."
 	sqlReasonSentences[reasonLoginNoSQL] = "Install the SQL service first (install-sql). The login is saved inside its locked folder."
 }
 

@@ -1,7 +1,7 @@
 package main
 
 // mongocheck.go: the connect test of set-mongo-credentials. It logs in, reads the account's own privileges with
-// connectionStatus, reports extra rights and proves serverStatus is allowed.
+// connectionStatus, reports extra rights as a warning (never a refusal) and proves serverStatus is allowed.
 
 import (
 	"context"
@@ -97,7 +97,10 @@ func checkOnce(ctx context.Context, dial mongoDialer, cred bbmongo.Credential) (
 	if _, err := s.Run(ctx, bbmongo.CmdHello); err != nil {
 		return 0, "", mapMongoErr(err)
 	}
-	status, _ := s.Run(ctx, bbmongo.CmdConnectionStatus)
+	status, err := s.Run(ctx, bbmongo.CmdConnectionStatus)
+	if err != nil && !errors.Is(err, bbmongo.ErrNoAccess) {
+		return 0, "", mapMongoErr(err) // refused, untrusted, TLS and unreachable keep their own answers
+	}
 	warning := bbmongo.RightsWarning(status)
 	if _, err := s.Run(ctx, bbmongo.CmdServerStatus); err != nil {
 		if errors.Is(err, bbmongo.ErrNoAccess) {

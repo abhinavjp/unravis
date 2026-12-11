@@ -266,7 +266,10 @@ func (g *mongoGroup) connect() string {
 	g.setSession(s)
 	ctx, cancel := context.WithTimeout(context.Background(), mongoLiveness)
 	defer cancel()
-	status, _ := s.Run(ctx, bbmongo.CmdConnectionStatus)
+	status, err := s.Run(ctx, bbmongo.CmdConnectionStatus)
+	if err != nil {
+		return g.hold(failState(err))
+	}
 	g.warning = bbmongo.RightsWarning(status)
 	g.wide = g.warning != ""
 	raw, err := s.Run(ctx, bbmongo.CmdHello)

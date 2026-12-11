@@ -11,11 +11,11 @@
 package dbcheck
 
 import (
- "net"
- "strconv"
- "strings"
- "time"
- "unicode"
+	"net"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
 )
 
 // Budget is how long one check may take before it answers "timeout".
@@ -76,39 +76,57 @@ type NextStep struct {
 
 // Result is the whole answer. OK is true only for ReasonOK.
 type Result struct {
- Fix string `json:"fix,omitempty"`
- Warnings []Warning `json:"warnings,omitempty"`
 	OK         bool     `json:"ok"`
 	Kind       string   `json:"kind"`
 	ReasonCode string   `json:"reasonCode"`
 	Plain      string   `json:"plain"`
 	NextStep   NextStep `json:"nextStep"`
+	// Fix is an additive hint: the one command or button that fixes the reason. Empty when nothing needs fixing.
+	Fix string `json:"fix,omitempty"`
+	// Warnings are things worth knowing that did not stop the check (for example a login with more rights than it needs).
+	Warnings []Warning `json:"warnings,omitempty"`
 	// Version is the server version number when the check read it (SQL Server, Redis). Never a name or an address.
 	Version string `json:"version,omitempty"`
 	// TookMs is how long the check ran, in milliseconds.
 	TookMs int64 `json:"tookMs"`
 }
 
+// Warning is one fixed notice that travels with an answer that still passed.
 type Warning struct {
- Code string `json:"code"`
- Text string `json:"text"`
+	Code string `json:"code"`
+	Text string `json:"text"`
 }
 
-// SQLServiceNotInstalled reports the recorder check without implying that the typed server was contacted.
+// WideRightsCode is the stable code of the wide-rights warning on every surface.
+const WideRightsCode = "wide-rights"
+
+// WithWideRightsWarning adds the wide-rights warning to a passing answer. The text is the caller's fixed sentence.
+func (r Result) WithWideRightsWarning(text string) Result {
+	r.Warnings = append(r.Warnings, Warning{Code: WideRightsCode, Text: text})
+	return r
+}
+
+// SQLServiceNotInstalledFix is the one next step when the recorder's SQL service is not installed.
+const SQLServiceNotInstalledFix = "Install it with: unravis-blackbox setup-sql, or the Set up SQL recording button."
+
+// SQLServiceNotInstalled reports the recorder check without implying that the typed server was contacted. The reason
+// code is the unchanged not_set_up; only the sentence and the additive Fix say what was checked.
 func SQLServiceNotInstalled(host string, port int) Result {
- res := Build(KindSQL, ReasonNotSetUp, "")
- res.Fix = "Install it with: unravis-blackbox setup-sql, or the Set up SQL recording button."
- res.Plain = "The recorder's SQL service is not installed on this PC, so it has not read SQL Server yet. " + res.Fix
- host = strings.TrimSpace(host)
- if host != "" && len(host) <= 255 && strings.IndexFunc(host, func(r rune) bool {
-  return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".-_:[]", r)
- }) == -1 {
-  if port > 0 && port <= 65535 { host = net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port)) }
-  res.Plain += " Requested address: " + host + "."
- } else if host == "" && port > 0 && port <= 65535 {
-  res.Plain += " Requested port: " + strconv.Itoa(port) + "."
- }
- return res
+	res := Build(KindSQL, ReasonNotSetUp, "")
+	res.Fix = SQLServiceNotInstalledFix
+	res.Plain = "The recorder's SQL service is not installed on this PC, so it has not read SQL Server yet. " + res.Fix
+	host = strings.TrimSpace(host)
+	if host != "" && len(host) <= 255 && strings.IndexFunc(host, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".-_:[]", r)
+	}) == -1 {
+		if port > 0 && port <= 65535 {
+			host = net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))
+		}
+		res.Plain += " Requested address: " + host + "."
+	} else if host == "" && port > 0 && port <= 65535 {
+		res.Plain += " Requested port: " + strconv.Itoa(port) + "."
+	}
+	return res
 }
 
 var kindWord = map[string]string{KindSQL: "SQL Server", KindRedis: "Redis", KindMongo: "MongoDB"}
@@ -171,8 +189,9 @@ func Build(kind, reason, version string) Result {
 		res.Plain = "The sign-in works, but the database refused a read the recorder needs."
 		res.NextStep = NextStep{"Copy the fix for the server admin", ActionCopyFixScript}
 	case ReasonTooManyRights:
-		res.Plain = "The sign-in works, but this login can change data. The Blackbox only accepts a login that can read."
-		res.NextStep = NextStep{"Use a read-only login", ActionChangeSaved}
+		// rc.90: kept for old pages and files. It is a warning, not a refusal: nothing needs to change.
+		res.Plain = "The sign-in works. This login can do more than read, which is only a warning: Unravis still only reads."
+		res.NextStep = NextStep{"Check again", ActionRetry}
 	case ReasonDriverTooOld:
 		res.Plain = "The server was reached, but its version is one this app cannot read yet."
 		res.NextStep = NextStep{"Ask the server admin about the version", ActionAskServerAdmin}

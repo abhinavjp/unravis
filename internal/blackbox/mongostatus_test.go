@@ -86,15 +86,14 @@ func TestMongoStatusWrittenOnlyOnChange(t *testing.T) {
 
 func TestMongoStatusReplicaSetAndWideFlags(t *testing.T) {
 	r := newMongoRig(t, false)
-	c := mongoTestCredential()
-	c.AcceptWide = true
-	r.saveCredential(c)
+	r.saveCredential(mongoTestCredential()) // no accept flag: a wide login is a warning, not a refusal
+	r.fake.replies[bbmongo.CmdConnectionStatus] = mongoPrivs(t, bson.D{{Key: "anyResource", Value: true}}, "anyAction")
 	r.fake.replies[bbmongo.CmdHello] = mongoDoc(t, bson.D{{Key: "setName", Value: "rs0"}, {Key: "ok", Value: 1}})
 	g := r.group()
 	t.Cleanup(func() { _ = g.Close() })
 	r.collect(g)
 	if st := ReadMongoStatus(r.cfg.Folder, r.clock); st.State != MongoOK || !st.ReplicaSet || !st.Wide {
-		t.Fatalf("replica set and accepted wide were not written: %+v", st)
+		t.Fatalf("replica set and the wide warning were not written: %+v", st)
 	}
 }
 

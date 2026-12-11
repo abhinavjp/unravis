@@ -289,6 +289,10 @@ func (a answer) failSQL(err error) int {
 		stage = "data-folder"
 	case reason == string(blackbox.ReasonExists):
 		stage = "already-installed"
+	case reason == string(blackbox.ReasonNoAdmin):
+		stage = "not-admin" // the stage sentence names the fix: an administrator PowerShell
+	case reason == "not-installed" || reason == "confirm-name":
+		stage = reason
 	}
 	msg, ok := blackbox.SQLStageWords(stage)
 	if !ok {
