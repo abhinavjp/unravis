@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Patterns",
+      "text": "AI tools and the command line can now find the repeating slow episodes the Patterns screen shows: stalls, episodes, users who start the same work again, the minute they begin, and the day a slowdown stepped."
+    }
+  ],
+  "changes": [
+    "New audit patterns command on the command line, with an AI tool and a Code mode function for the same reads. They use the same rules as the Patterns screen and need no reference window."
+  ]
+}

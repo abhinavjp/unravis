@@ -220,7 +220,9 @@ test('partial raw sources cannot be mistaken for a complete prototype capture', 
     { context: null },
   ]) {
     const ui = await render({ ...value, ...partial });
-    assert.match(ui.element('main').innerHTML, /Cannot tell/u);
+    // The desk is planned in this fixture, so the downgrade reads "Needs you; other
+    // conditions are unknown" (collect.mjs) rather than "Cannot tell".
+    assert.match(ui.element('main').innerHTML, /Cannot tell|other conditions are unknown/u);
     assert.equal(ui.element('ask').disabled, false);
   }
 });
@@ -237,7 +239,9 @@ test('complete raw capture cannot turn explicitly unknown numbers into figures o
   const value = await fixtureSnapshot();
   const ui = await render(value);
   const home = ui.element('main').innerHTML;
-  for (const id of ['desk-count', 'col-n-plan', 'col-n-build', 'col-n-check', 'col-n-done']) {
+  // The planned desk (two rows in the capture) is a known count; the lane counts are not.
+  assert.match(home, /data-testid="desk-count"[^>]*>2</u);
+  for (const id of ['col-n-plan', 'col-n-build', 'col-n-check', 'col-n-done']) {
     assert.match(home, new RegExp(`data-testid="${id}"[^>]*>unknown`));
   }
   for (const id of ['verified', 'speed', 'hands']) {

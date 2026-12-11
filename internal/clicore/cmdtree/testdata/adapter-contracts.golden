@@ -6,6 +6,7 @@ operation audit.breakdown | Live query.
 operation audit.compare | Live query.
 operation audit.groups | Cached, no query.
 operation audit.guide | Cached, no query.
+operation audit.patterns | Live query.
 operation audit.requests | Live query.
 operation audit.slowest | Live query.
 operation audit.timeline | Cached, no query.
@@ -56,8 +57,10 @@ operation servers.plan | Plans a pull of one saved folder without doing it: whic
 operation sources.aireadable.list | List the saved MongoDB links by id and label and say which are marked AI-readable, with the marked database...
 operation sources.aireadable.mark | Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one database, one collection a...
 operation sources.aireadable.unmark | Take the AI-readable mark away from one saved MongoDB link, so the AI reader is refused for it.
+operation sources.coverage | Read how complete one connected audit source is for a window of at most 31 days: per kind and day, how many...
 operation sources.import | Save many audit sources at once as links to connections that are already saved in the app (apply false is a...
 operation sources.list | Cached, no query.
+operation sources.show | Read what one connected audit source holds, through the app's own source routes: documents and the newest o...
 operation version | Print the version of the command line and the protocol it speaks.
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
@@ -108,16 +111,19 @@ native servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693
 native sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
 native sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
+native sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 native sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
+native sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 native version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 schema app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 schema app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 schema app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
 schema audit.activity | 70d4f60ef6304b85317a3336021b60a89cf3d38ccb8989fc9236bdfb2e29c55e
 schema audit.breakdown | 0186e0cf844c680d6b63471b7e2c90fed79f352b0341cd618008b1495fad9cf5
-schema audit.compare | 7c24d544632eca491c5e7b6a0f13ad153da761d608ec407d13473b88c5c2e87b
-schema audit.groups | e28ec1ab2bb75ea70c4748e792372213c40b8357136d7c4a50086d6cbfdffeeb
+schema audit.compare | d8790f1b052a43c6ff2164fc1d70d23cfdd2a65c6fe2aed168fc08efadfcae47
+schema audit.groups | 8b99e85c755f60d8a15c4a182aeb11e991df1cf0b6cd902acaa729a0617558ab
 schema audit.guide | 55efa9942d65a17fa93231bb641fdd7c570a6aec682015ded604305c17a9ba52
+schema audit.patterns | 8338ba9c9c114155bdcbaabe34b913f36fd00e4737f4ca05eacee880bbd86a88
 schema audit.requests | 6124577e893fd8eb664ba92ae0b8eb1e6c829f3eb4e330734109b735628e20b8
 schema audit.slowest | 8015bb4598661661098fba55e42204f7cc6ec2335f5da6a7f562028c60d3c0c0
 schema audit.timeline | 0e2e4c3e44786e946a23dfb8b768e9548e0ada4340708e3a0a33100c8358ba9d
@@ -168,14 +174,16 @@ schema servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693
 schema sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
 schema sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
+schema sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
 schema sources.list | e5bbabbdb5308b8c92efae70ec5b2a77d8c8c3acebde9fc293d038ce96a787b1
+schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 schema version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 mcp audit_get_activity | d8c54cc4007b466d1a0aa059698372a997f352f860f5135dd212d6c7f52c0949
 mcp audit_get_guide | 540436cc1dc47abe082e8648943a42a10de714713a6b529cb2e0482413eac124
 mcp audit_list_sources | f7a35478474f751b229197efb64076c5b2b94a2441b54c564cf2945277edb122
-mcp audit_compare | 9d99aa23781c182d8addedb5b383875c1a007c93bf63bbd018545a52c4ef7c7d
-mcp audit_get_groups | 911b26c463e12ea7acaaf75d6ebfe7e2cfa3678e1644ee1b0e37a18f71e6dc2d
+mcp audit_compare | 759072933e95a224c3aeded4a3b2dfb55ebf2d9c0a652a749028a5dfc78c402f
+mcp audit_get_groups | 7f3da1bad183756261bd4c80da159b47a1f2005441a3b4e3db533e435b0e73d5
 mcp audit_get_timeline | 3a3fae15e2124c6ae9830aaf19830d2656bc41f40e7f137a847e45350c3b2512
 mcp audit_compare_timelines | 95ff17b571afcaef73fc7d384de0a0bed42f698dbedfcfba882bb1431e817e6e
 mcp audit_get_requests | 8943f9b276fdfe111d96ffcd52603dc0a7d42a7e2e3f321ceb22f7e9a1a9b5b8
@@ -194,6 +202,9 @@ matrix audit.requests | gui=allow human=allow auto=scoped mcp=scoped sandbox=den
 matrix audit.slowest | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_slowest
 matrix audit.breakdown | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_breakdown
 matrix audit.activity | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_activity
+matrix audit.patterns | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.import | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.aireadable.mark | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.aireadable.unmark | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -278,6 +289,7 @@ command audit.breakdown | unravis audit breakdown
 command audit.compare | unravis audit compare
 command audit.groups | unravis audit groups
 command audit.guide | unravis audit guide
+command audit.patterns | unravis audit patterns
 command audit.requests | unravis audit requests
 command audit.slowest | unravis audit slowest
 command audit.timeline | unravis audit timeline
@@ -328,6 +340,8 @@ command servers.plan | unravis servers plan
 command sources.aireadable.list | unravis sources ai-readable list
 command sources.aireadable.mark | unravis sources ai-readable mark
 command sources.aireadable.unmark | unravis sources ai-readable unmark
+command sources.coverage | unravis sources coverage
 command sources.import | unravis sources import-list
 command sources.list | unravis sources list
+command sources.show | unravis sources show
 command version | unravis version

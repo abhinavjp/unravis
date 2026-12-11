@@ -184,7 +184,7 @@ func TestReadCommandsAcceptARequestFile(t *testing.T) {
 func TestReadFlagsMatchToolSchemas(t *testing.T) {
 	schemas := map[string]map[string]any{}
 	required := map[string][]any{}
-	for _, c := range mcp.Catalog() {
+	for _, c := range allToolCatalog() {
 		in := c["inputSchema"].(map[string]any)
 		schemas[c["name"].(string)] = in["properties"].(map[string]any)
 		req, _ := in["required"].([]any)
@@ -200,7 +200,11 @@ func TestReadFlagsMatchToolSchemas(t *testing.T) {
 	st := &state{}
 	for _, sp := range allReadSpecs() {
 		row, ok := clicap.Lookup(sp.op)
-		if !ok || row.Tool == "" {
+		if !ok {
+			t.Fatalf("%s is not in the matrix", sp.op)
+		}
+		row.Tool = toolOf(row) // audit.patterns (GAP-03) is outside the ten tools, so it has no tool column
+		if row.Tool == "" {
 			t.Fatalf("%s has no tool in the matrix", sp.op)
 		}
 		props, ok := schemas[row.Tool]
@@ -369,4 +373,13 @@ func TestBreakdownColumnsReadTheirOwnFields(t *testing.T) {
 	if !strings.Contains(r.out, "(other: 3 values)") || !strings.Contains(r.out, "hidden-1, hidden-2") || !strings.Contains(r.out, "100 requests in total") {
 		t.Errorf("%q", r.out)
 	}
+}
+
+// allToolCatalog is the catalog of every tool the stdio server registers (name and input schema), not only the ten a host grant reaches.
+func allToolCatalog() []map[string]any {
+	var out []map[string]any
+	for _, bt := range mcp.BindingTools() {
+		out = append(out, map[string]any{"name": bt.Name, "inputSchema": bt.Input})
+	}
+	return out
 }
