@@ -62,6 +62,41 @@ type Hello struct {
 // Attach finds the owner through the locator, opens a verified connection and checks hello. Nothing but hello is sent before the checks
 // pass. Every failure is a command line error with the code of spec 05 3.8.
 func (a Attacher) Attach(ctx context.Context) (*Session, *Error) {
+	s, err := a.locate()
+	if err != nil {
+		return nil, err
+	}
+	body, status, derr := s.get(ctx, "/cli/v1/hello")
+	if derr != nil {
+		return nil, derr
+	}
+	if status != http.StatusOK {
+		return nil, NewError(CodeEndpointUntrusted, "Unravis did not prove who it is. Restart Unravis.", "")
+	}
+	if e := s.checkHello(body); e != nil {
+		return nil, e
+	}
+	return s, nil
+}
+
+// BlackboxRestartPath is the only app CLI endpoint the recorder executable can read.
+const BlackboxRestartPath = "/cli/v1/blackbox-restart"
+
+// BlackboxRestart reads the restart marker over the verified app pipe. A
+// standalone recorder has no app session to attach to.
+func (a Attacher) BlackboxRestart(ctx context.Context) []byte {
+	s, err := a.locate()
+	if err != nil {
+		return nil
+	}
+	body, status, callErr := s.get(ctx, BlackboxRestartPath)
+	if callErr != nil || status != http.StatusOK {
+		return nil
+	}
+	return body
+}
+
+func (a Attacher) locate() (*Session, *Error) {
 	if a.RunDir == nil || a.Prober == nil || a.Dial == nil {
 		return nil, NewError(CodeEndpointUnavailable, "The command line cannot reach Unravis on this system.", "")
 	}
@@ -81,18 +116,7 @@ func (a Attacher) Attach(ctx context.Context) (*Session, *Error) {
 	if !locator.Alive(rec, a.Prober) {
 		return nil, NewError(CodeStaleLocator, "Unravis is not running (the last session ended). Start the app and try again.", "")
 	}
-	s := &Session{a: a, rec: rec}
-	body, status, derr := s.get(ctx, "/cli/v1/hello")
-	if derr != nil {
-		return nil, derr
-	}
-	if status != http.StatusOK {
-		return nil, NewError(CodeEndpointUntrusted, "Unravis did not prove who it is. Restart Unravis.", "")
-	}
-	if e := s.checkHello(body); e != nil {
-		return nil, e
-	}
-	return s, nil
+	return &Session{a: a, rec: rec}, nil
 }
 
 // dialError maps what a failed dial says to a code.
