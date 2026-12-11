@@ -47,7 +47,7 @@ From the `blackbox-reliability-evidence` artifact of workflow runs `48809882413`
 Gaps confirmed on the VM:
 
 - **R03 (folder deleted while running):** before PR 932 the manifest stayed missing and status said no recording (`FM-040`, observed in run 48824798082: folder recreated, samples did not resume within 121 s). PR 932 repairs the folder, manifest and open file while recording; the expectation is now `pass`, so a regression fails the harness.
-- **R04 (corrupt settings):** service stays stopped with no visible reason (`FM-032`).
+- **R04 (corrupt settings):** fixed by PR 935: the service starts from its last-known-good copy and leaves a `settings-fallback` note (`FM-032`). The scenario passes only when the service keeps recording AND the note is in the recording.
 - **R05b (stopped without marker):** status has no start hint (`FM-013`).
 - **R14 (`enable-sql` with no SQL service):** says `"The service is not installed here. Install the Blackbox first."` without naming the SQL service (`FM-007`).
 - **R12 (standard user running `install-sql`):** gets the same wrong sentence instead of `"run as administrator"` (`FM-003`).
