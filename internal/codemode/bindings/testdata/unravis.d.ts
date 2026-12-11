@@ -1,4 +1,4 @@
-// schema_sha256: a0f732f32f1c66d304b5b1065e06b15a438e735abc34607cedba2256e508cb0f
+// schema_sha256: 6d1dcab1d13b2444cbe7edaaabc3677c7a29a9ceac3a169c4cc61cbdff222227
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -16,9 +16,15 @@
 declare namespace unravis {
   type AuditCompareInput = {
     /**
+     * How many ranked groups to return on the first page; default 20, at most 100. Page further with
+     * audit_get_groups.
      * [minimum 1, maximum 100]
      */
     limit?: number;
+    /**
+     * The comparison to run: one to eight sources, the current period and the reference period, and
+     * optional filters.
+     */
     query: {
       /**
        * Optional exact action/job method filter; empty means all
@@ -281,6 +287,8 @@ declare namespace unravis {
   type AuditCompareOutputSuccess = AuditCompareOutputBase & Required<Pick<AuditCompareOutputBase, "answerCounts" | "approximate" | "comparableGroups" | "expiresInSeconds" | "groups" | "groupsWithoutReliableRatio" | "interpretation" | "loadWindows" | "matchedGroups" | "nextOffset" | "offset" | "overview" | "quality" | "query" | "recordedEvents" | "requestVolume" | "resultId" | "rollups" | "sort" | "sources" | "timings" | "totalGroups" | "warnings">> & { error?: never };
   type AuditCompareTimelinesInput = {
     /**
+     * The exact group keys to compare, from audit_compare or audit_get_groups; one to eight, each
+     * different.
      * [minItems 1, maxItems 8, unique items]
      */
     apiKeys: string[];
@@ -377,10 +385,12 @@ declare namespace unravis {
      */
     end: string;
     /**
+     * How many activity rows to return on the page; default 20, at most 100.
      * [minimum 1, maximum 100]
      */
     limit?: number;
     /**
+     * The connected sources to read activity from; one to eight, each different.
      * [minItems 1, maxItems 8, unique items]
      */
     sourceIds: string[];
@@ -479,6 +489,8 @@ declare namespace unravis {
      */
     resultId: string;
     /**
+     * How many of the most frequent values to list before the Other row; 0 or omitted gives 20, at most
+     * 50.
      * [minimum 0, maximum 50]
      */
     top?: number;
@@ -548,10 +560,12 @@ declare namespace unravis {
   type AuditGetBreakdownOutputSuccess = AuditGetBreakdownOutputBase & Required<Pick<AuditGetBreakdownOutputBase, "dim" | "distinct" | "identifiers" | "note" | "other" | "query" | "resultId" | "rows" | "sources" | "total">> & { error?: never };
   type AuditGetGroupsInput = {
     /**
+     * How many groups to return on the page; default 20, at most 100.
      * [minimum 1, maximum 100]
      */
     limit?: number;
     /**
+     * How many matching groups to skip before the page starts; default 0, at most 10000.
      * [minimum 0, maximum 10000]
      */
     offset?: number;
@@ -806,6 +820,7 @@ declare namespace unravis {
      */
     cursor?: string;
     /**
+     * How many requests to return on the page; default 20, at most 100.
      * [minimum 1, maximum 100]
      */
     limit?: number;
@@ -906,6 +921,7 @@ declare namespace unravis {
      */
     cursor?: string;
     /**
+     * How many of the slowest requests to return on the page; default 20, at most 50.
      * [minimum 1, maximum 50]
      */
     limit?: number;

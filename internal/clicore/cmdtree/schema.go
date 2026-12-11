@@ -107,6 +107,7 @@ func (st *state) schemaCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:         "schema [operation]",
 		Short:       "List the operations, or describe one (its input, output and errors)",
+		Example:     "  unravis schema\n  unravis schema audit.compare\n  unravis schema audit.groups -o json",
 		Args:        cobra.MaximumNArgs(1),
 		Annotations: emitting("schema"),
 		RunE: func(c *cobra.Command, args []string) error {

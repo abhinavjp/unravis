@@ -51,6 +51,7 @@ func (st *state) versionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:         "version",
 		Short:       "Print the version of this command line",
+		Example:     "  unravis version\n  unravis version -o json",
 		Args:        cobra.NoArgs,
 		Annotations: emitting("version"),
 		RunE: func(c *cobra.Command, args []string) error {
