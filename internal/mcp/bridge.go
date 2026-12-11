@@ -63,6 +63,8 @@ type Bridge struct {
 	srv *srvLimit
 	// cs is the Cases tools' limit state (cases.go), shared per process for NewLocal bridges like bb and srv.
 	cs *csLimit
+	// sc is the source coverage tool's limit state (source_coverage.go), shared per process for NewLocal bridges like cs.
+	sc *csLimit
 	// op is the ops reader tools' limit state (ops.go), shared per process for NewLocal bridges like cs.
 	op *opLimit
 	// proven is set by New: the client's transport runs the session proof on
@@ -262,7 +264,7 @@ func checkSessionProcess(path string, record sessionRecord) error {
 }
 
 func newBridge(locate locator, client *http.Client, opts ...Option) *Bridge {
-	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}, cs: &csLimit{}, op: &opLimit{}}
+	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}, cs: &csLimit{}, sc: &csLimit{}, op: &opLimit{}}
 	for _, opt := range opts {
 		opt(b)
 	}
@@ -395,7 +397,7 @@ func (b *Bridge) session() (string, string, error) {
 
 func (b *Bridge) request(ctx context.Context, path string, input, output any) error {
 	switch path {
-	case "/api/info", "/api/sources", "/api/analyze", "/api/requests", "/api/activity", "/api/slowest", "/api/breakdown":
+	case "/api/info", "/api/sources", "/api/analyze", "/api/requests", "/api/activity", "/api/slowest", "/api/breakdown", "/api/patterns":
 	default:
 		return coded(CodeInternal, "audit operation is not allowed")
 	}

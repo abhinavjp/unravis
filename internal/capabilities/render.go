@@ -6,7 +6,7 @@ import (
 )
 
 // MaxLLMSLines is the longest llms.txt may be: it is read by an AI client, so it must stay short. 150 held for 24 tools; the two Cases
-// tools (BL-951) took it to 157, so it was 160. The two Disk space tools (FID-22) took it to 164. The four ops reader tools (OPS-R5, two lines each, the need line) took it to 171, so it was 175. The five logs and diag tools and commands (BL-1022, one line each for the tools) took it to 185, so it is 190 now. The next tool group should compact the list (one line per tool for the plain reads) instead of raising this again.
+// tools (BL-951) took it to 157, so it was 160. The two Disk space tools (FID-22) took it to 164. The four ops reader tools (OPS-R5, two lines each, the need line) took it to 171, so it was 175. The five logs and diag tools and commands (BL-1022, one line each for the tools) took it to 185, so it is 190 now. The audit_get_ reads are one line each since the Patterns tool (GAP-03, BL-1075), which kept the limit where it was. The next tool group should compact further instead of raising this.
 const MaxLLMSLines = 190
 
 // opsUsagePrefix starts the usage of every verb of the ops reader.
@@ -43,8 +43,9 @@ func LLMS(m Manifest) string {
 	for _, t := range m.MCP.Tools {
 		heading := fmt.Sprintf("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
-		// Keep the two Disk space entries and the five logs and diag entries (BL-1022) within MaxLLMSLines without dropping their details.
-		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") {
+		// Keep the two Disk space entries, the five logs and diag entries (BL-1022) and the audit_get_ reads (GAP-03 added the ninth) within
+		// MaxLLMSLines without dropping their details.
+		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}

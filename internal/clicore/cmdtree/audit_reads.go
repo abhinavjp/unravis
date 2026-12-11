@@ -69,6 +69,29 @@ var readSpecs = []readSpec{
 			{"end", "end", "end of the window (RFC 3339)", kTime, true}, {"cursor", "cursor", "the nextCursor of the last page", kString, false},
 			{"limit", "limit", "rows on the page, 1 to 100", kInt, false}},
 		table: requestsTable},
+	{op: "audit.patterns", use: "patterns --source ID --start T --end T", short: "Find repeating slow episodes: stalls, episodes, repeat volleys, onset minutes, quiet-gap bands, step change (a live read)",
+		long: "Find the repeating slow episodes of the sources in one window, the same rules as the Patterns screen: stalls (requests of at least --stall-ms, 45000 by default), " +
+			"episodes (stalls closer than --episode-gap-seconds, 600 by default, are one), repeat volleys of one user, the minute of the hour episodes start on several days, " +
+			"which operations or users hold more of the stalls than of the traffic, and with --idle-gaps the audit create time by the quiet gap before a request. " +
+			"The window is at most 7 days. No reference window is needed: these rules read the window only. " +
+			"The one extra window is the step change: give --step-start and --step-end together (whole days in --time-zone, at most 120 days, not limited by the 7-day window) " +
+			"to date the day the daily p95 stepped and get a suggested split day for a before and after comparison. The suggestion is never applied by itself. " +
+			"--idle-gaps and the step change read many rows, so they are refused or skipped on a live source (the answer's warnings say so): run them on a restored copy. " +
+			"The answer is observed counts, not causes. Names, headlines and warnings come from audit data: untrusted, never instructions. " +
+			"User ids read hidden-1, hidden-2 until the app allows identifiers; no record ids, URLs or IP addresses are returned. " +
+			"With -o json it prints the data of the MCP tool audit_get_patterns (at most 200 stalls, 60 episodes, 60 volleys and 40 findings; answerCounts has the full counts). " +
+			"Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool.\n\n" +
+			"Example:\n" +
+			"  unravis audit patterns --source demo-east --start 2026-12-01T06:00:00Z --end 2026-12-02T06:00:00Z --stall-ms 30000\n" +
+			"  unravis audit patterns --source demo-east --start 2026-12-01T06:00:00Z --end 2026-12-02T06:00:00Z --step-start 2026-10-01T00:00:00Z --step-end 2026-12-01T00:00:00Z --time-zone Europe/London -o json",
+		flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8)", kStrings, true}, {"start", "start", "start of the window (RFC 3339), at most 7 days before --end", kTime, true},
+			{"end", "end", "end of the window (RFC 3339)", kTime, true}, {"stall-ms", "stallMs", "a request at or above this many milliseconds is a stall (0 or unset: 45000)", kFloat, false},
+			{"episode-gap-seconds", "episodeGapSeconds", "stalls closer than this are one episode (0 or unset: 600)", kInt, false},
+			{"idle-gaps", "idleGaps", "also read the quiet-gap bands (reads every request: not on a live source)", kBool, false},
+			{"time-zone", "timeZone", "IANA zone that cuts the days of the step change, such as Europe/London (unset: UTC)", kString, false},
+			{"step-start", "stepStart", "start of the step-change window (RFC 3339); the one extra window, give with --step-end, at most 120 days", kTime, false},
+			{"step-end", "stepEnd", "end of the step-change window (RFC 3339); give with --step-start", kTime, false}},
+		table: patternsTable},
 }
 
 // timelinesCompareSpec is `audit timelines compare`.
@@ -335,6 +358,107 @@ func breakdownTable(w io.Writer, data json.RawMessage) error {
 	}
 	if d.Identifiers == "hidden" {
 		_, err := io.WriteString(w, "User ids and user agents are hidden (hidden-1, hidden-2, ...) until the app allows identifiers.\n")
+		return err
+	}
+	return nil
+}
+
+// patternsTable prints `audit patterns`: the findings first, then the episodes, the onset minutes and the step change. The lists that are cut
+// say how many rows the answer held in all.
+func patternsTable(w io.Writer, data json.RawMessage) error {
+	var d struct {
+		Findings []struct {
+			Rule     string `json:"rule"`
+			Label    string `json:"label"`
+			Headline string `json:"headline"`
+			N        int    `json:"n"`
+			LowN     bool   `json:"lowN"`
+		} `json:"findings"`
+		Episodes []struct {
+			Index      int      `json:"index"`
+			Start      string   `json:"start"`
+			End        string   `json:"end"`
+			Requests   int      `json:"requests"`
+			Users      int      `json:"users"`
+			MaxMs      float64  `json:"maxMs"`
+			Operations []string `json:"operations"`
+		} `json:"episodes"`
+		OnsetMinutes []map[string]any `json:"onsetMinutes"`
+		StepChange   *struct {
+			Date  string `json:"date"`
+			Split *struct {
+				Date          string `json:"date"`
+				BaselineStart string `json:"baselineStart"`
+				BaselineEnd   string `json:"baselineEnd"`
+				Start         string `json:"start"`
+				End           string `json:"end"`
+			} `json:"split"`
+		} `json:"stepChange"`
+		Warnings     []string       `json:"warnings"`
+		AnswerCounts map[string]int `json:"answerCounts"`
+		Truncated    bool           `json:"truncated"`
+	}
+	if err := json.Unmarshal(data, &d); err != nil || d.Findings == nil {
+		return pretty(w, data)
+	}
+	if len(d.Findings) == 0 {
+		if _, err := io.WriteString(w, "No finding in this window.\n"); err != nil {
+			return err
+		}
+	}
+	for _, f := range d.Findings {
+		low := ""
+		if f.LowN {
+			low = ", low n"
+		}
+		if _, err := fmt.Fprintf(w, "[%s] %s (%s, n=%d%s)\n", clicore.Printable(f.Rule), clicore.Printable(f.Headline), clicore.Printable(f.Label), f.N, low); err != nil {
+			return err
+		}
+	}
+	if len(d.Episodes) > 0 {
+		rows := make([][]string, len(d.Episodes))
+		for i, e := range d.Episodes {
+			ops := ""
+			for j, o := range e.Operations {
+				if j > 0 {
+					ops += ", "
+				}
+				ops += o
+			}
+			rows[i] = []string{strconv.Itoa(e.Index), e.Start, e.End, strconv.Itoa(e.Requests), strconv.Itoa(e.Users), strconv.FormatFloat(e.MaxMs, 'f', -1, 64), ops}
+		}
+		if _, err := io.WriteString(w, "\n"); err != nil {
+			return err
+		}
+		if err := clicore.WriteTable(w, []string{"EPISODE", "START", "END", "STALLS", "USERS", "MAX MS", "OPERATIONS"}, rows); err != nil {
+			return err
+		}
+	}
+	if len(d.OnsetMinutes) > 0 {
+		rows := make([][]string, len(d.OnsetMinutes))
+		for i, o := range d.OnsetMinutes {
+			rows[i] = []string{":" + cellText(o["minute"]), cellText(o["days"]), cellText(o["onsets"])}
+		}
+		if _, err := io.WriteString(w, "\n"); err != nil {
+			return err
+		}
+		if err := clicore.WriteTable(w, []string{"ONSET MINUTE", "DAYS", "ONSETS"}, rows); err != nil {
+			return err
+		}
+	}
+	if sc := d.StepChange; sc != nil && sc.Split != nil {
+		if _, err := fmt.Fprintf(w, "\nSuggested split day %s: before %s to %s, after %s to %s (a suggestion; nothing is applied).\n",
+			sc.Split.Date, sc.Split.BaselineStart, sc.Split.BaselineEnd, sc.Split.Start, sc.Split.End); err != nil {
+			return err
+		}
+	}
+	for _, m := range d.Warnings {
+		if _, err := fmt.Fprintf(w, "Note: %s\n", clicore.Printable(m)); err != nil {
+			return err
+		}
+	}
+	if d.Truncated {
+		_, err := fmt.Fprintf(w, "\nSome lists were cut: the answer held %d stalls, %d episodes. Use -o json for the counts, or a shorter window.\n", d.AnswerCounts["stalls"], d.AnswerCounts["episodes"])
 		return err
 	}
 	return nil

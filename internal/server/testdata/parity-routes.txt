@@ -1,7 +1,7 @@
 GET /	ui-only	window or tray only
 HEAD /	ui-only	window or tray only
 POST /api/activity	cli	audit.activity
-POST /api/analyze	ui-only	undecided, no plan item yet
+POST /api/analyze	cli	audit.compare
 GET /api/blackbox	cli	blackbox.status
 POST /api/blackbox	ui-only	holds a secret
 POST /api/blackbox/check-connection	ui-only	holds a secret
@@ -166,7 +166,7 @@ GET /api/mcp/profiles	planned	OPS-15
 POST /api/mcp/profiles/{id}/{action}	planned	OPS-15
 POST /api/mcp/resume	planned	OPS-15
 POST /api/mcp/stop	planned	OPS-15
-POST /api/patterns	ui-only	undecided, no plan item yet
+POST /api/patterns	cli	audit.patterns
 POST /api/payload	ui-only	payload
 POST /api/probe/reachable	ui-only	connection credential
 POST /api/record	ui-only	payload
@@ -176,10 +176,10 @@ GET /api/sources	cli	sources.list
 POST /api/sources	ui-only	undecided, no plan item yet
 POST /api/sources/import-list	cli	sources.import
 DELETE /api/sources/{id}	ui-only	undecided, no plan item yet
-GET /api/sources/{id}/coverage	ui-only	undecided, no plan item yet
-GET /api/sources/{id}/fields	ui-only	undecided, no plan item yet
-GET /api/sources/{id}/schema	ui-only	undecided, no plan item yet
-GET /api/sources/{id}/stats	ui-only	undecided, no plan item yet
+GET /api/sources/{id}/coverage	cli	sources.coverage
+GET /api/sources/{id}/fields	cli	sources.show
+GET /api/sources/{id}/schema	cli	sources.show
+GET /api/sources/{id}/stats	cli	sources.show
 GET /api/sql-connections	cli	connections.list
 POST /api/sql-connections	ui-only	connection credential
 POST /api/sql-connections/access	ui-only	connection credential

@@ -28,20 +28,24 @@ func describe(op string) (map[string]any, bool) {
 		return m, true
 	}
 	row, ok := clicap.Lookup(op)
-	if !ok || row.Tool == "" {
+	if !ok {
 		return nil, false
 	}
-	for _, t := range mcp.Catalog() {
-		if t["name"] != row.Tool {
+	tool := toolOf(row)
+	if tool == "" {
+		return nil, false
+	}
+	for _, t := range mcp.BindingTools() {
+		if t.Name != tool {
 			continue
 		}
-		in, _ := t["inputSchema"].(map[string]any)
+		in := t.Input
 		if in != nil {
 			in["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 		}
 		return map[string]any{
 			"operation":   op,
-			"description": t["description"],
+			"description": t.Description,
 			"input":       in,
 			"output":      map[string]any{"type": "object", "description": "The structured result of the tool, without schemaVersion and tool (they are in the envelope)."},
 			"errors":      auditErrors,
@@ -49,6 +53,18 @@ func describe(op string) (map[string]any, bool) {
 		}, true
 	}
 	return nil, false
+}
+
+// ownerReadTools names the tool of a read command that has no tool column in the matrix: it is outside the ten tools a host grant reaches, so
+// only the person's own command line runs it (audit.patterns, GAP-03).
+var ownerReadTools = map[string]string{"audit.patterns": "audit_get_patterns"}
+
+// toolOf is the MCP tool an operation runs, from the matrix or from ownerReadTools.
+func toolOf(r clicap.Row) string {
+	if r.Tool != "" {
+		return r.Tool
+	}
+	return ownerReadTools[r.Op]
 }
 
 // operations lists every operation that can be described, sorted.
@@ -69,7 +85,7 @@ func operations() []opInfo {
 		add(op)
 	}
 	for _, r := range clicap.Rows() {
-		if r.Tool != "" {
+		if toolOf(r) != "" {
 			add(r.Op)
 		}
 	}

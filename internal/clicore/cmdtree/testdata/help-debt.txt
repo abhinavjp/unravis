@@ -4,7 +4,6 @@ unravis app status | no example
 unravis app stop | no example
 unravis audit activity | no example
 unravis audit breakdown | no example
-unravis audit compare | no example
 unravis audit groups | no example
 unravis audit guide | no example
 unravis audit requests | no example

@@ -158,8 +158,8 @@ func TestHostileTextOnlyAtUntrustedPaths(t *testing.T) {
 	}
 	// every tool that carries audit data showed some of it
 	for tool := range toolShapes {
-		// The Blackbox, Connections and Servers tools have no demo data behind the wrapper; blackbox_test.go, servers_test.go and cases_test.go plant hostile text in them.
-		if tool != "audit_get_guide" && !strings.HasPrefix(tool, "blackbox_") && !strings.HasPrefix(tool, "servers_") && !strings.HasPrefix(tool, "cases_") && !strings.HasPrefix(tool, "ops_") && !strings.HasPrefix(tool, "logs_") && !strings.HasPrefix(tool, "diag_") && !strings.HasPrefix(tool, "connections_") && len(seenIn[tool]) == 0 {
+		// The Blackbox, Connections and Servers tools have no demo data behind the wrapper; blackbox_test.go, servers_test.go, cases_test.go and source_coverage_test.go and patterns_test.go plant hostile text in them.
+		if tool != "audit_get_guide" && tool != "audit_get_source_coverage" && tool != "audit_get_patterns" && !strings.HasPrefix(tool, "blackbox_") && !strings.HasPrefix(tool, "servers_") && !strings.HasPrefix(tool, "cases_") && !strings.HasPrefix(tool, "ops_") && !strings.HasPrefix(tool, "logs_") && !strings.HasPrefix(tool, "diag_") && !strings.HasPrefix(tool, "connections_") && len(seenIn[tool]) == 0 {
 			t.Errorf("%s showed no hostile text; the check proves nothing about it", tool)
 		}
 	}
