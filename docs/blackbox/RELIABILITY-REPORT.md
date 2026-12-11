@@ -61,3 +61,13 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 ## 6. How to reproduce the proof
 
 `gh run download <run id> -n blackbox-reliability-evidence` gives one folder per scenario (command log, service state, ACLs, events, status, SQL status) and `results.json`. Re-run: GitHub Actions, workflow `blackbox-reliability` (windows-2022 only; it refuses any other machine). Never run the harness on a real PC.
+
+## 7. For the Salt owner: how the doctor is called through Salt
+
+The Salt read verb `blackbox.doctor` is not built (the Salt tool is not in `develop` yet). Everything it needs already exists:
+
+- Command to run on the target (Windows, read-only, safe without elevation): `unravis-blackbox.exe doctor --json` (path: the installed recorder, `C:\Program Files\Unravis Blackbox\unravis-blackbox.exe` unless the install folder was changed).
+- It reads only; it never writes, starts, stops or changes anything. Without administrator rights it reports the admin-only checks as skipped, never as passed.
+- Output: one JSON document on stdout (`checks[]` with `id`, `status`, `reasonCode`, `say`, `fix`, plus the overall verdict). Exit code 0 means ok; 1 means degraded or failing (still valid output, do not treat it as a command failure).
+- Safety: cap the output at 128 KiB, run with a 10-15 s timeout, strip control characters, and show only `say` and `fix` text to people and AI hosts (the doctor's closed catalogue; account names appear only in the local copy, never forwarded). The app already does exactly this in `internal/blackbox/program_doctor.go` and `internal/server/blackbox_doctor.go`: model the verb on them and on the existing read verb for the SQL status (`blackbox.sqlstatus`).
+- Not for remote writes: no fix is run by the verb. Fix steps are text for a person to run after their own approval.
