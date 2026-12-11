@@ -129,12 +129,12 @@ export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) =>
   };
   let recorder = recorderCard(item, when);
   // Paused by the person is calm, not a problem: grey, not counted (DEV-12). Stopped by a problem stays red.
-  if (item.thisPc && session?.paused) recorder = { ...recorder, tone: 'idle', word: DETAIL.pausedWord, note: DETAIL.paused, off: 'off' };
-  else if (item.thisPc && session?.room) recorder = { ...recorder, tone: 'bad', word: T.recorderStopped, note: DETAIL.room };
+  if (item.thisPc && session?.paused && !item.restarting) recorder = { ...recorder, tone: 'idle', word: DETAIL.pausedWord, note: DETAIL.paused, off: 'off' };
+  else if (item.thisPc && session?.room && !item.restarting) recorder = { ...recorder, tone: 'bad', word: T.recorderStopped, note: DETAIL.room };
   else if (item.thisPc && pc.installed && pc.scanned && !pc.running && item.state.state === 'stopped') recorder = { ...recorder, tone: 'bad', word: DETAIL.serviceWord, note: DETAIL.service };
   const cards = [recorder, pick('sql', BBS_TEXT.sqlTitle), pick('redis', BBS_TEXT.redisTitle), pick('mongo', BBS_TEXT.mongoTitle), diskCard(item, pc, disks, now), gapsCard(item), filesCard(item), tzCard(zoneName)];
   // After Stop the recorder card keeps the other problems (prototype K19).
-  if (item.thisPc && session?.paused) {
+  if (item.thisPc && session?.paused && !item.restarting) {
     const others = cards.filter((c) => c.id !== 'recorder' && needsYou(c)).map((c) => c.title);
     if (others.length) cards[0] = { ...cards[0], note: cards[0].note + ' ' + T.headAlso(others.length > 2 ? [others.length + ' other things'] : others) };
   }

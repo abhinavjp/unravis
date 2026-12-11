@@ -95,7 +95,7 @@
     </details>
     <p class="hint">{T.cost}</p>
     <div class="cap-actions">
-      <button type="button" class="btn primary" data-act="cap-save" data-key="cap-save" disabled={busy || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-keep' : undefined} onclick={save}>{DETAIL.save}</button>
+      <button type="button" class="btn primary" data-act="cap-save" data-key="cap-save" disabled={busy || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-keep' : undefined} onclick={save}>{DETAIL.saveRestart}</button>
       <RestartWhy id="rst-why-keep" />
       <span class="cap-status" class:bad class:good={!bad && !!status} id="cap-status" role="status">{status}</span>
     </div>

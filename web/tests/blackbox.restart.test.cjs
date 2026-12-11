@@ -128,3 +128,32 @@ test('the buttons that restart or stop the recorder are switched off with the re
   assert.match(src('src/components/BlackboxPanel.svelte'), /restartGate\.reason \? 'busy' : applyWait/);
   assert.match(src('src/lib/blackboxRestartGate.svelte.ts'), /export const restartGate = \$state\(\{ reason: '' \}\)/);
 });
+
+test('W4: a stop keeps Stop recorder in place and a paused session does not show while the recorder restarts', () => {
+  const pc = { installed: true, scanned: true, running: true };
+  assert.equal(recorderMode(restarting({ reason: 'stop' }), pc, { paused: true }), 'on');
+  const keys = (item) => detailButtons(card('recorder'), item, pc, 'unknown', recorderMode(item, pc), false).map((b) => b.key);
+  assert.deepEqual(keys(restarting({ reason: 'stop' })), ['snap', 'stop']);
+  const { areaCards } = loadTypeScript('src/lib/blackboxAreas.ts');
+  const { DETAIL } = loadTypeScript('src/lib/copy/blackboxDetailCopy.ts');
+  const cards = areaCards(restarting({ reason: 'stop' }), { installed: true, scanned: true, running: true }, () => '', 'UTC', { paused: true });
+  assert.notEqual(cards[0].word, DETAIL.pausedWord);
+});
+
+test('W4: the buttons whose save restarts the recorder say Save and restart; the time zone stays Save', () => {
+  const { DETAIL } = loadTypeScript('src/lib/copy/blackboxDetailCopy.ts');
+  assert.equal(DETAIL.saveRestart, 'Save and restart');
+  assert.equal(DETAIL.save, 'Save');
+  for (const f of ['BlackboxRecordPick', 'BlackboxStatusKeep', 'BlackboxStatusDisks']) assert.match(src('src/components', f + '.svelte'), /DETAIL\.saveRestart/);
+  assert.match(src('src/components', 'BlackboxStatusDialog.svelte'), /\{T\.saveRestart\}/);
+  const { APPROVAL } = loadTypeScript('src/lib/copy/blackboxApprovalCopy.ts');
+  assert.equal(APPROVAL.backToStatus, 'Back to status');
+  assert.equal(APPROVAL.doneCharts, 'Charts and slow operations appear after the first reading, within about 15 s.');
+});
+
+test('W4: the Encryption block matches the prototype CSS', () => {
+  const css = src('src/components', 'BlackboxStatusEncryption.svelte');
+  assert.match(css, /\.encw \{ display: block; \}/);
+  assert.match(css, /\.enc-opt input \{[^}]*background: transparent/);
+  assert.match(css, /\.encw \.hint \{ display: inline;/);
+});

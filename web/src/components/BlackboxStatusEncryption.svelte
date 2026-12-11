@@ -25,7 +25,7 @@
     <legend>{T.encryptionLegend}</legend>
     {#each options as [key, label] (key)}
       <label class="enc-opt">
-        <input type="radio" data-testid="bb-enc-{p}-{key}" name="{p}-tls" id="{p}-tls-{key}" value={key} checked={choice === key} disabled={locked} onclick={() => onEdit('tls', key)} />
+        <input type="radio" name="{p}-tls" data-testid="bb-enc-{p}-{key}" id="{p}-tls-{key}" value={key} checked={choice === key} disabled={locked} onclick={() => onEdit('tls', key)} />
         <span>{label}{#if key === 'off'}<span class="enc-sub">{T.encryptionOffHint}</span>{/if}</span>
       </label>
     {/each}
@@ -43,13 +43,14 @@
 {/if}
 
 <style>
-  .encw { display: grid; gap: var(--space-1); }
+  .encw { display: block; }
+  .encw .hint { display: inline; font-size: 13px; color: var(--text-2); }
   .enc { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-1); }
   .enc legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--text); }
   .enc-opt { display: flex; align-items: flex-start; gap: var(--space-2); padding: 8px 12px; min-height: 36px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; font-size: 13px; }
   .enc-opt:has(input:checked) { border-color: var(--accent); background: var(--surface-2); }
   .enc-opt:has(input:disabled) { cursor: default; }
-  .enc-opt input { margin-top: 2px; flex: none; }
+  .enc-opt input { margin-top: 2px; flex: none; background: transparent; }
   .enc-sub { display: block; font-size: 12px; color: var(--text-2); }
   .enc-warn { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: var(--radius-sm); font-size: 13px; color: var(--text); }
   .enc-warn :global(svg) { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--bad); }

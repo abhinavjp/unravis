@@ -331,7 +331,7 @@
         <div class="pbar" id="dk-bar" data-disks-bar data-dirty="1">
           <span class="cue">{leaveAsk ? DETAIL.answerAsk : T.notSavedYet}</span>
           {#if !leaveAsk}
-            <button type="button" class="btn primary" data-act="dk-save" data-key="dk-save" disabled={busy || !takes || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-dk' : undefined} onclick={() => void save()}>{busy ? T.saving : T.save}</button>
+            <button type="button" class="btn primary" data-act="dk-save" data-key="dk-save" disabled={busy || !takes || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-dk' : undefined} onclick={() => void save()}>{busy ? T.saving : DETAIL.saveRestart}</button>
             <RestartWhy id="rst-why-dk" />
             <button type="button" class="btn" data-act="dk-discard" data-key="dk-discard" disabled={busy} onclick={discard}>{T.discard}</button>
           {/if}

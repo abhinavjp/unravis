@@ -207,7 +207,7 @@
           <button type="button" class="primary-button" data-record-anyway disabled={busy || !!restartGate.reason} onclick={() => void save(true)}>{T.saveAnyway}</button>
           <button type="button" class="secondary-button" data-record-keep onclick={() => { ask = false; message = ''; }}>{T.keepEditing}</button>
         {:else}
-          <button type="button" class="btn primary" data-record-save data-act="cap-save" data-key="cap-save" disabled={busy || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-rec' : undefined} onclick={() => void save()}>{busy ? T.saving : T.save}</button>
+          <button type="button" class="btn primary" data-record-save data-act="cap-save" data-key="cap-save" disabled={busy || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-rec' : undefined} onclick={() => void save()}>{busy ? T.saving : DETAIL.saveRestart}</button>
           <RestartWhy id="rst-why-rec" />
           <button type="button" class="btn" data-record-discard data-act="cap-discard" data-key="cap-discard" disabled={busy} onclick={discard}>{T.discard}</button>
         {/if}

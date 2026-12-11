@@ -247,7 +247,7 @@
   }
   const gated = (b: Button): boolean => !!why && restarts.has(b.key);
   const footer = $derived(!card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
-    : recorded ? [button('open-status', APPROVAL.openStatus, 'primary'), button('done-close', APPROVAL.close)]
+    : recorded ? [button('open-status', APPROVAL.backToStatus, 'primary'), button('done-close', APPROVAL.close)]
     : form ? [...(status.warning?.mode === 'test' ? [] : [button('test', FORM.test)]), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, status.warning ? undefined : 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
     : screen.view === 'sql-grant' ? guideActions
@@ -310,6 +310,8 @@
                 {#if say}<p>{say}</p>{/if}
                 <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
                   locked={!!waiting} local={item.thisPc} server={!item.thisPc} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+              {:else}
+                <p>{APPROVAL.doneCharts}</p>
               {/if}
             {:else if screen.view === 'tz'}
               <TimeZone bind:value={status.zone} />
@@ -330,7 +332,7 @@
         {#if why && (pending || status.stop || footer.some(gated))}<span class="foot-hint rst-why" id="rst-why-f">{why}</span>{/if}
         {#if pending}
           <span class="ask" id="ask-q">{T.ask}</span>
-          <button type="button" class="btn primary" data-act="ask-save" data-key="ask-save" aria-describedby="ask-q{why ? ' rst-why-f' : ''}" disabled={!!why} onclick={() => void answerAsk('save')}>{T.save}</button>
+          <button type="button" class="btn primary" data-act="ask-save" data-key="ask-save" aria-describedby="ask-q{why ? ' rst-why-f' : ''}" disabled={!!why} onclick={() => void answerAsk('save')}>{T.saveRestart}</button>
           <button type="button" class="btn" data-act="ask-discard" data-key="ask-discard" aria-describedby="ask-q" onclick={() => void answerAsk('discard')}>{T.discard}</button>
           <button type="button" class="btn" data-act="ask-keep" data-key="ask-keep" aria-describedby="ask-q" onclick={() => void answerAsk('keep')}>{T.keep}</button>
         {:else if status.stop}

@@ -929,6 +929,9 @@
    "bb-restart-state.spec.ts": [
     "blackbox"
    ],
+   "blackbox-status-save-restart.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-status-levels.spec.ts": [
     "blackbox"
    ],

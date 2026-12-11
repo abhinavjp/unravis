@@ -40,8 +40,8 @@ export const dbMode = (card: AreaCard, session?: SessionState): Mode => {
 };
 
 export function recorderMode(item: BlackboxItem, pc: ThisPc, session?: SessionState): RecorderMode {
-  // While Unravis restarts the recorder it is neither stopped nor missing: the buttons keep the place they had, switched off with a reason.
-  if (item.thisPc && item.restarting) return item.restarting.reason === 'start' || item.restarting.reason === 'stop' ? 'stopped' : 'on';
+  // While Unravis restarts the recorder it is neither stopped nor missing: the buttons keep the place they had (Start recording for a start, Stop recorder otherwise), switched off with a reason.
+  if (item.thisPc && item.restarting) return item.restarting.reason === 'start' ? 'stopped' : 'on';
   if (session?.paused && item.thisPc) return 'paused';
   if (item.state.state === 'disk-low' && item.state.tone === 'bad') return 'disk';
   if (session?.room && item.thisPc) return 'room';
