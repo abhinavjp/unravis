@@ -41,17 +41,21 @@ func (WinService) ServiceDetail(name string) (ServiceDetail, error) {
 	}
 	detail.StartType = startWord(cfg.StartType)
 
-	if actions, rerr := s.RecoveryActions(); rerr == nil {
-		for _, a := range actions {
-			if a.Type == mgr.ServiceRestart {
-				detail.HasRecovery = true
-				break
-			}
+	actions, rerr := s.RecoveryActions()
+	if rerr != nil {
+		return ServiceDetail{}, rerr
+	}
+	for _, a := range actions {
+		if a.Type == mgr.ServiceRestart {
+			detail.HasRecovery = true
+			break
 		}
 	}
-	if flag, ferr := s.RecoveryActionsOnNonCrashFailures(); ferr == nil {
-		detail.NonCrashFailures = flag
+	flag, ferr := s.RecoveryActionsOnNonCrashFailures()
+	if ferr != nil {
+		return ServiceDetail{}, ferr
 	}
+	detail.NonCrashFailures = flag
 	return detail, nil
 }
 
