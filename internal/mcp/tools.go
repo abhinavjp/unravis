@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -36,9 +37,12 @@ func defaultLimit(raw json.RawMessage, limit, def int) int {
 	return limit
 }
 
-// DefaultSort is the ranking of a comparison when the caller names none: "impact", the screen's "Extra waiting" (the current mean minus
-// the reference mean, times the current count; audit.Comparison.ImpactMs). A group with no impact (not compared) sorts last.
-const DefaultSort = "impact"
+const sortImpact = "impact"
+
+// DefaultSort ranks comparison groups by the screen's Extra waiting (audit.Comparison.ImpactMs).
+const DefaultSort = sortImpact
+
+var groupSorts = []string{sortImpact, "p95_delta_ms", "p95_ratio", "current_count"}
 
 func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) {
 	if args.Offset < 0 || args.Limit < 1 || args.Limit > 100 || len(args.Search) > 200 {
@@ -52,7 +56,7 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 	if args.Sort == "" {
 		args.Sort = DefaultSort
 	}
-	if args.Sort != "impact" && args.Sort != "p95_delta_ms" && args.Sort != "p95_ratio" && args.Sort != "current_count" {
+	if !slices.Contains(groupSorts, args.Sort) {
 		return nil, errors.New("sort must be impact, p95_delta_ms, p95_ratio or current_count")
 	}
 	filtered := make([]audit.Comparison, 0, len(rows))
@@ -66,7 +70,7 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 		filtered = append(filtered, row)
 	}
 	value := func(row audit.Comparison) *float64 {
-		if args.Sort == "impact" {
+		if args.Sort == sortImpact {
 			return row.ImpactMs
 		}
 		if args.Sort == "p95_ratio" {
@@ -79,12 +83,19 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 		return row.P95DeltaMs
 	}
 	sort.SliceStable(filtered, func(i, j int) bool {
-		a, b := value(filtered[i]), value(filtered[j])
+		left, right := filtered[i], filtered[j]
+		a, b := value(left), value(right)
 		if a == nil {
-			return false
+			return args.Sort == sortImpact && b == nil && left.Key < right.Key
 		}
 		if b == nil {
 			return true
+		}
+		if args.Sort == sortImpact && *a == *b {
+			if left.Current.Count != right.Current.Count {
+				return left.Current.Count > right.Current.Count
+			}
+			return left.Key < right.Key
 		}
 		return *a > *b
 	})

@@ -12,7 +12,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"api-audit-explorer/internal/clicore"
+	"api-audit-explorer/internal/mcp"
 )
+
+const auditSortHelp = "group ranking: impact (extra waiting), p95_delta_ms, p95_ratio or current_count"
 
 // compareFlags maps each field flag of `audit compare` to the field of the query it sets; TestFlagsMatchToolSchemas proves that every
 // field exists in the tool's input schema.
@@ -100,7 +103,7 @@ func (st *state) compareCmd() *cobra.Command {
 	f.StringArrayVar(&v.statusCodes, "status-code", nil, "only this status code (repeat)")
 	f.StringVar(&v.completion, "completion", "", "completion: all, complete, incomplete, pending, invalid")
 	f.IntVar(&v.limit, "limit", 20, "groups on the first page, 1 to 100")
-	f.StringVar(&v.sort, "sort", "", "order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count")
+	f.StringVar(&v.sort, "sort", mcp.DefaultSort, auditSortHelp)
 	return cmd
 }
 
@@ -311,7 +314,7 @@ func (st *state) groupsCmd() *cobra.Command {
 	f.IntVar(&v.limit, "limit", 20, "groups to show, 1 to 100")
 	f.StringVar(&v.search, "search", "", "only groups whose controller, action, source, type or outcome contains this text")
 	f.StringVar(&v.state, "state", "", "only groups in this state: compared, missing_current, missing_reference, insufficient_data, undefined_baseline")
-	f.StringVar(&v.sort, "sort", "", "order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count")
+	f.StringVar(&v.sort, "sort", mcp.DefaultSort, auditSortHelp)
 	return cmd
 }
 

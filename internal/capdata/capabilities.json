@@ -325,7 +325,8 @@
           {
             "name": "sort",
             "type": "enum impact|p95_delta_ms|p95_ratio|current_count",
-            "required": false
+            "required": false,
+            "description": "Group ranking, highest first. Defaults to impact (Extra waiting): the change in mean duration times the current request count. Groups without a value sort last."
           }
         ],
         "example": {
@@ -394,7 +395,8 @@
           {
             "name": "sort",
             "type": "enum impact|p95_delta_ms|p95_ratio|current_count",
-            "required": false
+            "required": false,
+            "description": "Group ranking, highest first. Defaults to impact (Extra waiting): the change in mean duration times the current request count. Groups without a value sort last."
           },
           {
             "name": "state",
@@ -2260,7 +2262,8 @@
             "name": "--sort",
             "type": "string",
             "required": false,
-            "description": "order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count"
+            "default": "impact",
+            "description": "group ranking: impact (extra waiting), p95_delta_ms, p95_ratio or current_count"
           },
           {
             "name": "--status-code",
@@ -2349,7 +2352,8 @@
             "name": "--sort",
             "type": "string",
             "required": false,
-            "description": "order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count"
+            "default": "impact",
+            "description": "group ranking: impact (extra waiting), p95_delta_ms, p95_ratio or current_count"
           },
           {
             "name": "--state",
