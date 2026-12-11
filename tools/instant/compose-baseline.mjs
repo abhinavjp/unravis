@@ -14,7 +14,7 @@ const gh = JSON.parse(fs.readFileSync(opt('--gh', ''), 'utf8'));
 const out = opt('--out', path.join(root, 'docs/ci/instant-baseline.json'));
 const set = JSON.parse(fs.readFileSync(path.join(root, 'tools/instant/commit-set.json'), 'utf8')).commits;
 
-const scenarios = benches.flatMap((b) => b.scenarios.map((s) => ({ id: s.id, group: s.group, label: s.label, cold: s.cold, n: s.n, median: s.median, min: s.min, max: s.max, seconds: s.seconds, info: s.info })));
+const scenarios = benches.flatMap((b) => b.scenarios.map((s) => ({ id: s.id, group: s.group, label: s.label, cold: s.cold, n: s.n, median: s.median, min: s.min, max: s.max, seconds: s.seconds, status: s.status, info: s.info })));
 const selection = set.map((c) => {
   const s = scenarios.find((x) => x.id === `select-${c.id}`);
   const files = execFileSync('git', ['diff', '--no-renames', '--name-only', `${c.sha}^1`, c.sha], { cwd: root, encoding: 'utf8', windowsHide: true }).split('\n').filter(Boolean).length;
