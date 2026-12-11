@@ -152,7 +152,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     if (problem) {
       setProblem(problem);
       // As in the prototype, a refusal of what was typed is also said in the result line (SQL Server keeps its per-field messages).
-      if (kind !== 'sql') result({ tone: 'bad', lead: save ? FORM.notSaved : T.failed, text: problem.message, at: host.when() }, false);
+      if (kind !== 'sql') result({ tone: 'bad', lead: save ? FORM.notSaved : T.failed, text: failureText(kind, problem.message, mode, false), at: host.when() }, false);
       return;
     }
     // The same request goes again with the token of the warning the person just answered. Anything else asks again.

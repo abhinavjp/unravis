@@ -264,8 +264,8 @@
 :global(.bb-status-pop .lv-more > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 :global(.bb-status-pop .lv-more-body) { display: grid; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2); font-size: 13px; }
 :global(.bb-status-pop .lv-more-body p) { margin: 0; }
-:global(.bb-status-pop .lv-cmp) { width: 100%; border-collapse: collapse; font-size: 13px; }
-:global(.bb-status-pop .lv-cmp th), :global(.bb-status-pop .lv-cmp td) { padding: 6px 8px; border-top: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; vertical-align: top; }
+:global(.bb-status-pop .lv-cmp) { width: 100%; border-collapse: collapse; font-family: var(--font); font-size: 13px; white-space: normal; }
+:global(.bb-status-pop .lv-cmp th), :global(.bb-status-pop .lv-cmp td) { padding: 6px 8px; border-top: 1px solid var(--line); border-bottom: 0; background: transparent; box-shadow: none; text-align: left; font: inherit; font-variant-numeric: tabular-nums; vertical-align: top; }
 :global(.bb-status-pop .lv-cmp thead th) { border-top: 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
 :global(.bb-status-pop .lv-cmp tbody th) { font-weight: 400; color: var(--text-2); }
 :global(.bb-status-pop .lv-cmp td) { font-weight: 600; }

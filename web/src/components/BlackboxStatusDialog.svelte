@@ -68,7 +68,7 @@
   const mode = $derived(card ? dbMode(card, session) : 'unknown');
   const rec = $derived(recorderMode(item, pc, session));
   const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
-  const form = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
+  const resultInForm = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
   const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
   const guided = $derived(item.thisPc && card ? guideId(card, mode, rec, pc) : undefined);
   const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
@@ -91,9 +91,13 @@
   }
   // The buttons that restart or stop the recorder, or save a change that restarts it.
   const restarts = new Set(['start-rec', 'stop', 'stop-yes', 'save', 'ask-save']);
-  /** The result lines of the MongoDB and Redis forms sit inside the scrolled form, under Encryption; every other screen keeps them in the footer. */
-  const resultInForm = $derived(screen?.view === 'db-change' && !!db && db !== 'sql' && !(db && status.done?.kind === db));
   const recorded = $derived(db && status.done?.kind === db ? status.done : undefined);
+  const stopping = $derived(!!restart && item.restarting?.reason === 'stop');
+  $effect(() => {
+    if (screen?.view === 'sql-setup' && status.message) {
+      body?.querySelector('#res')?.scrollIntoView({ block: 'nearest' });
+    }
+  });
   /** The chip of the connection screen: Needs you while Windows is asked, Recording once it started. */
   const chip = $derived<{ tone: Tone; word: string } | undefined>(waiting ? { tone: 'idle', word: APPROVAL.chipWaiting } : recorded ? { tone: 'good', word: APPROVAL.chipDone } : undefined);
   function focus(selector: string) {
@@ -248,7 +252,7 @@
   const gated = (b: Button): boolean => !!why && restarts.has(b.key);
   const footer = $derived(!card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
     : recorded ? [button('open-status', APPROVAL.backToStatus, 'primary'), button('done-close', APPROVAL.close)]
-    : form ? [...(status.warning?.mode === 'test' ? [] : [button('test', FORM.test)]), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, status.warning ? undefined : 'primary')]
+    : resultInForm ? [...(status.warning?.mode === 'test' ? [] : [button('test', FORM.test)]), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, status.warning ? undefined : 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
     : screen.view === 'sql-grant' ? guideActions
     : detailButtons(card, item, pc, mode, rec, !!showGuide, next));
@@ -272,6 +276,9 @@
     {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
   </div>
 {/snippet}
+{#snippet restartStrip()}
+  {#if restart}<RestartStrip view={restart} {again} onCheckAgain={() => void checkAgain()} />{/if}
+{/snippet}
 {#snippet guideContent()}
   {#if showGuide && kind && guide && words}
     {#key showGuide + ':' + kind + ':' + guide.step}
@@ -291,17 +298,17 @@
     <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} />{/if}</h2>
   </div>
   <div class="pop-body" bind:this={body}>
-    {#if restart && screen}<RestartStrip view={restart} {again} onCheckAgain={() => void checkAgain()} />{/if}
     {#if screen && card}
       {#key screen.id + ':' + screen.view}
         {#if screen.view === 'detail'}
           <Detail {card} {item} {pc} {mode} {rec} {zone} {when} {session} checked={status.checked[card.id]} {next} guide={showGuide ? guideContent : undefined}
-            fixed={status.fixed} ask={!!pending} bind:dirty bind:picker onSaved={onRefresh} {disks} {onDisks} openDisk={() => navigate(screenFor('disk', 'goto-disk'))} />
+            fixed={status.fixed} top={restartStrip} ask={!!pending} bind:dirty bind:picker onSaved={onRefresh} {disks} {onDisks} openDisk={() => navigate(screenFor('disk', 'goto-disk'))} />
         {:else}
           <div class="detail-wrap">
+            {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} onEdit={edit} onPick={pick} onProblem={runner.setProblem} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
@@ -312,6 +319,7 @@
                   locked={!!waiting} local={item.thisPc} server={!item.thisPc} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
               {:else}
                 <p>{APPROVAL.doneCharts}</p>
+                {@render formResults()}
               {/if}
             {:else if screen.view === 'tz'}
               <TimeZone bind:value={status.zone} />
@@ -329,7 +337,7 @@
     <div class="foot-row">
       <div class="foot-l">{#if !recorded}<button type="button" class="btn" data-act={screen ? 'back' : 'close'} data-key={screen ? 'back' : 'close'} onclick={() => maybeLeave(screen ? back : onClose)}>{screen ? BBW_TEXT.back : BB_TEXT.popClose}</button>{/if}</div>
       <div class="foot-r">
-        {#if why && (pending || status.stop || footer.some(gated))}<span class="foot-hint rst-why" id="rst-why-f">{why}</span>{/if}
+        {#if why && (pending || status.stop)}<span class="foot-hint rst-why" id="rst-why-f">{why}</span>{/if}
         {#if pending}
           <span class="ask" id="ask-q">{T.ask}</span>
           <button type="button" class="btn primary" data-act="ask-save" data-key="ask-save" aria-describedby="ask-q{why ? ' rst-why-f' : ''}" disabled={!!why} onclick={() => void answerAsk('save')}>{T.saveRestart}</button>
@@ -340,13 +348,16 @@
           {@render control(button('stop-no', BB_TEXT.stopKeep))}
           {@render control(button('stop-yes', A.stopYes, 'danger'))}
         {:else}
-          {#each footer as b (b.key)}{@render control(b)}{/each}
+          {#each footer as b, index (b.key)}
+            {#if gated(b) && index === footer.findIndex(gated)}<span class="foot-hint rst-why" id="rst-why-f">{why}</span>{/if}
+            {@render control(b)}
+          {/each}
         {/if}
       </div>
     </div>
     {#if !resultInForm}
       <div id="res" role="status" aria-live="polite" tabindex="-1">
-        {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
+        {#if status.message && !(stopping && status.message.lead === T.stopped)}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
       </div>
     {/if}
     {#if status.note}

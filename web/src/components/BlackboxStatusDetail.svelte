@@ -15,11 +15,11 @@
   import { DISKS } from '../lib/copy/blackboxDisksCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
 
-  let { card, item, pc, mode, rec, zone, when, session, checked, next, guide, fixed, ask, dirty = $bindable(false),
+  let { card, item, pc, mode, rec, zone, when, session, checked, next, guide, fixed, top, ask, dirty = $bindable(false),
     picker = $bindable(), onSaved, openDisk, disks = null, onDisks = async () => {} }: {
     card: AreaCard; item: BlackboxItem; pc: ThisPc; mode: Mode; rec: RecorderMode; zone: string;
     when: (iso?: string) => string; session: SessionState; checked?: Checked; next?: Next;
-    guide?: Snippet; fixed?: string; ask: boolean; dirty?: boolean; picker?: LeavePicker;
+    guide?: Snippet; fixed?: string; top?: Snippet; ask: boolean; dirty?: boolean; picker?: LeavePicker;
     onSaved: () => Promise<void>; openDisk: () => void;
     /** What the drives route says (this PC only): the saved choice, the drives and the recorder's own rows. null until it is read. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
@@ -49,6 +49,7 @@
 </script>
 
 <div class="detail-wrap">
+  {@render top?.()}
   {#if next}
     <div class="result {next.state === 'ok' ? 'good' : 'idle'}" id="next-step" data-next-kind={next.id} data-next-state={next.state}>
       <span class="r-ico"><Icon kind={next.state === 'ok' ? 'good' : 'warn'} /></span>
@@ -63,7 +64,8 @@
       {:else}<strong>{T.nextChoose}</strong> {next.first ? T.nextFirst : T.nextCurrent}{/if}
     </p>
   {/if}
-  <Lead {card} host={item.name} {mode} {checked} />
+  <Lead {card} host={item.name} {mode} {checked}
+    chip={id === 'recorder' && item.restarting && card.tone === 'idle' ? { tone: 'busy', word: card.word } : undefined} />
   {#if say && !guide}<p>{say}</p>{/if}
   {#if id === 'recorder' && rec === 'disk'}
     <p><button type="button" class="btn quiet" data-act="goto" data-to="detail" data-id="disk" data-key="goto-disk" onclick={openDisk}>{T.openDisk}</button></p>
