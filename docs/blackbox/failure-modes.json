@@ -46,10 +46,10 @@
       "recover": "none",
       "surface": "generic sentence",
       "test": "none (fakes)",
-      "gap": "Likely extra trigger of the incident; UNVERIFIED on a real box",
+      "gap": "Fixed: a standard user now gets the administrator sentence.",
       "sev": "high",
-      "status": "S3",
-      "proof": "S5: run each verb as a standard user, expect the 'run elevated' sentence OBSERVED (hosted windows-2022 run 48824798082, R12): a standard user gets \"service is not installed here\" instead of the real reason.",
+      "status": "fixed-rc90",
+      "proof": "S5: run each verb as a standard user, expect the 'run elevated' sentence OBSERVED (hosted windows-2022 run 48824798082, R12): a standard user gets \"service is not installed here\" instead of the real reason. Re-observed after the fix on the hosted run 48890127809: R12 and R13 now pass.",
       "refs": "main.go:823,836,846,962-968"
     },
     {
@@ -130,10 +130,10 @@
       "recover": "none",
       "surface": "generic sentence",
       "test": "pure rule tests; no real chain test",
-      "gap": "Hard rule: never block on too-wide ACLs: warn with account and risk, audit line, still allow",
+      "gap": "Fixed: a wide-rights account on the program folder now warns with the account and risk, writes an audit line, and still installs.",
       "sev": "high",
-      "status": "rc90",
-      "proof": "S5 on a real chain with a named admin entry OBSERVED (hosted windows-2022 run 48824798082, R13): the SQL command answers \"The SQL command could not be completed.\", the incident sentence.",
+      "status": "fixed-rc90",
+      "proof": "S5 on a real chain with a named admin entry OBSERVED (hosted windows-2022 run 48824798082, R13): the SQL command answers \"The SQL command could not be completed.\", the incident sentence. Re-observed after the fix on the hosted run 48890127809: R12 and R13 now pass.",
       "refs": "sqlservice_windows.go:159-312"
     },
     {
