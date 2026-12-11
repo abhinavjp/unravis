@@ -95,7 +95,7 @@ Assert-True (Test-Path -LiteralPath $expPath) 'expectations.json exists'
 $expObj = Get-Content -LiteralPath $expPath -Raw | ConvertFrom-Json
 Assert-Equal (Get-ExpectationForScenario -Id 'R00' -Expectations $expObj) 'pass' 'R00 expectation loaded'
 Assert-Equal (Get-ExpectationForScenario -Id 'R03' -Expectations $expObj) 'pass' 'R03 expectation loaded'
-Assert-Equal (Get-ExpectationForScenario -Id 'R04' -Expectations $expObj) 'known-gap:FM-032' 'R04 expectation loaded'
+Assert-Equal (Get-ExpectationForScenario -Id 'R04' -Expectations $expObj) 'pass' 'R04 expectation loaded'
 Assert-Equal (Get-ExpectationForScenario -Id 'R05b' -Expectations $expObj) 'known-gap:FM-013' 'R05b expectation loaded'
 Assert-Equal (Get-ExpectationForScenario -Id 'R06' -Expectations $expObj) 'pass' 'R06 expectation flipped to pass'
 Assert-Equal (Get-ExpectationForScenario -Id 'R14' -Expectations $expObj) 'known-gap:FM-007' 'R14 expectation loaded'
