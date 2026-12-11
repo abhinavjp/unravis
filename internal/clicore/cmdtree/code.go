@@ -58,7 +58,7 @@ func (st *state) codeRunCmd() *cobra.Command {
 			"The run is recorded in the open case (name it with --case when more than one is open). A script that fails prints what it had and then exits with a non-zero code. " +
 			"Ctrl+C stops the run. --timeout-ms limits the script itself (1000 to 120000, default 30000); --timeout limits this command. " +
 			"Give the same arguments as one JSON object with --request FILE (or - for the input) instead.",
-		Example: "  unravis code run script.ts --reason \"Slowest APIs of the morning\"\n  unravis code run --code \"return 1 + 1\" --timeout-ms 5000\n  unravis code run - --case ge3dgmrtgq4tkmzrha2tomjxgi < script.ts",
+		Example:     "  unravis code run script.ts --reason \"Slowest APIs of the morning\"\n  unravis code run --code \"return 1 + 1\" --timeout-ms 5000\n  unravis code run - --case ge3dgmrtgq4tkmzrha2tomjxgi < script.ts",
 		Args:        cobra.MaximumNArgs(1),
 		Annotations: online("code.run", CodeTimeout.String()),
 		RunE: func(c *cobra.Command, args []string) error {
