@@ -93,7 +93,7 @@ async function liveFacts(root) {
   } });
 }
 
-export async function pack({ level, directory, out = defaultOut, rule = 'seven-day', finalize = false, round } = {},
+export async function pack({ level, directory, out = defaultOut, rule = 'seven-day', finalize = false, round, from } = {},
   { root = process.cwd(), run = runCommand, getFacts = liveFacts, reality = realityFromFacts, now = Date.now } = {}) {
   if (!['seven-day', 'replay-24h'].includes(rule)) throw new Error('Rule must be seven-day or replay-24h');
   const dest = path.resolve(root, out);
@@ -169,9 +169,16 @@ export async function pack({ level, directory, out = defaultOut, rule = 'seven-d
   let days = [];
   try { days = fs.readdirSync(dir).filter((name) => /^\d{4}-\d\d-\d\d\.jsonl$/u.test(name)).sort(); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
+  let windowFrom = null;
+  if (from !== undefined) {
+    windowFrom = Date.parse(from);
+    if (typeof from !== 'string' || !/^\d{4}-\d\d-\d\dT/u.test(from) || !Number.isFinite(windowFrom) || windowFrom >= Date.parse(asOf)) {
+      throw new Error('from must be an ISO timestamp before now');
+    }
+  }
   const earliest = Math.min(Date.parse(asOf) - 1,
     Math.max(Date.parse(`${days[0]?.slice(0, 10)}T00:00:00.000Z`) || Date.parse(asOf) - day,
-      Date.parse(asOf) - 30 * day));
+      Date.parse(asOf) - 30 * day, windowFrom ?? -Infinity));
   const through = observed.complete === true ? asOf : null;
   const args = { directory: dir, from: new Date(earliest).toISOString(), to: asOf, asOf,
     reality: observed.events, realityCompleteThrough: through };
@@ -193,7 +200,8 @@ export async function pack({ level, directory, out = defaultOut, rule = 'seven-d
   const unknownRows = rule === 'replay-24h' && !realityRequired
     ? `Rows with unknown gate results: ${report.incompletePasses} of ${report.passes}. Planned advances in the window: 0. ` +
       'The shadow log proves steady running only; correctness rests on replay-report.json.\n' : '';
-  write(path.join(dest, 'shadow-week-report.md'), `${formatShadowReport(report)}\nReality coverage: ${coverage}\n${unknownRows}`);
+  write(path.join(dest, 'shadow-week-report.md'), `${formatShadowReport(report)}\nReality coverage: ${coverage}\n${unknownRows}` +
+    (windowFrom === null ? '' : `Window start chosen by the operator: ${new Date(windowFrom).toISOString()}.\n`));
   const totals = counts(report, rule);
   const replay = rule === 'replay-24h' ? replayEvidence(dest, root, run) : null;
   const replayText = replay ? fs.readFileSync(path.join(dest, 'replay-report.json'), 'utf8') : null;
@@ -201,13 +209,13 @@ export async function pack({ level, directory, out = defaultOut, rule = 'seven-d
   const log = compactShadowLog(report, rule === 'replay-24h' && !realityRequired ? { steady: true } : {});
   if (JSON.stringify(bound) !== JSON.stringify(subject(1, root, run))) throw new Error('Evidence subject changed during shadow report');
   write(path.join(dest, 'shadow-log.jsonl'), log);
-  write(draft, `${JSON.stringify({ subject: bound, ...totals, advancePlans: report.advancePlans, realityRequired, incompleteRows: report.incompletePasses, rule, ...(replayText ? { replaySha256: hash(replayText) } : {}), shadowLogSha256: hash(log),
+  write(draft, `${JSON.stringify({ subject: bound, ...totals, advancePlans: report.advancePlans, realityRequired, incompleteRows: report.incompletePasses, rule, ...(windowFrom === null ? {} : { windowFrom: new Date(windowFrom).toISOString() }), ...(replayText ? { replaySha256: hash(replayText) } : {}), shadowLogSha256: hash(log),
     falseAdvances: report.falseAdvances, ownerRound: null }, null, 2)}\n`);
   return `L1 draft created${replay ? `; replay: ${replay.matched} matched (${replay.synthetic} on synthetic items), ${replay.unverifiable} unverifiable (not passes)` : ''}`;
 }
 
 export async function main(args) {
-  const { values } = parseArgs(args, { level: 'value', 'shadow-dir': 'value', out: 'value', rule: 'value',
+  const { values } = parseArgs(args, { level: 'value', 'shadow-dir': 'value', out: 'value', rule: 'value', from: 'value',
     finalize: 'flag', round: 'value' }, [0]);
   if (values.level !== undefined && !/^[12]$/u.test(values.level)) throw new Error('Level must be 1 or 2');
   const root = findRoot(values.root);
@@ -215,7 +223,7 @@ export async function main(args) {
     ? spawnSync(command, argv, { cwd, encoding: 'utf8', windowsHide: true, timeout: 300000, maxBuffer: 32 * 1024 * 1024 })
     : runCommand(command, argv, cwd);
   return pack({ level: values.level === undefined ? undefined : Number(values.level), directory: values['shadow-dir'],
-    out: values.out, rule: values.rule, finalize: values.finalize, round: values.round }, { root, run });
+    out: values.out, rule: values.rule, from: values.from, finalize: values.finalize, round: values.round }, { root, run });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
