@@ -424,10 +424,10 @@
       "recover": "restart loop with no recording",
       "surface": "one Info line (absent if the event source cannot open)",
       "test": "none for the exit path",
-      "gap": "Recorder records nothing; no last-known-good fallback",
+      "gap": "Fixed: the service starts from the last-known-good copy (written after 90 s of healthy running) or the previous copy, listens on this PC only, and records one settings-fallback note. Still open: no doctor reason or web label for it yet (BL-1104).",
       "sev": "high",
-      "status": "S4",
-      "proof": "S5 corrupt the file, expect last-known-good run plus a visible marker OBSERVED (hosted windows-2022 run 48824798082, R04): corrupt settings then restart left the service Stopped, no recording kept, no visible reason.",
+      "status": "fixed-PR935",
+      "proof": "S5 corrupt the file, expect last-known-good run plus a visible marker OBSERVED (hosted windows-2022 run 48824798082, R04): corrupt settings then restart left the service Stopped, no recording kept, no visible reason. Local: unit tests with mutation check; Linux and Windows CI green. Harness R04 now expects a pass (hosted run result in the PR that flipped it).",
       "refs": "cmd service_windows.go:56-122"
     },
     {
