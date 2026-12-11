@@ -61,12 +61,26 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 		defer el.Close()
 		logf = func(f string, a ...any) { _ = el.Info(1, fmt.Sprintf(f, a...)) }
 	}
-	cfg, err := blackbox.LoadConfig(h.cfgPath)
+	cfg, fellBackTo, loadErr, err := blackbox.LoadConfigWithFallback(h.cfgPath)
 	if err != nil {
 		if logf != nil {
-			logf("cannot start: %v", err)
+			logf("cannot start: the settings file could not be read")
+			if reason := blackbox.PlainReason(loadErr); reason != "" {
+				logf("%s", reason)
+			}
 		}
 		return false, 1
+	}
+	if fellBackTo == "" {
+		if werr := blackbox.WriteLastKnownGood(h.cfgPath, cfg); werr != nil && logf != nil {
+			if reason := blackbox.PlainReason(werr); reason != "" {
+				logf("could not keep last-known-good settings: %s", reason)
+			} else {
+				logf("could not keep last-known-good settings")
+			}
+		}
+	} else if logf != nil {
+		logf("%s", blackbox.SettingsFallbackDetail(fellBackTo))
 	}
 	// Keep a copy of the settings that "Scan this PC" can read (the program folder is for administrators only). Best effort.
 	if perr := blackbox.PublishThisPC(blackbox.OSEnv{}, cfg); perr != nil && logf != nil {
@@ -74,7 +88,14 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	opts := blackbox.HostOptions{Config: cfg, KeyPath: h.keyPath, Version: version, Log: logf, CrashCapture: true}
+	opts := blackbox.HostOptions{
+		Config:           cfg,
+		KeyPath:          h.keyPath,
+		Version:          version,
+		Log:              logf,
+		CrashCapture:     true,
+		SettingsFallback: fellBackTo,
+	}
 	// Crash capture (RV-BB-10) is installed inside hostRun, a few milliseconds after the updater below starts: a panic in the updater goroutine
 	// in that first moment is not recorded. Every panic after it is, in any goroutine (the runtime crash output is process wide).
 	// The service updates itself (docs/auto-updater/SPEC.md 8.1). Without trusted keys in this build, or on a development build, it
