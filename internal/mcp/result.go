@@ -73,9 +73,11 @@ var toolShapes = map[string]shape{
 	},
 	"audit_compare": {
 		rows: "groups", offsetPaged: true,
-		untrusted: withSources("groups[].key", "groups[].controller", "groups[].action", "groups[].kind", "groups[].outcome"),
-		stable:    []string{"groups", "matchedGroups", "totalGroups", "offset", "nextOffset", "sort", "resultId", "query", "sources", "quality", "comparableGroups", "groupsWithoutReliableRatio", "recordedEvents", "approximate", "expiresInSeconds", "interpretation"},
-		hint:      "read the rest with audit_get_groups from nextOffset, or lower limit",
+		untrusted: withSources("groups[].key", "groups[].controller", "groups[].action", "groups[].kind", "groups[].outcome",
+			"overview[].kind", "rollups[].controller", "rollups[].action", "rollups[].kind", "requestVolume[].controller", "requestVolume[].action", "warnings[]"),
+		stable: []string{"groups", "matchedGroups", "totalGroups", "offset", "nextOffset", "sort", "resultId", "query", "sources", "quality", "comparableGroups", "groupsWithoutReliableRatio", "recordedEvents", "approximate",
+			"overview", "rollups", "loadWindows", "requestVolume", "timings", "warnings", "answerCounts", "expiresInSeconds", "interpretation"},
+		hint: "read the rest with audit_get_groups from nextOffset, or lower limit",
 	},
 	"audit_get_groups": {
 		rows: "groups", offsetPaged: true,
@@ -119,6 +121,14 @@ var toolShapes = map[string]shape{
 		untrusted: withSources("rows[].controller", "rows[].action", "rows[].kind", "rows[].outcome"),
 		stable:    []string{"start", "end", "sourceIds", "rows", "sources", "nextCursor", "truncated", "note"},
 		hint:      "repeat the same call with a smaller limit; rows after the last one shown were not returned",
+	},
+	"audit_get_patterns": {
+		rows: "stalls",
+		untrusted: []string{"stalls[].sourceId", "stalls[].controller", "stalls[].action", "episodes[].operations[]", "findings[].headline", "repeats[].operation", "concentration[].key",
+			"stepChange.operations[].operation", "stepChange.operations[].reason", "stepChange.sharing[]", "idleGaps.partialReason", "coverage.note", "warnings[]", "provenance[].note"},
+		stable: []string{"start", "end", "sourceIds", "timeZone", "params", "recurrence", "findings", "episodes", "stalls", "volleys", "repeats", "onsetMinutes", "concentration",
+			"idleGaps", "stepChange", "quality", "coverage", "stallsTruncated", "truncated", "warnings", "answerCounts", "note"},
+		hint: "repeat the call with a shorter window or a higher stallMs; stalls after the last one shown were not returned (answerCounts has the full count)",
 	},
 	"blackbox_get_status": {
 		rows:      "items",
@@ -184,6 +194,12 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"title", "history[].kind"},
 		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
 		hint:      "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
+	},
+	"audit_get_source_coverage": {
+		rows:      "schemaFields",
+		untrusted: []string{"coverage.tenantAttribution", "fieldPaths[].path", "fieldPaths[].types[]", "schemaFields[].name", "schemaFields[].types[]", "sectionErrors[].text"},
+		stable:    []string{"sourceId", "sections", "stats", "coverage", "coverageRows", "fieldPaths", "fieldsSampled", "fieldsTruncated", "schemaFields", "schemaSampled", "sectionErrors", "truncated", "note"},
+		hint:      "the schema list was cut: ask for the other sections (sections) or read the fields section alone",
 	},
 	"ops_blackbox": opsShape,
 	"ops_coverage": opsShape,

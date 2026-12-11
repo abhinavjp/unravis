@@ -65,3 +65,17 @@ func TestBlackboxReadsHelpNamesEveryColumn(t *testing.T) {
 		}
 	}
 }
+
+// BL-1074: the series help names the five recorder groups, in the long text and in the --group flag.
+func TestBlackboxSeriesHelpNamesTheRecorderGroups(t *testing.T) {
+	o := newOwner(t, nil)
+	r := o.run("blackbox", "series", "--help")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, g := range []string{"redis", "mongo", "mongoOps", "sqlLog", "extraCounters"} {
+		if strings.Count(r.out, g) < 2 {
+			t.Errorf("series help names %s %d times, want it in the text and in the --group flag", g, strings.Count(r.out, g))
+		}
+	}
+}

@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "AI tools now see the first screens",
+  "highlights": [
+    {
+      "label": "AI tools",
+      "text": "AI tools and the command line now rank slow APIs by \"Extra waiting\", the same order as the screen."
+    },
+    {
+      "label": "AI tools",
+      "text": "AI tools and the command line now return the same overview, per-API roll-ups and load windows the first screens show."
+    }
+  ]
+}
