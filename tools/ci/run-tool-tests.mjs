@@ -19,7 +19,7 @@ export function parseList(text) {
   })
 }
 
-export async function runTests(entries, jobs, print = block => process.stdout.write(block)) {
+export async function runTests(entries, jobs, print = block => process.stdout.write(block), quiet = false, retry = process.env.LOCAL_CI_RUNNER === 'true', nice = false) {
   if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error('--jobs must be a positive integer')
   const started = performance.now()
   const queue = [...entries].sort((a, b) => b.weight - a.weight || a.index - b.index)
@@ -30,6 +30,8 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
     const chunks = []
     const result = await new Promise(resolve => {
       const child = spawn(bash, ['-c', entry.command], { windowsHide: true, cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+      // nice: below-normal priority, so a pool on a shared PC yields to the person and to other threads (best effort)
+      if (nice && child.pid) { try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* not allowed: run at normal priority */ } }
       child.stdout.on('data', chunk => chunks.push(chunk))
       child.stderr.on('data', chunk => chunks.push(chunk))
       child.on('error', error => chunks.push(Buffer.from(`${error.message}\n`)))
@@ -37,7 +39,8 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
     })
     results.push(result)
     const output = Buffer.concat(chunks).toString()
-    print(`[${result.code === 0 ? 'ok' : 'FAILED'}] ${entry.command} (${result.seconds.toFixed(2)} s)\n${output}${output && !output.endsWith('\n') ? '\n' : ''}`)
+    // quiet: a passing command prints nothing, a failing one prints in full (its output is the evidence)
+    if (!quiet || result.code !== 0) print(`[${result.code === 0 ? 'ok' : 'FAILED'}] ${entry.command} (${result.seconds.toFixed(2)} s)\n${output}${output && !output.endsWith('\n') ? '\n' : ''}`)
   }
   // A serial entry is exclusive: drain the pool before it, then resume parallel work.
   while (queue.length) {
@@ -51,15 +54,20 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
   }
   // On the local runner several jobs share one PC, so a timing test can fail only because the PC was busy. Each failed command gets one more
   // go, alone and after the pool is idle; a real failure fails again. GitHub's runner is not shared, so it gets no second chance.
-  if (process.env.LOCAL_CI_RUNNER === 'true') {
+  const flaky = []
+  if (retry) {
     for (const first of results.filter(result => result.code !== 0)) {
       print(`[retry] ${first.command} failed (exit ${first.code}); running it once more, alone\n`)
       results.splice(results.indexOf(first), 1)
       await run({ index: first.index, command: first.command, weight: first.weight, serial: true })
+      if (results.at(-1)?.code === 0) flaky.push(first.command)
     }
   }
   const failed = results.filter(result => result.code !== 0)
+  // a pass on the retry is still a flake: say so where it cannot be missed (the first failure's output is printed above)
+  for (const command of flaky) print(`[flaky] ${command} failed, then passed on retry\n`)
   if (failed.length) print('Failed commands:\n' + failed.map(result => `  ${result.command} (exit ${result.code}, signal ${result.signal ?? 'none'})`).join('\n') + '\n')
+  if (quiet) print('slowest: ' + [...results].sort((a, b) => b.seconds - a.seconds).slice(0, 4).map(result => `${result.command.replace(/^node (--test )?/, '')} ${result.seconds.toFixed(0)} s`).join(', ') + '\n')
   print(`tool tests: ${results.length - failed.length} ok, ${failed.length} failed, wall ${((performance.now() - started) / 1000).toFixed(2)} s (sequential would be ${results.reduce((sum, result) => sum + result.seconds, 0).toFixed(2)} s)\n`)
   return failed.length ? 1 : 0
 }
@@ -68,12 +76,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   try {
     let jobs = Math.min(4, os.availableParallelism())
     let list = path.join(root, 'tools/ci/tool-tests.txt')
+    let quiet = false
+    let nice = false
+    let retry = process.env.LOCAL_CI_RUNNER === 'true'
     for (let i = 2; i < process.argv.length; i++) {
       if (process.argv[i] === '--jobs') jobs = Number(process.argv[++i])
+      else if (process.argv[i] === '--quiet') quiet = true
+      else if (process.argv[i] === '--retry-failed') retry = true
+      else if (process.argv[i] === '--nice') nice = true
       else if (process.argv[i] === '--list') list = path.resolve(process.argv[++i])
       else throw new Error(`Unknown argument: ${process.argv[i]}`)
     }
-    process.exitCode = await runTests(parseList(fs.readFileSync(list, 'utf8')), jobs)
+    process.exitCode = await runTests(parseList(fs.readFileSync(list, 'utf8')), jobs, undefined, quiet, retry, nice)
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

@@ -123,7 +123,7 @@ test('unknown-file-widens-and-runs-all-packages', () => {
   assert.match(calls, /go vet \.\/\.\.\./);
   assert.match(calls, /test packages: \.\/\.\.\./);
   assert.doesNotMatch(calls, /go vet all/);
-  assert.match(calls, /tools\/ci\/test-/);
+  assert.match(calls, /tools\/ci\/prepush-tool-list\.mjs[\s\S]*tools\/ci\/run-tool-tests\.mjs/); // step 4 builds its list, then runs the pool
 });
 test('scoped-failed-step-exits-nonzero', () => {
   const { run: command, result } = fixture(selection, { fail: true });
