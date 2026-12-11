@@ -123,8 +123,18 @@ function Invoke-ScenarioR03 {
 
 function Invoke-ScenarioR04 {
     param($Context)
-    $id = 'R04'
-    $title = 'Settings file corrupted while stopped, then service restarted'
+    return Invoke-SettingsDamageCase -Context $Context -Id 'R04' -Title 'Settings file corrupted while stopped, then service restarted' -MinuteZero:$false
+}
+
+function Invoke-ScenarioR04b {
+    param($Context)
+    return Invoke-SettingsDamageCase -Context $Context -Id 'R04b' -Title 'Settings file corrupted right after a restart, no 90-second copy (minute zero)' -MinuteZero:$true
+}
+
+function Invoke-SettingsDamageCase {
+    param($Context, [string]$Id, [string]$Title, [bool]$MinuteZero)
+    $id = $Id
+    $title = $Title
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
 
@@ -134,12 +144,35 @@ function Invoke-ScenarioR04 {
     Copy-Item -LiteralPath $cfgPath -Destination $backupPath -Force
 
     try {
+        # The last-known-good copy is written only after the service has run healthy for 90 s (so a config that never ran is never kept).
+        # Earlier scenarios restart the service, so wait here until the copy exists; if it never appears, that is the product defect to report.
+        $lkgPath = $cfgPath + '.lkg'
+        $svcNow = Get-Service -Name 'UnravisBlackbox' -ErrorAction SilentlyContinue
+        if (-not $svcNow -or $svcNow.Status -ne 'Running') {
+            [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('start', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-start-before')
+        }
+        # Since PR for FM-032 minute zero, the first successful start writes the copy at once, so this wait is short.
+        $lkgWait = Wait-Until -TimeoutSeconds 60 -PollSeconds 3 -Condition { if (Test-Path -LiteralPath $lkgPath) { return $true } else { return $null } }
+        $lkgPresent = Test-Path -LiteralPath $lkgPath
+        if (-not $lkgPresent) {
+            $obsNo = "lkgPresent=False after $($lkgWait.ElapsedSeconds)s of waiting: the service never kept a last-known-good copy"
+            $evNo = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
+            return New-ScenarioResult -Id $id -Title $title -FM 'FM-032' -Status 'fail' -Expectation $exp -Observed $obsNo -Evidence $evNo
+        }
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('stop', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-stop')
         [void](Wait-Until -TimeoutSeconds 30 -PollSeconds 2 -Condition {
             $s = Get-Service -Name 'UnravisBlackbox' -ErrorAction SilentlyContinue
             return ($s -and $s.Status -eq 'Stopped')
         })
 
+        if ($MinuteZero) {
+            # Minute zero: no last-known-good copy exists (as right after an install or an upgrade from an older build). The recorder must
+            # still start, from the settings copy kept for Scan this PC, and leave one visible note.
+            Remove-Item -LiteralPath $lkgPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath ($cfgPath + '.bak') -Force -ErrorAction SilentlyContinue
+            $lkgPresent = Test-Path -LiteralPath $lkgPath
+        }
+        $damageUtc = [DateTime]::UtcNow
         Set-Content -LiteralPath $cfgPath -Value '{corrupt-settings-test' -Encoding utf8 -Force
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('start', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-start-corrupt')
 
@@ -157,8 +190,20 @@ function Invoke-ScenarioR04 {
         $keptRecording = $stFinal.Json -and $stFinal.Json.ok -and $svcState -eq 'Running'
         $visibleReason = $stFinal.Json -and (-not $stFinal.Json.ok) -and ($stFinal.Json.message -match 'corrupt|settings')
 
-        $status = if ($keptRecording -or $visibleReason) { 'pass' } else { 'fail' }
-        $obs = "svcState=$svcState; keptRecording=$keptRecording; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
+        # PR 935: a damaged settings file no longer ends recording. The service starts from its last-known-good copy and leaves one visible
+        # note in the recording; both must be true for a pass (recording alone would be a silent fallback).
+        $hasNote = $false
+        try {
+            $mf = Join-Path $Context.DataFolder 'manifest.json'
+            if (Test-Path -LiteralPath $mf) {
+                $mj = Get-Content -LiteralPath $mf -Raw | ConvertFrom-Json
+                # Only a note written by THIS start counts (the manifest keeps older events, and R04 ran just before R04b).
+                $hasNote = [bool]($mj.events | Where-Object { $_.kind -eq 'settings-fallback' -and (([DateTime]$_.t).ToUniversalTime() -ge $damageUtc) -and ((-not $MinuteZero) -or ($_.detail -match 'Scan this PC')) })
+            }
+        } catch { $hasNote = $false }
+        # Minute zero must keep recording AND say so; the old "stopped with a visible reason" outcome is not a pass any more.
+        $status = if ($MinuteZero) { if ($keptRecording -and $hasNote) { 'pass' } else { 'fail' } } elseif (($keptRecording -and $hasNote) -or $visibleReason) { 'pass' } else { 'fail' }
+        $obs = "lkgPresent=$lkgPresent; svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-032' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles

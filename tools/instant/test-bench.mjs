@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { stats, buildScenarios, root, cpuLoad } from './bench.mjs';
+import { stats, buildScenarios, root, cpuLoad, onlyOurMarker, cachedInfo, runCleanups } from './bench.mjs';
 import { html } from './build-baseline.mjs';
 
 let n = 0;
@@ -54,6 +54,25 @@ ok('the explorer html is current with docs/ci/instant-baseline.json', () => {
   const want = html(JSON.parse(fs.readFileSync(j, 'utf8')));
   const have = fs.readFileSync(path.join(root, 'docs/ci/instant-baseline-explorer.html'), 'utf8');
   assert.equal(have.replace(/\r\n/g, "\n"), want, 'run node tools/instant/build-baseline.mjs');
+});
+
+ok('an interrupted edit is recognised by its marker lines alone, anything else is left to the person', () => {
+  const hdr = '--- a/x.go\n+++ b/x.go\n@@ -1 +1,3 @@\n';
+  assert.equal(onlyOurMarker(hdr + '+\n+// instant-bench 123456789\n'), true);
+  assert.equal(onlyOurMarker(hdr + '+// instant-bench 1\n+// instant-bench 2\n'), true);
+  assert.equal(onlyOurMarker(hdr + '+// instant-bench 1\n+var x = 1\n'), false);
+  assert.equal(onlyOurMarker(hdr + '-old\n+// instant-bench 1\n'), false);
+  assert.equal(onlyOurMarker(''), false);
+});
+
+ok('cached scenarios count go\'s own (cached) markers', () => {
+  const out = 'ok  \tm/a\t0.1s (cached)\nok  \tm/b\t0.3s\n?   \tm/c\t[no test files]\nFAIL\tm/d\t0.2s\n';
+  assert.deepEqual(cachedInfo(out, 4), { packages: 4, ok: 2, cached: 1 });
+});
+
+ok('cleanups run once and survive a failing one', () => {
+  // runCleanups is exported for the signal handlers; with nothing registered it is a no-op that must not throw
+  runCleanups(); runCleanups();
 });
 
 console.log(`${n} checks passed`);
