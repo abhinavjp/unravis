@@ -491,6 +491,14 @@ test('l1-replay-24h-accepted', (t) => {
   assert.equal(verify(1, f.options).valid, true);
 });
 
+test('l1-replay-24h-accepts-optional-windowFrom', (t) => {
+  const f = fixture(t);
+  replayL1(f);
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 0, realityRequired: false, incompleteRows: 0,
+    windowFrom: '2026-01-01T00:00:00.000Z' });
+  assert.equal(verify(1, f.options).valid, true);
+});
+
 test('l1-replay-24h-incomplete-rows-rules', (t) => {
   const base = { advancePlans: 0, realityRequired: false };
   const check = (extra, valid) => {

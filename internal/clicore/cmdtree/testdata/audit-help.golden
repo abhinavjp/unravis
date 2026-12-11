@@ -38,6 +38,10 @@ Activity of the sources around a time, across their APIs and jobs (a live read, 
 Usage:
   unravis audit activity --source ID --start T --end T [flags]
 
+Examples:
+  unravis audit activity --source demo-west --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --limit 50
+  unravis audit activity --source demo-west --source demo-east --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z -o json
+
 Flags:
       --cursor string        the nextCursor of the last page
       --end string           end of the window (RFC 3339)
@@ -61,6 +65,10 @@ Count the comparison's requests by status code, user, UI version, user agent, po
 
 Usage:
   unravis audit breakdown --result-id ID --dim DIM [flags]
+
+Examples:
+  unravis audit breakdown --result-id 7f3a9c1e --dim statusCode
+  unravis audit breakdown --result-id 7f3a9c1e --dim userAgent --top 10
 
 Flags:
       --dim string         statusCode, userId, uiVersion, userAgent, pollingType or userIp
@@ -134,6 +142,11 @@ Page, search or sort the groups of the latest comparison (no new query on the so
 Usage:
   unravis audit groups --result-id ID [flags]
 
+Examples:
+  unravis audit groups --result-id 7f3a9c1e --limit 20
+  unravis audit groups --result-id 7f3a9c1e --offset 20 --limit 20
+  unravis audit groups --result-id 7f3a9c1e --search Orders --state compared --sort p95_delta_ms
+
 Flags:
   -h, --help               help for groups
       --limit int          groups to show, 1 to 100 (default 20)
@@ -158,6 +171,10 @@ Print the investigation guide of the audit tools
 
 Usage:
   unravis audit guide [flags]
+
+Examples:
+  unravis audit guide
+  unravis audit guide -o json
 
 Flags:
   -h, --help   help for guide
@@ -210,6 +227,10 @@ A page of the newest requests of one group (a live read of metadata). Give the s
 Usage:
   unravis audit requests --result-id ID --api-key KEY [flags]
 
+Examples:
+  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY --limit 20
+  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY -o jsonl --max-rows 200
+
 Flags:
       --api-key string     the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names)
       --cursor string      the nextCursor of the last page
@@ -235,6 +256,10 @@ The slowest completed requests of the comparison (a live read of metadata). Give
 Usage:
   unravis audit slowest --result-id ID [flags]
 
+Examples:
+  unravis audit slowest --result-id 7f3a9c1e --limit 10
+  unravis audit slowest --result-id 7f3a9c1e --min-ms 5000
+
 Flags:
       --cursor string      the nextCursor of the last page
   -h, --help               help for slowest
@@ -259,6 +284,10 @@ One group's timeline and baseline statistics (from the stored comparison). Give 
 
 Usage:
   unravis audit timeline --result-id ID --api-key KEY [flags]
+
+Examples:
+  unravis audit timeline --result-id 7f3a9c1e --api-key API_KEY
+  unravis audit timeline --result-id 7f3a9c1e --api-key API_KEY -o json
 
 Flags:
       --api-key string     the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names)
@@ -305,6 +334,9 @@ Compare 1 to 8 groups on aligned time slots (from the stored comparison). Give t
 
 Usage:
   unravis audit timelines compare --result-id ID --api-key KEY [--api-key KEY ...] [flags]
+
+Examples:
+  unravis audit timelines compare --result-id 7f3a9c1e --api-key API_KEY_1 --api-key API_KEY_2
 
 Flags:
       --api-key stringArray   the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names); repeat for up to 8

@@ -75,6 +75,7 @@ func (st *state) doctorCmd() *cobra.Command {
 		Short: "Check this command line and its link to the running app",
 		Long: "Says which command line this is, where the app program should be, and what the command line finds of the running app: whether it runs, " +
 			"whether it answered a check of who it is, and its state. Nothing is changed and nothing leaves this PC. Not finding the app is an answer, not a failure.",
+		Example:     "  unravis doctor\n  unravis doctor -o json",
 		Args:        cobra.NoArgs,
 		Annotations: emitting("doctor"),
 		RunE: func(c *cobra.Command, args []string) error {

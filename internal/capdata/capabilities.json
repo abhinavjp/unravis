@@ -84,7 +84,8 @@
           {
             "name": "sourceIds",
             "type": "string[] 1-8 items",
-            "required": true
+            "required": true,
+            "description": "The connected sources to read activity from; one to eight, each different."
           },
           {
             "name": "start",
@@ -101,7 +102,8 @@
           {
             "name": "limit",
             "type": "integer 1-100",
-            "required": false
+            "required": false,
+            "description": "How many activity rows to return on the page; default 20, at most 100."
           }
         ],
         "example": {
@@ -159,7 +161,8 @@
           {
             "name": "query",
             "type": "object",
-            "required": true
+            "required": true,
+            "description": "The comparison to run: one to eight sources, the current period and the reference period, and optional filters."
           },
           {
             "name": "query.baselineEnd",
@@ -316,7 +319,8 @@
           {
             "name": "limit",
             "type": "integer 1-100",
-            "required": false
+            "required": false,
+            "description": "How many ranked groups to return on the first page; default 20, at most 100. Page further with audit_get_groups."
           },
           {
             "name": "sort",
@@ -372,12 +376,14 @@
           {
             "name": "limit",
             "type": "integer 1-100",
-            "required": false
+            "required": false,
+            "description": "How many groups to return on the page; default 20, at most 100."
           },
           {
             "name": "offset",
             "type": "integer 0-10000",
-            "required": false
+            "required": false,
+            "description": "How many matching groups to skip before the page starts; default 0, at most 10000."
           },
           {
             "name": "search",
@@ -451,7 +457,8 @@
           {
             "name": "apiKeys",
             "type": "string[] 1-8 items",
-            "required": true
+            "required": true,
+            "description": "The exact group keys to compare, from audit_compare or audit_get_groups; one to eight, each different."
           },
           {
             "name": "resultId",
@@ -500,7 +507,8 @@
           {
             "name": "limit",
             "type": "integer 1-100",
-            "required": false
+            "required": false,
+            "description": "How many requests to return on the page; default 20, at most 100."
           }
         ],
         "example": {
@@ -543,7 +551,8 @@
           {
             "name": "limit",
             "type": "integer 1-50",
-            "required": false
+            "required": false,
+            "description": "How many of the slowest requests to return on the page; default 20, at most 50."
           },
           {
             "name": "minMs",
@@ -596,7 +605,8 @@
           {
             "name": "top",
             "type": "integer 0-50",
-            "required": false
+            "required": false,
+            "description": "How many of the most frequent values to list before the Other row; 0 or omitted gives 20, at most 50."
           }
         ],
         "example": {

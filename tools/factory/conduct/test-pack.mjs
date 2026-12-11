@@ -281,3 +281,29 @@ test('L2 retries only the Node directory loader failure and refuses failed tests
   assert.equal(attempts, 2);
   assert.equal(fs.existsSync(path.join(f.out, 'autonomy-l2.draft.json')), false);
 });
+
+test('from narrows the window, is recorded, and invalid from throws', async (t) => {
+  const f = fixture(t);
+  f.makeShadow(1153);
+  const cut = new Date(start + 72 * 600000).toISOString();
+  await pack({ level: 1, directory: f.dir, out: f.out, from: cut }, f.options);
+  const draft = draftOf(f);
+  assert.equal(draft.windowFrom, cut);
+  const rows = fs.readFileSync(path.join(f.out, 'shadow-log.jsonl'), 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l));
+  assert.ok(rows.length > 0 && rows.length < 1153);
+  assert.ok(rows.every((row) => row.timestamp >= cut));
+  assert.match(fs.readFileSync(path.join(f.out, 'shadow-week-report.md'), 'utf8'), new RegExp(`Window start chosen by the operator: ${cut}\\.`, 'u'));
+  for (const bad of ['nope', new Date(start + 10 * day).toISOString(), new Date(start + 11 * day).toISOString()]) {
+    const g = fixture(t);
+    g.makeShadow(1153);
+    await assert.rejects(pack({ level: 1, directory: g.dir, out: g.out, from: bad }, g.options), /from must be an ISO timestamp before now/u);
+  }
+});
+
+test('without from the draft and report carry no window start', async (t) => {
+  const f = fixture(t);
+  f.makeShadow(1153);
+  await pack({ level: 1, directory: f.dir, out: f.out }, f.options);
+  assert.equal(Object.hasOwn(draftOf(f), 'windowFrom'), false);
+  assert.doesNotMatch(fs.readFileSync(path.join(f.out, 'shadow-week-report.md'), 'utf8'), /Window start/u);
+});
