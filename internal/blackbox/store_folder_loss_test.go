@@ -332,7 +332,7 @@ func TestFolderLossGapRecordedAfterOpenFileLoss(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close("test")
+	defer func() { _ = s.Close("test") }()
 
 	if err := s.Append(smp("r1", 1, t0), ""); err != nil {
 		t.Fatal(err)
