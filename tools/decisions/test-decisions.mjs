@@ -1,5 +1,6 @@
 // Offline tests: temp dirs only, no browser. Run: node tools/decisions/test-decisions.mjs
 import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -21,6 +22,7 @@ const CLI = path.join(here, 'decisions.mjs');
 const load = (name) => JSON.parse(fs.readFileSync(path.join(here, 'fixtures', name), 'utf8'));
 const clone = (value) => structuredClone(value);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'decisions-test-'));
+after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 function newRoot(items = ['demo-item']) {
   const root = fs.mkdtempSync(path.join(tmp, 'root-'));
@@ -54,6 +56,10 @@ const stored = (root, fixture = 'round-basic.json') => store.publish(root, 'demo
 // ---------- validator ----------
 const basic = load('round-basic.json');
 const bulk = load('round-bulk.json');
+const claudeRound = () => ({
+  ...clone(basic), origin: 'claude-asks', because: 'Choose a direction.',
+  questions: basic.questions.map((q) => ({ ...clone(q), because: `Reason for ${q.id}.` })),
+});
 assert.equal(problemsOf(basic), '');
 assert.equal(problemsOf(bulk), '');
 assert.equal(validateRound(basic).warnings.length, 0);
@@ -305,5 +311,261 @@ assert.ok(html.includes('window.__DECISIONS__'));
   assert.match(cli(root, 'chat', 'demo-item', 'R1').out, /q-sizes/u);
 }
 
-fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-decisions ok');
+
+function validateInput(round) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'decisions-origin-'));
+  try {
+    const file = path.join(dir, 'round.json');
+    fs.writeFileSync(file, JSON.stringify(round));
+    return cli(dir, 'validate', file);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('claude-asks-valid', () => {
+  const round = { ...claudeRound(), because: 'A decision is needed.' };
+  assert.equal(validateInput(round).code, 0);
+  assert.deepEqual(extractRound(renderRound(round)), round);
+});
+
+test('claude-asks-needs-because', () => {
+  for (const because of [undefined, '', '  ', 42]) {
+    const result = validateInput({ ...claudeRound(), because });
+    assert.notEqual(result.code, 0);
+    assert.match(result.err, /because/u);
+  }
+});
+
+test('old-rounds-still-valid', () => {
+  assert.equal(validateInput(basic).code, 0);
+  assert.equal(validateInput(legacy).code, 0);
+});
+
+test('claude-asks-label-visible', () => {
+  const page = renderRound(claudeRound());
+  const source = page.slice(page.indexOf('function renderWelcome(){'), page.indexOf('\nfunction renderBreak(){'));
+  const elements = [];
+  const h = (tag, attrs = {}) => ({ tag, attrs, append(...children) { elements.push(...children); } });
+  const context = { h, W: { origin: 'claude-asks', because: 'Choose a direction.', rounds: [], minutes: 1 },
+    order: [], S: { ans: {} }, main: { append() {} }, Object };
+  vm.runInNewContext(source + '\nrenderWelcome();', context);
+  assert.ok(elements.some((el) => el.attrs?.['data-testid'] === 'claude-asks' && el.attrs.text === 'Claude asks: Choose a direction.'));
+});
+
+
+test('origin rules apply to every reader and publisher', async () => {
+  const { readRounds } = await import('../factory/rounds/read.mjs');
+  const invalid = [
+    [{ origin: 'bogus' }, '$.origin'], [{ origin: 12 }, '$.origin'], [{ origin: null }, '$.origin'],
+    [{ origin: 'claude-asks' }, '$.because'], [{ origin: 'claude-asks', because: ' ' }, '$.because'],
+    [{ origin: 'claude-asks', because: 42 }, '$.because'], [{ origin: 'claude-asks', because: '<b>bad</b>' }, '$.because'],
+    [{ origin: 'claude-asks', because: '<script>bad</script>' }, '$.because'], [{ because: 'stray' }, '$.because'],
+  ];
+  for (const [fields, problemPath] of invalid) {
+    const root = newRoot();
+    const round = { ...(fields.origin === 'claude-asks' ? claudeRound() : clone(basic)), ...fields };
+    if (fields.origin === 'claude-asks' && !Object.hasOwn(fields, 'because')) delete round.because;
+    assert.notEqual(problemsOf(round), '', JSON.stringify(fields));
+    assert.ok(validateRound(round).problems.some((p) => p.path === problemPath), JSON.stringify(fields));
+    assert.notEqual(validateInput(round).code, 0);
+    assert.throws(() => store.publish(root, 'demo-item', round), FactoryError);
+    const dir = path.join(root, '.forge', 'demo-item', 'decisions');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'R1.round.json'), JSON.stringify({ ...round, item: 'demo-item', roundId: 'R1', revision: 1 }));
+    assert.throws(() => store.readRound(root, 'demo-item', 'R1'), FactoryError);
+    assert.equal(readRounds({ root })[0].reason, 'malformed-round');
+    await assert.rejects(async () => startServer({ root, item: 'demo-item', roundId: 'R1', timeoutMin: 1 }), FactoryError);
+  }
+});
+
+test('valid planned and Claude rounds are accepted by all round readers', async () => {
+  const { readRounds } = await import('../factory/rounds/read.mjs');
+  for (const round of [basic, claudeRound()]) {
+    const root = newRoot();
+    const result = store.publish(root, 'demo-item', round);
+    const saved = store.readRound(root, 'demo-item', result.roundId);
+    assert.equal(saved.origin, round.origin);
+    const [entry] = readRounds({ root });
+    assert.equal(entry.status, 'pending');
+    assert.deepEqual(entry.round, saved);
+    const server = await startServer({ root, item: 'demo-item', roundId: result.roundId });
+    try {
+      const response = await request(server.port, 'GET', '/');
+      assert.equal(response.status, 200);
+      assert.deepEqual(extractRound(response.text), saved);
+    } finally {
+      server.close();
+      await server.done;
+    }
+  }
+});
+
+test('desk reader validates Claude archived rounds and stale answers', async () => {
+  const { readRounds } = await import('../factory/rounds/read.mjs');
+  const root = newRoot();
+  const dir = path.join(root, '.forge', 'demo-item', 'decisions');
+  fs.mkdirSync(dir, { recursive: true });
+  const previous = { ...claudeRound(), item: 'demo-item', roundId: 'R1', revision: 1 };
+  const current = { ...clone(previous), revision: 2 };
+  const write = (name, value) => fs.writeFileSync(path.join(dir, name), JSON.stringify(value));
+  write('R1.round.json', current);
+  write('R1.answers.json', makeAnswers(previous, {}));
+  previous.questions[1].because = '<b>invalid archive</b>';
+  write('R1.r1.round.json', previous);
+  const [archive, latest] = readRounds({ root });
+  assert.equal(archive.reason, 'malformed-round');
+  assert.equal(latest.status, 'pending');
+  assert.equal(latest.answersStale.reason, 'stale-answers-unverifiable');
+});
+
+test('claude-asks render uses visible text for label and markup', () => {
+  const round = claudeRound();
+  const page = renderRound(round);
+  const helper = page.slice(page.indexOf('function h(tag, attrs){'), page.indexOf('function icon(d){'));
+  const welcome = page.slice(page.indexOf('function renderWelcome(){'), page.indexOf('function renderBreak(){'));
+  const nodes = [];
+  const document = {
+    createElement(tag) {
+      const el = { tag, nodeType: 1, attrs: {}, children: [], append(...children) { this.children.push(...children); },
+        setAttribute(key, value) { this.attrs[key] = value; }, addEventListener() {} };
+      nodes.push(el); return el;
+    },
+    createTextNode(text) { return { nodeType: 3, textContent: text }; },
+  };
+  const context = { document, W: extractRound(page), order: [], S: { ans: {} }, main: { append() {} } };
+  vm.runInNewContext(helper + welcome + '\nrenderWelcome();', context);
+  let label = nodes.find((node) => node.attrs['data-testid'] === 'claude-asks');
+  assert.equal(label.textContent, 'Claude asks: Choose a direction.');
+  assert.equal(label.innerHTML, undefined);
+  context.W.because = '<script>alert(1)</script>';
+  vm.runInNewContext('renderWelcome();', context);
+  label = nodes.filter((node) => node.attrs['data-testid'] === 'claude-asks').at(-1);
+  assert.equal(label.textContent, 'Claude asks: <script>alert(1)</script>');
+  assert.equal(label.innerHTML, undefined);
+  assert.equal(label.children.length, 0);
+});
+
+test('question because rules reach validators, publishers, and readers', async () => {
+  const { readRounds } = await import('../factory/rounds/read.mjs');
+  const invalid = [];
+  for (const value of [undefined, '', ' \n ', null, 42, {}, '<b>markup</b>', '<script>alert(1)</script>']) {
+    const round = claudeRound();
+    if (value === undefined) delete round.questions[1].because;
+    else round.questions[1].because = value;
+    invalid.push(round);
+  }
+  const stray = clone(basic);
+  stray.questions[2].because = 'Not a Claude question';
+  invalid.push(stray);
+  for (const round of invalid) {
+    const index = round === stray ? 2 : 1;
+    const root = newRoot();
+    assert.ok(validateRound(round).problems.some((p) => p.path === `$.questions[${index}].because`));
+    assert.notEqual(validateInput(round).code, 0);
+    assert.throws(() => renderRound(round), FactoryError);
+    assert.throws(() => store.publish(root, 'demo-item', round), FactoryError);
+    const dir = path.join(root, '.forge', 'demo-item', 'decisions');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'R1.round.json'), JSON.stringify({ ...round, item: 'demo-item', roundId: 'R1', revision: 1 }));
+    assert.throws(() => store.readRound(root, 'demo-item', 'R1'), FactoryError);
+    assert.equal(readRounds({ root })[0].reason, 'malformed-round');
+    assert.throws(() => startServer({ root, item: 'demo-item', roundId: 'R1' }), FactoryError);
+  }
+  assert.equal(problemsOf(claudeRound()), '');
+  assert.equal(problemsOf(basic), '');
+});
+
+test('rendered Claude round displays labels and treats injected markup as text', () => {
+  const page = renderRound(claudeRound());
+  const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/gu)].map((m) => m[1]);
+  assert.equal(scripts.length, 2);
+  const nodes = [];
+  function element(tag) {
+    const el = { tag, nodeType: 1, attrs: {}, children: [], listeners: {}, style: {},
+      get firstChild() { return this.children[0]; },
+      classList: { add() {}, remove() {} },
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.append(child); },
+      replaceChildren(...children) { this.children = children; },
+      setAttribute(key, value) { this.attrs[key] = value; },
+      addEventListener(name, callback) { this.listeners[name] = callback; },
+      focus() {}, querySelector() { return null; },
+    };
+    nodes.push(el);
+    return el;
+  }
+  const byId = Object.fromEntries(['main', 'foot', 'footrow', 'ttl', 'fill', 'ptxt', 'bar', 'lb', 'lbimg', 'lbx'].map((id) => [id, element('div')]));
+  const document = { createElement: element, createTextNode: (text) => ({ nodeType: 3, textContent: text }),
+    getElementById: (id) => byId[id], addEventListener() {} };
+  const context = vm.createContext({ document, window: { scrollTo() {} }, localStorage: { getItem: () => null, setItem() {} } });
+  vm.runInContext(scripts[0], context);
+  vm.runInContext(scripts[1], context);
+  const find = (id) => nodes.filter((node) => node.attrs['data-testid'] === id).at(-1);
+  const attached = (target, node = byId.main) => node === target ||
+    Boolean(node?.children?.some((child) => attached(target, child)));
+  assert.equal(find('claude-asks').textContent, 'Claude asks: Choose a direction.');
+  assert.ok(attached(find('claude-asks')));
+  find('start').listeners.click();
+  assert.equal(find('question-because').textContent, 'Reason for q-color.');
+  assert.ok(attached(find('question-because')));
+  assert.equal(find('question-because').innerHTML, undefined);
+
+  // Invalid input is refused by renderRound. Simulate tampering after validation to
+  // exercise the template's independent text-only defense against injected markup.
+  const injection = '<script>alert(1)</script>';
+  assert.throws(() => renderRound({ ...claudeRound(), because: injection }), FactoryError);
+  const tampered = vm.createContext({ document, window: { scrollTo() {} }, localStorage: { getItem: () => null, setItem() {} } });
+  vm.runInContext(scripts[0], tampered);
+  tampered.window.WIZARD.because = injection;
+  tampered.window.WIZARD.questions[0].because = injection;
+  vm.runInContext(scripts[1], tampered);
+  assert.equal(find('claude-asks').textContent, `Claude asks: ${injection}`);
+  assert.ok(attached(find('claude-asks')));
+  assert.equal(find('claude-asks').innerHTML, undefined);
+  assert.equal(find('claude-asks').children.length, 0);
+  find('start').listeners.click();
+  assert.equal(find('question-because').textContent, injection);
+  assert.ok(attached(find('question-because')));
+  assert.equal(find('question-because').innerHTML, undefined);
+  assert.equal(find('question-because').children.length, 0);
+});
+
+// ---------- long note and custom answer are never truncated ----------
+{
+  const longNote = 'A'.repeat(300) + '. This is the middle of the note. ' + 'B'.repeat(300);
+  const longCustom = 'C'.repeat(300) + '. This is the middle of the custom answer. ' + 'D'.repeat(300);
+  assert.ok(longNote.length > 600, "the note is longer than 600 characters");
+  assert.ok(longCustom.length > 600, "the custom answer is longer than 600 characters");
+
+  // Server-side block (lib/answers.mjs)
+  const round = withDemoItem({ ...basic, roundId: 'R1', revision: 1 });
+  const serverAns = makeAnswers(round, {
+    'q-color': { status: 'custom', custom: longCustom, note: longNote },
+    'q-sizes': { status: 'custom', custom: longCustom, note: longNote },
+    'q-per': { status: 'custom', custom: longCustom, note: longNote },
+  });
+  assert.ok(serverAns.block.includes(longNote), 'server block must contain full note');
+  assert.ok(serverAns.block.includes(longCustom), 'server block must contain full custom answer');
+  assert.ok(!serverAns.block.includes('…'), 'server block must not contain ellipsis');
+
+  // Page-side block (template.html via renderRound) - verify template code has no trunc
+  const page = renderRound(round);
+  const template = fs.readFileSync(path.join(here, 'template.html'), 'utf8');
+
+  // Extract the lines() function
+  const linesMatch = template.match(/function lines\(q\)\{[\s\S]*?return res;\s*\}/);
+  assert.ok(linesMatch, 'template must have lines() function');
+  const linesFunc = linesMatch[0];
+  assert.ok(!linesFunc.includes('trunc(a.note'), 'lines() must not truncate note');
+  assert.ok(!linesFunc.includes('trunc(a.ctext'), 'lines() must not truncate custom text');
+
+  // Verify the summary() function has no trunc(a.ctext
+  const summaryMatch = template.match(/function summary\(q\)\{[\s\S]*?return s;\s*\}/);
+  assert.ok(summaryMatch, 'template must have summary() function');
+  const summaryFunc = summaryMatch[0];
+  assert.ok(!summaryFunc.includes('trunc(a.ctext'), 'summary() must not truncate custom text');
+
+  // Verify review step shows full note
+  assert.ok(template.includes('a.note.trim()?h(\'p\',{class:\'note\',text:a.note.trim()})'),
+    'review step must show full note text');
+}

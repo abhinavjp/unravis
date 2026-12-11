@@ -8,14 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
 	"api-audit-explorer/internal/bbmongo"
+	"api-audit-explorer/internal/bbredis"
 )
 
 // This file is how Unravis changes the Blackbox on the PC it runs on (decision
@@ -90,6 +89,14 @@ type Elevator interface {
 	Run(ctx context.Context, exe string, args []string, elevated bool) ([]byte, error)
 }
 
+type windowsPermissionKey struct{}
+
+// WithWindowsPermissionObserver reports when the runas call is waiting on
+// Windows. The callback receives no helper arguments or credentials.
+func WithWindowsPermissionObserver(ctx context.Context, observe func(bool)) context.Context {
+	return context.WithValue(ctx, windowsPermissionKey{}, observe)
+}
+
 // HelperRequest is one call of the helper.
 type HelperRequest struct {
 	Op               Op
@@ -111,6 +118,9 @@ type HelperRequest struct {
 	// set-redis-password: the typed credential is held by the key keeper under a one-time id; only the id and the keeper's pipe name travel.
 	RedisHandoverID   string
 	RedisHandoverPipe string
+	// RedisTLS is --redis-tls, --redis-ca-file and --redis-server-name: a mode word, the PATH of a CA file (never its text) and the name on
+	// the certificate. All empty means no flag at all, so a setting saved before stays as it is.
+	RedisTLS RedisTLS
 
 	// set-mongo-credentials: the user and password are held by the key keeper under a one-time id; only the id, the pipe, the address (no
 	// user or password in it), the authentication database and the accept flag travel.
@@ -119,6 +129,16 @@ type HelperRequest struct {
 	MongoAddress      string
 	MongoAuthDB       string
 	MongoAcceptWide   bool
+	// MongoTLS is --mongo-tls and --mongo-ca-file: a mode word and the PATH of a CA file (never its text).
+	MongoTLS          MongoTLS
+	MongoAcceptRemote bool
+	MongoTestOnly     bool
+
+	// AppLogin is a typed Mongo or Redis login that goes to the helper over a one-time private pipe the app serves (no key keeper on this
+	// PC). It never reaches the command line: only the pipe name and the nonce do (AppPipe, AppNonce, set by do), in place of the keeper's
+	// id and pipe.
+	AppLogin          *HandoverLogin
+	AppPipe, AppNonce string
 }
 
 // HelperAnswer is what the helper printed.
@@ -136,6 +156,8 @@ type HelperAnswer struct {
 	Name       string `json:"name"`
 	ExePath    string `json:"exePath"`
 	ConfigPath string `json:"configPath"`
+	// Delivered is set by this program, never read from the helper: the login was written to the helper over the private pipe.
+	Delivered bool `json:"-"`
 
 	Restarted bool `json:"restarted"`
 	// setup-sql
@@ -161,7 +183,10 @@ type HelperAnswer struct {
 	Bytes               int64  `json:"bytes"`
 	Recordings          int    `json:"recordings"`
 	Logs                int    `json:"logs"`
-	// Databases is set-mongo-credentials' count of databases the login can see; nothing else of its answer is read.
+	// RemotePinSaved reports a sealed pin written by set-mongo-credentials.
+	RemotePinSaved      bool `json:"remotePinSaved"`
+	RemoteAuditRecorded bool `json:"remoteAuditRecorded"`
+	// Databases is set-mongo-credentials' count of databases the login can see.
 	Databases int `json:"databases"`
 }
 
@@ -188,6 +213,9 @@ type ThisPC struct {
 	// returns a release function that is called when the call ends: on Windows
 	// the file stays locked against changes until then. An error stops the call.
 	Guard func(program string) (release func(), err error)
+	// NewHandoverPipe makes the one-shot private pipe for a typed login ("" nonce is never passed). Nil means the real one (Windows only).
+	// A test seam.
+	NewHandoverPipe func(nonce string, l HandoverLogin) (HandoverPipe, error)
 }
 
 // HelperArgs are the command line of one call. The settings travel in a file
@@ -213,11 +241,40 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 			args = append(args, "--enable")
 		}
 	case OpSetRedisPassword:
-		args = append(args, "--secret-handover", req.RedisHandoverID, "--keeper-pipe", req.RedisHandoverPipe)
+		if req.AppPipe != "" {
+			args = append(args, "--app-pipe", req.AppPipe, "--handover-nonce", req.AppNonce)
+		} else {
+			args = append(args, "--secret-handover", req.RedisHandoverID, "--keeper-pipe", req.RedisHandoverPipe)
+		}
+		if req.RedisTLS.Mode != "" {
+			args = append(args, "--redis-tls", req.RedisTLS.Mode)
+		}
+		if req.RedisTLS.CAFile != "" {
+			args = append(args, "--redis-ca-file", req.RedisTLS.CAFile)
+		}
+		if req.RedisTLS.ServerName != "" {
+			args = append(args, "--redis-server-name", req.RedisTLS.ServerName)
+		}
 	case OpSetMongoCredentials:
-		args = append(args, "--secret-handover", req.MongoHandoverID, "--keeper-pipe", req.MongoHandoverPipe, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
+		if req.AppPipe != "" {
+			args = append(args, "--app-pipe", req.AppPipe, "--handover-nonce", req.AppNonce, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
+		} else {
+			args = append(args, "--secret-handover", req.MongoHandoverID, "--keeper-pipe", req.MongoHandoverPipe, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
+		}
 		if req.MongoAcceptWide {
 			args = append(args, "--accept-wide")
+		}
+		if req.MongoAcceptRemote {
+			args = append(args, "--accept-remote")
+		}
+		if req.MongoTestOnly {
+			args = append(args, "--test-only")
+		}
+		if req.MongoTLS.Mode != "" {
+			args = append(args, "--mongo-tls", req.MongoTLS.Mode)
+		}
+		if req.MongoTLS.CAFile != "" {
+			args = append(args, "--mongo-ca-file", req.MongoTLS.CAFile)
 		}
 	case OpRemove:
 		if req.DeleteRecordings {
@@ -304,6 +361,8 @@ func FailureWords(reason string) (what, next string) {
 		return "The recorder could not be updated.", "Your recordings and settings were not touched. Try again, and check the Blackbox status if it keeps happening."
 	case string(ReasonFolderUnsafe):
 		return "The recordings folder is not a safe place for the Blackbox.", "Choose a new, empty folder on a local drive, such as " + DefaultFolder + ", then try again."
+	case ReasonHandoverFailed:
+		return handoverFailedWhat, handoverFailedNext
 	case ReasonHelperChanged:
 		return "The Blackbox program is not the one that came with Unravis, so it was not started.", "Nothing was changed. Reinstall Unravis to restore the program, then try again."
 	case string(ReasonRemoveFailed):
@@ -381,7 +440,23 @@ func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error
 			defer release()
 		}
 	}
-	out, err := t.Elev.Run(ctx, t.Program, args, req.Op.NeedsAdmin())
+	var pipe HandoverPipe
+	if req.AppLogin != nil {
+		var perr error
+		if pipe, args, perr = t.handoverPipe(&req, args); perr != nil {
+			return HelperAnswer{}, &ThisPCError{Reason: ReasonHandoverFailed, Message: handoverFailedWhat, Cause: perr}
+		}
+		defer func() { _ = pipe.Close() }()
+		req.AppLogin = nil
+	}
+	var out []byte
+	var err error
+	if pipe != nil {
+		// handoverPipe has checked that the elevator can serve it.
+		out, err = t.Elev.(HandoverElevator).RunHandover(ctx, t.Program, args, pipe)
+	} else {
+		out, err = t.Elev.Run(ctx, t.Program, args, req.Op.NeedsAdmin())
+	}
 	if err != nil {
 		if errors.Is(err, ErrDeclined) {
 			return HelperAnswer{}, &ThisPCError{Reason: ReasonDeclined, Message: ErrDeclined.Error(), Cause: err}
@@ -392,10 +467,35 @@ func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error
 	if err != nil {
 		return HelperAnswer{}, err
 	}
+	if pipe != nil {
+		a.Delivered = pipe.Delivered()
+	}
 	if !a.OK {
-		return HelperAnswer{}, failure(a)
+		return a, failure(a)
 	}
 	return a, nil
+}
+
+// handoverPipe makes the one-shot pipe for req.AppLogin and returns it with the command line that names it (and the nonce). It fails
+// before any permission prompt when the elevator cannot serve a pipe.
+func (t *ThisPC) handoverPipe(req *HelperRequest, args []string) (HandoverPipe, []string, error) {
+	if _, ok := t.Elev.(HandoverElevator); !ok {
+		return nil, args, ErrHandoverUnsupported
+	}
+	nonce, err := newNonce()
+	if err != nil {
+		return nil, args, err
+	}
+	mk := t.NewHandoverPipe
+	if mk == nil {
+		mk = newHandoverPipe
+	}
+	pipe, err := mk(nonce, *req.AppLogin)
+	if err != nil {
+		return nil, args, err
+	}
+	req.AppPipe, req.AppNonce = pipe.Name(), nonce
+	return pipe, HelperArgs(*req, ""), nil
 }
 
 // removeLoginFile wipes and removes a login file, and its folder when Unravis made one just for it.
@@ -497,12 +597,50 @@ func (t *ThisPC) ClearSQLLogin(ctx context.Context) error {
 
 // SetRedisPassword has the helper fetch the Redis credential the key keeper holds under the one-time id, test it against Redis and save it
 // sealed. The credential is on no command line and in no file.
-func (t *ThisPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error {
+func (t *ThisPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string, tl RedisTLS) error {
 	if handoverID == "" {
 		return &ThisPCError{Reason: ReasonInvalid, Message: "There is no Redis password to hand to the Blackbox."}
 	}
-	_, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, RedisHandoverID: handoverID, RedisHandoverPipe: keeperPipe})
+	if err := redisHelperTLS(tl); err != nil {
+		return err
+	}
+	_, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, RedisHandoverID: handoverID, RedisHandoverPipe: keeperPipe, RedisTLS: tl})
 	return err
+}
+
+// RedisTLS is the Redis encryption setting handed to the helper: Mode is "", off, system, custom or insecure; CAFile is the absolute path
+// of a CA certificate file, only with custom; ServerName is the name on Redis's certificate (required with system and custom). The helper
+// reads the file itself (an administrator action); the text never travels here. The connection itself is always to 127.0.0.1.
+type RedisTLS struct {
+	Mode       string
+	CAFile     string
+	ServerName string
+}
+
+// RedisTLSValid says whether tl is a setting the helper would take (the same rule as the helper's flags). The empty setting is valid: no flag.
+func RedisTLSValid(tl RedisTLS) bool {
+	if !bbredis.ValidTLSMode(tl.Mode) {
+		return false
+	}
+	switch tl.Mode {
+	case "":
+		return tl.CAFile == "" && tl.ServerName == ""
+	case bbredis.TLSModeOff:
+		return tl.CAFile == "" && tl.ServerName == ""
+	case bbredis.TLSModeSystem:
+		return tl.CAFile == "" && bbredis.ValidServerName(tl.ServerName)
+	case bbredis.TLSModeCustom:
+		return MongoCAPathOK(tl.CAFile) && bbredis.ValidServerName(tl.ServerName)
+	}
+	return tl.CAFile == "" && (tl.ServerName == "" || bbredis.ValidServerName(tl.ServerName)) // insecure
+}
+
+// redisHelperTLS refuses a TLS setting the helper could not take, with the same fixed reason the helper would give.
+func redisHelperTLS(tl RedisTLS) error {
+	if !RedisTLSValid(tl) {
+		return &ThisPCError{Reason: ReasonInvalid, Message: "The Redis encryption setting is not valid."}
+	}
+	return nil
 }
 
 // ClearRedisPassword deletes the saved Redis password.
@@ -517,21 +655,88 @@ const maxMongoDatabases = 9999
 // SetMongoCredentials has the helper fetch the Mongo user and password the key keeper holds under the one-time id, test them against the
 // Mongo on this PC and save them sealed. Neither is on a command line or in a file. It returns the number of databases the login can see,
 // clamped to 0..9999. An empty authDB means the helper's default.
-func (t *ThisPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error) {
-	if handoverID == "" {
-		return 0, &ThisPCError{Reason: ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
+func (t *ThisPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool, tl MongoTLS) (int, error) {
+	a, err := t.RunMongoCredential(ctx, HelperRequest{MongoHandoverID: handoverID, MongoHandoverPipe: keeperPipe,
+		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide, MongoTLS: tl})
+	return a.Databases, err
+}
+
+// RunMongoCredential tests or saves using the same elevated helper and one-time handover for both actions.
+func (t *ThisPC) RunMongoCredential(ctx context.Context, req HelperRequest) (HelperAnswer, error) {
+	if req.AppLogin == nil && req.MongoHandoverID == "" {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
 	}
+	address, aerr := mongoHelperAddress(req.MongoAddress, req.MongoAuthDB)
+	if aerr == nil {
+		aerr = mongoHelperTLS(req.MongoTLS)
+	}
+	if aerr != nil {
+		return HelperAnswer{}, aerr
+	}
+	req.Op, req.MongoAddress = OpSetMongoCredentials, address
+	a, err := t.do(ctx, req)
+	if err != nil {
+		return HelperAnswer{Delivered: a.Delivered}, err
+	}
+	a.Databases = min(max(a.Databases, 0), maxMongoDatabases)
+	return a, nil
+}
+
+// MongoTLS is the encryption setting handed to the helper: Mode is "", off, system, custom or insecure; CAFile is the absolute path of
+// a CA certificate file, only with custom. The helper reads the file itself (an administrator action); the text never travels here.
+type MongoTLS struct {
+	Mode   string
+	CAFile string
+}
+
+// MongoCAPathOK says whether p can be a CA file path: a local drive path (C:... or C:/...), at most 260 characters, no control
+// character. A UNC path, a \? or \. path, a rooted path and a stream name are refused: the helper runs elevated and must not open
+// a network share or a device.
+func MongoCAPathOK(p string) bool {
+	if p == "" || len(p) > 260 || strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return false
+	}
+	if len(p) < 3 || strings.Contains(p[2:], ":") { // no stream name (C:\x:stream)
+		return false
+	}
+	return p[1] == ':' && (p[2] == '\\' || p[2] == '/') && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z')
+}
+
+// mongoHelperTLS refuses a TLS setting the helper could not take, with the same fixed reason the helper would give.
+func mongoHelperTLS(tl MongoTLS) error {
+	bad := !bbmongo.ValidTLSMode(tl.Mode) || (tl.CAFile != "" && tl.Mode != bbmongo.TLSModeCustom) ||
+		(tl.Mode == bbmongo.TLSModeCustom && !MongoCAPathOK(tl.CAFile))
+	if bad {
+		return &ThisPCError{Reason: ReasonInvalid, Message: "The Mongo encryption setting is not valid."}
+	}
+	return nil
+}
+
+// mongoHelperAddress checks the address and login database and returns the address in the form the helper's command line carries.
+func mongoHelperAddress(address, authDB string) (string, error) {
 	host, port, perr := bbmongo.ParseAddress(address)
 	if perr != nil || (authDB != "" && !bbmongo.ValidAuthDB(authDB)) {
-		return 0, &ThisPCError{Reason: ReasonInvalid, Message: "The Mongo address or authentication database is not valid. Use host:port, without a user name or password."}
+		return "", &ThisPCError{Reason: ReasonInvalid, Message: "The Mongo address or authentication database is not valid. Use host:port, without a user name or password."}
 	}
-	address = net.JoinHostPort(host, strconv.Itoa(port))
-	a, err := t.do(ctx, HelperRequest{Op: OpSetMongoCredentials, MongoHandoverID: handoverID, MongoHandoverPipe: keeperPipe,
-		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide})
-	if err != nil {
-		return 0, err
+	return bbmongo.Address(host, port), nil
+}
+
+// SetMongoCredentialsPipe is SetMongoCredentials for a PC with no key keeper: the typed login is served to the helper once over a private
+// pipe (see handover_pipe.go) instead of being fetched from the keeper. The address stays on the command line, so a forged login can only
+// be tested against this PC. delivered says whether the login was written to the helper (for the audit line); it is never the login.
+func (t *ThisPC) SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool, tl MongoTLS) (databases int, delivered bool, err error) {
+	a, err := t.RunMongoCredential(ctx, HelperRequest{AppLogin: &HandoverLogin{Kind: HandoverMongo, User: user, Password: password},
+		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide, MongoTLS: tl})
+	return a.Databases, a.Delivered, err
+}
+
+// SetRedisPasswordPipe is SetRedisPassword for a PC with no key keeper (see SetMongoCredentialsPipe). user may be empty.
+func (t *ThisPC) SetRedisPasswordPipe(ctx context.Context, user, password string, tl RedisTLS) (delivered bool, err error) {
+	if err := redisHelperTLS(tl); err != nil {
+		return false, err
 	}
-	return min(max(a.Databases, 0), maxMongoDatabases), nil
+	a, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, AppLogin: &HandoverLogin{Kind: HandoverRedis, User: user, Password: password}, RedisTLS: tl})
+	return a.Delivered, err
 }
 
 // ClearMongoCredentials deletes the saved Mongo login.

@@ -81,6 +81,8 @@ type handler struct {
 	servers *serversHub
 	// keeper is the key keeper wiring for the shared layout (nil in the per-user layout, see WithKeeper).
 	keeper *KeeperHub
+	// oldCasesLeft, when set, counts the earlier cases that are NOT shown in the list (it replaces KeeperHub.OldCases, see WithOldCasesLeft).
+	oldCasesLeft func() int
 	// redisKeeper, when set, stands in for keeper.Client in the Redis password route (tests only).
 	redisKeeper secretHandover
 	// links remembers which saved audit sources were open so they are reopened after a restart (nil when not wired, see WithSourceLinks).

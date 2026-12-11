@@ -21,6 +21,7 @@ import (
 // the real one; tests give a fake that records what it was handed.
 type secretHandover interface {
 	HandoverSecret(ctx context.Context, kind, user, password string) (keeper.SecretHandover, error)
+	HandoverMongoSecret(ctx context.Context, address, user, password string, settings keeper.MongoHandoverSettings) (keeper.SecretHandover, error)
 	RevokeSecretHandover(ctx context.Context, id string) error
 }
 
@@ -34,10 +35,35 @@ const (
 
 // bbRedisCredentialReq is the typed Redis credential. User is optional (empty: the default user). It is dropped as soon as the keeper has it.
 type bbRedisCredentialReq struct {
-	SavedID   string `json:"savedId"`
-	User      string `json:"user"`
-	Password  string `json:"password"`
-	savedPort int
+	SavedID  string `json:"savedId"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+	// TLSMode is off, system, custom or insecure (empty: send no setting, so one saved before stays). CACertificatePath is the absolute path
+	// of a CA file on this PC and comes only with custom; the helper reads the file itself, so the certificate text never passes through
+	// this route. ServerName is the name on Redis's certificate (required with system and custom); the connection is always to 127.0.0.1.
+	TLSMode           string `json:"tlsMode"`
+	CACertificatePath string `json:"caCertificatePath"`
+	ServerName        string `json:"serverName"`
+	savedPort         int
+}
+
+// tls is the setting handed to the helper. A saved Redis connection carries no encryption setting (its record has host, port, user and
+// password only), so a saved id gives the empty setting: the helper sends no flag and the setting already saved stays.
+func (r *bbRedisCredentialReq) tls() blackbox.RedisTLS {
+	return blackbox.RedisTLS{Mode: r.TLSMode, CAFile: r.CACertificatePath, ServerName: r.ServerName}
+}
+
+// redisTLSReason is the fixed reason a typed encryption setting is refused, or "" when the helper would take it.
+func redisTLSReason(tl blackbox.RedisTLS) string {
+	switch {
+	case !bbredis.ValidTLSMode(tl.Mode):
+		return "redis-tls-mode"
+	case tl.Mode == bbredis.TLSModeCustom && !blackbox.MongoCAPathOK(tl.CAFile):
+		return "redis-ca-file"
+	case !blackbox.RedisTLSValid(tl):
+		return "redis-tls-mode"
+	}
+	return ""
 }
 
 // redisKeeperFor is the keeper that takes the typed secret, or nil when this PC has none (the per-user layout).
@@ -73,6 +99,10 @@ func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, re
 		return false
 	}
 	if req.SavedID != "" {
+		if req.TLSMode != "" || req.CACertificatePath != "" || req.ServerName != "" {
+			writeRedisFailure(w, http.StatusBadRequest, "redis-tls-mode") // a saved id comes alone
+			return false
+		}
 		if req.User != "" || req.Password != "" {
 			writeError(w, http.StatusBadRequest, "Choose a saved Redis connection or enter its sign-in.")
 			return false
@@ -96,6 +126,10 @@ func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, re
 			return false
 		}
 		req.User, req.Password, req.savedPort = saved.Username, saved.Password, saved.Port
+	}
+	if reason := redisTLSReason(req.tls()); reason != "" {
+		writeRedisFailure(w, http.StatusBadRequest, reason) // before the password goes to the keeper or a prompt
+		return false
 	}
 	if req.User != "" && !bbredis.ValidUser(req.User) {
 		writeRedisFailure(w, http.StatusBadRequest, "redis-user-invalid")
@@ -130,7 +164,7 @@ func bbRedisPCFailure(w http.ResponseWriter, err error) {
 		return
 	}
 	switch te.Reason {
-	case blackbox.ReasonDeclined, blackbox.ReasonHelperChanged, blackbox.ReasonNoProgram, blackbox.ReasonInvalid, blackbox.ReasonNotInstall, string(blackbox.ReasonNoAdmin):
+	case blackbox.ReasonDeclined, blackbox.ReasonHelperChanged, blackbox.ReasonNoProgram, blackbox.ReasonInvalid, blackbox.ReasonNotInstall, blackbox.ReasonHandoverFailed, string(blackbox.ReasonNoAdmin):
 		what, next := blackbox.FailureWords(te.Reason)
 		writeJSON(w, http.StatusUnprocessableEntity, bbFailure{Error: what, Reason: te.Reason, What: what, Next: next}, 4096)
 		return
@@ -146,10 +180,7 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	k := h.redisKeeperFor()
-	if k == nil && !h.demo {
-		writeJSON(w, http.StatusServiceUnavailable, bbFailure{Error: bbRedisNeedsKeeperText, Reason: blackbox.ReasonRedisNeedsKeeper, What: bbRedisNeedsKeeperText, Next: "Use the Unravis installer that sets up the key keeper."}, 4096)
-		return
-	}
+	viaPipe := k == nil && !h.demo // no keeper: the login goes to the helper over a one-time private pipe (BL-998)
 	var req bbRedisCredentialReq
 	if !h.readRedisCredential(w, r, &req) {
 		return
@@ -171,9 +202,13 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	// Both routes (keeper and private pipe) show the Windows prompt, so both are marked (BL-1049).
+	ctx = h.bb.beginRestart(ctx, restartHandover)
+	defer h.bb.restart.End()
 	hasUser := req.User != ""
+	tl := req.tls() // the keeper hand-over below blanks req; a mode, a path and a name are not secrets
 	ho := keeper.SecretHandover{ID: bbRedisDemoHandoverID}
-	if !h.demo {
+	if !h.demo && !viaPipe {
 		var err error
 		// A request that is cancelled after the keeper stored the secret must still learn its id, or it cannot revoke it.
 		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), bbActionTimeout)
@@ -193,12 +228,21 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 			_ = k.RevokeSecretHandover(rctx, ho.ID)
 		}()
 	}
-	req = bbRedisCredentialReq{}
-	if err := pc.SetRedisPassword(ctx, ho.ID, ho.Pipe); err != nil {
+	var err error
+	if viaPipe {
+		var delivered bool
+		delivered, err = pc.SetRedisPasswordPipe(ctx, req.User, req.Password, tl)
+		h.event(r, "blackbox_login_handover", "kind", blackbox.HandoverRedis, "via", "private-pipe", "delivered", delivered, "outcome", bbHandoverOutcome(err))
+		req = bbRedisCredentialReq{}
+	} else {
+		req = bbRedisCredentialReq{}
+		err = pc.SetRedisPassword(ctx, ho.ID, ho.Pipe, tl)
+	}
+	if err != nil {
 		bbRedisPCFailure(w, err)
 		return
 	}
-	h.event(r, "blackbox_redis_credential_saved", "hasUser", hasUser)
+	h.event(r, "blackbox_redis_credential_saved", "hasUser", hasUser, "tlsMode", tl.Mode)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true}, 1024)
 }
 

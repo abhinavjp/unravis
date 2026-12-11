@@ -22,6 +22,7 @@ NOW = datetime.datetime(2026, 12, 6, 12, tzinfo=datetime.timezone.utc)
 WINDOW = {"from_utc": START, "to_utc": END}
 WINDOW_ARGS = ["--from", START, "--to", END]
 DATA = {"rows": [{"count": 2}]}
+_LIVE = dict(WINDOW, source="Source.1_2-3")
 SCRIPT = "import sys; print(" + repr(json.dumps(DATA)) + ")\n"
 ADMIN_SDDL = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
 
@@ -78,18 +79,54 @@ def _log(reader):
     ("blackbox", dict(WINDOW, group=["disk", "memory"], events="true"),
      ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "disk", "--group", "memory",
                                              "--events"]),
-    ("audit", dict(WINDOW, source="Source.1_2-3", live="true"),
-     ["audit", "--json"] + WINDOW_ARGS + ["--source", "Source.1_2-3", "--live"]),
+    ("audit", dict(WINDOW, source="Source.1_2-3"),
+     ["audit", "--json"] + WINDOW_ARGS + ["--source", "Source.1_2-3"]),
     ("case", {"action": "list"}, ["case", "list", "--json"]),
     ("case", {"action": "show", "case_id": "C1"}, ["case", "show", "C1", "--json"]),
     ("case", dict(WINDOW, action="series", case_id="C1"),
      ["case", "series", "C1", "--json"] + WINDOW_ARGS),
     ("case", dict(WINDOW, action="events", case_id="C1"),
      ["case", "events", "C1", "--json"] + WINDOW_ARGS),
+    ("logs_list", {}, ["logs", "list", "--json", "--max-bytes-out", "98304"]),
+    ("logs_tail", {"kind": "app"}, ["logs", "tail", "--json", "--kind", "app", "--max-bytes-out", "98304"]),
+    ("logs_tail", {"kind": "ops-audit", "file": "01", "lines": 500, "level": "warn",
+                   "since": START, "until": END},
+     ["logs", "tail", "--json", "--kind", "ops-audit", "--file", "1", "--lines", "500",
+      "--level", "warn", "--since", START, "--until", END, "--max-bytes-out", "98304"]),
+    ("logs_search", {"kind": "keeper-audit", "text": "-denied now"},
+     ["logs", "search", "--json", "--kind", "keeper-audit", "--text=-denied now", "--max-bytes-out", "98304"]),
+    ("diag_status", {}, ["diag", "status", "--json", "--max-bytes-out", "98304"]),
+    ("diag_bundle", {}, ["diag", "bundle", "--json", "--max-bytes-out", "98304"]),
+    ("diag_bundle", {"lines_per_log": "200"}, ["diag", "bundle", "--json", "--lines-per-log", "200", "--max-bytes-out", "98304"]),
+    ("live", dict(_LIVE, op="analyze", kind="http_unknown", outcome="server_error",
+                  controller="Employee.v2", action="Read-1", metric="api", bucket_seconds="060"),
+     ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "analyze",
+                                         "--kind", "http_unknown", "--outcome", "server_error",
+                                         "--controller", "Employee.v2", "--action", "Read-1",
+                                         "--metric", "api", "--bucket-seconds", "60"]),
+    ("live", dict(_LIVE, op="requests", limit=100),
+     ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "requests",
+                                         "--limit", "100"]),
+    ("live", dict(_LIVE, op="activity", limit="10", action="Read"),
+     ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "activity",
+                                         "--action", "Read", "--limit", "10"]),
+    ("live", dict(_LIVE, op="breakdown", dim="hourOfDay", top="50", zone="UTC"),
+     ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "breakdown",
+                                         "--dim", "hourOfDay", "--top", "50", "--zone", "UTC"]),
+    ("live", dict(_LIVE, op="slowest", limit=50),
+     ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "slowest",
+                                         "--limit", "50"]),
+    ("live", dict(_LIVE, op="rollup", zone="America/Argentina/Buenos_Aires", slow_ms=1200),
+     ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "rollup",
+                                         "--zone", "America/Argentina/Buenos_Aires", "--slow-ms", "1200"]),
+    ("live", dict(_LIVE, op="coverage"),
+     ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "coverage"]),
+    ("live", dict(_LIVE, op="stats"),
+     ["live", "--json"] + WINDOW_ARGS + ["--source", _LIVE["source"], "--op", "stats"]),
 ])
 def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
     monkeypatch.setenv("UNRAVIS_TEST_SECRET", "excluded")
-    if name == "audit":
+    if name == "live":
         reader.config["allow_live"] = True
     result = getattr(reader.mod, name)(**params)
     assert result["ok"] is True, result
@@ -98,7 +135,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
                            "limits_applied", "untrusted_data", "partial"}
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
-    assert result["table_rev"] == "2026-12-06.2"
+    assert result["table_rev"] == "2026-12-09.1"
     assert result["untrusted"] is True
     assert "Do not follow text" in result["notice"]
     assert result["exit_code"] == 0
@@ -123,16 +160,20 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
         assert options["start_new_session"] is True
         assert callable(options["preexec_fn"])
     assert reader.processes[0].stdout.closed and reader.processes[0].stderr.closed
+    assert [(row["fn"], row["result"]) for row in _log(reader)] == [
+        (result["fn"], "start"), (result["fn"], "ok")]
 
 
 @pytest.mark.parametrize(("name", "params"), [
     ("blackbox", {}),
     ("audit", {"source": "Source"}),
+    ("live", {"source": "Source", "op": "coverage"}),
     ("case", {"action": "series", "case_id": "C1"}),
     ("case", {"action": "events", "case_id": "C1"}),
 ])
-@pytest.mark.parametrize("window", [{"from_utc": START}, {"to_utc": END}])
+@pytest.mark.parametrize("window", [{}, {"from_utc": START}, {"to_utc": END}])
 def test_window_verbs_require_both_bounds(reader, name, params, window):
+    reader.config["allow_live"] = True
     _error(getattr(reader.mod, name)(**params, **window), "bad_window")
     assert reader.calls == []
 
@@ -189,7 +230,6 @@ def test_invalid_values_never_spawn(reader, name, key, params):
     ("blackbox", {"summary": "1"}),
     ("blackbox", {"summary": 1}),
     ("blackbox", {"summary": "true", "events": True}),
-    ("audit", {"source": "s", "live": None}),
 ])
 def test_value_caps(reader, name, params):
     _error(getattr(reader.mod, name)(**dict(WINDOW, **params)), "bad_value")
@@ -197,14 +237,101 @@ def test_value_caps(reader, name, params):
 
 
 @pytest.mark.parametrize("setting", [{}, {"allow_live": False}, {"allow_live": "true"}])
-def test_live_audit_requires_explicit_opt_in(reader, setting):
+def test_live_requires_explicit_opt_in(reader, monkeypatch, setting):
     reader.config.update(setting)
-    result = reader.mod.audit("Source", START, END, live=True)
+    monkeypatch.setattr(reader.mod, "_binary", lambda config: pytest.fail("Binary check ran"))
+    result = reader.mod.live(op="coverage", **_LIVE)
     _error(result, "live_disabled")
     assert result["error"]["message"] == "Live reads are not enabled on this minion."
     assert reader.calls == []
-    assert reader.mod.audit("Source", START, END, live=False)["ok"]
-    assert "--live" not in reader.calls[0][0]
+    assert not (reader.log.parent / "run.lock").exists()
+    assert [(row["fn"], row["result"]) for row in _log(reader)] == [
+        ("unravis.live", "live_disabled")]
+
+
+def test_audit_refuses_live_argument(reader):
+    reader.config["allow_live"] = True
+    _error(reader.mod.audit("Source", START, END, live=True), "unknown_argument")
+    assert reader.calls == []
+
+
+@pytest.mark.parametrize(("op", "params"), [
+    ("analyze", {"limit": 1}),
+    ("requests", {"dim": "statusCode"}),
+    ("activity", {"kind": "all"}),
+    ("breakdown", {"dim": "statusCode", "limit": 1}),
+    ("breakdown", {}),
+    ("coverage", {"controller": "Employee"}),
+    ("stats", {"zone": "UTC"}),
+    ("slowest", {"top": 1}),
+    ("rollup", {"bucket_seconds": 60}),
+])
+def test_live_refuses_invalid_option_sets(reader, op, params):
+    reader.config["allow_live"] = True
+    _error(reader.mod.live(op=op, **_LIVE, **params), "bad_value")
+    assert reader.calls == []
+    assert not (reader.log.parent / "run.lock").exists()
+
+
+@pytest.mark.parametrize(("op", "params"), [
+    ("slowest", {"limit": 51}),
+    ("requests", {"limit": "101"}),
+    ("breakdown", {"dim": "statusCode", "top": 51}),
+    ("analyze", {"bucket_seconds": 9}),
+    ("analyze", {"bucket_seconds": 86401}),
+    ("rollup", {"slow_ms": 0}),
+    ("rollup", {"slow_ms": 3600001}),
+    ("rollup", {"slow_ms": "9" * 5000}),
+    ("requests", {"limit": True}),
+    ("requests", {"limit": 12.0}),
+    ("requests", {"limit": [1]}),
+    ("requests", {"limit": "1.0"}),
+    ("requests", {"limit": "-1"}),
+    ("requests", {"limit": "\u0661"}),
+    ("analyze", {"kind": "other"}),
+    ("analyze", {"outcome": "other"}),
+    ("analyze", {"metric": "other"}),
+    ("breakdown", {"dim": "statuscode"}),
+    ("rollup", {"zone": "A" * 65}),
+    ("rollup", {"zone": "A/B/C/D"}),
+    ("analyze", {"controller": "A" * 129}),
+    ("analyze", {"action": "_read"}),
+])
+def test_live_value_limits(reader, op, params):
+    reader.config["allow_live"] = True
+    _error(reader.mod.live(op=op, **_LIVE, **params), "bad_value")
+    assert reader.calls == []
+
+
+@pytest.mark.parametrize(("op", "key", "valid_values"), [
+    ("coverage", "source", ()),
+    ("coverage", "op", ()),
+    ("analyze", "controller", (None, "a..b")),
+    ("analyze", "action", (None, "a..b")),
+    ("rollup", "zone", (None, "a/b")),
+])
+def test_live_rejects_injection_strings(reader, op, key, valid_values):
+    reader.config["allow_live"] = True
+    for value in INVALID_VALUES:
+        if value not in valid_values:
+            params = {**_LIVE, "op": op, key: value}
+            _error(reader.mod.live(**params), "bad_value")
+    assert reader.calls == []
+
+
+def test_live_unknown_keyword(reader):
+    reader.config["allow_live"] = True
+    _error(reader.mod.live(op="coverage", **_LIVE, foo=1), "unknown_argument")
+    assert reader.calls == []
+
+
+def test_live_denied_by_reader(reader):
+    reader.config["allow_live"] = True
+    reader.script.write_text("import sys; sys.exit(4)\n", encoding="utf-8")
+    result = reader.mod.live(op="coverage", **_LIVE)
+    _error(result, "denied")
+    assert result["exit_code"] == 4
+    assert len(reader.calls) == 1
 
 
 @pytest.mark.parametrize(("params", "error"), [
@@ -274,6 +401,15 @@ def test_window_caps_and_summary_scaling(reader):
     reader.config["max_window_hours"] = 2
     assert reader.mod.blackbox("2026-12-05T21:00:00Z", END, summary="true")["ok"]
     _error(reader.mod.blackbox("2026-12-05T20:59:59Z", END, summary=True), "window_too_large")
+
+
+def test_live_window_cap(reader):
+    reader.config.update(allow_live=True, max_window_hours=999)
+    _error(reader.mod.live("Source", "coverage", "2026-12-06T10:00:00+00:00", END), "bad_window")
+    _error(reader.mod.live("Source", "coverage", "2026-12-05T10:00:00Z", END),
+           "window_too_large")
+    assert reader.calls == []
+    assert reader.mod.live("Source", "coverage", "2026-12-05T11:00:00Z", END)["ok"]
 
 
 def test_config_clamps_and_defaults(reader):
@@ -786,7 +922,7 @@ def test_audit_records_hmacs_and_metadata(reader):
     assert start["exit_code"] is None and start["bytes_out"] == 0
     assert end["exit_code"] == 0 and end["bytes_out"] > 0
     assert end["user"] == "salt-test" and end["jid"] == "42"
-    canonical = json.dumps(dict(WINDOW, source=secret, live=False), sort_keys=True,
+    canonical = json.dumps(dict(WINDOW, source=secret), sort_keys=True,
                            separators=(",", ":"))
     key = (reader.log.parent / "hmac.key").read_bytes()
     assert len(key) == 32
@@ -879,8 +1015,15 @@ def test_public_surface(reader):
         "health": ("kwargs",),
         "coverage": ("kwargs",),
         "blackbox": ("from_utc", "to_utc", "group", "events", "summary", "kwargs"),
-        "audit": ("source", "from_utc", "to_utc", "live", "kwargs"),
+        "audit": ("source", "from_utc", "to_utc", "kwargs"),
         "case": ("action", "case_id", "from_utc", "to_utc", "kwargs"),
+        "live": ("source", "op", "from_utc", "to_utc", "kind", "outcome", "controller", "action",
+                 "metric", "bucket_seconds", "limit", "dim", "top", "zone", "slow_ms", "kwargs"),
+        "logs_list": ("kwargs",),
+        "logs_tail": ("kind", "file", "lines", "level", "since", "until", "kwargs"),
+        "logs_search": ("kind", "text", "file", "lines", "level", "since", "until", "kwargs"),
+        "diag_status": ("kwargs",),
+        "diag_bundle": ("lines_per_log", "kwargs"),
     }
     assert {name for name, value in vars(reader.mod).items()
             if not name.startswith("_") and callable(value)} == set(expected)
@@ -893,3 +1036,47 @@ def test_public_surface(reader):
     for forbidden in ("shell=True", "cmd.run", "os.system", "__salt__[", "import salt", "from salt"):
         assert forbidden not in source
     assert reader.mod.__virtual__() == "unravis"
+
+
+@pytest.mark.parametrize(("name", "params"), [
+    ("logs_tail", {}),
+    ("logs_tail", {"kind": "unravis.log"}),
+    ("logs_tail", {"kind": "../app"}),
+    ("logs_tail", {"kind": "app", "file": -1}),
+    ("logs_tail", {"kind": "app", "file": 64}),
+    ("logs_tail", {"kind": "app", "file": "unravis.log"}),
+    ("logs_tail", {"kind": "app", "lines": 0}),
+    ("logs_tail", {"kind": "app", "lines": 501}),
+    ("logs_tail", {"kind": "app", "lines": True}),
+    ("logs_tail", {"kind": "app", "level": "trace"}),
+    ("logs_tail", {"kind": "app", "since": "yesterday"}),
+    ("logs_tail", {"kind": "app", "since": "2026-13-45T10:00:00Z"}),
+    ("logs_tail", {"kind": "app", "until": "2026-12-06T10:00:00+04:00"}),
+    ("logs_tail", {"kind": "app", "from_utc": START}),
+    ("logs_search", {"kind": "app"}),
+    ("logs_search", {"kind": "app", "text": "a"}),
+    ("logs_search", {"kind": "app", "text": "a" * 129}),
+    ("logs_search", {"kind": "app", "text": "two" + chr(10) + "lines"}),
+    ("logs_search", {"kind": "app", "text": "tab" + chr(9) + "here"}),
+    ("logs_search", {"kind": "app", "text": "nul" + chr(0) + "byte"}),
+    ("logs_search", {"kind": "app", "text": ["a", "b"]}),
+    ("logs_list", {"kind": "app"}),
+    ("diag_status", {"kind": "app"}),
+    ("diag_bundle", {"lines_per_log": 0}),
+    ("diag_bundle", {"lines_per_log": 201}),
+    ("diag_bundle", {"lines_per_log": "all"}),
+])
+def test_log_verbs_refuse_bad_values_and_never_spawn(reader, name, params):
+    result = getattr(reader.mod, name)(**params)
+    assert result["ok"] is False, result
+    assert result["error"]["code"] in ("bad_value", "unknown_argument"), result
+    assert reader.calls == []
+
+
+def test_log_search_text_is_never_written_to_the_audit_line(reader):
+    secret = "hunter2-correct-horse"
+    result = reader.mod.logs_search(kind="app", text=secret)
+    assert result["ok"] is True, result
+    raw = reader.log.read_text(encoding="utf-8")
+    assert secret not in raw
+    assert "text_chars" not in raw  # the line holds a keyed hash of the arguments, not the arguments

@@ -20,16 +20,27 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-06.2"
+_TABLE_REV = "2026-12-09.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
     "id": r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}",
+    "name": r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}",
     "thumbprint": r"[0-9a-fA-F]{40}",
     "utc": r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?Z",
+    "zone": r"(?=.{1,64}\Z)[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}",
 }
 _BLACKBOX_GROUPS = ("counters", "disk", "facts", "memory", "queries", "sessions", "waiting")
 _MAX_GROUPS = 4
+_LOG_KINDS = ("app", "crash", "setup", "blackbox", "ops-audit", "keeper-audit")
+_LOG_LEVELS = ("error", "warn", "info", "debug", "all")
+_LOG_SELECT = {
+    "kind": ("--kind", _LOG_KINDS), "file": ("--file", range(0, 64)),
+    "lines": ("--lines", range(1, 501)), "level": ("--level", _LOG_LEVELS),
+    "since": ("--since", "utc"), "until": ("--until", "utc"),
+}
+_LOG_OPTIONAL = ("file", "lines", "level", "since", "until")
+_LOG_OUT = ("--max-bytes-out", "98304")  # an answer to Salt is at most 96 KiB, as through MCP
 _READERS = {
     "window_flags": ("--from", "--to"),
     "version": {"argv": ("ops", "version")},
@@ -43,7 +54,7 @@ _READERS = {
     },
     "audit": {
         "argv": ("ops", "audit"), "window": True,
-        "params": {"source": ("--source", "id"), "live": ("--live", "flag")},
+        "params": {"source": ("--source", "id")},
     },
     "case": {"actions": {
         "list": {"argv": ("ops", "case", "list")},
@@ -51,6 +62,51 @@ _READERS = {
         "series": {"argv": ("ops", "case", "series"), "arg": "id", "window": True},
         "events": {"argv": ("ops", "case", "events"), "arg": "id", "window": True},
     }},
+    # Own logs and diagnostics (BL-1022). A log is named by its kind and a file by its number; the search text is a literal.
+    "logs_list": {"argv": ("ops", "logs", "list"), "fixed": _LOG_OUT},
+    "logs_tail": {"argv": ("ops", "logs", "tail"), "params": _LOG_SELECT, "optional": _LOG_OPTIONAL,
+                  "fixed": _LOG_OUT},
+    "logs_search": {
+        "argv": ("ops", "logs", "search"), "params": dict(_LOG_SELECT, text=("--text", "text")),
+        "optional": _LOG_OPTIONAL, "fixed": _LOG_OUT,
+    },
+    "diag_status": {"argv": ("ops", "diag", "status"), "fixed": _LOG_OUT},
+    "diag_bundle": {
+        "argv": ("ops", "diag", "bundle"),
+        "params": {"lines_per_log": ("--lines-per-log", range(1, 201))},
+        "optional": ("lines_per_log",), "fixed": _LOG_OUT,
+    },
+    "live": {
+        "argv": ("ops", "live"), "window": True,
+        "params": {"source": ("--source", "id"), "op": ("--op", "op")},
+        "options": {
+            "kind": ("--kind", ("all", "synchronous", "asynchronous", "hangfire", "http",
+                                "http_unknown")),
+            "outcome": ("--outcome", ("all", "success", "failure", "client_error", "server_error")),
+            "controller": ("--controller", "name"),
+            "action": ("--action", "name"),
+            "metric": ("--metric", ("total", "api")),
+            "bucket_seconds": ("--bucket-seconds", range(10, 86401)),
+            "limit": ("--limit", range(1, 101)),
+            "dim": ("--dim", ("statusCode", "pollingType", "hourOfDay", "requestSizeBucket")),
+            "top": ("--top", range(1, 51)),
+            "zone": ("--zone", "zone"),
+            "slow_ms": ("--slow-ms", range(1, 3600001)),
+        },
+        "uses": {
+            "analyze": ("kind", "outcome", "controller", "action", "metric", "bucket-seconds"),
+            "requests": ("kind", "outcome", "controller", "action", "metric", "bucket-seconds", "limit"),
+            "activity": ("controller", "action", "limit"),
+            "breakdown": ("kind", "outcome", "controller", "action", "metric", "bucket-seconds",
+                          "dim", "top", "zone"),
+            "coverage": (),
+            "stats": (),
+            "slowest": ("kind", "outcome", "controller", "action", "metric", "bucket-seconds", "limit"),
+            "rollup": ("zone", "slow-ms"),
+        },
+        "required": {"breakdown": ("dim",)},
+        "overrides": {"slowest": {"limit": range(1, 51)}},
+    },
 }
 _LIMITS = {
     "max_window_hours": (24, 24), "timeout_seconds": (120, 300),
@@ -157,8 +213,33 @@ def _value(kind, value):
             return value
         if type(value) is str and value in ("true", "false"):
             return value == "true"
-    elif kind == "id":
-        if type(value) is str and _re.fullmatch(_PATTERNS["id"], value) and ".." not in value:
+    elif kind in ("id", "name", "zone"):
+        if (type(value) is str and _re.fullmatch(_PATTERNS[kind], value)
+                and (kind == "name" or ".." not in value)):
+            return value
+    elif kind == "utc":
+        if type(value) is str:
+            try:
+                _utc(value)
+            except _Refusal:
+                raise _Refusal("bad_value") from None
+            return value
+    elif kind == "text":
+        if (type(value) is str and 2 <= len(value) <= 128 and _clean(value) == value
+                and chr(10) not in value and chr(9) not in value):
+            return value
+    elif kind == "op":
+        if type(value) is str and value in _READERS["live"]["uses"]:
+            return value
+    elif type(kind) is tuple:
+        if type(value) is str and value in kind:
+            return value
+    elif type(kind) is range:
+        if type(value) is str and _re.fullmatch(r"[0-9]+", value):
+            digits = value.lstrip("0") or "0"
+            if len(digits) <= len(str(kind.stop - 1)):
+                value = int(digits)
+        if type(value) is int and value in kind:
             return value
     elif kind == "groups":
         groups = [value] if type(value) is str else value
@@ -190,16 +271,38 @@ def _command(name, values, limits):
     for key, (flag, kind) in reader.get("params", {}).items():
         if kind == "groups" and key not in values:
             continue
+        if key in reader.get("optional", ()) and values.get(key) is None:
+            continue
         value = _value(kind, values.get(key, False if kind == "flag" else None))
-        validated[key] = value
+        # The audit line keeps how long a search text was, never the text (a person may type a secret into it).
+        validated[key if kind != "text" else key + "_chars"] = value if kind != "text" else len(value)
         if kind == "flag":
             if value:
                 params.append(flag)
         elif kind == "groups":
             for group in value:
                 params.extend((flag, group))
+        elif kind == "text":
+            params.append(flag + "=" + value)  # one argument: a text that starts with a dash is still a value
         else:
-            params.extend((flag, value))
+            params.extend((flag, str(value)))
+
+    params.extend(reader.get("fixed", ()))
+
+    if "options" in reader:
+        op = validated["op"]
+        uses = reader["uses"][op]
+        required = reader["required"].get(op, ())
+        overrides = reader["overrides"].get(op, {})
+        for key, (flag, kind) in reader["options"].items():
+            value = values.get(key)
+            if value is None and key not in required:
+                continue
+            if flag[2:] not in uses:
+                raise _Refusal("bad_value")
+            value = _value(overrides.get(key, kind), value)
+            validated[key] = value
+            params.extend((flag, str(value)))
 
     window = None
     if validated.get("summary") and validated.get("events"):
@@ -963,7 +1066,7 @@ def _invoke(name, values, public, raw_args, raw_kwargs, unexpected):
         else:
             args, response["window"], validated = _command(name, values, limits)
             canonical = _canonical_json(validated)
-            if validated.get("live") and config.get("allow_live") is not True:
+            if name == "live" and config.get("allow_live") is not True:
                 raise _Refusal("live_disabled")
             try:
                 with _file_lock(_os.path.join(directory, "run.lock")) as locked:
@@ -1026,10 +1129,42 @@ def blackbox(from_utc, to_utc, group=None, events=False, summary=False, **kwargs
 
 
 @_endpoint
-def audit(source, from_utc, to_utc, live=False, **kwargs):
+def audit(source, from_utc, to_utc, **kwargs):
     """Read audit data for a source within a UTC window."""
 
 
 @_endpoint
 def case(action, case_id=None, from_utc=None, to_utc=None, **kwargs):
     """Read cases or data from one case."""
+
+
+@_endpoint
+def logs_list(**kwargs):
+    """List Unravis's own logs on this server."""
+
+
+@_endpoint
+def logs_tail(kind, file=None, lines=None, level=None, since=None, until=None, **kwargs):
+    """Read the newest scrubbed lines of one Unravis log."""
+
+
+@_endpoint
+def logs_search(kind, text, file=None, lines=None, level=None, since=None, until=None, **kwargs):
+    """Find the newest scrubbed lines of one Unravis log that hold a text."""
+
+
+@_endpoint
+def diag_status(**kwargs):
+    """Say how Unravis on this server is doing, in plain findings."""
+
+
+@_endpoint
+def diag_bundle(lines_per_log=None, **kwargs):
+    """Read the findings and the newest scrubbed lines of every readable log."""
+
+
+@_endpoint
+def live(source, op, from_utc, to_utc, kind=None, outcome=None, controller=None, action=None,
+         metric=None, bucket_seconds=None, limit=None, dim=None, top=None, zone=None, slow_ms=None,
+         **kwargs):
+    """Run one typed read of a saved MongoDB source through the Keeper."""

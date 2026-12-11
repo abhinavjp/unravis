@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "item": "hidden-consoles-followup",
+  "title": "Review fixes and help for factory logs",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-09T12:33:40.355Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-09T12:33:40.355Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-09T12:33:40.355Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-09T12:33:40.355Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-09T12:33:40.355Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            ".forge/hidden-consoles-followup/review-evidence.md"
+          ],
+          "rev": null,
+          "at": "2026-12-09T13:42:20.382Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-09T13:42:20.382Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T12:33:40.355Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-09T12:33:40.355Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-09T12:33:40.355Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Review fixes and help for factory logs"
+    },
+    {
+      "at": "2026-12-09T12:33:40.355Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T12:33:40.355Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T12:33:40.355Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T12:33:40.355Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T12:33:40.355Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-09T12:33:40.355Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/hidden-consoles-followup\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-09T13:42:20.382Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/hidden-consoles-followup",
+    "thread": null,
+    "backlog": []
+  }
+}

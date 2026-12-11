@@ -194,7 +194,7 @@ func readStatusRaw(t *testing.T, dir string) StatusDoc {
 	dec.DisallowUnknownFields()
 	var doc StatusDoc
 	if err := dec.Decode(&doc); err != nil {
-		t.Fatalf("status shape is not the four C11 fields: %v", err)
+		t.Fatalf("status shape is not the fixed C11 fields: %v", err)
 	}
 	return doc
 }
@@ -909,19 +909,16 @@ func TestTickBudgetStopsTheLoopWithASpentDeadline(t *testing.T) {
 			time.Sleep(tickBudget + 50*time.Millisecond)
 		}
 	}
-	err := r.Tick(now)
-	var e *Error
-	if !errors.As(err, &e) {
-		t.Fatalf("tick error = %v, want the fixed timeout error", err)
-	}
-	if e.Code != CodeTimeout {
-		t.Errorf("tick error code = %q, want %q (the query budget the OS enforces)", e.Code, CodeTimeout)
+	// BL-812: a slow answer is not a failure. The first item ate the whole budget, so the tick ends without an error, the second
+	// item waits for the next tick, and the state is untouched.
+	if err := r.Tick(now); err != nil {
+		t.Fatalf("tick error = %v, want nil: a slow answer is not a failure", err)
 	}
 	if got := q.countID("bb:schedulers"); got != 0 {
 		t.Errorf("bb:schedulers sent %d times after the budget was spent, want 0", got)
 	}
-	if r.CurrentState().Failures != 1 {
-		t.Errorf("failures = %d, want 1", r.CurrentState().Failures)
+	if st := r.CurrentState(); st.Failures != 0 || st.AutoOff || st.Interval != BaseInterval {
+		t.Errorf("state after a slow tick = %+v, want no failures, not auto-off, base interval", st)
 	}
 }
 
@@ -1367,6 +1364,8 @@ func TestUnreadableCeilingProofLatchesImmediately(t *testing.T) {
 // drops or fails is not a verdict on the login. The tick fails closed (no
 // sampler statement is sent), the state backs off, and the next connect proves
 // the ceiling again and recovers. Only a real verdict latches (BL-839 follow-up).
+// BL-812: a ceiling timeout (CodeTimeout) does not fail the tick - it just
+// skips sampling and records a slow-read marker.
 func TestSlowCeilingProofDoesNotLatchDenied(t *testing.T) {
 	now := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
 	for _, code := range []string{CodeTimeout, CodeConnectTimeout, CodeNetwork, CodeConnect, CodeQuery, CodeFailed} {
@@ -1382,8 +1381,16 @@ func TestSlowCeilingProofDoesNotLatchDenied(t *testing.T) {
 			now:      now,
 			samplers: []Sampler{baseSampler("bb:waits", "waits")},
 		})
-		if err := r.Tick(now); err == nil {
-			t.Fatalf("%s: tick succeeded although the rights proof failed", code)
+		// BL-812: CodeTimeout does not fail the tick, other codes do.
+		tickErr := r.Tick(now)
+		if code == CodeTimeout {
+			if tickErr != nil {
+				t.Fatalf("%s: tick returned error %v, want nil (BL-812)", code, tickErr)
+			}
+		} else {
+			if tickErr == nil {
+				t.Fatalf("%s: tick succeeded although the rights proof failed", code)
+			}
 		}
 		st := r.CurrentState()
 		if st.AutoOff || st.State == StateDenied {
@@ -1402,5 +1409,123 @@ func TestSlowCeilingProofDoesNotLatchDenied(t *testing.T) {
 		if st := r.CurrentState(); st.AutoOff {
 			t.Errorf("%s: auto-off after recovery: %+v", code, st)
 		}
+	}
+}
+
+// BL-812: a ceiling timeout (CodeTimeout) records a slow-read marker, does not
+// latch, and the next tick reconnects and re-proves.
+func TestCeilingTimeoutRecordsSlowRead(t *testing.T) {
+	now := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	slow := true
+	q := &recQuery{replies: map[string][]Row{
+		Statements["bb:ceiling_role"]:  {{}},
+		Statements["bb:ceiling_perms"]: {},
+		Statements["bb:waits"]:         fakeWaitRows(1),
+	}}
+	q.errFor = func(text string) error {
+		if slow && text == Statements["bb:ceiling_role"] {
+			return &Error{CodeTimeout, "query-timeout"}
+		}
+		return nil
+	}
+	r := newFakeRunner(t, q, runnerOpts{
+		now:      now,
+		samplers: []Sampler{baseSampler("bb:waits", "waits")},
+	})
+
+	// First tick: ceiling timeout, no sampling, slowReads incremented.
+	if err := r.Tick(now); err != nil {
+		t.Fatalf("tick1: %v", err)
+	}
+	st := r.CurrentState()
+	if st.AutoOff || st.State == StateDenied {
+		t.Fatalf("tick1: state = %+v, want enabled", st)
+	}
+	if got := q.countID("bb:waits"); got != 0 {
+		t.Errorf("tick1: %d sampler statements sent, want 0", got)
+	}
+	doc := readStatusRaw(t, r.Dir)
+	if doc.SlowReads != 1 {
+		t.Fatalf("tick1: status SlowReads = %d, want 1", doc.SlowReads)
+	}
+
+	// Second tick: ceiling passes, sampling works.
+	slow = false
+	if err := r.Tick(now.Add(time.Hour)); err != nil {
+		t.Fatalf("tick2: %v", err)
+	}
+	if got := q.countID("bb:waits"); got != 1 {
+		t.Errorf("tick2: sampler sent %d times, want 1", got)
+	}
+	doc = readStatusRaw(t, r.Dir)
+	if doc.SlowReads != 1 {
+		t.Fatalf("tick2: status SlowReads = %d, want 1 (the count stays until the service restarts)", doc.SlowReads)
+	}
+}
+
+// BL-812: a statement timeout (CodeTimeout) in the sampler loop is NOT a
+// failure: Failures stays 0, AutoOff stays false, Interval stays at BaseInterval,
+// the connection is kept, and slowReads is incremented in the status file.
+func TestBL812SamplerTimeoutNotAFailure(t *testing.T) {
+	now := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	// A query that times out for the sampler (but ceiling passes).
+	q := &recQuery{replies: map[string][]Row{
+		Statements["bb:ceiling_role"]:  {{}},
+		Statements["bb:ceiling_perms"]: {},
+		Statements["bb:waits"]:         fakeWaitRows(1),
+	}}
+	q.errFor = func(text string) error {
+		if text == Statements["bb:waits"] {
+			return &Error{CodeTimeout, "query-timeout"}
+		}
+		return nil
+	}
+	r := newFakeRunner(t, q, runnerOpts{
+		now:      now,
+		samplers: []Sampler{baseSampler("bb:waits", "waits")},
+	})
+
+	// Run 12 consecutive ticks with timeouts.
+	for i := 0; i < 12; i++ {
+		if err := r.Tick(now.Add(time.Duration(i) * BaseInterval)); err != nil {
+			t.Fatalf("tick %d: %v", i, err)
+		}
+		st := r.CurrentState()
+		if st.Failures != 0 {
+			t.Fatalf("tick %d: Failures = %d, want 0", i, st.Failures)
+		}
+		if st.AutoOff {
+			t.Fatalf("tick %d: AutoOff = true, want false", i)
+		}
+		if st.Interval != BaseInterval {
+			t.Fatalf("tick %d: Interval = %v, want %v", i, st.Interval, BaseInterval)
+		}
+		if !r.connected {
+			t.Fatalf("tick %d: connection dropped, want kept", i)
+		}
+	}
+
+	// Check the status file has slowReads == 12.
+	doc := readStatusRaw(t, r.Dir)
+	if doc.SlowReads != 12 {
+		t.Fatalf("status SlowReads = %d, want 12", doc.SlowReads)
+	}
+	if doc.LastSlowAt == nil {
+		t.Fatal("status LastSlowAt is nil, want a time")
+	}
+
+	// The next real error still increments Failures.
+	q.errFor = func(text string) error {
+		if text == Statements["bb:waits"] {
+			return &Error{CodeQuery, "query-failed"}
+		}
+		return nil
+	}
+	if err := r.Tick(now.Add(13 * BaseInterval)); err == nil {
+		t.Fatal("tick with real error succeeded, want failure")
+	}
+	st := r.CurrentState()
+	if st.Failures != 1 {
+		t.Fatalf("after real error: Failures = %d, want 1", st.Failures)
 	}
 }

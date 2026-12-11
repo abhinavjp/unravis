@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -224,7 +227,7 @@ func TestOpsVersionIsAnswered_NoWindow_NoSlot_NoAuditLine(t *testing.T) {
 		}
 	}
 	// The verbs are the ones registered in the group, sorted (the two test verbs are registered here).
-	if got := d["verbs"]; !reflect.DeepEqual(got, []any{"audit", "blackbox", "case", "coverage", "probe", "probesummary", "version"}) {
+	if got := d["verbs"]; !reflect.DeepEqual(got, []any{"audit", "blackbox", "case", "coverage", "diag", "live", "logs", "probe", "probesummary", "version"}) {
 		t.Errorf("verbs %v", got)
 	}
 	meta := m["meta"].(map[string]any)
@@ -451,7 +454,7 @@ func TestOpsAuditThatCannotBeOpenedFailsBeforeTheVerbRuns(t *testing.T) {
 	e := newOpsEnv(t)
 	e.openErr = errors.New("disk is read-only")
 	r := e.probe()
-	if r.code != 1 || r.out != "" || errCode(t, r) != "INTERNAL" || !strings.Contains(errMessage(t, r), "audit log could not be opened") {
+	if r.code != 1 || r.out != "" || errCode(t, r) != "INTERNAL" || errMessage(t, r) != "The audit log could not be opened, so nothing is returned. (reason: other)" {
 		t.Fatalf("%+v", r)
 	}
 	if e.calls != 0 {
@@ -462,6 +465,47 @@ func TestOpsAuditThatCannotBeOpenedFailsBeforeTheVerbRuns(t *testing.T) {
 	}
 	if e.entered != 1 || e.left != 1 {
 		t.Errorf("the slot was taken %d times and given back %d times", e.entered, e.left)
+	}
+}
+
+// TestBL1077AuditOpenNamesItsReason covers BL-1077 and keeps underlying details private.
+func TestBL1077AuditOpenNamesItsReason(t *testing.T) {
+	cases := []struct {
+		reason string
+		cause  error
+		code   string
+		exit   int
+		retry  bool
+		action string
+	}{
+		{"access-denied", os.ErrPermission, "PERMISSION_DENIED", 4, false, "Run as administrator"},
+		{"missing", os.ErrNotExist, "PERMISSION_DENIED", 4, false, "Run as administrator"}, {"full", syscall.ENOSPC, "INTERNAL", 1, false, "Do not delete or edit audit files"},
+		{"locked", auditlog.ErrLocked, "INCOMPLETE", 7, false, "again in a few seconds"},
+		{"full", auditlog.ErrFull, "INTERNAL", 1, false, "Do not delete or edit audit files"},
+		{"chain-broken", &auditlog.LineError{File: "secret", Line: 1}, "INTERNAL", 1, false, "Do not delete or edit"},
+		{"unavailable", auditlog.ErrNoAudit, "INTERNAL", 1, false, "Ask an administrator"},
+		{"other", errors.New("unknown"), "INTERNAL", 1, false, "Ask an administrator"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.reason, func(t *testing.T) {
+			e := newOpsEnv(t)
+			e.openErr = fmt.Errorf("C:/fake-secret-path account FakeAccount: %w", tc.cause)
+			r := e.probe()
+			if r.code != tc.exit || r.out != "" || errCode(t, r) != tc.code || e.calls != 0 {
+				t.Fatalf("%+v", r)
+			}
+			detail := decode(t, r.err)["error"].(map[string]any)
+			if !strings.Contains(detail["message"].(string), tc.reason) || detail["retryable"] != tc.retry {
+				t.Errorf("error: %v", detail)
+			}
+			action, _ := detail["action"].(string)
+			if action == "" || !strings.Contains(action, tc.action) {
+				t.Errorf("action: %q", action)
+			}
+			if strings.Contains(r.err, "fake-secret-path") || strings.Contains(r.err, "FakeAccount") || strings.Contains(r.err, "secret") || strings.Contains(r.out, "fake-secret-path") {
+				t.Errorf("cause leaked: %s", r.err)
+			}
+		})
 	}
 }
 
@@ -556,7 +600,7 @@ func TestOpsOtherGuardErrorRunsNothing(t *testing.T) {
 	if r.code != 1 || errCode(t, r) != "INTERNAL" || e.calls != 0 {
 		t.Fatalf("%+v calls %d", r, e.calls)
 	}
-	if strings.Contains(r.err, "secret") {
+	if strings.Contains(r.err, "secret") || strings.Contains(r.out, "fake-secret-path") {
 		t.Errorf("the cause leaked: %s", r.err)
 	}
 	if recs := e.records(); len(recs) != 1 || recs[0].Outcome != auditlog.Failed {
@@ -869,9 +913,19 @@ func TestOpsParentExitCancelsTheVerbLogsAndExitsSix(t *testing.T) {
 // process ends anyway.
 func TestOpsParentExitWithAVerbThatDoesNotReturnStillLogsAndExits(t *testing.T) {
 	e := newOpsEnv(t)
-	old := opsParentGrace
-	opsParentGrace = 50 * time.Millisecond
-	defer func() { opsParentGrace = old }()
+	// The graces are decided by the test, not by a clock: the first (the verb gets time to return) runs out at once,
+	// because the verb never returns; the second (the audit write) never runs out, so the exit can only come after
+	// the audit line is written. With a real 50 ms grace a busy machine could run the second one out before the write.
+	oldAfter := opsAfter
+	var graces atomic.Int32
+	opsAfter = func(time.Duration) <-chan time.Time {
+		c := make(chan time.Time, 1)
+		if graces.Add(1) == 1 {
+			c <- time.Time{}
+		}
+		return c
+	}
+	defer func() { opsAfter = oldAfter }()
 	release := make(chan struct{})
 	exited := make(chan struct{}, 1)
 	opsExit = func(code int) { e.exits = append(e.exits, code); exited <- struct{}{} }
@@ -894,6 +948,9 @@ func TestOpsParentExitWithAVerbThatDoesNotReturnStillLogsAndExits(t *testing.T) 
 	recs := e.records()
 	if len(recs) != 1 || recs[0].Outcome != auditlog.Failed || recs[0].Code != "PARENT_GONE" {
 		t.Errorf("audit %+v", recs)
+	}
+	if n := graces.Load(); n != 2 {
+		t.Errorf("%d grace waits, want 2: one for the verb to return, one for the audit write", n)
 	}
 }
 

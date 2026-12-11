@@ -22,7 +22,7 @@
 // Log.Warning, Verify does not count it, and the next Append cuts the file back to the last complete line. A bad line in the middle, or
 // a complete line that is wrong, is still a *LineError.
 //
-// Locking. The cross-process lock is a LockFileEx on ops-audit.lock inside the folder (Windows; 5 s of polling, then ErrLocked), and
+// Locking. The cross-process lock is a LockFileEx on ops-audit.lock inside the folder (Windows; a queued request, 5 s of waiting, then ErrLocked), and
 // flock on the folder elsewhere. The folder ACL is the access control: no other account can open the lock file. The log does not use a
 // named object in the Global namespace and never calls sealedfile.SetSharedRoot.
 //
@@ -120,6 +120,10 @@ var (
 	writeLine           = func(f *os.File, b []byte) (int, error) { return f.Write(b) }
 	syncFile            = func(f *os.File) error { return f.Sync() }
 )
+
+// CheckDir says whether dir is a safe audit folder (owner, access list, not a link), without opening or creating anything. A reader of the
+// log that does not go through Open uses it first (BL-1022).
+func CheckDir(dir string) error { return checkDir(dir) }
 
 // DefaultDir is where the log lives: %ProgramData%\Unravis\ops-audit on Windows (from the system, not from an environment variable).
 func DefaultDir() string { return defaultDir() }

@@ -249,7 +249,9 @@ for (const [text, weights] of [
   assert.throws(()=>checkRunner(text.replace('printf \'%s\\n\' "$packages"','printf \'%s\\n\' ""'),weights))
   if(weights) assert.throws(()=>checkRunner(text.replace(`--weights tools/ci/${weights}`,''),weights))
 }
-for(const test of ['test-go-test-parts.mjs','test-go-test-run.mjs']) assert.ok(fast.includes(`node tools/ci/${test}`))
+const toolTests = fs.readFileSync(path.join(here, 'tool-tests.txt'), 'utf8')
+assert.ok(fast.includes('node tools/ci/run-tool-tests.mjs'), 'the fast gate runs the tool tests through the runner')
+for(const test of ['test-go-test-parts.mjs','test-go-test-run.mjs']) assert.ok(toolTests.includes(`node tools/ci/${test}`))
 
 // Desktop packages remain whole, even if a future weights refresh supplies parts.
 import { readDesktopPackages, filterDesktop, checkDesktopPartition } from './desktop-packages.mjs'

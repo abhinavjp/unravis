@@ -119,6 +119,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["status", "gates", "updatedAt"],
+      "if": { "required": ["closedBy"] },
+      "then": { "properties": { "status": { "const": "passed" } } },
       "properties": {
         "status": {
           "enum": ["pending", "active", "passed", "not-needed", "skipped", "invalidated"]
@@ -133,6 +135,33 @@
           "type": "string",
           "format": "date-time",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        },
+        "closedBy": {
+          "$ref": "#/$defs/closedBy"
+        }
+      }
+    },
+    "closedBy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pr", "mergeSha", "unmetGates"],
+      "properties": {
+        "pr": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "mergeSha": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"
+        },
+        "unmetGates": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
         }
       }
     },
@@ -140,6 +169,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "result", "evidence", "rev", "at", "note"],
+      "description": "Attested records before 2026-12-09 without manual default to false; later attested records must include it. Legacy observed records may omit it.",
+      "if": {
+        "allOf": [
+          { "properties": { "name": { "enum": ["goal-recorded", "goldfish-review", "owner-approved", "spec-complete", "plan-complete", "merge-sentinel"] } } },
+          { "not": { "properties": { "at": { "pattern": "^(?:[0-1][0-9]{3}|20[0-1][0-9]|202[0-5]|2026-(?:0[1-9]|1[01])|2026-12-0[1-8])" } } } }
+        ]
+      },
+      "then": { "required": ["manual"] },
       "properties": {
         "name": {
           "type": "string",
@@ -172,6 +209,10 @@
         },
         "note": {
           "type": ["string", "null"]
+        },
+        "manual": {
+          "type": "boolean",
+          "default": false
         }
       }
     },

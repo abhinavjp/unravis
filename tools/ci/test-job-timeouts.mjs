@@ -41,8 +41,11 @@ function seconds(value) {
 function problems(file, text) {
   const jobs = readJobs(text) // Read every workflow; enforce the budgets on these four.
   const limits = ceilings[file]
-  if (!limits) return []
   const bad = []
+  // Even workflows without a budget table cannot use timeout expressions.
+  if (!limits) return [...jobs].flatMap(([job, lines]) =>
+    lines.filter(l => /^ {4}timeout-minutes:/.test(l) && l.includes('${{'))
+      .map(() => `${file}/${job}: timeout-minutes expressions are allowed only for nightly-e2e.yml/e2e`))
   if (!jobs.size) bad.push(`${file}: no jobs found`)
   for (const [job, lines] of jobs) {
     const label = `${file}/${job}`
@@ -51,7 +54,17 @@ function problems(file, text) {
     const values = lines.filter(l => /^ {4}timeout-minutes:/.test(l))
       .map(l => l.replace(/^ {4}timeout-minutes:\s*/, '').replace(/\s+#.*$/, '').trim())
     if (values.length !== 1) bad.push(`${label}: needs exactly one job-level timeout-minutes`)
-    else if (!/^\d+$/.test(values[0]) || Number(values[0]) <= 0 || Number(values[0]) > limit) {
+    else if (values[0].includes('${{')) {
+      const triage = /^\$\{\{ inputs\.max_failures == '0' && (\d+) \|\| (\d+) \}\}$/.exec(values[0])
+      if (file !== 'nightly-e2e.yml' || job !== 'e2e' || !triage) {
+        bad.push(`${label}: timeout-minutes must be a positive integer or the supported triage expression; unsupported timeout-minutes expression; only nightly-e2e.yml/e2e may use \${{ inputs.max_failures == '0' && 60 || 14 }}`)
+      } else {
+        if (!(Number(triage[2]) > 0 && Number(triage[2]) <= limit))
+          bad.push(`${label}: timeout-minutes default must be a positive integer <= ${limit}, got ${triage[2]}`)
+        if (!(Number(triage[1]) > 0 && Number(triage[1]) <= 60))
+          bad.push(`${label}: timeout-minutes triage must be a positive integer <= 60, got ${triage[1]}`)
+      }
+    } else if (!/^\d+$/.test(values[0]) || Number(values[0]) <= 0 || Number(values[0]) > limit) {
       bad.push(`${label}: timeout-minutes must be a positive integer <= ${limit}, got ${values[0]}`)
     }
     // Includes go-test-run.mjs's forwarded flags as well as direct go test calls.
@@ -95,6 +108,21 @@ for (const [file, limits] of Object.entries(ceilings)) {
     assert.match(problems(file, sample.replace('go test -timeout 8m', 'node tools/ci/go-test-run.mjs -- -timeout 30m')).join('\n'), /Go test -timeout/)
   }
 }
+
+const triageTimeout = "${{ inputs.max_failures == '0' && 60 || 14 }}"
+const triageFixture = (value = triageTimeout) => fixture(value).replace('go-tests:', 'e2e:')
+assert.deepEqual(problems('nightly-e2e.yml', triageFixture()), [])
+for (const [value, message] of [
+  [triageTimeout.replace('|| 14', '|| 15'), /default must be a positive integer <= 14/],
+  [triageTimeout.replace('&& 60', '&& 61'), /triage must be a positive integer <= 60/],
+  [triageTimeout.replace('&& 60', '&& 0'), /triage must be a positive integer <= 60/],
+  [triageTimeout.replace('|| 14', '|| 0'), /default must be a positive integer <= 14/],
+  [triageTimeout.replace("== '0'", "== '6'"), /unsupported timeout-minutes expression/],
+  [triageTimeout.replace('&& 60', '&& 1.5'), /unsupported timeout-minutes expression/],
+]) assert.match(problems('nightly-e2e.yml', triageFixture(value)).join('\n'), message)
+assert.match(problems('nightly-e2e.yml', triageFixture().replace('e2e:', 'verdict:')).join('\n'), /unsupported timeout-minutes expression/)
+assert.match(problems('ci.yml', fixture(triageTimeout)).join('\n'), /unsupported timeout-minutes expression/)
+assert.match(problems('other.yml', triageFixture()).join('\n'), /expressions are allowed only/)
 
 const dir = new URL('../../.github/workflows/', import.meta.url)
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.yml'))

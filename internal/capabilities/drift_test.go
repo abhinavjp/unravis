@@ -331,7 +331,8 @@ func TestToolFlagsMatchTheRegistry(t *testing.T) {
 			hasApp = hasApp || n == "app"
 		}
 		// A live tool, or one that lists the sources, asks the running app.
-		if tl.Data == "live" && !hasApp {
+		// The logs and diag tools (BL-1022) read the log files themselves and work when the app is down: that is what they are for.
+		if tl.Data == "live" && !hasApp && !strings.HasPrefix(tl.Name, "logs_") && !strings.HasPrefix(tl.Name, "diag_") {
 			t.Errorf("%s reads live data but does not say it needs the app", tl.Name)
 		}
 		if tl.Summary == "" || strings.ContainsAny(tl.Summary, "\n") {
@@ -404,7 +405,7 @@ func TestCommandExamplesUseRealCommandsAndOptions(t *testing.T) {
 			changing = append(changing, c.Path)
 		}
 	}
-	sameSet(t, "commands that change something", changing, []string{"app start", "app stop", "code run", "sources import-list"})
+	sameSet(t, "commands that change something", changing, []string{"app start", "app stop", "code run", "sources ai-readable mark", "sources ai-readable unmark", "sources import-list"})
 }
 
 func infoOf(path string) cmdtree.CommandInfo {

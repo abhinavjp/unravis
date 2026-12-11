@@ -3,7 +3,7 @@
   import type { Button, Result } from '../lib/blackboxDetail';
   import { DETAIL } from '../lib/copy/blackboxDetailCopy';
   import Icon from './BlackboxStatusIcon.svelte';
-  let { result, control }: { result: Result; control: Snippet<[Button]> } = $props();
+  let { result, control, counter = '' }: { result: Result; control: Snippet<[Button]>; counter?: string } = $props();
 </script>
 
 <div class="result {result.tone}">
@@ -11,6 +11,7 @@
   <span>
     {#if result.lead}<strong>{result.lead}</strong>{' '}{/if}{result.text}
     {#if result.at}{' '}<span class="at">{DETAIL.checked(result.at)}</span>{/if}
+    {#if counter}{' '}<span class="at" data-testid="bb-approve-counter" aria-hidden="true">{counter}</span>{/if}
     {#if result.actions}<span class="r-acts">{#each result.actions as b (b.key)}{@render control(b)}{/each}</span>{/if}
   </span>
 </div>

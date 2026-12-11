@@ -103,12 +103,16 @@ for (const f of tracked.filter((x) => x.endsWith('_test.go'))) {
 assert.deepEqual(holes, [], `Go tests read files that the impact map does not tie to them. Add a "reads" entry (paths + dirs) to tools/ci/impact-map.json, or list the pair in tools/ci/impact-reads-allow.json when the read is only a comment or the target is inside the reader's own dependents:\n${holes.join('\n')}`);
 
 // 4. property test (5c): reverse dependencies against `go list -deps`
+const buildable = new Map();
 function depsOf(goos) {
-  const out = execFileSync('go', ['list', '-test', '-f', '{{.ImportPath}}|{{join .Deps " "}}', './...'], { encoding: 'utf8', maxBuffer: 256 << 20, env: { ...process.env, GOOS: goos } });
+  const out = execFileSync('go', ['list', '-test', '-f', '{{.ImportPath}}|{{join .Deps " "}}|{{len .GoFiles}} {{len .TestGoFiles}} {{len .XTestGoFiles}}', './...'], { encoding: 'utf8', maxBuffer: 256 << 20, env: { ...process.env, GOOS: goos } });
   const strip = (s) => s.replace(/ \[[^\]]*\]$/, '');
   const m = new Map();
+  const empty = [];
   for (const line of out.split('\n').filter(Boolean)) {
-    const [ip, deps] = line.split('|');
+    const [ip, deps, counts] = line.split('|');
+    // Only the ordinary package row matches the non-test go list used by the buildability guard.
+    if (ctx.allPackages.includes(ip) && counts.split(' ').every((n) => Number(n) === 0)) empty.push(ip);
     if (ip.endsWith('.test')) { // the test binary of X: its Deps are X's (and its tests') dependencies
       const owner = strip(ip).replace(/\.test$/, '');
       if (!m.has(owner)) m.set(owner, new Set());
@@ -119,14 +123,32 @@ function depsOf(goos) {
     if (!m.has(k)) m.set(k, new Set());
     for (const d of (deps || '').split(' ').filter(Boolean)) m.get(k).add(strip(d));
   }
+  buildable.set(goos, empty);
   return m;
 }
 const deps = [depsOf('linux'), depsOf('windows')];
 const sample = Number(process.env.IMPACT_SAMPLE || 40);
 const commits = git('log', '--no-merges', '-n', '400', '--format=%H', '--', '*.go').split('\n').filter(Boolean).slice(0, sample);
+// Keep the same sampled SHAs and diff semantics (including root commits), with one Git process.
+const changes = new Map(commits.map((h) => [h, []]));
+if (commits.length) {
+  const out = execFileSync('git', ['diff-tree', '--stdin', '--format=%x00%H%x00', '--name-only', '--no-renames', '-r'], {
+    input: commits.join('\n') + '\n', encoding: 'utf8', maxBuffer: 64 << 20,
+  });
+  let files;
+  for (const line of out.split('\n').filter(Boolean)) {
+    // NUL cannot occur in a filename, so even a path named after a sampled SHA stays a path.
+    if (line.startsWith('\0')) {
+      const h = line.slice(1, -1);
+      assert.ok(line.endsWith('\0') && changes.has(h), 'diff-tree returned an unexpected commit');
+      files = changes.get(h);
+    }
+    else { assert.ok(files, 'diff-tree output must start with a sampled commit'); files.push(line); }
+  }
+}
 let checked = 0;
 for (const h of commits) {
-  const files = git('diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', h).split('\n').filter(Boolean);
+  const files = changes.get(h);
   const r = imp(files);
   if (r.widen) continue;
   const changed = new Set();
@@ -152,8 +174,7 @@ else assert.ok(checked > 0 || commits.length === 0, 'the property test looked at
 // 5. a selected push hands the same package list to the Windows and the Linux jobs: an explicit import path whose files are all excluded by build
 // constraints on one OS makes `go test` fail there ("build constraints exclude all Go files"), where `./...` would skip it. None may exist.
 for (const goos of ['linux', 'windows']) {
-  const out = execFileSync('go', ['list', '-f', '{{.ImportPath}} {{len .GoFiles}} {{len .TestGoFiles}} {{len .XTestGoFiles}}', './...'], { encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, GOOS: goos } });
-  const empty = out.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(' ')).filter(([, g, t, x]) => Number(g) + Number(t) + Number(x) === 0).map(([p]) => p);
+  const empty = buildable.get(goos);
   assert.deepEqual(empty, [], `packages with no buildable Go file on ${goos} would fail a selected run there`);
 }
 console.log(`impact tests ok (${allSpecs.length} specs mapped, ${checked} sampled commits)`);

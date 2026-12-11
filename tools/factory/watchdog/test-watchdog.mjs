@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { command, executeAction, executeAllowed, powershell } from './lib/actions.mjs';
 import { atomicWrite, writeLog } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
@@ -428,3 +432,345 @@ try {
   server.close();
   fs.rmSync(root, { recursive: true, force: true });
 }
+
+function hashFixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watchdog-hash-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const source = path.resolve(dir, 'repo', 'tools', 'factory', 'watchdog', 'watchdog.mjs');
+  const installed = path.resolve(dir, 'installed', 'watchdog.mjs');
+  const manifestFile = path.resolve(dir, 'manifest.json');
+  const runtimeDir = path.resolve(dir, 'runtime');
+  const runtimeSource = path.join(runtimeDir, 'tools', 'factory', 'watchdog', 'watchdog.mjs');
+  fs.mkdirSync(path.dirname(source), { recursive: true });
+  fs.mkdirSync(path.dirname(installed), { recursive: true });
+  fs.writeFileSync(source, 'original');
+  fs.writeFileSync(installed, 'original');
+  fs.writeFileSync(manifestFile, JSON.stringify({ schema: 1, files: [{
+    source, installed, repoPath: 'tools/factory/watchdog/watchdog.mjs',
+    sha256: createHash('sha256').update('original').digest('hex'),
+  }] }));
+  const paths = buildPaths(['--act', '--state-dir', path.join(dir, 'state'),
+    '--claude-home', path.join(dir, 'claude'), '--desktop-root', path.join(dir, 'desktop'),
+    '--temp-root', dir, '--hub-token-file', path.join(dir, 'none')], {}, () => base);
+  const options = {
+    manifestFile, runtimeDir, lookupWindows: () => ({ starts: new Map(), tasks: [] }),
+    checkHub: () => ({ status: 'ok', total: 0, jobs: [] }),
+    resourceUsage: () => ({ maxRSS: 1024 }),
+    monotonicNow: () => 0,
+  };
+  return { dir, source, installed, manifestFile, runtimeDir, runtimeSource, paths, options };
+}
+
+test('sweep-import-closure-and-installed-layout', async (t) => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const installer = fs.readFileSync(path.join(here, 'Install-Watchdog.ps1'), 'utf8');
+  const fn = installer.match(/function Get-SweepFiles \{[\s\S]*?\n\}\n/u)?.[0];
+  assert.ok(fn, 'installer must compute the sweep import closure');
+  const ps = process.env.PWSH || (process.platform === 'win32' ? 'powershell.exe' : null);
+  if (!ps) return t.skip('PowerShell unavailable');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sweep closure's-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const factory = path.join(dir, 'repo', 'tools', 'factory');
+  fs.mkdirSync(path.join(factory, 'lib'), { recursive: true });
+  fs.cpSync(path.join(here, '..', 'sweep'), path.join(factory, 'sweep'), { recursive: true });
+  for (const file of ['cli-util.mjs', 'ledger.mjs', 'state.mjs']) {
+    fs.copyFileSync(path.join(here, '..', 'lib', file), path.join(factory, 'lib', file));
+  }
+  for (const file of ['ledger-hub.mjs', 'stages.json', 'evidence-cutover.json']) {
+    fs.copyFileSync(path.join(here, '..', file), path.join(factory, file));
+  }
+  fs.mkdirSync(path.join(dir, 'repo', 'tools', 'ci'), { recursive: true });
+  fs.copyFileSync(path.join(here, '..', '..', 'ci', 'check-hub-trailer.mjs'),
+    path.join(dir, 'repo', 'tools', 'ci', 'check-hub-trailer.mjs'));
+  // A newly introduced, transitive import must be discovered without updating a list.
+  fs.appendFileSync(path.join(factory, 'sweep', 'hub-jobs.mjs'), "\nimport './extra.mjs';\n");
+  fs.writeFileSync(path.join(factory, 'sweep', 'extra.mjs'), "import '../lib/state.mjs';\nimport '../../../root-extra.mjs';\n");
+  fs.writeFileSync(path.join(dir, 'repo', 'root-extra.mjs'), 'export const value = 1;\n');
+  const script = path.join(dir, 'closure.ps1');
+  fs.writeFileSync(script, `$ErrorActionPreference = 'Stop'\n${fn}\nConvertTo-Json -Compress -InputObject @(Get-SweepFiles $env:TEST_FACTORY)\n`);
+  const run = () => spawnSync(ps, ['-NoProfile', '-NonInteractive', '-File', script], {
+    encoding: 'utf8', windowsHide: true, env: { ...process.env, TEST_FACTORY: factory },
+  });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const files = JSON.parse(result.stdout).map((file) => file.replaceAll('\\', '/'));
+  for (const file of ['sweep/sweep.mjs', 'sweep/match-outcome.mjs', '../ci/check-hub-trailer.mjs',
+    'sweep/extra.mjs', '../../root-extra.mjs', 'lib/state.mjs', 'stages.json', 'evidence-cutover.json']) assert(files.includes(file), file);
+  assert.equal(new Set(files).size, files.length);
+  assert(!files.some((file) => file.includes('test-')));
+  const destination = path.join(dir, 'installed', 'watchdog');
+  for (const file of files) {
+    const target = path.resolve(destination, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.resolve(factory, file), target);
+  }
+  const sweep = await import(pathToFileURL(path.join(destination, 'sweep', 'sweep.mjs')).href);
+  assert.equal(typeof sweep.shouldSkip, 'function');
+  fs.unlinkSync(path.join(factory, 'sweep', 'extra.mjs'));
+  const missing = run();
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /Sweep dependency is missing/u);
+});
+
+test('installer-copies-and-hashes-sweep-closure', async (t) => {
+  const ps = process.env.PWSH || (process.platform === 'win32' ? 'powershell.exe' : null);
+  if (!ps) return t.skip('PowerShell unavailable');
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "watchdog installer's-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const repo = path.join(dir, 'repo');
+  const factory = path.join(repo, 'tools', 'factory');
+  const dog = path.join(factory, 'watchdog');
+  fs.mkdirSync(dog, { recursive: true });
+  fs.cpSync(path.join(here, 'lib'), path.join(dog, 'lib'), { recursive: true });
+  for (const name of ['Install-Watchdog.ps1', 'watchdog.mjs', 'README.md']) fs.copyFileSync(path.join(here, name), path.join(dog, name));
+  if (process.platform !== 'win32') {
+    const installer = path.join(dog, 'Install-Watchdog.ps1');
+    fs.writeFileSync(installer, fs.readFileSync(installer, 'utf8').replace('[Security.Principal.WindowsIdentity]::GetCurrent().Name', "'test-user'"));
+  }
+  fs.cpSync(path.join(here, '..', 'tasklog'), path.join(factory, 'tasklog'), { recursive: true });
+  fs.cpSync(path.join(here, '..', 'sweep'), path.join(factory, 'sweep'), { recursive: true });
+  fs.mkdirSync(path.join(factory, 'lib'), { recursive: true });
+  for (const name of ['cli-util.mjs', 'ledger.mjs', 'state.mjs']) fs.copyFileSync(path.join(here, '..', 'lib', name), path.join(factory, 'lib', name));
+  for (const name of ['ledger-hub.mjs', 'stages.json', 'evidence-cutover.json']) fs.copyFileSync(path.join(here, '..', name), path.join(factory, name));
+  fs.mkdirSync(path.join(repo, 'tools', 'ci'), { recursive: true });
+  fs.copyFileSync(path.join(here, '..', '..', 'ci', 'check-hub-trailer.mjs'), path.join(repo, 'tools', 'ci', 'check-hub-trailer.mjs'));
+  const local = path.join(dir, 'local');
+  const runtime = path.join(local, 'Unravis', 'factory', 'runtime');
+  const gitDir = path.join(repo, '.git', 'worktrees', 'runtime');
+  fs.mkdirSync(gitDir, { recursive: true });
+  fs.mkdirSync(path.join(runtime, 'tools', 'factory', 'conduct'), { recursive: true });
+  fs.writeFileSync(path.join(runtime, '.git'), `gitdir: ${gitDir}\n`);
+  fs.writeFileSync(path.join(gitDir, 'HEAD'), `${'c'.repeat(40)}\n`);
+  fs.writeFileSync(path.join(runtime, 'tools', 'factory', 'conduct', 'conduct.mjs'), '');
+  fs.appendFileSync(path.join(factory, 'tasklog', 'HiddenTask.ps1'), `
+function Invoke-WatchdogGit {
+  param($FilePath, [string[]]$ArgumentList)
+  $runtime = Join-Path $env:LOCALAPPDATA 'Unravis/factory/runtime'
+  $common = Join-Path $env:TEST_REPO '.git'
+  if ($ArgumentList[2] -eq 'worktree') { $script:HiddenProcessOutput = "worktree $runtime" + [char]0; return 0 }
+  $script:HiddenProcessOutput = switch ($ArgumentList[-1]) {
+    '--show-toplevel' { $runtime }
+    '--git-dir' { Join-Path $common 'worktrees/runtime' }
+    default { $common }
+  }
+  return 0
+}
+`);
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin);
+  for (const name of ['node.exe', 'git.exe']) {
+    if (process.platform === 'win32') fs.copyFileSync(process.execPath, path.join(bin, name));
+    else fs.symlinkSync(process.execPath, path.join(bin, name));
+  }
+  const harness = path.join(dir, 'install.ps1');
+  fs.writeFileSync(harness, `
+$ErrorActionPreference = 'Stop'
+function New-ScheduledTaskTrigger { param([switch]$Once, $At, $RepetitionInterval) return @{} }
+function New-ScheduledTaskSettingsSet { param($ExecutionTimeLimit, $MultipleInstances, [switch]$Hidden, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries) return @{} }
+function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return @{} }
+function New-ScheduledTaskAction { param($Execute, $Argument) return @{ Execute = $Execute; Arguments = $Argument } }
+function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Settings, $Principal, [switch]$Force) }
+& (Join-Path $env:TEST_REPO 'tools/factory/watchdog/Install-Watchdog.ps1') -Install
+`);
+  const result = spawnSync(ps, ['-NoProfile', '-NonInteractive', '-File', harness], {
+    encoding: 'utf8', windowsHide: true,
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, LOCALAPPDATA: local, TEST_REPO: repo },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const destination = path.join(local, 'Unravis', 'factory', 'watchdog');
+  const manifest = JSON.parse(fs.readFileSync(path.join(destination, 'install-hashes.json'), 'utf8').replace(/^\uFEFF/u, ''));
+  assert.equal(manifest.runtimeHead, 'c'.repeat(40));
+  const sweep = manifest.files.filter((entry) => entry.sweep);
+  for (const repoPath of ['tools/factory/sweep/match-outcome.mjs', 'tools/ci/check-hub-trailer.mjs',
+    'tools/factory/evidence-cutover.json']) assert(sweep.some((entry) => entry.repoPath === repoPath), repoPath);
+  assert.equal(new Set(manifest.files.map((entry) => entry.installed)).size, manifest.files.length);
+  for (const entry of manifest.files) {
+    assert.equal(createHash('sha256').update(fs.readFileSync(entry.installed)).digest('hex'), entry.sha256);
+    assert.equal(path.resolve(repo, entry.repoPath), path.resolve(entry.source));
+  }
+  const installed = await import(pathToFileURL(path.join(destination, 'sweep', 'sweep.mjs')).href);
+  assert.equal(typeof installed.shouldSkip, 'function');
+});
+
+function runtimeFixture(f) {
+  fs.mkdirSync(f.runtimeDir, { recursive: true });
+  const git = spawnSync('git', ['init', '--quiet', f.runtimeDir], { encoding: 'utf8', windowsHide: true });
+  assert.equal(git.status, 0, git.stderr);
+  fs.mkdirSync(path.dirname(f.runtimeSource), { recursive: true });
+  fs.writeFileSync(f.runtimeSource, 'original');
+  fs.writeFileSync(path.join(f.runtimeDir, '.git', 'HEAD'), `${'a'.repeat(40)}\n`);
+}
+
+function assertDrift(result) {
+  assert.equal(result.open.find((entry) => entry.id === 'task:watchdog-hash')?.class, 'hash-drift');
+  assert(!result.unknown.some((line) => /manifest|file unavailable/u.test(line)));
+}
+
+test('hash-drift-changed-content', async (t) => {
+  const f = hashFixture(t);
+  fs.writeFileSync(f.installed, 'changed');
+  assertDrift(await runWatchdog(f.paths, f.options));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.paths.stateDir, 'escalation.json'), 'utf8')).open[0].class, 'hash-drift');
+  fs.writeFileSync(f.source, 'changed');
+  assertDrift(await runWatchdog(f.paths, f.options)); // Matching changed copies still differ from the fallback hash.
+  runtimeFixture(f);
+  assertDrift(await runWatchdog(f.paths, f.options)); // The runtime still has the original.
+  fs.writeFileSync(f.runtimeSource, 'changed');
+  assert.deepEqual((await runWatchdog(f.paths, f.options)).open, []); // Runtime, not install-time hashes, is authoritative.
+  fs.writeFileSync(f.runtimeSource, 'new runtime');
+  assertDrift(await runWatchdog(f.paths, f.options));
+});
+
+test('hash-drift-missing-runtime-source', async (t) => {
+  const f = hashFixture(t);
+  runtimeFixture(f);
+  fs.unlinkSync(f.runtimeSource);
+  assertDrift(await runWatchdog(f.paths, f.options));
+});
+
+test('hash-drift-missing-installed', async (t) => {
+  const f = hashFixture(t);
+  fs.unlinkSync(f.installed);
+  assertDrift(await runWatchdog(f.paths, f.options));
+});
+
+test('hash-drift-unreadable-files', async (t) => {
+  const f = hashFixture(t);
+  runtimeFixture(f);
+  const read = fs.readFileSync;
+  try {
+    for (const inaccessible of [f.installed, f.runtimeSource]) {
+      fs.readFileSync = (file, ...args) => {
+        if (file === inaccessible) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        return read(file, ...args);
+      };
+      assertDrift(await runWatchdog(f.paths, f.options));
+    }
+  } finally {
+    fs.readFileSync = read;
+  }
+});
+
+test('hash-drift-missing-manifest', async (t) => {
+  const f = hashFixture(t);
+  fs.unlinkSync(f.manifestFile);
+  const result = await runWatchdog(f.paths, f.options);
+  assertDrift(result);
+  assert.match(result.open[0].evidence[0], /manifest missing or invalid/u);
+});
+
+test('hash-drift-invalid-manifest', async (t) => {
+  const f = hashFixture(t);
+  for (const invalid of ['{bad', JSON.stringify({ schema: 1, files: [] })]) {
+    fs.writeFileSync(f.manifestFile, invalid);
+    assertDrift(await runWatchdog(f.paths, f.options));
+  }
+});
+
+test('runtime-is-authoritative-and-head-is-informational', async (t) => {
+  const f = hashFixture(t);
+  runtimeFixture(f);
+  fs.unlinkSync(f.source);
+  let result = await runWatchdog(f.paths, f.options);
+  assert.deepEqual(result.open, []);
+  assert.equal(result.runtimeHead, 'a'.repeat(40));
+  fs.writeFileSync(path.join(f.runtimeDir, '.git', 'HEAD'), `${'b'.repeat(40)}\n`);
+  result = await runWatchdog(f.paths, f.options);
+  assert.deepEqual(result.open, []);
+  assert.equal(result.runtimeHead, 'b'.repeat(40));
+  const report = JSON.parse(fs.readFileSync(path.join(f.paths.stateDir, 'escalation.json'), 'utf8'));
+  const log = fs.readFileSync(path.join(f.paths.stateDir, 'watchdog.log'), 'utf8').trim().split('\n').map(JSON.parse).at(-1);
+  assert.equal(report.runtimeHead, 'b'.repeat(40));
+  assert.equal(log.runtimeHead, 'b'.repeat(40));
+  fs.rmSync(f.runtimeDir, { recursive: true, force: true });
+  assert.deepEqual((await runWatchdog(f.paths, f.options)).open, []); // The vanished installer worktree is irrelevant.
+  fs.writeFileSync(f.installed, 'changed');
+  assertDrift(await runWatchdog(f.paths, f.options)); // Hash fallback still detects changed installed files.
+});
+
+test('legacy-manifest-uses-runtime-relative-source', async (t) => {
+  const f = hashFixture(t);
+  runtimeFixture(f);
+  const manifest = JSON.parse(fs.readFileSync(f.manifestFile, 'utf8'));
+  delete manifest.files[0].repoPath;
+  fs.writeFileSync(f.manifestFile, JSON.stringify(manifest));
+  fs.unlinkSync(f.source);
+  assert.deepEqual((await runWatchdog(f.paths, f.options)).open, []);
+  fs.unlinkSync(f.runtimeSource);
+  assertDrift(await runWatchdog(f.paths, f.options));
+});
+
+test('hash-match-ok', async (t) => {
+  const f = hashFixture(t);
+  const result = await runWatchdog(f.paths, f.options);
+  assert.deepEqual(result.open, []);
+  assert.deepEqual(result.unknown, []);
+  // Exercise discovery from the installed module, even with an overridden state directory.
+  const factory = path.join(f.dir, 'factory');
+  const dog = path.join(factory, 'watchdog', 'watchdog');
+  fs.mkdirSync(path.join(factory, 'watchdog', 'lib'), { recursive: true });
+  fs.mkdirSync(dog, { recursive: true });
+  fs.cpSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib'), path.join(dog, 'lib'), { recursive: true });
+  fs.copyFileSync(fileURLToPath(new URL('./watchdog.mjs', import.meta.url)), path.join(dog, 'watchdog.mjs'));
+  fs.copyFileSync(fileURLToPath(new URL('../lib/cli-util.mjs', import.meta.url)), path.join(factory, 'watchdog', 'lib', 'cli-util.mjs'));
+  fs.writeFileSync(path.join(factory, 'watchdog', 'install-hashes.json'), JSON.stringify({ schema: 1, files: [{
+    source: f.source, installed: f.installed, sha256: createHash('sha256').update('original').digest('hex'),
+  }] }));
+  const installedModule = await import(pathToFileURL(path.join(dog, 'watchdog.mjs')).href);
+  const runtimeDir = path.join(factory, 'runtime');
+  const runtimeSource = path.join(runtimeDir, 'tools', 'factory', 'watchdog', 'watchdog.mjs');
+  runtimeFixture({ ...f, runtimeDir, runtimeSource });
+  const { manifestFile, runtimeDir: ignoredRuntime, ...defaults } = f.options;
+  const installedResult = await installedModule.runWatchdog(f.paths, defaults);
+  assert(!installedResult.unknown.includes('unknown: installed task hash manifest unavailable or invalid'));
+  assert.equal(installedResult.runtimeHead, 'a'.repeat(40));
+  fs.unlinkSync(f.source);
+  assert.deepEqual((await installedModule.runWatchdog(f.paths, defaults)).open, []);
+  fs.unlinkSync(runtimeSource);
+  assertDrift(await installedModule.runWatchdog(f.paths, defaults));
+  fs.writeFileSync(runtimeSource, 'original');
+  fs.writeFileSync(f.installed, 'drift');
+  assert.equal((await installedModule.runWatchdog(f.paths, defaults)).open[0].class, 'hash-drift');
+});
+
+test('over-budget-finding', async (t) => {
+  const f = hashFixture(t);
+  const taskLogIndex = path.join(f.dir, 'index.json');
+  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 120001 }] } } }));
+  const result = await runWatchdog(f.paths, { ...f.options, taskLogIndex });
+  assert.equal(result.measurement.previousTaskSeconds, 120.001);
+  assert.equal(result.measurement.watchdogPeakBytes, 1024 * 1024);
+  assert(!Object.hasOwn(result.measurement, 'taskPeakBytes'));
+  assert.equal(result.open[0].class, 'resource-budget');
+  assert(!result.unknown.includes('unknown: scheduled task peak memory unavailable'));
+  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 120000 }] } } }));
+  assert.deepEqual((await runWatchdog(f.paths, { ...f.options, taskLogIndex,
+    resourceUsage: () => ({ maxRSS: 100 * 1024 }) })).open, []);
+  const memory = await runWatchdog(f.paths, { ...f.options, taskLogIndex,
+    resourceUsage: () => ({ maxRSS: 100 * 1024 + 1 }) });
+  assert.equal(memory.open[0].class, 'resource-budget');
+  const conductorFile = path.join(f.dir, 'conductor.json');
+  const start = '2026-11-01T00:00:00.000Z';
+  const end = '2026-11-01T00:01:00.000Z';
+  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ start, end, durationMs: 60000 }] } } }));
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 100 * 1024 * 1024 + 1 }));
+  const conductor = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
+  assert.equal(conductor.open[0].class, 'resource-budget');
+  assert.equal(conductor.measurement.previousConductorPeakBytes, 100 * 1024 * 1024 + 1);
+  assert.equal(conductor.measurement.taskPeakBytes, 100 * 1024 * 1024 + 1);
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 512 * 1024 }));
+  const watchdogPeak = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
+  assert.equal(watchdogPeak.measurement.taskPeakBytes, 1024 * 1024);
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: '2026-10-31T23:59:59.000Z', peakMemoryBytes: 100 * 1024 * 1024 + 1 }));
+  const stale = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
+  assert.deepEqual(stale.open, []);
+  assert(!Object.hasOwn(stale.measurement, 'taskPeakBytes'));
+  let reads = 0;
+  const time = await runWatchdog(f.paths, { ...f.options, taskLogIndex,
+    monotonicNow: () => reads++ ? 120001 : 0 });
+  assert.equal(time.measurement.watchdogSeconds, 120.001);
+  assert.equal(time.open[0].class, 'resource-budget');
+  const log = fs.readFileSync(path.join(f.paths.stateDir, 'watchdog.log'), 'utf8').trim().split('\n').map(JSON.parse).at(-1);
+  assert.deepEqual(log.measurement, time.measurement);
+});

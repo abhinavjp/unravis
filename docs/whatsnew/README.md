@@ -11,7 +11,7 @@ Add one file, `docs/whatsnew/fragments/<short-name>.json` (lower case, digits an
 ```json
 {
   "schema": 1,
-  "headline": "One plain line for the whole release (optional)",
+  "headline": "Charts now show what happened",
   "highlights": [
     {
       "label": "Charts",
@@ -25,7 +25,18 @@ Add one file, `docs/whatsnew/fragments/<short-name>.json` (lower case, digits an
 ```
 
 Write for someone who has never seen the app: no jargon, no ids, short sentences.
+
+**Rules the tools enforce** (`tools/whatsnew/lib.mjs`, checked on every fragment and again on the final entry in `notes.json` by `compile-notes.mjs`; the message names the file and the rule):
+
+- The headline is **at most 8 words**. It is shown in full, never cut, so a longer one is refused.
+- A highlight has **no command lines, flags or file names**: no `--flag`, no `unravis-...` or `unravis <command>`, no path such as `C:\...`; do not name files either (only paths are detected by the tool). Put those in the guide (the `changes` list is not checked).
+- The first sentence of a highlight says what the change **means for the person** reading it.
+
 A change nobody can see (build, tests, refactor) needs no file. Say "no visible change" in the pull request.
+
+### Words or a picture (owner guideline, 9 Dec 2026)
+
+A note is not only text. Where a screenshot or a silhouette picture explains a change better than words, add the `image` (and `before` when the old look helps). Where a sentence is enough, write the sentence: never force a picture. Ask of each note: would a first-time investigator understand it faster from a picture? If yes, picture; if no, text.
 
 ### Kinds of note
 

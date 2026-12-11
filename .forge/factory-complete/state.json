@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "item": "factory-complete",
+  "title": "Complete the autonomous software factory",
+  "stage": "prototype",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            "docs/factory/vision/GAP-ANALYSIS.md"
+          ],
+          "rev": null,
+          "at": "2026-12-07T16:56:09.256Z",
+          "note": "nachi brief 2026-12-07; absorbs factory-board"
+        }
+      ],
+      "updatedAt": "2026-12-07T16:56:09.407Z"
+    },
+    "prototype": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "decisions-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/factory-complete/decisions/R1.answers.json"
+          ],
+          "rev": null,
+          "at": "2026-12-07T18:22:45.591Z",
+          "note": "nachi 2026-12-07 18:22 UTC, all five recommended"
+        },
+        {
+          "name": "goldfish-review",
+          "result": "pass",
+          "evidence": [
+            "docs/prototypes/reviews/factory-board-v4-r1.md",
+            "docs/prototypes/reviews/factory-board-v4-r2.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T04:11:33.033Z",
+          "note": "two independent reviews, 0 blockers, majors fixed"
+        },
+        {
+          "name": "owner-approved",
+          "result": "pass",
+          "evidence": [
+            "docs/factory/vision/APPROVAL.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T04:11:33.117Z",
+          "note": "nachi 2026-12-08 04:11 UTC, prototype sha256 f92dcafb"
+        },
+        {
+          "name": "owner-approved",
+          "result": "pass",
+          "evidence": [
+            "docs/factory/vision/APPROVAL.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T08:26:28.110Z",
+          "note": "nachi 2026-12-08 07:55 UTC, prototype sha256 11be2f48 (kanban, stage tags); supersedes f92dcafb"
+        }
+      ],
+      "updatedAt": "2026-12-08T08:26:28.110Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [
+    {
+      "ref": ".forge/factory-complete/decisions/R1.answers.json",
+      "summary": "5 answered, 0 not-sure, 0 unanswered"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-12-07T16:56:04.557Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Complete the autonomous software factory"
+    },
+    {
+      "at": "2026-12-07T16:56:04.557Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-f4aaqt\",\"thread\":\"cmsg_0154i2a1DFEjyop1DCimMhQMCMA4w1P1Kvfk6Fbsd7rEr5\",\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T16:56:09.256Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-07T16:56:09.407Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-07T18:22:36.264Z",
+      "event": "decision recorded",
+      "stage": "prototype",
+      "detail": "5 answered, 0 not-sure, 0 unanswered"
+    },
+    {
+      "at": "2026-12-07T18:22:45.591Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "decisions-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T04:11:33.033Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "goldfish-review: pass"
+    },
+    {
+      "at": "2026-12-08T04:11:33.117Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "owner-approved: pass"
+    },
+    {
+      "at": "2026-12-08T08:26:28.110Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "owner-approved: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-f4aaqt",
+    "thread": "cmsg_0154i2a1DFEjyop1DCimMhQMCMA4w1P1Kvfk6Fbsd7rEr5",
+    "backlog": []
+  }
+}

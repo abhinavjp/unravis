@@ -896,6 +896,7 @@
    }
   },
   "specs": {
+   "factory-board.spec.ts": ["no-e2e"],
    "a11y.spec.ts": [
     "blackbox",
     "blackbox-charts",
@@ -996,6 +997,10 @@
     "case-wizard",
     "sources",
     "timeline"
+   ],
+   "bb-open-charts.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
    ],
    "bb-charts.spec.ts": [
     "blackbox-charts",
@@ -1605,6 +1610,9 @@
     "case-home"
    ],
    "update.spec.ts": [
+    "updates"
+   ],
+   "whatsnew-window.spec.ts": [
     "updates"
    ],
    "window-picker.spec.ts": [

@@ -12,8 +12,9 @@
 //   2. put the merged backend behind an off-by-default flag: the merged backend parts carry "Flag: off-by-default <name>",
 //      <name> exists in the code (string search), and no What's new text still waiting for a release (--whatsnew fragments, and the --notes releases newer than --released)
 //      mentions the group or a part id as a whole word, so nothing is announced that a person cannot reach.
-// tools/release/partial-groups.txt is a short, dated allowance for a group that is already half merged: "group | reason | YYYY-MM-DD".
-// It stops covering the group on the expiry day. Called by tools/release/Promote-Develop.ps1 (so also by Invoke-RcSlot.ps1) before a promote pull request is made.
+// tools/release/partial-groups.txt is a short allowance for a group that is already half merged: "group | reason | YYYY-MM-DD" or "group | reason | awaiting-owner-live-check".
+// A dated line stops covering the group on the expiry day. A line with "awaiting-owner-live-check" never expires (the owner ticks items after a live check; do not tick without live data).
+// Called by tools/release/Promote-Develop.ps1 (so also by Invoke-RcSlot.ps1) before a promote pull request is made.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -56,7 +57,9 @@ export function flagName(value) {
   return m ? m[1] : '';
 }
 
-/** Allowance lines "group | reason | YYYY-MM-DD" -> [{group, reason, expires}]. Blank lines and # comments are skipped. */
+/** Allowance lines "group | reason | YYYY-MM-DD" or "group | reason | awaiting-owner-live-check" -> [{group, reason, expires}].
+ * A dated line expires on its date; "awaiting-owner-live-check" never expires (owner ticks items after a live check; do not tick without live data).
+ * Blank lines and # comments are skipped. */
 export function parseAllowances(text) {
   const out = [];
   for (const raw of String(text || '').split(/\r?\n/)) {
@@ -141,9 +144,13 @@ export function checkFeatureGroups({ backlogText, allowances = [], whatsNewText 
     const mentioned = ids.filter((s) => mentionsToken(wn, s));
     if (!flagProblems.length && !mentioned.length) { notes.push(`group "${group}": partly merged but the backend is behind an off-by-default flag and not announced`); continue; }
 
-    // Dated allowance.
+    // Allowance (dated or awaiting-owner-live-check).
     const al = allowances.find((a) => a.group === group);
     if (al) {
+      if (al.expires === 'awaiting-owner-live-check') {
+        notes.push(`group "${group}": partly merged on purpose, awaiting the owner's live check (${al.reason})`);
+        continue;
+      }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(al.expires)) { errors.push(`${head} The allowance line for "${group}" in tools/release/partial-groups.txt has no expiry date (YYYY-MM-DD).`); continue; }
       if (day <= al.expires) { notes.push(`group "${group}": allowed to stay partly merged until ${al.expires} (${al.reason})`); continue; }
       errors.push(`${head} Its allowance in tools/release/partial-groups.txt expired on ${al.expires}. ${ways}`);
@@ -159,7 +166,7 @@ export function checkFeatureGroups({ backlogText, allowances = [], whatsNewText 
 
 /** Is `name` in the code (at `ref` when given, else the working tree)? Throws when the answer cannot be had: a ref that is not available is "cannot judge", not "flag not found". */
 export function codeHasFlagFactory(root, ref) {
-  const git = (args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (args) => execFileSync('git', args, { windowsHide: true, cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   let ready = false;
   const ensureRef = () => {
     if (ready || !ref) return;

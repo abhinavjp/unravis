@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
-	"net/netip"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -156,15 +154,17 @@ type mongoGroup struct {
 	holdMod   time.Time // the sealed file's time when the hold began
 
 	// The public status file (mongostatus.go).
-	wide      bool      // the saved credential is an accepted wide one
-	major     int       // major version from serverStatus, 0 until seen
-	lastOK    time.Time // the last round whose state was ok
-	pub       mongoPublished
-	diag      *DiagLog // one line per state change; nil writes nothing
-	diagState string   // the state last written to diag
-	pubAt     time.Time
-	cred      bool
-	credAt    time.Time
+	wide           bool      // the saved credential is an accepted wide one
+	major          int       // major version from serverStatus, 0 until seen
+	lastOK         time.Time // the last round whose state was ok
+	pub            mongoPublished
+	diag           *DiagLog // one line per state change; nil writes nothing
+	diagState      string   // the state last written to diag
+	pubAt          time.Time
+	cred           bool
+	credAt         time.Time
+	credMod        time.Time
+	acceptedRemote string
 }
 
 func newMongoGroup(d GroupDeps) (Group, error) {
@@ -242,16 +242,8 @@ func (g *mongoGroup) held(now time.Time) bool {
 	return true
 }
 
-// mongoLocal says whether host is this PC. The sealed document may name any host the address parser accepts; the
-// recorder runs as SYSTEM, so only an IPv4 loopback address is used: the connection and the listener-owner check are
-// IPv4 only.
-func mongoLocal(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	a, err := netip.ParseAddr(host)
-	return err == nil && a.Is4() && a.IsLoopback()
-}
+// mongoLocal applies the same this-machine rule as the helper and the dialer.
+func mongoLocal(host string) bool { return bbmongo.ThisMachineHost(host) }
 
 // connect opens the session, checks the account's own privileges and asks hello. It returns the state to report;
 // MongoOK means g.s is ready. Every failure becomes a held state. After MongoWide nothing else was sent.
@@ -261,14 +253,14 @@ func (g *mongoGroup) connect() string {
 		return g.hold(MongoCredentialNeeded)
 	}
 	cred, found, err := bbmongo.LoadCredential(g.dir, prot)
-	if err != nil || !found || !mongoLocal(cred.Host) {
+	if err != nil || !found || (cred.RemotePin() == "" && !mongoLocal(cred.Host)) {
 		g.wide = false
 		return g.hold(MongoCredentialNeeded)
 	}
 	g.wide = cred.AcceptWide
 	s, err := mongoConnect(cred)
 	if err != nil {
-		return g.hold(MongoDown)
+		return g.hold(failState(err))
 	}
 	g.setSession(s)
 	ctx, cancel := context.WithTimeout(context.Background(), mongoLiveness)
@@ -309,6 +301,7 @@ func (g *mongoGroup) Collect(now time.Time, _ float64) (any, error) {
 func (g *mongoGroup) collect(now time.Time) *MongoGroup {
 	g.sh.use.Lock() // one request at a time on the shared connection
 	defer g.sh.use.Unlock()
+	g.refreshMongoCredential(now)
 	if g.session() == nil {
 		if g.held(mongoClock()) {
 			return &MongoGroup{State: g.holdState}

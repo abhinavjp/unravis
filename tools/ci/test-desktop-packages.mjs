@@ -48,5 +48,5 @@ assert.throws(() => check([], new Set(['m/missing']), () => false), /does not ex
 // Mutant: removing a required entry cannot silently leave it unlocked.
 const mutant = new Set(desktop); mutant.delete('api-audit-explorer/cmd/audit-explorer')
 assert.throws(() => check(files, mutant, () => true), /add api-audit-explorer\/cmd\/audit-explorer/)
-assert.ok(fs.readFileSync(path.join(root,'.github/workflows/fast-gate.yml'),'utf8').includes('node tools/ci/test-desktop-packages.mjs'))
+assert.ok(fs.readFileSync(path.join(root,'tools/ci/tool-tests.txt'),'utf8').includes('node tools/ci/test-desktop-packages.mjs'))
 console.log(`desktop packages: ok (${desktop.size} packages, ${files.length} test files scanned)`)

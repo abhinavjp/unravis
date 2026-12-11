@@ -15,6 +15,9 @@ func runMongoStatus(configPath string, d deps, ans answer) int {
 	now := d.now()
 	w := blackbox.DescribeMongo(blackbox.ReadMongoStatus(cfg.Folder, now), now)
 	text := w.Say
+	if w.AcceptedRemote {
+		text += "\nAnother server (accepted) " + w.AcceptedRemoteAddress
+	}
 	extra := map[string]any{"mongo": w}
 	if w.ShowScript {
 		script := blackbox.MongoAclScript()

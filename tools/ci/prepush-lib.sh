@@ -24,20 +24,63 @@ PP_NAMES=("" \
   "web: type check and tests" \
   "completeness: does a person reach this?")
 PP_RESULT=()      # index -> "ok", "FAILED", "SKIPPED (reason)", ...
+PP_STATUS=(); PP_START=(); PP_SECS=(); PP_IDS=()
 PP_CUR=0; PP_F0=0; PP_W0=0; PP_NOTE=""
+PP_LOG_DIR=""; PP_RESULT_PATH=""; PP_TESTED_HEAD=""; PP_FINAL_WRITTEN=0
+PP_LOG_PIDS=(); PP_DIRTY=0
 
 # pp_begin N: print the start line and remember where the failure and warning counts stood.
 pp_begin() {
   PP_CUR="$1"; PP_F0="${#fails[@]}"; PP_W0="${#warns[@]}"; PP_NOTE=""
+  PP_START[$PP_CUR]="$SECONDS"
+  PP_STATUS[$PP_CUR]="ok"
+  if [ -n "$PP_LOG_DIR" ]; then
+    [ -n "$PP_TESTED_HEAD" ] || PP_TESTED_HEAD="$(git rev-parse --verify --quiet HEAD)"
+    local log="$PP_LOG_DIR/$PP_RUN_ID-$PP_CUR.log"
+    exec {PP_STDOUT}>&1 {PP_STDERR}>&2
+    if [ "${PP_SCOPE:-full}" = scoped ]; then
+      exec > >(trap '' TERM; exec tee -a "$log" >&"$PP_STDOUT")
+    else
+      exec > >(exec tee -a "$log" >&"$PP_STDOUT")
+    fi
+    PP_LOG_PIDS=("$!")
+    if [ "${PP_SCOPE:-full}" = scoped ]; then
+      exec 2> >(trap '' TERM; exec tee -a "$log" >&"$PP_STDERR")
+    else
+      exec 2> >(exec tee -a "$log" >&"$PP_STDERR")
+    fi
+    PP_LOG_PIDS+=("$!")
+  fi
   printf '\n== step %s/%s %s\n' "$PP_CUR" "$PP_TOTAL" "${PP_NAMES[$PP_CUR]}"
 }
 # pp_note TEXT: add a short note to the result line of the current step ("ok (TEXT)").
 pp_note() { PP_NOTE="$1"; }
+# A partially run step keeps its console note and records the omitted check.
+pp_partial() { pp_note "$1"; PP_STATUS[$PP_CUR]="skipped"; }
+pp_close_log() {
+  [ "${#PP_LOG_PIDS[@]}" -gt 0 ] || return 0
+  exec >&"$PP_STDOUT" 2>&"$PP_STDERR" {PP_STDOUT}>&- {PP_STDERR}>&-
+  # A background child can keep a pipe open after its step returns.
+  local pid close_secs=5
+  [ "${PP_SCOPE:-full}" != scoped ] || close_secs=1
+  local deadline=$(( SECONDS + close_secs ))
+  for pid in "${PP_LOG_PIDS[@]}"; do
+    while kill -0 "$pid" 2>/dev/null; do
+      if [ "$SECONDS" -ge "$deadline" ]; then
+        kill -KILL "$pid" 2>/dev/null
+        break
+      fi
+      sleep 0.05
+    done
+  done
+  wait "${PP_LOG_PIDS[@]}" 2>/dev/null
+  PP_LOG_PIDS=()
+}
 # pp_end: print the result line of the current step.
 pp_end() {
   local n="$PP_CUR" res
   [ "$n" -ge 1 ] || return 0
-  if [ "${#fails[@]}" -gt "$PP_F0" ]; then res="FAILED"
+  if [ "${#fails[@]}" -gt "$PP_F0" ]; then res="FAILED"; PP_STATUS[$n]="failed"
   else
     res="ok"
     local extra=()
@@ -45,19 +88,152 @@ pp_end() {
     [ "${#warns[@]}" -gt "$PP_W0" ] && extra+=("$(( ${#warns[@]} - PP_W0 )) warning(s), see WARN above")
     if [ "${#extra[@]}" -eq 1 ]; then res="ok (${extra[0]})"; elif [ "${#extra[@]}" -eq 2 ]; then res="ok (${extra[0]}; ${extra[1]})"; fi
   fi
+  PP_SECS[$n]=$(( SECONDS - PP_START[n] ))
   PP_RESULT[$n]="$res"
+  pp_close_log
   printf 'step %s/%s %s ... %s\n' "$n" "$PP_TOTAL" "${PP_NAMES[$n]}" "$res"
   PP_CUR=0
 }
 # pp_skip N REASON: this step does not apply to this run; say so.
 pp_skip() {
   PP_RESULT[$1]="SKIPPED ($2)"
+  PP_STATUS[$1]="${3:-na}"
   printf '\nstep %s/%s %s ... SKIPPED (%s)\n' "$1" "$PP_TOTAL" "${PP_NAMES[$1]}" "$2"
 }
 # pp_skip_rest REASON: every step that has no result yet is skipped for the same reason (used when the run ends on purpose).
 pp_skip_rest() {
   local i
-  for i in $(seq 1 "$PP_TOTAL"); do [ -n "${PP_RESULT[$i]:-}" ] || PP_RESULT[$i]="SKIPPED ($1)"; done
+  for ((i=1; i<=PP_TOTAL; i++)); do
+    [ -n "${PP_RESULT[$i]:-}" ] || { PP_RESULT[$i]="SKIPPED ($1)"; PP_STATUS[$i]="na"; }
+  done
+}
+
+# Step state is sent as NUL-separated fields. Node owns JSON, Windows paths, and the atomic replacement.
+pp_write_result() {
+  local phase="$1" i secs logged
+  [ "$phase" = running ] || [ -n "$PP_RESULT_PATH" ] || return 1
+  {
+    for ((i=1; i<=PP_TOTAL; i++)); do
+      secs="${PP_SECS[$i]:-0}"
+      [ "$i" != "$PP_CUR" ] || secs=$(( SECONDS - PP_START[i] ))
+      logged=""
+      if [ -n "$PP_LOG_DIR" ]; then logged="${PP_START[$i]+logged}"; fi
+      printf '%s\0' "${PP_IDS[$i]:-$i}" "${PP_STATUS[$i]:-ended-early}" "$secs" "$logged"
+    done
+  } | node --input-type=module -e '
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { classify, logDir, logPath, requiredSteps, resultPath, validate, writeHistory } from "./tools/factory/lib/gate-result.mjs";
+
+const [phase, baseRef, tested, startedAt, elapsed, runId, active, scope, dirtyAtStart] = process.argv.slice(1);
+const git = (...args) => spawnSync("git", args, { encoding: "utf8", windowsHide: true, maxBuffer: 64 << 20 }).stdout ?? "";
+const head = git("rev-parse", "--verify", "--quiet", "HEAD").trim() || "unknown";
+const base = git("rev-parse", "--verify", "--quiet", "--end-of-options", `${baseRef}^{commit}`).trim();
+const testedHead = tested || head;
+const dirty = dirtyAtStart === "1" || Boolean(git("status", "--porcelain", "--untracked-files=no").trim());
+const changed = base ? git("diff", "--no-renames", "--name-only", "-z", base, testedHead, "--").split("\0").filter(Boolean) : [];
+const required = requiredSteps(changed);
+const fields = fs.readFileSync(0, "utf8").split("\0");
+const steps = [];
+for (let i = 0; i < fields.length - 1; i += 4) {
+  const [id, status, secs, logged] = fields.slice(i, i + 4);
+  const index = String(steps.length + 1);
+  steps.push({ id, status: index === active ? "ended-early" : status, secs: Number(secs), logFile: logged ? logPath(runId, index) : "" });
+  if (id !== index) required.push(id);
+}
+const failed = steps.find((step) => step.status === "failed");
+let failing = null;
+if (failed) {
+  const tail = failed.logFile && fs.existsSync(failed.logFile)
+    ? fs.readFileSync(failed.logFile, "utf8").replace(/\r?\n$/, "").split(/\r?\n/).slice(-40)
+    : [];
+  failing = { step: failed.id, tail, class: classify(tail) };
+}
+let verdict = phase === "running" ? "running" : "uncertain";
+if (phase === "final") {
+  if (failing) verdict = "fail";
+  else if (scope === "full" && !dirty && steps.every(({ status }) => status === "ok" || status === "na")) verdict = "pass";
+}
+const result = { schema: "1", head, base: base || baseRef || "unknown", testedHead, startedAt, secs: Number(elapsed), steps, failing, verdict, required, dirty, scope, runId };
+if (phase === "ended-early") result.reason = phase;
+const file = resultPath();
+if (phase === "final" && steps.some(({ id }) => id === "post/10-impact.sh")) {
+  try {
+    const { preserveFacts } = await import("./tools/factory/lib/gate-impact.mjs");
+    Object.assign(result, preserveFacts(file, result));
+  } catch (err) { console.error(`prepush: warning: could not preserve gate facts: ${err.message}`); }
+}
+const errors = validate(result);
+if (errors.length) throw new Error(errors.join(", "));
+fs.mkdirSync(path.dirname(file), { recursive: true });
+const temporary = `${file}.${runId}.tmp`;
+try {
+  fs.writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`);
+  fs.renameSync(temporary, file);
+} finally {
+  fs.rmSync(temporary, { force: true });
+}
+if (phase === "running") {
+  const logs = logDir();
+  fs.mkdirSync(logs, { recursive: true });
+  fs.accessSync(logs, fs.constants.W_OK);
+  try {
+    const cutoff = Date.now() - 14 * 86400000;
+    for (const entry of fs.readdirSync(logs, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".log")) continue;
+      const log = path.join(logs, entry.name);
+      try {
+        if (fs.statSync(log).mtimeMs < cutoff) fs.unlinkSync(log);
+      } catch {} // Logs can disappear or be in use by another run.
+    }
+  } catch {} // Pruning is best effort.
+  console.log(file.replaceAll("\\", "/"));
+  console.log(logs.replaceAll("\\", "/"));
+} else if (head !== "unknown") {
+  try { writeHistory(result); }
+  catch (err) { console.error(`prepush: could not archive gate result: ${err.message}`); }
+}
+' -- "$phase" "$base" "$PP_TESTED_HEAD" "$PP_STARTED_AT" "$(( SECONDS - PP_RUN_START ))" "$PP_RUN_ID" "$PP_CUR" "$PP_SCOPE" "$PP_DIRTY"
+}
+
+pp_result_init() {
+  local paths file warning="could not initialize gate result; continuing without gate evidence."
+  if ! command -v node >/dev/null 2>&1 || ! paths="$(pp_write_result running 2>/dev/null)"; then
+    if file="$(git rev-parse --git-path factory/gate-result.json 2>/dev/null)" && [ -n "$file" ] && ! rm -f "$file" 2>/dev/null; then
+      warning="could not initialize gate result or remove the previous result at $file."
+    fi
+    printf 'prepush: warning: %s\n' "$warning" >&2
+    return 0
+  fi
+  PP_RESULT_PATH="${paths%%$'\n'*}"
+  PP_LOG_DIR="${paths#*$'\n'}"
+}
+
+pp_post() {
+  local hook first=$(( PP_TOTAL + 1 )) i LC_ALL=C
+  local hooks=()
+  for hook in tools/ci/prepush-post/*.sh; do
+    if [ "${1:-}" = impact ]; then
+      [ "$hook" = tools/ci/prepush-post/10-impact.sh ] && [ -f "$hook" ] || continue
+    else
+      [ -f "$hook" ] && [ -x "$hook" ] || continue
+    fi
+    hooks+=("$hook")
+    PP_TOTAL=$(( PP_TOTAL + 1 ))
+    PP_IDS[$PP_TOTAL]="post/${hook##*/}"
+    PP_NAMES[$PP_TOTAL]="${PP_IDS[$PP_TOTAL]}"
+  done
+  for ((i=first; i<=PP_TOTAL; i++)); do
+    hook="${hooks[$(( i - first ))]}"
+    pp_begin "$i"
+    if [ "${1:-}" = impact ]; then
+      bash "$hook" || fail "prepush post-hook ${hook##*/}"
+    else
+      "$hook" || fail "prepush post-hook ${hook##*/}"
+    fi
+    pp_end
+  done
 }
 # pp_summary: one line per step. A step with no result means the run ended before it.
 pp_summary() {

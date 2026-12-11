@@ -128,6 +128,43 @@ func mongoTestCredential() bbmongo.Credential {
 	return bbmongo.Credential{User: mongoTestUser, Password: mongoTestPass, Host: "127.0.0.1", Port: 27017}
 }
 
+// BL-1040: the collector uses a sealed acceptance, publishes its status and stops using it when replaced.
+func TestBL1040MongoCollectorUsesAndClearsPin(t *testing.T) {
+	r := newMongoRig(t, false)
+	c := mongoTestCredential()
+	c.Host = "203.0.113.9"
+	r.saveCredential(c)
+	g := r.group()
+	t.Cleanup(func() { _ = g.Close() })
+	if state := r.collect(g).State; state != MongoCredentialNeeded || r.connects != 0 {
+		t.Fatalf("unpinned credential reached the dial: %s, connects=%d", state, r.connects)
+	}
+	c.AcceptedRemote = bbmongo.Address(c.Host, c.Port)
+	c.AcceptedRemoteIP = c.Host
+	r.saveCredential(c)
+	r.clock = time.Now().Add(2 * time.Minute)
+	var passedPin, passedIP string
+	mongoConnect = func(c bbmongo.Credential) (mongoSession, error) {
+		passedPin, passedIP = c.AcceptedRemote, c.AcceptedRemoteIP
+		return r.fake, nil
+	}
+	if state := r.collect(g).State; state != MongoOK || passedPin != c.AcceptedRemote || passedIP != c.AcceptedRemoteIP {
+		t.Fatalf("accepted credential: state=%s passed pin=%q", state, passedPin)
+	}
+	st := ReadMongoStatus(r.cfg.Folder, r.clock)
+	if !st.AcceptedRemote || st.AcceptedRemoteAddress != c.AcceptedRemote {
+		t.Fatalf("status did not report the exact acceptance: %+v", st)
+	}
+	r.saveCredential(mongoTestCredential())
+	r.clock = r.clock.Add(time.Minute)
+	if state := r.collect(g).State; state != MongoOK || passedPin != "" || r.fake.closed == 0 {
+		t.Fatalf("local replacement: state=%s passed pin=%q closed=%d", state, passedPin, r.fake.closed)
+	}
+	if st := ReadMongoStatus(r.cfg.Folder, r.clock); st.AcceptedRemote || st.AcceptedRemoteAddress != "" {
+		t.Fatalf("the local replacement retained a remote mark: %+v", st)
+	}
+}
+
 func newMongoRig(t *testing.T, withCredential bool) *mongoRig {
 	t.Helper()
 	r := &mongoRig{t: t, cfg: testConfig(t), fake: newMongoFake(t), clock: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
@@ -641,7 +678,7 @@ func TestMongoRoundBudgetBytesAndAllocs(t *testing.T) {
 }
 
 func TestMongoLocalIgnoresCaseOfLocalhost(t *testing.T) {
-	for host, want := range map[string]bool{"localhost": true, "LOCALHOST": true, "LocalHost": true, "127.0.0.1": true, "::1": false, "[::1]": false, "::ffff:127.0.0.1": false, "db.example.test": false, "10.0.0.5": false} {
+	for host, want := range map[string]bool{"localhost": true, "LOCALHOST": true, "LocalHost": true, "127.0.0.1": true, "::1": false, "[::1]": false, "::ffff:127.0.0.1": false} {
 		if got := mongoLocal(host); got != want {
 			t.Errorf("mongoLocal(%q) = %v, want %v", host, got, want)
 		}

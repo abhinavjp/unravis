@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "gate", "rev", "status", "attests", "artifacts", "transport", "lane", "model", "hmac"],
+  "properties": {
+    "requestId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "gate": { "type": "string", "enum": ["goal-recorded", "goldfish-review", "owner-approved", "spec-complete", "plan-complete", "merge-sentinel"] },
+    "rev": { "type": "string", "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$" },
+    "status": { "enum": ["done", "needs", "failed"] },
+    "attests": { "type": "array", "items": { "type": "string", "enum": ["goal-recorded", "goldfish-review", "owner-approved", "spec-complete", "plan-complete", "merge-sentinel"] }, "uniqueItems": true, "maxItems": 1 },
+    "artifacts": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 260 },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        }
+      }
+    },
+    "transport": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" },
+    "lane": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" },
+    "model": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" },
+    "hubJobId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" },
+    "sessionId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" },
+    "hmac": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  },
+  "oneOf": [
+    { "required": ["hubJobId"], "not": { "required": ["sessionId"] } },
+    { "required": ["sessionId"], "not": { "required": ["hubJobId"] } }
+  ],
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": { "properties": { "attests": { "minItems": 1 }, "artifacts": { "minItems": 1 } } },
+      "else": { "properties": { "attests": { "maxItems": 0 } } }
+    },
+    { "if": { "properties": { "gate": { "const": "goal-recorded" }, "status": { "const": "done" } } }, "then": { "properties": { "attests": { "prefixItems": [{ "const": "goal-recorded" }] } } } },
+    { "if": { "properties": { "gate": { "const": "goldfish-review" }, "status": { "const": "done" } } }, "then": { "properties": { "attests": { "prefixItems": [{ "const": "goldfish-review" }] } } } },
+    { "if": { "properties": { "gate": { "const": "owner-approved" }, "status": { "const": "done" } } }, "then": { "properties": { "attests": { "prefixItems": [{ "const": "owner-approved" }] } } } },
+    { "if": { "properties": { "gate": { "const": "spec-complete" }, "status": { "const": "done" } } }, "then": { "properties": { "attests": { "prefixItems": [{ "const": "spec-complete" }] } } } },
+    { "if": { "properties": { "gate": { "const": "plan-complete" }, "status": { "const": "done" } } }, "then": { "properties": { "attests": { "prefixItems": [{ "const": "plan-complete" }] } } } },
+    { "if": { "properties": { "gate": { "const": "merge-sentinel" }, "status": { "const": "done" } } }, "then": { "properties": { "attests": { "prefixItems": [{ "const": "merge-sentinel" }] } } } }
+  ]
+}

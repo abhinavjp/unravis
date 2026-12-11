@@ -70,10 +70,16 @@ func ceilingFail(err error) error {
 	// proves nothing about the login (load, not duration: a busy server must
 	// never turn recording off), so it keeps its own code, the tick fails
 	// closed (no sampler runs without a passed proof) and the next connect
-	// re-proves after the normal back-off.
+	// re-proves after the normal back-off. BL-812: a timeout is "unproven this
+	// tick", not a ceiling failure - do not latch, do not set denied.
 	switch e.Code {
 	case CodePermission, CodeLoginFailed, CodeTooManyRights:
 		return &ceilingError{e}
+	case CodeTimeout:
+		// A slow rights proof is "unproven", not "denied". Return the bare
+		// timeout error (not a ceilingError): the runner counts a slow read,
+		// drops the connection and proves the rights again on the next tick.
+		return e
 	}
 	return e
 }

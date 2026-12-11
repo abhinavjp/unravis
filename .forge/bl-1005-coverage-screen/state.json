@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "item": "bl-1005-coverage-screen",
+  "title": "Blackbox coverage screen (R7, R5)",
+  "stage": "plan",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1005-coverage-screen/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:12:21.785Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:12:21.909Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:36:16.019Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:12:27.900Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1005-coverage-screen/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:12:28.019Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:12:28.134Z"
+    },
+    "plan": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1005-coverage-screen/plan.md",
+            ".forge/bl-1005-coverage-screen/packets"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:12:28.254Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T12:36:16.019Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:57:59.898Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:05:59.746Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:05:59.746Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [
+    {
+      "id": "B1",
+      "text": "Preparation only, nothing built. Waits for: the owner answers D-1 and D-2 before P-02, P-03 and P-04 merge (decisions.md); the BL-1011 prototype approval (P-08 to P-10); the owner go to implement. Reopen path at BL-1011: factory.mjs invalidate bl-1005-coverage-screen --from prototype, record goldfish-review, fidelity-gate and owner-approved, then re-record spec-complete and plan-complete.",
+      "since": "2026-12-08T11:17:30.322Z",
+      "resolvedAt": null
+    }
+  ],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T11:05:59.746Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox coverage screen (R7, R5)"
+    },
+    {
+      "at": "2026-12-08T11:05:59.746Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1005\"]}"
+    },
+    {
+      "at": "2026-12-08T11:12:21.785Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:12:21.909Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T11:12:27.785Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "Groom pass: the prototype is packet P-07 and is shown in the BL-1011 round; not built here"
+    },
+    {
+      "at": "2026-12-08T11:12:27.900Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "Groom pass: owner decisions D-1..D-3 are open in decisions.md, recommendations given; spec assumes the recommended options"
+    },
+    {
+      "at": "2026-12-08T11:12:28.019Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:12:28.134Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-08T11:12:28.254Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:12:28.376Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-08T11:17:30.322Z",
+      "event": "blocked",
+      "stage": "implement",
+      "detail": "B1"
+    },
+    {
+      "at": "2026-12-08T11:57:59.898Z",
+      "event": "regroomed",
+      "stage": "plan",
+      "detail": "R1 triage B-1004-1005: prototype set to pending (UI packets wait for the BL-1011 approval); implement stays pending."
+    },
+    {
+      "at": "2026-12-08T12:36:16.019Z",
+      "event": "regroomed",
+      "stage": "plan",
+      "detail": "R2 triage B-1005-1006-1007 (R2A-21): the R1 edit left prototype pending and plan passed while plan was the current stage, which factory.mjs validate refuses (lib/state.mjs:52-54). Prototype is marked not-needed here because the prototype is packet P-07, shown in the BL-1011 round; plan stays active with its plan-complete gate; implement stays pending."
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1005"
+    ]
+  }
+}

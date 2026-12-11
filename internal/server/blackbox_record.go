@@ -24,6 +24,9 @@ const recordTooOld = "This recorder is too old for custom ticks. Update it first
 
 // recordTextOld is the answer for keeping query text on a base other than Deep, on a recorder that cannot do that yet. Fixed words, like
 // recordTooOld.
+// recordScopeOld is the answer for the "all" process scope on a recorder that does not read record.processScope. Fixed words.
+const recordScopeOld = "Update the Blackbox on this PC first. Older recorders cannot record every process."
+
 const recordTextOld = "Update the Blackbox on this PC first. Older recorders keep query text only on the Deep base."
 
 // recordTextConfirm is the answer to a request that ticks query text without the person's confirmation.
@@ -64,6 +67,9 @@ type bbRecordSelection struct {
 	Counters *items.Counters `json:"counters,omitempty"`
 	// TextSize is the longest query text kept (SQL Server only). Whether text is kept at all is not set here.
 	TextSize int `json:"textSize,omitempty"`
+	// ProcessScope is how much of the process list the Recorder area records: top5, top10 (default), top20, top50, top100 or all.
+	// Recorder area only.
+	ProcessScope string `json:"processScope,omitempty"`
 }
 
 // bbRecordState is the answer of GET /api/blackbox/this-pc/record.
@@ -85,6 +91,8 @@ type bbRecordRequest struct {
 	ConfirmQueryText bool `json:"confirmQueryText,omitempty"`
 	// TextSize is the longest query text kept for one statement: 500, 1000, 2000 or 4000. 0 keeps the saved size, or the default.
 	TextSize int `json:"textSize,omitempty"`
+	// ProcessScope is the Recorder area only: "all" records every process (up to 600 a reading, a lot more disk), "top5"/"top10"/"top20"/"top50"/"top100" record the N busiest by processor and (N+1)/2 largest by memory (top10 is the default). Empty leaves what is saved.
+	ProcessScope string `json:"processScope,omitempty"`
 }
 
 // bbRecordChange says what a request would change, without changing anything.
@@ -152,6 +160,9 @@ func selectionView(a items.AreaCatalog, sel items.Selection, area string) bbReco
 	}
 	if area == items.AreaSQL {
 		out.TextSize = sel.TextSize
+	}
+	if area == items.AreaRecorder {
+		out.ProcessScope = sel.ProcessScope
 	}
 	return out
 }
@@ -224,6 +235,8 @@ type planned struct {
 	plan  bbRecordChange
 	// textAnyBase is true when the settings that would be saved keep query text on a base other than Deep, which only a newer recorder reads.
 	textAnyBase bool
+	// scopeNew is true when the settings that would be saved turn a process scope level (top5 to all) on or change it.
+	scopeNew bool
 }
 
 // planRecord works out what a request changes. It reads the saved settings and writes nothing. A failure is answered and ok is false.
@@ -232,8 +245,8 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 	if !ok {
 		return planned{}, false
 	}
-	if req.StartingPoint == "" && len(req.Tick) == 0 && len(req.Untick) == 0 && req.TextSize == 0 {
-		recordBad(w, "Say what to record: a starting point, or items to tick or untick.")
+	if req.StartingPoint == "" && len(req.Tick) == 0 && len(req.Untick) == 0 && req.TextSize == 0 && req.ProcessScope == "" {
+		recordBad(w, "Say what to record: a starting point, items to tick or untick, or (Recorder only) a process scope.")
 		return planned{}, false
 	}
 	before, err := items.SelectionFromConfig(req.Area, *found.Settings)
@@ -252,6 +265,26 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 			return planned{}, false
 		}
 		sel = items.SelectionFor(a, req.StartingPoint, before.TextSize)
+	}
+	if req.ProcessScope != "" {
+		if req.Area != items.AreaRecorder {
+			recordBad(w, "A process scope applies to the Recorder area only.")
+			return planned{}, false
+		}
+		if _, err := blackbox.ParseProcessScope(req.ProcessScope); err != nil {
+			recordBad(w, "The process scope must be one of: top5, top10, top20, top50, top100, all.")
+			return planned{}, false
+		}
+	}
+	if req.Area == items.AreaRecorder {
+		// A starting point is an exact set, and no set records every process. Without one the saved scope stays.
+		sel.ProcessScope = before.ProcessScope
+		if req.StartingPoint != "" {
+			sel.ProcessScope = "top10"
+		}
+		if req.ProcessScope != "" {
+			sel.ProcessScope = req.ProcessScope
+		}
 	}
 	sql := req.Area == items.AreaSQL
 	tickText := sql && slices.Contains(req.Tick, items.QueryTextID)
@@ -309,6 +342,10 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		staleText := found.Settings.SQL != nil && found.Settings.SQL.QueryText && !textOn
 		sel.WriteText = textOn != before.Ticks[items.QueryTextID] || untickText || staleText || (textOn && sel.TextSize != before.TextSize)
 	}
+	if req.Area == items.AreaRecorder && sel.ProcessScope == "all" && !sel.Ticks["processes"] {
+		recordBad(w, "Every process needs the Process list. Tick processes too, or set the process scope to top10.")
+		return planned{}, false
+	}
 	if item, needs, broken := sel.Needed(a); broken {
 		recordBad(w, "%s needs %s. Tick %s too, or untick %s.", item.Label, needs.Label, needs.Label, item.Label)
 		return planned{}, false
@@ -341,7 +378,7 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 			plan.Removed = append(plan.Removed, i.ID)
 		}
 	}
-	plan.Changed = len(plan.Added)+len(plan.Removed) > 0
+	plan.Changed = len(plan.Added)+len(plan.Removed) > 0 || (req.Area == items.AreaRecorder && before.ProcessScope != after.ProcessScope)
 	// Text on a base other than Deep is read only by a newer recorder. A plan that leaves an old Deep-only setup as it was needs no gate.
 	textAnyBase := false
 	if sql {
@@ -349,7 +386,9 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		wrote := patch.QueryText != nil && *patch.QueryText
 		textAnyBase = on && cfg.SQLProfileName() != blackbox.SQLProfileDeep && (wrote || found.Settings.SQLProfileName() != cfg.SQLProfileName())
 	}
-	return planned{area: req.Area, patch: patch, plan: plan, textAnyBase: textAnyBase}, true
+	// Writing "all" where "all" was not saved needs a recorder that reads the key; an older one refuses it and stops.
+	scopeNew := req.Area == items.AreaRecorder && cfg.Record.ProcessScope != "" && cfg.Record.ProcessScope != found.Settings.Record.ProcessScope
+	return planned{area: req.Area, patch: patch, plan: plan, textAnyBase: textAnyBase, scopeNew: scopeNew}, true
 }
 
 // recorderTakesCustomTicks says whether the recorder installed on this PC reports that it reads the per-item SQL settings. One that is
@@ -388,6 +427,10 @@ func (h *handler) recorderReports(ctx context.Context, has func([]string) bool) 
 func (h *handler) recordGate(ctx context.Context, w http.ResponseWriter, p planned) bool {
 	if p.patch.NeedsPerItemChecks() && !h.recorderTakesCustomTicks(ctx) {
 		writeJSON(w, http.StatusConflict, bbFailure{Error: recordTooOld, Reason: bbReasonTooOld, What: recordTooOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
+		return false
+	}
+	if p.scopeNew && !h.recorderReports(ctx, blackbox.SupportsProcessScope) {
+		writeJSON(w, http.StatusConflict, bbFailure{Error: recordScopeOld, Reason: bbReasonTooOld, What: recordScopeOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
 		return false
 	}
 	if p.textAnyBase && !h.recorderTakesTextAnyBase(ctx) {
@@ -523,7 +566,7 @@ func (h *handler) bbRecordSet(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
-	applied, ok := bbApplyHeld(ctx, w, pc, found, cfg)
+	applied, ok := h.bb.bbApplyHeld(ctx, w, pc, found, cfg)
 	if !ok {
 		return
 	}

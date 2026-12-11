@@ -3,6 +3,7 @@ import { BlackboxError, blackboxApi, refusalText, type ThisPc } from './blackbox
 import { mongoSectionOf } from './blackboxMongo';
 import { redisSectionOf } from './blackboxRedis';
 import { mongoAddressProblem, outcomeOfAnswer, outcomeOfSqlFailure, portProblem, sqlServerProblem, type Outcome, type WholeKind, type WholeProblem } from './blackboxWhole';
+import type { Watch } from './blackboxApproval';
 import { runMongo, runRedis, runSql, type Deps, type RunResult } from './blackboxWholeRun';
 import { BB_REFUSAL } from './copy/blackboxCopy';
 import { FORM as T } from './copy/blackboxConnectionCopy';
@@ -140,7 +141,15 @@ export async function testConnection(kind: WholeKind, f: ConnectionDraft, partia
   }
 }
 
-export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: ThisPc, partial: PartialConnection, anyway: boolean): Promise<RunResult> {
+/** The calls of `deps`, with the two credential calls watched: they wait while Windows asks for approval, and Cancel can stop them. */
+const watched = (watch?: Watch): Deps => !watch ? deps : {
+  ...deps,
+  redisCredential: (body) => watch.run((signal) => blackboxApi.redisCredential(body, signal)),
+  mongoCredential: (body) => watch.run((signal) => blackboxApi.mongoCredential(body, signal))
+};
+
+export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: ThisPc, partial: PartialConnection, anyway: boolean, watch?: Watch): Promise<RunResult> {
+  const deps = watched(watch);
   if (kind === 'sql') {
     // Nothing changed and the saved password is kept: the only honest save is a real check of what the recorder already holds.
     if (sqlKept(f)) return checkSaved(kind);
@@ -165,7 +174,7 @@ export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: Th
   }
   if (mongoSavedPick(f)) {
     // The password stays in the key keeper; only the id of the saved connection goes to the app.
-    await blackboxApi.mongoCredential({ savedId: f.pick });
+    await deps.mongoCredential({ savedId: f.pick });
     return checkSaved(kind);
   }
   return runMongo({ address: f.address, user: f.user, password: f.password, authDb: f.authDb }, deps, anyway);

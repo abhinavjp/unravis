@@ -4,14 +4,30 @@ import { fileURLToPath } from 'node:url';
 import { FactoryError, findRoot, parseArgs, parseJson, requireValid } from './lib/cli-util.mjs';
 import * as state from './lib/state.mjs';
 import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
+import { listTasks, logFile, readIndex, resolveLogDir, sanitizeTaskName, tailFile } from './tasklog/lib/tasklog.mjs';
 
 // Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
-const scripts = { queue: 'queue.mjs', sync: 'sync.mjs', 'auto-start': 'auto-start.mjs', sweep: 'sweep/sweep.mjs' };
+const scripts = {
+  queue: 'queue.mjs',
+  sync: 'sync.mjs',
+  'auto-start': 'auto-start.mjs',
+  sweep: 'sweep/sweep.mjs',
+  census: 'census/census.mjs',
+  conduct: 'conduct/conduct.mjs',
+  autonomy: 'conduct/autonomy.mjs',
+  plan: 'conduct/conduct.mjs',
+  attest: 'attest/attest.mjs',
+  dispatch: 'dispatch/dispatch.mjs',
+  touch: 'touch/touch.mjs',
+  board: 'board/server.mjs',
+};
+scripts.board = 'board/cli.mjs';
 
-function runScript(command, args) {
-  const file = fileURLToPath(new URL(scripts[command], import.meta.url));
-  const result = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' });
-  if (result.error) throw new FactoryError(`Cannot run ${scripts[command]}: ${result.error.message}`);
+function runScript(command, args, script = scripts[command]) {
+  if (command === 'plan') args = ['--plan', ...args];
+  const file = fileURLToPath(new URL(script, import.meta.url));
+  const result = spawnSync(process.execPath, [file, ...args], { windowsHide: true, stdio: 'inherit' });
+  if (result.error) throw new FactoryError(`Cannot run ${script}: ${result.error.message}`);
   process.exitCode = result.status ?? 2;
 }
 
@@ -21,7 +37,7 @@ const commands = {
     ([item], values, root) => state.init(root, item, values.title, { links: state.parseLinks(values), stage: values.stage })],
   link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value' },
     ([item], values, root) => state.link(root, item, state.parseLinks(values))],
-  gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value' }, (args, values, root) => state.gate(root, ...args, values)],
+  gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value', manual: 'flag' }, (args, values, root) => state.gate(root, ...args, values)],
   advance: [[1], {}, ([item], _, root) => state.advance(root, item)],
   skip: [[2], { reason: 'value' }, (args, values, root) => state.skip(root, ...args, values.reason)],
   invalidate: [[1], { from: 'value', reason: 'value' },
@@ -109,6 +125,8 @@ function printReport(groups) {
     }
     const cost = group.perAcceptedTask.costUsd;
     console.log(`  cost per accepted task: ${cost.mean ?? 'unobservable'} (${cost.usable} of ${cost.accepted} rows have cost)`);
+    console.log(`  lane ${group.lane ?? 'unknown'} cost estimate per accepted outcome: ${group.costEstimate.mean ?? 'unknown'} (${group.costEstimate.excluded} rows excluded; ${group.costEstimate.usable} included)`);
+    console.log(`  rows without action id: ${group.withoutActionId}`);
   }
 }
 
@@ -137,12 +155,90 @@ function ledger(command, args) {
   }
 }
 
+const LOGS_USAGE = 'Usage: factory logs [<task>] [--tail N] [--json] [--list] [--log-dir DIR]';
+const LOGS_HELP = [
+  'Show the output of the unattended factory tasks (scheduled tasks and hooks) from their log files.',
+  '',
+  LOGS_USAGE,
+  '',
+  '  <task>         name of one task (omit to list all tasks)',
+  '  --tail N       how many last lines (default 40)',
+  '  --json         machine-readable output',
+  '  --list         list tasks only',
+  '  --log-dir DIR  read another log folder (tests)',
+  '',
+  'Examples:',
+  '  factory logs',
+  '  factory logs factory-watchdog --tail 20',
+  '  factory logs --json',
+  '',
+  'Logs live in %LOCALAPPDATA%\\Unravis\\factory\\logs.',
+].join('\n');
+
+// `factory logs [<task>] [--tail N] [--json] [--list] [--log-dir DIR]`: read-only view of the unattended task logs.
+function logs(args) {
+  for (const arg of args) {
+    if (arg === '--') break;
+    if (arg === '--help' || arg === '-h') {
+      console.log(LOGS_HELP);
+      return;
+    }
+  }
+  let task;
+  let values;
+  let tail;
+  try {
+    ({ positionals: [task], values } = parseArgs(args, { tail: 'value', json: 'flag', list: 'flag', 'log-dir': 'value' }, [0, 1]));
+    tail = values.tail === undefined ? 40 : Number(values.tail);
+    requireValid(Number.isInteger(tail) && tail > 0, '--tail must be a positive integer');
+    requireValid(task === undefined || !values.list, '--list does not take a task');
+  } catch (error) {
+    if (error instanceof FactoryError) throw new FactoryError(`${error.message}\n${LOGS_USAGE}`, error.code);
+    throw error;
+  }
+  const logDir = values['log-dir'] ?? resolveLogDir();
+  const index = readIndex(logDir);
+  const tasks = listTasks(index);
+  if (task === undefined) {
+    if (values.json) printJson(index);
+    else if (tasks.length === 0) console.log('No factory task logs yet.');
+    else {
+      for (const { task: name, lastStart, exitCode, durationMs, runs } of tasks) {
+        console.log(`${name} | last start ${lastStart ?? 'unknown'} | exit ${exitCode ?? 'unknown'} | ${durationMs ?? '?'} ms | ${runs} run(s)`);
+      }
+    }
+    return;
+  }
+  let name;
+  try {
+    name = sanitizeTaskName(task);
+  } catch (error) {
+    throw new FactoryError(error.message);
+  }
+  const lines = tailFile(logFile(logDir, name), tail);
+  if (lines === null) {
+    if (tasks.length === 0) {
+      if (values.json) printJson({ task: name, lines: [] });
+      else console.log('No factory task logs yet.');
+      return;
+    }
+    throw new FactoryError(`No log for task: ${name}`);
+  }
+  if (values.json) printJson({ task: name, lines });
+  else if (lines.length) console.log(lines.join('\n'));
+}
+
 function main(args) {
   const leading = args[0] === '--root' ? args.splice(0, 2)
     : args[0]?.startsWith('--root=') ? args.splice(0, 1) : [];
   const command = args.shift();
+  if (command === 'autonomy' && ['pack', 'replay'].includes(args[0])) {
+    const subcommand = args.shift();
+    return runScript(subcommand, [...leading, ...args], `conduct/${subcommand}.mjs`);
+  }
   if (Object.hasOwn(scripts, command)) return runScript(command, [...leading, ...args]);
   if (command === 'ledger') return ledger(args.shift(), [...leading, ...args]);
+  if (command === 'logs') return logs([...leading, ...args]);
   args.unshift(...leading);
   if (command === 'status' || command === 'validate') return inspectStates(command, args);
   if (command === 'next') return next(args);

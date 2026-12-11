@@ -671,3 +671,77 @@ func TestSystemEnvOnThisOS(t *testing.T) {
 		t.Fatalf("incomplete Env %+v", env)
 	}
 }
+
+func TestSiteDisplayWording(t *testing.T) {
+	names := map[string]string{"W3SVC12": "Shop", "W3SVC13": "Blog", "W3SVC14": "W3SVC14", "W3SVC15": ""}
+	cases := []struct {
+		name   string
+		sites  []string
+		names  map[string]string
+		detail string
+		want   string
+	}{
+		{"no sites", nil, names, "httperr1.log", "httperr1.log"},
+		{"no names, as before", []string{"W3SVC2"}, nil, "u_ex010911.log and 13 more", "W3SVC2 (u_ex010911.log and 13 more)"},
+		{"no names, two sites, as before", []string{"W3SVC1", "W3SVC2"}, nil, "a.log", "W3SVC1, W3SVC2 (a.log)"},
+		{"one name", []string{"W3SVC12"}, names, "u_ex010911.log and 13 more", "Shop (W3SVC12): u_ex010911.log and 13 more"},
+		{"two names", []string{"W3SVC12", "W3SVC13"}, names, "a.log", "Shop (W3SVC12), Blog (W3SVC13): a.log"},
+		{"a name and a bare id", []string{"W3SVC12", "W3SVC15"}, names, "a.log", "Shop (W3SVC12), W3SVC15: a.log"},
+		{"a name equal to the id adds nothing", []string{"W3SVC14"}, names, "a.log", "W3SVC14 (a.log)"},
+		{"a name that is the number adds nothing", []string{"W3SVC14"}, map[string]string{"W3SVC14": "14"}, "a.log", "W3SVC14 (a.log)"},
+		{"a name for an id the finding does not list is not shown", []string{"W3SVC99"}, names, "a.log", "W3SVC99 (a.log)"},
+		{"named, no detail", []string{"W3SVC12"}, names, "", "Shop (W3SVC12)"},
+		{"unnamed, no detail", []string{"W3SVC15"}, names, "", "W3SVC15"},
+	}
+	for _, tc := range cases {
+		if got := discover.SiteDisplay(tc.sites, tc.names, tc.detail); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSetSiteNamesKeepsOnlyListedUsefulNames(t *testing.T) {
+	var f discover.Finding
+	f.SetSites([]string{"W3SVC1", "W3SVC2", "W3SVC3"}, "a.log")
+	f.SetSiteNames(map[string]string{"W3SVC1": "Shop", "W3SVC2": "", "W3SVC3": "w3svc3", "W3SVC9": "Elsewhere"})
+	if len(f.SiteNames) != 1 || f.SiteNames["W3SVC1"] != "Shop" || f.Display != "Shop (W3SVC1), W3SVC2, W3SVC3: a.log" {
+		t.Errorf("names = %v display = %q", f.SiteNames, f.Display)
+	}
+	// The locate flow sets the sites again with a new detail: the names stay.
+	f.SetSites(f.Sites, "b.log and 4 more")
+	if f.Display != "Shop (W3SVC1), W3SVC2, W3SVC3: b.log and 4 more" || f.SiteNames["W3SVC1"] != "Shop" {
+		t.Errorf("after SetSites: names = %v display = %q", f.SiteNames, f.Display)
+	}
+	f.SetSiteNames(nil)
+	if f.SiteNames != nil || f.Display != "W3SVC1, W3SVC2, W3SVC3 (b.log and 4 more)" {
+		t.Errorf("cleared: names = %v display = %q", f.SiteNames, f.Display)
+	}
+}
+
+func TestRunMergeRebuildsDisplayWithNames(t *testing.T) {
+	env := envWith(fake.New())
+	site := func(id, name, path string, conf int) discover.Finding {
+		f := finding("iis", "iis-w3c", "", path)
+		f.Confidence = conf
+		f.SetSites([]string{id}, "u_ex010911.log and 13 more")
+		f.SetSiteNames(map[string]string{id: name})
+		return f
+	}
+	got := discover.Run(context.Background(), env, []discover.Detector{
+		fixed("iis",
+			site("W3SVC10", "Blog", `D:\Logs\web-a`, 90),
+			site("W3SVC2", "Shop", `d:\LOGS\Web-A\`, 80),
+			site("W3SVC1", "", `D:/Logs/web-a`, 70),
+		),
+	})
+	if len(got.Findings) != 1 {
+		t.Fatalf("findings %+v", got.Findings)
+	}
+	f := got.Findings[0]
+	if want := "W3SVC1, Shop (W3SVC2), Blog (W3SVC10): u_ex010911.log and 13 more"; f.Display != want {
+		t.Errorf("display %q, want %q", f.Display, want)
+	}
+	if len(f.SiteNames) != 2 || f.SiteNames["W3SVC2"] != "Shop" || f.SiteNames["W3SVC10"] != "Blog" {
+		t.Errorf("site names %v", f.SiteNames)
+	}
+}

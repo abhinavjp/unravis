@@ -9,6 +9,9 @@ Scope: BL-101, BL-102, BL-118, BL-119. Design review only; no code was changed. 
 | BL-101 running-at-once by wait type, blocking | Allow with conditions | wait_type, task count, max wait ms, blocked count, head-blocker count, max block ms. Never session id, login, host, program name, handles, statement offsets or `resource_description`. |
 | BL-102 wait-stats deltas | Allow at 60 s, top 20, benign waits filtered (same filter as `internal/dbhealth/sql.go:101-112`) | wait type, delta counts and ms |
 | BL-102 query-stats deltas | **Rejected** | Scans the whole plan cache, state grows without bound; Query Store already has this history. Use Batch Requests/sec and Compilations/sec counters instead. |
+
+> **Reversal, 2026-12-08 (owner decision BL-1004 D-7 A).** The owner accepted the plan-cache read `bb:qhash` (BL-822, `sys.dm_exec_query_stats`, capped to the top 51 rows, grouped, baseline rebuilt each cycle) in Deep mode only, with five guard rails: (1) Deep only, never a default or Everything profile; (2) measured on the target server under comparable load first; (3) switched back off if the measured CPU or reads are not small; (4) no change of cadence or cap without a new footprint record; (5) this written acceptance. This reverses the rejection above for that one read. The rejection still stands for any other query-stats read. Source: `docs/blackbox/BL-810-822-security-review-record.md`, finding F-02 and ruling Q8.
+
 | BL-118 schedulers, semaphores, tempdb | Allow with conditions | schedulers: VISIBLE ONLINE rows summed in SQL; semaphores: grantee/waiter/forced/timeout deltas; tempdb page totals every 60 s |
 | BL-119 file I/O stalls, AG state | Allow with conditions | `dm_io_virtual_file_stats`: database_id, file_id, deltas, TOP 256, no join to `sys.master_files` (no paths). AG state only when `IsHadrEnabled=1`, never `sys.availability_replicas` (names other servers). |
 

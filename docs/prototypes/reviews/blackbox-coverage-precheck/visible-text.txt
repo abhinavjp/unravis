@@ -1,0 +1,105 @@
+Example data
+All fresh
+Stopped
+SQL behind
+SQL unreadable
+Saved copy
+Copy, stopped
+Clock wrong
+SQL unknown
+Never recorded
+Read error
+Loading
+No Blackboxes
+Long name
+Cut short
+Read limit
+Gaps
+Earlier gaps
+Sign-in failed
+Too many rights
+SQL denied
+SQL absent
+SQL off
+Case, both windows
+Comparison missing
+Window gap
+Window too long
+No case
+Changed from case
+Light theme
+Unravis
+Blackbox
+Coverage
+
+the computer called web
+
+Refresh
+?
+✓
+
+Recording. Newest reading 12 seconds ago.
+
+Window
+As of 6 Dec 14:02 UTC
+
+No case is open, so this shows the last 24 hours.
+
+Investigation window 5 Dec 14:02 → 6 Dec 14:02 UTC · 1 d
+
+Change
+
+Comparison period None
+
+Add a comparison period
+Last 24 hours
+
+Right now = the last reading.
+
+Data	Right now	Investigation window
+Host numbers
+Processor, memory, disk
+	
+✓
+Recording	
+✓
+Recorded
+Programs running	
+✓
+Recording	
+✓
+Recorded
+Windows events	
+○
+Quiet	
+✓
+Recorded
+SQL Server	
+✓
+Recording	
+✓
+Recorded
+IIS request logs
+Web request log
+	
+✓
+Recording	
+✓
+Recorded
+Waiting requests per pool
+Queued requests
+	
+✓
+Recording	
+✓
+Recorded
+Windows services	
+✓
+Recording	
+✓
+Recorded
+
+Kept 30 days. Records go back to 6 Nov 14:02 UTC.
+
+For the team
+Close

@@ -6,6 +6,30 @@ import { pathToFileURL } from 'node:url'
 import { listNames, partRegex } from './go-test-parts.mjs'
 import { readDesktopPackages, commandWords } from './desktop-packages.mjs'
 
+// Mirror localTimeoutFactor and localTimeoutFloor in internal/localci/run.go.
+const localTimeoutFactor = 4
+const localTimeoutFloor = 30 // minutes
+
+export function scaleLocalTestTimeout(args, env) {
+  if (env.LOCAL_CI_RUNNER !== 'true') return args
+  const scaled = [...args]
+  const units = { h: 3600, m: 60, s: 1, ms: 1e-3, us: 1e-6, 'µs': 1e-6, 'μs': 1e-6, ns: 1e-9 }
+  for (let i = 0; i < scaled.length; i++) {
+    const inline = scaled[i].startsWith('-timeout=')
+    if (!inline && scaled[i] !== '-timeout') continue
+    const value = inline ? scaled[i].slice('-timeout='.length) : scaled[++i]
+    if (typeof value !== 'string') continue
+    const parts = [...value.matchAll(/(\d+(?:\.\d*)?|\.\d+)(ms|us|µs|μs|ns|h|m|s)/g)]
+    // Leave invalid durations for Go to reject instead of masking a bad flag.
+    if (value !== '0' && (!parts.length || parts.map(p => p[0]).join('') !== value)) continue
+    const seconds = parts.reduce((sum, p) => sum + Number(p[1]) * units[p[2]], 0)
+    if (!Number.isFinite(seconds)) continue
+    const duration = `${Math.max(Math.ceil(seconds * localTimeoutFactor / 60), localTimeoutFloor)}m`
+    scaled[i] = inline ? `-timeout=${duration}` : duration
+  }
+  return scaled
+}
+
 export function run(packages, flags, desktop = readDesktopPackages()) {
   if (!packages.length) throw new Error('empty package list')
   if (flags.some(f => /^-run(?:=|$)/.test(f))) throw new Error('-run is owned by the part runner')
@@ -41,8 +65,8 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
           args.push('-run', partRegex(names.get(call.pkg), call.part, call.of))
         }
         const prefix = call.desktop && process.env.UNRAVIS_CI_EXCLUSIVE_CMD ? commandWords(process.env.UNRAVIS_CI_EXCLUSIVE_CMD) : []
-        const argv = [...prefix, 'go', 'test', ...args, ...call.pkgs]
-        const result = spawnSync(argv[0], argv.slice(1), { stdio: 'inherit' })
+        const argv = [...prefix, 'go', 'test', ...scaleLocalTestTimeout(args, process.env), ...call.pkgs]
+        const result = spawnSync(argv[0], argv.slice(1), { windowsHide: true, stdio: 'inherit' })
         if (result.error || result.signal) throw result.error ?? new Error(`go terminated by ${result.signal}`)
         if (prefix.length && result.status === 75) {
           console.error('go-test-run: desktop-first-instance lock was not free in time (exit 75)')

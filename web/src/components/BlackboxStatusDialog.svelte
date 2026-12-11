@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import type { BlackboxItem, HelpScripts, ThisPc } from '../lib/blackbox';
+  import type { BlackboxItem, HelpScripts, ThisPc, Tone } from '../lib/blackbox';
   import { needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
   import { adminButton, button, dbMode, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
   import { editConnection, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
@@ -21,11 +21,13 @@
   import DbChange from './BlackboxStatusDbChange.svelte';
   import TimeZone from './BlackboxStatusTimeZone.svelte';
   import StatusResult from './BlackboxStatusResult.svelte';
+  import { countdown } from '../lib/blackboxApproval';
+  import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
-  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
+  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onCharts, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
     item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
     helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
-    onClose: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
+    onClose: () => void; onCharts: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
     session: SessionState;
     /** Which drives are watched (this PC only), read by the panel and polled while the status is open. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
@@ -53,7 +55,7 @@
   const runner = untrack(() => statusRun({
     item: () => item, pc: () => pc, cards: () => cards, scripts: () => helpScripts,
     when: () => when(new Date().toISOString()), refresh: () => onRefresh(), updateItem: (x) => onItem(x), updatePc: (x) => onPc(x),
-    focus, onNext: showNext, onZone: () => back()
+    focus, onNext: showNext, onZone: () => back(), server: () => !item.thisPc
   }, session));
   const status = runner.state;
   const screen = $derived(nav.at(-1));
@@ -71,6 +73,10 @@
   const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
   const draft = $derived(db ? runner.drafts[db] : undefined);
   const refused = $derived(mode === 'signin' && card?.access !== 'denied');
+  const waiting = $derived(status.waiting);
+  const recorded = $derived(db && status.done?.kind === db ? status.done : undefined);
+  /** The chip of the connection screen: Needs you while Windows is asked, Recording once it started. */
+  const chip = $derived<{ tone: Tone; word: string } | undefined>(waiting ? { tone: 'idle', word: APPROVAL.chipWaiting } : recorded ? { tone: 'good', word: APPROVAL.chipDone } : undefined);
   function focus(selector: string) {
     void tick().then(() => { if (!left) dialog?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }); });
   }
@@ -153,7 +159,8 @@
     event.preventDefault();
     event.stopPropagation();
     const openHelp = dialog.querySelector<HTMLElement>('[aria-expanded="true"][data-act="help"]');
-    if (openHelp) { openHelp.click(); openHelp.focus(); }
+    if (status.waiting) runner.cancelWaiting();
+    else if (openHelp) { openHelp.click(); openHelp.focus(); }
     else if (pending) void answerAsk('keep');
     else if (status.stop) void runner.perform(button('stop-no', BB_TEXT.stopKeep), screen);
     else if (screen) maybeLeave(back);
@@ -186,7 +193,17 @@
     screen.key = 'whole';
     focus('#dt');
   }
+  function openStatus() {
+    if (!db) return;
+    runner.clear({ password: true });
+    nav = [screenFor(db)];
+    resetScroll();
+    focus('#dt');
+  }
   function act(b: Button) {
+    if (b.key === 'approve-cancel') { runner.cancelWaiting(); return; }
+    if (b.key === 'open-status') { openStatus(); return; }
+    if (b.key === 'done-close') { maybeLeave(onClose); return; }
     if (b.screen) { navigate(b.screen); return; }
     if (b.key === 'done') { done(); return; }
     if (db && (b.key === 'save' || b.key === 'test')) { void runner.submit(db, mode, partial, b.key === 'save', card?.title ?? db, refused); return; }
@@ -196,7 +213,8 @@
     void runner.perform(b, screen, showGuide, kind);
   }
   const footer = $derived(!card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
-    : form ? [button('test', FORM.test), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, 'primary')]
+    : recorded ? [button('open-status', APPROVAL.openStatus, 'primary'), button('done-close', APPROVAL.close)]
+    : form ? [button('test', FORM.test), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
     : screen.view === 'sql-grant' ? guideActions
     : detailButtons(card, item, pc, mode, rec, !!showGuide, next));
@@ -206,8 +224,8 @@
   {#snippet press()}
     <button type="button" class="btn {b.style ?? ''}" data-act={b.screen ? 'goto' : b.key === 'start-rec' ? 'rec-start' : b.key}
       data-tour={initial?.id === screen?.id && (b.key === 'g-check' || b.key === 'sub:db-change') ? 'connect-access' : undefined} data-to={b.screen?.view} data-id={b.screen?.id ?? screen?.id} data-key={b.key} data-primary={b.style === 'primary' ? '' : undefined}
-      aria-describedby={hint} disabled={!!status.busy && (!b.screen || runner.mutation)} onclick={() => act(b)}>
-      {status.busy === b.key && ['check', 'g-check', 'save', 'test'].includes(b.key) ? T.checking : b.label}
+      aria-describedby={hint} disabled={!!status.busy && b.key !== 'approve-cancel' && (!b.screen || runner.mutation) || b.key === 'save' && !!status.failure?.blocked} onclick={() => act(b)}>
+      {status.busy === b.key && !waiting && ['check', 'g-check', 'save', 'test'].includes(b.key) ? T.checking : b.label}
     </button>
   {/snippet}
   {#if hint}<span class="bcap">{@render press()}<span class="foot-hint" id={hint} hidden={b.key === 'save' && !status.anyway}>{b.key === 'save' ? FORM.anywayHint : T.snapshotHint}</span></span>
@@ -240,16 +258,18 @@
             fixed={status.fixed} ask={!!pending} bind:dirty bind:picker onSaved={onRefresh} {disks} {onDisks} openDisk={() => navigate(screenFor('disk', 'goto-disk'))} />
         {:else}
           <div class="detail-wrap">
-            <Lead {card} host={item.name} {mode} />
+            <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
               <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} onEdit={edit} onPick={pick} onProblem={runner.setProblem} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
               {@const say = mode === 'setup' ? '' : detailSay(card, item, pc, mode, rec)}
-              {#if say}<p>{say}</p>{/if}
-              <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
-                onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+              {#if !recorded}
+                {#if say}<p>{say}</p>{/if}
+                <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
+                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+              {/if}
             {:else if screen.view === 'tz'}
               <TimeZone bind:value={status.zone} />
             {/if}
@@ -257,12 +277,13 @@
         {/if}
       {/key}
     {:else}
-      <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))} />
+      <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))}
+        {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
     {/if}
   </div>
   <div class="pop-foot">
     <div class="foot-row">
-      <div class="foot-l"><button type="button" class="btn" data-act={screen ? 'back' : 'close'} data-key={screen ? 'back' : 'close'} onclick={() => maybeLeave(screen ? back : onClose)}>{screen ? BBW_TEXT.back : BB_TEXT.popClose}</button></div>
+      <div class="foot-l">{#if !recorded}<button type="button" class="btn" data-act={screen ? 'back' : 'close'} data-key={screen ? 'back' : 'close'} onclick={() => maybeLeave(screen ? back : onClose)}>{screen ? BBW_TEXT.back : BB_TEXT.popClose}</button>{/if}</div>
       <div class="foot-r">
         {#if pending}
           <span class="ask" id="ask-q">{T.ask}</span>
@@ -279,7 +300,7 @@
       </div>
     </div>
     <div id="res" class:reserve={form || screen?.view === 'sql-grant'} role="status" aria-live="polite" tabindex="-1">
-      {#if status.message}<StatusResult result={status.message} {control} />{/if}
+      {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
     </div>
     {#if status.note}
       <section class="sec">

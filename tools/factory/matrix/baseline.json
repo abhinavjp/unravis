@@ -12,7 +12,6 @@
     "specNoBacklog:bb-click-matrix-status.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:bb-click-matrix-this-pc.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:bb-fidelity.spec.ts": "initial baseline 2026-12-06",
-    "specNoBacklog:bb-fix-editors.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:blackbox-status-mongo.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:blackbox-status-other-server.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:blackbox-status-picker-mongo.spec.ts": "initial baseline 2026-12-06",

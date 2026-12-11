@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "item": "hidden-consoles",
+  "title": "Run all scheduled tasks and hooks hidden, log factory output",
+  "stage": "review",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T09:44:09.424Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T09:44:09.424Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T09:44:09.424Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T09:44:09.424Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T09:44:09.424Z"
+    },
+    "implement": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            ".forge/hidden-consoles/evidence.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T10:27:06.074Z",
+          "note": null,
+          "manual": true
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            ".forge/hidden-consoles/evidence.md"
+          ],
+          "rev": null,
+          "at": "2026-12-09T12:26:36.496Z",
+          "note": "prepush.sh not run locally; GitHub fast-build green on PR 797 instead",
+          "manual": true
+        }
+      ],
+      "updatedAt": "2026-12-09T12:26:36.580Z"
+    },
+    "review": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "merge-sentinel",
+          "result": "pass",
+          "evidence": [
+            ".forge/hidden-consoles-followup/review-evidence.md"
+          ],
+          "rev": null,
+          "at": "2026-12-09T13:42:20.255Z",
+          "note": null,
+          "manual": true
+        }
+      ],
+      "updatedAt": "2026-12-09T13:42:20.255Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T09:44:09.424Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T09:44:09.424Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Run all scheduled tasks and hooks hidden, log factory output"
+    },
+    {
+      "at": "2026-12-08T09:44:09.424Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T09:44:09.424Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T09:44:09.424Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T09:44:09.424Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T09:44:09.424Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T09:44:09.424Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/hidden-consoles\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-08T10:27:06.074Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-09T12:26:36.496Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-09T12:26:36.580Z",
+      "event": "advanced",
+      "stage": "implement",
+      "detail": "Advanced to review"
+    },
+    {
+      "at": "2026-12-09T13:42:20.255Z",
+      "event": "gate",
+      "stage": "review",
+      "detail": "merge-sentinel: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/hidden-consoles",
+    "thread": null,
+    "backlog": []
+  }
+}

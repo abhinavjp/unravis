@@ -13,7 +13,7 @@ export function matches(path, glob) {
   }
   return new RegExp(re + '$').test(path);
 }
-const git = (...args) => execFileSync('git', args, { maxBuffer: 128 * 1024 * 1024 });
+const git = (...args) => execFileSync('git', args, { windowsHide: true, maxBuffer: 128 * 1024 * 1024 });
 export function treeHash(globs, ref = null) {
   const files = (ref ? git('ls-tree', '-r', '-z', '--name-only', ref) : git('ls-files', '-z', '--cached', '--others', '--exclude-standard'))
     .toString('utf8').split('\0').filter(Boolean).filter(p => globs.some(g => matches(p, g))).sort();

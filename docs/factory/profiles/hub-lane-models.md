@@ -1,7 +1,7 @@
 # Hub lane models (model)
-<!-- profile: kind=model; id=hub-lane-models; verified-on=2026-11-04; max-age-days=30; refresh-on=hub lane list change, any lane job result, vendor model release -->
+<!-- profile: kind=model; id=hub-lane-models; verified-on=2026-12-09; max-age-days=30; refresh-on=hub lane list change, any lane job result, vendor model release -->
 
-Tags: (P) primary, (S) secondary, (I) inference. Lane names are from 2026-11-04 and mostly gone by 2026-11-19.
+Tags: (P) primary, (S) secondary, (I) inference. Lane names are from 2026-11-04 and mostly gone by 2026-11-19; the 2026-12-09 probes below are the current facts.
 
 ## Documented
 - kimi-k3 (droid lane): (P Moonshot) effort low/high/max, default max, so slow; (S) always-on thinking, eager to act, so give hard file limits; (S) 1M ctx but FW route about 128K (I); timeout 2400+. Factory 1.2x (P).
@@ -14,7 +14,12 @@ Tags: (P) primary, (S) secondary, (I) inference. Lane names are from 2026-11-04 
 - All: droid ignores `-r` for custom models (P Factory); write a work order with exact files; verify every patch.
 
 ## Verified here
-- 2026-12-06: lane pi-explabs-deepseek-v4-1-flash answered "OK" for a trivial prompt (job 104842, n=1). Nothing else about these models was verified here.
+- 2026-12-06 probe, lane pi-explabs-deepseek-v4-1-flash: answered "OK" (job 104842, n=1).
+- 2026-12-09 probe, lane warp-claude-5-5-sonnet-medium: job 105864 OK; its real packet job 105851 gave a patch that applied and passed tests. cmd: `hub-job.mjs submit --lane L --prompt-file probe.md --timeout 300` + `wait`
+- 2026-12-09 probe, lane gumloop-kimi-k3: job 105865 OK, but real packet job 105852 ended "done" with an EMPTY patch. cmd: `hub-job.mjs submit --lane L --prompt-file probe.md --timeout 300` + `wait`
+- 2026-12-09 probe, lane pi-nvidia-mistral: job 105867 OK, model id not exposed. cmd: `hub-job.mjs submit --lane L --prompt-file probe.md --timeout 300` + `wait`
+- 2026-12-09 probe, lane claude-it-sonnet: job 105866 timed out (exit 143); real packet job 105853 failed empty. Unreliable. cmd: `hub-job.mjs submit --lane L --prompt-file probe.md --timeout 300` + `wait`
+- 2026-12-09 lane list (`hub-job.mjs lanes`): warp, gumloop, pi, agy, manus lanes ok; most claude-* personal lanes fail; droid-az-* absent.
 
 ## Unknown
 - Quality of any lane on real packets. Probe: one small packet with tests per lane, reviewed locally.

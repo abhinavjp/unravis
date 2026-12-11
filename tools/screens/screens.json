@@ -695,7 +695,7 @@
           "click": "role=button[name=\"Open status: web-a\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -730,7 +730,16 @@
           "click": "role=button[name=\"Open status: web-a\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
+        },
+        {
+          "click": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
+        },
+        {
+          "click": "li.bb-row:has(button[aria-label=\"Open status: web-a\"]) > details.bb-more > summary:text-is(\"More about this recorder\")"
+        },
+        {
+          "click": "role=button[name=\"Read key\"s]"
         },
         {
           "click": "role=button[name=\"Show\"s]"
@@ -774,7 +783,7 @@
           "click": "role=button[name=\"Open status: web-b\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-b Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -809,7 +818,7 @@
           "click": "role=button[name=\"Open status: web-old\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-old Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -844,7 +853,7 @@
           "click": "role=button[name=\"Open status: web-c\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-c Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -879,7 +888,7 @@
           "click": "role=button[name=\"Open status: web-d\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-d Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -914,7 +923,7 @@
           "click": "role=button[name=\"Open status: old-box\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"old-box Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -949,7 +958,7 @@
           "click": "role=button[name=\"Open status: web-e\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-e Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -984,7 +993,7 @@
           "click": "role=button[name=\"Open status: web-f\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-f Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -1019,7 +1028,7 @@
           "click": "role=button[name=\"Open status: web-g\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-g This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         }
       ]
     },
@@ -1054,7 +1063,16 @@
           "click": "role=button[name=\"Open status: web-a\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
+        },
+        {
+          "click": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
+        },
+        {
+          "click": "li.bb-row:has(button[aria-label=\"Open status: web-a\"]) > details.bb-more > summary:text-is(\"More about this recorder\")"
+        },
+        {
+          "click": "role=button[name=\"Step 9: Host and network\"s]"
         },
         {
           "fill": [
@@ -1120,7 +1138,7 @@
           "click": "role=button[name=\"Read the host for these windows\"s]"
         },
         {
-          "waitFor": "text=Checks"
+          "waitFor": ".bb-host >> role=heading[name=\"Checks\"s]"
         },
         {
           "scrollTo": ".bb-host .bb-step > :last-child"
@@ -1158,7 +1176,16 @@
           "click": "role=button[name=\"Open status: web-b\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-b Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
+        },
+        {
+          "click": "role=dialog[name=\"web-b Another server View only\"s] >> .pop-head >> role=button[name=\"Close\"s]"
+        },
+        {
+          "click": "li.bb-row:has(button[aria-label=\"Open status: web-b\"]) > details.bb-more > summary:text-is(\"More about this recorder\")"
+        },
+        {
+          "click": "role=button[name=\"Step 9: Host and network\"s]"
         },
         {
           "fill": [

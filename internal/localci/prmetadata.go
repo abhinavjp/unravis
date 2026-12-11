@@ -47,6 +47,10 @@ func refreshPRMetadata(ctx context.Context, host Host, repo string, number int, 
 }
 
 func failedStepLine(s StepResult) string {
+	// A deadline explains why the runner stopped even when the last output looks successful.
+	if strings.HasPrefix(s.Err, "timed out after ") {
+		return ": " + s.Err
+	}
 	b, err := os.ReadFile(s.LogFile)
 	if err == nil {
 		lines := strings.Split(strings.TrimSpace(string(b)), "\n")

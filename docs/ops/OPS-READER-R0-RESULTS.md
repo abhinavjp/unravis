@@ -4,7 +4,7 @@ Date: 2026-12-06. Spec: `docs/ops/OPS-READER-SPEC.md` (PR 712). Code: `tools/ops
 
 Re-run: `go test -count=1 -v ./tools/ops-spike/...` (skips name their reason).
 
-**One step could not be run:** anything that needs a SYSTEM process (session 0). This shell is not elevated, so `schtasks /Create /RU SYSTEM` is refused (UAC). Those two tests are written and skip with "needs elevation". Command for an elevated shell is at the end.
+**The SYSTEM step was run later:** the first run (this file's tables) was not elevated, so `schtasks /Create /RU SYSTEM` was refused and the two SYSTEM tests skipped. nachi ran them elevated on 2026-12-07: both passed (see "Elevated run, 2026-12-07" at the end).
 
 ## Exit codes (decision for R1, not an unknown)
 
@@ -34,12 +34,12 @@ Test: `jobspike` with a helper exe built in the test. All below observed.
 | `PROCESS_MODE_BACKGROUND_BEGIN` via `SetPriorityClass` on the current process, then `BELOW_NORMAL_PRIORITY_CLASS` set again | Stuck. I/O priority read back 0 (very low; it was 2, normal, before). While in background mode `GetPriorityClass` reports 0x20 (normal); after the explicit below-normal call it reads 0x4000 (below normal) and the I/O priority stays low. Background mode is a process setting, not a job one: R1 calls both on itself. |
 | No console, stdin redirected, `DETACHED_PROCESS` | Works, same values. |
 | Started from a Scheduled Task for the current user | Works, same values (session 1). |
-| Started as SYSTEM, session 0 | **Not tested** (needs elevation). |
+| Started as SYSTEM, session 0 | Works (elevated run 2026-12-07, `TestWindowsReader/scheduled-SYSTEM`): `session=0 consoleProcesses=0 elevated=true job=assigned stdin=redirected backgroundCPU=0x20 cpu=0x4000 ioBefore=1 io=0`, `consoleStatus=The handle is invalid`. A scheduled SYSTEM child has no console, takes the job object and the background priority. The `ioBefore=1 io=0` pair is printed by the test as is; whether it shows low I/O priority is judged in `job_windows_test.go`, not claimed here. |
 | Limit of 2 readers: one `Global\` **semaphore**, count 2 | Third taker waited 10.0 s, then `busy`. **A killed holder never releases its slot**: after the kill the semaphore stayed at one free slot permanently. Unusable alone. |
 | Limit of 2 readers: two `Global\` **mutexes** (`...-slot-0`, `...-slot-1`), try each | Third taker `busy` after the wait. A killed holder's mutex is returned as abandoned (`WAIT_ABANDONED`, 0x80) and the next reader takes it. **R1 uses two named mutexes.** Mutex modify-state is bit 0x1 (a semaphore's is 0x2): the SDDL and access mask must use the right one (SYSTEM and Administrators full, Authenticated Users synchronize plus modify, so session 0 and a user share the objects). |
 | Share flags | `os.Open` holds the file so that the recorder's delete fails ("used by another process"). Opening through `CreateFile` with `FILE_SHARE_READ|WRITE|DELETE` and `os.NewFile`: the other side can append, rename and delete while the reader still reads the original 8 bytes. **R1 must route the Blackbox file open through this.** |
 
-Verdict: **works with changes** (parent watch, GC limit under the job limit, two mutexes, `CreateFile` share flags). Session-0/SYSTEM behaviour of the low-I/O call is still open (U3 not fully closed): needs the elevated run below.
+Verdict: **works with changes** (parent watch, GC limit under the job limit, two mutexes, `CreateFile` share flags). The session-0/SYSTEM leg of U3 now ran and passed locally (see the elevated run at the end); what it does not cover is a Salt-launched reader.
 
 ## U4: offline signed-binary check
 
@@ -61,10 +61,10 @@ Verdict: **works.**
 
 - Code: the Keeper reads the caller on every request after the first frame (`serveConn`: `c.Identify()`, refused with `CodeRefused` if the SID is empty) and uses the SID for rate limits and the audit line. The Keeper's pipe already allows `SY` and `BA` (`internal/keeper/pipe_windows.go`: `D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)...`). So **no pipe ACL change** is needed for a SYSTEM caller to connect.
 - Test: a throw-away pipe server (random name, current-user ACL, none of the real Keeper) reads the client token SID and the client image path through the same `pipesec` peer code: SID matched, PID, session and image path correct for the current user.
-- SYSTEM caller: **blocked on elevation** (above). Unproven locally: that a Salt-launched SYSTEM process is reported as `S-1-5-18` with a usable image path.
+- SYSTEM caller: **proven locally on 2026-12-07** (`TestKeeperCaller/SYSTEM`, elevated run): the same `pipesec` peer code reported `SID match=true`, PID 2880, `session=0`, `elevated=true` and the client image path. Still unproven: that a **Salt-launched** SYSTEM process is reported the same way, and the real Keeper service account.
 - Whether the Keeper can serve a read without re-sealing anything: it hosts `AuditRouter`/`AddHeldSource` reads today, so a "run this read on a marked source" operation is a new op in the same table, not a new listener. It does not exist yet (R4).
 
-Verdict: **partly proven; the SYSTEM leg needs one elevated run.**
+Verdict: **proven locally, including the SYSTEM leg (2026-12-07); the Salt-launched case and the real Keeper service are still open.**
 
 ## Found in R1: a crashed helper under background I/O can hold its slot for a while
 
@@ -75,8 +75,16 @@ A helper that runs in background mode (`PROCESS_MODE_BACKGROUND_BEGIN`) and then
 - R1: parent watch; process-background mode; job object with a commit limit and `debug.SetMemoryLimit` below it; two `Global\` mutexes; `CreateFile` share-flag opener; exit-code mapping above.
 - R2: Blackbox folder through the share-flag opener; keep the `holdsCaseData` refusal in mind (R2 chooses the folder itself, never from an argument).
 - R3: `ops case` answers `locked` for `masterkey` and `casekey` cases; `dpapi` cases are readable by SYSTEM.
-- R4: signed-image check works offline; confirm the SYSTEM caller leg before building.
+- R4: signed-image check works offline; the SYSTEM caller leg is now confirmed locally (2026-12-07).
 
-## Elevated run still to do (one person, one shell)
+## Elevated run, 2026-12-07 (done by nachi)
 
-From an elevated PowerShell in the repo: `go test -count=1 -v -run 'SYSTEM' ./tools/ops-spike/...`. Each SYSTEM test creates one scheduled task with a random name and deletes it when it ends.
+Command: `powershell -ExecutionPolicy Bypass -File D:\Scratch\Run-SystemSpike.ps1`, elevated. Commit 93c9341b, go1.27.4 windows/amd64, `go test` exit code 0, output in `D:\Scratch\ops-system-run-output.txt`.
+
+| Test | Result | What it proves |
+|---|---|---|
+| `jobspike` `TestWindowsReader/scheduled-SYSTEM` | PASS (0.53 s) | A detached child started by a scheduled task as SYSTEM runs in session 0, has no console, is assigned to the job object, stdin is redirected, background CPU priority applies. Closes the SYSTEM leg of U3. |
+| `sidspike` `TestKeeperCaller/SYSTEM` | PASS (0.40 s) | A SYSTEM client of a throw-away pipe server is identified through the `pipesec` peer code as SID S-1-5-18, session 0, elevated, with its image path. Closes the SYSTEM leg of U1. |
+| `casespike` `TestOfflineCaseMetadata`, `trustspike` `TestOfflineAuthenticode` | PASS | Re-run, same as the first run (not SYSTEM tests). |
+
+**What this does not prove:** a process launched by the Salt minion (its own identity, job and session setup), the real `UnravisKeeper` service under its virtual service account opening a SYSTEM process and token, the `ops.read` caller check with the installer pin (not written yet), WinVerifyTrust on a signed release file, a real MongoDB source, or any footprint on a server. The tests use the spike's own helper programs, not the Keeper or the reader.

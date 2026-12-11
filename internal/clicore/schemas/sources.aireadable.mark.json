@@ -1,0 +1,14 @@
+{
+  "operation": "sources.aireadable.mark",
+  "description": "Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one database, one collection and a list of typed reads. A person with an administrator token in a signed-in Windows session only; the key keeper refuses SYSTEM, Salt and a terminal that is not elevated. Marking again replaces the earlier mark. It takes no password and prints none. It is not an MCP tool and not a Code mode function on purpose.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["source", "database", "collection", "ops"], "properties": {
+    "source": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "description": "The saved MongoDB link: its id"},
+    "database": {"type": "string", "maxLength": 120, "description": "The database that holds the audit collection (no space, slash, backslash, dot, quote, dollar, star, angle bracket, colon, bar, question mark or at sign)"},
+    "collection": {"type": "string", "maxLength": 120, "description": "The audit collection (no slash or backslash)"},
+    "ops": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"enum": ["analyze", "requests", "activity", "breakdown", "coverage", "stats", "slowest", "rollup"]}, "description": "The typed reads the AI reader may run"}}},
+  "output": {"type": "object", "additionalProperties": false, "properties": {
+    "source": {"type": "string"}, "database": {"type": "string"}, "collection": {"type": "string"}, "ops": {"type": "array", "items": {"type": "string"}},
+    "marked": {"type": "boolean"}, "generation": {"type": "integer", "description": "The generation of the policy after this change"}}},
+  "errors": ["INVALID_ARGUMENT", "PERMISSION_DENIED", "NOT_FOUND", "UPSTREAM_UNAVAILABLE", "INTERNAL", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops analyze,requests -o json"}]
+}

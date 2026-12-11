@@ -1,0 +1,142 @@
+{
+ "operation": "ops.logs.list",
+ "description": "Say which of Unravis's logs exist on this server, the administrator-only audit logs included and can be read by this account (app, crash, setup, blackbox, ops-audit, keeper-audit), with files, bytes and times. Reads no line. Read only.",
+ "input": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+   "kind": {
+    "type": "string",
+    "enum": [
+     "app",
+     "crash",
+     "setup",
+     "blackbox",
+     "ops-audit",
+     "keeper-audit"
+    ],
+    "description": "Which log: app, crash, setup, blackbox, ops-audit or keeper-audit."
+   },
+   "maxRows": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 5000,
+    "description": "Lowers the cap of rows returned. Cannot raise it."
+   },
+   "maxBytesRead": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 268435456,
+    "description": "Lowers the cap of bytes read from disk. Cannot raise it."
+   },
+   "maxBytesOut": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 2097152,
+    "description": "Lowers the cap of 2 MiB printed. Cannot raise it."
+   },
+   "maxWall": {
+    "type": "string",
+    "description": "Lowers the time cap of 60 seconds, for example 20s. Cannot raise it."
+   }
+  }
+ },
+ "output": {
+  "type": "object",
+  "required": [
+   "logs",
+   "note"
+  ],
+  "properties": {
+   "logs": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "kind",
+      "description",
+      "adminOnly",
+      "available",
+      "readable",
+      "files",
+      "bytes"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "adminOnly": {
+       "type": "boolean"
+      },
+      "hasLevel": {
+       "type": "boolean"
+      },
+      "hasTime": {
+       "type": "boolean"
+      },
+      "available": {
+       "type": "boolean"
+      },
+      "readable": {
+       "type": "boolean"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "files": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "file": {
+          "type": "integer"
+         },
+         "name": {
+          "type": "string"
+         },
+         "bytes": {
+          "type": "integer"
+         },
+         "modified": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "bytes": {
+       "type": "integer"
+      },
+      "newest": {
+       "type": "string"
+      },
+      "oldest": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "note": {
+    "type": "string"
+   }
+  }
+ },
+ "errors": [
+  "INVALID_ARGUMENT",
+  "NOT_FOUND",
+  "PERMISSION_DENIED",
+  "INCOMPLETE",
+  "INTERNAL",
+  "TIMEOUT",
+  "CANCELED",
+  "VERSION_INCOMPATIBLE"
+ ],
+ "examples": [
+  {
+   "command": "unravis ops logs list --json"
+  }
+ ]
+}

@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "item": "factory-complete",
+  "roundId": "R1",
+  "revision": 1,
+  "submittedAt": "2026-12-07T18:22:36.255Z",
+  "buildId": "factory-complete round 1, 2026-12-07",
+  "answers": [
+    {
+      "questionId": "q-live",
+      "ids": [
+        "FAC-Q1"
+      ],
+      "status": "answered",
+      "selected": [
+        "ro"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "nachi 2026-12-07 18:22 UTC answered READ-ONLY, HUB-AND-PC, L3, MINIMAL, RESERVE-10 (recommended on all)",
+      "out": {
+        "FAC-Q1": "READ-ONLY (note: nachi 2026-12-07 18:22 UTC answered READ-ONLY, HUB-AND-PC, L3, MINIMAL, RESERVE-10 (recommended on all))"
+      }
+    },
+    {
+      "questionId": "q-transport",
+      "ids": [
+        "FAC-Q2"
+      ],
+      "status": "answered",
+      "selected": [
+        "both"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "FAC-Q2": "HUB-AND-PC"
+      }
+    },
+    {
+      "questionId": "q-autonomy",
+      "ids": [
+        "FAC-Q3"
+      ],
+      "status": "answered",
+      "selected": [
+        "l3"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "FAC-Q3": "L3"
+      }
+    },
+    {
+      "questionId": "q-interrupt",
+      "ids": [
+        "FAC-Q4"
+      ],
+      "status": "answered",
+      "selected": [
+        "min"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "FAC-Q4": "MINIMAL"
+      }
+    },
+    {
+      "questionId": "q-usage",
+      "ids": [
+        "FAC-Q5"
+      ],
+      "status": "answered",
+      "selected": [
+        "r10"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "FAC-Q5": "RESERVE-10"
+      }
+    }
+  ],
+  "block": "FACTORY DECISIONS\nFAC-Q1: READ-ONLY (note: nachi 2026-12-07 18:22 UTC answered READ-ONLY, HUB-AND-PC, L3, MINIMAL, RESERVE-10 (recommended on all))\nFAC-Q2: HUB-AND-PC\nFAC-Q3: L3\nFAC-Q4: MINIMAL\nFAC-Q5: RESERVE-10\n\nEnd of factory decisions."
+}

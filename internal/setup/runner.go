@@ -80,6 +80,9 @@ type Result struct {
 	RestartApp bool `json:"restartApp,omitempty"`
 	// Kept lists the data an uninstall left in place on purpose.
 	Kept []string `json:"kept,omitempty"`
+	// Notes are things a finished install wants the person to know (the AI reader record could not be written); they are also at the
+	// end of Message.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Step is one action of a plan.
@@ -285,6 +288,10 @@ func (r *Runner) Execute(ctx context.Context, p *Plan) Result {
 			res.ReadKey = p.readKey
 			res.RestartApp = p.appWasRunning
 			res.Message = doneMessage(p)
+			if len(p.notes) > 0 {
+				res.Notes = p.notes
+				res.Message += " " + strings.Join(p.notes, " ")
+			}
 			r.logf("done %s %s", p.Op, p.Version)
 			return res
 		}

@@ -16,10 +16,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dotnetdiag"
 	"api-audit-explorer/internal/sealedfile"
@@ -57,10 +60,17 @@ type deps struct {
 	handover func(ctx context.Context, id, pipe string) ([]byte, error)
 	// redisCheck tests a Redis password against this PC's Redis (set-redis-password). Nil means the real check.
 	redisCheck func(port int, user, password string) error
+	// redisCheckTLS is the same test when the encryption setting is on (set-redis-password with --redis-tls, or a saved tls.sealed). Nil means the
+	// real check. redisProbe is the optional PING test of set-redis-tls. Nil means the real one.
+	redisCheckTLS func(port int, user, password string, t bbredis.TLSSettings) error
+	redisProbe    func(port int, t bbredis.TLSSettings) error
 	// mongoCheck tests a Mongo login against this PC's Mongo (set-mongo-credentials). Nil means the real check.
 	mongoCheck mongoCheckFunc
 	// secretHandover fetches the typed Redis secret from the key keeper (set-redis-password --secret-handover); nil means the real fetch.
 	secretHandover func(ctx context.Context, id, pipe string) ([]byte, error)
+	// appHandover takes a typed login from the app's one-time pipe (set-redis-password and set-mongo-credentials with --app-pipe); nil means
+	// the real fetch.
+	appHandover func(ctx context.Context, pipe, nonce, kind string) ([]byte, error)
 	// confirmDir proves the SQL data folder for a saved login (see sqlLoginDir); nil means SQLManager.ConfirmLoginDir. Test seam.
 	confirmDir func(cfg blackbox.Config, configPath string) (string, error)
 	// vmProbe is the vm-probe reading. nil means the real PDH probe (BL-113).
@@ -88,7 +98,8 @@ type deps struct {
 	// diagProbe is the read-only .NET diagnostic probe (BL-110 step 1). Tests
 	// inject a fake; realDeps binds the real transport. Only the literal
 	// command diag-probe reaches it; the service entry points never do.
-	diagProbe func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	diagProbe     func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	restartStatus func(context.Context) []byte
 }
 
 func realDeps() deps {
@@ -103,10 +114,11 @@ func realDeps() deps {
 		// internal/setup's bbSvc adapter drops Account/SIDUnrestricted and would
 		// create the SQL service as LocalSystem. RevokeScript stays empty: the
 		// remove-sql command prints the script through the answer writer.
-		sqlMgr:    sqlMgr,
-		sqlRun:    runSQLServiceLoop,
-		diagProbe: realDiagProbe,
-		disk:      disk,
+		sqlMgr:        sqlMgr,
+		sqlRun:        runSQLServiceLoop,
+		diagProbe:     realDiagProbe,
+		restartStatus: readAppRestart,
+		disk:          disk,
 		exeDir: func() string {
 			p, err := blackbox.OSEnv{}.ExePath()
 			if err != nil {
@@ -271,18 +283,60 @@ func (a answer) failSQL(err error) int {
 	return exitFail
 }
 
+func firstShortFlag(args []string) string {
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		name, _, _ := strings.Cut(arg, "=")
+		if name, ok := strings.CutPrefix(name, "-"); ok {
+			name = strings.TrimPrefix(name, "-")
+			if len(name) == 1 && strings.Contains("acnt", name) {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+func rejectShortFlag(stderr io.Writer, cmd, name string) int {
+	if sub, ok := strings.CutPrefix(cmd, "config-"); ok {
+		cmd = "config " + sub
+	}
+	_, _ = fmt.Fprintf(stderr, "%s does not take -%s\n", cmd, name)
+	return exitUsage
+}
+
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
 		fmt.Fprintf(stderr, usageText, version)
 		return exitUsage
 	}
-	if args[0] == "help" {
+	cmd, rest := args[0], args[1:]
+	if cmd != "set-mongo-credentials" {
+		for _, arg := range rest {
+			if arg == "--" {
+				break
+			}
+			name, _, _ := strings.Cut(arg, "=")
+			if slices.Contains([]string{"--accept-remote", "-accept-remote", "--test-only", "-test-only"}, name) {
+				_, _ = fmt.Fprintf(stderr, "%s does not take %s\n", cmd, name)
+				return exitUsage
+			}
+		}
+	}
+	// These commands bypass the shared flag set below.
+	if slices.Contains([]string{"help", "-h", "--help", "version", "--version", "vm-probe", "diag-probe"}, cmd) {
+		if short := firstShortFlag(rest); short != "" {
+			return rejectShortFlag(stderr, cmd, short)
+		}
+	}
+	if cmd == "help" {
 		return runHelp(args[1:], stdout, stderr)
 	}
-	if args[0] == "-h" || args[0] == "--help" {
+	if cmd == "-h" || cmd == "--help" {
 		return runHelp(nil, stdout, stderr)
 	}
-	cmd, rest := args[0], args[1:]
 	if wantsHelp(rest) && printVerbHelp(stdout, cmd) {
 		return exitOK
 	}
@@ -301,6 +355,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if cmd == "config" {
 		sub, words, flags, ok := configSub(rest)
 		if !ok {
+			if short := firstShortFlag(rest); short != "" {
+				return rejectShortFlag(stderr, cmd, short)
+			}
 			_, _ = fmt.Fprintln(stderr, configUsage)
 			return exitUsage
 		}
@@ -322,9 +379,19 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	keeperPipe := fs.String("keeper-pipe", "", "the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)")
 	credStdin := fs.Bool("credential-stdin", false, "read the Redis user and password as JSON from standard input (set-redis-password)")
 	secretHandover := fs.String("secret-handover", "", "one-time id of a typed Redis secret the key keeper holds (set-redis-password)")
-	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this machine, host:port, without user or password (set-mongo-credentials)")
+	mongoAddress := fs.String("mongo-address", "", "the Mongo address, host:port, without user or password (set-mongo-credentials)")
 	authDB := fs.String("auth-db", "", "the Mongo authentication database, admin when empty (set-mongo-credentials)")
+	appPipe := fs.String("app-pipe", "", "internal, set by Unravis: the app's one-time pipe the login is taken from (set-redis-password, set-mongo-credentials)")
+	handoverNonce := fs.String("handover-nonce", "", "internal, set by Unravis: the one-time word said first on that pipe (with --app-pipe)")
+	mongoTLS := fs.String("mongo-tls", "off", "Mongo encryption (set-mongo-credentials): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --mongo-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust)")
+	mongoCAFile := fs.String("mongo-ca-file", "", "full path of the CA certificate file (PEM) for --mongo-tls custom; read by this command and kept in the sealed login (set-mongo-credentials)")
+	redisTLS := fs.String("redis-tls", "off", "Redis encryption (set-redis-password, set-redis-tls): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --redis-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust)")
+	redisCAFile := fs.String("redis-ca-file", "", "full path of the CA certificate file (PEM) for --redis-tls custom; read by this command and kept in the sealed setting (set-redis-password, set-redis-tls)")
+	redisServerName := fs.String("redis-server-name", "", "the server name on Redis's certificate, required with --redis-tls system or custom; the connection itself is always to 127.0.0.1 (set-redis-password, set-redis-tls)")
+	redisClear := fs.Bool("clear", false, "remove the saved Redis encryption setting (set-redis-tls)")
+	redisSkipTest := fs.Bool("skip-test", false, "save the Redis encryption setting without the PING test (set-redis-tls)")
 	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
+	var acceptRemote, mongoTestOnly bool
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
 	enableSQL := fs.Bool("enable", false, "start the SQL service when it is set up (setup-sql)")
 	loginStdin := fs.Bool("login-stdin", false, "read the SQL login from standard input (set-sql-login)")
@@ -335,7 +402,57 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	outName := fs.String("out", "", "bundle file name, without folder and .zip (bundle)")
 	every := fs.String("every", "", "how often a collector runs: seconds or 60s, 5m (config set)")
 	configSHA := fs.String("config-sha256", "", "SHA-256 of the settings file Unravis checked (install, apply)")
-	if err := fs.Parse(rest); err != nil {
+	// Short names for typing by hand on a server where nothing can be pasted (BL-1040).
+	type aliasTarget struct {
+		longName string
+		value    *string
+	}
+	var aliases map[string]aliasTarget
+	switch cmd {
+	case "set-mongo-credentials":
+		fs.BoolVar(&acceptRemote, "accept-remote", false, "accept the other-server warning for this Mongo address")
+		fs.BoolVar(&mongoTestOnly, "test-only", false, "test the Mongo login without saving it")
+		aliases = map[string]aliasTarget{
+			"a": {"mongo-address", mongoAddress},
+			"c": {"mongo-ca-file", mongoCAFile},
+			"t": {"mongo-tls", mongoTLS},
+		}
+	case "set-redis-password", "set-redis-tls":
+		aliases = map[string]aliasTarget{
+			"c": {"redis-ca-file", redisCAFile},
+			"n": {"redis-server-name", redisServerName},
+			"t": {"redis-tls", redisTLS},
+		}
+	}
+	shortNames := []string{"a", "c", "n", "t"}
+	for _, short := range shortNames {
+		if alias, ok := aliases[short]; ok {
+			fs.String(short, "", "short for --"+alias.longName)
+			continue
+		}
+		// Recognize an unsupported alias even when there is no value to parse.
+		fs.BoolFunc(short, "unsupported by this command", func(string) error { return nil })
+	}
+	parseErr := fs.Parse(rest)
+	typed := make(map[string]*flag.Flag)
+	fs.Visit(func(f *flag.Flag) { typed[f.Name] = f })
+	for _, short := range shortNames {
+		if typed[short] == nil {
+			continue
+		}
+		alias, ok := aliases[short]
+		if !ok {
+			return rejectShortFlag(stderr, cmd, short)
+		}
+		if typed[alias.longName] == nil {
+			*alias.value = typed[short].Value.String()
+		}
+	}
+	if parseErr != nil {
+		return exitUsage
+	}
+	if bad := appPipeUsage(cmd, *appPipe, *handoverNonce, *keeperPipe, *secretHandover, *credStdin); bad != "" {
+		_, _ = fmt.Fprintln(stderr, bad)
 		return exitUsage
 	}
 	if strings.HasPrefix(cmd, "config-") {
@@ -400,7 +517,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			}
 		}
 		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
-			cmd == "set-redis-password" || cmd == "clear-redis-password" ||
+			cmd == "set-redis-password" || cmd == "clear-redis-password" || cmd == "set-redis-tls" ||
 			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
 			// user can write to on a per-user install. Never take settings or a
@@ -566,6 +683,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if op.Verb == blackbox.OpKeepDays {
 			text += " " + keepDaysNote(res.Config.MaxGB)
 		}
+		if op.Verb == blackbox.OpProcessScope {
+			if lvl, _ := blackbox.ParseProcessScope(op.Scope); lvl.Value != "top10" {
+				text += " " + processScopeNote(op.Scope)
+			}
+		}
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
 		if changesSQLService(op) {
 			sqlRestarted, note := restartSQLAfterSettingChange(d, paths.ConfigPath)
@@ -650,9 +772,19 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		states := cfg.CollectorStates()
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
 	case "set-mongo-credentials", "clear-mongo-credentials":
-		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide})
-	case "set-redis-password", "clear-redis-password":
-		return runRedisPassword(cmd, paths.ConfigPath, d, ans, redisSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe})
+		explicitSource := typed["credential-stdin"] != nil || typed["secret-handover"] != nil || typed["keeper-pipe"] != nil || typed["app-pipe"] != nil || typed["handover-nonce"] != nil
+		explicitOff := (typed["mongo-tls"] != nil || typed["t"] != nil) && *mongoTLS == bbmongo.TLSModeOff
+		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, AcceptRemote: acceptRemote, TestOnly: mongoTestOnly, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce, ExplicitSource: explicitSource, ExplicitOff: explicitOff})
+	case "set-redis-password", "clear-redis-password", "set-redis-tls":
+		// Only a flag that was typed counts: the default "off" must not undo a saved setting.
+		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName}
+		if typed["redis-tls"] != nil || typed["t"] != nil {
+			tf.Mode = *redisTLS
+		}
+		if cmd == "set-redis-tls" {
+			return runRedisTLS(paths.ConfigPath, d, ans, tf, *redisClear, *redisSkipTest)
+		}
+		return runRedisPassword(cmd, paths.ConfigPath, d, ans, redisSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, AppPipe: *appPipe, Nonce: *handoverNonce}, tf)
 	case "snapshot":
 		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
 		if err != nil {
@@ -923,6 +1055,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: every %d s, keeps %d days, at most %.1f GB, folder %s\n", cfg.Name, cfg.IntervalSeconds, cfg.KeepDays, cfg.MaxGB, cfg.Folder)
 	b.WriteString(sqlShowText(cfg))
+	fmt.Fprintf(&b, "  record.processScope %s\n", cfg.Record.ProcessScopeName())
 	for _, s := range states {
 		state := "on"
 		switch {

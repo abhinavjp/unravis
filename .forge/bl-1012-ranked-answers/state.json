@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "item": "bl-1012-ranked-answers",
+  "title": "Ranked answers: what changed first and most (R2)",
+  "stage": "plan",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1012-ranked-answers/context.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:18:22.025Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:18:22.146Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:18:31.194Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:18:31.314Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1012-ranked-answers/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:18:31.435Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T11:18:31.556Z"
+    },
+    "plan": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1012-ranked-answers/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-08T11:18:31.678Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-08T12:00:41.968Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T12:00:41.968Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:04:06.785Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T11:04:06.785Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T11:04:06.785Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Ranked answers: what changed first and most (R2)"
+    },
+    {
+      "at": "2026-12-08T11:04:06.785Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-agent-grooming\",\"thread\":null,\"backlog\":[\"BL-1012\"]}"
+    },
+    {
+      "at": "2026-12-08T11:18:22.025Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-08T11:18:22.146Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-08T11:18:31.194Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "Backend only, no screen."
+    },
+    {
+      "at": "2026-12-08T11:18:31.314Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "Owner decisions D-1..D-4 are open in decisions.md; spec assumes the recommended answers and says what changes otherwise."
+    },
+    {
+      "at": "2026-12-08T11:18:31.435Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:18:31.556Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-08T11:18:31.678Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-08T11:18:31.802Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-08T12:00:41.968Z",
+      "event": "reopened",
+      "stage": "plan",
+      "detail": "R1 triage (ADV-26): preparation is finished before implementation (owner order 8 Dec). Spec and plan gate records kept; implement is pending, not active; the open owner decisions are the Status lines in decisions.md. Before: implement/discover:passed,prototype:not-needed,clarify:not-needed,spec:passed,plan:passed,implement:active,review:pending,merge:pending"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-agent-grooming",
+    "thread": null,
+    "backlog": [
+      "BL-1012"
+    ]
+  }
+}

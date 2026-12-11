@@ -72,9 +72,24 @@ var matrix = []Row{
 	{Op: "audit.slowest", Tool: "audit_get_slowest", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.breakdown", Tool: "audit_get_breakdown", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.activity", Tool: "audit_get_activity", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
+	// GAP-03 (BL-1075): 'unravis audit patterns' runs the MCP tool audit_get_patterns on the owner's bridge (the dashboard's own POST /api/patterns:
+	// stalls, episodes, volleys, onset minutes, quiet-gap bands, step change). Like sources.show it has no tool column: it is outside the ten tools
+	// a host grant reaches, and the person's own command line only. A host grant and an automation profile never reach it.
+	{Op: "audit.patterns", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-12 (BL-951): 'unravis sources show' and 'unravis sources coverage' run the MCP tool audit_get_source_coverage on the owner's bridge (the
+	// dashboard's own source routes). Read only, and the person's own command line only: a host grant and an automation profile never reach them.
+	{Op: "sources.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "sources.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// R6 (bulk source onboarding): saves audit sources as links to already-saved connections and opens nothing. A write, so it is the
 	// person at the command line only (dry run by default, --yes applies); an automation profile, the MCP and the sandbox never reach it.
 	{Op: "sources.import", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// OPS-R4b-5B: the AI-readable mark of a saved MongoDB link (sources ai-readable mark, unmark, list). Marking changes a security policy: which saved
+	// logins the AI reader may use. It is the person at the command line only (the key keeper also needs an administrator in a signed-in session);
+	// an automation profile, the MCP and the sandbox never reach it, and there is no MCP tool or Code mode function for it on purpose. The window
+	// has no toggle yet (OPS-UI, prototype first), so the GUI cell is closed too.
+	{Op: "sources.aireadable.mark", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "sources.aireadable.unmark", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "sources.aireadable.list", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -100,6 +115,22 @@ var matrix = []Row{
 	{Op: "ops.case.series", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.case.events", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.audit", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// OPS-R4b-5: the typed live read of one MongoDB source an administrator marked AI-readable, asked of the key keeper. It reads; the MCP tool
+	// ops_live and its Code Mode function run the same command line and are in no tier, like the other ops tools.
+	{Op: "ops.live", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// BL-1022: the logs and diagnostics reads of the reader. They read Unravis's own logs (scrubbed, marked untrusted, capped) and change nothing.
+	// The MCP tools logs_list, logs_tail, logs_search, diag_status and diag_bundle (and their Code Mode functions) run the same command line and are in
+	// no tier, like the other ops tools; the administrator-only logs are served by the ops rows only.
+	{Op: "ops.logs.list", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.logs.tail", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.logs.search", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.diag.status", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.diag.bundle", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "logs.list", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "logs.tail", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "logs.search", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "diag.status", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "diag.bundle", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BBM-1: the four read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events, blackbox_get_coverage) run on the unscoped MCP
 	// bridge: the stdio server of the person's own AI tool, Code Mode on that bridge, and (parity gap rows 33 to 35) the person's own
 	// command line ('unravis blackbox status | series | events | coverage'), which calls that same tool code on the owner's bridge. They are in no

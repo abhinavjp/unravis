@@ -37,9 +37,32 @@ var Areas = []string{AreaRecorder, AreaSQL, AreaRedis, AreaMongo, AreaDisk, Area
 
 // Item is one Blackbox of GET /api/blackbox.
 type Item struct {
-	ThisPC bool   `json:"thisPc"`
-	State  State  `json:"state"`
-	Facts  *Facts `json:"facts"`
+	ThisPC      bool        `json:"thisPc"`
+	State       State       `json:"state"`
+	Facts       *Facts      `json:"facts"`
+	Restarting  *Restarting `json:"restarting,omitempty"`
+	RestartNote string      `json:"restartNote,omitempty"`
+}
+
+// Restarting is the current app-initiated operation on the local recorder.
+type Restarting struct {
+	Since             time.Time `json:"since"`
+	Reason            string    `json:"reason"`
+	WaitingForWindows bool      `json:"waitingForWindows"`
+	ElapsedSeconds    int       `json:"elapsedSeconds"`
+	GraceSeconds      int       `json:"graceSeconds"`
+}
+
+const (
+	StateRestarting     = "restarting"
+	RestartGraceSeconds = 90
+)
+
+func (r Restarting) Message() string {
+	if r.WaitingForWindows {
+		return RestartWindows
+	}
+	return RestartMessage
 }
 
 // State is the recorder state of an item.
@@ -73,19 +96,21 @@ type SQLFacts struct {
 // ThisPC is the this-PC scan of the same answer: what the service manager and the recorder itself said about this machine. The scripts it
 // also carries are not decoded: the fix scripts come from FixFor.
 type ThisPC struct {
-	Installed       bool       `json:"installed"`
-	SQLInstalled    bool       `json:"sqlInstalled"`
-	SQLRunning      bool       `json:"sqlRunning"`
-	SQLShowGrant    bool       `json:"sqlShowGrant"`
-	RedisState      string     `json:"redisState"`
-	RedisSay        string     `json:"redisSay"`
-	RedisShowScript bool       `json:"redisShowScript"`
-	RedisLastOK     *time.Time `json:"redisLastOK"`
-	MongoState      string     `json:"mongoState"`
-	MongoSay        string     `json:"mongoSay"`
-	MongoShowScript bool       `json:"mongoShowScript"`
-	MongoLastOK     *time.Time `json:"mongoLastOK"`
-	Settings        *Settings  `json:"settings"`
+	Available       bool        `json:"available"`
+	Restarting      *Restarting `json:"restarting,omitempty"`
+	Installed       bool        `json:"installed"`
+	SQLInstalled    bool        `json:"sqlInstalled"`
+	SQLRunning      bool        `json:"sqlRunning"`
+	SQLShowGrant    bool        `json:"sqlShowGrant"`
+	RedisState      string      `json:"redisState"`
+	RedisSay        string      `json:"redisSay"`
+	RedisShowScript bool        `json:"redisShowScript"`
+	RedisLastOK     *time.Time  `json:"redisLastOK"`
+	MongoState      string      `json:"mongoState"`
+	MongoSay        string      `json:"mongoSay"`
+	MongoShowScript bool        `json:"mongoShowScript"`
+	MongoLastOK     *time.Time  `json:"mongoLastOK"`
+	Settings        *Settings   `json:"settings"`
 }
 
 // Settings is what the installed recorder runs with, cut to what the cards show.
@@ -151,6 +176,9 @@ func Build(it Item, pc ThisPC) []Card {
 		s = pc.Settings
 	}
 	cards := []*Card{recorderCard(it), sqlCard(it, pc), redisCard(it, s, pc), mongoCard(it, s, pc), diskCard(it), gapsCard(it), timeCard(), filesCard(it), sitesCard(s)}
+	if it.ThisPC && it.State.State == StateRestarting {
+		return restartCards(it, cards)
+	}
 	out := make([]Card, 0, len(cards))
 	for _, c := range cards {
 		if c == nil {
@@ -159,6 +187,35 @@ func Build(it Item, pc ThisPC) []Card {
 		c.Sub, c.Note = clean(c.Sub), clean(c.Note)
 		c.NeedsYou = (c.Tone == ToneBad || c.Tone == ToneWarn) && c.ID != cardSites && c.ID != AreaFiles
 		out = append(out, *c)
+	}
+	return out
+}
+
+func restartCards(it Item, cards []*Card) []Card {
+	message := RestartMessage
+	if it.Restarting != nil {
+		message = it.Restarting.Message()
+	}
+	out := []Card{{ID: AreaRecorder, Title: titleRecorder, Tone: ToneIdle, State: RestartHeadline, Note: message}}
+	names := []string{titleSQL, titleRedis, titleMongo, titleDisk, titleGaps, titleTime, titleFiles}
+	for i, area := range Areas[1:] {
+		card := cards[i+1]
+		if area != AreaTime && it.Facts == nil {
+			out = append(out, Card{ID: area, Title: names[i], Tone: ToneIdle, State: RestartFirstReading, Note: RestartFirstReading})
+			continue
+		}
+		if card == nil {
+			continue // a part that was not set up has no card in the normal answer either
+		}
+		if card.Tone == ToneBad || card.Tone == ToneWarn {
+			card.Tone = ToneIdle
+		}
+		card.Sub, card.Note = clean(card.Sub), clean(card.Note)
+		card.Button, card.Command, card.Steps = "", "", nil
+		out = append(out, *card)
+	}
+	if sites := cards[len(cards)-1]; it.Facts != nil && sites != nil {
+		out = append(out, *sites)
 	}
 	return out
 }
@@ -189,6 +246,20 @@ func ValidArea(a string) bool {
 
 // HeadlineOf is the one-line headline over the cards of one Blackbox.
 func HeadlineOf(cards []Card, it Item) Headline {
+	head := normalHeadline(cards, it)
+	if it.ThisPC && it.RestartNote == RestartedMessage {
+		head.Sub = RestartedMessage
+	}
+	return head
+}
+
+func normalHeadline(cards []Card, it Item) Headline {
+	if it.ThisPC && it.State.State == StateRestarting {
+		return Headline{Tone: ToneIdle, Text: cards[0].State, Sub: cards[0].Note}
+	}
+	if it.ThisPC && it.State.Detail == RestartUnreachable {
+		return Headline{Tone: ToneBad, Text: "Recorder Unreachable", Sub: RestartUnreachable}
+	}
 	var rec *Card
 	var need []Card
 	for i := range cards {

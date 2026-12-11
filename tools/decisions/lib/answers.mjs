@@ -24,7 +24,7 @@ function outFor(choice, id) {
 
 function lineText(q, a, id, first) {
   if (a.status === 'not-sure') return NOT_SURE;
-  if (a.status === 'custom') return id === first ? 'CUSTOM - ' + trunc(a.custom, 200) : 'CUSTOM - same as ' + first;
+  if (a.status === 'custom') return id === first ? 'CUSTOM - ' + one(a.custom) : 'CUSTOM - same as ' + first;
   if (q.kind === 'perItem') {
     const choice = choiceOf(q, a.perItem[id]);
     return choice ? outFor(choice, id) : NOT_ANSWERED;
@@ -48,7 +48,7 @@ export function buildAnswer(q, fields = {}) {
   a.custom = one(a.custom);
   const ids = questionIds(q);
   const out = {};
-  for (const id of ids) out[id] = lineText(q, a, id, ids[0]) + (id === ids[0] && a.note ? ` (note: ${trunc(a.note, 200)})` : '');
+  for (const id of ids) out[id] = lineText(q, a, id, ids[0]) + (id === ids[0] && a.note ? ` (note: ${one(a.note)})` : '');
   return { questionId: q.id, ids, status: a.status, selected: a.selected, perItem: a.perItem,
     exceptions: a.exceptions, custom: a.custom, note: a.note, out };
 }

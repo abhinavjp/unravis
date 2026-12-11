@@ -46,6 +46,7 @@ type bbFake struct {
 	facts      map[string]any                          // merged into the facts of the first item
 	extra      []map[string]any                        // more saved Blackboxes in the list, after the first
 	seriesFn   func(req map[string]any) map[string]any // when set, builds the series answer from the request body
+	restarting map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -150,7 +151,15 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 		for _, e := range f.extra {
 			list = append(list, e)
 		}
-		out = map[string]any{"items": list, "thisPc": map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"}, "canPack": true} // winok: planted text compared as a string, never opened as a path
+		pc := map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"} // winok: planted text compared as a string, never opened as a path
+		if f.restarting != nil {
+			pc["restarting"] = f.restarting
+			it := f.item()
+			it["restarting"] = f.restarting
+			it["state"] = map[string]any{"state": "restarting", "label": "Applying your change", "tone": "idle", "detail": "The recorder is restarting. This usually takes under a minute."}
+			list[0] = it
+		}
+		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
 	case "POST /api/blackbox/" + bbTestID + "/series":
@@ -370,7 +379,7 @@ func TestBlackboxBoundsAreRefusedBeforeAnyRequest(t *testing.T) {
 		"5 groups":           {"blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{"host", "http", "iis", "tcp", "vm"}})},
 		"no groups":          {"blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{}})},
 		"groups missing":     {"blackbox_get_series", bbArgsOf(map[string]any{"id": bbTestID, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"})},
-		"unknown group":      {"blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{"redis"}})},
+		"unknown group":      {"blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{"nope"}})},
 		"unknown field":      {"blackbox_get_series", bbSeriesArgs(map[string]any{"shape": "m4"})},
 		"width field":        {"blackbox_get_series", bbSeriesArgs(map[string]any{"width": 600})},
 		"events unknown":     {"blackbox_get_events", bbArgsOf(map[string]any{"id": bbTestID, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z", "points": 5})},
@@ -402,7 +411,7 @@ func TestBlackboxBoundsAreRefusedBeforeAnyRequest(t *testing.T) {
 
 func TestBBGroupsAreTheRealSeriesGroups(t *testing.T) {
 	// From internal/server/blackbox_series.go: "host" for the core measurements, bbSeriesGroups, and bbDmvGroup. "processes" is this tool's own.
-	real := []string{"host", "http", "iis", "iisLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps"}
+	real := []string{"host", "http", "iis", "iisLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters"}
 	if got := strings.Join(bbSeriesGroupNames, ","); got != strings.Join(real, ",")+",processes" {
 		t.Errorf("groups: %s", got)
 	}
@@ -423,6 +432,28 @@ func TestBBSQLSeriesSelectorsReachLinesAfterOtherSQLMetrics(t *testing.T) {
 		if len(lines) != 1 || lines[0].(map[string]any)["key"] != f.sqlKeys[i] || out["truncated"] != false {
 			t.Fatalf("%s returned %v, truncated=%v", selector, lines, out["truncated"])
 		}
+	}
+}
+
+// BL-1074: the five recorder groups the chart screens read answer on this door (and so on the command line and Code Mode, which run it).
+func TestBBNewRecorderGroupsAnswer(t *testing.T) {
+	for _, g := range []string{"redis", "mongo", "mongoOps", "sqlLog", "extraCounters"} {
+		f := newBBFake(t)
+		f.nLines, f.lineGroup = 3, g
+		res, err := f.bridge().call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{g}}))
+		if err != nil {
+			t.Fatalf("%s refused: %v", g, err)
+		}
+		out := bbRoundTrip(t, res)
+		lines := out["lines"].([]any)
+		if len(lines) != 3 || lines[0].(map[string]any)["group"] != g {
+			t.Errorf("%s: lines %v", g, lines)
+		}
+	}
+	// Redis still shares the 4 group and 40 line caps with every other group.
+	f := newBBFake(t)
+	if _, err := f.bridge().call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{"redis", "mongo", "mongoOps", "sqlLog", "extraCounters"}})); err == nil {
+		t.Error("five groups accepted")
 	}
 }
 

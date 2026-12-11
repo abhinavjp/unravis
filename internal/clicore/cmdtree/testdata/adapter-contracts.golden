@@ -6,6 +6,7 @@ operation audit.breakdown | Live query.
 operation audit.compare | Live query.
 operation audit.groups | Cached, no query.
 operation audit.guide | Cached, no query.
+operation audit.patterns | Live query.
 operation audit.requests | Live query.
 operation audit.slowest | Live query.
 operation audit.timeline | Cached, no query.
@@ -29,7 +30,12 @@ operation code.run | Run one script in the app's code mode, in its sandbox, over
 operation code.types | Print what a code-mode script can use: the TypeScript typings of its tools, the hash of the tool list they ...
 operation connections.forget.plan | Says whether a saved connection of that kind has that name, and removes nothing (applied is always false).
 operation connections.list | The connections the Unravis app has saved, by kind, name, host, port and user.
+operation diag.bundle | The status page plus the newest scrubbed lines of every readable log on this PC, in one answer to hand to w...
+operation diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
 operation doctor | Check this command line and its link to the running app: its version and place, the app program, and whethe...
+operation logs.list | Say which of Unravis's logs exist on this PC and can be read by this account (app, crash, setup, blackbox),...
+operation logs.search | Find the newest lines of one log on this PC that contain a literal text, scrubbed of secrets and marked unt...
+operation logs.tail | Show the newest lines of one log on this PC, oldest first, scrubbed of secrets and marked untrusted.
 operation ops.audit | The recorded audit: the events of the readable cases of the shared install in a UTC window of at most 24 ho...
 operation ops.blackbox | Read this server's Blackbox recording files for a UTC window of at most 24 hours (7 days with summary): one...
 operation ops.case.events | List the events of one case in a UTC window of at most 24 hours, oldest first: id, source, kind, start, end...
@@ -37,29 +43,40 @@ operation ops.case.list | List the cases found in the case files of the shared i
 operation ops.case.series | Count the events of one case per time bucket and source in a UTC window of at most 24 hours: cells {start, ...
 operation ops.case.show | Show one case by id: its state and whether it is locked, and for a readable case its title (untrusted), cre...
 operation ops.coverage | Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metri...
+operation ops.diag.bundle | The status page plus the newest scrubbed lines of every readable log on this server, the administrator-only...
+operation ops.diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
+operation ops.live | One typed read of one saved MongoDB audit source that an administrator marked AI-readable, asked of the key...
+operation ops.logs.list | Say which of Unravis's logs exist on this server, the administrator-only audit logs included and can be rea...
+operation ops.logs.search | Find the newest lines of one log on this server, the administrator-only audit logs included that contain a ...
+operation ops.logs.tail | Show the newest lines of one log on this server, the administrator-only audit logs included, oldest first, ...
 operation ops.version | Say which version of the ops reader this is, its fixed caps and load limits, and the verbs it has.
 operation schema | List the operations, or describe one: its input, output and errors.
 operation servers.browse | The files of one folder of a server: name, size in bytes and write time.
 operation servers.list | Every server saved in the Servers screen: name, host, how it is reached (route, transports, Salt machine id...
 operation servers.plan | Plans a pull of one saved folder without doing it: which files a pull would copy, which it would skip and w...
+operation sources.aireadable.list | List the saved MongoDB links by id and label and say which are marked AI-readable, with the marked database...
+operation sources.aireadable.mark | Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one database, one collection a...
+operation sources.aireadable.unmark | Take the AI-readable mark away from one saved MongoDB link, so the AI reader is refused for it.
+operation sources.coverage | Read how complete one connected audit source is for a window of at most 31 days: per kind and day, how many...
 operation sources.import | Save many audit sources at once as links to connections that are already saved in the app (apply false is a...
 operation sources.list | Cached, no query.
+operation sources.show | Read what one connected audit source holds, through the app's own source routes: documents and the newest o...
 operation version | Print the version of the command line and the protocol it speaks.
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 native app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
 native blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
-native blackbox.coverage | 633aecf556a281e4d555fbb0bf520fb8f4df51bd87817a69ec9a5838d9b18c1b
+native blackbox.coverage | 373a1f1d5dc6fb11eaad2af2bf552bb8d05688995c1c9ed2eff3397f15118940
 native blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 native blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
 native blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
-native blackbox.record.get | 3ef0597b2af136743dedb4855c772a7d620240706d974bcb8e1148806eb86b6d
-native blackbox.record.plan | 31a061e97370b478d655ec712a6d37cee1a0c0ab4bbd40f09b22a91b89371234
-native blackbox.series | 3f86e2811fb13e019426694ccadc88146e20abaa24067d581084b2db3bd65139
-native blackbox.status | e382f569e4fbe18063c9930462057212df4a99c792dc6a8326249a75c56b7066
+native blackbox.record.get | 62e9decf8ad3c4ae62f4cb8a220a1f91b2927f8799fd85efb753ce893d5cecbd
+native blackbox.record.plan | 654628130307ae6d633679ccbdffd9987905ad47ceb416b6ba53097c6389afa4
+native blackbox.series | 8daf8b551cc323bee68a344af0d78436440af6e63914763d438c3332477274bc
+native blackbox.status | 72a63af40573e0676cbbd5d317a0896b38152956f5f1f2baa3c81c1904d33121
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 native cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
@@ -67,7 +84,12 @@ native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf7
 native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
 native connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
 native connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
+native diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
+native diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
 native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
+native logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
+native logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
+native logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
 native ops.audit | 99ef734656272927decdea19f0a8ebb529491e8554610162f5e0df4f77d06e11
 native ops.blackbox | dee148ac7302f1251b5d78779db08d9f9259e91c795cfcbd99d2ce841792d9e6
 native ops.case.events | ec55244f2a668b68e03e7e92933c897b8283a76e13e56f0d45d657deee78c928
@@ -75,37 +97,49 @@ native ops.case.list | 710a2e1bc0d5ba355ea52dd414335c56e67a983007679b8ed8551c89d
 native ops.case.series | 8ce25efc4ef036b1cf220d10da3a46f3f56a60f14b12ba16d7e51337164851c0
 native ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767edc0860ea
 native ops.coverage | 4006c8c6b137c7d6b80d1650dd37f6cfe9e1cf26d2faeb60a08cbb76c12ba27d
+native ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
+native ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
+native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
+native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
+native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
+native ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
 native ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 native servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
 native servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
 native servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693f09ac0
+native sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
+native sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
+native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
+native sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 native sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
+native sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 native version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 schema app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 schema app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 schema app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
 schema audit.activity | 70d4f60ef6304b85317a3336021b60a89cf3d38ccb8989fc9236bdfb2e29c55e
 schema audit.breakdown | 0186e0cf844c680d6b63471b7e2c90fed79f352b0341cd618008b1495fad9cf5
-schema audit.compare | 7c24d544632eca491c5e7b6a0f13ad153da761d608ec407d13473b88c5c2e87b
-schema audit.groups | e28ec1ab2bb75ea70c4748e792372213c40b8357136d7c4a50086d6cbfdffeeb
+schema audit.compare | d8790f1b052a43c6ff2164fc1d70d23cfdd2a65c6fe2aed168fc08efadfcae47
+schema audit.groups | 8b99e85c755f60d8a15c4a182aeb11e991df1cf0b6cd902acaa729a0617558ab
 schema audit.guide | 55efa9942d65a17fa93231bb641fdd7c570a6aec682015ded604305c17a9ba52
+schema audit.patterns | 8338ba9c9c114155bdcbaabe34b913f36fd00e4737f4ca05eacee880bbd86a88
 schema audit.requests | 6124577e893fd8eb664ba92ae0b8eb1e6c829f3eb4e330734109b735628e20b8
 schema audit.slowest | 8015bb4598661661098fba55e42204f7cc6ec2335f5da6a7f562028c60d3c0c0
 schema audit.timeline | 0e2e4c3e44786e946a23dfb8b768e9548e0ada4340708e3a0a33100c8358ba9d
 schema audit.timelines.compare | 000ceae4540b529184eda3299b85903a4abeaab590001596395ff8e605ffea2c
 schema blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
-schema blackbox.coverage | 633aecf556a281e4d555fbb0bf520fb8f4df51bd87817a69ec9a5838d9b18c1b
+schema blackbox.coverage | 373a1f1d5dc6fb11eaad2af2bf552bb8d05688995c1c9ed2eff3397f15118940
 schema blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 schema blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
 schema blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
-schema blackbox.record.get | 3ef0597b2af136743dedb4855c772a7d620240706d974bcb8e1148806eb86b6d
-schema blackbox.record.plan | 31a061e97370b478d655ec712a6d37cee1a0c0ab4bbd40f09b22a91b89371234
-schema blackbox.series | 3f86e2811fb13e019426694ccadc88146e20abaa24067d581084b2db3bd65139
-schema blackbox.status | e382f569e4fbe18063c9930462057212df4a99c792dc6a8326249a75c56b7066
+schema blackbox.record.get | 62e9decf8ad3c4ae62f4cb8a220a1f91b2927f8799fd85efb753ce893d5cecbd
+schema blackbox.record.plan | 654628130307ae6d633679ccbdffd9987905ad47ceb416b6ba53097c6389afa4
+schema blackbox.series | 8daf8b551cc323bee68a344af0d78436440af6e63914763d438c3332477274bc
+schema blackbox.status | 72a63af40573e0676cbbd5d317a0896b38152956f5f1f2baa3c81c1904d33121
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
@@ -113,7 +147,12 @@ schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf7
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
 schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
 schema connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
+schema diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
+schema diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
+schema logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
+schema logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
+schema logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
 schema ops.audit | 99ef734656272927decdea19f0a8ebb529491e8554610162f5e0df4f77d06e11
 schema ops.blackbox | dee148ac7302f1251b5d78779db08d9f9259e91c795cfcbd99d2ce841792d9e6
 schema ops.case.events | ec55244f2a668b68e03e7e92933c897b8283a76e13e56f0d45d657deee78c928
@@ -121,19 +160,30 @@ schema ops.case.list | 710a2e1bc0d5ba355ea52dd414335c56e67a983007679b8ed8551c89d
 schema ops.case.series | 8ce25efc4ef036b1cf220d10da3a46f3f56a60f14b12ba16d7e51337164851c0
 schema ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767edc0860ea
 schema ops.coverage | 4006c8c6b137c7d6b80d1650dd37f6cfe9e1cf26d2faeb60a08cbb76c12ba27d
+schema ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
+schema ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
+schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
+schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
+schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
+schema ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
 schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
 schema servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
 schema servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693f09ac0
+schema sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
+schema sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
+schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
+schema sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
 schema sources.list | e5bbabbdb5308b8c92efae70ec5b2a77d8c8c3acebde9fc293d038ce96a787b1
+schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 schema version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 mcp audit_get_activity | d8c54cc4007b466d1a0aa059698372a997f352f860f5135dd212d6c7f52c0949
 mcp audit_get_guide | 540436cc1dc47abe082e8648943a42a10de714713a6b529cb2e0482413eac124
 mcp audit_list_sources | f7a35478474f751b229197efb64076c5b2b94a2441b54c564cf2945277edb122
-mcp audit_compare | 9d99aa23781c182d8addedb5b383875c1a007c93bf63bbd018545a52c4ef7c7d
-mcp audit_get_groups | 911b26c463e12ea7acaaf75d6ebfe7e2cfa3678e1644ee1b0e37a18f71e6dc2d
+mcp audit_compare | 759072933e95a224c3aeded4a3b2dfb55ebf2d9c0a652a749028a5dfc78c402f
+mcp audit_get_groups | 7f3da1bad183756261bd4c80da159b47a1f2005441a3b4e3db533e435b0e73d5
 mcp audit_get_timeline | 3a3fae15e2124c6ae9830aaf19830d2656bc41f40e7f137a847e45350c3b2512
 mcp audit_compare_timelines | 95ff17b571afcaef73fc7d384de0a0bed42f698dbedfcfba882bb1431e817e6e
 mcp audit_get_requests | 8943f9b276fdfe111d96ffcd52603dc0a7d42a7e2e3f321ceb22f7e9a1a9b5b8
@@ -152,7 +202,13 @@ matrix audit.requests | gui=allow human=allow auto=scoped mcp=scoped sandbox=den
 matrix audit.slowest | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_slowest
 matrix audit.breakdown | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_breakdown
 matrix audit.activity | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_activity
+matrix audit.patterns | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.import | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.aireadable.mark | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.aireadable.unmark | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.aireadable.list | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix doctor | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -171,6 +227,17 @@ matrix ops.case.show | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.series | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.events | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.audit | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.live | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.logs.list | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.logs.tail | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.logs.search | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.diag.status | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.diag.bundle | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix logs.list | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix logs.tail | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix logs.search | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix diag.status | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix diag.bundle | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -222,6 +289,7 @@ command audit.breakdown | unravis audit breakdown
 command audit.compare | unravis audit compare
 command audit.groups | unravis audit groups
 command audit.guide | unravis audit guide
+command audit.patterns | unravis audit patterns
 command audit.requests | unravis audit requests
 command audit.slowest | unravis audit slowest
 command audit.timeline | unravis audit timeline
@@ -245,7 +313,12 @@ command code.run | unravis code run
 command code.types | unravis code types
 command connections.forget.plan | unravis connections forget
 command connections.list | unravis connections list
+command diag.bundle | unravis diag bundle
+command diag.status | unravis diag status
 command doctor | unravis doctor
+command logs.list | unravis logs list
+command logs.search | unravis logs search
+command logs.tail | unravis logs tail
 command ops.audit | unravis ops audit
 command ops.blackbox | unravis ops blackbox
 command ops.case.events | unravis ops case events
@@ -253,11 +326,22 @@ command ops.case.list | unravis ops case list
 command ops.case.series | unravis ops case series
 command ops.case.show | unravis ops case show
 command ops.coverage | unravis ops coverage
+command ops.diag.bundle | unravis ops diag bundle
+command ops.diag.status | unravis ops diag status
+command ops.live | unravis ops live
+command ops.logs.list | unravis ops logs list
+command ops.logs.search | unravis ops logs search
+command ops.logs.tail | unravis ops logs tail
 command ops.version | unravis ops version
 command schema | unravis schema
 command servers.browse | unravis servers browse
 command servers.list | unravis servers list
 command servers.plan | unravis servers plan
+command sources.aireadable.list | unravis sources ai-readable list
+command sources.aireadable.mark | unravis sources ai-readable mark
+command sources.aireadable.unmark | unravis sources ai-readable unmark
+command sources.coverage | unravis sources coverage
 command sources.import | unravis sources import-list
 command sources.list | unravis sources list
+command sources.show | unravis sources show
 command version | unravis version

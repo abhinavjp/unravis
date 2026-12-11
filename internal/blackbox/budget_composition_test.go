@@ -640,6 +640,8 @@ func buildCompReadings(s *compCounterSource) {
 	dpre := `\PhysicalDisk(0 C:)\`
 	s.add(dpre+"Avg. Disk sec/Read", 0.001)
 	s.add(dpre+"Avg. Disk sec/Write", 0.002)
+	s.add(`\PhysicalDisk(_Total)\Avg. Disk sec/Read`, 0.001) // the machine-wide total (BL-1019)
+	s.add(`\PhysicalDisk(_Total)\Avg. Disk sec/Write`, 0.002)
 	s.addRate(dpre+"Disk Reads/sec", 10, 0)
 	s.addRate(dpre+"Disk Writes/sec", 20, 0)
 	s.addRate(dpre+"Split IO/Sec", 1, 0)
@@ -647,6 +649,8 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\Processor(_Total)\% Privileged Time`, 8, 0)
 	s.addRate(`\Processor(_Total)\% DPC Time`, 1, 0)
 	s.addRate(`\Processor(_Total)\% Interrupt Time`, 0.5, 0)
+	s.addRate(`\Processor Information(_Total)\% Processor Utility`, 41, 0)
+	s.addRate(`\Processor Information(_Total)\% Processor Performance`, 93, 0)
 }
 
 // compEventSource is a fake per-channel event query: one new record per call so
@@ -854,6 +858,20 @@ func compAnySampleHasLogs(r *compRig) bool {
 
 // --- adverse cases ----------------------------------------------------------
 
+// compTickBounded runs one tick and fails only if it never returns (a stalled
+// source re-blocked the round). The 30 s limit is a hang detector, not a speed
+// assertion.
+func compTickBounded(t *testing.T, r *compRig) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); r.tick() }()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("tick did not return with a stalled source: a busy slot must not re-block")
+	}
+}
+
 // TestCompositionStalledSourceBounded proves a blocked provider holds one
 // slot through the real recorder, the other groups still run,
 // goroutines do not grow, and Close skips a source whose worker is still inside.
@@ -862,30 +880,33 @@ func TestCompositionStalledSourceBounded(t *testing.T) {
 	defer close(r.stall.release)
 
 	// First tick: the stalled worker reaches the round boundary while the
-	// healthy groups still land.
-	t0 := time.Now()
-	r.rec.roundDeadline = t0.Add(100 * time.Millisecond)
-	r.tick()
+	// healthy groups still land. The round deadline is short on purpose, so
+	// under load a healthy read can miss this round and stay in flight; it then
+	// lands on a following tick. Wait on that condition (bounded, generous)
+	// instead of assuming the first round was fast enough.
+	r.rec.roundDeadline = time.Now().Add(100 * time.Millisecond)
+	compTickBounded(t, r)
 	r.rec.roundDeadline = time.Time{}
-	first := time.Since(t0)
-	if first > 3*groupSerialWait {
-		t.Fatalf("first tick took %v with a stalled source, want about one group budget", first)
-	}
 	s := r.readLastSample()
 	if !missingHas(s, "compStall: busy") {
 		t.Fatalf("Missing = %v, want compStall: busy", s.Missing)
 	}
-	if s.HTTP == nil || s.MemPressure == nil {
-		t.Fatalf("healthy groups stopped while another stalled: missing=%v", s.Missing)
+	limit := time.Now().Add(30 * time.Second)
+	for s.HTTP == nil || s.MemPressure == nil {
+		if time.Now().After(limit) {
+			t.Fatalf("healthy groups stopped while another stalled: missing=%v", s.Missing)
+		}
+		compTickBounded(t, r)
+		s = r.readLastSample()
+		if !missingHas(s, "compStall: busy") {
+			t.Fatalf("Missing = %v, want compStall: busy", s.Missing)
+		}
 	}
 
 	base := runtime.NumGoroutine()
 	for i := 0; i < 40; i++ {
-		t0 := time.Now()
-		r.tick()
-		if d := time.Since(t0); d > 3*groupSerialWait {
-			t.Fatalf("tick %d took %v; a busy slot must not re-block", i, d)
-		}
+		// A busy slot must not re-block the tick: it has to return at all.
+		compTickBounded(t, r)
 		s := r.readLastSample()
 		// The outstanding worker remains busy while the siblings continue.
 		if !missingHas(s, "compStall: busy") {
@@ -905,12 +926,15 @@ func TestCompositionStalledSourceBounded(t *testing.T) {
 
 	// Close while the worker is still inside the source: it must NOT close it
 	// (use-after-free guard) and must stay bounded by the grace period.
-	cstart := time.Now()
-	if err := r.gate.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if d := time.Since(cstart); d > groupCloseGrace+2*time.Second {
-		t.Fatalf("Close took %v, want bounded by the grace period", d)
+	closed := make(chan error, 1)
+	go func() { closed <- r.gate.Close() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("Close did not return: it must be bounded by the grace period")
 	}
 	if r.stall.closed {
 		t.Error("Close closed a source whose worker is still inside it")

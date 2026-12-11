@@ -597,7 +597,11 @@ func TestOpsRecordingsFolderComesFromThePublicSettingsCopyOnly(t *testing.T) {
 
 func TestOpsBlackboxNoRecordingIsNotFoundWithFixedWordsAndNoPath(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "no-such-folder-Zq81")
-	empty := t.TempDir()
+	// A folder name that cannot appear by chance in the error text: t.TempDir() ends in a counter such as "002", which a request id can contain.
+	empty := filepath.Join(t.TempDir(), "empty-folder-Zq82")
+	if err := os.Mkdir(empty, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for name, dir := range map[string]string{"missing folder": missing, "folder with no manifest": empty} {
 		t.Run(name, func(t *testing.T) {
 			e := newOpsEnv(t)
@@ -776,14 +780,24 @@ func TestOpsCoverageStaleIsTrueAtTenMinutesAndFalseAtOne(t *testing.T) {
 			if d["stale"] != c.stale || d["lagSeconds"] != c.lag || d["newest"] != "2026-12-01T12:59:40Z" {
 				t.Errorf("stale %v lag %v newest %v", d["stale"], d["lagSeconds"], d["newest"])
 			}
-			var host map[string]any
+			types := map[string]map[string]any{}
 			for _, dt := range d["dataTypes"].([]any) {
-				if m := dt.(map[string]any); m["type"] == "host_metrics" {
-					host = m
-				}
+				m := dt.(map[string]any)
+				types[m["type"].(string)] = m
 			}
+			host := types["host_metrics"]
 			if host == nil || host["stale"] != c.stale || host["lagSeconds"] != c.lag {
 				t.Errorf("host_metrics %v", host)
+			}
+			// BL-1076: the sparse types follow the host heartbeat, whatever their own newest record is (hours old in this recording);
+			// processes keep their own 5 minute rule and are stale here because their newest record is old.
+			for _, kind := range []string{"events", "sql"} {
+				if m := types[kind]; m == nil || m["stale"] != c.stale {
+					t.Errorf("%s stale %v, want %v (the host heartbeat)", kind, m, c.stale)
+				}
+			}
+			if p := types["processes"]; p == nil || p["stale"] != true {
+				t.Errorf("processes %v", p)
 			}
 		})
 	}

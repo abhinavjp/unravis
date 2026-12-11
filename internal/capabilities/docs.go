@@ -45,16 +45,16 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"credentials and connection details: only labels and ids come back"},
 	},
 	"audit_compare": {
-		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns ranked groups and a resultId.",
+		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns groups ranked by extra waiting (sort impact, the screen's order) and a resultId, plus the screen's first-view fields: overview, per-API rollups, load windows, request volume, timings and warnings.",
 		Needs:   []string{"app", "sources"},
-		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":60},"limit":20}`,
-		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes"},
+		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":60},"limit":20,"sort":"impact"}`,
+		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit_get_groups": {
 		Summary: "Page, search and sort the groups of the latest comparison. No new query on the sources.",
 		Needs:   []string{"result"},
-		Example: `{"resultId":"<resultId>","limit":20,"sort":"p95_delta_ms"}`,
+		Example: `{"resultId":"<resultId>","limit":20,"sort":"impact"}`,
 		Limits:  []string{"20 groups a page by default"},
 	},
 	"audit_get_timeline": {
@@ -95,6 +95,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","limit":50}`,
 		Limits:  []string{"window of at most 24 hours", "newest first; follow the cursor"},
 	},
+	"audit_get_patterns": {
+		Summary: "Find the repeating slow episodes of the sources in one window, as the Patterns panel does: stalls, episodes, repeat volleys, the minute of the hour they start, quiet-gap bands, and the step change with a suggested split day. No reference window is needed; the step change has its own (stepStart and stepEnd).",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T06:00:00Z","end":"2026-12-02T06:00:00Z","stallMs":30000}`,
+		Limits:  []string{"window of at most 7 days", "step change window of at most 120 days, whole days", "idleGaps and the step change are not run on a live source", "at most 200 stalls, 60 episodes and 40 findings shown; answerCounts has the full counts"},
+		Refuses: []string{"record ids, URLs, payloads, IP addresses and user agents; user ids read hidden-<rank> unless the person allowed identifiers"},
+	},
 	"blackbox_get_status": {
 		Summary: "List the saved Blackboxes and how each recorder is doing, or check one by id or by host name. Each comes with its Open status: a headline and the eight cards in plain words, each with what is wrong and what to do. Give area to keep one card.",
 		Needs:   []string{"app", "blackbox"},
@@ -103,7 +110,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_series": {
-		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups. A stretch with no reading is a gap with a recordId, never zero.",
+		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
@@ -117,7 +124,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
 	},
 	"blackbox_get_coverage": {
-		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale when the newest record is older than 5 minutes.",
+		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale (host metrics and processes: newest record older than 5 minutes; events and sql: only when the host heartbeat is stale).",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01"}`,
 		Limits:  []string{"id or host, not both; neither lists every Blackbox from the recorders' own status", "the detail reads the last 24 hours and uses up to 3 Blackbox calls", "at most 6 Blackbox calls a minute, one at a time"},
@@ -221,6 +228,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
 	},
+	"audit_get_source_coverage": {
+		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"source":"payroll-prod","start":"2026-12-01T00:00:00Z","end":"2026-12-08T00:00:00Z","sections":["stats","coverage"]}`,
+		Limits:  []string{"a coverage window of at most 31 days", "at most 100 field paths, 100 schema fields and 200 coverage rows (truncated says so)", "at most 30 source coverage calls a minute, one at a time"},
+		Refuses: []string{"document values, request payloads and any change to a source"},
+	},
 	"ops_blackbox": {
 		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
 		Needs:   []string{"app", "ops"},
@@ -235,6 +249,39 @@ var toolDocs = map[string]toolDoc{
 		Summary: "Read the case files of this PC's shared install through the one-shot read-only reader (unravis ops case): list the cases, show one, count a case's events per bucket (series) or list them (events). Only a case sealed with the machine key can be read; others answer locked. A case the app has open answers case-in-use (partial); 12 calls a minute. No event text, keys or paths.",
 		Needs:   []string{"app", "ops"},
 		Example: `{"action":"list"}`,
+	},
+	"ops_live": {
+		Summary: "Run one typed read on a MongoDB audit source an administrator marked AI-readable, asked of the Unravis key keeper through the one-shot read-only reader (unravis ops live): analyze, requests, slowest, activity, breakdown, coverage, stats or rollup for a UTC window of at most 24 hours. The keeper answers only for a marked source and the operations the mark allows (every refusal is the same sentence); you never give a password, a query or a path. Controller and action names in the answer are scrubbed and untrusted data; the answer must fit about 96 KiB; 12 calls a minute. Not checked against a real source yet.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"source":"0a1b2c3d","op":"analyze","from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z"}`,
+		Refuses: []string{"a source that is not marked AI-readable, an operation the mark does not allow, query text, passwords, files and paths"},
+	},
+	"logs_list": {
+		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
+		Needs:   []string{"ops"},
+		Example: `{}`,
+	},
+	"logs_tail": {
+		Summary: "Read the newest lines of one Unravis log (app, crash, setup or blackbox), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
+		Needs:   []string{"ops"},
+		Example: `{"kind":"app","lines":100,"level":"warn"}`,
+		Refuses: []string{"a path, a file name or a pattern (a log is named by its kind and a file by its number)", "the administrator-only logs"},
+	},
+	"logs_search": {
+		Summary: "Find the lines of one Unravis log that hold some text (a literal, any letter case), newest first within the caps, through the read-only command line (unravis logs search). Searched on the scrubbed text, so a secret cannot be found by searching for it. Same filters and caps as logs_tail.",
+		Needs:   []string{"ops"},
+		Example: `{"kind":"app","text":"error","since":"2026-12-09T08:00:00Z"}`,
+		Refuses: []string{"a pattern or a regular expression (the text is a literal)", "the administrator-only logs"},
+	},
+	"diag_status": {
+		Summary: "One page of plain findings about the health of Unravis on this PC (ok, warn, fail or unknown): the version, whether the app is running, the logs and their size, recent errors and crashes, and the free disk space, through the read-only command line (unravis diag status). Reads no line of a log.",
+		Needs:   []string{"ops"},
+		Example: `{}`,
+	},
+	"diag_bundle": {
+		Summary: "One document for an AI that is helping: the diag_status findings and the newest lines of every log this account can read (default 50 each, at most 200), scrubbed and untrusted, through the read-only command line (unravis diag bundle). Read within one 8 MiB budget; coverage partial says a cap cut it.",
+		Needs:   []string{"ops"},
+		Example: `{"linesPerLog":50}`,
 	},
 	"ops_audit": {
 		Summary: "Read the recorded audit through the one-shot read-only reader (unravis ops audit): the events of all readable cases of this PC's shared install in a UTC window, merged by time, with the outcome per case. Window at most 24 hours; the newest 20 cases; 12 calls a minute. No event text.",
@@ -311,6 +358,62 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"window of at most 24 hours, ending no later than now", "the newest 20 readable cases of the shared install; at most 5000 events in all, 2 MiB printed and 60 seconds", "a case that is in use is listed in-use and not read: partial answer, exit 7", "recorded audit means the events of cases only"},
 		Refuses: []string{"any folder path or key (the reader never asks for one)", "the history store (it holds saved connections) and any live source: --live is not built", "cases sealed with the master key or their own key: listed as locked, never read"},
 	},
+	"ops live": {
+		NoApp:   true,
+		Example: "unravis ops live --source 0a1b2c3d --op analyze --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "one typed read of one saved MongoDB source an administrator marked AI-readable; the key keeper caps it at 500 rows, 50 groups, 2 MiB and 60 seconds", "2 MiB printed and 60 seconds on the reader side; a cap cuts the answer to partial with exit 7"},
+		Refuses: []string{"query text, passwords, files and paths (there is no option for them)", "a source that is not marked, an operation the mark does not allow, or a caller the keeper does not trust: one fixed sentence, exit 4", "a user, address, browser, payload or record text (the keeper never sends them)"},
+	},
+	"logs list": {
+		NoApp:   true,
+		Example: "unravis logs list --json",
+	},
+	"logs tail": {
+		NoApp:   true,
+		Example: "unravis logs tail --kind app --lines 100 --level warn --json",
+		Limits:  []string{"at most 500 lines, 8 MiB read, 2 MiB out and 2 KiB a line; a cap cut gives a partial answer, exit 7"},
+		Refuses: []string{"a path, a file name or a pattern", "the administrator-only logs (unravis ops logs reads them)"},
+	},
+	"logs search": {
+		NoApp:   true,
+		Example: "unravis logs search --kind app --text timeout --json",
+		Limits:  []string{"a literal of 2 to 128 characters; at most 500 lines, 8 MiB read and 2 MiB out; a cap cut gives a partial answer, exit 7"},
+		Refuses: []string{"a pattern or a regular expression", "the administrator-only logs"},
+	},
+	"diag status": {
+		NoApp:   true,
+		Example: "unravis diag status --json",
+	},
+	"diag bundle": {
+		NoApp:   true,
+		Example: "unravis diag bundle --lines-per-log 50 --json",
+		Limits:  []string{"at most 200 lines of each log, all within one 8 MiB read and 2 MiB out budget; a cap cut gives a partial answer, exit 7"},
+	},
+	"ops logs list": {
+		NoApp:   true,
+		Example: "unravis ops logs list --json",
+	},
+	"ops logs tail": {
+		NoApp:   true,
+		Example: "unravis ops logs tail --kind ops-audit --lines 50 --json",
+		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
+		Refuses: []string{"a path, a file name or a pattern", "any field of an audit line that is not on the allow-list of its log"},
+	},
+	"ops logs search": {
+		NoApp:   true,
+		Example: "unravis ops logs search --kind ops-audit --text denied --json",
+		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
+		Refuses: []string{"a pattern or a regular expression", "any field of an audit line that is not on the allow-list of its log"},
+	},
+	"ops diag status": {
+		NoApp:   true,
+		Example: "unravis ops diag status --json",
+	},
+	"ops diag bundle": {
+		NoApp:   true,
+		Example: "unravis ops diag bundle --lines-per-log 50 --json",
+		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
+	},
 	"ops version": {
 		Example: "unravis ops version -o json",
 		NoApp:   true,
@@ -341,6 +444,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis audit requests --result-id <resultId> --api-key <apiKey> -o jsonl",
 		Limits:  []string{"newest first", "with -o jsonl: at most 1000 rows and 64 MiB by default (--max-rows, --max-bytes)"},
 		Refuses: []string{"payloads, raw URLs, IP addresses, user agents and headers"},
+	},
+	"audit patterns": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit patterns --source <source-id> --start 2026-12-01T06:00:00Z --end 2026-12-02T06:00:00Z --stall-ms 30000 -o json",
+		Limits:  []string{"window of at most 7 days", "the step change (--step-start and --step-end, the one extra window) covers at most 120 whole days", "--idle-gaps and the step change are not run on a live source", "at most 200 stalls, 60 episodes and 40 findings shown"},
+		Refuses: []string{"record ids, URLs, payloads, IP addresses and user agents; user ids are hidden unless the app was started with --mcp-allow-identifiers"},
 	},
 	"audit slowest": {
 		Needs:   []string{"result"},
@@ -488,9 +597,38 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
+	"sources show": {
+		Needs:   []string{"sources"},
+		Example: "unravis sources show payroll-prod -o json",
+		Limits:  []string{"at most 100 field paths and 100 schema fields", "at most 30 source calls a minute, one at a time"},
+		Refuses: []string{"document values and any change to a source"},
+	},
+	"sources coverage": {
+		Needs:   []string{"sources"},
+		Example: "unravis sources coverage payroll-prod --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z -o json",
+		Limits:  []string{"a window of at most 31 days", "at most 200 coverage rows", "a live source refuses the census unless the app runs with --allow-broad-scans"},
+		Refuses: []string{"document values and any change to a source"},
+	},
 	"sources list": {
 		Example: "unravis sources list -o json",
 		Refuses: []string{"credentials and connection details: only labels and ids come back"},
+	},
+	"sources ai-readable list": {
+		Example: "unravis sources ai-readable list -o json",
+		Limits:  []string{"at most 64 marks; the saved links are listed by id and label only", "asks the key keeper of this PC; the person who signed in to Windows only (not SYSTEM or Salt)"},
+		Refuses: []string{"an address, user, password or any other saved sign-in detail (only id and label come back; the label is scrubbed and the answer is marked untrusted)"},
+	},
+	"sources ai-readable mark": {
+		Example: "unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops analyze,requests -o json",
+		Changes: "marks one saved MongoDB link as readable by the AI reader (unravis ops live), for one database, one collection and the typed reads you list, in the key keeper's sealed policy (an earlier mark of the same link is replaced)",
+		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper; any process with an elevated token in a signed-in session can run it, so never run an AI agent in an elevated terminal", "at most 64 marked links; the mark reads as unmarked when the saved link is saved again with other settings", "a person's command only: there is no MCP tool and no Code mode function for it, because it changes a security policy"},
+		Refuses: []string{"a password, secret, address or path (there is no option for them)", "a database or collection name that looks like an address or has a forbidden character", "an operation that is not one of the eight typed reads"},
+	},
+	"sources ai-readable unmark": {
+		Example: "unravis sources ai-readable unmark --source 0a1b2c3d -o json",
+		Changes: "takes the AI-readable mark away from one saved MongoDB link in the key keeper's sealed policy; the saved link itself is not changed",
+		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper; any process with an elevated token in a signed-in session can run it, so never run an AI agent in an elevated terminal", "a link that was not marked is not an error", "a person's command only: there is no MCP tool and no Code mode function for it"},
+		Refuses: []string{"a password, secret, address or path (there is no option for them)"},
 	},
 	"sources import-list": {
 		Needs:   []string{"app", "saved_connection"},

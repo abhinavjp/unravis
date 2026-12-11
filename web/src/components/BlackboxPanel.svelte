@@ -35,9 +35,8 @@
   import MongoConnect from './BlackboxMongoConnect.svelte';
   import ChangeStep from './BlackboxChangeStep.svelte';
   import WhyLine from './BlackboxWhyLine.svelte';
-  import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
-  import { connectStepFromCards, firstAccessCard, fullStepsFor, markConnectSeen, markTourSeen, withConnectStep, type TourStep } from '../lib/blackboxTour';
+  import { connectStepFromCards, firstAccessCard, fullStepsFor, markConnectSeen, markTourSeen, shouldOpenConnect, tourIsOpen, withConnectStep, type TourStep } from '../lib/blackboxTour';
   import { stripParts, techCards } from '../lib/blackboxStatus';
   import { areaCards, headlineOf, type StatusArea } from '../lib/blackboxAreas';
   import { fetchDrives } from '../lib/blackboxDrives';
@@ -142,6 +141,15 @@
   });
   // A request nobody picked up (the list never loaded) must not start a tour the next time the panel opens.
   $effect(() => () => { tourRequest.pending = false; tourRequest.connectOnly = false; });
+  // First visit: opening a server's status pop-up shows the one Connect step once per server and recording start. Not over another tour or dialog.
+  function maybeStartConnect(id: string) {
+    if (fullSteps || tourIsOpen() || chartsFor || placeOpen || redisOpen || mongoOpen) return;
+    const item = statusItem();
+    const first = item?.facts?.firstSample;
+    const step = connectStepOf(item);
+    if (!item || item.id !== id || !first || !step || !shouldOpenConnect(item.id, first)) return;
+    beginTour([step], { item, charts: false, statusId: id, openedPanel: false, connect: true }, null);
+  }
   // Puts the layer a step needs in place. Layers are not stacked: the status pop-up and the charts are closed again when a step needs a layer below them.
   async function fullPrepare(step: TourStep) {
     const item = fullRun?.item ?? null;
@@ -354,6 +362,8 @@
       scanNote = T.goneFromList;
       return;
     }
+    await tick();
+    maybeStartConnect(id);
   }
   async function scan() {
     if (scanning) return;
@@ -576,7 +586,6 @@
       <button type="button" class="secondary-button" data-recorder-tool="remove" disabled={!!working} onclick={() => show({ kind: 'remove', id: item.id })}>{item.thisPc && item.state.state !== 'not-placed' ? T.remove : T.removeForget}</button>
       <button type="button" class="secondary-button" data-recorder-tool="case" onclick={() => openTool(item, 'case')}>{T.caseUseTitle}</button>
       {#if item.facts}
-        {#if item.facts.lastSample}<button type="button" class="secondary-button" data-recorder-tool="charts" aria-describedby="bb-charts-hint" onclick={() => { chartsFor = item; }}>{BBC_TEXT.open}</button>{/if}
         <button type="button" class="secondary-button" data-recorder-tool="host" onclick={() => openTool(item, 'host')}>{T.hostTitle}</button>
       {/if}
       {#if item.state.state !== 'not-found' && item.state.state !== 'not-placed' && item.state.state !== 'unreachable'}
@@ -584,7 +593,6 @@
       {/if}
       <button type="button" class="secondary-button" data-recorder-tool="tutorial" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget, connectStepOf(item) !== null)}>{TT.start}</button>
     </div>
-    {#if item.facts?.lastSample}<p class="bb-note" id="bb-charts-hint">{BBC_TEXT.openHint}</p>{/if}
     {#if item.thisPc && applyWhy && item.state.state !== 'not-placed'}<p class="bb-note bb-reason" id="bb-row-apply-why">{applyWhy}</p>{/if}
     {#if feedbackFor === item.id && view.kind === 'list'}{@render feedback()}{/if}
   </div>
@@ -643,7 +651,7 @@
           {#each items as item (item.id)}
             {@const last = shortReading(item.facts?.lastSample)}
             <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
-              <StatusRow {item} {last} cards={cardsFor(item)} onOpen={() => show({ kind: 'status', id: item.id })} />
+              <StatusRow {item} {last} cards={cardsFor(item)} onOpen={() => show({ kind: 'status', id: item.id })} onCharts={() => { chartsFor = item; }} />
               <details class="bb-more" open={expandedRecorder === item.id} ontoggle={(e) => {
                 if (e.currentTarget.open) expandedRecorder = item.id;
                 else if (expandedRecorder === item.id) expandedRecorder = null;
@@ -661,7 +669,7 @@
       {#key current.id}
         <StatusDialog item={current} cards={activeCards} headline={headlineOf(activeCards, current, shortReading(current.facts?.lastSample))}
           initial={savedRedis ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} pc={thisPc} helpScripts={list?.helpScripts}
-          zone={zoneLabel()} when={shortReading} onClose={closePop} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
+          zone={zoneLabel()} when={shortReading} onClose={closePop} onCharts={() => { if (current) chartsFor = current; }} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
           session={current.thisPc ? localStatus : {}} disks={current.thisPc ? disks : null} onDisks={readDisks} />
       {/key}
     {/if}

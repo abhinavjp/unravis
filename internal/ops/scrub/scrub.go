@@ -57,6 +57,29 @@ func Clean(s string, limit int) (out string) {
 	return cut(s, limit)
 }
 
+// CleanLine is Clean for one line of a stream that is read in order: c carries what a line leaves open for the next ones (a block
+// scalar, a value on the next line, a quoted value), so a secret whose key is on an earlier line is still masked. A reader that does not
+// start at the top of a file must feed Carry some lines BEFORE the first one it shows and throw their output away (BL-1022). Like Clean it
+// fails closed: a panic, or a line longer than MaxInput, gives Withheld.
+func CleanLine(c *secretscrub.Carry, s string, limit int) (out string) {
+	defer func() {
+		if recover() != nil {
+			out = Withheld
+		}
+	}()
+	if limit <= 0 {
+		limit = 2000
+	}
+	if len(s) > MaxInput {
+		return Withheld
+	}
+	s = strings.ToValidUTF8(s, "�")
+	s = stripControls(s)
+	s = secretscrub.MaskURLUserinfo(s, Mask)
+	s = c.Line(s, Mask)
+	return cut(s, limit)
+}
+
 // chain is Chain; a test replaces it to prove Clean fails closed when the scrubber panics.
 var chain = Chain
 

@@ -1,0 +1,22 @@
+# Design gate: blackbox-status-charts prototype
+
+Prototype: `web/prototype/blackbox-status-charts-PROTOTYPE.html` (copy of the approved status prototype plus the Open charts doorway). Research: `docs/prototypes/research/blackbox-status-to-charts.md`. Analysis: `blackbox-status-charts-analysis.md`.
+
+## Run 1 (7 Dec 2026, after the hub build, before any fix)
+
+Precheck (`tools/prototypes/precheck.mjs`): FAIL 0, WARN 7 (axe-core not installed; five hidden-state warnings and one empty gap, all on the app shell and the base prototype, not on the new buttons). First screen 107 words (budget 120). Dead buttons 0. Console errors none. Overflow none at 390 and 1440.
+
+Impeccable read-through (critique and audit of rendered 1440 and 390, dark and light dialog): hierarchy holds, one outlined button per place, icon plus words, focus returns to the opener, Esc closes only the charts, 44px target at 390, caption 12px matches existing hint size. No open finding.
+
+AI Slop audit (`audit-ai-design-slop`, rendered 1440 and 390, states: has readings, None yet, charts stand-in):
+
+| Priority | Class | Finding | Action |
+|---|---|---|---|
+| P1 | Quality defect | In "None yet" the row and headline still said "Last reading 3 Dec, 16:14" and the card said "Last read ...", while the button said charts wait for the first reading: contradicting facts | Fixed: the three strings read "No reading yet" in that state |
+| P2 | Quality defect | Stand-in charts drawn at 460px in a 600px dialog, ragged right edge | Fixed: charts fill the dialog width |
+| P3 | Slop pattern | None: no gradients, glows, extra cards or icons; the stand-in is flat, labelled, and uses existing tokens | none |
+
+Unknowns: light-theme headline banner at 390 not screenshotted (same tokens as dark); the real charts pop-up is not drawn.
+
+## Run 2 (after goldfish round 1 fixes) and Run 3 (final, after round 2 fixes)
+Precheck: FAIL 0, WARN 7 (same shell warnings), first screen 107 words. Re-ran the slop read on the changed parts: disabled button (dashed, 45% opacity, caption in full text colour, also the tooltip), the charts note (now the prototype's own yellow marker), chart titles in plain words, axis end "Latest", charts fill the dialog at 1440 and 390. Esc, backdrop click and focus return tested in Chromium: only the charts close, the status pop-up stays. No open P0 or P1.

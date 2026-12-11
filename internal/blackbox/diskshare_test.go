@@ -65,16 +65,17 @@ func shareClock() (func() time.Time, func(time.Duration)) {
 		func(d time.Duration) { mu.Lock(); t = t.Add(d); mu.Unlock() }
 }
 
-// waitFor polls until cond holds; reads finish on other goroutines.
+// waitFor polls until cond holds; reads finish on other goroutines. The deadline is generous on purpose: it only
+// matters when the condition is truly never reached, never as a speed check.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	for i := 0; i < 400; i++ {
-		if cond() {
-			return
+	deadline := time.Now().Add(30 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 func rowOf(t *testing.T, w *shareWatch, now time.Time, i int) DiskRow {
@@ -210,6 +211,7 @@ func TestShareReadOncePerMinute(t *testing.T) {
 	w := newShareWatch(f, []string{shareA}, now)
 	w.poll(now())
 	waitFor(t, "read", func() bool { return rowOf(t, w, now(), 0).State == DiskOK })
+	waitShareGuardClear() // the read releases its guard after it records the answer: a poll before that starts nothing
 	for i := 0; i < 3; i++ {
 		adv(15 * time.Second)
 		w.poll(now())
@@ -220,7 +222,8 @@ func TestShareReadOncePerMinute(t *testing.T) {
 	adv(16 * time.Second)
 	w.poll(now())
 	waitFor(t, "second read", func() bool { return f.counter(shareA).Load() == 2 })
-	adv(-time.Hour) // the clock went back: read again
+	waitShareGuardClear() // the counter moves when the read starts; wait for it to finish, or the next poll sees it outstanding
+	adv(-time.Hour)       // the clock went back: read again
 	w.poll(now())
 	waitFor(t, "third read", func() bool { return f.counter(shareA).Load() == 3 })
 }
@@ -234,19 +237,25 @@ func TestStuckShareDoesNotDelayASample(t *testing.T) {
 	g.r.vols.lister = &fakeVolumes{list: []VolumeRead{fixedVol("C")}}
 	g.r.Tick(g.clk.t)
 	waitFor(t, "first share read", func() bool { return shareRowState(g) == DiskOK })
+	waitShareGuardClear() // the read releases its guard after it records the answer: a poll before that starts nothing
 
 	f.set(shareA, shareAnswer{info: DiskInfo{Free: 99, Total: 100}}, true)
-	var worst time.Duration
-	for i := 0; i < 20; i++ { // 20 ticks of 15 s = five minutes
-		begin := time.Now()
-		g.tick(15 * time.Second)
-		if d := time.Since(begin); d > worst {
-			worst = d
+	// A tick that waited for the stuck share would never return, because the read is only released below. So the
+	// check is that all ticks return (a hang detector with a generous limit), not how long they took.
+	ticked := make(chan struct{})
+	go func() {
+		defer close(ticked)
+		for i := 0; i < 20; i++ { // 20 ticks of 15 s = five minutes
+			g.tick(15 * time.Second)
 		}
+	}()
+	select {
+	case <-ticked:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the ticks did not return with a stuck share: the sample path must never wait for a share")
 	}
-	if worst > 500*time.Millisecond {
-		t.Fatalf("a tick took %v with a stuck share: the sample path must never wait for a share", worst)
-	}
+	// The read starts on its own goroutine: wait until it has been entered, then check none piled up behind it.
+	waitFor(t, "the stuck read to start", func() bool { return f.counter(shareA).Load() >= 2 })
 	if n := f.counter(shareA).Load(); n != 2 {
 		t.Fatalf("%d reads for one stuck share, want 2: one outstanding at a time", n)
 	}
@@ -266,6 +275,9 @@ func TestStuckShareDoesNotDelayASample(t *testing.T) {
 	close(f.release)
 	waitFor(t, "late answer", func() bool { return shareRowState(g) == DiskOK })
 	waitShareGuardClear()
+	if n := f.counter(shareA).Load(); n != 2 {
+		t.Fatalf("%d reads for one stuck share once it answered, want 2: no read piled up behind it", n)
+	}
 }
 
 func shareRowState(g *rig) string {

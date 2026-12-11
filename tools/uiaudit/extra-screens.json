@@ -635,13 +635,16 @@
           "click": "role=button[name=\"Open status: web-a\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         },
         {
-          "click": "role=button[name=/charts/i]"
+          "click": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         },
         {
-          "waitFor": "role=dialog"
+          "click": "role=button[name=\"Open charts: web-a\"s]"
+        },
+        {
+          "waitFor": "role=dialog[name=\"Charts: web-a\"s]"
         }
       ]
     },
@@ -673,13 +676,16 @@
           "click": "role=button[name=\"Open status: web-a\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         },
         {
-          "click": "role=button[name=/charts/i]"
+          "click": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
         },
         {
-          "waitFor": "role=dialog"
+          "click": "role=button[name=\"Open charts: web-a\"s]"
+        },
+        {
+          "waitFor": "role=dialog[name=\"Charts: web-a\"s]"
         },
         {
           "when": "narrow",
@@ -1231,8 +1237,8 @@
         },
         {
           "fill": [
-            "role=textbox[name=/Redis address/]",
-            "cache-1:6379"
+            "role=textbox[name=\"Server\"s]",
+            "cache-1"
           ]
         },
         {
@@ -1281,8 +1287,8 @@
         },
         {
           "fill": [
-            "role=textbox[name=/Redis address/]",
-            "cache-1:6379"
+            "role=textbox[name=\"Server\"s]",
+            "cache-1"
           ]
         },
         {
@@ -1380,7 +1386,16 @@
           "click": "role=button[name=\"Open status: web-a\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "waitFor": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
+        },
+        {
+          "click": "role=dialog[name=\"web-a This PC\"s] >> .pop-head >> role=button[name=\"Close\"s]"
+        },
+        {
+          "click": "li.bb-row:has(button[aria-label=\"Open status: web-a\"]) > details.bb-more > summary:text-is(\"More about this recorder\")"
+        },
+        {
+          "click": "role=button[name=\"Collect SQL data\"s]"
         },
         {
           "waitFor": "role=heading[name=\"Collect SQL data\"]"

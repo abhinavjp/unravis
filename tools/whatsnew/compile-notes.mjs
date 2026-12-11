@@ -42,7 +42,7 @@ function parse(argv) {
 }
 
 function gitSubjects(repoDir, tag) {
-  const r = spawnSync('git', ['-C', repoDir, 'log', tag + '..HEAD', '--no-merges', '--reverse', '--pretty=format:%s'], { encoding: 'utf8' });
+  const r = spawnSync('git', ['-C', repoDir, 'log', tag + '..HEAD', '--no-merges', '--reverse', '--pretty=format:%s'], { windowsHide: true, encoding: 'utf8' });
   if (r.status !== 0) throw new Error('git log ' + tag + '..HEAD failed: ' + (r.stderr || '').trim());
   return plainSubjects(r.stdout.split(/\r?\n/));
 }
@@ -56,24 +56,31 @@ export function screenIdsOf(repoDir) {
 export function compile(o) {
   const fragments = loadFragments(o.fragments, screenIdsOf(o.repo));
   const existing = existsSync(o.notes) ? JSON.parse(readFileSync(o.notes, 'utf8').replace(/^﻿/, '')) : null;
-  const has = existing?.releases?.some((r) => String(r.version).replace(/^v/i, '') === o.version);
-  if (!fragments.length && has) return { changed: false, message: 'Version ' + o.version + ' already has its notes and there are no fragments: nothing to do.' };
+  const matchesVersion = (r) => String(r.version).replace(/^v/i, '') === o.version;
+  const prepared = existing?.releases?.find(matchesVersion);
+  function check(entry) {
+    const problems = problemsInEntry(entry, (p) => !o.checkFiles || existsSync(join(o.repo, 'web', 'public', p)));
+    if (problems.length) throw new Error('The notes for ' + o.version + ' in ' + o.notes + ' are not right:\n  ' + problems.join('\n  '));
+  }
+  if (!fragments.length && prepared) {
+    check(prepared);
+    return { changed: false, message: 'Version ' + o.version + ' already has its notes and there are no fragments: nothing to do.' };
+  }
   const subjects = o.sinceTag ? gitSubjects(o.repo, o.sinceTag) : [];
   const entry = buildEntry({ version: o.version, date: o.date, fragments, subjects });
-  const problems = problemsInEntry(entry, (p) => !o.checkFiles || existsSync(join(o.repo, 'web', 'public', p)));
-  if (problems.length) throw new Error('The notes for ' + o.version + ' are not right:\n  ' + problems.join('\n  '));
   const merged = mergeNotes(existing, entry);
+  const now = merged.releases.find(matchesVersion);
+  check(now);
   const text = JSON.stringify(merged, null, 2) + '\n';
-  if (has && JSON.stringify(existing) === JSON.stringify(merged)) {
+  if (prepared && JSON.stringify(existing) === JSON.stringify(merged)) {
     if (!o.dry && o.consume) for (const f of fragments) unlinkSync(join(o.fragments, f.file));
     return { changed: false, message: 'Version ' + o.version + ' already has all of these notes: nothing to add.' };
   }
-  const now = merged.releases.find((r) => String(r.version).replace(/^v/i, '') === o.version);
   if (!o.dry) {
     writeFileSync(o.notes, text);
     if (o.consume) for (const f of fragments) unlinkSync(join(o.fragments, f.file));
   }
-  return { changed: true, entry, fragments: fragments.length, message: (o.dry ? 'Would write' : 'Wrote') + ' notes for ' + o.version + (has ? ' (merged into its earlier entry)' : '') + ': ' + now.highlights.length + ' highlight(s), ' + now.highlights.filter((h) => h.image).length + ' with a picture, ' + now.changes.length + ' change line(s).' };
+  return { changed: true, entry, fragments: fragments.length, message: (o.dry ? 'Would write' : 'Wrote') + ' notes for ' + o.version + (prepared ? ' (merged into its earlier entry)' : '') + ': ' + now.highlights.length + ' highlight(s), ' + now.highlights.filter((h) => h.image).length + ' with a picture, ' + now.changes.length + ' change line(s).' };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

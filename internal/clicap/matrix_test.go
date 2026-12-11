@@ -80,7 +80,8 @@ func TestCasesAndAdminAreHumanOnly(t *testing.T) {
 func TestAutomationMayOnlyRunAuditToolsSourcesAndStatus(t *testing.T) {
 	want := map[string]Access{"sources.list": Scoped, "app.status": Allow}
 	for _, r := range Rows() {
-		if strings.HasPrefix(r.Op, "audit.") {
+		// audit.patterns (GAP-03) has no tool column: it is the person's own command line only, like sources.show.
+		if strings.HasPrefix(r.Op, "audit.") && r.Tool != "" {
 			want[r.Op] = Scoped
 		}
 	}
@@ -279,45 +280,59 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		a, s, d, n = Allow, Scoped, Deny, NA
 	)
 	golden := map[string][5]Access{
-		"version":                 {n, a, n, n, n},
-		"schema":                  {n, a, n, n, n},
-		"capabilities":            {n, a, n, n, n},
-		"sources.list":            {a, a, s, s, d},
-		"audit.guide":             {a, a, s, s, d},
-		"audit.compare":           {a, a, s, s, d},
-		"audit.groups":            {a, a, s, s, d},
-		"audit.timeline":          {a, a, s, s, d},
-		"audit.timelines.compare": {a, a, s, s, d},
-		"audit.requests":          {a, a, s, s, d},
-		"audit.slowest":           {a, a, s, s, d},
-		"audit.breakdown":         {a, a, s, s, d},
-		"audit.activity":          {a, a, s, s, d},
-		"sources.import":          {d, a, d, d, d},
-		"cases.list":              {a, a, d, d, d},
-		"cases.show":              {a, a, d, d, d},
-		"doctor":                  {n, a, d, d, d},
-		"app.status":              {n, a, a, d, d},
-		"app.start":               {n, a, d, d, d},
-		"app.stop":                {n, a, d, d, d},
-		"grant.list":              {a, a, d, d, d},
-		"grant.approve":           {a, a, d, d, d},
-		"grant.revoke":            {a, a, d, d, d},
-		"blackbox.inspect":        {n, a, n, n, n},
-		"ops.version":             {n, a, n, n, n},
-		"ops.blackbox":            {n, a, n, n, n},
-		"ops.coverage":            {n, a, n, n, n},
-		"ops.case.list":           {n, a, n, n, n},
-		"ops.case.show":           {n, a, n, n, n},
-		"ops.case.series":         {n, a, n, n, n},
-		"ops.case.events":         {n, a, n, n, n},
-		"ops.audit":               {n, a, n, n, n},
-		"code.run":                {d, a, d, d, d},
-		"code.types":              {d, a, d, d, d},
-		"code.replay":             {d, d, d, d, d},
+		"version":                   {n, a, n, n, n},
+		"schema":                    {n, a, n, n, n},
+		"capabilities":              {n, a, n, n, n},
+		"sources.list":              {a, a, s, s, d},
+		"audit.guide":               {a, a, s, s, d},
+		"audit.compare":             {a, a, s, s, d},
+		"audit.groups":              {a, a, s, s, d},
+		"audit.timeline":            {a, a, s, s, d},
+		"audit.timelines.compare":   {a, a, s, s, d},
+		"audit.requests":            {a, a, s, s, d},
+		"audit.slowest":             {a, a, s, s, d},
+		"audit.breakdown":           {a, a, s, s, d},
+		"audit.activity":            {a, a, s, s, d},
+		"sources.import":            {d, a, d, d, d},
+		"sources.aireadable.mark":   {d, a, d, d, d},
+		"sources.aireadable.unmark": {d, a, d, d, d},
+		"sources.aireadable.list":   {d, a, d, d, d},
+		"cases.list":                {a, a, d, d, d},
+		"cases.show":                {a, a, d, d, d},
+		"doctor":                    {n, a, d, d, d},
+		"app.status":                {n, a, a, d, d},
+		"app.start":                 {n, a, d, d, d},
+		"app.stop":                  {n, a, d, d, d},
+		"grant.list":                {a, a, d, d, d},
+		"grant.approve":             {a, a, d, d, d},
+		"grant.revoke":              {a, a, d, d, d},
+		"blackbox.inspect":          {n, a, n, n, n},
+		"ops.version":               {n, a, n, n, n},
+		"ops.blackbox":              {n, a, n, n, n},
+		"ops.coverage":              {n, a, n, n, n},
+		"ops.case.list":             {n, a, n, n, n},
+		"ops.case.show":             {n, a, n, n, n},
+		"ops.case.series":           {n, a, n, n, n},
+		"ops.case.events":           {n, a, n, n, n},
+		"ops.audit":                 {n, a, n, n, n},
+		"ops.live":                  {n, a, n, n, n},
+		"ops.logs.list":             {n, a, n, n, n},
+		"ops.logs.tail":             {n, a, n, n, n},
+		"ops.logs.search":           {n, a, n, n, n},
+		"ops.diag.status":           {n, a, n, n, n},
+		"ops.diag.bundle":           {n, a, n, n, n},
+		"logs.list":                 {n, a, d, d, d},
+		"logs.tail":                 {n, a, d, d, d},
+		"logs.search":               {n, a, d, d, d},
+		"diag.status":               {n, a, d, d, d},
+		"diag.bundle":               {n, a, d, d, d},
+		"code.run":                  {d, a, d, d, d},
+		"code.types":                {d, a, d, d, d},
+		"code.replay":               {d, d, d, d, d},
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {
@@ -338,7 +353,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 // opsReadVerbs are the only operations an "ops." row may name: the one-shot reader of a server has read verbs and nothing else. The
 // matrix has no write column, so this is the guard that no ops verb becomes a write: a new ops row must be added here by a person who
 // has read what it does.
-var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.case.list": true, "ops.case.show": true, "ops.case.series": true, "ops.case.events": true, "ops.audit": true}
+var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.case.list": true, "ops.case.show": true, "ops.case.series": true, "ops.case.events": true, "ops.audit": true, "ops.live": true, "ops.logs.list": true, "ops.logs.tail": true, "ops.logs.search": true, "ops.diag.status": true, "ops.diag.bundle": true}
 
 func TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces(t *testing.T) {
 	found := 0

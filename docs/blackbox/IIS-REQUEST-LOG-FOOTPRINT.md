@@ -130,3 +130,18 @@ The 500 requests/s by 8 sites row is 36.5 ms, 4% over the prototype's 35 ms targ
 - Nothing was measured end to end (a recorder run writing samples) or on physical storage traffic and filesystem read-ahead.
 - Rows written to the old file after the second look at a rollover can still be missed.
 - The Unravis timeline importer (`internal/importer/bbsource`) does not read this group yet, and the Blackbox screens do not list it (no approved prototype); it is read through the series route (`--group iisLog`).
+
+## Left-out numbers (BL-1002)
+
+The recorder writes `leftOut` with site counts for non-daily W3C logs (`notDaily`), disabled logging (`off`) and central logging (`central`). When every site is excluded by its logging settings, the group records the counts without site rows. Samples omit `leftOut` when there are no exclusions.
+
+The `leftOut` budget is at most 64 added bytes per marshalled sample and zero additional allocations per round on the steady path with no exclusions. `TestIISLogLeftOutSampleBytes` measured 60 added bytes using the largest count width permitted by the configuration file size. The `iisLog` row of `TestPerGroupFootprintBudget` measured the following on Windows amd64 with Go 1.27.4:
+
+| Revision | Bytes per round | Allocations per round |
+|---|---:|---:|
+| Base (`d3827fab656a4cb9a269768e1714c87255d096c1`) | 24,520 | 140 |
+| With BL-1002 left-out counts | 23,493 | 140 |
+
+A second post-change measurement recorded 22,473 bytes and 140 allocations per round. The packet's 24,200-byte check also failed on one post-change run. The standing budget is 44,000 bytes and 290 allocations per round.
+
+The read cap still applies, and the `throttled` marker behaviour is unchanged.

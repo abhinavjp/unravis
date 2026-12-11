@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "item": "rc84-bl1002-p02-demo-iis",
+  "title": "BL-1002 P-02: demo recording carries IIS request-log and pool-queue rows",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T18:21:25.534Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T18:21:25.534Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-08T18:21:25.534Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T18:21:25.534Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-08T18:21:25.534Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b345245"
+          ],
+          "rev": "b345245bffe252af6b48a7581292b75c040b46b5",
+          "at": "2026-12-08T18:21:26.571Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b345245"
+          ],
+          "rev": "b345245bffe252af6b48a7581292b75c040b46b5",
+          "at": "2026-12-08T18:21:44.050Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:71909a1"
+          ],
+          "rev": "71909a19d195177bf6166dd3c59266957afeea2c",
+          "at": "2026-12-08T19:13:25.385Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:71909a1"
+          ],
+          "rev": "71909a19d195177bf6166dd3c59266957afeea2c",
+          "at": "2026-12-08T19:13:34.902Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:753ae38"
+          ],
+          "rev": "753ae382c9a1300cd35d816838db03875257a57c",
+          "at": "2026-12-08T21:06:19.804Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:753ae38"
+          ],
+          "rev": "753ae382c9a1300cd35d816838db03875257a57c",
+          "at": "2026-12-08T21:06:26.513Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-08T21:06:26.513Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T18:21:25.534Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-08T18:21:25.534Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-08T18:21:25.534Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1002 P-02: demo recording carries IIS request-log and pool-queue rows"
+    },
+    {
+      "at": "2026-12-08T18:21:25.534Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T18:21:25.534Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T18:21:25.534Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T18:21:25.534Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T18:21:25.534Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-08T18:21:25.534Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc84-bl1002-p02-demo-iis\",\"thread\":null,\"backlog\":[\"BL-1002\"]}"
+    },
+    {
+      "at": "2026-12-08T18:21:26.571Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T18:21:44.050Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T19:13:25.385Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-08T19:13:34.902Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-08T21:06:19.804Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-08T21:06:26.513Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc84-bl1002-p02-demo-iis",
+    "thread": null,
+    "backlog": [
+      "BL-1002"
+    ]
+  }
+}

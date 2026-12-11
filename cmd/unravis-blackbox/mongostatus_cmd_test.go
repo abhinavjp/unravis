@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/sealedfile"
 )
@@ -94,7 +95,7 @@ func TestMongoStatusNeverElevatesOrConnects(t *testing.T) {
 	var touched []string
 	r.d.sqlMgr = &blackbox.SQLManager{Svc: svc, Env: r.env}
 	r.d.elev = elev
-	r.d.mongoCheck = func(string, string, string, string, bool) (int, string, error) {
+	r.d.mongoCheck = func(bbmongo.Credential) (int, string, error) {
 		touched = append(touched, "mongoCheck")
 		return 0, "", nil
 	}

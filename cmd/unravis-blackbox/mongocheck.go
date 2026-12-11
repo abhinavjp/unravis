@@ -20,6 +20,12 @@ var (
 	errMongoTooWide     = errors.New("mongo account too wide")
 	errMongoCannotRead  = errors.New("mongo account may not read")
 	errMongoNotTrusted  = errors.New("mongo port not trusted")
+
+	errMongoTLSNeeded    = errors.New("mongo may require tls")
+	errMongoTLSName      = errors.New("mongo certificate name does not match")
+	errMongoTLSUntrusted = errors.New("mongo certificate issuer not trusted")
+	errMongoTLSInvalid   = errors.New("mongo certificate expired or not yet valid")
+	errMongoTLSRefused   = errors.New("mongo did not accept tls")
 )
 
 const (
@@ -41,6 +47,12 @@ type mongoDialer func(c bbmongo.Credential) (mongoSession, error)
 
 func dialMongo(c bbmongo.Credential) (mongoSession, error) { return bbmongo.NewClient(c) }
 
+// tlsChoice is the encryption setting of a login: a mode (bbmongo.TLSMode*, "" is off) and, for custom, the CA certificate text.
+type tlsChoice struct {
+	Mode string
+	CA   string
+}
+
 // mongoCheck tests a login against the Mongo at addr and returns the number of databases the account can list, or
 // -1 when that is not allowed. The password goes only into the driver's credential, never into an argument or a URI.
 func mongoCheck(addr, user, pw, authDb string, accept bool) (databases int, err error) {
@@ -48,25 +60,29 @@ func mongoCheck(addr, user, pw, authDb string, accept bool) (databases int, err 
 	return databases, err
 }
 
-// mongoCheckWith also returns the mechanism that worked, for the credential that is saved. SCRAM-SHA-256 is tried
-// first; SCRAM-SHA-1 only when the server refuses it (a server older than 4.0 has no 256). A wrong password fails both.
+// mongoCheckWith is mongoCheckTLS with a plain connection.
 func mongoCheckWith(dial mongoDialer, addr, user, pw, authDb string, accept bool) (databases int, mech string, err error) {
-	host, port, aerr := bbmongo.ParseAddress(addr)
-	if aerr != nil {
-		return 0, "", aerr
+	host, port, err := bbmongo.ParseAddress(addr)
+	if err != nil {
+		return 0, "", err
 	}
-	if authDb == "" {
-		authDb = bbmongo.DefaultAuthDB
+	return mongoCheckTLS(dial, bbmongo.Credential{Host: host, Port: port, User: user, Password: pw, AuthDB: authDb, AcceptWide: accept})
+}
+
+// mongoCheckTLS also returns the mechanism that worked, for the credential that is saved. SCRAM-SHA-256 is tried
+// first; SCRAM-SHA-1 only when the server refuses it (a server older than 4.0 has no 256). A wrong password fails both.
+func mongoCheckTLS(dial mongoDialer, cred bbmongo.Credential) (databases int, mech string, err error) {
+	if cred.AuthDB == "" {
+		cred.AuthDB = bbmongo.DefaultAuthDB
 	}
-	if !bbmongo.ValidUser(user) || !bbmongo.ValidPassword(pw) || !bbmongo.ValidAuthDB(authDb) {
+	if !bbmongo.ValidUser(cred.User) || !bbmongo.ValidPassword(cred.Password) || !bbmongo.ValidAuthDB(cred.AuthDB) {
 		return 0, "", errMongoInvalid
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), mongoCheckTimeout)
 	defer cancel()
-	cred := bbmongo.Credential{User: user, Password: pw, Host: host, Port: port, AuthDB: authDb, AcceptWide: accept}
 	for _, m := range []string{mechSHA256, mechSHA1} {
 		cred.Mech = m
-		n, cerr := checkOnce(ctx, dial, cred, accept)
+		n, cerr := checkOnce(ctx, dial, cred, cred.AcceptWide)
 		if errors.Is(cerr, errMongoRefused) && m == mechSHA256 {
 			continue
 		}
@@ -78,7 +94,7 @@ func mongoCheckWith(dial mongoDialer, addr, user, pw, authDb string, accept bool
 func checkOnce(ctx context.Context, dial mongoDialer, cred bbmongo.Credential, accept bool) (int, error) {
 	s, err := dial(cred)
 	if err != nil {
-		return 0, errMongoUnreachable
+		return 0, mapMongoErr(err)
 	}
 	defer s.Close(ctx)
 	if _, err := s.Run(ctx, bbmongo.CmdHello); err != nil {
@@ -120,6 +136,16 @@ func mapMongoErr(err error) error {
 		return errMongoRefused
 	case errors.Is(err, bbmongo.ErrNoAccess):
 		return errMongoCannotRead
+	case errors.Is(err, bbmongo.ErrTLSNeeded):
+		return errMongoTLSNeeded
+	case errors.Is(err, bbmongo.ErrTLSName):
+		return errMongoTLSName
+	case errors.Is(err, bbmongo.ErrTLSUntrusted):
+		return errMongoTLSUntrusted
+	case errors.Is(err, bbmongo.ErrTLSInvalid):
+		return errMongoTLSInvalid
+	case errors.Is(err, bbmongo.ErrTLSRefused):
+		return errMongoTLSRefused
 	}
 	return errMongoUnreachable
 }

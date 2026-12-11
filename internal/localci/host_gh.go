@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os/exec"
 	"strings"
+
+	"api-audit-explorer/internal/winhide"
 )
 
 // GHHost is the Host that asks the `gh` command line tool. ghExec is the only place that runs gh.
@@ -26,6 +28,7 @@ func (h *GHHost) gh(ctx context.Context, args ...string) ([]byte, error) {
 // ghExec runs the gh command line tool with env (nil: the current environment) and returns its output.
 func ghExec(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "gh", args...) //nolint:gosec // fixed binary, arguments built by this package
+	winhide.Hide(cmd)
 	if env != nil {
 		cmd.Env = env
 	}

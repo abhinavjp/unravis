@@ -49,6 +49,32 @@ func TestFillMongoIgnoresUnknownState(t *testing.T) {
 	}
 }
 
+// BL-1040: status exposes the accepted host and port, with an explicit false for an old/local or invalid report.
+func TestBL1040MongoStatusRemoteMark(t *testing.T) {
+	for _, tc := range []struct {
+		mark string
+		want string
+	}{
+		{`,"acceptedRemote":true,"acceptedRemoteAddress":"db.example.test:27017"`, "db.example.test:27017"},
+		{`,"acceptedRemote":false`, ""},
+		{"", ""},
+		{`,"acceptedRemote":true,"acceptedRemoteAddress":"mongodb://` + plantedUser + ":" + plantedSecret + `@db.example.test:27017"`, ""},
+	} {
+		pc := fillMongoWith(`{"ok":true,"mongo":{"state":"ok","hasCredential":true` + tc.mark + `}}`)
+		if pc.MongoAcceptedRemote != (tc.want != "") || pc.MongoAcceptedRemoteAddress != tc.want {
+			t.Fatal("wrong remote mark")
+		}
+		raw, err := json.Marshal(pc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), `"mongoAcceptedRemote":`+map[bool]string{true: "true", false: "false"}[tc.want != ""]) {
+			t.Fatal("remote mark is missing from JSON")
+		}
+		assertNoSecret(t, map[string]string{"status": string(raw)})
+	}
+}
+
 func TestFillMongoCapsScript(t *testing.T) {
 	script := blackbox.MongoAclScript()
 	if len(script) > bbMongoScriptMax {

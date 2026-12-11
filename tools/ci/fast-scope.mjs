@@ -112,7 +112,7 @@ export function withDependents(graph, seeds) {
   return [...seen].sort();
 }
 
-function git(...args) { return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 << 20 }); }
+function git(...args) { return execFileSync('git', args, { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20 }); }
 
 /** Every Go package, its directory and its imports, for Linux and Windows (some imports exist only on one). Run from the repo root.
  *  Returns { graph: importPath -> [imports], dirOf: relative dir -> importPath, pkgDirs: Set of relative dirs }. */
@@ -120,7 +120,7 @@ export function loadGoGraph() {
   // One `go list` gives every package, its directory and its imports (including the imports of its tests).
   // Twice: some imports exist only on Windows (the fast gate also vets for Windows), so the graph is the union of both.
   const listArgs = ['list', '-f', '{{.ImportPath}}|{{.Dir}}|{{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}', './...'];
-  const goList = (goos) => execFileSync('go', listArgs, { encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, GOOS: goos } }).split('\n').filter(Boolean);
+  const goList = (goos) => execFileSync('go', listArgs, { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, GOOS: goos } }).split('\n').filter(Boolean);
   const rows = [...goList('linux'), ...goList('windows')];
   const root = process.cwd().replace(/\\/g, '/');
   const graph = new Map(), dirOf = new Map(), pkgDirs = new Set();

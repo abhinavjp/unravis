@@ -36,6 +36,10 @@ func defaultLimit(raw json.RawMessage, limit, def int) int {
 	return limit
 }
 
+// DefaultSort is the ranking of a comparison when the caller names none: "impact", the screen's "Extra waiting" (the current mean minus
+// the reference mean, times the current count; audit.Comparison.ImpactMs). A group with no impact (not compared) sorts last.
+const DefaultSort = "impact"
+
 func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) {
 	if args.Offset < 0 || args.Limit < 1 || args.Limit > 100 || len(args.Search) > 200 {
 		return nil, errors.New("offset must be non-negative, limit 1–100, search at most 200 bytes")
@@ -46,10 +50,10 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 		return nil, errors.New("unknown comparison state")
 	}
 	if args.Sort == "" {
-		args.Sort = "p95_delta_ms"
+		args.Sort = DefaultSort
 	}
-	if args.Sort != "p95_delta_ms" && args.Sort != "p95_ratio" && args.Sort != "current_count" {
-		return nil, errors.New("sort must be p95_delta_ms, p95_ratio or current_count")
+	if args.Sort != "impact" && args.Sort != "p95_delta_ms" && args.Sort != "p95_ratio" && args.Sort != "current_count" {
+		return nil, errors.New("sort must be impact, p95_delta_ms, p95_ratio or current_count")
 	}
 	filtered := make([]audit.Comparison, 0, len(rows))
 	for _, row := range rows {
@@ -62,6 +66,9 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 		filtered = append(filtered, row)
 	}
 	value := func(row audit.Comparison) *float64 {
+		if args.Sort == "impact" {
+			return row.ImpactMs
+		}
 		if args.Sort == "p95_ratio" {
 			return row.P95Ratio
 		}
@@ -110,6 +117,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 	switch name {
 	case "audit_get_activity":
 		return b.activity(ctx, raw)
+	case "audit_get_patterns":
+		return b.patterns(ctx, raw)
 	case "audit_get_guide":
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err
@@ -212,6 +221,7 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		page["recordedEvents"] = b.recorded(&result, args.Query)
 		page["approximate"] = result.Approximate
 		b.withProvenance(page, result.Provenance)
+		b.answerFieldsOf(&result).addTo(page)
 		page["expiresInSeconds"] = int(resultTTL.Seconds())
 		page["interpretation"] = fmt.Sprintf("Statistics are approximate; groups with fewer than %d usable timings in either period have no reliable slowdown ratio. Source failures mean incomplete coverage. Counts/rates reflect these filters, not all server traffic. Read audit_get_guide before drawing conclusions.", audit.MinSampleCount)
 		return page, nil
@@ -356,6 +366,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.serversBrowse(ctx, raw)
 	case "servers_plan":
 		return b.serversPlan(ctx, raw)
+	case "audit_get_source_coverage":
+		return b.sourceCoverage(ctx, raw)
 	case "cases_list":
 		return b.casesList(ctx, raw)
 	case "cases_show":
@@ -368,6 +380,18 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.opsCase(ctx, raw)
 	case "ops_audit":
 		return b.opsAudit(ctx, raw)
+	case "ops_live":
+		return b.opsLive(ctx, raw)
+	case "logs_list":
+		return b.logsList(ctx, raw)
+	case "logs_tail":
+		return b.logsTail(ctx, raw)
+	case "logs_search":
+		return b.logsSearch(ctx, raw)
+	case "diag_status":
+		return b.diagStatus(ctx, raw)
+	case "diag_bundle":
+		return b.diagBundle(ctx, raw)
 	default:
 		return nil, coded(CodeInternal, "unknown tool; only the advertised read-only audit tools are available")
 	}
