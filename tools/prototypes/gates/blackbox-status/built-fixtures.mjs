@@ -133,6 +133,11 @@ export async function configureBuilt(page, fixture, url) {
     const selected = [...new Set([...start, ...(saved.tick ?? [])])].filter((id) => !(saved.untick ?? []).includes(id));
     return route.fulfill({ response, json: { ...view, startingPoint: changes ? 'custom' : saved.startingPoint, basedOn: saved.startingPoint, custom: changes > 0, changes, selected } });
   });
+  // Saving the recorder's settings (Start recording on Redis with no password, a new port) is a keeper handover too.
+  await page.route(/\/api\/blackbox\/this-pc\/apply$/, async (route) => {
+    if (route.request().method() === 'POST') handedOver.add('apply');
+    return route.fallback();
+  });
   await page.route(/\/api\/blackbox\/this-pc\/stop$/, async (route) => {
     if (route.request().method() === 'POST') handedOver.add('stop');
     return route.fallback();
