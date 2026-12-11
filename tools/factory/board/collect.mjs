@@ -3,6 +3,7 @@ import stages from '../stages.json' with { type: 'json' };
 import { deriveItem } from '../conduct/derive.mjs';
 import { deskItems } from '../rounds/desk.mjs';
 import { unmetGates } from '../lib/state.mjs';
+import { itemName } from '../lib/cli-util.mjs';
 
 const COLS = [
   ['plan', 'Planning', 'discover, prototype, clarify, spec, plan'],
@@ -83,14 +84,14 @@ function statesFromFacts(facts) {
       pr.merged_at && !date(pr.merged_at))) complete = false;
   const states = new Map();
   for (const [name, entry] of Object.entries(base?.items ?? {})) {
-    if (!object(entry?.value) || entry.unknown || entry.value.item !== name) complete = false;
+    if (!itemName(name) || !object(entry?.value) || entry.unknown || entry.value.item !== name) complete = false;
     else states.set(entry.value.item, entry.value);
   }
   for (const pr of list(pulls).filter((p) => p?.state === 'open')) {
     const head = list(git?.snapshots).find((entry) => entry.ref === pr.head?.sha);
     if (!head || head.error || head.comparison?.unknown || !object(head.items)) { complete = false; continue; }
     for (const [name, entry] of Object.entries(head.items)) {
-      if (!object(entry?.value) || entry.unknown || entry.value.item !== name) { complete = false; continue; }
+      if (!itemName(name) || !object(entry?.value) || entry.unknown || entry.value.item !== name) { complete = false; continue; }
       const state = entry.value;
       if (state.links?.pr === pr.number || state.links?.branch === pr.head?.ref ||
           list(git.links).some((link) => link.item === state.item && link.branch === pr.head?.ref && link.ref === pr.head?.sha)) {
@@ -294,7 +295,7 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
     itemsSource = 'daily snapshot (last known)';
     sample ||= dailyValue.sample === true;
   }
-  const validStates = states.filter((s) => object(s) && typeof s.item === 'string' && s.item.length);
+  const validStates = states.filter((s) => object(s) && itemName(s.item));
   if (validStates.length !== states.length) complete = false;
   const items = validStates.map((s) => projectItem(s, { ...observed, facts, rounds: list(rounds),
     dailyGates: dailyValue?.gates?.[s.item], sample, resolves }));
@@ -308,8 +309,17 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
   const actionRows = plan.filter((a) => a?.kind === 'you' &&
     !(a.requestTemplate?.kind === 'answer-round' && roundRows.some((r) =>
       r.kind === 'decision' && r.item === a.item && r.round === a.requestTemplate.roundId)));
+  // A time hint is shown only when its source states one: the conductor's
+  // action or the round file carries `estimateMinutes`. Without it the field is
+  // absent and the board says "unknown"; the collector never estimates.
+  const minutes = (...values) => values.find((v) => Number.isSafeInteger(v) && v > 0 && v <= 600);
+  const roundOf = (row) => list(rounds).find((entry) => entry?.item === row.item && entry.roundId === row.round &&
+    (row.revision === undefined || entry.revision === row.revision));
   const desk = [...roundRows.filter((r) => r.kind !== 'unknown'), ...actionRows]
-    .map((row) => ({ ...safe(row, {}), sample: !!(sample || row.sample) }));
+    .map((row) => {
+      const estimate = minutes(row.estimateMinutes, row.kind === 'decision' ? roundOf(row)?.round?.estimateMinutes : undefined);
+      return { ...safe(row, {}), ...(estimate ? { estimateMinutes: estimate } : {}), sample: !!(sample || row.sample) };
+    });
   const sampleItems = !!sample || items.some((item) => item.sample || item.gates.some((g) => g.sample));
   const sampleDesk = !!sample || desk.some((row) => row.sample);
   const nopts = { now: clock, at: itemsAt, source: itemsAt && itemsSource ? itemsSource : 'unknown',

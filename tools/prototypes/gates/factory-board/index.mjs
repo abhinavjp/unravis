@@ -1,9 +1,20 @@
 import { configureBuilt, openBuilt } from './built-fixtures.mjs';
+import { deviations } from './deviations.mjs';
 
-export { deviations } from './deviations.mjs';
+export { deviations };
 export const slug = 'factory-board';
 export const protoPath = 'docs/prototypes/factory-board/factory-board-prototype.html';
 const clock = '2026-12-08T12:00:00.000Z';
+
+// The owner's accepted deviations (10 Dec 2026) are masked regions: every
+// selector a deviation lists is hidden on BOTH sides, identically, for the
+// structural snapshot and the screenshot alike. Everything outside the masks
+// is still compared and still fails. A style rule, not one-time hidden
+// attributes, because re-renders rebuild the masked elements.
+const acceptedMask = deviations.flatMap(({ mask }) => mask).join(', ');
+async function maskAcceptedRegions(page) {
+  await page.addStyleTag({ content: acceptedMask + '{display:none!important}' });
+}
 
 // test-prototype.mjs exercises every route in every preview, not just the
 // smaller set in the approval screenshot matrix.
@@ -59,6 +70,7 @@ export const hooks = {
     await page.goto(new URL(hash, page.url()).href, { waitUntil: 'load' });
     await page.reload({ waitUntil: 'load' });
     await page.evaluate(() => { document.querySelector('#proto').hidden = true; });
+    await maskAcceptedRegions(page);
     if (fixture.panel) {
       await page.locator(`.cols4 a.ci[data-item="${fixture.panel}"]`).click();
     }
@@ -71,6 +83,7 @@ export const hooks = {
   async openBuilt(page, fixture) {
     await openBuilt(page, fixture);
     await page.evaluate(() => { document.querySelector('#proto').hidden = true; });
+    await maskAcceptedRegions(page);
     if (fixture.panel) {
       await page.locator(`.cols4 a.ci[data-item="${fixture.panel}"]`).click();
     }

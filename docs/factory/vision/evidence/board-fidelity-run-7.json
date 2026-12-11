@@ -1,0 +1,123 @@
+{
+  "format": "factory-board-depth-zero-v5",
+  "description": "Depth-zero fixture/theme differences. Decode data with JSON.parse(zlib.brotliDecompressSync(Buffer.from(data,\"base64\")))",
+  "gate": "tools/prototypes/gates/factory-board/index.mjs",
+  "snapshot": "fixtureSnapshot from tools/prototypes/gates/factory-board/built-fixtures.mjs, enriched through capture-inputs.mjs (run 6 inputs plus the capture's own check timings as the collector speed metric, the prototype's own time rules as estimateMinutes on the desk plan, and the build record's commit and path in the approval request template)",
+  "viewport": "1440x900",
+  "depth": 0,
+  "fixtures": 173,
+  "comparisons": 346,
+  "runtime": {
+    "chromium": "131.0.6778.33",
+    "playwrightCore": "1.65.2",
+    "pixelmatch": "8.0.0"
+  },
+  "prototypeHash": "89dc98849dc34fa5a2ec38670843bdb15402423776d4985fbcb6bc3bb62ba6be",
+  "before": {
+    "note": "Measured on the same scratch tree with the code at HEAD before this change (not the 163 quoted for run 6: after run 6 the board stopped drawing the prototype views while any headline figure was unknown, so every screen differed).",
+    "differing": 334,
+    "statuses": {
+      "FAIL": 334,
+      "PASS": 12
+    },
+    "findingCounts": {
+      "headings in order": 332,
+      "controls in order": 332,
+      "details and summaries": 294,
+      "visible text lines": 334,
+      "element styles": 332,
+      "picture": 334,
+      "nested scroll areas": 70,
+      "form fields": 40,
+      "container type": 30,
+      "built entry": 30
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "differing": 3,
+      "statuses": {
+        "FAIL": 3,
+        "PASS": 343
+      },
+      "findingCounts": {
+        "headings in order": 2,
+        "controls in order": 2,
+        "visible text lines": 2,
+        "element styles": 2,
+        "picture": 3
+      }
+    },
+    {
+      "round": 2,
+      "differing": 3,
+      "statuses": {
+        "FAIL": 3,
+        "PASS": 343
+      },
+      "findingCounts": {
+        "headings in order": 2,
+        "controls in order": 2,
+        "visible text lines": 2,
+        "element styles": 2,
+        "picture": 3
+      }
+    }
+  ],
+  "identicalRounds": true,
+  "after": {
+    "differing": 3,
+    "statuses": {
+      "FAIL": 3,
+      "PASS": 343
+    },
+    "findingCounts": {
+      "headings in order": 2,
+      "controls in order": 2,
+      "visible text lines": 2,
+      "element styles": 2,
+      "picture": 3
+    }
+  },
+  "remainingByScreen": {
+    "overview": 2,
+    "work/blackbox-wizard-popup": 1
+  },
+  "remainingDetail": {
+    "overview (real, dark and light)": {
+      "protoOnly": [
+        "Two things wait for you. Nothing is stuck, but four delivered items have a failed check and cloud work cannot be seen from this PC. See the failed checks",
+        "6",
+        "0",
+        "13",
+        "13 delivered, none proven. Why?",
+        "Show all 13",
+        "0 of 13",
+        "not measured yet"
+      ],
+      "builtOnly": [
+        "Something needs you; other conditions are unknown.",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "Delivered checks: unknown.",
+        "Show all unknown",
+        "unknown",
+        "unknown"
+      ],
+      "why": "the collector reports lane counts, Proven and Hands-off as unknown and its own state sentence; the prototype derives numbers from the capture (see Deviations proposed P-1)"
+    },
+    "work/blackbox-wizard-popup healthy:light": "picture only, the same 1 px raster offset as run 5 and 6 (identical DOM boxes)"
+  },
+  "limitations": [
+    "Run in a scratch copy of the tree because this checkout lacks tools/decisions, tools/completeness and .forge: stubs for tools/decisions/lib (round, answers, serve) and tools/completeness/lib/backlog, and .forge/factory-complete/decisions/R1.round.json and R1.answers.json rebuilt from the frozen capture (same title, questions, chosen answers, notes, submittedAt), stood in for them. The caller must re-run in the full tree to attest.",
+    "Chromium 131.0.6778.33 from /opt/pw with playwright-core 1.65.2, GATE_WORKERS=10.",
+    "Depth zero, desktop only: the shared judge marks it incomplete and requires phone coverage for attestation.",
+    "No verdicts have been written."
+  ],
+  "encoding": "brotli+base64",
+  "data": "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",
+  "uncompressedBytes": 71327
+}
