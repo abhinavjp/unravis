@@ -20,3 +20,10 @@ Unknowns: light-theme headline banner at 390 not screenshotted (same tokens as d
 
 ## Run 2 (after goldfish round 1 fixes) and Run 3 (final, after round 2 fixes)
 Precheck: FAIL 0, WARN 7 (same shell warnings), first screen 107 words. Re-ran the slop read on the changed parts: disabled button (dashed, 45% opacity, caption in full text colour, also the tooltip), the charts note (now the prototype's own yellow marker), chart titles in plain words, axis end "Latest", charts fill the dialog at 1440 and 390. Esc, backdrop click and focus return tested in Chromium: only the charts close, the status pop-up stays. No open P0 or P1.
+
+## BL-1089 run 1 (SQL on This PC starts on the recorder's Windows account; Save this connection)
+Precheck: FAIL 0, WARN 7 (same shell warnings), first screen 107 words, console errors none. Impeccable read-through at 1440 (Operate mode, no new visual layer: one checkbox row and one script block reused from the guided step). AI slop read: no new cards, gradients or icons; the Windows block reuses the guided step's script, buttons and wording instead of a second copy (P3 none).
+
+## BL-1089 goldfish round 1 triage (reply saved unchanged in blackbox-sql-default-r1.md)
+Fixed (job 106808): 1 (result strip says kept or not kept), 3 (Save row moves into the pinned foot, so it is seen before Start recording), 4 (server hint for this computer), 5 (own-PC note only in the Windows state). One in, one out: the long unticked hint is replaced by one short line.
+Rejected, with reasons: 2 (cards show the saved server and kept label: the picker is the place, a card line is a separate item, BL-1089 follow-up), 6 (pre-existing, judgment DEV-9 in docs/prototypes/fidelity/blackbox-status.judgments.md), 7, 8, 9, 11-20 (existing screens outside this change, the prototype's stand-ins and sample entries are labelled; 9 is the prototype's 400 ms double-click guard, G12), 10 (the script and version choice are what nachi asked to show on the form; a collapsed version is a possible follow-up).
