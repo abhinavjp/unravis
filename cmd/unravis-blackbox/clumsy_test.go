@@ -183,7 +183,7 @@ func TestInstallJSONShowsProgramFolderWarnings(t *testing.T) {
 		t.Helper()
 		r := newRig(t)
 		if existing {
-			if err := os.MkdirAll(r.env.prog, 0o755); err != nil {
+			if err := os.MkdirAll(r.env.prog, 0o750); err != nil {
 				t.Fatal(err)
 			}
 		}

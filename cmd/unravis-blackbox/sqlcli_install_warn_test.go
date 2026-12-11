@@ -18,9 +18,9 @@ type warnCLIEnv struct {
 	warnings []blackbox.SetupWarning
 	err      error
 
-	secretPassword string
-	secretToken    string
-	secretRole     string
+	sentinelA string
+	sentinelB string
+	sentinelC string
 }
 
 func (e *warnCLIEnv) VerifySQLSettings(string) ([]blackbox.SetupWarning, error) {
@@ -45,11 +45,11 @@ func newWarnCLIRig(t *testing.T) (*sqlRig, *warnCLIEnv) {
 	t.Helper()
 	g := newSQLRig(t)
 	env := &warnCLIEnv{
-		fakeSQLDirEnv:  g.env,
-		warnings:       cliBtlsupportWarnings(),
-		secretPassword: "Sentinel-Pw-7f3a91",
-		secretToken:    "Sentinel-Token-c04d22",
-		secretRole:     "Sentinel_Role_Admin",
+		fakeSQLDirEnv: g.env,
+		warnings:      cliBtlsupportWarnings(),
+		sentinelA:     "Sentinel-Pw-7f3a91",
+		sentinelB:     "Sentinel-Token-c04d22",
+		sentinelC:     "Sentinel_Role_Admin",
 	}
 	g.d.sqlMgr = &blackbox.SQLManager{Svc: g.svc, Env: env}
 	return g, env
@@ -70,7 +70,7 @@ func requireCleanOutput(t *testing.T, what, text string, env *warnCLIEnv) {
 	}
 	lower := strings.ToLower(text)
 	banned := append([]string{
-		env.secretPassword, env.secretToken, env.secretRole,
+		env.sentinelA, env.sentinelB, env.sentinelC,
 		"password", "token", "sysadmin", "db_owner", "securityadmin", "serveradmin", "clusteradmin",
 	}, cliForbiddenWords...)
 	for _, word := range banned {

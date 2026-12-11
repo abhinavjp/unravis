@@ -84,7 +84,7 @@ func TestInstallSQLWithAnExtraPermissionWarnsAndInstalls(t *testing.T) {
 	}
 	// A data folder from an earlier install already exists.
 	dir := SQLDataDir(g.cfg.Folder)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 
@@ -138,7 +138,7 @@ func TestInstallSQLCollectsAndDeduplicatesWarnings(t *testing.T) {
 	notice := SetupWarning{Code: "permissions-left-as-is", Kind: "notice", Path: SQLDataDir(g.cfg.Folder), Account: nameBtlSupport,
 		Text: "Existing permissions for " + nameBtlSupport + " were left as they were. (" + SQLDataDir(g.cfg.Folder) + ")"}
 	env.secureWarnings = []SetupWarning{notice, btl[0]}
-	if err := os.MkdirAll(SQLDataDir(g.cfg.Folder), 0o755); err != nil {
+	if err := os.MkdirAll(SQLDataDir(g.cfg.Folder), 0o750); err != nil {
 		t.Fatal(err)
 	}
 
@@ -255,7 +255,7 @@ func TestInstallSQLStillFailsOnARealSettingsError(t *testing.T) {
 func TestInstallSQLDataFolderErrorKeepsItsOwnStage(t *testing.T) {
 	g, env := newWarnRig(t)
 	env.secureErr = errors.New("an SQL data entry is a directory or reparse point")
-	if err := os.MkdirAll(SQLDataDir(g.cfg.Folder), 0o755); err != nil {
+	if err := os.MkdirAll(SQLDataDir(g.cfg.Folder), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	err := g.m.InstallSQL(g.cfg, g.configPath())

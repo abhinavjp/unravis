@@ -46,7 +46,7 @@ func PublishThisPC(env interface {
 			if err := creator.CreateSecureDir(dir, true); err != nil && !errors.Is(err, os.ErrExist) {
 				return err
 			}
-		} else if err := os.MkdirAll(dir, 0o755); err != nil {
+		} else if err := os.MkdirAll(dir, 0o750); err != nil {
 			return err
 		}
 	} else if err != nil {

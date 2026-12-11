@@ -111,19 +111,20 @@ func RightsWarning(reply bson.Raw) string {
 
 // capabilityGroups is the one table behind every capability phrase of RightsWarning. ValidRightsNote reads the closed set of
 // phrases from it too, so the writer and the checker cannot drift apart.
+// The action names are kept in lower case; extraCapability lower-cases the incoming name before the lookup.
 var capabilityGroups = []struct {
 	phrase  string
 	actions []string
 }{
-	{"reading database documents", []string{"find", "changeStream"}},
-	{"writing database documents", []string{"insert", "update", "remove", "bypassDocumentValidation"}},
-	{"deleting collections, databases or indexes", []string{"dropCollection", "dropDatabase", "dropIndex"}},
-	{"changing collections or indexes", []string{"createCollection", "createIndex", "renameCollectionSameDB", "collMod"}},
-	{"managing users or roles", []string{"createUser", "dropUser", "changePassword", "grantRole", "revokeRole", "createRole", "dropRole"}},
-	{"changing or stopping the server", []string{"shutdown", "setParameter", "setFreeMonitoring", "replSetConfigure"}},
-	{"stopping operations or cursors", []string{"killop", "killAnyCursor", "killCursors"}},
-	{"unrestricted database and server operations", []string{"anyAction"}},
-	{"reading additional database metadata", []string{"listCollections", "listIndexes", "listDatabases", "collStats", "dbStats", "indexStats"}},
+	{"reading database documents", []string{"find", "changestream"}},
+	{"writing database documents", []string{"insert", "update", "remove", "bypassdocumentvalidation"}},
+	{"deleting collections, databases or indexes", []string{"dropcollection", "dropdatabase", "dropindex"}},
+	{"changing collections or indexes", []string{"createcollection", "createindex", "renamecollectionsamedb", "collmod"}},
+	{"managing users or roles", []string{"createuser", "dropuser", "changepassword", "grantrole", "revokerole", "createrole", "droprole"}},
+	{"changing or stopping the server", []string{"shutdown", "setparameter", "setfreemonitoring", "replsetconfigure"}},
+	{"stopping operations or cursors", []string{"killop", "killanycursor", "killcursors"}},
+	{"unrestricted database and server operations", []string{"anyaction"}},
+	{"reading additional database metadata", []string{"listcollections", "listindexes", "listdatabases", "collstats", "dbstats", "indexstats"}},
 }
 
 // defaultCapability is the phrase for every action the table does not name.
@@ -137,8 +138,9 @@ const (
 )
 
 func extraCapability(action string) string {
+	key := strings.ToLower(action)
 	for _, g := range capabilityGroups {
-		if slices.Contains(g.actions, action) {
+		if slices.Contains(g.actions, key) {
 			return g.phrase
 		}
 	}

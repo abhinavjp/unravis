@@ -186,11 +186,11 @@ func (a answer) ok(text string, fields map[string]any) int {
 		_ = json.NewEncoder(a.out).Encode(fields)
 		return exitOK
 	}
-	fmt.Fprintln(a.out, text)
+	_, _ = fmt.Fprintln(a.out, text)
 	if warnings, _ := fields["warnings"].([]blackbox.SetupWarning); len(warnings) != 0 {
-		fmt.Fprintln(a.out, "Warning:")
+		_, _ = fmt.Fprintln(a.out, "Warning:")
 		for _, warning := range warnings {
-			fmt.Fprintln(a.out, warning.Text)
+			_, _ = fmt.Fprintln(a.out, warning.Text)
 		}
 	}
 	return exitOK

@@ -32,7 +32,7 @@ func TestBlackboxInstallKeepsAnExistingProgramFolderAdditive(t *testing.T) {
 	e := newEnv(t, "1.2.0")
 	o := e.withBlackbox(e.machineOpts(), true)
 	l := NewLayout(o, e.dirs)
-	if err := os.MkdirAll(l.BlackboxDir, 0o755); err != nil {
+	if err := os.MkdirAll(l.BlackboxDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	warn := blackbox.SetupWarning{Code: "permissions-left-as-is", Kind: "administrator", Account: `PC\extra`,

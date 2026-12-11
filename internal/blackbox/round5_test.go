@@ -29,7 +29,7 @@ type round5Env struct {
 }
 
 func (e *round5Env) VerifyAdminOnlyFileWithWarnings(path string) ([]SetupWarning, error) {
-	if err := e.fakeSQLEnv.VerifyAdminOnlyFile(path); err != nil {
+	if err := e.VerifyAdminOnlyFile(path); err != nil {
 		return nil, err
 	}
 	return e.recordWarnings, nil
@@ -191,10 +191,10 @@ type strictFileEnv struct{ *round5Env }
 
 func (e *strictFileEnv) VerifySQLSettings(path string) ([]SetupWarning, error) {
 	e.verifySettingsCalls = append(e.verifySettingsCalls, path)
-	if err := e.fakeSQLEnv.VerifyAdminOnlyFile(path); err != nil {
+	if err := e.VerifyAdminOnlyFile(path); err != nil {
 		return nil, err
 	}
-	if err := adminOnlyDACL(true, e.fakeSQLEnv.acl(path)); err != nil {
+	if err := adminOnlyDACL(true, e.acl(path)); err != nil {
 		return nil, err
 	}
 	return btlsupportWarnings(nil), nil
