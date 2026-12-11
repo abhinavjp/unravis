@@ -78,6 +78,9 @@ func TestBBDoctorValidReportReturns200AndDropsUnknownFields(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
 	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("Cache-Control=%q, want no-store", rec.Header().Get("Cache-Control"))
+	}
 	if strings.Contains(rec.Body.String(), "drop-me") || strings.Contains(rec.Body.String(), "facts") {
 		t.Fatalf("facts must be dropped by allow-list: %s", rec.Body.String())
 	}
@@ -109,6 +112,9 @@ func TestBBDoctorRejectsUnknownVerdictAndStateAndErrors(t *testing.T) {
 		},
 		"empty id": func(context.Context) ([]byte, error) {
 			return []byte(`{"version":"1","verdict":"healthy","checks":[{"id":"","state":"ok","say":"ok"}]}`), nil
+		},
+		"bad at": func(context.Context) ([]byte, error) {
+			return []byte(`{"version":"1","at":"not-a-time","verdict":"healthy","checks":[]}`), nil
 		},
 	}
 	for name, fn := range cases {
@@ -180,7 +186,9 @@ func TestBBDoctorCapsChecksFixesAndStrings(t *testing.T) {
 }
 
 func TestBBDoctorRateLimitsAfterBudget(t *testing.T) {
+	calls := 0
 	h := newDoctorTestHandler(func(context.Context) ([]byte, error) {
+		calls++
 		return []byte(`{"version":"1","verdict":"healthy","checks":[]}`), nil
 	})
 	for i := 0; i < 30; i++ {
@@ -192,12 +200,193 @@ func TestBBDoctorRateLimitsAfterBudget(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("31st call: status=%d, want 429", rec.Code)
 	}
+	if calls != 30 {
+		t.Fatalf("calls=%d, want 30 (rate-limited call must not invoke asker)", calls)
+	}
 	var fail bbFailure
 	if err := json.Unmarshal(rec.Body.Bytes(), &fail); err != nil {
 		t.Fatal(err)
 	}
 	if fail.Reason != "rate" || fail.Error == "" || fail.Next == "" {
 		t.Fatalf("unexpected rate failure: %+v", fail)
+	}
+}
+
+func TestBBDoctorTimeoutReturns504(t *testing.T) {
+	h := newDoctorTestHandler(func(ctx context.Context) ([]byte, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	req := httptest.NewRequest(http.MethodGet, "/api/blackbox/this-pc/doctor", nil).WithContext(ctx)
+	rec := httptest.NewRecorder()
+	h.bbDoctor(rec, req)
+	if rec.Code != http.StatusGatewayTimeout {
+		t.Fatalf("status=%d, want 504: %s", rec.Code, rec.Body.String())
+	}
+	var fail bbFailure
+	if err := json.Unmarshal(rec.Body.Bytes(), &fail); err != nil {
+		t.Fatal(err)
+	}
+	if fail.Reason != "doctor-timeout" || fail.Error == "" || fail.Next == "" {
+		t.Fatalf("unexpected timeout failure: %+v", fail)
+	}
+}
+
+func TestBBDoctorGuardRefusalReturns502Blocked(t *testing.T) {
+	h := newDoctorTestHandler(func(context.Context) ([]byte, error) {
+		return nil, &blackbox.ErrDoctorGuard{Err: errors.New("C:\\secret\\bad.exe untrusted")}
+	})
+	rec := runDoctorRequest(h)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status=%d, want 502: %s", rec.Code, rec.Body.String())
+	}
+	var fail bbFailure
+	if err := json.Unmarshal(rec.Body.Bytes(), &fail); err != nil {
+		t.Fatal(err)
+	}
+	if fail.Reason != "doctor-blocked" || fail.Error == "" || fail.Next == "" {
+		t.Fatalf("unexpected blocked failure: %+v", fail)
+	}
+	if strings.Contains(rec.Body.String(), "secret") || strings.Contains(rec.Body.String(), "untrusted") {
+		t.Fatalf("guard error leaked details: %s", rec.Body.String())
+	}
+}
+
+func TestBBDoctorRejects200KiBOutput(t *testing.T) {
+	oversized := []byte(`{"version":"1","verdict":"healthy","checks":[{"id":"elevation","state":"ok","say":"` + strings.Repeat("a", 200<<10) + `"}]}`)
+	h := newDoctorTestHandler(func(context.Context) ([]byte, error) {
+		return oversized, nil
+	})
+	rec := runDoctorRequest(h)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status=%d, want 502", rec.Code)
+	}
+	var fail bbFailure
+	if err := json.Unmarshal(rec.Body.Bytes(), &fail); err != nil {
+		t.Fatal(err)
+	}
+	if fail.Reason != "doctor-unreadable" {
+		t.Fatalf("reason=%q, want doctor-unreadable", fail.Reason)
+	}
+}
+
+func TestBBDoctorRaisesVerdictToWorstCheckState(t *testing.T) {
+	cases := map[string]struct {
+		body string
+		want string
+	}{
+		"fail raises healthy": {
+			body: `{"version":"1","verdict":"healthy","checks":[{"id":"elevation","state":"ok","say":"ok"},{"id":"host-service","state":"fail","say":"down"}]}`,
+			want: blackbox.VerdictFailing,
+		},
+		"warn raises healthy": {
+			body: `{"version":"1","verdict":"healthy","checks":[{"id":"elevation","state":"warn","say":"warn"}]}`,
+			want: blackbox.VerdictDegraded,
+		},
+		"never better than recorder": {
+			body: `{"version":"1","verdict":"failing","checks":[{"id":"elevation","state":"ok","say":"ok"}]}`,
+			want: blackbox.VerdictFailing,
+		},
+	}
+	for name, tc := range cases {
+		rec := runDoctorRequest(newDoctorTestHandler(func(context.Context) ([]byte, error) {
+			return []byte(tc.body), nil
+		}))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status=%d, want 200", name, rec.Code)
+		}
+		var ans bbDoctorAnswer
+		if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if ans.Verdict != tc.want {
+			t.Errorf("%s: verdict=%q, want %q", name, ans.Verdict, tc.want)
+		}
+		if ans.Truncated {
+			t.Errorf("%s: truncated=true, want false", name)
+		}
+	}
+}
+
+func TestBBDoctorTruncates30ChecksAndKeepsWorstVerdict(t *testing.T) {
+	checks := make([]bbDoctorCheckIn, 30)
+	for i := range checks {
+		checks[i] = bbDoctorCheckIn{
+			ID:    fmt.Sprintf("check-%02d", i),
+			State: string(blackbox.DoctorOK),
+			Say:   "ok",
+		}
+	}
+	checks[28].State = string(blackbox.DoctorFail)
+	raw, err := json.Marshal(bbDoctorIn{
+		Version: "1.0",
+		At:      time.Now().UTC(),
+		Verdict: blackbox.VerdictHealthy,
+		Checks:  checks,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := runDoctorRequest(newDoctorTestHandler(func(context.Context) ([]byte, error) {
+		return raw, nil
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200", rec.Code)
+	}
+	var ans bbDoctorAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+		t.Fatal(err)
+	}
+	if !ans.Truncated {
+		t.Fatal("truncated=false, want true")
+	}
+	if len(ans.Checks) != bbDoctorMaxChecks {
+		t.Fatalf("checks=%d, want %d", len(ans.Checks), bbDoctorMaxChecks)
+	}
+	if ans.Verdict != blackbox.VerdictFailing {
+		t.Fatalf("verdict=%q, want %q", ans.Verdict, blackbox.VerdictFailing)
+	}
+}
+
+func TestBBDoctorStripsControlAndANSICharacters(t *testing.T) {
+	raw, err := json.Marshal(bbDoctorIn{
+		Version: "1.2\x1b[31m\n",
+		At:      time.Now().UTC(),
+		Verdict: blackbox.VerdictHealthy,
+		Checks: []bbDoctorCheckIn{
+			{
+				ID:     "ele\x00va\ttion\x7f",
+				State:  string(blackbox.DoctorOK),
+				Reason: "not-\relevated\x1b",
+				Say:    "Running\x1b[32m OK\n—done\x7f",
+				Fix:    []string{"Run\t as\x00 admin\x1b"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := runDoctorRequest(newDoctorTestHandler(func(context.Context) ([]byte, error) {
+		return raw, nil
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200", rec.Code)
+	}
+	var ans bbDoctorAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+		t.Fatal(err)
+	}
+	if ans.Version != "1.2[31m" {
+		t.Errorf("version=%q, want %q", ans.Version, "1.2[31m")
+	}
+	c := ans.Checks[0]
+	if c.ID != "elevation" || c.Reason != "not-elevated" || c.Say != "Running[32m OK—done" {
+		t.Errorf("unexpected cleaned check: %+v", c)
+	}
+	if len(c.Fix) != 1 || c.Fix[0] != "Run as admin" {
+		t.Errorf("unexpected cleaned fix: %+v", c.Fix)
 	}
 }
 
@@ -210,6 +399,9 @@ func TestBBDoctorRoute(t *testing.T) {
 	rec := b.e.get("/api/blackbox/this-pc/doctor")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("Cache-Control=%q, want no-store", rec.Header().Get("Cache-Control"))
 	}
 	var ans bbDoctorAnswer
 	decodeBody(t, rec, &ans)

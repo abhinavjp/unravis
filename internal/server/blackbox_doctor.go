@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
 )
 
 const (
-	bbDoctorTimeout    = 5 * time.Second
+	bbDoctorTimeout    = 15 * time.Second
 	bbDoctorMaxIn      = 128 << 10
 	bbDoctorMaxChecks  = 24
 	bbDoctorMaxFix     = 8
@@ -63,10 +64,15 @@ type bbDoctorAnswer struct {
 	Version   string          `json:"version,omitempty"`
 	At        *time.Time      `json:"at,omitempty"`
 	Verdict   string          `json:"verdict,omitempty"`
+	Truncated bool            `json:"truncated,omitempty"`
 	Checks    []bbDoctorCheck `json:"checks,omitempty"`
 	Say       string          `json:"say,omitempty"`
 }
 
+// bbDoctor handles GET /api/blackbox/this-pc/doctor.
+// Note: b.probes.allow() is spent on every request even when DoctorAsker serves
+// from its short cache, because the route only sees b.deps.Doctor and cannot
+// tell whether the asker hit its cache.
 func (h *handler) bbDoctor(w http.ResponseWriter, r *http.Request) {
 	if !h.bbReady(w) {
 		return
@@ -99,6 +105,23 @@ func (h *handler) bbDoctor(w http.ResponseWriter, r *http.Request) {
 		}, 4096)
 		return
 	}
+	var guardErr *blackbox.ErrDoctorGuard
+	if errors.As(err, &guardErr) {
+		writeJSON(w, http.StatusBadGateway, bbFailure{
+			Error:  "The Blackbox program on this PC could not be verified, so the doctor was not run.",
+			Reason: "doctor-blocked",
+			Next:   "Reinstall the Blackbox from the Blackbox screen.",
+		}, 4096)
+		return
+	}
+	if err != nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || (len(raw) == 0 && ctx.Err() != nil)) {
+		writeJSON(w, http.StatusGatewayTimeout, bbFailure{
+			Error:  "The Blackbox doctor did not finish in time.",
+			Reason: "doctor-timeout",
+			Next:   "Wait a minute and try again. If it keeps happening, run unravis-blackbox doctor on this PC.",
+		}, 4096)
+		return
+	}
 	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
 		writeJSON(w, http.StatusBadGateway, bbFailure{
 			Error:  "The Blackbox doctor did not answer in a form this app understands.",
@@ -119,6 +142,31 @@ func (h *handler) bbDoctor(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
 }
 
+func bbDoctorClean(s string, max int) string {
+	cleaned := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+	return capRunes(cleaned, max)
+}
+
+func bbDoctorVerdictRank(v string) int {
+	switch v {
+	case blackbox.VerdictHealthy:
+		return 0
+	case blackbox.VerdictDegraded:
+		return 1
+	case blackbox.VerdictUnknown:
+		return 2
+	case blackbox.VerdictFailing:
+		return 3
+	default:
+		return 0
+	}
+}
+
 func parseBBDoctorAnswer(raw []byte) (bbDoctorAnswer, bool) {
 	var in bbDoctorIn
 	if json.Unmarshal(raw, &in) != nil {
@@ -127,14 +175,32 @@ func parseBBDoctorAnswer(raw []byte) (bbDoctorAnswer, bool) {
 	if !bbDoctorVerdicts[in.Verdict] {
 		return bbDoctorAnswer{}, false
 	}
-	checksIn := in.Checks
-	if len(checksIn) > bbDoctorMaxChecks {
-		checksIn = checksIn[:bbDoctorMaxChecks]
+	verdict := in.Verdict
+	truncated := len(in.Checks) > bbDoctorMaxChecks
+	capChecks := len(in.Checks)
+	if capChecks > bbDoctorMaxChecks {
+		capChecks = bbDoctorMaxChecks
 	}
-	checks := make([]bbDoctorCheck, 0, len(checksIn))
-	for _, c := range checksIn {
-		if c.ID == "" || !bbDoctorStates[c.State] {
+	checks := make([]bbDoctorCheck, 0, capChecks)
+	for i, c := range in.Checks {
+		id := bbDoctorClean(c.ID, bbDoctorMaxIDRunes)
+		if id == "" || !bbDoctorStates[c.State] {
 			return bbDoctorAnswer{}, false
+		}
+		var stateVerdict string
+		switch c.State {
+		case string(blackbox.DoctorFail):
+			stateVerdict = blackbox.VerdictFailing
+		case string(blackbox.DoctorUnknown):
+			stateVerdict = blackbox.VerdictUnknown
+		case string(blackbox.DoctorWarn):
+			stateVerdict = blackbox.VerdictDegraded
+		}
+		if stateVerdict != "" && bbDoctorVerdictRank(stateVerdict) > bbDoctorVerdictRank(verdict) {
+			verdict = stateVerdict
+		}
+		if i >= bbDoctorMaxChecks {
+			continue
 		}
 		var fix []string
 		if len(c.Fix) > 0 {
@@ -144,21 +210,22 @@ func parseBBDoctorAnswer(raw []byte) (bbDoctorAnswer, bool) {
 			}
 			fix = make([]string, 0, limit)
 			for _, step := range c.Fix[:limit] {
-				fix = append(fix, capRunes(step, bbDoctorMaxFixStep))
+				fix = append(fix, bbDoctorClean(step, bbDoctorMaxFixStep))
 			}
 		}
 		checks = append(checks, bbDoctorCheck{
-			ID:     capRunes(c.ID, bbDoctorMaxIDRunes),
+			ID:     id,
 			State:  c.State,
-			Reason: capRunes(c.Reason, bbDoctorMaxIDRunes),
-			Say:    capRunes(c.Say, bbDoctorMaxSay),
+			Reason: bbDoctorClean(c.Reason, bbDoctorMaxIDRunes),
+			Say:    bbDoctorClean(c.Say, bbDoctorMaxSay),
 			Fix:    fix,
 		})
 	}
 	ans := bbDoctorAnswer{
 		Supported: true,
-		Version:   capRunes(in.Version, bbDoctorMaxIDRunes),
-		Verdict:   in.Verdict,
+		Version:   bbDoctorClean(in.Version, bbDoctorMaxIDRunes),
+		Verdict:   verdict,
+		Truncated: truncated,
 		Checks:    checks,
 	}
 	if !in.At.IsZero() {
