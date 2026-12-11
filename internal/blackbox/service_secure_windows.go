@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"runtime"
@@ -53,6 +54,18 @@ func finalPath(h windows.Handle) (string, error) {
 	}
 	p := windows.UTF16ToString(buf[:n])
 	return strings.TrimPrefix(p, `\\?\`), nil
+}
+
+// checkedFolderPath judges the real path of an open folder against the path that was checked. A path that could not be read at all is its own
+// error (nothing is known about the folder, so it is not said to have changed); ErrFolderChanged is only for a real mismatch.
+func checkedFolderPath(got string, gerr error, want string) error {
+	if gerr != nil {
+		return fmt.Errorf("blackbox: could not verify the folder's path: %w", gerr)
+	}
+	if !samePath(got, want) {
+		return fmt.Errorf("%w: it is not at the place it was checked", ErrFolderChanged)
+	}
+	return nil
 }
 
 // enableOwnerPrivilege turns on the privilege that lets an administrator give a
@@ -110,8 +123,9 @@ func secureDirHandle(dir string, usersRead, setOwner bool) error {
 	}
 	defer windows.CloseHandle(h)
 
-	if got, gerr := finalPath(h); gerr != nil || !samePath(got, dir) {
-		return fmt.Errorf("%w: it is not at the place it was checked", ErrFolderChanged)
+	got, gerr := finalPath(h)
+	if err := checkedFolderPath(got, gerr, dir); err != nil {
+		return err
 	}
 	cur, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
@@ -178,4 +192,161 @@ func (OSEnv) CreateSecureDir(dir string, usersRead bool) error {
 		// the folder's handle by SecureDir.
 	}
 	return last
+}
+
+// extendDirAccess holds the checked folder open while preserving its existing descriptor.
+func extendDirAccess(path, sddl, serviceSID string) ([]SetupWarning, error) {
+	h, err := openDirNoFollow(path, windows.READ_CONTROL)
+	if err != nil {
+		return nil, err
+	}
+	defer windows.CloseHandle(h)
+	got, gerr := finalPath(h)
+	if err := checkedFolderPath(got, gerr, path); err != nil {
+		return nil, err
+	}
+	return extendObjectAccess(h, path, sddl, serviceSID, true)
+}
+
+// additiveOwnerCheck is the owner rule of the additive path. It is a variable only so a
+// test can run that path on a folder the test account owns; production is additiveOwnerProblem.
+var additiveOwnerCheck = additiveOwnerProblem
+
+func extendObjectAccess(h windows.Handle, path, sddl, serviceSID string, directory bool) ([]SetupWarning, error) {
+	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := describeSD(sd, path)
+	if err != nil {
+		return nil, err
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return nil, err
+	}
+	var ownerSID string
+	if owner != nil {
+		ownerSID = owner.String()
+	}
+	// Refuse before anything is written: an object owned by an ordinary account
+	// is theirs to re-open, and adding entries to it would bless it.
+	if err := additiveOwnerCheck(path, ownerSID, windowsAccount); err != nil {
+		return nil, err
+	}
+	warnings := preservedPermissionWarnings(path, ownerSID, listACEs(existing), serviceSID, windowsAccount)
+	if !existing.present {
+		// A NULL list already grants every right. Adding an explicit DACL would take rights away.
+		return append(warnings, SetupWarning{Code: "permissions-left-as-is", Text: everyoneCanChangeText, Path: path, Account: "Everyone", Kind: "warning"}), nil
+	}
+	desiredSD, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return warnings, err
+	}
+	desired, err := describeSD(desiredSD, path)
+	if err != nil {
+		return warnings, err
+	}
+	var added [][]byte
+	for _, entry := range desired.entries {
+		if aceGrantNeeded(listACEs(existing), entry.ace) {
+			added = append(added, entry.raw)
+		}
+	}
+	if len(added) == 0 {
+		return warnings, nil
+	}
+	var write windows.Handle
+	if directory {
+		write, err = openDirNoFollow(path, windows.WRITE_DAC)
+	} else {
+		write, err = openACLFile(path, windows.WRITE_DAC)
+	}
+	if err != nil {
+		return warnings, err
+	}
+	defer windows.CloseHandle(write)
+	var checked, writable windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &checked); err != nil {
+		return warnings, err
+	}
+	if err := windows.GetFileInformationByHandle(write, &writable); err != nil {
+		return warnings, err
+	}
+	if checked.VolumeSerialNumber != writable.VolumeSerialNumber || checked.FileIndexHigh != writable.FileIndexHigh || checked.FileIndexLow != writable.FileIndexLow {
+		return warnings, ErrFolderChanged
+	}
+	entries := make([][]byte, 0, len(existing.entries)+len(added))
+	for _, entry := range existing.entries {
+		entries = append(entries, entry.raw)
+	}
+	// Place explicit grants before the inherited entries, preserving their relative order.
+	firstInherited := len(entries)
+	for i, entry := range existing.entries {
+		if entry.ace.Flags&windows.INHERITED_ACE != 0 {
+			firstInherited = i
+			break
+		}
+	}
+	entries = append(append(append([][]byte(nil), entries[:firstInherited]...), added...), entries[firstInherited:]...)
+	raw, err := buildDACL(existing.header, entries)
+	if err != nil {
+		return warnings, err
+	}
+	err = windows.SetSecurityInfo(write, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, (*windows.ACL)(unsafe.Pointer(&raw[0])), nil)
+	runtime.KeepAlive(raw)
+	return warnings, err
+}
+
+// aclFileHandleProblem decides what a handle opened by openACLFile means. A failed query is reported as itself (wrapped), never as a
+// changed folder; ErrFolderChanged is only for an object that turned out to be a reparse point or a directory.
+func aclFileHandleProblem(path string, queryErr error, attrs uint32) error {
+	if queryErr != nil {
+		return fmt.Errorf("blackbox: could not read the details of %s: %w", path, queryErr)
+	}
+	if attrs&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != 0 {
+		return ErrFolderChanged
+	}
+	return nil
+}
+
+func openACLFile(path string, access uint32) (windows.Handle, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	h, err := windows.CreateFile(name, access, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return 0, err
+	}
+	var info windows.ByHandleFileInformation
+	err = windows.GetFileInformationByHandle(h, &info)
+	if perr := aclFileHandleProblem(path, err, info.FileAttributes); perr != nil {
+		windows.CloseHandle(h)
+		return 0, perr
+	}
+	// A file with another name (a hard link) is refused before anything is read or written.
+	if lerr := additiveLinkProblem(path, info.NumberOfLinks); lerr != nil {
+		windows.CloseHandle(h)
+		return 0, lerr
+	}
+	return h, nil
+}
+
+func buildDACL(header []byte, entries [][]byte) ([]byte, error) {
+	size := len(header)
+	for _, entry := range entries {
+		size += len(entry)
+	}
+	if size > 0xffff {
+		return nil, errors.New("blackbox: the access list is too large to extend")
+	}
+	raw := make([]byte, 0, size)
+	raw = append(raw, header...)
+	for _, entry := range entries {
+		raw = append(raw, entry...)
+	}
+	binary.LittleEndian.PutUint16(raw[2:4], uint16(size))
+	binary.LittleEndian.PutUint16(raw[4:6], uint16(len(entries)))
+	return raw, nil
 }

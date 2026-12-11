@@ -53,7 +53,7 @@ func TestCreateFolderLeavesAnExistingFolder(t *testing.T) {
 	g := newSvcRig(t)
 	ce := &creatorEnv{fakeEnv: g.env}
 	g.m.Env = ce
-	if err := os.MkdirAll(g.cfg.Folder, 0o755); err != nil {
+	if err := os.MkdirAll(g.cfg.Folder, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	var undo undoList

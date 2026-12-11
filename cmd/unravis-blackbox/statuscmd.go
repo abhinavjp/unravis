@@ -217,5 +217,8 @@ func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords)
 		"Free space on the recordings drive: " + free,
 		"SQL: " + sql.Say,
 	}
+	if sql.Note != "" {
+		lines = append(lines, "SQL note: "+sql.Note)
+	}
 	return strings.Join(lines, "\n")
 }

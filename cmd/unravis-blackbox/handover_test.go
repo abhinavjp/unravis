@@ -80,7 +80,7 @@ func TestSetupSQLHandoverFailureHasItsOwnPlainSentence(t *testing.T) {
 	g, _, _ := setupRig(t)
 	g.d.handover = (&handoverCall{answerFail: errHandover}).fetch
 	c, out, _ := g.do("setup-sql", "--login-handover", testHandoverID, "--keeper-pipe", testHandoverPipe, "--json")
-	if c == 0 || !strings.Contains(out, reasonLoginHandover) || !strings.Contains(out, "Start the set-up again") {
+	if c == 0 || !strings.Contains(out, reasonLoginHandover) || !strings.Contains(out, "The helper could not retrieve the one-time SQL sign-in. Enter or select the sign-in again and approve the Windows prompt.") {
 		t.Fatalf("answer: %d %s", c, out)
 	}
 }

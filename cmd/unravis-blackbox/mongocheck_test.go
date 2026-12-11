@@ -72,7 +72,7 @@ func dialer(f *fakeMongo, mechs *[]string) mongoDialer {
 func TestCheckUsesFakeRunner(t *testing.T) {
 	f := okMongo(t)
 	var mechs []string
-	n, mech, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false)
+	n, mech, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false)
 	if err != nil || n != 2 || mech != mechSHA256 {
 		t.Fatalf("n=%d mech=%q err=%v", n, mech, err)
 	}
@@ -93,48 +93,64 @@ func TestCheckUsesFakeRunner(t *testing.T) {
 func TestCheckListDatabasesIsOptional(t *testing.T) {
 	f := okMongo(t)
 	f.errs[bbmongo.CmdListDatabases] = bbmongo.ErrNoAccess
-	n, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "admin", false)
+	n, _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "admin", false)
 	if err != nil || n != databasesUnknown {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
 }
 
-func TestCheckRefusesWideUnlessAccepted(t *testing.T) {
+func TestCheckWarnsOnWideNeverRefuses(t *testing.T) {
 	wide := func() *fakeMongo {
 		f := okMongo(t)
 		f.replies[bbmongo.CmdConnectionStatus] = statusReply(t, bson.A{"find", "insert"}, bson.D{{Key: "db", Value: "shop"}, {Key: "collection", Value: ""}})
 		return f
 	}
+	// Without the accept flag the login passes, the figures are still proved, and the warning names what it can do.
 	f := wide()
-	if _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoTooWide) {
-		t.Fatalf("err = %v", err)
+	n, _, warning, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false)
+	if err != nil || n != 2 {
+		t.Fatalf("wide login refused: n=%d err=%v", n, err)
 	}
+	if !strings.Contains(warning, "reading database documents") || !strings.Contains(warning, "writing database documents") || !strings.Contains(warning, "Unravis still only reads") {
+		t.Errorf("warning = %q", warning)
+	}
+	if strings.Contains(warning, "shop") {
+		t.Errorf("the warning carries a database name: %q", warning)
+	}
+	sawStatus := false
 	for _, c := range f.sent {
-		if c == bbmongo.CmdServerStatus {
-			t.Error("serverStatus sent after a too-wide verdict")
-		}
+		sawStatus = sawStatus || c == bbmongo.CmdServerStatus
 	}
-	if _, _, err := mongoCheckWith(dialer(wide(), nil), "db.example.test:27017", checkUser, checkPass, "", true); err != nil {
-		t.Errorf("accepted account refused: %v", err)
+	if !sawStatus {
+		t.Error("serverStatus was not proved for a wide login")
 	}
-	// a reply with no privilege list cannot be proved small
+	// The old flag is accepted and changes nothing.
+	if _, _, w2, err := mongoCheckWith(dialer(wide(), nil), "db.example.test:27017", checkUser, checkPass, "", true); err != nil || w2 != warning {
+		t.Errorf("with the old flag: err=%v warning=%q", err, w2)
+	}
+	// A reply with no privilege list cannot be checked: a warning, not a refusal.
 	f = okMongo(t)
 	f.replies[bbmongo.CmdConnectionStatus] = rawOf(t, bson.D{{Key: "ok", Value: 1}})
-	if _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoTooWide) {
-		t.Errorf("no list: %v", err)
+	_, _, w3, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false)
+	if err != nil || !strings.Contains(w3, "could not check what this user can do") {
+		t.Errorf("no list: err=%v warning=%q", err, w3)
+	}
+	// A narrow login carries no warning.
+	if _, _, w4, err := mongoCheckWith(dialer(okMongo(t), nil), "db.example.test:27017", checkUser, checkPass, "", false); err != nil || w4 != "" {
+		t.Errorf("narrow login: err=%v warning=%q", err, w4)
 	}
 }
 
 func TestCheckCannotReadAndRefused(t *testing.T) {
 	f := okMongo(t)
 	f.errs[bbmongo.CmdServerStatus] = bbmongo.ErrNoAccess
-	if _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoCannotRead) {
+	if _, _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoCannotRead) {
 		t.Errorf("cannot read: %v", err)
 	}
 	f = okMongo(t)
 	f.errs[bbmongo.CmdHello] = bbmongo.ErrAuthRefused
 	var mechs []string
-	if _, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoRefused) {
+	if _, _, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoRefused) {
 		t.Errorf("refused: %v", err)
 	}
 	if len(mechs) != 2 || mechs[0] != mechSHA256 || mechs[1] != mechSHA1 {
@@ -143,7 +159,7 @@ func TestCheckCannotReadAndRefused(t *testing.T) {
 	f = okMongo(t)
 	f.errs[bbmongo.CmdHello] = bbmongo.ErrUnreachable
 	mechs = nil
-	if _, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoUnreachable) || len(mechs) != 1 {
+	if _, _, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoUnreachable) || len(mechs) != 1 {
 		t.Errorf("unreachable: %v mechs=%v", err, mechs)
 	}
 }
@@ -153,7 +169,7 @@ func TestCheckUntrustedListenerDoesNotRetryWithSHA1(t *testing.T) {
 	f := okMongo(t)
 	f.errs[bbmongo.CmdHello] = bbmongo.ErrUntrustedListener
 	var mechs []string
-	_, _, err := mongoCheckWith(dialer(f, &mechs), "localhost:27017", checkUser, checkPass, "", false)
+	_, _, _, err := mongoCheckWith(dialer(f, &mechs), "localhost:27017", checkUser, checkPass, "", false)
 	if !errors.Is(err, errMongoNotTrusted) {
 		t.Fatalf("err = %v, want errMongoNotTrusted", err)
 	}
@@ -175,7 +191,7 @@ func TestCheckFallsBackToSHA1(t *testing.T) {
 		}
 		return g, nil
 	}
-	_, mech, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
+	_, mech, _, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
 	if err != nil || mech != mechSHA1 || len(mechs) != 2 {
 		t.Fatalf("mech=%q err=%v mechs=%v", mech, err, mechs)
 	}
@@ -184,13 +200,13 @@ func TestCheckFallsBackToSHA1(t *testing.T) {
 func TestCheckRefusesBadInputBeforeDialling(t *testing.T) {
 	dialled := false
 	dial := func(bbmongo.Credential) (mongoSession, error) { dialled = true; return okMongo(t), nil }
-	if _, _, err := mongoCheckWith(dial, "user:pw@host:27017", checkUser, checkPass, "", false); !errors.Is(err, bbmongo.ErrAddress) {
+	if _, _, _, err := mongoCheckWith(dial, "user:pw@host:27017", checkUser, checkPass, "", false); !errors.Is(err, bbmongo.ErrAddress) {
 		t.Errorf("address: %v", err)
 	}
-	if _, _, err := mongoCheckWith(dial, "h:27017", "", checkPass, "", false); !errors.Is(err, errMongoInvalid) {
+	if _, _, _, err := mongoCheckWith(dial, "h:27017", "", checkPass, "", false); !errors.Is(err, errMongoInvalid) {
 		t.Errorf("user: %v", err)
 	}
-	if _, _, err := mongoCheckWith(dial, "h:27017", checkUser, checkPass, "a.b", false); !errors.Is(err, errMongoInvalid) {
+	if _, _, _, err := mongoCheckWith(dial, "h:27017", checkUser, checkPass, "a.b", false); !errors.Is(err, errMongoInvalid) {
 		t.Errorf("authDb: %v", err)
 	}
 	if dialled {
@@ -212,13 +228,25 @@ func TestMongoCheckNeverLeaksSecretsOrRoles(t *testing.T) {
 		},
 	}
 	for i, dial := range cases {
-		_, _, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
-		if err == nil {
+		_, _, warning, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
+		if i == 0 {
+			// rc.90: wide rights are a warning, never a refusal.
+			if err != nil {
+				t.Fatalf("case 0: wide rights refused: %v", err)
+			}
+			if warning == "" {
+				t.Fatalf("case 0: no wide-rights warning")
+			}
+		} else if err == nil {
 			t.Fatalf("case %d: no error", i)
 		}
+		text := warning
+		if err != nil {
+			text += " " + err.Error()
+		}
 		for _, bad := range []string{checkUser, checkPass, "planted", "Action"} {
-			if strings.Contains(err.Error(), bad) {
-				t.Errorf("case %d: error %q carries %q", i, err, bad)
+			if strings.Contains(text, bad) {
+				t.Errorf("case %d: output %q carries %q", i, text, bad)
 			}
 		}
 	}

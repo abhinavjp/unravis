@@ -248,14 +248,24 @@ func TestMongoCredentialRouteRevokesOnFailure(t *testing.T) {
 }
 
 func TestMongoCredentialRouteWideNeedsAccept(t *testing.T) {
-	r := newRedisEnv(t, helperFailure("mongo-role-too-wide"))
+	// rc.90: a login with more than read rights is saved without any flag; the answer carries the warning.
+	const wideAnswer = `{"ok":true,"databases":2,"wideWarned":true,"warnings":[{"code":"wide-rights","text":"This MongoDB user can do more than read server figures. Extra capabilities include writing database documents. Unravis still only reads."}]}`
+	r := newRedisEnv(t, wideAnswer)
 	res := r.post(mongoCredPath, mongoBody)
-	if res.Code != http.StatusUnprocessableEntity || !strings.Contains(res.Body.String(), `"reason":"mongo-role-too-wide"`) {
+	body := res.Body.String()
+	if res.Code != http.StatusOK || !strings.Contains(body, `"ok":true`) || !strings.Contains(body, `"wideWarned":true`) ||
+		!strings.Contains(body, `"code":"wide-rights"`) || !strings.Contains(body, "Unravis still only reads") {
 		t.Fatalf("%d %s", res.Code, res.Body)
 	}
 	if got := fmt.Sprint(r.elev.calls()); strings.Contains(got, "--accept-wide") {
 		t.Errorf("the helper was told to accept wide rights unasked: %s", got)
 	}
+	// An answer with no warning carries none.
+	r = newRedisEnv(t, mongoOKAnswer)
+	if res := r.post(mongoCredPath, mongoBody); res.Code != http.StatusOK || strings.Contains(res.Body.String(), "wide-rights") {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	// The old field is still accepted and still passes the old flag along, harmlessly.
 	r = newRedisEnv(t, mongoOKAnswer)
 	if res := r.post(mongoCredPath, mongoBodyFor(mongoAddr, "ops", true)); res.Code != http.StatusOK {
 		t.Fatalf("%d %s", res.Code, res.Body)

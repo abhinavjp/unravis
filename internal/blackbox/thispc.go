@@ -143,9 +143,12 @@ type HelperRequest struct {
 
 // HelperAnswer is what the helper printed.
 type HelperAnswer struct {
-	OK      bool   `json:"ok"`
-	Reason  string `json:"reason"`
-	Message string `json:"message"`
+	Stage      string         `json:"stage"`
+	Warnings   []SetupWarning `json:"warnings"`
+	WideWarned bool           `json:"wideWarned"`
+	OK         bool           `json:"ok"`
+	Reason     string         `json:"reason"`
+	Message    string         `json:"message"`
 	// Detail is the cause behind Message (a failed update only), as plain text.
 	Detail string `json:"detail"`
 
@@ -194,6 +197,7 @@ type HelperAnswer struct {
 // shown to the person; Reason is one of the install or snapshot reasons or one of
 // the Reason* constants above.
 type ThisPCError struct {
+	Stage   string
 	Reason  string
 	Message string
 	Cause   error
@@ -322,7 +326,7 @@ func failure(a HelperAnswer) error {
 	if msg == "" {
 		msg = GenericFailure
 	}
-	te := &ThisPCError{Reason: reason, Message: msg}
+	te := &ThisPCError{Reason: reason, Stage: a.Stage, Message: msg}
 	if d := strings.TrimSpace(a.Detail); d != "" {
 		te.Cause = errors.New(d)
 	}
@@ -526,6 +530,7 @@ func startFailureWords(err error) string {
 // InstallOutcome is a finished install. ReadKey is the one time the key is known:
 // the caller seals it at once and drops it, and it is never shown or logged.
 type InstallOutcome struct {
+	Warnings   []SetupWarning
 	ReadKey    string
 	Name       string
 	Folder     string
@@ -543,11 +548,12 @@ func (t *ThisPC) Install(ctx context.Context, cfg Config) (InstallOutcome, error
 	if a.ReadKey == "" {
 		return InstallOutcome{}, &ThisPCError{Reason: string(ReasonOther), Message: "The Blackbox installed but gave no read key, so Unravis cannot read it. Remove it and install again."}
 	}
-	return InstallOutcome{ReadKey: a.ReadKey, Name: a.Name, Folder: a.Folder, Port: a.Port, ExePath: a.ExePath, ConfigPath: a.ConfigPath}, nil
+	return InstallOutcome{Warnings: a.Warnings, ReadKey: a.ReadKey, Name: a.Name, Folder: a.Folder, Port: a.Port, ExePath: a.ExePath, ConfigPath: a.ConfigPath}, nil
 }
 
 // SQLSetupOutcome is a finished setup-sql as the helper answered it.
 type SQLSetupOutcome struct {
+	Warnings    []SetupWarning
 	Installed   bool   // the SQL service was installed by this call
 	LoginSaved  bool   // a SQL login is now saved (false: Windows sign-in)
 	Started     bool   // the SQL service was started
@@ -576,7 +582,7 @@ func (t *ThisPC) SetupSQLHandover(ctx context.Context, handoverID, keeperPipe st
 	if err != nil {
 		return SQLSetupOutcome{}, err
 	}
-	return SQLSetupOutcome{Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
+	return SQLSetupOutcome{Warnings: a.Warnings, Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
 }
 
 // SetupSQL turns SQL collection on: one administrator prompt. Give loginFile and its SHA-256 for a SQL login, or windows for Windows
@@ -586,7 +592,7 @@ func (t *ThisPC) SetupSQL(ctx context.Context, loginFile, loginSHA string, windo
 	if err != nil {
 		return SQLSetupOutcome{}, err
 	}
-	return SQLSetupOutcome{Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
+	return SQLSetupOutcome{Warnings: a.Warnings, Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
 }
 
 // ClearSQLLogin deletes the saved SQL login. The SQL service goes back to Windows sign-in at its next start.

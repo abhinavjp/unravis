@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -188,8 +189,9 @@ func isInstalledConfigPath(progDir, configPath string) bool {
 // It does nothing when the SQL service is not installed, or when its install
 // record binds another settings file (a custom --config is the operator's to
 // lock, never the installer's). A missing or unreadable record means install-sql
-// never finished, so there is nothing to restore either.
-func (m *SQLManager) ResecureSettings(configPath string) error {
+// never finished, so there is nothing to restore either. Warnings about the folders
+// above the file are added to the optional lists; a caller with none passes nothing.
+func (m *SQLManager) ResecureSettings(configPath string, warnings ...*[]SetupWarning) error {
 	st, err := m.Svc.State(SQLServiceName)
 	if err != nil {
 		return err
@@ -222,7 +224,7 @@ func (m *SQLManager) ResecureSettings(configPath string) error {
 	if err := lockSQLConfigFile(m.Env, configPath); err != nil {
 		return err
 	}
-	if err := verifySQLConfigFile(m.Env, configPath); err != nil {
+	if err := verifySQLSettings(m.Env, configPath, warnings...); err != nil {
 		return err
 	}
 	return granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), configPath, sid)
@@ -308,6 +310,61 @@ func readSQLInstallRecord(path string) (sqlInstallRecord, error) {
 // always wires OSEnv (cmd/unravis-blackbox), which implements the proof on
 // every platform, and the real Windows launch grant re-verifies the config
 // itself before it touches any ACL, so the real install path stays closed.
+// CheckSQLSettings returns the warnings for the settings the SQL service will read.
+func (m *SQLManager) CheckSQLSettings(configPath string) ([]SetupWarning, error) {
+	var warnings []SetupWarning
+	err := verifySQLSettings(m.Env, configPath, &warnings)
+	return warnings, err
+}
+
+func verifySQLSettings(env Env, path string, results ...*[]SetupWarning) error {
+	v, ok := env.(interface {
+		VerifySQLSettings(string) ([]SetupWarning, error)
+	})
+	if !ok {
+		return verifySQLConfigFile(env, path)
+	}
+	warnings, err := v.VerifySQLSettings(path)
+	appendSetupWarnings(warnings, results...)
+	return err
+}
+
+func secureSQLDataFolder(sec sqlDirSecurer, dir, sid string, created bool, results ...*[]SetupWarning) error {
+	if richer, ok := sec.(interface {
+		SecureSQLDirWithWarnings(string, string, bool) ([]SetupWarning, error)
+	}); ok {
+		warnings, err := richer.SecureSQLDirWithWarnings(dir, sid, created)
+		appendSetupWarnings(warnings, results...)
+		return err
+	}
+	return sec.SecureSQLDir(dir, sid)
+}
+
+func appendSetupWarnings(warnings []SetupWarning, results ...*[]SetupWarning) {
+	for _, result := range results {
+		for _, warning := range warnings {
+			if result != nil && !slices.Contains(*result, warning) {
+				*result = append(*result, warning)
+			}
+		}
+	}
+}
+
+// verifySQLRecord proves the SQL install record: the FILE keeps the original
+// refusal (a trusted owner and a list nobody else can change), while an extra owner
+// or an extra change entry on a folder above it is a warning handed back through
+// results. An Env without the richer proof gets the plain one.
+func verifySQLRecord(env Env, path string, results ...*[]SetupWarning) error {
+	if v, ok := env.(interface {
+		VerifyAdminOnlyFileWithWarnings(string) ([]SetupWarning, error)
+	}); ok {
+		warnings, err := v.VerifyAdminOnlyFileWithWarnings(path)
+		appendSetupWarnings(warnings, results...)
+		return err
+	}
+	return verifySQLConfigFile(env, path)
+}
+
 func verifySQLConfigFile(env Env, configPath string) error {
 	v, ok := env.(sqlConfigVerifier)
 	if !ok {
@@ -763,51 +820,51 @@ func trustedFileOwner(owner string) bool {
 //
 // Every answer message is a fixed sentence; causes stay in Cause for local
 // diagnostics and never carry paths into the public answer (W8-07).
-func (m *SQLManager) InstallSQL(cfg Config, configPath string) (err error) {
+func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]SetupWarning) (err error) {
 	if err := cfg.Validate(); err != nil {
-		return err
+		return SQLConfigError(err)
 	}
 	if strings.TrimSpace(configPath) == "" {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service needs the settings file it was installed with (--config)."}
+		return &InstallError{Reason: ReasonOther, Stage: "config-path", Message: "The SQL service needs the settings file it was installed with (--config)."}
 	}
 	if !filepath.IsAbs(configPath) {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service needs an absolute settings-file path (--config)."}
+		return &InstallError{Reason: ReasonOther, Stage: "config-path", Message: "The SQL service needs an absolute settings-file path (--config)."}
 	}
 	if !m.Env.IsAdmin() {
 		return msgNoAdmin()
 	}
 	st, serr := m.Svc.State(SQLServiceName)
 	if serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Could not ask Windows about the SQL service.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "service-query", Message: "Could not ask Windows about the SQL service.", Cause: serr}
 	}
 	if st != SvcNotInstalled {
-		return &InstallError{Reason: ReasonExists, Message: fmt.Sprintf("A service named %s already exists. Remove it first (remove-sql).", SQLServiceName)}
+		return &InstallError{Reason: ReasonExists, Stage: "already-installed", Message: fmt.Sprintf("A service named %s already exists. Remove it first (remove-sql).", SQLServiceName)}
 	}
 	sec, ok := m.Env.(sqlDirSecurer)
 	if !ok {
-		return &InstallError{Reason: ReasonOther, Message: "This program cannot lock the SQL data folder on this system."}
+		return &InstallError{Reason: ReasonOther, Stage: "sql-platform", Message: "This program cannot lock the SQL data folder on this system."}
 	}
 	granter, ok := m.Env.(sqlLaunchGranter)
 	if !ok {
-		return &InstallError{Reason: ReasonOther, Message: "This program cannot give the SQL service access to its program and settings on this system."}
+		return &InstallError{Reason: ReasonOther, Stage: "sql-platform", Message: "This program cannot give the SQL service access to its program and settings on this system."}
 	}
 	sid, serr := sqlServiceSID(SQLServiceName)
 	if serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Could not work out the SQL service account.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "service-account", Message: "Could not work out the SQL service account.", Cause: serr}
 	}
 	progDir, perr := m.Env.ProgramDir()
 	if perr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Could not find the Program Files folder.", Cause: perr}
+		return &InstallError{Reason: ReasonOther, Stage: "program-dir", Message: "Could not find the Program Files folder.", Cause: perr}
 	}
 	// W7-01: a supplied config alone does not prove a host installation. The
 	// installed program must actually be there, and so must the settings file
 	// the service will be bound to.
 	exe := filepath.Join(progDir, InstalledExeName)
 	if _, serr := os.Stat(exe); serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The Blackbox recorder is not installed here. Run install first, then install-sql.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "program-folder", Message: "The Blackbox recorder is not installed here. Run install first, then install-sql.", Cause: serr}
 	}
 	if _, serr := os.Stat(configPath); serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service could not be found.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "config-missing", Message: "The settings file for the SQL service could not be found.", Cause: serr}
 	}
 	// SEC-1: the settings file the service will be bound to must be
 	// administrator-locked BEFORE anything is registered. A user-writable
@@ -830,11 +887,11 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string) (err error) {
 	// the installed file is not pinned and is refused by the proof below.
 	if isInstalledConfigPath(progDir, configPath) {
 		if lerr := lockSQLConfigFile(m.Env, configPath); lerr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service could not be locked to administrators. Run this from an elevated command prompt.", Cause: lerr}
+			return &InstallError{Reason: ReasonOther, Stage: "config-lock", Message: "The settings file for the SQL service could not be locked to administrators. Run this from an elevated command prompt.", Cause: lerr}
 		}
 	}
-	if verr := verifySQLConfigFile(m.Env, configPath); verr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service is not locked to administrators, so it was refused. Use the installed settings file (re-run install if needed).", Cause: verr}
+	if verr := verifySQLSettings(m.Env, configPath, warnings...); verr != nil {
+		return &InstallError{Reason: ReasonOther, Stage: "config-lock", Message: "The settings file for the SQL service is not locked to administrators, so it was refused. Use the installed settings file (re-run install if needed).", Cause: verr}
 	}
 
 	var undo undoList
@@ -845,7 +902,11 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string) (err error) {
 	}()
 	dir := SQLDataDir(cfg.Folder)
 	folderErr := func(cause error) error {
-		return &InstallError{Reason: ReasonFolder, Message: "The SQL data folder could not be made and locked for the SQL service only.", Cause: cause}
+		return &InstallError{Reason: ReasonFolder, Stage: "data-folder", Message: "The SQL data folder could not be made and locked for the SQL service only.", Cause: cause}
+	}
+	created := false
+	if _, serr := os.Lstat(dir); errors.Is(serr, os.ErrNotExist) {
+		created = true
 	}
 	if derr := ensureDir(dir, &undo); derr != nil {
 		return folderErr(derr)
@@ -858,7 +919,7 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string) (err error) {
 	// service, the grant and the install record exist, so an install that cannot
 	// assign the owner never leaves a folder the service would refuse forever
 	// (R1-s1). Any failure below runs the undo list above.
-	if serr := sec.SecureSQLDir(dir, sid); serr != nil {
+	if serr := secureSQLDataFolder(sec, dir, sid, created, warnings...); serr != nil {
 		return folderErr(serr)
 	}
 	// Least-privilege launch access for the service SID (W7-01). The grant is
@@ -868,7 +929,7 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string) (err error) {
 	// On rollback the grant is left in place deliberately: it gives ordinary
 	// users nothing and a re-install re-uses it. remove-sql takes it back.
 	if gerr := granter.GrantSQLLaunchAccess(exe, configPath, sid); gerr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service could not be given read access to its program and settings.", Cause: gerr}
+		return &InstallError{Reason: ReasonOther, Stage: "grant", Message: "The SQL service could not be given read access to its program and settings.", Cause: gerr}
 	}
 	// SEC-3: persist the INSTALL-TIME folder in an admin-locked install record
 	// beside the installed program, so enable-sql compares the loaded settings
@@ -882,16 +943,16 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string) (err error) {
 	// so remove-sql knows exactly which file's entries to take back.
 	markerPath := sqlInstallMarkerPath(progDir)
 	if werr := writeSQLInstallMarker(markerPath, cfg.Folder, configPath); werr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service install record could not be written.", Cause: werr}
+		return &InstallError{Reason: ReasonOther, Stage: "record-write", Message: "The SQL service install record could not be written.", Cause: werr}
 	}
 	undo.add(func() { _ = os.Remove(markerPath) })
 	if locker, ok := m.Env.(sqlInstallMarkerLocker); ok {
 		if lerr := locker.LockSQLInstallMarker(markerPath); lerr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service install record could not be locked to administrators.", Cause: lerr}
+			return &InstallError{Reason: ReasonOther, Stage: "record-lock", Message: "The SQL service install record could not be locked to administrators.", Cause: lerr}
 		}
 	}
-	if verr := verifySQLConfigFile(m.Env, markerPath); verr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service install record is not locked to administrators, so the install was refused.", Cause: verr}
+	if verr := verifySQLRecord(m.Env, markerPath, warnings...); verr != nil {
+		return &InstallError{Reason: ReasonOther, Stage: "record-lock", Message: "The SQL service install record is not locked to administrators, so the install was refused.", Cause: verr}
 	}
 	spec := ServiceSpec{Name: SQLServiceName, DisplayName: "Unravis Blackbox SQL",
 		Description: "Reads SQL Server performance counters for the Blackbox, in its own process and under its own virtual account. The owner grants its SQL rights.",
@@ -899,7 +960,7 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string) (err error) {
 		Args:        []string{"sql-service", "--config", configPath},
 		Account:     SQLServiceAccount, SIDUnrestricted: true}
 	if cerr := m.Svc.Create(spec); cerr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Windows would not create the SQL service.", Cause: cerr}
+		return &InstallError{Reason: ReasonOther, Stage: "service-create", Message: "Windows would not create the SQL service.", Cause: cerr}
 	}
 	undo.add(func() {
 		_ = m.Svc.Stop(SQLServiceName)
@@ -914,7 +975,7 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string) (err error) {
 	unarmed.AutoOff = true
 	unarmed.State = bbsql.StateAutoOff
 	if serr := bbsql.Save(bbsql.StatePath(cfg.Folder), unarmed); serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service could not be left switched off on disk, so it was not installed.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "state-write", Message: "The SQL service could not be left switched off on disk, so it was not installed.", Cause: serr}
 	}
 	return nil
 }
@@ -935,19 +996,19 @@ func (m *SQLManager) UnarmSQL(cfg Config) error {
 // clears ONLY the persisted auto-off/denied latch (the explicit owner re-enable
 // path — a routine restart never clears a genuine denial), and starts/checks
 // the service. Run it AFTER the owner has executed the printed grant in SSMS.
-func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
+func (m *SQLManager) EnableSQL(cfg Config, configPath string, warnings ...*[]SetupWarning) error {
 	if err := cfg.Validate(); err != nil {
-		return err
+		return SQLConfigError(err)
 	}
 	if strings.TrimSpace(configPath) == "" || !filepath.IsAbs(configPath) {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service needs the absolute settings-file path it was installed with (--config)."}
+		return &InstallError{Reason: ReasonOther, Stage: "config-path", Message: "The SQL service needs the absolute settings-file path it was installed with (--config)."}
 	}
 	if !m.Env.IsAdmin() {
 		return msgNoAdmin()
 	}
 	st, serr := m.Svc.State(SQLServiceName)
 	if serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Could not ask Windows about the SQL service.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "service-query", Message: "Could not ask Windows about the SQL service.", Cause: serr}
 	}
 	if st == SvcNotInstalled {
 		return ErrNotSQLInstalled
@@ -955,17 +1016,17 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
 	// Confirm the installed program and the settings the service is bound to.
 	progDir, perr := m.Env.ProgramDir()
 	if perr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Could not find the Program Files folder.", Cause: perr}
+		return &InstallError{Reason: ReasonOther, Stage: "program-dir", Message: "Could not find the Program Files folder.", Cause: perr}
 	}
 	if _, serr := os.Stat(filepath.Join(progDir, InstalledExeName)); serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The installed Blackbox program could not be found. Re-run install.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "program-folder", Message: "The installed Blackbox program could not be found. Re-run install.", Cause: serr}
 	}
 	loaded, lerr := LoadConfig(configPath)
 	if lerr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The installed settings file could not be read. Re-run install-sql.", Cause: lerr}
+		return &InstallError{Reason: ReasonOther, Stage: "config-missing", Message: "The installed settings file could not be read. Re-run install-sql.", Cause: lerr}
 	}
 	if loaded.Folder != cfg.Folder {
-		return &InstallError{Reason: ReasonOther, Message: "The settings file does not match the folder given for the SQL service. Re-run install-sql."}
+		return &InstallError{Reason: ReasonOther, Stage: "folder-mismatch", Message: "The settings file does not match the folder given for the SQL service. Re-run install-sql."}
 	}
 	// SEC-3: the folder the service was INSTALLED with comes from the
 	// admin-locked install record written at install-sql — never from the
@@ -974,28 +1035,28 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
 	// means refused), then read it, then compare. A missing or malformed
 	// record is a refusal too: no record, no activation.
 	markerPath := sqlInstallMarkerPath(progDir)
-	if verr := verifySQLConfigFile(m.Env, markerPath); verr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service install record is not locked to administrators, so the service was not started. Re-run install-sql.", Cause: verr}
+	if verr := verifySQLRecord(m.Env, markerPath, warnings...); verr != nil {
+		return &InstallError{Reason: ReasonOther, Stage: "record-lock", Message: "The SQL service install record is not locked to administrators, so the service was not started. Re-run install-sql.", Cause: verr}
 	}
 	installedFolder, merr := readSQLInstallMarker(markerPath)
 	if merr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service install record could not be read, so the service was not started. Re-run install-sql.", Cause: merr}
+		return &InstallError{Reason: ReasonOther, Stage: "record-read", Message: "The SQL service install record could not be read, so the service was not started. Re-run install-sql.", Cause: merr}
 	}
 	if loaded.Folder != installedFolder {
-		return &InstallError{Reason: ReasonOther, Message: "The settings file does not match the folder the SQL service was installed with. Re-run install-sql."}
+		return &InstallError{Reason: ReasonOther, Stage: "folder-mismatch", Message: "The settings file does not match the folder the SQL service was installed with. Re-run install-sql."}
 	}
 	// SEC-1: re-prove the settings lock at activation — the file may have been
 	// replaced or its ACL widened since install-sql. Unverifiable means refused.
-	if verr := verifySQLConfigFile(m.Env, configPath); verr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service is no longer locked to administrators, so it was not started. Re-run install-sql with the installed settings file.", Cause: verr}
+	if verr := verifySQLSettings(m.Env, configPath, warnings...); verr != nil {
+		return &InstallError{Reason: ReasonOther, Stage: "config-lock", Message: "The settings file for the SQL service is no longer locked to administrators, so it was not started. Re-run install-sql with the installed settings file.", Cause: verr}
 	}
 	sec, ok := m.Env.(sqlDirSecurer)
 	if !ok {
-		return &InstallError{Reason: ReasonOther, Message: "This program cannot lock the SQL data folder on this system."}
+		return &InstallError{Reason: ReasonOther, Stage: "sql-platform", Message: "This program cannot lock the SQL data folder on this system."}
 	}
 	sid, serr := sqlServiceSID(SQLServiceName)
 	if serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Could not work out the SQL service account.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "service-account", Message: "Could not work out the SQL service account.", Cause: serr}
 	}
 	// Re-confirm the lock before activation: SecureSQLDir re-checks the owner it
 	// assigned, the ancestors and the children, and re-writes the folder's owner
@@ -1003,7 +1064,7 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
 	// proved, so the folder is never reported as usable on an owner the sampler's
 	// own rule refuses.
 	if serr := sec.SecureSQLDir(SQLDataDir(cfg.Folder), sid); serr != nil {
-		return &InstallError{Reason: ReasonFolder, Message: "The SQL data folder could not be confirmed as locked for the SQL service only.", Cause: serr}
+		return &InstallError{Reason: ReasonFolder, Stage: "data-folder", Message: "The SQL data folder could not be confirmed as locked for the SQL service only.", Cause: serr}
 	}
 	// Durably clear ONLY the intended latch. A healthy state is left untouched;
 	// a corrupt state loads as auto-off and is re-armed by this explicit owner
@@ -1014,7 +1075,7 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
 	if state.AutoOff {
 		bbsql.OwnerEnable(&state)
 		if serr := bbsql.Save(statePath, state); serr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service latch could not be cleared on disk, so the service was not started.", Cause: serr}
+			return &InstallError{Reason: ReasonOther, Stage: "state-write", Message: "The SQL service latch could not be cleared on disk, so the service was not started.", Cause: serr}
 		}
 	}
 	if st == SvcRunning {
@@ -1029,24 +1090,24 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
 			return nil
 		}
 		if serr := m.Svc.Stop(SQLServiceName); serr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service could not be restarted: it did not stop.", Cause: serr}
+			return &InstallError{Reason: ReasonOther, Stage: "service-stop", Message: "The SQL service could not be restarted: it did not stop.", Cause: serr}
 		}
 		if werr := m.waitSQL(SvcStopped, 30*time.Second); werr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service could not be restarted: it did not stop.", Cause: werr}
+			return &InstallError{Reason: ReasonOther, Stage: "service-stop", Message: "The SQL service could not be restarted: it did not stop.", Cause: werr}
 		}
 	}
 	// SEC-1: prove the settings lock again immediately before the start, so
 	// a config swapped after the entry check cannot ride into a running
 	// service. This is the last moment the installer controls the file the
 	// SCM will hand to the service process.
-	if verr := verifySQLConfigFile(m.Env, configPath); verr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service is no longer locked to administrators, so it was not started. Re-run install-sql with the installed settings file.", Cause: verr}
+	if verr := verifySQLSettings(m.Env, configPath, warnings...); verr != nil {
+		return &InstallError{Reason: ReasonOther, Stage: "config-lock", Message: "The settings file for the SQL service is no longer locked to administrators, so it was not started. Re-run install-sql with the installed settings file.", Cause: verr}
 	}
 	if serr := m.Svc.Start(SQLServiceName); serr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: serr}
+		return &InstallError{Reason: ReasonOther, Stage: "service-start", Message: "The SQL service did not start.", Cause: serr}
 	}
 	if werr := m.waitSQL(SvcRunning, 15*time.Second); werr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: werr}
+		return &InstallError{Reason: ReasonOther, Stage: "service-start", Message: "The SQL service did not start.", Cause: werr}
 	}
 	return nil
 }
@@ -1054,53 +1115,54 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
 // ConfirmLoginDir proves that the SQL data folder a saved login would go into is the one install-sql made and locked, and returns it.
 // A saved login is sealed with the machine key, so the folder's access list is its only protection: the folder is taken from the admin-locked
 // install record (never from a settings file alone), the settings file is proved administrator-locked, and the folder's lock is written again
-// before anything is saved into it. Any doubt refuses. It never starts, stops or changes the service.
-func (m *SQLManager) ConfirmLoginDir(cfg Config, configPath string) (string, error) {
+// before anything is saved into it. Any doubt refuses. It never starts, stops or changes the service. Warnings about the folders above the
+// settings file and the install record are added to the optional lists.
+func (m *SQLManager) ConfirmLoginDir(cfg Config, configPath string, warnings ...*[]SetupWarning) (string, error) {
 	if err := cfg.Validate(); err != nil {
-		return "", err
+		return "", SQLConfigError(err)
 	}
 	if strings.TrimSpace(configPath) == "" || !filepath.IsAbs(configPath) {
-		return "", &InstallError{Reason: ReasonOther, Message: "The SQL service needs the absolute settings-file path it was installed with (--config)."}
+		return "", &InstallError{Reason: ReasonOther, Stage: "config-path", Message: "The SQL service needs the absolute settings-file path it was installed with (--config)."}
 	}
 	if !m.Env.IsAdmin() {
 		return "", msgNoAdmin()
 	}
 	st, serr := m.Svc.State(SQLServiceName)
 	if serr != nil {
-		return "", &InstallError{Reason: ReasonOther, Message: "Could not ask Windows about the SQL service.", Cause: serr}
+		return "", &InstallError{Reason: ReasonOther, Stage: "service-query", Message: "Could not ask Windows about the SQL service.", Cause: serr}
 	}
 	if st == SvcNotInstalled {
 		return "", ErrNotSQLInstalled
 	}
 	progDir, perr := m.Env.ProgramDir()
 	if perr != nil {
-		return "", &InstallError{Reason: ReasonOther, Message: "Could not find the Program Files folder.", Cause: perr}
+		return "", &InstallError{Reason: ReasonOther, Stage: "program-dir", Message: "Could not find the Program Files folder.", Cause: perr}
 	}
 	markerPath := sqlInstallMarkerPath(progDir)
-	if verr := verifySQLConfigFile(m.Env, markerPath); verr != nil {
-		return "", &InstallError{Reason: ReasonOther, Message: "The SQL service install record is not locked to administrators, so nothing was saved. Re-run install-sql.", Cause: verr}
+	if verr := verifySQLRecord(m.Env, markerPath, warnings...); verr != nil {
+		return "", &InstallError{Reason: ReasonOther, Stage: "record-lock", Message: "The SQL service install record is not locked to administrators, so nothing was saved. Re-run install-sql.", Cause: verr}
 	}
 	installedFolder, merr := readSQLInstallMarker(markerPath)
 	if merr != nil {
-		return "", &InstallError{Reason: ReasonOther, Message: "The SQL service install record could not be read, so nothing was saved. Re-run install-sql.", Cause: merr}
+		return "", &InstallError{Reason: ReasonOther, Stage: "record-read", Message: "The SQL service install record could not be read, so nothing was saved. Re-run install-sql.", Cause: merr}
 	}
 	if cfg.Folder != installedFolder {
-		return "", &InstallError{Reason: ReasonOther, Message: "The settings file does not match the folder the SQL service was installed with. Re-run install-sql."}
+		return "", &InstallError{Reason: ReasonOther, Stage: "folder-mismatch", Message: "The settings file does not match the folder the SQL service was installed with. Re-run install-sql."}
 	}
-	if verr := verifySQLConfigFile(m.Env, configPath); verr != nil {
-		return "", &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service is not locked to administrators, so nothing was saved. Re-run install-sql.", Cause: verr}
+	if verr := verifySQLSettings(m.Env, configPath, warnings...); verr != nil {
+		return "", &InstallError{Reason: ReasonOther, Stage: "config-lock", Message: "The settings file for the SQL service is not locked to administrators, so nothing was saved. Re-run install-sql.", Cause: verr}
 	}
 	sec, ok := m.Env.(sqlDirSecurer)
 	if !ok {
-		return "", &InstallError{Reason: ReasonOther, Message: "This program cannot lock the SQL data folder on this system."}
+		return "", &InstallError{Reason: ReasonOther, Stage: "sql-platform", Message: "This program cannot lock the SQL data folder on this system."}
 	}
 	sid, serr := sqlServiceSID(SQLServiceName)
 	if serr != nil {
-		return "", &InstallError{Reason: ReasonOther, Message: "Could not work out the SQL service account.", Cause: serr}
+		return "", &InstallError{Reason: ReasonOther, Stage: "service-account", Message: "Could not work out the SQL service account.", Cause: serr}
 	}
 	dir := SQLDataDir(cfg.Folder)
 	if serr := sec.SecureSQLDir(dir, sid); serr != nil {
-		return "", &InstallError{Reason: ReasonFolder, Message: "The SQL data folder could not be confirmed as locked for the SQL service only.", Cause: serr}
+		return "", &InstallError{Reason: ReasonFolder, Stage: "data-folder", Message: "The SQL data folder could not be confirmed as locked for the SQL service only.", Cause: serr}
 	}
 	return dir, nil
 }
@@ -1155,7 +1217,7 @@ func PublishSQLStopped(folder string) error {
 // (W8-04). Messages are fixed sentences; causes stay in Cause (W8-07).
 func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	if err := cfg.Validate(); err != nil {
-		return err
+		return SQLConfigError(err)
 	}
 	if !m.Env.IsAdmin() {
 		return ErrNotAdmin
@@ -1165,21 +1227,21 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	}
 	st, err := m.Svc.State(SQLServiceName)
 	if err != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Could not ask Windows about the SQL service.", Cause: err}
+		return &InstallError{Reason: ReasonOther, Stage: "service-query", Message: "Could not ask Windows about the SQL service.", Cause: err}
 	}
 	if st == SvcNotInstalled {
 		return ErrNotSQLInstalled
 	}
 	if st != SvcStopped {
 		if err := m.Svc.Stop(SQLServiceName); err != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service did not stop.", Cause: err}
+			return &InstallError{Reason: ReasonOther, Stage: "service-stop", Message: "The SQL service did not stop.", Cause: err}
 		}
 		if err := m.waitSQL(SvcStopped, 30*time.Second); err != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service did not stop.", Cause: err}
+			return &InstallError{Reason: ReasonOther, Stage: "service-stop", Message: "The SQL service did not stop.", Cause: err}
 		}
 	}
 	if err := m.Svc.Delete(SQLServiceName); err != nil {
-		return &InstallError{Reason: ReasonOther, Message: "Windows would not remove the SQL service.", Cause: err}
+		return &InstallError{Reason: ReasonOther, Stage: "service-remove", Message: "Windows would not remove the SQL service.", Cause: err}
 	}
 	// The service is gone: publish off so the host stops advertising it. A
 	// failed publish is covered by the status freshness rule, not fatal here.
@@ -1226,21 +1288,24 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	// text people typed, and nothing is running that would ever clean it up. Only the query text files are removed here.
 	textErr := PurgeSQLQueryText(SQLDataDir(cfg.Folder))
 	if m.DeleteData {
-		if rerr := os.RemoveAll(SQLDataDir(cfg.Folder)); rerr != nil {
-			return rerr
+		if rerr := removeSQLData(SQLDataDir(cfg.Folder)); rerr != nil {
+			return SQLStageError("delete-data", rerr)
 		}
 	}
 	if loginErr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but its saved SQL login could not be deleted. Delete the file " + bbsql.LoginFile + " in the SQL data folder.", Cause: loginErr}
+		return &InstallError{Reason: ReasonOther, Stage: "login-cleanup", Message: "The SQL service was removed, but its saved SQL login could not be deleted. Delete the file " + bbsql.LoginFile + " in the SQL data folder.", Cause: loginErr}
 	}
 	if textErr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but the query text it kept could not all be deleted. Delete the files that start with bb-sqlq- in the SQL data folder.", Cause: textErr}
+		return &InstallError{Reason: ReasonOther, Stage: "text-cleanup", Message: "The SQL service was removed, but the query text it kept could not all be deleted. Delete the files that start with bb-sqlq- in the SQL data folder.", Cause: textErr}
 	}
 	if revokeErr != nil {
-		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but its launch permissions could not all be taken back. Remove them by hand: they grant read access to the service account alone.", Cause: revokeErr}
+		return &InstallError{Reason: ReasonOther, Stage: "launch-cleanup", Message: "The SQL service was removed, but its launch permissions could not all be taken back. Remove them by hand: they grant read access to the service account alone.", Cause: revokeErr}
 	}
 	return nil
 }
+
+// removeSQLData deletes the SQL data folder when remove-sql was asked to delete the data. It is a variable only so a test can make it fail.
+var removeSQLData = os.RemoveAll
 
 // waitSQL polls the SQL service until it reaches want or the time is up.
 func (m *SQLManager) waitSQL(want SvcState, within time.Duration) error {

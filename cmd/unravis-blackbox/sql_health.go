@@ -54,8 +54,8 @@ func sqlStaysUp(svc blackbox.ServiceControl) (reason string, ok bool) {
 	return "", true
 }
 
-func enableSQLChecked(d deps, cfg blackbox.Config, configPath string) (healthReason string, err error) {
-	if err := d.sqlMgr.EnableSQL(cfg, configPath); err != nil {
+func enableSQLChecked(d deps, cfg blackbox.Config, configPath string, warnings ...*[]blackbox.SetupWarning) (healthReason string, err error) {
+	if err := d.sqlMgr.EnableSQL(cfg, configPath, warnings...); err != nil {
 		return "", err
 	}
 	if reason, ok := sqlStaysUp(d.sqlMgr.Svc); !ok {
