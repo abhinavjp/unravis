@@ -231,6 +231,9 @@ type System struct {
 	Image func(path string) (Image, error)
 	// Probe asks the Blackbox status page with the read key (blackbox.OSEnv.ProbeStatus on Windows).
 	Probe func(host string, port int, key string) error
+	// GrantSQLLaunchAccess gives the SQL service SID the read access it needs on the recorder program and settings.
+	// On Windows this is blackbox.OSEnv.GrantSQLLaunchAccess; tests set it on Fakes.
+	GrantSQLLaunchAccess func(exePath, configPath, sid string) error
 	// RunVersion runs "<exe> --version" and returns what it printed: proof the new program starts before the old files are let go.
 	RunVersion func(exe string) (string, error)
 	// DeleteLater removes a file at the next restart (a running setup cannot delete itself).

@@ -105,10 +105,15 @@ func (p *Plan) blackboxName() string {
 func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 	exe, cfgPath, keyPath := p.Layout.BlackboxPaths()
 	cfg, haveCfg := p.blackboxConfig()
-	m := &blackbox.Manager{Svc: bbSvc{p.r.Sys.Svc}, Env: bbEnv{p: p, exe: exe}, Disk: p.r.Sys.Disk}
+	svc := bbSvc{s: p.r.Sys.Svc}
+	env := bbEnv{p: p, exe: exe}
+	sqlMgr := &blackbox.SQLManager{Svc: svc, Env: env}
+	m := &blackbox.Manager{Svc: svc, Env: env, Disk: p.r.Sys.Disk, SQL: sqlMgr}
 	del := p.Uninst.DeleteRecordings && haveCfg
-	if _, err := m.Remove(cfg, keyPath, del, p.Uninst.ConfirmRecordings); err != nil && !errors.Is(err, blackbox.ErrNotInstalled) {
+	if res, err := m.Remove(cfg, keyPath, del, p.Uninst.ConfirmRecordings); err != nil && !errors.Is(err, blackbox.ErrNotInstalled) {
 		p.leftf("Blackbox service %s (%v)", blackbox.ServiceName, err)
+	} else if res.SQLNote != "" && t != nil {
+		t.log(res.SQLNote)
 	}
 	for _, f := range []string{keyPath, cfgPath, cfgPath + ".bak", exe, filepath.Join(p.Layout.BlackboxDir, blackbox.ManagedMarkerName), filepath.Join(p.Layout.BlackboxDir, blackbox.StoppedByUserMarkerName)} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
