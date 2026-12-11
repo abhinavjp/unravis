@@ -18,9 +18,6 @@ import (
 	"api-audit-explorer/internal/shelllink"
 )
 
-// blackboxLogPaths is a seam for tests to override the default log paths.
-var blackboxLogPaths = blackbox.DefaultLogPaths
-
 // Scope is who the install is for.
 type Scope string
 
@@ -94,8 +91,6 @@ func (o Options) BlackboxConfig() (blackbox.Config, bool) {
 		return blackbox.Config{}, false
 	}
 	c := blackbox.Default()
-	// Use seam to allow tests to set a machine‑specific LogPaths folder.
-	c.LogPaths = blackboxLogPaths()
 	b := o.Blackbox
 	c.Name, c.Folder, c.KeepDays, c.MaxGB, c.MinFreePercent, c.Port = b.Name, b.Folder, b.KeepDays, b.MaxGB, b.MinFreePercent, b.Port
 	if o.Firewall != nil {

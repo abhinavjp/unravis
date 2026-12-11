@@ -58,10 +58,6 @@ func newEnv(t *testing.T, version string) *testEnv {
 			t.Fatal(err)
 		}
 	}
-	// Set the blackboxLogPaths seam to a temporary logs folder for this env.
-	old := blackboxLogPaths
-	blackboxLogPaths = func() []string { return []string{filepath.Join(root, "logs")} }
-	t.Cleanup(func() { blackboxLogPaths = old })
 	return e
 }
 
