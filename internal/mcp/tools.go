@@ -371,6 +371,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.connectionsForget(ctx, raw)
 	case "blackbox_get_fix_script":
 		return b.blackboxGetFixScript(ctx, raw)
+	case "blackbox_doctor":
+		return b.blackboxDoctor(ctx, raw)
 	case "servers_list":
 		return b.serversList(ctx, raw)
 	case "servers_browse":

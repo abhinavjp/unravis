@@ -33,6 +33,8 @@ var blackboxTools = map[string]string{
 	"blackbox.events": "blackbox_get_events",
 	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).
 	"blackbox.coverage": "blackbox_get_coverage",
+	// blackbox.doctor: read-only check of every dependency of the Blackbox recorder on this PC.
+	"blackbox.doctor": "blackbox_doctor",
 	// BBCK-7: the catalog, what an area records, and the plan of a change (blackbox_set_record writes nothing: BBM-1).
 	"blackbox.items":       "blackbox_list_items",
 	"blackbox.record.get":  "blackbox_get_record",

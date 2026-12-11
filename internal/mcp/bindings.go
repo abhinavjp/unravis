@@ -153,6 +153,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"nextStep": of(bbcNextStep{})}
 	case "connections_list":
 		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
+	case "blackbox_doctor":
+		return map[string]any{"checks": array(of(BlackboxDoctorCheck{}))}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}
