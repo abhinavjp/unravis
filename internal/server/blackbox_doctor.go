@@ -40,6 +40,7 @@ type bbDoctorIn struct {
 	Version string            `json:"version"`
 	At      time.Time         `json:"at"`
 	Verdict string            `json:"verdict"`
+	Partial bool              `json:"partial,omitempty"`
 	Checks  []bbDoctorCheckIn `json:"checks"`
 }
 
@@ -64,22 +65,37 @@ type bbDoctorAnswer struct {
 	Version   string          `json:"version,omitempty"`
 	At        *time.Time      `json:"at,omitempty"`
 	Verdict   string          `json:"verdict,omitempty"`
+	Partial   bool            `json:"partial,omitempty"`
+	Only      []string        `json:"only,omitempty"`
 	Truncated bool            `json:"truncated,omitempty"`
 	Checks    []bbDoctorCheck `json:"checks,omitempty"`
 	Say       string          `json:"say,omitempty"`
 }
 
 // bbDoctor handles GET /api/blackbox/this-pc/doctor.
-// Note: b.probes.allow() is spent on every request even when DoctorAsker serves
-// from its short cache, because the route only sees b.deps.Doctor and cannot
-// tell whether the asker hit its cache.
+// Optional query params:
+//   - only=id1,id2: closed set of check IDs (max 12, duplicates collapsed)
+//   - quiet=1: uses the separate quietProbes limiter (12/min) instead of probes (30/min)
 func (h *handler) bbDoctor(w http.ResponseWriter, r *http.Request) {
 	if !h.bbReady(w) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	b := h.bb
-	if b.deps.Doctor == nil {
+
+	q := r.URL.Query()
+	only, onlyOK := parseBBDoctorOnly(q.Get("only"))
+	if !onlyOK {
+		writeJSON(w, http.StatusBadRequest, bbFailure{
+			Error:  "Unknown doctor check requested.",
+			Reason: "bad-only",
+			Next:   "Ask only for supported doctor checks.",
+		}, 4096)
+		return
+	}
+	quiet := q.Get("quiet") == "1"
+
+	if b.deps.Doctor == nil && (len(only) == 0 || b.deps.DoctorOnly == nil) {
 		writeJSON(w, http.StatusServiceUnavailable, bbFailure{
 			Error:  "The Blackbox doctor is not available in this build.",
 			Reason: "unavailable",
@@ -87,7 +103,12 @@ func (h *handler) bbDoctor(w http.ResponseWriter, r *http.Request) {
 		}, 4096)
 		return
 	}
-	if !b.probes.allow() {
+
+	limiter := &b.probes
+	if quiet {
+		limiter = &b.quietProbes
+	}
+	if !limiter.allow() {
 		writeJSON(w, http.StatusTooManyRequests, bbFailure{
 			Error:  "Too many tries in a minute.",
 			Reason: "rate",
@@ -95,9 +116,27 @@ func (h *handler) bbDoctor(w http.ResponseWriter, r *http.Request) {
 		}, 4096)
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), bbDoctorTimeout)
 	defer cancel()
-	raw, err := b.deps.Doctor(ctx)
+
+	var (
+		raw            []byte
+		err            error
+		serverFiltered bool
+	)
+	if len(only) > 0 && b.deps.DoctorOnly != nil {
+		raw, err = b.deps.DoctorOnly(ctx, only)
+		if errors.Is(err, blackbox.ErrDoctorOnlyUnsupported) && b.deps.Doctor != nil {
+			serverFiltered = true
+			raw, err = b.deps.Doctor(ctx)
+		}
+	} else {
+		if len(only) > 0 {
+			serverFiltered = true
+		}
+		raw, err = b.deps.Doctor(ctx)
+	}
 	if errors.Is(err, blackbox.ErrDoctorUnsupported) {
 		writeJSON(w, http.StatusOK, bbDoctorAnswer{
 			Supported: false,
@@ -139,7 +178,86 @@ func (h *handler) bbDoctor(w http.ResponseWriter, r *http.Request) {
 		}, 4096)
 		return
 	}
+	if serverFiltered {
+		ans = filterBBDoctorAnswer(ans, only)
+	} else if len(only) > 0 {
+		ans.Partial = true
+		ans.Only = append([]string(nil), only...)
+	}
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+}
+
+func parseBBDoctorOnly(raw string) ([]string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, true
+	}
+	parts := strings.Split(trimmed, ",")
+	if len(parts) > len(blackbox.DoctorCheckIDs()) {
+		return nil, false
+	}
+	seen := make(map[string]bool, len(parts))
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		id := strings.TrimSpace(p)
+		if !blackbox.IsValidDoctorCheckID(id) {
+			return nil, false
+		}
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out, true
+}
+
+func filterBBDoctorAnswer(ans bbDoctorAnswer, only []string) bbDoctorAnswer {
+	want := make(map[string]bool, len(only))
+	for _, id := range only {
+		want[id] = true
+	}
+	filtered := make([]bbDoctorCheck, 0, len(only))
+	for _, c := range ans.Checks {
+		if want[c.ID] {
+			filtered = append(filtered, c)
+		}
+	}
+	ans.Checks = filtered
+	ans.Partial = true
+	ans.Only = append([]string(nil), only...)
+	ans.Truncated = false
+	ans.Verdict = computeBBDoctorVerdict(filtered)
+	return ans
+}
+
+func computeBBDoctorVerdict(checks []bbDoctorCheck) string {
+	hasFail := false
+	hasWarn := false
+	hasUnknown := false
+	for _, c := range checks {
+		switch c.State {
+		case string(blackbox.DoctorFail):
+			hasFail = true
+		case string(blackbox.DoctorWarn):
+			hasWarn = true
+		case string(blackbox.DoctorUnknown):
+			hasUnknown = true
+		case string(blackbox.DoctorSkipped):
+			if c.Reason != blackbox.DoctorReasonNotConfigured && c.Reason != blackbox.DoctorReasonNeedsAdmin {
+				hasUnknown = true
+			}
+		}
+	}
+	if hasFail {
+		return blackbox.VerdictFailing
+	}
+	if hasUnknown {
+		return blackbox.VerdictUnknown
+	}
+	if hasWarn {
+		return blackbox.VerdictDegraded
+	}
+	return blackbox.VerdictHealthy
 }
 
 func bbDoctorClean(s string, max int) string {
@@ -225,6 +343,7 @@ func parseBBDoctorAnswer(raw []byte) (bbDoctorAnswer, bool) {
 		Supported: true,
 		Version:   bbDoctorClean(in.Version, bbDoctorMaxIDRunes),
 		Verdict:   verdict,
+		Partial:   in.Partial,
 		Truncated: truncated,
 		Checks:    checks,
 	}

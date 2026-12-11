@@ -103,6 +103,9 @@ type BlackboxDeps struct {
 	// Doctor returns what `unravis-blackbox doctor --json` prints for the recorder installed on this PC. It only reads. nil means the
 	// route answers "not available in this build".
 	Doctor func(ctx context.Context) ([]byte, error)
+	// DoctorOnly runs `unravis-blackbox doctor --json --only <ids>` for a subset of checks.
+	// nil (or ErrDoctorOnlyUnsupported) falls back to Doctor and filters the returned checks server-side.
+	DoctorOnly func(ctx context.Context, ids []string) ([]byte, error)
 	// RedisStatus returns what `unravis-blackbox redis-status --json` prints. It only reads. nil means the recorder's Redis state is not
 	// asked for and the this-PC answer carries no redisState.
 	RedisStatus func(ctx context.Context) ([]byte, error)
@@ -132,6 +135,10 @@ type blackboxHub struct {
 	pcMu        sync.Mutex // one change to this PC at a time
 	restart     restartState
 	probes      connectionTestLimiter
+	// quietProbes is the budget for quiet doctor re-checks while the Check this PC
+	// screen is open, separate from probes so background polling cannot drain
+	// the connection-test budget.
+	quietProbes connectionTestLimiter
 	// reveals is the budget of "show the read key". It is separate from probes,
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
@@ -144,6 +151,7 @@ func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b := &blackboxHub{deps: d}
 	b.restart.now = b.now
 	b.probes.limit = 30
+	b.quietProbes.limit = 12
 	b.reveals.limit = 5
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
 	return b

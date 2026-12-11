@@ -2,12 +2,42 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
 )
+
+const doctorMaxOnlyIDs = 12
+
+// parseDoctorOnly parses a comma-separated list of doctor check IDs against the
+// closed set, trimming whitespace, collapsing duplicates, and rejecting empty
+// values, unknown IDs, or more than 12 items.
+func parseDoctorOnly(raw string) ([]string, error) {
+	parts := strings.Split(raw, ",")
+	if len(parts) > doctorMaxOnlyIDs {
+		return nil, fmt.Errorf("--only accepts at most %d check ids", doctorMaxOnlyIDs)
+	}
+	seen := make(map[string]bool, len(parts))
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		id := strings.TrimSpace(p)
+		if id == "" {
+			return nil, errors.New("--only check id cannot be empty")
+		}
+		if !blackbox.IsValidDoctorCheckID(id) {
+			return nil, fmt.Errorf("unknown doctor check id %q", id)
+		}
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
 
 // newDoctorEnv constructs the DoctorEnv for `doctor`; tests may replace it.
 var newDoctorEnv = func(configPath string, d deps) blackbox.DoctorEnv {
@@ -26,11 +56,58 @@ var newDoctorEnv = func(configPath string, d deps) blackbox.DoctorEnv {
 
 // runDoctor is `unravis-blackbox doctor`: read-only check of every recorder dependency.
 func runDoctor(configPath string, d deps, ans answer) int {
+	return runDoctorOnly(configPath, d, ans, nil)
+}
+
+// runDoctorArgs parses doctor-specific flags (such as --only id1,id2) and runs doctor.
+// Bad flags or invalid --only values write a usage error to stderr and return exit code 2
+// with no partial output on ans.out.
+func runDoctorArgs(configPath string, d deps, ans answer, args []string) int {
+	var only []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--json":
+			ans.asJSON = true
+		case arg == "--only":
+			if i+1 >= len(args) {
+				_, _ = fmt.Fprintln(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n--only requires a value")
+				return 2
+			}
+			i++
+			parsed, err := parseDoctorOnly(args[i])
+			if err != nil {
+				_, _ = fmt.Fprintf(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", err)
+				return 2
+			}
+			only = parsed
+		case strings.HasPrefix(arg, "--only="):
+			parsed, err := parseDoctorOnly(strings.TrimPrefix(arg, "--only="))
+			if err != nil {
+				_, _ = fmt.Fprintf(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", err)
+				return 2
+			}
+			only = parsed
+		default:
+			_, _ = fmt.Fprintf(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\nunknown flag: %s\n", arg)
+			return 2
+		}
+	}
+	return runDoctorOnly(configPath, d, ans, only)
+}
+
+func runDoctorOnly(configPath string, d deps, ans answer, only []string) int {
 	nowFn := d.now
 	if nowFn == nil {
 		nowFn = time.Now
 	}
-	rep := blackbox.RunDoctor(newDoctorEnv(configPath, d), nowFn())
+	env := newDoctorEnv(configPath, d)
+	var rep blackbox.DoctorReport
+	if len(only) > 0 {
+		rep = blackbox.RunDoctorOnly(env, nowFn(), only)
+	} else {
+		rep = blackbox.RunDoctor(env, nowFn())
+	}
 	rep.Version = version
 
 	if ans.asJSON {
