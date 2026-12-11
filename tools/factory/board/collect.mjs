@@ -308,8 +308,17 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
   const actionRows = plan.filter((a) => a?.kind === 'you' &&
     !(a.requestTemplate?.kind === 'answer-round' && roundRows.some((r) =>
       r.kind === 'decision' && r.item === a.item && r.round === a.requestTemplate.roundId)));
+  // A time hint is shown only when its source states one: the conductor's
+  // action or the round file carries `estimateMinutes`. Without it the field is
+  // absent and the board says "unknown"; the collector never estimates.
+  const minutes = (...values) => values.find((v) => Number.isSafeInteger(v) && v > 0 && v <= 600);
+  const roundOf = (row) => list(rounds).find((entry) => entry?.item === row.item && entry.roundId === row.round &&
+    (row.revision === undefined || entry.revision === row.revision));
   const desk = [...roundRows.filter((r) => r.kind !== 'unknown'), ...actionRows]
-    .map((row) => ({ ...safe(row, {}), sample: !!(sample || row.sample) }));
+    .map((row) => {
+      const estimate = minutes(row.estimateMinutes, row.kind === 'decision' ? roundOf(row)?.round?.estimateMinutes : undefined);
+      return { ...safe(row, {}), ...(estimate ? { estimateMinutes: estimate } : {}), sample: !!(sample || row.sample) };
+    });
   const sampleItems = !!sample || items.some((item) => item.sample || item.gates.some((g) => g.sample));
   const sampleDesk = !!sample || desk.some((row) => row.sample);
   const nopts = { now: clock, at: itemsAt, source: itemsAt && itemsSource ? itemsSource : 'unknown',

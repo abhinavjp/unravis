@@ -57,10 +57,12 @@ function deskPlan({ at, source, repo, build }) {
     plan.push({ ...action({ key: actionKey('approve-prototype', build.hash), kind: 'you', item: 'factory-complete',
       why: earlier ? 'You approved an earlier, more complex build. This one is simpler, so it needs your approval again. Nothing else in the roadmap can start before it.'
         : 'Nothing else in the roadmap can start before this. Approving lets the read-only board and the first build wave begin.',
-      since: at, requestTemplate: { kind: 'approve-prototype', build: build.hash }, guard: { owner: true },
+      since: at, requestTemplate: { kind: 'approve-prototype', build: build.hash, commit: build.commit, path: build.rel }, guard: { owner: true },
       evidence: ['docs/prototypes/factory-board/factory-board-prototype.html'] }),
     // The card title the live To-do reads; the prototype words it the same way.
-    title: 'Approve the factory spec and prototype' });
+    title: 'Approve the factory spec and prototype',
+    // The prototype's own time rule for this card (core.js: 'about 10 min').
+    estimateMinutes: 10 });
   }
   for (const item of source.items) {
     for (const blocker of (item.blockers ?? []).filter((entry) => entry && !entry.resolvedAt)) {
@@ -69,7 +71,9 @@ function deskPlan({ at, source, repo, build }) {
       plan.push({ ...action({ key: actionKey('live-test', item.item, blocker.id), kind: 'you', item: item.item,
         why: `${why} Backlog items stay unticked until you run it.`,
         since: at, guard: {}, evidence: [] }),
-      title: `${words(item.title, 4)}: your live test` });
+      title: `${words(item.title, 4)}: your live test`,
+      // The prototype's own time rule for a live test (core.js: 'about 20 min').
+      estimateMinutes: 20 });
     }
   }
   return plan;
@@ -110,6 +114,15 @@ function usageFact(source) {
     observedAt: source.factoryStatus.generatedAt ?? source.capturedAt, source: 'hub usage' };
 }
 
+// The check timings the capture measured (its own gateTimes), as the collector's speed metric.
+function speedMetric(source) {
+  const fast = source.gateTimes?.measured?.['Fast gate|pull_request'], full = source.gateTimes?.measured?.['CI|push'];
+  if (!fast || !full) return undefined;
+  return { source: 'check timing', observedAt: source.capturedAt,
+    pr: { n: fast.n, median: fast.median, p90: fast.p90, max: fast.max, last: fast.last },
+    ci: { n: full.n, median: full.median, p90: full.p90, max: full.max, last: full.last } };
+}
+
 // The collector inputs that carry the capture's facts: the answered round
 // with its questions and answers, the To-do desk as the conductor's plan,
 // the health finding and the hub load, all observed at the capture time.
@@ -124,5 +137,6 @@ export function captureInputs({ source, context }) {
       health: healthFindings({ at, source, evidence: context.evidence }),
     },
     facts: { repo: source.repo, host: source.host, generatedAt: at, usage: usageFact(source) },
+    metrics: { speed: speedMetric(source) },
   };
 }
