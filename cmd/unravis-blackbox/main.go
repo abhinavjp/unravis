@@ -756,6 +756,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(text, extra)
 	case "status":
 		return runStatus(*folder, paths.ConfigPath, d, ans)
+	case "doctor":
+		return runDoctor(paths.ConfigPath, d, ans)
 	case "sql-revoke-script":
 		return runSQLRevokeScript(ans)
 	case "update-status":
