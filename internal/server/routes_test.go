@@ -123,6 +123,7 @@ var routeCases = []routeCase{
 	{"/api/call-trace", "/api/call-trace", "POST"},
 	{"/api/local/open-folder", "/api/local/open-folder", "POST"},
 	{"/api/blackbox/this-pc/folders", "/api/blackbox/this-pc/folders", "GET"},
+	{"/api/blackbox/this-pc/doctor", "/api/blackbox/this-pc/doctor", "GET"},
 	{"/api/discover/capabilities", "/api/discover/capabilities", "GET"},
 	{"/api/discover/scans", "/api/discover/scans", "POST"},
 	{"/api/discover/scans/{scan}", "/api/discover/scans/s1", "DELETE, GET"},

@@ -376,6 +376,7 @@ var bbcToolArgs = map[string]string{
 	"connections_list":          `{}`,
 	"connections_forget":        `{"kind":"sql","connection":"Prod SQL"}`,
 	"blackbox_get_fix_script":   `{"kind":"redis"}`,
+	"blackbox_doctor":           `{}`,
 }
 
 func TestBBCK8ScopedBridgeRefusesTheConnectionTools(t *testing.T) {

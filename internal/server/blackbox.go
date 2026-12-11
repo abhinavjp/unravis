@@ -100,6 +100,9 @@ type BlackboxDeps struct {
 	// SQLStatus returns what `unravis-blackbox sql-status --json` prints for the recorder installed on this PC. It only reads. nil
 	// means the recorder's SQL state is not asked for and the this-PC answer carries no sqlState.
 	SQLStatus func(ctx context.Context) ([]byte, error)
+	// Doctor returns what `unravis-blackbox doctor --json` prints for the recorder installed on this PC. It only reads. nil means the
+	// route answers "not available in this build".
+	Doctor func(ctx context.Context) ([]byte, error)
 	// RedisStatus returns what `unravis-blackbox redis-status --json` prints. It only reads. nil means the recorder's Redis state is not
 	// asked for and the this-PC answer carries no redisState.
 	RedisStatus func(ctx context.Context) ([]byte, error)
@@ -219,6 +222,7 @@ func init() {
 		bbRoute("/api/blackbox/validate", bbExact("/api/blackbox/validate"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbValidate(w, r) })),
 		bbRoute("/api/blackbox/pack", bbExact("/api/blackbox/pack"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbPack(w, r) })),
 		bbRoute("/api/blackbox/this-pc", bbExact("/api/blackbox/this-pc"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbThisPCScan(w, r) })),
+		bbRoute("/api/blackbox/this-pc/doctor", bbExact("/api/blackbox/this-pc/doctor"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctor(w, r) })),
 		bbRoute("/api/blackbox/this-pc/targets", bbExact("/api/blackbox/this-pc/targets"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbTargets(w, r) })),
 		bbRoute("/api/blackbox/this-pc/folders", bbExact("/api/blackbox/this-pc/folders"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbFolders(w, r) })),
 		bbRoute("/api/blackbox/this-pc/drives", bbExact("/api/blackbox/this-pc/drives"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDrives(w, r) })),
