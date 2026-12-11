@@ -85,12 +85,13 @@ test('desktop fixture comparisons', { skip: browserMissing }, async () => {
     assert.equal(errors.length, 0, JSON.stringify(errors.slice(0, 3).map((state) => ({
       fixture: state.fixture, theme: state.theme, diffs: state.diffs,
     }))));
-    // Exactly the owner's two accepted deviations (nachi, 10 Dec 2026), each a
+    // Exactly the owner's three accepted deviations (nachi, 10-11 Dec 2026), each a
     // masked region applied to both sides; a third entry or a broadened mask
     // must fail here rather than pass silently.
-    assert.deepEqual(gate.deviations.map(({ id, approved, mask }) => ({ id, approved, mask })), [
+    assert.deepEqual(gate.deviations.map(({ id, approved, mask, routes }) => ({ id, approved, mask, ...(routes ? { routes } : {}) })), [
       { id: 'DEV-1', approved: true, mask: ['#brand .tag', '#banner', '.foot-bar'] },
       { id: 'DEV-2', approved: true, mask: ['.pane .foot', '.pscroll .foot'] },
+      { id: 'DEV-3', approved: true, routes: ['overview'], mask: ['[data-testid^="col-n-"]', '[data-testid="delivered-line"]', '[data-testid="three-verified"] .big', '[data-testid="three-hands"] .big', '[data-testid="state-sentence"]', '.drows [data-showall]'] },
     ]);
     for (const state of compared) {
       if (state.picture?.checked && state.picture.changed > 2) {
