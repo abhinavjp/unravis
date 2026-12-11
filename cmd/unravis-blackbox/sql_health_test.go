@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -266,6 +267,7 @@ func (s *exitingSQLSvc) State(name string) (blackbox.SvcState, error) {
 
 // FM-013: enable-sql must not report success when the SQL service exits after it was started.
 func TestEnableSQLFailsWhenServiceExitsAfterStart(t *testing.T) {
+	skipWithoutWindowsRig(t)
 	g := newSQLRig(t)
 	if c, out, errs := g.do("install-sql"); c != 0 {
 		t.Fatalf("install-sql: %d %s %s", c, out, errs)
@@ -283,6 +285,7 @@ func TestEnableSQLFailsWhenServiceExitsAfterStart(t *testing.T) {
 
 // A service that stays up keeps the old success answer (the check must not break the good case).
 func TestEnableSQLSucceedsWhenServiceStaysUp(t *testing.T) {
+	skipWithoutWindowsRig(t)
 	g := newSQLRig(t)
 	if c, out, errs := g.do("install-sql"); c != 0 {
 		t.Fatalf("install-sql: %d %s %s", c, out, errs)
@@ -297,6 +300,7 @@ func TestEnableSQLSucceedsWhenServiceStaysUp(t *testing.T) {
 }
 
 func TestSetupSQLEnableFailsWhenServiceExitsAfterStart(t *testing.T) {
+	skipWithoutWindowsRig(t)
 	g := newSQLRig(t)
 	if c, out, errs := g.do("install-sql"); c != 0 {
 		t.Fatalf("install-sql: %d %s %s", c, out, errs)
@@ -314,6 +318,7 @@ func TestSetupSQLEnableFailsWhenServiceExitsAfterStart(t *testing.T) {
 }
 
 func TestRestartSQLRunningHealthGate(t *testing.T) {
+	skipWithoutWindowsRig(t)
 	g := newSQLRig(t)
 	if c, out, errs := g.do("install-sql"); c != 0 {
 		t.Fatalf("install-sql: %d %s %s", c, out, errs)
@@ -332,5 +337,13 @@ func TestRestartSQLRunningHealthGate(t *testing.T) {
 	restarted, note = restartSQLRunning(g.d, cfgPath)
 	if restarted || !strings.Contains(note, "stopped again") {
 		t.Fatalf("exiting restartSQLRunning() = (%v, %q), want (false, ...stopped again...)", restarted, note)
+	}
+}
+
+// skipWithoutWindowsRig: the SQL rig installs the host with the default log folders, which are Windows folders and are refused as "not a full path" on Linux (the same reason every other rig test in this package fails there and sits in the Linux baseline). The pure tests above run everywhere.
+func skipWithoutWindowsRig(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("the SQL rig needs Windows default folders (known Linux baseline)")
 	}
 }
