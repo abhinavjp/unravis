@@ -80,6 +80,53 @@ func TestCredentialAuthDBDefaultsToAdmin(t *testing.T) {
 	}
 }
 
+// BL-1040: absent pins in version 1 load empty. Saving requires an exact supplied pin.
+func TestBL1040CredentialSealsExactPinAndReadsOldFile(t *testing.T) {
+	dir := t.TempDir()
+	doc := []byte(`{"v":1,"user":"reader","password":"old-secret","host":"db.example.test","port":27017,"authDb":"admin"}`)
+	sealed, err := mongoProtector.Protect(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(credentialPath(dir), sealed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, found, err := LoadCredential(dir, mongoProtector)
+	if err != nil || !found || c.AcceptedRemote != "" {
+		t.Fatal("old credential did not load with an empty pin")
+	}
+	c.AcceptedRemote = "db.example.test:27017"
+	c.AcceptedRemoteIP = "203.0.113.9"
+	for _, tc := range []struct {
+		host string
+		port int
+		want string
+	}{
+		{"db.example.test", 27017, c.AcceptedRemote},
+		{"other.example.test", 27017, ""},
+		{"db.example.test", 27018, ""},
+	} {
+		c.Host, c.Port = tc.host, tc.port
+		if tc.want == "" {
+			if err := SaveCredential(dir, c, mongoProtector); !errors.Is(err, ErrCredential) {
+				t.Errorf("saved a mismatched pin: %v", err)
+			}
+			continue
+		}
+		if err := SaveCredential(dir, c, mongoProtector); err != nil {
+			t.Fatal(err)
+		}
+		file, err := os.ReadFile(credentialPath(dir))
+		if err != nil || bytes.Contains(file, []byte(c.AcceptedRemote)) || bytes.Contains(file, []byte(c.Password)) {
+			t.Fatal("the accepted endpoint or password is visible in the sealed file")
+		}
+		got, found, err := LoadCredential(dir, mongoProtector)
+		if err != nil || !found || got.AcceptedRemote != tc.want || got.AcceptedRemoteIP != c.AcceptedRemoteIP {
+			t.Errorf("pin = %q, want %q (found=%v, err=%v)", got.AcceptedRemote, tc.want, found, err)
+		}
+	}
+}
+
 func TestCredentialRejectsBadFields(t *testing.T) {
 	dir := t.TempDir()
 	mut := map[string]func(*Credential){

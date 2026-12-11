@@ -181,6 +181,28 @@ test('unknown-not-zero', () => {
   assert.notEqual(collect(openEpisode).state.word, 'Healthy');
 });
 
+test('stale conductor, unreachable hub and partial timing retain their reasons', () => {
+  const f = fixture([]);
+  f.conductor.passTime = '2026-12-10T09:00:00.000Z';
+  f.facts.hub = { unknown: true, reason: 'unreachable' };
+  f.metrics = { speed: { unknown: true, reason: 'timeout', observedAt: at,
+    pr: { n: 7, p90: 240 }, ci: { n: 8, p90: 840 } } };
+  const result = collect(f);
+  assert.match(result.state.sentence, /conductor.*stale.*180 min/u);
+  assert.notEqual(result.state.word, 'Healthy');
+  assert.equal(result.desk.count.unknown, true);
+  assert.deepEqual(result.desk.count.values, []);
+  assert.deepEqual(result.sources.hub, { unknown: true, reason: 'unreachable' });
+  assert.equal(result.numbers.speed.unknown, true);
+  assert.equal(result.details.timing.pr, null);
+  assert.equal(result.details.timing.ci, null);
+  f.conductor.passTime = at;
+  f.conductor.liveness = { state: 'stale', ageSeconds: 10800, passAt: at };
+  assert.match(collect(f).state.sentence, /conductor.*stale.*180 min/u);
+  f.conductor.liveness = { state: 'unknown', ageSeconds: null, passAt: null };
+  assert.equal(collect(f).state.word, 'Cannot tell');
+});
+
 test('unproven-not-passed', () => {
   const f = fixture([state('delivered', 'done')]);
   const proven = collect(f);
@@ -361,4 +383,20 @@ test('conductor-output-and-rounds', async (t) => {
   assert.ok(calls.some(([command]) => command === 'gh'));
   assert.ok(calls.every(([command, args]) => ['git', 'gh'].includes(command) &&
     !args.includes('POST') && !args.includes('--method')));
+});
+
+test('production snapshot carries no frozen context', () => {
+  const f = fixture();
+  const snap = collect({ ...f, now });
+  assert.equal('context' in snap, false);
+});
+
+test('a state with a hostile item name is dropped and the snapshot is incomplete', () => {
+  const f = fixture();
+  const bad = 'x"><img src=x>';
+  f.facts.git.snapshots.find((s) => s.ref === 'origin/develop').items[bad] = { value: state(bad) };
+  const snap = collect({ ...f, now });
+  assert.equal(snap.items.some((i) => i.item === bad), false);
+  assert.equal(JSON.stringify(snap.items).includes('<img'), false);
+  assert.equal(snap.sources.items.complete, false);
 });

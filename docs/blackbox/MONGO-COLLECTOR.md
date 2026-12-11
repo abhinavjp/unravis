@@ -40,6 +40,7 @@ The server's latency is never enforced: a `serverStatus` that takes long is reco
 - State words, not `throttled` markers (the `throttled` reasons are a closed set): the group's own state is one of `mongo-no-credential`, `mongo-auth-refused`, `mongo-unreachable`, `ok`, the same mechanism as Redis. The rest of the recorder is unaffected.
 - Credential missing or refused: the state word says so; the core-tier rule means no retry back-off ladder for a refused credential beyond the cheap check when the sealed file changes.
 - Mongo unreachable: the state word, retried on a fixed interval.
+- TLS (BL-1040): the recorder connects the way the sealed credential says (`off`, `system` = the machine store, `custom` = only the stored CA text, `insecure`); see `docs/blackbox/RECORDER-CREDENTIALS.md`. A TLS failure is `mongo-unreachable` to the recorder's state word; the five TLS stages (`mongo-tls-needed`, `-name`, `-untrusted`, `-invalid`, `-refused`) are told only by `set-mongo-credentials` when the login is saved. On a Mongo with `requireTLS` and a private CA (the uk-01 case) save the login with `--mongo-tls custom --mongo-ca-file`.
 - A host so busy that Mongo answers slowly: nothing is dropped and slowness is not recorded as a failure.
 - Connection string never carries the password; the sealed file is read on every (re)connect.
 

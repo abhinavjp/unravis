@@ -31,6 +31,7 @@ function fixture(t, level = 0) {
     if (args[0] === 'show') text = files.get(args[1].replace(/^origin\/develop:/u, ''));
     else if (args[0] === 'rev-parse') text = trees.get(args[1].replace(/^HEAD:/u, ''));
     else if (args[0] === 'status') text = state.dirty ? ' M changed\n' : '';
+    else if (args[0] === 'merge-base') text = state.baseOk === false ? undefined : '';
     return { status: text === undefined ? 1 : 0, stdout: text ?? '' };
   };
   const options = { root, env, run };
@@ -465,4 +466,96 @@ test('concurrent-lowering-during-verification-is-not-overwritten', async (t) => 
   assert.equal(lowered, true);
   assert.equal(result.result, 'refused');
   assert.equal(JSON.parse(fs.readFileSync(file)).level, 1);
+});
+
+// Owner decision 10 Dec 2026: 24 hours plus a 60-merge replay may replace the seven-day shadow week.
+function dayLog(rows = 100, hours = 25, falseAt = -1) {
+  return Array.from({ length: rows }, (_, i) => JSON.stringify({
+    timestamp: new Date(Date.UTC(2026, 0, 1) + Math.round(i * hours * 3600000 / (rows - 1))).toISOString(),
+    falseAdvances: Number(i === falseAt) })).join('\n') + '\n';
+}
+function replayL1(f, { log = dayLog(), report = {}, tamper = false } = {}) {
+  f.l1(log);
+  const results = [...Array(58).fill('matched'), 'unverifiable', 'unverifiable'].map((result, i) => ({ merge: i.toString(16).padStart(40, 'a'), result }));
+  const body = { requested: 60, reviewed: 60, matched: 58, mismatched: 0, unverifiable: 2, synthetic: 50, base: 'b'.repeat(40), results, ...report };
+  const text = JSON.stringify(body);
+  f.put(`${evidenceDir}/replay-report.json`, text);
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), rule: 'replay-24h', advancePlans: 0, realityRequired: false, incompleteRows: 0,
+    replaySha256: digest(tamper ? 'other' : text) });
+}
+
+test('l1-replay-24h-accepted', (t) => {
+  const f = fixture(t);
+  replayL1(f);
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 0, realityRequired: false, incompleteRows: 0 });
+  assert.equal(verify(1, f.options).valid, true);
+});
+
+test('l1-replay-24h-incomplete-rows-rules', (t) => {
+  const base = { advancePlans: 0, realityRequired: false };
+  const check = (extra, valid) => {
+    const f = fixture(t);
+    replayL1(f);
+    f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), ...base, ...extra });
+    assert.equal(verify(1, f.options).valid, valid, JSON.stringify(extra));
+  };
+  check({ incompleteRows: 5 }, true);
+  check({ incompleteRows: 0 }, true);
+  check({ incompleteRows: undefined }, false);
+  check({ incompleteRows: -1 }, false);
+  check({ incompleteRows: 1.5 }, false);
+  check({ incompleteRows: '3' }, false);
+  check({ incompleteRows: 5, advancePlans: 1 }, false);
+  check({ incompleteRows: 5, realityRequired: true }, false);
+  check({ incompleteRows: 0, advancePlans: 3, realityRequired: true }, true);
+});
+
+test('l1-replay-24h-refuses-inconsistent-or-missing-advance-plans', (t) => {
+  for (const extra of [{ advancePlans: 2, realityRequired: false }, { advancePlans: undefined, realityRequired: undefined },
+    { advancePlans: undefined, realityRequired: true },
+    { advancePlans: -1, realityRequired: true }, { advancePlans: 1.5, realityRequired: true }]) {
+    const f = fixture(t);
+    replayL1(f);
+    f.put(f.evidenceFile(1), { incompleteRows: 0, ...f.get(f.evidenceFile(1)), ...extra });
+    assert.equal(verify(1, f.options).valid, false);
+  }
+  const f = fixture(t);
+  replayL1(f);
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 3, realityRequired: true, incompleteRows: 0 });
+  assert.equal(verify(1, f.options).valid, true);
+});
+
+test('l1-replay-24h-refuses-short-period-few-rows-and-false-advances', (t) => {
+  for (const log of [dayLog(100, 23), dayLog(99, 30), dayLog(100, 30, 5)]) {
+    const f = fixture(t);
+    replayL1(f, { log });
+    assert.equal(verify(1, f.options).valid, false);
+  }
+});
+
+test('l1-replay-24h-refuses-bad-replay', (t) => {
+  const cases = [{ tamper: true }, { report: { mismatched: 1, matched: 57 } },
+    { report: { reviewed: 59, matched: 57, results: Array(59).fill({ result: 'matched' }) } },
+    { report: { matched: 50, unverifiable: 10, results: [...Array(50).fill('matched'), ...Array(10).fill('unverifiable')].map((result) => ({ result })) } }];
+  for (const options of cases) {
+    const f = fixture(t);
+    replayL1(f, options);
+    assert.equal(verify(1, f.options).valid, false, JSON.stringify(options).slice(0, 80));
+  }
+});
+
+test('l1-without-named-rule-still-needs-seven-days', (t) => {
+  const f = fixture(t);
+  f.l1(dayLog());
+  assert.match(verify(1, f.options).reason, /shadow week incomplete/u);
+});
+
+test('l1-replay-24h-refuses-foreign-base-and-duplicate-merges', (t) => {
+  const foreign = fixture(t);
+  replayL1(foreign);
+  foreign.state.baseOk = false;
+  assert.match(verify(1, foreign.options).reason, /replay base is not part of develop/u);
+  const duplicate = fixture(t);
+  replayL1(duplicate, { report: { results: Array(60).fill({ merge: 'a'.repeat(40), result: 'matched' }), matched: 60, unverifiable: 0 } });
+  assert.match(verify(1, duplicate.options).reason, /replay report invalid/u);
 });

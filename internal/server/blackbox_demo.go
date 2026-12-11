@@ -850,7 +850,7 @@ func (p *simPC) ClearSQLLogin(ctx context.Context) error {
 }
 
 // SetRedisPassword pretends to save the Redis password the pretend keeper holds. The id is all it gets, and it keeps nothing.
-func (p *simPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error {
+func (p *simPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string, _ blackbox.RedisTLS) error {
 	if err := p.enter(ctx, "set-redis-password"); err != nil {
 		return err
 	}
@@ -865,15 +865,15 @@ func (p *simPC) ClearRedisPassword(ctx context.Context) error {
 	return p.enter(ctx, "clear-redis-password")
 }
 
-// SetMongoCredentials pretends to save the Mongo login the pretend keeper holds. The id is all it gets, and it keeps nothing.
-func (p *simPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error) {
+// RunMongoCredential simulates the helper without keeping the login.
+func (p *simPC) RunMongoCredential(ctx context.Context, req blackbox.HelperRequest) (blackbox.HelperAnswer, error) {
 	if err := p.enter(ctx, "set-mongo-credentials"); err != nil {
-		return 0, err
+		return blackbox.HelperAnswer{}, err
 	}
-	if handoverID == "" {
-		return 0, &blackbox.ThisPCError{Reason: blackbox.ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
+	if req.AppLogin == nil && req.MongoHandoverID == "" {
+		return blackbox.HelperAnswer{}, &blackbox.ThisPCError{Reason: blackbox.ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
 	}
-	return 3, nil
+	return blackbox.HelperAnswer{Databases: 3, Delivered: req.AppLogin != nil}, nil
 }
 
 // ClearMongoCredentials pretends to delete the saved Mongo login.
@@ -1058,16 +1058,8 @@ func jsonBytes(v any) []byte {
 	return raw
 }
 
-// SetMongoCredentialsPipe pretends to hand the typed Mongo login to the helper over the one-time pipe. It reads and keeps nothing.
-func (p *simPC) SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool) (int, bool, error) {
-	if err := p.enter(ctx, "set-mongo-credentials"); err != nil {
-		return 0, false, err
-	}
-	return 3, true, nil
-}
-
 // SetRedisPasswordPipe pretends to hand the typed Redis password to the helper over the one-time pipe. It reads and keeps nothing.
-func (p *simPC) SetRedisPasswordPipe(ctx context.Context, user, password string) (bool, error) {
+func (p *simPC) SetRedisPasswordPipe(ctx context.Context, user, password string, _ blackbox.RedisTLS) (bool, error) {
 	if err := p.enter(ctx, "set-redis-password"); err != nil {
 		return false, err
 	}

@@ -10,12 +10,14 @@ import (
 	"testing"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/history"
 	"api-audit-explorer/internal/keeper"
 )
 
 const (
 	mongoCredPath  = "/api/blackbox/this-pc/mongo/credential" //nolint:gosec // a URL path, not a credential
+	mongoTestPath  = "/api/blackbox/this-pc/mongo/test"
 	mongoClearPath = "/api/blackbox/this-pc/mongo/credential/clear"
 	mongoAddr      = "localhost:27017"
 	mongoOKAnswer  = `{"ok":true,"databases":3}`
@@ -32,6 +34,96 @@ func mongoBodyFor(addr, authDB string, wide bool) string {
 
 var mongoHelperReasons = []string{"mongo-credential-invalid", "mongo-user-invalid", "mongo-address-invalid", "mongo-address-not-local", "mongo-unreachable",
 	"mongo-auth-refused", "mongo-role-too-wide", "mongo-cannot-read", "mongo-not-trusted", "mongo-no-auth-needed", "mongo-credential-save", "login-handover"}
+
+// BL-1040: both actions validate and pass acceptance to the helper. Test only has no save or acceptance audit.
+func TestBL1040MongoTestOnlyAndStartRecordingShareRemoteRule(t *testing.T) {
+	const host = "203.0.113.9"
+	const endpoint = host + ":27019"
+	for _, path := range []string{mongoTestPath, mongoCredPath} {
+		t.Run(path, func(t *testing.T) {
+			answer := mongoOKAnswer
+			if path == mongoCredPath {
+				answer = `{"ok":true,"databases":3,"remotePinSaved":true}`
+			}
+			r := newRedisEnv(t, answer)
+			body := addMongoFields(mongoBodyFor(endpoint, "ops", false), `"tlsMode":"off"`)
+			res := r.post(path, body)
+			if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"mongo-remote-warning"`) ||
+				!strings.Contains(res.Body.String(), bbmongo.RemoteWarning) || !strings.Contains(res.Body.String(), bbmongo.RemotePlainWarning) {
+				t.Fatalf("before acceptance: %d %s", res.Code, res.Body)
+			}
+			if len(r.elev.calls()) != 0 || r.keeper.handoverCount() != 0 {
+				t.Fatal("a refusal reached the keeper or helper")
+			}
+			res = r.post(path, acceptMongoWarning(body, mongoWarningToken(t, res)))
+			argv := fmt.Sprint(r.elev.calls())
+			if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), bbmongo.RemotePlainWarning) ||
+				!strings.Contains(argv, "--accept-remote") || !strings.Contains(argv, endpoint) ||
+				strings.Contains(argv, "--test-only") != (path == mongoTestPath) {
+				t.Fatalf("after acceptance: %d %s, argv %s", res.Code, res.Body, argv)
+			}
+			log := r.log.String()
+			var events []string
+			for _, line := range strings.Split(log, "\n") {
+				if strings.Contains(line, "other-server warning accepted") {
+					events = append(events, line)
+				}
+			}
+			if path == mongoTestPath {
+				if len(events) != 0 || strings.Contains(log, "blackbox_mongo_credential_saved") {
+					t.Fatal("Test only was logged as a save")
+				}
+			} else if len(events) != 1 || !strings.Contains(events[0], "source=mongo") ||
+				!strings.Contains(events[0], "host="+host+" ") || !strings.Contains(events[0], "encryption=off") ||
+				strings.Contains(events[0], endpoint) {
+				t.Errorf("wrong fallback audit entries: %v", events)
+			}
+			assertNoSecret(t, map[string]string{"body": res.Body.String(), "argv": argv, "log": log})
+		})
+	}
+}
+
+// BL-1040: acceptance still has to be supplied when the address comes from a saved connection.
+func TestBL1040MongoSavedConnectionNeedsExplicitAcceptance(t *testing.T) {
+	for _, path := range []string{mongoTestPath, mongoCredPath} {
+		store := &fakeMongoSaved{rec: savedMongoRec("mongodb://203.0.113.9:27017/?tls=true")}
+		b, k := savedMongoEnv(t, store)
+		const body = `{"savedId":"m1"}`
+		res := b.post(path, body)
+		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "mongo-remote-warning") || store.resolved != 0 || k.handoverCount() != 0 {
+			t.Fatalf("%s resolved a secret before acceptance: %d %s", path, res.Code, res.Body)
+		}
+		res = b.post(path, acceptMongoWarning(body, mongoWarningToken(t, res)))
+		if res.Code != http.StatusOK || k.handoverCount() != 1 {
+			t.Fatalf("%s did not proceed with an explicit acceptance: %d %s", path, res.Code, res.Body)
+		}
+	}
+}
+
+// BL-1040: a keeper-held login is handed over only for the exact accepted endpoint.
+func TestBL1040MongoHeldConnectionPassesAcceptedEndpoint(t *testing.T) {
+	const address = "203.0.113.9:27018"
+	store := &fakeMongoSaved{rec: savedMongoRec("mongodb://" + address + "/?tls=true"), held: true}
+	b, k := savedMongoEnv(t, fakeMongoSavedHolder{store})
+	const body = `{"savedId":"m1"}`
+	warning := b.post(mongoCredPath, body)
+	res := b.post(mongoCredPath, acceptMongoWarning(body, mongoWarningToken(t, warning)))
+	if res.Code != http.StatusOK || k.handoverCount() != 0 || len(store.handed) != 1 || store.handed[0] != "m1" || store.acceptedAddress != address {
+		t.Fatalf("keeper handover did not receive the acceptance: %d %s", res.Code, res.Body)
+	}
+}
+
+// BL-1040: a helper that recorded the acceptance in the administrator history needs no app log fallback.
+func TestBL1040MongoAcceptanceAuditIsNotDuplicated(t *testing.T) {
+	r := newRedisEnv(t, `{"ok":true,"databases":3,"remotePinSaved":true,"remoteAuditRecorded":true}`)
+	body := addMongoFields(mongoBodyFor("203.0.113.9:27019", "", false), `"tlsMode":"system"`)
+	warning := r.post(mongoCredPath, body)
+	res := r.post(mongoCredPath, acceptMongoWarning(body, mongoWarningToken(t, warning)))
+	if res.Code != http.StatusOK || strings.Contains(r.log.String(), "other-server warning accepted") || strings.Contains(res.Body.String(), "auditWarning") ||
+		!strings.Contains(fmt.Sprint(r.elev.calls()), "--mongo-tls system") {
+		t.Fatalf("helper audit was duplicated or Encryption was dropped: %d %s", res.Code, res.Body)
+	}
+}
 
 // assertNoSecret fails for every place that holds the planted user, password or helper text.
 func assertNoSecret(t *testing.T, where map[string]string) {
@@ -96,11 +188,31 @@ func TestMongoCredentialRouteNeverEchoesSecret(t *testing.T) {
 	}
 }
 
+func TestBL1040MongoRouteWordsKeeperTicketMismatch(t *testing.T) {
+	const reason = "mongo-handover-mismatch"
+	const sentence = "The Blackbox and Unravis disagree about this connection's settings or versions. Update both to the same version, then try again. Nothing was saved."
+	r := newRedisEnv(t, helperFailure(reason))
+	res := r.post(mongoCredPath, mongoBody)
+	var failure bbFailure
+	decodeBody(t, res, &failure)
+	if res.Code != http.StatusUnprocessableEntity || failure.Reason != reason || failure.What != sentence || failure.Error != sentence {
+		t.Fatalf("wrong mismatch response: %d %s", res.Code, res.Body)
+	}
+	assertNoSecret(t, map[string]string{"body": res.Body.String()})
+}
+
 func TestMongoCredentialRefusesAHostThatIsNotThisPCBeforeAnythingIsSent(t *testing.T) {
-	for _, addr := range []string{"db.example.test:27017", "10.1.2.3:27017", "[2001:db8::1]:27017", "[::1]:27017", "mongodb://[::1]:27017"} {
+	for addr, reason := range map[string]string{
+		"db.example.test:27017": "mongo-remote-encryption-needed",
+		"10.1.2.3:27017":        "mongo-remote-encryption-needed",
+		"[2001:db8::1]:27017":   "mongo-address-not-local",
+		"[::1]:27017":           "mongo-address-not-local",
+		"mongodb://[::1]:27017": "mongo-address-not-local",
+		"169.254.169.254:27017": "mongo-address-not-local",
+	} {
 		r := newRedisEnv(t, mongoOKAnswer)
 		res := r.post(mongoCredPath, mongoBodyFor(addr, "", false))
-		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"mongo-address-not-local"`) {
+		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"`+reason+`"`) {
 			t.Errorf("%s: code %d, body %s", addr, res.Code, res.Body)
 		}
 		if len(r.keeper.handed) != 0 || len(r.elev.calls()) != 0 {
@@ -265,10 +377,11 @@ func TestBlackboxRouteWalkPlantedSecrets(t *testing.T) {
 
 // fakeMongoSaved is a saved Mongo list with one record. A password in it is the planted one; held makes it answer as the keeper does.
 type fakeMongoSaved struct {
-	rec      history.Recent
-	held     bool
-	resolved int
-	handed   []string
+	rec             history.Recent
+	held            bool
+	resolved        int
+	handed          []string
+	acceptedAddress string
 }
 
 func (f *fakeMongoSaved) Describe(id string) (history.Recent, error) {
@@ -293,6 +406,11 @@ type fakeMongoSavedHolder struct{ *fakeMongoSaved }
 func (f fakeMongoSavedHolder) HandoverSaved(_ context.Context, id string) (keeper.SecretHandover, error) {
 	f.handed = append(f.handed, id)
 	return keeper.SecretHandover{ID: redisHandoffID, Pipe: redisPipe}, nil
+}
+
+func (f fakeMongoSavedHolder) HandoverSavedRemote(ctx context.Context, id, address string) (keeper.SecretHandover, error) {
+	f.acceptedAddress = address
+	return f.HandoverSaved(ctx, id)
 }
 
 func savedMongoRec(uri string) history.Recent {
@@ -399,13 +517,32 @@ func TestMongoSavedAddress(t *testing.T) {
 		"mongodb://localhost:27018/db?x=1":    "localhost:27018",
 		"mongodb://u:p@127.0.0.1:27017":       "127.0.0.1:27017",
 		"localhost:27017":                     "localhost:27017",
-		"mongodb://db.example.test:27017":     "",
+		"mongodb://db.example.test:27017":     "db.example.test:27017",
 		"mongodb+srv://localhost":             "",
 		"mongodb://localhost:27017,db2:27017": "",
 	} {
 		got, reason := mongoSavedAddress(uri)
 		if got != want || (want == "") != (reason != "") {
 			t.Errorf("%q: got %q (%q), want %q", uri, got, reason, want)
+		}
+	}
+}
+
+// BL-1040: this machine's own names pass directly and another server needs the warning.
+func TestBL1040MongoAddressReason(t *testing.T) {
+	old := mongoThisPC
+	t.Cleanup(func() { mongoThisPC = old })
+	mongoThisPC = func(host string) bool {
+		return host == "127.0.0.1" || host == "localhost" || host == "uk-01-mongo.brainpayroll.co.uk"
+	}
+	for address, want := range map[string]string{
+		"127.0.0.1:27017": "",
+		"mongodb://uk-01-mongo.brainpayroll.co.uk:27017": "",
+		"db.example.com:27017":                           "mongo-remote-warning",
+		"a@b:1":                                          "mongo-address-invalid",
+	} {
+		if _, got := classifyMongoAddress(address); got != want {
+			t.Errorf("%q: reason %q, want %q", address, got, want)
 		}
 	}
 }

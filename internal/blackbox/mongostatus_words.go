@@ -33,14 +33,16 @@ var (
 
 // MongoWords is the answer of `unravis-blackbox mongo-status`.
 type MongoWords struct {
-	State         string     `json:"state"`
-	Say           string     `json:"say"`
-	ShowScript    bool       `json:"showScript"`
-	Version       int        `json:"version"`
-	ReplicaSet    bool       `json:"replicaSet"`
-	HasCredential bool       `json:"hasCredential"`
-	Wide          bool       `json:"wide"`
-	LastOK        *time.Time `json:"lastOK,omitempty"`
+	State                 string     `json:"state"`
+	Say                   string     `json:"say"`
+	ShowScript            bool       `json:"showScript"`
+	Version               int        `json:"version"`
+	ReplicaSet            bool       `json:"replicaSet"`
+	HasCredential         bool       `json:"hasCredential"`
+	Wide                  bool       `json:"wide"`
+	AcceptedRemote        bool       `json:"acceptedRemote"`
+	AcceptedRemoteAddress string     `json:"acceptedRemoteAddress,omitempty"`
+	LastOK                *time.Time `json:"lastOK,omitempty"`
 }
 
 var mongoSay = map[string]string{ //nolint:gosec // sentences for the owner, not credentials
@@ -69,6 +71,7 @@ func mongoNeedsUser(state string) bool {
 // Only a fixed state word comes out: anything else reads as "unknown".
 func DescribeMongo(st MongoStatus, now time.Time) MongoWords {
 	w := MongoWords{Version: st.VersionMajor, ReplicaSet: st.ReplicaSet, HasCredential: st.HasCredential, Wide: st.Wide}
+	w.AcceptedRemote, w.AcceptedRemoteAddress = st.AcceptedRemote, st.AcceptedRemoteAddress
 	if st.LastOK != nil && !st.LastOK.After(now) {
 		w.LastOK = st.LastOK
 	}
@@ -81,6 +84,9 @@ func DescribeMongo(st MongoStatus, now time.Time) MongoWords {
 		state = MongoWordNoCredentialNeeded
 	}
 	w.State, w.Say = state, mongoSay[state]
+	if state == MongoNotTrusted && w.AcceptedRemote {
+		w.Say = "The accepted MongoDB server could not be trusted, so the recorder sent no login. Review the endpoint and accept it again in Unravis."
+	}
 	return w
 }
 

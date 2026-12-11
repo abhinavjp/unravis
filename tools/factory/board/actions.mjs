@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createStore } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
@@ -33,6 +33,7 @@ const revision = (snapshot) => {
         ['health', 'decisions'].includes(path[4]));
     return Object.fromEntries(Object.entries(value).filter(([key]) =>
       !(['capturedAt', 'observedAt', 'ageMs'].includes(key) && !evidence) &&
+      !(key === 'ageSeconds' && path.join('/') === 'sources/conductor/liveness') &&
       !(key === 'itemsObservedAt' && path[0] === 'facts' && path[1] === 'sources' && path.length === 2) &&
       !(key === 'generatedAt' && !evidence) &&
       !(key === 'since' && (actionRow || summary || health)) &&
@@ -96,6 +97,22 @@ function noGithubWrites(run) {
   };
 }
 
+function runRefusal(reason) {
+  if (reason === 'paused') return 'The factory is paused.';
+  const level = /^effective autonomy below level (\d+)$/u.exec(reason ?? '');
+  if (level) return `This action needs autonomy level ${level[1]} or higher.`;
+  const messages = {
+    'not allow-listed auto action': 'This action is not allowed from the board.',
+    'task not in watchdog allow-list': 'This task is not allowed from the board.',
+    'worktree inventory unknown': 'The factory could not check which work folders are in use.',
+    'branch is checked out by a builder': 'A builder is already using this branch.',
+    'branch is unavailable or checked out': 'The branch is unavailable or already in use.',
+    'branch head or worktree changed': 'The branch or its work folder changed.',
+    'state change rejected by factory': 'The factory rejected the state change.',
+  };
+  return messages[reason] ?? (typeof reason === 'string' && reason ? `The action was refused: ${reason}.` : 'The action was refused.');
+}
+
 async function observeForBoard(root) {
   const exec = promisify(execFile);
   const runner = createRunner({ exec: (command, args, options) => {
@@ -128,9 +145,9 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
   const guardedRun = noGithubWrites(run);
   let serial = Promise.resolve();
   const authority = (minimum) => {
-    if (isPaused(env)) return 'paused';
-    if (effectiveLevel({ root, run: guardedRun }) < minimum) return `effective autonomy below level ${minimum}`;
-    return isPaused(env) ? 'paused' : null;
+    if (isPaused(env)) return 'The factory is paused.';
+    if (effectiveLevel({ root, run: guardedRun }) < minimum) return `This action needs autonomy level ${minimum} or higher.`;
+    return isPaused(env) ? 'The factory is paused.' : null;
   };
   async function log(type, result) {
     const record = await store.createRequest({ actionKey: `board-audit:${randomBytes(32).toString('hex')}`,
@@ -154,6 +171,61 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
   };
   const goodToken = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value) &&
     timingSafeEqual(expected, Buffer.from(value, 'hex'));
+
+  register('GET', '/api/approval-build', async (req, res) => {
+    const query = new URL(req.url, `http://${req.headers.host}`).searchParams;
+    const actionId = query.get('id'), shownRevision = query.get('revision');
+    if ([...query.keys()].length !== 2 || !id(actionId) || !/^[a-f0-9]{64}$/u.test(shownRevision ?? '')) {
+      return json(res, 400, { error: 'Invalid build request' });
+    }
+    const shown = await snapshot();
+    const action = find(shown, actionId), build = action?.requestTemplate;
+    if (shown.sample || revision(shown) !== shownRevision || action?.kind !== 'you' ||
+        build?.kind !== 'approve-prototype' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(build.commit ?? '') ||
+        !/^docs\/prototypes\/[A-Za-z0-9_./-]+\.html$/u.test(build.path ?? '') ||
+        build.path.split('/').some((part) => !part || part === '.' || part === '..') ||
+        !/^[a-f0-9]{64}$/u.test(build.build ?? '')) return json(res, 409, { error: 'Build unavailable' });
+    const result = guardedRun('git', ['show', `${build.commit}:${build.path}`], root);
+    if (result?.error || result?.status !== 0 || typeof result.stdout !== 'string' || hash(result.stdout) !== build.build) {
+      return json(res, 409, { error: 'Build unavailable' });
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:" });
+    res.end(result.stdout);
+  });
+
+  register('GET', '/api/approval-evidence', async (req, res) => {
+    const query = new URL(req.url, `http://${req.headers.host}`).searchParams;
+    const actionId = query.get('id'), shownRevision = query.get('revision'), name = query.get('gate'), index = query.get('index');
+    if ([...query.keys()].length !== 4 || !id(actionId) || !/^[a-f0-9]{64}$/u.test(shownRevision ?? '') ||
+        !['goldfish-review', 'fidelity-gate'].includes(name) || !/^(?:0|[1-9]\d{0,3})$/u.test(index ?? '')) {
+      return json(res, 400, { error: 'Invalid evidence request' });
+    }
+    const shown = await snapshot();
+    const action = find(shown, actionId);
+    const item = shown.items?.find((entry) => entry.item === action?.item);
+    const gate = item?.gates?.find((entry) => entry.name === name);
+    const ref = gate?.evidence?.[Number(index)], rev = gate?.rev;
+    if (shown.sample || revision(shown) !== shownRevision || action?.kind !== 'you' ||
+        action.requestTemplate?.kind !== 'approve-prototype' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(rev ?? '') ||
+        typeof ref !== 'string' || !/^[A-Za-z0-9_./-]+$/u.test(ref) ||
+        !/^docs\/(?:prototypes|factory\/vision\/evidence)\//u.test(ref) || ref.split('/').some((part) => !part || part === '.' || part === '..')) {
+      return json(res, 409, { error: 'Evidence unavailable' });
+    }
+    const args = ['show', `${rev}:${ref}`];
+    const result = run === runCommand
+      ? runCommand('git', args, root, (command, argv, options) => spawnSync(command, argv, { ...options, encoding: null, windowsHide: true }))
+      : guardedRun('git', args, root);
+    if (result?.error || result?.status !== 0 || !(typeof result.stdout === 'string' || Buffer.isBuffer(result.stdout))) {
+      return json(res, 409, { error: 'Evidence unavailable' });
+    }
+    const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }[ref.split('.').at(-1).toLowerCase()]
+      ?? 'text/plain; charset=utf-8';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "sandbox; default-src 'none'" });
+    res.end(result.stdout);
+  });
 
   async function handle(type, req, res) {
     if (req.headers.origin !== `http://${req.headers.host}` || !goodToken(req.headers['x-board-token'])) {
@@ -333,7 +405,9 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
         } else {
           const facts = await getFacts(root);
           const results = runActions([action], { root, env, run: guardedRun, act: true, facts, now });
-          outcome = { status: results[0]?.result === 'refused' ? 403 : 200, data: { result: results[0] } };
+          const refused = results[0]?.result === 'refused';
+          outcome = { status: refused ? 403 : 200, data: { result: results[0],
+            ...(refused ? { error: runRefusal(results[0]?.reason) } : {}) } };
         }
       } else if (type === 'ask-preview') outcome = { status: 200, data: preview };
       else {
@@ -347,6 +421,11 @@ export function registerActions({ register, snapshot, refresh, root = process.cw
           schedulePreviews();
           outcome = { status: 200, data: { result: 'queued', requestId: request.id } };
         }
+      }
+      if (type.startsWith('ask') && outcome.status === 200) {
+        const autonomyLevel = effectiveLevel({ root, run: guardedRun });
+        outcome.data.autonomyLevel = autonomyLevel;
+        outcome.data.startsWhen = autonomyLevel >= 2 ? 'now' : 'autonomy level 2';
       }
       if (!await store.setStatus(entry.id, 'Done', { token: lease.lease.token, result: outcome })) {
         throw new Error('Action outcome unavailable');

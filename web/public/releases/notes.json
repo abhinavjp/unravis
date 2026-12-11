@@ -2,6 +2,145 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.89",
+      "date": "2026-12-11",
+      "headline": "AI tools and command line see more",
+      "highlights": [
+        {
+          "label": "AI tools",
+          "text": "AI tools and the command line now rank slow APIs by \"Extra waiting\", the same order as the screen."
+        },
+        {
+          "label": "AI tools",
+          "text": "AI tools and the command line now return the same overview, per-API roll-ups and load windows the first screens show."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The command line can now record a MongoDB on another server once you accept it on purpose: the server must use encryption, its address is pinned, a warning is shown and the choice is written to the audit trail. The screen for it comes in the next release."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The queue chart legend can now name the IIS sites that run in each app pool, so a long queue points at a site you know. The screens that show it come in the next release."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Setting a MongoDB login on the command line now asks for the user and the password in the console, with the password hidden as you type, so it never lands in your shell history."
+        },
+        {
+          "label": "Patterns",
+          "text": "AI tools and the command line can now find the repeating slow episodes the Patterns screen shows: stalls, episodes, users who start the same work again, the minute they begin, and the day a slowdown stepped."
+        },
+        {
+          "label": "Sources",
+          "text": "Ask how complete an audit source is for a window. An AI tool or the command line can now tell no data for that hour from nothing slow, and see the fields and size of the source."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The command line and AI tools now read the Redis, MongoDB, SQL error log and extra counter charts of a recording, as numbers."
+        },
+        {
+          "label": "What's new",
+          "text": "The What's new window now shows the whole headline of each release, without a cut-off line or a badge that wraps, and its height follows the slide you are on."
+        },
+        {
+          "label": "Blackbox",
+          "text": "While the recorder restarts after you change a Blackbox setting, the status now says it is applying your change, not that it is unreachable or stopped. The restart notice on the status screens comes in the next release."
+        }
+      ],
+      "changes": [
+        "Blackbox: set-mongo-credentials --accept-remote records another server's MongoDB after an explicit, audited acceptance.",
+        "Blackbox: the queue legend names the IIS sites of each app pool (the data is ready; the chart labels follow).",
+        "Blackbox: the MongoDB login prompt on the console hides the password; short flags are used only where they are free.",
+        "New audit patterns command on the command line, with an AI tool and a Code mode function for the same reads. They use the same rules as the Patterns screen and need no reference window.",
+        "New source detail and source coverage commands on the command line, with an AI tool for the same reads.",
+        "Blackbox series on the command line and in AI tools now reads Redis, MongoDB, SQL log counts and extra counters.",
+        "What's new window: full headline, no wrapping badge or counter, height follows the slides, a scroll cue when a slide is longer.",
+        "Renew the quarantine dates to 2026-12-24 (they expired 2026-12-10)",
+        "decision wizard (board wording, buttons)",
+        "Observer: read the full pull history (100 per page, cap 1000), truncated only when it may be incomplete",
+        "observer page size 60 (wip tests)",
+        "wip",
+        "Observer pull list: page size 60, cap 1000, tests updated",
+        "wizard 2 and pack prompt",
+        "Board: wire buttons to the action backend, live wording, plain refusals; ask refused below level 2 with a reason (the dispatcher cancels queued requests below level 2)",
+        "Tests: the single-owner tests use a private instance name, so another running Unravis copy cannot make them fail",
+        "observer: project the pull list server-side with gh --jq so pages fit the output cap",
+        "Observer: open pulls plus recent merged within a 30 day horizon",
+        "Autonomy: owner-approved 24 h + 60-merge replay rule for L1 (named in the evidence), L1/L2 evidence pack and replay tools",
+        "BL-1040: short flags only where taken, Mongo console prompt (user and hidden password), help fixes",
+        "Docs: UK-01 runs rc.88 and the ops reader (nachi's check, 10 Dec); next read-only checks",
+        "Replay: report PRs without a factory work item as unlinked (not matches, not unknown)",
+        "Replay: synthetic items for unlinked PRs, verifier needs 90% matched, base bound to develop, unique merges; finalize binds the replay hash",
+        "Docs: ops reader flags as built (coverage needs a window, summary and events exclusive); UK-01 first run findings",
+        "Docs: drop unverified version claim",
+        "Evidence: first live replay of the last 60 merges (57 matched, 0 false advances, 3 unverifiable)",
+        "Observer horizon 7 d in observe(), conductor/board time budgets sized for real GitHub reads",
+        "ops: the audit-log open error names its reason and fix (BL-1046)",
+        "ops audit-open errors: review fixes (no delete advice, disk full and sharing violations, fixed actions, stronger tests)",
+        "Board UI: a write no longer advances the tab's revision, a lost response keeps the control off, 'Not run' wording; found by independent security review",
+        "factory: sync gates for ops-audit-open-reason",
+        "Board Playwright journeys (27 of 35 passing, 8 board defects documented)",
+        "First-time-user review of the real board build, triage and follow-ups",
+        "Fidelity gate: record owner-accepted deviations (live wording, wired buttons) as masked regions, run 5",
+        "Board journeys all pass: recovery guidance, job navigation, approval evidence routes, unknown-value safeguards, stale-state handling",
+        "Docs: CLI, MCP and Code Mode gap audit, triaged and phased (BL-1046 to BL-1075)",
+        "Board: apply the fresh snapshot with its revision after an action; journeys 37 of 37 pass",
+        "Coverage: events and sql stale follow the host heartbeat (BL-1047)",
+        "Impact map: factory-board spec is self-contained (no app area)",
+        "Coverage stale rule: review fixes (human table header, capability summaries, ops test)",
+        "Renumber the coverage item to BL-1076 (BL-1047 was taken on develop)",
+        "Renumber the audit-open item to BL-1077 (BL-1046 was taken on develop)",
+        "Backlog BL-1080 for the factory board journeys (links the spec)",
+        "Journey spec carries its backlog id",
+        "Backlog BL-1080: clean Test field",
+        "Fidelity gate run 6: capture facts through the production collector; remaining differences are renderer structure (listed in RESIDUAL-RISKS)",
+        "factory: sync gates for coverage-events-heartbeat",
+        "BL-1045: queue legend names the IIS sites of each app pool (backend)",
+        "Server rollout state: PRs 902 and 905 merged (BL-1077, BL-1076), what is still unverified",
+        "Tick TSK-07.6 (journeys merged in PR 904)",
+        "Desktop lock: lock only the sidecar steps that start the app, and let a waiting process go first",
+        "Drop an unused nolint directive",
+        "BL-1048: What's new window: full headline, no wrapping badge or counter, height follows the slides, scroll cue, 8-word headline rule",
+        "Board: Decisions, Health, Activity and Approve draw the prototype's own views through a data adapter; fidelity gate run 7 (3 of 346 differ)",
+        "First-time-user review round 2: triage",
+        "Residual risks from the renderer security review",
+        "Board hardening: validate item names from git paths, long estimates in minutes",
+        "rc.89 CLI, MCP and Code Mode packs: compare ranking and fields, series groups, source coverage, patterns",
+        "BL-1040: the Blackbox can read another server's MongoDB after you accept it (pinned, warned, audited)",
+        "What's new notes for rc.89 (command line, AI tools and Code mode reads; the screens come in rc.90)",
+        "Tool tests: on the local runner a failed command gets one more go, alone",
+        "BL-1048: name the item in a test title so its targeted run finds a test (release gate R4)",
+        "BL-1049: restart state: the status says Applying your change, not Unreachable, while the recorder restarts (backend, CLI, MCP, Code Mode)"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.88",
+      "date": "2026-12-10",
+      "headline": "Mongo and Redis now record over encrypted connections",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "Mongo now accepts this machine's own name or its own IP address, not only localhost. Some servers listen only on their own address, so typing localhost could never reach them. Servers elsewhere on the network are still refused: install the Blackbox on that server instead."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Mongo and Redis servers that require an encrypted connection (TLS) can now be recorded. The certificate is always checked against the server name you type. For a server with its own certificate authority, give the CA file (ca.pem, never the server's key file). For now this is set with the command line (unravis-blackbox set-mongo-credentials --mongo-tls, --mongo-ca-file; set-redis-password --redis-tls); the screen for it comes in a later release."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The messages for a failed Mongo or Redis check now say which step failed: the server needs encryption, the certificate name does not match, the certificate is not trusted, or the server refused. Before, all of these said the server did not answer."
+        },
+        {
+          "label": "Servers",
+          "text": "Find folders now shows each IIS site as its name followed by its site number, for example Shop (W3SVC12), so you can tell which log folder belongs to which site. A site with no name of its own shows its number only."
+        }
+      ],
+      "changes": [
+        "Blackbox: Mongo accepts this machine's own name or IP; Mongo and Redis TLS (system, own CA file, or unchecked) through the command line; a failed check names the failing step; short command-line flags -a -t -c -n.",
+        "Servers: Find folders and the IIS log chart labels show the site name beside its number."
+      ]
+    },
+    {
       "version": "0.1.0-rc.87",
       "date": "2026-12-10",
       "headline": "The recorder now reads CPU speed and all disks together, and can list more programs.",

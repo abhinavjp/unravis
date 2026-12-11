@@ -16,10 +16,10 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/sealedfile"
 )
 
 const (
@@ -39,6 +39,17 @@ const (
 	reasonRedisUserInvalid    = "redis-user-invalid"
 	reasonRedisNoACL          = "redis-no-acl"
 	reasonRedisUserCannotRead = "redis-user-cannot-read"
+
+	// BL-1040 part 3: the TLS stages (same words as internal/blackbox/redispassword_words.go).
+	reasonRedisTLSNeeded    = "redis-tls-needed"
+	reasonRedisTLSName      = "redis-tls-name"
+	reasonRedisTLSUntrusted = "redis-tls-untrusted"
+	reasonRedisTLSInvalid   = "redis-tls-invalid"
+	reasonRedisTLSRefused   = "redis-tls-refused"
+	reasonRedisCAFile       = "redis-ca-file"
+	reasonRedisCAKey        = "redis-ca-key"
+	reasonRedisTLSMode      = "redis-tls-mode"
+	reasonRedisTLSSave      = "redis-tls-save"
 )
 
 var redisReasonSentences = map[string]string{
@@ -52,6 +63,16 @@ var redisReasonSentences = map[string]string{
 	reasonRedisUserInvalid:    "The Redis user name is not valid. Use 1 to 64 characters with no space or line break.",
 	reasonRedisNoACL:          "This Redis is older than version 6, so it has no separate users. Use its password without a user name. Nothing was saved.",
 	reasonRedisUserCannotRead: "That Redis user may not run the commands the recorder needs (PING and INFO). Nothing was saved.",
+
+	reasonRedisTLSNeeded:    "Redis closed the connection before it answered. This Redis may require an encrypted connection (TLS). Set Encryption to On and try again. Nothing was saved.",
+	reasonRedisTLSName:      "The certificate does not match the name you typed. Type the server name that is on its certificate (not localhost). Nothing was saved.",
+	reasonRedisTLSUntrusted: "This machine does not trust the certificate's issuer. If your company uses its own certificate authority, give the CA file. Nothing was saved.",
+	reasonRedisTLSInvalid:   "The certificate is expired or not valid yet. Nothing was saved.",
+	reasonRedisTLSRefused:   "Redis did not accept an encrypted connection. Set Encryption to Off if this Redis does not use TLS. Nothing was saved.",
+	reasonRedisCAFile:       "The CA file could not be read or is not a certificate. Nothing was saved.",
+	reasonRedisCAKey:        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
+	reasonRedisTLSMode:      "The encryption setting is not valid. Use off, system or custom (each with the server name on the certificate, custom also with a CA file) or insecure. Nothing was saved.",
+	reasonRedisTLSSave:      "The Redis encryption setting could not be saved or removed.",
 }
 
 func (a answer) failRedis(reason string) int {
@@ -68,9 +89,21 @@ func (a answer) failRedis(reason string) int {
 // password is sent only when the server asks for one AND the program on the port is an installed one or a service
 // account (any local user can open a port, so loopback alone is not proof).
 func redisCheck(port int, user, password string) error {
-	c, err := bbredis.Dial(port, 3*time.Second)
+	return redisCheckTLS(port, user, password, bbredis.TLSSettings{})
+}
+
+// redisCheckTLS is redisCheck with the TLS setting that will be saved or is saved (BL-1040). The ORDER is the contract:
+//  1. the TCP connection to 127.0.0.1 (the address is fixed in bbredis);
+//  2. with TLS: the listener-owner check on that connection, then the handshake, which checks the certificate unless the mode is
+//     insecure. No TLS byte is sent before the owner check, and nothing secret is sent before the handshake is done;
+//  3. PING (no secret). Only a server that then asks for a password, and only after the listener-owner check on the (TLS) connection
+//     again, is sent AUTH.
+//
+// With TLS off, a connection that is closed on the first command is the "TLS may be needed" stage, not "no answer".
+func redisCheckTLS(port int, user, password string, t bbredis.TLSSettings) error {
+	c, err := redisDialFor(port, t)
 	if err != nil {
-		return errRedisUnreachable
+		return mapRedisDialErr(err)
 	}
 	defer func() { _ = c.Close() }()
 	_, perr := c.Do("PING")
@@ -81,6 +114,9 @@ func redisCheck(port int, user, password string) error {
 		}
 		return nil
 	case !bbredis.IsNoAuth(perr):
+		if !t.Enabled() && bbredis.IsClosed(perr) {
+			return errRedisTLSNeeded
+		}
 		return errRedisUnreachable
 	case password == "":
 		return errRedisRefused
@@ -207,7 +243,7 @@ func (d deps) redisPasswordDir(cfg blackbox.Config) (string, error) {
 var errRedisSaveFailed = errors.New("redis password save failed")
 
 // runRedisPassword handles set-redis-password and clear-redis-password.
-func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSource) int {
+func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSource, tf redisTLSFlags) int {
 	cfg, err := loadInstalledConfig(configPath)
 	if err != nil {
 		return ans.fail(err)
@@ -225,25 +261,67 @@ func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSourc
 		}
 		return ans.ok("The saved Redis password was removed.", map[string]any{"removed": true})
 	}
+	// The encryption setting: what the flags say, or, when none is given (the default is off), the one already saved. Flags are checked
+	// before the secret is read, so a bad flag never takes a typed password.
+	fromFlags := tf.Mode != "" || tf.CAFile != "" || tf.ServerName != "" // an explicit "off" counts: it removes a saved setting
+	var tl bbredis.TLSSettings
+	if fromFlags {
+		var why string
+		if tl, why = redisTLSChoice(tf); why != "" {
+			return ans.failRedis(why)
+		}
+	} else {
+		var ok bool
+		if tl, ok = d.savedRedisTLS(dir); !ok {
+			return ans.failRedis(reasonRedisTLSSave) // a saved setting that cannot be read: nothing is tested or sent in plain text
+		}
+	}
 	user, pw, reason := d.readRedisSecret(src)
 	if reason != "" {
 		return ans.failRedis(reason)
 	}
-	check := d.redisCheck
-	if check == nil {
-		check = redisCheck
+	var cerr error
+	switch check := d.redisCheckTLS; {
+	case tl.Enabled() && check != nil:
+		cerr = check(cfg.RedisPort(), user, pw, tl)
+	case tl.Enabled():
+		cerr = redisCheckTLS(cfg.RedisPort(), user, pw, tl)
+	case d.redisCheck != nil:
+		cerr = d.redisCheck(cfg.RedisPort(), user, pw)
+	default:
+		cerr = redisCheck(cfg.RedisPort(), user, pw)
 	}
-	if err := check(cfg.RedisPort(), user, pw); err != nil {
-		return ans.failRedis(redisCheckReason(err))
+	if cerr != nil {
+		return ans.failRedis(redisTLSReason(cerr))
 	}
 	prot, err := d.loginSealer()
 	if err != nil {
 		return ans.failRedis(reasonRedisSave)
 	}
+	// The setting goes first and is put back (the very same sealed bytes) if the password cannot be saved, so a failure leaves what was
+	// there before.
+	var snap []byte
+	if fromFlags {
+		snap = bbredis.TLSSnapshot(dir)
+		if serr := saveOrRemoveTLS(dir, tl, prot); serr != nil {
+			return ans.failRedis(reasonRedisTLSSave)
+		}
+	}
 	if err := bbredis.SaveCredential(dir, user, pw, prot); err != nil {
+		if fromFlags {
+			_ = bbredis.RestoreTLS(dir, snap)
+		}
 		return ans.failRedis(reasonRedisSave)
 	}
 	return ans.ok("The Redis password was saved, sealed for this machine. The Blackbox uses it at its next sample.", map[string]any{"saved": true})
+}
+
+// saveOrRemoveTLS stores a setting that asks for TLS, and removes the file for off (no file is off).
+func saveOrRemoveTLS(dir string, t bbredis.TLSSettings, prot sealedfile.Protector) error {
+	if !t.Enabled() {
+		return bbredis.RemoveTLS(dir)
+	}
+	return bbredis.SaveTLS(dir, t, prot)
 }
 
 func redisCheckReason(err error) string {
@@ -322,9 +400,10 @@ func (d deps) readRedisSecret(src redisSource) (user, pw, reason string) {
 	return "", pw, ""
 }
 
-// Seams for tests: whether standard input is a console, and the prompt that reads it with echo off.
+// Seams for tests: whether standard input is a console, and prompts with echo on or off.
 var (
 	stdinIsConsole = consoleStdin
+	promptLine     = readLineWithEcho
 	promptSecret   = readSecretNoEcho
 )
 

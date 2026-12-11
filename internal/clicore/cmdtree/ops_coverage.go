@@ -13,8 +13,9 @@ import (
 )
 
 // `unravis ops coverage`: what the Blackbox on this server has recorded in a window, per data type, read from the recording files. The
-// field names and the stale rule are those of the MCP tool blackbox_get_coverage (internal/mcp/blackbox_coverage.go): a type is stale when
-// its newest record is more than 5 minutes old, or when there is none. A test pins that the keys are the same.
+// field names and the stale rule are those of the MCP tool blackbox_get_coverage (internal/mcp/blackbox_coverage.go): host metrics and processes are stale when
+// their newest record is more than 5 minutes old, or when there is none; events and sql are stale only when the host heartbeat is
+// (mcp.BlackboxTypeStale). A test pins that the keys are the same.
 
 // opsCoverageType is the coverage of one data type (host_metrics, processes, events, sql). The first seven fields are
 // mcp.BlackboxCoverageType; truncated is added: it says the read was cut, so a type with no record may only be hidden by the cut.
@@ -92,7 +93,7 @@ func (st *state) opsCoverageCmd() *cobra.Command {
 		"Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)",
 		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (a stretch with no sample longer than twice the recorder interval), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events and, when it was recorded, sql.
 
-stale is true when the newest record of that type is more than 5 minutes old, or when there is none: nothing is not fresh. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage.
+host_metrics and processes are stale when their newest record is more than 5 minutes old, or when there is none: nothing is not fresh; events and sql are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage.
 
 The window is at most 24 hours and must end no later than now. It reads only: the live recorder is never blocked. Caps (256 MiB read, 2 MiB printed, 60 seconds) can only be lowered with --max-bytes-read, --max-bytes-out and --max-wall; a cap that cuts the read gives meta.coverage "partial", the cap names in meta.truncated and exit code 7. No recording on this server: NOT_FOUND (exit 5). A recordings folder that is a link, or that holds case data: PERMISSION_DENIED (exit 4).`,
 		"  unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json")
@@ -160,6 +161,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	if rec.m.FirstSample != nil {
 		data.RetainedFrom = opsUTCPtr(*rec.m.FirstSample)
 	}
+	var hostLast *time.Time
 	for _, kind := range opsCoverageTypes {
 		a := accs[kind]
 		if kind == mcp.BlackboxTypeSQL && a == nil {
@@ -174,12 +176,13 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			ct.LagSeconds = opsLag(now, ct.Last)
 			if kind == mcp.BlackboxTypeHost {
 				data.Gaps = a.gaps.count
+				hostLast = ct.Last
 			}
 			if data.Newest == nil || a.last.After(*data.Newest) {
 				data.Newest = opsUTCPtr(a.last)
 			}
 		}
-		ct.Stale = ct.Last == nil || now.Sub(*ct.Last) > mcp.BlackboxStaleAfter
+		ct.Stale = mcp.BlackboxTypeStale(kind, ct.Last, hostLast, now)
 		data.DataTypes = append(data.DataTypes, ct)
 	}
 	data.LagSeconds = opsLag(now, data.Newest)

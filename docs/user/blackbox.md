@@ -33,6 +33,8 @@ Open **Blackbox** in the header, on any screen. The list shows every Blackbox Un
 
 **On this PC.** Install runs the recorder's own `install` through a small helper that Windows asks you to approve. Unravis makes the read key itself and seals it on this PC with Windows data protection the moment it exists. It is shown again only when you press **Show** or **Copy** on that Blackbox's status screen, and only for the Blackbox on this PC: the row stays masked until then, is hidden again after 30 seconds, and the key is never written to a log, a case file or a stored answer. A key you typed for another server is never shown back. If the install fails, it is undone and nothing is left half done. The page then offers **Start**, **Stop**, **Apply settings** (restarts the service with new settings), **Snapshot now** (copies the recordings into one folder) and **Remove**. Remove keeps the recordings unless you tick **Delete the recordings too**, which needs the exact Blackbox name typed.
 
+**While the recorder restarts.** When you change a setting, update the recorder, start or stop it, change the level of detail or save a login, Unravis restarts the recorder for you, and Windows may ask for your OK first. During that time the status says **Applying your change** and "The recorder is restarting. This usually takes under a minute." (or "Waiting for your OK in the Windows permission window."). It is not shown as an error, and the sources keep their last known readings. Only if the recorder has not answered 90 seconds after the restart does the real **Recorder Unreachable** card appear, with what to check: that the Blackbox service is running (Services, Unravis Blackbox), then press **Check** again. When the recorder answers again the status goes back to normal and says "Restarted. Recording again." once. The same state is in `unravis blackbox status`, in the AI tool and in Code Mode (a `restarting` field with the start time and the reason); `unravis-blackbox status` shows it when the Unravis app is running on this PC and is the one restarting the recorder. A Blackbox on another server is never shown as restarting.
+
 **On another server.** The pack is a zip named `unravis-blackbox-<name>.zip`. Copy it to the server, unzip it, and run `unravis-blackbox.exe install` as an administrator (see Install). The name comes from the pack's `blackbox.json`, so you do not need to type it. The install prints the read key once on that server; copy it then, and use it in Add. For a Blackbox on another server Unravis offers script steps only. It never stops, starts or removes anything there.
 
 ## Add
@@ -119,10 +121,52 @@ By default the SQL service signs in to the local SQL Server with its own Windows
 
 ## Redis and MongoDB on the server
 
-If Redis or MongoDB runs on the same server, the recorder can also record numbers from it: Redis figures, slow command names, latency spikes and client counts; MongoDB connections, operations, memory and queues, and the operations running now. It reads only on this PC. For both, give it a user that can only read, never an administrator.
+The recorder can collect Redis figures, slow command names, latency spikes and client counts from this PC. It can also collect MongoDB connections, operations, memory, queues and active operations. Give each a read-only user. For MongoDB on this PC, enter `localhost`, this machine's own name (for example `uk-01-mongo.brainpayroll.co.uk`) or its own IP address, with the port.
 
 - `unravis-blackbox redis-status` and `unravis-blackbox mongo-status` say in plain words where each stands and the one next step. When a read-only user is the next step, they print the script for it (for `redis-cli` or `mongosh`) that you run yourself. For Redis the script creates a user named `unravis-bb` that can only run the read commands the recorder needs. They never connect and never read the login.
-- `set-redis-password` (Redis, only when it asks for a password) and `set-mongo-credentials` (needs `--mongo-address HOST:PORT` on this PC; optional `--auth-db NAME`) test the login against the server and save it sealed for this PC. `--accept-wide` accepts a MongoDB user with more than read-only rights. `clear-redis-password` and `clear-mongo-credentials` remove the saved login.
+- `set-redis-password` and `set-mongo-credentials` test the login against the server and save it sealed for this PC. MongoDB requires `--mongo-address HOST:PORT` and accepts `--auth-db NAME`. Use `--test-only` to run the same MongoDB check and keep nothing. `--accept-wide` accepts a MongoDB user with more than read-only rights. `clear-redis-password` and `clear-mongo-credentials` remove the saved login.
+  At the console you can use `-a` for the Mongo address, `-t` for the TLS mode, `-c` for the CA file and `-n` for the Redis certificate name, and with no credential source the commands prompt for the Mongo user and password or the Redis password, with the password hidden as you type.
+- **MongoDB on another server.** Test only and Start recording each require acceptance of the warning. For `set-mongo-credentials`, pass `--accept-remote`. The CLI returns `mongo-address-not-local` when acceptance is missing or the address is a prohibited special-use address. The dialog API returns an `acceptToken` with its warning. The confirmation sends that token with `acceptRemote: true` for the same action, address, Encryption setting, CA file path, authentication database and saved link. The token expires after 10 minutes or when Unravis restarts.
+
+  > This address is another server. A Blackbox records the machine it runs on, so readings from here describe this PC, not that server. Install the Blackbox on that server to record it.
+
+  Choose an Encryption setting for a remote endpoint. To allow an unencrypted SCRAM exchange, explicitly type `--mongo-tls off` at the CLI or send `"tlsMode":"off"` to the dialog API, including when using a saved link that connects without TLS. With Insecure, the certificate is unchecked, so Unravis cannot tell whether it reached the right server. With System or Custom, the certificate is checked. The Blackbox service keeps connecting to the accepted endpoint over the network.
+
+  The recorder's LocalSystem account makes a direct IPv4 connection to the accepted host and port. System and Custom bind the endpoint with the certificate. Off and Insecure also seal the IPv4 address selected at acceptance. If the name stops resolving to that IP, or the login was saved under the earlier rules without an IP, review the endpoint and accept it again. IPv6 literals, link-local, unspecified, multicast and limited broadcast addresses cannot be pinned. The status shows **Another server (accepted)** and the endpoint.
+
+  Saving a remote pin records the source, host and Encryption mode in the administrator audit history. If the audit write fails, the login stays saved and the CLI prints a warning to stderr. Its JSON and the dialog API return `remoteAuditRecorded: false`, and the API includes an `auditWarning` for the dialog. Tests and local saves do not write a remote acceptance entry.
+- **MongoDB encryption (TLS).** `set-mongo-credentials` takes `--mongo-tls off|system|custom|insecure` (default `off`: a plain connection, nothing changes for an existing login) and `--mongo-ca-file PATH`:
+  - `off`: no TLS. A Mongo that requires TLS closes this connection; the answer is `mongo-tls-needed` ("This Mongo may require an encrypted connection (TLS). Set Encryption to On ...").
+  - `system`: TLS, trusting the certificates this machine trusts (the Windows machine store, which is what the recorder reads: it runs as LocalSystem).
+  - `custom`: TLS, trusting only the CA certificate file you give with `--mongo-ca-file` (a full path, PEM text, certificates only: a file with a private key is refused). The system store is not added. The command reads the file (an administrator action) and keeps its text inside the sealed login.
+  - `insecure`: TLS, but the certificate is **not checked**. Use it only on a network you trust.
+
+  With `system` or `custom`, type the name on the certificate in `--mongo-address`. The answers include `mongo-tls-name` (the name does not match), `mongo-tls-untrusted` (the issuer is not trusted), `mongo-tls-invalid` (“The certificate is expired or not valid yet. Nothing was saved.”), and `mongo-tls-refused` (Mongo did not take an encrypted connection). `mongo-unreachable` means there was no answer. `login-handover` means the password was not handed over in time or was already used: type it again and press Save. `mongo-handover-mismatch` means the Blackbox and Unravis disagree about this connection's settings or versions (address, Encryption, CA file path, authentication database or ticket version): “The Blackbox and Unravis disagree about this connection's settings or versions. Update both to the same version, then try again. Nothing was saved.”
+- **The uk-01 case.** Mongo 7.0 with `net.tls.mode: requireTLS`, a certificate for the server's host name and a private CA, `bindIp` 0.0.0.0:
+
+  ```
+  unravis-blackbox set-mongo-credentials --mongo-address uk-01-mongo.brainpayroll.co.uk:27017 --mongo-tls custom --mongo-ca-file "C:\path\ca.pem" --credential-stdin
+  ```
+
+  (or `--secret-handover ID --keeper-pipe NAME` instead of `--credential-stdin`; add `--auth-db NAME` and `--accept-wide` as needed). The user and password are read from standard input as JSON `{"user":"...","password":"..."}`, never from an argument.
+- **Redis encryption (TLS).** A Redis that listens only on a TLS port (`tls-port 6379`, `port 0`) closes a plain connection. `set-redis-password` and the new `set-redis-tls` take `--redis-tls off|system|custom|insecure` (default `off`: a plain connection, nothing changes for an existing install), `--redis-ca-file PATH` (only with `custom`) and `--redis-server-name NAME`:
+  - `off`: no TLS. A Redis that requires TLS closes this connection; the answer is `redis-tls-needed` ("Redis closed the connection before it answered. This Redis may require an encrypted connection (TLS). Set Encryption to On ...").
+  - `system`: TLS, trusting the certificates this machine trusts (the Windows machine store, which is what the recorder reads: it runs as LocalSystem). Needs `--redis-server-name`.
+  - `custom`: TLS, trusting only the CA certificate file you give with `--redis-ca-file` (a full path, PEM text, certificates only: a file with a private key is refused). The system store is not added. The command reads the file (an administrator action) and keeps its text inside the sealed setting. Needs `--redis-server-name`.
+  - `insecure`: TLS, but the certificate is **not checked** (a certificate must still be sent). Use it only on a network you trust.
+
+  The connection is always to this machine (127.0.0.1); the Blackbox has no host option for Redis. A certificate is for a name, not for 127.0.0.1, so `--redis-server-name` is the name that is on the certificate (the server's own name, not `localhost`); it is only the name the certificate is checked against. The answers are fixed: `redis-tls-name` (the name does not match), `redis-tls-untrusted` (the issuer is not trusted; give the CA file), `redis-tls-invalid` (expired or not valid yet), `redis-tls-refused` (this Redis did not take an encrypted connection; set Encryption to Off), `redis-ca-file` and `redis-ca-key` (the CA file could not be read, or it holds a private key), `redis-tls-mode` (the flags do not fit together). `redis-unreachable` still only means no answer at all.
+
+  The setting is kept sealed, in its own file (`tls.sealed`) in the locked `redis` folder next to `password.sealed`, so a Redis with TLS and **no password** works too. No file means off. The order never changes: the connection to 127.0.0.1, then the check of which program answers on the port, then the TLS handshake (which checks the certificate, unless `insecure`), and only then, if Redis asks for it, the password. A password is never sent to a program that failed the first check, and never over a connection whose certificate failed (`insecure` is the one choice that skips that check).
+- `set-redis-tls --redis-tls MODE ...` saves only the encryption setting (no password), after one PING test that sends no password (`--skip-test` saves without it). `set-redis-tls --clear` (or `--redis-tls off`) removes the setting. `set-redis-password` with the same flags saves both in one step; without `--redis-tls` it leaves the saved setting as it is and uses it for its test; `--redis-tls off` removes it.
+- **The uk-01 case (Redis).** Redis with `tls-port 6379`, `port 0`, a certificate for the server's host name and a private CA:
+
+  ```
+  unravis-blackbox set-redis-password --redis-tls custom --redis-ca-file "C:\path\ca.pem" --redis-server-name uk-01-redis.brainpayroll.co.uk
+  unravis-blackbox set-redis-tls --redis-tls custom --redis-ca-file "C:\path\ca.pem" --redis-server-name uk-01-redis.brainpayroll.co.uk
+  ```
+
+  The first reads the password from standard input (or `--credential-stdin` JSON, or `--secret-handover ID --keeper-pipe NAME`) and saves it with the setting; the second is for a TLS Redis that asks for no password. Not verified on a live server yet.
 - The login is never printed, and it is not in `blackbox.json`, a pack or a case. These commands need an administrator. Unravis can hand a typed password to these commands through the key keeper, which holds it only until the command fetches it once.
 
 ## Use in a case
@@ -168,7 +212,7 @@ At every sample (`intervalSeconds`, 15 by default) it writes one line. Most sour
 - Runtime and programs: .NET memory and threads, CPU, memory and IO of the programs you watch (`targets`), and selected Windows events.
 - Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), boot time and network link speeds, and VM counters on a virtual machine.
 - SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above.
-- Redis and MongoDB on the same PC, when you set them up (see Redis and MongoDB on the server). They need a read-only login.
+- Redis and MongoDB, when you set them up. A remote MongoDB requires explicit acceptance for its exact address. Both need a read-only login.
 - Extra Windows counters and extra paths that you add yourself in `counters` and `paths`.
 
 Run `unravis-blackbox config show` to see every source with its id, what it reads and whether it is on.
@@ -262,7 +306,7 @@ Other commands:
 | `bundle` | One zip for one question: the recordings of the last `--since` (default 2h, up to 7d), the settings, the newest server facts and a list of every file with its SHA-256, in `<folder>\snapshots`. `--out` names it |
 | `config set`, `config show`, `config validate`, `config history`, `config rollback` | Change one source or setting (checked, applied, watched for a minute and rolled back by itself if the recorder is not healthy), print the settings in force, check a file, list the last 20 changes, or put back the settings from before the last change |
 | `sql-status`, `sql-fetch-cert`, `setup-sql`, `set-sql-login`, `clear-sql-login`, `remove-sql` | The SQL service; see SQL Server above |
-| `redis-status`, `set-redis-password`, `clear-redis-password`, `mongo-status`, `set-mongo-credentials`, `clear-mongo-credentials` | Redis and MongoDB; see above |
+| `redis-status`, `set-redis-password`, `clear-redis-password`, `set-redis-tls`, `mongo-status`, `set-mongo-credentials`, `clear-mongo-credentials` | Redis and MongoDB; see above |
 | `vm-probe` | Read-only: list which VMware counters this host has and what they read |
 | `diag-probe` | A read-only test: ask one running .NET process (`--pid`) for 20 seconds of runtime counters, then stop |
 

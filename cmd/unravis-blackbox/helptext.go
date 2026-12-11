@@ -17,7 +17,7 @@ type helpGroup struct {
 // `help <verb>` and `<verb> --help` print the same words usageText shows.
 var helpGroups = []helpGroup{
 	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
-	{"Redis password (only when Redis on this machine asks for one):", []string{"set-redis-password", "clear-redis-password", "redis-status"}},
+	{"Redis password and encryption (only when Redis on this machine asks for a password or needs TLS):", []string{"set-redis-password", "clear-redis-password", "set-redis-tls", "redis-status"}},
 	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
 	{"Other commands:", []string{"config", "status", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
 }
@@ -71,30 +71,73 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
 
 	"set-redis-password": `  set-redis-password    Read the password from standard input, test it against
               Redis on this machine, and save it sealed for this machine. Never printed.
-              Administrator only. Or one of:
+              Administrator only. Prompts for the password at the console when
+              run without a credential source.
               --credential-stdin  standard input is JSON {"user","password"}
               --secret-handover <id> --keeper-pipe <name>  fetch both from the
               key keeper
               --app-pipe <name> --handover-nonce <word>  INTERNAL, set by Unravis
               on a PC with no key keeper: take the JSON from Unravis's one-time
-              private pipe. Never with the key keeper flags. Do not use by hand.`,
+              private pipe. Never with the key keeper flags. Do not use by hand.
+              --redis-tls (-t) off|system|custom|insecure  Redis encryption (default off:
+                  no TLS; a setting saved before stays as it is). system = TLS,
+                  trust the certificates this machine trusts. custom = TLS, trust
+                  only the CA file given with --redis-ca-file. insecure = TLS but
+                  the certificate is NOT checked (use only on a network you trust).
+              --redis-ca-file (-c) <path>  full path of the CA certificate (ca.pem) for
+                  custom; never the server's key file
+              --redis-server-name (-n) <name>  required with system and custom: the name on
+                  Redis's certificate (not localhost). The connection itself is
+                  always to this machine (127.0.0.1)
+              The password is never sent before the certificate was checked (unless
+              insecure) and the program on the Redis port was checked.`,
 	"clear-redis-password": `  clear-redis-password  Remove the saved password.`,
+	"set-redis-tls": `  set-redis-tls  Save how the Blackbox connects to Redis on this machine when
+              Redis needs TLS (tls-port), with or without a password. Tests it with
+              one PING first (no password is sent), then saves it sealed.
+              Administrator only. Example, a company CA:
+              set-redis-tls --redis-tls custom --redis-ca-file C:\certs\ca.pem --redis-server-name uk-01-redis.example.co.uk
+              --redis-tls off|system|custom|insecure  required (see set-redis-password)
+              --redis-ca-file <path>, --redis-server-name <name>  as in set-redis-password
+              --skip-test  save without the PING test
+              --clear  remove the saved setting (Redis is then reached without TLS)
+              Short names for typing by hand: -t is --redis-tls, -c is --redis-ca-file,
+              -n is --redis-server-name.`,
 	"redis-status": `  redis-status  Read-only: say in plain words where Redis recording stands and
               the one next step. Prints the read-only user script (for
               redis-cli, run by the owner) when that is the next step. Never
               connects to Redis, never reads the password, starts nothing.`,
 
-	"set-mongo-credentials": `  set-mongo-credentials  Read the user and password (--credential-stdin JSON
-              {"user","password"}, or --secret-handover <id> --keeper-pipe
-              <name>), test them against Mongo on this machine, and save them sealed
-              for this PC. Never printed. Administrator only.
+	"set-mongo-credentials": `  set-mongo-credentials  Read the user and password, test them against Mongo on
+              this machine, and save them sealed for this PC. Administrator only.
+              With no credential source, the console prompts for the user and
+              password (the password is hidden).
+              --credential-stdin  standard input is JSON {"user","password"}
+              --secret-handover <id> --keeper-pipe <name>  fetch both from the
+              key keeper
               --app-pipe <name> --handover-nonce <word>  INTERNAL, set by Unravis
               on a PC with no key keeper: take the login from Unravis's one-time
               private pipe instead. Never with the key keeper flags. Do not use
               by hand.
-              --mongo-address <host:port>  required, on this machine, no user or password
+              --mongo-address <host:port>  required, no user or password
               --auth-db <name>  authentication database (admin when empty)
-              --accept-wide  accept a user with more than read-only rights`,
+              --accept-wide  accept a user with more than read-only rights
+              --accept-remote  accept the warning for another server and pin
+                  this exact address. Off and Insecure also pin its IPv4
+                  address. For a remote server, type --mongo-tls off explicitly
+                  to allow a SCRAM exchange without encryption.
+              --test-only  test the login without saving it
+              --mongo-tls off|system|custom|insecure  Mongo encryption (default off:
+                  no TLS). system = TLS, trust the certificates this machine
+                  trusts. custom = TLS, trust only the CA file given with
+                  --mongo-ca-file. insecure = TLS but the certificate is NOT
+                  checked: use only on a network you trust.
+              --mongo-ca-file <path>  full path of the CA certificate file (PEM),
+                  only with --mongo-tls custom; read by this command (an
+                  administrator action) and kept in the sealed login
+              Short names for typing by hand: -a is --mongo-address, -t is --mongo-tls,
+              -c is --mongo-ca-file. Example from the console:
+              set-mongo-credentials -a uk-01-mongo.example.co.uk:27017 -t custom -c C:\certs\ca.pem`,
 	"clear-mongo-credentials": `  clear-mongo-credentials  Remove the saved login.`,
 	"mongo-status": `  mongo-status  Read-only: say in plain words where Mongo recording stands and
               the one next step. Prints the read-only user script (for
@@ -128,7 +171,11 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               where SQL recording stands, and the state of the service. "running-late"
               means the newest sample in the newest file is older than a few
               intervals. Needs no read key and starts nothing.
-              Options: --folder <dir> --json`,
+              When the Unravis app is running on this PC and is restarting this
+              recorder after a change, the first line says "Applying your change:
+              the recorder is restarting (since HH:MM:SS)" and --json carries a
+              restarting object. With no --folder given and the app not running,
+              nothing extra is printed. Options: --folder <dir> --json`,
 	"update-status": `  update-status  Read-only: say whether the installed program kept a previous copy
               (.old), whether an update is waiting to be confirmed, whether
               Unravis updates this recorder, and the self-update mode in the

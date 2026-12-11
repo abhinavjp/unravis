@@ -293,17 +293,23 @@ type iisCentral struct {
 	Directory string `xml:"directory,attr"`
 }
 
+type iisApplication struct {
+	Pool string `xml:"applicationPool,attr"`
+}
+
 type iisSite struct {
-	Name    string     `xml:"name,attr"`
-	ID      string     `xml:"id,attr"`
-	LogFile iisLogFile `xml:"logFile"`
+	Name         string           `xml:"name,attr"`
+	ID           string           `xml:"id,attr"`
+	LogFile      iisLogFile       `xml:"logFile"`
+	Applications []iisApplication `xml:"application"`
 }
 
 type iisConfig struct {
 	AppHost struct {
 		Sites struct {
 			Defaults struct {
-				LogFile iisLogFile `xml:"logFile"`
+				LogFile     iisLogFile     `xml:"logFile"`
+				Application iisApplication `xml:"applicationDefaults"`
 			} `xml:"siteDefaults"`
 			Site []iisSite `xml:"site"`
 		} `xml:"sites"`
@@ -312,6 +318,47 @@ type iisConfig struct {
 			Bin iisCentral `xml:"centralBinaryLogFile"`
 		} `xml:"log"`
 	} `xml:"system.applicationHost"`
+}
+
+type iisPoolSites struct {
+	names []string
+	more  int
+}
+
+// queueSites gives each pool up to three site labels in numeric site order, and the count of all remaining sites.
+func (cfg iisConfig) queueSites() map[string]iisPoolSites {
+	sites := cfg.AppHost.Sites
+	byPool := make(map[string]map[uint64]string)
+	for _, site := range sites.Site {
+		id := strings.TrimSpace(site.ID)
+		if !digitsOnly(id) || len(site.Applications) == 0 {
+			continue
+		}
+		number, _ := strconv.ParseUint(id, 10, 64) // digitsOnly allows at most 10 decimal digits
+		shown := iisSiteShown(id, site.Name)
+		for _, app := range site.Applications {
+			pool := strings.ToLower(iisInheritedAttr(app.Pool, sites.Defaults.Application.Pool, "DefaultAppPool"))
+			if byPool[pool] == nil {
+				byPool[pool] = make(map[uint64]string)
+			}
+			byPool[pool][number] = shown
+		}
+	}
+	out := make(map[string]iisPoolSites, len(byPool))
+	for pool, sites := range byPool {
+		numbers := make([]uint64, 0, len(sites))
+		for number := range sites {
+			numbers = append(numbers, number)
+		}
+		sort.Slice(numbers, func(i, j int) bool { return numbers[i] < numbers[j] })
+		count := min(len(numbers), 3)
+		names := make([]string, 0, count)
+		for _, number := range numbers[:count] {
+			names = append(names, sites[number])
+		}
+		out[pool] = iisPoolSites{names: names, more: len(numbers) - count}
+	}
+	return out
 }
 
 // iisSiteLog is one IIS site's log folder as applicationHost.config gives it. The sources manifest and the iisLog
@@ -338,6 +385,18 @@ type iisLogLayout struct {
 	Failed bool
 }
 
+// iisSiteShown is "Shop (W3SVC12)", or "W3SVC12" for a site with no name of its own: the same text the import scan shows.
+func iisSiteShown(id, name string) string {
+	key := "W3SVC" + strings.TrimLeft(strings.TrimSpace(id), "0")
+	if key == "W3SVC" {
+		key = "W3SVC0"
+	}
+	if n := iisShownSiteName(id, cleanIISSiteName(name)); n != "" {
+		return n + " (" + key + ")"
+	}
+	return key
+}
+
 func iisSources(env SourcesEnv, getenv func(string) string, windir string) []SourceEntry {
 	layout := iisLogLayoutOf(env, getenv, windir)
 	if layout.Central != nil {
@@ -345,7 +404,7 @@ func iisSources(env SourcesEnv, getenv func(string) string, windir string) []Sou
 	}
 	var out []SourceEntry
 	for _, s := range layout.Sites {
-		label := "IIS site " + s.Name
+		label := "IIS site " + iisSiteShown(s.ID, s.Name)
 		if s.LoggingOff {
 			label += " (logging off)"
 		}
@@ -357,22 +416,28 @@ func iisSources(env SourcesEnv, getenv func(string) string, windir string) []Sou
 	return out
 }
 
-// iisLogLayoutOf reads applicationHost.config (at most maxIISConfigBytes) and says where the request logs are. It gives
-// the zero value when the file is missing, and the zero value with Failed set when it is there but cannot be read or parsed.
-func iisLogLayoutOf(env SourcesEnv, getenv func(string) string, windir string) iisLogLayout {
+func readIISConfig(env SourcesEnv, windir string) (iisConfig, error) {
+	var cfg iisConfig
 	if env.ReadFile == nil {
-		return iisLogLayout{}
+		return cfg, fs.ErrNotExist
 	}
 	data, err := env.ReadFile(windir+`\System32\inetsrv\config\applicationHost.config`, maxIISConfigBytes)
-	if err != nil || len(data) == 0 {
-		return iisLogLayout{Failed: !errors.Is(err, fs.ErrNotExist)}
+	if err != nil {
+		return cfg, err
 	}
-	var cfg iisConfig
 	dec := xml.NewDecoder(strings.NewReader(string(data)))
 	// Take any declared encoding as it is; a wrong one shows as a parse error and gives no entries.
 	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
-	if err := dec.Decode(&cfg); err != nil {
-		return iisLogLayout{Failed: true}
+	err = dec.Decode(&cfg)
+	return cfg, err
+}
+
+// iisLogLayoutOf reads applicationHost.config (at most maxIISConfigBytes) and says where the request logs are. It gives
+// the zero value when the file is missing, and the zero value with Failed set when it is there but cannot be read or parsed.
+func iisLogLayoutOf(env SourcesEnv, getenv func(string) string, windir string) iisLogLayout {
+	cfg, err := readIISConfig(env, windir)
+	if err != nil {
+		return iisLogLayout{Failed: !errors.Is(err, fs.ErrNotExist)}
 	}
 
 	// %SystemDrive% falls back to the drive of windir.
@@ -440,16 +505,16 @@ func iisLogLayoutOf(env SourcesEnv, getenv func(string) string, windir string) i
 		}
 		out = append(out, iisSiteLog{
 			ID: id, Name: name, Dir: d,
-			LoggingOff: strings.EqualFold(logAttr(s.LogFile.Enabled, sites.Defaults.LogFile.Enabled, "true"), "false"),
-			DailyW3C: strings.EqualFold(logAttr(s.LogFile.Format, sites.Defaults.LogFile.Format, "W3C"), "W3C") &&
-				strings.EqualFold(logAttr(s.LogFile.Period, sites.Defaults.LogFile.Period, "Daily"), "Daily"),
+			LoggingOff: strings.EqualFold(iisInheritedAttr(s.LogFile.Enabled, sites.Defaults.LogFile.Enabled, "true"), "false"),
+			DailyW3C: strings.EqualFold(iisInheritedAttr(s.LogFile.Format, sites.Defaults.LogFile.Format, "W3C"), "W3C") &&
+				strings.EqualFold(iisInheritedAttr(s.LogFile.Period, sites.Defaults.LogFile.Period, "Daily"), "Daily"),
 		})
 	}
 	return iisLogLayout{Sites: out}
 }
 
-// logAttr is a logFile attribute as IIS inherits it: the site's own value, else siteDefaults', else the IIS default.
-func logAttr(site, def, fallback string) string {
+// iisInheritedAttr uses the configured value, then the site default, then the built-in IIS default.
+func iisInheritedAttr(site, def, fallback string) string {
 	if v := strings.TrimSpace(site); v != "" {
 		return v
 	}

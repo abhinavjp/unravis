@@ -280,7 +280,9 @@ var bbTCPStateNames = map[int]string{1: "closed", 2: "listen", 3: "syn-sent", 4:
 // parts that have their own place in the answer.
 var bbSeriesSkip = map[string]bool{"v": true, "run": true, "seq": true, "t": true, "procs": true, "logs": true, "missing": true, "events": true, "dumps": true, "pid": true, "startTicks": true, "start": true, "channel": true, "eventId": true, "level": true,
 	// Counts of what a sum covered, not measurements (BL-146).
-	"outboundQueueInterfaces": true, "discardedInterfaces": true, "outErrorsInterfaces": true}
+	"outboundQueueInterfaces": true, "discardedInterfaces": true, "outErrorsInterfaces": true,
+	// IIS site names and overflow count are queue label metadata (BL-1045).
+	"sites": true, "sitesMore": true}
 
 // walk adds every numeric value under v to the buckets. Lists of named things
 // (pools, instances, targets, disks) are keyed by their name; TCP states by the
@@ -367,6 +369,18 @@ func bbJoin(a, b string) string {
 		return b
 	}
 	return a + "." + b
+}
+
+func bbQueueLabel(q blackbox.HTTPQueue) string {
+	base := "Requests waiting in queue (pool " + q.Pool
+	if q.SitesMore > 0 {
+		return base + ", used by sites " + strings.Join(q.Sites, ", ") + " and " + strconv.Itoa(q.SitesMore) + " more)"
+	}
+	if len(q.Sites) == 1 {
+		return base + ", used by site " + q.Sites[0] + ")"
+	}
+	last := len(q.Sites) - 1
+	return base + ", used by sites " + strings.Join(q.Sites[:last], ", ") + " and " + q.Sites[last] + ")"
 }
 
 func bbSeriesUnit(key string) string {
@@ -498,6 +512,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	n := int(win.End.Sub(win.Start)/width) + 1
 	bk := &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: bbSeriesMaxKeys, m4: m4, edges: map[string][]casestore.M4Edges{}}
 	procBk := &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: bbSeriesMaxKeys * 3, m4: m4, edges: map[string][]casestore.M4Edges{}}
+	queueSites := map[string]blackbox.HTTPQueue{}
 	iisLog := newBBIISLogSeries(win.Start, width, n, m4) // the IIS request-log group has its own buckets and cap (blackbox_series_iislog.go)
 	cover := map[string]*bbSeriesGroupCover{}
 	for _, g := range bbSeriesGroups {
@@ -572,6 +587,20 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		delete(tree, bbIISLogPrefix)
 		iisLog.add(s.T, s.IISLog)
 		bk.walk("", s.T, tree)
+		if s.HTTP != nil {
+			// Use the latest queue-size reading for each plotted pool (BL-1045).
+			for _, q := range s.HTTP.Queues {
+				if q.CurrentQueueSize == nil {
+					continue
+				}
+				key := bbJoin(bbJoin("http", q.Pool), "currentQueueSize")
+				if len(q.Sites) == 0 {
+					delete(queueSites, key)
+				} else if bk.byKey[key] != nil {
+					queueSites[key] = q
+				}
+			}
+		}
 		if s.Events != nil {
 			for _, ev := range s.Events.Events {
 				ids[[3]uint32{uint32(ev.Channel), ev.EventID, uint32(ev.Level)}] += ev.Count
@@ -630,6 +659,9 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		label, ok := bbSeriesLabels[k]
 		if !ok {
 			label = k
+			if q, ok := queueSites[k]; ok {
+				label = bbQueueLabel(q)
+			}
 		}
 		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: label, Unit: bbSeriesUnit(k)}
 		if m4 {

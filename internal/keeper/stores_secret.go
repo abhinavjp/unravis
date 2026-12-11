@@ -15,8 +15,17 @@ type SecretHandover struct {
 // HandoverSecret has the keeper keep a typed secret (kind "redis": a user name, which may be empty, and a password) for the Blackbox
 // helper, which fetches it once over the keeper's pipe. End the set-up with RevokeSecretHandover.
 func (c *Client) HandoverSecret(ctx context.Context, kind, user, password string) (SecretHandover, error) {
+	return c.handoverSecret(ctx, SecretHandoverArgs{Kind: kind, User: user, Password: password})
+}
+
+// HandoverMongoSecret binds a typed Mongo login to the canonical endpoint and settings the helper will use.
+func (c *Client) HandoverMongoSecret(ctx context.Context, address, user, password string, settings MongoHandoverSettings) (SecretHandover, error) {
+	return c.handoverSecret(ctx, SecretHandoverArgs{Kind: "mongo", User: user, Password: password, Address: address, MongoHandoverSettings: &settings})
+}
+
+func (c *Client) handoverSecret(ctx context.Context, args SecretHandoverArgs) (SecretHandover, error) {
 	var out HandoverTicket
-	if err := c.Call(ctx, OpSecretHandover, SecretHandoverArgs{Kind: kind, User: user, Password: password}, &out); err != nil {
+	if err := c.Call(ctx, OpSecretHandover, args, &out); err != nil {
 		return SecretHandover{}, native(err, kindSecret)
 	}
 	if out.ID == "" {
@@ -33,8 +42,13 @@ func (c *Client) RevokeSecretHandover(ctx context.Context, id string) error {
 // HandoverSaved has the keeper keep the stored sign-in of a saved MongoDB link for the Blackbox helper, which fetches it once over the
 // keeper's pipe (the secret take operation). The password never reaches this process. End the set-up with RevokeSecretHandover.
 func (s *MongoStore) HandoverSaved(ctx context.Context, id string) (SecretHandover, error) {
+	return s.HandoverSavedRemote(ctx, id, "")
+}
+
+// HandoverSavedRemote also supplies the exact endpoint already accepted by the caller.
+func (s *MongoStore) HandoverSavedRemote(ctx context.Context, id, address string) (SecretHandover, error) {
 	var out HandoverTicket
-	if err := s.c.Call(ctx, OpMongoHandover, IDArgs{ID: id}, &out); err != nil {
+	if err := s.c.Call(ctx, OpMongoHandover, mongoHandoverArgs{ID: id, AcceptedRemote: address}, &out); err != nil {
 		return SecretHandover{}, native(err, kindMongo)
 	}
 	if out.ID == "" {

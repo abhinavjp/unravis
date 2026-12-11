@@ -85,7 +85,14 @@ test('desktop fixture comparisons', { skip: browserMissing }, async () => {
     assert.equal(errors.length, 0, JSON.stringify(errors.slice(0, 3).map((state) => ({
       fixture: state.fixture, theme: state.theme, diffs: state.diffs,
     }))));
-    assert.deepEqual(gate.deviations, []);
+    // Exactly the owner's three accepted deviations (nachi, 10-11 Dec 2026), each a
+    // masked region applied to both sides; a third entry or a broadened mask
+    // must fail here rather than pass silently.
+    assert.deepEqual(gate.deviations.map(({ id, approved, mask, routes }) => ({ id, approved, mask, ...(routes ? { routes } : {}) })), [
+      { id: 'DEV-1', approved: true, mask: ['#brand .tag', '#banner', '.foot-bar'] },
+      { id: 'DEV-2', approved: true, mask: ['.pane .foot', '.pscroll .foot'] },
+      { id: 'DEV-3', approved: true, routes: ['overview'], mask: ['[data-testid^="col-n-"]', '[data-testid="delivered-line"]', '[data-testid="three-verified"] .big', '[data-testid="three-hands"] .big', '[data-testid="state-sentence"]', '.drows [data-showall]'] },
+    ]);
     for (const state of compared) {
       if (state.picture?.checked && state.picture.changed > 2) {
         assert.ok(state.diffs.some((diff) => diff.kind === 'picture' && diff.severity === 'FAIL'));
@@ -119,18 +126,35 @@ test('desktop fixture comparisons', { skip: browserMissing }, async () => {
         return { result, main: await page.locator('#main').innerText(),
           banner: await page.locator('#banner').innerText(),
           panel: await page.locator('#panel').innerText(),
+          footButtons: await page.locator('.pane .foot button, .pscroll .foot button').count(),
           filters: await page.locator('[data-filter]').count() };
       } finally { await context.close(); }
     }
+    // The wording the owner accepted (DEV-1) is masked out of the comparison on
+    // both sides; none of its lines may reach a reported text diff.
+    const accepted = [/^Frozen copy of real data from .* Nothing is sent\.$/, /^Live, read /,
+      /^Saved in this browser only\. Reset prototype state$/, /^Factory observations are read-only\./,
+      /^Factory control centre prototype$/, /^About this copy$/, /^Reset prototype state$/];
     for (const route of routes) {
       const fixture = { preview: 'real', route };
       const proto = await actual(fixture, 'proto');
       const built = await actual(fixture, 'built');
-      if (proto.main !== built.main || proto.banner !== built.banner) {
+      assert.notEqual(proto.banner, built.banner, route + ': the live header (DEV-1) is a real DOM difference');
+      if (proto.main !== built.main) {
+        // A difference outside the accepted deviations must still fail, without
+        // hiding a masked region's wording inside the report.
         for (const theme of ['dark', 'light']) {
           const state = root(route, theme);
-          assert.ok(state.diffs.some((diff) => diff.kind === 'visible text lines' && diff.severity === 'FAIL'), route);
+          const diff = state.diffs.find((entry) => entry.kind === 'visible text lines' && entry.severity === 'FAIL');
+          assert.ok(diff, route + ' ' + theme);
+          for (const side of ['proto', 'built']) {
+            assert.ok((diff[side] ?? []).every((line) => !accepted.some((pattern) => pattern.test(line))),
+              route + ' ' + side + ' leaks a masked DEV-1 line: ' + (diff[side] ?? []).filter((line) => accepted.some((pattern) => pattern.test(line))).join(' / '));
+          }
         }
+      } else {
+        // Only the accepted wording differs, so the route must be clean.
+        for (const theme of ['dark', 'light']) assert.equal(root(route, theme).status, 'PASS', route + ' ' + theme);
       }
       for (const message of ['Job details are not available', 'Activity is not available', 'Approval is not available']) {
         if (built.main.includes(message)) assert.ok(lines(root(route), 'built').includes(message));
@@ -140,17 +164,17 @@ test('desktop fixture comparisons', { skip: browserMissing }, async () => {
           assert.ok(state.diffs.some((diff) => diff.kind === 'built entry' && /no .* filter/.test(diff.built)));
         }
       }
-      if (route === 'overview' && proto.banner !== built.banner) {
-        assert.ok(lines(root(route), 'proto').includes(proto.banner));
-        assert.ok(lines(root(route), 'built').includes(built.banner));
-      }
     }
     const panel = compared.find((state) => state.fixture.preview === 'real' && state.fixture.panel && state.theme === 'dark');
     const protoPanel = await actual(panel.fixture, 'proto');
     const builtPanel = await actual(panel.fixture, 'built');
-    if (protoPanel.panel !== builtPanel.panel) {
-      assert.ok(panel.diffs.some((diff) => diff.kind === 'visible text lines' && diff.severity === 'FAIL'));
-    }
+    // DEV-2: the prototype's pane holds browser-local action buttons, the live
+    // pane replaces them with plan-backed buttons (none in this fixture), and
+    // the action row is masked on both sides so the rest of the pane compares.
+    assert.ok(protoPanel.footButtons >= 1, 'the prototype pane holds browser-local action buttons');
+    assert.equal(builtPanel.footButtons, 0, 'the live pane holds no browser-local action buttons');
+    assert.equal(protoPanel.panel, builtPanel.panel, 'the pane action row is masked on both sides');
+    assert.equal(panel.status, 'PASS', 'panel states differ only by accepted deviations');
     const repeatDirectory = path.join(directory, 'repeat');
     await mkdir(path.join(repeatDirectory, 'shots'), { recursive: true });
     const again = await captureBatch(browser, gate, jobs.filter(({ state }) =>
@@ -190,7 +214,7 @@ test('desktop fixture comparisons', { skip: browserMissing }, async () => {
   }
 });
 
-test('captured overview matches reported symptoms and keeps drafts read-only', { skip: browserMissing }, async () => {
+test('captured overview matches reported symptoms and keeps the live buttons on', { skip: browserMissing }, async () => {
   const server = createBoardServer({ getSnapshot: fixtureSnapshot });
   let browser;
   try {
@@ -209,14 +233,19 @@ test('captured overview matches reported symptoms and keeps drafts read-only', {
         assert.equal(result.entryFailure, undefined);
         observations.push(await page.evaluate(() => ({
           state: document.querySelector('[data-testid="state-line"] .sw')?.textContent,
-          height: document.querySelector('#main').getBoundingClientRect().height,
           folded: document.querySelector('.folded > summary')?.textContent,
           ask: !document.querySelector('#ask').disabled,
         })));
         if (side === 'built') {
+          // Owner decision of 10 Dec 2026: buttons are connected to the action
+          // backend, not disabled. The fixture plan has no Claude request, so
+          // the composer says so truthfully and the Tell control stays on.
           await page.locator('#ask').click();
-          assert.match(await page.locator('#dlg').innerText(), /Read-only board: this draft cannot be saved or sent/);
-          assert.equal(await page.locator('#composer button[type=submit]').isDisabled(), true);
+          const dialog = await page.locator('#dlg').innerText();
+          assert.match(dialog, /Tell the factory or ask Claude/u);
+          assert.match(dialog, /No Claude request is in the current plan\./u);
+          assert.match(dialog, /Tell records this as a human touch; it does not start Claude\./u);
+          assert.equal(await page.locator('#live-tell button[type=submit]').isDisabled(), false);
         }
       } finally { await context.close(); }
     }
