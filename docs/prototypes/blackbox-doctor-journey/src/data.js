@@ -45,7 +45,7 @@ function evalChecks(pc, elev) {
   const el = pc.elevatedApp || !!elev, c = [];
   c.push(el ? mk('elevation', 'ok', '') : mk('elevation', 'warn', 'not-elevated'));
   c.push(pc.host === 'running' ? mk('host-service', 'ok', '') : mk('host-service', 'fail', pc.host === 'none' ? 'not-installed' : pc.host === 'disabled' ? 'start-disabled' : 'stopped'));
-  c.push(pc.folder === 'missing' ? mk('recording', 'fail', 'folder-missing') : pc.host === 'none' ? mk('recording', 'fail', 'no-samples') : pc.host !== 'running' ? mk('recording', 'fail', 'late') : mk('recording', 'ok', ''));
+  c.push(pc.folder === 'missing' ? mk('recording', 'fail', 'folder-missing') : pc.host === 'none' ? mk('recording', 'fail', 'no-samples') : (pc.host !== 'running' || pc.stuck) ? mk('recording', 'fail', 'late') : mk('recording', 'ok', ''));
   c.push(pc.settings === 'invalid' ? mk('settings', 'fail', 'invalid') : mk('settings', 'ok', ''));
   const sqlOn = pc.sqlWanted || pc.sqlSvc !== 'none';
   if (!sqlOn) { for (const id of ['sql-service', 'sql-reader', 'sql-port']) c.push(mk(id, 'skipped', 'not-configured')); }
@@ -94,16 +94,16 @@ const HEAD = {
 const FOLDHEAD = { 'recording': 'Recording' };
 /* Plain explanation for the step list: UI-only, keyed by command. */
 const CMD = {
-  'unravis-blackbox start': { t: 'Start the recorder', btn: 'start', does: 'It only starts the recorder service.', see: 'The command finishes without an error. Recording resumes within about 15 seconds.' },
-  'unravis-blackbox install': { t: 'Install the recorder on this PC', btn: 'install', does: 'It adds the recorder service and starts it. It prints a read key once.', see: 'It prints a read key once. Keep it. Then the service is running.' },
-  'unravis-blackbox install-sql': { t: 'Add the SQL recording service', btn: 'installsql', does: 'It only adds the recorder’s own SQL service. It changes nothing in SQL Server.', see: 'It says the SQL service is installed and prints the grant script for the next step.' },
-  'unravis-blackbox enable-sql': { t: 'Turn SQL recording on', btn: 'enablesql', does: 'It starts the SQL reader with the recorder’s own Windows login.', see: 'It says SQL collection is on. The first samples show in a minute.' },
-  'unravis-blackbox apply': { t: 'Rewrite the settings file', see: 'It says the settings were saved and the recorder restarted.' },
-  'sc.exe config UnravisBlackbox start= auto': { t: 'Let Windows start the recorder', see: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
-  'unravis-blackbox config set probe.port': { t: 'Tell the recorder which port SQL Server uses', see: 'It says the setting was saved.' },
-  'unravis-blackbox doctor': { t: 'Run the full check', see: 'It prints one line per check and the steps for anything not fine.' },
-  'unravis-blackbox status': { t: 'Read the recorder status', see: 'It prints the recorder state and the last sample time.' },
-  'unravis-blackbox bundle --since 2h': { t: 'Save a bundle for support', see: 'It writes one zip into the recordings folder, under snapshots.' }
+  'unravis-blackbox start': { t: 'Start the recorder', does: 'It only starts the recorder service.', see: 'The command finishes without an error. Recording resumes within about 15 seconds.' },
+  'unravis-blackbox install': { t: 'Install the recorder on this PC', does: 'It adds the recorder service and starts it. It prints a read key once.', see: 'It prints a read key once. Keep it. Then the service is running.' },
+  'unravis-blackbox install-sql': { t: 'Add the SQL recording service', does: 'It only adds the recorder\u2019s own SQL service. It changes nothing in SQL Server.', see: 'It says the SQL service is installed and prints the grant script for the next step.' },
+  'unravis-blackbox enable-sql': { t: 'Turn SQL recording on', does: 'It starts the SQL reader with the recorder\u2019s own Windows login.', see: 'It says SQL collection is on. The first samples show in a minute.' },
+  'unravis-blackbox apply': { t: 'Rewrite the settings file', does: 'It writes the recorder\u2019s settings file again and restarts the recorder. Your recordings are not touched.', see: 'It says the settings were saved and the recorder restarted.' },
+  'sc.exe config UnravisBlackbox start= auto': { t: 'Let Windows start the recorder', does: 'It switches the recorder service from disabled to automatic start. It changes nothing else.', see: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
+  'unravis-blackbox config set probe.port': { t: 'Tell the recorder which port SQL Server uses', does: 'It saves this one number in the recorder\u2019s settings. It does not touch SQL Server.', see: 'It says the setting was saved.' },
+  'unravis-blackbox doctor': { t: 'Run the full check', does: 'It runs the same read-only check again with administrator rights, so the skipped checks can run. It changes nothing.', see: 'It prints one line per check and the steps for anything not fine.' },
+  'unravis-blackbox status': { t: 'Read the recorder status', approval: false, does: 'It only reads the recorder state. No administrator approval is needed.', see: 'It prints the recorder state and the last sample time.' },
+  'unravis-blackbox bundle --since 2h': { t: 'Save a bundle for support', noRecheck: true, does: 'It saves the last 2 hours of the recorder\u2019s own notes into one zip. It changes no settings.', see: 'It writes one zip into the recordings folder, under snapshots.' }
 };
 /* Simulated machine states for the guide. */
 const BASE = { host: 'running', settings: 'ok', folder: 'ok', sqlWanted: false, sqlSvc: 'none', grant: false, port: 'ok', rights: 'ok', elevatedApp: false, hostName: 'WEB-A' };
@@ -113,6 +113,7 @@ const SCEN = {
   notinstalled: { label: 'Recorder not installed', pc: { host: 'none' } },
   sqlmissing: { label: 'SQL service missing', pc: { sqlWanted: true, sqlSvc: 'none' } },
   two: { label: 'Two problems (real payload)', pc: { sqlSvc: 'stopped', grant: true, port: 'not-set' } },
+  disabled: { label: 'Recorder disabled in Windows', pc: { host: 'disabled' } },
   settings: { label: 'Settings damaged', pc: { settings: 'invalid' } },
   folder: { label: 'Recordings folder missing', pc: { folder: 'missing' } },
   login: { label: 'SQL login refused', pc: { sqlSvc: 'running', grant: false } },
@@ -120,4 +121,4 @@ const SCEN = {
 };
 
 const SQLIDS = ['sql-service', 'sql-reader', 'sql-port'];
-const PORT_HELP = 'Find the port first. In SQL Server Configuration Manager open SQL Server Network Configuration, then Protocols, then TCP/IP, then Properties, then the IP Addresses tab. The number next to TCP Port is the port. Not sure? Ask whoever runs SQL Server.';
+const PORT_FOUND = 1655; /* simulated read-only discovery of the SQL Server TCP port on this PC */

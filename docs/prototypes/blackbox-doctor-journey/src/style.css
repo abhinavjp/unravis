@@ -255,7 +255,10 @@ h1, h2, h3, h4 { font-weight: 600; letter-spacing: -.01em; }
 .fld .hint{font-size:12px;font-weight:400;color:var(--text-2)}.fld.tick{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.fld.tick .hint{flex-basis:100%}
 .pw{display:flex;gap:8px;align-items:center}.inline-ok{padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--tone-ok);border-radius:2px;font-size:13px;font-weight:600}
 
-#portin{width:12em}
+#portin{width:8em;font-family:var(--mono);font-size:15px;padding:6px 8px;border:1px solid var(--control-line);background:var(--surface);color:var(--text);border-radius:2px}
+.portbox{display:grid;gap:6px;margin-top:8px}.portbox label{font-size:13px;font-weight:600}.portrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.fallback{margin-top:10px;border-top:1px dashed var(--line);padding-top:6px}.fallback summary{cursor:pointer;font-size:13px;color:var(--text-2);padding:4px 0}.fallback summary:hover{color:var(--text)}.fb-in{display:grid;gap:8px;padding:6px 0 2px}
+.outp{margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap}
 
 .consent{display:grid;gap:8px;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:2px;background:var(--surface-2)}.consent p{font-size:13px}
 .step.is-done{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 14px;opacity:.85}.step.is-done .n.ok{background:var(--tone-ok);border-color:var(--tone-ok);color:#fff;position:static}

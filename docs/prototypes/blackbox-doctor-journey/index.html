@@ -476,7 +476,10 @@ h1, h2, h3, h4 { font-weight: 600; letter-spacing: -.01em; }
 .fld .hint{font-size:12px;font-weight:400;color:var(--text-2)}.fld.tick{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.fld.tick .hint{flex-basis:100%}
 .pw{display:flex;gap:8px;align-items:center}.inline-ok{padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--tone-ok);border-radius:2px;font-size:13px;font-weight:600}
 
-#portin{width:12em}
+#portin{width:8em;font-family:var(--mono);font-size:15px;padding:6px 8px;border:1px solid var(--control-line);background:var(--surface);color:var(--text);border-radius:2px}
+.portbox{display:grid;gap:6px;margin-top:8px}.portbox label{font-size:13px;font-weight:600}.portrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.fallback{margin-top:10px;border-top:1px dashed var(--line);padding-top:6px}.fallback summary{cursor:pointer;font-size:13px;color:var(--text-2);padding:4px 0}.fallback summary:hover{color:var(--text)}.fb-in{display:grid;gap:8px;padding:6px 0 2px}
+.outp{margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap}
 
 .consent{display:grid;gap:8px;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:2px;background:var(--surface-2)}.consent p{font-size:13px}
 .step.is-done{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 14px;opacity:.85}.step.is-done .n.ok{background:var(--tone-ok);border-color:var(--tone-ok);color:#fff;position:static}
@@ -535,7 +538,7 @@ function evalChecks(pc, elev) {
   const el = pc.elevatedApp || !!elev, c = [];
   c.push(el ? mk('elevation', 'ok', '') : mk('elevation', 'warn', 'not-elevated'));
   c.push(pc.host === 'running' ? mk('host-service', 'ok', '') : mk('host-service', 'fail', pc.host === 'none' ? 'not-installed' : pc.host === 'disabled' ? 'start-disabled' : 'stopped'));
-  c.push(pc.folder === 'missing' ? mk('recording', 'fail', 'folder-missing') : pc.host === 'none' ? mk('recording', 'fail', 'no-samples') : pc.host !== 'running' ? mk('recording', 'fail', 'late') : mk('recording', 'ok', ''));
+  c.push(pc.folder === 'missing' ? mk('recording', 'fail', 'folder-missing') : pc.host === 'none' ? mk('recording', 'fail', 'no-samples') : (pc.host !== 'running' || pc.stuck) ? mk('recording', 'fail', 'late') : mk('recording', 'ok', ''));
   c.push(pc.settings === 'invalid' ? mk('settings', 'fail', 'invalid') : mk('settings', 'ok', ''));
   const sqlOn = pc.sqlWanted || pc.sqlSvc !== 'none';
   if (!sqlOn) { for (const id of ['sql-service', 'sql-reader', 'sql-port']) c.push(mk(id, 'skipped', 'not-configured')); }
@@ -584,16 +587,16 @@ const HEAD = {
 const FOLDHEAD = { 'recording': 'Recording' };
 /* Plain explanation for the step list: UI-only, keyed by command. */
 const CMD = {
-  'unravis-blackbox start': { t: 'Start the recorder', btn: 'start', does: 'It only starts the recorder service.', see: 'The command finishes without an error. Recording resumes within about 15 seconds.' },
-  'unravis-blackbox install': { t: 'Install the recorder on this PC', btn: 'install', does: 'It adds the recorder service and starts it. It prints a read key once.', see: 'It prints a read key once. Keep it. Then the service is running.' },
-  'unravis-blackbox install-sql': { t: 'Add the SQL recording service', btn: 'installsql', does: 'It only adds the recorder’s own SQL service. It changes nothing in SQL Server.', see: 'It says the SQL service is installed and prints the grant script for the next step.' },
-  'unravis-blackbox enable-sql': { t: 'Turn SQL recording on', btn: 'enablesql', does: 'It starts the SQL reader with the recorder’s own Windows login.', see: 'It says SQL collection is on. The first samples show in a minute.' },
-  'unravis-blackbox apply': { t: 'Rewrite the settings file', see: 'It says the settings were saved and the recorder restarted.' },
-  'sc.exe config UnravisBlackbox start= auto': { t: 'Let Windows start the recorder', see: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
-  'unravis-blackbox config set probe.port': { t: 'Tell the recorder which port SQL Server uses', see: 'It says the setting was saved.' },
-  'unravis-blackbox doctor': { t: 'Run the full check', see: 'It prints one line per check and the steps for anything not fine.' },
-  'unravis-blackbox status': { t: 'Read the recorder status', see: 'It prints the recorder state and the last sample time.' },
-  'unravis-blackbox bundle --since 2h': { t: 'Save a bundle for support', see: 'It writes one zip into the recordings folder, under snapshots.' }
+  'unravis-blackbox start': { t: 'Start the recorder', does: 'It only starts the recorder service.', see: 'The command finishes without an error. Recording resumes within about 15 seconds.' },
+  'unravis-blackbox install': { t: 'Install the recorder on this PC', does: 'It adds the recorder service and starts it. It prints a read key once.', see: 'It prints a read key once. Keep it. Then the service is running.' },
+  'unravis-blackbox install-sql': { t: 'Add the SQL recording service', does: 'It only adds the recorder\u2019s own SQL service. It changes nothing in SQL Server.', see: 'It says the SQL service is installed and prints the grant script for the next step.' },
+  'unravis-blackbox enable-sql': { t: 'Turn SQL recording on', does: 'It starts the SQL reader with the recorder\u2019s own Windows login.', see: 'It says SQL collection is on. The first samples show in a minute.' },
+  'unravis-blackbox apply': { t: 'Rewrite the settings file', does: 'It writes the recorder\u2019s settings file again and restarts the recorder. Your recordings are not touched.', see: 'It says the settings were saved and the recorder restarted.' },
+  'sc.exe config UnravisBlackbox start= auto': { t: 'Let Windows start the recorder', does: 'It switches the recorder service from disabled to automatic start. It changes nothing else.', see: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
+  'unravis-blackbox config set probe.port': { t: 'Tell the recorder which port SQL Server uses', does: 'It saves this one number in the recorder\u2019s settings. It does not touch SQL Server.', see: 'It says the setting was saved.' },
+  'unravis-blackbox doctor': { t: 'Run the full check', does: 'It runs the same read-only check again with administrator rights, so the skipped checks can run. It changes nothing.', see: 'It prints one line per check and the steps for anything not fine.' },
+  'unravis-blackbox status': { t: 'Read the recorder status', approval: false, does: 'It only reads the recorder state. No administrator approval is needed.', see: 'It prints the recorder state and the last sample time.' },
+  'unravis-blackbox bundle --since 2h': { t: 'Save a bundle for support', noRecheck: true, does: 'It saves the last 2 hours of the recorder\u2019s own notes into one zip. It changes no settings.', see: 'It writes one zip into the recordings folder, under snapshots.' }
 };
 /* Simulated machine states for the guide. */
 const BASE = { host: 'running', settings: 'ok', folder: 'ok', sqlWanted: false, sqlSvc: 'none', grant: false, port: 'ok', rights: 'ok', elevatedApp: false, hostName: 'WEB-A' };
@@ -603,6 +606,7 @@ const SCEN = {
   notinstalled: { label: 'Recorder not installed', pc: { host: 'none' } },
   sqlmissing: { label: 'SQL service missing', pc: { sqlWanted: true, sqlSvc: 'none' } },
   two: { label: 'Two problems (real payload)', pc: { sqlSvc: 'stopped', grant: true, port: 'not-set' } },
+  disabled: { label: 'Recorder disabled in Windows', pc: { host: 'disabled' } },
   settings: { label: 'Settings damaged', pc: { settings: 'invalid' } },
   folder: { label: 'Recordings folder missing', pc: { folder: 'missing' } },
   login: { label: 'SQL login refused', pc: { sqlSvc: 'running', grant: false } },
@@ -610,7 +614,7 @@ const SCEN = {
 };
 
 const SQLIDS = ['sql-service', 'sql-reader', 'sql-port'];
-const PORT_HELP = 'Find the port first. In SQL Server Configuration Manager open SQL Server Network Configuration, then Protocols, then TCP/IP, then Properties, then the IP Addresses tab. The number next to TCP Port is the port. Not sure? Ask whoever runs SQL Server.';
+const PORT_FOUND = 1655; /* simulated read-only discovery of the SQL Server TCP port on this PC */
 
 /* ===== helpers ===== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -625,14 +629,15 @@ const pad = n => String(n).padStart(2, '0');
 function mkClock() { const d = new Date(); d.setHours(14, 32, 0, 0); return d.getTime(); }
 
 /* ===== state ===== */
+const newDoc = () => ({ phase: 'none', res: null, prev: null, err: null, startAt: 0, copied: {}, ran: {}, out: {}, sel: null, repeats: 0, runs: [], from: null, fixed: [], cmds: {}, port: '', portEdit: false, partial: null, sqlSeen: {}, grantAck: false, adminKeep: null, checking: false, note: '', lastAt: 0, stepDone: [] });
 const S = {
   theme: 'dark', guide: false, scen: 'healthy',
   pc: { ...BASE }, shown: null,
   clock0: mkClock(), t0: Date.now(), skew: 0,
-  opts: { runForMe: true, clipBlocked: false, failNext: false, speed: 'fast', auto: true, noApproval: false, autoMs: 10000 },
-  ui: { drawer: false, dlg: null, stripDismissed: null, opener: null, toast: '', uac: null, helpOpen: {}, ask: null, busy: null, sqlLine: null },
+  opts: { clipBlocked: false, runMode: 'ok', portUnread: false, speed: 'fast', auto: true, autoMs: 10000 },
+  ui: { fbOpen: {}, runFail: null, drawer: false, dlg: null, stripDismissed: null, opener: null, toast: '', uac: null, helpOpen: {}, ask: null, busy: null, sqlLine: null },
   dlg: { item: 'web-a', stack: ['overview'] },
-  doc: { phase: 'none', res: null, prev: null, err: null, startAt: 0, copied: {}, sel: null, repeats: 0, runs: [], from: null, fixed: [], cmds: {}, port: '', sqlSeen: {}, grantAck: false, adminKeep: null, checking: false, note: '', lastAt: 0, stepDone: [] },
+  doc: newDoc(),
   srv: { tab: 'admin', out: 'Windows PowerShell\nPS C:\\> ', draft: '' },
   timers: {}, _guideKey: null
 };
@@ -640,8 +645,8 @@ const now = () => S.clock0 + (Date.now() - S.t0) + S.skew;
 const hm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 function snap() { return JSON.parse(JSON.stringify(S.pc)); }
 S.shown = snap();
-function resetDoc() { clearTimeout(S.timers.runme); clearTimeout(S.timers.run); clearInterval(S.timers.tick); S.doc = { phase: 'none', res: null, prev: null, err: null, startAt: 0, copied: {}, sel: null, repeats: 0, runs: [], from: null, fixed: [], cmds: {}, port: '', sqlSeen: {}, grantAck: false, adminKeep: null, checking: false, note: '', lastAt: 0, stepDone: [] }; }
-function setScen(k) { S.form = null; S.ui.declined = null; clearTimeout(S.timers.runme); S.ui.runFail = null; S.ui.ask = null; S.ui.uac = null; S.ui.busy = null; if (S.ui.dlg && S.dlg) S.dlg.stack = ['overview']; S.scen = k; S.pc = { ...BASE, ...SCEN[k].pc }; S.shown = snap(); resetDoc(); S._guideKey = null; }
+function resetDoc() { clearTimeout(S.timers.runme); clearTimeout(S.timers.run); clearInterval(S.timers.tick); S.doc = newDoc(); }
+function setScen(k) { S.form = null; S.ui.declined = null; clearTimeout(S.timers.runme); S.ui.runFail = null; S.ui.fbOpen = {}; S.ui.ask = null; S.ui.uac = null; S.ui.busy = null; if (S.ui.dlg && S.dlg) S.dlg.stack = ['overview']; S.scen = k; S.pc = { ...BASE, ...SCEN[k].pc }; S.shown = snap(); resetDoc(); S._guideKey = null; }
 
 /* ===== derived product status (this PC) ===== */
 function cardsOf(p) {
@@ -694,7 +699,7 @@ function remoteCards(id) {
 /* ===== doctor: run, finish, derive ===== */
 const SPEED = { rate: 600, fast: 2200, slow: 11000, timeout: 15000, blocked: 1400, unreadable: 1400, old: 1200, unavailable: 800 };
 const FAILS = {
-  timeout: { say: 'The check did not finish in time.', next: 'Wait a minute and try again. If it keeps happening, run this on this PC.', cmd: 'unravis-blackbox doctor' },
+  timeout: { say: 'The check did not finish in time.', next: 'Wait a minute and try again. If it keeps happening, let Unravis run the full check with Windows approval.', cmd: 'unravis-blackbox doctor' },
   blocked: { say: 'The Blackbox program on this PC could not be verified, so the check was not run.', next: 'Reinstall the Blackbox from the Blackbox screen.' },
   unreadable: { say: 'The check did not answer in a form this app understands.', next: 'Update the Blackbox on this PC from the Blackbox screen and try again.' },
   old: { say: 'The Blackbox on this PC is too old to run the check.', next: 'Update it from the Blackbox screen.' },
@@ -745,8 +750,9 @@ function ingest(from, elev) {
   const doneNow = prevAn ? prevAn.bad.filter(b => !an.bad.some(n => n.id === b.id)).map(b => TITLE[b.id]) : [];
   d.stepDone = doneNow;
   d.fixed = doneNow.length ? doneNow : (from === 'auto' ? d.fixed : []);
-  if (from !== 'auto') { d.repeats = d.res && d.res.sig === res.sig && res.sig ? d.repeats + 1 : 0; if (d.repeats === 0) d.copied = {}; }
+  if (from !== 'auto') { d.repeats = d.res && d.res.sig === res.sig && res.sig ? d.repeats + 1 : 0; if (d.repeats === 0) { d.copied = {}; d.ran = {}; d.out = {}; } }
   d.prev = d.res; d.res = res; d.sel = null; d.lastAt = Date.now();
+  if (!an.roots.length && !an.warn.length) d.partial = null;
   S.shown = snap(); S.ui.sqlLine = null;
   return an;
 }
@@ -782,10 +788,9 @@ function parseStep(s) {
   const mm = s.replace(/\.$/, '').match(/^(.+?)(?: \((.+)\))?(?:, or (.+))?$/); return { kind: 'manual', title: mm[1], detail: [mm[2] && !/Configuration Manager/.test(s) ? 'Look in ' + mm[2] + '.' : '', mm[3] ? 'Or ' + mm[3] + '.' : ''].filter(Boolean).join(' '), where: /Configuration Manager/.test(s) ? 'cm' : '', see: /Configuration Manager/.test(s) ? 'In SQL Server Configuration Manager open SQL Server Network Configuration, then Protocols, then TCP/IP, then Properties, then the IP Addresses tab. The number next to TCP Port is the port. Not sure? Ask whoever runs SQL Server.' : '', done: /Configuration Manager/.test(s) ? 'You have a number, such as 1433 or 1655.' : '' };
 }
 function cmdStep(c, who) {
-  const ph = c.match(/^(.*?) <(.+)>$/);
-  const base = ph ? ph[1] : c;
+  const base = c.replace(/ <.+>$/, '');
   const info = CMD[base] || { t: 'Run this command', see: '' };
-  return { kind: 'cmd', title: info.t, cmd: base, ph: ph ? ph[2] : '', where: who, info };
+  return { kind: 'cmd', title: info.t, cmd: base, where: info.approval === false ? 'ps' : who, info };
 }
 const WHERE = { admin: 'Windows PowerShell, Run as administrator', ps: 'Windows PowerShell', ssms: 'SQL Server Management Studio, on the SQL Server', cm: 'SQL Server Configuration Manager' };
 function stepsFor(check) { const out = []; for (const f of check.fix) { const s = parseStep(f); if (s) out.push(s); } return out; }
@@ -809,30 +814,31 @@ function runningView() {
 function failedView() {
   const e = FAILS[S.doc.err] || FAILS.unreadable;
   return `<div class="doc"><div class="headline warn"><span class="big-ico">${ic('warn', 32)}</span><div class="hl-txt"><h3 id="dt" tabindex="-1">The check could not be done</h3><p>${esc(e.say)} This is about the check, not about your recorder.</p></div></div>
-   <div class="step" style="padding-left:16px"><div class="step-t"><b>${esc(e.next)}</b>${e.cmd ? `<span class="where">${ic('shield', 13)}${WHERE.admin}</span>` : ''}</div>
-   ${e.cmd ? cmdBox('fail-cmd', e.cmd, 'admin') : ''}
+   <div class="step" style="padding-left:16px"><div class="step-t"><b>${esc(e.next)}</b></div>
+   ${e.cmd ? runBlock('fail-cmd', e.cmd, CMD[e.cmd], true, { label: 'Run the full check with approval' }) : ''}
    <div class="runme"><button class="primary-button" data-act="check" data-key="retry">Try again</button>${['blocked', 'old', 'unreadable'].includes(S.doc.err) ? '<button class="secondary-button" data-act="goto" data-to="recorder" data-key="torec">Open the recorder card</button>' : ''}</div></div>
-   <p class="note">Nothing was checked, so nothing here says your recorder is fine or broken.</p>${S.doc.err === 'rate' && S.doc.res && analyse(S.doc.res.checks).roots.length ? `<div class="next-h"><h4>Your steps from the last check</h4></div>${stepsHtml(analyse(S.doc.res.checks).roots[0])}` : ''}</div>`;
+   <p class="note">Nothing was checked, so nothing here says your recorder is fine or broken.</p>${S.doc.err === 'rate' && S.doc.res && analyse(S.doc.res.checks).roots.length ? `<div class="next-h"><h4>Your steps from the last check</h4></div>${(a2 => SQLIDS.includes(a2.roots[0].id) ? sqlPlanHtml(a2).html : stepsHtml(a2.roots[0]))(analyse(S.doc.res.checks))}` : ''}</div>`;
 }
-function cmdBox(key, text, where, ph) {
+function cmdBox(key, text) {
   const done = S.doc.copied[key];
-  S.doc.cmds[key] = { cmd: text, ph: ph || '' };
-  const dis = ph && !(n => n >= 1 && n <= 65535)(+(S.doc.port || 0));
-  const val = ph ? `<code>${esc(text)}&nbsp;<input id="portin" aria-label="${esc(ph)}" placeholder="number from step 1" inputmode="numeric" value="${esc(S.doc.port || '')}"></code>` : `<code>${esc(text)}</code>`;
-  return `<div class="cmd">${val}<button class="cp" data-act="copy" data-k="${key}" data-key="cp-${key}" data-done="${done ? 'true' : 'false'}" ${dis ? 'disabled title="Type the port from step 1 (a number from 1 to 65535)"' : ''} aria-label="Copy command: ${esc(text)}">${done ? 'Copied' : 'Copy'}</button></div>${S.doc.sel === key ? `<p class="note">Select the text below and copy it by hand.</p><textarea class="script" id="selbox" readonly rows="2" data-key="selbox">${esc(copyPayload(key))}</textarea>` : ''}`;
+  return `<div class="cmd"><code>${esc(text)}</code><button class="cp" data-act="copy" data-k="${key}" data-key="cp-${key}" data-done="${done ? 'true' : 'false'}" aria-label="Copy command: ${esc(text)}">${done ? 'Copied' : 'Copy'}</button></div>${S.doc.sel === key ? `<p class="note">Select the text below and copy it by hand.</p><textarea class="script" id="selbox" readonly rows="2" data-key="selbox">${esc(copyPayload(key))}</textarea>` : ''}`;
 }
 function copyPayload(key) {
   if (key === 'note' || key === 'note2') return remoteNote(S.dlg.item);
   if (key === 'sqlnote') return 'Hello,\n\nPlease run this script on the SQL Server as an administrator (in SQL Server Management Studio). It lets the Unravis Blackbox recorder read SQL Server activity. It only grants read rights and is safe to run twice. It changes no data.\n\n' + SQL_GRANT + '\n\nThank you.';
   if (key.startsWith('grant')) return SQL_GRANT;
   const hit = S.doc.cmds[key];
-  if (hit) return hit.cmd + (hit.ph ? ' ' + (S.doc.port || '') : '');
-  return key;
+  return hit ? hit.cmd : key;
+}
+/* The collapsed fallback. The command is only ever shown here, never as the main path. */
+function fallbackHtml(key, cmd, who, info, force) {
+  const open = !!(S.ui.fbOpen[key] || force || S.doc.sel === key);
+  return `<details class="fallback" ${open ? 'open' : ''}><summary data-act="fb" data-k="${key}" data-key="fb-${key}">Can't run it here? Copy the command</summary><div class="fb-in">${who === 'admin' ? `<p class="see"><span class="where">${ic('shield', 13)}${WHERE.admin}</span> Right-click the Start button, then choose Windows PowerShell (Admin) or Terminal (Admin). Windows asks you to approve it.</p>` : ''}${cmdBox(key, cmd)}${info && info.see ? `<p class="see"><b>When it worked:</b> ${esc(info.see)} Unravis checks by itself, so you do not need to press anything.</p>` : ''}</div></details>`;
 }
 function stepsHtml(root, isCurrent = true) { return renderSteps(stepsFor(root), root.id, isCurrent, null); }
 function renderSteps(list, rid, isCurrent, done) {
   const total = list.length;
-  let cur = done ? list.findIndex((s, i) => !done[i] && !s.unknown) : list.findIndex((s, i) => !S.doc.copied[rid + i] && !S.doc.copied['grant-' + rid + i]);
+  let cur = done ? list.findIndex((s, i) => !done[i] && !s.unknown) : list.findIndex((s, i) => !S.doc.copied[rid + i] && !S.doc.copied['grant-' + rid + i] && !S.doc.ran[rid + '|' + s.cmd]);
   if (cur < 0) cur = done ? total : total - 1;
   let h = '<ol class="steps">';
   list.forEach((s, i) => {
@@ -840,10 +846,11 @@ function renderSteps(list, rid, isCurrent, done) {
     if (done && done[i]) { h += `<li class="step is-done"><span class="n ok" aria-hidden="true">\u2713</span><div class="step-t"><b>${esc(s.doneText || s.title)}</b><span class="tiny">Done. The check saw it.</span></div></li>`; return; }
     const later = i > cur && isCurrent, isCur = (i === cur || (!!done && !!s.unknown)) && isCurrent;
     let body = '';
-    if (s.kind === 'cmd') {
-      body = `<div class="step-t"><b>${esc(s.title)}</b><span class="where">${ic(s.where === 'admin' ? 'shield' : 'rec', 13)}${esc(WHERE[s.where])}</span></div>${isCur && s.help ? `<p class="see">${esc(s.help)}</p>` : ''}${cmdBox(key, s.cmd, s.where, s.ph)}`;
-      if (isCur && s.info.see) body += `<p class="see"><b>When it worked:</b> ${esc(s.info.see)}${i === total - 1 && !done ? ' Then press Check now.' : ''}</p>`;
-      if (isCur && s.info.btn && !s.ph && s.where === 'admin') body += runMe(s, key);
+    if (s.kind === 'cmd' || s.kind === 'port') {
+      body = `<div class="step-t"><b>${esc(s.title)}</b></div>`;
+      if (!isCur) body += S.doc.out[key] ? `<div class="inline-ok" role="status"><b>Done.</b><pre class="outp">${esc(S.doc.out[key])}</pre></div>` : `<p class="see">${esc(s.info.does || '')}</p>`;
+      else if (s.kind === 'port') body += portBox(key, s);
+      else body += runBlock(key, s.cmd, s.info, s.where === 'admin', { ranKey: rid + '|' + s.cmd });
     } else if (s.kind === 'ssms') {
       S.doc.cmds['grant-' + key] = { cmd: SQL_GRANT, ph: '' };
       const dc = S.doc.copied['grant-' + key];
@@ -863,14 +870,33 @@ function renderSteps(list, rid, isCurrent, done) {
   });
   return h + '</ol>';
 }
-function runMe(s, key) {
-  if (!S.opts.runForMe) return '';
-  if (S.opts.noApproval) return '<p class="see">Windows approval is not available here, for example on a standard account. Copy the command and run it in an administrator window.</p>';
-  if (S.ui.busy === key) return '<p class="say" role="status">Windows approved. Running the command...</p>';
-  const fb = '<span class="tiny">Or copy the command above and run it yourself.</span>';
-  if (S.ui.runFail === key) return `<div class="inline-error" role="alert">Windows ran it, but the change was refused. Nothing changed.<div class="btnrow" style="margin-top:8px"><button class="quiet-button" data-act="ask-go" data-k="${key}" data-key="run-${key}">Try again</button>${fb}</div></div>`;
-  if (S.ui.declined === key) return `<div class="inline-error" role="alert">You did not approve it. Nothing changed.<div class="btnrow" style="margin-top:8px"><button class="quiet-button" data-act="ask-go" data-k="${key}" data-key="run-${key}">Ask again</button>${fb}</div></div>`;
-  return `<div class="consent"><p>Unravis will ask Windows for administrator approval, then run exactly the command above. ${esc(s.info.does)}</p><div class="runme"><button class="primary-button" data-act="ask-go" data-k="${key}" data-key="run-${key}">Ask Windows, then run it</button>${fb}</div></div>`;
+function portBox(key, s) {
+  const d = S.doc, found = S.opts.portUnread ? null : PORT_FOUND;
+  const val = d.portEdit ? d.port : (found ? String(found) : '');
+  const ok = /^\d{1,5}$/.test(val) && +val >= 1 && +val <= 65535;
+  const isFound = found && val === String(found);
+  const label = isFound ? `Found ${found} (read from this PC)` : (found ? `Port to use (Unravis found ${found} on this PC)` : 'SQL Server port');
+  const side = found ? (isFound ? '<button class="link" data-act="port-edit" data-key="portedit">Use a different port</button>' : `<button class="link" data-act="port-found" data-key="portfound">Use the one found (${found})</button>`) : '';
+  const msg = (!found ? '<p class="see">Unravis could not read the port from this PC, so type it. It is the TCP port number of your SQL Server, such as 1433 or 1655. Not sure? Ask whoever runs SQL Server.</p>' : '') + (val && !ok ? '<p class="see" role="status">A port is a number from 1 to 65535.</p>' : '');
+  return `<div class="portbox"><label for="portin">${esc(label)}</label><div class="portrow"><input id="portin" inputmode="numeric" maxlength="5" autocomplete="off" value="${esc(val)}" aria-describedby="portmsg">${side}</div><div id="portmsg">${msg}</div></div>${runBlock(key, s.cmd + ' ' + val, s.info, true, { disabled: !ok, why: 'Type a port from 1 to 65535 first.', ranKey: 'port' })}`;
+}
+/* One consent-run block for any command: button, honest states, collapsed copy fallback. */
+function runBlock(key, cmd, info, approval, o) {
+  o = o || {}; info = info || {};
+  const mode = S.opts.runMode, f = S.ui.runFail && S.ui.runFail.key === key ? S.ui.runFail.kind : null;
+  S.doc.cmds[key] = { cmd, approval, ranKey: o.ranKey || key, recheck: !info.noRecheck };
+  const who = approval ? 'admin' : 'ps', btnTxt = o.label || (approval ? 'Ask Windows, then run it' : 'Run it');
+  const go = (t, k) => `<button class="${k || 'primary-button'}" data-act="ask-go" data-k="${key}" data-key="run-${key}" ${o.disabled ? `disabled title="${esc(o.why || '')}"` : ''}>${t}</button>`;
+  const fb = '<span class="tiny">Or open the copy option below.</span>';
+  const out = S.doc.out[key] ? `<div class="inline-ok" role="status"><pre class="outp">${esc(S.doc.out[key])}</pre></div>` : '';
+  let body, force = false;
+  if (approval && mode === 'noadmin') { force = true; body = '<div class="inline-error" role="alert">Windows cannot ask for approval here. This account is not an administrator, so Unravis cannot make this change. Nothing changed.<div class="btnrow" style="margin-top:8px"><span class="tiny">Ask an administrator to sign in, or give them the command below.</span></div></div>'; }
+  else if (S.ui.busy === key) body = `<p class="say" role="status">${approval ? 'Windows approved. ' : ''}Running the command...</p>`;
+  else if (f === 'refused') { force = true; body = `<div class="inline-error" role="alert">Windows ran it, but the change was refused (for example by security software). Nothing changed.<div class="btnrow" style="margin-top:8px">${go('Try again', 'quiet-button')}${fb}</div></div>`; }
+  else if (f === 'timeout') { force = true; body = `<div class="inline-error" role="alert">Windows approved it, but the command did not finish in 30 seconds. It may or may not have changed something. Check now to find out.<div class="btnrow" style="margin-top:8px"><button class="primary-button" data-act="check" data-key="chk-${key}">Check now</button>${go('Try again', 'quiet-button')}</div></div>`; }
+  else if (S.ui.declined === key) body = `<div class="inline-error" role="alert">You did not approve it, so nothing ran and nothing changed.<div class="btnrow" style="margin-top:8px">${go('Ask again', 'quiet-button')}${fb}</div></div>`;
+  else body = `<div class="consent"><p>${approval ? 'Unravis will ask Windows for your approval, then do this for you and check the result by itself. ' : 'Unravis runs this for you and shows what it says. '}${esc(info.does || '')}</p><div class="runme">${go(btnTxt)}</div></div>`;
+  return body + out + fallbackHtml(key, cmd, who, info, force);
 }
 function sqlSteps(an) {
   const d = S.doc, by = an.by, svc = by['sql-service'], rd = by['sql-reader'], pt = by['sql-port'];
@@ -878,7 +904,7 @@ function sqlSteps(an) {
   const seen = d.sqlSeen, out = [];
   const add = (id, relevant, done, step) => { if (relevant || seen[id]) { if (relevant) seen[id] = true; out.push({ step, done }); } };
   const notInst = svc.state === 'fail' && svc.reason === 'not-installed';
-  add('port', pt.state === 'fail', pt.state === 'ok', { ...cmdStep('unravis-blackbox config set probe.port <port>', 'admin'), help: PORT_HELP, doneText: 'The recorder knows the SQL Server port' });
+  add('port', pt.state === 'fail', pt.state === 'ok', { ...cmdStep('unravis-blackbox config set probe.port', 'admin'), kind: 'port', doneText: 'The recorder knows the SQL Server port' });
   add('install', notInst, svc.reason !== 'not-installed', { ...cmdStep('unravis-blackbox install-sql', 'admin'), doneText: 'The SQL recording service is added' });
   if (rd.state === 'fail' && d.grantAck) { d.grantAck = false; d.grantRefused = true; }
   if (rd.state === 'ok') d.grantRefused = false;
@@ -893,11 +919,7 @@ function sqlPlanHtml(an) {
 function adminBlock(an) {
   const n = an.admin.length, names = an.admin.map(c => TITLE[c.id]).join(' and ');
   const head = `<div class="bundle"><b>${n} check${n === 1 ? ' was' : 's were'} skipped: ${esc(names)}. A skipped check is not a pass.</b>`;
-  const fb = m => `<span class="tiny">${m}</span><span class="where" style="justify-self:start">${ic('shield', 13)}${WHERE.admin}</span>${cmdBox('doctor-full', 'unravis-blackbox doctor', 'admin')}</div>`;
-  if (S.opts.noApproval) return head + fb('Windows approval is not available here, for example on a standard account. Run the full check yourself in an administrator window. It only reads.');
-  if (S.ui.busy === 'fullcheck') return head + '<p class="say" role="status">Windows approved. Running the read-only check...</p></div>';
-  if (S.ui.declined === 'fullcheck') return head + '<p class="say bad" role="alert">You did not approve it. Nothing ran.</p><div class="runme"><button class="primary-button" data-act="ask-full" data-key="fullcheck">Ask again</button></div>' + fb('Or run it yourself in an administrator window. It only reads.');
-  return head + '<p>Unravis will ask Windows for administrator approval and run a read-only check. It changes nothing.</p><div class="runme"><button class="primary-button" data-act="ask-full" data-key="fullcheck">Run the full check with approval</button></div></div>';
+  return head + runBlock('fullcheck', 'unravis-blackbox doctor', CMD['unravis-blackbox doctor'], true, { label: 'Run the full check with approval' }) + '</div>';
 }
 function rowText(c) {
   if (c.reason === 'needs-admin') return 'Needs administrator rights, so it was not checked.';
@@ -912,25 +934,26 @@ function resultView() {
   const success = !hasProblems && !an.warn.length && !!d.everBad;
   const fixedLine = d.fixed.length ? `<span>${ic('good', 14)} Done since the last check: <b>${esc(d.fixed.join(', '))}</b></span>` : '';
   const title = success ? (an.admin.length ? 'Fixed. Everything that could be checked is fine' : 'Fixed. Nothing wrong found on this PC') : v.title;
-  const sub = success ? v.sub : (d.repeats === 1 && hasProblems ? 'Nothing changed since the last check. Did the command report an error in the PowerShell window you opened?' : d.repeats >= 2 && hasProblems ? 'Still the same after three checks. That happens. Checking again changes nothing on your PC.' : v.sub);
+  const sub = success ? v.sub : (d.repeats === 1 && hasProblems ? 'Nothing changed since the last check. If a command reported an error, that is the cause.' : d.repeats >= 2 && hasProblems ? 'Still the same after three checks. That happens. Checking again changes nothing on your PC.' : v.sub);
   const sqlGo = (d.from === 'sqlsetup' || d.from === 'sqlform');
   const el = Math.floor((Date.now() - d.startAt) / 1000);
   let h = `<div class="doc"><div class="headline ${v.tone}"><span class="big-ico">${ic(v.tone === 'good' ? 'good' : v.tone === 'warn' ? 'warn' : 'bad', 32)}</span>
     <div class="hl-txt"><h3 id="dt" tabindex="-1">${esc(title)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
     <div class="hl-act">${success ? `<button class="primary-button" style="min-height:40px;font-size:14px" data-act="${sqlGo ? 'continue-sql' : 'done'}" data-key="finish">${sqlGo ? 'Continue with Collect SQL data' : 'Done'}</button><button class="btn" data-act="check" data-key="recheck">Check now</button>` : `<button class="btn strong" data-act="check" data-key="recheck">Check now</button>`}</div></div>`;
   h += `<div class="doc-meta"><span>${age < 60000 ? 'Checked just now' : 'Checked'} <b>${hm(res.at)}</b> on <b>${esc(res.host)}</b> (this PC)${res.n > 1 ? ` \u00b7 check ${res.n}` : ''}</span>${fixedLine}${d.checking ? `<span class="chk" role="status"><span class="spin"></span>Checking${el >= 8 ? ', taking longer than usual' : ''}...</span>` : (S.opts.auto && !stale ? '<span class="tiny">Re-checks by itself every 10 s while this is open.</span>' : '')}${d.note ? `<span class="tiny">${esc(d.note)}</span>` : ''}</div>`;
+  if (d.partial && hasProblems) h += `<div class="stale" role="status">${ic('warn', 16)}<span><b>${esc(d.partial)}</b> ran and made its change, but the check still finds a problem. Nothing was undone. The steps below are updated.</span></div>`;
   if (stale) h += `<div class="stale" role="status">${ic('warn', 16)}<span>This result is ${mins} minutes old. The PC may have changed.</span><button class="btn" data-act="check" data-key="recheck2">Check now</button></div>`;
   const sqlActive = an.bad.some(c => SQLIDS.includes(c.id));
   const roots = an.roots.filter(r => !SQLIDS.includes(r.id));
   if (hasProblems) {
     const plan = sqlActive ? sqlPlanHtml(an) : null;
     const planLead = plan && plan.n ? `<div class="next-h"><h4>${roots.length ? 'Then' : 'Do this next'}: SQL recording</h4><span class="tiny">${plan.left} of ${plan.n} left. This list ticks itself when the check sees a step done.</span></div>${plan.html}` : '';
-    const nextSub = 'Copy each command and run it yourself, or let Unravis ask Windows to run it. The check itself only reads.';
-    const hint = '<p class="see" style="margin:0 0 8px">Administrator window: right-click the Start button, then choose Windows PowerShell (Admin) or Terminal (Admin). Windows asks you to approve it.</p>';
+    const nextSub = 'Unravis does each step for you after Windows approves it, then checks the result by itself.';
+    const hint = '';
     if (roots.length) h += `<div><div class="next-h"><h4>Do this next</h4><span class="tiny">${nextSub}</span></div>${hint}${stepsHtml(roots[0])}</div>`;
     else if (plan && plan.n) h += `<div><div class="next-h"><h4>Do this next: SQL recording</h4><span class="tiny">${plan.left} of ${plan.n} left. This list ticks itself when the check sees a step done.</span></div><p class="see" style="margin:0 0 4px">${nextSub}</p>${hint}${plan.html}</div>`;
     if (roots.length) { for (const r2 of roots.slice(1)) h += `<details class="fold" style="border:1px solid var(--line)"><summary>Then: ${esc(HEAD[r2.id + '.' + r2.reason] || TITLE[r2.id])}<span class="count">${stepsFor(r2).length} step${stepsFor(r2).length === 1 ? '' : 's'}</span></summary><div style="padding:0 14px 14px">${stepsHtml(r2, false)}</div></details>`; if (planLead) h += `<details class="fold" style="border:1px solid var(--line)"><summary>Then: SQL recording<span class="count">${plan.left} to do</span></summary><div style="padding:0 14px 14px">${plan.html}</div></details>`; }
-    if (d.repeats >= 2) h += `<div class="bundle"><b>Still stuck? Send the recorder's own notes to support.</b><span class="tiny">This saves what the recorder recorded in the last 2 hours into one zip. It changes nothing.</span><span class="where" style="justify-self:start">${ic('shield', 13)}${WHERE.admin}</span>${cmdBox('bundle', 'unravis-blackbox bundle --since 2h', 'admin')}<span class="tiny">If a server admin runs this PC, send them the same text.</span></div>`;
+    if (d.repeats >= 2) h += `<div class="bundle"><b>Still stuck? Send the recorder's own notes to support.</b><span class="tiny">This saves what the recorder recorded in the last 2 hours into one zip. It changes nothing.</span></div>`.replace('</div>', runBlock('bundle', 'unravis-blackbox bundle --since 2h', CMD['unravis-blackbox bundle --since 2h'], true, { label: 'Ask Windows, then save the bundle' }) + '<span class="tiny">If a server admin runs this PC, send them the saved zip.</span></div>');
   }
   for (const w of an.warn) h += `<div class="headline warn" style="min-height:0"><span class="big-ico">${ic('warn', 28)}</span><div class="hl-txt"><h3 style="font-size:16px">${esc(TITLE[w.id])}: a warning, not a problem</h3><p style="font-size:14px;color:var(--text)">${esc(w.say)}.</p><p>You do not have to do anything. The recorder works and nothing is blocked.</p></div></div>`;
   if (!hasProblems && an.admin.length) h += adminBlock(an);
@@ -1017,7 +1040,7 @@ function sqlFormView() {
   let h = `<div class="detail"><h3 class="dt" id="dt" tabindex="-1">Set up SQL recording</h3><p class="note">Fill in every part of the connection. Unravis checks it first and saves it only when it works.</p><div class="fields">`;
   h += fld('saved', 'Use a saved connection', `<select id="f-saved" data-act="fsel" data-f="saved" data-key="f-saved">${opt('new', 'Type a new connection', f.saved)}${opt('weba', 'WEB-A,1433 (password saved)', f.saved)}</select>`, f.note);
   h += fld('server', 'Server name', txt('server', f.server, 'placeholder="WEB-A,1433"'), 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.');
-  h += fld('auth', 'Authentication', `<select id="f-auth" data-act="fsel" data-f="auth" data-key="f-auth">${opt('windows', 'Windows Authentication', f.auth)}${opt('sql', 'SQL Server Authentication', f.auth)}</select>`, f.auth === 'windows' ? 'The recorder signs in with its own Windows login. There is no password to keep.' : '');
+  h += fld('auth', 'Authentication', `<select id="f-auth" data-act="fsel" data-f="auth" data-key="f-auth">${opt('windows', 'Windows Authentication', f.auth)}${opt('sql', 'SQL Server Authentication', f.auth)}</select>`, f.auth === 'windows' ? 'Chosen for you. The recorder signs in as its own service identity, NT SERVICE\\UnravisBlackboxSql. There is no password to keep.' : '');
   h += fld('encrypt', 'Encrypt', `<select id="f-encrypt" data-act="fsel" data-f="encrypt" data-key="f-encrypt">${opt('mandatory', 'Mandatory', f.encrypt)}${opt('optional', 'Optional', f.encrypt)}${opt('strict', 'Strict', f.encrypt)}</select>`);
   h += `<label class="fld tick"><input type="checkbox" data-act="fsel" data-f="trust" ${f.trust ? 'checked' : ''}> <span>Trust server certificate</span></label>`;
   if (f.auth === 'sql') {
@@ -1121,15 +1144,15 @@ function guideHtml() {
   <section><h3>2. The state of this PC <span class="sim-mark">simulated</span></h3><div class="row">${Object.keys(SCEN).map(sc).join('')}</div>
    <label><input type="checkbox" data-act="opt" data-k="elevatedApp" ${S.pc.elevatedApp ? 'checked' : ''}> Unravis was started as administrator (the real app normally is not)</label></section>
   <section><h3>3. Make things go wrong <span class="sim-mark">simulated</span></h3>
-   <label><input type="checkbox" data-act="opt" data-k="failNext" ${S.opts.failNext ? 'checked' : ''}> Fix commands fail (security software, wrong rights)</label>
-   <label><input type="checkbox" data-act="opt" data-k="noApproval" ${S.opts.noApproval ? 'checked' : ''}> Windows approval unavailable (standard account, policy)</label>
+   <label>When Unravis asks Windows to run a step: <select data-act="runmode" aria-label="What happens when a step runs">${[['ok', 'it works'], ['refused', 'the change is refused (security software)'], ['timeout', 'it does not finish in time'], ['partial', 'partly done: changed, but a check still fails'], ['noadmin', 'not an administrator: Windows cannot approve']].map(m => `<option value="${m[0]}" ${S.opts.runMode === m[0] ? 'selected' : ''}>${m[1]}</option>`).join('')}</select><span class="tiny">Saying No in the approval window is the denied case. Try it for real.</span></label>
+   <label><input type="checkbox" data-act="opt" data-k="portUnread" ${S.opts.portUnread ? 'checked' : ''}> Unravis cannot read the SQL Server port from this PC</label>
    <label><input type="checkbox" data-act="opt" data-k="auto" ${S.opts.auto ? 'checked' : ''}> The check screen re-checks by itself every 10 s</label>
    <label><input type="checkbox" data-act="opt" data-k="clipBlocked" ${S.opts.clipBlocked ? 'checked' : ''}> Clipboard blocked (Copy cannot work)</label>
    <label>The check behaves like: <select data-act="speed" aria-label="How the check behaves">${sel('fast', 'normal (2 s)')}${sel('rate', 'rate limit reached')}${sel('slow', 'slow (11 s)')}${sel('timeout', 'times out (15 s)')}${sel('blocked', 'program cannot be verified')}${sel('unreadable', 'answer unreadable')}${sel('old', 'recorder too old')}${sel('unavailable', 'not in this build')}</select></label>
    <div class="row"><button class="sc" data-act="skip">Skip 10 minutes (simulated clock ${hm(now())})</button></div></section>
   <section><h3>4. The other window <span class="sim-mark">simulated</span></h3><p class="tiny">Stands in for the server's own windows. Paste what you copied, then press Run. Only the commands from the steps work.</p>
    <div class="srv"><div class="srv-tabs" role="tablist">${[['ps', 'PowerShell'], ['admin', 'PowerShell (admin)'], ['ssms', 'SSMS']].map(t => `<button role="tab" data-act="srvtab" data-k="${t[0]}" aria-selected="${S.srv.tab === t[0]}">${t[1]}</button>`).join('')}</div><pre id="srvout" aria-live="polite">${esc(S.srv.out)}</pre><textarea id="srvin" aria-label="Paste here" placeholder="Paste here, then press Run">${esc(S.srv.draft)}</textarea><button class="go" data-act="srvrun">Run</button></div></section>
-  <section><h3>5. Needs an owner decision</h3><label><input type="checkbox" data-act="opt" data-k="runForMe" ${S.opts.runForMe ? 'checked' : ''}> Offer "Ask Windows, then run it" on steps the app can really do (start, install, SQL service, turn SQL on) and on the full check. Copy stays as the fallback. Never for another server.</label></section>
+  <section><h3>5. Owner rulings built in</h3><p class="tiny">Wherever a command is needed, Unravis offers to run it after consent and Windows approval, then checks the result by itself. The command shows only under \"Can't run it here? Copy the command\". The one exception is the SQL grant, which only a SQL administrator can run. Windows approval is asked every time the full check is run. SQL sign-in has exactly two choices, Windows Authentication (the recorder's own identity, chosen first) and SQL Server Authentication.</p></section>
   <section><h3>Where it lives, and why</h3><p>One home: the Blackbox status pop-up the person already opens. When something needs you, the headline gains one button, <b>Find out why</b>. When nothing does, the footer offers <b>Check this PC</b>. The result is one more screen inside that pop-up and Back lands on the cards. It is not a card, because a card is a continuing area and this is a one-time question. It is not a drawer, because that would cover the status being explained. Every other door uses the same two words: the recorder card, the strip under the header, the header dot and a failed action.</p></section>
   <section><h3>Prototype vs final application</h3><table><tr><th>Part</th><th>Here</th><th>Final</th></tr>
    <tr><td>Check result</td><td class="sim">Simulated</td><td>GET /api/blackbox/this-pc/doctor: one answer, 15 s budget, rate limited, no streaming. Sentences and steps come from the registry.</td></tr>
@@ -1137,9 +1160,14 @@ function guideHtml() {
    <tr><td>Ask Windows, then run it: start the recorder, create the recordings folder</td><td><span class="sim">Simulated approval and run</span></td><td>REAL-APP-SUPPORTED. The Start operation runs the recorder program through the Windows approval prompt (internal/blackbox/thispc.go OpStart). Registry maps a missing folder to start.</td></tr>
    <tr><td>Ask Windows, then run it: install the recorder</td><td><span class="sim">Simulated</span></td><td>REAL-APP-SUPPORTED (OpInstall, the Place a Blackbox button).</td></tr>
    <tr><td>Ask Windows, then run it: add the SQL service (install-sql) and turn SQL on (enable-sql)</td><td><span class="sim">Simulated</span></td><td>REAL-APP-SUPPORTED (OpSQLSetup, Windows sign-in: the first call adds the service and prints the grant, the second starts it).</td></tr>
+   <tr><td>Steps the app runs for you with Windows approval, and the check that follows</td><td><span class="sim">Simulated approval, run and outcome</span></td><td>Every step with a command is a consent button. The command is only in a collapsed copy fallback. After a run the check repeats by itself and the step ticks when it sees it done. Failure states shown: denied, not an administrator, refused, timed out, partly done, plus recovery buttons.</td></tr>
    <tr><td>Apply the SQL grant for the person, with a SQL administrator login typed once</td><td>Not offered</td><td>NOT POSSIBLE BY DESIGN. The Blackbox and the app only print the grant script (cmd/unravis-blackbox/grant.go: "it never executes them"). No code path takes a one-time administrator login. A saved SQL login (mode login) must already have the rights. The step says so and offers a note for the SQL administrator.</td></tr>
    <tr><td>Full check with administrator approval (skipped rows become results)</td><td><span class="sim">Simulated approval and result</span></td><td>NEEDS-NEW-BACKEND (small). The approval helper can run any recorder verb elevated, but the doctor route only runs doctor un-elevated and no operation exists for it. Each use asks for approval again, so later quiet re-checks keep the last administrator-only results.</td></tr>
-   <tr><td>Set the SQL port with approval</td><td>Copy only</td><td>NEEDS-NEW-BACKEND. The apply operation exists but is not wired to a single setting.</td></tr>
+   <tr><td>Read the SQL Server TCP port from this PC and prefill it</td><td><span class="sim">Simulated (1655)</span></td><td>NEEDS-NEW-BACKEND (small, read only). No code reads the configured TCP port today. If it cannot be read, the box is empty and the person types it. The example number here is made up.</td></tr>
+   <tr><td>Set the SQL port with approval</td><td><span class="sim">Simulated</span></td><td>NEEDS-NEW-BACKEND. The apply operation exists (OpApply) but is not wired to one setting such as probe.port.</td></tr>
+   <tr><td>Rewrite the settings file (apply) and let Windows start a disabled service (sc.exe config)</td><td><span class="sim">Simulated</span></td><td>NEEDS-NEW-BACKEND. OpApply exists but is not wired to this repair. No operation changes the service start type today.</td></tr>
+   <tr><td>Read the recorder status</td><td><span class="sim">Simulated</span></td><td>REAL-APP-SUPPORTED without a command: the app already reads the recorder state itself, no approval needed.</td></tr>
+   <tr><td>Save a bundle for support</td><td><span class="sim">Simulated</span></td><td>NEEDS-NEW-BACKEND (small). A snapshot operation exists (OpSnapshot, no approval). A 2-hour bundle is not wired.</td></tr>
    <tr><td>Quiet re-check every 10 s while the check screen is open</td><td><span class="sim">Simulated detection</span></td><td>REAL-APP-SUPPORTED with a cost: the same read-only route, one full 12-check pass (about 1.5 s) each time, sharing the 30-per-window probe limit. A cheaper "re-check only these checks" mode is NEEDS-NEW-BACKEND. The doctor does not test SQL encryption or reachability (that lives in the SQL connection test), so TLS is not in the one list.</td></tr>
    <tr><td>MongoDB and Redis</td><td>Not modelled</td><td>Their real forms are unchanged. The check only lists them as fine or not in use. Mongo: address, user, password, login database, encryption and trust. Redis: this PC only, port, user, password.</td></tr>
    <tr><td>Progress</td><td>Honest wait, rows resolve together</td><td>One answer at the end. Row-by-row needs a backend change.</td></tr>
@@ -1147,8 +1175,8 @@ function guideHtml() {
    <tr><td>Administrator</td><td class="sim">Toggle</td><td>The app asks un-elevated. Settings, install record and folder rights are skipped (needs-admin) unless the full check runs in an admin window.</td></tr>
    <tr><td>Verdict word</td><td>Derived here</td><td>Un-elevated runs report degraded even when fine. The screen derives its own headline.</td></tr>
    <tr><td>Clock, "Checked" time</td><td class="sim">Simulated</td><td>Time of the report.</td></tr>
-   <tr><td>Other window</td><td class="sim">Simulated PowerShell, SSMS</td><td>The app cannot run the fix for the user.</td></tr>
-   <tr><td>Windows approval</td><td class="sim">Simulated prompt</td><td>Start, Install and Turn on SQL already ask Windows in the real status screen. Doctor-side buttons need an owner decision.</td></tr>
+   <tr><td>Other window</td><td class="sim">Simulated PowerShell, SSMS</td><td>Only for trying commands by hand. The journey no longer needs it.</td></tr>
+   <tr><td>Windows approval</td><td class="sim">Simulated prompt</td><td>Start, Install and Turn on SQL already ask Windows in the real status screen. The doctor-side buttons reuse that approval.</td></tr>
    <tr><td>Copy</td><td>Real clipboard; blocked case simulated</td><td>Same. The fallback is select and copy by hand.</td></tr>
    <tr><td>Step order across checks</td><td>UI logic</td><td>UI only. Inside one check the registry order is kept.</td></tr>
    <tr><td>"When it worked" lines, plain titles</td><td>UI-written</td><td>Verify against real command output before building.</td></tr>
@@ -1159,7 +1187,7 @@ function guideHtml() {
 }
 
 /* ===== render ===== */
-function guideKey() { return [S.scen, S.pc.elevatedApp, S.opts.runForMe, S.opts.failNext, S.opts.clipBlocked, S.opts.speed, S.opts.auto, S.opts.noApproval, S.srv.tab, S.srv.out.length, hm(now())].join('|'); }
+function guideKey() { return [S.scen, S.pc.elevatedApp, S.opts.runMode, S.opts.portUnread, S.opts.clipBlocked, S.opts.speed, S.opts.auto, S.srv.tab, S.srv.out.length, hm(now())].join('|'); }
 function uacHtml() {
   return `<div class="uac" role="alertdialog" aria-labelledby="uact"><div><header id="uact">User Account Control <span class="sim-mark" style="color:#fff;border-color:#fff">simulated</span></header><div class="b"><p class="tiny" style="color:#fff">Windows is waiting for your answer. Choose Yes to let the command run.</p><p><b>Do you want to allow this app to make changes to your device?</b></p><p>Unravis Blackbox (unravis-blackbox.exe)</p><p style="color:#555">${esc(S.ui.uac.cmd)}</p></div><footer><button class="y" data-act="uac-yes" data-key="uacyes">Yes</button><button data-act="uac-no">No</button></footer></div></div>`;
 }
@@ -1193,7 +1221,7 @@ function openDrawer() { S.ui.drawer = true; render(); setTimeout(focusHead, 30);
 function closeDrawer() { S.ui.drawer = false; render(); const b = document.querySelector('[data-key="hdr-bb"]'); if (b) b.focus(); }
 function openDlg(item, stack, openerKey) { S.ui.opener = openerKey || null; S.dlg = { item, stack: stack || ['overview'] }; S.ui.dlg = true; render(); setTimeout(focusHead, 30); }
 function stopRun() { clearTimeout(S.timers.run); clearInterval(S.timers.tick); S.doc.checking = false; if (S.doc.phase === 'running') S.doc.phase = S.doc.res ? 'result' : 'none'; }
-function closeDlg() { stopRun(); S.ui.runFail = null; S.ui.declined = null; S.ui.dlg = null; S.ui.ask = null; S.ui.uac = null; S.ui.busy = null; render(); const b = document.querySelector(`[data-key="${S.ui.opener}"]`) || document.querySelector('[data-key="hdr-bb"]'); if (b) b.focus(); }
+function closeDlg() { stopRun(); S.ui.runFail = null; S.ui.fbOpen = {}; S.ui.declined = null; S.ui.dlg = null; S.ui.ask = null; S.ui.uac = null; S.ui.busy = null; render(); const b = document.querySelector(`[data-key="${S.ui.opener}"]`) || document.querySelector('[data-key="hdr-bb"]'); if (b) b.focus(); }
 function pushView(v) { S.dlg.stack.push(v); S.doc.sel = null; render(); setTimeout(focusHead, 30); }
 function backView() {
   if (S.dlg.stack.length <= 1) return closeDlg();
@@ -1225,17 +1253,17 @@ function execCmd(raw, tab) {
   else { m = t.match(/^unravis-blackbox (\S+)(.*)$/); if (!m) return `${t.split(' ')[0]} : The term '${t.split(' ')[0]}' is not recognized as the name of a cmdlet, function, script file, or operable program.`; verb = m[1]; arg = m[2].trim(); }
   const needsAdmin = verb.startsWith('sc-') || ADMIN_VERBS.includes(verb);
   if (needsAdmin && tab !== 'admin') return 'Access is denied. Run this command from an elevated (Run as administrator) prompt.\n(You are in a standard window. Open PowerShell with Run as administrator.)';
-  if (needsAdmin && S.opts.failNext) return 'The operation could not be completed. Security software refused the change. Nothing was changed.';
+  if (needsAdmin && S.opts.runMode === 'refused') return 'The operation could not be completed. Security software refused the change. Nothing was changed.';
   switch (verb) {
-    case 'install': if (p.host !== 'none') return 'The UnravisBlackbox service is already installed.'; p.host = 'running'; p.folder = 'ok'; p.settings = 'ok'; return 'Installed UnravisBlackbox and started it.\nRead key (shown once): bbk-7f3a-\u2022\u2022\u2022\u2022-\u2022\u2022\u2022\u2022\nKeep it somewhere safe.';
-    case 'start': if (p.host === 'none') return 'The UnravisBlackbox service is not installed. Run install first.'; if (p.host === 'disabled') return 'The service is disabled. Run: sc.exe config UnravisBlackbox start= auto'; p.host = 'running'; if (p.folder === 'missing') p.folder = 'ok'; return 'Started UnravisBlackbox.';
+    case 'install': p.stuck = false; if (p.host !== 'none') return 'The UnravisBlackbox service is already installed.'; p.host = 'running'; p.folder = 'ok'; p.settings = 'ok'; return 'Installed UnravisBlackbox and started it.\nRead key (shown once): bbk-7f3a-\u2022\u2022\u2022\u2022-\u2022\u2022\u2022\u2022\nKeep it somewhere safe.';
+    case 'start': p.stuck = false; if (p.host === 'none') return 'The UnravisBlackbox service is not installed. Run install first.'; if (p.host === 'disabled') return 'The service is disabled. Run: sc.exe config UnravisBlackbox start= auto'; p.host = 'running'; if (p.folder === 'missing') p.folder = 'ok'; return 'Started UnravisBlackbox.';
     case 'sc-config': if (/start= ?auto/.test(arg) && p.host === 'disabled') p.host = 'stopped'; return '[SC] ChangeServiceConfig SUCCESS';
     case 'sc-failure': case 'sc-failureflag': return '[SC] ChangeServiceConfig2 SUCCESS';
-    case 'apply': if (p.host === 'none') return 'Nothing is installed to apply settings to.'; p.settings = 'ok'; return 'Settings saved. The recorder was restarted.';
+    case 'apply': if (p.host === 'none') return 'Nothing is installed to apply settings to.'; p.stuck = false; p.settings = 'ok'; return 'Settings saved. The recorder was restarted.';
     case 'install-sql': if (p.host === 'none') return 'The UnravisBlackbox service is not installed. Run install first.'; if (p.sqlSvc === 'none') p.sqlSvc = 'stopped'; return 'The SQL service is installed.\nRun this grant in SQL Server Management Studio, then run enable-sql:\n\n' + SQL_GRANT;
     case 'enable-sql': if (p.sqlSvc === 'none') return 'The SQL service is not installed. Run install-sql first.'; p.sqlSvc = 'running'; return p.grant ? 'SQL collection is on. The first samples show in a minute.' : 'SQL service started. SQL Server refused the login NT SERVICE\\UnravisBlackboxSql. Run the grant, then enable-sql again.';
-    case 'config': { const mm = arg.match(/^set probe\.port (\d{2,5})$/); if (mm) { p.port = 'ok'; return `Saved probe.port = ${mm[1]}.`; } if (/probe\.port/.test(arg)) return 'probe.port needs a number, for example 1433. Do not paste the words in angle brackets.'; return 'Saved.'; }
-    case 'status': case 'sql-status': return `Recorder: ${p.host === 'running' ? 'running' : p.host === 'none' ? 'not installed' : 'stopped'}\nLast sample: ${p.host === 'running' ? hm(now() - 60000) : 'none recent'}`;
+    case 'config': { const mm = arg.match(/^set probe\.port (\d{1,5})$/); if (mm) { if (+mm[1] < 1 || +mm[1] > 65535) return 'probe.port must be a number from 1 to 65535.'; p.port = 'ok'; return `Saved probe.port = ${mm[1]}.`; } if (/probe\.port/.test(arg)) return 'probe.port needs a number, for example 1433. Do not paste the words in angle brackets.'; return 'Saved.'; }
+    case 'status': case 'sql-status': return `Recorder: ${p.host === 'running' ? 'running' : p.host === 'none' ? 'not installed' : 'stopped'}\nLast sample: ${p.host === 'running' && !p.stuck ? hm(now() - 60000) : 'none recent'}`;
     case 'bundle': return 'Wrote C:\\ProgramData\\UnravisBlackbox\\snapshots\\bundle-2h-' + hm(now()).replace(':', '') + '.zip\nSend that file to support.';
     case 'doctor': { const cs = evalChecks({ ...p, elevatedApp: tab === 'admin' }); return cs.map(c => `[${c.state === 'ok' ? 'ok' : c.state.toUpperCase()}] ${c.id}${c.reason ? ': reason ' + c.reason : ''}`).join('\n') + '\n\nVerdict: ' + (cs.some(c => c.state === 'fail') ? 'failing' : 'no failures'); }
     default: return `Unknown command "${verb}".`;
@@ -1254,6 +1282,23 @@ async function copyText(text) {
   if (S.opts.clipBlocked) return false;
   try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* fall through */ }
   try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
+}
+
+/* ===== consent-run: Windows approval (simulated), run, then the in-place re-check ===== */
+function runNow(u) {
+  const mode = S.opts.runMode, ap = u.approval !== false;
+  clearTimeout(S.timers.runme);
+  S.ui.busy = u.key; S.ui.runFail = null; S.ui.declined = null; S.doc.partial = null; render();
+  S.timers.runme = setTimeout(() => {
+    S.ui.busy = null;
+    if (ap && (mode === 'refused' || mode === 'timeout')) { S.ui.runFail = { key: u.key, kind: mode }; render(); return; }
+    if (u.elev) { if (!S.ui.dlg) { toast('The full check finished. Open Check this PC to see it.'); return; } ingest('again', true); S.doc.phase = 'result'; render(); announce('Full check finished. Skipped checks now have results.'); return; }
+    const out = execCmd(u.cmd, ap ? 'admin' : 'ps');
+    if (!ap || u.recheck === false) { S.doc.out[u.key] = out; if (!ap) S.doc.ran[u.ranKey] = true; render(); announce('Done.'); return; }
+    if (ap && mode === 'partial') { S.pc.stuck = true; S.doc.partial = (CMD[u.cmd.replace(/ \d+$/, '')] || {}).t || 'The command'; }
+    if (!S.ui.dlg) { S.shown = snap(); toast('The command ran. Open the check to confirm.'); return; }
+    render(); startRun('runforme');
+  }, mode === 'timeout' && ap ? 2200 : (ap ? 1100 : 600));
 }
 
 /* ===== events ===== */
@@ -1281,20 +1326,15 @@ document.addEventListener('click', async e => {
       return;
     }
     case 'help': S.ui.helpOpen[b.dataset.k] = !S.ui.helpOpen[b.dataset.k]; return render();
-    case 'ask-full': S.ui.declined = null; S.ui.uac = { cmd: 'unravis-blackbox doctor', key: 'fullcheck', elev: true }; render(); return setTimeout(() => { const g = document.querySelector('[data-key=uacyes]'); if (g) g.focus(); }, 20);
+    case 'fb': e.preventDefault(); S.ui.fbOpen[b.dataset.k] = !S.ui.fbOpen[b.dataset.k]; return render();
+    case 'port-edit': { S.doc.portEdit = true; S.doc.port = String(S.opts.portUnread ? '' : PORT_FOUND); render(); const p = $('#portin'); if (p) { p.focus(); p.select(); } return; }
+    case 'port-found': S.doc.portEdit = false; S.doc.port = ''; render(); return setTimeout(() => { const p = $('#portin'); if (p) p.focus(); }, 20);
     case 'ack-grant': S.doc.grantAck = true; S.doc.grantRefused = false; return render();
     case 'unack-grant': S.doc.grantAck = false; return render();
     case 'ask-cancel': S.ui.ask = null; return render();
-    case 'ask-go': S.ui.runFail = null; S.ui.declined = null; S.ui.uac = { cmd: S.doc.cmds[b.dataset.k].cmd, key: b.dataset.k }; render(); return setTimeout(() => { const g = document.querySelector('[data-key=uacyes]'); if (g) g.focus(); }, 20);
+    case 'ask-go': { const k = b.dataset.k, c = S.doc.cmds[k]; if (!c) return; S.ui.runFail = null; S.ui.declined = null; const u = { cmd: c.cmd, key: k, ranKey: c.ranKey, approval: c.approval, recheck: c.recheck, elev: c.cmd === 'unravis-blackbox doctor' }; if (c.approval === false) return runNow(u); S.ui.uac = u; render(); return setTimeout(() => { const g = document.querySelector('[data-key=uacyes]'); if (g) g.focus(); }, 20); }
     case 'uac-no': S.ui.declined = S.ui.uac.key; S.ui.uac = null; return render();
-    case 'uac-yes': { const u = S.ui.uac; S.ui.uac = null; S.ui.busy = u.key; S.ui.runFail = null; S.ui.declined = null; render(); S.timers.runme = setTimeout(() => {
-      S.ui.busy = null;
-      if (u.elev) { if (!S.ui.dlg) { toast('The full check finished. Open Check this PC to see it.'); return; } ingest('again', true); S.doc.phase = 'result'; render(); announce('Full check finished. Skipped checks now have results.'); return; }
-      execCmd(u.cmd, 'admin');
-      if (S.opts.failNext) { S.ui.runFail = u.key; render(); return; }
-      if (!S.ui.dlg) { S.shown = snap(); toast('The command ran. Open the check to confirm.'); return; }
-      render(); startRun('runforme');
-    }, 1100); return; }
+    case 'uac-yes': { const u = S.ui.uac; S.ui.uac = null; return runNow(u); }
     case 'scen': setScen(b.dataset.k); return render();
     case 'skip': S.skew += 10 * 60 * 1000; S.doc.runs = []; S._guideKey = null; return render();
     case 'srvtab': S.srv.tab = b.dataset.k; S._guideKey = null; return render();
@@ -1312,10 +1352,11 @@ document.addEventListener('change', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   if (b.dataset.act === 'opt') { const k = b.dataset.k; if (k === 'elevatedApp') S.pc.elevatedApp = b.checked; else S.opts[k] = b.checked; S._guideKey = null; render(); }
   else if (b.dataset.act === 'fsel') { const f = S.form || (S.form = FORM0()), k = b.dataset.f; f[k] = b.type === 'checkbox' ? b.checked : b.value; f.res = null; if (k === 'saved') { if (b.value === 'weba') Object.assign(f, { server: 'WEB-A,1433', auth: 'sql', user: 'unravis_reader', password: '', remember: true, keptPw: true, note: 'Replaced what you typed with WEB-A,1433.' }); else Object.assign(f, { keptPw: false, note: 'This is now a new connection.' }); } render(); }
+  else if (b.dataset.act === 'runmode') { S.opts.runMode = b.value; S.ui.runFail = null; S._guideKey = null; render(); }
   else if (b.dataset.act === 'speed') { S.opts.speed = b.value; S._guideKey = null; render(); }
 });
 document.addEventListener('input', e => {
-  if (e.target.id === 'portin') { S.doc.port = e.target.value.replace(/\D/g, '').slice(0, 5); e.target.value = S.doc.port; const ok = +S.doc.port >= 1 && +S.doc.port <= 65535; const cp = e.target.closest('.cmd').querySelector('.cp'); cp.disabled = !ok; cp.title = ok ? '' : 'Type the port from step 1 (a number from 1 to 65535)'; }
+  if (e.target.id === 'portin') { S.doc.portEdit = true; S.doc.port = e.target.value.replace(/\D/g, '').slice(0, 5); render(); }
   if (e.target.id === 'srvin') S.srv.draft = e.target.value;
   if (e.target.dataset && e.target.dataset.f && S.form) { S.form[e.target.dataset.f] = e.target.value; if (e.target.dataset.f === 'password') S.form.keptPw = false; }
 });
@@ -1354,7 +1395,7 @@ function applyHash() {
   S.theme = /light/.test(h) ? 'light' : 'dark';
   if (h.startsWith('sc=')) {
     const [name, view] = h.slice(3).replace(/[;&]light/, '').split(':');
-    S.opts = { runForMe: true, clipBlocked: false, failNext: false, speed: 'fast', auto: true, noApproval: false, autoMs: 10000 };
+    S.opts = { clipBlocked: false, runMode: 'ok', portUnread: false, speed: 'fast', auto: true, autoMs: 10000 };
     setScen(SCEN[name] ? name : 'healthy');
     render();
     if (view === 'drawer') openDrawer();
