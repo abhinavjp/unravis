@@ -1,0 +1,63 @@
+name: blackbox-reliability
+
+on:
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - 'tools/blackbox-reliability/**'
+      - '.github/workflows/blackbox-reliability.yml'
+      - 'cmd/unravis-blackbox/**'
+      - 'internal/blackbox/**'
+      - 'internal/bbsql/**'
+      - 'internal/setup/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reliability:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run harness helper self-tests
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/blackbox-reliability/Test-Lib.ps1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build unravis-blackbox binaries
+        shell: pwsh
+        run: |
+          $binDir = Join-Path $env:RUNNER_TEMP 'bb-bin'
+          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+          $v1 = Join-Path $binDir 'unravis-blackbox.exe'
+          $v2 = Join-Path $binDir 'unravis-blackbox-v2.exe'
+          go build -ldflags "-X main.version=reliability-v1" -o $v1 ./cmd/unravis-blackbox
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -ldflags "-X main.version=reliability-v2" -o $v2 ./cmd/unravis-blackbox
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run clean-VM reliability harness
+        shell: pwsh
+        run: |
+          $v1 = Join-Path $env:RUNNER_TEMP 'bb-bin\unravis-blackbox.exe'
+          $v2 = Join-Path $env:RUNNER_TEMP 'bb-bin\unravis-blackbox-v2.exe'
+          pwsh -NoProfile -File tools/blackbox-reliability/Invoke-Reliability.ps1 `
+            -BinaryPath $v1 `
+            -SecondBinaryPath $v2
+
+      - name: Upload reliability evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blackbox-reliability-evidence
+          path: ${{ runner.temp }}/bb-evidence
+          if-no-files-found: warn
