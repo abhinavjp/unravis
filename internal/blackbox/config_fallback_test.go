@@ -343,6 +343,13 @@ func TestRunHostRecordsSettingsFallbackEvent(t *testing.T) {
 		o := g.opts()
 		o.SettingsFallback = tc.fallback
 		g.start(t, o)
+		select {
+		case <-g.ready:
+		case err := <-g.done:
+			t.Fatalf("fallback %q: RunHost ended before it listened: %v", tc.fallback, err)
+		case <-time.After(30 * time.Second):
+			t.Fatalf("fallback %q: the status server never listened", tc.fallback)
+		}
 		g.tick(t, time.Now())
 		g.waitProcessed(t)
 		if err := g.stop(t); err != nil {
