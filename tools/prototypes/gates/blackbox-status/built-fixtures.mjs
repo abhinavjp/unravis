@@ -112,11 +112,14 @@ export async function configureBuilt(page, fixture, url) {
 
   // What to record: the saved choice lives in the fixture, so a save is read back the way the recorder would answer.
   const records = {};
+  // A save, a stop or a login handed to the keeper restarts the recorder: the real server says so on this PC's row (BL-1049), so the stub does too.
+  const handedOver = new Set();
   await page.route(/\/api\/blackbox\/this-pc\/record(\?.*)?$/, async (route) => {
     const request = route.request();
     if (request.method() === 'POST') {
       const body = request.postDataJSON();
       records[body.area] = body;
+      handedOver.add('record');
       return route.fulfill({ json: { ok: true, changed: true, wrote: true, added: body.tick ?? [], removed: body.untick ?? [], customTicks: (body.tick?.length ?? 0) + (body.untick?.length ?? 0) > 0 } });
     }
     const response = await fetchRoute(route);
@@ -129,6 +132,10 @@ export async function configureBuilt(page, fixture, url) {
     const start = catalog.areas?.[area]?.startingPoints?.find((point) => point.id === saved.startingPoint)?.itemIds ?? view.selected ?? [];
     const selected = [...new Set([...start, ...(saved.tick ?? [])])].filter((id) => !(saved.untick ?? []).includes(id));
     return route.fulfill({ response, json: { ...view, startingPoint: changes ? 'custom' : saved.startingPoint, basedOn: saved.startingPoint, custom: changes > 0, changes, selected } });
+  });
+  await page.route(/\/api\/blackbox\/this-pc\/stop$/, async (route) => {
+    if (route.request().method() === 'POST') handedOver.add('stop');
+    return route.fallback();
   });
   // The saved-connection screen of the SQL Server form lists the servers it can use; none are saved in the fixtures.
   await page.route('**/api/servers', async (route) => {
@@ -212,7 +219,7 @@ export async function configureBuilt(page, fixture, url) {
       return route.fallback();
     });
     await page.route(new RegExp('/api/blackbox/this-pc/' + kind + '/credential$'), async (route) => {
-      if (route.request().method() === 'POST') { const body = route.request().postDataJSON() ?? {}; passwords[kind] = !!(body.password || body.savedId); savedAreas.add(kind); }
+      if (route.request().method() === 'POST') { const body = route.request().postDataJSON() ?? {}; passwords[kind] = !!(body.password || body.savedId); savedAreas.add(kind); handedOver.add(kind); }
       return route.fallback();
     });
   }
@@ -454,8 +461,9 @@ export async function configureBuilt(page, fixture, url) {
         .some(([key, area]) => world.sent.includes(key) && worksFor(area));
       // Start recording on Redis or MongoDB hands the login to the keeper, which restarts the recorder: the real server reports that restart on this PC's row
       // (reason handover), so the stub does the same once the credential was sent.
-      if (item.thisPc && ['redisCredential', 'mongoCredential'].some((key) => world.sent.includes(key))) {
+      if (item.thisPc && handedOver.size > 0) {
         item.restarting = { since: '2026-12-03T12:16:00Z', reason: 'handover', waitingForWindows: false, elapsedSeconds: 0, graceSeconds: 90 };
+        item.state = { ...item.state, state: 'restarting', label: 'Applying your change', tone: 'idle', readiness: 'Partly ready' };
       }
       item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state,
         freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 44.5 : freeGB,
