@@ -162,45 +162,14 @@ func CheckFolderAccess(dir string) error {
 	if err != nil {
 		return errFolderLock
 	}
-	// The folder's own owner and lock come first, so a folder problem is
-	// reported as the folder problem; the service identity is checked after.
 	if err := acl.check(); err != nil {
 		return err
 	}
-	return checkFolderIdentity()
-}
-
-// checkFolderIdentity requires the process to BE the SQL service. Off Windows
-// folderSelfSID is empty and the check refuses, the same fail-closed shape as
-// the missing DACL model.
-func checkFolderIdentity() error {
+	// Production identity: the process must BE the SQL service. Off Windows
+	// folderSelfSID is empty and the check refuses, the same fail-closed shape
+	// as the missing DACL model.
 	if !strings.EqualFold(folderSelfSID(), sqlServiceSID) {
 		return errFolderIdentity
 	}
 	return nil
-}
-
-// InspectFolderAccess reports extra permissions while retaining the production
-// identity check. A folder that cannot be read or classified is refused; extra
-// access (owner or grantees outside the pinned set) is a warning and nothing
-// is changed. The folder is judged first and the identity check runs after it.
-func InspectFolderAccess(dir string) (string, error) {
-	if strings.TrimSpace(dir) == "" {
-		return "", errFolderLock
-	}
-	acl, err := readFolderACL(dir)
-	if err != nil {
-		return "", errFolderLock
-	}
-	if !acl.Present || acl.Unknown || len(acl.Grantees) == 0 {
-		return "", errFolderLock
-	}
-	warning := ""
-	if acl.check() != nil {
-		warning = "Extra access to the SQL recordings folder was left in place."
-	}
-	if err := checkFolderIdentity(); err != nil {
-		return "", err
-	}
-	return warning, nil
 }
