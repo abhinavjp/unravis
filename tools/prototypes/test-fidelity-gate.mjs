@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
+import { captureStateNamed, shouldComparePictures } from './gate/capture.mjs';
 import { withPageRetry } from './gate/driver.mjs';
 import { crawlKey } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
@@ -701,4 +702,20 @@ test('cache entries round-trip, reject a damaged picture, and leave no temporary
     assert.ok(await loadProto(cache, state, dimensions));
     assert.deepEqual([...(await readdir(folder)), ...(await readdir(cache.dir))].filter((name) => name.endsWith('.tmp')), []);
   });
+});
+
+test('a built entry failure is never picture-compared and a failed job is named', async () => {
+  const ok = { protoResult: {}, builtResult: {}, limit: false, deviations: [], protoSnapshot: { regions: [] }, builtSnapshot: { regions: [] } };
+  assert.equal(shouldComparePictures(ok), true);
+  assert.equal(shouldComparePictures({ ...ok, builtResult: { entryFailure: 'no entry' } }), false);
+  assert.equal(shouldComparePictures({ ...ok, builtSnapshot: null }), false);
+  assert.equal(shouldComparePictures({ ...ok, protoSnapshot: null }), false);
+  assert.equal(shouldComparePictures({ ...ok, deviations: ['D-1'] }), false);
+  const cause = new TypeError('boom');
+  await assert.rejects(captureStateNamed(() => Promise.reject(cause), { id: 's7', signature: { screenId: 'home' } }, 'dark', '1440'), (error) => {
+    assert.ok(error.message.startsWith('state s7 dark 1440 (screen home): boom'));
+    assert.equal(error.cause, cause);
+    return true;
+  });
+  assert.equal(await captureStateNamed(async () => 5, { id: 's' }, 'dark', '1440'), 5);
 });
