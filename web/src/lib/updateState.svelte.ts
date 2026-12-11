@@ -16,7 +16,9 @@ import { normalizeVersion, parseableVersion, readSeen, shouldAutoOpen, writeSeen
 const DISMISSED_KEY = 'unravis.updateDismissed';
 const REFRESH_MS = 10 * 60 * 1000;
 
-export const updates = $state<{ reply: UpdateCheckReply | null; dismissed: string }>({ reply: null, dismissed: readDismissed() });
+export const updates = $state<{ reply: UpdateCheckReply | null; dismissed: string; historyRequested: boolean }>({
+  reply: null, dismissed: readDismissed(), historyRequested: false
+});
 
 function readDismissed(): string {
   try { return localStorage.getItem(DISMISSED_KEY) ?? ''; } catch { return ''; }
