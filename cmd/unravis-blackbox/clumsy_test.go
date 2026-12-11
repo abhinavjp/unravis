@@ -188,7 +188,15 @@ func TestInstallJSONShowsProgramFolderWarnings(t *testing.T) {
 			}
 		}
 		r.d.mgr = &blackbox.Manager{Svc: r.svc, Env: &warnInstallEnv{memEnv: r.env, warnings: []blackbox.SetupWarning{want}}, Disk: bigDisk{}}
-		c, out, errs := r.do(append([]string{"install", "--json"}, r.args...)...)
+		// The default log folder is a Windows path, which the settings check refuses on Linux: install from a file with a folder of this PC.
+		cfg := blackbox.Default()
+		cfg.Name = "box-1"
+		cfg.LogPaths = []string{filepath.Join(r.dir, "logs")}
+		src := filepath.Join(r.dir, "src.json")
+		if err := blackbox.SaveConfig(src, cfg, false); err != nil {
+			t.Fatal(err)
+		}
+		c, out, errs := r.do(append([]string{"install", "--json", "--config", src}, r.args...)...)
 		if c != 0 {
 			t.Fatalf("%d %s %s", c, out, errs)
 		}

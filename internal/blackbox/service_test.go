@@ -160,6 +160,7 @@ func newSvcRig(t *testing.T) *svcRig {
 	cfg.Name = "web-b"
 	cfg.Folder = filepath.Join(root, "data", "UnravisBlackbox")
 	cfg.Port = 7788
+	cfg.LogPaths = []string{filepath.Join(root, "logs")} // Default() holds a Windows path, not a full path on Linux
 	// The zip is unpacked in root; the service is installed into prog.
 	prog := filepath.Join(root, "Program Files", "Unravis Blackbox")
 	g := &svcRig{svc: &fakeSvc{}, env: &fakeEnv{admin: true, exe: exe, prog: prog}, cfg: cfg, root: root, prog: prog,
