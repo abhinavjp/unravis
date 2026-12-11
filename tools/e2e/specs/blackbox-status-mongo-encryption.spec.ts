@@ -82,7 +82,7 @@ for (const size of SIZES) {
       await expect(box).toHaveCount(0);
       await expect(dlg.getByRole('radio', { name: /^Off/ })).toBeFocused();
 
-      await dlg.getByTestId('bb-enc-mongo-system').click();
+      await dlg.getByTestId('bb-enc-m-system').click();
       await dlg.locator('[data-key="save"]').click();
       await expect(box.getByRole('button')).toHaveText(['Save anyway', 'Cancel']);
       await expect(box).toContainText('The certificate is still checked.');
