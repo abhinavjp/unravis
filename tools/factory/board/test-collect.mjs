@@ -384,3 +384,19 @@ test('conductor-output-and-rounds', async (t) => {
   assert.ok(calls.every(([command, args]) => ['git', 'gh'].includes(command) &&
     !args.includes('POST') && !args.includes('--method')));
 });
+
+test('production snapshot carries no frozen context', () => {
+  const f = fixture();
+  const snap = collect({ ...f, now });
+  assert.equal('context' in snap, false);
+});
+
+test('a state with a hostile item name is dropped and the snapshot is incomplete', () => {
+  const f = fixture();
+  const bad = 'x"><img src=x>';
+  f.facts.git.snapshots.find((s) => s.ref === 'origin/develop').items[bad] = { value: state(bad) };
+  const snap = collect({ ...f, now });
+  assert.equal(snap.items.some((i) => i.item === bad), false);
+  assert.equal(JSON.stringify(snap.items).includes('<img'), false);
+  assert.equal(snap.sources.items.complete, false);
+});

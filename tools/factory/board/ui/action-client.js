@@ -150,6 +150,16 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
+  if (match('[data-approve-open]') && $('approve-confirm')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    $('approve-confirm').hidden = false; $('live-confirm')?.focus?.();
+    return;
+  }
+  if (match('[data-approve-cancel]') && $('approve-confirm')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    $('approve-confirm').hidden = true;
+    return;
+  }
   if ((el = match('[data-live-approve]'))) {
     e.preventDefault(); e.stopImmediatePropagation();
     const a = planAction(el.dataset.liveApprove), confirm = $('live-confirm').value.trim();
