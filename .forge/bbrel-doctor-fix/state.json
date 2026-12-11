@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-11T21:30:03.731Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:beb3a64"
+          ],
+          "rev": "beb3a64ce1081bcd4895f1d76ab1f02341083d6e",
+          "at": "2026-12-11T21:30:07.915Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:beb3a64"
+          ],
+          "rev": "beb3a64ce1081bcd4895f1d76ab1f02341083d6e",
+          "at": "2026-12-11T21:30:18.842Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-11T21:30:18.842Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-doctor-fix\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-11T21:30:07.915Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T21:30:18.842Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
