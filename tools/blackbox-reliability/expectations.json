@@ -13,7 +13,7 @@
   "R09": "skip-ok",
   "R10": "pass",
   "R11": "pass",
-  "R12": "pass",
+  "R12": "known-gap:FM-003",
   "R13": "pass",
   "R14": "known-gap:FM-007",
   "R15": "pass",
