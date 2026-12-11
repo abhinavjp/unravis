@@ -40,7 +40,7 @@ func (e *warnSQLEnv) VerifySQLSettings(path string) ([]SetupWarning, error) {
 func (e *warnSQLEnv) SecureSQLDirWithWarnings(dir, sid string, created bool) ([]SetupWarning, error) {
 	e.secureCalls = append(e.secureCalls, warnSecureCall{dir, sid, created})
 	// Like the real wrapper, the lock itself is the one SecureSQLDir applies.
-	_ = e.fakeSQLEnv.SecureSQLDir(dir, sid)
+	_ = e.SecureSQLDir(dir, sid)
 	return e.secureWarnings, e.secureErr
 }
 

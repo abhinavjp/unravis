@@ -117,7 +117,7 @@ func (e *recordWarnEnv) VerifyAdminOnlyFileWithWarnings(path string) ([]SetupWar
 	if e.recordErr != nil {
 		return nil, e.recordErr
 	}
-	if err := e.fakeSQLEnv.VerifyAdminOnlyFile(path); err != nil {
+	if err := e.VerifyAdminOnlyFile(path); err != nil {
 		return nil, err
 	}
 	return e.recordWarnings, nil
