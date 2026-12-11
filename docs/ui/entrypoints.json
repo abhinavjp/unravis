@@ -104,6 +104,7 @@
     "POST /api/blackbox/this-pc/install": {"ui":"Home > More > Blackbox > This computer"},
     "POST /api/blackbox/this-pc/mongo/check": {"ui":"Home > More > Blackbox > Place a Blackbox > Redis or MongoDB"},
     "POST /api/blackbox/this-pc/mongo/credential": {"ui":"Home > More > Blackbox > Place a Blackbox > Redis or MongoDB"},
+    "POST /api/blackbox/this-pc/mongo/test": {"backendOnly":{"id":"BL-1040","missing":"the Test only button of the MongoDB connection dialog arrives with the status screen (rc.90); until then only the command line reaches the same check","clickPath":"Home > More > Blackbox > Open status > MongoDB > Change the whole connection > Test only"}},
     "POST /api/blackbox/this-pc/mongo/credential/clear": {"ui":"Home > More > Blackbox > Place a Blackbox > Redis or MongoDB"},
     "POST /api/blackbox/this-pc/record": {"ui":"Home > More > Blackbox > This computer > What to record"},
     "POST /api/blackbox/this-pc/record/plan": {"cli":"blackbox record set"},
