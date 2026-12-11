@@ -1505,9 +1505,9 @@ const pickSel = (k) => {
 };
 const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick && !ui.fm[id].fresh); };
 const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : f.fresh ? 'The saved password is not used. Type one if it is needed.' : (dh || '') });
-const KEEP_HINT = 'Unticked: it is used now and not kept in the list. Your password is never shown again.', KEEP_DONE = 'Already saved.';
+const KEEP_HINT = 'Not ticked: used now, not kept.', KEEP_DONE = 'Already saved.';
 /* One row above the foot buttons. Ticked and locked while a saved connection is picked. */
-const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick; return '<div class="fld"><label class="showpw" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection for next time</label><span class="hint" id="h-f-save-' + k + '">' + (on ? KEEP_DONE : KEEP_HINT) + '</span></div>'; };
+const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick; return '<div class="fld save-row" style="display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-2);justify-content:flex-start;text-align:left"><label class="showpw" style="min-height:0;white-space:nowrap" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection for next time</label><span class="hint" style="white-space:nowrap" id="h-f-save-' + k + '">' + (on ? KEEP_DONE : KEEP_HINT) + '</span></div>'; };
 /* The ready-to-copy read-only script of the guided SQL step, reused as is. */
 function sqlWinBlock() {
   const g = gs('sql'), S = gInfo('sql', { ...g, step: 1 });
@@ -1515,11 +1515,11 @@ function sqlWinBlock() {
 }
 function sqlForm() {
   const f = ui.fm.sql, win = f.auth === 'windows', pc = ui.who === 'pc';
-  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' }) + (pc ? '<p class="hint" id="f-own" role="status"' + (isOwnPc(f.srv) ? '' : ' hidden') + '>' + OWN_NOTE + '</p>' : '');
+  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: pc ? 'This computer: type its name, a dot (.) or localhost. The port goes after a comma, for example web,1433.' : 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' }) + (pc ? '<p class="hint" id="f-own" role="status"' + (win && isOwnPc(f.srv) ? '' : ' hidden') + '>' + OWN_NOTE + '</p>' : '');
   h += sel('f-auth', 'Authentication', authOpts(), f.auth, pc ? (win ? '' : 'Use this only if you do not want the recorder’s own account.') : win ? 'The recorder signs in with its own Windows login. There is no password to keep.' : '') + sel('f-enc', 'Encrypt', ENC, f.enc) + chk('f-trust', 'Trust server certificate', f.trust);
   if (win && pc) h += sqlWinBlock();
   if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f) + chk('f-rem', 'Remember password', f.rem, 'Off: the password is not kept at all. On: it is kept on this computer, sealed to your Windows account, and never shown again.');
-  return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + saveRow('sql') + '</div>';
+  return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + '</div>';
 }
 function dbForm(a) {
   const id = a.id, kind = a.kind || 'full', f = ui.fm[id];
@@ -1533,7 +1533,7 @@ function dbForm(a) {
     if (kind !== 'signin') h += fld('r-host', 'Server (locked: this PC only)', f.host, { ro: true, hint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.' }) + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' });
     if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', pwRefused('redis') ? 'Password' : 'Password (optional)', f, pwRefused('redis') ? 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.' : 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.');
   }
-  return h + (kind === 'full' ? saveRow(id) : '') + '</div>';
+  return h + '</div>';
 }
 /* Choosing a saved connection fills the fields. The password is never shown. */
 function fmPick(k, v) {
@@ -1561,7 +1561,7 @@ function fmSet(id, el) {
   const m = FMID[id], f = ui.fm[m[0]];
   f[m[1]] = el.type === 'checkbox' ? el.checked : el.value; if (f.repl) { f.repl = ''; const rh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (rh && !f.fresh) rh.textContent = ''; }
   if (m[0] === 'sql') ui.sqlDraft = true;
-  if (id === 'f-srv') { const on = document.getElementById('f-own'); if (on) on.hidden = !isOwnPc(f.srv); }
+  if (id === 'f-srv') { const on = document.getElementById('f-own'); if (on) on.hidden = !(f.auth === 'windows' && isOwnPc(f.srv)); }
   if ((f.pick || f.spw) && clearsPick(id, f)) {
     f.pick = ''; f.spw = false; f.fresh = true;
     /* M9: the name and Remember password belonged to the saved connection. Edited in place so the caret stays put. */
@@ -1579,21 +1579,21 @@ function fmSet(id, el) {
 function renderDetail(c) {
   const a = areas().find((x) => x.id === c.id), pc = ui.who === 'pc', id = a.id, sub = c.to;
   const back = btn('Back', { act: 'back', key: 'back' });
-  let body = '', right = '', foot = '', res = false;
+  let body = '', right = '', foot = '', res = false, pre = '';
   const noteBtn = !pc ? NOTEBTN('admin') : '';
   const capOn = (ui.next && ui.next.id === id) ? true : id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
   const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? (id === 'disk' ? dkHtml() : '') + capHtml(id) : '') : '';
   if (sub === 'sql-setup') {
     const on = sqlRunning();
     body = lead(a) + sqlForm() + (on ? '' : '<p class="hint">Recording starts with the Standard set. Once it runs, change it under What to record.</p>');
-    right = formFoot('sql', on || sqlGrant() ? 'Save and check' : 'Start recording'); res = true;
+    right = formFoot('sql', on || sqlGrant() ? 'Save and check' : 'Start recording'); res = true; pre = saveRow('sql');
   } else if (sub === 'sql-grant') {
     const G = guideParts('sql');
     body = lead(a) + G.html; right = G.btns; res = true;
   } else if (sub === 'db-change') {
     const full = c.key === 'whole' || a.kind === 'full';
     body = lead(a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
-    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check'); res = true;
+    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check'); res = true; if (full) pre = saveRow(id);
   } else if (sub === 'tz') {
     body = lead(a) + '<div class="fld"><label for="z-sel">Show times in</label><select id="z-sel">' + ZONES.map((z, i) => '<option value="' + i + '"' + (i === ui.tzSel ? ' selected' : '') + '>' + esc(z[0] + ' (' + z[1] + ')') + '</option>').join('') + '</select></div>';
     right = btn('Save', { act: 'tz-save', key: 'tz-save', cls: 'primary', primary: true });
@@ -1648,7 +1648,7 @@ function renderDetail(c) {
   if (!pc && !right && noteBtn) right = a.mode === 'setup' ? '' : a.mode === 'off' && a.offAsk ? btn('Copy a request for the server admin', { act: 'admin', key: 'admin' }) : noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
   if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
-  return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
+  return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res, pre };
 }
 /* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
 const ANY_LABEL = 'Save (still no access)', ANY_HINT = 'Saves it as not tested. Recording stays off until a check passes.';
@@ -1672,7 +1672,7 @@ function renderPop(focusSel, keepScroll) {
   ui.t = performance.now();
   const popEl = document.getElementById('pop'); let live = document.getElementById('g-live'); if (live) live.remove();
   ui.redraw = true;
-  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot"><div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div><div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>' + (scr.foot || '') + noteHtml() + '</div>';
+  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (scr.pre || '') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div><div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>' + (scr.foot || '') + noteHtml() + '</div>';
   ui.redraw = false;
   if (!live) { live = document.createElement('div'); live.id = 'g-live'; live.className = 'sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); }
   popEl.appendChild(live); pMixed();
@@ -1927,9 +1927,11 @@ function keepConn(x) {
     if (i >= 0) { e.id = o.id; run.rsaved[i] = e; f.pick = e.id; } else if (!o) { run.rsaved.push(e); f.pick = e.id; } else f.pick = o.id;
   }
 }
+/* The Save row exists for the SQL form and the whole Mongo/Redis form. */
+const hasSaveRow = (id) => { if (id === 'sql') return true; const c = cur(), a = areas().find((q) => q.id === id); return !!(a && (a.kind === 'full' || (c && c.key === 'whole'))); };
 /* Save: back to the status list with one confirmation line. untested = the Save (still no access) button. noaccess = signed in but cannot read the numbers. */
 function applySave(x, untested, noaccess) {
-  const id = x.id, g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
+  const id = x.id, kc = hasSaveRow(id) ? (x.keep ? ' Kept for next time.' : ui.fm[id].pick ? '' : ' Not kept in the list.') : '', g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
   let conf; delete ui.checked[id]; if (!untested && !noaccess) run.lastAt = clock();
   if (!noaccess) delete run.gd[id]; /* a saved whole connection ends any guided fix */
   if (id === 'sql') {
@@ -1938,6 +1940,7 @@ function applySave(x, untested, noaccess) {
     ui.sqlDraft = false; ui.fm.sql.pw = '';
     if (x.keep) keepConn(x);
     conf = noaccess ? 'Sign-in saved. It still cannot read the numbers the recorder reads, so recording is off.' : untested ? 'Saved, not tested. SQL is not recording.' : was ? 'SQL sign-in saved. Connection works.' : 'SQL recording started. Connection works.';
+    conf += kc;
   } else {
     run.saved[id] = untested ? 'untested' : 'ok';
     const had = x.vals.some((v) => v[1] === 'pw' && v[2]);
@@ -1945,7 +1948,7 @@ function applySave(x, untested, noaccess) {
     ui.fm[id].pw = ''; ui.fm[id].spw = run.cred[id].spw;
     if (x.keep) keepConn(x);
     const nm = id === 'redis' ? 'Redis' : 'MongoDB';
-    conf = untested ? nm + ' saved, not tested.' : nm + ' saved. Connection works.';
+    conf = (untested ? nm + ' saved, not tested.' : nm + ' saved. Connection works.') + kc;
   }
   return conf;
 }
