@@ -134,6 +134,20 @@ function Invoke-ScenarioR04 {
     Copy-Item -LiteralPath $cfgPath -Destination $backupPath -Force
 
     try {
+        # The last-known-good copy is written only after the service has run healthy for 90 s (so a config that never ran is never kept).
+        # Earlier scenarios restart the service, so wait here until the copy exists; if it never appears, that is the product defect to report.
+        $lkgPath = $cfgPath + '.lkg'
+        $svcNow = Get-Service -Name 'UnravisBlackbox' -ErrorAction SilentlyContinue
+        if (-not $svcNow -or $svcNow.Status -ne 'Running') {
+            [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('start', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-start-before')
+        }
+        $lkgWait = Wait-Until -TimeoutSeconds 180 -PollSeconds 5 -Condition { if (Test-Path -LiteralPath $lkgPath) { return $true } else { return $null } }
+        $lkgPresent = Test-Path -LiteralPath $lkgPath
+        if (-not $lkgPresent) {
+            $obsNo = "lkgPresent=False after $($lkgWait.ElapsedSeconds)s of waiting: the service never kept a last-known-good copy"
+            $evNo = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
+            return New-ScenarioResult -Id $id -Title $title -FM 'FM-032' -Status 'fail' -Expectation $exp -Observed $obsNo -Evidence $evNo
+        }
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('stop', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-stop')
         [void](Wait-Until -TimeoutSeconds 30 -PollSeconds 2 -Condition {
             $s = Get-Service -Name 'UnravisBlackbox' -ErrorAction SilentlyContinue
@@ -168,7 +182,7 @@ function Invoke-ScenarioR04 {
             }
         } catch { $hasNote = $false }
         $status = if (($keptRecording -and $hasNote) -or $visibleReason) { 'pass' } else { 'fail' }
-        $obs = "svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
+        $obs = "lkgPresent=$lkgPresent; svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-032' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
