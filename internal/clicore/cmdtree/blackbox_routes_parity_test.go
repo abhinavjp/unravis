@@ -29,6 +29,7 @@ var blackboxRouteMap = map[string]string{
 	"GET /api/blackbox/this-pc":              "gap 1: find the recorder on this PC and its state; no status verb yet",
 	"POST /api/blackbox/check-saved":         "blackbox.check.saved", // 'unravis blackbox check KIND --connection NAME' (blackbox_check_connection): a SAVED connection, no typed password
 	"GET /api/blackbox/items":                "blackbox.items",       // 'unravis blackbox items' (blackbox_list_items): BBCK-7
+	"GET /api/blackbox/this-pc/doctor":       "blackbox.doctor",      // 'unravis blackbox doctor' (blackbox_doctor): the recorder's own dependency check of this PC
 	"GET /api/blackbox/this-pc/record":       "blackbox.record.get",  // 'unravis blackbox record get' (blackbox_get_record): BBCK-7
 	"POST /api/blackbox/this-pc/record/plan": "blackbox.record.plan", // 'unravis blackbox record set' (blackbox_set_record): says what a change would do, writes nothing
 	"GET /api/blackbox/this-pc/disks":        "blackbox.disks.get",   // 'unravis blackbox disks get' (blackbox_get_disks): FID-22, also carries the drives of this PC (GET .../drives)

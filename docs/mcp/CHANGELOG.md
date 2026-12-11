@@ -6,6 +6,14 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 13
+
+BL-1100: adds the read-only tool `blackbox_doctor`. It checks every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis) and names the reason and the fix steps for each problem. No argument. Like the other this-PC tools it is refused to a host with a limited source grant. A recorder too old to run the doctor answers `supported: false`.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_check_connection`, `blackbox_get_fix_script`, `blackbox_doctor`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`, `audit_get_source_coverage`, `audit_get_patterns`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`, `ops_live`, `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 12
 
 BL-1047: `audit_compare` and `audit_get_groups` now declare `impact` as the default on the `sort` input itself. CLI help and Code Mode types also show the default. The existing `sort` answer field lists its supported values in the output schemas. Impact still comes from the dashboard's extra-waiting calculation. Groups tied on impact now rank by current request count first, as on the screen, which can change which rows appear on a page.
