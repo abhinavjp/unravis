@@ -679,6 +679,7 @@ const run = { remote: {}, auditPending: false, dk: null, sql: null, rec: 'on', s
 /* The recorder is restarting (BL-1049). A change that restarts the recorder (Save and restart, Start, Stop, a level change, the keeper handover) shows a NEUTRAL state, never an error:
    host row "Applying your change", cards keep their last reading, buttons that act on the recorder are off. After 90 s without an answer the host row turns red and says what to check.
    Only a restart that Unravis started itself is shown, so another server never changes. Stand-ins for time: the restart takes 6 s, the Windows prompt 4 s, and "no answer" turns red after 8 s (the app waits 90 s).
+   A restart is shown only when Unravis changed something that restarts the recorder; Start recording on Redis or MongoDB with no login typed does not restart it.
    The Restart buttons hold a state for review. Next restart chooses how the next real click ends. Check again gives (above) decides what Check again finds. */
 const RST = {
   title: 'Applying your change',
@@ -2279,13 +2280,13 @@ function khFail(k) {
   if (tg) tg.focus({ preventScroll: true });
   if (id === 'redis' && run.rc >= 2) { const nb = document.querySelector('[data-key="admin"]'); if (nb) nb.hidden = false; }
 }
-function khFinish() {
+function khFinish(noRestart) {
   const h = ui.hs; if (!h) return; const x = h.x, id = h.id; khStop();
   const g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
   const addr = id === 'redis' ? ui.fm.redis.host + ':' + (g('port') || '6379') : g('srv');
   const firstRun = areas().find((q) => q.id === id).mode === 'setup';
   const conf = applySave(x, false, false); if (id === 'redis') run.rc = 0;
-  rstStart('keeper', { noUac: true }); /* Windows said yes: the recorder now restarts with the login */
+  if (!noRestart) rstStart('keeper', { noUac: true }); /* Windows said yes: the recorder now restarts with the login. No login typed: nothing was handed over, so no restart. */
   if (!firstRun) {
     /* Save and check on a recording that already runs: the same next step as every other save (result box, What to record open, Done). */
     leave(); ui.nav = [{ to: 'detail', id, key: 'card:' + id }]; ui.confirm = null; ui.notice = '';
@@ -2317,8 +2318,16 @@ function khStart() {
   if (r.r !== 'ok' && !loginRefused) return false;
   const typed = (x.vals.find((v) => v[1] === 'pw') || [0, 0, ''])[2];
   const how = /noadmin/i.test(typed) ? 'noadmin' : /changed/i.test(typed) ? 'helper' : /cancel/i.test(typed) ? 'declined' : /timeout/i.test(typed) ? 'timeout' : /wait/i.test(typed) ? 'wait' : 'yes';
+  const typedUsr = (x.vals.find((v) => v[1] === 'usr') || [0, 0, ''])[2];
+  const loginSent = !!(typedUsr || typed); /* only a typed user name or password is handed to the key keeper */
   ui.notice = ''; delete ui.checked[id]; ui.anyway = false; ui.note = ''; ui.copied = null;
   const my = ++job, ep = epoch;
+  if (!loginSent) {
+    /* No login typed: the real app only checks and starts the recording. No Windows prompt, no restart strip. */
+    ui.busy = true; ui.hs = { id, k: 'waiting', x, r, how: 'yes' };
+    setTimeout(() => { if (ep === epoch && my === job && ui.hs && ui.hs.id === id && ui.hs.k === 'waiting') khFinish(true); }, 0);
+    return true;
+  }
   ui.hs = { id, k: 'waiting', left: 120, t0: performance.now(), x, r, how };
   ui.msg = { tone: 'idle', lead: KH.waitLead, text: KH.waitText, kind: 'wait', at: '', counter: true, acts: [['Cancel', { act: 'approve-cancel', key: 'approve-cancel' }]] };
   renderPop(null, true);
