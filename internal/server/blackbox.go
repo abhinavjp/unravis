@@ -237,6 +237,8 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/doctor/fixes", bbExact("/api/blackbox/this-pc/doctor/fixes"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFixes(w, r) })),
 		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
 		bbRoute("/api/blackbox/this-pc/doctor/fix", bbExact("/api/blackbox/this-pc/doctor/fix"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFix(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/full-check", bbExact("/api/blackbox/this-pc/doctor/full-check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFull(w, r) })),
 		bbRoute("/api/blackbox/this-pc/targets", bbExact("/api/blackbox/this-pc/targets"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbTargets(w, r) })),
 		bbRoute("/api/blackbox/this-pc/folders", bbExact("/api/blackbox/this-pc/folders"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbFolders(w, r) })),
 		bbRoute("/api/blackbox/this-pc/drives", bbExact("/api/blackbox/this-pc/drives"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDrives(w, r) })),

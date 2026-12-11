@@ -31,6 +31,7 @@
     "GET /api/blackbox/this-pc/doctor/fixes": {"ui":"Home > More > Blackbox > This computer > Check this PC"},
     "GET /api/blackbox/this-pc/doctor/sql-port": {"ui":"Home > More > Blackbox > This computer > Check this PC"},
     "POST /api/blackbox/this-pc/doctor/fix": {"ui":"Home > More > Blackbox > This computer > Check this PC"},
+    "POST /api/blackbox/this-pc/doctor/full-check": {"ui":"Home > More > Blackbox > This computer > Check this PC"},
     "GET /api/blackbox/this-pc/folders": {"ui":"Home > More > Blackbox > This computer"},
     "GET /api/blackbox/this-pc/record": {"cli":"blackbox record get"},
     "GET /api/blackbox/this-pc/disks": {"cli":"blackbox disks get"},

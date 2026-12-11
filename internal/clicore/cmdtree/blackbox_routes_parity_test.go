@@ -50,6 +50,7 @@ var blackboxUIOnly = map[string]string{
 	"GET /api/blackbox/this-pc/doctor/fixes":            "window-only for now: the consent-run catalogue; the command and the tools get a plan view in the parity slice (BL-doctor-consent)",
 	"GET /api/blackbox/this-pc/doctor/sql-port":         "window-only: reads the SQL Server port to prefill the set-port step; the doctor report carries the same fact for the command and the tools",
 	"POST /api/blackbox/this-pc/doctor/fix":             "write (elevated): a person must be at the Windows approval prompt; the command and the tools get a plan view, never the run (BL-doctor-consent)",
+	"POST /api/blackbox/this-pc/doctor/full-check":      "write (elevated): a person must be at the Windows approval prompt; the command and the tools run the plain doctor, `unravis-blackbox doctor` elevated is the manual fallback",
 	"POST /api/blackbox/this-pc/install":                "write: installs the recorder service (elevated)",
 	"POST /api/blackbox/this-pc/start":                  "write: starts the recorder service",
 	"POST /api/blackbox/this-pc/stop":                   "write: stops the recorder service",
