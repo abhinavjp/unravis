@@ -31,3 +31,22 @@ Rejected, with reasons: 2 (cards show the saved server and kept label: the picke
 ## BL-1089 goldfish round 2 triage (reply in blackbox-sql-default-r2.md; no third round without asking)
 Fixed in one last pass: 1 (footer text now follows the box: ticked "It will be in your saved list next time." / unticked "Not ticked: used now, not kept."), 2 (banner words "Kept in your saved list." / "Not added to your saved list.", no "Saved ... Not kept" clash), 7 (one line before the script: "Run this script only if Test only says it cannot read the health numbers.").
 Rejected: 3 and 15 and 16 and 8 (existing screens or a follow-up: card marker and a collapsed What to record are separate items, parked in BL-1089 notes), 4, 5, 6, 9-14, 17-19 (pre-existing or prototype stand-ins, desktop only per the owner rule, 17 is 390 px).
+
+## BL-1089 wizard answers (nachi 2026-12-11): Windows default on another server, account block, calm What to record
+
+Changes: Windows account default on both This PC and Another server (note: the Another server status screen only offers "Copy a request", so that form is not reachable there); account block (name, what it is, what it can do); Q3 restart rule (in the screen-branch prototype); What to record folded (starting-point cards, one line, closed "Pick items one by one" with closed groups and "N of M on").
+Auto gate: precheck FAIL 0, WARN 7 (same shell warnings), first screen 107 words (budget 120). Slop read-through: no new decoration, no cards inside cards (groups are plain bordered rows), no new colours.
+Goldfish round 1: `docs/prototypes/reviews/blackbox-sql-default-r3.md`.
+Triage (fixed = one in, one out):
+- #8 too much text in the SQL form: FIXED. Account block cut to two lines; the permission script is folded under "If Test only cannot read the health numbers: copy the permission script". (out: the always-visible script block)
+- #6 banner says "Recommended" but the card says "Standard": FIXED. The banner uses the picked set's real name.
+- #5 and balance, definitions hidden in the folded list: FIXED. The one-sentence glossary is visible under the starting points; the count chip on the folded row is removed (it repeated the line above).
+- #1, #2, #20, #28 home card and status rows (open path, clickable rows, "Old gaps", state words): REJECTED, not part of this change; existing approved screens.
+- #3, #4 stale "Now: Standard" chip and save wording while editing: REJECTED, existing approved behaviour (Now = what is saved).
+- #7 "Your SQL Server version" question: REJECTED here, own item (existing step).
+- #9 Encrypt / Trust server certificate: REJECTED here, existing fields.
+- #10 "blackbox_reader" versus the script's account: REJECTED, known judgment DEV-9.
+- #11 Same-problem loop, #15 refused login text, #16 test result size, #21 to #26 prototype-only buttons and other screens, #18 #19 demo data: REJECTED, not part of this change or prototype stand-ins.
+- #12 "this computer" hint, #13 demo saved connections, #14 two switches: REJECTED. #12 was added after round 1 of the earlier review; #13 is demo data; #14 the two switches answer different questions and each has a hint.
+- #17 phone footer, #29 dark small text: REJECTED, desktop only (owner rule).
+Round 2: skipped. Fixes were small (text and folding, under a third of the screen), no blocker, 0 new majors raised by the changes beyond those fixed.

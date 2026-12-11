@@ -163,6 +163,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .cap-list[open] > summary::before, .cap-grp[open] > summary::before { transform: rotate(45deg); }
 .cap-list > summary:focus-visible, .cap-grp > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cap-in { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3); }
+.cap-grp > .cap-in { padding: var(--space-2) var(--space-3) var(--space-3); }
 .cap-grp > .wz-list { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .cap-one { font-size: 14px; color: var(--text); }
 .choice { display: grid; gap: var(--space-2); border: 0; padding: 0; margin: 0; }
@@ -806,16 +807,14 @@ function pBarSync(id) {
 }
 /* Ticked rows of one theme group, counted from the draft. */
 const pGrpN = (g, d) => g.rows.filter((r) => d.ticks[r.key]).length;
-const pChipTxt = (id, d) => id === 'sql' ? (() => { const s = sqlStat(d); return s.hn + ' of 13 counters, ' + plural(7 + s.n, 'check'); })() : id === 'recorder' ? pFigs(d) + ' of ' + FIGS_ALL + ' figures' : (() => { const k = PNL[id].keys; return k.filter((x) => d.ticks[x]).length + ' of ' + k.length + ' on'; })();
 const capOpenL = (k, dflt) => !!(ui.capList[k] || dflt);
 function recBody(id) {
   const P = PNL[id], d = pDraft(id), pk = pPick(id, d);
   let h = '<fieldset class="wz-pre' + (P.opts.length === 4 ? ' p4' : '') + '"><legend>Starting point</legend>' + P.opts.map((o) => '<label class="pre"><span class="pre-top"><input type="radio" name="cp" value="' + o[0] + '"' + (pk === o[0] ? ' checked' : '') + '> ' + o[1] + '</span><small>' + esc(o[2]) + '</small></label>').join('') + '</fieldset>';
   h += '<p class="based" id="cap-based">' + pSay(id, d, pk) + '</p>';
   if (ui.tie && ui.tie.id === id && ui.tie.key === 'preset') h += '<p class="tie-note" aria-hidden="true">' + esc(ui.tie.text) + '</p>' + (ui.undo && ui.undo.id === id ? '<button type="button" class="linkbtn" data-act="p-undo" data-id="' + id + '" data-key="p-undo">Undo</button>' : '');
-  h += '<p class="cap-one" id="cap-one">' + (pk === 'custom' ? 'Your own list.' : PNAME[pk] + ' is a good start. You can leave it as it is.') + '</p>';
+  h += '<p class="cap-one" id="cap-one">' + (pk === 'custom' ? 'Your own list.' : PNAME[pk] + ' is a good start. You can leave it as it is.') + '</p>' + (id === 'sql' ? '<p class="hint" id="cap-gloss">Counters are numbers Windows keeps. Checks are questions the recorder asks. Load is the extra work on the server.</p>' : '');
   let g = '';
-  if (id === 'sql') g += '<p class="hint" id="cap-gloss">Counters are numbers Windows keeps. Checks are questions the recorder asks. Load is the extra work on the server.</p>';
   if (id === 'recorder') {
     g += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + RROWS.map((r) => pRow(id, r, d)).join('') + '</div>';
     g += '<div class="fld"><label for="p-every">How often</label><select id="p-every">' + [5, 15, 30, 60].map((n) => '<option value="' + n + '"' + (d.every === n ? ' selected' : '') + '>' + n + ' s</option>').join('') + '</select><span class="hint">Every 5 s keeps 3 times as much as every 15 s. Every 60 s keeps a quarter.</span></div>';
@@ -828,7 +827,7 @@ function recBody(id) {
     if (id === 'mongo') g += '<p class="hint">The server figures are always recorded.</p>';
     if (id === 'redis') g += '<p class="hint">Only this PC’s own Redis is read. Keys and values are never recorded.</p>';
   }
-  h += '<details id="cap-list" class="cap-list" data-cl="' + id + '"' + (capOpenL(id, pk === 'custom') ? ' open' : '') + '><summary>Pick items one by one <span class="chip" data-chip="all">' + esc(pChipTxt(id, d)) + '</span></summary><div class="cap-in">' + g + '</div></details>';
+  h += '<details id="cap-list" class="cap-list" data-cl="' + id + '"' + (capOpenL(id, pk === 'custom') ? ' open' : '') + '><summary>Pick items one by one</summary><div class="cap-in">' + g + '</div></details>';
   return h + pBar(id);
 }
 const recHtml = (id) => { ui.tie = null; return recHtml0(id); };
@@ -844,7 +843,7 @@ function pEdited(id) {
   const d = pDraft(id), pk = pPick(id, d), b = document.getElementById('cap-based');
   if (b) b.innerHTML = pSay(id, d, pk);
   const one = document.getElementById('cap-one'); if (one) one.textContent = pk === 'custom' ? 'Your own list.' : PNAME[pk] + ' is a good start. You can leave it as it is.';
-  document.querySelectorAll('#cap-body [data-chip]').forEach((c) => { const k = c.dataset.chip; c.textContent = k === 'all' ? pChipTxt(id, d) : (() => { const q = SQLCK[+k.slice(1)]; return pGrpN(q, d) + ' of ' + q.rows.length + ' on'; })(); });
+  document.querySelectorAll('#cap-body [data-chip]').forEach((c) => { const k = c.dataset.chip; const q = SQLCK[+k.slice(1)]; c.textContent = pGrpN(q, d) + ' of ' + q.rows.length + ' on'; });
   document.querySelectorAll('input[name="cp"]').forEach((r) => { r.checked = r.value === pk; });
   ui.tie = null; document.querySelectorAll('#cap-body .tie-note').forEach((n) => n.remove());
   delete ui.capMsg[id]; pBarSync(id);
@@ -1531,10 +1530,10 @@ const keepTxt = (f) => (f.pick ? KEEP_DONE : f.keep ? KEEP_ON : KEEP_HINT);
 /* One row above the foot buttons. Ticked and locked while a saved connection is picked. */
 const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick; return '<div class="fld save-row" style="display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-2);justify-content:flex-start;text-align:left"><label class="showpw" style="min-height:0;white-space:nowrap" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection for next time</label><span class="hint" style="white-space:nowrap" id="h-f-save-' + k + '">' + keepTxt(f) + '</span></div>'; };
 /* The ready-to-copy read-only script of the guided SQL step, reused as is. */
-const sqlAcct = () => '<dl class="acct" id="f-acct"><div><dt>Account</dt><dd><code class="code-i">' + RECORDER_LOGIN + '</code></dd></div><div><dt>What it is</dt><dd>A Windows service account that exists only on the computer where the recorder runs. It has no password.</dd></div><div><dt>What it can do</dt><dd>Read SQL Server’s health numbers and the names of its databases. It cannot read what is inside your tables and cannot change anything.</dd></div></dl>';
+const sqlAcct = () => '<dl class="acct" id="f-acct"><div><dt>Account</dt><dd><code class="code-i">' + RECORDER_LOGIN + '</code></dd></div><div><dt>What it is</dt><dd>A Windows service account with no password. It can read SQL Server’s health numbers and database names. It cannot read what is inside your tables or change anything.</dd></div></dl>';
 function sqlWinBlock() {
   const g = gs('sql'), S = gInfo('sql', { ...g, step: 1 });
-  return '<div class="fld" id="f-win">' + (ui.who === 'pc' ? '' : '<p class="hint">The recorder on that server signs in as ' + RECORDER_LOGIN + ' there. Run the script in that server’s SQL Server.</p>') + S.fields + '<p class="hint">Run this script only if Test only says it cannot read the health numbers.</p><p class="g-do">' + esc(S.instr) + '</p><pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Check again</button></div></div>';
+  return '<div class="fld" id="f-win">' + (ui.who === 'pc' ? '' : '<p class="hint">The recorder on that server signs in as ' + RECORDER_LOGIN + ' there. Run the script in that server’s SQL Server.</p>') + '<details id="f-script" class="cap-grp" data-cl="sqlscript"' + (capOpenL('sqlscript') ? ' open' : '') + '><summary>If Test only cannot read the health numbers: copy the permission script</summary><div class="cap-in">' + S.fields + '<p class="hint">Run this script only if Test only says it cannot read the health numbers.</p><p class="g-do">' + esc(S.instr) + '</p><pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Check again</button></div></div></details></div>';
 }
 function sqlForm() {
   const f = ui.fm.sql, win = f.auth === 'windows', pc = ui.who === 'pc';
@@ -1988,7 +1987,7 @@ const nextBanner = (id) => {
   const n = ui.next, head = n.fixed ? 'Fixed.' : 'Saved.';
   const nxt = n.noaccess ? '<strong>Next: give the login access.</strong> Recording stays off until the login can read the numbers. Use the button below.'
     : n.bad ? '<strong>Next: press Check connection.</strong> Recording starts only after the check passes. You can look at what will be recorded below.'
-    : '<strong>Next: choose what to record.</strong> ' + (n.first ? 'The Recommended set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
+    : '<strong>Next: choose what to record.</strong> ' + (n.first ? 'The ' + PNAME[pPick(id, pDraft(id))] + ' set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
   return '<div class="result ' + (n.bad ? 'idle' : 'good') + '" id="next-step"><span class="r-ico">' + ICON[n.bad ? 'warn' : 'good'] + '</span><span><strong>' + head + '</strong> ' + esc(n.conf.replace(/^(Redis|MongoDB|SQL sign-in|Sign-in) saved. /, '').replace(/^(Redis|MongoDB) saved, not tested./, 'Not tested yet.')) + '</span></div><p class="next-line">' + nxt + '</p>';
 };
 const noPrimary = (h) => h.replace(/class="btn primary"/g, 'class="btn"').replace(/ data-primary/g, '');
