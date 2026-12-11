@@ -206,7 +206,7 @@ func Handler(served http.Handler, opts ...Option) http.Handler {
 			}
 			if cfg.cli != nil && strings.HasPrefix(p, CLIPrefix) {
 				image := peerImageFrom(r.Context())
-				if !pipesec.IsCLIImage(image) && !(p == clicore.BlackboxRestartPath && pipesec.IsBlackboxImage(image)) {
+				if !pipesec.IsCLIImage(image) && (p != clicore.BlackboxRestartPath || !pipesec.IsBlackboxImage(image)) {
 					http.Error(w, "forbidden", http.StatusForbidden)
 					return
 				}

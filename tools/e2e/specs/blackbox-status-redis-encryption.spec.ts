@@ -26,7 +26,8 @@ for (const size of SIZES) {
   test.describe(`${size.name} px`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test(`BL-1040 Redis: four radios start Off, the CA box and the server name follow the choice, the save sends them (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Redis: four radios start Off, the CA box and the server name follow the choice, the save sends them (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'redis', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const sent = await stubCredential(page);
       const dlg = await openForm(page);
@@ -34,7 +35,7 @@ for (const size of SIZES) {
       await expect(group.getByRole('radio')).toHaveCount(4);
       await expect(group.getByRole('radio', { name: /^Off/ })).toBeChecked();
       await expect(dlg.getByLabel('Server name on its certificate')).toHaveCount(0);
-      await expect(dlg.getByText('Another server')).toHaveCount(0);
+      await expect(dlg.getByRole('group', { name: 'Another server' })).toHaveCount(0);
 
       await group.getByRole('radio', { name: /^On, with my company/ }).check();
       await expect(dlg.getByLabel('Path of ca.pem on this PC')).toBeVisible();
@@ -54,7 +55,8 @@ for (const size of SIZES) {
       expect(sent[0]).toMatchObject({ user: 'reader', tlsMode: 'custom', caCertificatePath: 'C:\\certs\\ca.pem', serverName: 'redis.example.test' });
     });
 
-    test(`BL-1040 Redis: Off is sent as "off" with no path and no name, and the saved line says Encryption off (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Redis: Off is sent as "off" with no path and no name, and the saved line says Encryption off (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'redis', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const sent = await stubCredential(page);
       const dlg = await openForm(page);
@@ -66,7 +68,8 @@ for (const size of SIZES) {
       expect(sent[0]).not.toHaveProperty('serverName');
     });
 
-    test(`BL-1040 Redis: a refused Encryption choice shows the server's own sentence, inside the form, and says nothing was saved (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Redis: a refused Encryption choice shows the server's own sentence, inside the form, and says nothing was saved (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'redis', { ok: true });
       const sentence = 'Redis did not accept the Encryption choice.';
       await stubCredential(page, 400, { error: sentence, what: sentence, reason: 'redis-tls-mode' });
@@ -80,7 +83,8 @@ for (const size of SIZES) {
       await expect(res).toContainText('Recording continues with the connection you had (127.0.0.1:6379).');
     });
 
-    test(`BL-1040 Redis: Test only with Encryption Off says where it connected and with which Encryption (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Redis: Test only with Encryption Off says where it connected and with which Encryption (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'redis', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const dlg = await openForm(page);
       await dlg.getByLabel(/^Password/).fill(TYPED);

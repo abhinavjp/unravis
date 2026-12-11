@@ -43,7 +43,8 @@ for (const size of SIZES) {
   test.describe(`${size.name} px`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test(`BL-1040 Mongo: Encryption starts Off, another server asks first, the answer sends the same request with the token (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Mongo: Encryption starts Off, another server asks first, the answer sends the same request with the token (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'mongo', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const sent = await stubRemote(page);
       const dlg = await openForm(page);
@@ -71,7 +72,8 @@ for (const size of SIZES) {
       expect(sent.credential[1]).toMatchObject({ tlsMode: 'off', acceptRemote: true, acceptToken: 'tok-1', password: TYPED });
     });
 
-    test(`BL-1040 Mongo: Choose Encryption and Cancel only close the box; a checked On choice offers Save anyway (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Mongo: Choose Encryption and Cancel only close the box; a checked On choice offers Save anyway (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'mongo', { ok: true });
       const sent = await stubRemote(page);
       const dlg = await openForm(page);
@@ -98,7 +100,8 @@ for (const size of SIZES) {
       await expect(box).toHaveCount(0);
     });
 
-    test(`BL-1040 Mongo: Test only asks on its own, and the pass says where it connected and with which Encryption (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Mongo: Test only asks on its own, and the pass says where it connected and with which Encryption (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'mongo', { ok: true });
       const sent = await stubRemote(page);
       const dlg = await openForm(page);
@@ -114,7 +117,8 @@ for (const size of SIZES) {
       expect(sent.test[1]).toMatchObject({ acceptRemote: true, acceptToken: 'tok-1' });
     });
 
-    test(`BL-1040 Mongo: the CA file choice asks for the path, and the audit failure is its own amber line (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Mongo: the CA file choice asks for the path, and the audit failure is its own amber line (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'mongo', { ok: true });
       const sent = await stubRemote(page, { auditWarning: 'The audit entry could not be written.' });
       const dlg = await openForm(page);
@@ -130,7 +134,8 @@ for (const size of SIZES) {
       await expect(dlg.getByTestId('bb-audit-line')).toContainText('The audit entry could not be written.');
     });
 
-    test(`BL-1040 Mongo: an accepted other server is marked on the card and explained in the detail (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Mongo: an accepted other server is marked on the card and explained in the detail (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       const world = await stubWorld(page, 'mongo', { ok: true });
       world.patch = { mongoAcceptedRemote: { address: REMOTE, tlsMode: 'system', acceptedAt: '2026-12-03T16:14:00Z' } };
       const pop = await openStatus(page, 'web-a');
@@ -143,7 +148,8 @@ for (const size of SIZES) {
       await expect(area.getByTestId('bb-mongo-remote')).toContainText('Accepted on 3 Dec.');
     });
 
-    test(`BL-1040 Mongo: a failed Encryption stage shows the server's own sentence and says nothing was saved (${size.name})`, async ({ page }) => {
+    test(`BL-1040 Mongo: a failed Encryption stage shows the server's own sentence and says nothing was saved (${size.name})`, async ({ page, allow }) => {
+      allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'mongo', { ok: true });
       const sentence = 'The certificate does not match the name you typed. Nothing was saved.';
       await page.route('**/api/blackbox/this-pc/mongo/credential', async (route) => {
