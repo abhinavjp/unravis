@@ -968,7 +968,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
 // requests, ledger, sessions and other inputs from the real state directory.
 export async function conductForBoard({ root = process.cwd(), env = process.env, stateDir,
   run = runCommand, getFacts, getRounds = readRounds, now = Date.now, deadlineMs = 45000,
-  observerMs = 12000, hubMs = 9000, onFacts, boardReaders = {}, hubs } = {}) {
+  observerMs = 25000, hubMs = 9000, onFacts, boardReaders = {}, hubs } = {}) {
   if (!path.isAbsolute(stateDir ?? '')) throw new Error('temporary state directory required');
   const local = localDir(env);
   const tempEnv = { ...env, LOCALAPPDATA: stateDir, UNRAVIS_FACTORY_DIR: path.join(stateDir, 'factory') };

@@ -32,20 +32,40 @@ for (const name of ['index.html', 'fonts.css', 'board.css', 'core.js', 'views.js
 const read = (name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 const fonts = read('fonts.css').replace(/url\((font-[^)]+\.woff2)\)/gu,
   (_, name) => `url(data:font/woff2;base64,${fs.readFileSync(new URL(name, import.meta.url)).toString('base64')})`);
-const scripts = ['bootstrap.js', 'core.js', 'views.js', 'approve.js', 'live.js', 'app.js']
+const scripts = ['bootstrap.js', 'core.js', 'views.js', 'approve.js', 'live.js', 'action-client.js', 'app.js']
   .map(read).join('\n') + `
 const prototypeRender = render;
-$('proto').innerHTML = $('proto').innerHTML.replace('Saved in this browser only. The real build writes', 'Prototype drafts would be saved in this browser only. This read-only board saves nothing. The real build writes');
 render = () => {
   prototypeRender();
-  $('foot-line').innerHTML = 'Read-only board. Nothing is saved or sent; prototype drafts would be saved in this browser only. <button type="button" class="btn quiet" data-reset>Reset prototype state</button>';
+  $('banner').innerHTML = connectionLost
+    ? \`<span>Disconnected. Last capture \${esc(dayTime(LIVE.capturedAt))}, about \${esc(capAgeNow())} ago. Reload when the server is back.</span>\`
+    : \`<span>Live, read \${esc(dayTime(LIVE.capturedAt))}</span>\`;
+  $('foot-line').textContent = 'Factory observations are read-only. Requests and action records are saved in the request store at %LOCALAPPDATA%/Unravis/factory/requests; Tell also records a touch in touches.jsonl. The decision page saves answers in the work item files.';
+  document.title = \`\${TITLES[ROUTE.page]} . Factory control centre\`;
   if (!RAW_READY) $('foot-src').textContent = \`Data: snapshot \${dayTime(S.capturedAt)}; evidence report not measured yet. Prototype build record not supplied by the snapshot.\`;
-  disableActions();
 };
+window.__render = render;
 render();
+let checkingConnection = false;
+const connectionTimer = setInterval(async () => {
+  if (connectionLost) { clearInterval(connectionTimer); return; }
+  if (checkingConnection) return;
+  checkingConnection = true;
+  try {
+    const response = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(1000) });
+    if (!response.ok || response.headers.get('x-board-token') !== window.__BOARD_TOKEN__) throw new Error('Disconnected');
+  } catch { clearInterval(connectionTimer); loseConnection(); }
+  finally { checkingConnection = false; }
+}, 1000);
+try {
+  const notice = sessionStorage.getItem('board-stale');
+  if (notice) { sessionStorage.removeItem('board-stale'); actionStatus('Board changed', notice); }
+} catch {}
 }
 `;
 let html = read('template.html');
+html = html.replace(' <span class="tag">prototype</span>', '');
+html = html.replace('<details class="proto" id="proto">', '<details class="proto" id="proto" hidden>');
 html = html.replace('<link rel="stylesheet" href="fonts.css">', () => `<style>\n${fonts}\n</style>`);
 html = html.replace('<link rel="stylesheet" href="board.css">', () => `<style>\n${read('board.css')}\n</style>`);
 html = html.replace('<script src="app.js"></script>', () => `<script>\n${scripts}\n</script>`);

@@ -35,7 +35,7 @@ The reader now also has `logs` and `diag` verbs (BL-1022).
 
 Next read-only checks on UK-01 (flags as in `docs/ops/OPS-READER-SPEC.md`; `unravis ops <verb> --help` is the final word; where they differ, the source wins) (nachi in the same terminal, or through the Salt `unravis.*` module once the Salt admin deploys it; each only reads; send the output back):
 
-1. In an **elevated** PowerShell (the reader's audit folder `C:\ProgramData\Unravis\ops-audit` is SYSTEM and Administrators only; a normal shell gets `INTERNAL: The audit log could not be opened` on 2026-12-10).
+1. In an **elevated** PowerShell (the reader's audit folder `C:\ProgramData\Unravis\ops-audit` is SYSTEM and Administrators only; a normal shell got `INTERNAL: The audit log could not be opened` on 2026-12-10 with no reason; since PR 902 (BL-1077, merged 2026-12-10, in the next rc) the error names the reason (`access-denied`, `missing`, `locked`, `full`, `chain-broken`, `unavailable`, `other`) and the fix, e.g. `PERMISSION_DENIED` "run in a PowerShell opened with Run as administrator"; rc.88 on UK-01 still prints the old message).
    Every data verb needs `--from` and `--to` (UTC with `Z`, at most 24 hours, ending before now), also `ops coverage`. `--summary` and `--events` cannot be combined.
    `unravis ops coverage --from <UTC>Z --to <UTC>Z --json`: per data type first and last record, gaps, `retainedFrom`, staleness.
 2. `unravis ops blackbox --from <UTC>Z --to <UTC>Z --summary --json`, then the same with `--events` instead of `--summary`: real samples and events. Look for `events:1000:timeout` (BL-804).
@@ -64,11 +64,14 @@ Next read-only checks on UK-01 (flags as in `docs/ops/OPS-READER-SPEC.md`; `unra
 
 ## Known findings that are open
 
-- Coverage marks `events` stale after a quiet 10 minutes while the host is recording (events are sparse, bucket-accurate). Follow-up: judge staleness by the host heartbeat.
+- Closed in code, not yet seen live: coverage marked `events` stale after a quiet 10 minutes while the host was recording. PR 905 (BL-1076, merged 2026-12-10, in the next rc) judges `events` and `sql` staleness by the host heartbeat; `host_metrics` and `processes` keep the 5 minute rule. A dead events or SQL collector no longer shows as `stale` (read `recorded`/`last`, and the `sql` verdict). Re-run `unravis blackbox coverage --host <name>` on a rc that has it to tick BL-1076.
+- UK-01's `ops` error (BL-1077): to see which reason it was on rc.88, run the next read in an elevated PowerShell; the reason words arrive with the next rc.
 - A remote recorder cannot report why SQL stopped (rule C11 keeps `/status` at four SQL fields), so coverage `sql` shows `not-reported` or `not-recording` for it. Read the rights verdict on the server with `unravis-blackbox sql-status --json`.
 - BL-1000 flaky tests under load remain tracked in the backlog.
 
 ## Backlog ids to tick, and only after the real pass
+
+New 2026-12-11 (built, tests green, not live): BL-1076 (coverage heartbeat rule, re-run coverage on a real recorder), BL-1077 (audit-open reasons, needs an elevated `unravis ops diag status --json` on a server running a rc that has PR 902).
 
 BL-992 (all live checks), BL-994 (retention applied and read back), BL-804 (events timeout), BL-991 (Salt module live test), OPS-R4B-V1 and OPS-R4B-I1 (reader on a real install),
 BL-850 and BL-851 (Servers copy, owned by the remote server connect thread, not this file).

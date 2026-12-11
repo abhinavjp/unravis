@@ -60,7 +60,7 @@ function subjectProblem(subject, level, root, run) {
   return null;
 }
 
-function approved(roundId, root, run) {
+export function approved(roundId, root, run) {
   if (typeof roundId !== 'string' || !/^R[1-9]\d*$/u.test(roundId)) return false;
   const prefix = `.forge/factory-complete/decisions/${roundId}`;
   const round = json(committed(run, root, `${prefix}.round.json`));
@@ -79,6 +79,34 @@ function approved(roundId, root, run) {
   }
 }
 
+function replayProblem(evidence, root, run) {
+  const text = committed(run, root, `${evidenceDir}/replay-report.json`);
+  if (text === null || !/^[a-f0-9]{64}$/u.test(evidence.replaySha256 ?? '') || sha256(text) !== evidence.replaySha256) {
+    return 'replay report missing or tampered';
+  }
+  const report = json(text);
+  const keys = ['matched', 'mismatched', 'unverifiable'];
+  const count = (value) => Number.isSafeInteger(value) && value >= 0;
+  if (!report || !Number.isSafeInteger(report.requested) || report.requested < 60 || report.reviewed !== report.requested ||
+      !keys.every((key) => count(report[key])) || !count(report.synthetic) || report.synthetic > report.matched ||
+      report.matched + report.mismatched + report.unverifiable !== report.reviewed ||
+      !Array.isArray(report.results) || report.results.length !== report.reviewed ||
+      !keys.every((key) => report.results.filter((entry) => entry?.result === key).length === report[key]) ||
+      new Set(report.results.map((entry) => entry?.merge)).size !== report.results.length ||
+      !report.results.every((entry) => validHash(entry?.merge))) {
+    return 'replay report invalid';
+  }
+  // The replayed merges must be real history of develop: the replay base is an ancestor of origin/develop.
+  if (!validHash(report.base)) return 'replay report invalid';
+  let ancestor;
+  try { ancestor = run('git', ['merge-base', '--is-ancestor', report.base, 'origin/develop'], root); } catch { ancestor = null; }
+  if (!ancestor || ancestor.error || ancestor.status !== 0) return 'replay base is not part of develop';
+  if (report.mismatched !== 0) return 'replay contains false advances';
+  // Unknown is never a pass: at least nine merges in ten must be positively matched.
+  if (report.matched * 10 < report.reviewed * 9) return 'replay has too few matched merges';
+  return null;
+}
+
 function shadowProblem(evidence, root, run, now) {
   const text = committed(run, root, shadowLog);
   if (text === null || !/^[a-f0-9]{64}$/u.test(evidence.shadowLogSha256 ?? '') ||
@@ -95,7 +123,13 @@ function shadowProblem(evidence, root, run, now) {
   const days = new Set(rows.map((row) => row.timestamp.slice(0, 10)));
   const range = times.reduce((acc, time) => ({ min: Math.min(acc.min, time), max: Math.max(acc.max, time) }),
     { min: Infinity, max: -Infinity });
-  if (rows.length < 100 || days.size < 7 || range.max - range.min < 7 * 86400000) {
+  // Owner decision (nachi, 10 Dec 2026): the 7-day shadow clock may be replaced by 24 hours plus a replay of the
+  // last 60 merged pull requests. The rule is named in the evidence file; an unnamed rule keeps the seven days.
+  if (evidence.rule === 'replay-24h') {
+    if (rows.length < 100 || range.max - range.min < 86400000) return 'shadow period incomplete';
+    const problem = replayProblem(evidence, root, run);
+    if (problem) return problem;
+  } else if (rows.length < 100 || days.size < 7 || range.max - range.min < 7 * 86400000) {
     return 'shadow week incomplete';
   }
   if (rows.some((row) => row.falseAdvances !== 0)) return 'shadow log contains false advances';

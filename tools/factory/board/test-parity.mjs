@@ -169,8 +169,14 @@ test('mcp-unknown-tool-error', async () => {
 });
 
 test('same-data-via-api-and-cli', async (t) => {
-  // Exercise actual local round files without calling GitHub or the hub.
-  const rounds = readRounds({ root });
+  // Exercise local round files without relying on an ignored .forge checkout.
+  const roundRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'board-rounds-'));
+  t.after(() => fs.rmSync(roundRoot, { recursive: true, force: true }));
+  const dir = path.join(roundRoot, '.forge', 'factory-complete', 'decisions');
+  fs.mkdirSync(dir, { recursive: true });
+  const round = JSON.parse(fs.readFileSync(path.join(root, 'docs/factory/vision/decisions/R1.round.json'), 'utf8'));
+  fs.writeFileSync(path.join(dir, 'R1.round.json'), JSON.stringify({ ...round, item: 'factory-complete', roundId: 'R1', revision: 1 }));
+  const rounds = readRounds({ root: roundRoot });
   assert.ok(rounds.length > 0);
   const snapshot = await collectLive({ root, now, sources: {
     conduct: () => ({ conductor: { passTime: at, plan: [] }, facts: { generatedAt: at }, rounds }),
@@ -218,7 +224,7 @@ test('same-data-via-api-and-cli', async (t) => {
   const env = realDataEnv(local);
   const serverUrl = new URL('./server.mjs', import.meta.url).href;
   const script = `(async () => { const { createBoardServer } = await import(${JSON.stringify(serverUrl)});
-    const server = createBoardServer({ root: ${JSON.stringify(root)} });
+    const server = createBoardServer({ root: ${JSON.stringify(roundRoot)} });
     const address = await server.listen();
     console.log(address.port);
     process.stdin.resume();
@@ -252,12 +258,12 @@ test('same-data-via-api-and-cli', async (t) => {
   assert.equal(productionApi.status, 200);
   const productionSnapshot = JSON.parse(productionApi.body);
   assert.deepEqual(productionSnapshot.details.rounds, rounds);
-  const productionCli = spawnSync(process.execPath, [factory, 'board', '--json', '--root', root],
+  const productionCli = spawnSync(process.execPath, [factory, 'board', '--json', '--root', roundRoot],
     { cwd: root, env, encoding: 'utf8', windowsHide: true, timeout: 30000 });
   assert.ifError(productionCli.error);
   assert.equal(productionCli.status, 0, productionCli.stderr);
   assert.deepEqual(JSON.parse(productionCli.stdout), productionSnapshot);
-  const productionMcp = spawnSync(process.execPath, [mcp, '--root', root], {
+  const productionMcp = spawnSync(process.execPath, [mcp, '--root', roundRoot], {
     cwd: root, env, input: `${JSON.stringify(call())}\n`, encoding: 'utf8', windowsHide: true, timeout: 30000,
   });
   assert.ifError(productionMcp.error);

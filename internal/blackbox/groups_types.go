@@ -15,6 +15,8 @@ type HTTPQueue struct {
 	MaxQueueItemAge  *float64 `json:"maxQueueItemAge,omitempty"`
 	RejectedRequests *float64 `json:"rejectedRequests,omitempty"`
 	ArrivalRate      *float64 `json:"arrivalRate,omitempty"`
+	Sites            []string `json:"sites,omitempty"`
+	SitesMore        int      `json:"sitesMore,omitempty"`
 }
 
 type IISGroup struct {

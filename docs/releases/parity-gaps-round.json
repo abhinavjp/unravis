@@ -1,0 +1,212 @@
+{
+ "storageKey": "parity-gaps-r1",
+ "title": "CLI, MCP and Code Mode gaps: 5 decisions",
+ "subtitle": "Only you can decide these. The full list is in the explorer page.",
+ "build": "parity gaps round 1, 2026-12-10",
+ "purposeLine": "Settle five things that change how the 66 command-line, AI-tool and Code Mode gaps are rated and phased.",
+ "minutes": 5,
+ "steps": [
+  "Read each question and the recommended answer.",
+  "Pick an option, or write your own, or say not sure.",
+  "Review and save."
+ ],
+ "glossary": [
+  [
+   "Door",
+   "A way in other than the screen: the command line, an MCP tool for an AI, or a Code Mode function."
+  ],
+  [
+   "Must / Should / Could / Won't",
+   "MoSCoW ratings: needed, wanted, nice to have, not this round."
+  ],
+  [
+   "Audit line",
+   "A tamper-evident log entry written for every change a command makes."
+  ],
+  [
+   "rc",
+   "A release candidate build, the step before a real release."
+  ]
+ ],
+ "coverLine": "Covers PARITY-PHASE-START, PARITY-WRITES, PARITY-QTEXT, PARITY-SUSPECTS, PARITY-TLS",
+ "blockHeader": "PARITY GAPS DECISIONS",
+ "footerLine": "End of parity gaps decisions.",
+ "idOrder": [
+  "PARITY-PHASE-START",
+  "PARITY-WRITES",
+  "PARITY-QTEXT",
+  "PARITY-SUSPECTS",
+  "PARITY-TLS"
+ ],
+ "rounds": [
+  {
+   "id": "R1",
+   "title": "Round 1 of 1: parity gaps",
+   "intro": "Five questions, each with a recommended answer.",
+   "questionIds": [
+    "d1",
+    "d2",
+    "d3",
+    "d4",
+    "d5"
+   ]
+  }
+ ],
+ "questions": [
+  {
+   "id": "d1",
+   "kind": "single",
+   "ids": [
+    "PARITY-PHASE-START"
+   ],
+   "title": "Where do the parity phases start in the rc order?",
+   "why": "The RC87 plan already puts SQL depth and old Mongo servers in rc.89 and reach and convenience in rc.90. Both tracks need the same three builders.",
+   "recommendation": "Parity starts at rc.89 and the two older phases move behind it: the parity Musts (the first screens, the timeline) answer the product's core question, and the older rc.89 items are mostly built packets that keep.",
+   "choices": [
+    {
+     "id": "first",
+     "label": "Parity first: parity takes rc.89 onward",
+     "means": "SQL depth and old Mongo move to the phases after the nine Must phases are planned in",
+     "out": "PARITY-FIRST",
+     "recommended": true
+    },
+    {
+     "id": "after",
+     "label": "After the old plan: parity starts at rc.91",
+     "means": "rc.89 stays SQL depth, rc.90 stays reach; parity phases shift by two",
+     "out": "PARITY-AFTER"
+    },
+    {
+     "id": "mix",
+     "label": "Interleave: half a shift each",
+     "means": "Each rc takes two or three parity items plus the older items; phases take twice as long",
+     "out": "INTERLEAVE"
+    }
+   ]
+  },
+  {
+   "id": "d2",
+   "kind": "single",
+   "ids": [
+    "PARITY-WRITES"
+   ],
+   "title": "Do command-line writes wait for the audit line?",
+   "why": "Import, case create, source add, server pull and saving recorder settings change data. The ops plan says every write needs the hash-chained audit line (OPS-09) and the Opus security review first.",
+   "recommendation": "Yes: reads first, every write after OPS-09 (phase P6 opens with it). It keeps a remote caller from changing a server without a record.",
+   "choices": [
+    {
+     "id": "wait",
+     "label": "Writes wait for OPS-09",
+     "means": "Phases P1 to P5 are reads only; writes start in P6",
+     "out": "WAIT",
+     "recommended": true
+    },
+    {
+     "id": "file",
+     "label": "File-only writes may go earlier",
+     "means": "Import of local files and case create ship earlier with a local log line, the rest wait",
+     "out": "FILE-EARLY"
+    },
+    {
+     "id": "none",
+     "label": "No command-line writes at all",
+     "means": "Everything that writes stays on the screen",
+     "out": "NO-WRITES"
+    }
+   ]
+  },
+  {
+   "id": "d3",
+   "kind": "single",
+   "ids": [
+    "PARITY-QTEXT"
+   ],
+   "title": "May the recorder's SQL statement text (qtext) ever be shown?",
+   "why": "The recorder keeps scrubbed statement text on the Deep profile and nothing serves it, probably on purpose. Without it a person can see a query hash but not name the query.",
+   "recommendation": "Show it to the person only (screen and command line), never to an AI tool, and decide after the first live use; until then the item stays Won't.",
+   "choices": [
+    {
+     "id": "person",
+     "label": "Person only, never an AI tool",
+     "means": "Screen and CLI show scrubbed text; MCP and Code Mode refuse",
+     "out": "PERSON-ONLY",
+     "recommended": true
+    },
+    {
+     "id": "never",
+     "label": "Never serve it",
+     "means": "The text stays in the files only",
+     "out": "NEVER"
+    },
+    {
+     "id": "all",
+     "label": "Serve to every door, scrubbed",
+     "means": "The AI can read scrubbed statement text too",
+     "out": "ALL-DOORS"
+    }
+   ]
+  },
+  {
+   "id": "d4",
+   "kind": "single",
+   "ids": [
+    "PARITY-SUSPECTS"
+   ],
+   "title": "Move the suspect rules from the browser into Go (Must or Should)?",
+   "why": "The \"ruled out / consistent / cannot test yet\" verdicts are worked out in TypeScript. No command or AI tool can ever give them unless the rules move. It is a refactor of the screen's own logic (M, 3 h) with a risk of changing a verdict.",
+   "recommendation": "Must, in P2, with golden cases proving the Go verdicts equal the old ones; the timeline door (GAP-11) cannot be complete without it.",
+   "choices": [
+    {
+     "id": "must",
+     "label": "Must, in rc.90",
+     "means": "Rules move to Go behind a route; golden tests prove equal verdicts",
+     "out": "MUST",
+     "recommended": true
+    },
+    {
+     "id": "should",
+     "label": "Should, later",
+     "means": "The timeline door ships without verdicts first",
+     "out": "SHOULD"
+    },
+    {
+     "id": "no",
+     "label": "Keep in the browser",
+     "means": "The screen alone gives verdicts; doors never do",
+     "out": "KEEP"
+    }
+   ]
+  },
+  {
+   "id": "d5",
+   "kind": "single",
+   "ids": [
+    "PARITY-TLS"
+   ],
+   "title": "How soon do the TLS fields reach the Redis and Mongo connect screens?",
+   "why": "The recorder exe takes TLS mode, CA file and server name (BL-1040), but a person on the screen has no TLS control, so on a TLS-only server they are stuck. It needs a prototype first.",
+   "recommendation": "Must, prototype in P1 and build in P3 (rc.91); it ends a dead end for a real user.",
+   "choices": [
+    {
+     "id": "must",
+     "label": "Must: prototype now, build in rc.91",
+     "means": "Prototype approved first, then built with the build-fidelity gate",
+     "out": "MUST-P3",
+     "recommended": true
+    },
+    {
+     "id": "should",
+     "label": "Should: with the other backend screens",
+     "means": "Waits for phase P9",
+     "out": "SHOULD-P9"
+    },
+    {
+     "id": "cli",
+     "label": "Command line is enough for now",
+     "means": "Document the exe commands and add no screen",
+     "out": "CLI-ONLY"
+    }
+   ]
+  }
+ ]
+}

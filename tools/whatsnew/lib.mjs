@@ -63,6 +63,21 @@ function checkShot(shot, where, errors, screenIds) {
 }
 
 const str = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max;
+const HEADLINE_WORD_LIMIT = 8;
+// Recognize command groups after the bare executable name so prose like "Unravis checks for updates" still passes.
+const COMMAND_LINE = /(?:^|[^\w-])--[a-z][\w-]*|\bunravis-[a-z][\w-]*|\bunravis\s+(?:app|audit|blackbox|cases?|code|completion|config|coverage|diag|doctor|export|help|import|logs|mcp|notes|ops|schema|servers|sources|status|update|version|whatsnew)\b|\b[a-z]:[\\/][^\s]/i;
+
+function checkHeadlineWords(headline, where, errors) {
+  if (typeof headline === 'string' && headline.trim().split(/\s+/).length > HEADLINE_WORD_LIMIT) {
+    errors.push(where + ': "headline" must be at most ' + HEADLINE_WORD_LIMIT + ' words.');
+  }
+}
+
+function checkHighlightWords(text, where, errors) {
+  if (typeof text === 'string' && COMMAND_LINE.test(text)) {
+    errors.push(where + ': "text" must not contain command lines, flags, or file paths.');
+  }
+}
 
 /** Checks one fragment. Returns the list of problems (empty when it is fine). `screenIds` is a Set of screen ids, or null to skip that check. */
 export function validateFragment(fragment, name, screenIds = null) {
@@ -72,12 +87,14 @@ export function validateFragment(fragment, name, screenIds = null) {
   if (fragment.schema !== SCHEMA) errors.push(at + ': "schema" must be ' + SCHEMA + '.');
   if ('headline' in fragment && !str(fragment.headline, 200)) errors.push(at + ': "headline" must be 1 to 200 characters.');
   else if (typeof fragment.headline === 'string' && /[\r\n]/.test(fragment.headline)) errors.push(at + ': "headline" must be one line.');
+  checkHeadlineWords(fragment.headline, at, errors);
   const highlights = fragment.highlights ?? [];
   if (!Array.isArray(highlights) || highlights.length > 20) errors.push(at + ': "highlights" must be a list of at most 20.');
   else highlights.forEach((h, i) => {
     const w = at + ' highlight ' + (i + 1);
     if (!h || typeof h !== 'object' || Array.isArray(h)) { errors.push(w + ': must be an object.'); return; }
     if (!str(h.text, 600)) errors.push(w + ': "text" must be 1 to 600 characters.');
+    checkHighlightWords(h.text, w, errors);
     if ('label' in h && !str(h.label, 40)) errors.push(w + ': "label" must be 1 to 40 characters.');
     if ('alt' in h && !str(h.alt, 300)) errors.push(w + ': "alt" must be 1 to 300 characters.');
     if ('before' in h && !('image' in h)) errors.push(w + ': "before" needs an "image".');
@@ -102,7 +119,7 @@ export function loadFragments(dir, screenIds = null) {
     if (!NAME_RE.test(name)) { errors.push('fragment file "' + file + '": use lower case letters, digits and dashes only.'); continue; }
     let data;
     try { data = JSON.parse(readFileSync(join(dir, file), 'utf8').replace(/^﻿/, '')); } catch (e) { errors.push('fragment ' + name + ': not valid JSON (' + e.message + ').'); continue; }
-    const problems = validateFragment(data, name, screenIds);
+    const problems = validateFragment(data, file, screenIds);
     if (problems.length) errors.push(...problems); else out.push({ name, file, data });
   }
   if (errors.length) throw new Error('The What\'s new fragments have problems:\n  ' + errors.join('\n  '));
@@ -163,7 +180,11 @@ export function buildEntry({ version, date, fragments, subjects = [] }) {
     const line = String(subject).trim().slice(0, 300);
     if (line && !changes.includes(line)) changes.push(line);
   }
-  if (!headline) headline = highlights.length ? shorten(highlights[0].text, 120) : 'Improvements and fixes behind the scenes';
+  if (!headline) {
+    headline = highlights.length
+      ? shorten(highlights[0].text.split(/\s+/).slice(0, HEADLINE_WORD_LIMIT).join(' '), 120)
+      : 'Improvements and fixes behind the scenes';
+  }
   return { version, date, headline, highlights, changes };
 }
 
@@ -223,10 +244,15 @@ export function problemsInEntry(entry, existsPublic) {
   if (!versionParts(entry.version)) errors.push('version "' + entry.version + '" is not X.Y.Z or X.Y.Z-rc.N.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) errors.push('date "' + entry.date + '" is not YYYY-MM-DD.');
   if (!entry.headline) errors.push('no headline.');
-  for (const h of entry.highlights) for (const role of ['image', 'before']) {
-    if (!h[role]) continue;
-    if (!isReusePath(h[role])) errors.push(role + ' "' + h[role] + '" is not a /whatsnew/ path.');
-    else if (!existsPublic(h[role])) errors.push(role + ' picture "' + h[role] + '" does not exist in web/public.');
-  }
+  checkHeadlineWords(entry.headline, 'entry', errors);
+  (entry.highlights ?? []).forEach((h, i) => {
+    const where = 'highlight ' + (i + 1);
+    checkHighlightWords(h.text, where, errors);
+    for (const role of ['image', 'before']) {
+      if (!h[role]) continue;
+      if (!isReusePath(h[role])) errors.push(role + ' "' + h[role] + '" is not a /whatsnew/ path.');
+      else if (!existsPublic(h[role])) errors.push(role + ' picture "' + h[role] + '" does not exist in web/public.');
+    }
+  });
   return errors;
 }

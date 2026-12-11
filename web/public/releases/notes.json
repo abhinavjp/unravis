@@ -4,7 +4,7 @@
     {
       "version": "0.1.0-rc.88",
       "date": "2026-12-10",
-      "headline": "The Blackbox can now record Mongo and Redis on the server it runs on, including servers that require encrypted connections.",
+      "headline": "Mongo and Redis now record over encrypted connections",
       "highlights": [
         {
           "label": "Blackbox",

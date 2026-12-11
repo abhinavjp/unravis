@@ -1,0 +1,343 @@
+{
+  "schema": 1,
+  "item": "bl1048-whatsnew-build",
+  "title": "Backlog: BL-1048 What's new window design, BL-1049 no false Unreachable during a recorder restart",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:fdb5965"
+          ],
+          "rev": "fdb596518c79a70fa2b33fdc0c7520b6d4c02835",
+          "at": "2026-12-10T20:48:15.773Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:fdb5965"
+          ],
+          "rev": "fdb596518c79a70fa2b33fdc0c7520b6d4c02835",
+          "at": "2026-12-10T20:48:24.138Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0591f0c"
+          ],
+          "rev": "0591f0cf556884122293f8dca2302f12a2ddff81",
+          "at": "2026-12-10T21:00:01.495Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0591f0c"
+          ],
+          "rev": "0591f0cf556884122293f8dca2302f12a2ddff81",
+          "at": "2026-12-10T21:00:12.297Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:56ddf0d"
+          ],
+          "rev": "56ddf0d575b404b0aded650ef91388371b8df968",
+          "at": "2026-12-10T22:23:18.079Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:56ddf0d"
+          ],
+          "rev": "56ddf0d575b404b0aded650ef91388371b8df968",
+          "at": "2026-12-10T22:23:27.671Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:98c4a29"
+          ],
+          "rev": "98c4a29a701094fc7c42ef9da1828d8e53a25463",
+          "at": "2026-12-10T22:53:25.972Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:98c4a29"
+          ],
+          "rev": "98c4a29a701094fc7c42ef9da1828d8e53a25463",
+          "at": "2026-12-10T22:53:40.086Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:3eba20f"
+          ],
+          "rev": "3eba20f40042ced66fee705794de56d87ed35329",
+          "at": "2026-12-10T22:57:54.192Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3eba20f"
+          ],
+          "rev": "3eba20f40042ced66fee705794de56d87ed35329",
+          "at": "2026-12-10T22:58:05.720Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:121446b"
+          ],
+          "rev": "121446b8441480bdae66068e2ae90338948c0e55",
+          "at": "2026-12-10T23:13:29.089Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:121446b"
+          ],
+          "rev": "121446b8441480bdae66068e2ae90338948c0e55",
+          "at": "2026-12-10T23:13:48.920Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:6f1577f"
+          ],
+          "rev": "6f1577f203837f0af2f6ed87662afb6577137196",
+          "at": "2026-12-10T23:34:11.910Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6f1577f"
+          ],
+          "rev": "6f1577f203837f0af2f6ed87662afb6577137196",
+          "at": "2026-12-10T23:34:23.107Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-10T23:34:23.107Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T20:48:11.832Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Backlog: BL-1048 What's new window design, BL-1049 no false Unreachable during a recorder restart"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-10T20:48:11.832Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1048-whatsnew-build\",\"thread\":null,\"backlog\":[\"BL-1048\",\"BL-1049\"]}"
+    },
+    {
+      "at": "2026-12-10T20:48:15.773Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T20:48:24.138Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T21:00:01.495Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T21:00:12.297Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T22:23:18.079Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T22:23:27.671Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T22:53:25.972Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T22:53:40.086Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T22:57:54.192Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T22:58:05.720Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T23:13:29.089Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-10T23:13:48.920Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-10T23:34:11.910Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-10T23:34:23.107Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1048-whatsnew-build",
+    "thread": null,
+    "backlog": [
+      "BL-1048",
+      "BL-1049"
+    ]
+  }
+}

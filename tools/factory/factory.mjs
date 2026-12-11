@@ -14,6 +14,7 @@ const scripts = {
   sweep: 'sweep/sweep.mjs',
   census: 'census/census.mjs',
   conduct: 'conduct/conduct.mjs',
+  autonomy: 'conduct/autonomy.mjs',
   plan: 'conduct/conduct.mjs',
   attest: 'attest/attest.mjs',
   dispatch: 'dispatch/dispatch.mjs',
@@ -22,11 +23,11 @@ const scripts = {
 };
 scripts.board = 'board/cli.mjs';
 
-function runScript(command, args) {
+function runScript(command, args, script = scripts[command]) {
   if (command === 'plan') args = ['--plan', ...args];
-  const file = fileURLToPath(new URL(scripts[command], import.meta.url));
+  const file = fileURLToPath(new URL(script, import.meta.url));
   const result = spawnSync(process.execPath, [file, ...args], { windowsHide: true, stdio: 'inherit' });
-  if (result.error) throw new FactoryError(`Cannot run ${scripts[command]}: ${result.error.message}`);
+  if (result.error) throw new FactoryError(`Cannot run ${script}: ${result.error.message}`);
   process.exitCode = result.status ?? 2;
 }
 
@@ -231,6 +232,10 @@ function main(args) {
   const leading = args[0] === '--root' ? args.splice(0, 2)
     : args[0]?.startsWith('--root=') ? args.splice(0, 1) : [];
   const command = args.shift();
+  if (command === 'autonomy' && ['pack', 'replay'].includes(args[0])) {
+    const subcommand = args.shift();
+    return runScript(subcommand, [...leading, ...args], `conduct/${subcommand}.mjs`);
+  }
   if (Object.hasOwn(scripts, command)) return runScript(command, [...leading, ...args]);
   if (command === 'ledger') return ledger(args.shift(), [...leading, ...args]);
   if (command === 'logs') return logs([...leading, ...args]);

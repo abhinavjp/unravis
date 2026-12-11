@@ -272,6 +272,11 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 	if poll <= 0 {
 		poll = exclusivePoll
 	}
+	if err := yieldToForeignWaiter(ctx, path, poll); err != nil {
+		return nil, err
+	}
+	removeWaiter := func() {}
+	defer func() { removeWaiter() }()
 	mine := fmt.Sprintf("%d %d", os.Getpid(), exclusiveNow().Unix())
 	info := func() WaitInfo { return WaitInfo{Resource: name, LockFile: path, Holder: readHolder(path)} }
 	for {
@@ -309,6 +314,7 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 				return nil, &StaleLockError{WaitInfo: w, Reason: reason}
 			}
 		}
+		removeWaiter = registerWaiter(path) // stands in line; the file is refreshed on every look
 		rep.report(info)
 		now := exclusiveNow()
 		if o.MaxWait > 0 && now.Sub(rep.start) >= o.MaxWait {

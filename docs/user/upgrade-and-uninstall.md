@@ -54,7 +54,7 @@ The pictures below were taken from a real update from rc.79 to rc.81 on Windows,
 
    ![Unravis after the update, with the version label rc.81 and the line Updated to 0.1.0-rc.81, light](update-guide-images/update-6-updated-light.png)
 
-7. **Read what changed.** In the Updates panel press **See what's new** under **Release notes**. A short tour lists what is new in this version. **See all as a list** shows everything on one page, and **Got it** closes it. The same notes stay under **Update history**.
+7. **Read what changed.** In the Updates panel press **See what's new** under **Release notes**. The window shows short headlines and highlights, with **Scroll for more** when a slide has more text. Use **See earlier versions** or **See the full list** to move from the tour to the list, then **Open Update history** for older releases. **Got it** closes the window.
 
    ![The What's new window for rc.81, light](update-guide-images/update-7-whats-new-light.png)
 

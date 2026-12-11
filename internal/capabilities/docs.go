@@ -117,7 +117,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
 	},
 	"blackbox_get_coverage": {
-		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale when the newest record is older than 5 minutes.",
+		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale (host metrics and processes: newest record older than 5 minutes; events and sql: only when the host heartbeat is stale).",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01"}`,
 		Limits:  []string{"id or host, not both; neither lists every Blackbox from the recorders' own status", "the detail reads the last 24 hours and uses up to 3 Blackbox calls", "at most 6 Blackbox calls a minute, one at a time"},

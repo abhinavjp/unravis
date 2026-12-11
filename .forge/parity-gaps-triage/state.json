@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "item": "parity-gaps-triage",
+  "title": "CLI, MCP and Code Mode gaps: triage, MoSCoW, phases",
+  "stage": "discover",
+  "stages": {
+    "discover": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-10T19:59:06.527Z"
+    },
+    "prototype": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T19:59:06.527Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T19:59:06.527Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T19:59:06.527Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T19:59:06.527Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T19:59:06.527Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T19:59:06.527Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-10T19:59:06.527Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-10T19:59:06.527Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "CLI, MCP and Code Mode gaps: triage, MoSCoW, phases"
+    }
+  ]
+}

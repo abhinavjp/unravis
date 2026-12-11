@@ -11,7 +11,7 @@ export async function observe({ budgetMs = 60000, readers = {}, runner, hubs } =
   const budget = new Budget(budgetMs);
   runner ??= createRunner({ budget });
   const run = (fn, timeoutMs = 15000) => guard(fn, { budget, timeoutMs });
-  const githubPromise = run(() => (readers.github ?? readGithub)({ runner }), 30000);
+  const githubPromise = run(() => (readers.github ?? readGithub)({ runner, closedHorizonDays: 7 }), 30000);
   // Each hub has its own guard below (bounded by the budget): an outer guard would fire first and hide a healthy hub.
   const hubPromise = (async () => {
     let sources = hubs;

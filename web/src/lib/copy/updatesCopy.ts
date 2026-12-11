@@ -105,16 +105,22 @@ export const UPD_TEXT = {
   tourSubSince: (last: string, n: number) => 'You last read the notes for ' + last + ', so this covers ' + n + ' versions.',
   tourSubOne: 'Here is what changed in this version.',
   tourNew: (version: string) => 'New in ' + version,
+  tourFrom: (version: string) => 'From ' + version,
   tourCount: (i: number, n: number) => i + ' of ' + n,
   tourAlso: (version: string) => 'Also in ' + version,
   tourBack: 'Back',
   tourNext: 'Next',
   tourDone: 'Got it',
-  tourList: 'See all as a list',
+  tourList: 'See the full list',
+  tourEarlier: 'See earlier versions',
+  tourListTitle: (n: number) => 'Changes in the last ' + n + (n === 1 ? ' version' : ' versions'),
   tourTour: 'Back to the tour',
   tourClose: 'Close',
   tourEmpty: 'The notes for this version are not in this copy of Unravis.',
-  tourOlder: (n: number) => n + ' older versions are in the Update history.',
+  tourEmptyAction: 'Open Updates to read the release notes.',
+  tourOpenUpdates: 'Open Updates',
+  tourOlder: (n: number) => 'Open Update history (' + n + ' older versions)',
+  tourScrollMore: 'Scroll for more',
   before: 'Before',
   after: 'After',
   imageMissing: 'The picture is not available.'
@@ -127,12 +133,12 @@ export function updatesSentences(): string[] {
     t.intro, t.channelHelp, t.notesCurrentHelp, t.notesMissing, t.checkAutoHelp + t.checkAutoOff, t.checkAutoHelp + t.checkAutoPaused,
     t.installAutoOn, t.installAutoOff, t.settingsError, t.historyEmpty, t.allChangesHelp, t.noNotesYet, t.readNotes,
     t.installingSub, t.installingAutoSub, t.failedHelp, ...Object.values(t.statusSub), ...Object.values(t.statusTitle),
-    t.readySub, t.autowaitSub, t.tourSubOne, t.tourEmpty, t.imageMissing,
+    t.readySub, t.autowaitSub, t.tourSubOne, t.tourEmpty, t.tourEmptyAction, t.imageMissing,
     t.historySub(16), t.notesUnread(3), t.notesUnreadHelp('rc.60'), t.notesCurrent('rc.63'),
     t.pendingNotes('rc.63'), t.pendingFailed('rc.62', 'rc.63'), t.available('rc.63'), t.availableSub('rc.62'), t.ready('rc.63'),
     t.uptodateSub('rc.63'), t.heldSub('rc.62', 'updates are paused'), t.confirmTitle('rc.63'), ...t.confirmPoints('rc.62', 'rc.63'),
     t.installingTitle('rc.63'), t.failedTitle('rc.63'), t.failedSub('rc.62'), t.tourTitleUpdated('rc.63'), t.tourTitleOpen('rc.63'),
-    t.tourSubSince('rc.60', 3), t.tourOlder(5), ...INSTALL_STEPS
+    t.tourSubSince('rc.60', 3), t.tourListTitle(3), t.tourOlder(5), t.tourScrollMore, ...INSTALL_STEPS
   ];
   return list;
 }

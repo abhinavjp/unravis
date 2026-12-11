@@ -17,6 +17,17 @@ const (
 // BlackboxStaleAfter is how old the newest record of a data type may be before the type is stale.
 const BlackboxStaleAfter = bbStaleAfter
 
+// BlackboxTypeStale reports whether one coverage data type is stale at now.
+// host_metrics and processes are stale when their newest record is older than BlackboxStaleAfter (or missing).
+// events and sql are sparse, so they are stale only when the host heartbeat (hostLast) is stale.
+func BlackboxTypeStale(kind string, last, hostLast *time.Time, now time.Time) bool {
+	ref := last
+	if kind == BlackboxTypeEvents || kind == BlackboxTypeSQL {
+		ref = hostLast
+	}
+	return ref == nil || now.Sub(*ref) > bbStaleAfter
+}
+
 // BlackboxRecordID is bbRecID: the Blackbox id, a kind and the record's UTC time, plus a short hash of text that tells two records of the
 // same kind and time apart.
 func BlackboxRecordID(id, kind string, t time.Time, disc string) string {

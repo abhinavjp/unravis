@@ -93,8 +93,12 @@ function fixture(t, { level = 0, evidence = true, files = ['docs/notes/a.md'] } 
   };
   const githubRunner = { gh: async ([, endpoint]) => {
     if (endpoint.startsWith('repos/{owner}/{repo}/pulls?')) {
-      const page = Number(new URL(`https://example.test/${endpoint}`).searchParams.get('page'));
-      return { value: JSON.stringify(pulls.slice((page - 1) * 20, page * 20)) };
+      const query = new URL(`https://example.test/${endpoint}`).searchParams;
+      const page = Number(query.get('page'));
+      const size = Number(query.get('per_page') ?? 20);
+      // The observer lists open and closed pulls separately; every fixture pull is open.
+      const rows = query.get('state') === 'closed' ? [] : pulls;
+      return { value: JSON.stringify(rows.slice((page - 1) * size, page * size)) };
     }
     if (endpoint.includes('/check-runs?')) return { value: JSON.stringify({ check_runs: [] }) };
     if (endpoint.includes('/statuses?')) return { value: '[]' };

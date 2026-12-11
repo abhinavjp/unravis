@@ -78,11 +78,11 @@ func bbLag(now time.Time, last *time.Time) *int {
 	return &s
 }
 
-// bbCoverageType fills the derived fields (lag, stale) of one data type. A type with no record is stale: nothing is not fresh.
-func bbCoverageType(now time.Time, t BlackboxCoverageType) BlackboxCoverageType {
+// bbCoverageType fills the derived fields (lag, stale) of one data type.
+func bbCoverageType(now time.Time, hostLast *time.Time, t BlackboxCoverageType) BlackboxCoverageType {
 	t.First, t.Last = utcPtr(t.First), utcPtr(t.Last)
 	t.LagSeconds = bbLag(now, t.Last)
-	t.Stale = t.Last == nil || now.Sub(*t.Last) > bbStaleAfter
+	t.Stale = BlackboxTypeStale(t.Type, t.Last, hostLast, now)
 	return t
 }
 
@@ -100,7 +100,7 @@ func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any
 	}
 	now := b.now().UTC()
 	var items []BlackboxCoverageItem
-	note := "Times are RFC3339 UTC. stale is true when the newest record of that data type is more than 5 minutes old, or when nothing was recorded. A coverage recordId names this one read (it holds the time of the read), so it is not the same on the next read. "
+	note := "Times are RFC3339 UTC. host_metrics and processes are stale when their newest record is more than 5 minutes old, or when nothing was recorded; events and sql are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. A coverage recordId names this one read (it holds the time of the read), so it is not the same on the next read. "
 	if target.ID == "" {
 		list, _, err := b.bbItems(ctx)
 		if err != nil {
@@ -130,12 +130,13 @@ func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
 	if f := it.Facts; f != nil {
 		host.Recorded, host.First, host.Last, host.Gaps = f.LastSample != nil, f.FirstSample, f.LastSample, f.Gaps
 		out.RetainedFrom, out.Gaps = utcPtr(f.FirstSample), f.Gaps
-		if f.SQL != nil && f.SQL.Enabled {
-			sql := BlackboxCoverageType{Type: bbTypeSQL, Recorded: f.SQL.LastOK != nil, Last: f.SQL.LastOK}
-			out.DataTypes = append(out.DataTypes, bbCoverageType(now, sql))
-		}
 	}
-	out.DataTypes = slices.Insert(out.DataTypes, 0, bbCoverageType(now, host))
+	host = bbCoverageType(now, host.Last, host)
+	out.DataTypes = append(out.DataTypes, host)
+	if f := it.Facts; f != nil && f.SQL != nil && f.SQL.Enabled {
+		sql := BlackboxCoverageType{Type: bbTypeSQL, Recorded: f.SQL.LastOK != nil, Last: f.SQL.LastOK}
+		out.DataTypes = append(out.DataTypes, bbCoverageType(now, host.Last, sql))
+	}
 	out.SQL, out.Retention = bbCoverageSQL(&it), bbCoverageRetention(now, it.Facts)
 	out.Newest = out.DataTypes[0].Last
 	out.LagSeconds = out.DataTypes[0].LagSeconds
@@ -189,6 +190,7 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	// Nothing that was recorded in the last bbTailWindow is missing from the tail read, so a bucket of the long read is never newer than its start.
 	tailStart := now.Add(-bbTailWindow)
 	out.DataTypes = make([]BlackboxCoverageType, 0, len(kinds))
+	var hostLast *time.Time
 	for _, kind := range kinds {
 		ct := BlackboxCoverageType{Type: kind}
 		// The recorder's own first and last sample times are exact. They belong to the host sample, the unit every other type rides on, so
@@ -225,7 +227,10 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 		if len(longTimes[kind]) > 0 {
 			ct.Gaps = len(bbStretches(t.ID, "typegap", kind, longTimes[kind], gapStart, we, long.BucketSeconds))
 		}
-		out.DataTypes = append(out.DataTypes, bbCoverageType(now, ct))
+		if kind == bbTypeHost {
+			hostLast = ct.Last
+		}
+		out.DataTypes = append(out.DataTypes, bbCoverageType(now, hostLast, ct))
 	}
 	out.Truncated = long.Truncated || tail.Truncated
 	out.Gaps, out.BucketSeconds = len(long.Gaps), long.BucketSeconds

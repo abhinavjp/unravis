@@ -135,3 +135,5 @@ node tools/factory/board/test-parity.mjs
 node tools/prototypes/test-factory-board-gate.mjs
 node tools/factory/board/test-actions.mjs
 node tools/factory/board/test-board-records.mjs
+node tools/factory/conduct/test-pack.mjs
+node tools/factory/conduct/test-replay.mjs
