@@ -12,9 +12,9 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 | Doctor | `unravis-blackbox doctor [--json]`: 12 read-only checks (elevation, host service, recording, settings, SQL service / reader / port / install record, Mongo, Redis, program-folder rights, leftovers) that name the real reason and the ordered fix steps. Never changes anything. | [#930](https://github.com/abhinavjp/unravis/pull/930), [#933](https://github.com/abhinavjp/unravis/pull/933) |
 | Recording self-repair | The recorder notices a deleted recording folder, manifest or open hour file while running, rebuilds them, drops entries for files that are gone, and records one throttled note | [#932](https://github.com/abhinavjp/unravis/pull/932) |
 | Setup knows the SQL service | Upgrade stops, re-grants and restarts it only if it was running; uninstall removes it (also when the host service or settings are gone); elevation check counts it; every fix text names a command that still exists | [#931](https://github.com/abhinavjp/unravis/pull/931) |
-| Doctor doors | App route `GET /api/blackbox/this-pc/doctor`, CLI `unravis blackbox doctor`, MCP tool `blackbox_doctor`, Code Mode binding. AI hosts get only the doctor's closed-catalogue sentences (no account names, paths or raw error text). No UI yet. | [#934](https://github.com/abhinavjp/unravis/pull/934) (see status in section 5) |
-| Settings last-known-good | A damaged `blackbox.json` no longer ends recording: the service starts from the last settings that ran healthy (or the previous copy), listens on this PC only, and records a visible note | [#935](https://github.com/abhinavjp/unravis/pull/935) (see section 5) |
-| Clean-machine break-it harness | GitHub-hosted `windows-2022` workflow `blackbox-reliability` that installs the real distributed recorder, then breaks it 19 ways and records evidence. Refuses to run anywhere else. | [#929](https://github.com/abhinavjp/unravis/pull/929) |
+| Doctor doors | App route `GET /api/blackbox/this-pc/doctor`, CLI `unravis blackbox doctor`, MCP tool `blackbox_doctor`, Code Mode binding. AI hosts get only the doctor's closed-catalogue sentences (no account names, paths or raw error text). No UI yet. | [#934](https://github.com/abhinavjp/unravis/pull/934) (merged) |
+| Settings last-known-good | A damaged `blackbox.json` no longer ends recording: the service starts from the last settings that ran healthy (or the previous copy), listens on this PC only, and records a visible note | [#935](https://github.com/abhinavjp/unravis/pull/935) (merged) |
+| Clean-machine break-it harness | GitHub-hosted `windows-2022` workflow `blackbox-reliability` that installs the real distributed recorder, then breaks it 19 ways and records evidence. Refuses to run anywhere else. | [#929](https://github.com/abhinavjp/unravis/pull/929) (merged) |
 
 ## 2. PROVED (with evidence)
 
@@ -52,11 +52,13 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 | The web shows the new `settings-fallback` and repair notes with a generic title; the status screen has no doctor view | UI | BL-1101 and a label item, both need the prototype pipeline |
 | Doctor does not yet report "running on last-known-good settings" | doctor | BL-1104 |
 
-## 5. State at the time of writing (11 Dec 2026, 18:15 UTC)
+## 5. State at the time of writing (11 Dec 2026, 19:25 UTC)
 
-- Merged into `develop`: 928, 930, 931, 932, 933, 934 (doctor doors, merge 9e6d95508).
-- Not merged, blocked by CI only: 935 (settings last-known-good) and 929 (harness). Both finished with the required check `fast-build` red because a Windows or Linux test shard was cancelled at the 8-minute job limit on two attempts (runs [48841593302](https://github.com/abhinavjp/unravis/actions/runs/48841593302) and [48839970726](https://github.com/abhinavjp/unravis/actions/runs/48839970726)); no test failed. 929's hosted reliability job passed on its head commit ([48839970949](https://github.com/abhinavjp/unravis/actions/runs/48839970949)). Until they merge, harness scenario R04 stays a named known gap (FM-032) and the clean-machine harness is not yet on `develop`.
-- Release gate recommendation: do not ship an rc that contains the doctor without 935 (a corrupt settings file otherwise still stops recording); make `blackbox-reliability` a pre-promote check (BL-1102) once the shard-timeout problem is fixed.
+- Merged into `develop`: 928, 930, 931, 932, 933, 934 (doctor doors, 9e6d95508), 929 (clean-machine harness, 766288d3c; merged from the cloud by mistake, the merger shown on GitHub is not abhinavjp), 935 (settings last-known-good, 0e126ac2a; CI run [48855231538](https://github.com/abhinavjp/unravis/actions/runs/48855231538)).
+- Open: [938](https://github.com/abhinavjp/unravis/pull/938) (enable-sql health check on every enable path; SQL reader keeps retrying connection trouble; independent review done and fixed) and [939](https://github.com/abhinavjp/unravis/pull/939) (harness R04 must pass now that 935 is merged; its hosted run decides).
+- A real defect found by CI on 935: the host test rig could not start the recorder on Linux (default Windows log folders are refused there), which made one test hang the Linux shard for 8 minutes on four attempts. Fixed (rig starts on Linux, a stuck tick now fails in 30 s with the recorder's own error); the shard timeouts were not shard weight.
+- Built and waiting for owner approval before any real UI: the doctor screen prototype (BL-1101), journey version in progress.
+- Release gate recommendation: do not ship an rc without 935 and 938; make `blackbox-reliability` a pre-promote check (BL-1102).
 
 ## 6. How to reproduce the proof
 
