@@ -2,7 +2,10 @@ package blackbox
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -20,8 +23,12 @@ const (
 )
 
 var (
-	startRetryPause = 200 * time.Millisecond
-	startRetryHook  func(attempt int)
+	startRetryPause    = 200 * time.Millisecond
+	startRetryHook     func(attempt int)
+	driveExists        = func(root string) bool { _, err := os.Stat(root); return err == nil }
+	degradedBaseConfig = Default
+	degradedFolder     = func() string { return ChooseFolder(driveExists) }
+	degradedNow        = time.Now
 )
 
 // StartSettings holds the settings loaded for a service start, whether a
@@ -34,10 +41,14 @@ type StartSettings struct {
 
 // LoadStartSettings loads the startup settings from path using
 // LoadConfigWithFallback. On a fallback start, Bind is clamped to DefaultBind
-// so a loopback hardening change is not undone.
+// so a loopback hardening change is not undone. If every saved copy fails and
+// the primary file exists, it falls back to DegradedStartSettings when safe.
 func LoadStartSettings(path string) (StartSettings, error) {
 	cfg, fellBackTo, loadErr, err := LoadConfigWithFallback(path)
 	if err != nil {
+		if s, ok := DegradedStartSettings(path, loadErr); ok {
+			return s, nil
+		}
 		return StartSettings{LoadErr: loadErr}, err
 	}
 	if fellBackTo != "" {
@@ -48,6 +59,66 @@ func LoadStartSettings(path string) (StartSettings, error) {
 		FellBackTo: fellBackTo,
 		LoadErr:    loadErr,
 	}, nil
+}
+
+// degradedManifestMaxAge is how recently the recordings folder's manifest must have been written for it to count as the folder in use
+// (a recorder rewrites it every few minutes). An old manifest may belong to a host that moved to another folder.
+const degradedManifestMaxAge = 7 * 24 * time.Hour
+
+// DegradedStartSettings builds a safe default StartSettings when path exists
+// but could not be read or validated and every saved copy also failed. It
+// succeeds only when the chosen default recordings folder holds a manifest
+// that was written recently. The name and interval come from that manifest.
+// Housekeeping is set to its widest limits (365 days, 10000 GB) so a start on
+// defaults never deletes recordings made under the real settings; the free
+// space rule still protects the drive.
+func DegradedStartSettings(path string, loadErr error) (StartSettings, bool) {
+	if errors.Is(loadErr, os.ErrNotExist) {
+		return StartSettings{}, false
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return StartSettings{}, false
+	}
+	cfg := degradedBaseConfig()
+	cfg.Folder = degradedFolder()
+	info, err := os.Stat(cfg.Folder)
+	if err != nil || !info.IsDir() {
+		return StartSettings{}, false
+	}
+	raw, err := os.ReadFile(filepath.Join(cfg.Folder, ManifestName))
+	if err != nil {
+		return StartSettings{}, false
+	}
+	var m Manifest
+	if json.Unmarshal(raw, &m) != nil || m.Updated.IsZero() || degradedNow().Sub(m.Updated) > degradedManifestMaxAge {
+		return StartSettings{}, false
+	}
+	name := m.Name
+	if name == "" || len(name) > maxNameLen || !nameRe.MatchString(name) {
+		name, _ = os.Hostname()
+	}
+	if name == "" || len(name) > maxNameLen || !nameRe.MatchString(name) {
+		name = "this-pc"
+	}
+	cfg.Name = name
+	cfg.Bind = DefaultBind
+	cfg.KeepDays = maxKeepDays
+	cfg.MaxGB = maxMaxGB
+	if m.IntervalSeconds > 0 {
+		kept := cfg.IntervalSeconds
+		cfg.IntervalSeconds = m.IntervalSeconds
+		if cfg.Validate() != nil {
+			cfg.IntervalSeconds = kept // only the allowed steps are kept; anything else goes back to the default
+		}
+	}
+	if err := cfg.Validate(); err != nil {
+		return StartSettings{}, false
+	}
+	return StartSettings{
+		Config:     cfg,
+		FellBackTo: "defaults",
+		LoadErr:    loadErr,
+	}, true
 }
 
 // PromoteWhenHealthy schedules WriteLastKnownGood(path, s.Config) after after
@@ -77,8 +148,9 @@ func (s StartSettings) PromoteWhenHealthy(path string, after time.Duration, runn
 
 // LoadConfigWithFallback loads the settings file at path, retrying the primary
 // file up to 3 attempts with a short pause between attempts. If loading or
-// validation still fails, it keeps that error as loadErr and tries path+".lkg"
-// then path+".bak" in order. It never writes or deletes any file.
+// validation still fails, it keeps that error as loadErr and tries path+".lkg",
+// path+".bak", and PublicConfigPath() in order. It never writes or deletes any
+// file.
 func LoadConfigWithFallback(path string) (cfg Config, fellBackTo string, loadErr error, err error) {
 	for attempt := 0; attempt < primaryLoadAttempts; attempt++ {
 		if attempt > 0 {
@@ -94,18 +166,41 @@ func LoadConfigWithFallback(path string) (cfg Config, fellBackTo string, loadErr
 			return cfg, "", nil, nil
 		}
 	}
-	for _, cand := range []struct {
-		kind   string
-		suffix string
+	candidates := []struct {
+		kind string
+		path string
 	}{
-		{kind: "lkg", suffix: LastKnownGoodSuffix},
-		{kind: "bak", suffix: ".bak"},
-	} {
-		if c, cerr := LoadConfig(path + cand.suffix); cerr == nil {
+		{kind: "lkg", path: path + LastKnownGoodSuffix},
+		{kind: "bak", path: path + ".bak"},
+	}
+	if p := PublicConfigPath(); p != "" {
+		candidates = append(candidates, struct {
+			kind string
+			path string
+		}{kind: "this-pc", path: p})
+	}
+	for _, cand := range candidates {
+		if c, cerr := LoadConfig(cand.path); cerr == nil {
 			return c, cand.kind, loadErr, nil
 		}
 	}
 	return Config{}, "", loadErr, loadErr
+}
+
+// EnsureLastKnownGood writes cfg to path+LastKnownGoodSuffix when that copy does
+// not yet exist, returning true if it wrote the file. When a copy already
+// exists, it does nothing and returns false, nil.
+func EnsureLastKnownGood(path string, cfg Config) (wrote bool, err error) {
+	lkgPath := path + LastKnownGoodSuffix
+	if _, err := os.Stat(lkgPath); err == nil {
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	if err := WriteLastKnownGood(path, cfg); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // WriteLastKnownGood writes cfg atomically to path+LastKnownGoodSuffix with
@@ -124,13 +219,17 @@ func WriteLastKnownGood(path string, cfg Config) error {
 }
 
 // SettingsFallbackDetail returns the fixed event detail sentence for the given
-// fallback kind ("lkg" or "bak").
+// fallback kind ("lkg", "bak", "this-pc", or "defaults").
 func SettingsFallbackDetail(kind string) string {
 	switch kind {
 	case "lkg":
 		return "The settings file could not be read, so the recorder started with the last settings that worked. Fix or restore blackbox.json, then restart the recorder." + fallbackLoopbackNotice
 	case "bak":
 		return "The settings file could not be read, so the recorder started with the copy from before the last change (blackbox.json.bak). Fix or restore blackbox.json, then restart the recorder." + fallbackLoopbackNotice
+	case "this-pc":
+		return "The settings file could not be read, so the recorder started with the settings copy kept for Scan this PC. Fix or restore blackbox.json, then restart the recorder." + fallbackLoopbackNotice
+	case "defaults":
+		return "The settings file could not be read and no saved copy exists, so the recorder started with its default settings and is still recording to its existing folder. Nothing is deleted while it runs like this. Fix or restore blackbox.json, then restart the recorder. Check the settings after restoring: port, retention and which servers are recorded may differ." + fallbackLoopbackNotice
 	default:
 		return ""
 	}

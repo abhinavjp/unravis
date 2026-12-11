@@ -46,6 +46,7 @@ $scenarioOrder = @(
     'Invoke-ScenarioR08',
     'Invoke-ScenarioR03',
     'Invoke-ScenarioR04',
+    'Invoke-ScenarioR04b',
     'Invoke-ScenarioR05Group',
     'Invoke-ScenarioR06',
     'Invoke-ScenarioR09',

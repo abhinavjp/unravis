@@ -31,7 +31,7 @@ func (t *Txn) record(u Undo) error {
 	if u.Kind == UndoBlackbox && u.Dir != "" {
 		// Settings, key and program files already in the Blackbox folder are copied to the backup folder first, so the rollback puts
 		// them back instead of deleting them. Their entries come before this one, so they are undone after it.
-		for _, name := range []string{blackbox.KeyFileName, blackbox.ConfigFileName, blackbox.ConfigFileName + ".bak", blackbox.InstalledExeName} {
+		for _, name := range []string{blackbox.KeyFileName, blackbox.ConfigFileName, blackbox.ConfigFileName + ".bak", blackbox.ConfigFileName + blackbox.LastKnownGoodSuffix, blackbox.InstalledExeName} {
 			had, err := t.keepCopy(filepath.Join(u.Dir, name), "Blackbox file")
 			if err != nil {
 				return err
