@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "headline": "MongoDB card shows an accepted other server",
+  "highlights": [
+    {
+      "label": "MongoDB",
+      "text": "When this PC reads another server's MongoDB, the card now says so with a small mark: Another server (accepted)."
+    },
+    {
+      "label": "MongoDB",
+      "text": "The MongoDB page says which address it reads, how the connection is encrypted and when you accepted it."
+    }
+  ],
+  "changes": [
+    "The page also reminds you that processor and disk figures are still this PC's."
+  ]
+}

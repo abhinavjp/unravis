@@ -5,6 +5,7 @@
   import type { AreaCard } from '../lib/blackboxAreas';
   import { detailSay, statusFacts, isDatabase, type Checked, type Mode, type Next, type RecorderMode, type SessionState } from '../lib/blackboxDetail';
   import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
+  import { mongoRemoteLine } from '../lib/blackboxMongo';
   import Lead from './BlackboxStatusLead.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
   import Keep from './BlackboxStatusKeep.svelte';
@@ -30,6 +31,7 @@
   const capture = $derived(local && pc.installed && (id === 'recorder' || isDatabase(id) && (!!next || mode === 'ok' || mode === 'saved')));
   let driveFree = $state<number>();
   const facts = $derived(statusFacts(card, item, pc, mode, rec, zone, when, session, driveFree));
+  const remoteLine = $derived(mongoRemoteLine(pc, when));
   const say = $derived(detailSay(card, item, pc, mode, rec));
   const drive = $derived(/^([a-z]):/i.exec(settings?.folder ?? (item.kind === 'url' ? '' : item.location))?.[1] ?? '');
   $effect(() => {
@@ -69,6 +71,7 @@
   {#if guide}{@render guide()}{:else if fixed}
     <p class="g-fixed" id="g-fixed" tabindex="-1"><Icon kind="good" /><span>{fixed}</span></p>
   {/if}
+  {#if local && id === 'mongo' && remoteLine}<p data-testid="bb-mongo-remote">{remoteLine}</p>{/if}
   {#if local && id === 'sql' && mode === 'grant' && card.word === T.noLogin}<p class="hint whole-hint">{T.wholeHint.sql}</p>{/if}
   {#if id === 'disk' && card.disks}
     <DisksList summary={card.disks} local={local && !!disks} onChange={() => void picker?.show?.()} />

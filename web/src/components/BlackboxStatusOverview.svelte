@@ -30,7 +30,7 @@
     <li data-card={card.id}>
       <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'} class:off={!!card.off} class:stale={card.stale}
         data-act="goto" data-to="detail" data-id={card.id} data-key={'card:' + card.id} onclick={() => onOpen(card.id)}>
-        <span class="card-top"><span>{card.title}</span><span class="chev"><Icon kind="chev" /></span></span>
+        <span class="card-top"><span>{card.title}</span>{#if card.mark}<span class="mark">{card.mark}</span>{/if}<span class="chev"><Icon kind="chev" /></span></span>
         {#if card.unknown}<Chip tone="idle" word={card.word} card />
         {:else if card.stale}<Chip tone="idle" word={RESTART.lastKnown(card.word)} card />
         {:else}<Chip tone={card.tone} word={card.word} card />{/if}
@@ -68,6 +68,7 @@
   .card.bad { --problem: var(--bad); } .card.warn { --problem: var(--warn); }
   .card-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text); font-size: 14px; font-weight: 600; }
   .card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; align-self: start; }
+  .mark { flex: none; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; font-weight: 400; line-height: 1.6; color: var(--text-2); white-space: nowrap; }
   .chev { margin-left: auto; display: inline-flex; color: var(--text-2); }
   .card:hover .chev { color: var(--text); }
   @media (max-width: 859px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

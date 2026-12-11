@@ -112,6 +112,9 @@ export interface BlackboxItem {
   restartNote?: string;
 }
 
+/** Go: statuscards.MongoAcceptedRemote. `address` is host:port; `tlsMode` (off, system, custom, insecure) and `acceptedAt` (RFC 3339, UTC) are left out when the app cannot tell them. */
+export interface MongoAcceptedRemote { address: string; tlsMode?: string; acceptedAt?: string }
+
 export interface ThisPc {
   available: boolean;
   scanned: boolean;
@@ -175,6 +178,8 @@ export interface ThisPc {
   mongoWide?: boolean;
   /** Time of the last good MongoDB read. */
   mongoLastOK?: string;
+  /** Present only while the recorder's saved MongoDB connection is a pinned other server (BL-1040). Never holds a login or the pinned IP. */
+  mongoAcceptedRemote?: MongoAcceptedRemote;
   name?: string;
   folder?: string;
   port?: number;

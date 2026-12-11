@@ -9,7 +9,7 @@ import { diskSummary, type DiskSummary, type DisksStatus } from './blackboxDisks
 
 export type StatusArea = Exclude<TechCard['id'], 'sites'>;
 /** `off` marks a card that is off by choice ('off') or was never set up ('setup'): grey, never counted (DEV-12). */
-export type AreaCard = TechCard & { id: StatusArea; off?: 'off' | 'setup'; /** While the recorder restarts: the card shows its last reading ("Last known: ..."). `unknown` is a part that was not set up and cannot be checked now. */ stale?: boolean; unknown?: boolean; /** The Disk space card when more than one drive or path is watched (FID-22). */ disks?: DiskSummary };
+export type AreaCard = TechCard & { id: StatusArea; off?: 'off' | 'setup'; /** While the recorder restarts: the card shows its last reading ("Last known: ..."). `unknown` is a part that was not set up and cannot be checked now. */ stale?: boolean; /** A small word beside the title (BL-1040: "Another server (accepted)" on MongoDB). */ mark?: string; unknown?: boolean; /** The Disk space card when more than one drive or path is watched (FID-22). */ disks?: DiskSummary };
 export const isOff = (c: AreaCard): boolean => c.off !== undefined;
 
 const DISK_WARN_PERCENT = 20;
@@ -105,12 +105,16 @@ function databaseCard(id: 'sql' | 'redis' | 'mongo', title: string, card: TechCa
   return { ...card, id };
 }
 
+/** The small mark on the MongoDB card while this PC reads a pinned other server (BL-1040). */
+const mongoMark = (item: BlackboxItem, pc: ThisPc): string | undefined => item.thisPc && pc.mongoAcceptedRemote?.address ? T.mongoRemoteMark : undefined;
+
 /** The eight overview cards stay in place when a reading is missing. */
 export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string, zoneName: string, session?: SessionState, disks?: { disks?: DisksStatus } | null, now?: number): AreaCard[] {
   const db = techCards(item, pc, when);
   const pick = (id: 'sql' | 'redis' | 'mongo', title: string): AreaCard => {
     const { off, ...plain } = databaseCard(id, title, db.find((c) => c.id === id), item, pc);
-    const base: AreaCard = plain;
+    const mark = id === 'mongo' ? mongoMark(item, pc) : undefined;
+    const base: AreaCard = mark ? { ...plain, mark } : plain;
     const state = session?.db?.[id];
     if (state === 'untested') return { ...base, tone: 'idle', word: DETAIL.unchecked, note: id === 'sql' ? DETAIL.uncheckedSql : DETAIL.uncheckedDb };
     if (state === 'noaccess' || id === 'sql' && item.thisPc && pc.sqlState === 'needs-grant') {

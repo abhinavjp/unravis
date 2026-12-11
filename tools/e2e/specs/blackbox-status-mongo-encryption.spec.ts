@@ -1,5 +1,5 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, TYPED, openArea, openStatus, stubWorld, wholeDialog } from '../support/bbStatus';
+import { SIZES, TYPED, card, openArea, openStatus, stubWorld, wholeDialog } from '../support/bbStatus';
 
 // BL-1040: MongoDB on this PC, the Encryption choice and the "another server" warning. The routes are stubbed on the demo lane: nothing
 // reaches a real server, and the typed password is a stand-in. The warning answers are the server's own shape: reason, what, warning, acceptToken.
@@ -128,6 +128,19 @@ for (const size of SIZES) {
       expect(sent.credential.at(-1)).toMatchObject({ tlsMode: 'custom', caCertificatePath: 'C:\\certs\\ca.pem', acceptRemote: true });
       await expect(dlg.locator('#next-step')).toContainText('Saved.');
       await expect(dlg.getByTestId('bb-audit-line')).toContainText('The audit entry could not be written.');
+    });
+
+    test(`BL-1040 Mongo: an accepted other server is marked on the card and explained in the detail (${size.name})`, async ({ page }) => {
+      const world = await stubWorld(page, 'mongo', { ok: true });
+      world.patch = { mongoAcceptedRemote: { address: REMOTE, tlsMode: 'system', acceptedAt: '2026-12-03T16:14:00Z' } };
+      const pop = await openStatus(page, 'web-a');
+      await expect(card(pop, 'mongo')).toContainText('Another server (accepted)');
+      await expect(card(pop, 'redis')).not.toContainText('Another server (accepted)');
+      const area = await openArea(pop, 'mongo');
+      await expect(area.getByTestId('bb-mongo-remote')).toContainText('This PC reads ' + REMOTE + ' over the network.');
+      await expect(area.getByTestId('bb-mongo-remote')).toContainText('Encryption on, checked with this PC');
+      await expect(area.getByTestId('bb-mongo-remote')).toContainText('Processor and disk figures are still this PC\u2019s.');
+      await expect(area.getByTestId('bb-mongo-remote')).toContainText('Accepted on 3 Dec.');
     });
 
     test(`BL-1040 Mongo: a failed Encryption stage shows the server's own sentence and says nothing was saved (${size.name})`, async ({ page }) => {

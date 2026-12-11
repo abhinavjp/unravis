@@ -1,5 +1,7 @@
 import type { MongoCredentialRequest, MongoTlsMode, ThisPc } from './blackbox';
 import { MONGOC_TEXT } from './copy/blackboxMongoCopy';
+import { BBA_TEXT } from './copy/blackboxAreasCopy';
+import { FORM } from './copy/blackboxConnectionCopy';
 
 /** The reason the server gives when the account can write and the first save needs the "I accept this" tick. */
 export const MONGO_ROLE_TOO_WIDE = 'mongo-role-too-wide';
@@ -108,4 +110,16 @@ export function mongoSavedBody(savedId: string, storedTls: string, acceptToken?:
   if (storedTls === 'off') body.tlsMode = 'off';
   if (acceptToken) { body.acceptRemote = true; body.acceptToken = acceptToken; }
   return body;
+}
+
+/**
+ * The BL-1040 paragraph of the MongoDB detail: only while the saved connection is a pinned other server. The Encryption words are the form's;
+ * a mode this app does not know, or a date that is missing, is left out, never guessed. `when` is the screen's time helper: only its date part is shown.
+ */
+export function mongoRemoteLine(pc: Partial<ThisPc> | undefined, when: (iso: string) => string): string {
+  const r = pc?.mongoAcceptedRemote;
+  if (!r || typeof r.address !== 'string' || r.address === '') return '';
+  const encryption = r.tlsMode && Object.prototype.hasOwnProperty.call(FORM.encWords, r.tlsMode) ? FORM.encWords[r.tlsMode] : '';
+  const date = r.acceptedAt ? when(r.acceptedAt).split(', ')[0].trim() : '';
+  return BBA_TEXT.mongoRemote(r.address, encryption, date === '-' ? '' : date);
 }
