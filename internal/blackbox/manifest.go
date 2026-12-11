@@ -85,10 +85,11 @@ const (
 	// The host read (RV-BB-1): a round whose CPU, memory, disk, network and process
 	// read was slow still records the groups, and these events say so, the same way
 	// as the failure events above (first, still, recovered).
-	EventHostSlow        = "host-slow"
-	EventHostStillSlow   = "host-still-slow"
-	EventHostRecovered   = "host-recovered"
-	EventSettingsRestart = "settings-applied"
+	EventHostSlow         = "host-slow"
+	EventHostStillSlow    = "host-still-slow"
+	EventHostRecovered    = "host-recovered"
+	EventSettingsRestart  = "settings-applied"
+	EventSettingsFallback = "settings-fallback"
 	// EventDiagStopped (RV-BB-12) is raised when the diagnostics file could be
 	// neither moved nor emptied, so it stopped being written to keep it small.
 	// The detail is the fixed code "diag-log-stuck".
