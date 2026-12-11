@@ -1505,13 +1505,14 @@ const pickSel = (k) => {
 };
 const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick && !ui.fm[id].fresh); };
 const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : f.fresh ? 'The saved password is not used. Type one if it is needed.' : (dh || '') });
-const KEEP_HINT = 'Not ticked: used now, not kept.', KEEP_DONE = 'Already saved.';
+const KEEP_HINT = 'Not ticked: used now, not kept.', KEEP_ON = 'It will be in your saved list next time.', KEEP_DONE = 'Already saved.';
+const keepTxt = (f) => (f.pick ? KEEP_DONE : f.keep ? KEEP_ON : KEEP_HINT);
 /* One row above the foot buttons. Ticked and locked while a saved connection is picked. */
-const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick; return '<div class="fld save-row" style="display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-2);justify-content:flex-start;text-align:left"><label class="showpw" style="min-height:0;white-space:nowrap" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection for next time</label><span class="hint" style="white-space:nowrap" id="h-f-save-' + k + '">' + (on ? KEEP_DONE : KEEP_HINT) + '</span></div>'; };
+const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick; return '<div class="fld save-row" style="display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-2);justify-content:flex-start;text-align:left"><label class="showpw" style="min-height:0;white-space:nowrap" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection for next time</label><span class="hint" style="white-space:nowrap" id="h-f-save-' + k + '">' + keepTxt(f) + '</span></div>'; };
 /* The ready-to-copy read-only script of the guided SQL step, reused as is. */
 function sqlWinBlock() {
   const g = gs('sql'), S = gInfo('sql', { ...g, step: 1 });
-  return '<div class="fld" id="f-win"><p class="hint">The recorder signs in as ' + RECORDER_LOGIN + '. No user name or password to type.</p>' + S.fields + '<p class="g-do">' + esc(S.instr) + '</p><pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Check again</button></div></div>';
+  return '<div class="fld" id="f-win"><p class="hint">The recorder signs in as ' + RECORDER_LOGIN + '. No user name or password to type.</p>' + S.fields + '<p class="hint">Run this script only if Test only says it cannot read the health numbers.</p><p class="g-do">' + esc(S.instr) + '</p><pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Check again</button></div></div>';
 }
 function sqlForm() {
   const f = ui.fm.sql, win = f.auth === 'windows', pc = ui.who === 'pc';
@@ -1561,12 +1562,13 @@ function fmSet(id, el) {
   const m = FMID[id], f = ui.fm[m[0]];
   f[m[1]] = el.type === 'checkbox' ? el.checked : el.value; if (f.repl) { f.repl = ''; const rh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (rh && !f.fresh) rh.textContent = ''; }
   if (m[0] === 'sql') ui.sqlDraft = true;
+  if (m[1] === 'keep') { const kh = document.getElementById('h-' + id); if (kh) kh.textContent = keepTxt(f); }
   if (id === 'f-srv') { const on = document.getElementById('f-own'); if (on) on.hidden = !(f.auth === 'windows' && isOwnPc(f.srv)); }
   if ((f.pick || f.spw) && clearsPick(id, f)) {
     f.pick = ''; f.spw = false; f.fresh = true;
     /* M9: the name and Remember password belonged to the saved connection. Edited in place so the caret stays put. */
     if (m[0] === 'sql') { f.name = ''; f.rem = false; const nm = document.getElementById('f-name'); if (nm) nm.value = ''; const rm = document.getElementById('f-rem'); if (rm) rm.checked = false; }
-    const sv = document.getElementById('f-save-' + m[0]); if (sv) { sv.disabled = false; sv.checked = !!f.keep; const sh = document.getElementById('h-f-save-' + m[0]); if (sh) sh.textContent = KEEP_HINT; }
+    const sv = document.getElementById('f-save-' + m[0]); if (sv) { sv.disabled = false; sv.checked = !!f.keep; const sh = document.getElementById('h-f-save-' + m[0]); if (sh) sh.textContent = keepTxt(f); }
     const fh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (fh) fh.textContent = FRESH;
     const p = document.getElementById(PICKID[m[0]] || '-'); if (p) p.value = '';
     const pw = document.getElementById(PWID[m[0]]); if (pw) pw.placeholder = '';
@@ -1931,7 +1933,7 @@ function keepConn(x) {
 const hasSaveRow = (id) => { if (id === 'sql') return true; const c = cur(), a = areas().find((q) => q.id === id); return !!(a && (a.kind === 'full' || (c && c.key === 'whole'))); };
 /* Save: back to the status list with one confirmation line. untested = the Save (still no access) button. noaccess = signed in but cannot read the numbers. */
 function applySave(x, untested, noaccess) {
-  const id = x.id, kc = hasSaveRow(id) ? (x.keep ? ' Kept for next time.' : ui.fm[id].pick ? '' : ' Not kept in the list.') : '', g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
+  const id = x.id, kc = hasSaveRow(id) ? (x.keep ? ' Kept in your saved list.' : ui.fm[id].pick ? '' : ' Not added to your saved list.') : '', g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
   let conf; delete ui.checked[id]; if (!untested && !noaccess) run.lastAt = clock();
   if (!noaccess) delete run.gd[id]; /* a saved whole connection ends any guided fix */
   if (id === 'sql') {
