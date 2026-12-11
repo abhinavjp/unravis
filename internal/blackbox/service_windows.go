@@ -39,17 +39,16 @@ func secureSDDL(usersRead bool) string {
 	return sddl
 }
 
-// SecureDir makes Administrators the owner of dir (SEC-03: an owner can always
-// change the permissions back, so a folder another account made would stay that
-// account's), gives SYSTEM and Administrators full control, removes every
-// inherited permission, and, with usersRead, lets ordinary users read and list
-// it. What is already inside gets the same rights. The folder is opened once
-// without following a link and everything is applied through that handle
-// (SEC-FIX-06); a folder owned by another account is refused (SEC-FIX-05).
-func (OSEnv) SecureDir(dir string, usersRead bool) error {
-	return secureDirHandle(dir, usersRead, true)
+// SecureDir adds the recorder entries to an existing folder.
+func (env OSEnv) SecureDir(dir string, usersRead bool) error {
+ warnings, err := env.SecureExistingDir(dir, usersRead)
+ for _, warning := range warnings { _ = env.writeAdminEvent(warning.Code + " " + warning.Text) }
+ return err
 }
 
+func (OSEnv) SecureExistingDir(dir string, usersRead bool) ([]SetupWarning, error) {
+ return extendDirAccess(dir, secureSDDL(usersRead), "")
+}
 func connect() (*mgr.Mgr, error) { return mgr.Connect() }
 
 func mapState(s svc.State) SvcState {

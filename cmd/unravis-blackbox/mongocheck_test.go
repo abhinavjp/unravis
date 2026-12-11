@@ -72,7 +72,7 @@ func dialer(f *fakeMongo, mechs *[]string) mongoDialer {
 func TestCheckUsesFakeRunner(t *testing.T) {
 	f := okMongo(t)
 	var mechs []string
-	n, mech, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false)
+	n, mech, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false)
 	if err != nil || n != 2 || mech != mechSHA256 {
 		t.Fatalf("n=%d mech=%q err=%v", n, mech, err)
 	}
@@ -93,7 +93,7 @@ func TestCheckUsesFakeRunner(t *testing.T) {
 func TestCheckListDatabasesIsOptional(t *testing.T) {
 	f := okMongo(t)
 	f.errs[bbmongo.CmdListDatabases] = bbmongo.ErrNoAccess
-	n, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "admin", false)
+	n, _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "admin", false)
 	if err != nil || n != databasesUnknown {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
@@ -106,7 +106,7 @@ func TestCheckRefusesWideUnlessAccepted(t *testing.T) {
 		return f
 	}
 	f := wide()
-	if _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoTooWide) {
+	if _, _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoTooWide) {
 		t.Fatalf("err = %v", err)
 	}
 	for _, c := range f.sent {
@@ -114,13 +114,13 @@ func TestCheckRefusesWideUnlessAccepted(t *testing.T) {
 			t.Error("serverStatus sent after a too-wide verdict")
 		}
 	}
-	if _, _, err := mongoCheckWith(dialer(wide(), nil), "db.example.test:27017", checkUser, checkPass, "", true); err != nil {
+	if _, _, _, err := mongoCheckWith(dialer(wide(), nil), "db.example.test:27017", checkUser, checkPass, "", true); err != nil {
 		t.Errorf("accepted account refused: %v", err)
 	}
 	// a reply with no privilege list cannot be proved small
 	f = okMongo(t)
 	f.replies[bbmongo.CmdConnectionStatus] = rawOf(t, bson.D{{Key: "ok", Value: 1}})
-	if _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoTooWide) {
+	if _, _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoTooWide) {
 		t.Errorf("no list: %v", err)
 	}
 }
@@ -128,13 +128,13 @@ func TestCheckRefusesWideUnlessAccepted(t *testing.T) {
 func TestCheckCannotReadAndRefused(t *testing.T) {
 	f := okMongo(t)
 	f.errs[bbmongo.CmdServerStatus] = bbmongo.ErrNoAccess
-	if _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoCannotRead) {
+	if _, _, _, err := mongoCheckWith(dialer(f, nil), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoCannotRead) {
 		t.Errorf("cannot read: %v", err)
 	}
 	f = okMongo(t)
 	f.errs[bbmongo.CmdHello] = bbmongo.ErrAuthRefused
 	var mechs []string
-	if _, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoRefused) {
+	if _, _, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoRefused) {
 		t.Errorf("refused: %v", err)
 	}
 	if len(mechs) != 2 || mechs[0] != mechSHA256 || mechs[1] != mechSHA1 {
@@ -143,7 +143,7 @@ func TestCheckCannotReadAndRefused(t *testing.T) {
 	f = okMongo(t)
 	f.errs[bbmongo.CmdHello] = bbmongo.ErrUnreachable
 	mechs = nil
-	if _, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoUnreachable) || len(mechs) != 1 {
+	if _, _, _, err := mongoCheckWith(dialer(f, &mechs), "db.example.test:27017", checkUser, checkPass, "", false); !errors.Is(err, errMongoUnreachable) || len(mechs) != 1 {
 		t.Errorf("unreachable: %v mechs=%v", err, mechs)
 	}
 }
@@ -153,7 +153,7 @@ func TestCheckUntrustedListenerDoesNotRetryWithSHA1(t *testing.T) {
 	f := okMongo(t)
 	f.errs[bbmongo.CmdHello] = bbmongo.ErrUntrustedListener
 	var mechs []string
-	_, _, err := mongoCheckWith(dialer(f, &mechs), "localhost:27017", checkUser, checkPass, "", false)
+	_, _, _, err := mongoCheckWith(dialer(f, &mechs), "localhost:27017", checkUser, checkPass, "", false)
 	if !errors.Is(err, errMongoNotTrusted) {
 		t.Fatalf("err = %v, want errMongoNotTrusted", err)
 	}
@@ -175,7 +175,7 @@ func TestCheckFallsBackToSHA1(t *testing.T) {
 		}
 		return g, nil
 	}
-	_, mech, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
+	_, mech, _, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
 	if err != nil || mech != mechSHA1 || len(mechs) != 2 {
 		t.Fatalf("mech=%q err=%v mechs=%v", mech, err, mechs)
 	}
@@ -184,13 +184,13 @@ func TestCheckFallsBackToSHA1(t *testing.T) {
 func TestCheckRefusesBadInputBeforeDialling(t *testing.T) {
 	dialled := false
 	dial := func(bbmongo.Credential) (mongoSession, error) { dialled = true; return okMongo(t), nil }
-	if _, _, err := mongoCheckWith(dial, "user:pw@host:27017", checkUser, checkPass, "", false); !errors.Is(err, bbmongo.ErrAddress) {
+	if _, _, _, err := mongoCheckWith(dial, "user:pw@host:27017", checkUser, checkPass, "", false); !errors.Is(err, bbmongo.ErrAddress) {
 		t.Errorf("address: %v", err)
 	}
-	if _, _, err := mongoCheckWith(dial, "h:27017", "", checkPass, "", false); !errors.Is(err, errMongoInvalid) {
+	if _, _, _, err := mongoCheckWith(dial, "h:27017", "", checkPass, "", false); !errors.Is(err, errMongoInvalid) {
 		t.Errorf("user: %v", err)
 	}
-	if _, _, err := mongoCheckWith(dial, "h:27017", checkUser, checkPass, "a.b", false); !errors.Is(err, errMongoInvalid) {
+	if _, _, _, err := mongoCheckWith(dial, "h:27017", checkUser, checkPass, "a.b", false); !errors.Is(err, errMongoInvalid) {
 		t.Errorf("authDb: %v", err)
 	}
 	if dialled {
@@ -212,7 +212,7 @@ func TestMongoCheckNeverLeaksSecretsOrRoles(t *testing.T) {
 		},
 	}
 	for i, dial := range cases {
-		_, _, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
+		_, _, _, err := mongoCheckWith(dial, "db.example.test:27017", checkUser, checkPass, "", false)
 		if err == nil {
 			t.Fatalf("case %d: no error", i)
 		}

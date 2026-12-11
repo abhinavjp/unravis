@@ -10,7 +10,13 @@
 //   - Nothing here stores or logs a password. The Redis password is used for one call and dropped.
 package dbcheck
 
-import "time"
+import (
+ "net"
+ "strconv"
+ "strings"
+ "time"
+ "unicode"
+)
 
 // Budget is how long one check may take before it answers "timeout".
 const Budget = 8 * time.Second
@@ -70,6 +76,8 @@ type NextStep struct {
 
 // Result is the whole answer. OK is true only for ReasonOK.
 type Result struct {
+ Fix string `json:"fix,omitempty"`
+ Warnings []Warning `json:"warnings,omitempty"`
 	OK         bool     `json:"ok"`
 	Kind       string   `json:"kind"`
 	ReasonCode string   `json:"reasonCode"`
@@ -79,6 +87,28 @@ type Result struct {
 	Version string `json:"version,omitempty"`
 	// TookMs is how long the check ran, in milliseconds.
 	TookMs int64 `json:"tookMs"`
+}
+
+type Warning struct {
+ Code string `json:"code"`
+ Text string `json:"text"`
+}
+
+// SQLServiceNotInstalled reports the recorder check without implying that the typed server was contacted.
+func SQLServiceNotInstalled(host string, port int) Result {
+ res := Build(KindSQL, ReasonNotSetUp, "")
+ res.Fix = "Install it with: unravis-blackbox setup-sql, or the Set up SQL recording button."
+ res.Plain = "The recorder's SQL service is not installed on this PC, so it has not read SQL Server yet. " + res.Fix
+ host = strings.TrimSpace(host)
+ if host != "" && len(host) <= 255 && strings.IndexFunc(host, func(r rune) bool {
+  return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".-_:[]", r)
+ }) == -1 {
+  if port > 0 && port <= 65535 { host = net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port)) }
+  res.Plain += " Requested address: " + host + "."
+ } else if host == "" && port > 0 && port <= 65535 {
+  res.Plain += " Requested port: " + strconv.Itoa(port) + "."
+ }
+ return res
 }
 
 var kindWord = map[string]string{KindSQL: "SQL Server", KindRedis: "Redis", KindMongo: "MongoDB"}
@@ -138,7 +168,7 @@ func Build(kind, reason, version string) Result {
 		res.Plain = "The server's security certificate is not trusted by this computer. It may be self-made, expired, or issued for another name."
 		res.NextStep = NextStep{"Review the certificate setting", ActionOpenSecurity}
 	case ReasonPermissionMissing:
-		res.Plain = "The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it."
+		res.Plain = "The sign-in works, but the database refused a read the recorder needs."
 		res.NextStep = NextStep{"Copy the fix for the server admin", ActionCopyFixScript}
 	case ReasonTooManyRights:
 		res.Plain = "The sign-in works, but this login can change data. The Blackbox only accepts a login that can read."

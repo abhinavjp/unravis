@@ -33,21 +33,16 @@ var (
 	_ [int(aceTypeAllow) - int(windows.ACCESS_ALLOWED_ACE_TYPE)]struct{}
 )
 
-// SecureSQLDir gives SYSTEM, Administrators and the SQL service SID full control
-// of dir and removes every inherited permission: no ordinary user can read the
-// SQL data. W7-03: it first PROVES the folder is safe to adopt — trusted owner,
-// trusted ancestors, no reparse points anywhere in the chain, and every
-// existing child a regular file with a trusted owner — and only then assigns
-// the folder its OWNER and its protected DACL in one write (R1-s1: the sampler's
-// own folder rule refuses a folder nobody pinned, so an install that left the
-// creator's owner in place would brick the DB lane at the first reading) and
-// applies the protected DACL to each existing child (replacing explicit child
-// ACEs, which inheritance alone would never remove). If any check fails
-// nothing is mutated, so pre-existing data keeps exactly what it had, and a
-// folder whose owner could not be assigned is refused (undoing the install)
-// rather than reported as locked.
-func (OSEnv) SecureSQLDir(dir, sid string) error { return secureSQLDir(dir, sid) }
+// SecureSQLDir adds the SQL service entries to an existing settings data folder.
+func (env OSEnv) SecureSQLDir(dir, sid string) error {
+ warnings, err := env.SecureSQLDirWithWarnings(dir, sid, false)
+ for _, warning := range warnings { _ = env.writeAdminEvent(warning.Code + " " + warning.Text) }
+ return err
+}
 
+func (OSEnv) SecureSQLDirWithWarnings(dir, sid string, created bool) ([]SetupWarning, error) {
+ return secureSQLDataDir(dir, sid, created)
+}
 // GrantSQLLaunchAccess gives the SQL service SID the least-privilege rights it
 // needs to start (W7-01): read/execute on the installed program, read on the
 // settings file, and traverse on the folders that hold them. It only APPENDS
@@ -64,27 +59,18 @@ func (OSEnv) GrantSQLLaunchAccess(exePath, configPath, sid string) error {
 	return grantSQLLaunchAccess(exePath, configPath, sid)
 }
 
-// VerifyAdminOnlyFile proves a settings file is administrator-locked (SEC-1): an
-// owner of SYSTEM or BUILTIN\Administrators — the two trustedFileOwner accepts,
-// which the installer ASSIGNS (R1-s2) rather than waits to inherit, so the
-// account that ran the install is no longer trusted here — a DACL that grants
-// change rights only to SYSTEM and Administrators, and no reparse point in the
-// file or any ancestor. Every read failure is a refusal:
-// an unreadable or malformed ACL means the file is NOT proven locked, never
-// that it is fine. The DACL rule itself is decided in pure Go (adminOnlyDACL).
+// VerifyAdminOnlyFile verifies the private SQL install record.
 func (OSEnv) VerifyAdminOnlyFile(path string) error { return verifyAdminOnlyFile(path) }
 
-// VerifySettingsFileForStart is the proof the SQL service repeats at every start (BL-140). It runs as NT SERVICE\UnravisBlackboxSql,
-// which can read the settings file's own owner and access list (it holds read on that file) but holds only traverse on the program
-// folder, so it cannot read a folder's access list. The folder chain was proven by an administrator at install-sql and enable-sql; a file
-// swapped in later is owned by whoever swapped it, so this file-only proof refuses it at the next start.
+func (OSEnv) VerifySQLSettings(path string) ([]SetupWarning, error) { return inspectSQLSettings(path) }
+
 func (OSEnv) VerifySettingsFileForStart(path string) error { return verifySettingsFileOnly(path) }
 
-// ReadVerifiedSettings opens the settings file once, proves it on that handle (a plain disk file, not a link, one name, at the path
-// asked for, owner SYSTEM or Administrators, nobody else may change it, at most maxConfigBytes) and returns the bytes read from the same
-// handle. The service parses these bytes (ParseVerifiedSettings); it never opens the path again, so the file it proved is the file it uses
-// (BL-140). Every refusal and every read failure is an error: the caller never learns why beyond the log.
 func (OSEnv) ReadVerifiedSettings(path string) ([]byte, error) { return readVerifiedSettings(path) }
+
+func (OSEnv) ReadVerifiedSettingsWithWarnings(path string, warn func(SetupWarning)) ([]byte, error) {
+	return readVerifiedSettings(path, warn)
+}
 
 // LockSQLInstallMarker locks the SQL install record to SYSTEM and
 // Administrators only (SEC-3): a protected DACL with full control for SY/BA
@@ -97,34 +83,8 @@ func (OSEnv) ReadVerifiedSettings(path string) ([]byte, error) { return readVeri
 // proves both halves. No inheritance: the record's lock is its own.
 func (OSEnv) LockSQLInstallMarker(path string) error { return lockSQLInstallMarker(path) }
 
-// LockSQLSettingsFile assigns the settings file the owner verifyAdminOnlyFile
-// demands and the administrator-only protected DACL, in the same single
-// descriptor write the install record uses (R1-s2, REG-1). The settings file
-// needs this because nothing else in the install ever gives a file an owner:
-// SaveConfig writes through a temp file and os.Chmod, and a rename keeps the
-// descriptor of the temp file, so the file is owned by the account that ran the
-// install — the owner SEC-1's rule refuses on purpose. Windows does not fix
-// that by inheritance: an OICI ACE propagates access, never ownership.
-//
-// The DACL this writes does not carry the SQL service's own read entry, so it
-// must be applied BEFORE grantSQLLaunchAccess adds it; install-sql keeps that
-// order, and the grant is idempotent, so re-installing leaves one entry per
-// trustee.
-func (OSEnv) LockSQLSettingsFile(path string) error { return lockSQLSettingsFile(path) }
-
-// lockSQLSettingsFile is the real Windows settings-file lock: the same owner and
-// the same protected DACL as the install record, named once here so the two
-// halves of the rule cannot drift.
-//
-// The reparse-point and absolute-path checks of the proof run FIRST: the
-// descriptor write follows a link at the final path, so a link must be refused
-// before anything is written through it, not only by the proof afterwards.
-func lockSQLSettingsFile(path string) error {
-	if err := refuseSettingsFileChain(path); err != nil {
-		return err
-	}
-	return lockAdminOnlyFile(path)
-}
+// LockSQLSettingsFile checks the installed settings path without changing its permissions.
+func (OSEnv) LockSQLSettingsFile(path string) error { return verifySettingsFileOnly(path) }
 
 // lockSQLInstallMarker applies the admin-only owner and protected DACL to the
 // record in one write.
@@ -202,7 +162,7 @@ func verifyAdminOnlyFile(path string) error {
 	if err := verifySettingsFileResolved(resolved); err != nil {
 		return err
 	}
-	return verifySettingsFolderChain(resolved)
+	return nil
 }
 
 // resolveSettingsPath refuses a network or device path, then returns the file's final path (links, short names and case resolved). A path
@@ -234,8 +194,7 @@ func resolveSettingsPath(path string) (string, error) {
 	return filepath.Clean(resolved), nil
 }
 
-// verifySettingsFileOnly proves the file itself: no reparse point in its chain, a trusted owner, and a list that lets only SYSTEM and
-// Administrators change it. It reads nothing about the folders above the file beyond their attributes.
+// verifySettingsFileOnly checks the path and that the file has a readable access list.
 func verifySettingsFileOnly(path string) error {
 	// No EvalSymlinks here: it lists folders on the way, and the service holds only traverse on the program folder. The path string the
 	// service will open is the one judged, and refuseSettingsFileChain refuses a link or reparse point anywhere on it.
@@ -249,7 +208,11 @@ func verifySettingsFileOnly(path string) error {
 	if err := localDriveProblem(clean[:2]); err != nil {
 		return err
 	}
-	return verifySettingsFileResolved(clean)
+	if err := refuseSettingsFileChain(clean); err != nil {
+		return err
+	}
+	_, err := inspectSettingsPermissions(clean, false)
+	return err
 }
 
 // verifySettingsFileResolved is verifySettingsFileOnly for a path already resolved by resolveSettingsPath.
@@ -279,32 +242,64 @@ func verifySettingsFileResolved(path string) error {
 	return adminOnlyDACL(present, aces)
 }
 
-// verifySettingsFolderChain proves every folder from the settings file's parent
-// up to the volume root is owned by a trusted account and changeable only by
-// SYSTEM, Administrators and TrustedInstaller (BL-140). Without it a custom
-// --config inside a folder an ordinary user can write could be deleted and
-// replaced after the file itself had been proven. Any unreadable owner or list
-// refuses the file.
-func verifySettingsFolderChain(path string) error {
-	for p := filepath.Dir(filepath.Clean(path)); ; p = filepath.Dir(p) {
-		owner, err := ownerSID(p)
+func inspectSQLSettings(path string) ([]SetupWarning, error) {
+	resolved, err := resolveSettingsPath(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseSettingsFileChain(resolved); err != nil {
+		return nil, err
+	}
+	warnings, err := inspectSettingsPermissions(resolved, false)
+	if err != nil {
+		return nil, err
+	}
+	for p := filepath.Dir(resolved); ; p = filepath.Dir(p) {
+		found, err := inspectSettingsPermissions(p, true)
 		if err != nil {
-			return err
+			found = []SetupWarning{{Code: "sql-settings-access-unverified", Path: p, Kind: "warning", Text: "Unravis could not check who can change this folder. (" + p + ")"}}
 		}
-		if !trustedChainOwner(owner) {
-			return fmt.Errorf("blackbox: a folder above the settings file has an untrusted owner")
-		}
-		present, aces, err := describeFileDACL(p, "a folder above the settings file")
-		if err != nil {
-			return err
-		}
-		if err := adminOnlyDirDACL(present, aces); err != nil {
-			return err
-		}
+		warnings = append(warnings, found...)
 		if filepath.Dir(p) == p {
-			return nil
+			return warnings, nil
 		}
 	}
+}
+
+func inspectSettingsPermissions(path string, folder bool) ([]SetupWarning, error) {
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return nil, err
+	}
+	return settingsDescriptorWarnings(path, sd, folder)
+}
+
+func settingsDescriptorWarnings(path string, sd *windows.SECURITY_DESCRIPTOR, folder bool) ([]SetupWarning, error) {
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return nil, err
+	}
+	var ownerSID string
+	if owner != nil {
+		ownerSID = owner.String()
+	}
+	list, err := describeSD(sd, "the SQL settings object")
+	if err != nil {
+		return nil, err
+	}
+	findings, err := settingsPermissionFindings(path, ownerSID, list.present, listACEs(list), folder)
+	if err != nil {
+		return nil, err
+	}
+	return settingsWarnings(findings, windowsAccount), nil
+}
+
+func listACEs(list describedDACL) []fileACE {
+	aces := make([]fileACE, 0, len(list.entries))
+	for _, entry := range list.entries {
+		aces = append(aces, entry.ace)
+	}
+	return aces
 }
 
 // describeAdminDACL reads the file's DACL and describes every ACE for the pure
@@ -431,105 +426,52 @@ func describeACEBytes(raw []byte, what string) (fileACE, error) {
 	return a, nil
 }
 
-// secureSQLDir applies sqlSDDL(sid) to dir as a protected DACL after the
-// adoption checks, and re-secures every existing child file the same way.
 func secureSQLDir(dir, sid string) error {
-	dir = filepath.Clean(dir)
-	if !filepath.IsAbs(dir) {
-		return fmt.Errorf("blackbox: the SQL data folder path must be absolute")
-	}
-	self := currentTokenSID()
-	// 1. The whole ancestor chain must be free of reparse points (a junction
-	// could redirect the privileged ACL mutation) and have a trusted owner.
-	for p := dir; ; p = filepath.Dir(p) {
-		attrs, err := fileAttributes(p)
-		if err != nil {
-			return err
-		}
-		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-			return fmt.Errorf("blackbox: refusing a reparse point in the SQL data folder chain")
-		}
-		if attrs&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
-			return fmt.Errorf("blackbox: the SQL data folder chain contains a non-directory")
-		}
-		owner, err := ownerSID(p)
-		if err != nil {
-			return err
-		}
-		if !trustedOwner(owner, self) {
-			return fmt.Errorf("blackbox: the SQL data folder chain has an untrusted owner")
-		}
-		if filepath.Dir(p) == p {
-			break
-		}
-	}
-	// 2. Enumerate and verify every existing child BEFORE mutating anything:
-	// only regular files with trusted owners are adopted; a subfolder, a
-	// reparse point or an unowned file refuses the whole operation (safe
-	// rollback: nothing has been changed yet).
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	var children []string
-	for _, e := range entries {
-		child := filepath.Join(dir, e.Name())
-		attrs, err := fileAttributes(child)
-		if err != nil {
-			return err
-		}
-		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-			return fmt.Errorf("blackbox: refusing a reparse point inside the SQL data folder")
-		}
-		if attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
-			return fmt.Errorf("blackbox: the SQL data folder holds an unexpected subfolder")
-		}
-		owner, err := ownerSID(child)
-		if err != nil {
-			return err
-		}
-		if !trustedChildOwner(owner, self, sid) {
-			return fmt.Errorf("blackbox: an existing SQL data file has an untrusted owner")
-		}
-		children = append(children, child)
-	}
-	// 3. Lock the folder and give it its owner in ONE write (R1-s1), then prove
-	// the owner landed, then re-lock each verified child, so explicit/protected
-	// child ACEs are replaced, not merely supplemented. A child keeps its own
-	// owner: the sampler's rule is about the folder it is handed.
-	if err := lockAndOwnSQLDir(dir, sid); err != nil {
-		return err
-	}
-	folderOwner, err := ownerSID(dir)
-	if err != nil {
-		return err
-	}
-	if !trustedSQLFolderOwner(folderOwner, sid) {
-		return fmt.Errorf("%w (the folder kept a different owner)", errSQLFolderOwner)
-	}
-	for _, child := range children {
-		if err := setProtectedDACL(child, sid); err != nil {
-			return err
-		}
-	}
-	return nil
+ _, err := secureSQLDataDir(dir, sid, false)
+ return err
 }
 
-// setProtectedDACL writes sqlSDDL(sid) as the object's protected DACL.
-func setProtectedDACL(path, sid string) error {
-	sd, err := windows.SecurityDescriptorFromString(sqlSDDL(sid))
-	if err != nil {
-		return err
-	}
-	dacl, _, err := sd.DACL()
-	if err != nil {
-		return err
-	}
-	return setNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
-		nil, nil, dacl, nil)
+func secureSQLDataDir(dir, sid string, created bool) ([]SetupWarning, error) {
+ dir = filepath.Clean(dir)
+ if err := settingsPathProblem(dir); err != nil { return nil, err }
+ if err := localDriveProblem(dir[:2]); err != nil { return nil, err }
+ for p := dir; ; p = filepath.Dir(p) {
+  attrs, err := fileAttributes(p)
+  if err != nil { return nil, err }
+  if attrs & windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 { return nil, errors.New("blackbox: refusing a reparse point in the SQL data folder chain") }
+  if attrs & windows.FILE_ATTRIBUTE_DIRECTORY == 0 { return nil, ErrFolderChanged }
+  if filepath.Dir(p) == p { break }
+ }
+ if created {
+  if err := lockAndOwnSQLDir(dir, sid); err != nil { return nil, err }
+  owner, err := ownerSID(dir)
+  if err != nil { return nil, err }
+  if !trustedSQLFolderOwner(owner, sid) { return nil, errSQLFolderOwner }
+  return nil, nil
+ }
+ // Inspect the existing children before adding any entries. Preserve their owners and ACLs.
+ entries, err := os.ReadDir(dir)
+ if err != nil { return nil, err }
+ for _, entry := range entries {
+  attrs, err := fileAttributes(filepath.Join(dir, entry.Name()))
+  if err != nil { return nil, err }
+  if attrs & (windows.FILE_ATTRIBUTE_DIRECTORY | windows.FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+   return nil, errors.New("blackbox: an SQL data entry is a directory or reparse point")
+  }
+ }
+ warnings, err := extendDirAccess(dir, sqlSDDL(sid), sid)
+ if err != nil { return warnings, err }
+ for _, entry := range entries {
+  path := filepath.Join(dir, entry.Name())
+  h, err := openACLFile(path, windows.READ_CONTROL)
+  if err != nil { return warnings, err }
+  found, err := extendObjectAccess(h, path, sqlSDDL(sid), sid, false)
+  windows.CloseHandle(h)
+  warnings = append(warnings, found...)
+  if err != nil { return warnings, err }
+ }
+ return warnings, nil
 }
-
 // Privilege names, as Windows spells them (x/sys has no constant for either).
 const (
 	seRestorePrivilege       = "SeRestorePrivilege"
@@ -723,7 +665,7 @@ func grantSQLLaunchAccess(exePath, configPath, sid string) (err error) {
 	// SEC-1: re-prove the settings lock here, at the real ACL boundary, so the
 	// grant can never widen access on a user-writable config even if a caller
 	// skipped the entry proof. Unverifiable means refused.
-	if verr := verifyAdminOnlyFile(configPath); verr != nil {
+	if _, verr := inspectSQLSettings(configPath); verr != nil {
 		return verr
 	}
 	grants, err := sqlLaunchGrants(exePath, configPath, sid)

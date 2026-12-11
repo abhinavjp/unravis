@@ -39,7 +39,7 @@ const (
 // readVerifiedSettings is the settings reader the SQL service uses at every start: the checks that need no handle (a plain local drive
 // path, no link and no reparse point on the way, by attributes only; the service holds just traverse on the program folder, so it cannot
 // read the folders' access lists, which install-sql and enable-sql proved), then readOpenedSettings.
-func readVerifiedSettings(path string) ([]byte, error) {
+func readVerifiedSettings(path string, warn ...func(SetupWarning)) ([]byte, error) {
 	if err := settingsPathProblem(path); err != nil {
 		return nil, refusePreOpen(WordPath, err)
 	}
@@ -56,7 +56,7 @@ func readVerifiedSettings(path string) ([]byte, error) {
 		}
 		return nil, refusePreOpen(WordChain, err)
 	}
-	return readOpenedSettings(clean)
+	return readOpenedSettings(clean, warn...)
 }
 
 // readOpenedSettings opens path once, without following a link and with a share mode that lets nobody write, rename or delete the file while
@@ -66,9 +66,9 @@ func readVerifiedSettings(path string) ([]byte, error) {
 //     list need; the service holds FILE_GENERIC_READ on the file (maskSQLSettings).
 //  2. On the handle: a disk file, not a folder, not a reparse point, one name, within maxConfigBytes (settingsHandleProblem).
 //  3. The handle's real path equals the path asked for, so a folder above that was swapped for a link after the chain check is caught.
-//  4. Owner SYSTEM or Administrators (trustedFileOwner) and a list nobody else can change (adminOnlyDACL), both read from the handle.
+//  4. Read the owner and DACL from the handle, and report extra change rights.
 //  5. The bytes come from the same handle.
-func readOpenedSettings(path string) ([]byte, error) {
+func readOpenedSettings(path string, warn ...func(SetupWarning)) ([]byte, error) {
 	clean := filepath.Clean(path)
 	p, err := windows.UTF16PtrFromString(clean)
 	if err != nil {
@@ -119,23 +119,14 @@ func readOpenedSettings(path string) ([]byte, error) {
 	if err != nil {
 		return nil, refuse(WordAccess, err)
 	}
-	owner, _, err := sd.Owner()
+	warnings, err := settingsDescriptorWarnings(clean, sd, false)
 	if err != nil {
-		return nil, refuse(WordAccess, err)
-	}
-	if owner == nil || !trustedFileOwner(owner.String()) {
-		return nil, refuse(WordOwner, errors.New("blackbox: the settings file has an untrusted owner"))
-	}
-	list, err := describeSD(sd, "the settings file")
-	if err != nil {
-		return nil, refuse(WordAccess, err)
-	}
-	aces := make([]fileACE, 0, len(list.entries))
-	for _, e := range list.entries {
-		aces = append(aces, e.ace)
-	}
-	if err := adminOnlyDACL(list.present, aces); err != nil {
 		return nil, refuse(WordList, err)
+	}
+	for _, report := range warn {
+		for _, warning := range warnings {
+			report(warning)
+		}
 	}
 	if afterSettingsOpen != nil {
 		afterSettingsOpen()

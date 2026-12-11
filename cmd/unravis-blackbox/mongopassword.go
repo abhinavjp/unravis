@@ -70,9 +70,9 @@ var errMongoSaveFailed = errors.New("mongo credential save failed")
 
 // mongoCheckFunc is the connect test (a seam on deps). The mechanism it returns is saved with the login so the
 // recorder logs in the way that worked.
-type mongoCheckFunc func(bbmongo.Credential) (databases int, mech string, err error)
+type mongoCheckFunc func(bbmongo.Credential) (databases int, mech string, warning string, err error)
 
-func realMongoCheck(cred bbmongo.Credential) (int, string, error) {
+func realMongoCheck(cred bbmongo.Credential) (int, string, string, error) {
 	return mongoCheckTLS(dialMongo, cred)
 }
 
@@ -247,11 +247,15 @@ func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
 	if check == nil {
 		check = realMongoCheck
 	}
-	n, mech, err := check(cred)
+	n, mech, warning, err := check(cred)
 	if err != nil {
 		return ans.failMongo(mongoCheckReason(err))
 	}
 	fields := map[string]any{}
+	if warning != "" {
+		fields["warnings"] = []blackbox.SetupWarning{{Code: "wide-rights", Text: warning}}
+		fields["wideWarned"] = true
+	}
 	if n >= 0 {
 		fields["databases"] = min(n, maxDatabasesAnswer)
 	}
@@ -345,8 +349,6 @@ func mongoCheckReason(err error) string {
 		return reasonMongoNotTrusted
 	case errors.Is(err, errMongoRefused):
 		return reasonMongoRefused
-	case errors.Is(err, errMongoTooWide):
-		return reasonMongoTooWide
 	case errors.Is(err, errMongoCannotRead):
 		return reasonMongoCannotRead
 	}

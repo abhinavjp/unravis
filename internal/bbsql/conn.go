@@ -438,7 +438,7 @@ func (c ceilingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	// guarded wrapper closes the connection if the budget expires mid-proof,
 	// so the driver's cancel-drain cannot stretch the connect either.
 	g := guardedConn{Conn: conn}
-	if err := CheckCeiling(ctx, pinnedQueryer{conn: g}); err != nil {
+	if err := CheckCeiling(ctx, pinnedQueryer{conn: g}); err != nil && RightsWarning(err) == "" {
 		_ = conn.Close()
 		return nil, err
 	}

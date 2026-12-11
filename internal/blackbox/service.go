@@ -137,6 +137,7 @@ const MinInstallFree = 1 << 30
 // InstallError is an install that stopped and was undone. Message is the plain
 // sentence shown to the person.
 type InstallError struct {
+	Stage   string
 	Reason  Reason
 	Message string
 	Cause   error
@@ -192,6 +193,7 @@ type Manager struct {
 // InstallResult is a finished install. ReadKey is shown once; only its hash is
 // kept.
 type InstallResult struct {
+ Warnings []SetupWarning
 	ReadKey string
 	Service string
 	Folder  string
@@ -394,14 +396,16 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	lockErr := func(cause error) error {
 		return &InstallError{Reason: ReasonOther, Message: fmt.Sprintf("Could not make %s safe (only administrators may change it): %s", progDir, cause.Error()), Cause: cause}
 	}
-	if derr := ensureDir(progDir, &undo); derr != nil {
-		return res, lockErr(derr)
-	}
-	// Lock the folder before the program goes in, so there is no moment when a
-	// user could swap it.
-	if serr := m.Env.SecureDir(progDir, false); serr != nil {
-		return res, lockErr(serr)
-	}
+ if _, err := os.Lstat(progDir); errors.Is(err, os.ErrNotExist) {
+  if err := m.createFolder(progDir, false, &undo); err != nil { return res, lockErr(err) }
+ }
+ if env, ok := m.Env.(interface { SecureExistingDir(string, bool) ([]SetupWarning, error) }); ok {
+  warnings, err := env.SecureExistingDir(progDir, false)
+  if err != nil { return res, lockErr(err) }
+  res.Warnings = append(res.Warnings, warnings...)
+ } else if err := m.Env.SecureDir(progDir, false); err != nil {
+  return res, lockErr(err)
+ }
 	p := installedPaths(progDir)
 	exe := filepath.Join(progDir, InstalledExeName)
 	if !samePath(src, exe) {

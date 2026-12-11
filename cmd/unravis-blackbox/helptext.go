@@ -121,7 +121,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               by hand.
               --mongo-address <host:port>  required, no user or password
               --auth-db <name>  authentication database (admin when empty)
-              --accept-wide  accept a user with more than read-only rights
+              --accept-wide  no longer needed; accepted for old scripts
               --accept-remote  accept the warning for another server and pin
                   this exact address. Off and Insecure also pin its IPv4
                   address. For a remote server, type --mongo-tls off explicitly

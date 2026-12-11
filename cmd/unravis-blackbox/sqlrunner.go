@@ -66,7 +66,9 @@ func runSQLServiceLoop(ctx context.Context, o sqlRunOptions) error {
 	if log == nil {
 		log = func(string, ...any) {}
 	}
-	if err := bbsql.CheckFolderAccess(o.Dir); err != nil {
+	warning, accessErr := bbsql.InspectFolderAccess(o.Dir)
+ if warning != "" && o.Log != nil { o.Log("sql: permissions-left-as-is: %s", warning) }
+ if err := accessErr; err != nil {
 		// The samples are wait types, counts and database ids, but ids of real
 		// databases in a real shop are business data: a folder the operator
 		// repointed without re-running install-sql can inherit rights that let

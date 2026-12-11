@@ -90,7 +90,8 @@ type deps struct {
 	// first. nil refuses the start (fail closed). For the words access and unreadable
 	// only, a TEMPORARY fallback to verifyConfig plus a read by path
 	// applies (removed once probe P1 passes).
-	readSettings func(path string) ([]byte, error)
+	readSettings             func(path string) ([]byte, error)
+	readSettingsWithWarnings func(string, func(blackbox.SetupWarning)) ([]byte, error)
 	// elev is the Windows elevate helper. No command here may use it (C14):
 	// this program IS the helper, and the SQL grant is run by the owner in
 	// SSMS. It stays nil; tests inject a fake to record that it is never called.
@@ -106,8 +107,8 @@ func realDeps() deps {
 	disk := blackbox.OSDisk{}
 	sqlMgr := &blackbox.SQLManager{Svc: blackbox.WinService{}, Env: blackbox.OSEnv{}}
 	return deps{
-		verifyConfig: func(path string) error { return blackbox.OSEnv{}.VerifySettingsFileForStart(path) },
-		readSettings: blackbox.OSEnv{}.ReadVerifiedSettings,
+		verifyConfig:             func(path string) error { return blackbox.OSEnv{}.VerifySettingsFileForStart(path) },
+		readSettingsWithWarnings: blackbox.OSEnv{}.ReadVerifiedSettingsWithWarnings,
 		// remove also removes the SQL service (E2E-10), through the same SQLManager.
 		mgr: &blackbox.Manager{Svc: blackbox.WinService{}, Env: blackbox.OSEnv{}, Disk: disk, SQL: sqlMgr},
 		// Pinned (wave 7): the SQLManager talks to blackbox.WinService DIRECTLY.
@@ -164,6 +165,12 @@ func (a answer) ok(text string, fields map[string]any) int {
 		return exitOK
 	}
 	fmt.Fprintln(a.out, text)
+	if warnings, _ := fields["warnings"].([]blackbox.SetupWarning); len(warnings) != 0 {
+		fmt.Fprintln(a.out, "Warning:")
+		for _, warning := range warnings {
+			fmt.Fprintln(a.out, warning.Text)
+		}
+	}
 	return exitOK
 }
 
@@ -263,7 +270,7 @@ var sqlReasonSentences = map[string]string{
 	"invalid-config":               "The settings file is not valid. Fix it and try again.",
 	string(blackbox.ReasonExists):  "The SQL service is already installed. Remove it first (remove-sql).",
 	string(blackbox.ReasonFolder):  "The SQL data folder could not be made and locked for the SQL service only.",
-	"other":                        "The SQL command could not be completed.",
+	"other":                        "The SQL helper gave no usable result. Check unravis-blackbox sql-status, then retry from an administrator PowerShell.",
 }
 
 // failSQL answers a SQL command failure with a fixed reason and a fixed
@@ -271,12 +278,33 @@ var sqlReasonSentences = map[string]string{
 // deliberately dropped at this boundary (W8-07, C10).
 func (a answer) failSQL(err error) int {
 	reason := reasonOf(err)
-	msg, ok := sqlReasonSentences[reason]
+	stage := ""
+	var install *blackbox.InstallError
+	switch {
+	case errors.As(err, &install) && install.Stage != "":
+		stage = install.Stage
+	case reason == "invalid-config":
+		stage = "config-invalid"
+	case reason == string(blackbox.ReasonFolder):
+		stage = "data-folder"
+	case reason == string(blackbox.ReasonExists):
+		stage = "already-installed"
+	}
+	msg, ok := blackbox.SQLStageWords(stage)
 	if !ok {
-		msg = sqlReasonSentences["other"]
+		msg, ok = sqlReasonSentences[reason]
+	}
+	if stage == "" {
+		if _, known := blackbox.SQLStageWords(reason); known {
+			stage = reason
+		}
+	}
+	if !ok {
+		stage = "helper-result"
+		msg, _ = blackbox.SQLStageWords(stage)
 	}
 	if a.asJSON {
-		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg})
+		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "stage": stage, "message": msg})
 	} else {
 		fmt.Fprintln(a.err, msg)
 	}
@@ -390,7 +418,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	redisServerName := fs.String("redis-server-name", "", "the server name on Redis's certificate, required with --redis-tls system or custom; the connection itself is always to 127.0.0.1 (set-redis-password, set-redis-tls)")
 	redisClear := fs.Bool("clear", false, "remove the saved Redis encryption setting (set-redis-tls)")
 	redisSkipTest := fs.Bool("skip-test", false, "save the Redis encryption setting without the PING test (set-redis-tls)")
-	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
+	acceptWide := fs.Bool("accept-wide", false, "compatibility flag for set-mongo-credentials (no longer needed)")
 	var acceptRemote, mongoTestOnly bool
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
 	enableSQL := fs.Bool("enable", false, "start the SQL service when it is set up (setup-sql)")
@@ -581,7 +609,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(fmt.Sprintf("Installed. The %s service is running.\nFolder: %s\nProgram and settings: %s\nStatus port: %d\n\nRead key (shown once, copy it now):\n  %s\n\nOnly a fingerprint of the key is kept on this server.",
 			res.Service, res.Folder, filepath.Dir(res.ExePath), res.Port, res.ReadKey)+bindWarningText(cfg.Bind),
 			withBindWarning(cfg.Bind, map[string]any{"readKey": res.ReadKey, "service": res.Service, "folder": res.Folder, "port": res.Port, "name": cfg.Name,
-				"exePath": res.ExePath, "configPath": res.ConfigPath}))
+				"exePath": res.ExePath, "configPath": res.ConfigPath, "warnings": res.Warnings}))
 	case "start":
 		if err := d.mgr.Start(); err != nil {
 			return ans.fail(err)
@@ -824,11 +852,12 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if err != nil {
 			return ans.failSQL(err)
 		}
-		if err := d.sqlMgr.InstallSQL(cfg, paths.ConfigPath); err != nil {
+		var warnings []blackbox.SetupWarning
+		if err := d.sqlMgr.InstallSQL(cfg, paths.ConfigPath, &warnings); err != nil {
 			return ans.failSQL(err)
 		}
 		return ans.ok("The "+blackbox.SQLServiceName+" service is installed and stopped.\n\n1. Run this grant in SSMS as an admin (the Blackbox never runs it for you):\n"+grantScript+"\n\n2. Then activate the service:\n  unravis-blackbox enable-sql",
-			map[string]any{"service": blackbox.SQLServiceName, "account": blackbox.SQLServiceAccount, "grantScript": grantScript, "started": false})
+			map[string]any{"service": blackbox.SQLServiceName, "account": blackbox.SQLServiceAccount, "grantScript": grantScript, "started": false, "warnings": warnings})
 	case "enable-sql":
 		// Administrator-only owner activation (W8-03): confirms the installed
 		// settings/folder, durably clears only the persisted off latch, and
@@ -837,11 +866,12 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if err != nil {
 			return ans.failSQL(err)
 		}
-		if err := d.sqlMgr.EnableSQL(cfg, paths.ConfigPath); err != nil {
+		var warnings []blackbox.SetupWarning
+		if err := d.sqlMgr.EnableSQL(cfg, paths.ConfigPath, &warnings); err != nil {
 			return ans.failSQL(err)
 		}
-		return ans.ok("The "+blackbox.SQLServiceName+" service is enabled and running. It samples only while the rights ceiling passes.",
-			map[string]any{"service": blackbox.SQLServiceName, "started": true})
+		return ans.ok("The "+blackbox.SQLServiceName+" service is enabled and running. It reads SQL Server figures.",
+			map[string]any{"service": blackbox.SQLServiceName, "started": true, "warnings": warnings})
 	case "remove-sql":
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
@@ -961,8 +991,10 @@ func runForeground(p blackbox.Paths, d deps, ans answer, stderr io.Writer) int {
 // Without an installed Blackbox there is no folder to lock: say so plainly.
 func loadInstalledConfig(path string) (blackbox.Config, error) {
 	cfg, err := blackbox.LoadConfig(path)
-	if err != nil && errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		err = blackbox.ErrNotInstalled
+	} else if err != nil {
+		err = blackbox.SQLConfigError(err)
 	}
 	return cfg, err
 }
@@ -991,7 +1023,17 @@ var errSQLSettingsNotLocked = errors.New("The SQL service did not start: its set
 // unbounded read) and it re-opens the proof-to-read window; a person who controls a folder in the path can force "access" and so reach it.
 // It is allowed only where the verified read could not run at all. A missing by-path proof also refuses. Bytes that were proven but do not parse are a settings error and are returned as they are.
 func loadSQLSettings(path string, d deps, logf func(string, ...any)) (blackbox.Config, error) {
-	cfg, err := blackbox.ParseVerifiedSettings(d.readSettings, path, nil)
+	read := d.readSettings
+	if d.readSettingsWithWarnings != nil {
+		read = func(path string) ([]byte, error) {
+			return d.readSettingsWithWarnings(path, func(warning blackbox.SetupWarning) {
+				if logf != nil {
+					logf("sql: warning: %s", warning.Text)
+				}
+			})
+		}
+	}
+	cfg, err := blackbox.ParseVerifiedSettings(read, path, nil)
 	if err == nil || !errors.Is(err, blackbox.ErrSettingsNotProven) {
 		return cfg, err
 	}

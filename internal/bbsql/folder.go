@@ -155,21 +155,26 @@ func (a folderACL) check() error {
 // SID, an owner outside that same set (implicit WRITE_DAC), and a process that
 // is not that service identity all refuse (W10-11).
 func CheckFolderAccess(dir string) error {
+ _, err := InspectFolderAccess(dir)
+ return err
+}
+
+// InspectFolderAccess reports extra permissions while retaining the production identity check.
+func InspectFolderAccess(dir string) (string, error) {
 	if strings.TrimSpace(dir) == "" {
-		return errFolderLock
+		return "", errFolderLock
 	}
 	acl, err := readFolderACL(dir)
 	if err != nil {
-		return errFolderLock
+		return "", errFolderLock
 	}
-	if err := acl.check(); err != nil {
-		return err
-	}
+ if !acl.Present || acl.Unknown || len(acl.Grantees) == 0 { return "", errFolderLock }
 	// Production identity: the process must BE the SQL service. Off Windows
 	// folderSelfSID is empty and the check refuses, the same fail-closed shape
 	// as the missing DACL model.
 	if !strings.EqualFold(folderSelfSID(), sqlServiceSID) {
-		return errFolderIdentity
+		return "", errFolderIdentity
 	}
-	return nil
+	if err := acl.check(); err != nil { return "Extra access to the SQL recordings folder was left in place.", nil }
+ return "", nil
 }

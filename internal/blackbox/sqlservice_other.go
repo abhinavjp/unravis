@@ -54,3 +54,8 @@ func lockSQLSettingsFile(string) error { return errNoService }
 
 // ReadVerifiedSettings is not available off Windows (fails closed).
 func (OSEnv) ReadVerifiedSettings(string) ([]byte, error) { return nil, errNoService }
+
+func (OSEnv) VerifySQLSettings(string) ([]SetupWarning, error) { return nil, errNoService }
+func (OSEnv) ReadVerifiedSettingsWithWarnings(string, func(SetupWarning)) ([]byte, error) {
+	return nil, errNoService
+}

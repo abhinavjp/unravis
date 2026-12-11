@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -29,11 +30,12 @@ type bbSQLSetupReq struct {
 
 // bbSQLSetupAnswer is what a finished setup says. GrantScript is set only for Windows sign-in.
 type bbSQLSetupAnswer struct {
-	OK          bool   `json:"ok"`
-	Installed   bool   `json:"installed"`
-	LoginSaved  bool   `json:"loginSaved"`
-	Started     bool   `json:"started"`
-	GrantScript string `json:"grantScript,omitempty"`
+	Warnings    []blackbox.SetupWarning `json:"warnings,omitempty"`
+	OK          bool                    `json:"ok"`
+	Installed   bool                    `json:"installed"`
+	LoginSaved  bool                    `json:"loginSaved"`
+	Started     bool                    `json:"started"`
+	GrantScript string                  `json:"grantScript,omitempty"`
 }
 
 // bbSQLNotReady is the answer when the access check says the login is not ready: nothing was changed, and the report (with the script
@@ -163,12 +165,12 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 		out, err = pc.SetupSQL(ctx, file.Path, file.SHA, req.Mode == "windows", req.Enable)
 	}
 	if err != nil {
-		bbPCFailure(w, err)
+		bbSQLSetupFailure(w, err)
 		return
 	}
 	h.rememberSQLSetup(req, out, typedServer, typedLogin)
 	h.event(r, "blackbox_sql_setup", "mode", req.Mode, "enable", req.Enable, "started", out.Started)
-	writeJSON(w, http.StatusOK, bbSQLSetupAnswer{OK: true, Installed: out.Installed, LoginSaved: out.LoginSaved, Started: out.Started, GrantScript: out.GrantScript}, 16<<10)
+	writeJSON(w, http.StatusOK, bbSQLSetupAnswer{OK: true, Installed: out.Installed, LoginSaved: out.LoginSaved, Started: out.Started, GrantScript: out.GrantScript, Warnings: out.Warnings}, 16<<10)
 }
 
 // bbSQLClearLogin deletes the saved SQL login on this PC (one prompt) and stops the SQL service.
@@ -208,4 +210,26 @@ func (h *handler) rememberSQLSetup(req bbSQLSetupReq, out blackbox.SQLSetupOutco
 		return
 	}
 	_ = h.bb.setup.saveSQL("windows", "", "", "", time.Time{})
+}
+
+func bbSQLSetupFailure(w http.ResponseWriter, err error) {
+	var failure *blackbox.ThisPCError
+	if errors.As(err, &failure) {
+		stage := failure.Stage
+		if stage == "" {
+			switch failure.Reason {
+			case "not-admin", "not-installed", "login-invalid", "login-save", "login-handover":
+				stage = failure.Reason
+			case "invalid-config":
+				stage = "config-invalid"
+			case "other":
+				stage = "helper-result"
+			}
+		}
+		if text, ok := blackbox.SQLStageWords(stage); ok {
+			writeJSON(w, http.StatusUnprocessableEntity, bbFailure{Error: text, What: text, Reason: failure.Reason, Stage: stage, Next: text}, 4096)
+			return
+		}
+	}
+	bbPCFailure(w, err)
 }

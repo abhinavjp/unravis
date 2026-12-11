@@ -33,12 +33,12 @@ type mongoCall struct {
 	err        error
 }
 
-func (c *mongoCall) fn(cred bbmongo.Credential) (int, string, error) {
+func (c *mongoCall) fn(cred bbmongo.Credential) (int, string, string, error) {
 	c.tl = tlsChoice{Mode: cred.TLSMode, CA: cred.CACert}
 	c.pin, c.pinIP = cred.AcceptedRemote, cred.AcceptedRemoteIP
 	c.n++
 	c.addr, c.user, c.pass, c.authDB, c.accept = bbmongo.Address(cred.Host, cred.Port), cred.User, cred.Password, cred.AuthDB, cred.AcceptWide
-	return c.databases, c.mech, c.err
+	return c.databases, c.mech, "", c.err
 }
 
 func mongoDir(r *rig, path string) string {
@@ -188,7 +188,7 @@ func TestSetMongoWideRefusedUnlessAccepted(t *testing.T) {
 		return f
 	}
 	real := func(f *fakeMongo) mongoCheckFunc {
-		return func(cred bbmongo.Credential) (int, string, error) {
+		return func(cred bbmongo.Credential) (int, string, string, error) {
 			return mongoCheckTLS(dialer(f, nil), cred)
 		}
 	}

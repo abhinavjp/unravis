@@ -1,20 +1,4 @@
-// ceiling.go is the C8 rights ceiling: the runner calls CheckCeiling at EVERY
-// (re)connect before any sampler runs, and the connection layer (conn.go)
-// admits every physical connection through the same check. Two fixed,
-// allowlisted control queries prove the login is in no privileged fixed server
-// role and holds no EFFECTIVE server permission outside {CONNECT SQL, VIEW ANY
-// DATABASE, VIEW SERVER STATE, VIEW SERVER PERFORMANCE STATE}. The permission
-// source is sys.fn_my_permissions(NULL, N'SERVER') — effective rights, so
-// custom/nested roles, Windows groups, public and SQL2022 ##MS_*## roles are
-// all visible (W9-01) — plus a positive readable-proof signal: an empty or
-// unresolved result never means "clean". Read-only: the app never grants or
-// alters rights, and protective DENYs are already subtracted by the function,
-// so no owner is ever told to remove a DENY. Refusal is the fixed
-// ErrTooManyRights. Every VERDICT and every unreadable proof keeps its C8 origin
-// (IsCeilingFailure) independently of the public code, so the runner latches
-// immediately (W9-03). A control query that is merely slow or dropped is not a
-// verdict: it fails closed but does not latch denied.
-// No goroutines, no tickers.
+// ceiling.go reports extra SQL server rights using two fixed read-only statements.
 package bbsql
 
 import (
@@ -122,7 +106,7 @@ var ceilingProofFlags = []string{
 	"connect_missing",
 }
 
-// CheckCeiling refuses any login with more rights than the Blackbox needs:
+// CheckCeiling detects a login with more rights than the Blackbox needs:
 // membership in ANY of ceilingRoles, or any EFFECTIVE server permission
 // outside ceilingAllowed (roles, groups, public and ##MS_*## included). The
 // proof must be positively readable: an empty permission list, an unresolved
@@ -223,4 +207,16 @@ func ceilingName(v any) (string, bool) {
 		return string(s), true
 	}
 	return "", false
+}
+
+// RightsWarning explains an advisory result of the rights inspection.
+func RightsWarning(err error) string {
+ switch {
+ case errors.Is(err, ErrTooManyRights):
+  return "This SQL login has more rights than it needs to read server figures. Unravis still only reads."
+ case IsCeilingFailure(err) && Classify(err).Code != CodeLoginFailed:
+  return "Unravis could not check all SQL login rights. Unravis still only reads."
+ default:
+  return ""
+ }
 }

@@ -53,10 +53,11 @@ func applyCrashACL(path string, elevated, inherit bool) error {
 // elevated process uses the same handle-checked routine as the recordings
 // folder (it refuses a link, checks the owner) with no read entry for users.
 func secureCrashDir(dir string) error {
-	if windows.GetCurrentProcessToken().IsElevated() {
-		return secureDirHandle(dir, false, true)
-	}
-	return applyCrashACL(dir, false, true)
+	aces, err := crashACEs(windows.GetCurrentProcessToken().IsElevated(), true)
+ if err != nil { return err }
+ warnings, err := extendDirAccess(dir, "D:P" + aces, currentTokenSID())
+ for _, warning := range warnings { _ = (OSEnv{}).writeAdminEvent(warning.Code + " " + warning.Text) }
+ return err
 }
 
 // secureCrashFile gives one crash file its own protected list, the same people

@@ -435,6 +435,7 @@ type bbListAnswer struct {
 }
 
 type bbFailure struct {
+	Stage       string              `json:"stage,omitempty"`
 	Error       string              `json:"error"`
 	Reason      string              `json:"reason"`
 	What        string              `json:"what,omitempty"`

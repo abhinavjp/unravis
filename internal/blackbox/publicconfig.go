@@ -41,9 +41,11 @@ func PublishThisPC(env interface {
 	if dir == "" {
 		return errors.New("this PC has no ProgramData folder")
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+ if creator, ok := env.(SecureCreator); ok {
+  if err := creator.CreateSecureDir(dir, true); err != nil && !errors.Is(err, os.ErrExist) { return err }
+ } else if err := os.MkdirAll(dir, 0o755); err != nil { return err }
+} else if err != nil { return err }
 	if err := env.SecureDir(dir, true); err != nil {
 		return err
 	}

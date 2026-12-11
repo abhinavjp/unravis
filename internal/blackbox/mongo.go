@@ -154,7 +154,8 @@ type mongoGroup struct {
 	holdMod   time.Time // the sealed file's time when the hold began
 
 	// The public status file (mongostatus.go).
-	wide           bool      // the saved credential is an accepted wide one
+	wide           bool // extra or unverified privileges were found
+	warning        string
 	major          int       // major version from serverStatus, 0 until seen
 	lastOK         time.Time // the last round whose state was ok
 	pub            mongoPublished
@@ -246,7 +247,7 @@ func (g *mongoGroup) held(now time.Time) bool {
 func mongoLocal(host string) bool { return bbmongo.ThisMachineHost(host) }
 
 // connect opens the session, checks the account's own privileges and asks hello. It returns the state to report;
-// MongoOK means g.s is ready. Every failure becomes a held state. After MongoWide nothing else was sent.
+// MongoOK means g.s is ready. Sign-in and connection failures become held states.
 func (g *mongoGroup) connect() string {
 	prot, err := mongoProtector()
 	if err != nil {
@@ -257,7 +258,7 @@ func (g *mongoGroup) connect() string {
 		g.wide = false
 		return g.hold(MongoCredentialNeeded)
 	}
-	g.wide = cred.AcceptWide
+	g.wide, g.warning = false, ""
 	s, err := mongoConnect(cred)
 	if err != nil {
 		return g.hold(failState(err))
@@ -265,14 +266,10 @@ func (g *mongoGroup) connect() string {
 	g.setSession(s)
 	ctx, cancel := context.WithTimeout(context.Background(), mongoLiveness)
 	defer cancel()
-	raw, err := s.Run(ctx, bbmongo.CmdConnectionStatus)
-	if err != nil {
-		return g.hold(failState(err))
-	}
-	if privs, ok := bbmongo.Privileges(raw); !cred.AcceptWide && (!ok || bbmongo.TooWide(privs)) {
-		return g.hold(MongoWide)
-	}
-	raw, err = s.Run(ctx, bbmongo.CmdHello)
+	status, _ := s.Run(ctx, bbmongo.CmdConnectionStatus)
+	g.warning = bbmongo.RightsWarning(status)
+	g.wide = g.warning != ""
+	raw, err := s.Run(ctx, bbmongo.CmdHello)
 	if err != nil {
 		return g.hold(failState(err))
 	}
@@ -316,7 +313,7 @@ func (g *mongoGroup) collect(now time.Time) *MongoGroup {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), mongoLiveness)
 	defer cancel()
-	out := &MongoGroup{State: MongoOK}
+	out := &MongoGroup{State: MongoOK, Note: g.warning}
 	if early := g.status(ctx, s, now, out); early != nil {
 		return early
 	}

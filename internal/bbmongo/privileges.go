@@ -1,6 +1,9 @@
 package bbmongo
 
 import (
+	"slices"
+	"strings"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -9,7 +12,7 @@ import (
 // An action or a resource shape that is not named here counts as too wide.
 //
 // The cluster list is the read-only part of clusterMonitor. setFreeMonitoring is left out on purpose: it changes server
-// configuration. A clusterMonitor account on a server that still grants it is refused unless the owner accepts it.
+// configuration. A clusterMonitor account on a server that still grants it is reported as wide.
 // The lists come from the MongoDB built-in role documentation and are to be checked against the Sable sandbox.
 var clusterActions = setOf(
 	"serverStatus", "replSetGetStatus", "inprog",
@@ -35,7 +38,7 @@ func setOf(names ...string) map[string]bool {
 }
 
 // Privileges returns the account's own privileges from a connectionStatus {showPrivileges:true} reply. ok is false when
-// the reply has no such list, which the caller treats as too wide: what cannot be read cannot be proved small.
+// the reply has no readable privilege list.
 func Privileges(reply bson.Raw) (privs []bson.Raw, ok bool) {
 	arr, err := reply.LookupErr("authInfo", "authenticatedUserPrivileges")
 	if err != nil {
@@ -68,6 +71,68 @@ func TooWide(privileges []bson.Raw) bool {
 		}
 	}
 	return false
+}
+
+// RightsWarning describes extra capabilities without echoing database names or server text.
+func RightsWarning(reply bson.Raw) string {
+	const reads = " Unravis still only reads."
+	const unchecked = "Unravis could not check what this user can do."
+	privileges, ok := Privileges(reply)
+	if !ok {
+		return unchecked + reads
+	}
+	var capabilities []string
+	for _, privilege := range privileges {
+		if privilegeAllowed(privilege) {
+			continue
+		}
+		resource, resourceOK := privilege.Lookup("resource").DocumentOK()
+		actions, actionsOK := actionNames(privilege)
+		if !resourceOK || !actionsOK {
+			return unchecked + reads
+		}
+		allowed, known := allowedFor(resource)
+		for _, action := range actions {
+			if known && allowed(action) {
+				continue
+			}
+			capability := extraCapability(action)
+			if !slices.Contains(capabilities, capability) {
+				capabilities = append(capabilities, capability)
+			}
+		}
+	}
+	if len(capabilities) == 0 {
+		return ""
+	}
+	slices.Sort(capabilities)
+	return "This MongoDB user can do more than read server figures. Extra capabilities include " +
+		strings.Join(capabilities, ", ") + "." + reads
+}
+
+func extraCapability(action string) string {
+	switch action {
+	case "find", "changeStream":
+		return "reading database documents"
+	case "insert", "update", "remove", "bypassDocumentValidation":
+		return "writing database documents"
+	case "dropCollection", "dropDatabase", "dropIndex":
+		return "deleting collections, databases or indexes"
+	case "createCollection", "createIndex", "renameCollectionSameDB", "collMod":
+		return "changing collections or indexes"
+	case "createUser", "dropUser", "changePassword", "grantRole", "revokeRole", "createRole", "dropRole":
+		return "managing users or roles"
+	case "shutdown", "setParameter", "setFreeMonitoring", "replSetConfigure":
+		return "changing or stopping the server"
+	case "killop", "killAnyCursor", "killCursors":
+		return "stopping operations or cursors"
+	case "anyAction":
+		return "unrestricted database and server operations"
+	case "listCollections", "listIndexes", "listDatabases", "collStats", "dbStats", "indexStats":
+		return "reading additional database metadata"
+	default:
+		return "running additional MongoDB commands"
+	}
 }
 
 func privilegeAllowed(p bson.Raw) bool {
