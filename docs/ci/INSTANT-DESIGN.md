@@ -56,7 +56,7 @@ Tiers only widen. A change that cannot be classified runs the package, and if th
 
 ### First measurement of coverage precision (11 Dec 2026)
 
-`tools/instant/experiments/coverage-reach.mjs <import path>` runs every direct importer's tests with `-coverpkg=<package>` and reports, per function, how many importers execute it. First target, `internal/clock` (32 direct importers, 4 functions, 94 s per importer on a saturated PC at 3 jobs: 641 s total):
+`tools/instant/experiments/coverage-reach.mjs <import path>` runs every direct importer's tests with `-coverpkg=<package>` and reports, per function, how many importers execute it. First target, `internal/clock` (32 direct importers, 4 functions; median 3.6 s per importer, 641 s of test time in total on a saturated PC at 3 jobs):
 
 | function | importers that execute it |
 |---|---|
