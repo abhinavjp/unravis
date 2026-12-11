@@ -1320,13 +1320,26 @@ func evalSQLReader(env DoctorEnv, elevated, cfgOK, cfgAdminSkipped bool, folder 
 		if run.Code == bbsql.CodeDiskLow {
 			return checkFromRegistry(CheckSQLReader, DoctorWarn, DoctorReasonDiskLow, nil)
 		}
-		if run.State == "backing-off" && run.Reason != "" {
-			reason := mapSQLReasonToDoctor(run.Reason, DoctorReasonWaiting)
-			facts := map[string]any{"reason": run.Reason}
-			if run.Code != "" {
-				facts["code"] = run.Code
+		if run.State == "backing-off" {
+			reason := DoctorReasonWaiting
+			var facts map[string]any
+			if run.Reason != "" {
+				reason = mapSQLReasonToDoctor(run.Reason, DoctorReasonWaiting)
+				facts = map[string]any{"reason": run.Reason}
+				if run.Code != "" {
+					facts["code"] = run.Code
+				}
+			}
+			if run.Failures >= bbsql.AutoOffFailures {
+				if facts == nil {
+					facts = map[string]any{}
+				}
+				facts["failures"] = run.Failures
 			}
 			c := checkFromRegistry(CheckSQLReader, DoctorWarn, reason, facts)
+			if run.Failures >= bbsql.AutoOffFailures {
+				c.Say = w.Say
+			}
 			return c
 		}
 		return checkFromRegistry(CheckSQLReader, DoctorWarn, DoctorReasonWaiting, nil)
