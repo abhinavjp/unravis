@@ -3,7 +3,7 @@ package blackbox
 import (
 	"errors"
 	"slices"
- "strings"
+	"strings"
 )
 
 // SetupWarning is a non-blocking finding returned by recorder setup.
@@ -71,16 +71,22 @@ func settingsWarnings(findings []permissionFinding, resolve func(string) (string
 }
 
 func preservedPermissionWarnings(path, owner string, aces []fileACE, serviceSID string, resolve func(string) (string, bool)) []SetupWarning {
- var warnings []SetupWarning
- report := func(trustee string) {
-  hostSID, _ := sqlServiceSID(ServiceName)
-  sqlSID, _ := sqlServiceSID(SQLServiceName)
-  if trustee == "" || trustedChainTrustee(trustee) || strings.EqualFold(trustee, serviceSID) || strings.EqualFold(trustee, hostSID) || strings.EqualFold(trustee, sqlSID) { return }
-  name, _ := resolve(trustee)
-  warning := SetupWarning{Code: "permissions-left-as-is", Text: "Existing permissions for " + name + " were left as they were. (" + path + ")", Path: path, Account: name, Kind: "notice"}
-  if !slices.Contains(warnings, warning) { warnings = append(warnings, warning) }
- }
- report(owner)
- for _, ace := range aces { report(ace.Trustee) }
- return warnings
+	var warnings []SetupWarning
+	report := func(trustee string) {
+		hostSID, _ := sqlServiceSID(ServiceName)
+		sqlSID, _ := sqlServiceSID(SQLServiceName)
+		if trustee == "" || trustedChainTrustee(trustee) || strings.EqualFold(trustee, serviceSID) || strings.EqualFold(trustee, hostSID) || strings.EqualFold(trustee, sqlSID) {
+			return
+		}
+		name, _ := resolve(trustee)
+		warning := SetupWarning{Code: "permissions-left-as-is", Text: "Existing permissions for " + name + " were left as they were. (" + path + ")", Path: path, Account: name, Kind: "notice"}
+		if !slices.Contains(warnings, warning) {
+			warnings = append(warnings, warning)
+		}
+	}
+	report(owner)
+	for _, ace := range aces {
+		report(ace.Trustee)
+	}
+	return warnings
 }

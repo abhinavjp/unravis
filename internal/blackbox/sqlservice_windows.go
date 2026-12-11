@@ -35,14 +35,17 @@ var (
 
 // SecureSQLDir adds the SQL service entries to an existing settings data folder.
 func (env OSEnv) SecureSQLDir(dir, sid string) error {
- warnings, err := env.SecureSQLDirWithWarnings(dir, sid, false)
- for _, warning := range warnings { _ = env.writeAdminEvent(warning.Code + " " + warning.Text) }
- return err
+	warnings, err := env.SecureSQLDirWithWarnings(dir, sid, false)
+	for _, warning := range warnings {
+		_ = env.writeAdminEvent(warning.Code + " " + warning.Text)
+	}
+	return err
 }
 
 func (OSEnv) SecureSQLDirWithWarnings(dir, sid string, created bool) ([]SetupWarning, error) {
- return secureSQLDataDir(dir, sid, created)
+	return secureSQLDataDir(dir, sid, created)
 }
+
 // GrantSQLLaunchAccess gives the SQL service SID the least-privilege rights it
 // needs to start (W7-01): read/execute on the installed program, read on the
 // settings file, and traverse on the folders that hold them. It only APPENDS
@@ -427,51 +430,80 @@ func describeACEBytes(raw []byte, what string) (fileACE, error) {
 }
 
 func secureSQLDir(dir, sid string) error {
- _, err := secureSQLDataDir(dir, sid, false)
- return err
+	_, err := secureSQLDataDir(dir, sid, false)
+	return err
 }
 
 func secureSQLDataDir(dir, sid string, created bool) ([]SetupWarning, error) {
- dir = filepath.Clean(dir)
- if err := settingsPathProblem(dir); err != nil { return nil, err }
- if err := localDriveProblem(dir[:2]); err != nil { return nil, err }
- for p := dir; ; p = filepath.Dir(p) {
-  attrs, err := fileAttributes(p)
-  if err != nil { return nil, err }
-  if attrs & windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 { return nil, errors.New("blackbox: refusing a reparse point in the SQL data folder chain") }
-  if attrs & windows.FILE_ATTRIBUTE_DIRECTORY == 0 { return nil, ErrFolderChanged }
-  if filepath.Dir(p) == p { break }
- }
- if created {
-  if err := lockAndOwnSQLDir(dir, sid); err != nil { return nil, err }
-  owner, err := ownerSID(dir)
-  if err != nil { return nil, err }
-  if !trustedSQLFolderOwner(owner, sid) { return nil, errSQLFolderOwner }
-  return nil, nil
- }
- // Inspect the existing children before adding any entries. Preserve their owners and ACLs.
- entries, err := os.ReadDir(dir)
- if err != nil { return nil, err }
- for _, entry := range entries {
-  attrs, err := fileAttributes(filepath.Join(dir, entry.Name()))
-  if err != nil { return nil, err }
-  if attrs & (windows.FILE_ATTRIBUTE_DIRECTORY | windows.FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
-   return nil, errors.New("blackbox: an SQL data entry is a directory or reparse point")
-  }
- }
- warnings, err := extendDirAccess(dir, sqlSDDL(sid), sid)
- if err != nil { return warnings, err }
- for _, entry := range entries {
-  path := filepath.Join(dir, entry.Name())
-  h, err := openACLFile(path, windows.READ_CONTROL)
-  if err != nil { return warnings, err }
-  found, err := extendObjectAccess(h, path, sqlSDDL(sid), sid, false)
-  windows.CloseHandle(h)
-  warnings = append(warnings, found...)
-  if err != nil { return warnings, err }
- }
- return warnings, nil
+	dir = filepath.Clean(dir)
+	if err := settingsPathProblem(dir); err != nil {
+		return nil, err
+	}
+	if err := localDriveProblem(dir[:2]); err != nil {
+		return nil, err
+	}
+	for p := dir; ; p = filepath.Dir(p) {
+		attrs, err := fileAttributes(p)
+		if err != nil {
+			return nil, err
+		}
+		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+			return nil, errors.New("blackbox: refusing a reparse point in the SQL data folder chain")
+		}
+		if attrs&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+			return nil, ErrFolderChanged
+		}
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	if created {
+		if err := lockAndOwnSQLDir(dir, sid); err != nil {
+			return nil, err
+		}
+		owner, err := ownerSID(dir)
+		if err != nil {
+			return nil, err
+		}
+		if !trustedSQLFolderOwner(owner, sid) {
+			return nil, errSQLFolderOwner
+		}
+		return nil, nil
+	}
+	// Inspect the existing children before adding any entries. Preserve their owners and ACLs.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		attrs, err := fileAttributes(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		if attrs&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+			return nil, errors.New("blackbox: an SQL data entry is a directory or reparse point")
+		}
+	}
+	warnings, err := extendDirAccess(dir, sqlSDDL(sid), sid)
+	if err != nil {
+		return warnings, err
+	}
+	for _, entry := range entries {
+		path := filepath.Join(dir, entry.Name())
+		h, err := openACLFile(path, windows.READ_CONTROL)
+		if err != nil {
+			return warnings, err
+		}
+		found, err := extendObjectAccess(h, path, sqlSDDL(sid), sid, false)
+		windows.CloseHandle(h)
+		warnings = append(warnings, found...)
+		if err != nil {
+			return warnings, err
+		}
+	}
+	return warnings, nil
 }
+
 // Privilege names, as Windows spells them (x/sys has no constant for either).
 const (
 	seRestorePrivilege       = "SeRestorePrivilege"

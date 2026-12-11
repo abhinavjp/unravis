@@ -643,11 +643,11 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	r.q, r.closeConn, r.connected = q, closeFn, true
 	r.connectedAt = r.now()
 	if err := CheckCeiling(ctx, r.q); err != nil {
- if warning := RightsWarning(err); warning != "" {
-		// rc.90: extra or unreadable rights are a warning, never a refusal. The recorder goes on reading.
-		r.logf("connect: wide-rights: %s", warning)
-		return nil
-	}
+		if warning := RightsWarning(err); warning != "" {
+			// rc.90: extra or unreadable rights are a warning, never a refusal. The recorder goes on reading.
+			r.logf("connect: wide-rights: %s", warning)
+			return nil
+		}
 		// BL-812: a ceiling timeout (CodeTimeout) is "unproven this tick",
 		// not a ceiling failure. Do not latch, do not increment failures.
 		// Drop the connection (so the next tick re-proves), break continuity,

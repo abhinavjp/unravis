@@ -530,7 +530,7 @@ func startFailureWords(err error) string {
 // InstallOutcome is a finished install. ReadKey is the one time the key is known:
 // the caller seals it at once and drops it, and it is never shown or logged.
 type InstallOutcome struct {
- Warnings []SetupWarning
+	Warnings   []SetupWarning
 	ReadKey    string
 	Name       string
 	Folder     string

@@ -637,11 +637,11 @@ func SaveConfig(path string, c Config, keepBackup bool) error {
 // writeFileAtomic writes data to a temporary file next to path, flushes it, and
 // renames it over path.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
- return writeFileWithReplace(path, data, perm, os.Rename)
+	return writeFileWithReplace(path, data, perm, os.Rename)
 }
 
 func writeFileWithReplace(path string, data []byte, perm os.FileMode, replace func(string, string) error) error {
- dir := filepath.Dir(path)
+	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err

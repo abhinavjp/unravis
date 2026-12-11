@@ -329,12 +329,14 @@ func verifySQLSettings(env Env, path string, results ...*[]SetupWarning) error {
 }
 
 func secureSQLDataFolder(sec sqlDirSecurer, dir, sid string, created bool, results ...*[]SetupWarning) error {
- if richer, ok := sec.(interface { SecureSQLDirWithWarnings(string, string, bool) ([]SetupWarning, error) }); ok {
-  warnings, err := richer.SecureSQLDirWithWarnings(dir, sid, created)
-  appendSetupWarnings(warnings, results...)
-  return err
- }
- return sec.SecureSQLDir(dir, sid)
+	if richer, ok := sec.(interface {
+		SecureSQLDirWithWarnings(string, string, bool) ([]SetupWarning, error)
+	}); ok {
+		warnings, err := richer.SecureSQLDirWithWarnings(dir, sid, created)
+		appendSetupWarnings(warnings, results...)
+		return err
+	}
+	return sec.SecureSQLDir(dir, sid)
 }
 
 func appendSetupWarnings(warnings []SetupWarning, results ...*[]SetupWarning) {

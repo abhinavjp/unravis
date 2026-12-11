@@ -810,12 +810,18 @@ func (m *Manager) prepareChangeDir(dir string) error {
 			return applySaveError(errors.New("change folder is not a folder"))
 		}
 	} else if errors.Is(err, os.ErrNotExist) {
- if creator, ok := m.Env.(SecureCreator); ok {
-  if err := creator.CreateSecureDir(dir, false); err != nil { return applySaveError(err) }
-  return nil
- }
- if err := os.Mkdir(dir, 0o700); err != nil { return applySaveError(err) }
-} else { return applySaveError(err) }
+		if creator, ok := m.Env.(SecureCreator); ok {
+			if err := creator.CreateSecureDir(dir, false); err != nil {
+				return applySaveError(err)
+			}
+			return nil
+		}
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			return applySaveError(err)
+		}
+	} else {
+		return applySaveError(err)
+	}
 	if err := m.Env.SecureDir(dir, false); err != nil {
 		return applySaveError(err)
 	}

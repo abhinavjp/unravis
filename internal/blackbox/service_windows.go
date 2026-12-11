@@ -41,13 +41,15 @@ func secureSDDL(usersRead bool) string {
 
 // SecureDir adds the recorder entries to an existing folder.
 func (env OSEnv) SecureDir(dir string, usersRead bool) error {
- warnings, err := env.SecureExistingDir(dir, usersRead)
- for _, warning := range warnings { _ = env.writeAdminEvent(warning.Code + " " + warning.Text) }
- return err
+	warnings, err := env.SecureExistingDir(dir, usersRead)
+	for _, warning := range warnings {
+		_ = env.writeAdminEvent(warning.Code + " " + warning.Text)
+	}
+	return err
 }
 
 func (OSEnv) SecureExistingDir(dir string, usersRead bool) ([]SetupWarning, error) {
- return extendDirAccess(dir, secureSDDL(usersRead), "")
+	return extendDirAccess(dir, secureSDDL(usersRead), "")
 }
 func connect() (*mgr.Mgr, error) { return mgr.Connect() }
 
