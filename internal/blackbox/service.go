@@ -453,10 +453,12 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	}
 	undo.add(fileMemory(p.ConfigPath))
 	undo.add(fileMemory(p.ConfigPath + ".bak"))
+	undo.add(fileMemory(p.ConfigPath + LastKnownGoodSuffix))
 	if serr := SaveConfig(p.ConfigPath, cfg, true); serr != nil {
 		return res, folderErr(serr)
 	}
-	_ = PublishThisPC(m.Env, cfg) // a copy "Scan this PC" can read; the recorder works without it
+	_ = WriteLastKnownGood(p.ConfigPath, cfg) // best effort: validated settings kept as the last-known-good copy
+	_ = PublishThisPC(m.Env, cfg)             // a copy "Scan this PC" can read; the recorder works without it
 
 	spec := ServiceSpec{Name: ServiceName, DisplayName: "Unravis Blackbox",
 		Description: "Records CPU, memory, disk, network and process load every few seconds so the evidence exists when something goes wrong. Read only.",
@@ -749,6 +751,7 @@ func (m *Manager) ApplyConfig(cfg Config) (res ApplyResult, err error) {
 
 	undo.add(fileMemory(installed))
 	undo.add(fileMemory(installed + ".bak"))
+	undo.add(fileMemory(installed + LastKnownGoodSuffix))
 	defer func() {
 		if err == nil {
 			_ = PublishThisPC(m.Env, cfg)
@@ -765,6 +768,7 @@ func (m *Manager) ApplyConfig(cfg Config) (res ApplyResult, err error) {
 	if err = SaveConfig(installed, cfg, true); err != nil {
 		return res, applySaveError(err)
 	}
+	_ = WriteLastKnownGood(installed, cfg) // best effort: validated settings kept as the last-known-good copy
 	// BL-139: the save replaced the file through a rename, so it lost the owner
 	// and DACL install-sql gave it, and with them the SQL service's read entry.
 	// Put them back. A failure does not undo the save: the recorder works on the
