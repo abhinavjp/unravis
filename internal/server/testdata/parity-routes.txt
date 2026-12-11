@@ -8,6 +8,10 @@ POST /api/blackbox/check-connection	ui-only	holds a secret
 POST /api/blackbox/check-saved	cli	blackbox.check.saved
 GET /api/blackbox/items	cli	blackbox.items
 GET /api/blackbox/this-pc/doctor	cli	blackbox.doctor
+POST /api/blackbox/this-pc/doctor/fix	ui-only	a person must be at the Windows approval prompt
+POST /api/blackbox/this-pc/doctor/full-check	ui-only	a person must be at the Windows approval prompt
+GET /api/blackbox/this-pc/doctor/fixes	ui-only	window only for now; the CLI and MCP plan view is the next slice
+GET /api/blackbox/this-pc/doctor/sql-port	ui-only	window only; reads the SQL Server port to prefill the set-port step
 POST /api/blackbox/pack	planned	OPS-05
 POST /api/blackbox/test	ui-only	holds a secret
 GET /api/blackbox/this-pc	planned	OPS-05

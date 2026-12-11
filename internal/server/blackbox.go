@@ -103,6 +103,9 @@ type BlackboxDeps struct {
 	// Doctor returns what `unravis-blackbox doctor --json` prints for the recorder installed on this PC. It only reads. nil means the
 	// route answers "not available in this build".
 	Doctor func(ctx context.Context) ([]byte, error)
+	// DoctorOnly runs `unravis-blackbox doctor --json --only <ids>` for a subset of checks.
+	// nil (or ErrDoctorOnlyUnsupported) falls back to Doctor and filters the returned checks server-side.
+	DoctorOnly func(ctx context.Context, ids []string) ([]byte, error)
 	// RedisStatus returns what `unravis-blackbox redis-status --json` prints. It only reads. nil means the recorder's Redis state is not
 	// asked for and the this-PC answer carries no redisState.
 	RedisStatus func(ctx context.Context) ([]byte, error)
@@ -132,6 +135,10 @@ type blackboxHub struct {
 	pcMu        sync.Mutex // one change to this PC at a time
 	restart     restartState
 	probes      connectionTestLimiter
+	// quietProbes is the budget for quiet doctor re-checks while the Check this PC
+	// screen is open, separate from probes so background polling cannot drain
+	// the connection-test budget.
+	quietProbes connectionTestLimiter
 	// reveals is the budget of "show the read key". It is separate from probes,
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
@@ -144,6 +151,7 @@ func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b := &blackboxHub{deps: d}
 	b.restart.now = b.now
 	b.probes.limit = 30
+	b.quietProbes.limit = 12
 	b.reveals.limit = 5
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
 	return b
@@ -223,6 +231,14 @@ func init() {
 		bbRoute("/api/blackbox/pack", bbExact("/api/blackbox/pack"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbPack(w, r) })),
 		bbRoute("/api/blackbox/this-pc", bbExact("/api/blackbox/this-pc"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbThisPCScan(w, r) })),
 		bbRoute("/api/blackbox/this-pc/doctor", bbExact("/api/blackbox/this-pc/doctor"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctor(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/sql-port", bbExact("/api/blackbox/this-pc/doctor/sql-port"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLPort(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/fixes", bbExact("/api/blackbox/this-pc/doctor/fixes"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFixes(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/fix", bbExact("/api/blackbox/this-pc/doctor/fix"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFix(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/full-check", bbExact("/api/blackbox/this-pc/doctor/full-check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFull(w, r) })),
 		bbRoute("/api/blackbox/this-pc/targets", bbExact("/api/blackbox/this-pc/targets"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbTargets(w, r) })),
 		bbRoute("/api/blackbox/this-pc/folders", bbExact("/api/blackbox/this-pc/folders"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbFolders(w, r) })),
 		bbRoute("/api/blackbox/this-pc/drives", bbExact("/api/blackbox/this-pc/drives"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDrives(w, r) })),

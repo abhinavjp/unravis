@@ -282,6 +282,24 @@ test('L2 retries only the Node directory loader failure and refuses failed tests
   assert.equal(fs.existsSync(path.join(f.out, 'autonomy-l2.draft.json')), false);
 });
 
+test('L2 retries when Windows TAP text has doubled backslashes', async (t) => {
+  const f = fixture(t);
+  const folder = path.join(f.root, 'tools/factory/dispatch');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'test-one.mjs'), '');
+  const run = f.options.run;
+  let attempts = 0;
+  f.options.run = (command, args, root) => {
+    if (command !== process.execPath) return run(command, args, root);
+    attempts++;
+    if (attempts === 1) return { status: 1, stdout: "# Error: Cannot find module 'D:\\\\Projects\\\\repo\\\\tools\\\\factory\\\\dispatch'\n# Subtest: tools\\\\factory\\\\dispatch\n" };
+    assert.deepEqual(args, ['--test', path.join('tools', 'factory', 'dispatch', 'test-one.mjs')]);
+    return { status: 1, stdout: 'TAP version 13\nnot ok 1 - bad\n# pass 0\n# fail 1\n' };
+  };
+  await assert.rejects(pack({ level: 2, out: f.out }, f.options), /Dispatcher tests failed/u);
+  assert.equal(attempts, 2);
+});
+
 test('from narrows the window, is recorded, and invalid from throws', async (t) => {
   const f = fixture(t);
   f.makeShadow(1153);

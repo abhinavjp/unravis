@@ -422,6 +422,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	configPath := fs.String("config", "", "blackbox.json")
 	keyPath := fs.String("key-file", "", "read key hash file")
 	asJSON := fs.Bool("json", false, "answer as JSON")
+	onlyChecks := fs.String("only", "", "check ids to run, comma separated (doctor)")
 	name := fs.String("name", "", "Blackbox name (install)")
 	folder := fs.String("folder", "", "recordings folder (install)")
 	port := fs.Int("port", 0, "status port (install)")
@@ -816,6 +817,14 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	case "status":
 		return runStatus(*folder, paths.ConfigPath, d, ans)
 	case "doctor":
+		if *onlyChecks != "" {
+			only, perr := parseDoctorOnly(*onlyChecks)
+			if perr != nil {
+				_, _ = fmt.Fprintf(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", perr)
+				return 2
+			}
+			return runDoctorOnly(paths.ConfigPath, d, ans, only)
+		}
 		return runDoctor(paths.ConfigPath, d, ans)
 	case "sql-revoke-script":
 		return runSQLRevokeScript(ans)

@@ -1,0 +1,302 @@
+package blackbox
+
+import (
+	"context"
+	"errors"
+	"slices"
+)
+
+// FixAction identifies one doctor-offered automated fix.
+type FixAction string
+
+const (
+	FixStartRecorder FixAction = "start-recorder"
+	FixInstallSQL    FixAction = "install-sql"
+	FixSetSQLPort    FixAction = "set-sql-port"
+)
+
+// FixSpec describes one fix in the catalogue shown before user consent.
+type FixSpec struct {
+	Action    FixAction `json:"action"`
+	Title     string    `json:"title"`
+	Consent   string    `json:"consent"`
+	Checks    []string  `json:"checks,omitempty"`
+	NeedsPort bool      `json:"needsPort"`
+	Manual    []string  `json:"manual"`
+}
+
+var fixCatalogue = []FixSpec{
+	{
+		Action:    FixStartRecorder,
+		Title:     "Start the Blackbox recorder",
+		Consent:   "Unravis will ask Windows for administrator approval, then start the Blackbox recorder service on this PC. It only starts the service; nothing else is changed.",
+		Checks:    []string{CheckHostService, CheckRecording},
+		NeedsPort: false,
+		Manual:    []string{"unravis-blackbox start"},
+	},
+	{
+		Action:    FixInstallSQL,
+		Title:     "Add the SQL reader service",
+		Consent:   `Unravis will ask Windows for administrator approval, then add the small Blackbox SQL reader service and set it to sign in to SQL Server as its own Windows identity (NT SERVICE\UnravisBlackboxSql). It only runs when no SQL reader service exists yet, does not change any existing SQL login, role or permission, and does not start recording yet.`,
+		Checks:    []string{CheckSQLService, CheckSQLInstallRecord},
+		NeedsPort: false,
+		Manual:    []string{"unravis-blackbox install-sql"},
+	},
+	{
+		Action:    FixSetSQLPort,
+		Title:     "Save the SQL Server port",
+		Consent:   "Unravis will ask Windows for administrator approval, then save the SQL Server port you confirm (it is written into the Blackbox settings and replaces the SQL instance name there; the recorder restarts to use it).",
+		Checks:    []string{CheckSQLPort, CheckSQLReader},
+		NeedsPort: true,
+		Manual:    []string{"unravis-blackbox config set probe.port <number>"},
+	},
+}
+
+// FixCatalogue returns a deep copy of the fixed-order fix catalogue so callers cannot mutate it.
+func FixCatalogue() []FixSpec {
+	out := make([]FixSpec, len(fixCatalogue))
+	for i, s := range fixCatalogue {
+		out[i] = FixSpec{
+			Action:    s.Action,
+			Title:     s.Title,
+			Consent:   s.Consent,
+			Checks:    slices.Clone(s.Checks),
+			NeedsPort: s.NeedsPort,
+			Manual:    slices.Clone(s.Manual),
+		}
+	}
+	return out
+}
+
+func findFixSpec(action FixAction) (FixSpec, bool) {
+	for _, s := range fixCatalogue {
+		if s.Action == action {
+			return FixSpec{
+				Action:    s.Action,
+				Title:     s.Title,
+				Consent:   s.Consent,
+				Checks:    slices.Clone(s.Checks),
+				NeedsPort: s.NeedsPort,
+				Manual:    slices.Clone(s.Manual),
+			}, true
+		}
+	}
+	return FixSpec{}, false
+}
+
+// FixOutcome is the typed result of running a doctor fix.
+type FixOutcome string
+
+const (
+	FixDone         FixOutcome = "done"
+	FixCancelled    FixOutcome = "cancelled"
+	FixNotPermitted FixOutcome = "not-permitted"
+	FixFailed       FixOutcome = "failed"
+	FixTimedOut     FixOutcome = "timed-out"
+	FixRefused      FixOutcome = "refused"
+	FixPartial      FixOutcome = "partial"
+)
+
+// FixPC is the subset of ThisPC needed to execute doctor fixes.
+type FixPC interface {
+	Start(ctx context.Context) error
+	Apply(ctx context.Context, cfg Config) (ApplyOutcome, error)
+	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (SQLSetupOutcome, error)
+}
+
+var _ FixPC = (*ThisPC)(nil)
+
+// FixInput carries the validated caller inputs for RunFix.
+type FixInput struct {
+	Action   FixAction
+	Port     int
+	Settings *Config
+	// SQLBlock is why install-sql must not run now ("" = nothing blocks it): the answer is decided by the caller from a fresh read,
+	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-state-unknown.
+	SQLBlock string
+}
+
+// FixResult is the user-facing outcome of RunFix.
+type FixResult struct {
+	Action  FixAction  `json:"action"`
+	Outcome FixOutcome `json:"outcome"`
+	Reason  string     `json:"reason"`
+	Say     string     `json:"say"`
+	Next    string     `json:"next"`
+	Manual  []string   `json:"manual,omitempty"`
+}
+
+// RunFix runs one approved doctor fix on this PC and maps any failure into plain words.
+func RunFix(ctx context.Context, pc FixPC, in FixInput) FixResult {
+	spec, ok := findFixSpec(in.Action)
+	if !ok {
+		return FixResult{
+			Action:  in.Action,
+			Outcome: FixRefused,
+			Reason:  "unknown-action",
+			Say:     "That fix action is not known.",
+			Next:    "Choose one of the available fixes and try again.",
+		}
+	}
+	if pc == nil {
+		return FixResult{
+			Action:  spec.Action,
+			Outcome: FixRefused,
+			Reason:  "unavailable",
+			Say:     "Changing the Blackbox on this PC is not available in this build.",
+			Next:    "Run the command on this PC instead.",
+			Manual:  slices.Clone(spec.Manual),
+		}
+	}
+
+	var err error
+	var doneSay string
+
+	switch spec.Action {
+	case FixStartRecorder:
+		err = pc.Start(ctx)
+		doneSay = "The recorder was started. Recording resumes in about 15 seconds."
+	case FixInstallSQL:
+		if in.SQLBlock != "" {
+			return sqlBlockedResult(spec, in.SQLBlock)
+		}
+		// Always use Windows sign-in and never enable before the owner runs the SQL grant.
+		_, err = pc.SetupSQL(ctx, "", "", true, false)
+		doneSay = "The SQL reader service is installed. It signs in as its own Windows identity and is not recording yet."
+	case FixSetSQLPort:
+		if in.Port < 1 || in.Port > 65535 {
+			return FixResult{
+				Action:  spec.Action,
+				Outcome: FixRefused,
+				Reason:  "invalid-port",
+				Say:     "The SQL Server port must be a whole number from 1 to 65535.",
+				Next:    "Enter a valid port number and try again.",
+				Manual:  slices.Clone(spec.Manual),
+			}
+		}
+		if in.Settings == nil {
+			return FixResult{
+				Action:  spec.Action,
+				Outcome: FixRefused,
+				Reason:  "no-settings",
+				Say:     "The current Blackbox settings could not be read, so the SQL port cannot be updated safely.",
+				Next:    "Check that the Blackbox settings file is readable and try again.",
+				Manual:  slices.Clone(spec.Manual),
+			}
+		}
+		cfg := *in.Settings
+		cfg.Probe.Port = in.Port
+		cfg.Probe.Instance = "" // the port replaces the instance name; the consent line says so
+		if verr := cfg.Validate(); verr != nil {
+			return FixResult{
+				Action:  spec.Action,
+				Outcome: FixRefused,
+				Reason:  ReasonInvalid,
+				Say:     verr.Error(),
+				Next:    "Check the Blackbox settings and try again.",
+				Manual:  slices.Clone(spec.Manual),
+			}
+		}
+		_, err = pc.Apply(ctx, cfg)
+		doneSay = "The SQL port is saved."
+	}
+
+	if err == nil {
+		return FixResult{
+			Action:  spec.Action,
+			Outcome: FixDone,
+			Reason:  "ok",
+			Say:     doneSay,
+		}
+	}
+
+	res := mapFixError(spec.Action, err)
+	res.Manual = slices.Clone(spec.Manual)
+	return res
+}
+
+func mapFixError(action FixAction, err error) FixResult {
+	var te *ThisPCError
+	hasTE := errors.As(err, &te)
+
+	if errors.Is(err, ErrDeclined) || (hasTE && te.Reason == ReasonDeclined) {
+		return FixResult{
+			Action:  action,
+			Outcome: FixCancelled,
+			Reason:  ReasonDeclined,
+			Say:     "The Windows approval box was closed, so nothing was changed. Press the button again and choose Yes.",
+			Next:    "Press the button again and choose Yes when Windows asks.",
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return FixResult{
+			Action:  action,
+			Outcome: FixTimedOut,
+			Reason:  "timed-out",
+			Say:     "The change did not finish in time. The change may or may not have happened; the check below shows which.",
+			Next:    "Wait a moment and check the status below before trying again.",
+		}
+	}
+	if hasTE {
+		reason := te.Reason
+		if reason == "" {
+			reason = string(ReasonOther)
+		}
+		// elevate_windows.go cannot distinguish a non-admin UAC failure from other
+		// ShellExecute errors, so FixNotPermitted is detected from the helper's
+		// ReasonNoAdmin / "denied" / "access-denied" reasons.
+		if reason == string(ReasonNoAdmin) || reason == "denied" || reason == "access-denied" {
+			what, next := FailureWords(reason)
+			if what == GenericFailure {
+				what = "This Windows account is not permitted to make this administrator change."
+				next = "Sign in as an administrator, or run the command below as administrator."
+			}
+			return FixResult{
+				Action:  action,
+				Outcome: FixNotPermitted,
+				Reason:  reason,
+				Say:     what,
+				Next:    next,
+			}
+		}
+		what, next := FailureWords(reason)
+		if what == GenericFailure && te.Message != "" && te.Message != GenericFailure {
+			what = te.Message
+		}
+		return FixResult{
+			Action:  action,
+			Outcome: FixFailed,
+			Reason:  reason,
+			Say:     what,
+			Next:    next,
+		}
+	}
+
+	what, next := FailureWords(string(ReasonOther))
+	return FixResult{
+		Action:  action,
+		Outcome: FixFailed,
+		Reason:  string(ReasonOther),
+		Say:     what,
+		Next:    next,
+	}
+}
+
+// sqlBlockedResult is the refusal for install-sql over something that already exists or cannot be read. The helper stops a running SQL
+// service and removes a saved login when it switches to Windows sign-in, so the fix only ever runs on a PC with no SQL service yet.
+func sqlBlockedResult(spec FixSpec, reason string) FixResult {
+	r := FixResult{Action: spec.Action, Outcome: FixRefused, Reason: reason, Manual: slices.Clone(spec.Manual)}
+	switch reason {
+	case "sql-login-saved":
+		r.Say = "A SQL login is already saved, so Unravis will not switch the sign-in for you."
+		r.Next = "Clear the saved SQL login first if you want to switch to Windows sign-in."
+	case "sql-already-installed":
+		r.Say = "The SQL reader service is already installed here, so Unravis will not touch it. Changing its sign-in would stop collection that may be working."
+		r.Next = "Use the SQL steps on this screen to fix its sign-in or start it."
+	default:
+		r.Reason = "sql-state-unknown"
+		r.Say = "Unravis could not read the current SQL reader state, so it will not change it."
+		r.Next = "Check the recorder is running and try again."
+	}
+	return r
+}
