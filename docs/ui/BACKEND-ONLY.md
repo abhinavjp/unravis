@@ -13,6 +13,7 @@ How rc.78 ended up half-shipped: PR #615 merged only the read-only `POST /api/bl
 | BL-834 | The remote-server audit log is hash-chained and `GET /api/servers/audit/verify` checks the chain, but there is no button that runs it and says "intact" or "broken at entry N". | Home > More > Servers > Audit log > Check | REACH-12 |
 | BL-698 | `GET /api/servers/{id}/blackbox/config-history` returns a remote Blackbox's settings history; the "Settings changes" tab of the Blackbox page is not built. The prototype was approved 2026-11-27, so no new prototype is needed. | Home > More > Blackbox > (a remote Blackbox) > Settings changes | REACH-13 |
 | BBRS-1 | Saved Redis connections have a store and routes (`/api/redis-connections`), but no screen reads or saves them yet: the Redis dropdown in the Blackbox wizard and the case create and edit form still have no saved list. The screens wait for the owner to approve the Open status prototype. | Home > More > Blackbox > Place a Blackbox > Redis | BBRS-1 |
+| BL-1040 | The MongoDB Test only check (`POST /api/blackbox/this-pc/mongo/test`) has no button yet: the connection dialog arrives with the status screen (rc.90). The same check is reachable today by `unravis-blackbox set-mongo-credentials` with the Encryption flags. | Home > More > Blackbox > Open status > MongoDB > Change the whole connection > Test only | BL-1040 |
 
 ## Gate decision for the check-connection endpoint
 
