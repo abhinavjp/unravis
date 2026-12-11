@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "328e183c1f3f433f93efe483348f7581",
   "host": "9f484c6ac779",
   "pid": 8672,
   "requester": "factory",
   "started": "2026-12-11T07:59:27.1764445Z",
-  "heartbeat": "2026-12-11T08:24:40.5682619Z",
+  "heartbeat": "2026-12-11T08:28:49.0689927Z",
   "channel": "rc",
   "version": "0.1.0-rc.89",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "af6c289d49397506cf8ddce74dbafb39e9eb95cf",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "requester": "factory",
-    "reason": "Click matrix is not green. Make the Blackbox click-matrix specs pass (every control clicked, each lead to the right place), then run this again: 1. Click matrix (BBMX-1): tools/e2e/specs/bb-click-matrix-flows.spec.ts failed. A release is refused while the click matrix is not green.",
     "version": "0.1.0-rc.89",
-    "outcome": "stopped",
-    "at": "2026-12-11T07:54:18.5439597Z"
+    "at": "2026-12-11T08:28:48.6197748Z",
+    "reason": "",
+    "requester": "factory",
+    "outcome": "done"
   }
 }
