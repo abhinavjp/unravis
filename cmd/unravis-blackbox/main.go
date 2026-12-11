@@ -592,9 +592,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	// relative path would resolve against the SCM's different working
 	// directory at service startup and read a different (or no) file.
 	switch cmd {
-	case "install-sql", "remove-sql", "enable-sql", "set-sql-login", "clear-sql-login", "setup-sql", "sql-fetch-cert":
-		if abs, err := filepath.Abs(paths.ConfigPath); err == nil {
-			paths.ConfigPath = abs
+	case "install-sql", "remove-sql", "enable-sql", "set-sql-login", "clear-sql-login", "setup-sql", "sql-fetch-cert", "doctor":
+		if paths.ConfigPath != "" {
+			if abs, err := filepath.Abs(paths.ConfigPath); err == nil {
+				paths.ConfigPath = abs
+			}
 		}
 	}
 

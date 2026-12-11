@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,29 +15,34 @@ import (
 )
 
 type fakeDoctorEnv struct {
-	admin         bool
-	svcState      map[string]SvcState
-	svcErr        map[string]error
-	svcDetail     map[string]ServiceDetail
-	svcDetailErr  map[string]error
-	stoppedMarker bool
-	settings      DoctorConfigResult
-	recording     DoctorRecordingFacts
-	sqlStatus     SQLStatus
-	sqlFacts      SQLFacts
-	sqlAge        time.Duration
-	sqlFound      bool
-	sqlAutoOff    bool
-	sqlAutoOffErr error
-	mongoStatus   MongoStatus
-	redisStatus   RedisStatus
-	dialErr       error
-	dialedPort    int
-	installRec    DoctorSQLInstallRecord
-	progRights    DoctorProgramFolderRights
-	progRightsErr error
-	leftovers     DoctorLeftovers
-	blockMongo    chan struct{}
+	admin            bool
+	svcState         map[string]SvcState
+	svcErr           map[string]error
+	svcDetail        map[string]ServiceDetail
+	svcDetailErr     map[string]error
+	stoppedMarker    bool
+	stoppedMarkerErr error
+	settings         DoctorConfigResult
+	recording        DoctorRecordingFacts
+	sqlStatus        SQLStatus
+	sqlFacts         SQLFacts
+	sqlAge           time.Duration
+	sqlFound         bool
+	sqlAutoOff       bool
+	sqlAutoOffErr    error
+	mongoStatus      MongoStatus
+	mongoErr         error
+	redisStatus      RedisStatus
+	redisErr         error
+	dialErr          error
+	dialedPort       int
+	installRec       DoctorSQLInstallRecord
+	progRights       DoctorProgramFolderRights
+	progRightsErr    error
+	leftovers        DoctorLeftovers
+	blockHost        chan struct{}
+	blockRecording   chan struct{}
+	blockMongo       chan struct{}
 }
 
 func healthyFakeDoctorEnv(now time.Time) *fakeDoctorEnv {
@@ -96,6 +102,9 @@ func healthyFakeDoctorEnv(now time.Time) *fakeDoctorEnv {
 
 func (f *fakeDoctorEnv) IsAdmin() bool { return f.admin }
 func (f *fakeDoctorEnv) ServiceState(name string) (SvcState, error) {
+	if name == ServiceName && f.blockHost != nil {
+		<-f.blockHost
+	}
 	if err := f.svcErr[name]; err != nil {
 		return SvcNotInstalled, err
 	}
@@ -107,9 +116,14 @@ func (f *fakeDoctorEnv) ServiceDetail(name string) (ServiceDetail, error) {
 	}
 	return f.svcDetail[name], nil
 }
-func (f *fakeDoctorEnv) HasStoppedByPersonMarker() bool   { return f.stoppedMarker }
+func (f *fakeDoctorEnv) HasStoppedByPersonMarker() (bool, error) {
+	return f.stoppedMarker, f.stoppedMarkerErr
+}
 func (f *fakeDoctorEnv) LoadSettings() DoctorConfigResult { return f.settings }
 func (f *fakeDoctorEnv) RecordingFacts(string) DoctorRecordingFacts {
+	if f.blockRecording != nil {
+		<-f.blockRecording
+	}
 	return f.recording
 }
 func (f *fakeDoctorEnv) SQLStatus(string, time.Time) (SQLStatus, SQLFacts, time.Duration, bool) {
@@ -118,13 +132,15 @@ func (f *fakeDoctorEnv) SQLStatus(string, time.Time) (SQLStatus, SQLFacts, time.
 func (f *fakeDoctorEnv) SQLLatchAutoOff(string) (bool, error) {
 	return f.sqlAutoOff, f.sqlAutoOffErr
 }
-func (f *fakeDoctorEnv) MongoStatus(string, time.Time) MongoStatus {
+func (f *fakeDoctorEnv) MongoStatus(string, time.Time) (MongoStatus, error) {
 	if f.blockMongo != nil {
 		<-f.blockMongo
 	}
-	return f.mongoStatus
+	return f.mongoStatus, f.mongoErr
 }
-func (f *fakeDoctorEnv) RedisStatus(string, time.Time) RedisStatus { return f.redisStatus }
+func (f *fakeDoctorEnv) RedisStatus(string, time.Time) (RedisStatus, error) {
+	return f.redisStatus, f.redisErr
+}
 func (f *fakeDoctorEnv) DialLocalTCP(port int, _ time.Duration) error {
 	f.dialedPort = port
 	return f.dialErr
@@ -189,7 +205,7 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 		},
 		CheckSQLReader: {
 			DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonNotInstalled,
-			DoctorReasonStopped, DoctorReasonUnreadable, DoctorReasonTimedOut,
+			DoctorReasonStopped, DoctorReasonStartPending, DoctorReasonUnreadable, DoctorReasonTimedOut,
 			DoctorReasonTurnedOff, DoctorReasonDenied, DoctorReasonWaiting, DoctorReasonStatusStale,
 			DoctorReasonConnect, DoctorReasonTLS, DoctorReasonLogin, DoctorReasonTimeout,
 			DoctorReasonQuery, DoctorReasonRights, DoctorReasonDiskLow, DoctorReasonOther,
@@ -199,15 +215,15 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 			DoctorReasonPortNotSet, DoctorReasonNothingListening, DoctorReasonInstanceNamed,
 		},
 		CheckSQLInstallRecord: {
-			DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonTimedOut,
+			DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonTimedOut, DoctorReasonUnreadable,
 			DoctorReasonRecordMissing, DoctorReasonSettingsMismatch, DoctorReasonSettingsNotLocked,
 		},
 		CheckMongo: {
-			DoctorReasonNotConfigured, DoctorReasonTimedOut, MongoCredentialNeeded, MongoAuthRefused, MongoDown,
+			DoctorReasonNotConfigured, DoctorReasonTimedOut, DoctorReasonStateUnreadable, MongoCredentialNeeded, MongoAuthRefused, MongoDown,
 			MongoNotTrusted, MongoWide, MongoDenied, MongoWordNotInstalled, MongoWordUnknown,
 		},
 		CheckRedis: {
-			DoctorReasonNotConfigured, DoctorReasonTimedOut, RedisPasswordNeeded, RedisPasswordRefused, RedisDown,
+			DoctorReasonNotConfigured, DoctorReasonTimedOut, DoctorReasonStateUnreadable, RedisPasswordNeeded, RedisPasswordRefused, RedisDown,
 			RedisNotTrusted, RedisDenied, RedisWordTooOldForUser, RedisWordNotInstalled, RedisWordUnknown,
 		},
 		CheckProgramFolderRights: {
@@ -422,10 +438,6 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 		{"sql-port nothing-listening", func(e *fakeDoctorEnv) {
 			e.dialErr = errors.New("connection refused")
 		}, CheckSQLPort, DoctorFail, DoctorReasonNothingListening},
-		{"sql-port instance-named", func(e *fakeDoctorEnv) {
-			e.settings.Config.Probe.Port = 0
-			e.settings.Config.Probe.Instance = "SQL2022"
-		}, CheckSQLPort, DoctorWarn, DoctorReasonInstanceNamed},
 
 		// sql-install-record
 		{"sql-install-record missing", func(e *fakeDoctorEnv) { e.installRec.Present = false }, CheckSQLInstallRecord, DoctorFail, DoctorReasonRecordMissing},
@@ -631,8 +643,8 @@ func TestDoctorHostAndSQLStateErrorsDoNotFallBackToNotInstalled(t *testing.T) {
 			t.Fatalf("verdict = %q, want %q", rep.Verdict, VerdictUnknown)
 		}
 		rec := findCheck(t, rep, CheckRecording)
-		if rec.State != DoctorSkipped || rec.Reason != DoctorReasonStateUnreadable || len(rec.Fix) == 0 {
-			t.Fatalf("recording = %+v, want skipped/state-unreadable with fix", rec)
+		if rec.State != DoctorUnknown || rec.Reason != DoctorReasonStateUnreadable || len(rec.Fix) == 0 {
+			t.Fatalf("recording = %+v, want unknown/state-unreadable with fix", rec)
 		}
 		lo := findCheck(t, rep, CheckLeftovers)
 		if lo.State != DoctorSkipped || lo.Reason != DoctorReasonStateUnreadable || len(lo.Fix) == 0 {
@@ -718,7 +730,7 @@ func TestDoctorRecordingStatAndManifestErrors(t *testing.T) {
 		{os.ErrPermission, DoctorSkipped, DoctorReasonUnreadable},
 		{ErrNewerFormat, DoctorFail, DoctorReasonNewerFormat},
 		{errors.New("corrupt json"), DoctorFail, DoctorReasonCorrupt},
-		{context.DeadlineExceeded, DoctorSkipped, DoctorReasonTimedOut},
+		{context.DeadlineExceeded, DoctorUnknown, DoctorReasonTimedOut},
 	} {
 		env := healthyFakeDoctorEnv(now)
 		env.recording.ManifestErr = tc.err
@@ -857,14 +869,14 @@ func TestDoctorStartPendingWarns(t *testing.T) {
 	}
 }
 
-func TestDoctorSQLPortRespectsProbeEnabled(t *testing.T) {
+func TestDoctorSQLPortDialsWhenProbeEnabledFalse(t *testing.T) {
 	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
 	env := healthyFakeDoctorEnv(now)
 	env.settings.Config.Probe.Enabled = false
-	env.dialErr = errors.New("should not dial")
+	env.settings.Config.Probe.Port = 1655
 	c := findCheck(t, RunDoctor(env, now), CheckSQLPort)
-	if c.State != DoctorSkipped || c.Reason != DoctorReasonNotConfigured || env.dialedPort != 0 {
-		t.Fatalf("probe disabled sql-port = %+v (dialedPort=%d)", c, env.dialedPort)
+	if c.State != DoctorOK || env.dialedPort != 1655 {
+		t.Fatalf("probe disabled with port set sql-port = %+v (dialedPort=%d), want ok and dialed 1655", c, env.dialedPort)
 	}
 }
 
@@ -890,5 +902,295 @@ func TestDoctorUnconfiguredSQLMongoRedisAreSkippedAndHealthy(t *testing.T) {
 		if c.State != DoctorSkipped || c.Reason != DoctorReasonNotConfigured {
 			t.Errorf("%s = %+v, want skipped/not-configured", id, c)
 		}
+	}
+}
+
+func TestDoctorHungHostServiceOrRecordingIsUnknown(t *testing.T) {
+	orig := doctorCallTimeout
+	doctorCallTimeout = 15 * time.Millisecond
+	t.Cleanup(func() { doctorCallTimeout = orig })
+
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+
+	t.Run("host-service state blocks", func(t *testing.T) {
+		unblock := make(chan struct{})
+		t.Cleanup(func() { close(unblock) })
+		env := healthyFakeDoctorEnv(now)
+		env.blockHost = unblock
+		rep := RunDoctor(env, now)
+		if rep.Verdict != VerdictUnknown {
+			t.Fatalf("verdict = %q, want %q", rep.Verdict, VerdictUnknown)
+		}
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorUnknown || c.Reason != DoctorReasonTimedOut {
+			t.Fatalf("host-service = %+v, want unknown/timed-out", c)
+		}
+	})
+
+	t.Run("recording folder read times out", func(t *testing.T) {
+		unblock := make(chan struct{})
+		t.Cleanup(func() { close(unblock) })
+		env := healthyFakeDoctorEnv(now)
+		env.blockRecording = unblock
+		rep := RunDoctor(env, now)
+		if rep.Verdict != VerdictUnknown {
+			t.Fatalf("verdict = %q, want %q", rep.Verdict, VerdictUnknown)
+		}
+		c := findCheck(t, rep, CheckRecording)
+		if c.State != DoctorUnknown || c.Reason != DoctorReasonTimedOut {
+			t.Fatalf("recording = %+v, want unknown/timed-out", c)
+		}
+	})
+
+	t.Run("skipped reason other than not-configured or needs-admin makes verdict unknown", func(t *testing.T) {
+		v := computeVerdict([]DoctorCheck{
+			{ID: CheckElevation, State: DoctorOK},
+			{ID: CheckProgramFolderRights, State: DoctorSkipped, Reason: DoctorReasonUnreadable},
+		})
+		if v != VerdictUnknown {
+			t.Fatalf("computeVerdict = %q, want %q", v, VerdictUnknown)
+		}
+	})
+}
+
+func TestDoctorManifestReadErrorAndEmptyFolderThroughOSDoctorEnv(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+
+	// Real empty temp folder through OSDoctorEnv must NOT be reported FAIL corrupt.
+	emptyDir := t.TempDir()
+	osEnv := NewOSDoctorEnv("")
+	facts := osEnv.RecordingFacts(emptyDir)
+	if !facts.FolderExists {
+		t.Fatalf("expected FolderExists=true for %q, got %+v", emptyDir, facts)
+	}
+	if !errors.Is(facts.ManifestErr, fs.ErrNotExist) {
+		t.Fatalf("expected fs.ErrNotExist from empty folder Manifest, got %v", facts.ManifestErr)
+	}
+	env := healthyFakeDoctorEnv(now)
+	env.recording = facts
+	c := findCheck(t, RunDoctor(env, now), CheckRecording)
+	if c.State != DoctorFail || c.Reason != DoctorReasonNoSamples {
+		t.Fatalf("empty folder recording = %+v, want fail/no-samples (not corrupt)", c)
+	}
+
+	// Real *ReadError values built with readErr.
+	for _, tc := range []struct {
+		name   string
+		err    *ReadError
+		state  DoctorState
+		reason string
+	}{
+		{"not-found", readErr(ReadNotFound, "missing", fs.ErrNotExist), DoctorFail, DoctorReasonNoSamples},
+		{"cancelled", readErr(ReadUnreachable, "timed out", errReadCancelled), DoctorUnknown, DoctorReasonTimedOut},
+		{"unreachable", readErr(ReadUnreachable, "share dropped", errors.New("network down")), DoctorSkipped, DoctorReasonUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := healthyFakeDoctorEnv(now)
+			e.recording.ManifestErr = tc.err
+			e.recording.Samples = 0
+			e.recording.LastSample = nil
+			got := findCheck(t, RunDoctor(e, now), CheckRecording)
+			if got.State != tc.state || got.Reason != tc.reason {
+				t.Fatalf("%s: got %+v, want state=%q reason=%q", tc.name, got, tc.state, tc.reason)
+			}
+		})
+	}
+}
+
+type blockingDisk struct {
+	unblock chan struct{}
+}
+
+func (b blockingDisk) Free(string) (DiskInfo, error) {
+	<-b.unblock
+	return DiskInfo{}, nil
+}
+
+func TestDoctorOSDoctorEnvTimeoutsReportTimedOut(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+
+	t.Run("OSDoctorEnv inner RecordingFacts timeout", func(t *testing.T) {
+		unblock := make(chan struct{})
+		t.Cleanup(func() { close(unblock) })
+		osEnv := &OSDoctorEnv{Disk: blockingDisk{unblock: unblock}, Timeout: 10 * time.Millisecond}
+		facts := osEnv.RecordingFacts(t.TempDir())
+		if !facts.TimedOut {
+			t.Fatalf("expected TimedOut=true, got %+v", facts)
+		}
+	})
+
+	t.Run("timed-out DoctorLeftovers, DoctorSQLInstallRecord, Mongo, Redis, and HasStoppedByPersonMarker", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.installRec = DoctorSQLInstallRecord{TimedOut: true}
+		env.mongoErr = context.DeadlineExceeded
+		env.redisErr = context.DeadlineExceeded
+
+		// Leftovers are only looked for when neither service is installed.
+		envLO := healthyFakeDoctorEnv(now)
+		envLO.svcState[ServiceName] = SvcNotInstalled
+		envLO.svcState[SQLServiceName] = SvcNotInstalled
+		envLO.leftovers = DoctorLeftovers{TimedOut: true}
+		if c := findCheck(t, RunDoctor(envLO, now), CheckLeftovers); c.State != DoctorSkipped || c.Reason != DoctorReasonTimedOut {
+			t.Errorf("leftovers = %+v, want skipped/timed-out", c)
+		}
+
+		rep := RunDoctor(env, now)
+		for _, id := range []string{CheckSQLInstallRecord, CheckMongo, CheckRedis} {
+			c := findCheck(t, rep, id)
+			if c.State != DoctorSkipped || c.Reason != DoctorReasonTimedOut {
+				t.Errorf("%s = %+v, want skipped/timed-out", id, c)
+			}
+		}
+
+		// HasStoppedByPersonMarker timeout must not report fail/stopped.
+		env2 := healthyFakeDoctorEnv(now)
+		env2.svcState[ServiceName] = SvcStopped
+		env2.stoppedMarkerErr = context.DeadlineExceeded
+		cHost := findCheck(t, RunDoctor(env2, now), CheckHostService)
+		if cHost.State != DoctorUnknown || cHost.Reason != DoctorReasonTimedOut {
+			t.Fatalf("host-service on marker timeout = %+v, want unknown/timed-out", cHost)
+		}
+	})
+}
+
+func TestDoctorMongoRedisUnreadableDiffersFromNotConfigured(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	env.mongoErr = os.ErrPermission
+	env.redisErr = os.ErrPermission
+	rep := RunDoctor(env, now)
+	if rep.Verdict != VerdictUnknown {
+		t.Fatalf("verdict = %q, want %q", rep.Verdict, VerdictUnknown)
+	}
+	for _, id := range []string{CheckMongo, CheckRedis} {
+		c := findCheck(t, rep, id)
+		if c.State != DoctorSkipped || c.Reason != DoctorReasonStateUnreadable {
+			t.Errorf("%s = %+v, want skipped/state-unreadable", id, c)
+		}
+	}
+}
+
+func TestDoctorNonAdminUnreadableSettingsSQLNotInstalledIsNeedsAdmin(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	env.admin = false
+	env.settings = DoctorConfigResult{Err: os.ErrPermission}
+	env.svcState[SQLServiceName] = SvcNotInstalled
+	env.installRec = DoctorSQLInstallRecord{}
+	env.sqlFound = false
+	env.sqlStatus = SQLStatus{}
+
+	rep := RunDoctor(env, now)
+	for _, id := range []string{CheckSQLService, CheckSQLReader, CheckSQLPort, CheckSQLInstallRecord} {
+		c := findCheck(t, rep, id)
+		if c.State != DoctorSkipped || c.Reason != DoctorReasonNeedsAdmin {
+			t.Errorf("%s = %+v, want skipped/needs-admin (not not-configured)", id, c)
+		}
+	}
+}
+
+func TestDoctorLatenessCheckedBeforeDiskLow(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	old := now.Add(-10 * time.Minute)
+	env.recording.LastSample = &old
+	env.recording.FreePercent = 1
+	rep := RunDoctor(env, now)
+	if rep.Verdict != VerdictFailing {
+		t.Fatalf("verdict = %q, want %q", rep.Verdict, VerdictFailing)
+	}
+	c := findCheck(t, rep, CheckRecording)
+	if c.State != DoctorFail || c.Reason != DoctorReasonLate {
+		t.Fatalf("recording = %+v, want fail/late before disk-low", c)
+	}
+}
+
+func TestDoctorSQLInstallRecordUnreadableAndEmptyConfig(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+
+	for _, tc := range []struct {
+		name string
+		rec  DoctorSQLInstallRecord
+	}{
+		{"unreadable record", DoctorSQLInstallRecord{Unreadable: true}},
+		{"unverifiable settings", DoctorSQLInstallRecord{Present: true, Folder: `D:\UnravisBlackbox`, ConfigPath: `C:\Program Files\Unravis Blackbox\blackbox.json`, SettingsUnverifiable: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := healthyFakeDoctorEnv(now)
+			env.installRec = tc.rec
+			rep := RunDoctor(env, now)
+			c := findCheck(t, rep, CheckSQLInstallRecord)
+			if c.State != DoctorSkipped || c.Reason != DoctorReasonUnreadable {
+				t.Fatalf("got %+v, want skipped/unreadable", c)
+			}
+			if rep.Verdict != VerdictUnknown {
+				t.Fatalf("verdict = %q, want %q", rep.Verdict, VerdictUnknown)
+			}
+		})
+	}
+}
+
+func TestDoctorSQLInstallRecordRelativeConfigMatchesAbsolute(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	absCfg, err := filepath.Abs("blackbox.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := healthyFakeDoctorEnv(now)
+	env.settings.ConfigPath = "blackbox.json"
+	env.installRec.ConfigPath = absCfg
+	c := findCheck(t, RunDoctor(env, now), CheckSQLInstallRecord)
+	if c.State != DoctorOK {
+		t.Fatalf("sql-install-record = %+v, want ok when relative and absolute config refer to same file", c)
+	}
+}
+
+func TestDoctorNamedInstanceSQLIsHealthy(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	env.settings.Config.Probe.Port = 0
+	env.settings.Config.Probe.Instance = "SQL2022"
+	rep := RunDoctor(env, now)
+	if rep.Verdict != VerdictHealthy {
+		t.Fatalf("verdict = %q, want %q; checks=%+v", rep.Verdict, VerdictHealthy, rep.Checks)
+	}
+	c := findCheck(t, rep, CheckSQLPort)
+	if c.State != DoctorOK {
+		t.Fatalf("sql-port = %+v, want ok", c)
+	}
+}
+
+func TestDoctorPublicCopySettingsSayMentionsPublicCopy(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	env.admin = false
+	env.settings.FromPublic = true
+	c := findCheck(t, RunDoctor(env, now), CheckSettings)
+	if c.State != DoctorOK {
+		t.Fatalf("settings = %+v, want ok", c)
+	}
+	if !strings.Contains(strings.ToLower(c.Say), "public") {
+		t.Fatalf("settings.Say = %q, expected mention of public copy", c.Say)
+	}
+}
+
+func TestDoctorSQLReaderStartPending(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	env.svcState[SQLServiceName] = SvcStartPending
+	c := findCheck(t, RunDoctor(env, now), CheckSQLReader)
+	if c.State != DoctorWarn || c.Reason != DoctorReasonStartPending {
+		t.Fatalf("sql-reader = %+v, want warn/start-pending", c)
+	}
+}
+
+func TestDoctorSQLNamedInstanceIsOK(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	env.settings.Config.Probe.Port = 0
+	env.settings.Config.Probe.Instance = "SQL2022"
+	c := findCheck(t, RunDoctor(env, now), CheckSQLPort)
+	if c.State != DoctorOK {
+		t.Fatalf("a named instance should be ok, got %+v", c)
 	}
 }
