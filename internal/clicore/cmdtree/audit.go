@@ -259,6 +259,7 @@ func (st *state) groupsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "groups --result-id ID",
 		Short:       "Page, search or sort the groups of the latest comparison (no new query on the sources)",
+		Example:     "  unravis audit groups --result-id 7f3a9c1e --limit 20\n  unravis audit groups --result-id 7f3a9c1e --offset 20 --limit 20\n  unravis audit groups --result-id 7f3a9c1e --search Orders --state compared --sort p95_delta_ms",
 		Args:        cobra.NoArgs,
 		Annotations: withRequired(online("audit.groups", ""), "result-id"),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -318,6 +319,7 @@ func (st *state) guideCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:         "guide",
 		Short:       "Print the investigation guide of the audit tools",
+		Example:     "  unravis audit guide\n  unravis audit guide -o json",
 		Args:        cobra.NoArgs,
 		Annotations: online("audit.guide", ""),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -348,6 +350,7 @@ func (st *state) sourcesCmd() *cobra.Command {
 	g.AddCommand(&cobra.Command{
 		Use:         "list",
 		Short:       "List the connected sources",
+		Example:     "  unravis sources list\n  unravis sources list -o json",
 		Args:        cobra.NoArgs,
 		Annotations: online("sources.list", ""),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -382,6 +385,7 @@ func (st *state) appCmd() *cobra.Command {
 	g.AddCommand(&cobra.Command{
 		Use:         "status",
 		Short:       "Say whether the app runs and what it is",
+		Example:     "  unravis app status\n  unravis app status -o json",
 		Args:        cobra.NoArgs,
 		Annotations: online("app.status", ""),
 		RunE: func(c *cobra.Command, args []string) error {

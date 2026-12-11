@@ -1,0 +1,374 @@
+{
+  "schema": 1,
+  "item": "rc89-help-debt",
+  "title": "Every command and AI tool input explained: worked examples for 20 commands, descriptions for 10 inputs (GAP-34) (fix)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T05:04:18.361Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T05:04:18.361Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T05:04:18.361Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T05:04:18.361Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T05:04:18.361Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0dee5da"
+          ],
+          "rev": "0dee5da8d1e6472371ff404548525e621a485a6b",
+          "at": "2026-12-11T05:04:23.642Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0dee5da"
+          ],
+          "rev": "0dee5da8d1e6472371ff404548525e621a485a6b",
+          "at": "2026-12-11T05:04:36.435Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e003471"
+          ],
+          "rev": "e0034718e78ee725b94be7a385551ab6679e0abf",
+          "at": "2026-12-11T05:18:46.218Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e003471"
+          ],
+          "rev": "e0034718e78ee725b94be7a385551ab6679e0abf",
+          "at": "2026-12-11T05:19:19.975Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:708f5f7"
+          ],
+          "rev": "708f5f7c9247ccc4e9494a74e349d8b8f940a820",
+          "at": "2026-12-11T05:35:11.208Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:708f5f7"
+          ],
+          "rev": "708f5f7c9247ccc4e9494a74e349d8b8f940a820",
+          "at": "2026-12-11T05:35:26.206Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:bb7f236"
+          ],
+          "rev": "bb7f236057837f6de5ff3380530d777da1f48ef1",
+          "at": "2026-12-11T05:48:00.982Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bb7f236"
+          ],
+          "rev": "bb7f236057837f6de5ff3380530d777da1f48ef1",
+          "at": "2026-12-11T05:48:14.071Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:ecd4bff"
+          ],
+          "rev": "ecd4bff9636edf232678c71dddf3e9be08960ed4",
+          "at": "2026-12-11T06:05:39.120Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ecd4bff"
+          ],
+          "rev": "ecd4bff9636edf232678c71dddf3e9be08960ed4",
+          "at": "2026-12-11T06:06:02.484Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ff8b5b2"
+          ],
+          "rev": "ff8b5b2196a648dce41cad89d366fdfca3644ac9",
+          "at": "2026-12-11T07:01:20.734Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ff8b5b2"
+          ],
+          "rev": "ff8b5b2196a648dce41cad89d366fdfca3644ac9",
+          "at": "2026-12-11T07:01:34.719Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:00b3fe6"
+          ],
+          "rev": "00b3fe61a13b03d493e038b74b1deebddb5ae796",
+          "at": "2026-12-11T07:15:59.708Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:00b3fe6"
+          ],
+          "rev": "00b3fe61a13b03d493e038b74b1deebddb5ae796",
+          "at": "2026-12-11T07:16:13.500Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:989ead0"
+          ],
+          "rev": "989ead0e8c28769bec1aadde60707d2c8e452935",
+          "at": "2026-12-11T07:29:16.820Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:989ead0"
+          ],
+          "rev": "989ead0e8c28769bec1aadde60707d2c8e452935",
+          "at": "2026-12-11T07:29:32.294Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-11T07:29:32.294Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T05:04:18.361Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T05:04:18.361Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-11T05:04:18.361Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Every command and AI tool input explained: worked examples for 20 commands, descriptions for 10 inputs (GAP-34) (fix)"
+    },
+    {
+      "at": "2026-12-11T05:04:18.361Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T05:04:18.361Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T05:04:18.361Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T05:04:18.361Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T05:04:18.361Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T05:04:18.361Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc89-help-debt\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-11T05:04:23.642Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T05:04:36.435Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T05:18:46.218Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T05:19:19.975Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T05:35:11.208Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T05:35:26.206Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T05:48:00.982Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T05:48:14.071Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T06:05:39.120Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-11T06:06:02.484Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T07:01:20.734Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T07:01:34.719Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T07:15:59.708Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T07:16:13.500Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T07:29:16.820Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-11T07:29:32.294Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc89-help-debt",
+    "thread": null,
+    "backlog": []
+  }
+}

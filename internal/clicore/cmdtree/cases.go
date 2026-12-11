@@ -15,7 +15,7 @@ import (
 var caseIDRE = regexp.MustCompile(`^[a-z2-7]{26}$`)
 
 // casesListSpec is `cases list`. The fields are the arguments of the operation (internal/clicore/schemas/cases.list.json).
-var casesListSpec = readSpec{op: "cases.list", use: "list", short: "List the cases of the running app (the same list as its window)",
+var casesListSpec = readSpec{op: "cases.list", use: "list", short: "List the cases of the running app (the same list as its window)", example: "  unravis cases list\n  unravis cases list --archived --offset 50",
 	long: "Lists the cases the way the app's window does: id, title, dates, size and flags, followed by erase notices and any cases left in the old layout. A title reads (locked) while the key of that case is locked. " +
 		"Use --archived to list the archived cases, 50 to a page.",
 	flags: []fieldFlag{{"archived", "archived", "list the archived cases instead of the others", kBool, false},
@@ -29,6 +29,7 @@ func (st *state) casesCmd() *cobra.Command {
 		Short: "Show one case: dates, size, counts and history (no key text, path or ledger text)",
 		Long: "Shows one case by its id (from 'unravis cases list'). A case whose key is locked answers CASE_LOCKED and no data: unlock it in the app. " +
 			"Give the same arguments as one JSON object with --request FILE (or - for the input) instead of the id.",
+		Example:     "  unravis cases show ge3dgmrtgq4tkmzrha2tomjxgi\n  unravis cases show ge3dgmrtgq4tkmzrha2tomjxgi -o json",
 		Args:        cobra.MaximumNArgs(1),
 		Annotations: online("cases.show", ""),
 		RunE: func(c *cobra.Command, args []string) error {
