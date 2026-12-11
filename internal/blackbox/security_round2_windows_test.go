@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"unsafe"
 
@@ -37,7 +39,7 @@ func userSID(t *testing.T) string {
 	return u.User.Sid.String()
 }
 
-func setProtectedDACL(t *testing.T, path, sddl string) {
+func setProtectedDACLForTest(t *testing.T, path, sddl string) {
 	t.Helper()
 	sd, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {
@@ -52,6 +54,27 @@ func setProtectedDACL(t *testing.T, path, sddl string) {
 	}
 }
 
+// isInvalidOwnerRefusal reports whether err is Windows' ERROR_INVALID_OWNER (1307),
+// the way a non-elevated account is refused when it tries to make Administrators the
+// owner. It looks through wrapping, and falls back to the system message text.
+func isInvalidOwnerRefusal(err error) bool {
+	if errors.Is(err, windows.ERROR_INVALID_OWNER) {
+		return true
+	}
+	var en syscall.Errno
+	if errors.As(err, &en) && en == syscall.Errno(1307) {
+		return true
+	}
+	return strings.Contains(err.Error(), "may not be assigned as the owner")
+}
+
+// sortedSIDSet joins SID strings in a fixed order, so lists compare as unordered sets.
+func sortedSIDSet(sids []string) string {
+	c := append([]string(nil), sids...)
+	sort.Strings(c)
+	return strings.Join(c, " ")
+}
+
 // B1: SecureDir is the product's lock again, not the additive path. A folder somebody
 // loosened is re-locked (protected list, nothing extra, Administrators as owner);
 // when this account cannot hand the folder to Administrators it is refused and
@@ -62,17 +85,17 @@ func TestSecureDirRelocksALoosenedFolderOrRefusesItUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	giveBack(t, dir)
-	setProtectedDACL(t, dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;WD)(A;OICI;FA;;;AU)(A;OICI;FA;;;"+userSID(t)+")")
-	before := daclText(t, dir)
+	setProtectedDACLForTest(t, dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;WD)(A;OICI;FA;;;AU)(A;OICI;FA;;;"+userSID(t)+")")
+	before, beforeOwner := daclText(t, dir), ownerText(t, dir)
 
 	err := OSEnv{}.SecureDir(dir, true)
-	after := daclText(t, dir)
+	after, afterOwner := daclText(t, dir), ownerText(t, dir)
 	if err != nil {
-		if !errors.Is(err, ErrFolderChanged) {
+		if !errors.Is(err, ErrFolderChanged) && !isInvalidOwnerRefusal(err) {
 			t.Fatalf("SecureDir failed for a reason that is not the folder's owner: %v", err)
 		}
-		if after != before {
-			t.Fatalf("a refused folder was changed:\n%s\n%s", before, after)
+		if after != before || afterOwner != beforeOwner {
+			t.Fatalf("a refused folder was changed:\n%s %s\n%s %s", beforeOwner, before, afterOwner, after)
 		}
 		return
 	}
@@ -96,7 +119,7 @@ func TestSecureExistingDirRefusesAFolderOwnedByAnotherAccount(t *testing.T) {
 	}
 	giveBack(t, dir)
 	// Missing the recorder entries on purpose, so success WOULD write.
-	setProtectedDACL(t, dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;"+userSID(t)+")")
+	setProtectedDACLForTest(t, dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;"+userSID(t)+")")
 	before := daclText(t, dir)
 	trusted := trustedChainOwner(ownerText(t, dir))
 
@@ -134,7 +157,7 @@ func TestSecureExistingDirKeepsAnExtraAdministratorEntryAndWarns(t *testing.T) {
 		t.Fatal(err)
 	}
 	giveBack(t, dir)
-	setProtectedDACL(t, dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;PU)(A;OICI;FA;;;"+userSID(t)+")")
+	setProtectedDACLForTest(t, dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;PU)(A;OICI;FA;;;"+userSID(t)+")")
 	before := daclText(t, dir)
 
 	warnings, err := OSEnv{}.SecureExistingDir(dir, false)
@@ -216,18 +239,30 @@ func watchWrites(t *testing.T, owners map[string]string) *[]writeRecord {
 
 const sqlTestSID = "S-1-5-80-0000000000-0000000000-0000000000-0000000010"
 
-// B4: the SQL data folder, a new one and an adopted one alike, gets ONE write of the
-// Administrators owner and the protected list for the SQL SID, SYSTEM and
-// Administrators, and nothing is written when what is inside belongs to someone else.
+// B4 (seams): the ORIGINAL lock. The folder gets ONE write of the Administrators
+// owner and the protected list for the SQL SID, SYSTEM and Administrators; each file
+// already inside is then re-locked with the same protected list (a DACL-only write,
+// its owner untouched). Nothing is written when the folder, a folder above it or
+// anything inside it belongs to an account that is not trusted.
 func TestSQLDataFolderIsCreatedLockedAndOwned(t *testing.T) {
 	base := longTempDir(t)
+	wantInfo := windows.SECURITY_INFORMATION(windows.OWNER_SECURITY_INFORMATION | windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION)
+	wantChildInfo := windows.SECURITY_INFORMATION(windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION)
+	// Windows prints the SQL SID canonically (S-1-5-80-0-0-0-10), not with the
+	// zero-padded sub-authorities sqlTestSID is written with, so normalise it first.
+	sqlSID, err := windows.StringToSid(sqlTestSID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTrusts := sortedSIDSet([]string{"S-1-5-18", "S-1-5-32-544", sqlSID.String()})
 	for _, withChild := range []bool{false, true} {
 		dir := filepath.Join(base, map[bool]string{false: "new", true: "adopted"}[withChild], "sql")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
+		child := filepath.Join(dir, "state.json")
 		if withChild {
-			if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte("{}"), 0o600); err != nil {
+			if err := os.WriteFile(child, []byte("{}"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -235,39 +270,141 @@ func TestSQLDataFolderIsCreatedLockedAndOwned(t *testing.T) {
 		if err := secureSQLDir(dir, sqlTestSID); err != nil {
 			t.Fatalf("withChild=%v: %v", withChild, err)
 		}
-		if len(*writes) != 1 {
-			t.Fatalf("withChild=%v: %d descriptor writes, want exactly one", withChild, len(*writes))
+		wantWrites := 1
+		if withChild {
+			wantWrites = 2
+		}
+		if len(*writes) != wantWrites {
+			t.Fatalf("withChild=%v: %d descriptor writes, want %d: %+v", withChild, len(*writes), wantWrites, *writes)
 		}
 		w := (*writes)[0]
-		wantInfo := windows.SECURITY_INFORMATION(windows.OWNER_SECURITY_INFORMATION | windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION)
 		if w.path != dir || w.info != wantInfo || w.owner != bbsql.FolderOwnerSID() {
 			t.Fatalf("withChild=%v: write = %+v, want owner Administrators and a protected list on %s", withChild, w, dir)
 		}
-		if strings.Join(w.trusts, " ") != "S-1-5-18 S-1-5-32-544 "+sqlTestSID {
+		if sortedSIDSet(w.trusts) != wantTrusts {
 			t.Fatalf("withChild=%v: list trustees = %v, want SYSTEM, Administrators and the SQL SID only", withChild, w.trusts)
+		}
+		if withChild {
+			c := (*writes)[1]
+			if c.path != child || c.info != wantChildInfo || c.owner != "" || sortedSIDSet(c.trusts) != wantTrusts {
+				t.Fatalf("the existing file was not re-locked with the protected list alone: %+v", c)
+			}
 		}
 	}
 
-	// What is inside belongs to someone else: refused, nothing written.
-	dir := filepath.Join(base, "foreign", "sql")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	// Refusals: an untrusted owner on the folder, on a folder above it, or on
+	// anything inside it (including an owner that cannot be read as a SID) writes nothing.
+	type refusal struct {
+		name   string
+		child  bool
+		owners func(dir, child string) map[string]string
+	}
+	refusals := []refusal{
+		{
+			name:  "a file inside owned by another account",
+			child: true,
+			owners: func(_, c string) map[string]string {
+				return map[string]string{c: sidOtherAccount}
+			},
+		},
+		{
+			name:  "a file inside with no owner",
+			child: true,
+			owners: func(_, c string) map[string]string {
+				return map[string]string{c: ""}
+			},
+		},
+		{
+			name: "the folder owned by another account",
+			owners: func(d, _ string) map[string]string {
+				return map[string]string{d: sidOtherAccount}
+			},
+		},
+		{
+			name: "a folder above owned by another account",
+			owners: func(d, _ string) map[string]string {
+				return map[string]string{filepath.Dir(d): sidOtherAccount}
+			},
+		},
+	}
+	for i, tc := range refusals {
+		name := tc.name
+		dir := filepath.Join(base, "refused-"+string(rune('a'+i)), "sql")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		child := filepath.Join(dir, "state.json")
+		if tc.child {
+			if err := os.WriteFile(child, []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writes := watchWrites(t, tc.owners(dir, child))
+		if err := secureSQLDir(dir, sqlTestSID); err == nil {
+			t.Errorf("%s was adopted", name)
+		}
+		if len(*writes) != 0 {
+			t.Errorf("%s: a refused folder was written to: %+v", name, *writes)
+		}
+	}
+}
+
+// sddlTrustees lists, sorted, the trustee of every access entry in an SDDL string.
+func sddlTrustees(t *testing.T, sddl string) []string {
+	t.Helper()
+	var out []string
+	for _, part := range strings.Split(sddl, "(")[1:] {
+		fields := strings.Split(strings.TrimSuffix(part, ")"), ";")
+		if len(fields) < 6 || fields[0] != "A" {
+			t.Fatalf("not a plain allow entry: (%s in %s", part, sddl)
+		}
+		out = append(out, fields[5])
+	}
+	sort.Strings(out)
+	return out
+}
+
+// B4 (real descriptor): the product creates the SQL data folder through the
+// original lock. Either this account may hand a folder to Administrators, and the
+// folder ends up with a protected list for SYSTEM, Administrators and the SQL
+// service SID alone, owned by Administrators; or it may not, and the refusal is the
+// owner/chain refusal with the folder's descriptor exactly as it was. The wrapper
+// the install calls reports no warnings either way.
+func TestSQLDataFolderRealLockOrUnchangedRefusal(t *testing.T) {
+	dir := filepath.Join(longTempDir(t), "sql")
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	child := filepath.Join(dir, "state.json")
-	if err := os.WriteFile(child, []byte("{}"), 0o600); err != nil {
+	giveBack(t, dir)
+	sid := mustSQLSID(t)
+	beforeDACL, beforeOwner := daclText(t, dir), ownerText(t, dir)
+
+	warnings, err := OSEnv{}.SecureSQLDirWithWarnings(dir, sid, true)
+	if len(warnings) != 0 {
+		t.Fatalf("the data folder lock reported warnings: %+v", warnings)
+	}
+	afterDACL, afterOwner := daclText(t, dir), ownerText(t, dir)
+	if err != nil {
+		if !errors.Is(err, errSQLFolderOwner) && !strings.Contains(err.Error(), "untrusted owner") {
+			t.Fatalf("the lock failed for a reason that is not an owner refusal: %v", err)
+		}
+		if afterDACL != beforeDACL || afterOwner != beforeOwner {
+			t.Fatalf("a refused data folder was changed:\n%s %s\n%s %s", beforeOwner, beforeDACL, afterOwner, afterDACL)
+		}
+		return
+	}
+	if !strings.HasPrefix(afterDACL, "D:P") {
+		t.Fatalf("the data folder list is not protected: %s", afterDACL)
+	}
+	want, err := windows.SecurityDescriptorFromString(sqlSDDL(sid))
+	if err != nil {
 		t.Fatal(err)
 	}
-	writes := watchWrites(t, map[string]string{child: sidOtherAccount})
-	if err := secureSQLDir(dir, sqlTestSID); err == nil {
-		t.Fatal("a folder with a file owned by another account was adopted")
+	if got, exp := sddlTrustees(t, afterDACL), sddlTrustees(t, want.String()); strings.Join(got, " ") != strings.Join(exp, " ") || len(got) != 3 {
+		t.Fatalf("data folder trustees = %v, want exactly SYSTEM, Administrators and the SQL service SID %v", got, exp)
 	}
-	// ... and so does a folder above it.
-	writes = watchWrites(t, map[string]string{filepath.Dir(dir): sidOtherAccount})
-	if err := secureSQLDir(dir, sqlTestSID); err == nil {
-		t.Fatal("a folder under another account's folder was adopted")
-	}
-	if len(*writes) != 0 {
-		t.Fatalf("a refused folder was written to: %+v", *writes)
+	if !strings.EqualFold(afterOwner, bbsql.FolderOwnerSID()) {
+		t.Fatalf("the data folder's owner is %s, want Administrators", afterOwner)
 	}
 }
 
@@ -314,9 +451,9 @@ func TestSQLInstallRecordFoldersWarnButTheRecordFileIsStillRefused(t *testing.T)
 	me := userSID(t)
 	// This account keeps read on the record, which is allowed (read only), so the test can open it.
 	lockedRecord := "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;GR;;;" + me + ")"
-	setProtectedDACL(t, record, lockedRecord)
+	setProtectedDACLForTest(t, record, lockedRecord)
 	// The folder above the record keeps entries of accounts that can change it: warnings, never a refusal.
-	setProtectedDACL(t, dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;PU)(A;OICI;FA;;;"+me+")")
+	setProtectedDACLForTest(t, dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;PU)(A;OICI;FA;;;"+me+")")
 	// The record is owned as the installer would own it.
 	watchWrites(t, nil)
 	warnings, err := verifyAdminOnlyFileWarnings(record)
@@ -334,12 +471,12 @@ func TestSQLInstallRecordFoldersWarnButTheRecordFileIsStillRefused(t *testing.T)
 	}
 
 	// Anyone else able to change the record FILE: refused, as before.
-	setProtectedDACL(t, record, lockedRecord+"(A;;FA;;;PU)")
+	setProtectedDACLForTest(t, record, lockedRecord+"(A;;FA;;;PU)")
 	if _, err := verifyAdminOnlyFileWarnings(record); err == nil {
 		t.Fatal("a record another account can change was accepted")
 	}
 	// An owner that is not trusted: refused, as before.
-	setProtectedDACL(t, record, lockedRecord)
+	setProtectedDACLForTest(t, record, lockedRecord)
 	watchWrites(t, map[string]string{record: sidOtherAccount})
 	if _, err := verifyAdminOnlyFileWarnings(record); err == nil {
 		t.Fatal("a record owned by another account was accepted")

@@ -3,11 +3,8 @@ package blackbox
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"api-audit-explorer/internal/bbsql"
 )
 
 // Round 2 of the rc.90 "warn, never block" review. The owner's rule is about the
@@ -64,49 +61,11 @@ func TestAdditivePathRefusesAHardLinkedFile(t *testing.T) {
 	}
 }
 
-// B4: the rule that decides whether an existing SQL data folder may be adopted
-// (and so locked) looks at the chain, the folder and what is inside, and refuses
-// on any account that is not trusted.
-func TestSQLDataFolderAdoptionRefusesAnUntrustedOwner(t *testing.T) {
-	sid := mustSQLSID(t)
-	self := sidSomeUser
-	good := func() sqlOwnership {
-		return sqlOwnership{
-			Dir: `D:\Rec\sql`, DirOwner: bbsql.FolderOwnerSID(),
-			Chain: []sqlOwnedPath{
-				{`D:\Rec`, self},
-				{`D:\`, sidTrustedInstallerSID},
-			},
-			Children: []sqlOwnedPath{{`D:\Rec\sql\samples.db`, sid}, {`D:\Rec\sql\state.json`, sidSystemSID}},
-		}
-	}
-	if err := sqlAdoptionProblem(good(), self, sid); err != nil {
-		t.Fatalf("a healthy folder was refused: %v", err)
-	}
-	cases := map[string]func(o *sqlOwnership){
-		"a folder above owned by another account": func(o *sqlOwnership) { o.Chain[0].Owner = sidOtherAccount },
-		"the folder owned by another account":     func(o *sqlOwnership) { o.DirOwner = sidOtherAccount },
-		"a child owned by another account":        func(o *sqlOwnership) { o.Children[1].Owner = sidOtherAccount },
-		"a child with no owner":                   func(o *sqlOwnership) { o.Children[0].Owner = "" },
-	}
-	for name, mutate := range cases {
-		o := good()
-		mutate(&o)
-		if err := sqlAdoptionProblem(o, self, sid); err == nil {
-			t.Errorf("%s was adopted", name)
-		}
-	}
-	// An empty installer SID never matches an empty owner.
-	o := good()
-	o.Chain[0].Owner = ""
-	if err := sqlAdoptionProblem(o, "", sid); err == nil {
-		t.Error("an empty owner matched an empty installer SID")
-	}
-}
-
-// B4: both a brand-new and a pre-existing SQL data folder reach the full lock
-// (SQL service SID, SYSTEM, Administrators; protected; Administrators owner) with the
-// SQL service SID; nothing additive is used and no warnings come from it.
+// B4: both a brand-new and a pre-existing SQL data folder reach the ORIGINAL full
+// lock (SQL service SID, SYSTEM, Administrators; protected; Administrators owner)
+// exactly once, with the SQL service SID; nothing additive is used, the folder-lock
+// call itself produces no warnings, and created is true only for a folder the
+// install made. (The real descriptor is proved by the windows tests.)
 func TestSQLDataFolderIsCreatedLocked(t *testing.T) {
 	for _, existing := range []bool{false, true} {
 		g, env := newWarnRig(t)
@@ -120,14 +79,26 @@ func TestSQLDataFolderIsCreatedLocked(t *testing.T) {
 		if err := g.m.InstallSQL(g.cfg, g.configPath(), &got); err != nil {
 			t.Fatal(err)
 		}
-		if len(env.secureCalls) != 1 || env.secureCalls[0].created == existing {
-			t.Fatalf("existing=%v: created flag = %+v", existing, env.secureCalls)
+		if len(env.secureCalls) != 1 {
+			t.Fatalf("existing=%v: the data folder lock was called %d times, want exactly once: %+v", existing, len(env.secureCalls), env.secureCalls)
+		}
+		call := env.secureCalls[0]
+		if call.dir != dir || call.sid != mustSQLSID(t) || call.created == existing {
+			t.Fatalf("existing=%v: lock call = %+v, want dir %s, the SQL service SID and created=%v", existing, call, dir, !existing)
 		}
 		if len(env.sqlLocked) != 1 || env.sqlLocked[0] != dir+" "+mustSQLSID(t) {
-			t.Fatalf("existing=%v: the data folder was not locked: %v", existing, env.sqlLocked)
+			t.Fatalf("existing=%v: the data folder was not locked exactly once: %v", existing, env.sqlLocked)
 		}
-		if len(got) != 0 && !strings.HasPrefix(got[0].Code, "sql-settings-access") {
-			t.Errorf("existing=%v: unexpected warnings %+v", existing, got)
+		if len(env.secureWarnings) != 0 || env.secureErr != nil {
+			t.Fatalf("existing=%v: the folder lock reported warnings %+v / error %v", existing, env.secureWarnings, env.secureErr)
+		}
+		for _, w := range got {
+			if w.Path == dir {
+				t.Errorf("existing=%v: a warning about the SQL data folder itself: %+v", existing, w)
+			}
+			if !strings.HasPrefix(w.Code, "sql-settings-access") {
+				t.Errorf("existing=%v: unexpected warning %+v", existing, w)
+			}
 		}
 	}
 }
@@ -193,39 +164,5 @@ func TestSQLInstallRecordFoldersWarnButTheRecordFileStillRefuses(t *testing.T) {
 	}
 	if g2.svc.state != SvcNotInstalled {
 		t.Fatalf("the service was registered on a refused record: %s", g2.svc.state)
-	}
-}
-
-// B5a: the SQL service refuses to start for a folder the install did not record.
-func TestSQLServiceRefusesAFolderTheInstallDidNotRecord(t *testing.T) {
-	g := newSQLRig(t)
-	if err := g.m.InstallSQL(g.cfg, g.configPath()); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckSQLFolderBound(g.m.Env, g.cfg); err != nil {
-		t.Fatalf("the folder the install recorded was refused: %v", err)
-	}
-
-	redirected := g.cfg
-	redirected.Folder = filepath.Join(filepath.Dir(g.cfg.Folder), "elsewhere")
-	err := CheckSQLFolderBound(g.m.Env, redirected)
-	var ie *InstallError
-	if !errors.As(err, &ie) || ie.Stage != "folder-mismatch" || ie.Message != "The SQL service was installed for a different recordings folder than the settings now name. Run install-sql again." {
-		t.Fatalf("a redirected folder: err = %v", err)
-	}
-	if strings.Contains(ie.Message, redirected.Folder) {
-		t.Error("the sentence carries a path")
-	}
-
-	// No record, or a record that is not locked, is a refusal too.
-	if err := os.Remove(sqlInstallMarkerPath(g.env.prog)); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckSQLFolderBound(g.m.Env, g.cfg); !errors.As(err, &ie) || ie.Stage != "record-read" {
-		t.Fatalf("a missing record: err = %v", err)
-	}
-	g.env.verify = func(string) error { return errors.New("the settings file allows a non-administrator to change it") }
-	if err := CheckSQLFolderBound(g.m.Env, g.cfg); !errors.As(err, &ie) || ie.Stage != "record-lock" {
-		t.Fatalf("an unlocked record: err = %v", err)
 	}
 }

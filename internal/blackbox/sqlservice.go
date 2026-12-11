@@ -786,43 +786,6 @@ func trustedFileOwner(owner string) bool {
 	return strings.EqualFold(owner, sidSystemSID) || strings.EqualFold(owner, bbsql.FolderOwnerSID())
 }
 
-// sqlOwnedPath is one folder or file and the owner SID read from it.
-type sqlOwnedPath struct{ Path, Owner string }
-
-// sqlOwnership is what the SQL data folder lock reads before it writes anything.
-type sqlOwnership struct {
-	Dir      string
-	DirOwner string
-	// Chain is every folder above Dir up to the drive root.
-	Chain []sqlOwnedPath
-	// Children is what is already inside Dir.
-	Children []sqlOwnedPath
-}
-
-// sqlAdoptionProblem is the rule behind the SQL data folder lock (W7-03): the
-// folders above it must be owned by SYSTEM, Administrators, TrustedInstaller or the
-// installing administrator, the folder itself and what is inside it by one of the
-// SQL folder owners or the installing administrator. An owner holds implicit
-// WRITE_DAC whatever the list says, so a folder or a file an ordinary account owns
-// is never adopted, and nothing is written when this refuses. Pure, so it runs on
-// every platform.
-func sqlAdoptionProblem(o sqlOwnership, self, sid string) error {
-	for _, p := range o.Chain {
-		if !trustedChainOwner(p.Owner) && !(self != "" && strings.EqualFold(p.Owner, self)) {
-			return fmt.Errorf("blackbox: a folder above the SQL data folder belongs to another account (%s)", p.Path)
-		}
-	}
-	if !trustedChildOwner(o.DirOwner, self, sid) {
-		return fmt.Errorf("blackbox: the SQL data folder belongs to another account (%s)", o.Dir)
-	}
-	for _, c := range o.Children {
-		if !trustedChildOwner(c.Owner, self, sid) {
-			return fmt.Errorf("blackbox: an entry in the SQL data folder belongs to another account (%s)", c.Path)
-		}
-	}
-	return nil
-}
-
 // InstallSQL registers the SQL service under its own virtual account and locks
 // its data folder to SYSTEM, Administrators and that service SID. It also gives
 // the folder the BUILTIN\Administrators OWNER the sampler's own folder rule
@@ -1147,36 +1110,6 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string, warnings ...*[]Set
 	}
 	return nil
 }
-
-// CheckSQLFolderBound is the start-time bind between the SQL service and its
-// install (B5a). The folder the service samples into comes from the settings file,
-// and whoever can edit that file must not be able to redirect where the service
-// writes: so the folder the verified settings name is compared with the folder in
-// the administrator-locked install record, the same record and the same comparison
-// EnableSQL makes. A record that cannot be proved, read or named is a refusal too:
-// there is no start without a record. The service start (runSQLService) calls this
-// with the verified settings before anything is sampled.
-func CheckSQLFolderBound(env Env, cfg Config) error {
-	progDir, perr := env.ProgramDir()
-	if perr != nil {
-		return &InstallError{Reason: ReasonOther, Stage: "program-dir", Message: "Could not find the Program Files folder.", Cause: perr}
-	}
-	markerPath := sqlInstallMarkerPath(progDir)
-	if verr := verifySQLRecord(env, markerPath); verr != nil {
-		return &InstallError{Reason: ReasonOther, Stage: "record-lock", Message: "The SQL service install record is not locked to administrators, so the service was not started. Re-run install-sql.", Cause: verr}
-	}
-	installedFolder, merr := readSQLInstallMarker(markerPath)
-	if merr != nil {
-		return &InstallError{Reason: ReasonOther, Stage: "record-read", Message: "The SQL service install record could not be read, so the service was not started. Re-run install-sql.", Cause: merr}
-	}
-	if cfg.Folder != installedFolder {
-		return &InstallError{Reason: ReasonOther, Stage: "folder-mismatch", Message: SQLFolderNotInstalledMessage}
-	}
-	return nil
-}
-
-// SQLFolderNotInstalledMessage is the fixed sentence of the start-time folder bind.
-const SQLFolderNotInstalledMessage = "The SQL service was installed for a different recordings folder than the settings now name. Run install-sql again."
 
 // ConfirmLoginDir proves that the SQL data folder a saved login would go into is the one install-sql made and locked, and returns it.
 // A saved login is sealed with the machine key, so the folder's access list is its only protection: the folder is taken from the admin-locked
