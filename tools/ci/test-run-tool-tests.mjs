@@ -133,6 +133,7 @@ process.exitCode = Number(code);
   assert.match(retried.stdout, /\[retry\] .*flaky\.mjs/)
   assert.match(retried.stdout, /second-try-ok/)
   assert.match(retried.stdout, /tool tests: 2 ok, 0 failed/)
+  assert.match(retried.stdout, /\[flaky\] .*flaky\.marker' failed, then passed on retry/) // a flake is named, never silent
   fs.rmSync(marker, { force: true })
   assert.equal(run(['--jobs', '2'], { ...process.env, LOCAL_CI_RUNNER: 'false' }).status, 1) // GitHub: no second chance
   fs.writeFileSync(list, `${command('always', 7)}\n`)

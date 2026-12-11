@@ -66,16 +66,20 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
   }
   // On the local runner several jobs share one PC, so a timing test can fail only because the PC was busy. Each failed command gets one more
   // go, alone and after the pool is idle; a real failure fails again. GitHub's runner is not shared, so it gets no second chance.
+  const flaky = []
   if (retry) {
     for (const first of results.filter(result => result.code !== 0)) {
       print(`[retry] ${first.command} failed (exit ${first.code}); running it once more, alone\n`)
       results.splice(results.indexOf(first), 1)
       await run({ index: first.index, command: first.command, weight: first.weight, serial: true, forceRun: true })
+      if (results.at(-1)?.code === 0) flaky.push(first.command)
     }
   }
   const failed = results.filter(result => result.code !== 0)
   const skipped = results.filter(result => result.skipped).length
   if (memo) memo.save()
+  // a pass on the retry is still a flake: say so where it cannot be missed (the first failure's output is printed above)
+  for (const command of flaky) print(`[flaky] ${command} failed, then passed on retry\n`)
   if (failed.length) print('Failed commands:\n' + failed.map(result => `  ${result.command} (exit ${result.code}, signal ${result.signal ?? 'none'})`).join('\n') + '\n')
   if (quiet) print('slowest: ' + [...results].sort((a, b) => b.seconds - a.seconds).slice(0, 4).map(result => `${result.command.replace(/^node (--test )?/, '')} ${result.seconds.toFixed(0)} s`).join(', ') + '\n')
   print(`tool tests: ${results.length - failed.length} ok${skipped ? ` (${skipped} skipped: identical inputs to a recorded pass)` : ''}, ${failed.length} failed, wall ${((performance.now() - started) / 1000).toFixed(2)} s (sequential would be ${results.reduce((sum, result) => sum + result.seconds, 0).toFixed(2)} s)\n`)
