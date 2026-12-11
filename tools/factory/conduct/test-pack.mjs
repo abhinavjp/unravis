@@ -7,6 +7,7 @@ import test from 'node:test';
 import { makeAnswers } from '../../decisions/lib/answers.mjs';
 import { verify } from './autonomy.mjs';
 import { pack } from './pack.mjs';
+import stages from '../stages.json' with { type: 'json' };
 
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const tree = 'a'.repeat(40);
@@ -34,7 +35,7 @@ function fixture(t) {
   };
   const options = { root, run, now: () => start + 10 * day, getFacts: async () => ({}),
     reality: () => ({ events: [], complete: true }) };
-  function makeShadow(n, step = 600000, wrong = false) {
+  function makeShadow(n, step = 600000, wrong = false, advance = false) {
     fs.mkdirSync(dir, { recursive: true });
     let previous = '0'.repeat(64), date, seq = 0, text = '';
     const save = () => {
@@ -48,12 +49,21 @@ function fixture(t) {
       if (newDate !== date) { save(); date = newDate; seq = 0; text = ''; }
       const action = { key: 'wrong', kind: 'auto', item: 'example',
         command: { type: 'advance', from: 'implement', head: tree } };
-      const line = `${JSON.stringify({ version: 1, timestamp, scheduled: true, plan: wrong && i === 0 ? [action] : [],
-        opportunities: { complete: true, items: [] }, seq: ++seq, prev: previous })}\n`;
+      const planned = { key: JSON.stringify(['example', 'advance', 'implement']), kind: 'auto', item: 'example',
+        command: { type: 'advance', from: 'implement', head: tree } };
+      const move = { item: 'example', from: 'implement', head: tree,
+        gates: stages.requiredGates.implement.map((name) => ({ name, state: 'success' })) };
+      const first = i === 0;
+      const line = `${JSON.stringify({ version: 1, timestamp, scheduled: true,
+        plan: wrong && first ? [action] : advance && first ? [planned] : [],
+        opportunities: { complete: true, items: advance && first ? [move] : [] }, seq: ++seq, prev: previous })}\n`;
       previous = digest(line);
       text += line;
     }
     save();
+    if (advance) options.reality = () => ({ complete: options.advanceComplete === true, events: [{ at: new Date(start + 1000).toISOString(),
+      key: JSON.stringify(['example', 'advance', 'implement']), item: 'example', from: 'implement', head: tree,
+      result: 'done', actor: 'factory', evidence: 'history' }] });
     if (wrong) options.reality = () => ({ complete: true, events: [{ at: new Date(start + 1000).toISOString(),
       key: 'wrong', item: 'example', from: 'implement', head: tree, result: 'wrong', reason: 'derivation-error',
       passTimestamp: new Date(start).toISOString(), evidence: 'history' }] });
@@ -91,6 +101,50 @@ test('incomplete live reality is not converted into a clean log', async (t) => {
   await assert.rejects(pack({ level: 1, directory: f.dir, out: f.out }, f.options), /reality coverage is unknown/u);
   assert.match(fs.readFileSync(path.join(f.out, 'shadow-week-report.md'), 'utf8'), /unknown, counts are partial/u);
   assert.equal(fs.existsSync(path.join(f.out, 'shadow-log.jsonl')), false);
+});
+
+const draftOf = (f) => JSON.parse(fs.readFileSync(path.join(f.out, 'autonomy-l1.draft.json')));
+
+test('window without planned advances needs no reality coverage', async (t) => {
+  const f = fixture(t);
+  f.makeShadow(1153);
+  f.options.reality = () => ({ events: [], complete: false });
+  await pack({ level: 1, directory: f.dir, out: f.out }, f.options);
+  const draft = draftOf(f);
+  assert.equal(draft.advancePlans, 0);
+  assert.equal(draft.realityRequired, false);
+  assert.match(fs.readFileSync(path.join(f.out, 'shadow-week-report.md'), 'utf8'),
+    /Reality coverage: not needed, the window contains no planned advances/u);
+});
+
+test('planned advance with incomplete reality still refuses', async (t) => {
+  const f = fixture(t);
+  f.makeShadow(1153, 600000, false, true);
+  await assert.rejects(pack({ level: 1, directory: f.dir, out: f.out }, f.options), /reality coverage is unknown/u);
+  assert.match(fs.readFileSync(path.join(f.out, 'shadow-week-report.md'), 'utf8'), /unknown, counts are partial/u);
+  assert.equal(fs.existsSync(path.join(f.out, 'autonomy-l1.draft.json')), false);
+});
+
+test('planned advance with complete reality records the count', async (t) => {
+  const f = fixture(t);
+  f.options.advanceComplete = true;
+  f.makeShadow(1153, 600000, false, true);
+  await pack({ level: 1, directory: f.dir, out: f.out }, f.options);
+  const draft = draftOf(f);
+  assert.equal(draft.advancePlans, 1);
+  assert.equal(draft.realityRequired, true);
+});
+
+test('chain break or malformed line still refuses without planned advances', async (t) => {
+  for (const damage of [(text) => text.replace(/\n/u, '\n{bad\n'), (text) => `${text.split('\n').slice(1).join('\n')}`]) {
+    const f = fixture(t);
+    f.makeShadow(1153);
+    f.options.reality = () => ({ events: [], complete: false });
+    const file = path.join(f.dir, '2026-01-02.jsonl');
+    fs.writeFileSync(file, damage(fs.readFileSync(file, 'utf8')));
+    await assert.rejects(pack({ level: 1, directory: f.dir, out: f.out }, f.options));
+    assert.equal(fs.existsSync(path.join(f.out, 'autonomy-l1.draft.json')), false);
+  }
 });
 
 test('draft needs committed approval and never overwrites a final', async (t) => {

@@ -127,6 +127,8 @@ function shadowProblem(evidence, root, run, now) {
   // last 60 merged pull requests. The rule is named in the evidence file; an unnamed rule keeps the seven days.
   if (evidence.rule === 'replay-24h') {
     if (rows.length < 100 || range.max - range.min < 86400000) return 'shadow period incomplete';
+    if (!Number.isSafeInteger(evidence.advancePlans) || evidence.advancePlans < 0 || typeof evidence.realityRequired !== 'boolean' ||
+        (!evidence.realityRequired && evidence.advancePlans !== 0)) return 'advance plan evidence missing or inconsistent';
     const problem = replayProblem(evidence, root, run);
     if (problem) return problem;
   } else if (rows.length < 100 || days.size < 7 || range.max - range.min < 7 * 86400000) {

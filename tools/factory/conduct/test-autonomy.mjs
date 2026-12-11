@@ -487,6 +487,21 @@ function replayL1(f, { log = dayLog(), report = {}, tamper = false } = {}) {
 test('l1-replay-24h-accepted', (t) => {
   const f = fixture(t);
   replayL1(f);
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 0, realityRequired: false });
+  assert.equal(verify(1, f.options).valid, true);
+});
+
+test('l1-replay-24h-refuses-inconsistent-or-missing-advance-plans', (t) => {
+  for (const extra of [{ advancePlans: 2, realityRequired: false }, {}, { realityRequired: true },
+    { advancePlans: -1, realityRequired: true }, { advancePlans: 1.5, realityRequired: true }]) {
+    const f = fixture(t);
+    replayL1(f);
+    f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), ...extra });
+    assert.equal(verify(1, f.options).valid, false);
+  }
+  const f = fixture(t);
+  replayL1(f);
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 3, realityRequired: true });
   assert.equal(verify(1, f.options).valid, true);
 });
 

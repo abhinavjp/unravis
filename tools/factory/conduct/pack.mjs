@@ -181,15 +181,24 @@ export async function pack({ level, directory, out = defaultOut, rule = 'seven-d
     args.to = new Date(Date.parse(report.rows.at(-1).timestamp) + 1).toISOString();
     report = reportShadow(args);
   }
-  write(path.join(dest, 'shadow-week-report.md'), `${formatShadowReport(report)}\nReality coverage: ${observed.complete === true ? 'complete' : 'unknown, counts are partial'}\n`);
+  // Zero false advances is a claim about planned advances. A window without any needs no reality coverage, so the
+  // hash-chained rows alone prove it; chain breaks and malformed lines still refuse via report.complete.
+  const realityRequired = report.advancePlans > 0;
+  if (!realityRequired && observed.complete !== true) {
+    args.realityCompleteThrough = asOf;
+    report = reportShadow(args);
+  }
+  const coverage = observed.complete === true ? 'complete'
+    : realityRequired ? 'unknown, counts are partial' : 'not needed, the window contains no planned advances';
+  write(path.join(dest, 'shadow-week-report.md'), `${formatShadowReport(report)}\nReality coverage: ${coverage}\n`);
   const totals = counts(report, rule);
   const replay = rule === 'replay-24h' ? replayEvidence(dest, root, run) : null;
   const replayText = replay ? fs.readFileSync(path.join(dest, 'replay-report.json'), 'utf8') : null;
-  if (observed.complete !== true) throw new Error('Shadow reality coverage is unknown; zero false advances cannot be proven');
+  if (realityRequired && observed.complete !== true) throw new Error('Shadow reality coverage is unknown; zero false advances cannot be proven');
   const log = compactShadowLog(report);
   if (JSON.stringify(bound) !== JSON.stringify(subject(1, root, run))) throw new Error('Evidence subject changed during shadow report');
   write(path.join(dest, 'shadow-log.jsonl'), log);
-  write(draft, `${JSON.stringify({ subject: bound, ...totals, rule, ...(replayText ? { replaySha256: hash(replayText) } : {}), shadowLogSha256: hash(log),
+  write(draft, `${JSON.stringify({ subject: bound, ...totals, advancePlans: report.advancePlans, realityRequired, rule, ...(replayText ? { replaySha256: hash(replayText) } : {}), shadowLogSha256: hash(log),
     falseAdvances: report.falseAdvances, ownerRound: null }, null, 2)}\n`);
   return `L1 draft created${replay ? `; replay: ${replay.matched} matched (${replay.synthetic} on synthetic items), ${replay.unverifiable} unverifiable (not passes)` : ''}`;
 }
