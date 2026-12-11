@@ -264,12 +264,19 @@ func TestWriteLastKnownGood_AtomicAndSkipsIdentical(t *testing.T) {
 func TestSettingsFallbackDetail_FixedSentences(t *testing.T) {
 	lkg := SettingsFallbackDetail("lkg")
 	bak := SettingsFallbackDetail("bak")
-	if lkg == "" || bak == "" || lkg == bak {
-		t.Fatalf("unexpected details: lkg=%q bak=%q", lkg, bak)
-	}
-	for _, s := range []string{lkg, bak} {
-		if strings.ContainsAny(s, `/\:`) {
+	thisPC := SettingsFallbackDetail("this-pc")
+	defaults := SettingsFallbackDetail("defaults")
+	seen := make(map[string]bool)
+	for _, s := range []string{lkg, bak, thisPC, defaults} {
+		if s == "" || seen[s] {
+			t.Fatalf("unexpected or duplicate detail %q", s)
+		}
+		seen[s] = true
+		if strings.ContainsAny(s, `/\`) {
 			t.Fatalf("detail %q must not contain a file path", s)
+		}
+		if s != defaults && strings.Contains(s, ":") {
+			t.Fatalf("detail %q must not contain a colon", s)
 		}
 		if !strings.Contains(s, "blackbox.json") {
 			t.Fatalf("detail %q should mention blackbox.json", s)
@@ -668,5 +675,323 @@ func TestLoadStartSettings_FallbackLeavesFilesUntouched(t *testing.T) {
 		if !bytes.Equal(got, tc.want) {
 			t.Fatalf("%s bytes changed during fallback start", tc.name)
 		}
+	}
+}
+
+func withPublicConfigDir(t *testing.T, dir string) {
+	t.Helper()
+	prev := PublicConfigDir
+	PublicConfigDir = func() string { return dir }
+	t.Cleanup(func() { PublicConfigDir = prev })
+}
+
+func withDegradedRig(t *testing.T, folder string, base Config) {
+	t.Helper()
+	prevBase := degradedBaseConfig
+	prevFolder := degradedFolder
+	degradedBaseConfig = func() Config { return base }
+	degradedFolder = func() string { return folder }
+	t.Cleanup(func() {
+		degradedBaseConfig = prevBase
+		degradedFolder = prevFolder
+	})
+}
+
+func TestLoadConfigWithFallback_ThisPC(t *testing.T) {
+	prevPause := startRetryPause
+	t.Cleanup(func() { startRetryPause = prevPause })
+	startRetryPause = time.Millisecond
+
+	t.Run("used when primary corrupt and no lkg or bak", func(t *testing.T) {
+		dir := t.TempDir()
+		pubDir := t.TempDir()
+		withPublicConfigDir(t, pubDir)
+
+		cfgPath := filepath.Join(dir, "blackbox.json")
+		if err := os.WriteFile(cfgPath, []byte("{corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		want := testFallbackConfig(t, "from-this-pc", 7794)
+		want.Bind = "0.0.0.0"
+		pubPath := filepath.Join(pubDir, PublicConfigName)
+		writeTestConfigFile(t, pubPath, want)
+
+		wantPrimary, err := os.ReadFile(cfgPath) //nolint:gosec // a test file in t.TempDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantPub, err := os.ReadFile(pubPath) //nolint:gosec // a test file in t.TempDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		s, err := LoadStartSettings(cfgPath)
+		if err != nil {
+			t.Fatalf("LoadStartSettings: %v", err)
+		}
+		if s.FellBackTo != "this-pc" {
+			t.Fatalf("FellBackTo = %q, want this-pc", s.FellBackTo)
+		}
+		if s.LoadErr == nil {
+			t.Fatal("expected non-nil LoadErr")
+		}
+		if s.Config.Name != want.Name || s.Config.Port != want.Port {
+			t.Fatalf("got %+v, want %+v", s.Config, want)
+		}
+		if s.Config.Bind != DefaultBind {
+			t.Fatalf("Bind = %q, want %q", s.Config.Bind, DefaultBind)
+		}
+
+		gotPrimary, err := os.ReadFile(cfgPath) //nolint:gosec // a test file in t.TempDir()
+		if err != nil || !bytes.Equal(gotPrimary, wantPrimary) {
+			t.Fatalf("primary file modified or unreadable: err=%v", err)
+		}
+		gotPub, err := os.ReadFile(pubPath) //nolint:gosec // a test file in t.TempDir()
+		if err != nil || !bytes.Equal(gotPub, wantPub) {
+			t.Fatalf("this-pc file modified or unreadable: err=%v", err)
+		}
+		for _, suffix := range []string{LastKnownGoodSuffix, ".bak"} {
+			if _, serr := os.Stat(cfgPath + suffix); !errors.Is(serr, os.ErrNotExist) {
+				t.Fatalf("unexpected file created at %s: %v", cfgPath+suffix, serr)
+			}
+		}
+	})
+
+	t.Run("lkg preferred over this-pc", func(t *testing.T) {
+		dir := t.TempDir()
+		pubDir := t.TempDir()
+		withPublicConfigDir(t, pubDir)
+
+		cfgPath := filepath.Join(dir, "blackbox.json")
+		if err := os.WriteFile(cfgPath, []byte("{corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		lkg := testFallbackConfig(t, "from-lkg", 7795)
+		writeTestConfigFile(t, cfgPath+LastKnownGoodSuffix, lkg)
+		writeTestConfigFile(t, filepath.Join(pubDir, PublicConfigName), testFallbackConfig(t, "from-this-pc", 7796))
+
+		got, fellBackTo, loadErr, err := LoadConfigWithFallback(cfgPath)
+		if err != nil || loadErr == nil {
+			t.Fatalf("unexpected errors: loadErr=%v err=%v", loadErr, err)
+		}
+		if fellBackTo != "lkg" || got.Name != lkg.Name {
+			t.Fatalf("got fellBackTo=%q name=%q, want lkg / %q", fellBackTo, got.Name, lkg.Name)
+		}
+	})
+
+	t.Run("skipped when invalid", func(t *testing.T) {
+		dir := t.TempDir()
+		pubDir := t.TempDir()
+		withPublicConfigDir(t, pubDir)
+
+		cfgPath := filepath.Join(dir, "blackbox.json")
+		if err := os.WriteFile(cfgPath, []byte("{corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pubDir, PublicConfigName), []byte("{invalid-json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		_, fellBackTo, loadErr, err := LoadConfigWithFallback(cfgPath)
+		if err == nil || loadErr == nil {
+			t.Fatalf("expected error, got loadErr=%v err=%v", loadErr, err)
+		}
+		if fellBackTo != "" {
+			t.Fatalf("fellBackTo = %q, want empty", fellBackTo)
+		}
+	})
+}
+
+func TestEnsureLastKnownGood_WritesOnceAndKeepsExisting(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "blackbox.json")
+	first := testFallbackConfig(t, "first-copy", 7788)
+
+	wrote, err := EnsureLastKnownGood(cfgPath, first)
+	if err != nil {
+		t.Fatalf("first EnsureLastKnownGood: %v", err)
+	}
+	if !wrote {
+		t.Fatal("first EnsureLastKnownGood wrote = false, want true")
+	}
+
+	lkgPath := cfgPath + LastKnownGoodSuffix
+	loaded, err := LoadConfig(lkgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig(%s): %v", lkgPath, err)
+	}
+	if loaded.Name != first.Name || loaded.Port != first.Port {
+		t.Fatalf("loaded %+v, want %+v", loaded, first)
+	}
+
+	second := testFallbackConfig(t, "second-copy", 7799)
+	wrote, err = EnsureLastKnownGood(cfgPath, second)
+	if err != nil {
+		t.Fatalf("second EnsureLastKnownGood: %v", err)
+	}
+	if wrote {
+		t.Fatal("second EnsureLastKnownGood wrote = true, want false")
+	}
+
+	stillFirst, err := LoadConfig(lkgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig(%s): %v", lkgPath, err)
+	}
+	if stillFirst.Name != first.Name || stillFirst.Port != first.Port {
+		t.Fatalf("existing .lkg was overwritten: got %+v, want %+v", stillFirst, first)
+	}
+}
+
+func TestDegradedStartSettings(t *testing.T) {
+	prevPause := startRetryPause
+	t.Cleanup(func() { startRetryPause = prevPause })
+	startRetryPause = time.Millisecond
+
+	wantHostName := "this-pc"
+	if hn, err := os.Hostname(); err == nil && hn != "" && len(hn) <= maxNameLen && nameRe.MatchString(hn) {
+		wantHostName = hn
+	}
+
+	t.Run("corrupt primary with existing manifest starts degraded", func(t *testing.T) {
+		dir := t.TempDir()
+		withPublicConfigDir(t, t.TempDir())
+		recDir := filepath.Join(t.TempDir(), "recordings")
+		if err := os.MkdirAll(recDir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(recDir, ManifestName), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		base := testFallbackConfig(t, "ignored", DefaultPort)
+		base.Bind = "0.0.0.0"
+		withDegradedRig(t, recDir, base)
+
+		cfgPath := filepath.Join(dir, "blackbox.json")
+		if err := os.WriteFile(cfgPath, []byte("{corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		s, err := LoadStartSettings(cfgPath)
+		if err != nil {
+			t.Fatalf("LoadStartSettings: %v", err)
+		}
+		if s.FellBackTo != "defaults" {
+			t.Fatalf("FellBackTo = %q, want defaults", s.FellBackTo)
+		}
+		if s.LoadErr == nil {
+			t.Fatal("expected non-nil LoadErr")
+		}
+		if s.Config.Bind != DefaultBind {
+			t.Fatalf("Bind = %q, want %q", s.Config.Bind, DefaultBind)
+		}
+		if s.Config.Name != wantHostName {
+			t.Fatalf("Name = %q, want %q", s.Config.Name, wantHostName)
+		}
+		if s.Config.Folder != recDir {
+			t.Fatalf("Folder = %q, want %q", s.Config.Folder, recDir)
+		}
+	})
+
+	t.Run("refused when folder has no manifest", func(t *testing.T) {
+		dir := t.TempDir()
+		withPublicConfigDir(t, t.TempDir())
+		recDir := filepath.Join(t.TempDir(), "recordings")
+		if err := os.MkdirAll(recDir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		withDegradedRig(t, recDir, testFallbackConfig(t, "ignored", DefaultPort))
+
+		cfgPath := filepath.Join(dir, "blackbox.json")
+		if err := os.WriteFile(cfgPath, []byte("{corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, ok := DegradedStartSettings(cfgPath, errors.New("corrupt")); ok {
+			t.Fatal("expected DegradedStartSettings to refuse folder without manifest")
+		}
+		if _, err := LoadStartSettings(cfgPath); err == nil {
+			t.Fatal("expected LoadStartSettings to fail when folder has no manifest")
+		}
+	})
+
+	t.Run("refused when primary is absent", func(t *testing.T) {
+		dir := t.TempDir()
+		withPublicConfigDir(t, t.TempDir())
+		recDir := filepath.Join(t.TempDir(), "recordings")
+		if err := os.MkdirAll(recDir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(recDir, ManifestName), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		withDegradedRig(t, recDir, testFallbackConfig(t, "ignored", DefaultPort))
+
+		missingPath := filepath.Join(dir, "blackbox.json")
+		if _, ok := DegradedStartSettings(missingPath, os.ErrNotExist); ok {
+			t.Fatal("expected DegradedStartSettings to refuse absent primary")
+		}
+		if _, err := LoadStartSettings(missingPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("LoadStartSettings err = %v, want os.ErrNotExist", err)
+		}
+	})
+
+	t.Run("refused when Validate fails", func(t *testing.T) {
+		dir := t.TempDir()
+		withPublicConfigDir(t, t.TempDir())
+		recDir := filepath.Join(t.TempDir(), "recordings")
+		if err := os.MkdirAll(recDir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(recDir, ManifestName), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		badBase := testFallbackConfig(t, "ignored", DefaultPort)
+		badBase.Port = 0
+		withDegradedRig(t, recDir, badBase)
+
+		cfgPath := filepath.Join(dir, "blackbox.json")
+		if err := os.WriteFile(cfgPath, []byte("{corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, ok := DegradedStartSettings(cfgPath, errors.New("corrupt")); ok {
+			t.Fatal("expected DegradedStartSettings to refuse invalid config")
+		}
+		if _, err := LoadStartSettings(cfgPath); err == nil {
+			t.Fatal("expected LoadStartSettings to fail when Validate fails")
+		}
+	})
+
+	t.Run("driveExists controls default folder choice", func(t *testing.T) {
+		prev := driveExists
+		t.Cleanup(func() { driveExists = prev })
+
+		driveExists = func(root string) bool { return root == `D:\` }
+		if got := degradedFolder(); got != DefaultFolder {
+			t.Fatalf("degradedFolder() with D: = %q, want %q", got, DefaultFolder)
+		}
+		driveExists = func(string) bool { return false }
+		if got := degradedFolder(); got != FallbackFolder {
+			t.Fatalf("degradedFolder() without D: = %q, want %q", got, FallbackFolder)
+		}
+	})
+}
+
+func TestPromoteWhenHealthy_SkipsDefaultsFallback(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "blackbox.json")
+	s := StartSettings{
+		Config:     testFallbackConfig(t, "degraded", DefaultPort),
+		FellBackTo: "defaults",
+	}
+
+	stop := s.PromoteWhenHealthy(cfgPath, 15*time.Millisecond, func() bool { return true }, func(msg string) {
+		t.Errorf("unexpected report: %s", msg)
+	})
+	defer stop()
+
+	time.Sleep(50 * time.Millisecond)
+	if _, err := os.Stat(cfgPath + LastKnownGoodSuffix); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lkg should not be written on defaults start: %v", err)
 	}
 }

@@ -123,8 +123,18 @@ function Invoke-ScenarioR03 {
 
 function Invoke-ScenarioR04 {
     param($Context)
-    $id = 'R04'
-    $title = 'Settings file corrupted while stopped, then service restarted'
+    return Invoke-SettingsDamageCase -Context $Context -Id 'R04' -Title 'Settings file corrupted while stopped, then service restarted' -MinuteZero:$false
+}
+
+function Invoke-ScenarioR04b {
+    param($Context)
+    return Invoke-SettingsDamageCase -Context $Context -Id 'R04b' -Title 'Settings file corrupted right after a restart, no 90-second copy (minute zero)' -MinuteZero:$true
+}
+
+function Invoke-SettingsDamageCase {
+    param($Context, [string]$Id, [string]$Title, [bool]$MinuteZero)
+    $id = $Id
+    $title = $Title
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
 
@@ -141,7 +151,8 @@ function Invoke-ScenarioR04 {
         if (-not $svcNow -or $svcNow.Status -ne 'Running') {
             [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('start', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-start-before')
         }
-        $lkgWait = Wait-Until -TimeoutSeconds 180 -PollSeconds 5 -Condition { if (Test-Path -LiteralPath $lkgPath) { return $true } else { return $null } }
+        # Since PR for FM-032 minute zero, the first successful start writes the copy at once, so this wait is short.
+        $lkgWait = Wait-Until -TimeoutSeconds 60 -PollSeconds 3 -Condition { if (Test-Path -LiteralPath $lkgPath) { return $true } else { return $null } }
         $lkgPresent = Test-Path -LiteralPath $lkgPath
         if (-not $lkgPresent) {
             $obsNo = "lkgPresent=False after $($lkgWait.ElapsedSeconds)s of waiting: the service never kept a last-known-good copy"
@@ -154,6 +165,13 @@ function Invoke-ScenarioR04 {
             return ($s -and $s.Status -eq 'Stopped')
         })
 
+        if ($MinuteZero) {
+            # Minute zero: no last-known-good copy exists (as right after an install or an upgrade from an older build). The recorder must
+            # still start, from the settings copy kept for Scan this PC, and leave one visible note.
+            Remove-Item -LiteralPath $lkgPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath ($cfgPath + '.bak') -Force -ErrorAction SilentlyContinue
+            $lkgPresent = Test-Path -LiteralPath $lkgPath
+        }
         Set-Content -LiteralPath $cfgPath -Value '{corrupt-settings-test' -Encoding utf8 -Force
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('start', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-start-corrupt')
 
