@@ -234,7 +234,7 @@ func TestSettingsWarningsDeduplicate(t *testing.T) {
 
 // Existing permissions are reported as left alone, in words that never advise
 // removing anything. An outside trustee with change rights is a warning; a
-// read-only trustee, CREATOR OWNER and a deny entry stay notices.
+// read-only trustee and a deny entry stay notices. CREATOR OWNER gets nothing.
 func TestPreservedPermissionWarningsSplitByChangeRights(t *testing.T) {
 	const creatorOwner = "S-1-3-0"
 	aces := []fileACE{
@@ -262,7 +262,16 @@ func TestPreservedPermissionWarningsSplitByChangeRights(t *testing.T) {
 		}
 		kinds[w.Account] = w.Kind
 	}
-	want := map[string]string{nameBtlSupport: "administrator", sidBuiltinUsers: "notice", creatorOwner: "notice", sidPlainUser: "notice"}
+	// CREATOR OWNER is an inheritance placeholder, not an account: it yields no finding at all.
+	want := map[string]string{nameBtlSupport: "administrator", sidBuiltinUsers: "notice", sidPlainUser: "notice"}
+	if _, found := kinds[creatorOwner]; found {
+		t.Fatalf("CREATOR OWNER produced a finding: %v", warnings)
+	}
+	for _, w := range warnings {
+		if strings.Contains(w.Text, creatorOwner) || strings.Contains(w.Text, "CREATOR OWNER") {
+			t.Fatalf("CREATOR OWNER mentioned in %+v", w)
+		}
+	}
 	if len(kinds) != len(want) {
 		t.Fatalf("kinds = %v, want %v", kinds, want)
 	}
