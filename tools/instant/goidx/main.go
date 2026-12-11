@@ -13,7 +13,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -38,7 +38,7 @@ type Decl struct {
 	Name   string   `json:"name"`             // identifier
 	Recv   string   `json:"recv,omitempty"`   // receiver type name for methods
 	Key    string   `json:"key"`              // Name, or Recv.Name for methods
-	Hash   string   `json:"hash"`             // sha1 of the comment-free printed declaration
+	Hash   string   `json:"hash"`             // sha256 (first 12 bytes) of the comment-free printed declaration
 	Line   int      `json:"line"`             // first line
 	End    int      `json:"end,omitempty"`    // last line
 	Routes []Route  `json:"routes,omitempty"` // route registrations made inside this declaration
@@ -79,7 +79,7 @@ var routeLike = regexp.MustCompile(`^(/|(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)
 // pkgNames maps an import path to its real package name (-names file); only the module's own packages matter.
 var pkgNames = map[string]string{}
 
-func hashOf(b []byte) string { h := sha1.Sum(b); return hex.EncodeToString(h[:]) }
+func hashOf(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:12]) }
 
 func uniqSorted(m map[string]struct{}) []string {
 	if len(m) == 0 {
@@ -388,7 +388,7 @@ func testKind(name string, isTestFile bool, fn *ast.FuncDecl) string {
 	for _, p := range []string{"Test", "Benchmark", "Example", "Fuzz"} {
 		if strings.HasPrefix(name, p) {
 			rest := name[len(p):]
-			if rest == "" || !(rest[0] >= 'a' && rest[0] <= 'z') {
+			if rest == "" || rest[0] < 'a' || rest[0] > 'z' {
 				return p
 			}
 		}
@@ -624,7 +624,7 @@ func main() {
 	if len(jobs) == 0 {
 		_ = filepath.WalkDir(*root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
-				return nil
+				return nil //nolint:nilerr // an unreadable entry is skipped on purpose; the index only lists what it can read
 			}
 			name := d.Name()
 			if d.IsDir() {
