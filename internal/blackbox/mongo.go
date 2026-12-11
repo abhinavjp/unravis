@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -154,7 +155,7 @@ type mongoGroup struct {
 	holdMod   time.Time // the sealed file's time when the hold began
 
 	// The public status file (mongostatus.go).
-	wide           bool // extra or unverified privileges were found
+	wide           bool // the login was accepted although its privileges are too wide (not: could not be read)
 	warning        string
 	major          int       // major version from serverStatus, 0 until seen
 	lastOK         time.Time // the last round whose state was ok
@@ -271,7 +272,7 @@ func (g *mongoGroup) connect() string {
 		return g.hold(failState(err))
 	}
 	g.warning = bbmongo.RightsWarning(status)
-	g.wide = g.warning != ""
+	g.wide = mongoTooWide(g.warning)
 	raw, err := s.Run(ctx, bbmongo.CmdHello)
 	if err != nil {
 		return g.hold(failState(err))
@@ -280,6 +281,15 @@ func (g *mongoGroup) connect() string {
 	g.replica = herr == nil
 	g.backoff, g.holdState = 0, ""
 	return MongoOK
+}
+
+// mongoUncheckedPhrase is in the one warning that says the privileges could not be read (bbmongo.RightsWarning).
+const mongoUncheckedPhrase = "could not check what this user can do"
+
+// mongoTooWide is true only when the login was accepted although its privileges are too wide. A warning that says the
+// privileges could not be read is a note, not a wide login, and an empty warning is neither.
+func mongoTooWide(warning string) bool {
+	return warning != "" && !strings.Contains(warning, mongoUncheckedPhrase)
 }
 
 func failState(err error) string {

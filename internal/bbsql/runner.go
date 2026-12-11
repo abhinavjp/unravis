@@ -237,6 +237,9 @@ type StatusDoc struct {
 	// zero / never (BL-812: a slow answer is not a failure).
 	SlowReads  int        `json:"slowReads,omitempty"`
 	LastSlowAt *time.Time `json:"lastSlowAt,omitempty"`
+	// Note is the fixed RightsWarning sentence while the last connect found the login wider than needed (or could not check it).
+	// It is a warning, never a failure: recording goes on. It is omitted once a later connect proves the login is not wide.
+	Note string `json:"note,omitempty"`
 }
 
 // Runner owns one tick loop against one local instance. Everything in it is
@@ -334,6 +337,9 @@ type Runner struct {
 	// at zero when the service restarts (BL-812: a slow answer is not a failure).
 	slowReads  int
 	lastSlowAt time.Time
+
+	// rightsNote is the fixed RightsWarning sentence of the last connect, "" when that connect proved the login is not wide.
+	rightsNote string
 
 	// extras are the opt-in extra samplers built from EnabledExtras on the first
 	// tick; extraRuns is the per-extra health (extras.go).
@@ -646,6 +652,7 @@ func (r *Runner) reconnect(ctx context.Context) error {
 		if warning := RightsWarning(err); warning != "" {
 			// rc.90: extra or unreadable rights are a warning, never a refusal. The recorder goes on reading.
 			r.logf("connect: wide-rights: %s", warning)
+			r.rightsNote = warning
 			return nil
 		}
 		// BL-812: a ceiling timeout (CodeTimeout) is "unproven this tick",
@@ -664,6 +671,7 @@ func (r *Runner) reconnect(ctx context.Context) error {
 		r.logf("connect: rights check: %s", Classify(err).Code)
 		return r.fail(err)
 	}
+	r.rightsNote = "" // this connect proved the login is not wide
 	return nil
 }
 
@@ -698,6 +706,7 @@ func (r *Runner) fail(err error) error { return r.failPhase(err, false) }
 // to open the connection, the one place "connect" and "timeout" are reported.
 func (r *Runner) failPhase(err error, connect bool) error {
 	e := Classify(err)
+	r.rightsNote = "" // a failed connect or proof says nothing about the rights: no warning rides on a failure
 	r.lastReason = ReasonOf(err, connect)
 	r.lastCode = e.Code
 	failedAt := r.now().UTC()
@@ -953,7 +962,7 @@ func (r *Runner) writeStatus() error {
 	data, err := json.Marshal(StatusDoc{
 		Enabled: !r.state.AutoOff, State: r.state.State, LastOK: last, Failures: r.state.Failures,
 		Reason: r.lastReason, Code: r.lastCode, FailedAt: r.lastFailedAt,
-		SlowReads: r.slowReads, LastSlowAt: slowAt,
+		SlowReads: r.slowReads, LastSlowAt: slowAt, Note: r.rightsNote,
 	})
 	if err != nil {
 		return errWriteFailed

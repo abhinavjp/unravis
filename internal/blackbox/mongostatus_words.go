@@ -42,6 +42,7 @@ type MongoWords struct {
 	Wide                  bool       `json:"wide"`
 	AcceptedRemote        bool       `json:"acceptedRemote"`
 	AcceptedRemoteAddress string     `json:"acceptedRemoteAddress,omitempty"`
+	Note                  string     `json:"note,omitempty"`
 	LastOK                *time.Time `json:"lastOK,omitempty"`
 }
 
@@ -70,7 +71,7 @@ func mongoNeedsUser(state string) bool {
 // DescribeMongo turns the public status into plain words. It is a pure function, so the whole table is testable.
 // Only a fixed state word comes out: anything else reads as "unknown".
 func DescribeMongo(st MongoStatus, now time.Time) MongoWords {
-	w := MongoWords{Version: st.VersionMajor, ReplicaSet: st.ReplicaSet, HasCredential: st.HasCredential, Wide: st.Wide}
+	w := MongoWords{Version: st.VersionMajor, ReplicaSet: st.ReplicaSet, HasCredential: st.HasCredential, Wide: st.Wide, Note: st.Note}
 	w.AcceptedRemote, w.AcceptedRemoteAddress = st.AcceptedRemote, st.AcceptedRemoteAddress
 	if st.LastOK != nil && !st.LastOK.After(now) {
 		w.LastOK = st.LastOK

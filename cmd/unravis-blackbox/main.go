@@ -799,6 +799,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if w.Code != "" || w.FailedAt != nil {
 			text += "\n" + sqlLastFailureLine(w)
 		}
+		if w.Note != "" {
+			text += "\nNote: " + w.Note
+		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
 		}

@@ -181,8 +181,8 @@ func Build(kind, reason, version string) Result {
 		res.NextStep = NextStep{"Copy the fix for the server admin", ActionCopyFixScript}
 	case ReasonTooManyRights:
 		// rc.90: kept for old pages and files. It is a warning, not a refusal: nothing needs to change.
-		res.Plain = "The sign-in works. This login can do more than read, which is only a warning: Unravis still only reads."
-		res.NextStep = NextStep{"Change the saved sign-in", ActionChangeSaved}
+		res.Plain = "The sign-in works. This login can do more than read, which is only a warning: Unravis still only reads. No action is required."
+		res.NextStep = NextStep{"Optional: use a sign-in that can only read", ActionChangeSaved}
 	case ReasonDriverTooOld:
 		res.Plain = "The server was reached, but its version is one this app cannot read yet."
 		res.NextStep = NextStep{"Ask the server admin about the version", ActionAskServerAdmin}

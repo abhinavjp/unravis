@@ -209,14 +209,24 @@ func ceilingName(v any) (string, bool) {
 	return "", false
 }
 
+// The two fixed sentences of RightsWarning. They name no role, permission, login or server.
+const (
+	rightsWarnTooMany    = "This SQL login has more rights than it needs to read server figures. Unravis still only reads."
+	rightsWarnUnreadable = "Unravis could not check all SQL login rights. Unravis still only reads."
+)
+
 // RightsWarning explains an advisory result of the rights inspection.
 func RightsWarning(err error) string {
 	switch {
 	case errors.Is(err, ErrTooManyRights):
-		return "This SQL login has more rights than it needs to read server figures. Unravis still only reads."
+		return rightsWarnTooMany
 	case errors.Is(err, errCeilingUnreadable):
-		return "Unravis could not check all SQL login rights. Unravis still only reads."
+		return rightsWarnUnreadable
 	default:
 		return ""
 	}
 }
+
+// ValidRightsNote reports whether s is one of the fixed RightsWarning sentences. A reader of a status file keeps a note only
+// when this is true, so no other text can travel from a file into an answer.
+func ValidRightsNote(s string) bool { return s == rightsWarnTooMany || s == rightsWarnUnreadable }

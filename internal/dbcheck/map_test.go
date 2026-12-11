@@ -161,3 +161,20 @@ func TestTooManyRightsKeepsItsOriginalAction(t *testing.T) {
 		t.Fatal("the reason is no longer produced; revisit this test")
 	}
 }
+
+// ReasonTooManyRights is only a warning: the sentence says no action is required and the label is optional wording, while the
+// action constant (the JSON contract) is unchanged.
+func TestTooManyRightsReadsAsOptional(t *testing.T) {
+	for _, kind := range []string{KindSQL, KindRedis, KindMongo} {
+		res := Build(kind, ReasonTooManyRights, "")
+		if res.NextStep.Label != "Optional: use a sign-in that can only read" {
+			t.Fatalf("%s: label = %q", kind, res.NextStep.Label)
+		}
+		if res.NextStep.Action != ActionChangeSaved {
+			t.Fatalf("%s: action = %q, want %q", kind, res.NextStep.Action, ActionChangeSaved)
+		}
+		if !strings.Contains(res.Plain, "only a warning") || !strings.Contains(res.Plain, "No action is required.") {
+			t.Fatalf("%s: plain = %q", kind, res.Plain)
+		}
+	}
+}

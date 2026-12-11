@@ -57,11 +57,28 @@ const (
 const mongoUnknownReasonSentence = "The Mongo command could not be completed. Run it again in an administrator PowerShell; if it fails again, run unravis-blackbox status and check that MongoDB is running."
 
 func (a answer) failMongo(reason string) int {
+	return a.failMongoWarned(reason, "")
+}
+
+// failMongoWarned is failMongo that also carries the wide-rights warning when the check had computed one before it failed:
+// the failure keeps its own sentence and the warning rides beside it (JSON "warnings", or a "Warning:" line on stderr).
+func (a answer) failMongoWarned(reason, warning string) int {
 	msg, ok := mongoReasonSentences[reason]
 	if !ok || msg == "" {
 		msg = mongoUnknownReasonSentence
 	}
-	return a.failMongoWithWords(reason, msg)
+	if warning == "" {
+		return a.failMongoWithWords(reason, msg)
+	}
+	if a.asJSON {
+		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg,
+			"warnings": blackbox.CapSetupWarningsDefault([]blackbox.SetupWarning{{Code: "wide-rights", Text: warning}}), "wideWarned": true})
+	} else {
+		_, _ = fmt.Fprintln(a.err, msg)
+		_, _ = fmt.Fprintln(a.err, "Warning:")
+		_, _ = fmt.Fprintln(a.err, warning)
+	}
+	return exitFail
 }
 
 func (a answer) failMongoWithWords(reason, msg string) int {
@@ -256,7 +273,7 @@ func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
 	}
 	n, mech, warning, err := check(cred)
 	if err != nil {
-		return ans.failMongo(mongoCheckReason(err))
+		return ans.failMongoWarned(mongoCheckReason(err), warning)
 	}
 	fields := map[string]any{}
 	if warning != "" {

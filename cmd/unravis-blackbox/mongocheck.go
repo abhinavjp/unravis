@@ -66,6 +66,7 @@ func mongoCheckWith(dial mongoDialer, addr, user, pw, authDb string, accept bool
 	return mongoCheckTLS(dial, bbmongo.Credential{Host: host, Port: port, User: user, Password: pw, AuthDB: authDb, AcceptWide: accept})
 }
 
+// A failed check that got as far as reading the privileges still returns the warning it computed, beside the error.
 // mongoCheckTLS also returns the mechanism that worked, for the credential that is saved. SCRAM-SHA-256 is tried
 // first; SCRAM-SHA-1 only when the server refuses it (a server older than 4.0 has no 256). A wrong password fails both.
 func mongoCheckTLS(dial mongoDialer, cred bbmongo.Credential) (databases int, mech string, warning string, err error) {
@@ -106,7 +107,8 @@ func checkOnce(ctx context.Context, dial mongoDialer, cred bbmongo.Credential) (
 		if errors.Is(err, bbmongo.ErrNoAccess) {
 			return 0, "", errMongoCannotRead
 		}
-		return 0, "", mapMongoErr(err)
+		// The rights warning was already computed: it goes back with the failure, never dropped.
+		return 0, warning, mapMongoErr(err)
 	}
 	return countDatabases(ctx, s), warning, nil
 }
