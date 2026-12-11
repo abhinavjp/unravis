@@ -341,7 +341,7 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
       const actions = rows(pass.plan);
       for (const action of actions) {
         const advance = action.kind === 'auto' && action.command?.type === 'advance';
-        if (advance && plannedAdvanceKey(action.key)) report.advancePlans++;
+        if (advance) report.advancePlans++;
         const matches = (events.get(action.key) ?? []).filter((entry) => entry.at > pass.timestamp &&
           (entry.result !== 'done' || Date.parse(entry.at) - Date.parse(pass.timestamp) <= matchWindow) &&
           (entry.result !== 'done' || !consumed.has(entry)) &&
@@ -403,17 +403,21 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
       report.missedPasses.gaps.push({ from: bounds[index - 1], to: bounds[index] });
     }
   }
-  report.complete = report.passes > 0 && report.incompletePasses === 0 &&
+  // steady: the watcher ran without breaks or gaps; says nothing about whether each pass's gate results were known.
+  report.steady = report.passes > 0 &&
     !report.malformedLines.count && !report.chainBreaks.length && !report.gapDays.length && !report.gapRecords &&
     occupied.size / report.expectedPasses >= minCoverage;
+  report.complete = report.steady && report.incompletePasses === 0;
   return report;
 }
 
 // Compatible with the autonomy verifier's compact per-pass evidence. Never
 // turn pending comparisons or unknown coverage into a clean evidence log.
-export function compactShadowLog(report) {
-  if (!report?.complete || !Array.isArray(report.rows) || !report.rows.length ||
-      report.rows.some((row) => !row.complete)) throw new Error('shadow report is incomplete');
+// { steady: true } accepts incomplete rows only for a steady window with no planned advance.
+export function compactShadowLog(report, { steady = false } = {}) {
+  const allowed = steady && report?.steady === true && report.advancePlans === 0;
+  if (!(allowed || report?.complete) || !Array.isArray(report.rows) || !report.rows.length ||
+      (!allowed && report.rows.some((row) => !row.complete))) throw new Error('shadow report is incomplete');
   return `${report.rows.map(({ timestamp, scheduled, falseAdvances }) =>
     JSON.stringify({ timestamp, scheduled, falseAdvances })).join('\n')}\n`;
 }

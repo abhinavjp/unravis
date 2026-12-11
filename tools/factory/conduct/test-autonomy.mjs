@@ -480,28 +480,48 @@ function replayL1(f, { log = dayLog(), report = {}, tamper = false } = {}) {
   const body = { requested: 60, reviewed: 60, matched: 58, mismatched: 0, unverifiable: 2, synthetic: 50, base: 'b'.repeat(40), results, ...report };
   const text = JSON.stringify(body);
   f.put(`${evidenceDir}/replay-report.json`, text);
-  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), rule: 'replay-24h',
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), rule: 'replay-24h', advancePlans: 0, realityRequired: false, incompleteRows: 0,
     replaySha256: digest(tamper ? 'other' : text) });
 }
 
 test('l1-replay-24h-accepted', (t) => {
   const f = fixture(t);
   replayL1(f);
-  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 0, realityRequired: false });
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 0, realityRequired: false, incompleteRows: 0 });
   assert.equal(verify(1, f.options).valid, true);
 });
 
+test('l1-replay-24h-incomplete-rows-rules', (t) => {
+  const base = { advancePlans: 0, realityRequired: false };
+  const check = (extra, valid) => {
+    const f = fixture(t);
+    replayL1(f);
+    f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), ...base, ...extra });
+    assert.equal(verify(1, f.options).valid, valid, JSON.stringify(extra));
+  };
+  check({ incompleteRows: 5 }, true);
+  check({ incompleteRows: 0 }, true);
+  check({ incompleteRows: undefined }, false);
+  check({ incompleteRows: -1 }, false);
+  check({ incompleteRows: 1.5 }, false);
+  check({ incompleteRows: '3' }, false);
+  check({ incompleteRows: 5, advancePlans: 1 }, false);
+  check({ incompleteRows: 5, realityRequired: true }, false);
+  check({ incompleteRows: 0, advancePlans: 3, realityRequired: true }, true);
+});
+
 test('l1-replay-24h-refuses-inconsistent-or-missing-advance-plans', (t) => {
-  for (const extra of [{ advancePlans: 2, realityRequired: false }, {}, { realityRequired: true },
+  for (const extra of [{ advancePlans: 2, realityRequired: false }, { advancePlans: undefined, realityRequired: undefined },
+    { advancePlans: undefined, realityRequired: true },
     { advancePlans: -1, realityRequired: true }, { advancePlans: 1.5, realityRequired: true }]) {
     const f = fixture(t);
     replayL1(f);
-    f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), ...extra });
+    f.put(f.evidenceFile(1), { incompleteRows: 0, ...f.get(f.evidenceFile(1)), ...extra });
     assert.equal(verify(1, f.options).valid, false);
   }
   const f = fixture(t);
   replayL1(f);
-  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 3, realityRequired: true });
+  f.put(f.evidenceFile(1), { ...f.get(f.evidenceFile(1)), advancePlans: 3, realityRequired: true, incompleteRows: 0 });
   assert.equal(verify(1, f.options).valid, true);
 });
 

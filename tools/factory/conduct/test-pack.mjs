@@ -35,7 +35,7 @@ function fixture(t) {
   };
   const options = { root, run, now: () => start + 10 * day, getFacts: async () => ({}),
     reality: () => ({ events: [], complete: true }) };
-  function makeShadow(n, step = 600000, wrong = false, advance = false) {
+  function makeShadow(n, step = 600000, wrong = false, advance = false, incomplete = false) {
     fs.mkdirSync(dir, { recursive: true });
     let previous = '0'.repeat(64), date, seq = 0, text = '';
     const save = () => {
@@ -56,7 +56,7 @@ function fixture(t) {
       const first = i === 0;
       const line = `${JSON.stringify({ version: 1, timestamp, scheduled: true,
         plan: wrong && first ? [action] : advance && first ? [planned] : [],
-        opportunities: { complete: true, items: advance && first ? [move] : [] }, seq: ++seq, prev: previous })}\n`;
+        opportunities: { complete: !incomplete, items: advance && first ? [move] : [] }, seq: ++seq, prev: previous })}\n`;
       previous = digest(line);
       text += line;
     }
@@ -96,7 +96,7 @@ test('row, day, span and false advance failures name the unmet rule', async (t) 
 
 test('incomplete live reality is not converted into a clean log', async (t) => {
   const f = fixture(t);
-  f.makeShadow(1153);
+  f.makeShadow(1153, 600000, false, true);
   delete f.options.reality;
   await assert.rejects(pack({ level: 1, directory: f.dir, out: f.out }, f.options), /reality coverage is unknown/u);
   assert.match(fs.readFileSync(path.join(f.out, 'shadow-week-report.md'), 'utf8'), /unknown, counts are partial/u);
@@ -105,16 +105,12 @@ test('incomplete live reality is not converted into a clean log', async (t) => {
 
 const draftOf = (f) => JSON.parse(fs.readFileSync(path.join(f.out, 'autonomy-l1.draft.json')));
 
-test('window without planned advances needs no reality coverage', async (t) => {
+test('seven-day rule: a window without planned advances still needs reality coverage', async (t) => {
   const f = fixture(t);
   f.makeShadow(1153);
   f.options.reality = () => ({ events: [], complete: false });
-  await pack({ level: 1, directory: f.dir, out: f.out }, f.options);
-  const draft = draftOf(f);
-  assert.equal(draft.advancePlans, 0);
-  assert.equal(draft.realityRequired, false);
-  assert.match(fs.readFileSync(path.join(f.out, 'shadow-week-report.md'), 'utf8'),
-    /Reality coverage: not needed, the window contains no planned advances/u);
+  await assert.rejects(pack({ level: 1, directory: f.dir, out: f.out }, f.options), /reality coverage is unknown/u);
+  assert.equal(fs.existsSync(path.join(f.out, 'autonomy-l1.draft.json')), false);
 });
 
 test('planned advance with incomplete reality still refuses', async (t) => {
@@ -196,6 +192,59 @@ test('replay rule requires a current report and preserves unknowns', async (t) =
   fs.writeFileSync(path.join(f.out, 'replay-report.json'), JSON.stringify(report));
   assert.match(await pack(request, f.options), /1 unverifiable \(not passes\)/u);
   assert.equal(JSON.parse(fs.readFileSync(path.join(f.out, 'autonomy-l1.draft.json'))).rule, 'replay-24h');
+});
+
+const replayRequest = (f) => ({ level: 1, directory: f.dir, out: f.out, rule: 'replay-24h' });
+function writeReplay(f) {
+  fs.mkdirSync(f.out, { recursive: true });
+  fs.writeFileSync(path.join(f.out, 'replay-report.md'), 'report\n');
+  const results = Array(60).fill(0).map((_, i) => ({ merge: i.toString(16).padStart(40, 'a'), result: 'matched' }));
+  fs.writeFileSync(path.join(f.out, 'replay-report.json'), JSON.stringify({ base: tree, requested: 60, reviewed: 60,
+    matched: 60, mismatched: 0, unverifiable: 0, unlinked: 0, synthetic: 0, results }));
+}
+
+test('replay-24h: steady window with unknown gate rows and no advances builds a draft', async (t) => {
+  const f = fixture(t);
+  f.makeShadow(145, 600000, false, false, true);
+  f.options.reality = () => ({ events: [], complete: false });
+  writeReplay(f);
+  await pack(replayRequest(f), f.options);
+  const draft = draftOf(f);
+  assert.equal(draft.rule, 'replay-24h');
+  assert.equal(draft.advancePlans, 0);
+  assert.equal(draft.realityRequired, false);
+  assert.equal(draft.incompleteRows, 145);
+  assert.match(fs.readFileSync(path.join(f.out, 'shadow-week-report.md'), 'utf8'),
+    /Rows with unknown gate results: 145 of 145\. Planned advances in the window: 0\. The shadow log proves steady running only; correctness rests on replay-report\.json\./u);
+});
+
+test('replay-24h: the same window with one planned advance still refuses', async (t) => {
+  const f = fixture(t);
+  f.makeShadow(145, 600000, false, true, true);
+  writeReplay(f);
+  await assert.rejects(pack(replayRequest(f), f.options), /reality coverage is unknown/u);
+  assert.equal(fs.existsSync(path.join(f.out, 'autonomy-l1.draft.json')), false);
+});
+
+test('replay-24h: chain break or malformed line still refuses with unknown gate rows', async (t) => {
+  for (const damage of [(text) => text.replace(/\n/u, '\n{bad\n'), (text) => text.split('\n').slice(1).join('\n')]) {
+    const f = fixture(t);
+    f.makeShadow(145, 600000, false, false, true);
+    f.options.reality = () => ({ events: [], complete: false });
+    writeReplay(f);
+    const file = path.join(f.dir, '2026-01-02.jsonl');
+    fs.writeFileSync(file, damage(fs.readFileSync(file, 'utf8')));
+    await assert.rejects(pack(replayRequest(f), f.options));
+    assert.equal(fs.existsSync(path.join(f.out, 'autonomy-l1.draft.json')), false);
+  }
+});
+
+test('seven-day rule and default compaction still refuse unknown gate rows', async (t) => {
+  const f = fixture(t);
+  f.makeShadow(1153, 600000, false, false, true);
+  f.options.reality = () => ({ events: [], complete: false });
+  await assert.rejects(pack({ level: 1, directory: f.dir, out: f.out }, f.options), /incomplete|reality coverage is unknown/u);
+  assert.equal(fs.existsSync(path.join(f.out, 'autonomy-l1.draft.json')), false);
 });
 
 test('L2 binds TAP to subject and protects existing final evidence', async (t) => {
