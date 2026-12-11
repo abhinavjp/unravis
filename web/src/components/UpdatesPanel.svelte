@@ -52,6 +52,13 @@
     void loadNotes().then((list) => { notes = list; });
   });
 
+  $effect(() => {
+    if (!updates.historyRequested) return;
+    updates.historyRequested = false;
+    tab = 'history';
+    void tick().then(() => element?.querySelector<HTMLElement>('#upd-tab-history')?.focus());
+  });
+
   async function check() {
     if (checking) return;
     checking = true;

@@ -125,6 +125,22 @@ export function versionsSince(releases: ReleaseNotes[], lastSeen: string, curren
   return upTo.filter(release => compareVersions(release.version, last) > 0).slice(0, max);
 }
 
+/** With one version covered, the list view shows this many releases (the covered one first), so "See earlier versions" has something to show. */
+export const LIST_MIN_RELEASES = 5;
+
+/** The releases of the list view: the covered ones, or, when only one is covered, that one followed by the releases before it, five in all. */
+export function listedReleases(releases: ReleaseNotes[], covered: ReleaseNotes[], count = LIST_MIN_RELEASES): ReleaseNotes[] {
+  if (covered.length !== 1) return covered;
+  const first = covered[0];
+  const earlier = releases.filter(release => compareVersions(release.version, first.version) < 0);
+  return [first, ...earlier].slice(0, Math.max(1, count));
+}
+
+/** Which footer link the window shows: back to the tour from the list; otherwise "earlier versions" for one covered version, "full list" for several. */
+export function listLinkKind(coveredCount: number, inList: boolean): 'tour' | 'earlier' | 'list' {
+  return inList ? 'tour' : coveredCount === 1 ? 'earlier' : 'list';
+}
+
 export interface Slide {
   version: string;
   headline: string;
@@ -134,22 +150,23 @@ export interface Slide {
   image?: string;
   before?: string;
   alt?: string;
-  /** For the "Also in" slide: the plain notes of the version, one per line. */
-  lines?: string[];
+  /** The plain notes of the version, one per line. */
+  lines?: Pick<NoteHighlight, 'label' | 'text'>[];
+  also?: boolean;
 }
 
 /** One slide for every picture, then one text slide per version for the notes that have none. Versions keep their order (newest first). */
 export function buildSlides(releases: ReleaseNotes[]): Slide[] {
   const slides: Slide[] = [];
   for (const release of releases) {
-    const plain: string[] = [];
+    const plain: NonNullable<Slide['lines']> = [];
     for (const item of release.highlights) {
       const kind = highlightKind(item);
-      if (kind === 'note') { plain.push(item.text); continue; }
+      if (kind === 'note') { plain.push({ label: item.label, text: item.text }); continue; }
       slides.push({ version: release.version, headline: release.headline, kind, label: item.label, text: item.text, image: item.image, before: item.before, alt: item.alt });
     }
     if (plain.length || !release.highlights.length) {
-      slides.push({ version: release.version, headline: release.headline, kind: 'note', text: plain.length ? '' : 'Mostly work behind the scenes in this version.', lines: plain });
+      slides.push({ version: release.version, headline: release.headline, kind: 'note', text: plain.length ? '' : 'Mostly work behind the scenes in this version.', lines: plain, also: release.highlights.length > plain.length });
     }
   }
   return slides;

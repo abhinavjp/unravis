@@ -4,12 +4,19 @@ const planAction = (id) => LIVE.details.plan.find((a) => a.id === id && !a.sampl
 function planButton(a) {
   if (!a || a.sample || !['claude', 'auto'].includes(a.kind)) return '';
   const key = `${a.kind === 'claude' ? 'ask' : 'run'}:${a.id}`;
-  const disabled = busyActions.has(key) || refusedActions.has(key);
+  const disabled = connectionLost || busyActions.has(key) || refusedActions.has(key);
   return `<button type="button" class="btn ${a.kind === 'claude' ? 'ask' : ''}" data-live-plan="${esc(a.id)}" ${disabled ? 'disabled' : ''}>${a.kind === 'claude' ? 'Ask Claude' : 'Run'}</button>${refusedActions.has(key) ? ` <span class="small">${esc(refusedActions.get(key))}</span>` : ''}`;
 }
 const planButtons = (item) => LIVE.details.plan.filter((a) => a.item === item).map(planButton).join(' ');
 const actionId = (type, fields) => `${type.startsWith('ask') ? 'ask' : type}:${fields.actionId ?? (type === 'answer' ? `${fields.item}/${fields.round}` : fields.reason ?? type)}`;
-const actionDisabled = (type, fields) => busyActions.has(actionId(type, fields)) || refusedActions.has(actionId(type, fields));
+const actionDisabled = (type, fields) => connectionLost || busyActions.has(actionId(type, fields)) || refusedActions.has(actionId(type, fields));
+function loseConnection() {
+  if (connectionLost) return;
+  connectionLost = true;
+  window.__render?.();
+  document.querySelectorAll('[data-live-plan], [data-live-run], [data-live-confirm], [data-live-answer], [data-live-approve], #live-tell [type=submit]')
+    .forEach((button) => { button.disabled = true; });
+}
 const plainReason = (reason) => {
   const text = typeof reason === 'string' ? reason : 'The server could not complete this action.';
   return text.replace(/^effective autonomy below level (\d+)$/i, 'This action needs autonomy level $1 or higher.')
@@ -20,6 +27,7 @@ function actionStatus(title, text, extra = '') {
   say(text);
 }
 async function postAction(type, fields, button) {
+  if (connectionLost) return null;
   const identity = actionId(type, fields);
   if (busyActions.has(identity) || refusedActions.has(identity)) return null;
   busyActions.add(identity);
@@ -48,13 +56,17 @@ async function postAction(type, fields, button) {
       actionStatus('Refused', reason);
       return null;
     }
-    // Only a preview (which changes nothing) may advance the revision: the pages here still show the data the owner saw,
-    // so after a write the next action is answered 409 and reloads the board instead of acting on a view that moved on.
-    if (type === 'ask-preview' && data.revision) window.__BOARD_REVISION__ = data.revision;
+    // The fresh snapshot and its revision are applied together: the page never shows data from one revision while the next action carries another.
+    if (data.revision && data.snapshot) {
+      window.__BOARD_REVISION__ = data.revision;
+      Object.assign(LIVE, data.snapshot);
+      if (RAW_READY && !projectionKnown(LIVE)) RAW_READY = false;
+    }
     actionEvents.set(identity, { title: identity, status: type === 'ask-confirm' ? 'Queued' : 'Answered',
       message: type === 'ask-confirm' ? 'The request was queued. Later status is not read here.' : 'The server answered.' });
     return data;
   } catch {
+    loseConnection();
     actionEvents.set(identity, { title: identity, status: 'Failed', message: 'The server did not answer.' });
     // The write may have happened: keep this control off until the page is reloaded, so it is never sent twice.
     refusedActions.set(identity, 'The server did not answer. Reload the board to see what happened.');
@@ -62,7 +74,7 @@ async function postAction(type, fields, button) {
     return null;
   } finally {
     busyActions.delete(identity);
-    if (button && button.isConnected) { button.disabled = refusedActions.has(identity); button.textContent = label; }
+    if (button && button.isConnected) { button.disabled = connectionLost || refusedActions.has(identity); button.textContent = label; }
     window.__render?.();
   }
 }
@@ -90,6 +102,7 @@ document.addEventListener('submit', async (e) => {
     return;
   }
   e.preventDefault(); e.stopImmediatePropagation();
+  if (connectionLost) return;
   const text = $('cp-text').value.trim();
   if (!text) return;
   const data = await postAction('tell', { reason: $('cp-type').value, text }, form.querySelector('[type=submit]'));
@@ -99,6 +112,9 @@ document.addEventListener('click', async (e) => {
   const target = e.target;
   const match = (s) => target.closest?.(s);
   let el;
+  if (connectionLost && match('#ask, #tell, [data-begin], [data-live-plan], [data-live-run], [data-live-confirm], [data-live-answer], [data-live-approve]')) {
+    e.preventDefault(); e.stopImmediatePropagation(); return;
+  }
   if ((el = match('#ask, #tell, [data-begin]'))) {
     e.preventDefault(); e.stopImmediatePropagation(); composer(); return;
   }
@@ -132,6 +148,16 @@ document.addEventListener('click', async (e) => {
       actionStatus('Answer', url ? 'The decision page is ready.' : 'The decision page could not be opened.',
         url ? `<p><a class="btn ask" href="${esc(url)}" target="_blank" rel="noopener">Open decision page</a></p>` : '');
     }
+    return;
+  }
+  if (match('[data-approve-open]') && $('approve-confirm')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    $('approve-confirm').hidden = false; $('live-confirm')?.focus?.();
+    return;
+  }
+  if (match('[data-approve-cancel]') && $('approve-confirm')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    $('approve-confirm').hidden = true;
     return;
   }
   if ((el = match('[data-live-approve]'))) {

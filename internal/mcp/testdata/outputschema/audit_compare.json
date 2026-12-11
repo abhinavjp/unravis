@@ -16,6 +16,13 @@
       "groupsWithoutReliableRatio",
       "recordedEvents",
       "approximate",
+      "overview",
+      "rollups",
+      "loadWindows",
+      "requestVolume",
+      "timings",
+      "warnings",
+      "answerCounts",
       "expiresInSeconds",
       "interpretation"
     ]
@@ -26,6 +33,9 @@
     ]
   },
   "properties": {
+    "answerCounts": {
+      "type": "object"
+    },
     "approximate": {
       "type": "boolean"
     },
@@ -80,6 +90,9 @@
     "interpretation": {
       "type": "string"
     },
+    "loadWindows": {
+      "type": "array"
+    },
     "matchedGroups": {
       "type": "integer"
     },
@@ -91,6 +104,9 @@
     },
     "offset": {
       "type": "integer"
+    },
+    "overview": {
+      "type": "array"
     },
     "partial": {
       "description": "True when a source failed, a query ran short (timeout, row cap or error), the dashboard cut a page, records have no usable timing (quality counters), or rows were dropped to fit one response (see truncation). Read it before trusting totals or treating a page as complete.",
@@ -108,8 +124,14 @@
     "recordedEvents": {
       "type": "object"
     },
+    "requestVolume": {
+      "type": "array"
+    },
     "resultId": {
       "type": "string"
+    },
+    "rollups": {
+      "type": "array"
     },
     "schemaVersion": {
       "const": 1,
@@ -124,6 +146,9 @@
         "array",
         "null"
       ]
+    },
+    "timings": {
+      "type": "array"
     },
     "tool": {
       "const": "audit_compare",
@@ -181,6 +206,9 @@
         "note"
       ],
       "type": "object"
+    },
+    "warnings": {
+      "type": "array"
     }
   },
   "required": [

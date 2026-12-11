@@ -27,6 +27,7 @@ Promise.all([
 });
 
 function startBoard(snapshot) {
+let connectionLost = false;
 // The prototype's private preview store is not a source of live factory
 // facts. The existing read-only board must not import or write that store.
 const localStorage = { getItem: () => null, setItem: () => {} };
@@ -35,7 +36,13 @@ const localStorage = { getItem: () => null, setItem: () => {} };
 // lists as zero or an unreadable hub as down.
 window.__LIVE__ = snapshot;
 const raw = snapshot.facts;
-const RAW_READY = !!(raw && typeof raw.repo === 'string' && snapshot.context?.repo && snapshot.context?.evidence && snapshot.context?.build &&
+const projectionKnown = (value) => !value.desk.count.unknown && value.lanes.every((lane) => !lane.count.unknown) &&
+  Object.values(value.numbers).every((number) => !number.unknown);
+// FACTS_READY: the raw capture is complete, so the prototype's own views may draw
+// the pages. RAW_READY additionally needs every headline figure known: while one
+// is unknown the overview's figures and state line stay the collector's, never
+// the prototype's own count.
+const FACTS_READY = !!(raw && typeof raw.repo === 'string' && snapshot.context?.repo && snapshot.context?.evidence && snapshot.context?.build &&
   Array.isArray(raw.stageOrder) && raw.requiredGates && raw.watchdogLastRun &&
   ['ok', 'error'].includes(raw.sourceStatus?.gh) &&
   typeof raw.sources?.items === 'string' && raw.sources.itemsComplete !== false &&
@@ -54,7 +61,8 @@ const RAW_READY = !!(raw && typeof raw.repo === 'string' && snapshot.context?.re
     (hub.truncated === undefined || hub.truncated === false) && (!hub.reachable || Array.isArray(hub.runningNow))) &&
   ['Fast gate|pull_request', 'CI|push'].every((key) => Number.isFinite(raw.gateTimes?.measured?.[key]?.p90)) &&
   raw.gateTimes?.limits && Array.isArray(raw.syncFlags) && raw.gateRecording);
-window.__SNAPSHOT__ = RAW_READY ? raw : {
+let RAW_READY = FACTS_READY && projectionKnown(snapshot);
+window.__SNAPSHOT__ = FACTS_READY ? raw : {
   ...snapshot,
   items: snapshot.items.map((item) => ({ ...item,
     blockers: item.blockers.filter((b) => typeof b.text === 'string' && Number.isFinite(Date.parse(b.since))),
@@ -68,6 +76,6 @@ window.__SNAPSHOT__ = RAW_READY ? raw : {
     'CI|push': { p90: null, median: null, n: null },
   }, limits: { fastGateSeconds: 300, fullCiSeconds: 900 } },
 };
-window.__REPO__ = RAW_READY ? snapshot.context?.repo ?? {} : {};
-window.__EVIDENCE__ = RAW_READY ? snapshot.context?.evidence ?? {} : {};
-window.__BUILD__ = RAW_READY ? snapshot.context?.build ?? null : null;
+window.__REPO__ = FACTS_READY ? snapshot.context?.repo ?? {} : {};
+window.__EVIDENCE__ = FACTS_READY ? snapshot.context?.evidence ?? {} : {};
+window.__BUILD__ = FACTS_READY ? snapshot.context?.build ?? null : null;
