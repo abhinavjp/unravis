@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-11T15:52:51.362Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ff24cdb"
+          ],
+          "rev": "ff24cdbcccd7e002853b10c1d31fbb61be114955",
+          "at": "2026-12-11T15:52:58.557Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ff24cdb"
+          ],
+          "rev": "ff24cdbcccd7e002853b10c1d31fbb61be114955",
+          "at": "2026-12-11T15:53:16.464Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-11T15:53:16.464Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-s2-doctor\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-11T15:52:58.557Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T15:53:16.464Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
