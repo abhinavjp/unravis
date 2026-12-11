@@ -33,7 +33,7 @@ func TestRunDoctorElevatedGuardRefusalStopsBeforePrompt(t *testing.T) {
 	f := &guardElev{fakeElev: fakeElev{answer: `{"version":"1","verdict":"healthy","checks":[]}`}}
 	tp := &ThisPC{
 		Elev:     f,
-		Program:  `C:\Unravis\unravis-blackbox.exe`,
+		Program:  `C:\Unravis\unravis-blackbox.exe`, // winok: fake elevator, the path is never opened
 		TempRoot: t.TempDir(),
 		Guard:    func(string) (func(), error) { return nil, errors.New("guard refused") },
 	}
@@ -56,7 +56,7 @@ func TestRunDoctorElevatedGuardReleasedOnSuccess(t *testing.T) {
 	checked, released := 0, 0
 	tp := &ThisPC{
 		Elev:     f,
-		Program:  `C:\Unravis\unravis-blackbox.exe`,
+		Program:  `C:\Unravis\unravis-blackbox.exe`, // winok: fake elevator, the path is never opened
 		TempRoot: t.TempDir(),
 		Guard: func(string) (func(), error) {
 			checked++
@@ -129,7 +129,7 @@ func TestRunDoctorElevatedNilReceiverElevAndProgram(t *testing.T) {
 		tp   *ThisPC
 	}{
 		{"nil receiver", nil},
-		{"nil elevator", &ThisPC{Program: `C:\Unravis\unravis-blackbox.exe`}},
+		{"nil elevator", &ThisPC{Program: `C:\Unravis\unravis-blackbox.exe`}}, // winok: fake elevator, the path is never opened
 		{"empty program", &ThisPC{Elev: &fakeElev{}}},
 	}
 	for _, tc := range cases {
