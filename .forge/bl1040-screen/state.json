@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "item": "bl1040-screen",
+  "title": "BL-1018: the Recorder level picker under Process list (six levels, costs, confirm, cascade, older recorder)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1018: the Recorder level picker under Process list (six levels, costs, confirm, cascade, older recorder)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1040-screen\",\"thread\":null,\"backlog\":[\"BL-1018\",\"BL-1040\",\"BL-1048\",\"BL-1049\",\"BL-999\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1040-screen",
+    "thread": null,
+    "backlog": [
+      "BL-1018",
+      "BL-1040",
+      "BL-1048",
+      "BL-1049",
+      "BL-999"
+    ]
+  }
+}
