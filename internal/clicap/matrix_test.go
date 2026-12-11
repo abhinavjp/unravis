@@ -158,7 +158,7 @@ var blackboxWriteOps = []string{
 }
 
 // blackboxReads are the three read-only Blackbox rows, which the person's own command line may run.
-var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.coverage": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "blackbox.disks.get": true, "blackbox.disks.plan": true}
+var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.coverage": true, "blackbox.doctor": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "blackbox.disks.get": true, "blackbox.disks.plan": true}
 
 // BBM-1: no Blackbox write is open to the command line, an automation profile, an MCP host or the sandbox; the Blackbox reads are open to
 // the person's own command line only (the unscoped stdio bridge that also serves them is not a column of this matrix, and neither a host
@@ -332,7 +332,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {

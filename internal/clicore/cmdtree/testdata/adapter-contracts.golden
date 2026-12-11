@@ -15,6 +15,7 @@ operation blackbox.check.saved | One read-only check of a database for the Black
 operation blackbox.coverage | What each saved Blackbox has recorded, by data type (host_metrics, processes, events, and sql when it is re...
 operation blackbox.disks.get | Which drives and shares the Disk space card of the Blackbox on this PC watches now: the saved choice, the l...
 operation blackbox.disks.plan | Plans a choice of which drives and shares the Disk space card of the Blackbox on this PC watches, and says ...
+operation blackbox.doctor | Read-only check of every dependency of the Blackbox recorder on this PC (elevation, host service, recording...
 operation blackbox.events | Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox for a window o...
 operation blackbox.fixscript | The step list and the script that fix a database card of the Blackbox Open status.
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
@@ -69,6 +70,7 @@ native blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356
 native blackbox.coverage | 373a1f1d5dc6fb11eaad2af2bf552bb8d05688995c1c9ed2eff3397f15118940
 native blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 native blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
+native blackbox.doctor | b913e413beedc99c4c89ccb567207c47df3649eb74caeabf0208d79c19172639
 native blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
@@ -132,6 +134,7 @@ schema blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356
 schema blackbox.coverage | 373a1f1d5dc6fb11eaad2af2bf552bb8d05688995c1c9ed2eff3397f15118940
 schema blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 schema blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
+schema blackbox.doctor | b913e413beedc99c4c89ccb567207c47df3649eb74caeabf0208d79c19172639
 schema blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
@@ -242,6 +245,7 @@ matrix blackbox.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny t
 matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.doctor | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.items | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.record.get | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.record.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -298,6 +302,7 @@ command blackbox.check.saved | unravis blackbox check
 command blackbox.coverage | unravis blackbox coverage
 command blackbox.disks.get | unravis blackbox disks get
 command blackbox.disks.plan | unravis blackbox disks plan
+command blackbox.doctor | unravis blackbox doctor
 command blackbox.events | unravis blackbox events
 command blackbox.fixscript | unravis blackbox fix-script
 command blackbox.inspect | unravis blackbox inspect

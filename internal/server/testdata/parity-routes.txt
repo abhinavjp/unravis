@@ -7,6 +7,7 @@ POST /api/blackbox	ui-only	holds a secret
 POST /api/blackbox/check-connection	ui-only	holds a secret
 POST /api/blackbox/check-saved	cli	blackbox.check.saved
 GET /api/blackbox/items	cli	blackbox.items
+GET /api/blackbox/this-pc/doctor	cli	blackbox.doctor
 POST /api/blackbox/pack	planned	OPS-05
 POST /api/blackbox/test	ui-only	holds a secret
 GET /api/blackbox/this-pc	planned	OPS-05

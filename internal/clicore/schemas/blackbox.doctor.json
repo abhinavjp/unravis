@@ -1,0 +1,87 @@
+{
+  "operation": "blackbox.doctor",
+  "description": "Read-only check of every dependency of the Blackbox recorder on this PC (elevation, host service, recording folder, settings, SQL Server, MongoDB, Redis, program folder permissions and leftovers). Nothing is started, stopped, installed or changed. It runs the tool blackbox_doctor of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "supported"
+    ],
+    "properties": {
+      "supported": {
+        "type": "boolean"
+      },
+      "version": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      },
+      "verdict": {
+        "type": "string"
+      },
+      "say": {
+        "type": "string"
+      },
+      "checks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "state",
+            "say"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "say": {
+              "type": "string"
+            },
+            "fix": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis blackbox doctor"
+    },
+    {
+      "command": "unravis blackbox doctor -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}
