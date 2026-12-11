@@ -279,7 +279,7 @@ func TestRunFixRefusals(t *testing.T) {
 	t.Run("set-sql-port-invalid-settings", func(t *testing.T) {
 		pc := &fakeFixPC{}
 		cfg := validFixSettings()
-		cfg.Folder = `C:\Windows\System32`
+		cfg.Folder = `C:\Windows\System32` // winok: refused on both systems (a system folder on Windows, a relative name on Linux)
 		res := RunFix(t.Context(), pc, FixInput{Action: FixSetSQLPort, Port: 1433, Settings: &cfg})
 		if res.Outcome != FixRefused || res.Reason != ReasonInvalid || len(res.Manual) == 0 {
 			t.Fatalf("unexpected result: %+v", res)
