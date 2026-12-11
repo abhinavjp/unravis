@@ -778,6 +778,42 @@ type bbEnv struct {
 	p   *Plan
 	t   *Txn
 	exe string
+	// progExisted says the program folder was already on this PC before setup began. Such a folder is the owner's: it is only added to,
+	// never replaced. A folder setup makes itself keeps the strict, journalled lock.
+	progExisted bool
+}
+
+// secureExistingProgramDir is the additive securing of an existing program folder (blackbox.OSEnv.SecureExistingDir). It is a variable so
+// a test can stand in for the Windows call; off Windows OSEnv has no such method and the answer is an error.
+var secureExistingProgramDir = func(dir string) ([]blackbox.SetupWarning, error) {
+	env, ok := any(blackbox.OSEnv{}).(interface {
+		SecureExistingDir(string, bool) ([]blackbox.SetupWarning, error)
+	})
+	if !ok {
+		return nil, errors.New("the program folder cannot be checked on this system")
+	}
+	return env.SecureExistingDir(dir, false)
+}
+
+// SecureExistingDir is what blackbox.Manager.Install uses for the program folder. A program folder that was already there gets the
+// additive path: nothing is replaced and no existing permission is narrowed; what it finds is returned as warnings and kept as notes on
+// the result. A folder setup made itself (or the recordings folder) keeps the strict journalled lock of SecureDir.
+func (e bbEnv) SecureExistingDir(dir string, usersRead bool) ([]blackbox.SetupWarning, error) {
+	if usersRead || !e.progExisted {
+		return nil, e.SecureDir(dir, usersRead)
+	}
+	warnings, err := secureExistingProgramDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range blackbox.CapSetupWarningsDefault(warnings) {
+		if w.Kind == "warning" || w.Kind == "administrator" {
+			e.p.note(e.t, "%s", w.Text)
+		} else {
+			e.t.Logf("blackbox: %s", w.Text)
+		}
+	}
+	return warnings, nil
 }
 
 func (e bbEnv) IsAdmin() bool               { return e.p.r.Sys.Mach.IsAdmin() }
@@ -842,7 +878,7 @@ func (p *Plan) blackbox(ctx context.Context, t *Txn) error {
 	if err := t.record(u); err != nil {
 		return err
 	}
-	m := &blackbox.Manager{Svc: bbSvc{p.r.Sys.Svc}, Env: bbEnv{p: p, t: t, exe: p.staged[BlackboxExeName]}, Disk: p.r.Sys.Disk}
+	m := &blackbox.Manager{Svc: bbSvc{p.r.Sys.Svc}, Env: bbEnv{p: p, t: t, exe: p.staged[BlackboxExeName], progExisted: !errors.Is(dirErr, os.ErrNotExist)}, Disk: p.r.Sys.Disk}
 	res, err := m.Install(cfg)
 	if err != nil {
 		var ie *blackbox.InstallError

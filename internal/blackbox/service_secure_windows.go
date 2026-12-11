@@ -237,7 +237,7 @@ func extendObjectAccess(h windows.Handle, path, sddl, serviceSID string, directo
 	warnings := preservedPermissionWarnings(path, ownerSID, listACEs(existing), serviceSID, windowsAccount)
 	if !existing.present {
 		// A NULL list already grants every right. Adding an explicit DACL would take rights away.
-		return append(warnings, SetupWarning{Code: "permissions-left-as-is", Text: "Everyone already has access. Existing permissions were left as they were. (" + path + ")", Path: path, Account: "Everyone", Kind: "warning"}), nil
+		return append(warnings, SetupWarning{Code: "permissions-left-as-is", Text: everyoneCanChangeText, Path: path, Account: "Everyone", Kind: "warning"}), nil
 	}
 	desiredSD, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {

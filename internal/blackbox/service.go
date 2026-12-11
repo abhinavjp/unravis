@@ -480,7 +480,7 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 		return res, failedStart(fmt.Errorf("the status page did not answer as expected: %w", perr))
 	}
 	return InstallResult{ReadKey: key, Service: ServiceName, Folder: cfg.Folder, Port: cfg.Port,
-		ExePath: exe, ConfigPath: p.ConfigPath, KeyPath: p.KeyPath}, nil
+		ExePath: exe, ConfigPath: p.ConfigPath, KeyPath: p.KeyPath, Warnings: res.Warnings}, nil
 }
 
 // ProbeHost is where to ask a service that listens on bind. A service bound to

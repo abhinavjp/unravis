@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"api-audit-explorer/internal/bbmongo"
@@ -29,7 +31,6 @@ const (
 	mongoStatusSkew     = 5 * time.Minute // a writtenAt this far ahead of the clock is not trusted
 	mongoVersionDigits  = 3               // a major version longer than this is not a version
 	mongoMaxMajor       = 999
-	mongoNoteMax        = 512 // longer than any fixed warning sentence; a longer note in the file is dropped
 )
 
 // MongoStatus is the public status of the Mongo group.
@@ -237,7 +238,7 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 	if st.HasCredential && p.AcceptedRemote && bbmongo.ValidPinnedAddress(p.AcceptedRemoteAddress) {
 		st.AcceptedRemote, st.AcceptedRemoteAddress = true, p.AcceptedRemoteAddress
 	}
-	if len(p.Note) <= mongoNoteMax {
+	if ValidMongoNote(p.Note) {
 		st.Note = p.Note
 	}
 	// The saved-at time is a courtesy: one that does not fit (no login, zero, in the future) is dropped and the rest is kept.
@@ -246,4 +247,50 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 		st.CredentialSavedAt = t
 	}
 	return st
+}
+
+// The sentences bbmongo.RightsWarning can write. The note is a fixed opening, a sorted list of fixed capability phrases and a fixed
+// ending, or the one "could not check" sentence. TestValidMongoNoteMatchesRightsWarning keeps this list in step with bbmongo.
+const (
+	mongoNoteUnchecked = "Unravis could not check what this user can do. Unravis still only reads."
+	mongoNoteOpen      = "This MongoDB user can do more than read server figures. Extra capabilities include "
+	mongoNoteClose     = ". Unravis still only reads."
+)
+
+var mongoNoteCapabilities = []string{
+	"changing collections or indexes",
+	"changing or stopping the server",
+	"deleting collections, databases or indexes",
+	"managing users or roles",
+	"reading additional database metadata",
+	"reading database documents",
+	"running additional MongoDB commands",
+	"stopping operations or cursors",
+	"unrestricted database and server operations",
+	"writing database documents",
+}
+
+// ValidMongoNote reports whether s is a sentence the Mongo runner can write. A reader of the status file keeps a note only when this is
+// true, so no other text can travel from a file into an answer. An empty note is not valid (there is nothing to keep).
+func ValidMongoNote(s string) bool {
+	if s == mongoNoteUnchecked {
+		return true
+	}
+	list, ok := strings.CutPrefix(s, mongoNoteOpen)
+	if !ok {
+		return false
+	}
+	list, ok = strings.CutSuffix(list, mongoNoteClose)
+	if !ok || list == "" {
+		return false
+	}
+	last := ""
+	for _, item := range strings.Split(list, ", ") {
+		// Sorted and without repeats, as RightsWarning writes it.
+		if !slices.Contains(mongoNoteCapabilities, item) || item <= last {
+			return false
+		}
+		last = item
+	}
+	return true
 }

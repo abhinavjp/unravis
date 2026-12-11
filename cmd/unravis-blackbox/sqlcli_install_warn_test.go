@@ -33,7 +33,7 @@ func cliBtlsupportWarnings() []blackbox.SetupWarning {
 		{Code: "sql-settings-access", Kind: "administrator", Path: folder, Account: `BG-SRV-UK-01\btlsupport1`,
 			Text: `BG-SRV-UK-01\btlsupport1 is an administrator and can change this; any program that account starts without elevation can too. Nothing was changed.`},
 		{Code: "sql-settings-access", Kind: "warning", Path: folder, Account: `BUILTIN\Users`,
-			Text: `BUILTIN\Users can replace or edit what the recorder runs. Nothing was changed.`},
+			Text: `BUILTIN\Users can replace the program that the recorder runs as SYSTEM. Nothing was changed.`},
 		{Code: "permissions-left-as-is", Kind: "notice", Path: folder, Account: `BG-SRV-UK-01\btlsupport1`,
 			Text: `Existing permissions for BG-SRV-UK-01\btlsupport1 were left as they were. (` + folder + `)`},
 	}

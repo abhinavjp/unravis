@@ -162,3 +162,34 @@ func TestClumsyStopWhenNotInstalledAndApplyWithAHandEditedBrokenFile(t *testing.
 		t.Fatal("the recorder was stopped")
 	}
 }
+
+// warnInstallEnv adds the additive program-folder method to the CLI test environment.
+type warnInstallEnv struct {
+	*memEnv
+	warnings []blackbox.SetupWarning
+}
+
+func (e *warnInstallEnv) SecureExistingDir(string, bool) ([]blackbox.SetupWarning, error) {
+	return e.warnings, nil
+}
+
+// install --json shows the warnings the program folder produced.
+func TestInstallJSONShowsProgramFolderWarnings(t *testing.T) {
+	r := newRig(t)
+	want := blackbox.SetupWarning{Code: "permissions-left-as-is", Kind: "administrator", Account: `BG-SRV-UK-01\btlsupport1`,
+		Text: `BG-SRV-UK-01\btlsupport1 is an administrator and can change this; any program that account starts without elevation can too. Nothing was changed.`}
+	r.d.mgr = &blackbox.Manager{Svc: r.svc, Env: &warnInstallEnv{memEnv: r.env, warnings: []blackbox.SetupWarning{want}}, Disk: bigDisk{}}
+	c, out, errs := r.do(append([]string{"install", "--json"}, r.args...)...)
+	if c != 0 {
+		t.Fatalf("%d %s %s", c, out, errs)
+	}
+	got := jsonAnswer(t, out)
+	list, _ := got["warnings"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("warnings = %v, want one", got["warnings"])
+	}
+	entry, _ := list[0].(map[string]any)
+	if entry["text"] != want.Text || entry["kind"] != "administrator" {
+		t.Fatalf("warning = %v", entry)
+	}
+}

@@ -251,7 +251,7 @@ func TestPreservedPermissionWarningsSplitByChangeRights(t *testing.T) {
 		}
 		kinds[w.Account] = w.Kind
 	}
-	want := map[string]string{nameBtlSupport: "warning", sidBuiltinUsers: "notice", creatorOwner: "notice", sidPlainUser: "notice"}
+	want := map[string]string{nameBtlSupport: "administrator", sidBuiltinUsers: "notice", creatorOwner: "notice", sidPlainUser: "notice"}
 	if len(kinds) != len(want) {
 		t.Fatalf("kinds = %v, want %v", kinds, want)
 	}
@@ -261,11 +261,58 @@ func TestPreservedPermissionWarningsSplitByChangeRights(t *testing.T) {
 		}
 	}
 	for _, w := range warnings {
-		if w.Kind == "warning" && w.Text != nameBtlSupport+" can replace or edit what the recorder runs. Nothing was changed." {
-			t.Fatalf("warning wording = %q", w.Text)
+		if w.Kind == "administrator" && w.Text != administratorRiskText(nameBtlSupport) {
+			t.Fatalf("administrator wording = %q", w.Text)
 		}
 	}
 	requireWarningsClean(t, warnings)
+}
+
+// A trustee that is not an administrator and can change the program folder is a warning
+// that names the risk; one that can only add files or subfolders is a warning in its own
+// words; an administrator that can only add files stays a notice.
+func TestPreservedPermissionWarningsNameTheRiskForNonAdministrators(t *testing.T) {
+	const (
+		fileAdd = 0x00000002 // FILE_ADD_FILE
+		dirAdd  = 0x00000004 // FILE_ADD_SUBDIRECTORY
+	)
+	resolve := func(admin bool) func(string) (string, bool) {
+		return func(string) (string, bool) { return nameBtlSupport, admin }
+	}
+	for _, tc := range []struct {
+		name     string
+		mask     uint32
+		admin    bool
+		wantKind string
+		wantText string
+	}{
+		{"change, not admin", 0x001F01FF, false, "warning", nameBtlSupport + " can replace the program that the recorder runs as SYSTEM. Nothing was changed."},
+		{"change, admin", 0x001F01FF, true, "administrator", administratorRiskText(nameBtlSupport)},
+		{"add file, not admin", fileAdd | 0x00120000, false, "warning", nameBtlSupport + " can add files next to the program the recorder runs as SYSTEM. Nothing was changed."},
+		{"add subfolder, not admin", dirAdd | 0x00120000, false, "warning", nameBtlSupport + " can add files next to the program the recorder runs as SYSTEM. Nothing was changed."},
+		{"add file, admin", fileAdd, true, "notice", "Existing permissions for " + nameBtlSupport + " were left as they were. (" + warnTestFolder + ")"},
+		{"read only", 0x001200A9, false, "notice", "Existing permissions for " + nameBtlSupport + " were left as they were. (" + warnTestFolder + ")"},
+	} {
+		aces := []fileACE{{Type: 0x0, Flags: 0x03, Mask: tc.mask, Trustee: sidBtlSupport}}
+		warnings := preservedPermissionWarnings(warnTestFolder, sidAdministratorsSID, aces, "S-1-5-80-1-2-3-4-5", resolve(tc.admin))
+		if len(warnings) != 1 || warnings[0].Kind != tc.wantKind || warnings[0].Text != tc.wantText {
+			t.Fatalf("%s: %+v, want kind %q text %q", tc.name, warnings, tc.wantKind, tc.wantText)
+		}
+		requireWarningsClean(t, warnings)
+	}
+	// An add right on an inherit-only entry does not apply to the folder.
+	aces := []fileACE{{Type: 0x0, Flags: 0x03 | aceInheritOnly, Mask: fileAdd, Trustee: sidBtlSupport}}
+	warnings := preservedPermissionWarnings(warnTestFolder, sidAdministratorsSID, aces, "S-1-5-80-1-2-3-4-5", resolve(false))
+	if len(warnings) != 1 || warnings[0].Kind != "notice" {
+		t.Fatalf("inherit-only add entry: %+v, want a notice", warnings)
+	}
+}
+
+func TestEveryoneCanChangeWording(t *testing.T) {
+	if everyoneCanChangeText != "Everyone can change this folder, including the program that runs as SYSTEM. Nothing was changed." {
+		t.Fatalf("wording = %q", everyoneCanChangeText)
+	}
+	requireNoStripAdvice(t, "everyone warning", everyoneCanChangeText)
 }
 
 // A trustee listed first read-only and then with change rights is one warning.

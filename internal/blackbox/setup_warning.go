@@ -81,6 +81,23 @@ func programFolderRiskText(name string) string {
 	return name + " can replace or edit what the recorder runs. Nothing was changed."
 }
 
+// programReplaceRiskText is for a trustee that is not an administrator and can change the program folder.
+func programReplaceRiskText(name string) string {
+	return name + " can replace the program that the recorder runs as SYSTEM. Nothing was changed."
+}
+
+// programAddRiskText is for a trustee that is not an administrator and can only add files or subfolders to the program folder.
+func programAddRiskText(name string) string {
+	return name + " can add files next to the program the recorder runs as SYSTEM. Nothing was changed."
+}
+
+// everyoneCanChangeText is the warning for a folder with no access list at all.
+const everyoneCanChangeText = "Everyone can change this folder, including the program that runs as SYSTEM. Nothing was changed."
+
+// fileAddMask is FILE_ADD_FILE (FILE_WRITE_DATA) and FILE_ADD_SUBDIRECTORY (FILE_APPEND_DATA) on a folder. It is not part of
+// adminOnlyDirChangeMask (other checks use that); only the program folder warnings look at it.
+const fileAddMask uint32 = 0x00000002 | 0x00000004
+
 func administratorRiskText(name string) string {
 	return name + " is an administrator and can change this; any program that account starts without elevation can too. Nothing was changed."
 }
@@ -119,11 +136,18 @@ func preservedPermissionWarnings(path, owner string, aces []fileACE, serviceSID 
 	// A trustee with an allow entry that applies to this folder and carries
 	// change rights is a warning; every other outside trustee is a notice.
 	canChange := map[string]bool{}
+	canAdd := map[string]bool{}
 	for _, ace := range aces {
 		switch ace.Type {
 		case 0x0, 0x5, 0x9, 0xB:
-			if ace.Flags&aceInheritOnly == 0 && ace.Mask&adminOnlyDirChangeMask != 0 && !strings.EqualFold(ace.Trustee, sidCreatorOwner) {
+			if ace.Flags&aceInheritOnly != 0 || strings.EqualFold(ace.Trustee, sidCreatorOwner) {
+				continue
+			}
+			if ace.Mask&adminOnlyDirChangeMask != 0 {
 				canChange[strings.ToUpper(ace.Trustee)] = true
+			}
+			if ace.Mask&fileAddMask != 0 {
+				canAdd[strings.ToUpper(ace.Trustee)] = true
 			}
 		}
 	}
@@ -134,11 +158,19 @@ func preservedPermissionWarnings(path, owner string, aces []fileACE, serviceSID 
 		if trustee == "" || trustedChainTrustee(trustee) || strings.EqualFold(trustee, serviceSID) || strings.EqualFold(trustee, hostSID) || strings.EqualFold(trustee, sqlSID) {
 			return
 		}
-		name, _ := resolve(trustee)
+		name, admin := resolve(trustee)
 		warning := SetupWarning{Code: "permissions-left-as-is", Text: "Existing permissions for " + name + " were left as they were. (" + path + ")", Path: path, Account: name, Kind: "notice"}
-		if canChange[strings.ToUpper(trustee)] {
+		key := strings.ToUpper(trustee)
+		switch {
+		case canChange[key] && admin:
+			warning.Kind = "administrator"
+			warning.Text = administratorRiskText(name)
+		case canChange[key]:
 			warning.Kind = "warning"
-			warning.Text = programFolderRiskText(name)
+			warning.Text = programReplaceRiskText(name)
+		case canAdd[key] && !admin:
+			warning.Kind = "warning"
+			warning.Text = programAddRiskText(name)
 		}
 		if !slices.Contains(warnings, warning) {
 			warnings = append(warnings, warning)
