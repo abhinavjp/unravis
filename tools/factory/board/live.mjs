@@ -10,6 +10,8 @@ import { readRounds } from '../rounds/read.mjs';
 import { findRoot } from '../lib/cli-util.mjs';
 import { runCommand } from '../lib/control.mjs';
 import { createRunner } from '../observe/lib.mjs';
+import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
+import { readLiveness } from '../conduct/liveness.mjs';
 
 const maxTime = 60000;
 const sourceTime = 30000;
@@ -29,6 +31,24 @@ function readCommand(command, args, root) {
 
 function localDir(env) {
   return path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Unravis', 'factory');
+}
+
+function boardLedger(root, env) {
+  try {
+    const repoFile = path.join(root, 'docs', 'factory', 'ledger.jsonl');
+    const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || localDir(env), 'ledger-auto.jsonl');
+    const repoStat = fs.statSync(repoFile);
+    if (!repoStat.isFile() || repoStat.size > 16 * 1024 * 1024) return null;
+    const autoStat = fs.statSync(autoFile, { throwIfNoEntry: false });
+    if (autoStat && (!autoStat.isFile() || autoStat.size > 16 * 1024 * 1024)) return null;
+    const rows = readLedger(root);
+    const auto = readAutoLedger(autoFile, { strict: true });
+    if (auto.skipped || auto.needsNewline) return null;
+    const ids = new Set(rows.map((row) => row.id));
+    const jobs = [...rows, ...[...auto.entries.values()].filter((row) => !ids.has(row.id))]
+      .filter((row) => row.harness === 'hub');
+    return { entries: jobs.length, recent: jobs.slice(-100).reverse() };
+  } catch { return null; }
 }
 
 function dailyInput(env, now) {
@@ -198,12 +218,14 @@ export async function collectLive({ root, env = process.env, stateDir, sources =
   sourceTimeoutMs = sourceTime, onProgress } = {}) {
   const getPlan = sources.conduct ?? ((options) => conductForBoard({ ...options, run: readCommand }));
   const repo = repoName(root);
-  let partialFacts, progressInput, progressRounds, progressDaily, progressMetrics;
+  let partialFacts, progressInput, progressRounds, progressDaily, progressMetrics, progressLedger;
+  const liveness = readLiveness({ env, now });
+  const conductorWithLiveness = (conductor) => conductor ? { ...conductor, liveness } : conductor;
   const progress = () => {
     if (!onProgress) return;
     try {
-      const facts = { ...(progressInput?.facts ?? partialFacts), repo, host: 'local', rawHost: os.hostname() };
-      const result = collect({ conductor: progressInput?.conductor, facts,
+      const facts = { ...(progressInput?.facts ?? partialFacts), ledger: progressLedger, repo, host: 'local', rawHost: os.hostname() };
+      const result = collect({ conductor: conductorWithLiveness(progressInput?.conductor), facts,
         rounds: progressInput?.rounds ?? progressRounds,
         daily: progressDaily, metrics: progressMetrics ?? { speed: { unknown: true, reason: 'pending' } }, now });
       if (!progressInput?.conductor) result.sources.conductor = { unknown: true, reason: progressInput?.reason ?? 'pending' };
@@ -222,18 +244,20 @@ export async function collectLive({ root, env = process.env, stateDir, sources =
     .then((value) => { if (value && !value.unknown) { progressDaily = value; progress(); } return value; });
   const metricsPromise = bounded(() => (sources.metrics ?? readMetrics)({ root, env, now }), sourceTimeoutMs)
     .then((value) => { if (value && !value.unknown) { progressMetrics = value; progress(); } return value; });
+  const ledgerPromise = bounded(() => (sources.ledger ?? boardLedger)(root, env), sourceTimeoutMs)
+    .then((value) => { if (value && !value.unknown) { progressLedger = value; progress(); } return value; });
   const inputPromise = bounded(() => getPlan({ root, env, stateDir, deadlineMs: sourceTimeoutMs,
     observerMs: Math.min(25000, sourceTimeoutMs * 0.8), hubMs: Math.min(9000, sourceTimeoutMs * 0.6),
     onFacts: (facts) => { partialFacts = facts; progress(); } }), sourceTimeoutMs)
     .then((value) => { progressInput = value; progress(); return value; });
-  const [inputResult, fallbackRounds, dailyResult, metricsResult] = await Promise.all([
-    inputPromise, roundsPromise, dailyPromise, metricsPromise,
+  const [inputResult, fallbackRounds, dailyResult, metricsResult, ledgerResult] = await Promise.all([
+    inputPromise, roundsPromise, dailyPromise, metricsPromise, ledgerPromise,
   ]);
   const input = inputResult?.unknown ? { facts: partialFacts } : inputResult ?? {};
   const rounds = Array.isArray(input.rounds) ? input.rounds : Array.isArray(fallbackRounds) ? fallbackRounds : undefined;
   const daily = dailyResult?.unknown ? null : dailyResult;
   const metrics = metricsResult?.unknown ? { speed: metricsResult } : metricsResult ?? {};
-  const facts = { ...input.facts, repo, host: 'local', rawHost: os.hostname() };
+  const facts = { ...input.facts, ledger: ledgerResult?.unknown ? null : ledgerResult, repo, host: 'local', rawHost: os.hostname() };
   const evidenceDeadline = performance.now() + 5000;
   const evidenceCache = new Map();
   const resolves = sources.resolves ?? ((ref, rev) => {
@@ -244,7 +268,7 @@ export async function collectLive({ root, env = process.env, stateDir, sources =
     }
     return evidenceCache.get(key);
   });
-  const snapshot = collect({ conductor: input.conductor, facts, rounds, daily, metrics, now,
+  const snapshot = collect({ conductor: conductorWithLiveness(input.conductor), facts, rounds, daily, metrics, now,
     resolves });
   if (inputResult?.unknown) snapshot.sources.conductor = inputResult;
   snapshot.sources.metrics = metricsResult?.unknown ? metricsResult

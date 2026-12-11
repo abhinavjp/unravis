@@ -305,6 +305,16 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || r.Error.Code != want {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
+		case row.Op == "sources.show" || row.Op == "sources.coverage":
+			// built (GAP-12): show runs the tool; coverage names no window here, so it is a usage error before the tool runs
+			if row.Op == "sources.show" && (!r.OK || !called) || row.Op == "sources.coverage" && (r.OK || r.Error.Code != "INVALID_ARGUMENT" || called) {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
+			}
+		case row.Op == "audit.patterns":
+			// built (GAP-03): the verb runs the tool, which the fake backend answers
+			if !r.OK || !called {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
+			}
 		case row.Op == "sources.import":
 			// built (R6): an empty list is a usage error before any write path is looked at
 			if r.OK || r.Error.Code != "INVALID_ARGUMENT" {

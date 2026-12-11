@@ -793,7 +793,7 @@ var fixedStrings = map[string]bool{
 	"identifiers": true, "identifiersNote": true, "nextCursor": true, "start": true, "end": true, "sourceIds[]": true, "sourceId": true,
 	"groups[].sourceId": true, "groups[].state": true, "group.sourceId": true, "group.state": true, "rows[].sourceId": true, "rows[].id": true,
 	"rows[].initiatedAt": true, "rows[].completedAt": true, "points[].at": true, "slots[].at": true, "slots[].start": true, "slots[].end": true,
-	"slots[].groups[].sampleStatus": true, "sources[].sourceId": true, "sources[].id": true, "sources[].selectionKey": true, "sources[].connectionId": true,
+	"slots[].groups[].sampleStatus": true, "requestVolume[].at": true, "loadWindows[].at": true, "overview[].state": true, "timings[].sourceId": true, "timings[].window": true, "sources[].sourceId": true, "sources[].id": true, "sources[].selectionKey": true, "sources[].connectionId": true,
 }
 
 func TestEveryStringIsUntrustedOrFixed(t *testing.T) {

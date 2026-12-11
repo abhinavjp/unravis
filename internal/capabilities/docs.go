@@ -45,16 +45,16 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"credentials and connection details: only labels and ids come back"},
 	},
 	"audit_compare": {
-		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns ranked groups and a resultId.",
+		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns groups ranked by extra waiting (sort impact, the screen's order) and a resultId, plus the screen's first-view fields: overview, per-API rollups, load windows, request volume, timings and warnings.",
 		Needs:   []string{"app", "sources"},
-		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":60},"limit":20}`,
-		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes"},
+		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":60},"limit":20,"sort":"impact"}`,
+		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit_get_groups": {
 		Summary: "Page, search and sort the groups of the latest comparison. No new query on the sources.",
 		Needs:   []string{"result"},
-		Example: `{"resultId":"<resultId>","limit":20,"sort":"p95_delta_ms"}`,
+		Example: `{"resultId":"<resultId>","limit":20,"sort":"impact"}`,
 		Limits:  []string{"20 groups a page by default"},
 	},
 	"audit_get_timeline": {
@@ -95,6 +95,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","limit":50}`,
 		Limits:  []string{"window of at most 24 hours", "newest first; follow the cursor"},
 	},
+	"audit_get_patterns": {
+		Summary: "Find the repeating slow episodes of the sources in one window, as the Patterns panel does: stalls, episodes, repeat volleys, the minute of the hour they start, quiet-gap bands, and the step change with a suggested split day. No reference window is needed; the step change has its own (stepStart and stepEnd).",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T06:00:00Z","end":"2026-12-02T06:00:00Z","stallMs":30000}`,
+		Limits:  []string{"window of at most 7 days", "step change window of at most 120 days, whole days", "idleGaps and the step change are not run on a live source", "at most 200 stalls, 60 episodes and 40 findings shown; answerCounts has the full counts"},
+		Refuses: []string{"record ids, URLs, payloads, IP addresses and user agents; user ids read hidden-<rank> unless the person allowed identifiers"},
+	},
 	"blackbox_get_status": {
 		Summary: "List the saved Blackboxes and how each recorder is doing, or check one by id or by host name. Each comes with its Open status: a headline and the eight cards in plain words, each with what is wrong and what to do. Give area to keep one card.",
 		Needs:   []string{"app", "blackbox"},
@@ -103,7 +110,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_series": {
-		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups. A stretch with no reading is a gap with a recordId, never zero.",
+		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
@@ -117,7 +124,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
 	},
 	"blackbox_get_coverage": {
-		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale when the newest record is older than 5 minutes.",
+		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale (host metrics and processes: newest record older than 5 minutes; events and sql: only when the host heartbeat is stale).",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01"}`,
 		Limits:  []string{"id or host, not both; neither lists every Blackbox from the recorders' own status", "the detail reads the last 24 hours and uses up to 3 Blackbox calls", "at most 6 Blackbox calls a minute, one at a time"},
@@ -220,6 +227,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
 		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
+	},
+	"audit_get_source_coverage": {
+		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"source":"payroll-prod","start":"2026-12-01T00:00:00Z","end":"2026-12-08T00:00:00Z","sections":["stats","coverage"]}`,
+		Limits:  []string{"a coverage window of at most 31 days", "at most 100 field paths, 100 schema fields and 200 coverage rows (truncated says so)", "at most 30 source coverage calls a minute, one at a time"},
+		Refuses: []string{"document values, request payloads and any change to a source"},
 	},
 	"ops_blackbox": {
 		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
@@ -431,6 +445,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"newest first", "with -o jsonl: at most 1000 rows and 64 MiB by default (--max-rows, --max-bytes)"},
 		Refuses: []string{"payloads, raw URLs, IP addresses, user agents and headers"},
 	},
+	"audit patterns": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit patterns --source <source-id> --start 2026-12-01T06:00:00Z --end 2026-12-02T06:00:00Z --stall-ms 30000 -o json",
+		Limits:  []string{"window of at most 7 days", "the step change (--step-start and --step-end, the one extra window) covers at most 120 whole days", "--idle-gaps and the step change are not run on a live source", "at most 200 stalls, 60 episodes and 40 findings shown"},
+		Refuses: []string{"record ids, URLs, payloads, IP addresses and user agents; user ids are hidden unless the app was started with --mcp-allow-identifiers"},
+	},
 	"audit slowest": {
 		Needs:   []string{"result"},
 		Example: "unravis audit slowest --result-id <resultId> -o jsonl",
@@ -576,6 +596,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
 		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"sources show": {
+		Needs:   []string{"sources"},
+		Example: "unravis sources show payroll-prod -o json",
+		Limits:  []string{"at most 100 field paths and 100 schema fields", "at most 30 source calls a minute, one at a time"},
+		Refuses: []string{"document values and any change to a source"},
+	},
+	"sources coverage": {
+		Needs:   []string{"sources"},
+		Example: "unravis sources coverage payroll-prod --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z -o json",
+		Limits:  []string{"a window of at most 31 days", "at most 200 coverage rows", "a live source refuses the census unless the app runs with --allow-broad-scans"},
+		Refuses: []string{"document values and any change to a source"},
 	},
 	"sources list": {
 		Example: "unravis sources list -o json",

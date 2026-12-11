@@ -26,6 +26,8 @@ var stableTypes = map[string]map[string]any{
 		"sources": jsonType("array", "null"), "quality": jsonType("object"), "comparableGroups": jsonType("integer"),
 		"groupsWithoutReliableRatio": jsonType("integer"), "recordedEvents": jsonType("object"), "approximate": jsonType("boolean"),
 		"expiresInSeconds": jsonType("integer"), "interpretation": jsonType("string"), "provenance": jsonType("array"),
+		"overview": jsonType("array"), "rollups": jsonType("array"), "loadWindows": jsonType("array"), "requestVolume": jsonType("array"), "timings": jsonType("array"),
+		"warnings": jsonType("array"), "answerCounts": jsonType("object"),
 	},
 	"audit_get_groups": {
 		"groups": jsonType("array"), "matchedGroups": jsonType("integer"), "totalGroups": jsonType("integer"), "offset": jsonType("integer"),
@@ -55,6 +57,13 @@ var stableTypes = map[string]map[string]any{
 	"audit_get_activity": {
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array", "null"), "rows": jsonType("array"), "sources": jsonType("array", "null"),
 		"nextCursor": jsonType("string"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
+	"audit_get_patterns": {
+		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array"), "timeZone": jsonType("string"), "params": jsonType("object"),
+		"recurrence": jsonType("string"), "findings": jsonType("array"), "episodes": jsonType("array"), "stalls": jsonType("array"), "volleys": jsonType("array"),
+		"repeats": jsonType("array"), "onsetMinutes": jsonType("array"), "concentration": jsonType("array"), "idleGaps": jsonType("object", "null"),
+		"stepChange": jsonType("object", "null"), "quality": jsonType("object"), "coverage": jsonType("object", "null"), "stallsTruncated": jsonType("boolean"),
+		"truncated": jsonType("boolean"), "warnings": jsonType("array"), "answerCounts": jsonType("object"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
 	"blackbox_get_status": {"items": jsonType("array"), "restarting": jsonType("object"), "note": jsonType("string")},
 	"blackbox_check_connection": {
@@ -105,6 +114,11 @@ var stableTypes = map[string]map[string]any{
 		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),
 		"missing": jsonType("boolean"), "untrustedFolder": jsonType("boolean"), "envs": jsonType("integer"), "sources": jsonType("integer"), "history": jsonType("array"),
 		"truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
+	"audit_get_source_coverage": {
+		"sourceId": jsonType("string"), "sections": jsonType("array"), "stats": jsonType("object", "null"), "coverage": jsonType("object", "null"), "coverageRows": jsonType("array"),
+		"fieldPaths": jsonType("array"), "fieldsSampled": jsonType("integer"), "fieldsTruncated": jsonType("boolean"), "schemaFields": jsonType("array"), "schemaSampled": jsonType("integer"),
+		"sectionErrors": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
 	"ops_blackbox":   opsOutputTypes,
 	"ops_coverage":   opsOutputTypes,

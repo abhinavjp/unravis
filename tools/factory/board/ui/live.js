@@ -4,7 +4,7 @@ const LIVE = window.__LIVE__;
 const displayNumber = (n) => n?.unknown ? 'unknown' : n?.text ?? 'unknown';
 const sourceNote = (n) => {
   const when = n?.observedAt ? dayTime(n.observedAt) : 'unknown time';
-  return `${n?.source ?? 'unknown source'}, ${when}${n?.sampleSize == null ? '' : `, n = ${n.sampleSize}`}${n?.sample ? ' (sample)' : ''}`;
+  return `${n?.source ?? 'unknown source'}, ${when}${n?.unknown || n?.sampleSize == null ? '' : `, n = ${n.sampleSize}`}${n?.sample ? ' (sample)' : ''}`;
 };
 const labelled = (n) => `${esc(displayNumber(n))}${n?.sample ? ' <span class="sm">sample</span>' : ''}`;
 const roundKey = (r) => `${r.item}/${r.roundId}/${r.revision}`;
@@ -119,7 +119,7 @@ itemPane = (F, id) => RAW_READY
   ? prototypePane(F, id).replace(/<button\b[^>]*\bdata-act="[^"]*"[^>]*>[\s\S]*?<\/button>/g, '') + planButtons(id)
   : liveItemPane(F, id);
 function liveWork(F, route) {
-  const sel = route.id && F.byId[route.id] ? route.id : F.items[0]?.item;
+  const sel = route.id ?? F.items[0]?.item;
   const shown = F.items.filter((i) => FILTER === 'all' || FILTER === 'blocked' && i.truth === 'failing' ||
     FILTER === 'needs' && i.blockers.length || FILTER === 'merged' && i.truth === 'merged-unverified' ||
     FILTER === 'progress' && i.truth === 'in-progress');
@@ -150,16 +150,28 @@ function liveHealth(F) {
   const known = !downPreview && !F.firstRun && hubs.length > 0 && hubs.every((h) =>
     h?.reachable === true && h.truncated === false && Array.isArray(h.runningNow));
   const running = known ? `${hubs.reduce((n, h) => n + h.runningNow.length, 0)} running` : 'unknown';
-  return `<h1 id="h1">Health</h1>${lead('Is anything stuck or unreadable?')}<section><h2 class="sub">Problems now</h2>${F.sc === 'hub' ? '<p>The hub does not answer (sample).</p>' : LIVE.details.health.map((h) => `<p>${esc(h.title ?? h.reason ?? h.why ?? JSON.stringify(h))}${h.sample ? ' (sample)' : ''}</p>`).join('') || '<p>See the state line for current observations.</p>'}</section><section data-testid="hub-load"><h2 class="sub">Hub lane load (proxy)</h2><p>${esc(u.label)}</p><ul class="bars">${bar('Last 5 hours', u.fiveHour)}${bar('Last 7 days', u.sevenDay)}</ul></section><section><h2 class="sub">Automatic mover (conductor) and autonomy</h2><ul>${LIVE.details.plan.map((a) => `<li>${esc(a.kind)}: ${esc(a.why ?? a.id ?? 'unknown')}${a.sample ? ' (sample)' : ''} ${planButton(a)}</li>`).join('') || '<li>No plan rows observed.</li>'}</ul></section><section><h2 id="h-n">Running now</h2><p>Hub: ${running}.</p></section>`;
+  const source = LIVE.sources?.hub;
+  const hubSources = source?.unknown ? [source] : Object.values(source ?? {});
+  const hubDown = hubSources.some((s) => s?.unknown && /unreachable|network|timeout/i.test(s.reason ?? ''));
+  const passAt = LIVE.sources?.conductor?.observedAt;
+  const age = Date.parse(LIVE.capturedAt) - Date.parse(passAt);
+  const liveness = LIVE.sources?.conductor?.liveness;
+  const stale = liveness ? liveness.state === 'stale' : Number.isFinite(age) && age > 2 * 60 * 60 * 1000;
+  const problems = [
+    F.sc === 'hub' ? '<p>The hub does not answer (sample).</p>' : hubDown ? '<p>The hub is unreachable. Check the hub machine, then reload this page.</p>' : '',
+    stale ? '<p>The automatic mover (conductor) is stale. Check its scheduled task and log.</p>' : '',
+    ...LIVE.details.health.map((h) => `<p>${esc(h.title ?? h.reason ?? h.why ?? JSON.stringify(h))}${h.sample ? ' (sample)' : ''}</p>`),
+  ].join('');
+  return `<h1 id="h1">Health</h1>${lead('Is anything stuck or unreadable?')}<section><h2 class="sub">Problems now</h2>${problems || '<p>See the state line for current observations.</p>'}</section><section data-testid="hub-load"><h2 class="sub">Hub lane load (proxy)</h2><p>${esc(u.label)}</p><ul class="bars">${bar('Last 5 hours', u.fiveHour)}${bar('Last 7 days', u.sevenDay)}</ul></section><section><h2 class="sub">Automatic mover (conductor) and autonomy</h2><ul>${LIVE.details.plan.map((a) => `<li>${esc(a.kind)}: ${esc(a.why ?? a.id ?? 'unknown')}${a.sample ? ' (sample)' : ''} ${planButton(a)}</li>`).join('') || '<li>No plan rows observed.</li>'}</ul></section><section><h2 class="sub">If it stops</h2><p>The watchdog can restart housekeeping and start the local hub. Who restarts the automatic mover is not recorded. Check its scheduled task and log, then reload; ask Claude to investigate if needed.</p></section><section><h2 id="h-n">Running now</h2><p>Hub: ${running}.</p></section>`;
 }
 function liveEfficiency(F) {
-  const timing = (kind, sample) => {
-    const m = F.firstRun ? null : LIVE.details.timing[kind];
-    const n = m?.n ?? 'unknown';
+  const timing = (kind, name, target, sample) => {
+    const m = F.firstRun || LIVE.numbers.speed.unknown ? null : LIVE.details.timing[kind];
+    const n = m?.n;
     const p90 = sample ?? m?.p90;
-    return `<p><b>${p90 == null ? 'not measured yet' : esc(mins(p90))}</b> slowest 1 in 10${sample != null ? ' (sample)' : ''}, n = ${esc(n)} runs</p>`;
+    return `<p>${name}: <b>${p90 == null ? 'not measured yet' : esc(mins(p90))}</b>${p90 == null ? '' : ` slowest 1 in 10${sample != null ? ' (sample)' : ''}, n = ${esc(n ?? 'unknown')} runs`}. Target ${target} min${p90 == null ? '' : `, ${p90 <= target * 60 ? 'within target' : 'over target'}`}.</p>`;
   };
-  return `<h1 id="h1">Efficiency</h1>${lead('How fast the checks are and how much the factory does by itself.')}<section><h2 id="h-sp" class="sub">Speed</h2>${F.sc === 'source' ? '<p>GitHub could not be read.</p>' : ''}${timing('pr', F.sc === 'healthy' && LIVE.numbers.speed.unknown ? 240 : null)}${timing('ci', F.sc === 'healthy' && LIVE.numbers.speed.unknown ? 720 : null)}</section><section><h2 class="sub">Human touches and AI operations avoided</h2><p>not measured yet</p></section><section><h2 class="sub">Hands-off</h2><p>${labelled(LIVE.numbers.handsOff)}. ${esc(sourceNote(LIVE.numbers.handsOff))}</p></section>`;
+  return `<h1 id="h1">Efficiency</h1>${lead('How fast the checks are and how much the factory does by itself.')}<section><h2 id="h-sp" class="sub">Speed</h2>${F.sc === 'source' ? '<p>GitHub could not be read.</p>' : ''}${timing('pr', 'Pull request check', 5, F.sc === 'healthy' && LIVE.numbers.speed.unknown ? 240 : null)}${timing('ci', 'Full CI', 15, F.sc === 'healthy' && LIVE.numbers.speed.unknown ? 720 : null)}<p class="small">${esc(sourceNote(LIVE.numbers.speed))}</p></section><section><h2 class="sub">Human touches and AI operations avoided</h2><p>not measured yet</p></section><section><h2 class="sub">Hands-off</h2><p>${labelled(LIVE.numbers.handsOff)}. ${esc(sourceNote(LIVE.numbers.handsOff))}</p></section>`;
 }
 function answerDetails(round) {
   return (round?.answers?.answers ?? []).map((a) => `<p>${Object.entries(a.out ?? {}).map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'string' ? v : JSON.stringify(v))}`).join(', ')}${a.note ? ` ${esc(a.note)}` : ''}</p>`).join('');
@@ -167,14 +179,26 @@ function answerDetails(round) {
 function liveApprove(F, route) {
   const r = F.rounds.find((round) => round.item === route.id && round.status === 'answered');
   const a = LIVE.details.plan.find((entry) => entry.item === route.id && entry.requestTemplate?.kind === 'approve-prototype' && !entry.sample);
-  return `<h1 id="h1">Approval</h1><section><h2>What approving records</h2>${a ? `<p>Build hash (SHA-256): <code data-testid="build-hash">${esc(a.requestTemplate.build)}</code></p><label for="live-confirm">Type the first 8 characters of the build hash</label><input id="live-confirm" maxlength="8" autocomplete="off"><div class="foot"><button type="button" class="btn ask" data-live-approve="${esc(a.id)}" ${actionDisabled('approve', { actionId: a.id }) ? 'disabled' : ''}>Approve</button></div>` : '<p>The build revision is unknown.</p>'}${r ? answerDetails(r) : '<p>an answer to this round was not observed</p>'}</section>`;
+  const checks = LIVE.items.find((item) => item.item === route.id)?.gates.filter((g) =>
+    ['goldfish-review', 'fidelity-gate'].includes(g.name)) ?? [];
+  const t = a?.requestTemplate;
+  const evidenceLink = (ref, rev, gate, index) => {
+    if (!a || !/^[A-Za-z0-9_-]{1,128}$/.test(a.id) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(rev ?? '') || typeof ref !== 'string' ||
+        !/^[A-Za-z0-9_./-]+$/.test(ref) || ref.split('/').some((part) => !part || part === '.' || part === '..')) return esc(ref);
+    const href = `/api/approval-evidence?id=${encodeURIComponent(a.id)}&revision=${encodeURIComponent(window.__BOARD_REVISION__)}&gate=${encodeURIComponent(gate)}&index=${index}`;
+    return `<a class="xl" href="${esc(href)}" target="_blank" rel="noopener">${esc(ref)}</a>`;
+  };
+  const review = checks.length ? `<ul class="plain">${checks.map((g) => `<li>${esc(g.name)}: ${esc(g.label)}${g.rev ? `, revision <code>${esc(g.rev)}</code>` : ''}${g.rev !== t?.commit ? '. Not matched to this build.' : ''}${g.evidence?.length ? `. Evidence: ${g.evidence.map((ref, index) => evidenceLink(ref, g.rev, g.name, index)).join(', ')}` : '. No evidence recorded.'}</li>`).join('')}</ul>` : '<p>Review evidence was not observed for this build.</p>';
+  const buildLink = a && /^[A-Za-z0-9_-]{1,128}$/.test(a.id) && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(t.commit ?? '') &&
+    /^docs\/prototypes\/[A-Za-z0-9_./-]+\.html$/.test(t.path ?? '') && !t.path.split('/').some((part) => !part || part === '.' || part === '..');
+  return `<h1 id="h1">Approval</h1>${a ? `<section><h2 class="sub">The exact revision</h2><dl class="rev"><div><dt>Prototype file</dt><dd><code>${esc(t.path ?? 'unknown')}</code></dd></div><div><dt>Commit</dt><dd><code>${esc(t.commit ?? 'unknown')}</code></dd></div><div><dt>Build hash (SHA-256)</dt><dd><code data-testid="build-hash">${esc(t.build)}</code></dd></div></dl>${buildLink ? `<p><a class="btn" href="/api/approval-build?id=${encodeURIComponent(a.id)}&amp;revision=${encodeURIComponent(window.__BOARD_REVISION__)}" target="_blank" rel="noopener">Open this exact build</a></p>` : ''}</section>` : '<p>The build revision is unknown.</p>'}<section><h2 class="sub">Review evidence</h2>${review}</section><section><h2>What approving records</h2>${a ? `<p>Records your approval for this exact build. Nothing else starts by itself.</p><label for="live-confirm">Type the first 8 characters of the build hash</label><input id="live-confirm" maxlength="8" autocomplete="off"><div class="foot"><button type="button" class="btn ask" data-live-approve="${esc(a.id)}" ${actionDisabled('approve', { actionId: a.id }) ? 'disabled' : ''}>Approve</button></div>` : ''}${r ? answerDetails(r) : '<p>an answer to this round was not observed</p>'}</section>`;
 }
 function liveJobs(F) {
   const ledger = F.firstRun ? { entries: 0, recent: [] } : LIVE.facts?.ledger;
-  const jobs = Array.isArray(ledger?.recent) ? ledger.recent : [];
+  const jobs = Array.isArray(ledger?.recent) ? ledger.recent.filter((j) => j && typeof j === 'object') : [];
   const shown = jobs.filter((j) => jobMatch(j, JFILTER));
   const count = Number.isSafeInteger(ledger?.entries) ? String(ledger.entries) : 'unknown';
-  return `<h1 id="h1">Jobs</h1><div class="chips" role="group" aria-label="Filter jobs">${JF.map(([key, label]) => `<button type="button" class="fchip" data-jfilter="${key}" aria-pressed="${JFILTER === key}">${label}</button>`).join('')}</div><p>Jobs in the ledger: ${count}${F.firstRun ? ' (sample)' : ''}.</p>${shown.length ? `<ul>${shown.map((j) => `<li>${esc(j.id ?? 'unknown')}: ${esc(j.outcome ?? 'unknown')}</li>`).join('')}</ul>` : '<p>No matching jobs observed.</p>'}`;
+  return `<h1 id="h1">Jobs</h1>${lead('Small tasks done by helper workers, and what the ledger recorded.')}<div class="chips" role="group" aria-label="Filter jobs">${JF.map(([key, label]) => `<button type="button" class="fchip" data-jfilter="${key}" aria-pressed="${JFILTER === key}">${label}</button>`).join('')}</div><p>Jobs in the ledger: ${count}${F.firstRun ? ' (sample)' : ''}.</p>${shown.length ? `<div class="tscroll"><table class="tbl jobs"><thead><tr><th>Job</th><th>Result</th><th>Work item</th><th>What was recorded</th></tr></thead><tbody>${shown.map((j) => `<tr><th>${esc(j.id ?? 'unknown')}</th><td>${esc(j.outcome ?? 'unknown')}</td><td>${typeof j.item === 'string' && j.item ? `<a href="${H('work/' + encodeURIComponent(j.item))}">${esc(j.item)}</a>` : 'Not linked; the ledger has no work item.'}</td><td>${j.summary ? esc(j.summary) : j.notes ? `Notes: ${esc(j.notes)}` : 'No result summary recorded.'}${j.task ? `<span class="small">Task: ${esc(j.task)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p>${count === 'unknown' ? 'The ledger could not be read.' : 'No matching jobs observed.'}</p>`}`;
 }
 function liveActivity(F) {
   const entries = AFILTER === 'you' ? [] : F.items.flatMap((i) => i.history.map((h) => ({ item: i.item, ...h })));
@@ -219,6 +243,15 @@ model = (sc) => {
     }
     if (result.firstRun) result.state = { level: 'green', word: 'All clear',
       sentence: 'A new factory with no work yet. Tell the factory what to build.', link: null };
+  }
+  if (sc === 'real' && RAW_READY && result.state.level === 'green' && LIVE.state.word !== 'Healthy') {
+    result.state = { level: LIVE.state.word === 'Stuck' || LIVE.state.word === 'Problem' ? 'red' : 'amber',
+      word: LIVE.state.word, sentence: LIVE.state.sentence, link: null };
+  }
+  if (connectionLost) {
+    result.disconnected = true;
+    result.state = { level: 'grey', word: 'Disconnected',
+      sentence: 'The local server does not answer. This is the last capture; buttons that act are off.', link: null };
   }
   return result;
 };
