@@ -170,7 +170,7 @@ func TestBL1040CheckGivesTheDialerTheTLSSetting(t *testing.T) {
 		seen = c
 		return nil, errors.New("stop")
 	}
-	_, _, err := mongoCheckTLS(dial, "localhost:27017", "u", "pw", "", false, tlsChoice{Mode: "custom", CA: "PEM-TEXT"})
+	_, _, err := mongoCheckTLS(dial, bbmongo.Credential{Host: "localhost", Port: 27017, User: "u", Password: "pw", TLSMode: "custom", CACert: "PEM-TEXT"})
 	if !errors.Is(err, errMongoUnreachable) || seen.TLSMode != "custom" || seen.CACert != "PEM-TEXT" || seen.Host != "localhost" {
 		t.Fatalf("%v %+v", err, seen)
 	}
@@ -184,7 +184,8 @@ func TestBL1040WordTablesAreIdentical(t *testing.T) {
 			t.Errorf("%s: helper %q, app %q (known: %v)", reason, sentence, got, ok)
 		}
 	}
-	for _, reason := range []string{reasonMongoTLSNeeded, reasonMongoTLSName, reasonMongoTLSUntrusted, reasonMongoTLSInvalid, reasonMongoTLSRefused, reasonMongoCAFile, reasonMongoTLSMode} {
+	for _, reason := range []string{reasonMongoTLSNeeded, reasonMongoTLSName, reasonMongoTLSUntrusted, reasonMongoTLSInvalid, reasonMongoTLSRefused,
+		reasonMongoCAFile, reasonMongoTLSMode, "mongo-remote-warning", reasonMongoRemoteEncryption, "mongo-remote-insecure-warning", "mongo-remote-verified-warning"} {
 		if _, ok := mongoReasonSentences[reason]; !ok {
 			t.Errorf("%s is missing from the helper table", reason)
 		}
@@ -193,6 +194,10 @@ func TestBL1040WordTablesAreIdentical(t *testing.T) {
 		if s, ok := blackbox.MongoReasonWords(reason); !ok || !strings.HasSuffix(s, ".") {
 			t.Errorf("%s: %q", reason, s)
 		}
+	}
+	const mismatchWords = "The Blackbox and Unravis disagree about this connection's settings or versions. Update both to the same version, then try again. Nothing was saved."
+	if got := mongoReasonSentences["mongo-handover-mismatch"]; got != mismatchWords {
+		t.Errorf("mongo-handover-mismatch: %q", got)
 	}
 }
 

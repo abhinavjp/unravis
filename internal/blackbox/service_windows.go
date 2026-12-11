@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/eventlog"
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
@@ -17,6 +18,15 @@ type WinService struct{}
 
 // IsAdmin says whether this process runs elevated.
 func (OSEnv) IsAdmin() bool { return windows.GetCurrentProcessToken().IsElevated() }
+
+func (OSEnv) writeAdminEvent(message string) error {
+	log, err := eventlog.Open(ServiceName)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = log.Close() }()
+	return log.Info(1, message)
+}
 
 // secureSDDL is the permission list SecureDir sets: protected (nothing
 // inherited), full control for SYSTEM and Administrators, and with usersRead

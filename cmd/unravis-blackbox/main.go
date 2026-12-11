@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dotnetdiag"
@@ -310,6 +311,18 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitUsage
 	}
 	cmd, rest := args[0], args[1:]
+	if cmd != "set-mongo-credentials" {
+		for _, arg := range rest {
+			if arg == "--" {
+				break
+			}
+			name, _, _ := strings.Cut(arg, "=")
+			if slices.Contains([]string{"--accept-remote", "-accept-remote", "--test-only", "-test-only"}, name) {
+				_, _ = fmt.Fprintf(stderr, "%s does not take %s\n", cmd, name)
+				return exitUsage
+			}
+		}
+	}
 	// These commands bypass the shared flag set below.
 	if slices.Contains([]string{"help", "-h", "--help", "version", "--version", "vm-probe", "diag-probe"}, cmd) {
 		if short := firstShortFlag(rest); short != "" {
@@ -364,7 +377,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	keeperPipe := fs.String("keeper-pipe", "", "the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)")
 	credStdin := fs.Bool("credential-stdin", false, "read the Redis user and password as JSON from standard input (set-redis-password)")
 	secretHandover := fs.String("secret-handover", "", "one-time id of a typed Redis secret the key keeper holds (set-redis-password)")
-	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this machine, host:port, without user or password (set-mongo-credentials)")
+	mongoAddress := fs.String("mongo-address", "", "the Mongo address, host:port, without user or password (set-mongo-credentials)")
 	authDB := fs.String("auth-db", "", "the Mongo authentication database, admin when empty (set-mongo-credentials)")
 	appPipe := fs.String("app-pipe", "", "internal, set by Unravis: the app's one-time pipe the login is taken from (set-redis-password, set-mongo-credentials)")
 	handoverNonce := fs.String("handover-nonce", "", "internal, set by Unravis: the one-time word said first on that pipe (with --app-pipe)")
@@ -376,6 +389,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	redisClear := fs.Bool("clear", false, "remove the saved Redis encryption setting (set-redis-tls)")
 	redisSkipTest := fs.Bool("skip-test", false, "save the Redis encryption setting without the PING test (set-redis-tls)")
 	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
+	var acceptRemote, mongoTestOnly bool
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
 	enableSQL := fs.Bool("enable", false, "start the SQL service when it is set up (setup-sql)")
 	loginStdin := fs.Bool("login-stdin", false, "read the SQL login from standard input (set-sql-login)")
@@ -394,6 +408,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	var aliases map[string]aliasTarget
 	switch cmd {
 	case "set-mongo-credentials":
+		fs.BoolVar(&acceptRemote, "accept-remote", false, "accept the other-server warning for this Mongo address")
+		fs.BoolVar(&mongoTestOnly, "test-only", false, "test the Mongo login without saving it")
 		aliases = map[string]aliasTarget{
 			"a": {"mongo-address", mongoAddress},
 			"c": {"mongo-ca-file", mongoCAFile},
@@ -755,7 +771,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
 	case "set-mongo-credentials", "clear-mongo-credentials":
 		explicitSource := typed["credential-stdin"] != nil || typed["secret-handover"] != nil || typed["keeper-pipe"] != nil || typed["app-pipe"] != nil || typed["handover-nonce"] != nil
-		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce, ExplicitSource: explicitSource})
+		explicitOff := (typed["mongo-tls"] != nil || typed["t"] != nil) && *mongoTLS == bbmongo.TLSModeOff
+		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, AcceptRemote: acceptRemote, TestOnly: mongoTestOnly, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce, ExplicitSource: explicitSource, ExplicitOff: explicitOff})
 	case "set-redis-password", "clear-redis-password", "set-redis-tls":
 		// Only a flag that was typed counts: the default "off" must not undo a saved setting.
 		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName}
