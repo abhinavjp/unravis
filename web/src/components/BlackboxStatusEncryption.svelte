@@ -12,7 +12,7 @@
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
   } = $props();
 
-  // The ids follow the prototype: m-tls-off, m-ca for MongoDB; r-tls-off, r-ca, r-sn for Redis.
+  // The ids follow the prototype: m-tls-off/system/ca/insecure, m-ca for MongoDB; r-tls-off, r-ca, r-sn for Redis.
   const p = $derived(kind === 'redis' ? 'r' : 'm');
   const choice = $derived(radioOf(draft.tls));
   const options = $derived([
@@ -25,7 +25,7 @@
     <legend>{T.encryptionLegend}</legend>
     {#each options as [key, label] (key)}
       <label class="enc-opt">
-        <input type="radio" name="{p}-tls" data-testid="bb-enc-{p}-{key}" id="{p}-tls-{key}" value={key} checked={choice === key} disabled={locked} onclick={() => onEdit('tls', key)} />
+        <input type="radio" name="{p}-tls" data-testid="bb-enc-{p}-{key}" id="{p}-tls-{key === 'custom' ? 'ca' : key}" value={key} checked={choice === key} disabled={locked} onclick={() => onEdit('tls', key)} />
         <span>{label}{#if key === 'off'}<span class="enc-sub">{T.encryptionOffHint}</span>{/if}</span>
       </label>
     {/each}

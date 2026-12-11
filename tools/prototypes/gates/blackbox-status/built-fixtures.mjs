@@ -452,6 +452,11 @@ export async function configureBuilt(page, fixture, url) {
       // After a setup the recorder has just read again, so its last reading is the moment of the prototype's clock.
       const reread = [['sqlSetup', 'sql'], ['check:sql', 'sql'], ['redisCredential', 'redis'], ['redisClear', 'redis'], ['redisCheck', 'redis'], ['mongoCredential', 'mongo'], ['mongoClear', 'mongo'], ['mongoCheck', 'mongo']]
         .some(([key, area]) => world.sent.includes(key) && worksFor(area));
+      // Start recording on Redis or MongoDB hands the login to the keeper, which restarts the recorder: the real server reports that restart on this PC's row
+      // (reason handover), so the stub does the same once the credential was sent.
+      if (item.thisPc && ['redisCredential', 'mongoCredential'].some((key) => world.sent.includes(key))) {
+        item.restarting = { since: '2026-12-03T12:16:00Z', reason: 'handover', waitingForWindows: false, elapsedSeconds: 0, graceSeconds: 90 };
+      }
       item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state,
         freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 44.5 : freeGB,
         ...(disksStatus() ? { disks: disksStatus() } : {}),

@@ -139,8 +139,8 @@
 :global(.bb-status-pop .foot-row) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 :global(.bb-status-pop .foot-r) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 :global(.bb-status-pop .foot-l) { display: flex; gap: var(--space-2); }
+:global(.bb-status-pop #warn:empty) { display: none; }
 :global(.bb-status-pop #res:empty) { display: none; }
-:global(.bb-status-pop #res.reserve:empty) { display: block; min-height: 40px; }
 :global(.bb-status-pop .ask) { font-size: 13px; color: var(--text); margin-right: var(--space-2); }
 :global(.bb-status-pop .x) { order: 2; min-width: 40px; min-height: 40px; border: 0; background: transparent; font-size: 24px; line-height: 1; color: var(--text-2); }
 :global(.bb-status-pop .pill) { font-size: 12px; font-weight: 500; color: var(--text-2); cursor: default; }
@@ -227,7 +227,6 @@
 :global(dialog.bb-status-pop.pop input[type="radio"]), :global(dialog.bb-status-pop.pop .showpw input[type="checkbox"]) { accent-color: auto; }
 :global(dialog.bb-status-pop.pop input::placeholder), :global(dialog.bb-status-pop.pop textarea::placeholder) { color: var(--placeholder-native); opacity: 1; }
 :global(.bb-status-pop .fold > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-:global(.bb-status-pop .gd .code) { max-height: 200px; overflow: auto; }
 :global(.bb-status-pop .dk-watch) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 :global(.bb-status-pop .dk-watch .btn) { color: var(--text); border-color: var(--text-2); }
 :global(.bb-status-pop .fold.btnfold > summary) { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
@@ -290,7 +289,6 @@
   :global(.bb-status-pop .btn) { min-height: 44px; }
   :global(.bb-status-pop .g-actions .btn) { flex: 1 1 100%; justify-content: center; }
   :global(.bb-status-pop .ask) { flex: 1 1 100%; }
-  :global(.bb-status-pop #res.reserve:empty) { display: none; }
   :global(.bb-status-pop .x), :global(.bb-status-pop .q) { min-width: 44px; min-height: 44px; }
   :global(.bb-status-pop .fld input[type="text"]), :global(.bb-status-pop .fld input[type="password"]), :global(.bb-status-pop .fld select) { min-height: 44px; font-size: 16px; }
 }

@@ -345,7 +345,7 @@
       </div>
     </div>
     {#if !resultInForm}
-      <div id="res" class:reserve={form || screen?.view === 'sql-grant'} role="status" aria-live="polite" tabindex="-1">
+      <div id="res" role="status" aria-live="polite" tabindex="-1">
         {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
       </div>
     {/if}

@@ -259,7 +259,8 @@
 :global(.bb-status-pop .lv-act) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 :global(.bb-status-pop .lv-say) { margin: 0; font-size: 13px; color: var(--text); }
 :global(.bb-status-pop .lv-say.pend) { margin-top: var(--space-1); padding: 6px 10px; border-left: 3px solid var(--line-strong, var(--line)); }
-:global(.bb-status-pop .lv-more > summary) { cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+:global(.bb-status-pop .lv-more > summary) { box-sizing: border-box; height: 32px; cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+:global(.bb-status-pop .lv-more > summary::before) { content: none; display: none; }
 :global(.bb-status-pop .lv-more > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 :global(.bb-status-pop .lv-more-body) { display: grid; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2); font-size: 13px; }
 :global(.bb-status-pop .lv-more-body p) { margin: 0; }

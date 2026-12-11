@@ -122,7 +122,6 @@ ul { padding: 0; list-style: none; }
 .foot-r { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .foot-l { display: flex; gap: var(--space-2); }
 #res:empty { display: none; }
-#res.reserve:empty { display: block; min-height: 40px; }
 #res .result { animation: flash .5s var(--ease); }
 @keyframes flash { from { background: var(--surface-2); } }
 .ask { font-size: 13px; color: var(--text); margin-right: var(--space-2); }
@@ -270,7 +269,6 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .bb-more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .bb-more-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.gd .code { max-height: 200px; overflow: auto; }
 .fold.btnfold > summary { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
 .fold.btnfold > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-top: -3px; }
 .fold.btnfold[open] > summary::after { transform: rotate(-135deg); margin-top: 3px; }
@@ -331,7 +329,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .lv-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .lv-say { margin: 0; font-size: 13px; color: var(--text); }
 .lv-say.pend { margin-top: var(--space-1); padding: 6px 10px; border-left: 3px solid var(--line-strong, var(--line)); }
-.lv-more > summary { cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+.lv-more > summary { box-sizing: border-box; height: 32px; cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
 .lv-more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .lv-more-body { display: grid; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2); font-size: 13px; }
 .lv-more-body p { margin: 0; }
@@ -385,7 +383,6 @@ svg.t { width: 16px; height: 16px; flex: none; }
   .card { height: 160px; padding: var(--space-3) 10px; }
   .card.bad, .card.warn { padding-left: 14px; }
   .headline { min-height: 112px; }
-  #res.reserve:empty { display: none; }
   .cap summary, .cap-custom summary { min-height: 44px; }
   .pre { min-height: 44px; }
   .cap select, .cap input[type="text"] { min-height: 44px; }
@@ -453,7 +450,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .btn:disabled[data-act="open-charts"] { opacity: .45; border-style: dashed; }
 .row-btns + .cc-note { display: block; margin-top: 6px; }
 .hl-txt { flex: 1 1 0; min-width: 0; }
-.hl-act { position: relative; flex: none; margin-left: auto; }
+.hl-act { position: relative; flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
 .hl-act .cc-note { position: absolute; top: calc(100% + 2px); right: 0; width: max-content; max-width: 400px; text-align: right; }
 .chd { padding: 0; margin: auto; width: min(640px, calc(100% - 32px)); max-width: none; max-height: calc(100vh - 32px); flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; box-shadow: 0 18px 60px rgb(0 0 0 / 40%); }
 .chd[open] { display: flex; }
@@ -1951,7 +1948,7 @@ function renderPop(focusSel, keepScroll) {
   ui.t = performance.now();
   const popEl = document.getElementById('pop'); let live = document.getElementById('g-live'); if (live) live.remove();
   ui.redraw = true;
-  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (inl ? '' : '<div id="warn" aria-live="polite"></div>') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div>' + (inl ? '' : '<div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>') + (scr.foot || '') + noteHtml() + '</div>';
+  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (inl ? '' : '<div id="warn" aria-live="polite"></div>') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div>' + (inl ? '' : '<div id="res" role="status" aria-live="polite" tabindex="-1"' + '' + '></div>') + (scr.foot || '') + noteHtml() + '</div>';
   ui.redraw = false;
   if (!live) { live = document.createElement('div'); live.id = 'g-live'; live.className = 'sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); }
   popEl.appendChild(live); pMixed();
