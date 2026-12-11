@@ -46,6 +46,7 @@ type bbFake struct {
 	facts      map[string]any                          // merged into the facts of the first item
 	extra      []map[string]any                        // more saved Blackboxes in the list, after the first
 	seriesFn   func(req map[string]any) map[string]any // when set, builds the series answer from the request body
+	restarting map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -150,7 +151,15 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 		for _, e := range f.extra {
 			list = append(list, e)
 		}
-		out = map[string]any{"items": list, "thisPc": map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"}, "canPack": true} // winok: planted text compared as a string, never opened as a path
+		pc := map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"} // winok: planted text compared as a string, never opened as a path
+		if f.restarting != nil {
+			pc["restarting"] = f.restarting
+			it := f.item()
+			it["restarting"] = f.restarting
+			it["state"] = map[string]any{"state": "restarting", "label": "Applying your change", "tone": "idle", "detail": "The recorder is restarting. This usually takes under a minute."}
+			list[0] = it
+		}
+		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
 	case "POST /api/blackbox/" + bbTestID + "/series":

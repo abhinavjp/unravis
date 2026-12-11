@@ -57,6 +57,8 @@ type bbDash struct {
 	hits  []string
 	body  map[string]string
 	serie map[string]any
+	// restarting (BL-1049), when set, is the restart state of the Blackbox on this PC.
+	restarting map[string]any
 }
 
 func newBBDash() *bbDash {
@@ -95,12 +97,25 @@ func (d *bbDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	d.hits = append(d.hits, key)
 	d.body[key] = string(b)
-	items, serie := d.items, d.serie
+	items, serie, restarting := d.items, d.serie, d.restarting
 	d.mu.Unlock()
+	if restarting != nil {
+		restart := map[string]any{"state": "restarting", "label": "Applying your change", "tone": "idle"}
+		items = append([]map[string]any(nil), items...)
+		items[0] = map[string]any{}
+		for k, v := range d.items[0] {
+			items[0][k] = v
+		}
+		items[0]["state"], items[0]["restarting"] = restart, restarting
+	}
 	var out any
 	switch key {
 	case "GET /api/blackbox":
-		out = map[string]any{"items": items, "canPack": true}
+		list := map[string]any{"items": items, "canPack": true}
+		if restarting != nil {
+			list["thisPc"] = map[string]any{"restarting": restarting}
+		}
+		out = list
 	case "POST /api/blackbox/" + bbCLIID + "/check":
 		out = items[0]
 	case "POST /api/blackbox/" + bbCLIID + "/series":

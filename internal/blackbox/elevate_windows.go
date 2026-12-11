@@ -123,7 +123,7 @@ func (e OSElevator) run(ctx context.Context, exe string, args []string, elevated
 	p, _ := windows.UTF16PtrFromString(params)
 	info := shellExecuteInfo{fMask: seeMaskNoCloseProcess, lpVerb: verb, lpFile: file, lpParameters: p, nShow: windows.SW_HIDE}
 	info.cbSize = uint32(unsafe.Sizeof(info))
-	r, _, callErr := procShellExecuteEx.Call(uintptr(unsafe.Pointer(&info)))
+	r, _, callErr := shellExecute(ctx, &info)
 	if r == 0 {
 		if errors.Is(callErr, windows.ERROR_CANCELLED) {
 			return nil, ErrDeclined
@@ -177,6 +177,14 @@ func (e OSElevator) run(ctx context.Context, exe string, args []string, elevated
 		return nil, ctx.Err()
 	}
 	return slot.Read()
+}
+
+func shellExecute(ctx context.Context, info *shellExecuteInfo) (uintptr, uintptr, error) {
+	if observe, ok := ctx.Value(windowsPermissionKey{}).(func(bool)); ok {
+		observe(true)
+		defer observe(false)
+	}
+	return procShellExecuteEx.Call(uintptr(unsafe.Pointer(info)))
 }
 
 // elevatedParams is the command line given to the helper: its own arguments, each
