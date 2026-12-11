@@ -91,9 +91,19 @@ function Invoke-ScenarioR03 {
         $stFinal = Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-final'
         $finalRaw = ($stFinal.Raw.Combined -replace '\r?\n', ' ').Trim()
         $folderBack = Test-Path -LiteralPath $Context.DataFolder
-        $hasGap = $waitRecreated.Success -and ([int]$waitRecreated.Value.gaps -ge 1)
+        # The proof that the loss is not silent: a gap in the status, OR the recorder's own note in the recording (the deleted folder took the
+        # earlier samples with it, so there is no earlier sample to measure a gap from; the note is what a person sees under "what happened").
+        $hasNote = $false
+        try {
+            $mf = Join-Path $Context.DataFolder 'manifest.json'
+            if (Test-Path -LiteralPath $mf) {
+                $mj = Get-Content -LiteralPath $mf -Raw | ConvertFrom-Json
+                $hasNote = [bool]($mj.events | Where-Object { $_.kind -in @('file-missing', 'manifest-rebuilt') })
+            }
+        } catch { $hasNote = $false }
+        $hasGap = $waitRecreated.Success -and (([int]$waitRecreated.Value.gaps -ge 1) -or $hasNote)
         $status = if ($waitRecreated.Success -and $folderBack -and $hasGap) { 'pass' } else { 'fail' }
-        $obs = "folderRecreated=$folderBack; samplesResumed=$($waitRecreated.Success) (in $($waitRecreated.ElapsedSeconds)s); gapVisible=$hasGap; finalStatus=$finalRaw"
+        $obs = "folderRecreated=$folderBack; samplesResumed=$($waitRecreated.Success) (in $($waitRecreated.ElapsedSeconds)s); gapVisible=$hasGap (noteInRecording=$hasNote); finalStatus=$finalRaw"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-040' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
