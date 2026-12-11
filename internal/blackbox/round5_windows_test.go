@@ -178,3 +178,47 @@ func TestCheckedFolderPathSeparatesAnUnreadablePathFromAMismatch(t *testing.T) {
 		t.Fatalf("the same folder was refused: %v", err)
 	}
 }
+
+// A file with a second name (a real hard link) is refused by name-based proofs, with words that say nothing was changed and no advice
+// to remove anything. The link check runs before the owner and list checks, so the refusal is about the link whatever account runs this.
+func TestVerifySettingsFileResolvedRefusesAHardLinkedFile(t *testing.T) {
+	dir, file := round5SettingsFile(t)
+	if err := os.Link(file, filepath.Join(dir, "other-name.json")); err != nil {
+		t.Fatalf("this volume cannot make a hard link: %v", err)
+	}
+	for name, run := range map[string]func() error{
+		"verifySettingsFileResolved": func() error { return verifySettingsFileResolved(file) },
+		"verifySettingsFileOnly":     func() error { return verifySettingsFileOnly(file) },
+	} {
+		err := run()
+		if err == nil {
+			t.Fatalf("%s accepted a hard-linked settings file", name)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "has more than one name") || !strings.Contains(msg, "nothing was changed") {
+			t.Fatalf("%s: %q does not say the file has more than one name and nothing was changed", name, msg)
+		}
+		requireNoStripAdvice(t, name, msg)
+	}
+}
+
+// The helper's cases: a failed query is its own error; a folder, a link and a second name are refused; one name passes.
+func TestSettingsFileHandleProblemCases(t *testing.T) {
+	boom := errors.New("access is denied")
+	if err := settingsFileHandleProblem("f", nil, 0, 1); err != nil {
+		t.Fatalf("one name: %v", err)
+	}
+	if err := settingsFileHandleProblem("f", boom, 0, 1); !errors.Is(err, boom) {
+		t.Fatalf("query error: %v", err)
+	}
+	for name, c := range map[string]struct{ attrs, links uint32 }{
+		"folder": {windows.FILE_ATTRIBUTE_DIRECTORY, 1},
+		"link":   {windows.FILE_ATTRIBUTE_REPARSE_POINT, 1},
+		"names":  {0, 2},
+		"none":   {0, 0},
+	} {
+		if err := settingsFileHandleProblem("f", nil, c.attrs, c.links); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

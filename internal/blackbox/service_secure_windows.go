@@ -298,6 +298,18 @@ func extendObjectAccess(h windows.Handle, path, sddl, serviceSID string, directo
 	return warnings, err
 }
 
+// aclFileHandleProblem decides what a handle opened by openACLFile means. A failed query is reported as itself (wrapped), never as a
+// changed folder; ErrFolderChanged is only for an object that turned out to be a reparse point or a directory.
+func aclFileHandleProblem(path string, queryErr error, attrs uint32) error {
+	if queryErr != nil {
+		return fmt.Errorf("blackbox: could not read the details of %s: %w", path, queryErr)
+	}
+	if attrs&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != 0 {
+		return ErrFolderChanged
+	}
+	return nil
+}
+
 func openACLFile(path string, access uint32) (windows.Handle, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -309,9 +321,9 @@ func openACLFile(path string, access uint32) (windows.Handle, error) {
 	}
 	var info windows.ByHandleFileInformation
 	err = windows.GetFileInformationByHandle(h, &info)
-	if err != nil || info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != 0 {
+	if perr := aclFileHandleProblem(path, err, info.FileAttributes); perr != nil {
 		windows.CloseHandle(h)
-		return 0, ErrFolderChanged
+		return 0, perr
 	}
 	// A file with another name (a hard link) is refused before anything is read or written.
 	if lerr := additiveLinkProblem(path, info.NumberOfLinks); lerr != nil {

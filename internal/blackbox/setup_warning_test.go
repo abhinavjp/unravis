@@ -414,3 +414,43 @@ func TestCapSetupWarnings(t *testing.T) {
 		t.Fatalf("nil became %+v", none)
 	}
 }
+
+// A missing resolver must not panic; the account is named as unknown.
+func TestWarningsWithANilResolverDoNotPanic(t *testing.T) {
+	aces := []fileACE{{Type: 0x0, Flags: 0x03, Mask: 0x001F01FF, Trustee: sidBtlSupport}}
+	got := preservedPermissionWarnings(warnTestFolder, sidBtlSupport, aces, "S-1-5-80-1-2-3-4-5", nil)
+	if len(got) == 0 {
+		t.Fatal("no warning for an untrusted account that can change the folder")
+	}
+	requireWarningsClean(t, got)
+	findings := []permissionFinding{{warnTestSettings, sidBtlSupport, "change", false}, {warnTestSettings, sidBtlSupport, "owner", false}}
+	got = settingsWarnings(findings, nil)
+	if len(got) == 0 {
+		t.Fatal("no settings warning")
+	}
+	requireWarningsClean(t, got)
+}
+
+// CREATOR OWNER is an inheritance placeholder: it never produces a notice or a warning, whatever its rights or the entry flags.
+func TestCreatorOwnerNeverProducesANotice(t *testing.T) {
+	resolve := func(string) (string, bool) { return "CREATOR OWNER", false }
+	for _, mask := range []uint32{0x001F01FF, 0x00000002, 0x001200A9} {
+		for _, flags := range []byte{0x00, 0x03, 0x03 | aceInheritOnly} {
+			aces := []fileACE{{Type: 0x0, Flags: flags, Mask: mask, Trustee: sidCreatorOwner}}
+			if got := preservedPermissionWarnings(warnTestFolder, sidAdministratorsSID, aces, "S-1-5-80-1-2-3-4-5", resolve); len(got) != 0 {
+				t.Fatalf("mask %#x flags %#x: %+v", mask, flags, got)
+			}
+			findings, err := settingsPermissionFindings(warnTestFolder, sidAdministratorsSID, true, aces, true)
+			if err != nil || len(findings) != 0 {
+				t.Fatalf("findings = %+v, %v", findings, err)
+			}
+		}
+	}
+	// As the owner it is skipped too, and a finding that names it gives no warning.
+	if got := preservedPermissionWarnings(warnTestFolder, sidCreatorOwner, nil, "S-1-5-80-1-2-3-4-5", resolve); len(got) != 0 {
+		t.Fatalf("owner: %+v", got)
+	}
+	if got := settingsWarnings([]permissionFinding{{warnTestSettings, sidCreatorOwner, "change", false}}, resolve); len(got) != 0 {
+		t.Fatalf("finding: %+v", got)
+	}
+}

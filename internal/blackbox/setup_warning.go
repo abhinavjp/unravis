@@ -55,7 +55,7 @@ func settingsPermissionFindings(path, owner string, present bool, aces []fileACE
 	for _, ace := range aces {
 		switch ace.Type {
 		case 0x0, 0x5, 0x9, 0xB:
-			if ace.Flags&aceInheritOnly == 0 && ace.Mask&mask != 0 && !trustedChainTrustee(ace.Trustee) {
+			if ace.Flags&aceInheritOnly == 0 && ace.Mask&mask != 0 && !trustedChainTrustee(ace.Trustee) && !strings.EqualFold(ace.Trustee, sidCreatorOwner) {
 				finding := permissionFinding{path, ace.Trustee, "change", folder}
 				if !slices.Contains(findings, finding) {
 					findings = append(findings, finding)
@@ -102,9 +102,18 @@ func administratorRiskText(name string) string {
 	return name + " is an administrator and can change this; any program that account starts without elevation can too. Nothing was changed."
 }
 
+// unknownAccountResolver is the answer used when no resolver is given: the account is named as unknown and is not an administrator.
+func unknownAccountResolver(string) (string, bool) { return "An unknown account", false }
+
 func settingsWarnings(findings []permissionFinding, resolve func(string) (string, bool)) []SetupWarning {
+	if resolve == nil {
+		resolve = unknownAccountResolver
+	}
 	var warnings []SetupWarning
 	for _, finding := range findings {
+		if strings.EqualFold(finding.Trustee, sidCreatorOwner) {
+			continue // an inheritance placeholder, never a real account
+		}
 		var warning SetupWarning
 		if finding.Kind == "unchecked" {
 			warning = SetupWarning{Code: "sql-settings-access-unverified", Path: finding.Path, Kind: "warning",
@@ -133,6 +142,9 @@ func settingsWarnings(findings []permissionFinding, resolve func(string) (string
 const sidCreatorOwner = "S-1-3-0"
 
 func preservedPermissionWarnings(path, owner string, aces []fileACE, serviceSID string, resolve func(string) (string, bool)) []SetupWarning {
+	if resolve == nil {
+		resolve = unknownAccountResolver
+	}
 	// A trustee with an allow entry that applies to this folder and carries
 	// change rights is a warning; every other outside trustee is a notice.
 	canChange := map[string]bool{}
@@ -155,7 +167,7 @@ func preservedPermissionWarnings(path, owner string, aces []fileACE, serviceSID 
 	report := func(trustee string) {
 		hostSID, _ := sqlServiceSID(ServiceName)
 		sqlSID, _ := sqlServiceSID(SQLServiceName)
-		if trustee == "" || trustedChainTrustee(trustee) || strings.EqualFold(trustee, serviceSID) || strings.EqualFold(trustee, hostSID) || strings.EqualFold(trustee, sqlSID) {
+		if trustee == "" || strings.EqualFold(trustee, sidCreatorOwner) || trustedChainTrustee(trustee) || strings.EqualFold(trustee, serviceSID) || strings.EqualFold(trustee, hostSID) || strings.EqualFold(trustee, sqlSID) {
 			return
 		}
 		name, admin := resolve(trustee)

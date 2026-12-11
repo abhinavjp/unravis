@@ -256,12 +256,55 @@ func verifySettingsFileOnly(path string) error {
 	return verifySettingsFileResolved(clean)
 }
 
+// settingsFileHandleProblem is the decision on what the settings file turned out to be once opened: a failed query is its own error, a
+// folder or a link is refused, and so is a file with more than one name.
+func settingsFileHandleProblem(path string, queryErr error, attrs, links uint32) error {
+	switch {
+	case queryErr != nil:
+		return fmt.Errorf("blackbox: could not read the details of the settings file: %w", queryErr)
+	case attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0:
+		return fmt.Errorf("blackbox: the settings file is a folder; nothing was changed")
+	case attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0:
+		return fmt.Errorf("blackbox: the settings file is a link; nothing was changed")
+	case links != 1:
+		return fmt.Errorf("blackbox: the settings file has more than one name (%d names), so what the service reads could be changed through another name; nothing was changed", links)
+	}
+	return nil
+}
+
+// openSettingsFileNoFollow opens the file for its attributes only, without following a link and without sharing delete, and refuses what
+// settingsFileHandleProblem refuses. The caller closes the handle.
+func openSettingsFileNoFollow(path string) (windows.Handle, error) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	h, err := windows.CreateFile(p, windows.FILE_READ_ATTRIBUTES, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return 0, err
+	}
+	var info windows.ByHandleFileInformation
+	qerr := windows.GetFileInformationByHandle(h, &info)
+	if perr := settingsFileHandleProblem(path, qerr, info.FileAttributes, info.NumberOfLinks); perr != nil {
+		windows.CloseHandle(h)
+		return 0, perr
+	}
+	return h, nil
+}
+
 // verifySettingsFileResolved is verifySettingsFileOnly for a path already resolved by resolveSettingsPath.
 func verifySettingsFileResolved(path string) error {
 	path = filepath.Clean(path)
 	if err := refuseSettingsFileChain(path); err != nil {
 		return err
 	}
+	// The file is opened once without following a link and held while it is judged: a second name (hard link) or a reparse point is refused.
+	h, err := openSettingsFileNoFollow(path)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(h)
 	// The owner holds implicit WRITE_DAC no matter what the DACL says, so an
 	// ordinary owner could re-grant themselves write at any time: refuse. Since
 	// R1-s2 the installer OWNS this file as Administrators in the same write that

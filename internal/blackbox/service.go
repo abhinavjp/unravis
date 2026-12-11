@@ -396,6 +396,7 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	lockErr := func(cause error) error {
 		return &InstallError{Reason: ReasonOther, Message: fmt.Sprintf("Could not make %s safe (only administrators may change it): %s", progDir, cause.Error()), Cause: cause}
 	}
+	progCreated := false
 	if _, err := lstatProgDir(progDir); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			// Anything but "not there" (access denied, a bad path, a failing disk) is not a reason to go on and not a reason to create:
@@ -410,8 +411,15 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 		if err := m.createFolder(progDir, false, &undo); err != nil {
 			return res, lockErr(err)
 		}
+		progCreated = true
 	}
-	if env, ok := m.Env.(interface {
+	if progCreated {
+		// A folder this install made is the product's own: it gets the original strict lock (owner Administrators), never the additive path,
+		// which would refuse a folder owned by the installing account.
+		if err := m.Env.SecureDir(progDir, false); err != nil {
+			return res, lockErr(err)
+		}
+	} else if env, ok := m.Env.(interface {
 		SecureExistingDir(string, bool) ([]SetupWarning, error)
 	}); ok {
 		warnings, err := env.SecureExistingDir(progDir, false)
