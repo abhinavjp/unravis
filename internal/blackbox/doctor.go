@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -277,7 +278,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 	{
 		CheckID: CheckSettings, Reason: DoctorReasonMissing,
 		Say: "The settings file is missing.",
-		Fix: []string{"Run as administrator: unravis-blackbox install"},
+		Fix: []string{
+			"Restore blackbox.json from your backup copy, or recreate it: Run as administrator: unravis-blackbox apply",
+			"If no backup exists and the service is installed, remove it first (keeps recordings): Run as administrator: unravis-blackbox remove",
+			"Then reinstall: Run as administrator: unravis-blackbox install",
+		},
 	},
 	// sql-service
 	{
@@ -347,6 +352,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		CheckID: CheckSQLReader, Reason: DoctorReasonStopped,
 		Say: "The SQL reader is not sampling because the SQL service is stopped.",
 		Fix: []string{"Run as administrator: unravis-blackbox enable-sql"},
+	},
+	{
+		CheckID: CheckSQLReader, Reason: DoctorReasonStartPending,
+		Say: "The SQL reader is not sampling yet because the SQL service is starting.",
+		Fix: []string{"unravis-blackbox doctor (wait a few seconds and check again)"},
 	},
 	{
 		CheckID: CheckSQLReader, Reason: DoctorReasonUnreadable,
@@ -461,6 +471,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{"unravis-blackbox doctor (check again)"},
 	},
 	{
+		CheckID: CheckSQLInstallRecord, Reason: DoctorReasonUnreadable,
+		Say: "Skipped because the SQL install record or its settings lock could not be read.",
+		Fix: []string{"Check permissions on the SQL install record and settings file.", "unravis-blackbox doctor"},
+	},
+	{
 		CheckID: CheckSQLInstallRecord, Reason: DoctorReasonRecordMissing,
 		Say: "The SQL install record is missing.",
 		Fix: []string{"Run as administrator: unravis-blackbox remove-sql --confirm-name <name>", "Run as administrator: unravis-blackbox install-sql"},
@@ -485,6 +500,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		CheckID: CheckMongo, Reason: DoctorReasonTimedOut,
 		Say: "Skipped because reading the MongoDB status timed out.",
 		Fix: []string{"unravis-blackbox doctor (check again)"},
+	},
+	{
+		CheckID: CheckMongo, Reason: DoctorReasonStateUnreadable,
+		Say: "Skipped because the MongoDB status file could not be read.",
+		Fix: []string{"unravis-blackbox mongo-status", "unravis-blackbox doctor"},
 	},
 	{
 		CheckID: CheckMongo, Reason: MongoCredentialNeeded,
@@ -538,6 +558,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{"unravis-blackbox doctor (check again)"},
 	},
 	{
+		CheckID: CheckRedis, Reason: DoctorReasonStateUnreadable,
+		Say: "Skipped because the Redis status file could not be read.",
+		Fix: []string{"unravis-blackbox redis-status", "unravis-blackbox doctor"},
+	},
+	{
 		CheckID: CheckRedis, Reason: RedisPasswordNeeded,
 		Say: redisSay[RedisPasswordNeeded],
 		Fix: []string{"unravis-blackbox redis-status", "Run as administrator: unravis-blackbox set-redis-password"},
@@ -581,7 +606,7 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 	{
 		CheckID: CheckProgramFolderRights, Reason: DoctorReasonNamedAccountCanWrite,
 		Say: "An extra account can change files in the recorder's program folder, so it could replace the recorder program",
-		Fix: []string{"No action is required for the recorder to work; to tighten, remove that account's write access in the folder's Security tab"},
+		Fix: []string{"No action is required for the recorder to work (warning only: the named account can change files in the program folder, so it could replace the recorder program)."},
 	},
 	{
 		CheckID: CheckProgramFolderRights, Reason: DoctorReasonUnclassifiedACE,
@@ -612,7 +637,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 	{
 		CheckID: CheckLeftovers, Reason: DoctorReasonOrphanSQLService,
 		Say: "The UnravisBlackboxSql service is still installed even though the main UnravisBlackbox service is not.",
-		Fix: []string{"Run as administrator: unravis-blackbox remove-sql --confirm-name <name>"},
+		Fix: []string{
+			"Find the recorder name <name>: it is in blackbox.json, or in the service's program path (Services app, Unravis Blackbox SQL, Properties).",
+			"Run as administrator: unravis-blackbox remove-sql --confirm-name <name>",
+			"If blackbox.json is gone instead. Run as administrator: sc.exe delete " + SQLServiceName,
+		},
 	},
 	{
 		CheckID: CheckLeftovers, Reason: DoctorReasonOrphanFiles,
@@ -656,6 +685,14 @@ func stateUnreadableFix(elevated bool) []string {
 
 func timedOutCheck(checkID string) DoctorCheck {
 	return checkFromRegistry(checkID, DoctorSkipped, DoctorReasonTimedOut, nil)
+}
+
+func unknownOrSkipped(elevated bool, checkID, reason string, facts map[string]any) DoctorCheck {
+	state := DoctorSkipped
+	if elevated {
+		state = DoctorUnknown
+	}
+	return checkFromRegistry(checkID, state, reason, facts)
 }
 
 func skippedNeedsAdmin(checkID string) DoctorCheck {
@@ -735,7 +772,7 @@ func RunDoctor(env DoctorEnv, now time.Time) DoctorReport {
 		}
 	}
 	if !hostCompleted {
-		rep.Checks = append(rep.Checks, timedOutCheck(CheckHostService))
+		rep.Checks = append(rep.Checks, checkFromRegistry(CheckHostService, DoctorUnknown, DoctorReasonTimedOut, map[string]any{"service": ServiceName}))
 	} else {
 		rep.Checks = append(rep.Checks, evalHostService(env, elevated, hostSvc, hostErr, hostDetail, hostDetailErr))
 	}
@@ -756,7 +793,7 @@ func RunDoctor(env DoctorEnv, now time.Time) DoctorReport {
 	// 4. recording
 	var recCheck DoctorCheck
 	if !cfgCompleted {
-		recCheck = timedOutCheck(CheckRecording)
+		recCheck = unknownOrSkipped(elevated, CheckRecording, DoctorReasonTimedOut, nil)
 	} else if !cfgOK {
 		recCheck = skippedUnreadableSettings(CheckRecording, cfgAdminSkipped)
 	} else {
@@ -829,7 +866,11 @@ func RunDoctor(env DoctorEnv, now time.Time) DoctorReport {
 	if !sqlCompleted {
 		rep.Checks = append(rep.Checks, timedOutCheck(CheckSQLService))
 	} else if sqlErr == nil && !sqlConfigured {
-		rep.Checks = append(rep.Checks, checkFromRegistry(CheckSQLService, DoctorSkipped, DoctorReasonNotConfigured, nil))
+		if elevated || cfgOK {
+			rep.Checks = append(rep.Checks, checkFromRegistry(CheckSQLService, DoctorSkipped, DoctorReasonNotConfigured, nil))
+		} else {
+			rep.Checks = append(rep.Checks, skippedUnreadableSettings(CheckSQLService, cfgAdminSkipped))
+		}
 	} else {
 		rep.Checks = append(rep.Checks, evalSQLService(elevated, sqlSvc, sqlErr, sqlDetail, sqlDetailErr, sqlRun))
 	}
@@ -838,7 +879,11 @@ func RunDoctor(env DoctorEnv, now time.Time) DoctorReport {
 	if sqlStatusTimedOut {
 		rep.Checks = append(rep.Checks, timedOutCheck(CheckSQLReader))
 	} else if sqlErr == nil && !sqlConfigured {
-		rep.Checks = append(rep.Checks, checkFromRegistry(CheckSQLReader, DoctorSkipped, DoctorReasonNotConfigured, nil))
+		if elevated || cfgOK {
+			rep.Checks = append(rep.Checks, checkFromRegistry(CheckSQLReader, DoctorSkipped, DoctorReasonNotConfigured, nil))
+		} else {
+			rep.Checks = append(rep.Checks, skippedUnreadableSettings(CheckSQLReader, cfgAdminSkipped))
+		}
 	} else {
 		rep.Checks = append(rep.Checks, evalSQLReader(env, elevated, cfgOK, cfgAdminSkipped, cfgRes.Config.Folder, sqlSvc, sqlErr, sqlRun, sqlFacts, sqlAge, sqlFound, nowUTC))
 	}
@@ -847,7 +892,11 @@ func RunDoctor(env DoctorEnv, now time.Time) DoctorReport {
 	if !cfgCompleted {
 		rep.Checks = append(rep.Checks, timedOutCheck(CheckSQLPort))
 	} else if sqlErr == nil && !sqlConfigured {
-		rep.Checks = append(rep.Checks, checkFromRegistry(CheckSQLPort, DoctorSkipped, DoctorReasonNotConfigured, nil))
+		if elevated || cfgOK {
+			rep.Checks = append(rep.Checks, checkFromRegistry(CheckSQLPort, DoctorSkipped, DoctorReasonNotConfigured, nil))
+		} else {
+			rep.Checks = append(rep.Checks, skippedUnreadableSettings(CheckSQLPort, cfgAdminSkipped))
+		}
 	} else {
 		rep.Checks = append(rep.Checks, evalSQLPort(env, cfgOK, cfgAdminSkipped, cfgRes.Config))
 	}
@@ -886,10 +935,10 @@ func RunDoctor(env DoctorEnv, now time.Time) DoctorReport {
 }
 
 func isSQLConfigured(sqlSvc SvcState, rec DoctorSQLInstallRecord, cfgOK bool, cfg Config, sqlRun SQLStatus, sqlFacts SQLFacts, sqlFound bool) bool {
-	if sqlSvc != SvcNotInstalled || rec.Present || rec.Unreadable {
+	if sqlSvc != SvcNotInstalled || rec.Present || rec.Unreadable || rec.TimedOut {
 		return true
 	}
-	if cfgOK && (cfg.Probe.Enabled || cfg.Probe.Port > 0 || cfg.Probe.Instance != "") {
+	if cfgOK && (cfg.Probe.Port > 0 || cfg.Probe.Instance != "") {
 		return true
 	}
 	if (sqlFound && sqlRun.State != "" && sqlRun.State != "off") || sqlFacts.LoginSavedAt != nil || sqlFacts.SignIn != "" {
@@ -910,6 +959,10 @@ func computeVerdict(checks []DoctorCheck) string {
 			hasWarn = true
 		case DoctorUnknown:
 			hasUnknown = true
+		case DoctorSkipped:
+			if c.Reason != DoctorReasonNotConfigured && c.Reason != DoctorReasonNeedsAdmin {
+				hasUnknown = true
+			}
 		}
 	}
 	if hasFail {
@@ -936,10 +989,18 @@ func evalHostService(env DoctorEnv, elevated bool, st SvcState, err error, detai
 		return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
 	if st == SvcStopped || st == SvcStopPending {
-		stoppedByPerson, completed := withDeadline(doctorCallTimeout, func() bool {
-			return env.HasStoppedByPersonMarker()
+		type markerRes struct {
+			found bool
+			err   error
+		}
+		mr, completed := withDeadline(doctorCallTimeout, func() markerRes {
+			found, merr := env.HasStoppedByPersonMarker()
+			return markerRes{found: found, err: merr}
 		})
-		if completed && stoppedByPerson {
+		if !completed || errors.Is(mr.err, context.DeadlineExceeded) {
+			return checkFromRegistry(CheckHostService, DoctorUnknown, DoctorReasonTimedOut, facts)
+		}
+		if mr.found {
 			return checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonStoppedByPerson, facts)
 		}
 		return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStopped, facts)
@@ -977,10 +1038,14 @@ func evalHostService(env DoctorEnv, elevated bool, st SvcState, err error, detai
 func evalSettings(elevated bool, res DoctorConfigResult) (DoctorCheck, bool) {
 	if res.Err == nil {
 		facts := map[string]any{"publicCopy": res.FromPublic}
+		say := "The settings file is present and valid."
+		if res.FromPublic {
+			say = "The settings file could not be read directly (not running as administrator); using the public settings copy, which is valid."
+		}
 		return DoctorCheck{
 			ID:    CheckSettings,
 			State: DoctorOK,
-			Say:   "The settings file is present and valid.",
+			Say:   say,
 			Facts: facts,
 		}, true
 	}
@@ -1011,7 +1076,7 @@ func evalRecording(env DoctorEnv, elevated bool, cfg Config, hostSvc SvcState, h
 		return env.RecordingFacts(cfg.Folder)
 	})
 	if !completed || f.TimedOut {
-		return timedOutCheck(CheckRecording)
+		return unknownOrSkipped(elevated, CheckRecording, DoctorReasonTimedOut, nil)
 	}
 	if f.FolderErr != nil {
 		if !elevated {
@@ -1022,31 +1087,28 @@ func evalRecording(env DoctorEnv, elevated bool, cfg Config, hostSvc SvcState, h
 	if !f.FolderExists {
 		return checkFromRegistry(CheckRecording, DoctorFail, DoctorReasonFolderMissing, nil)
 	}
-	if f.FreeKnown && f.FreePercent < float64(cfg.MinFreePercent) {
-		return checkFromRegistry(CheckRecording, DoctorWarn, DoctorReasonDiskLow, map[string]any{
-			"freePercent": f.FreePercent,
-			"minPercent":  cfg.MinFreePercent,
-		})
-	}
 	if f.ManifestErr != nil {
+		var re *ReadError
 		switch {
-		case errors.Is(f.ManifestErr, context.DeadlineExceeded):
-			return timedOutCheck(CheckRecording)
-		case errors.Is(f.ManifestErr, os.ErrPermission):
+		case errors.Is(f.ManifestErr, context.DeadlineExceeded) || errors.Is(f.ManifestErr, errReadCancelled):
+			return unknownOrSkipped(elevated, CheckRecording, DoctorReasonTimedOut, nil)
+		case errors.Is(f.ManifestErr, fs.ErrPermission):
 			if !elevated {
 				return skippedNeedsAdmin(CheckRecording)
 			}
 			return checkFromRegistry(CheckRecording, DoctorSkipped, DoctorReasonUnreadable, nil)
 		case errors.Is(f.ManifestErr, ErrNewerFormat):
 			return checkFromRegistry(CheckRecording, DoctorFail, DoctorReasonNewerFormat, nil)
-		case os.IsNotExist(f.ManifestErr):
+		case errors.Is(f.ManifestErr, fs.ErrNotExist) || (errors.As(f.ManifestErr, &re) && re.Kind == ReadNotFound):
 			// No manifest yet -> handled as no-samples below.
+		case errors.As(f.ManifestErr, &re) && re.Kind == ReadUnreachable:
+			return checkFromRegistry(CheckRecording, DoctorSkipped, DoctorReasonUnreadable, nil)
 		default:
 			return checkFromRegistry(CheckRecording, DoctorFail, DoctorReasonCorrupt, nil)
 		}
 	}
 	if hostErr != nil {
-		c := checkFromRegistry(CheckRecording, DoctorSkipped, DoctorReasonStateUnreadable, nil)
+		c := unknownOrSkipped(elevated, CheckRecording, DoctorReasonStateUnreadable, nil)
 		c.Fix = stateUnreadableFix(elevated)
 		return c
 	}
@@ -1076,6 +1138,12 @@ func evalRecording(env DoctorEnv, elevated bool, cfg Config, hostSvc SvcState, h
 		})
 		c.Say = fmt.Sprintf("The newest sample is %ds old (expected every %ds).", ageSec, cadence)
 		return c
+	}
+	if f.FreeKnown && f.FreePercent < float64(cfg.MinFreePercent) {
+		return checkFromRegistry(CheckRecording, DoctorWarn, DoctorReasonDiskLow, map[string]any{
+			"freePercent": f.FreePercent,
+			"minPercent":  cfg.MinFreePercent,
+		})
 	}
 	if f.Gaps > 0 {
 		c := checkFromRegistry(CheckRecording, DoctorWarn, DoctorReasonGaps, map[string]any{
@@ -1157,6 +1225,9 @@ func evalSQLReader(env DoctorEnv, elevated, cfgOK, cfgAdminSkipped bool, folder 
 	if sqlSvc == SvcNotInstalled {
 		// Never offer the grant while the SQL service is not installed.
 		return checkFromRegistry(CheckSQLReader, DoctorSkipped, DoctorReasonNotInstalled, nil)
+	}
+	if sqlSvc == SvcStartPending {
+		return checkFromRegistry(CheckSQLReader, DoctorWarn, DoctorReasonStartPending, nil)
 	}
 	if sqlSvc != SvcRunning {
 		return checkFromRegistry(CheckSQLReader, DoctorSkipped, DoctorReasonStopped, nil)
@@ -1275,11 +1346,13 @@ func evalSQLPort(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config) DoctorC
 	if !cfgOK {
 		return skippedUnreadableSettings(CheckSQLPort, cfgAdminSkipped)
 	}
-	if !cfg.Probe.Enabled {
-		return checkFromRegistry(CheckSQLPort, DoctorSkipped, DoctorReasonNotConfigured, nil)
-	}
-	if cfg.Probe.Instance != "" {
-		return checkFromRegistry(CheckSQLPort, DoctorWarn, DoctorReasonInstanceNamed, nil)
+	if cfg.Probe.Instance != "" && cfg.Probe.Port == 0 {
+		return DoctorCheck{
+			ID:    CheckSQLPort,
+			State: DoctorOK,
+			Say:   "The SQL reader is set to a named SQL Server instance; local port probing is not used.",
+			Facts: map[string]any{"instance": cfg.Probe.Instance},
+		}
 	}
 	port := cfg.Probe.Port
 	isDefault := port == 0
@@ -1328,15 +1401,32 @@ func evalSQLInstallRecord(rec DoctorSQLInstallRecord, elevated bool, sqlSvc SvcS
 			Fix:    []string{"Run as administrator: unravis-blackbox install-sql"},
 		}
 	}
-	if !rec.Present || rec.Unreadable {
+	if rec.TimedOut {
+		return timedOutCheck(CheckSQLInstallRecord)
+	}
+	if rec.Unreadable {
+		return checkFromRegistry(CheckSQLInstallRecord, DoctorSkipped, DoctorReasonUnreadable, nil)
+	}
+	if !rec.Present {
 		return checkFromRegistry(CheckSQLInstallRecord, DoctorFail, DoctorReasonRecordMissing, nil)
 	}
 	if cfgOK {
 		folderMismatch := rec.Folder != "" && !strings.EqualFold(filepath.Clean(rec.Folder), filepath.Clean(cfgRes.Config.Folder))
-		configMismatch := rec.ConfigPath != "" && cfgRes.ConfigPath != "" && !strings.EqualFold(filepath.Clean(rec.ConfigPath), filepath.Clean(cfgRes.ConfigPath))
+		recCfg := filepath.Clean(rec.ConfigPath)
+		if abs, err := filepath.Abs(rec.ConfigPath); err == nil {
+			recCfg = abs
+		}
+		resCfg := filepath.Clean(cfgRes.ConfigPath)
+		if abs, err := filepath.Abs(cfgRes.ConfigPath); err == nil {
+			resCfg = abs
+		}
+		configMismatch := rec.ConfigPath != "" && cfgRes.ConfigPath != "" && !strings.EqualFold(recCfg, resCfg)
 		if folderMismatch || configMismatch {
 			return checkFromRegistry(CheckSQLInstallRecord, DoctorFail, DoctorReasonSettingsMismatch, nil)
 		}
+	}
+	if rec.SettingsUnverifiable {
+		return checkFromRegistry(CheckSQLInstallRecord, DoctorSkipped, DoctorReasonUnreadable, nil)
 	}
 	if !rec.SettingsLocked {
 		return checkFromRegistry(CheckSQLInstallRecord, DoctorFail, DoctorReasonSettingsNotLocked, nil)
@@ -1357,12 +1447,21 @@ func evalMongo(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config, now time.
 		return checkFromRegistry(CheckMongo, DoctorSkipped, DoctorReasonNotConfigured, nil)
 	}
 	explicitOn := explicit && cs.On != nil && *cs.On
-	st, completed := withDeadline(doctorCallTimeout, func() MongoStatus {
-		return env.MongoStatus(cfg.Folder, now)
+	type mongoRes struct {
+		st  MongoStatus
+		err error
+	}
+	mres, completed := withDeadline(doctorCallTimeout, func() mongoRes {
+		st, err := env.MongoStatus(cfg.Folder, now)
+		return mongoRes{st: st, err: err}
 	})
-	if !completed {
+	if !completed || errors.Is(mres.err, context.DeadlineExceeded) {
 		return timedOutCheck(CheckMongo)
 	}
+	if mres.err != nil {
+		return checkFromRegistry(CheckMongo, DoctorSkipped, DoctorReasonStateUnreadable, nil)
+	}
+	st := mres.st
 	w := DescribeMongo(st, now)
 	if !explicitOn && (w.State == MongoWordNotInstalled || (w.State == MongoWordUnknown && !st.HasCredential)) {
 		return checkFromRegistry(CheckMongo, DoctorSkipped, DoctorReasonNotConfigured, nil)
@@ -1388,12 +1487,21 @@ func evalRedis(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config, now time.
 		return checkFromRegistry(CheckRedis, DoctorSkipped, DoctorReasonNotConfigured, nil)
 	}
 	explicitOn := explicit && cs.On != nil && *cs.On
-	st, completed := withDeadline(doctorCallTimeout, func() RedisStatus {
-		return env.RedisStatus(cfg.Folder, now)
+	type redisRes struct {
+		st  RedisStatus
+		err error
+	}
+	rres, completed := withDeadline(doctorCallTimeout, func() redisRes {
+		st, err := env.RedisStatus(cfg.Folder, now)
+		return redisRes{st: st, err: err}
 	})
-	if !completed {
+	if !completed || errors.Is(rres.err, context.DeadlineExceeded) {
 		return timedOutCheck(CheckRedis)
 	}
+	if rres.err != nil {
+		return checkFromRegistry(CheckRedis, DoctorSkipped, DoctorReasonStateUnreadable, nil)
+	}
+	st := rres.st
 	w := DescribeRedis(st, now)
 	if !explicitOn && (w.State == RedisWordNotInstalled || (w.State == RedisWordUnknown && !st.HasCredential)) {
 		return checkFromRegistry(CheckRedis, DoctorSkipped, DoctorReasonNotConfigured, nil)
@@ -1460,7 +1568,7 @@ func evalLeftovers(env DoctorEnv, elevated bool, hostSvc SvcState, hostErr error
 		lo, completed := withDeadline(doctorCallTimeout, func() DoctorLeftovers {
 			return env.Leftovers()
 		})
-		if !completed {
+		if !completed || lo.TimedOut {
 			return timedOutCheck(CheckLeftovers)
 		}
 		if lo.OrphanSQLRecord || lo.OrphanFiles {
