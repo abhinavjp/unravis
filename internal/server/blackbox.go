@@ -66,13 +66,11 @@ type BlackboxPC interface {
 	// ClearRedisPassword deletes the saved one. Only the id and the pipe name reach the helper.
 	SetRedisPassword(ctx context.Context, handoverID, keeperPipe string, tl blackbox.RedisTLS) error
 	ClearRedisPassword(ctx context.Context) error
-	// SetMongoCredentials is the same for the Mongo user and password; it answers how many databases the login can see.
-	// ClearMongoCredentials deletes the saved login.
-	SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool, tl blackbox.MongoTLS) (int, error)
+	// RunMongoCredential tests or saves a Mongo login using a keeper or private-pipe handover.
+	RunMongoCredential(ctx context.Context, req blackbox.HelperRequest) (blackbox.HelperAnswer, error)
 	ClearMongoCredentials(ctx context.Context) error
-	// SetMongoCredentialsPipe and SetRedisPasswordPipe are the same two calls for a PC with no key keeper: the typed login goes to the
+	// SetRedisPasswordPipe is for a PC with no key keeper: the typed login goes to the
 	// helper over a one-time private pipe the app serves, never by file, command line or environment. delivered says the helper took it.
-	SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool, tl blackbox.MongoTLS) (databases int, delivered bool, err error)
 	SetRedisPasswordPipe(ctx context.Context, user, password string, tl blackbox.RedisTLS) (delivered bool, err error)
 }
 
@@ -237,6 +235,8 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/redis/credential", bbExact("/api/blackbox/this-pc/redis/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/credential/clear", bbExact("/api/blackbox/this-pc/redis/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential", bbExact("/api/blackbox/this-pc/mongo/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCredential(w, r) })),
+		// completeness: api-only the Test only button of the Mongo form arrives with the BL-1040 screen PR; until then the route is for the API and the tests
+		bbRoute("/api/blackbox/this-pc/mongo/test", bbExact("/api/blackbox/this-pc/mongo/test"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoTest(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential/clear", bbExact("/api/blackbox/this-pc/mongo/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/snapshot", bbExact("/api/blackbox/this-pc/snapshot"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSnapshot(w, r) })),
 		bbRoute("/api/blackbox/{id}/check", bbEntryPath("/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCheck(w, r, id) })),
@@ -384,15 +384,17 @@ type bbThisPC struct {
 
 	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
 	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.
-	MongoState         string     `json:"mongoState"`
-	MongoSay           string     `json:"mongoSay"`
-	MongoShowScript    bool       `json:"mongoShowScript"`
-	MongoAclScript     string     `json:"mongoAclScript,omitempty"`
-	MongoVersion       int        `json:"mongoVersion"`
-	MongoReplicaSet    bool       `json:"mongoReplicaSet"`
-	MongoHasCredential bool       `json:"mongoHasCredential"`
-	MongoWide          bool       `json:"mongoWide"`
-	MongoLastOK        *time.Time `json:"mongoLastOK,omitempty"`
+	MongoState                 string     `json:"mongoState"`
+	MongoSay                   string     `json:"mongoSay"`
+	MongoShowScript            bool       `json:"mongoShowScript"`
+	MongoAclScript             string     `json:"mongoAclScript,omitempty"`
+	MongoVersion               int        `json:"mongoVersion"`
+	MongoReplicaSet            bool       `json:"mongoReplicaSet"`
+	MongoHasCredential         bool       `json:"mongoHasCredential"`
+	MongoAcceptedRemote        bool       `json:"mongoAcceptedRemote"`
+	MongoAcceptedRemoteAddress string     `json:"mongoAcceptedRemoteAddress,omitempty"`
+	MongoWide                  bool       `json:"mongoWide"`
+	MongoLastOK                *time.Time `json:"mongoLastOK,omitempty"`
 	// MongoUser is the user name this app saved with the recorder's Mongo login, shown only while the recorder's own saved-at time still
 	// matches the record's. Never a password.
 	MongoUser        string `json:"mongoUser,omitempty"`
@@ -433,11 +435,13 @@ type bbListAnswer struct {
 }
 
 type bbFailure struct {
-	Error  string              `json:"error"`
-	Reason string              `json:"reason"`
-	What   string              `json:"what,omitempty"`
-	Next   string              `json:"next,omitempty"`
-	State  *blackbox.StateInfo `json:"state,omitempty"`
+	Error       string              `json:"error"`
+	Reason      string              `json:"reason"`
+	What        string              `json:"what,omitempty"`
+	Next        string              `json:"next,omitempty"`
+	State       *blackbox.StateInfo `json:"state,omitempty"`
+	Warning     string              `json:"warning,omitempty"`
+	AcceptToken string              `json:"acceptToken,omitempty"`
 	// Existing is the entry already in the list, on a duplicate.
 	Existing *bbItem `json:"existing,omitempty"`
 }

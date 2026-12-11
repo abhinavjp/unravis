@@ -36,16 +36,33 @@ type fakeSecretKeeper struct {
 	revoked    []string
 	revokeLive []bool // the context of each revoke was not cancelled
 	err        error
+	mongo      []fakeMongoHandover
+}
+
+type fakeMongoHandover struct {
+	address  string
+	settings keeper.MongoHandoverSettings
 }
 
 func (k *fakeSecretKeeper) HandoverSecret(_ context.Context, kind, user, password string) (keeper.SecretHandover, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	return k.handover(kind, user, password)
+}
+
+func (k *fakeSecretKeeper) handover(kind, user, password string) (keeper.SecretHandover, error) {
 	k.handed = append(k.handed, [3]string{kind, user, password})
 	if k.err != nil {
 		return keeper.SecretHandover{}, k.err
 	}
 	return keeper.SecretHandover{ID: redisHandoffID, Pipe: redisPipe}, nil
+}
+
+func (k *fakeSecretKeeper) HandoverMongoSecret(_ context.Context, address, user, password string, settings keeper.MongoHandoverSettings) (keeper.SecretHandover, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.mongo = append(k.mongo, fakeMongoHandover{address: address, settings: settings})
+	return k.handover("mongo", user, password)
 }
 
 func (k *fakeSecretKeeper) RevokeSecretHandover(ctx context.Context, id string) error {
@@ -105,12 +122,13 @@ type redisEnv struct {
 	log    *bytes.Buffer
 }
 
-func newRedisEnv(t *testing.T, answer string) *redisEnv {
+func newRedisEnv(t *testing.T, answer string, opts ...Option) *redisEnv {
 	t.Helper()
 	r := &redisEnv{keeper: &fakeSecretKeeper{}, elev: &recElev{answer: answer}, log: &bytes.Buffer{}}
 	pc := &blackbox.ThisPC{Elev: r.elev, Program: filepath.Join(os.TempDir(), "unravis-blackbox.exe")}
 	withKeeper := func(h *handler) { h.redisKeeper = r.keeper }
-	r.bbEnv = newBBEnvWith(t, func(d *BlackboxDeps) { d.ThisPC = pc }, WithLogger(bufLogger(r.log)), withKeeper)
+	opts = append([]Option{WithLogger(bufLogger(r.log)), withKeeper}, opts...)
+	r.bbEnv = newBBEnvWith(t, func(d *BlackboxDeps) { d.ThisPC = pc }, opts...)
 	return r
 }
 

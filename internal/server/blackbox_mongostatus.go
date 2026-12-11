@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -15,13 +16,15 @@ import (
 type bbMongoStatusDoc struct {
 	OK    bool `json:"ok"`
 	Mongo struct {
-		State         string     `json:"state"`
-		ShowScript    bool       `json:"showScript"`
-		Version       int        `json:"version"`
-		ReplicaSet    bool       `json:"replicaSet"`
-		HasCredential bool       `json:"hasCredential"`
-		Wide          bool       `json:"wide"`
-		LastOK        *time.Time `json:"lastOK"`
+		State                 string     `json:"state"`
+		ShowScript            bool       `json:"showScript"`
+		Version               int        `json:"version"`
+		ReplicaSet            bool       `json:"replicaSet"`
+		HasCredential         bool       `json:"hasCredential"`
+		AcceptedRemote        bool       `json:"acceptedRemote"`
+		AcceptedRemoteAddress string     `json:"acceptedRemoteAddress"`
+		Wide                  bool       `json:"wide"`
+		LastOK                *time.Time `json:"lastOK"`
 		// CredentialSavedAt is when the recorder sealed its Mongo login (a time, never a name). Absent from an older recorder.
 		CredentialSavedAt string `json:"credentialSavedAt"`
 	} `json:"mongo"`
@@ -80,6 +83,9 @@ func (b *blackboxHub) fillMongo(ctx context.Context, t *bbThisPC) {
 	t.MongoState, t.MongoSay = w.State, w.Say
 	t.MongoVersion = min(max(doc.Mongo.Version, 0), 999)
 	t.MongoReplicaSet, t.MongoHasCredential, t.MongoWide = doc.Mongo.ReplicaSet, doc.Mongo.HasCredential, doc.Mongo.Wide
+	if t.MongoHasCredential && doc.Mongo.AcceptedRemote && bbmongo.ValidPinnedAddress(doc.Mongo.AcceptedRemoteAddress) {
+		t.MongoAcceptedRemote, t.MongoAcceptedRemoteAddress = true, doc.Mongo.AcceptedRemoteAddress
+	}
 	t.MongoLastOK = w.LastOK
 	// The user name this app saved is shown only while the recorder's saved-at time still equals the one in the record.
 	if t.MongoHasCredential && doc.Mongo.CredentialSavedAt != "" {
@@ -121,6 +127,7 @@ func (t *bbThisPC) mongoUnknown() {
 	t.MongoShowScript, t.MongoAclScript, t.MongoVersion = false, "", 0
 	t.MongoReplicaSet, t.MongoHasCredential, t.MongoWide, t.MongoLastOK = false, false, false, nil
 	t.MongoUser = ""
+	t.MongoAcceptedRemote, t.MongoAcceptedRemoteAddress = false, ""
 }
 
 // bbMongoCheck is "Check again" for Mongo: it asks the recorder afresh, without the short reuse, and answers the this-PC block.

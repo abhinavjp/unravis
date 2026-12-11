@@ -46,7 +46,7 @@ func TestBL1040MongoHelperTLSRules(t *testing.T) {
 func TestBL1040MongoTLSReasonsHaveWords(t *testing.T) {
 	for _, r := range []string{"mongo-tls-needed", "mongo-tls-name", "mongo-tls-untrusted", "mongo-tls-invalid", "mongo-tls-refused", "mongo-ca-file", "mongo-tls-mode"} {
 		s, ok := MongoReasonWords(r)
-		if !ok || (r != "mongo-tls-invalid" && !strings.HasSuffix(s, "Nothing was saved.")) {
+		if !ok || !strings.HasSuffix(s, "Nothing was saved.") {
 			t.Errorf("%s: %q %v", r, s, ok)
 		}
 	}

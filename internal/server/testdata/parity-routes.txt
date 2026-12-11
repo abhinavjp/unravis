@@ -18,6 +18,7 @@ POST /api/blackbox/this-pc/mongo/check	ui-only	re-asks the local recorder, windo
 POST /api/blackbox/this-pc/redis/check	ui-only	re-asks the local recorder, window only
 POST /api/blackbox/this-pc/mongo/credential	ui-only	holds a secret
 POST /api/blackbox/this-pc/mongo/credential/clear	ui-only	needs the key keeper, window only
+POST /api/blackbox/this-pc/mongo/test	ui-only	holds a secret
 POST /api/blackbox/this-pc/redis/credential	ui-only	holds a secret
 POST /api/blackbox/this-pc/redis/credential/clear	ui-only	needs the key keeper, window only
 GET /api/blackbox/this-pc/record	cli	blackbox.record.get

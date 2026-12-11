@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/x/mongo/driver/auth"
 )
 
@@ -129,5 +130,76 @@ func TestIsUntrustedSeesAWrappedError(t *testing.T) {
 	}
 	if classify(ErrUntrustedListener) != ErrUntrustedListener {
 		t.Fatal("classify lost the untrusted listener")
+	}
+}
+
+// BL-1040: exercise the dialer handed to the driver, including an attempted dial to a different local member.
+func TestBL1040DriverDialerAllowsOnlyPinnedEndpoint(t *testing.T) {
+	fakeMachine(t, map[string][]string{
+		"db.example.test":    {"2001:db8::1", "203.0.113.9", "203.0.113.8"},
+		"mixed.example.test": {"127.0.0.1", "203.0.113.9"},
+	}, nil)
+	checks := 0
+	withListenerCheck(t, func(net.Conn, int) error {
+		checks++
+		return ErrUntrustedListener
+	})
+	var dials []string
+	d := newDialer()
+	d.dial = func(_ context.Context, network, address string) (net.Conn, error) {
+		dials = append(dials, network+" "+address)
+		conn, peer := net.Pipe()
+		_ = peer.Close()
+		return conn, nil
+	}
+	c := goodCredential()
+	c.AcceptedRemote = Address(c.Host, c.Port)
+	opts := clientOptionsWith(c, d)
+	if opts.Direct == nil || !*opts.Direct || opts.TLSConfig == nil || opts.TLSConfig.InsecureSkipVerify || opts.TLSConfig.ServerName != c.Host {
+		t.Fatal("the pinned client changed direct mode or certificate verification")
+	}
+	conn, err := opts.Dialer.DialContext(t.Context(), "tcp", c.AcceptedRemote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	for _, target := range []string{"other.example.test:27017", "db.example.test:27018", "127.0.0.1:27017", "mongodb+srv://db.example.test"} {
+		if conn, err := opts.Dialer.DialContext(t.Context(), "tcp", target); conn != nil || !IsUntrusted(err) {
+			t.Errorf("%s: want refusal, got %v", target, err)
+		}
+	}
+	if checks != 0 || len(dials) != 1 || dials[0] != "tcp4 203.0.113.9:27017" {
+		t.Fatalf("listener checks %d, dials %v", checks, dials)
+	}
+	c.AcceptedRemote = "other.example.test:27017"
+	if client, err := NewClient(c); client != nil || !IsUntrusted(err) {
+		t.Fatalf("a pin for another host was accepted: %v", err)
+	}
+	c.Host, c.AcceptedRemote = "mixed.example.test", "mixed.example.test:27017"
+	if conn, err := clientOptionsWith(c, d).Dialer.DialContext(t.Context(), "tcp", c.AcceptedRemote); conn != nil || !IsUntrusted(err) || checks != 1 {
+		t.Fatalf("the selected local listener did not get checked: checks=%d err=%v", checks, err)
+	}
+}
+
+// BL-1040: a different endpoint requested by the real driver cannot get a socket.
+func TestBL1040DriverRequestedDifferentMemberIsRefused(t *testing.T) {
+	c := goodCredential()
+	c.AcceptedRemote = Address(c.Host, c.Port)
+	d := newDialer()
+	var dialed atomic.Bool
+	d.dial = func(context.Context, string, string) (net.Conn, error) {
+		dialed.Store(true)
+		return nil, ErrUnreachable
+	}
+	// Simulate the driver requesting a different member by substituting its seed.
+	client, err := mongo.Connect(clientOptionsWith(c, d).SetHosts([]string{"localhost:27018"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = client.Disconnect(context.Background()) }()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := client.Ping(ctx, nil); err == nil || !d.untrusted.Load() || dialed.Load() {
+		t.Fatalf("driver dial did not fail closed: err=%v, refused=%v, opened socket=%v", err, d.untrusted.Load(), dialed.Load())
 	}
 }

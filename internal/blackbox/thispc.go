@@ -8,10 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -132,7 +130,9 @@ type HelperRequest struct {
 	MongoAuthDB       string
 	MongoAcceptWide   bool
 	// MongoTLS is --mongo-tls and --mongo-ca-file: a mode word and the PATH of a CA file (never its text).
-	MongoTLS MongoTLS
+	MongoTLS          MongoTLS
+	MongoAcceptRemote bool
+	MongoTestOnly     bool
 
 	// AppLogin is a typed Mongo or Redis login that goes to the helper over a one-time private pipe the app serves (no key keeper on this
 	// PC). It never reaches the command line: only the pipe name and the nonce do (AppPipe, AppNonce, set by do), in place of the keeper's
@@ -183,7 +183,10 @@ type HelperAnswer struct {
 	Bytes               int64  `json:"bytes"`
 	Recordings          int    `json:"recordings"`
 	Logs                int    `json:"logs"`
-	// Databases is set-mongo-credentials' count of databases the login can see; nothing else of its answer is read.
+	// RemotePinSaved reports a sealed pin written by set-mongo-credentials.
+	RemotePinSaved      bool `json:"remotePinSaved"`
+	RemoteAuditRecorded bool `json:"remoteAuditRecorded"`
+	// Databases is set-mongo-credentials' count of databases the login can see.
 	Databases int `json:"databases"`
 }
 
@@ -260,6 +263,12 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 		}
 		if req.MongoAcceptWide {
 			args = append(args, "--accept-wide")
+		}
+		if req.MongoAcceptRemote {
+			args = append(args, "--accept-remote")
+		}
+		if req.MongoTestOnly {
+			args = append(args, "--test-only")
 		}
 		if req.MongoTLS.Mode != "" {
 			args = append(args, "--mongo-tls", req.MongoTLS.Mode)
@@ -647,22 +656,30 @@ const maxMongoDatabases = 9999
 // Mongo on this PC and save them sealed. Neither is on a command line or in a file. It returns the number of databases the login can see,
 // clamped to 0..9999. An empty authDB means the helper's default.
 func (t *ThisPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool, tl MongoTLS) (int, error) {
-	if handoverID == "" {
-		return 0, &ThisPCError{Reason: ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
+	a, err := t.RunMongoCredential(ctx, HelperRequest{MongoHandoverID: handoverID, MongoHandoverPipe: keeperPipe,
+		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide, MongoTLS: tl})
+	return a.Databases, err
+}
+
+// RunMongoCredential tests or saves using the same elevated helper and one-time handover for both actions.
+func (t *ThisPC) RunMongoCredential(ctx context.Context, req HelperRequest) (HelperAnswer, error) {
+	if req.AppLogin == nil && req.MongoHandoverID == "" {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
 	}
-	address, aerr := mongoHelperAddress(address, authDB)
+	address, aerr := mongoHelperAddress(req.MongoAddress, req.MongoAuthDB)
 	if aerr == nil {
-		aerr = mongoHelperTLS(tl)
+		aerr = mongoHelperTLS(req.MongoTLS)
 	}
 	if aerr != nil {
-		return 0, aerr
+		return HelperAnswer{}, aerr
 	}
-	a, err := t.do(ctx, HelperRequest{Op: OpSetMongoCredentials, MongoHandoverID: handoverID, MongoHandoverPipe: keeperPipe,
-		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide, MongoTLS: tl})
+	req.Op, req.MongoAddress = OpSetMongoCredentials, address
+	a, err := t.do(ctx, req)
 	if err != nil {
-		return 0, err
+		return HelperAnswer{Delivered: a.Delivered}, err
 	}
-	return min(max(a.Databases, 0), maxMongoDatabases), nil
+	a.Databases = min(max(a.Databases, 0), maxMongoDatabases)
+	return a, nil
 }
 
 // MongoTLS is the encryption setting handed to the helper: Mode is "", off, system, custom or insecure; CAFile is the absolute path of
@@ -701,26 +718,16 @@ func mongoHelperAddress(address, authDB string) (string, error) {
 	if perr != nil || (authDB != "" && !bbmongo.ValidAuthDB(authDB)) {
 		return "", &ThisPCError{Reason: ReasonInvalid, Message: "The Mongo address or authentication database is not valid. Use host:port, without a user name or password."}
 	}
-	return net.JoinHostPort(host, strconv.Itoa(port)), nil
+	return bbmongo.Address(host, port), nil
 }
 
 // SetMongoCredentialsPipe is SetMongoCredentials for a PC with no key keeper: the typed login is served to the helper once over a private
 // pipe (see handover_pipe.go) instead of being fetched from the keeper. The address stays on the command line, so a forged login can only
 // be tested against this PC. delivered says whether the login was written to the helper (for the audit line); it is never the login.
 func (t *ThisPC) SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool, tl MongoTLS) (databases int, delivered bool, err error) {
-	address, aerr := mongoHelperAddress(address, authDB)
-	if aerr == nil {
-		aerr = mongoHelperTLS(tl)
-	}
-	if aerr != nil {
-		return 0, false, aerr
-	}
-	a, err := t.do(ctx, HelperRequest{Op: OpSetMongoCredentials, AppLogin: &HandoverLogin{Kind: HandoverMongo, User: user, Password: password},
+	a, err := t.RunMongoCredential(ctx, HelperRequest{AppLogin: &HandoverLogin{Kind: HandoverMongo, User: user, Password: password},
 		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide, MongoTLS: tl})
-	if err != nil {
-		return 0, a.Delivered, err
-	}
-	return min(max(a.Databases, 0), maxMongoDatabases), a.Delivered, nil
+	return a.Databases, a.Delivered, err
 }
 
 // SetRedisPasswordPipe is SetRedisPassword for a PC with no key keeper (see SetMongoCredentialsPipe). user may be empty.

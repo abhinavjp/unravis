@@ -119,9 +119,14 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               on a PC with no key keeper: take the login from Unravis's one-time
               private pipe instead. Never with the key keeper flags. Do not use
               by hand.
-              --mongo-address <host:port>  required, on this machine, no user or password
+              --mongo-address <host:port>  required, no user or password
               --auth-db <name>  authentication database (admin when empty)
               --accept-wide  accept a user with more than read-only rights
+              --accept-remote  accept the warning for another server and pin
+                  this exact address. Off and Insecure also pin its IPv4
+                  address. For a remote server, type --mongo-tls off explicitly
+                  to allow a SCRAM exchange without encryption.
+              --test-only  test the login without saving it
               --mongo-tls off|system|custom|insecure  Mongo encryption (default off:
                   no TLS). system = TLS, trust the certificates this machine
                   trusts. custom = TLS, trust only the CA file given with

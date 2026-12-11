@@ -62,28 +62,27 @@ func mongoCheck(addr, user, pw, authDb string, accept bool) (databases int, err 
 
 // mongoCheckWith is mongoCheckTLS with a plain connection.
 func mongoCheckWith(dial mongoDialer, addr, user, pw, authDb string, accept bool) (databases int, mech string, err error) {
-	return mongoCheckTLS(dial, addr, user, pw, authDb, accept, tlsChoice{})
+	host, port, err := bbmongo.ParseAddress(addr)
+	if err != nil {
+		return 0, "", err
+	}
+	return mongoCheckTLS(dial, bbmongo.Credential{Host: host, Port: port, User: user, Password: pw, AuthDB: authDb, AcceptWide: accept})
 }
 
 // mongoCheckTLS also returns the mechanism that worked, for the credential that is saved. SCRAM-SHA-256 is tried
 // first; SCRAM-SHA-1 only when the server refuses it (a server older than 4.0 has no 256). A wrong password fails both.
-func mongoCheckTLS(dial mongoDialer, addr, user, pw, authDb string, accept bool, tl tlsChoice) (databases int, mech string, err error) {
-	host, port, aerr := bbmongo.ParseAddress(addr)
-	if aerr != nil {
-		return 0, "", aerr
+func mongoCheckTLS(dial mongoDialer, cred bbmongo.Credential) (databases int, mech string, err error) {
+	if cred.AuthDB == "" {
+		cred.AuthDB = bbmongo.DefaultAuthDB
 	}
-	if authDb == "" {
-		authDb = bbmongo.DefaultAuthDB
-	}
-	if !bbmongo.ValidUser(user) || !bbmongo.ValidPassword(pw) || !bbmongo.ValidAuthDB(authDb) {
+	if !bbmongo.ValidUser(cred.User) || !bbmongo.ValidPassword(cred.Password) || !bbmongo.ValidAuthDB(cred.AuthDB) {
 		return 0, "", errMongoInvalid
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), mongoCheckTimeout)
 	defer cancel()
-	cred := bbmongo.Credential{User: user, Password: pw, Host: host, Port: port, AuthDB: authDb, AcceptWide: accept, TLSMode: tl.Mode, CACert: tl.CA}
 	for _, m := range []string{mechSHA256, mechSHA1} {
 		cred.Mech = m
-		n, cerr := checkOnce(ctx, dial, cred, accept)
+		n, cerr := checkOnce(ctx, dial, cred, cred.AcceptWide)
 		if errors.Is(cerr, errMongoRefused) && m == mechSHA256 {
 			continue
 		}
@@ -95,7 +94,7 @@ func mongoCheckTLS(dial mongoDialer, addr, user, pw, authDb string, accept bool,
 func checkOnce(ctx context.Context, dial mongoDialer, cred bbmongo.Credential, accept bool) (int, error) {
 	s, err := dial(cred)
 	if err != nil {
-		return 0, errMongoUnreachable
+		return 0, mapMongoErr(err)
 	}
 	defer s.Close(ctx)
 	if _, err := s.Run(ctx, bbmongo.CmdHello); err != nil {
