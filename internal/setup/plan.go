@@ -292,6 +292,10 @@ func (p *Plan) stopServices(ctx context.Context, t *Txn) error {
 		// a real stop failure below needs administrator rights.
 		was, err := t.StopService(name)
 		if err != nil {
+			if name == blackbox.SQLServiceName {
+				t.log("could not stop " + name + ": " + err.Error())
+				continue
+			}
 			return stopServiceError(name, err)
 		}
 		if was {
@@ -303,6 +307,8 @@ func (p *Plan) stopServices(ctx context.Context, t *Txn) error {
 	}
 	return nil
 }
+
+const sqlRepairFix = "Run setup again once the cause is fixed (a repair run restores it). If it still fails, run as administrator: unravis-blackbox remove-sql, then install-sql, run the grant it prints, then enable-sql."
 
 // restartServices starts again what stopServices stopped. An upgrade used to stop the Blackbox and leave it stopped (only an upgrade that
 // also chose Blackbox settings started it), so a recorder could sit off for hours. Now a service that ran is started again, and the
@@ -334,7 +340,7 @@ func (p *Plan) restartServices(ctx context.Context, t *Txn) error {
 		}
 		if err := t.StartService(name); err != nil {
 			if name == blackbox.SQLServiceName {
-				p.note(t, "The SQL service %s did not come back after the upgrade (%s). Run unravis-blackbox enable-sql to restore it.", blackbox.SQLServiceName, err)
+				p.note(t, "The SQL service %s did not come back after the upgrade and is not recording (%s). %s", blackbox.SQLServiceName, err, sqlRepairFix)
 			} else {
 				t.log("could not start " + name + " again: " + err.Error())
 			}
@@ -910,11 +916,24 @@ func (p *Plan) blackboxKeep(t *Txn, exe, cfgPath, keyPath string, st blackbox.Sv
 		if err := t.PlaceFile(staged, exe); err != nil {
 			return &StepError{Msg: "Could not replace the Blackbox program: " + err.Error() + ".", Fix: "Restart the PC, then run setup again.", Err: err}
 		}
-		if sqlSt, sqlErr := p.r.Sys.Svc.State(blackbox.SQLServiceName); sqlErr == nil && sqlSt != blackbox.SvcNotInstalled {
+		sqlSt, sqlErr := p.r.Sys.Svc.State(blackbox.SQLServiceName)
+		if sqlErr != nil {
+			p.sqlRestoreFailed = true
+			t.log("could not check " + blackbox.SQLServiceName + " state: " + sqlErr.Error())
+		} else if sqlSt != blackbox.SvcNotInstalled {
 			m := &blackbox.Manager{Svc: bbSvc{s: p.r.Sys.Svc, log: t.log}, Env: bbEnv{p: p, t: t, exe: exe}, Disk: p.r.Sys.Disk}
-			if _, rerr := m.RestoreSQLLaunchAfterReplace(p.Layout.BlackboxDir); rerr != nil {
+			granted, rerr := m.RestoreSQLLaunchAfterReplace(p.Layout.BlackboxDir)
+			if rerr != nil || !granted {
 				p.sqlRestoreFailed = true
-				p.note(t, "The SQL service %s did not come back after the upgrade because its launch permissions could not be restored (%s). Run unravis-blackbox enable-sql to restore it.", blackbox.SQLServiceName, rerr)
+				reason := "no matching install record"
+				if rerr != nil {
+					reason = rerr.Error()
+				}
+				if p.svcWasRunning[blackbox.SQLServiceName] {
+					p.note(t, "The SQL service %s did not come back after the upgrade and is not recording because its launch permissions could not be restored (%s). %s", blackbox.SQLServiceName, reason, sqlRepairFix)
+				} else {
+					t.log(fmt.Sprintf("could not restore launch permissions for %s (%s)", blackbox.SQLServiceName, reason))
+				}
 			}
 		}
 	}

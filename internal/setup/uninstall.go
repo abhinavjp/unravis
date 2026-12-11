@@ -59,8 +59,10 @@ func (p *Plan) leftf(format string, a ...any) {
 }
 
 func (p *Plan) blackboxPresent() bool {
-	if st, err := p.r.Sys.Svc.State(blackbox.ServiceName); err == nil && st != blackbox.SvcNotInstalled {
-		return true
+	for _, name := range []string{blackbox.ServiceName, blackbox.SQLServiceName} {
+		if st, err := p.r.Sys.Svc.State(name); err == nil && st != blackbox.SvcNotInstalled {
+			return true
+		}
 	}
 	_, cfg, _ := p.Layout.BlackboxPaths()
 	_, err := os.Stat(cfg)
@@ -105,15 +107,35 @@ func (p *Plan) blackboxName() string {
 func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 	exe, cfgPath, keyPath := p.Layout.BlackboxPaths()
 	cfg, haveCfg := p.blackboxConfig()
+	cfgValid := haveCfg && cfg.Validate() == nil
 	svc := bbSvc{s: p.r.Sys.Svc}
 	env := bbEnv{p: p, exe: exe}
 	sqlMgr := &blackbox.SQLManager{Svc: svc, Env: env}
-	m := &blackbox.Manager{Svc: svc, Env: env, Disk: p.r.Sys.Disk, SQL: sqlMgr}
-	del := p.Uninst.DeleteRecordings && haveCfg
+	m := &blackbox.Manager{Svc: svc, Env: env, Disk: p.r.Sys.Disk}
+	if cfgValid {
+		m.SQL = sqlMgr
+	}
+	del := p.Uninst.DeleteRecordings && cfgValid
 	if res, err := m.Remove(cfg, keyPath, del, p.Uninst.ConfirmRecordings); err != nil && !errors.Is(err, blackbox.ErrNotInstalled) {
 		p.leftf("Blackbox service %s (%v)", blackbox.ServiceName, err)
-	} else if res.SQLNote != "" && t != nil {
-		t.log(res.SQLNote)
+	} else if res.SQLNote != "" {
+		p.leftf("SQL service %s (%s)", blackbox.SQLServiceName, res.SQLNote)
+		if t != nil {
+			t.log(res.SQLNote)
+		}
+	}
+	if sqlSt, sqlErr := p.r.Sys.Svc.State(blackbox.SQLServiceName); sqlErr != nil {
+		p.leftf("SQL service %s (%v; run as administrator: unravis-blackbox remove-sql)", blackbox.SQLServiceName, sqlErr)
+	} else if sqlSt != blackbox.SvcNotInstalled {
+		if cfgValid {
+			sql := *sqlMgr
+			sql.DeleteData = del
+			if serr := sql.RemoveSQL(cfg, cfg.Name); serr != nil && !errors.Is(serr, blackbox.ErrNotSQLInstalled) {
+				p.leftf("SQL service %s (%v; run as administrator: unravis-blackbox remove-sql)", blackbox.SQLServiceName, serr)
+			}
+		} else {
+			p.leftf("SQL service %s (still installed; run as administrator: unravis-blackbox remove-sql)", blackbox.SQLServiceName)
+		}
 	}
 	for _, f := range []string{keyPath, cfgPath, cfgPath + ".bak", exe, filepath.Join(p.Layout.BlackboxDir, blackbox.ManagedMarkerName), filepath.Join(p.Layout.BlackboxDir, blackbox.StoppedByUserMarkerName)} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
