@@ -209,9 +209,9 @@ node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs
   "node --test tools/prototypes/test-attest.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/ci/no-real-dialogs.mjs" \
   "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
 if [ "$bad_t" = 0 ]; then
-  node tools/ci/run-tool-tests.mjs --retry-failed --nice --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet >"$tmp/t.out" 2>&1 || { bad_t=1; fail "tool tests (output of each failed command below)"; head -80 "$tmp/t.out"; }
+  node tools/ci/run-tool-tests.mjs --retry-failed --nice --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet >"$tmp/t.out" 2>&1 || { bad_t=1; fail "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
 fi
-[ "$bad_t" = 0 ] && { tail -2 "$tmp/t.out"; echo ok; }
+[ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
 pp_end
 fi
 
