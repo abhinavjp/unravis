@@ -1,0 +1,16 @@
+{
+  "about": "The Risks column of the Instant impact matrix. A package that matches a rule gets its tags and its policy. Policies only ever WIDEN what a change runs; nothing here can narrow a run. critical: the whole package and every package that imports it run in full, with the race detector. sensitive: the whole package runs in full, with the race detector (no test-level cut). Add a rule here when a new package handles keys, secrets, sessions, trust boundaries or data deletion; a package that imports one of cryptoImportsMakeSensitive is tagged crypto-import and treated as sensitive even when no rule names it.",
+  "policies": {
+    "critical": { "wholePackage": true, "dependents": "whole", "race": true },
+    "sensitive": { "wholePackage": true, "dependents": "affected", "race": true }
+  },
+  "rules": [
+    { "id": "keys-and-secrets", "tag": "security", "policy": "critical", "why": "Holds, derives or wipes keys and secrets.", "dirs": ["internal/keeper", "internal/keeperwire", "internal/masterkey", "internal/secretscrub", "internal/ops/scrub", "internal/sealedfile", "internal/casekey"] },
+    { "id": "trust-boundaries", "tag": "security", "policy": "critical", "why": "Authenticates or authorises a caller (pipes, sessions, MCP, SQL access, remote hosts).", "dirs": ["internal/pipesec", "internal/pipesrv", "internal/sessionproof", "internal/sqlaccess", "internal/mcpaudit", "internal/mcpsrv", "internal/codemode/privacy", "internal/remote/sshdirect", "internal/remote/registry", "internal/ownerlease"] },
+    { "id": "update-and-release", "tag": "security", "policy": "critical", "why": "Verifies signed updates and gates releases.", "dirs": ["internal/update", "internal/releasedash", "internal/releasehold", "tools/release/sigtool"] },
+    { "id": "case-data", "tag": "data-loss", "policy": "sensitive", "why": "Stores, encrypts, archives or erases investigation cases.", "dirs": ["internal/casestore", "internal/casestore/sqlite", "internal/store"] },
+    { "id": "connections", "tag": "security", "policy": "sensitive", "why": "Opens connections to customer databases and servers with stored credentials.", "dirs": ["internal/sqlconn", "internal/redisconn", "internal/bbmongo", "internal/bbredis", "internal/bbsql", "internal/remote/pull", "internal/remote/saltmaster"] },
+    { "id": "http-surface", "tag": "security", "policy": "sensitive", "why": "The local HTTP surface and the desktop entry point (authentication, CSRF, host checks).", "dirs": ["internal/server", "cmd/audit-explorer"] }
+  ],
+  "cryptoImportsMakeSensitive": ["crypto/aes", "crypto/cipher", "crypto/hmac", "crypto/subtle", "crypto/ed25519", "crypto/x509", "crypto/tls", "golang.org/x/crypto", "golang.org/x/crypto/argon2"]
+}
