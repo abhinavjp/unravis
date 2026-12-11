@@ -54,6 +54,18 @@ Risk tiers (`tools/instant/risk-map.json`):
 
 Tiers only widen. A change that cannot be classified runs the package, and if the package cannot be determined it runs everything. The existing `impact.mjs` package-level selection stays as the outer net: Instant may only produce a subset of what it chooses when it can prove the cut, and never a superset-free result for a file it does not understand.
 
+### First measurement of coverage precision (11 Dec 2026)
+
+`tools/instant/experiments/coverage-reach.mjs <import path>` runs every direct importer's tests with `-coverpkg=<package>` and reports, per function, how many importers execute it. First target, `internal/clock` (32 direct importers, 4 functions; median 3.6 s per importer, 641 s of test time in total on a saturated PC at 3 jobs):
+
+| function | importers that execute it |
+|---|---|
+| `offsetInLayout`, `ParseLocal` | 13 of 32 (41 %) |
+| `WindowsZone` | 3 of 32 (9 %) |
+| `BiasLocation` | 0 of 32 (no test reaches it from an importer) |
+
+Mean 7.3 of 32 (23 %). So an edit to one function of a package with many importers would run roughly a quarter of the importer packages instead of all, and an edit to an uncovered function runs none of them (its own package still runs). One package is a sample of one: the claim is "coverage selection is worth building", not a measured gain. Building the map costs a full instrumented run (minutes per importer here), so it belongs in the nightly job on GitHub runners, not on a developer machine. Not built yet: the map builder, the selector, and the recall check against full regression.
+
 ## Never silently missing a failure
 
 Selection is a claim that the skipped tests would have passed. Three mechanisms keep that claim honest:
