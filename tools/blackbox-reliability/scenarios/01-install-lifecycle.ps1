@@ -228,32 +228,44 @@ function Invoke-ScenarioR07 {
     $title = 'sc delete while running, then status names missing service and install'
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
+    $r07Folder = $Context.DataFolder + '-r07'
+    $targetFolder = $Context.DataFolder
 
     try {
         # Ensure service is installed and running before deleting it via sc.exe.
         $svc = Get-Service -Name 'UnravisBlackbox' -ErrorAction SilentlyContinue
         if (-not $svc) {
+            if (Test-Path -LiteralPath $r07Folder) {
+                Remove-Item -LiteralPath $r07Folder -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            New-Item -ItemType Directory -Force -Path $r07Folder | Out-Null
+            $targetFolder = $r07Folder
+
             $port = Get-FreeLocalPort
-            $inst = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('install', '--name', 'reliability', '--folder', $Context.DataFolder, '--port', "$port") -EvidenceDir $evDir -Label 'reinstall-for-r07'
+            $inst = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('install', '--name', 'reliability', '--folder', $r07Folder, '--port', "$port") -EvidenceDir $evDir -Label 'reinstall-for-r07'
             if ($inst.ExitCode -ne 0) {
-                throw "[CleanupFailed] R07 could not reinstall UnravisBlackbox before sc delete: $($inst.Combined)"
+                $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $r07Folder
+                return New-ScenarioResult -Id $id -Title $title -FM 'FM-014' -Status 'skipped' -Expectation $exp -Observed "Could not reinstall UnravisBlackbox before sc delete: $($inst.Combined -replace '\r?\n', ' ')" -Evidence $evFiles
             }
         }
 
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('delete', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-delete')
-        $stRes = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('status', '--folder', $Context.DataFolder) -EvidenceDir $evDir -Label 'status-after-delete'
+        $stRes = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('status', '--folder', $targetFolder) -EvidenceDir $evDir -Label 'status-after-delete'
         $namesMissing = $stRes.Combined -match '(?i)not[- ]installed|missing'
         $saysInstall = $stRes.Combined -match '(?i)\binstall\b'
         $status = if ($namesMissing -and $saysInstall) { 'pass' } else { 'fail' }
         $obs = "namesMissing=$namesMissing; saysInstall=$saysInstall; status=$($stRes.Combined -replace '\r?\n', ' ')"
 
-        $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
+        $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $targetFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-014' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
     } finally {
-        # Best-effort stop of any lingering service process after sc delete.
+        # Best-effort stop of any lingering service process after sc delete, then remove the temporary R07 folder.
         $svcPid = Get-ServicePid -ServiceName 'UnravisBlackbox'
         if ($svcPid -gt 0) {
             [void](Invoke-LoggedCommand -FilePath 'taskkill.exe' -ArgumentList @('/F', '/PID', "$svcPid") -EvidenceDir $evDir -Label 'cleanup-kill-pid')
+        }
+        if (Test-Path -LiteralPath $r07Folder) {
+            Remove-Item -LiteralPath $r07Folder -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 }

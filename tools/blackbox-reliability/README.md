@@ -33,3 +33,22 @@ Expectations are corrected after the first CI run to match observed truth on `wi
 3. Call `Save-ScenarioEvidence` to capture `sc.exe`, `icacls`, Event Log, and `status --json` / `sql-status --json` outputs.
 4. Add the scenario ID and expectation to `expectations.json` and insert the function name into `$scenarioOrder` in `Invoke-Reliability.ps1` (before destructive uninstall scenarios).
 5. Run `pwsh -NoProfile -File tools/blackbox-reliability/Test-Lib.ps1` locally to verify helper logic without touching services.
+
+## What the runs proved so far
+
+From the `blackbox-reliability-evidence` artifact of workflow runs `48809882413` and `48814566482` on `windows-2022`:
+
+- **R01 (install):** service running, recovery actions `5/15/60 s`, non-crash failure flag `TRUE`.
+- **R02 (hard kill):** restarted in `6 s`.
+- **R08 (CPU saturation 60 s):** recorder PID unchanged and `lastSample` kept advancing.
+- **R10 (update mid-run):** hash matched and recording continued.
+- **R17 (remove):** host service, SQL service, install record, and ACE all gone.
+
+Gaps confirmed on the VM:
+
+- **R03 (folder deleted while running):** manifest missing, status says no recording (`FM-040`; fixed by PR 932, which should flip R03 to `pass` after merge).
+- **R04 (corrupt settings):** service stays stopped with no visible reason (`FM-032`).
+- **R05b (stopped without marker):** status has no start hint (`FM-013`).
+- **R14 (`enable-sql` with no SQL service):** says `"The service is not installed here. Install the Blackbox first."` without naming the SQL service (`FM-007`).
+- **R12 (standard user running `install-sql`):** gets the same wrong sentence instead of `"run as administrator"` (`FM-003`).
+- **R13 (named admin with write access to program folder):** gets `"The SQL command could not be completed."` (`FM-009`, the exact sentence from the real incident).
