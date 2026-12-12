@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -563,6 +564,9 @@ func TestHelperArgsKeepSettingsOnlyOnApply(t *testing.T) {
 				t.Errorf("op=%s keep=%v: --keep-settings=%v, want %v (args=%v)", op, keep, got, want, args)
 			}
 		}
+	}
+	if runtime.GOOS != "windows" {
+		t.Skip("ApplyKeep validates a Windows drive path; the flag mapping above is checked on every platform")
 	}
 	f := &fakeElev{answer: `{"ok":true,"restarted":true}`}
 	out, err := newThisPC(f, t).ApplyKeep(t.Context(), packCfg())
