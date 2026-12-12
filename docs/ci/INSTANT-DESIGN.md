@@ -97,3 +97,19 @@ Routine docs, comment-only and already-proven changes can finish in 0.1 to 0.3 s
 3. Prepush: parallel and selected tool tests (biggest measured win), result store, coverage map and selection runner, watch mode.
 4. Playwright: changed handler to route to specs that call it, web path to area to specs, warm browser and server reuse.
 5. Mutation recall validation and persisted history.
+
+## Where it stands (12 December 2026, morning)
+
+Merged: baseline harness, matrix and Go indexer, parallel tool-test pool, memo (warm repeat skips 55 to 59 of 71 Node tool tests), coverage map with selector and mutation-recall check, scope narrowing.
+
+Measured on GitHub (the only place full-suite numbers are taken):
+
+- Coverage map: 143 of 151 test packages mapped (8 are the known Linux failures), 8,301 functions, 0.5 MB, built in 4 shards of about 2 minutes. Mutation recall on the first run: 8 sampled breakages, 0 missed, selection 1 to 15 of 151 packages. Eight samples is a smoke test, not proof; the nightly adds samples.
+- Scope narrowing (PR 963), replaying the last 60 develop merges with the new map: every Go package selected 41 → 13 times, every e2e spec 45 → 19 times. A Fast gate on a tools-only change took 155 s; PR median over the last 29 successful runs is 339 s (baseline 382 s was a different window, so no improvement is claimed from the median yet).
+
+Not built, and why:
+
+- **Go result store.** Go's own test cache already is a content-addressed result store at package level, and a result recorded on one machine is not evidence for another (OS-gated and skipped tests). A second store would add risk and only save the 0.33 s per cached package re-link, which the selector already avoids by not launching Go for unselected packages.
+- **Per-test (not per-package) selection and Playwright per-test selection.** The area-to-spec map in `impact-map.json` is already used for e2e; the replay above is its measurement. Finer selection needs per-test coverage and a warm server, which was not measured.
+- **Selector in the PR gate.** Opt-in until the nightly recall has run clean for a few nights.
+- **Final cold/warm re-measure on this PC.** Needs the desktop lock after rc.90.
