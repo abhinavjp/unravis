@@ -30,9 +30,10 @@ func engineCommand() []string {
 //
 // The wait is visible and can be limited, so a person (or a script) can tell stuck from working: the first busy look prints a
 // line, --progress-every (default 30s) repeats it with who holds the lock and how long this wait has taken, --max-wait ends the
-// wait with exit code exitLockBusy and a message naming the holder, and --no-steal never removes a lock file whose process is
-// gone: it ends the wait at once, says the lock looks stale and prints the one command that would remove it. Nothing is removed
-// on the caller's behalf.
+// wait with exit code exitLockBusy and a message naming the holder, and --no-steal never removes a lock that may still be in use:
+// a lock whose holder was killed (its process and everything it started are gone) is released, so a dead pid does not stop a
+// run; one whose holder started a program that still runs is waited for, and one that is older than the hold limit while its
+// process lives ends the wait, says the lock looks stale and prints the one command that would remove it.
 func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, environ []string) int {
 	split := len(args)
 	for i, a := range args {
@@ -50,7 +51,7 @@ func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, 
 	state := fs.String("state", "", "the CI store folder (default: under LOCALAPPDATA)")
 	maxWait := fs.Duration("max-wait", 0, "give up after waiting this long (0 = wait for ever)")
 	every := fs.Duration("progress-every", 30*time.Second, "say who holds the lock this often while waiting (0 = once)")
-	noSteal := fs.Bool("no-steal", false, "never remove a left-behind lock file: stop and print the command instead")
+	noSteal := fs.Bool("no-steal", false, "never remove a lock that may still be in use (a killed holder with nothing left running is still released)")
 	pos, err := parseInterspersed(fs, args[:split])
 	if err != nil || len(pos) != 1 {
 		if err == nil {
@@ -63,6 +64,9 @@ func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, 
 	release, err := localci.HoldExclusiveWith(ctx, resource, filepath.Join(dir, "locks"), localci.ExclusiveOptions{
 		MaxWait: *maxWait, ProgressEvery: *every, KeepStale: *noSteal,
 		OnWait: func(w localci.WaitInfo) { _, _ = fmt.Fprintln(stderr, waitLine(w)) },
+		OnRelease: func(h localci.Holder) {
+			_, _ = fmt.Fprintf(stderr, "exclusive: the holder of %q (pid %d) was killed and nothing it started is left: its lock was released.\n", resource, h.PID)
+		},
 	})
 	if err != nil {
 		var busy *localci.LockWaitError
