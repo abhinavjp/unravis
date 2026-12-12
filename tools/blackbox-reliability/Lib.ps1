@@ -460,7 +460,7 @@ function Save-ScenarioEvidence {
         $paths += $DataFolder
         $parentPath = $DataFolder
         while ($true) {
-            $parentPath = Split-Path -Parent -LiteralPath $parentPath
+            $parentPath = [System.IO.Path]::GetDirectoryName($parentPath)
             if (-not $parentPath) { break }
             $paths += $parentPath
             if ($parentPath -match '^[A-Za-z]:\\?$') { break }
