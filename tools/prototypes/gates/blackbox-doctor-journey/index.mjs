@@ -119,6 +119,6 @@ async function settleProto(page, fixture) {
 /** The built side: the check, the Windows box and the re-check that follows are the app's own and take real time on this PC. */
 async function settleBuilt(page) {
   const pop = page.locator('dialog.bb-status-pop[open]');
-  await pop.locator('[data-state="running"], [data-state="waiting"], .dc-head[aria-busy="true"]').first().waitFor({ state: 'hidden', timeout: 25000 }).catch(() => {});
+  await pop.locator('[data-state="running"], [data-state="waiting"], [data-state="verifying"], .dc-chk').first().waitFor({ state: 'hidden', timeout: 25000 }).catch(() => {});
   await page.waitForTimeout(150);
 }

@@ -167,7 +167,7 @@
   function cancel(event: Event) {
     event.preventDefault();
     event.stopPropagation();
-    const openHelp = dialog.querySelector<HTMLElement>('[aria-expanded="true"][data-act="help"]');
+    const openHelp = dialog.querySelector<HTMLElement>('[aria-expanded="true"][data-act="help"], [aria-expanded="true"][data-act="doctor-help"]');
     if (doctorOpen && doctor.state.fixing) doctor.cancelWait();
     else if (status.waiting) runner.cancelWaiting();
     else if (openHelp) { openHelp.click(); openHelp.focus(); }

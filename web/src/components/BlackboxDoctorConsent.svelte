@@ -75,7 +75,7 @@
     <p class="dc-see" data-state="not-yet">{notYet}</p>
   {/if}
   {#if text}
-    <details class="dc-fb" open={open || forced} ontoggle={(e) => { open = e.currentTarget.open; }}>
+    <details class="dc-fb" open={open || forced} ontoggle={(e) => { if (!forced) open = e.currentTarget.open; }}>
       <summary data-act="doctor-fallback" data-key={'dc-fb-' + id}>{T.copyHeading}</summary>
       <div class="dc-fb-in">
         {#if where === 'admin'}<p class="dc-see"><span class="dc-where"><Icon kind="shield" size={13} />{T.manualWhere.admin}</span> {T.copyAdminHow}</p>{/if}

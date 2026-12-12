@@ -451,7 +451,7 @@ export function parseStep(line: string, key: string): Step | null {
     const placeholder = /<[^>]+>/.test(cmd);
     const optional = /^Optional/i.test(prefix);
     return {
-      kind: action === 'set-sql-port' ? 'port' : 'fix', key, title: words.title, does: words.does, worked: words.worked, cmd, action, admin: true, where: 'admin', placeholder,
+      kind: action === 'set-sql-port' ? 'port' : 'fix', key, title: action === 'set-sql-port' ? DOC.portTitle : words.title, does: words.does, worked: words.worked, cmd, action, admin: true, where: 'admin', placeholder,
       detail: prefix && !optional && !/^For a named instance/i.test(prefix) ? prefix.replace(/\.$/, '') + '.' : undefined
     };
   }
@@ -498,6 +498,14 @@ export interface SqlMemory { seen: Record<string, boolean>; ack: boolean; refuse
 export const newSqlMemory = (): SqlMemory => ({ seen: {}, ack: false, refused: false });
 export interface SqlPlan { steps: Step[]; done: boolean[] }
 
+/** The index of the step the person should do next. A SQL list (with `done`) skips ticked steps and steps the check cannot confirm yet. */
+export function currentStep(steps: readonly Step[], done?: readonly boolean[], ends?: Record<string, FixEnd>): number {
+  const i = done
+    ? steps.findIndex((st, k) => !done[k] && !st.unknown)
+    : steps.findIndex((st) => ends?.[st.key]?.outcome !== 'done');
+  return i < 0 ? (done ? steps.length : steps.length - 1) : i;
+}
+
 /** The SQL list for this result. A step stays in the list, ticked, after the check sees it done. Mutates `mem` (what was seen, the grant note). */
 export function sqlPlan(an: Analysis, mem: SqlMemory): SqlPlan | null {
   const svc = an.by['sql-service'], rd = an.by['sql-reader'], pt = an.by['sql-port'];
@@ -507,7 +515,7 @@ export function sqlPlan(an: Analysis, mem: SqlMemory): SqlPlan | null {
     if (relevant || mem.seen[id]) { if (relevant) mem.seen[id] = true; out.push({ step, done }); }
   };
   const svcPlan = inSqlPlan(svc), rdPlan = inSqlPlan(rd), ptPlan = inSqlPlan(pt);
-  if (rd.state === 'fail' && mem.ack) { mem.ack = false; mem.refused = true; }
+  if (rd.state === 'fail' && rd.reason !== 'turned-off' && mem.ack) { mem.ack = false; mem.refused = true; }
   if (rd.state === 'ok') mem.refused = false;
   const portStep = parseStep('Run as administrator: unravis-blackbox config set probe.port <the port SQL Server listens on>', 'sql:port');
   const installStep = parseStep('Run as administrator: unravis-blackbox install-sql', 'sql:install');
@@ -515,7 +523,7 @@ export function sqlPlan(an: Analysis, mem: SqlMemory): SqlPlan | null {
   if (portStep) add('port', ptPlan, pt.state === 'ok', { ...portStep, doneText: 'The recorder knows the SQL Server port' });
   if (installStep) add('install', svcPlan && svc.reason === 'not-installed', svc.reason !== 'not-installed', { ...installStep, doneText: 'The SQL recording service is added' });
   add('grant', svcPlan || rdPlan, rd.state === 'ok', {
-    kind: 'grant', key: 'sql:grant', title: DOC.grantTitle, admin: false, where: 'ssms', unknown: rd.state !== 'fail' && rd.state !== 'ok', acked: mem.ack, refused: mem.refused && rd.state === 'fail', doneText: 'SQL Server accepts the recorder'
+    kind: 'grant', key: 'sql:grant', title: DOC.grantTitle, admin: false, where: 'ssms', unknown: (rd.state !== 'fail' && rd.state !== 'ok') || rd.reason === 'turned-off', acked: mem.ack, refused: mem.refused && rd.state === 'fail', doneText: 'SQL Server accepts the recorder'
   });
   // The approved prototype lists "Turn SQL recording on" only while the SQL service is missing or stopped; a refused sign-in alone is the grant step. A reader that is turned off still needs it.
   if (enableStep) add('enable', svcPlan || (rdPlan && rd.reason === 'turned-off'), svc.state === 'ok' && rd.reason !== 'turned-off', { ...enableStep, doneText: 'SQL recording is on' });

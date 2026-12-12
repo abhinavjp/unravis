@@ -27,15 +27,14 @@ export const deviations = [
   },
   {
     id: 'LIM-2', approved: false, limit: true,
-    note: 'NOT EXERCISED, by the contract (deviations 2, 4 and 7): the built screen now offers "Ask Windows, then run it" for all eight recorder fixes (start, install-sql, set-sql-port, update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services). What still differs: (a) the prototype\'s read-only status step ("Read the recorder status", Run it) is not a step in the built screen (it re-checks itself); (b) the steps that stay copy-only by design: the SQL grant (SSMS), sql-fetch-cert, remove-sql, and install of the recorder (done from the This PC page, not the doctor); and (c) no SQL sign-in form entry from the check. Paths that press those controls are not followed on the built side; the screens before them are compared. The real flow is covered by the e2e specs bb-doctor.spec.ts. Awaiting nachi per item.',
+    note: 'NOT EXERCISED, by the contract (deviations 2, 4 and 7): the built screen now offers "Ask Windows, then run it" for all eight recorder fixes (start, install-sql, set-sql-port, update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services), as well as "I ran it. Go on to the next step" on the SQL grant step and follow-up "Ask Windows, then run it" steps in SQL plans. What is still not exercised here: (a) the prototype\'s read-only status step ("Read the recorder status", Run it) and "Copy command: unravis-blackbox status" (not a step in the built screen; it re-checks itself); (b) in notinstalled, the install-recorder step (stays on the This PC page, not the doctor) and its sc.exe copy command; (c) in SQL plans, copy-only controls ("Copy a note for the SQL administrator"/"Copied the note", "Change the sign-in", and "Can\'t run it here" fallback clauses). Paths that press those controls are not followed on the built side; the screens before them are compared. The real flow is covered by the e2e specs bb-doctor.spec.ts. Awaiting nachi per item.',
     applies: (fixture, steps) => {
       const sqlOnly = ['sqlmissing', 'two', 'login'].includes(fixture.scen);
-      const waiting = ['notinstalled', 'disabled', 'settings'].includes(fixture.scen);
+      const waiting = ['notinstalled'].includes(fixture.scen);
       return steps.some(({ name }) => name === 'Run it' || /^Copy command: unravis-blackbox status/.test(name)
         || waiting && name === 'Ask Windows, then run it'
         || waiting && /^Copy command: sc\.exe/.test(name)
-        || sqlOnly && /^(Copy a note for the SQL administrator|Copied the note|I ran it\. Go on to the next step|Change the sign-in)$/.test(name)
-        || sqlOnly && name === 'Ask Windows, then run it' && steps.filter((s) => s.name === name).length > 1
+        || sqlOnly && /^(Copy a note for the SQL administrator|Copied the note|Change the sign-in)$/.test(name)
         || sqlOnly && /^Can't run it here/.test(name));
     }
   },
@@ -93,7 +92,7 @@ export const deviations = [
     id: 'DEV-8', approved: true /* nachi 12 Dec 2026 07:56 UTC, message cmsg_0154i2a1DFEjyop1DCimMhQM2iwimP6FAjf9ZgrNtwpP7C */,
     note: 'Contract deviation 3: after a change that timed out, the recorder says "the check below shows which", so the built screen checks again by itself (check n + 1, Try again beside Check now). The prototype waits for a press.',
     kinds: ['visible text lines', 'controls in order'],
-    pattern: /Checked just now \d\d:\d\d on web-a \(this PC\)|· check \d|"name":"(Check now|Try again)"|^"(Check now|Try again)"$/,
+    pattern: /Checked just now \d\d:\d\d on web-a \(this PC\)|Â· check \d|"name":"(Check now|Try again)"|^"(Check now|Try again)"$/,
     scope: (state) => state.fixture?.mode === 'timeout'
   },
   {

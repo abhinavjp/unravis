@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { portOk, type Step } from '../lib/blackboxDoctor';
+  import { currentStep, portOk, type Step } from '../lib/blackboxDoctor';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import { DOC as T } from '../lib/copy/blackboxDoctorCopy';
   import Consent from './BlackboxDoctorConsent.svelte';
@@ -14,10 +14,7 @@
     steps: Step[]; done?: boolean[]; isCurrent?: boolean; now: number; grantScript?: string; onSignIn?: () => void; onGuide?: () => void;
   } = $props();
   const s = doctor.state;
-  const cur = $derived.by(() => {
-    const i = steps.findIndex((st, k) => !(done?.[k]) && s.ends[st.key]?.outcome !== 'done');
-    return i < 0 ? steps.length : i;
-  });
+  const cur = $derived(currentStep(steps, done, s.ends));
   const portStep = $derived(steps.findIndex((st, k) => st.kind === 'port' && !done?.[k]));
   $effect(() => { if (isCurrent && portStep >= 0 && portStep === cur) void doctor.readPort(); });
   const consentOf = (st: Step): string => (st.action ? doctor.consentOf(st.action)?.consent : '') || (T.consentPc + (st.does ? ' ' + st.does : ''));
@@ -31,7 +28,7 @@
       <li class="dc-step is-done" data-step={st.key} data-done="true"><span class="dc-n ok" aria-hidden="true">&#10003;</span><div class="dc-st"><b>{st.doneText ?? st.title}</b><span class="dc-tiny">{T.stepDone}</span></div></li>
     {:else}
       {@const later = i > cur && isCurrent}
-      {@const here = i === cur && isCurrent}
+      {@const here = (i === cur || !!st.unknown) && isCurrent}
       <li class="dc-step" class:later data-step={st.key} data-current={here ? 'true' : undefined}>
         <span class="dc-n" aria-hidden="true">{i + 1}</span>
         {#if later}<p class="dc-tiny">{T.later(i + 1, i)}</p>{/if}

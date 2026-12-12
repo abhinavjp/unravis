@@ -354,6 +354,39 @@ test('the grant: "I ran it" with the reader still refusing reopens the step with
   assert.equal(plan.done[plan.steps.indexOf(grant)], false);
 });
 
+test('the grant: when sql-reader fails with turned-off, it stays unknown and does not flip an ack to refused', () => {
+  const mem = D.newSqlMemory();
+  const turnedOff = D.analyse(withChecks(chk('sql-service', 'fail', 'stopped', 'x', ['Run as administrator: unravis-blackbox enable-sql']), chk('sql-reader', 'fail', 'turned-off', 'SQL is off.'), chk('sql-port', 'ok')));
+  mem.ack = true;
+  const plan = D.sqlPlan(turnedOff, mem);
+  const grant = plan.steps.find((s) => s.key === 'sql:grant');
+  assert.equal(grant.unknown, true);
+  assert.equal(grant.acked, true);
+  assert.equal(grant.refused, false);
+  assert.equal(mem.ack, true);
+  assert.equal(mem.refused, false);
+});
+
+test('currentStep: a SQL plan skips done and unknown steps so the enable step is current', () => {
+  const steps = [
+    { key: 'sql:install', kind: 'fix', title: 'Add SQL service', admin: true },
+    { key: 'sql:grant', kind: 'grant', title: 'Run grant', admin: false, unknown: true },
+    { key: 'sql:enable', kind: 'fix', title: 'Turn SQL on', admin: true }
+  ];
+  assert.equal(D.currentStep(steps, [true, false, false]), 2);
+  assert.equal(D.currentStep(steps, [true, true, true]), 3);
+  assert.equal(D.currentStep(steps, undefined, { 'sql:install': { outcome: 'done' } }), 1);
+});
+
+test('port step title uses DOC.portTitle in parseStep and sqlPlan', () => {
+  const parsed = D.parseStep('Run as administrator: unravis-blackbox config set probe.port <the port SQL Server listens on>', 'sql:port');
+  assert.equal(parsed.title, W.DOC.portTitle);
+  const two = withChecks(chk('sql-service', 'fail', 'stopped', 'x', ['Run as administrator: unravis-blackbox enable-sql']), chk('sql-reader', 'skipped', 'stopped', 'x'),
+    chk('sql-port', 'fail', 'port-not-set', 'probe.port is not set.', ['Run as administrator: unravis-blackbox config set probe.port <the port SQL Server listens on>']));
+  const plan = D.sqlPlan(D.analyse(two), D.newSqlMemory());
+  assert.equal(plan.steps.find((s) => s.key === 'sql:port').title, W.DOC.portTitle);
+});
+
 /* ---------------------------------------------------------------- which checks to ask again */
 
 test('the quiet re-check asks for the failing checks and the checks that follow from them, in the server\'s order', () => {

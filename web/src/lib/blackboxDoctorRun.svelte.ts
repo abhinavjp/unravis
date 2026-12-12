@@ -100,8 +100,8 @@ export function createDoctorRun(deps: DoctorRunDeps) {
       state.repeats = prev && state.sig === sig && sig ? state.repeats + 1 : 0;
     }
     if (sig !== state.sig && state.ends) {
-      // What was found changed, so the leftover results of earlier changes (a timed-out one, a refused one) no longer describe the screen.
-      for (const key of Object.keys(state.ends)) if (state.ends[key].outcome !== 'done' || done.length) delete state.ends[key];
+      // What was found changed, so leftover results from earlier changes (including a "done" for the same step key) no longer describe the screen.
+      for (const key of Object.keys(state.ends)) delete state.ends[key];
     }
     state.sig = sig;
     if (an.bad.length) state.everBad = true;
@@ -163,9 +163,14 @@ export function createDoctorRun(deps: DoctorRunDeps) {
 
   function stopPass() { controller?.abort(); controller = undefined; state.checking = false; if (state.phase === 'running') state.phase = state.report ? 'result' : 'none'; }
 
+  /** Restarts the quiet re-check after a branch that stopped it without running a verify pass. */
+  const restartLoop = (outcome?: FixEnd['outcome']) => {
+    if (state.open && state.phase === 'result' && outcome !== 'session' && !isSettled(state.report?.checks ?? [])) loop.start();
+  };
+
   /** Ends of a change: ask again at once for the checks it moves, so the result shows without a press. */
-  async function afterChange(action: FixAction | 'full-check', verifyIds: readonly string[], ranSomething: boolean) {
-    if (!ranSomething) return;
+  async function afterChange(action: FixAction | 'full-check', verifyIds: readonly string[], ranSomething: boolean, outcome?: FixEnd['outcome']) {
+    if (!ranSomething) { restartLoop(outcome); return; }
     const own = action === 'full-check' ? [] : ACTION_CHECKS[action];
     for (const id of own) if (ADMIN_IDS.includes(id)) delete state.adminKeep[id];
     state.verifying = action;
@@ -219,7 +224,7 @@ export function createDoctorRun(deps: DoctorRunDeps) {
       // A change the person stopped waiting for can still finish: its real answer replaces the note, and the result is read either way.
       state.ends[key] = end;
       if (end.outcome === 'partial') state.partialWhat = step.title;
-      await afterChange(action, end.verify.map((v) => v.id), !['cancelled', 'not-permitted', 'refused', 'busy', 'session'].includes(end.outcome));
+      await afterChange(action, end.verify.map((v) => v.id), !['cancelled', 'not-permitted', 'refused', 'busy', 'session'].includes(end.outcome), end.outcome);
     },
     /** Stop waiting. The change is not undone and its answer is still read when it comes. */
     cancelWait() {
@@ -227,6 +232,7 @@ export function createDoctorRun(deps: DoctorRunDeps) {
       if (!f) return;
       state.fixing = undefined;
       state.ends[f.key] = endOf('stopped');
+      restartLoop();
     },
     /** The full check with Windows approval. Asked again on every press. */
     async fullCheck() {
@@ -237,8 +243,8 @@ export function createDoctorRun(deps: DoctorRunDeps) {
       loop.stop();
       const answer = await deps.api.fullCheck().catch(() => ({ kind: 'end' as const, end: endOf('network') }));
       if (state.fixing?.id === id) state.fixing = undefined;
-      if (answer.kind === 'not-built') { state.fullCheck = 'no'; return; }
-      if (answer.kind === 'end') { state.ends.fullcheck = answer.end; return; }
+      if (answer.kind === 'not-built') { state.fullCheck = 'no'; restartLoop(); return; }
+      if (answer.kind === 'end') { state.ends.fullcheck = answer.end; restartLoop(answer.end.outcome); return; }
       state.fullCheck = 'yes';
       const result = ingest(answer.report, 'elevated');
       state.phase = 'result';
