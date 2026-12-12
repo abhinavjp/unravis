@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { openStatus, stubCardStates } from '../support/bbStatus';
 import { test, expect } from '../support/fixtures';
 
-// "Check this PC" (the doctor) inside the Blackbox status pop-up. The demo has no real recorder to break, so the doctor routes are answered
+// BL-1108: "Check this PC" (the doctor) inside the Blackbox status pop-up. The demo has no real recorder to break, so the doctor routes are answered
 // here (page.route) with the shapes internal/server/blackbox_doctor*.go and blackbox_sqlport.go return. The screen, its state machine and its
 // timers are the app's own. Prototype: docs/prototypes/blackbox-doctor-journey. Contract: docs/prototypes/contracts/blackbox-doctor-journey.md.
 // BB_DOCTOR_SHOTS=<folder> saves a screenshot of every state (the owner's review folder); unset, no pictures are written.
