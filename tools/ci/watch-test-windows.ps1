@@ -10,7 +10,8 @@ param(
   [Parameter(Mandatory = $true)][string]$Log,
   [Parameter(Mandatory = $true)][string]$StopFile,
   [int]$PollMs = 50,
-  [int]$RootPid = 0
+  [int]$RootPid = 0,
+  [int]$MaxMinutes = 240
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
@@ -26,11 +27,33 @@ public static class TestWinWatch {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, uint flags, StringBuilder s, ref uint n);
+  // pid -> image ends with .test.exe. Judged once per pid (and forgotten every 30 s, so a reused pid is judged again), because the
+  // watcher polls every 50 ms and asking about every visible window each time cost ~0.6 of a core per watcher (10 Dec 2026).
+  static readonly Dictionary<uint, bool> isTest = new Dictionary<uint, bool>();
+  static DateTime cleared = DateTime.UtcNow;
+  static bool IsTestPid(uint pid) {
+    bool v;
+    if (isTest.TryGetValue(pid, out v)) return v;
+    v = false;
+    IntPtr p = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+    if (p != IntPtr.Zero) {
+      var b = new StringBuilder(1024); uint n = 1024;
+      if (QueryFullProcessImageName(p, 0, b, ref n)) v = b.ToString().EndsWith(".test.exe", StringComparison.OrdinalIgnoreCase);
+      CloseHandle(p);
+      isTest[pid] = v; // an unreadable process is retried next poll
+    }
+    return v;
+  }
+  // Visible top-level windows owned by a *.test.exe process: { hwnd, pid, class, title }.
   public static List<string[]> Visible() {
     var r = new List<string[]>();
+    if ((DateTime.UtcNow - cleared).TotalSeconds > 30) { isTest.Clear(); cleared = DateTime.UtcNow; }
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
       uint pid; GetWindowThreadProcessId(h, out pid);
+      if (!IsTestPid(pid)) return true;
       var t = new StringBuilder(256); GetWindowText(h, t, 256);
       var c = new StringBuilder(256); GetClassName(h, c, 256);
       r.Add(new[] { h.ToInt64().ToString(), pid.ToString(), c.ToString(), t.ToString() });
@@ -68,18 +91,24 @@ function Test-UnderRoot([int]$ProcId) {
   return $cur -eq $RootPid
 }
 $seen = @{}
+$skip = @{} # windows already judged not to be a test's: never ask Get-Process about them again (that was ~0.8 of a core per watcher)
+$stopDir = Split-Path -Parent $StopFile
+$deadline = (Get-Date).AddMinutes($MaxMinutes)
 if ($RootPid -gt 0 -and -not (Get-Process -Id $RootPid -ErrorAction SilentlyContinue)) { exit 0 }
 Set-Content -LiteralPath ($StopFile + '.ready') -Value 'ready' # the gate waits for this before it starts the tests
 while (-not (Test-Path -LiteralPath $StopFile)) {
   # The gate that started this is gone (Ctrl-C, a dead shell): stop, so an aborted run never leaves a watcher behind.
   if ($RootPid -gt 0 -and -not (Get-Process -Id $RootPid -ErrorAction SilentlyContinue)) { break }
+  # Orphan guard (10 Dec 2026: ten watchers of deleted runs spun for days): the run folder is gone or the watcher is too old.
+  if (-not (Test-Path -LiteralPath $stopDir) -or (Get-Date) -gt $deadline) { break }
   $now = [TestWinWatch]::Visible()
   # Windows reuses a window handle after the window is destroyed: forget the ones that are gone.
   $live = @{}; foreach ($w in $now) { $live[$w[0]] = $true }
   foreach ($k in @($seen.Keys)) { if (-not $live.ContainsKey($k)) { $seen.Remove($k) } }
+  foreach ($k in @($skip.Keys)) { if (-not $live.ContainsKey($k)) { $skip.Remove($k) } }
   foreach ($w in $now) {
     $hwnd = $w[0]; $procId = [int]$w[1]
-    if ($seen.ContainsKey($hwnd)) { continue }
+    if ($seen.ContainsKey($hwnd) -or $skip.ContainsKey($hwnd)) { continue }
     $exe = $null
     try { $exe = (Get-Process -Id $procId -ErrorAction Stop).Path } catch { }
     if ($exe -and $exe -match '\.test\.exe$') {
@@ -87,8 +116,8 @@ while (-not (Test-Path -LiteralPath $StopFile)) {
       if (-not (Test-UnderRoot $procId)) { continue }
       Add-Content -LiteralPath $Log -Value ("{0}|{1}|{2}|{3}" -f $procId, (Split-Path $exe -Leaf), $w[2], $w[3])
       [TestWinWatch]::Close([long]$hwnd)
-    }
+    } elseif ($exe) { $skip[$hwnd] = $true }
   }
   Start-Sleep -Milliseconds $PollMs
 }
-Set-Content -LiteralPath ($StopFile + '.done') -Value 'done' # normal end: the gate reads a missing file as a watcher that died
+if (Test-Path -LiteralPath $stopDir) { Set-Content -LiteralPath ($StopFile + '.done') -Value 'done' } # normal end: the gate reads a missing file as a watcher that died
