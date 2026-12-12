@@ -214,6 +214,7 @@
     "POST /api/sql-connections/access": {"ui":"Home > Case home > Connections"},
     "POST /api/sql-connections/test": {"ui":"Home > Case home > Connections"},
     "POST /api/ui/presence": {"internal":"the page tells the app a window is open, so the app can quit when the last closes; no click"},
+    "POST /api/ui/returned": {"internal":"the open page proves the restarted app is the same one before it reloads after an update; no click"},
     "POST /api/update-check": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
     "POST /api/update/download": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
     "POST /api/update/install": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},

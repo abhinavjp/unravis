@@ -1,4 +1,5 @@
-import { isNetworkError } from './copy/startupCopy';
+import { isNetworkError } from './copy/startupCopy';
+import { UPD_TEXT } from './copy/updatesCopy';
 import { isUnreachableError } from './copy/unreachableCopy';
 
 // When an update restarts Unravis, the app comes back on a new address with a new session, so the page that pressed the button can no
@@ -27,3 +28,22 @@ export function lostServer(cause: unknown): boolean {
   const status = cause && typeof cause === 'object' ? (cause as { status?: unknown }).status : undefined;
   return code === 'no_session' || status === 401;
 }
+
+/** How often the page asks whether the app is back, once an update has taken it down. */
+export const RECOVER_CHECK_MS = 2000;
+
+/** How long the page waits for the app to come back at the same address before it says the app opened in a new window. */
+export const RESTART_WAIT_MS = 90_000;
+
+/** Shown in the update bar while the page waits for the restart. */
+export const RESTARTING_NOTE = UPD_TEXT.restartingSub;
+
+/** What the app said when it came back, as this page sees it: back (same address and session), refused (something else answers there) or down. */
+export type ReturnProbe = 'back' | 'refused' | 'down';
+
+/** Reads the answer of the "is it back" call. Pure, so the rule is testable: a 2xx is the app, a 401 is another run, anything else is not yet. */
+export function readReturnStatus(status: number): ReturnProbe {
+  if (status >= 200 && status < 300) return 'back';
+  if (status === 401) return 'refused';
+  return 'down';
+}
