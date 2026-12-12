@@ -54,6 +54,18 @@ Risk tiers (`tools/instant/risk-map.json`):
 
 Tiers only widen. A change that cannot be classified runs the package, and if the package cannot be determined it runs everything. The existing `impact.mjs` package-level selection stays as the outer net: Instant may only produce a subset of what it chooses when it can prove the cut, and never a superset-free result for a file it does not understand.
 
+### What is built (12 Dec 2026)
+
+`tools/instant/covmap/`:
+
+- `build.mjs` runs each Go test package once with `-coverpkg=<module>/...` and records the functions it executed (package-level granularity, not per test). A package whose run fails or times out is "unmapped". Heavy: it runs in the `Instant coverage map` workflow (nightly, four shards), never on a developer machine.
+- `select.mjs` diffs the working tree against the commit the map was built at and returns the test packages to run: the packages whose recorded coverage includes a changed function, the changed package itself, and, widened, the importers of anything coverage cannot map (types, consts, vars, init order, build constraints, imports, embeds), every unmapped package and every package whose tests start child processes when it imports changed code, and the importers of a critical-tier package. It steps aside (exit 3, "fallback") on a non-Go change, a commit missing from the clone, an unparseable file, or another module. A comment-only edit selects nothing.
+- `recall.mjs` is the check that the selection cannot silently miss a failure: it breaks sampled functions with a panic, runs an oracle (every test package on GitHub, the reverse-import closure locally) and fails if any package that fails is outside the selection. The workflow runs it nightly after the map.
+- `fetch.mjs` downloads the latest map. `test-covmap.mjs` proves all of it on a small real Go module (17 checks).
+- `tools/instant/linux-leg.mjs` runs a Node tool test in a Linux container with the CI's Node version, because the PC is Windows and the CI is Linux.
+
+Not wired into prepush or the pull request gate yet: the selector is opt-in until the nightly recall has run clean for a while.
+
 ### First measurement of coverage precision (11 Dec 2026)
 
 `tools/instant/experiments/coverage-reach.mjs <import path>` runs every direct importer's tests with `-coverpkg=<package>` and reports, per function, how many importers execute it. First target, `internal/clock` (32 direct importers, 4 functions; median 3.6 s per importer, 641 s of test time in total on a saturated PC at 3 jobs):

@@ -1,0 +1,137 @@
+name: Instant coverage map
+
+# Builds the coverage map (tools/instant/covmap): for every Go test package, which functions its tests execute anywhere in the module,
+# then checks it by mutation recall: break a few sampled functions and confirm every package that fails is in the selection.
+# Nightly, by hand, and on a pull request that changes it. Nothing in a pull request depends on it yet (the selector is opt-in and falls back to the existing scope), and the
+# release gates still run everything. The map is the artifact "covmap" (7 days); a recall miss fails the run and names the function.
+on:
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: 'Mutations per recall job'
+        default: '2'
+  schedule:
+    - cron: '17 3 * * *'
+  # A change to the map tools or to this file runs it once, so the numbers are seen before the nightly run exists on the default branch.
+  pull_request:
+    paths:
+      - 'tools/instant/covmap/**'
+      - '.github/workflows/instant-covmap.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instant-covmap-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CGO_ENABLED: "0"
+  # The two tests the pull request gate skips because they hang on Linux (see fast-gate.yml).
+  SKIP_TESTS: '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$'
+
+jobs:
+  build:
+    name: map (${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+
+      - name: Build this shard of the map
+        run: node tools/instant/covmap/build.mjs --shard ${{ matrix.shard }}/4 --jobs 2 --skip "$SKIP_TESTS" --out "map-part-${{ matrix.shard }}.json"
+
+      - name: Upload the part
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: covmap-part-${{ matrix.shard }}
+          path: map-part-${{ matrix.shard }}.json
+          retention-days: 2
+
+  merge:
+    name: map (merged)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+
+      - name: Download the parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: covmap-part-*
+          path: parts
+          merge-multiple: true
+
+      - name: Merge
+        run: node tools/instant/covmap/build.mjs --merge parts/map-part-1.json parts/map-part-2.json parts/map-part-3.json parts/map-part-4.json --out covmap.json
+
+      - name: Upload the map
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: covmap
+          path: covmap.json
+          retention-days: 7
+
+  recall:
+    name: recall (${{ matrix.seed }})
+    needs: merge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1, 2, 3, 4]
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+
+      - name: Download the map
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: covmap
+
+      - name: Mutation recall against every test package
+        run: node tools/instant/covmap/recall.mjs --map covmap.json --samples "${{ inputs.samples || '2' }}" --seed ${{ matrix.seed }} --oracle all --jobs 2 --out recall-${{ matrix.seed }}.json
+
+      - name: Upload the recall result
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: covmap-recall-${{ matrix.seed }}
+          path: recall-${{ matrix.seed }}.json
+          retention-days: 14
+          if-no-files-found: ignore

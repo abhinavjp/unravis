@@ -50,7 +50,7 @@ export function buildGraph(files, modulePath) {
   const importers = new Map();
   for (const [dir, set] of pkgImports) for (const d of set) { let s = importers.get(d); if (!s) importers.set(d, s = new Set()); s.add(dir); }
 
-  return { decls, byDirName, methodsByName, tests, importers, dirs, dirByImport, modulePath };
+  return { decls, byDirName, methodsByName, tests, importers, dirs, dirByImport, modulePath, pkgImports };
 }
 
 /** Packages that import `dir`, directly or not (not including dir itself). */
