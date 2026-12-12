@@ -452,6 +452,61 @@ function Save-ScenarioEvidence {
     }
     Set-Content -LiteralPath (Join-Path $EvidenceDir 'icacls.txt') -Value ($aclOut -join "`n") -Encoding utf8
     $files.Add('icacls.txt')
+    # Capture ownership and ACL chain for the data folder and its parents.
+    if ($DataFolder) {
+        $chainLines = [System.Collections.Generic.List[string]]::new()
+        $paths = @()
+        $paths += Join-Path $DataFolder 'sql'
+        $paths += $DataFolder
+        $parentPath = $DataFolder
+        while ($true) {
+            $parentPath = Split-Path -Parent -LiteralPath $parentPath
+            if (-not $parentPath) { break }
+            $paths += $parentPath
+            if ($parentPath -match '^[A-Za-z]:\\?$') { break }
+        }
+        foreach ($p in $paths) {
+            $chainLines.Add("=== $p ===")
+            if (-not (Test-Path -LiteralPath $p)) {
+                $chainLines.Add('does not exist')
+                $chainLines.Add('')
+                continue
+            }
+            try {
+                $owner = (Get-Acl -LiteralPath $p).Owner
+            } catch {
+                $owner = "error: $($_.Exception.Message)"
+            }
+            try {
+                $attrs = (Get-Item -LiteralPath $p -Force).Attributes
+            } catch {
+                $attrs = "error: $($_.Exception.Message)"
+            }
+            $chainLines.Add("owner: $owner")
+            $chainLines.Add("attributes: $attrs")
+            $icaclsRes = Invoke-LoggedCommand -FilePath 'icacls.exe' -ArgumentList @($p)
+            $chainLines.Add($icaclsRes.Combined)
+            $chainLines.Add('')
+            if ($p -eq (Join-Path $DataFolder 'sql')) {
+                try {
+                    $children = Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop
+                    foreach ($c in $children) {
+                        try {
+                            $cOwner = (Get-Acl -LiteralPath $c.FullName).Owner
+                        } catch {
+                            $cOwner = "error: $($_.Exception.Message)"
+                        }
+                        $chainLines.Add("child: $($c.Name) attributes=$($c.Attributes) owner=$cOwner")
+                    }
+                } catch {
+                    $chainLines.Add("error listing children: $($_.Exception.Message)")
+                }
+                $chainLines.Add('')
+            }
+        }
+        Set-Content -LiteralPath (Join-Path $EvidenceDir 'datafolder-chain.txt') -Value ($chainLines -join "`n") -Encoding utf8
+        $files.Add('datafolder-chain.txt')
+    }
 
     $sources = @('UnravisBlackbox', 'UnravisBlackboxSql', 'Service Control Manager')
     $sinceLocal = $RunStartUtc.ToLocalTime()
