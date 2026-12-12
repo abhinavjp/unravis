@@ -160,7 +160,21 @@ func TestFixCatalogueMetadataAndCopy(t *testing.T) {
 	}
 }
 
-// BL-1109: every fix action is covered here and in TestRunFixRefusals (outcomes, refusals, cooldown, audit line).
+// TestBL1109EveryFixCarriesItsGuards is the named proof for BL-1109: all eight
+// fix actions exist and each has a title and a plain-words consent sentence
+// (the outcomes, refusals, cooldown and audit line are in the tests below).
+func TestBL1109EveryFixCarriesItsGuards(t *testing.T) {
+	cat := FixCatalogue()
+	if len(cat) != 8 {
+		t.Fatalf("len(FixCatalogue()) = %d, want 8", len(cat))
+	}
+	for _, f := range cat {
+		if f.Action == "" || f.Title == "" || f.Consent == "" {
+			t.Errorf("fix %+v is missing its action, title or consent text", f)
+		}
+	}
+}
+
 func TestRunFixOutcomesForEveryAction(t *testing.T) {
 	actions := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings, FixEnableSQL, FixRepairService, FixRepairSQLService}
 	cases := []struct {
