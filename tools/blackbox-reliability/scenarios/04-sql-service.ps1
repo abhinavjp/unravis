@@ -99,7 +99,9 @@ function Save-InstallSqlFailureFacts {
     # Owner and ACL of every ancestor of the SQL data folder: the lock step refuses a folder whose owner or ancestors it cannot prove (BL-1106).
     $anc = $Context.DataFolder
     while ($anc -and (Test-Path -LiteralPath $anc)) {
-        [void](Invoke-LoggedCommand -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Command', "`$a = Get-Acl -LiteralPath '$anc'; 'owner=' + `$a.Owner; `$a.AccessToString") -EvidenceDir $EvidenceDir -Label "$Label-facts-acl-owner")
+        [void](Invoke-LoggedCommand -FilePath 'icacls.exe' -ArgumentList @($anc) -EvidenceDir $EvidenceDir -Label "$Label-facts-ancestor-icacls")
+        $ancParent = Split-Path -Path $anc -Parent
+        if ($ancParent) { [void](Invoke-LoggedCommand -FilePath 'cmd.exe' -ArgumentList @('/c', 'dir', '/a', '/q', $ancParent) -EvidenceDir $EvidenceDir -Label "$Label-facts-ancestor-owner-listing") }
         $parent = Split-Path -Path $anc -Parent
         if (-not $parent -or $parent -eq $anc) { break }
         $anc = $parent
