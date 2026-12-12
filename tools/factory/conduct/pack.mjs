@@ -138,8 +138,8 @@ export async function pack({ level, directory, out = defaultOut, rule = 'seven-d
     let result = run(process.execPath, ['--test', 'tools/factory/dispatch'], root);
     // Node 22 treats a directory argument as a module. Retry only that specific
     // loader failure, with the dispatcher test files explicitly enumerated.
-    if (result.status !== 0 && /Cannot find module .*tools[\\/]factory[\\/]dispatch['"]/u.test(result.stdout ?? '') &&
-        /^# Subtest: tools[\\/]factory[\\/]dispatch\s*$/mu.test(result.stdout ?? '')) {
+    if (result.status !== 0 && /Cannot find module .*tools[\\/]+factory[\\/]+dispatch['"]/u.test(result.stdout ?? '') &&
+        /^# Subtest: tools[\\/]+factory[\\/]+dispatch\s*$/mu.test(result.stdout ?? '')) {
       const folder = path.join(root, 'tools/factory/dispatch');
       const files = fs.readdirSync(folder, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile() && (/^test-.*\.mjs$/u.test(entry.name) || /\.test\.mjs$/u.test(entry.name)))

@@ -46,10 +46,10 @@
       "recover": "none",
       "surface": "generic sentence",
       "test": "none (fakes)",
-      "gap": "Likely extra trigger of the incident; UNVERIFIED on a real box",
+      "gap": "none: a standard user is told to run in an administrator PowerShell",
       "sev": "high",
-      "status": "S3",
-      "proof": "S5: run each verb as a standard user, expect the 'run elevated' sentence OBSERVED (hosted windows-2022 run 48824798082, R12): a standard user gets \"service is not installed here\" instead of the real reason.",
+      "status": "fixed rc90 (PR 941)",
+      "proof": "S5: R12 passes on hosted windows-2022 (run 48897464803): exit 1, saysElevated=True, \"... Run unravis-blackbox setup-sql --windows-signin in an administrator PowerShell.\"",
       "refs": "main.go:823,836,846,962-968"
     },
     {

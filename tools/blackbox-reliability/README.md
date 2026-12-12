@@ -51,5 +51,5 @@ Gaps confirmed on the VM:
 - **R04b (corrupt settings at minute zero):** the copy from 90 s of healthy running is deleted first; the recorder must still start from the settings copy kept for Scan this PC and leave the same `settings-fallback` note (`FM-032`).
 - **R05b (stopped without marker):** status has no start hint (`FM-013`).
 - **R14 (`enable-sql` with no SQL service):** says `"The service is not installed here. Install the Blackbox first."` without naming the SQL service (`FM-007`).
-- **R12 (standard user running `install-sql`):** gets the same wrong sentence instead of `"run as administrator"` (`FM-003`).
+- **R12 (standard user running `install-sql`):** fixed by PR 941 (rc.90): the answer now says to run in an administrator PowerShell (`FM-003`). Observed on the hosted run of PR 950 (run 48897464803): `saysElevated=True`.
 - **R13 (named admin with write access to program folder):** gets `"The SQL command could not be completed."` (`FM-009`, the exact sentence from the real incident).
