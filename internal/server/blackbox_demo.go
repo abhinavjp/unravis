@@ -811,6 +811,22 @@ func (p *simPC) EnableSQL(ctx context.Context) (blackbox.SQLSetupOutcome, error)
 	return blackbox.SQLSetupOutcome{Started: true}, nil
 }
 
+// RepairService pretends to set the service to start by itself. Nothing is changed.
+func (p *simPC) RepairService(ctx context.Context) (blackbox.RepairOutcome, error) {
+	if err := p.enter(ctx, "repair-service"); err != nil {
+		return blackbox.RepairOutcome{}, err
+	}
+	return blackbox.RepairOutcome{}, nil
+}
+
+// RepairSQLService pretends to set the service to start by itself. Nothing is changed.
+func (p *simPC) RepairSQLService(ctx context.Context) (blackbox.RepairOutcome, error) {
+	if err := p.enter(ctx, "repair-sql-service"); err != nil {
+		return blackbox.RepairOutcome{}, err
+	}
+	return blackbox.RepairOutcome{}, nil
+}
+
 // SetupSQL pretends to turn SQL collection on. Nothing is installed and no file is read.
 func (p *simPC) SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (blackbox.SQLSetupOutcome, error) {
 	if err := p.enter(ctx, "setup-sql"); err != nil {

@@ -533,6 +533,18 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			return exitUsage
 		}
 	}
+	if cmd == "repair-service" || cmd == "repair-sql-service" {
+		bad := ""
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name != "json" && bad == "" {
+				bad = f.Name
+			}
+		})
+		if bad != "" {
+			_, _ = fmt.Fprintf(stderr, "%s does not take --%s\n", cmd, bad)
+			return exitUsage
+		}
+	}
 	if cmd == "config-set" || cmd == "config-validate" {
 		cfgWords = append(cfgWords, fs.Args()...)
 	} else if fs.NArg() > 0 {
@@ -573,7 +585,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 				return filepath.Join(progDir, name)
 			}
 		}
-		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "enable-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
+		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "enable-sql" || cmd == "repair-service" || cmd == "repair-sql-service" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
 			cmd == "set-redis-password" || cmd == "clear-redis-password" || cmd == "set-redis-tls" ||
 			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" || cmd == "doctor" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
@@ -931,6 +943,26 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return ans.ok("The "+blackbox.SQLServiceName+" service is enabled and running. It reads SQL Server figures.",
 			map[string]any{"service": blackbox.SQLServiceName, "started": true, "warnings": warnings})
+	case "repair-service":
+		res, err := d.mgr.RepairService()
+		if err != nil {
+			return ans.fail(err)
+		}
+		text := "The service now starts by itself and restarts after a failure."
+		if !res.StartChanged && !res.RecoveryChanged {
+			text = "The service already was set up that way, so nothing was changed."
+		}
+		return ans.ok(text, map[string]any{"service": blackbox.ServiceName, "startChanged": res.StartChanged, "recoveryChanged": res.RecoveryChanged})
+	case "repair-sql-service":
+		res, err := d.sqlMgr.RepairSQLService()
+		if err != nil {
+			return ans.failSQL(err)
+		}
+		text := "The service now starts by itself and restarts after a failure."
+		if !res.StartChanged && !res.RecoveryChanged {
+			text = "The service already was set up that way, so nothing was changed."
+		}
+		return ans.ok(text, map[string]any{"service": blackbox.SQLServiceName, "startChanged": res.StartChanged, "recoveryChanged": res.RecoveryChanged})
 	case "remove-sql":
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {

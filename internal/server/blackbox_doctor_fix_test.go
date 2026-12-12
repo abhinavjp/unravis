@@ -16,23 +16,29 @@ import (
 )
 
 type fixFakePC struct {
-	mu             sync.Mutex
-	startCalls     int
-	applyCalls     []blackbox.Config
-	applyKeepCalls []blackbox.Config
-	updateCalls    int
-	setupCalls     int
-	setupWin       bool
-	setupEnable    bool
-	enableSQLCalls int
+	mu                    sync.Mutex
+	startCalls            int
+	applyCalls            []blackbox.Config
+	applyKeepCalls        []blackbox.Config
+	updateCalls           int
+	setupCalls            int
+	setupWin              bool
+	setupEnable           bool
+	enableSQLCalls        int
+	repairServiceCalls    int
+	repairSQLServiceCalls int
 
-	startErr     error
-	applyErr     error
-	updateErr    error
-	setupErr     error
-	enableSQLErr error
+	startErr            error
+	applyErr            error
+	updateErr           error
+	setupErr            error
+	enableSQLErr        error
+	repairServiceErr    error
+	repairSQLServiceErr error
 
-	updateOut blackbox.UpdateOutcome
+	updateOut           blackbox.UpdateOutcome
+	repairServiceOut    blackbox.RepairOutcome
+	repairSQLServiceOut blackbox.RepairOutcome
 
 	startEntered chan struct{}
 	startGate    chan struct{}
@@ -102,6 +108,20 @@ func (f *fixFakePC) EnableSQL(context.Context) (blackbox.SQLSetupOutcome, error)
 	return blackbox.SQLSetupOutcome{Started: true}, f.enableSQLErr
 }
 
+func (f *fixFakePC) RepairService(context.Context) (blackbox.RepairOutcome, error) {
+	f.mu.Lock()
+	f.repairServiceCalls++
+	f.mu.Unlock()
+	return f.repairServiceOut, f.repairServiceErr
+}
+
+func (f *fixFakePC) RepairSQLService(context.Context) (blackbox.RepairOutcome, error) {
+	f.mu.Lock()
+	f.repairSQLServiceCalls++
+	f.mu.Unlock()
+	return f.repairSQLServiceOut, f.repairSQLServiceErr
+}
+
 func (f *fixFakePC) ClearSQLLogin(context.Context) error { return nil }
 
 func (f *fixFakePC) SetupSQLHandover(context.Context, string, string, bool) (blackbox.SQLSetupOutcome, error) {
@@ -154,8 +174,8 @@ func TestBBDoctorFixesCatalogue(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Fixes) != 6 {
-		t.Fatalf("len(fixes)=%d, want 6", len(out.Fixes))
+	if len(out.Fixes) != 8 {
+		t.Fatalf("len(fixes)=%d, want 8", len(out.Fixes))
 	}
 	wantOrder := []blackbox.FixAction{
 		blackbox.FixStartRecorder,
@@ -164,6 +184,8 @@ func TestBBDoctorFixesCatalogue(t *testing.T) {
 		blackbox.FixUpdateRecorder,
 		blackbox.FixApplySettings,
 		blackbox.FixEnableSQL,
+		blackbox.FixRepairService,
+		blackbox.FixRepairSQLService,
 	}
 	for i, want := range wantOrder {
 		if out.Fixes[i].Action != want {
@@ -725,5 +747,88 @@ func TestBBDoctorFixCooldownAfterCancel(t *testing.T) {
 	}
 	if pc.startCalls != 2 {
 		t.Fatalf("third startCalls=%d, want 2", pc.startCalls)
+	}
+}
+
+func TestBBDoctorFixRepairServices(t *testing.T) {
+	for _, svc := range []struct {
+		action  string
+		checkID string
+		doctor  func(reason, state string) func(context.Context) ([]byte, error)
+		calls   func(*fixFakePC) int
+	}{
+		{
+			action:  "repair-service",
+			checkID: blackbox.CheckHostService,
+			doctor:  hostServiceDoctor,
+			calls:   func(pc *fixFakePC) int { return pc.repairServiceCalls },
+		},
+		{
+			action:  "repair-sql-service",
+			checkID: blackbox.CheckSQLService,
+			doctor:  installSQLDoctor,
+			calls:   func(pc *fixFakePC) int { return pc.repairSQLServiceCalls },
+		},
+	} {
+		for _, reason := range []string{blackbox.DoctorReasonStartDisabled, blackbox.DoctorReasonNoRestartOnFailure} {
+			t.Run(svc.action+"/allowed-"+reason, func(t *testing.T) {
+				pc := &fixFakePC{
+					repairServiceOut:    blackbox.RepairOutcome{StartChanged: true, RecoveryChanged: true},
+					repairSQLServiceOut: blackbox.RepairOutcome{StartChanged: true, RecoveryChanged: true},
+				}
+				h := newFixTestHandler(BlackboxDeps{
+					ThisPC: pc,
+					Doctor: svc.doctor(reason, "fail"),
+				})
+				rec := postFixRequest(h, `{"action":"`+svc.action+`"}`)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+				}
+				var ans bbDoctorFixAnswer
+				if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+					t.Fatal(err)
+				}
+				if ans.Result.Outcome != blackbox.FixDone && ans.Result.Outcome != blackbox.FixPartial {
+					t.Fatalf("unexpected result: %+v", ans.Result)
+				}
+				if svc.calls(pc) != 1 {
+					t.Fatalf("repair calls = %d, want 1", svc.calls(pc))
+				}
+			})
+		}
+
+		for _, tc := range []struct {
+			name       string
+			doctor     func(context.Context) ([]byte, error)
+			wantReason string
+		}{
+			{"nil-doctor", nil, "state-unknown"},
+			{"doctor-error", func(context.Context) ([]byte, error) { return nil, errors.New("down") }, "state-unknown"},
+			{"doctor-garbage", func(context.Context) ([]byte, error) { return []byte("nope"), nil }, "state-unknown"},
+			{"missing-check", func(context.Context) ([]byte, error) {
+				return []byte(`{"version":"1","verdict":"healthy","checks":[{"id":"recording","state":"ok","say":"x"}]}`), nil
+			}, "state-unknown"},
+			{"state-unreadable", svc.doctor(blackbox.DoctorReasonStateUnreadable, "skipped"), "state-unknown"},
+			{"timed-out", svc.doctor(blackbox.DoctorReasonTimedOut, "skipped"), "state-unknown"},
+			{"not-installed", svc.doctor(blackbox.DoctorReasonNotInstalled, "fail"), "not-installed"},
+			{"healthy", svc.doctor("", "ok"), "already-fine"},
+			{"stopped", svc.doctor(blackbox.DoctorReasonStopped, "fail"), "already-fine"},
+		} {
+			t.Run(svc.action+"/refused-"+tc.name, func(t *testing.T) {
+				pc := &fixFakePC{}
+				h := newFixTestHandler(BlackboxDeps{ThisPC: pc, Doctor: tc.doctor})
+				rec := postFixRequest(h, `{"action":"`+svc.action+`"}`)
+				var ans bbDoctorFixAnswer
+				if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+					t.Fatal(err)
+				}
+				if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != tc.wantReason {
+					t.Fatalf("want refused/%s, got %+v", tc.wantReason, ans.Result)
+				}
+				if pc.repairServiceCalls != 0 || pc.repairSQLServiceCalls != 0 {
+					t.Fatalf("helper called on refusal: host=%d sql=%d", pc.repairServiceCalls, pc.repairSQLServiceCalls)
+				}
+			})
+		}
 	}
 }

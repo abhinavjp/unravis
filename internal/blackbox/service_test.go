@@ -22,6 +22,9 @@ type fakeSvc struct {
 	stuck      bool // Start leaves the service pending
 	onStart    func()
 	failStarts int // the next this many Start calls fail
+	repairRes  RepairResult
+	repairErr  error
+	repaired   []string
 }
 
 func (f *fakeSvc) State(string) (SvcState, error) { return f.state, nil }
@@ -58,6 +61,12 @@ func (f *fakeSvc) Delete(string) error {
 	f.calls = append(f.calls, "delete")
 	f.state = SvcNotInstalled
 	return nil
+}
+
+func (f *fakeSvc) Repair(name string) (RepairResult, error) {
+	f.calls = append(f.calls, "repair")
+	f.repaired = append(f.repaired, name)
+	return f.repairRes, f.repairErr
 }
 func (f *fakeSvc) did(c string) int {
 	n := 0
@@ -1204,4 +1213,72 @@ func TestSnapshotSaysWhenTheLogScanWasCutShort(t *testing.T) {
 	if err != nil || !res.LogsTruncated {
 		t.Fatalf("a folder over the scan budget was not reported: %+v %v", res, err)
 	}
+}
+
+func TestManagerRepairService(t *testing.T) {
+	t.Run("not-installed", func(t *testing.T) {
+		g := newSvcRig(t)
+		_, err := g.m.RepairService()
+		if !errors.Is(err, ErrNotInstalled) {
+			t.Fatalf("got %v, want ErrNotInstalled", err)
+		}
+		if len(g.svc.calls) != 0 {
+			t.Fatalf("unexpected service calls: %v", g.svc.calls)
+		}
+	})
+
+	t.Run("not-admin", func(t *testing.T) {
+		g := newSvcRig(t)
+		g.env.admin = false
+		g.svc.state = SvcStopped
+		_, err := g.m.RepairService()
+		if !errors.Is(err, ErrNotAdmin) {
+			t.Fatalf("got %v, want ErrNotAdmin", err)
+		}
+		if len(g.svc.calls) != 0 {
+			t.Fatalf("unexpected service calls: %v", g.svc.calls)
+		}
+	})
+
+	t.Run("nothing-to-change", func(t *testing.T) {
+		g := newSvcRig(t)
+		g.svc.state = SvcRunning
+		g.svc.repairRes = RepairResult{StartChanged: false, RecoveryChanged: false}
+		res, err := g.m.RepairService()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StartChanged || res.RecoveryChanged {
+			t.Fatalf("got %+v, want both false", res)
+		}
+		if len(g.svc.repaired) != 1 || g.svc.repaired[0] != ServiceName {
+			t.Fatalf("repaired=%v, want [%s]", g.svc.repaired, ServiceName)
+		}
+		for _, bad := range []string{"start", "stop", "create", "delete"} {
+			if g.svc.did(bad) != 0 {
+				t.Fatalf("RepairService must never call %s (calls=%v)", bad, g.svc.calls)
+			}
+		}
+	})
+
+	t.Run("repairs-with-fixed-name-only", func(t *testing.T) {
+		g := newSvcRig(t)
+		g.svc.state = SvcStopped
+		g.svc.repairRes = RepairResult{StartChanged: true, RecoveryChanged: true}
+		res, err := g.m.RepairService()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.StartChanged || !res.RecoveryChanged {
+			t.Fatalf("got %+v, want both true", res)
+		}
+		if len(g.svc.repaired) != 1 || g.svc.repaired[0] != ServiceName {
+			t.Fatalf("repaired=%v, want [%s]", g.svc.repaired, ServiceName)
+		}
+		for _, bad := range []string{"start", "stop", "create", "delete"} {
+			if g.svc.did(bad) != 0 {
+				t.Fatalf("RepairService must never call %s (calls=%v)", bad, g.svc.calls)
+			}
+		}
+	})
 }

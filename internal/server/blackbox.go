@@ -61,6 +61,8 @@ type BlackboxPC interface {
 	// SetupSQL turns SQL collection on (one prompt); ClearSQLLogin deletes the saved SQL login.
 	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (blackbox.SQLSetupOutcome, error)
 	EnableSQL(ctx context.Context) (blackbox.SQLSetupOutcome, error)
+	RepairService(ctx context.Context) (blackbox.RepairOutcome, error)
+	RepairSQLService(ctx context.Context) (blackbox.RepairOutcome, error)
 	ClearSQLLogin(ctx context.Context) error
 	// SetupSQLHandover is SetupSQL for a saved login the key keeper holds: the helper fetches it from the keeper by the one-time id, so
 	// no file is made and the login never reaches this process.

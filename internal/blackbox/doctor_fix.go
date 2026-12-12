@@ -10,12 +10,14 @@ import (
 type FixAction string
 
 const (
-	FixStartRecorder  FixAction = "start-recorder"
-	FixInstallSQL     FixAction = "install-sql"
-	FixSetSQLPort     FixAction = "set-sql-port"
-	FixUpdateRecorder FixAction = "update-recorder"
-	FixApplySettings  FixAction = "apply-settings"
-	FixEnableSQL      FixAction = "enable-sql"
+	FixStartRecorder    FixAction = "start-recorder"
+	FixInstallSQL       FixAction = "install-sql"
+	FixSetSQLPort       FixAction = "set-sql-port"
+	FixUpdateRecorder   FixAction = "update-recorder"
+	FixApplySettings    FixAction = "apply-settings"
+	FixEnableSQL        FixAction = "enable-sql"
+	FixRepairService    FixAction = "repair-service"
+	FixRepairSQLService FixAction = "repair-sql-service"
 )
 
 // FixSpec describes one fix in the catalogue shown before user consent.
@@ -77,6 +79,30 @@ var fixCatalogue = []FixSpec{
 		NeedsPort: false,
 		Manual:    []string{"unravis-blackbox enable-sql"},
 	},
+	{
+		Action:    FixRepairService,
+		Title:     "Make the recorder service start by itself and restart after a failure",
+		Consent:   "Unravis will ask Windows for administrator approval, then set the Blackbox recorder service to start by itself when Windows starts, and to restart itself after a failure. Nothing else about the service is changed, and the service is not started. If someone turned it off on purpose, this undoes that.",
+		Checks:    []string{CheckHostService},
+		NeedsPort: false,
+		Manual: []string{
+			"sc.exe config " + ServiceName + " start= auto",
+			"sc.exe failure " + ServiceName + " reset= 86400 actions= restart/5000/restart/15000/restart/60000",
+			"sc.exe failureflag " + ServiceName + " 1",
+		},
+	},
+	{
+		Action:    FixRepairSQLService,
+		Title:     "Make the SQL reader service start by itself and restart after a failure",
+		Consent:   "Unravis will ask Windows for administrator approval, then set the Blackbox SQL reader service to start by itself when Windows starts, and to restart itself after a failure. Nothing else about the service is changed, and the service is not started. If someone turned it off on purpose, this undoes that.",
+		Checks:    []string{CheckSQLService},
+		NeedsPort: false,
+		Manual: []string{
+			"sc.exe config " + SQLServiceName + " start= auto",
+			"sc.exe failure " + SQLServiceName + " reset= 86400 actions= restart/5000/restart/15000/restart/60000",
+			"sc.exe failureflag " + SQLServiceName + " 1",
+		},
+	},
 }
 
 // FixCatalogue returns a deep copy of the fixed-order fix catalogue so callers cannot mutate it.
@@ -132,6 +158,8 @@ type FixPC interface {
 	Update(ctx context.Context) (UpdateOutcome, error)
 	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (SQLSetupOutcome, error)
 	EnableSQL(ctx context.Context) (SQLSetupOutcome, error)
+	RepairService(ctx context.Context) (RepairOutcome, error)
+	RepairSQLService(ctx context.Context) (RepairOutcome, error)
 }
 
 var _ FixPC = (*ThisPC)(nil)
@@ -144,8 +172,8 @@ type FixInput struct {
 	// SQLBlock is why install-sql or enable-sql must not run now ("" = nothing blocks it): the answer is decided by the caller from a fresh read,
 	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-not-installed, sql-already-running, sql-state-unknown.
 	SQLBlock string
-	// Block is why update-recorder or apply-settings must not run now ("" = nothing blocks it): the answer is decided by the caller
-	// from a fresh read, and anything unknown is a block, never a pass. Reasons: not-installed, state-unknown.
+	// Block is why update-recorder, apply-settings, repair-service or repair-sql-service must not run now ("" = nothing blocks it): the answer is decided by the caller
+	// from a fresh read, and anything unknown is a block, never a pass. Reasons: not-installed, state-unknown, already-fine.
 	Block string
 }
 
@@ -202,6 +230,28 @@ func RunFix(ctx context.Context, pc FixPC, in FixInput) FixResult {
 		}
 		_, err = pc.EnableSQL(ctx)
 		doneSay = "The SQL reader service is on and running."
+	case FixRepairService:
+		if in.Block != "" {
+			return blockedResult(spec, in.Block)
+		}
+		var out RepairOutcome
+		out, err = pc.RepairService(ctx)
+		if out.StartChanged || out.RecoveryChanged {
+			doneSay = "The service now starts by itself and restarts after a failure."
+		} else {
+			doneSay = "The service already was set up that way, so nothing was changed."
+		}
+	case FixRepairSQLService:
+		if in.Block != "" {
+			return blockedResult(spec, in.Block)
+		}
+		var out RepairOutcome
+		out, err = pc.RepairSQLService(ctx)
+		if out.StartChanged || out.RecoveryChanged {
+			doneSay = "The service now starts by itself and restarts after a failure."
+		} else {
+			doneSay = "The service already was set up that way, so nothing was changed."
+		}
 	case FixSetSQLPort:
 		if in.Port < 1 || in.Port > 65535 {
 			return FixResult{
@@ -399,17 +449,28 @@ func sqlBlockedResult(spec FixSpec, reason string) FixResult {
 	return r
 }
 
-// blockedResult is the refusal for update-recorder or apply-settings when the recorder is not installed or its state cannot be read.
+// blockedResult is the refusal for update-recorder, apply-settings, repair-service or repair-sql-service when the service is not installed, already fine, or its state cannot be read.
 func blockedResult(spec FixSpec, reason string) FixResult {
 	r := FixResult{Action: spec.Action, Outcome: FixRefused, Reason: reason, Manual: slices.Clone(spec.Manual)}
 	switch reason {
 	case "not-installed":
-		if spec.Action == FixUpdateRecorder {
+		switch spec.Action {
+		case FixUpdateRecorder:
 			r.Say = "The Blackbox recorder is not installed on this PC, so there is nothing to update."
-		} else {
+			r.Next = "Install the Blackbox recorder first, then try again."
+		case FixRepairService:
+			r.Say = "The Blackbox recorder service is not installed on this PC, so there is nothing to repair."
+			r.Next = "Install the Blackbox recorder first, then try again."
+		case FixRepairSQLService:
+			r.Say = "The SQL reader service is not installed on this PC, so there is nothing to repair."
+			r.Next = "Install the SQL reader service first, then try again."
+		default:
 			r.Say = "The Blackbox recorder is not installed on this PC, so there is nothing to save settings for."
+			r.Next = "Install the Blackbox recorder first, then try again."
 		}
-		r.Next = "Install the Blackbox recorder first, then try again."
+	case "already-fine":
+		r.Say = "That service already looks right, so Unravis will not touch it."
+		r.Next = "Check the service status below."
 	default:
 		r.Reason = "state-unknown"
 		r.Say = "Unravis could not read the recorder state, so it will not change anything."

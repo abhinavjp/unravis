@@ -151,8 +151,13 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 		sqlBlock = h.bb.enableSQLBlock(ctx)
 	}
 	block := ""
-	if spec.Action == blackbox.FixUpdateRecorder || spec.Action == blackbox.FixApplySettings {
+	switch spec.Action {
+	case blackbox.FixUpdateRecorder, blackbox.FixApplySettings:
 		block = h.bb.installedBlock(ctx)
+	case blackbox.FixRepairService:
+		block = h.bb.repairBlock(ctx, blackbox.CheckHostService)
+	case blackbox.FixRepairSQLService:
+		block = h.bb.repairBlock(ctx, blackbox.CheckSQLService)
 	}
 
 	res := blackbox.RunFix(ctx, pc, blackbox.FixInput{
@@ -343,6 +348,42 @@ func (b *blackboxHub) installedBlock(ctx context.Context) string {
 			return "state-unknown"
 		}
 		return ""
+	}
+	return "state-unknown"
+}
+
+// repairBlock decides, from a fresh doctor read, whether repair-service or repair-sql-service may run:
+// "" only when the named check's reason is start-disabled or no-restart-on-failure.
+// A missing service is "not-installed", an unreadable/timed-out/missing check is "state-unknown",
+// and any other reason (healthy or something else) is "already-fine".
+func (b *blackboxHub) repairBlock(ctx context.Context, checkID string) string {
+	if b.deps.Doctor == nil {
+		return "state-unknown"
+	}
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "state-unknown"
+	}
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "state-unknown"
+	}
+	for _, c := range ans.Checks {
+		if c.ID != checkID {
+			continue
+		}
+		switch c.Reason {
+		case blackbox.DoctorReasonStartDisabled, blackbox.DoctorReasonNoRestartOnFailure:
+			return ""
+		case blackbox.DoctorReasonNotInstalled:
+			return "not-installed"
+		case blackbox.DoctorReasonStateUnreadable, blackbox.DoctorReasonTimedOut:
+			return "state-unknown"
+		default:
+			return "already-fine"
+		}
 	}
 	return "state-unknown"
 }

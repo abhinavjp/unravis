@@ -42,6 +42,9 @@ func (f *fakeSQLHealthService) Create(spec blackbox.ServiceSpec) error { return 
 func (f *fakeSQLHealthService) Start(name string) error                { return nil }
 func (f *fakeSQLHealthService) Stop(name string) error                 { return nil }
 func (f *fakeSQLHealthService) Delete(name string) error               { return nil }
+func (f *fakeSQLHealthService) Repair(string) (blackbox.RepairResult, error) {
+	return blackbox.RepairResult{}, nil
+}
 
 func withFastSQLHealthTiming(t *testing.T, window, poll time.Duration) *int {
 	t.Helper()

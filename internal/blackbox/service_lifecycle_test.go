@@ -19,11 +19,12 @@ func (t *twoSvc) pick(name string) *fakeSvc {
 	}
 	return t.host
 }
-func (t *twoSvc) State(n string) (SvcState, error) { return t.pick(n).State(n) }
-func (t *twoSvc) Create(s ServiceSpec) error       { return t.pick(s.Name).Create(s) }
-func (t *twoSvc) Start(n string) error             { return t.pick(n).Start(n) }
-func (t *twoSvc) Stop(n string) error              { return t.pick(n).Stop(n) }
-func (t *twoSvc) Delete(n string) error            { return t.pick(n).Delete(n) }
+func (t *twoSvc) State(n string) (SvcState, error)      { return t.pick(n).State(n) }
+func (t *twoSvc) Create(s ServiceSpec) error            { return t.pick(s.Name).Create(s) }
+func (t *twoSvc) Start(n string) error                  { return t.pick(n).Start(n) }
+func (t *twoSvc) Stop(n string) error                   { return t.pick(n).Stop(n) }
+func (t *twoSvc) Delete(n string) error                 { return t.pick(n).Delete(n) }
+func (t *twoSvc) Repair(n string) (RepairResult, error) { return t.pick(n).Repair(n) }
 
 func installedRig(t *testing.T) *svcRig {
 	t.Helper()

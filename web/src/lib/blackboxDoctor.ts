@@ -14,7 +14,7 @@ export interface DoctorCheck { id: string; state: CheckState; reason?: string; s
 export interface DoctorReport {
   supported: boolean; version?: string; at?: string; verdict?: string; partial?: boolean; only?: string[]; truncated?: boolean; checks?: DoctorCheck[]; say?: string;
 }
-export type FixAction = 'start-recorder' | 'install-sql' | 'set-sql-port' | 'update-recorder' | 'apply-settings' | 'enable-sql';
+export type FixAction = 'start-recorder' | 'install-sql' | 'set-sql-port' | 'update-recorder' | 'apply-settings' | 'enable-sql' | 'repair-service' | 'repair-sql-service';
 export type FixOutcome = 'done' | 'cancelled' | 'not-permitted' | 'failed' | 'timed-out' | 'refused' | 'partial';
 export interface FixSpec { action: FixAction; title: string; consent: string; needsPort: boolean; manual: string[] }
 export interface VerifyRow { id: string; state: string }
@@ -280,7 +280,7 @@ export function createDoctorApi(deps: DoctorDeps = {}) {
 
 export const doctorApi = createDoctorApi();
 
-export const isFixAction = (v: string): v is FixAction => v === 'start-recorder' || v === 'install-sql' || v === 'set-sql-port' || v === 'update-recorder' || v === 'apply-settings' || v === 'enable-sql';
+export const isFixAction = (v: string): v is FixAction => v === 'start-recorder' || v === 'install-sql' || v === 'set-sql-port' || v === 'update-recorder' || v === 'apply-settings' || v === 'enable-sql' || v === 'repair-service' || v === 'repair-sql-service';
 
 /* ------------------------------------------------------------------ what the checks mean */
 
@@ -295,7 +295,9 @@ export const ACTION_CHECKS: Record<FixAction, readonly string[]> = {
   'set-sql-port': ['sql-port', 'sql-reader'],
   'update-recorder': ['recording', 'settings'],
   'apply-settings': ['recording', 'settings', 'sql-install-record'],
-  'enable-sql': ['sql-service', 'sql-reader']
+  'enable-sql': ['sql-service', 'sql-reader'],
+  'repair-service': ['host-service'],
+  'repair-sql-service': ['sql-service']
 };
 export const titleOf = (id: string): string => CHECK_TITLE[id] ?? id;
 export const headOf = (c: DoctorCheck): string => CHECK_HEAD[c.id + '.' + (c.reason ?? '')] ?? titleOf(c.id) + ' needs you';
@@ -422,6 +424,15 @@ export function actionForCommand(cmd: string): FixAction | undefined {
   if (verb === 'update' && /^unravis-blackbox\s+update\s*$/.test(cmd)) return 'update-recorder';
   if (verb === 'apply' && /^unravis-blackbox\s+apply\s*$/.test(cmd)) return 'apply-settings';
   if (verb === 'enable-sql' && /^unravis-blackbox\s+enable-sql\s*$/.test(cmd)) return 'enable-sql';
+  if (verb === 'sc.exe') {
+    if (/^sc\.exe\s+config\s+UnravisBlackbox\s+start=\s+auto\s*$/.test(cmd) ||
+        /^sc\.exe\s+failure\s+UnravisBlackbox\s+reset=\s+86400\s+actions=\s+restart\/5000\/restart\/15000\/restart\/60000\s*$/.test(cmd) ||
+        /^sc\.exe\s+failureflag\s+UnravisBlackbox\s+1\s*$/.test(cmd)) return 'repair-service';
+    if (/^sc\.exe\s+config\s+UnravisBlackboxSql\s+start=\s+auto\s*$/.test(cmd) ||
+        /^sc\.exe\s+failure\s+UnravisBlackboxSql\s+reset=\s+86400\s+actions=\s+restart\/5000\/restart\/15000\/restart\/60000\s*$/.test(cmd) ||
+        /^sc\.exe\s+failureflag\s+UnravisBlackboxSql\s+1\s*$/.test(cmd)) return 'repair-sql-service';
+    return undefined;
+  }
   return undefined;
 }
 

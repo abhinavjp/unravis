@@ -895,6 +895,11 @@ func (b bbSvc) Start(name string) error  { return b.s.Start(name) }
 func (b bbSvc) Stop(name string) error   { return b.s.Stop(name) }
 func (b bbSvc) Delete(name string) error { return b.s.Delete(name) }
 
+// Repair is not part of the installer: only the recorder's own helper repairs a service.
+func (b bbSvc) Repair(string) (blackbox.RepairResult, error) {
+	return blackbox.RepairResult{}, errors.New("the installer does not repair services")
+}
+
 func logRecoveryError(s Services, name string, log func(string)) {
 	if log == nil {
 		return

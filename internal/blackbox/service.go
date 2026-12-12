@@ -58,6 +58,12 @@ type ServiceSpec struct {
 	SIDUnrestricted bool
 }
 
+// RepairResult says what Repair changed on the service.
+type RepairResult struct {
+	StartChanged    bool
+	RecoveryChanged bool
+}
+
 // ServiceControl is the Windows service manager. The real one is in
 // service_windows.go and is never used by tests; tests use a fake.
 type ServiceControl interface {
@@ -67,6 +73,9 @@ type ServiceControl interface {
 	// Stop asks the service to stop and returns when the request is accepted.
 	Stop(name string) error
 	Delete(name string) error
+	// Repair sets start type to Automatic (when Disabled or Manual) and sets the
+	// standard failure recovery actions without changing any other field.
+	Repair(name string) (RepairResult, error)
 }
 
 // Env is everything install and remove ask of the machine. Tests use a fake.
@@ -615,6 +624,23 @@ func (m *Manager) Stop() error {
 		return err
 	}
 	return m.waitFor(SvcStopped, 30*time.Second)
+}
+
+// RepairService sets the host recorder service to start automatically (when Disabled
+// or Manual) and to restart after a failure. It does not change any other service
+// field and does not start or stop the service.
+func (m *Manager) RepairService() (RepairResult, error) {
+	if !m.Env.IsAdmin() {
+		return RepairResult{}, ErrNotAdmin
+	}
+	st, err := m.Svc.State(ServiceName)
+	if err != nil {
+		return RepairResult{}, err
+	}
+	if st == SvcNotInstalled {
+		return RepairResult{}, ErrNotInstalled
+	}
+	return m.Svc.Repair(ServiceName)
 }
 
 // ApplyResult says what Apply did.

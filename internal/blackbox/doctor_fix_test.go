@@ -9,21 +9,27 @@ import (
 )
 
 type fakeFixPC struct {
-	startCalls     []struct{}
-	applyCalls     []Config
-	applyKeepCalls []Config
-	updateCalls    []struct{}
-	setupCalls     []fakeSetupSQLCall
-	enableSQLCalls []struct{}
+	startCalls            []struct{}
+	applyCalls            []Config
+	applyKeepCalls        []Config
+	updateCalls           []struct{}
+	setupCalls            []fakeSetupSQLCall
+	enableSQLCalls        []struct{}
+	repairServiceCalls    []struct{}
+	repairSQLServiceCalls []struct{}
 
-	startErr     error
-	applyErr     error
-	updateErr    error
-	setupErr     error
-	enableSQLErr error
+	startErr            error
+	applyErr            error
+	updateErr           error
+	setupErr            error
+	enableSQLErr        error
+	repairServiceErr    error
+	repairSQLServiceErr error
 
-	applyOut  ApplyOutcome
-	updateOut UpdateOutcome
+	applyOut            ApplyOutcome
+	updateOut           UpdateOutcome
+	repairServiceOut    RepairOutcome
+	repairSQLServiceOut RepairOutcome
 }
 
 type fakeSetupSQLCall struct {
@@ -76,6 +82,16 @@ func (f *fakeFixPC) EnableSQL(_ context.Context) (SQLSetupOutcome, error) {
 	return SQLSetupOutcome{Started: true}, f.enableSQLErr
 }
 
+func (f *fakeFixPC) RepairService(_ context.Context) (RepairOutcome, error) {
+	f.repairServiceCalls = append(f.repairServiceCalls, struct{}{})
+	return f.repairServiceOut, f.repairServiceErr
+}
+
+func (f *fakeFixPC) RepairSQLService(_ context.Context) (RepairOutcome, error) {
+	f.repairSQLServiceCalls = append(f.repairSQLServiceCalls, struct{}{})
+	return f.repairSQLServiceOut, f.repairSQLServiceErr
+}
+
 func validFixSettings(t *testing.T) Config {
 	t.Helper()
 	cfg := Default()
@@ -104,7 +120,7 @@ func TestFixCatalogueMetadataAndCopy(t *testing.T) {
 	}
 
 	cat := FixCatalogue()
-	wantOrder := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings, FixEnableSQL}
+	wantOrder := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings, FixEnableSQL, FixRepairService, FixRepairSQLService}
 	if len(cat) != len(wantOrder) {
 		t.Fatalf("len(FixCatalogue()) = %d, want %d", len(cat), len(wantOrder))
 	}
@@ -145,7 +161,7 @@ func TestFixCatalogueMetadataAndCopy(t *testing.T) {
 }
 
 func TestRunFixOutcomesForEveryAction(t *testing.T) {
-	actions := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings, FixEnableSQL}
+	actions := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings, FixEnableSQL, FixRepairService, FixRepairSQLService}
 	cases := []struct {
 		name        string
 		err         error
@@ -222,12 +238,16 @@ func TestRunFixOutcomesForEveryAction(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(string(action)+"/"+tc.name, func(t *testing.T) {
 				pc := &fakeFixPC{
-					startErr:     tc.err,
-					applyErr:     tc.err,
-					updateErr:    tc.err,
-					setupErr:     tc.err,
-					enableSQLErr: tc.err,
-					updateOut:    UpdateOutcome{Updated: true, WasRunning: true, Restarted: true},
+					startErr:            tc.err,
+					applyErr:            tc.err,
+					updateErr:           tc.err,
+					setupErr:            tc.err,
+					enableSQLErr:        tc.err,
+					repairServiceErr:    tc.err,
+					repairSQLServiceErr: tc.err,
+					updateOut:           UpdateOutcome{Updated: true, WasRunning: true, Restarted: true},
+					repairServiceOut:    RepairOutcome{StartChanged: true, RecoveryChanged: true},
+					repairSQLServiceOut: RepairOutcome{StartChanged: true, RecoveryChanged: true},
 				}
 				cfg := validFixSettings(t)
 				res := RunFix(t.Context(), pc, FixInput{
@@ -518,4 +538,55 @@ func (f *applyOutFakePC) Apply(_ context.Context, cfg Config) (ApplyOutcome, err
 func (f *applyOutFakePC) ApplyKeep(_ context.Context, cfg Config) (ApplyOutcome, error) {
 	f.applyKeepCalls = append(f.applyKeepCalls, cfg)
 	return f.out, f.applyErr
+}
+
+func TestRunFixRepairServiceOutcomesAndBlocks(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		action   FixAction
+		out      RepairOutcome
+		wantSay  string
+		wantHost int
+		wantSQL  int
+	}{
+		{"host-changed", FixRepairService, RepairOutcome{StartChanged: true}, "The service now starts by itself and restarts after a failure.", 1, 0},
+		{"host-unchanged", FixRepairService, RepairOutcome{}, "The service already was set up that way, so nothing was changed.", 1, 0},
+		{"sql-changed", FixRepairSQLService, RepairOutcome{RecoveryChanged: true}, "The service now starts by itself and restarts after a failure.", 0, 1},
+		{"sql-unchanged", FixRepairSQLService, RepairOutcome{}, "The service already was set up that way, so nothing was changed.", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pc := &fakeFixPC{repairServiceOut: tc.out, repairSQLServiceOut: tc.out}
+			res := RunFix(t.Context(), pc, FixInput{Action: tc.action})
+			if res.Outcome != FixDone || res.Reason != "ok" || res.Say != tc.wantSay {
+				t.Fatalf("unexpected result: %+v", res)
+			}
+			if len(pc.repairServiceCalls) != tc.wantHost || len(pc.repairSQLServiceCalls) != tc.wantSQL {
+				t.Fatalf("calls host=%d sql=%d, want %d/%d", len(pc.repairServiceCalls), len(pc.repairSQLServiceCalls), tc.wantHost, tc.wantSQL)
+			}
+		})
+	}
+
+	for _, action := range []FixAction{FixRepairService, FixRepairSQLService} {
+		for _, tc := range []struct {
+			block      string
+			wantReason string
+			wantSubstr string
+		}{
+			{"not-installed", "not-installed", "nothing to repair"},
+			{"already-fine", "already-fine", "already looks right"},
+			{"state-unknown", "state-unknown", "could not read"},
+			{"anything-else", "state-unknown", "could not read"},
+		} {
+			t.Run(string(action)+"/block-"+tc.block, func(t *testing.T) {
+				pc := &fakeFixPC{}
+				res := RunFix(t.Context(), pc, FixInput{Action: action, Block: tc.block})
+				if res.Outcome != FixRefused || res.Reason != tc.wantReason || !strings.Contains(res.Say, tc.wantSubstr) || len(res.Manual) == 0 {
+					t.Fatalf("unexpected result: %+v", res)
+				}
+				if len(pc.repairServiceCalls) != 0 || len(pc.repairSQLServiceCalls) != 0 {
+					t.Fatalf("repair called on refused path: host=%d sql=%d", len(pc.repairServiceCalls), len(pc.repairSQLServiceCalls))
+				}
+			})
+		}
+	}
 }

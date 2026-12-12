@@ -29,3 +29,6 @@ func (WinService) Stop(string) error { return errNoService }
 
 // Delete is not available.
 func (WinService) Delete(string) error { return errNoService }
+
+// Repair is not available.
+func (WinService) Repair(string) (RepairResult, error) { return RepairResult{}, errNoService }

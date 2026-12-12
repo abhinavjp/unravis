@@ -47,6 +47,10 @@ func (s *memSvc) Delete(string) error {
 	s.state = blackbox.SvcNotInstalled
 	return nil
 }
+func (s *memSvc) Repair(string) (blackbox.RepairResult, error) {
+	s.calls = append(s.calls, "repair")
+	return blackbox.RepairResult{}, nil
+}
 
 type memEnv struct {
 	admin bool

@@ -202,3 +202,97 @@ func (w WinService) waitForUpdateService(name string, want SvcState, within time
 func (w WinService) Delete(name string) error {
 	return w.open(name, func(s *mgr.Service) error { return s.Delete() })
 }
+
+// Repair opens the fixed-name service with only query and change-config
+// rights, sets start type to Automatic (only when currently Disabled or Manual)
+// using ChangeServiceConfig with SERVICE_NO_CHANGE for every other field, and
+// sets the standard recovery actions if they do not already match. It never
+// starts or stops the service.
+func (WinService) Repair(name string) (RepairResult, error) {
+	var res RepairResult
+	if name != ServiceName && name != SQLServiceName {
+		return res, errors.New("unknown service name")
+	}
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return res, err
+	}
+	defer windows.CloseServiceHandle(m)
+	n, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return res, err
+	}
+	access := uint32(windows.SERVICE_QUERY_CONFIG | windows.SERVICE_CHANGE_CONFIG)
+	h, err := windows.OpenService(m, n, access)
+	if err != nil {
+		if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+			if name == SQLServiceName {
+				return res, ErrNotSQLInstalled
+			}
+			return res, ErrNotInstalled
+		}
+		return res, err
+	}
+	s := &mgr.Service{Name: name, Handle: h}
+	defer s.Close()
+
+	cfg, err := s.Config()
+	if err != nil {
+		return res, err
+	}
+	if cfg.StartType == mgr.StartDisabled || cfg.StartType == mgr.StartManual {
+		if err := windows.ChangeServiceConfig(
+			h,
+			windows.SERVICE_NO_CHANGE,
+			windows.SERVICE_AUTO_START,
+			windows.SERVICE_NO_CHANGE,
+			nil,
+			nil,
+			nil,
+			nil,
+			nil,
+			nil,
+			nil,
+		); err != nil {
+			return res, err
+		}
+		res.StartChanged = true
+	}
+
+	ok, err := recoveryMatches(s)
+	if err != nil {
+		return res, err
+	}
+	if !ok {
+		if err := setRecovery(s); err != nil {
+			return res, err
+		}
+		res.RecoveryChanged = true
+	}
+	return res, nil
+}
+
+// recoveryMatches reports whether the service already has the exact reset period,
+// restart actions and non-crash failure flag that setRecovery applies.
+func recoveryMatches(s *mgr.Service) (bool, error) {
+	reset, err := s.ResetPeriod()
+	if err != nil {
+		return false, err
+	}
+	if reset != 86400 {
+		return false, nil
+	}
+	actions, err := s.RecoveryActions()
+	if err != nil {
+		return false, err
+	}
+	if len(actions) != len(recoveryActions) {
+		return false, nil
+	}
+	for i, want := range recoveryActions {
+		if actions[i].Type != want.Type || actions[i].Delay != want.Delay {
+			return false, nil
+		}
+	}
+	return s.RecoveryActionsOnNonCrashFailures()
+}
