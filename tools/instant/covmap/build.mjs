@@ -73,7 +73,7 @@ export async function buildMap({ cwd = root, jobs = 2, skip = '', only = null, s
   });
   await Promise.all(Array.from({ length: jobs }, async () => { while (next < dirs.length) await runOne(dirs[next++]); }));
   fs.rmSync(tmp, { recursive: true, force: true });
-  return { schema: SCHEMA, commit: git(['rev-parse', 'HEAD'], cwd).trim(), module: mod, go: spawnSync('go', ['env', 'GOVERSION'], { encoding: 'utf8' }).stdout.trim(), built: new Date().toISOString(), decls: table, packages };
+  return { schema: SCHEMA, commit: git(['rev-parse', 'HEAD'], cwd).trim(), module: mod, go: spawnSync('go', ['env', 'GOVERSION'], { encoding: 'utf8', windowsHide: true }).stdout.trim(), built: new Date().toISOString(), decls: table, packages };
 }
 
 async function main() {
