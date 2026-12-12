@@ -96,6 +96,14 @@ function Save-InstallSqlFailureFacts {
     } else {
         [void](Invoke-LoggedCommand -FilePath 'cmd.exe' -ArgumentList @('/c', 'echo', "sql data folder not present: $dataDir") -EvidenceDir $EvidenceDir -Label "$Label-facts-sqldir-absent")
     }
+    # Owner and ACL of every ancestor of the SQL data folder: the lock step refuses a folder whose owner or ancestors it cannot prove (BL-1106).
+    $anc = $Context.DataFolder
+    while ($anc -and (Test-Path -LiteralPath $anc)) {
+        [void](Invoke-LoggedCommand -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Command', "`$a = Get-Acl -LiteralPath '$anc'; 'owner=' + `$a.Owner; `$a.AccessToString") -EvidenceDir $EvidenceDir -Label "$Label-facts-acl-owner")
+        $parent = Split-Path -Path $anc -Parent
+        if (-not $parent -or $parent -eq $anc) { break }
+        $anc = $parent
+    }
     [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('showsid', 'UnravisBlackboxSql') -EvidenceDir $EvidenceDir -Label "$Label-facts-showsid")
     [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('qc', 'UnravisBlackboxSql') -EvidenceDir $EvidenceDir -Label "$Label-facts-qc")
 }
