@@ -117,7 +117,7 @@
     </div>
     <div class="dc-step" data-doctor-failed>
       <div class="dc-st"><b>{failText.next}</b></div>
-      {#if s.err && (s.err.kind === 'timeout' || s.err.kind === 'other')}<Full skipped={[]} {now} title={T.failedFull} />{/if}
+      {#if s.err && (s.err.kind === 'timeout' || s.err.kind === 'other')}<Full skipped={[]} {now} bare />{/if}
       <div class="dc-row">
         <button type="button" class="btn primary" data-act="doctor-retry" data-key="dc-retry" onclick={retry}>{T.failedRetry}</button>
         {#if s.err && ['blocked', 'unsupported', 'unreadable'].includes(s.err.kind)}<button type="button" class="btn" data-act="doctor-recorder" data-key="dc-recorder" onclick={onRecorder}>{T.failedOpenRecorder}</button>{/if}

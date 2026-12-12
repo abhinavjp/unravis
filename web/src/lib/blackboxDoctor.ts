@@ -500,7 +500,8 @@ export function sqlPlan(an: Analysis, mem: SqlMemory): SqlPlan | null {
   add('grant', svcPlan || rdPlan, rd.state === 'ok', {
     kind: 'grant', key: 'sql:grant', title: DOC.grantTitle, admin: false, where: 'ssms', unknown: rd.state !== 'fail' && rd.state !== 'ok', acked: mem.ack, refused: mem.refused && rd.state === 'fail', doneText: 'SQL Server accepts the recorder'
   });
-  if (enableStep) add('enable', svcPlan || rdPlan, svc.state === 'ok' && rd.state === 'ok', { ...enableStep, doneText: 'SQL recording is on' });
+  // The approved prototype lists "Turn SQL recording on" only while the SQL service is missing or stopped; a refused sign-in alone is the grant step. A reader that is turned off still needs it.
+  if (enableStep) add('enable', svcPlan || (rdPlan && rd.reason === 'turned-off'), svc.state === 'ok' && rd.reason !== 'turned-off', { ...enableStep, doneText: 'SQL recording is on' });
   return { steps: out.map((o) => o.step), done: out.map((o) => o.done) };
 }
 

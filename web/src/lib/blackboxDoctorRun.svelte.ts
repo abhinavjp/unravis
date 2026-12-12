@@ -183,7 +183,8 @@ export function createDoctorRun(deps: DoctorRunDeps) {
       state.open = true;
       state.from = from;
       void loadFixes();
-      const fresh = state.report && state.phase === 'result' && deps.now() - state.lastAt < FRESH_MS;
+      // An approved full check is not shown again as it is: the screen opened again runs a normal check (what the approved prototype does, because its answer no longer matches the machine as a normal check sees it).
+      const fresh = state.report && state.phase === 'result' && deps.now() - state.lastAt < FRESH_MS && !Object.keys(state.adminKeep).length;
       if (fresh) { if (!isSettled(state.report?.checks ?? [])) loop.start(); return; }
       state.phase = state.report ? 'result' : 'none';
       await runPass();

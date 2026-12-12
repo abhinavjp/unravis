@@ -197,6 +197,12 @@
   function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
     if (db && draft) pick(editConnection(db, draft, key, value));
   }
+  /** "Change the sign-in" from the check: the approved check prototype (D5) opens the form on Windows Authentication, the recorder's own login. A form the person already filled in is left alone. */
+  function changeSignIn() {
+    const sql = runner.drafts.sql;
+    if (!runner.mutation && !sql.pick && !sql.server.trim() && !sql.user.trim() && !sql.password && !sql.savedPassword && sql.auth !== 'windows') { runner.drafts.sql = { ...sql, auth: 'windows' }; runner.edited(); }
+    navigate(screenFor('sql', 'sub:db-change', 'sql-setup'));
+  }
   function expandWhole() {
     if (!screen || runner.mutation) return;
     runner.edited();
@@ -270,7 +276,7 @@
     {#if screen && doctorOpen}
       <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' ? 'sql' : 'status'}
         onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(back)} onRecorder={() => navigate(screenFor('recorder'))}
-        onSignIn={() => navigate(screenFor('sql', 'sub:db-change', 'sql-setup'))} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
+        onSignIn={changeSignIn} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
     {:else if screen && card}
       {#key screen.id + ':' + screen.view}
         {#if screen.view === 'detail'}

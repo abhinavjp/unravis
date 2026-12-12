@@ -5,7 +5,7 @@ const lastStep = (state) => state.path?.at?.(-1)?.name;
 
 /** Which screen of the pop-up a path ends on: the check, or one of the pop-up's own screens that the prototype only draws as a stand-in. */
 export function endsOn(steps) {
-  const cards = /^(Recorder|SQL Server|Redis|MongoDB|Disk space|Gaps|Files|Time zone) /;
+  const cards = /^((Recorder|SQL Server|Redis|MongoDB|Disk space|Gaps|Files|Time zone) |Open the recorder card$)/;
   const entry = /^(Find out why|Check this PC|Not sure.*Check this PC)$/;
   const stack = ['doctor'];
   for (const { name } of steps ?? []) {
@@ -33,10 +33,17 @@ export const deviations = [
       const waiting = ['notinstalled', 'disabled', 'settings'].includes(fixture.scen);
       return steps.some(({ name }) => name === 'Run it' || /^Copy command: unravis-blackbox status/.test(name)
         || waiting && name === 'Ask Windows, then run it'
+        || waiting && /^Copy command: sc\.exe/.test(name)
         || sqlOnly && /^(Copy a note for the SQL administrator|Copied the note|I ran it\. Go on to the next step|Change the sign-in)$/.test(name)
         || sqlOnly && name === 'Ask Windows, then run it' && steps.filter((s) => s.name === name).length > 1
         || sqlOnly && /^Can't run it here/.test(name));
     }
+  },
+  {
+    id: 'LIM-3', approved: false, limit: true,
+    note: 'NOT EXERCISED, contract deviation 3: the prototype knows before any press that this Windows account cannot approve and opens the copy command at once. The recorder, not the screen, finds that out, so the built screen shows the copy command only after the person pressed Ask Windows (or the full check) and the recorder answered "cannot approve". Those paths (a copy command pressed in the no-administrator fixture before any press) cannot be reached in the built screen. The built path after a press is compared.',
+    applies: (fixture, steps) => fixture.mode === 'noadmin' && steps.some(({ name }) => /^Copy command: unravis-blackbox/.test(name))
+      && !steps.some(({ name }) => name === 'Ask Windows, then run it' || name === 'Run the full check with approval')
   },
   {
     id: 'DEV-1', approved: false,
@@ -46,7 +53,7 @@ export const deviations = [
   {
     id: 'DEV-2', approved: false,
     note: 'Contract deviation 3 and prototype decision D13: the consent sentence of a step and the sentences of the outcomes (not approved, no administrator, timed out) are the recorder\'s own words (internal/blackbox/doctor_fix.go and thispc.go FailureWords), where the prototype writes its own ("for your approval, then do this for you and check the result by itself ..."). The refused and partial sentences are the app\'s own copy, aligned to the prototype. Awaiting nachi.',
-    kinds: ['visible text lines'], pattern: /Unravis will ask Windows for (your approval|administrator approval)|The Windows approval box was closed|You did not approve it, so nothing ran|Press the button again and choose Yes|Windows approved it, but the command did not finish|The change did not finish in time|Wait a moment and check the status|Press Check now to find out|This account cannot approve administrator changes|Sign in as an administrator|Windows cannot ask for approval here|Ask an administrator to sign in|Or open the copy option below|The change did not finish\.|Check the Blackbox status to see/
+    kinds: ['visible text lines'], pattern: /Unravis will ask Windows for (your approval|administrator approval)|The Windows approval box was closed|It only starts the recorder service|You did not approve it, so nothing ran|Press the button again and choose Yes|Windows approved it, but the command did not finish|The change did not finish in time|Wait a moment and check the status|Press Check now to find out|This account cannot approve administrator changes|Sign in as an administrator|Windows cannot ask for approval here|Ask an administrator to sign in|Or open the copy option below|The change did not finish\.|Check the Blackbox status to see/
   },
   {
     id: 'DEV-3', approved: false,
@@ -62,13 +69,51 @@ export const deviations = [
     id: 'DEV-5', approved: false,
     note: 'Contract deviations 2 and 4: the prototype\'s read-only status step ("Read the recorder status", Run it) is not a step in the built screen (it re-checks itself), and a step the recorder cannot run yet shows the copy command with "Unravis cannot do this step for you in this version yet" instead of "Ask Windows, then run it". Where the built screen has a consent button the copy fallback is folded away in both. Awaiting nachi.',
     kinds: ['visible text lines', 'controls in order', 'details and summaries'],
-    pattern: /Read the recorder status|Unravis runs this for you and shows what it says|It only reads the recorder state|"name":"Run it"|^"Run it"$|Unravis cannot do this step for you in this version yet|Step [23]\. Do this after step [12]\.|Let Windows start the (recorder|service)|sc\.exe config|When it worked|Change one recorder setting|Tell the recorder which port SQL Server uses|Type a port from 1 to 65535 first|Windows PowerShell, Run as administrator|^"Copy"$|Copied|Select the text below and copy it by hand|Can't run it here\? Copy the command|Copy command: |unravis-blackbox |Ask Windows, then run it/
+    pattern: /Read the recorder status|Unravis runs this for you and shows what it says|It only reads the recorder state|"name":"Run it"|^"Run it"$|Unravis cannot do this step for you in this version yet|Step [23]\. Do this after step [12]\.|Let Windows start the (recorder|service)|It starts the SQL reader with|sc\.exe config|When it worked|Change one recorder setting|Tell the recorder which port SQL Server uses|Type a port from 1 to 65535 first|Windows PowerShell, Run as administrator|^"Copy"$|Copied|Select the text below and copy it by hand|Can't run it here\? Copy the command|Copy command: |unravis-blackbox |Ask Windows, then run it/
   },
   {
     id: 'DEV-7', approved: false,
-    note: 'After a full check that Windows did not run (not approved, refused, timed out, no administrator), the built screen keeps the "Could not check" list open, with the error beside the button, so the person sees what is still unchecked. The prototype draws the page again and the list closes. Not in the contract; awaiting nachi.',
+    note: 'What the person opened stays open: after a full check (or a re-check) the built screen keeps the folds ("Could not check", the checks list) as they were, with the answer beside the button (the recorder\'s own words and one button named for what happened: Ask again after a closed approval box, Try again after a refusal). The prototype draws the page again and its folds close or open by its own render. Not in the contract; awaiting nachi.',
     kinds: ['visible text lines', 'controls in order', 'details and summaries', 'nested scroll areas'],
-    pattern: /Could not check|SQL install record|Program folder rights|Needs administrator rights, so it was not checked|checks were skipped|Let Unravis run the full check with Windows approval|^[01]$|^"2"$/,
-    scope: (state) => (state.path ?? []).some((step) => step.name === 'Run the full check with approval') && (state.fixture?.mode !== 'ok' || state.fixture?.win === 'no')
+    pattern: /Could not check|SQL reader|SQL install record|Program folder rights|Needs administrator rights, so it was not checked|checks were skipped|Run the full check with approval|Ask again|Try again|Windows ran it, but the change was refused|Or open the copy option below|The Windows approval box was closed|^[01]$|^"2"$/,
+    scope: (state) => (state.path ?? []).some((step) => step.name === 'Run the full check with approval')
+  },
+  {
+    id: 'DEV-12', approved: false,
+    note: 'Phone width (390) only: the built check stacks the headline, its button and the message in one column and gives buttons a 44 px touch height; the prototype keeps the button beside the heading, which squeezes the heading into 103 px and wraps it over six lines. Sizes of the heading and the buttons differ; nothing else does. nachi uses the desktop; the phone layout is the author\'s call (desktop first). Awaiting nachi.',
+    kinds: ['element styles'], pattern: /^"(h3#dt|button\.btn(\.strong)?)\[\d+\] size: \d+x\d+"$/,
+    scope: (state) => Number(state.viewport) === 390
+  },
+  {
+    id: 'DEV-11', approved: false,
+    note: 'Knock-on of DEV-4: with the "Re-checks by itself" line gone the built page is one line shorter, so a page the prototype scrolls fits without scrolling in the built one. Only counted in a state where DEV-4 already covers a difference.',
+    kinds: ['nested scroll areas'], pattern: /./, after: ['DEV-4']
+  },
+  {
+    id: 'DEV-8', approved: false,
+    note: 'Contract deviation 3: after a change that timed out, the recorder says "the check below shows which", so the built screen checks again by itself (check n + 1, Try again beside Check now). The prototype waits for a press.',
+    kinds: ['visible text lines', 'controls in order'],
+    pattern: /Checked just now \d\d:\d\d on web-a \(this PC\)|· check \d|"name":"(Check now|Try again)"|^"(Check now|Try again)"$/,
+    scope: (state) => state.fixture?.mode === 'timeout'
+  },
+  {
+    id: 'DEV-9', approved: false,
+    note: 'The built port box marks a port that is not a number from 1 to 65535 as invalid for screen readers (aria-invalid); the prototype only shows the sentence.',
+    kinds: ['form fields'],
+    pattern: /Port to use \(Unravis found \d+ on this PC\)/
+  },
+  {
+    id: 'DEV-10', approved: false,
+    note: 'Contract deviation 2 knock-on: the prototype\'s list keeps its read-only "Read the recorder status" step first after a change that ran but did not fix everything, so the numbers, step names and order of the whole list differ from the built list (which starts at the real step). The states are compared by eye; the whole difference in them is covered.',
+    kinds: ['visible text lines', 'controls in order', 'details and summaries'],
+    pattern: /^$/,
+    everything: (state) => state.fixture?.mode === 'partial' && (state.path ?? []).some((step) => step.name === 'Ask Windows, then run it')
+  },
+  {
+    id: 'DEV-6', approved: false,
+    note: 'Contract deviation 3: the recorder, not the screen, finds out that this Windows account cannot approve. The prototype shows the "cannot ask for approval" error before any press and hides the full-check button; the built screen shows the consent button first and the recorder\'s answer after the press.',
+    kinds: ['visible text lines', 'controls in order', 'details and summaries', 'built path'],
+    pattern: /Run the full check with approval|Needs administrator rights, so it was not checked|Could not check|SQL install record|Program folder rights|checks were skipped|Copy command: |MISSING at step/,
+    scope: (state) => state.fixture?.mode === 'noadmin'
   }
 ];

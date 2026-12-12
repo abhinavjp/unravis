@@ -84,7 +84,7 @@ export const hooks = {
   async setupBuilt(page, fixture, url) {
     await page.addInitScript((theme) => { localStorage.setItem('unravis.theme', theme); }, fixture.theme);
     // The prototype's "clipboard blocked" choice: writing to the clipboard is refused, so the person is told to copy by hand.
-    if (fixture.clip === 'blocked') await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('blocked')), readText: () => Promise.reject(new Error('blocked')) } }); });
+    if (fixture.clip === 'blocked') await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('blocked')), readText: () => Promise.reject(new Error('blocked')) } }); const exec = document.execCommand.bind(document); document.execCommand = (name, ...rest) => name === 'copy' ? false : exec(name, ...rest); });
     await configureBuilt(page, fixture, url, clock);
   },
   async openBuilt(page, fixture) {
