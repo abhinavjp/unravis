@@ -512,6 +512,10 @@ const (
 	// sidTrustedInstallerSID is NT SERVICE\TrustedInstaller, which owns C:\ and
 	// Program Files on a stock Windows.
 	sidTrustedInstallerSID = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+	// sidNetworkServiceSID is NT AUTHORITY\NETWORK SERVICE and sidLocalServiceSID
+	// is NT AUTHORITY\LOCAL SERVICE: both hold SeImpersonatePrivilege.
+	sidNetworkServiceSID = "S-1-5-20"
+	sidLocalServiceSID   = "S-1-5-19"
 	// aceInheritOnly marks an entry that only passes to children and does not
 	// apply to the folder it sits on.
 	aceInheritOnly byte = 0x08

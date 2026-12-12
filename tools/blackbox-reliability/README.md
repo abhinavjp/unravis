@@ -52,4 +52,4 @@ Gaps confirmed on the VM:
 - **R05b (stopped without marker):** status has no start hint (`FM-013`).
 - **R14 (`enable-sql` with no SQL service):** says `"The service is not installed here. Install the Blackbox first."` without naming the SQL service (`FM-007`).
 - **R12 (standard user running `install-sql`):** fixed by PR 941 (rc.90): the answer now says to run in an administrator PowerShell (`FM-003`). Observed on the hosted run of PR 950 (run 48897464803): `saysElevated=True`.
-- **R13 (named admin with write access to program folder):** gets `"The SQL command could not be completed."` (`FM-009`, the exact sentence from the real incident). The scenario always keeps the data folder ACL, `sc showsid`, `sc qc` and a folder listing in the evidence (BL-1106: some hosted runs fail with the data-folder sentence, others pass).
+- **R13 (named admin with write access to program folder):** fixed by rc.90 warn-not-block (PR 941): `install-sql` now warns about the wide rights, names the account and still installs; nothing is refused and no permission is changed (`FM-009`). The scenario passes only when the command succeeds and its answer names the account.

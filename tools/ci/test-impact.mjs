@@ -39,6 +39,10 @@ assert.equal(imp(['go.mod']).widen, true, 'go.mod widens');
 assert.equal(imp(['.github/workflows/ci.yml']).widen, true, 'a workflow widens');
 assert.equal(imp(['tools/ci/impact.mjs']).widen, true, 'tools/ci widens');
 assert.equal(imp(['some/unknown/file.bin']).widen, true, 'an unknown path widens');
+for (const f of ['tools/ci/tool-tests.txt', 'tools/ci/run-tool-tests.mjs', 'tools/ci/prepush.sh']) assert.equal(imp([f]).widen, false, `${f} is run by no Go, web or e2e job: it does not widen`);
+for (const f of ['tools/ci/shard-go-packages.mjs', 'tools/ci/go-test-run.mjs', 'tools/ci/fast-scope.mjs', 'tools/ci/go-shard-weights.json']) assert.equal(imp([f]).widen, true, `${f} drives the Go jobs: it widens`);
+for (const f of ['tools/factory/board.mjs', 'tools/blackbox-reliability/x.mjs', 'tools/salt/x.mjs']) { const r = imp([f]); assert.ok(!r.widen && r.packages.length === 0, `${f} is Node tooling that no Go test reads: no Go package is selected`); }
+assert.equal(imp(['tools/prototypes/x.html']).widen, true, 'a folder a Go test reads (tools/prototypes) still widens');
 assert.equal(imp([]).widen, true, 'an empty diff widens');
 {
   const n = imp(['docs/ci/CI-SPEED.md']);

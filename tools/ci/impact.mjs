@@ -53,7 +53,8 @@ export function computeImpact(rawFiles, ctx) {
   const reasons = [];
   const r = { files, widen: false, notes: false, reasons };
   const c = classify(files, pkgDirs, map.reads);
-  const wideFiles = files.filter((f) => any(map.wide, f));
+  // wideExcept: files under a wide folder that no Go, web or e2e job runs (the manifest and runner of the Node tool tests, local pre-push scripts)
+  const wideFiles = files.filter((f) => any(map.wide, f) && !any(map.wideExcept, f));
   r.widen = c.all || wideFiles.length > 0 || files.length === 0;
   for (const f of wideFiles) reasons.push(`${f}: can affect everything (impact-map wide)`);
   if (files.length === 0) reasons.push('no changed files found: everything');

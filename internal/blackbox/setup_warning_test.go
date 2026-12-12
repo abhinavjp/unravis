@@ -463,3 +463,10 @@ func TestCreatorOwnerNeverProducesANotice(t *testing.T) {
 		t.Fatalf("finding: %+v", got)
 	}
 }
+
+func TestDataFolderOwnerRiskText(t *testing.T) {
+	got := dataFolderOwnerRiskText(nameBtlSupport, `D:\`)
+	if got == "" || !strings.Contains(got, nameBtlSupport) || !strings.Contains(got, `D:\`) || !strings.HasSuffix(got, "Nothing was changed.") {
+		t.Fatalf("risk text = %q", got)
+	}
+}
