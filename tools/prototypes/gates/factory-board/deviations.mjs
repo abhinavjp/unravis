@@ -21,4 +21,9 @@ export const deviations = [
     note: 'Headline figures stay "unknown" when the collector cannot establish them, accepted by nachi on 11 Dec 2026 (question FAC-A3, owner decision, quoted: "FAC-A3: unknown"): the overview prints "unknown" in the lane counts, "Delivered checks: unknown.", Proven and Hands-off, and the state line carries the collector\'s sentence, instead of the prototype\'s derived figures and count-based sentence. Masked on the overview route only, on both sides. Recorded in docs/prototypes/contracts/factory-board.md under "Deviations accepted by the owner".',
     mask: ['[data-testid^="col-n-"]', '[data-testid="delivered-line"]', '[data-testid="three-verified"] .big', '[data-testid="three-hands"] .big', '[data-testid="state-sentence"]', '.drows [data-showall]'],
   },
+  {
+    id: 'DEV-4', approved: true, routes: ['decisions'],
+    note: 'Recorded answers on the Decisions page, accepted by nachi on 12 Dec 2026 (question FAC-P7, owner decision, quoted: "FAC-P7: ACCEPT-LIVE"): the answered round lists what the owner actually recorded, including the free-text note, where the prototype prints the option label. Only the answer line is masked; the question titles, the status line and the rest of the page are still compared.',
+    mask: ['.qa .ans'],
+  },
 ];
