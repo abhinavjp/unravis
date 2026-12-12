@@ -130,10 +130,10 @@
       "recover": "none",
       "surface": "generic sentence",
       "test": "pure rule tests; no real chain test",
-      "gap": "Hard rule: never block on too-wide ACLs: warn with account and risk, audit line, still allow",
+      "gap": "Fixed: a wide-rights account on the program folder now warns with the account and risk, writes an audit line, and still installs",
       "sev": "high",
-      "status": "rc90",
-      "proof": "S5 on a real chain with a named admin entry OBSERVED (hosted windows-2022 run 48824798082, R13): the SQL command answers \"The SQL command could not be completed.\", the incident sentence.",
+      "status": "fixed-rc90",
+      "proof": "S5 on a real chain with a named admin entry OBSERVED (hosted windows-2022 run 48824798082, R13): the SQL command answers \"The SQL command could not be completed.\", the incident sentence. Re-observed after the fix on the hosted run 48890127809 (R13): install-sql succeeds and the answer names the account.",
       "refs": "sqlservice_windows.go:159-312"
     },
     {
