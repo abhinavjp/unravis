@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { matches, sha256, treeHash } from '../prototypes/treehash.mjs';
 const git = (...args) => execFileSync('git', args, { windowsHide: true, maxBuffer: 128 * 1024 * 1024, stdio: ['ignore','pipe','pipe'] });
 const waiverReason = (body, prefix) => { const l = body.split(/\r?\n/).find(l => l.startsWith(prefix) && /^\s|$/.test(l.slice(prefix.length))); return l === undefined ? undefined : l.slice(prefix.length).trim(); };
+const isDate = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+const readAt = (head, path) => { try { return git('show', `${head}:${path}`).toString(); } catch { return undefined; } };
 export function check({ base, head, body = '' }) {
   const registry = JSON.parse(readFileSync('docs/prototypes/registry.json'));
   const changed = git('diff', '--name-only', '--no-renames', '-z', `${base}...${head}`).toString().split('\0').filter(Boolean);
@@ -13,12 +15,21 @@ export function check({ base, head, body = '' }) {
   const fix = 'run the gate, review every pair, then node tools/prototypes/attest.mjs --slug <slug> --report-dir <dir>';
   const specsChanged = changed.some(p => p.startsWith('tools/e2e/specs/'));
   const specsReason = waiverReason(body, 'specs-unchanged:');
+  const today = process.env.FIDELITY_TODAY || new Date().toISOString().slice(0, 10);
   for (const s of touched) {
     if (!specsChanged && !specsReason) { console.error(`${s.slug}: the built screen changed but no file under tools/e2e/specs/ did; update the e2e specs, or add a line 'specs-unchanged: <reason>' to the PR body`); errors++; }
     const reason = waiverReason(body, `Fidelity-Waiver: ${s.slug}`);
     if (reason !== undefined) {
-      if (reason) { console.log(`WARNING: FIDELITY WAIVER for ${s.slug}: ${reason}`); continue; }
-      console.error(`${s.slug}: fidelity waiver has no reason; ${fix}`); errors++; continue;
+      if (!reason) { console.error(`${s.slug}: fidelity waiver has no reason; ${fix}`); errors++; continue; }
+      let w;
+      try { const j = JSON.parse(readAt(head, 'docs/prototypes/waivers.json')); w = Array.isArray(j?.waivers) ? j.waivers.find(e => e?.slug === s.slug) : undefined; } catch { w = undefined; }
+      if (!w) { console.error(`${s.slug}: a fidelity waiver needs docs/prototypes/waivers.json with an entry for ${s.slug} (backlog id, owner decision cite, re-baseline due date)`); errors++; continue; }
+      const backlog = readAt(head, 'docs/BACKLOG.md') ?? '';
+      if (typeof w.backlog !== 'string' || !/^BL-\d+$/.test(w.backlog) || !backlog.split(/\r?\n/).some(l => l.startsWith('- [ ]') && l.includes(`**${w.backlog}**`))) { console.error(`${s.slug}: waiver follow-up ${w.backlog} is not an open item in docs/BACKLOG.md`); errors++; continue; }
+      if (typeof w.decision !== 'string' || !/^cmsg_[A-Za-z0-9]+$/.test(w.decision)) { console.error(`${s.slug}: waiver has no owner decision cite (a message id starting cmsg_)`); errors++; continue; }
+      if (!isDate(w.due)) { console.error(`${s.slug}: waiver re-baseline due date ${w.due} is not a valid YYYY-MM-DD date`); errors++; continue; }
+      if (w.due < today) { console.error(`${s.slug}: the waiver's re-baseline was due on ${w.due}; finish it or set a new date with a new owner decision`); errors++; continue; }
+      console.log(`WARNING: FIDELITY WAIVER for ${s.slug}: ${reason}`); continue;
     }
     const problem = text => { console.error(`${s.slug}: ${text}; ${fix}`); errors++; };
     let a;
