@@ -39,13 +39,18 @@ var (
 // descriptor, after the ancestors and the existing children are proved to belong
 // to a trusted owner (W7-03, R1-s1). It is never additive: the SQL data folder is a
 // folder the PRODUCT owns, so it keeps its original lock. It never adds access.
-// A folder above the data folder with an untrusted owner does not refuse; the
-// warning for it is dropped here (SecureSQLDirWithWarnings returns it).
+// Only a NETWORK SERVICE or LOCAL SERVICE owner above the data folder does not
+// refuse (the warning is dropped here; SecureSQLDirWithWarnings returns it);
+// TrustedInstaller is accepted; any other owner above still refuses (a folder an
+// ordinary account owns could be swapped under the privileged write).
 func (OSEnv) SecureSQLDir(dir, sid string) error { return secureSQLDir(dir, sid) }
 
 // SecureSQLDirWithWarnings applies the same lock and also returns the warnings
-// found on the way: one for each folder above the data folder whose owner is not
-// trusted (setup warns, never blocks, and changes nothing there). created is only
+// found on the way: one for each folder above the data folder owned by NETWORK
+// SERVICE or LOCAL SERVICE (setup warns and changes nothing there). A
+// TrustedInstaller owner above is accepted silently; any other owner above still
+// refuses (a folder an ordinary account owns could be swapped under the
+// privileged write). created is only
 // reported by the caller; the lock is identical for a folder this install made and
 // for one it adopts.
 func (OSEnv) SecureSQLDirWithWarnings(dir, sid string, created bool) ([]SetupWarning, error) {
@@ -516,16 +521,22 @@ func describeACEBytes(raw []byte, what string) (fileACE, error) {
 }
 
 // secureSQLDir applies sqlSDDL(sid) to dir as a protected DACL after the
-// adoption checks, and re-secures every existing child file the same way. An
-// untrusted owner of a folder above dir is not a refusal; its warning is dropped.
+// adoption checks, and re-secures every existing child file the same way. Only a
+// NETWORK SERVICE or LOCAL SERVICE owner of a folder above dir is not a refusal
+// (its warning is dropped here); TrustedInstaller is accepted; any other owner
+// above still refuses (a folder an ordinary account owns could be swapped under
+// the privileged write).
 func secureSQLDir(dir, sid string) error {
 	_, err := secureSQLDirWithWarnings(dir, sid)
 	return err
 }
 
 // secureSQLDirWithWarnings is secureSQLDir that also returns a warning for every
-// folder above dir whose owner is not trusted. Reparse points, non-directories,
-// an unreadable owner and an untrusted owner of dir itself still refuse.
+// folder above dir owned by NETWORK SERVICE or LOCAL SERVICE (already
+// SYSTEM-equivalent). A TrustedInstaller owner above is accepted silently; any
+// other untrusted owner above still refuses (a folder an ordinary account owns
+// could be swapped under the privileged write). Reparse points, non-directories,
+// an unreadable owner and an untrusted owner of dir itself also refuse.
 func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 	var warnings []SetupWarning
 	dir = filepath.Clean(dir)
@@ -552,6 +563,16 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 		}
 		if !trustedOwner(owner, self) {
 			if p == dir {
+				return nil, fmt.Errorf("blackbox: the SQL data folder chain has an untrusted owner")
+			}
+			if strings.EqualFold(owner, sidTrustedInstallerSID) {
+				// More privileged than Administrators: accepted silently.
+				if filepath.Dir(p) == p {
+					break
+				}
+				continue
+			}
+			if !strings.EqualFold(owner, sidNetworkServiceSID) && !strings.EqualFold(owner, sidLocalServiceSID) {
 				return nil, fmt.Errorf("blackbox: the SQL data folder chain has an untrusted owner")
 			}
 			name, admin := windowsAccount(owner)

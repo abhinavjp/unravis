@@ -292,8 +292,8 @@ func TestSQLDataFolderIsCreatedLockedAndOwned(t *testing.T) {
 		}
 	}
 
-	// Refusals: an untrusted owner on the folder or on
-	// anything inside it (a folder above it is a warning, see below) (including an owner that cannot be read as a SID) writes nothing.
+	// Refusals: an untrusted owner on the folder, on a folder above it, or on
+	// anything inside it (including an owner that cannot be read as a SID) writes nothing.
 	type refusal struct {
 		name   string
 		child  bool
@@ -320,6 +320,12 @@ func TestSQLDataFolderIsCreatedLockedAndOwned(t *testing.T) {
 				return map[string]string{d: sidOtherAccount}
 			},
 		},
+		{
+			name: "a folder above owned by another account",
+			owners: func(d, _ string) map[string]string {
+				return map[string]string{filepath.Dir(d): sidOtherAccount}
+			},
+		},
 	}
 	for i, tc := range refusals {
 		name := tc.name
@@ -343,19 +349,20 @@ func TestSQLDataFolderIsCreatedLockedAndOwned(t *testing.T) {
 	}
 }
 
-// A folder above the data folder with an untrusted owner is a warning, never a
-// refusal: the lock is written as usual and nothing above the folder is touched.
-func TestSecureSQLDirWarnsForAnUntrustedOwnerAboveTheFolder(t *testing.T) {
+// A folder above the data folder owned by NETWORK SERVICE or LOCAL SERVICE is a
+// warning, not a refusal: the lock is written as usual and nothing above the
+// folder is touched.
+func TestSecureSQLDirWarnsForAServiceAccountOwnerAboveTheFolder(t *testing.T) {
 	dir := filepath.Join(longTempDir(t), "above", "sql")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	parent := filepath.Dir(dir)
 	grand := filepath.Dir(parent)
-	writes := watchWrites(t, map[string]string{parent: sidOtherAccount, grand: sidOtherAccount})
+	writes := watchWrites(t, map[string]string{parent: sidNetworkServiceSID, grand: sidLocalServiceSID})
 	warnings, err := OSEnv{}.SecureSQLDirWithWarnings(dir, sqlTestSID, true)
 	if err != nil {
-		t.Fatalf("an untrusted owner above the folder refused: %v", err)
+		t.Fatalf("a service account owner above the folder refused: %v", err)
 	}
 	if len(warnings) != 2 {
 		t.Fatalf("got %d warnings, want one per folder above: %+v", len(warnings), warnings)
@@ -379,9 +386,52 @@ func TestSecureSQLDirWarnsForAnUntrustedOwnerAboveTheFolder(t *testing.T) {
 		}
 	}
 	// The enable/confirm path no longer refuses either.
-	watchWrites(t, map[string]string{parent: sidOtherAccount})
+	watchWrites(t, map[string]string{parent: sidNetworkServiceSID})
 	if err := secureSQLDir(dir, sqlTestSID); err != nil {
-		t.Fatalf("secureSQLDir refused an untrusted owner above the folder: %v", err)
+		t.Fatalf("secureSQLDir refused a service account owner above the folder: %v", err)
+	}
+}
+
+// TrustedInstaller owns Windows' own folders and drive roots: above the data
+// folder it is accepted without a warning.
+func TestSecureSQLDirAcceptsTrustedInstallerAboveTheFolderSilently(t *testing.T) {
+	dir := filepath.Join(longTempDir(t), "above", "sql")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Dir(dir)
+	writes := watchWrites(t, map[string]string{parent: sidTrustedInstallerSID})
+	warnings, err := OSEnv{}.SecureSQLDirWithWarnings(dir, sqlTestSID, true)
+	if err != nil {
+		t.Fatalf("a TrustedInstaller owner above the folder refused: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("a TrustedInstaller owner above the folder warned: %+v", warnings)
+	}
+	if len(*writes) != 1 {
+		t.Fatalf("%d descriptor writes, want the folder's one: %+v", len(*writes), *writes)
+	}
+}
+
+// A service account owner does not excuse an ordinary account's folder: the
+// whole install refuses and writes nothing.
+func TestSecureSQLDirRefusesWhenAnOrdinaryOwnerSitsBesideAServiceOwner(t *testing.T) {
+	dir := filepath.Join(longTempDir(t), "above", "sql")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Dir(dir)
+	grand := filepath.Dir(parent)
+	writes := watchWrites(t, map[string]string{parent: sidNetworkServiceSID, grand: sidOtherAccount})
+	warnings, err := OSEnv{}.SecureSQLDirWithWarnings(dir, sqlTestSID, true)
+	if err == nil {
+		t.Fatal("an ordinary owner above the folder was adopted")
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("a refusal returned warnings: %+v", warnings)
+	}
+	if len(*writes) != 0 {
+		t.Fatalf("a refused folder was written to: %+v", *writes)
 	}
 }
 
