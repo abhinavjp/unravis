@@ -1,6 +1,16 @@
 {
  "_note": "Impact map (tools/ci/impact.mjs). Data only. A path that no entry knows widens to everything. Globs: ** crosses folders, * does not. Self-test: tools/ci/test-impact.mjs.",
  "version": 1,
+ "wideExcept": [
+  "tools/ci/tool-tests.txt",
+  "tools/ci/run-tool-tests.mjs",
+  "tools/ci/test-run-tool-tests.mjs",
+  "tools/ci/prepush.sh",
+  "tools/ci/prepush-lib.sh",
+  "tools/ci/prepush-tool-list.mjs",
+  "tools/ci/test-prepush-scoped.mjs",
+  "tools/ci/gate-times.mjs"
+ ],
  "wide": [
   "go.mod",
   "go.sum",
@@ -860,7 +870,15 @@
    },
    "no-e2e": {
     "paths": [
-     "web/lite/**",
+     "tools/factory/**",
+    "tools/blackbox/**",
+    "tools/blackbox-reliability/**",
+    "tools/decisions/**",
+    "tools/whatsnew/**",
+    "tools/salt/**",
+    "tools/completeness/**",
+    "tools/maint/**",
+    "web/lite/**",
      "web/prototype/**",
      "web/prototype.html",
      "web/tests/**",
@@ -1798,6 +1816,14 @@
    "web/vite.setup.config.ts"
   ],
   "ignore": [
+   "tools/ci/tool-tests.txt",
+   "tools/ci/run-tool-tests.mjs",
+   "tools/ci/test-run-tool-tests.mjs",
+   "tools/ci/prepush.sh",
+   "tools/ci/prepush-lib.sh",
+   "tools/ci/prepush-tool-list.mjs",
+   "tools/ci/test-prepush-scoped.mjs",
+   "tools/ci/gate-times.mjs",
    "docs/**",
    ".forge/**",
    "*.md",
