@@ -10,9 +10,11 @@ import (
 type FixAction string
 
 const (
-	FixStartRecorder FixAction = "start-recorder"
-	FixInstallSQL    FixAction = "install-sql"
-	FixSetSQLPort    FixAction = "set-sql-port"
+	FixStartRecorder  FixAction = "start-recorder"
+	FixInstallSQL     FixAction = "install-sql"
+	FixSetSQLPort     FixAction = "set-sql-port"
+	FixUpdateRecorder FixAction = "update-recorder"
+	FixApplySettings  FixAction = "apply-settings"
 )
 
 // FixSpec describes one fix in the catalogue shown before user consent.
@@ -49,6 +51,22 @@ var fixCatalogue = []FixSpec{
 		Checks:    []string{CheckSQLPort, CheckSQLReader},
 		NeedsPort: true,
 		Manual:    []string{"unravis-blackbox config set probe.port <number>"},
+	},
+	{
+		Action:    FixUpdateRecorder,
+		Title:     "Update the Blackbox recorder",
+		Consent:   "Unravis will ask Windows for administrator approval, then replace the Blackbox recorder program on this PC with the one that came with Unravis, and start the recorder again if it was running. Your settings, key and recordings are kept.",
+		Checks:    []string{CheckRecording, CheckSettings},
+		NeedsPort: false,
+		Manual:    []string{"unravis-blackbox update"},
+	},
+	{
+		Action:    FixApplySettings,
+		Title:     "Save the Blackbox settings again",
+		Consent:   "Unravis will ask Windows for administrator approval, then save the current Blackbox settings again and restart the recorder. The settings are not changed.",
+		Checks:    []string{CheckRecording, CheckSettings, CheckSQLInstallRecord},
+		NeedsPort: false,
+		Manual:    []string{"unravis-blackbox apply"},
 	},
 }
 
@@ -101,6 +119,7 @@ const (
 type FixPC interface {
 	Start(ctx context.Context) error
 	Apply(ctx context.Context, cfg Config) (ApplyOutcome, error)
+	Update(ctx context.Context) (UpdateOutcome, error)
 	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (SQLSetupOutcome, error)
 }
 
@@ -114,6 +133,9 @@ type FixInput struct {
 	// SQLBlock is why install-sql must not run now ("" = nothing blocks it): the answer is decided by the caller from a fresh read,
 	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-state-unknown.
 	SQLBlock string
+	// Block is why update-recorder or apply-settings must not run now ("" = nothing blocks it): the answer is decided by the caller
+	// from a fresh read, and anything unknown is a block, never a pass. Reasons: not-installed, state-unknown.
+	Block string
 }
 
 // FixResult is the user-facing outcome of RunFix.
@@ -199,6 +221,59 @@ func RunFix(ctx context.Context, pc FixPC, in FixInput) FixResult {
 		}
 		_, err = pc.Apply(ctx, cfg)
 		doneSay = "The SQL port is saved."
+	case FixUpdateRecorder:
+		if in.Block != "" {
+			return blockedResult(spec, in.Block)
+		}
+		var out UpdateOutcome
+		out, err = pc.Update(ctx)
+		if out.Updated {
+			doneSay = "The recorder program was replaced with the one that came with Unravis."
+		} else {
+			doneSay = "The recorder already is the one that came with Unravis, so nothing was changed."
+		}
+	case FixApplySettings:
+		if in.Block != "" {
+			return blockedResult(spec, in.Block)
+		}
+		if in.Settings == nil {
+			return FixResult{
+				Action:  spec.Action,
+				Outcome: FixRefused,
+				Reason:  "no-settings",
+				Say:     "The current Blackbox settings could not be read, so the settings cannot be saved safely.",
+				Next:    "Check that the Blackbox settings file is readable and try again.",
+				Manual:  slices.Clone(spec.Manual),
+			}
+		}
+		cfg := *in.Settings
+		if verr := cfg.Validate(); verr != nil {
+			return FixResult{
+				Action:  spec.Action,
+				Outcome: FixRefused,
+				Reason:  ReasonInvalid,
+				Say:     verr.Error(),
+				Next:    "Check the Blackbox settings and try again.",
+				Manual:  slices.Clone(spec.Manual),
+			}
+		}
+		var out ApplyOutcome
+		out, err = pc.Apply(ctx, cfg)
+		if err == nil && out.SQLSettingsUnlocked {
+			return FixResult{
+				Action:  spec.Action,
+				Outcome: FixPartial,
+				Reason:  "sql-settings-unlocked",
+				Say:     "The settings were saved, but the lock on the SQL reader's settings could not be put back.",
+				Next:    "Run the command below as administrator, or check the folder rights.",
+				Manual:  slices.Clone(spec.Manual),
+			}
+		}
+		if out.Restarted {
+			doneSay = "The settings were saved again and the recorder was restarted."
+		} else {
+			doneSay = "The settings were saved again. The recorder is stopped, so it uses them at its next start."
+		}
 	}
 
 	if err == nil {
@@ -297,6 +372,25 @@ func sqlBlockedResult(spec FixSpec, reason string) FixResult {
 		r.Reason = "sql-state-unknown"
 		r.Say = "Unravis could not read the current SQL reader state, so it will not change it."
 		r.Next = "Check the recorder is running and try again."
+	}
+	return r
+}
+
+// blockedResult is the refusal for update-recorder or apply-settings when the recorder is not installed or its state cannot be read.
+func blockedResult(spec FixSpec, reason string) FixResult {
+	r := FixResult{Action: spec.Action, Outcome: FixRefused, Reason: reason, Manual: slices.Clone(spec.Manual)}
+	switch reason {
+	case "not-installed":
+		if spec.Action == FixUpdateRecorder {
+			r.Say = "The Blackbox recorder is not installed on this PC, so there is nothing to update."
+		} else {
+			r.Say = "The Blackbox recorder is not installed on this PC, so there is nothing to save settings for."
+		}
+		r.Next = "Install the Blackbox recorder first, then try again."
+	default:
+		r.Reason = "state-unknown"
+		r.Say = "Unravis could not read the recorder state, so it will not change anything."
+		r.Next = "Check that the recorder is reachable and try again."
 	}
 	return r
 }

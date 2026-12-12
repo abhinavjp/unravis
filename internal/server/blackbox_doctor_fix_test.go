@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -17,13 +18,17 @@ type fixFakePC struct {
 	mu          sync.Mutex
 	startCalls  int
 	applyCalls  []blackbox.Config
+	updateCalls int
 	setupCalls  int
 	setupWin    bool
 	setupEnable bool
 
-	startErr error
-	applyErr error
-	setupErr error
+	startErr  error
+	applyErr  error
+	updateErr error
+	setupErr  error
+
+	updateOut blackbox.UpdateOutcome
 
 	startEntered chan struct{}
 	startGate    chan struct{}
@@ -64,7 +69,10 @@ func (f *fixFakePC) Snapshot(context.Context) (blackbox.SnapshotOutcome, error) 
 }
 
 func (f *fixFakePC) Update(context.Context) (blackbox.UpdateOutcome, error) {
-	return blackbox.UpdateOutcome{}, nil
+	f.mu.Lock()
+	f.updateCalls++
+	f.mu.Unlock()
+	return f.updateOut, f.updateErr
 }
 
 func (f *fixFakePC) SetupSQL(_ context.Context, _, _ string, windows, enable bool) (blackbox.SQLSetupOutcome, error) {
@@ -128,8 +136,20 @@ func TestBBDoctorFixesCatalogue(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Fixes) != 3 {
-		t.Fatalf("len(fixes)=%d, want 3", len(out.Fixes))
+	if len(out.Fixes) != 5 {
+		t.Fatalf("len(fixes)=%d, want 5", len(out.Fixes))
+	}
+	wantOrder := []blackbox.FixAction{
+		blackbox.FixStartRecorder,
+		blackbox.FixInstallSQL,
+		blackbox.FixSetSQLPort,
+		blackbox.FixUpdateRecorder,
+		blackbox.FixApplySettings,
+	}
+	for i, want := range wantOrder {
+		if out.Fixes[i].Action != want {
+			t.Errorf("fixes[%d].action=%q, want %q", i, out.Fixes[i].Action, want)
+		}
 	}
 	for _, f := range out.Fixes {
 		if f.Consent == "" {
@@ -419,5 +439,112 @@ func TestBBDoctorFixRouteAcceptsOnlyPost(t *testing.T) {
 	h.bbDoctorFix(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d, want 400 for an unknown action", rec.Code)
+	}
+}
+
+func hostServiceDoctor(reason, state string) func(context.Context) ([]byte, error) {
+	return func(context.Context) ([]byte, error) {
+		return []byte(`{"version":"1","verdict":"degraded","checks":[{"id":"host-service","state":"` + state + `","reason":"` + reason + `","say":"x"}]}`), nil
+	}
+}
+
+func TestBBDoctorFixUpdateRecorderAndApplySettings(t *testing.T) {
+	t.Run("update-recorder-refused-when-not-installed", func(t *testing.T) {
+		pc := &fixFakePC{}
+		h := newFixTestHandler(BlackboxDeps{
+			ThisPC: pc,
+			Doctor: hostServiceDoctor(blackbox.DoctorReasonNotInstalled, "fail"),
+		})
+		rec := postFixRequest(h, `{"action":"update-recorder"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+		}
+		var ans bbDoctorFixAnswer
+		if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+			t.Fatal(err)
+		}
+		if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != "not-installed" {
+			t.Fatalf("unexpected result: %+v", ans.Result)
+		}
+		if pc.updateCalls != 0 {
+			t.Fatalf("Update called %d times, want 0", pc.updateCalls)
+		}
+	})
+
+	t.Run("apply-settings-passes-scan-settings-unchanged", func(t *testing.T) {
+		pc := &fixFakePC{}
+		cfg := blackbox.Default()
+		cfg.Folder = t.TempDir()
+		cfg.LogPaths = []string{t.TempDir()}
+		cfg.Name = "web-a"
+		cfg.Probe.Port = 1655
+		cfg.Probe.Instance = ""
+		h := newFixTestHandler(BlackboxDeps{
+			ThisPC: pc,
+			Doctor: hostServiceDoctor("", "ok"),
+			Scan: func() (blackbox.LocalFound, error) {
+				c := cfg
+				return blackbox.LocalFound{Installed: true, Settings: &c}, nil
+			},
+		})
+		rec := postFixRequest(h, `{"action":"apply-settings"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+		}
+		var ans bbDoctorFixAnswer
+		if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+			t.Fatal(err)
+		}
+		if ans.Result.Outcome != blackbox.FixDone {
+			t.Fatalf("unexpected result: %+v", ans.Result)
+		}
+		if len(pc.applyCalls) != 1 {
+			t.Fatalf("Apply calls = %d, want 1", len(pc.applyCalls))
+		}
+		if !reflect.DeepEqual(pc.applyCalls[0], cfg) {
+			t.Fatalf("Apply got %+v, want %+v", pc.applyCalls[0], cfg)
+		}
+		if pc.updateCalls != 0 {
+			t.Fatalf("Update called %d times, want 0", pc.updateCalls)
+		}
+	})
+
+	for _, action := range []string{"update-recorder", "apply-settings"} {
+		for _, tc := range []struct {
+			name   string
+			doctor func(context.Context) ([]byte, error)
+		}{
+			{"nil-doctor", nil},
+			{"doctor-error", func(context.Context) ([]byte, error) { return nil, errors.New("down") }},
+			{"doctor-garbage", func(context.Context) ([]byte, error) { return []byte("nope"), nil }},
+			{"missing-host-service", func(context.Context) ([]byte, error) {
+				return []byte(`{"version":"1","verdict":"healthy","checks":[{"id":"recording","state":"ok","say":"x"}]}`), nil
+			}},
+		} {
+			t.Run(action+"/"+tc.name, func(t *testing.T) {
+				pc := &fixFakePC{}
+				cfg := blackbox.Default()
+				cfg.Name = "web-a"
+				h := newFixTestHandler(BlackboxDeps{
+					ThisPC: pc,
+					Doctor: tc.doctor,
+					Scan: func() (blackbox.LocalFound, error) {
+						c := cfg
+						return blackbox.LocalFound{Installed: true, Settings: &c}, nil
+					},
+				})
+				rec := postFixRequest(h, `{"action":"`+action+`"}`)
+				var ans bbDoctorFixAnswer
+				if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+					t.Fatal(err)
+				}
+				if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != "state-unknown" {
+					t.Fatalf("want refused/state-unknown, got %+v", ans.Result)
+				}
+				if pc.updateCalls != 0 || len(pc.applyCalls) != 0 {
+					t.Fatalf("helper called: update=%d apply=%d", pc.updateCalls, len(pc.applyCalls))
+				}
+			})
+		}
 	}
 }

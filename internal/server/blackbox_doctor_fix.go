@@ -96,13 +96,13 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 	case blackbox.FixStartRecorder:
 		ctx = h.bb.beginRestart(ctx, restartStart)
 		defer h.bb.restart.End()
-	case blackbox.FixSetSQLPort:
+	case blackbox.FixSetSQLPort, blackbox.FixUpdateRecorder, blackbox.FixApplySettings:
 		ctx = h.bb.beginRestart(ctx, restartApply)
 		defer h.bb.restart.End()
 	}
 
 	var settings *blackbox.Config
-	if spec.Action == blackbox.FixSetSQLPort {
+	if spec.Action == blackbox.FixSetSQLPort || spec.Action == blackbox.FixApplySettings {
 		if found, err := h.bb.scan(); err == nil && found != nil {
 			settings = found.Settings
 		}
@@ -111,12 +111,17 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 	if spec.Action == blackbox.FixInstallSQL {
 		sqlBlock = h.bb.sqlInstallBlock(ctx)
 	}
+	block := ""
+	if spec.Action == blackbox.FixUpdateRecorder || spec.Action == blackbox.FixApplySettings {
+		block = h.bb.installedBlock(ctx)
+	}
 
 	res := blackbox.RunFix(ctx, pc, blackbox.FixInput{
 		Action:   spec.Action,
 		Port:     body.Port,
 		Settings: settings,
 		SQLBlock: sqlBlock,
+		Block:    block,
 	})
 	if res.Outcome == blackbox.FixDone && spec.Action == blackbox.FixStartRecorder {
 		h.bb.restart.expectReading()
@@ -226,4 +231,33 @@ func (b *blackboxHub) sqlInstallBlock(ctx context.Context) string {
 		}
 	}
 	return ""
+}
+
+// installedBlock decides, from a fresh doctor read, whether update-recorder or apply-settings may run:
+// "" only when the recorder's doctor can be read and host-service is not reported not-installed.
+// Anything unreadable is "state-unknown"; not installed is "not-installed".
+func (b *blackboxHub) installedBlock(ctx context.Context) string {
+	if b.deps.Doctor == nil {
+		return "state-unknown"
+	}
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "state-unknown"
+	}
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "state-unknown"
+	}
+	for _, c := range ans.Checks {
+		if c.ID != blackbox.CheckHostService {
+			continue
+		}
+		if c.Reason == blackbox.DoctorReasonNotInstalled {
+			return "not-installed"
+		}
+		return ""
+	}
+	return "state-unknown"
 }

@@ -9,13 +9,18 @@ import (
 )
 
 type fakeFixPC struct {
-	startCalls []struct{}
-	applyCalls []Config
-	setupCalls []fakeSetupSQLCall
+	startCalls  []struct{}
+	applyCalls  []Config
+	updateCalls []struct{}
+	setupCalls  []fakeSetupSQLCall
 
-	startErr error
-	applyErr error
-	setupErr error
+	startErr  error
+	applyErr  error
+	updateErr error
+	setupErr  error
+
+	applyOut  ApplyOutcome
+	updateOut UpdateOutcome
 }
 
 type fakeSetupSQLCall struct {
@@ -32,7 +37,16 @@ func (f *fakeFixPC) Start(_ context.Context) error {
 
 func (f *fakeFixPC) Apply(_ context.Context, cfg Config) (ApplyOutcome, error) {
 	f.applyCalls = append(f.applyCalls, cfg)
-	return ApplyOutcome{Restarted: true}, f.applyErr
+	out := f.applyOut
+	if !out.Restarted && !out.SQLSettingsUnlocked && f.applyErr == nil {
+		out = ApplyOutcome{Restarted: true}
+	}
+	return out, f.applyErr
+}
+
+func (f *fakeFixPC) Update(_ context.Context) (UpdateOutcome, error) {
+	f.updateCalls = append(f.updateCalls, struct{}{})
+	return f.updateOut, f.updateErr
 }
 
 func (f *fakeFixPC) SetupSQL(_ context.Context, loginFile, loginSHA string, windows, enable bool) (SQLSetupOutcome, error) {
@@ -73,12 +87,18 @@ func TestFixCatalogueMetadataAndCopy(t *testing.T) {
 	}
 
 	cat := FixCatalogue()
-	if len(cat) != 3 {
-		t.Fatalf("len(FixCatalogue()) = %d, want 3", len(cat))
+	wantOrder := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings}
+	if len(cat) != len(wantOrder) {
+		t.Fatalf("len(FixCatalogue()) = %d, want %d", len(cat), len(wantOrder))
+	}
+	for i, want := range wantOrder {
+		if cat[i].Action != want {
+			t.Errorf("cat[%d].Action = %q, want %q", i, cat[i].Action, want)
+		}
 	}
 	for _, spec := range cat {
-		if spec.Consent == "" || !strings.Contains(spec.Consent, "Windows") {
-			t.Errorf("%s: Consent must be non-empty and name Windows: %q", spec.Action, spec.Consent)
+		if spec.Consent == "" || !strings.Contains(spec.Consent, "Windows") || !strings.Contains(spec.Consent, "administrator approval") {
+			t.Errorf("%s: Consent must name Windows and administrator approval: %q", spec.Action, spec.Consent)
 		}
 		if len(spec.Checks) == 0 {
 			t.Errorf("%s: Checks must be non-empty", spec.Action)
@@ -108,7 +128,7 @@ func TestFixCatalogueMetadataAndCopy(t *testing.T) {
 }
 
 func TestRunFixOutcomesForEveryAction(t *testing.T) {
-	actions := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort}
+	actions := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings}
 	cases := []struct {
 		name        string
 		err         error
@@ -185,9 +205,11 @@ func TestRunFixOutcomesForEveryAction(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(string(action)+"/"+tc.name, func(t *testing.T) {
 				pc := &fakeFixPC{
-					startErr: tc.err,
-					applyErr: tc.err,
-					setupErr: tc.err,
+					startErr:  tc.err,
+					applyErr:  tc.err,
+					updateErr: tc.err,
+					setupErr:  tc.err,
+					updateOut: UpdateOutcome{Updated: true, WasRunning: true, Restarted: true},
 				}
 				cfg := validFixSettings(t)
 				res := RunFix(t.Context(), pc, FixInput{
@@ -228,7 +250,7 @@ func TestRunFixRefusals(t *testing.T) {
 		if res.Outcome != FixRefused || res.Reason != "unknown-action" {
 			t.Fatalf("unexpected result: %+v", res)
 		}
-		if len(pc.startCalls)+len(pc.applyCalls)+len(pc.setupCalls) != 0 {
+		if len(pc.startCalls)+len(pc.applyCalls)+len(pc.updateCalls)+len(pc.setupCalls) != 0 {
 			t.Fatal("fake pc must not be called")
 		}
 	})
@@ -349,4 +371,93 @@ func TestRunFixInstallSQLRefusedForEveryBlock(t *testing.T) {
 			t.Fatalf("%s: the helper was called %d times, want 0", block, len(pc.setupCalls))
 		}
 	}
+}
+
+func TestRunFixUpdateAndApplySpecificOutcomes(t *testing.T) {
+	t.Run("update-not-needed", func(t *testing.T) {
+		pc := &fakeFixPC{updateOut: UpdateOutcome{Updated: false}}
+		res := RunFix(t.Context(), pc, FixInput{Action: FixUpdateRecorder})
+		if res.Outcome != FixDone || res.Reason != "ok" {
+			t.Fatalf("unexpected result: %+v", res)
+		}
+		if !strings.Contains(res.Say, "nothing was changed") {
+			t.Fatalf("Say = %q, want 'nothing was changed'", res.Say)
+		}
+		if len(pc.updateCalls) != 1 {
+			t.Fatalf("Update calls = %d, want 1", len(pc.updateCalls))
+		}
+	})
+
+	t.Run("apply-restarted-false", func(t *testing.T) {
+		cfg := validFixSettings(t)
+		res := RunFix(t.Context(), &applyOutFakePC{out: ApplyOutcome{Restarted: false}}, FixInput{
+			Action:   FixApplySettings,
+			Settings: &cfg,
+		})
+		if res.Outcome != FixDone || res.Reason != "ok" {
+			t.Fatalf("unexpected result: %+v", res)
+		}
+		if !strings.Contains(res.Say, "stopped") || !strings.Contains(res.Say, "next start") {
+			t.Fatalf("Say = %q, want stopped/next start wording", res.Say)
+		}
+	})
+
+	t.Run("apply-partial-sql-settings-unlocked", func(t *testing.T) {
+		cfg := validFixSettings(t)
+		pc := &fakeFixPC{applyOut: ApplyOutcome{Restarted: true, SQLSettingsUnlocked: true}}
+		res := RunFix(t.Context(), pc, FixInput{Action: FixApplySettings, Settings: &cfg})
+		if res.Outcome != FixPartial || res.Reason != "sql-settings-unlocked" || len(res.Manual) == 0 {
+			t.Fatalf("unexpected result: %+v", res)
+		}
+		if !strings.Contains(res.Say, "lock on the SQL reader's settings") {
+			t.Fatalf("Say = %q", res.Say)
+		}
+		if res.Next == "" {
+			t.Fatal("Next must be non-empty")
+		}
+	})
+
+	t.Run("apply-no-settings", func(t *testing.T) {
+		pc := &fakeFixPC{}
+		res := RunFix(t.Context(), pc, FixInput{Action: FixApplySettings, Settings: nil})
+		if res.Outcome != FixRefused || res.Reason != "no-settings" || len(res.Manual) == 0 {
+			t.Fatalf("unexpected result: %+v", res)
+		}
+		if len(pc.applyCalls) != 0 {
+			t.Fatalf("Apply called %d times, want 0", len(pc.applyCalls))
+		}
+	})
+
+	for _, action := range []FixAction{FixUpdateRecorder, FixApplySettings} {
+		for _, tc := range []struct {
+			block      string
+			wantReason string
+		}{
+			{"not-installed", "not-installed"},
+			{"state-unknown", "state-unknown"},
+			{"anything-else", "state-unknown"},
+		} {
+			t.Run(string(action)+"/block-"+tc.block, func(t *testing.T) {
+				pc := &fakeFixPC{}
+				cfg := validFixSettings(t)
+				res := RunFix(t.Context(), pc, FixInput{Action: action, Settings: &cfg, Block: tc.block})
+				if res.Outcome != FixRefused || res.Reason != tc.wantReason || res.Say == "" || res.Next == "" || len(res.Manual) == 0 {
+					t.Fatalf("unexpected result: %+v", res)
+				}
+				if len(pc.updateCalls)+len(pc.applyCalls) != 0 {
+					t.Fatalf("helper was called: update=%d apply=%d", len(pc.updateCalls), len(pc.applyCalls))
+				}
+			})
+		}
+	}
+}
+
+type applyOutFakePC struct {
+	fakeFixPC
+	out ApplyOutcome
+}
+
+func (f *applyOutFakePC) Apply(_ context.Context, cfg Config) (ApplyOutcome, error) {
+	f.applyCalls = append(f.applyCalls, cfg)
+	return f.out, f.applyErr
 }
