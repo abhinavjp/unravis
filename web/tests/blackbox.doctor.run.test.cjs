@@ -85,7 +85,7 @@ test('the quiet re-check asks only for the checks that can change, merges them, 
   assert.equal(state.report.checks.find((c) => c.id === 'host-service').state, 'ok');
   assert.deepEqual(state.fixed, ['Recorder service', 'Recording']);
   assert.equal(t.pending, 0, 'settled: the loop stopped');
-  assert.equal(state.count, 1, 'a quiet pass is not a numbered check');
+  assert.equal(state.count, 2, 'every pass is numbered, the quiet ones too, as the approved prototype does ("check 2" after a change)');
 });
 
 test('the automatic re-check is never elevated and never presses the full check, even with skipped checks on screen', async () => {

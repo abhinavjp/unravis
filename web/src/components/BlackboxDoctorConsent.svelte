@@ -27,7 +27,7 @@
   const left = $derived(Math.max(0, FIX_WAIT_SECONDS - Math.floor((now - startedAt) / 1000)));
   const lines = $derived(end ? endLines(end) : undefined);
   /** The copy command opens by itself only when running it here cannot work (or did not). */
-  const forced = $derived(!canRun || (!!end && ['not-permitted', 'refused', 'cancelled', 'timed-out', 'failed', 'stopped'].includes(end.outcome)));
+  const forced = $derived(!canRun || (!!end && ['not-permitted', 'refused', 'timed-out', 'failed', 'stopped'].includes(end.outcome)));
   const text = $derived(cmd || end?.manual[0] || '');
 
   $effect(() => {
@@ -52,7 +52,6 @@
     {:else}
       <div class={end.outcome === 'partial' ? 'dc-note' : 'dc-err'} role="alert" data-state={end.outcome} data-doctor-focus tabindex="-1">
         <p><b>{lines?.say}</b></p>
-        {#if lines?.next}<p>{lines.next}</p>{/if}
         <div class="dc-row">
           {#if end.outcome === 'timed-out' || end.outcome === 'stopped' || end.outcome === 'network' || end.outcome === 'unexpected'}
             <button type="button" class="btn primary" data-act="doctor-check-now" data-key={'dc-chk-' + id} onclick={onCheck}>{T.checkNowAfter}</button>
@@ -60,6 +59,7 @@
           {#if canRun && end.outcome !== 'not-permitted' && end.outcome !== 'session'}
             <button type="button" class="btn" data-act="doctor-run" data-key={'dc-run-' + id} {disabled} onclick={onRun}>{end.outcome === 'cancelled' ? T.askAgain : T.tryAgain}</button>
           {/if}
+          {#if lines?.next}<span class="dc-next">{lines.next}</span>{/if}
         </div>
       </div>
     {/if}
@@ -78,7 +78,7 @@
     <details class="dc-fb" open={open || forced} ontoggle={(e) => { open = e.currentTarget.open; }}>
       <summary data-act="doctor-fallback" data-key={'dc-fb-' + id}>{T.copyHeading}</summary>
       <div class="dc-fb-in">
-        {#if where === 'admin'}<p class="dc-see">{T.copyAdminHow}</p>{/if}
+        {#if where === 'admin'}<p class="dc-see"><span class="dc-where"><Icon kind="shield" size={13} />{T.manualWhere.admin}</span> {T.copyAdminHow}</p>{/if}
         <Cmd {id} {text} />
         {#if worked}<p class="dc-see"><b>{T.whenItWorked}</b> {worked} {T.noPressNeeded}</p>{/if}
       </div>
@@ -89,7 +89,7 @@
 <style>
   .dc-run { display: grid; gap: 8px; }
   .dc-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .dc-consent { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); }
+  .dc-consent { display: grid; gap: 8px; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 2px; background: var(--surface-2); }
   .dc-consent p, .dc-wait p, .dc-err p, .dc-note p { margin: 0; font-size: 13px; }
   .dc-wait { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface-2); }
   .dc-wait:focus { outline: none; }
@@ -97,6 +97,7 @@
   .dc-wait-h { display: flex; align-items: center; gap: 8px; }
   .dc-wait-h b { font-size: 14px; font-weight: 600; }
   .dc-count { margin-left: auto; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .dc-next { font-size: 12px; color: var(--text-2); }
   .dc-err { display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); }
   .dc-note { display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
   .dc-err:focus, .dc-note:focus { outline: none; }
@@ -108,7 +109,8 @@
   @keyframes dc-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .dc-spin { animation: none; } }
   .dc-fb { margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 6px; }
-  .dc-fb > summary { cursor: pointer; font-size: 13px; color: var(--text-2); padding: 4px 0; min-height: 28px; }
-  .dc-fb > summary:hover { color: var(--text); }
+  :global(dialog.pop.pop) .dc-fb > summary { cursor: pointer; font-size: 13px; color: var(--text-2); padding: 4px 0; min-height: 28px; }
+  :global(dialog.pop.pop) .dc-fb > summary:hover { color: var(--text); }
+  .dc-where { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text); padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
   .dc-fb-in { display: grid; gap: 8px; padding: 6px 0 2px; }
 </style>

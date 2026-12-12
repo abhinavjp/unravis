@@ -94,8 +94,9 @@ export function createDoctorRun(deps: DoctorRunDeps) {
     const done = prevAn ? prevAn.bad.filter((b) => !an.bad.some((n) => n.id === b.id)).map((b) => titleOf(b.id)) : [];
     state.fixed = done.length ? done : mode === 'quiet' ? state.fixed : [];
     const sig = signatureOf(report.checks ?? []);
+    // The approved prototype numbers every pass, the quiet re-checks too ("check 2" after a change).
+    state.count += 1;
     if (mode !== 'quiet') {
-      state.count += 1;
       state.repeats = prev && state.sig === sig && sig ? state.repeats + 1 : 0;
     }
     if (sig !== state.sig && state.ends) {

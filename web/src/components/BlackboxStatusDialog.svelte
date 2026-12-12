@@ -142,6 +142,8 @@
       return;
     }
     runner.clear({ password: true });
+    // The check may have started the recorder or changed a setting: read the cards again, so the screen behind it is not out of date.
+    if (from.view === 'doctor' && doctor.state.count > 1) void onRefresh();
     const key = from.view === 'detail' ? 'card:' + from.id : from.key;
     nav = nav.slice(0, -1);
     next = undefined;
@@ -251,13 +253,18 @@
     {/key}
   {/if}
 {/snippet}
+{#snippet closeX()}
+  <!-- The approved Check this PC prototype reads the heading first and the close button after it; CSS order keeps the button at the right edge either way. -->
+  <button type="button" class="x" data-act="close" aria-label={BB_TEXT.popClose} onclick={() => maybeLeave(onClose)}>&times;</button>
+{/snippet}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <dialog class="pop bb-status-pop" id="pop" bind:this={dialog} aria-labelledby="pt" oncancel={cancel} onkeydown={onKey}
   onpointerdown={(e) => { pressedBackdrop = e.target === dialog; }}
   onpointerup={(e) => { if (pressedBackdrop && e.target === dialog) maybeLeave(onClose); pressedBackdrop = false; }}>
   <div class="pop-head">
-    <button type="button" class="x" data-act="close" aria-label={BB_TEXT.popClose} onclick={() => maybeLeave(onClose)}>&times;</button>
+    {#if !doctorOpen}{@render closeX()}{/if}
     <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} />{/if}</h2>
+    {#if doctorOpen}{@render closeX()}{/if}
   </div>
   <div class="pop-body" bind:this={body}>
     {#if screen && doctorOpen}

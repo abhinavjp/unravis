@@ -93,6 +93,8 @@
       snap = { phase: 'bad', text: T.snapshotFailed + ' ' + T.snapshotFailedNext };
     }
   }
+  /** The time of day only, as the approved prototype shows it; a result from another day keeps its date. */
+  const clock = (iso?: string) => { const w = when(iso); return age < 12 * 3600 * 1000 ? (/\d{1,2}:\d{2}$/.exec(w)?.[0] ?? w) : w; };
   const tone = (t: string) => (t === 'good' ? 'good' : t === 'warn' ? 'warn' : 'bad');
   const lookList = Object.keys(CHECK_TITLE).map((id) => titleOf(id)).join(', ');
 </script>
@@ -140,7 +142,7 @@
       </div>
     </div>
     <div class="dc-meta">
-      <span>{age < 60000 ? T.checkedJust : T.checkedAt} <b>{when(report.at)}</b> {T.checkedOn} <b>{host}</b> {T.thisPc}{s.count > 1 ? ' · ' + T.checkNumber(s.count) : ''}</span>
+      <span>{age < 60000 ? T.checkedJust : T.checkedAt} <b>{clock(report.at)}</b> {T.checkedOn} <b>{host}</b> {T.thisPc}{s.count > 1 ? ' · ' + T.checkNumber(s.count) : ''}</span>
       {#if s.fixed.length}<span class="dc-fixed"><Icon kind="good" size={14} /> {T.doneSince} <b>{s.fixed.join(', ')}</b></span>{/if}
       {#if checkingNow}<span class="dc-chk" role="status"><span class="dc-spin"></span>{elapsed >= 8 ? T.checkingSlow : T.checking}</span>
       {:else if s.backoff}<span class="dc-tiny">{T.autoBackoff}</span>
@@ -180,7 +182,7 @@
     {/if}
     {#each an.warn as w (w.id)}
       <div class="dc-head warn dc-warn" data-state="warning"><span class="dc-ico"><Icon kind="warn" size={28} /></span>
-        <div class="dc-txt"><h3>{T.warnTitle(titleOf(w.id))}</h3><p class="dc-sayline">{w.say}</p><p>{T.warnNote}</p></div></div>
+        <div class="dc-txt"><h3>{T.warnTitle(titleOf(w.id))}</h3><p class="dc-sayline">{w.say.replace(/\.$/, '')}.</p><p>{T.warnNote}</p></div></div>
     {/each}
     {#if !hasProblems && an.admin.length}<Full skipped={an.admin} {now} />{/if}
     <Folds {an} {kept} {hasProblems} {now} />
@@ -192,13 +194,17 @@
 
 <style>
   /* A long list of steps scrolls inside the pop-up and leaves a margin above and below it, as the approved prototype does. */
-  :global(dialog.bb-status-pop:has([data-doctor])) { max-height: 88vh; }
+  /* The approved prototype's pop-up header and footer are slimmer than the other Blackbox pop-up screens (28 px close button, 36 px Back); the target stays above the 24 px minimum. */
+  :global(dialog.bb-status-pop:has([data-doctor]) .pop-head .x) { min-width: 28px; min-height: 28px; width: 28px; height: 28px; font-size: 18px; }
+  :global(dialog.bb-status-pop:has([data-doctor]) .pop-foot .btn) { min-height: 35px; }
+  :global(dialog.bb-status-pop:has([data-doctor]) .pop-head) { min-height: 57px; box-sizing: border-box; align-items: center; }
+  :global(dialog.bb-status-pop:has([data-doctor])) { height: min(616px, calc(100vh - 48px)); max-height: none; }
   .dc-doc { max-width: 860px; margin: 0 auto; width: 100%; display: grid; gap: 16px; min-width: 0; }
   .dc-doc > .dc-head:first-child { position: sticky; top: calc(-1 * var(--space-5)); z-index: 3; }
   .dc-head { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-left: 6px solid var(--pending); border-radius: var(--radius-sm); background: var(--surface-2); }
   .dc-head.good { border-left-color: var(--tone-ok); } .dc-head.warn { border-left-color: var(--warn); } .dc-head.bad { border-left-color: var(--bad); }
   .dc-txt { flex: 1 1 0; min-width: 0; }
-  .dc-txt h3 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: normal; color: var(--text); }
+  .dc-txt h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.2px; color: var(--text); }
   .dc-txt h3:focus { outline: none; }
   .dc-txt h3:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .dc-txt p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
@@ -210,9 +216,11 @@
   .dc-head[data-state='running'] .dc-ico { color: var(--accent); }
   .dc-act { flex: none; margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .btn.strong { font-weight: 600; border-color: var(--text-2); }
+  .dc-act .btn.primary { padding: 6px 12px; font-size: 14px; font-weight: 600; }
   .dc-meta { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 13px; flex-wrap: wrap; }
   .dc-meta b { color: var(--text); font-weight: 600; }
-  .dc-fixed { display: inline-flex; align-items: center; gap: 4px; color: var(--tone-ok); }
+  .dc-fixed { display: inline; color: var(--tone-ok); }
+  .dc-fixed :global(svg) { display: inline-block; vertical-align: -2px; margin-right: 2px; }
   .dc-fixed b { color: var(--tone-ok); }
   .dc-chk { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
   .dc-spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: dc-spn .9s linear infinite; }
@@ -234,7 +242,7 @@
   .dc-st b { font-size: 15px; font-weight: 600; }
   .dc-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .dc-then { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-  .dc-then > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; min-height: 40px; font-size: 14px; font-weight: 500; }
+  :global(dialog.pop.pop) .dc-then > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; min-height: 40px; font-size: 14px; font-weight: 500; }
   .dc-then > summary::-webkit-details-marker { display: none; }
   .dc-then > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 6px; flex: none; }
   .dc-then[open] > summary::before { transform: rotate(45deg); }

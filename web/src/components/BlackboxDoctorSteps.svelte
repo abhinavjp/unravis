@@ -36,7 +36,7 @@
         <span class="dc-n" aria-hidden="true">{i + 1}</span>
         {#if later}<p class="dc-tiny">{T.later(i + 1, i)}</p>{/if}
         {#if st.kind === 'grant'}
-          <Grant step={st} script={grantScript} isCurrent={here} onAck={(on) => doctor.ackGrant(on)} {onSignIn} {onGuide} />
+          <Grant step={st} script={grantScript} onAck={(on) => doctor.ackGrant(on)} {onSignIn} {onGuide} />
         {:else if st.kind === 'manual'}
           <div class="dc-st"><b>{st.title}</b>{#if st.where}<span class="dc-where">{T.manualWhere[st.where]}</span>{/if}</div>
           {#if st.detail}<p class="dc-see">{st.detail}</p>{/if}

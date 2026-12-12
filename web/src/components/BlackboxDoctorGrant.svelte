@@ -7,7 +7,7 @@
    * The SQL grant. Unravis never runs it (the Blackbox only prints it and never signs in to SQL Server as an administrator), so this step has
    * no consent button: it is for the person who looks after SQL Server, with the script and a note to send them.
    */
-  let { step, script, isCurrent, onAck, onSignIn, onGuide }: { step: Step; script: string; isCurrent: boolean; onAck: (on: boolean) => void; onSignIn?: () => void; onGuide?: () => void } = $props();
+  let { step, script, onAck, onSignIn, onGuide }: { step: Step; script: string; onAck: (on: boolean) => void; onSignIn?: () => void; onGuide?: () => void } = $props();
   let noteCopied = $state(false);
   let manual = $state(false);
   async function copyNote() {
@@ -19,7 +19,7 @@
 
 <div class="dc-grant" data-doctor-grant>
   <div class="dc-st"><b>{step.title}</b><span class="dc-where">{T.manualWhere.ssms}</span></div>
-  {#if isCurrent}<p class="dc-see">{T.grantWho}</p>{/if}
+  <p class="dc-see">{T.grantWho}</p>
   {#if step.refused}<div class="dc-err" role="alert">{T.grantRefused}</div>{/if}
   {#if script}
     <p class="dc-see">{T.grantOpen}</p>
@@ -28,7 +28,7 @@
     <p class="dc-see">{T.grantNoScript}</p>
     {#if onGuide}<div class="dc-row"><button type="button" class="btn" data-act="doctor-grant-guide" data-key="dc-grant-guide" onclick={onGuide}>{T.grantOpenGuide}</button></div>{/if}
   {/if}
-  {#if isCurrent}
+  <!-- The approved prototype shows the whole step, also while an earlier step is still open; so does this screen. -->
     <p class="dc-see"><b>{T.whenItWorked}</b> {T.grantWorked}</p>
     <p class="dc-see"><b>{T.grantCannot.split('. ')[0]}.</b> {T.grantCannot.slice(T.grantCannot.indexOf('. ') + 2)}
       {#if script}<button type="button" class="dc-link" data-act="doctor-grant-note" data-key="dc-grant-note" onclick={copyNote}>{noteCopied ? T.grantCopiedNote : T.grantCopyNote}</button>{/if}</p>
@@ -39,7 +39,6 @@
       <div class="dc-row"><button type="button" class="btn" data-act="doctor-grant-ack" data-key="dc-grant-ack" onclick={() => onAck(true)}>{T.grantAck}</button><span class="dc-see">{T.grantAckHint}</span></div>
     {/if}
     {#if onSignIn}<p class="dc-see">{T.grantOther} <button type="button" class="dc-link" data-act="doctor-signin" data-key="dc-signin" onclick={onSignIn}>{T.grantChange}</button></p>{/if}
-  {/if}
 </div>
 
 <style>
