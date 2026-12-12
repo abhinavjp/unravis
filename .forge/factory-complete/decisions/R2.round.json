@@ -1,0 +1,136 @@
+{
+  "storageKey": "factory-l1-approval",
+  "title": "Factory Level 1: your approval",
+  "subtitle": "Evidence is committed in this round's pull request",
+  "build": "factory-complete, develop a032584",
+  "purposeLine": "Decide whether the factory may record and advance work items by itself (Level 1), and one board wording question.",
+  "minutes": 3,
+  "steps": [
+    "Read the evidence in each question.",
+    "Pick an option or write your own answer.",
+    "Review and save."
+  ],
+  "glossary": [
+    [
+      "Level 1",
+      "The factory may record work and move items forward by itself. It still cannot start jobs (Level 2) or merge (Level 3)."
+    ],
+    [
+      "Replay",
+      "The factory re-judged the last 60 merged pull requests with its own rules and compared with what really happened."
+    ],
+    [
+      "Shadow log",
+      "A 24 hour record that the factory watcher ran steadily; it planned no advances in that time."
+    ]
+  ],
+  "coverLine": "Covers FAC-L1, FAC-P7",
+  "blockHeader": "FACTORY LEVEL 1 ANSWERS",
+  "footerLine": "End of answers.",
+  "idOrder": [
+    "FAC-L1",
+    "FAC-P7"
+  ],
+  "rounds": [
+    {
+      "id": "r1",
+      "title": "Round 1 of 1: Level 1 and one wording",
+      "intro": "Two questions.",
+      "questionIds": [
+        "q-l1",
+        "q-p7"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-l1",
+      "kind": "single",
+      "ids": [
+        "FAC-L1"
+      ],
+      "title": "May the factory record and advance work items by itself (Level 1)?",
+      "example": "Like letting an assistant tick items on your checklist once the proof exists, but not letting it start new jobs or merge anything.",
+      "why": "You asked for the factory live by Friday with a 24 hour shadow period plus a replay of the last 60 merged pull requests.",
+      "recommendation": "Approve. The replay judged 60 real merges: 57 matched, 0 false advances, 3 could not be checked (old file format). The 24 hour shadow log ran steadily (207 passes, 87% of 10 minute slots, no gap over 20 minutes). Level 1 can be paused with one command.",
+      "explain": "<p><b>What the evidence proves.</b> Replay: 60 merged pull requests re-judged, 57 matched, 0 false advances, 3 unverifiable. <b>Caveats you should weigh:</b> (1) all 57 matches were replayed on synthetic items, because those pull requests had no linked factory work item, so this shows the rules agree with history, not that real items were advanced. (2) The shadow log contains zero planned advances and every one of its 207 passes had unknown gate results, because open drafts 289 and 636 publish no gate results. So the shadow window proves steady running only; correctness rests on the replay. (3) The window starts 12:51 UTC on 10 Dec, after the 2 hour hole from your webinar quiet mode, and is about 35 hours long. Level 3 is not part of this: all 64 recorded merge plans say hold.</p>",
+      "choices": [
+        {
+          "id": "approve",
+          "label": "Approve Level 1",
+          "means": "The factory may record and advance items by itself, read-only checks, pausable",
+          "out": "APPROVED",
+          "recommended": true,
+          "pros": [
+            "Factory is live for recording and advancing",
+            "Evidence is committed and hash-bound"
+          ],
+          "cons": [
+            "Replay used synthetic items, so live advances are unproven",
+            "Shadow window had no planned advances"
+          ],
+          "then": "I finalize the evidence and raise the factory to Level 1, then Level 2 the same day as you decided."
+        },
+        {
+          "id": "wait",
+          "label": "Not yet: wait for live advance plans",
+          "means": "Keep the shadow log running until real advance plans appear",
+          "out": "NOT-YET",
+          "pros": [
+            "Strongest evidence"
+          ],
+          "cons": [
+            "Needs gate results published on open pull requests first",
+            "Slips by days"
+          ],
+          "then": "Nothing changes; the factory stays at Level 0."
+        }
+      ]
+    },
+    {
+      "id": "q-p7",
+      "kind": "single",
+      "ids": [
+        "FAC-P7"
+      ],
+      "title": "Decisions page: show the answers as you wrote them?",
+      "example": "The approved prototype lists the answer labels (\"Yes, read-only paths only (recommended)\"). The live page shows what you actually saved, including your own note, which wraps onto a second line.",
+      "why": "This is one of the 3 remaining differences from the prototype in the fidelity gate.",
+      "recommendation": "Accept the live wording. It is the truthful one and is your own text.",
+      "choices": [
+        {
+          "id": "accept",
+          "label": "Accept: show answers as recorded",
+          "means": "Mask the answer line on the Decisions route in the gate",
+          "out": "ACCEPT-LIVE",
+          "recommended": true,
+          "pros": [
+            "Shows your real words"
+          ],
+          "cons": [
+            "One more accepted deviation"
+          ],
+          "then": "Recorded as DEV-4."
+        },
+        {
+          "id": "keep",
+          "label": "Keep the prototype's labels",
+          "means": "The page would show option labels only",
+          "out": "KEEP-PROTOTYPE",
+          "pros": [
+            "Matches the prototype exactly"
+          ],
+          "cons": [
+            "Hides the notes you wrote"
+          ],
+          "then": "The difference stays open."
+        }
+      ]
+    }
+  ],
+  "deps": [],
+  "images": {},
+  "item": "factory-complete",
+  "roundId": "R2",
+  "revision": 1
+}

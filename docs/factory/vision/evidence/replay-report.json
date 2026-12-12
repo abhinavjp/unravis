@@ -1,0 +1,428 @@
+{
+  "base": "a032584f43538c6bbf0603e71e220f627a944c4a",
+  "requested": 60,
+  "reviewed": 60,
+  "matched": 57,
+  "mismatched": 0,
+  "unverifiable": 3,
+  "synthetic": 57,
+  "results": [
+    {
+      "merge": "a032584f43538c6bbf0603e71e220f627a944c4a",
+      "pr": 953,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "8e26652f6663118b47f21cede6826957fe02a873",
+      "pr": 952,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "0a823286cd7f4bdf82e25a8e9a3e7220d4cdc7c9",
+      "pr": 950,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "540f8e38149df059da307f4c703b2ddc3b6f6866",
+      "pr": 951,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "f117a34b52ccdba363a674012954be4cc89e5892",
+      "pr": 949,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "69314fcd81119c7b0db1f2e6e39649a7d587aaa9",
+      "pr": 948,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "69876a3de9ee832add10062fc2188eb113cb0d4f",
+      "pr": 944,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "0fcab5f8698518e6d4cdc7680898725766ae9473",
+      "pr": 947,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "35a03a993fdcc098997074a46fa56c54c6026025",
+      "pr": 945,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "bc8dccfb8f6364f9a9b1b4d537d0a47c2dc9e9b8",
+      "pr": 942,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "179232d7f3125221be9175ef6c746f71fd9c191d",
+      "pr": 940,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "3657c34bb2e41e3eace16970f511f07819a03a9d",
+      "pr": 943,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "67b3a971ba615ed8fc7b41f9aa7b38eb4923ade5",
+      "pr": 937,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "ae3b0fc12ee8fbc956c2ec090ca8f4b2b06eee42",
+      "pr": 939,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "98ca6ba7bde6bfe3551232b4db82ae3ba813feaa",
+      "pr": 938,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "0e126ac2afdd43114db8c67d0cc4baafd0012896",
+      "pr": 935,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "4af4c6a352be2ca67e3c5359881f90aab1b022d3",
+      "pr": 936,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "9e6d95508ebe71a868eb26107fa5d602febc620d",
+      "pr": 934,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "ee5904616d0158a59415f37bc1a31707d5ff0f72",
+      "pr": 931,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "f3a1c96b4d1d4163261a2f4b67105956c7da74fd",
+      "pr": 933,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "efc8fad03e970fdfe1c07ac6e82e8e87a3dfa08f",
+      "pr": 932,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "badef9505d9e3bce0be240721e9ac0add30617db",
+      "pr": 930,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "11498a4a7ce3c3a1a0f9b971d7cf64206522918d",
+      "pr": 928,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "ba39219d83c4dfa808641c7d6d073e88987ff2e6",
+      "pr": 922,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "35300dc80cb6e27e3a6c7503c04dd44727409a1d",
+      "pr": 920,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "4067b078a4e526d102755acd9f0c153868e33565",
+      "pr": 915,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "e88db0ec2192189f6187898a989610942f1452ce",
+      "pr": 911,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "afcbdc3b4d0c3ddd88ec4ae83a598699addacd42",
+      "pr": 907,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "81b0d89257776a937a744f5d1befc5923494acf6",
+      "pr": 904,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "2ace36a86b1b14f53daf563d314d01a03c9cb70c",
+      "pr": 906,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "5547403b7bc0bb203db87f432cbd269d930d90d4",
+      "pr": 905,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "afff812ddf3ca4281db5689c8caf961c4a6659f8",
+      "pr": 902,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "ab9ca25db1d29a60c7e47afa35e171f3ae1135b6",
+      "pr": 901,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "77400d3690e1e4367c6dae13c4c694f4e2e38772",
+      "pr": 899,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "1a988eb3ffa5b79b21ab535b8c0ba8c920ba6d03",
+      "pr": 898,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "c2467bbffdace5d10b432c6f5f215a90ff011c35",
+      "pr": 895,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "ee4db0d92df1f8a47fa09bb438981d711804635b",
+      "pr": 888,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "9bf55462d389a23062543da0d08f49498774a995",
+      "pr": 886,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "ef74e041eec9e4ca7a6bd0dd3d3bd4076aec91ce",
+      "pr": 882,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "7ba7fcd052d9e1b984bce2e3a435cbde45a5a7dc",
+      "pr": 880,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "e69bdbbd07e4e3597dd49dbe9aa93b559996d136",
+      "pr": 878,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "38ce16a0abdce2fd07f059e4eb26d9926fac75e0",
+      "pr": 877,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "e4963245cae852d57f57af10bfbf462a746e6a88",
+      "pr": 875,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "c69e5f5605555e8187a3d2ea559d7b10d61e7d90",
+      "pr": 874,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "48d5aac76ee0dfcdc2e8c675681f711e8b57daf9",
+      "pr": 873,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "2a613abfe16cc3695140bc9273b6bf5eea8b615f",
+      "pr": 872,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "b5d5bfee692a190e59de75c23c75dd1f4033d57f",
+      "pr": 870,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "f289ae139c66f6ce1f7eae3815ef2b43c07305c0",
+      "pr": 869,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "8417a34a6d5a199d9ab0b310f0eade1416486165",
+      "pr": 868,
+      "result": "unverifiable",
+      "reason": "Stage review gate 1 manual must be a boolean for attested records from 2026-12-09"
+    },
+    {
+      "merge": "994892d489f8c74148901a41193124713cf6e2da",
+      "pr": 864,
+      "result": "unverifiable",
+      "reason": "Stage review gate 1 manual must be a boolean for attested records from 2026-12-09"
+    },
+    {
+      "merge": "2d1843ee7960db57127fada108cb8137cd571bf6",
+      "pr": 863,
+      "result": "unverifiable",
+      "reason": "Stage review gate 1 manual must be a boolean for attested records from 2026-12-09"
+    },
+    {
+      "merge": "7469635afe07be057ed7a993dc74d1abd49ec031",
+      "pr": 862,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "450bff06f81d24adee3c4101a7b7dd769b63b4c1",
+      "pr": 797,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "5ccb3ef686418ad47f65ea8838f15ef4db6cd6dc",
+      "pr": 860,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "631c6b0e6b0ba71beac74df8f2dadf663ea7406b",
+      "pr": 854,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "1ff5c109de7e5cc5dca4a9348e9e7fd71d46e8ea",
+      "pr": 859,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "75a84c321b5a9a1eb682dca723a3a1ad2fd05370",
+      "pr": 857,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "004bcbb9cbcd1288aa3de363e946a92129f4b342",
+      "pr": 855,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "dad432fba20b4b450a94e48e9d1e62b45f46ec78",
+      "pr": 852,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    },
+    {
+      "merge": "8c00951d77240da61f4920e32c69ed25f414dcc3",
+      "pr": 851,
+      "item": "replay-synthetic",
+      "result": "matched",
+      "synthetic": true
+    }
+  ]
+}
