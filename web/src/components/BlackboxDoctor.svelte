@@ -3,6 +3,7 @@
   import { blackboxApi, shownBytes } from '../lib/blackbox';
   import { analyse, headOf, inSqlPlan, isSettled, stepsFor, titleOf, verdictOf } from '../lib/blackboxDoctor';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
+  import { visiblePoll } from '../lib/visibility';
   import { DOC as T, CHECK_TITLE } from '../lib/copy/blackboxDoctorCopy';
   import Folds from './BlackboxDoctorFolds.svelte';
   import Full from './BlackboxDoctorFull.svelte';
@@ -27,10 +28,10 @@
 
   onMount(() => {
     void doctor.open(from);
-    const tickTimer = setInterval(() => { now = Date.now(); }, 1000);
+    const stopTick = visiblePoll(() => { now = Date.now(); }, 1000);
     const visible = () => doctor.visibility();
     document.addEventListener('visibilitychange', visible);
-    return () => { clearInterval(tickTimer); document.removeEventListener('visibilitychange', visible); doctor.close(); };
+    return () => { stopTick(); document.removeEventListener('visibilitychange', visible); doctor.close(); };
   });
 
   const report = $derived(s.report);
