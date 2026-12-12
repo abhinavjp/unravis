@@ -1,5 +1,5 @@
 // Differences from docs/prototypes/blackbox-doctor-journey/index.html that are written down on purpose. Each is listed in the report with the states it
-// touches. Approved by nachi on 12 Dec 2026 07:56 UTC (message id in each record); DEV-5 and LIM-2 still await his answer. attest.mjs refuses an attestation while
+// touches. All approved by nachi (12 Dec 2026 07:56 UTC and 12:35 UTC, message id in each record). attest.mjs refuses an attestation while
 // any deviation is unapproved. Anything not covered here is a FAIL. See the contract's "Deviations" list for the numbering of the first four.
 const lastStep = (state) => state.path?.at?.(-1)?.name;
 
@@ -26,7 +26,7 @@ export const deviations = [
     applies: (fixture, steps) => endsOn(steps) !== 'doctor' || steps.some(({ name }) => /^SQL Server /.test(name))
   },
   {
-    id: 'LIM-2', approved: false, limit: true,
+    id: 'LIM-2', approved: true /* nachi 12 Dec 2026 12:35 UTC, message cmsg_0154i2a1DFEjyop1DCimMhQM4Y2CCBJGuYF3YcKB4mzvhP, after the plain-words explanation */, limit: true,
     note: 'NOT EXERCISED, by the contract (deviations 2, 4 and 7): the built screen now offers "Ask Windows, then run it" for all eight recorder fixes (start, install-sql, set-sql-port, update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services), as well as "I ran it. Go on to the next step" on the SQL grant step and follow-up "Ask Windows, then run it" steps in SQL plans. What is still not exercised here: (a) the prototype\'s read-only status step ("Read the recorder status", Run it) and "Copy command: unravis-blackbox status" (not a step in the built screen; it re-checks itself); (b) in notinstalled, the install-recorder step (stays on the This PC page, not the doctor) and its sc.exe copy command; (c) in SQL plans, copy-only controls ("Copy a note for the SQL administrator"/"Copied the note", "Change the sign-in", and "Can\'t run it here" fallback clauses). Two further path families are also still not exercised because the two screens genuinely do not share them: in disabled, pressing "Copy command: sc.exe config UnravisBlackbox start= auto" (the built screen treats step 1, "Let Windows start the service", as a consent step with its own fold, while the prototype shows plain text there and gives the first fold to step 2, "Start the recorder"); and in notinstalled, pressing "Copy command: unravis-blackbox install" (the built screen keeps installing copy-only on purpose because it is done from the This PC page, while the prototype offers "Ask Windows, then run it" there and opens the fold under it). Paths that press those controls are not followed on the built side; the screens before them are compared. The real flow is covered by the e2e specs bb-doctor.spec.ts. Awaiting nachi per item.',
     applies: (fixture, steps) => {
       const sqlOnly = ['sqlmissing', 'two', 'login'].includes(fixture.scen);
@@ -66,7 +66,7 @@ export const deviations = [
     kinds: ['visible text lines'], pattern: /^"Re-checks by itself every 10 s while this is open\."$/
   },
   {
-    id: 'DEV-5', approved: false,
+    id: 'DEV-5', approved: true /* nachi 12 Dec 2026 12:35 UTC, message cmsg_0154i2a1DFEjyop1DCimMhQM4Y2CCBJGuYF3YcKB4mzvhP, after the plain-words explanation */,
     note: 'Contract deviations 2 and 4: the built screen now offers "Ask Windows, then run it" for all eight recorder fixes (including update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services). What still differs: (a) the prototype\'s read-only status step ("Read the recorder status", Run it) is not a step in the built screen (it re-checks itself); (b) the steps that stay copy-only by design show the copy command instead of "Ask Windows, then run it": the SQL grant (SSMS), sql-fetch-cert, remove-sql, and install of the recorder (done from the This PC page, not the doctor). Where the built screen has a consent button the copy fallback is folded away in both. Awaiting nachi.',
     kinds: ['visible text lines', 'controls in order', 'details and summaries'],
     pattern: /Read the recorder status|Unravis runs this for you and shows what it says|It only reads the recorder state|"name":"Run it"|^"Run it"$|Unravis cannot do this step for you in this version yet|Step [23]\. Do this after step [12]\.|Let Windows start the (recorder|service)|It starts the SQL reader with|sc\.exe config|When it worked|Change one recorder setting|Tell the recorder which port SQL Server uses|Type a port from 1 to 65535 first|Windows PowerShell, Run as administrator|^"Copy"$|Copied|Select the text below and copy it by hand|Can't run it here\? Copy the command|Copy command: |unravis-blackbox |Ask Windows, then run it/
