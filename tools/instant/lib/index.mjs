@@ -124,10 +124,10 @@ export function indexTree({ cwd = root, dir = stateDir(), names } = {}) {
 }
 
 /** Index files as they were at a git revision (for the base side of a diff). Only the listed paths are read. */
-export function indexAt(rev, paths, { cwd = root, dir = stateDir() } = {}) {
+export function indexAt(rev, paths, { cwd = root, dir = stateDir(), names } = {}) {
   const exe = ensureGoidx(dir);
   const namesFile = path.join(dir, 'names.json');
-  if (!fs.existsSync(namesFile)) fs.writeFileSync(namesFile, JSON.stringify(packageNames()));
+  if (names) fs.writeFileSync(namesFile, JSON.stringify(names)); else if (!fs.existsSync(namesFile)) fs.writeFileSync(namesFile, JSON.stringify(packageNames()));
   const tmp = fs.mkdtempSync(path.join(dir, 'base-'));
   try {
     const specs = [];
