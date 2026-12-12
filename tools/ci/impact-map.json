@@ -1021,6 +1021,9 @@
    "bb-click-matrix-flows.spec.ts": [
     "blackbox"
    ],
+   "bb-doctor.spec.ts": [
+    "blackbox"
+   ],
    "bb-fix-editors.spec.ts": [
     "blackbox"
    ],

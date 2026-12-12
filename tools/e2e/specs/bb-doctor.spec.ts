@@ -1,0 +1,277 @@
+import type { Locator, Page } from '@playwright/test';
+import { openStatus, stubCardStates } from '../support/bbStatus';
+import { test, expect } from '../support/fixtures';
+
+// BL-1108: "Check this PC" (the doctor) inside the Blackbox status pop-up. The demo has no real recorder to break, so the doctor routes are answered
+// here (page.route) with the shapes internal/server/blackbox_doctor*.go and blackbox_sqlport.go return. The screen, its state machine and its
+// timers are the app's own. Prototype: docs/prototypes/blackbox-doctor-journey. Contract: docs/prototypes/contracts/blackbox-doctor-journey.md.
+// BB_DOCTOR_SHOTS=<folder> saves a screenshot of every state (the owner's review folder); unset, no pictures are written.
+const SHOTS = process.env.BB_DOCTOR_SHOTS;
+const START = ['Run as administrator: unravis-blackbox start'];
+const PORT_FIX = ['Run as administrator: unravis-blackbox config set probe.port <port>'];
+const OK: Record<string, string> = {
+  elevation: 'You are running as a normal user.', 'host-service': 'The recorder service is running.', recording: 'The recorder wrote a sample 5 seconds ago.', settings: 'The settings file is valid.',
+  'sql-service': 'SQL recording is running.', 'sql-reader': 'The SQL sign-in works.', 'sql-port': 'SQL Server answers on port 1433.', 'sql-install-record': 'The SQL install record is intact.',
+  mongo: 'MongoDB is not used here.', redis: 'Redis is not used here.', 'program-folder-rights': 'The program folder rights are right.', leftovers: 'No leftover files.'
+};
+type Over = Record<string, [string, string, string, string[]?]>;
+const report = (over: Over = {}, extra: Record<string, unknown> = {}) => ({
+  supported: true, version: '0.9.1', at: new Date().toISOString(), verdict: 'ok', ...extra,
+  checks: Object.keys(OK).map((id) => over[id] ? { id, state: over[id][0], reason: over[id][1], say: over[id][2], fix: over[id][3] ?? [] } : { id, state: id === 'mongo' || id === 'redis' ? 'skipped' : 'ok', reason: id === 'mongo' || id === 'redis' ? 'not-configured' : '', say: OK[id], fix: [] })
+});
+const STOPPED: Over = { 'host-service': ['fail', 'stopped', 'The recorder service is installed but not running.', START], recording: ['fail', 'late', 'The recorder has not written a sample for 9 minutes.', START] };
+const PORT: Over = { 'sql-port': ['fail', 'port-not-set', 'The recorder does not know which port SQL Server uses.', PORT_FIX] };
+const SQL_UNVERIFIED: Over = { 'sql-service': ['fail', 'stopped', 'The SQL recording service is not running.', START], 'sql-reader': ['skipped', 'stopped', 'Not checked while the SQL service is stopped.'] };
+const SKIPPED: Over = { 'program-folder-rights': ['skipped', 'needs-admin', 'Reading this needs administrator rights.'], leftovers: ['skipped', 'needs-admin', 'Reading this needs administrator rights.'] };
+const FIXES = { fixes: [
+  { action: 'start-recorder', title: 'Start the recorder', consent: 'Unravis will ask Windows for permission to start the recorder service on this PC. Nothing else is changed.', needsPort: false, manual: START },
+  { action: 'set-sql-port', title: 'Tell the recorder the SQL port', consent: 'Unravis will ask Windows for permission to save the SQL Server port in the recorder settings.', needsPort: true, manual: PORT_FIX }] };
+const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const fixAnswer = (outcome: string, say = '') => json({ result: { action: 'start-recorder', outcome, reason: outcome, say, next: '', manual: START }, verify: outcome === 'done' ? [{ id: 'host-service', state: 'ok' }] : [] });
+
+interface Fake { report: () => ReturnType<typeof json>; fix?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; full?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; calls: string[] }
+async function fake(page: Page, handlers: Partial<Fake> & { report: Fake['report'] }): Promise<Fake> {
+  const f: Fake = { fix: () => fixAnswer('done'), ...handlers, calls: [] };
+  await page.route('**/api/blackbox/this-pc/doctor**', async (route) => {
+    const url = new URL(route.request().url());
+    const p = url.pathname.replace(/^.*\/doctor/, '') || '/';
+    f.calls.push(route.request().method() + ' ' + p + url.search);
+    if (p === '/') return route.fulfill(f.report());
+    if (p === '/fixes') return route.fulfill(json(FIXES));
+    if (p === '/fix') return route.fulfill(await f.fix!());
+    if (p === '/sql-port') return route.fulfill(json({ candidates: [{ instance: 'MSSQLSERVER', port: 1433, source: 'registry', listening: true, dynamic: false }], found: true, say: 'Found SQL Server on port 1433.' }));
+    if (p === '/full-check' && f.full) return route.fulfill(await f.full());
+    return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
+  });
+  await page.route('**/api/blackbox/this-pc/snapshot', (route) => route.fulfill(json({ dir: 'C:\\ProgramData\\UnravisBlackbox\\snapshots\\x', bytes: 1258291, recordings: 3, logs: 2 })));
+  return f;
+}
+/** This PC with or without trouble, on top of the demo's own list. */
+async function world(page: Page, trouble: boolean): Promise<void> {
+  await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const j = await res.json();
+    const pc = j.thisPc ?? ('installed' in j ? j : null);
+    if (pc) Object.assign(pc, { installed: true, sqlInstalled: true, sqlRunning: true });
+    for (const it of j.items ?? []) if (it.thisPc) {
+      it.state = { ...it.state, state: trouble ? 'stopped' : 'running', tone: trouble ? 'bad' : 'good' };
+      it.facts = { ...it.facts, freePercent: 50, gaps: trouble ? 3 : 0 };
+    }
+    await route.fulfill({ response: res, json: j });
+  });
+}
+async function open(page: Page, trouble: boolean): Promise<Locator> {
+  await world(page, trouble);
+  const pop = await openStatus(page, 'web-a');
+  await pop.locator(trouble ? '[data-act="doctor"][data-key="doctor-why"]' : '[data-act="goto"][data-key="doctor-foot"]').click();
+  await expect(pop.locator('#dt')).toBeVisible();
+  return pop;
+}
+const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const run = (pop: Locator) => pop.locator('[data-doctor-run] [data-act="doctor-run"]').first();
+
+test('BBDOC-1 healthy: the footer button opens the check, nothing wrong, the fine fold lists what was fine', async ({ page }) => {
+  await fake(page, { report: () => json(report()) });
+  const pop = await open(page, false);
+  await expect(pop.locator('.dc-head.good')).toBeVisible();
+  await expect(pop.locator('#dt')).toBeFocused();
+  await shot(page, 'bbdoc-healthy');
+  await pop.locator('[data-fold="fine"] > summary').click();
+  await expect(pop.locator('[data-fold="fine"] li')).toHaveCount(10);
+});
+
+test('BBDOC-2 trouble: ordered steps, the copy command is folded, Copy says Copied', async ({ page }) => {
+  await fake(page, { report: () => json(report(STOPPED)) });
+  const pop = await open(page, true);
+  await expect(run(pop)).toBeVisible();
+  await pop.locator('[data-act="doctor-fallback"]').first().click();
+  await pop.locator('[data-act="doctor-copy"]').first().click();
+  await expect(pop.locator('[data-act="doctor-copy"]').first()).toHaveAttribute('data-done', 'true');
+});
+
+test('BBDOC-3 a fix by keyboard only: Windows wait, Cancel, then the answer checks itself with no Check now press', async ({ page }) => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((go) => { release = go; });
+  let fixed = false;
+  const f = await fake(page, { report: () => json(report(fixed ? {} : STOPPED)), fix: async () => { await gate; fixed = true; return fixAnswer('done'); } });
+  const pop = await open(page, true);
+  await run(pop).focus();
+  await page.keyboard.press('Enter');
+  await expect(pop.locator('[data-state="waiting"]')).toBeFocused();
+  await expect(pop.locator('[data-act="doctor-cancel"]')).toBeVisible();
+  release();
+  await expect(pop.locator('.dc-head.good')).toBeVisible({ timeout: 20_000 });
+  expect(f.calls.some((c) => /quiet=1/.test(c))).toBe(true);
+  await pop.locator('[data-act="doctor-done"]').click();
+  await expect(pop.locator('[data-area-headline]')).toBeVisible();
+});
+
+test('BBDOC-3b a change that timed out says it may or may not have happened; Check now shows which', async ({ page }) => {
+  // The change did happen, but only the full check (Check now) can see it: the quiet re-check that follows the timeout still reads the old state.
+  // If the quiet re-check saw the fix, the screen would rightly drop the timed-out note and show the good result by itself (BBDOC-3).
+  let fixed = false;
+  const f = await fake(page, { report: () => json(report(fixed && !/quiet=1/.test(f.calls.at(-1) ?? '') ? {} : STOPPED)), fix: () => { fixed = true; return fixAnswer('timed-out', 'No answer came in time.'); } });
+  const pop = await open(page, true);
+  await run(pop).click();
+  await expect(pop.locator('[data-state="timed-out"]')).toBeVisible();
+  await pop.locator('[data-act="doctor-check-now"]').click();
+  await expect(pop.locator('.dc-head.good')).toBeVisible();
+});
+
+test('BBDOC-4 Cancel stops the wait and leaves the pop-up open; Esc does the same', async ({ page }) => {
+  const never = new Promise<ReturnType<typeof json>>(() => {});
+  await fake(page, { report: () => json(report(STOPPED)), fix: () => never });
+  const pop = await open(page, true);
+  await run(pop).click();
+  await page.waitForTimeout(900);
+  await pop.locator('[data-act="doctor-cancel"]').click();
+  await expect(pop.locator('[data-state="stopped"]')).toBeVisible();
+  await expect(pop).toBeVisible();
+});
+
+for (const outcome of ['cancelled', 'not-permitted', 'failed', 'timed-out', 'partial', 'refused'] as const) {
+  test(`BBDOC-5 outcome ${outcome} is said in plain words and the copy command is there`, async ({ page }) => {
+    await fake(page, { report: () => json(report(STOPPED)), fix: () => fixAnswer(outcome, 'It did not happen: ' + outcome + '.') });
+    const pop = await open(page, true);
+    await run(pop).click();
+    const box = pop.locator(`[data-doctor-run] [data-state="${outcome}"]`).first();
+    await expect(box).toBeVisible();
+    await shot(page, 'bbdoc-fix-' + outcome);
+    const copy = pop.locator('[data-act="doctor-copy"]').first();
+    // The copy command opens by itself after every ending that says the change did not happen. A partial change ran and the check still finds a
+    // problem (the prototype shows a note, not the command), so there the command stays folded until the person opens it.
+    if (outcome === 'partial') {
+      await expect(copy).toBeHidden();
+      await pop.locator('[data-act="doctor-fallback"]').first().click();
+    }
+    await expect(copy).toBeVisible();
+  });
+}
+
+test('BBDOC-6 busy (409) is said, and a second press works once the other change ended', async ({ page, allow }) => {
+  allow(/status of 409/, 'the doctor route answers 409 on purpose');
+  let busy = true;
+  await fake(page, { report: () => json(report(STOPPED)), fix: () => (busy ? json({ reason: 'busy-here' }, 409) : fixAnswer('done')) });
+  const pop = await open(page, true);
+  await run(pop).click();
+  await expect(pop.locator('[data-state="busy"]')).toBeVisible();
+  busy = false;
+  await run(pop).click();
+  await expect(pop.locator('[data-state="done"], .dc-head.good').first()).toBeVisible();
+});
+
+for (const [name, status, body, kind] of [['rate', 429, { reason: 'rate' }, 'rate'], ['unavailable', 503, { reason: 'unavailable' }, 'unavailable'], ['blocked', 502, { reason: 'doctor-blocked' }, 'blocked'], ['timeout', 504, { reason: 'doctor-timeout' }, 'timeout']] as const) {
+  test(`BBDOC-7 the check itself failed (${name}); Try again recovers`, async ({ page, allow }) => {
+    allow(/status of (429|502|503|504)/, 'the doctor route answers this on purpose');
+    let up = false;
+    await fake(page, { report: () => (up ? json(report(STOPPED)) : json(body, status)) });
+    const pop = await open(page, true);
+    await expect(pop.locator(`[data-state="failed"][data-fail="${kind}"]`)).toBeVisible();
+    await shot(page, 'bbdoc-failed-' + name);
+    up = true;
+    await pop.locator('[data-act="doctor-retry"]').click();
+    await expect(pop.locator('.dc-head.bad')).toBeVisible();
+  });
+}
+
+test('BBDOC-8 a recorder too old to check itself says so and offers the recorder screen', async ({ page }) => {
+  await fake(page, { report: () => json({ supported: false, say: 'This recorder is too old to check itself.' }) });
+  const pop = await open(page, true);
+  await expect(pop.locator('[data-state="failed"]')).toBeVisible();
+  await pop.locator('[data-act="doctor-recorder"]').click();
+  await expect(pop.locator('[data-card="recorder"], #dt').first()).toBeVisible();
+});
+
+test('BBDOC-9 Check now numbers the check; the repeated result offers a snapshot for support', async ({ page }) => {
+  await fake(page, { report: () => json(report(STOPPED)) });
+  const pop = await open(page, true);
+  for (let i = 0; i < 2; i++) { await pop.locator('[data-act="doctor-check"]').first().click(); await page.waitForTimeout(600); }
+  await pop.locator('[data-act="doctor-snapshot"]').click();
+  await expect(pop.locator('[data-doctor-snapshot] [role="status"]')).toContainText('Saved');
+});
+
+test('BBDOC-10 skipped checks: the full check is asked with Windows approval; a recorder without it shows the copy command', async ({ page, allow }) => {
+  allow(/status of 404/, 'a recorder without the full check answers 404 on purpose');
+  await fake(page, { report: () => json(report({ ...STOPPED, ...SKIPPED })) });
+  const pop = await open(page, true);
+  await pop.locator('[data-fold="skipped"] > summary').click();
+  await pop.locator('[data-doctor-full] [data-act="doctor-run"]').click();
+  await expect(pop.locator('[data-doctor-full] [data-state="not-yet"]')).toBeVisible();
+  await shot(page, 'bbdoc-full-not-built');
+});
+
+test('BBDOC-11 skipped checks: an answered full check replaces the skipped rows', async ({ page }) => {
+  await fake(page, { report: () => json(report(SKIPPED)), full: () => json({ outcome: 'done', elevated: true, report: report() }) });
+  const pop = await open(page, false);
+  await pop.locator('[data-doctor-full] [data-act="doctor-run"]').click();
+  await expect(pop.locator('[data-doctor-full]')).toBeHidden();
+});
+
+test('BBDOC-12 the SQL port box is filled from this PC; a bad number blocks the button; Enter runs it', async ({ page }) => {
+  let fixed = false;
+  await fake(page, { report: () => json(report(fixed ? {} : PORT)), fix: () => { fixed = true; return json({ result: { action: 'set-sql-port', outcome: 'done', reason: '', say: 'Done.', next: '' }, verify: [{ id: 'sql-port', state: 'ok' }] }); } });
+  const pop = await open(page, true);
+  await expect(pop.locator('#dc-portin')).toHaveValue('1433');
+  await pop.locator('#dc-portin').fill('99999');
+  await expect(run(pop)).toBeDisabled();
+  await pop.locator('[data-act="doctor-port-found"]').click();
+  await pop.locator('#dc-portin').fill('1433');
+  await pop.locator('[data-act="doctor-port-edit"]').click();
+  await pop.locator('#dc-portin').press('Enter');
+  await expect(pop.locator('.dc-head.good')).toBeVisible({ timeout: 20_000 });
+});
+
+test('BBDOC-13 the SQL grant is copy only; the note for the SQL administrator; "I ran it" and undo', async ({ page }) => {
+  await fake(page, { report: () => json(report(SQL_UNVERIFIED)) });
+  const pop = await open(page, true);
+  await expect(pop.locator('[data-doctor-grant] [data-act="doctor-run"]')).toHaveCount(0);
+  await pop.locator('[data-act="doctor-grant-note"]').click();
+  await pop.locator('[data-act="doctor-grant-ack"]').click();
+  await expect(pop.locator('[data-act="doctor-grant-undo"]')).toBeVisible();
+  await pop.locator('[data-act="doctor-grant-undo"]').click();
+  await expect(pop.locator('[data-act="doctor-grant-ack"]')).toBeVisible();
+  await pop.locator('[data-act="doctor-signin"]').click();
+  await expect(pop.locator('#dt')).toBeVisible();
+});
+
+test('BBDOC-14 the cover help opens and closes; Back returns to the cards and the opener has the focus', async ({ page }) => {
+  await fake(page, { report: () => json(report(STOPPED)) });
+  const pop = await open(page, true);
+  await pop.locator('[data-act="doctor-help"]').click();
+  await expect(pop.locator('#dc-cover')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pop.locator('[data-area-headline]')).toBeVisible();
+  await expect(pop.locator('[data-key="doctor-why"]')).toBeFocused();
+});
+
+test('BBDOC-15 from the recorder card: the link opens the check, Back lands on the card', async ({ page }) => {
+  await fake(page, { report: () => json(report(STOPPED)) });
+  await world(page, true);
+  const pop = await openStatus(page, 'web-a');
+  await pop.locator('[data-card="recorder"]').getByRole('button').click();
+  await pop.locator('[data-act="doctor"][data-key="doctor-recorder"]').click();
+  await expect(pop.locator('.dc-head.bad')).toBeVisible();
+  await pop.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(pop.locator('[data-key="doctor-recorder"]')).toBeFocused();
+});
+
+test('BBDOC-16 from SQL Server: Done continues with Collect SQL data', async ({ page }) => {
+  let fixed = false;
+  await fake(page, { report: () => json(report(fixed ? {} : { ...STOPPED })), fix: () => { fixed = true; return fixAnswer('done'); } });
+  await stubCardStates(page, 'web-a', 'failed');
+  const pop = await openStatus(page, 'web-a');
+  await pop.locator('[data-card="sql"]').getByRole('button').click();
+  await pop.locator('[data-act="doctor"][data-key="doctor-sql"]').click();
+  await run(pop).click();
+  await pop.locator('[data-act="doctor-continue"]').click();
+  await expect(pop.locator('#dt')).toBeVisible();
+});
+
+test('BBDOC-17 another server has no Check this PC entry', async ({ page }) => {
+  await world(page, true);
+  await openStatus(page, 'web-old');
+  await expect(page.locator('dialog.bb-status-pop[open] [data-act="doctor"], dialog.bb-status-pop[open] [data-key="doctor-foot"]')).toHaveCount(0);
+});
+
+// covers: data-act=doctor-grant-guide

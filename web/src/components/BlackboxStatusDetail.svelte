@@ -12,14 +12,17 @@
   import DisksList from './BlackboxStatusDisksList.svelte';
   import DisksPicker from './BlackboxStatusDisks.svelte';
   import { DISKS } from '../lib/copy/blackboxDisksCopy';
+  import { DOC } from '../lib/copy/blackboxDoctorCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
 
   let { card, item, pc, mode, rec, zone, when, session, checked, next, guide, fixed, ask, dirty = $bindable(false),
-    picker = $bindable(), onSaved, openDisk, disks = null, onDisks = async () => {} }: {
+    picker = $bindable(), onSaved, openDisk, disks = null, onDisks = async () => {}, onDoctor }: {
     card: AreaCard; item: BlackboxItem; pc: ThisPc; mode: Mode; rec: RecorderMode; zone: string;
     when: (iso?: string) => string; session: SessionState; checked?: Checked; next?: Next;
     guide?: Snippet; fixed?: string; ask: boolean; dirty?: boolean; picker?: LeavePicker;
     onSaved: () => Promise<void>; openDisk: () => void;
+    /** Opens Check this PC from this card (the recorder when it is not fine, SQL Server when it needs you). This PC only. */
+    onDoctor?: () => void;
     /** What the drives route says (this PC only): the saved choice, the drives and the recorder's own rows. null until it is read. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
   } = $props();
@@ -62,6 +65,9 @@
   {#if say && !guide}<p>{say}</p>{/if}
   {#if id === 'recorder' && rec === 'disk'}
     <p><button type="button" class="btn quiet" data-act="goto" data-to="detail" data-id="disk" data-key="goto-disk" onclick={openDisk}>{T.openDisk}</button></p>
+  {/if}
+  {#if local && onDoctor && ((id === 'recorder' && card.tone !== 'good' && card.tone !== 'idle') || (id === 'sql' && (card.tone === 'bad' || card.tone === 'warn')))}
+    <p><button type="button" class="btn quiet" data-act="doctor" data-key={'doctor-' + id} onclick={onDoctor}>{id === 'sql' ? DOC.notSureSql : DOC.notSureRecorder}</button></p>
   {/if}
   {#if guide}{@render guide()}{:else if fixed}
     <p class="g-fixed" id="g-fixed" tabindex="-1"><Icon kind="good" /><span>{fixed}</span></p>

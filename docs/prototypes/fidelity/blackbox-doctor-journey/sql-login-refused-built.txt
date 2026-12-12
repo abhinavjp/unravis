@@ -1,0 +1,48 @@
+×
+web-a
+This PC
+SQL Server refused the recorder
+Check now
+Checked just now 11 Dec, 22:00 on web-a (this PC)
+Re-checks by itself every 10 s while this is open.
+Do this next: SQL recording
+2 of 2 left. This list ticks itself when the check sees a step done.
+
+Unravis does each step for you after Windows approves it, then checks the result by itself.
+
+1
+Run the grant in SQL Server Management Studio
+SQL Server Management Studio, on the SQL Server
+
+This step is for whoever looks after your SQL Server (your IT person). It lets the recorder read SQL performance numbers. Until it is done, SQL is not recorded; everything else is.
+
+Open a new query window on the SQL Server, paste the script, run it.
+
+IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'NT SERVICE\UnravisBlackboxSql')
+    CREATE LOGIN [NT SERVICE\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;
+GRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\UnravisBlackboxSql];
+GRANT VIEW ANY DATABASE TO [NT SERVICE\UnravisBlackboxSql];
+Copy
+
+When it worked: SSMS says Commands completed successfully. It is safe to run twice. Your data is not changed.
+
+Unravis cannot run this one for you. The Blackbox only prints it and never signs in to SQL Server as an administrator. A SQL administrator runs it, or you do in SSMS. Copy a note for the SQL administrator
+
+Rather use a SQL Server login of your own? Change the sign-in
+
+2
+
+Step 2. Do this after step 1.
+
+Turn SQL recording on
+Windows PowerShell, Run as administrator
+
+It starts the SQL reader with the recorder’s own Windows login.
+
+Not in use, optional
+2
+Fine
+9
+?
+This check reads web-a only. It cannot see other servers.
+Back

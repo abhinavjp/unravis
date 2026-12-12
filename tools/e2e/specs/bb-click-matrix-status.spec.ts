@@ -1,7 +1,7 @@
 // BBMX-1: see ../support/bb-click-matrix-lib.ts for the matrix contract and run options.
 import type { Locator } from '@playwright/test';
 import { test, expect, type Page } from '../support/fixtures';
-import { openStatus, recorderMore, statusClose, statusDialog, thisPcOf } from '../support/bbStatus';
+import { openStatus, recorderMore, statusClose, statusDialog, stubDoctorHealthy, thisPcOf } from '../support/bbStatus';
 import {
   type Kind, KINDS, WORD, BOXES, answer, arrange, runCell, sticker, keep, matrixTest, matrixCell,
 } from '../support/bb-click-matrix-lib';
@@ -79,6 +79,8 @@ const ADDRESS = ['check', 'sub:db-change', 'whole'];
 const RIGHTS = ['g-check', 'g-copy', 'guide-help', 'whole'];
 const DB_SETUP = ['sub:db-change'];
 const SQL_SETUP = ['sub:sql-setup'];
+// A SQL card in trouble also offers "Not sure what is wrong? Check this PC" (This PC only).
+const SQL_DOCTOR = 'doctor-sql';
 
 // Each cell names the recorder's wire value, the overview/detail chip and the expected detail actions.
 const CARDS: Record<Kind, Record<string, [string, string, string[]]>> = {
@@ -101,9 +103,9 @@ const CARDS: Record<Kind, Record<string, [string, string, string[]]>> = {
     'not-installed': ['not-installed', 'Not set up', DB_SETUP],
   },
   sql: {
-    denied: ['denied', 'No access', ['check', 'sub:sql-grant', 'whole']],
-    'auto-off': ['auto-off', 'Turned itself off', SQL_SETUP],
-    'backing-off': ['backing-off', 'Retrying', SQL_SETUP],
+    denied: ['denied', 'No access', ['check', 'sub:sql-grant', 'whole', SQL_DOCTOR]],
+    'auto-off': ['auto-off', 'Turned itself off', [...SQL_SETUP, SQL_DOCTOR]],
+    'backing-off': ['backing-off', 'Retrying', [...SQL_SETUP, SQL_DOCTOR]],
     off: ['off', 'Off', SQL_SETUP],
   },
 };
@@ -216,6 +218,13 @@ async function exerciseCard(page: Page, box: typeof BOXES[number], kind: Kind, s
             await back(pop).click();
             await expect(guide).toBeHidden();
             break;
+          case 'doctor-sql':
+            // The doctor opens on its own screen; Back returns to this detail with the opener focused.
+            await expect(pop.locator('[data-doctor]').first()).toBeVisible();
+            await back(pop).click();
+            await expect(pop.locator('[data-doctor]')).toHaveCount(0);
+            await expect(button).toBeFocused();
+            break;
           case 'check':
             await expect(result).toContainText(kind === 'sql' ? CHECK_FAILURE : /Failed\. Nothing answered at localhost:\d+/);
             break;
@@ -264,6 +273,7 @@ for (const kind of ['redis', 'mongo', 'sql'] as const) {
     const title = `BBMX-1d: ${box.label} (${box.name}), the ${WORD[kind]} card in state "${state}": every button of the card detail`;
     if (!keep(title)) continue;
     matrixTest(title, matrixCell(async ({ page }) => {
+      await stubDoctorHealthy(page);
       await patchBlackbox(page, (j) => {
         if (j.thisPc) {
           j.thisPc = {
