@@ -74,14 +74,14 @@ jobs:
       # start the desktop app on this PC, so it needs neither the first-instance lock nor the window watcher.
       step-docker:
         "Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)":
-          image: localci-linux:go1.27.4
+          image: localci-linux:go1.27.5
           build: tools/ci/linux-leg
         # The comparison reads the platform it runs on to pick its baseline (Windows or Linux known failures), so it runs in the container too.
         "Go - compare failures with the baseline":
-          image: localci-linux:go1.27.4
+          image: localci-linux:go1.27.5
     go-race:
       # The race run is Linux CI too (CGO and the race detector need a Linux toolchain; the host run failed here and passed on GitHub).
       step-docker:
         "Go - race detector (shard ${{ matrix.shard }} of 4, compared with the baselines)":
-          image: localci-linux:go1.27.4
+          image: localci-linux:go1.27.5
           build: tools/ci/linux-leg
