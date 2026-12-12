@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,7 +17,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -534,9 +534,10 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 	}
 	if cmd == "repair-service" || cmd == "repair-sql-service" {
+		answerFlag := strings.TrimPrefix(blackbox.AnswerFileFlag, "--")
 		bad := ""
 		fs.Visit(func(f *flag.Flag) {
-			if f.Name != "json" && bad == "" {
+			if f.Name != "json" && f.Name != answerFlag && bad == "" {
 				bad = f.Name
 			}
 		})
@@ -678,7 +679,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			}
 			if *keepSettings {
 				installed, lerr := loadInstalledConfig(installedConfigPath)
-				if lerr != nil || !reflect.DeepEqual(installed, cfg) {
+				if lerr != nil || !configsMatch(installed, cfg) {
 					return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig))
 				}
 			}
@@ -1076,6 +1077,20 @@ func runForeground(p blackbox.Paths, d deps, ans answer, stderr io.Writer) int {
 		return ans.fail(err)
 	}
 	return exitOK
+}
+
+// configsMatch compares two configs by their marshalled blackbox.json bytes,
+// so hand-edited empty slices or processScope top/top10 count as equal.
+func configsMatch(a, b blackbox.Config) bool {
+	ab, aerr := a.Marshal()
+	if aerr != nil {
+		return false
+	}
+	bb, berr := b.Marshal()
+	if berr != nil {
+		return false
+	}
+	return bytes.Equal(ab, bb)
 }
 
 // loadInstalledConfig reads the installed settings the SQL commands work on.

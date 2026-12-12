@@ -203,11 +203,19 @@ func (w WinService) Delete(name string) error {
 	return w.open(name, func(s *mgr.Service) error { return s.Delete() })
 }
 
-// Repair opens the fixed-name service with only query and change-config
-// rights, sets start type to Automatic (only when currently Disabled or Manual)
-// using ChangeServiceConfig with SERVICE_NO_CHANGE for every other field, and
-// sets the standard recovery actions if they do not already match. It never
-// starts or stops the service.
+// needsStartChange reports whether Repair should change the service start type
+// to Automatic. Only Disabled is changed; Manual is left alone.
+func needsStartChange(startType uint32) bool {
+	return startType == mgr.StartDisabled
+}
+
+// Repair opens the fixed-name service with query, change-config and start
+// rights (Windows requires SERVICE_START to set restart failure actions), sets
+// the standard recovery actions if they do not already match, and then sets
+// start type to Automatic (only when currently Disabled; Manual is left alone)
+// using ChangeServiceConfig with SERVICE_NO_CHANGE for every other field.
+// Recovery is changed first so a failure leaves the start type untouched.
+// It never starts or stops the service.
 func (WinService) Repair(name string) (RepairResult, error) {
 	var res RepairResult
 	if name != ServiceName && name != SQLServiceName {
@@ -222,7 +230,10 @@ func (WinService) Repair(name string) (RepairResult, error) {
 	if err != nil {
 		return res, err
 	}
-	access := uint32(windows.SERVICE_QUERY_CONFIG | windows.SERVICE_CHANGE_CONFIG)
+	// windows.SERVICE_START is required by Windows to set restart actions via
+	// ChangeServiceConfig2 with SERVICE_CONFIG_FAILURE_ACTIONS. The repair
+	// NEVER starts the service.
+	access := uint32(windows.SERVICE_QUERY_CONFIG | windows.SERVICE_CHANGE_CONFIG | windows.SERVICE_START)
 	h, err := windows.OpenService(m, n, access)
 	if err != nil {
 		if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
@@ -236,11 +247,23 @@ func (WinService) Repair(name string) (RepairResult, error) {
 	s := &mgr.Service{Name: name, Handle: h}
 	defer s.Close()
 
+	// Set recovery actions first so a failure here leaves the start type untouched.
+	ok, err := recoveryMatches(s)
+	if err != nil {
+		return res, err
+	}
+	if !ok {
+		if err := setRecovery(s); err != nil {
+			return res, err
+		}
+		res.RecoveryChanged = true
+	}
+
 	cfg, err := s.Config()
 	if err != nil {
 		return res, err
 	}
-	if cfg.StartType == mgr.StartDisabled || cfg.StartType == mgr.StartManual {
+	if needsStartChange(cfg.StartType) {
 		if err := windows.ChangeServiceConfig(
 			h,
 			windows.SERVICE_NO_CHANGE,
@@ -257,17 +280,6 @@ func (WinService) Repair(name string) (RepairResult, error) {
 			return res, err
 		}
 		res.StartChanged = true
-	}
-
-	ok, err := recoveryMatches(s)
-	if err != nil {
-		return res, err
-	}
-	if !ok {
-		if err := setRecovery(s); err != nil {
-			return res, err
-		}
-		res.RecoveryChanged = true
 	}
 	return res, nil
 }

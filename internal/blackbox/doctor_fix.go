@@ -173,7 +173,7 @@ type FixInput struct {
 	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-not-installed, sql-already-running, sql-state-unknown.
 	SQLBlock string
 	// Block is why update-recorder, apply-settings, repair-service or repair-sql-service must not run now ("" = nothing blocks it): the answer is decided by the caller
-	// from a fresh read, and anything unknown is a block, never a pass. Reasons: not-installed, state-unknown, already-fine.
+	// from a fresh read, and anything unknown is a block, never a pass. Reasons: not-installed, settings-unreadable, state-unknown, already-fine.
 	Block string
 }
 
@@ -471,6 +471,9 @@ func blockedResult(spec FixSpec, reason string) FixResult {
 	case "already-fine":
 		r.Say = "That service already looks right, so Unravis will not touch it."
 		r.Next = "Check the service status below."
+	case "settings-unreadable":
+		r.Say = "The installed settings are missing or cannot be read, so Unravis will not save them again."
+		r.Next = "Run the command below as administrator, or restore the settings file first."
 	default:
 		r.Reason = "state-unknown"
 		r.Say = "Unravis could not read the recorder state, so it will not change anything."

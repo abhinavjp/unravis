@@ -37,6 +37,26 @@ GRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\\UnravisBlackboxSql];
 -- SQL Server 2019 and older: use VIEW SERVER STATE instead.
 GRANT VIEW ANY DATABASE TO [NT SERVICE\\UnravisBlackboxSql];`;
 
+// The recorder's own catalogue (internal/blackbox/doctor_fix.go, fixCatalogue), word for word.
+export const FIX_CATALOGUE = [
+  { action: 'start-recorder', title: 'Start the Blackbox recorder', consent: 'Unravis will ask Windows for administrator approval, then start the Blackbox recorder service on this PC. It only starts the service; nothing else is changed.', needsPort: false, manual: ['unravis-blackbox start'] },
+  { action: 'install-sql', title: 'Add the SQL reader service', consent: 'Unravis will ask Windows for administrator approval, then add the small Blackbox SQL reader service and set it to sign in to SQL Server as its own Windows identity (NT SERVICE\\UnravisBlackboxSql). It only runs when no SQL reader service exists yet, does not change any existing SQL login, role or permission, and does not start recording yet.', needsPort: false, manual: ['unravis-blackbox install-sql'] },
+  { action: 'set-sql-port', title: 'Save the SQL Server port', consent: 'Unravis will ask Windows for administrator approval, then save the SQL Server port you confirm (it is written into the Blackbox settings and replaces the SQL instance name there; the recorder restarts to use it).', needsPort: true, manual: ['unravis-blackbox config set probe.port <number>'] },
+  { action: 'update-recorder', title: 'Update the Blackbox recorder', consent: 'Unravis will ask Windows for administrator approval, then replace the Blackbox recorder program on this PC with the one that came with Unravis, and start the recorder again if it was running. Your settings, key and recordings are kept.', needsPort: false, manual: ['unravis-blackbox update'] },
+  { action: 'apply-settings', title: 'Save the Blackbox settings again', consent: 'Unravis will ask Windows for administrator approval, then save the current Blackbox settings again and restart the recorder. The settings are not changed.', needsPort: false, manual: ['unravis-blackbox apply'] },
+  { action: 'enable-sql', title: 'Turn on the SQL reader service', consent: 'Unravis will ask Windows for administrator approval, then start the Blackbox SQL reader service that is already installed on this PC, and clear its "switched off" mark so it keeps recording. It does not run the SQL Server grant and does not change any SQL Server setting. Run the grant in SSMS first. If the reader was stopped for using too much of the server, it may stop itself again.', needsPort: false, manual: ['unravis-blackbox enable-sql'] },
+  { action: 'repair-service', title: 'Make the recorder service start by itself and restart after a failure', consent: 'Unravis will ask Windows for administrator approval, then set the Blackbox recorder service to start by itself when Windows starts, and to restart itself after a failure. Nothing else about the service is changed, and the service is not started. If someone turned it off on purpose, this undoes that.', needsPort: false, manual: [
+    'sc.exe config UnravisBlackbox start= auto',
+    'sc.exe failure UnravisBlackbox reset= 86400 actions= restart/5000/restart/15000/restart/60000',
+    'sc.exe failureflag UnravisBlackbox 1'
+  ] },
+  { action: 'repair-sql-service', title: 'Make the SQL reader service start by itself and restart after a failure', consent: 'Unravis will ask Windows for administrator approval, then set the Blackbox SQL reader service to start by itself when Windows starts, and to restart itself after a failure. Nothing else about the service is changed, and the service is not started. If someone turned it off on purpose, this undoes that.', needsPort: false, manual: [
+    'sc.exe config UnravisBlackboxSql start= auto',
+    'sc.exe failure UnravisBlackboxSql reset= 86400 actions= restart/5000/restart/15000/restart/60000',
+    'sc.exe failureflag UnravisBlackboxSql 1'
+  ] }
+];
+
 export async function configureBuilt(page, fixture, url, clock) {
   const target = new URL(url);
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || target.username || target.password) throw new Error('The doctor gate needs an HTTP 127.0.0.1 URL');
@@ -70,10 +90,7 @@ export async function configureBuilt(page, fixture, url, clock) {
       return route.fulfill(json(machine.report(false)));
     }
     // The recorder's own catalogue (internal/blackbox/doctor_fix.go, fixCatalogue), word for word.
-    if (sub === '/fixes') return route.fulfill(json({ fixes: [
-      { action: 'start-recorder', title: 'Start the Blackbox recorder', consent: 'Unravis will ask Windows for administrator approval, then start the Blackbox recorder service on this PC. It only starts the service; nothing else is changed.', needsPort: false, manual: ['unravis-blackbox start'] },
-      { action: 'install-sql', title: 'Add the SQL reader service', consent: 'Unravis will ask Windows for administrator approval, then add the small Blackbox SQL reader service and set it to sign in to SQL Server as its own Windows identity (NT SERVICE\\UnravisBlackboxSql). It only runs when no SQL reader service exists yet, does not change any existing SQL login, role or permission, and does not start recording yet.', needsPort: false, manual: ['unravis-blackbox install-sql'] },
-      { action: 'set-sql-port', title: 'Save the SQL Server port', consent: 'Unravis will ask Windows for administrator approval, then save the SQL Server port you confirm (it is written into the Blackbox settings and replaces the SQL instance name there; the recorder restarts to use it).', needsPort: true, manual: ['unravis-blackbox config set probe.port <number>'] }] }));
+    if (sub === '/fixes') return route.fulfill(json({ fixes: FIX_CATALOGUE }));
     if (sub === '/sql-port') {
       return route.fulfill(json(fixture.port === 'unread'
         ? { candidates: [], found: false, say: 'Could not read the SQL Server port from this PC.' }

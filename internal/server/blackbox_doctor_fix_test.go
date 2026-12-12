@@ -689,6 +689,74 @@ func TestBBDoctorFixUpdateRecorderAndApplySettings(t *testing.T) {
 			})
 		}
 	}
+	for _, reason := range []string{
+		blackbox.DoctorReasonMissing,
+		blackbox.DoctorReasonInvalid,
+		blackbox.DoctorReasonUnreadable,
+	} {
+		t.Run("apply-settings/settings-"+reason, func(t *testing.T) {
+			pc := &fixFakePC{}
+			cfg := blackbox.Default()
+			cfg.Name = "web-a"
+			h := newFixTestHandler(BlackboxDeps{
+				ThisPC: pc,
+				Doctor: func(context.Context) ([]byte, error) {
+					return []byte(`{"version":"1","verdict":"failing","checks":[{"id":"host-service","state":"ok","say":"x"},{"id":"settings","state":"fail","reason":"` + reason + `","say":"bad"}]}`), nil
+				},
+				Scan: func() (blackbox.LocalFound, error) {
+					c := cfg
+					return blackbox.LocalFound{Installed: true, Settings: &c}, nil
+				},
+			})
+			rec := postFixRequest(h, `{"action":"apply-settings"}`)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+			}
+			var ans bbDoctorFixAnswer
+			if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+				t.Fatal(err)
+			}
+			if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != "settings-unreadable" {
+				t.Fatalf("want refused/settings-unreadable, got %+v", ans.Result)
+			}
+			if ans.Result.Say != "The installed settings are missing or cannot be read, so Unravis will not save them again." {
+				t.Fatalf("Say=%q", ans.Result.Say)
+			}
+			if ans.Result.Next != "Run the command below as administrator, or restore the settings file first." {
+				t.Fatalf("Next=%q", ans.Result.Next)
+			}
+			if len(ans.Result.Manual) == 0 {
+				t.Fatal("Manual must be non-empty")
+			}
+			if len(pc.applyCalls) != 0 || len(pc.applyKeepCalls) != 0 {
+				t.Fatalf("helper called: apply=%d applyKeep=%d", len(pc.applyCalls), len(pc.applyKeepCalls))
+			}
+		})
+	}
+
+	t.Run("update-recorder-ignores-unreadable-settings", func(t *testing.T) {
+		pc := &fixFakePC{}
+		h := newFixTestHandler(BlackboxDeps{
+			ThisPC: pc,
+			Doctor: func(context.Context) ([]byte, error) {
+				return []byte(`{"version":"1","verdict":"failing","checks":[{"id":"host-service","state":"ok","say":"x"},{"id":"settings","state":"fail","reason":"` + blackbox.DoctorReasonUnreadable + `","say":"bad"}]}`), nil
+			},
+		})
+		rec := postFixRequest(h, `{"action":"update-recorder"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+		}
+		var ans bbDoctorFixAnswer
+		if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+			t.Fatal(err)
+		}
+		if ans.Result.Outcome == blackbox.FixRefused {
+			t.Fatalf("update-recorder must keep installedBlock and not refuse on settings-unreadable: %+v", ans.Result)
+		}
+		if pc.updateCalls != 1 {
+			t.Fatalf("Update called %d times, want 1", pc.updateCalls)
+		}
+	})
 }
 
 func TestBBDoctorFixCooldownAfterCancel(t *testing.T) {

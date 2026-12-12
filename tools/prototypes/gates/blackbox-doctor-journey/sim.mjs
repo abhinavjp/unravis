@@ -1,7 +1,7 @@
 // The simulated PC of the approved prototype, for the built side of the gate.
 // docs/prototypes/blackbox-doctor-journey/src/data.js is the prototype's own registry (the closed list of checks, their sentences and steps) and its
 // machine states (SCEN). It is loaded as it is, so the built screen is asked the very same questions the prototype answers; nothing is retyped here.
-// What a command does to the machine (execCmd in app.js) is the small part below: only the three changes the recorder can make after consent.
+// What a command does to the machine (execCmd in app.js) is the small part below: the eight changes the recorder can make after consent.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
@@ -49,6 +49,24 @@ export function createMachine(fixture) {
     } else if (action === 'set-sql-port') {
       if (!Number.isInteger(port) || port < 1 || port > 65535) return { outcome: 'failed', reason: 'bad-port', say: 'The port must be a number from 1 to 65535.' };
       pc.port = 'ok';
+    } else if (action === 'update-recorder') {
+      // The prototype's execCmd has no version field or update branch; only refuse when not installed.
+      if (pc.host === 'none') return { outcome: 'refused', reason: 'not-installed', say: 'The Blackbox recorder is not installed on this PC, so there is nothing to update.', next: 'Install the Blackbox recorder first, then try again.' };
+    } else if (action === 'apply-settings') {
+      if (pc.host === 'none') return { outcome: 'refused', reason: 'not-installed', say: 'The Blackbox recorder is not installed on this PC, so there is nothing to save settings for.', next: 'Install the Blackbox recorder first, then try again.' };
+      pc.stuck = false;
+      pc.settings = 'ok';
+    } else if (action === 'enable-sql') {
+      if (pc.sqlSvc === 'none') return { outcome: 'refused', reason: 'sql-not-installed', say: 'The SQL reader service is not installed on this PC, so there is nothing to turn on.', next: 'Add the SQL reader service first.' };
+      pc.sqlSvc = 'running';
+    } else if (action === 'repair-service') {
+      // The prototype's sc.exe config moves a disabled service to stopped; sc.exe failure and failureflag have no pc field in data.js.
+      if (pc.host === 'none') return { outcome: 'refused', reason: 'not-installed', say: 'The Blackbox recorder service is not installed on this PC, so there is nothing to repair.', next: 'Install the Blackbox recorder first, then try again.' };
+      if (pc.host === 'disabled') pc.host = 'stopped';
+    } else if (action === 'repair-sql-service') {
+      // SQL equivalent of repair-service; data.js has no disabled or restart-on-failure field for sqlSvc.
+      if (pc.sqlSvc === 'none') return { outcome: 'refused', reason: 'not-installed', say: 'The SQL reader service is not installed on this PC, so there is nothing to repair.', next: 'Install the SQL reader service first, then try again.' };
+      if (pc.sqlSvc === 'disabled') pc.sqlSvc = 'stopped';
     }
     if (fixture.mode === 'partial' && action !== 'full-check') { pc.stuck = true; return { outcome: 'partial', reason: 'partial', say: '', next: '' }; }
     return { outcome: 'done', reason: '', say: '' };

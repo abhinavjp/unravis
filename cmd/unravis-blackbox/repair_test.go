@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -42,12 +43,14 @@ type repairFakeEnv struct {
 func (e repairFakeEnv) IsAdmin() bool               { return e.admin }
 func (e repairFakeEnv) ProgramDir() (string, error) { return e.progDir, nil }
 
-func TestRepairCommandsAcceptOnlyJSON(t *testing.T) {
+func TestRepairCommandsAcceptOnlyJSONAndAnswerFile(t *testing.T) {
 	for _, cmd := range []string{"repair-service", "repair-sql-service"} {
 		for _, badArgs := range [][]string{
 			{cmd, "--config", "x.json"},
 			{cmd, "--key-file", "k"},
-			{cmd, "--answer-file", "a.json"},
+			{cmd, "--port", "1234"},
+			{cmd, "--name", "bb"},
+			{cmd, "--service", "svc"},
 			{cmd, "--delete-recordings"},
 			{cmd, "extra-arg"},
 		} {
@@ -70,6 +73,87 @@ func TestRepairCommandsAcceptOnlyJSON(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestRepairCommandsAcceptAnswerFile(t *testing.T) {
+	cases := []struct {
+		cmd     string
+		service string
+	}{
+		{"repair-service", blackbox.ServiceName},
+		{"repair-sql-service", blackbox.SQLServiceName},
+	}
+	for _, tc := range cases {
+		t.Run(tc.cmd, func(t *testing.T) {
+			ansPath := filepath.Join(t.TempDir(), "answer.json")
+			if err := os.WriteFile(ansPath, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			svc := &repairFakeSvc{
+				state:     blackbox.SvcStopped,
+				repairRes: blackbox.RepairResult{StartChanged: true, RecoveryChanged: false},
+			}
+			env := repairFakeEnv{admin: true, progDir: t.TempDir()}
+			d := deps{
+				mgr:    &blackbox.Manager{Svc: svc, Env: env},
+				sqlMgr: &blackbox.SQLManager{Svc: svc, Env: env},
+				exeDir: func() string { return t.TempDir() },
+				now:    time.Now,
+			}
+			var out, errBuf bytes.Buffer
+			code := run([]string{tc.cmd, "--json", blackbox.AnswerFileFlag, ansPath}, &out, &errBuf, d)
+			if code == exitUsage {
+				t.Fatalf("args rejected as usage error: stderr=%q", errBuf.String())
+			}
+			if code == exitOK {
+				raw, err := os.ReadFile(ansPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got struct {
+					OK      bool   `json:"ok"`
+					Service string `json:"service"`
+				}
+				if err := json.Unmarshal(raw, &got); err != nil {
+					t.Fatalf("bad json in answer file %q: %v", string(raw), err)
+				}
+				if !got.OK || got.Service != tc.service {
+					t.Fatalf("unexpected answer: %+v", got)
+				}
+				if len(svc.repaired) != 1 || svc.repaired[0] != tc.service {
+					t.Fatalf("repaired=%v, want [%s]", svc.repaired, tc.service)
+				}
+			}
+		})
+	}
+}
+
+func TestConfigsMatchMarshalledJSON(t *testing.T) {
+	base := blackbox.Default()
+	base.Name = "web-a"
+
+	// Empty Targets slice vs nil both marshal with Targets omitted.
+	emptyTargets := base
+	emptyTargets.Targets = []blackbox.Target{}
+	if !configsMatch(base, emptyTargets) {
+		t.Fatal("expected nil and empty Targets slice to match")
+	}
+
+	// Default ProcessScope spellings ("", "top", "top10") all marshal omitted.
+	top := base
+	top.Record.ProcessScope = "top"
+	top10 := base
+	top10.Record.ProcessScope = "top10"
+	if !configsMatch(base, top) || !configsMatch(base, top10) || !configsMatch(top, top10) {
+		t.Fatal("expected empty, top and top10 processScope to match")
+	}
+
+	// A real setting difference must not match.
+	diff := base
+	diff.Port = base.Port + 1
+	if configsMatch(base, diff) {
+		t.Fatal("expected configs with different ports not to match")
 	}
 }
 

@@ -507,6 +507,7 @@ func TestRunFixUpdateAndApplySpecificOutcomes(t *testing.T) {
 			wantReason string
 		}{
 			{"not-installed", "not-installed"},
+			{"settings-unreadable", "settings-unreadable"},
 			{"state-unknown", "state-unknown"},
 			{"anything-else", "state-unknown"},
 		} {
@@ -516,6 +517,14 @@ func TestRunFixUpdateAndApplySpecificOutcomes(t *testing.T) {
 				res := RunFix(t.Context(), pc, FixInput{Action: action, Settings: &cfg, Block: tc.block})
 				if res.Outcome != FixRefused || res.Reason != tc.wantReason || res.Say == "" || res.Next == "" || len(res.Manual) == 0 {
 					t.Fatalf("unexpected result: %+v", res)
+				}
+				if tc.block == "settings-unreadable" {
+					if res.Say != "The installed settings are missing or cannot be read, so Unravis will not save them again." {
+						t.Fatalf("Say = %q", res.Say)
+					}
+					if res.Next != "Run the command below as administrator, or restore the settings file first." {
+						t.Fatalf("Next = %q", res.Next)
+					}
 				}
 				if len(pc.updateCalls)+len(pc.applyCalls)+len(pc.applyKeepCalls) != 0 {
 					t.Fatalf("helper was called: update=%d apply=%d applyKeep=%d", len(pc.updateCalls), len(pc.applyCalls), len(pc.applyKeepCalls))

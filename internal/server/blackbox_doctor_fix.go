@@ -102,6 +102,10 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 		}, 4096)
 		return
 	}
+	if !h.bbLockPC(w) {
+		return
+	}
+	defer h.bb.pcMu.Unlock()
 	if h.bb.doctorFixCooldownActive() {
 		writeJSON(w, http.StatusOK, bbDoctorFixAnswer{
 			Result: blackbox.FixResult{
@@ -116,10 +120,6 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 		}, maxResponseBytes)
 		return
 	}
-	if !h.bbLockPC(w) {
-		return
-	}
-	defer h.bb.pcMu.Unlock()
 
 	timeout := bbActionTimeout
 	if spec.Action == blackbox.FixInstallSQL || spec.Action == blackbox.FixEnableSQL {
@@ -152,8 +152,10 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 	}
 	block := ""
 	switch spec.Action {
-	case blackbox.FixUpdateRecorder, blackbox.FixApplySettings:
+	case blackbox.FixUpdateRecorder:
 		block = h.bb.installedBlock(ctx)
+	case blackbox.FixApplySettings:
+		block = h.bb.applyBlock(ctx)
 	case blackbox.FixRepairService:
 		block = h.bb.repairBlock(ctx, blackbox.CheckHostService)
 	case blackbox.FixRepairSQLService:
@@ -320,7 +322,7 @@ func (b *blackboxHub) enableSQLBlock(ctx context.Context) string {
 	return ""
 }
 
-// installedBlock decides, from a fresh doctor read, whether update-recorder or apply-settings may run:
+// installedBlock decides, from a fresh doctor read, whether update-recorder may run:
 // "" only when the recorder's doctor can be read and host-service is installed and readable.
 // Anything unreadable or timed out is "state-unknown"; not installed is "not-installed".
 func (b *blackboxHub) installedBlock(ctx context.Context) string {
@@ -350,6 +352,50 @@ func (b *blackboxHub) installedBlock(ctx context.Context) string {
 		return ""
 	}
 	return "state-unknown"
+}
+
+// applyBlock decides, from a fresh doctor read, whether apply-settings may run:
+// like installedBlock, plus it refuses with "settings-unreadable" when the
+// settings check reports the installed file is missing, invalid or unreadable.
+func (b *blackboxHub) applyBlock(ctx context.Context) string {
+	if b.deps.Doctor == nil {
+		return "state-unknown"
+	}
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "state-unknown"
+	}
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "state-unknown"
+	}
+	var host, settings *bbDoctorCheck
+	for i := range ans.Checks {
+		switch ans.Checks[i].ID {
+		case blackbox.CheckHostService:
+			host = &ans.Checks[i]
+		case blackbox.CheckSettings:
+			settings = &ans.Checks[i]
+		}
+	}
+	if host == nil {
+		return "state-unknown"
+	}
+	if host.Reason == blackbox.DoctorReasonNotInstalled {
+		return "not-installed"
+	}
+	if host.Reason == blackbox.DoctorReasonStateUnreadable || host.Reason == blackbox.DoctorReasonTimedOut {
+		return "state-unknown"
+	}
+	if settings != nil {
+		switch settings.Reason {
+		case blackbox.DoctorReasonMissing, blackbox.DoctorReasonInvalid, blackbox.DoctorReasonUnreadable:
+			return "settings-unreadable"
+		}
+	}
+	return ""
 }
 
 // repairBlock decides, from a fresh doctor read, whether repair-service or repair-sql-service may run:
