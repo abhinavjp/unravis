@@ -33,6 +33,7 @@ W('a.txt', 'one'); W('d/x', ''); W('child.mjs', `import fs from 'node:fs'; const
 
 const memoFile = path.join(dir, 'memo.json');
 const run = async (modes, env = {}) => {
+  await new Promise((r) => setTimeout(r, 40)); // inputs written less than a clock tick before a run are (rightly) not trusted; the test must not depend on that window
   const saved = { ...process.env }; Object.assign(process.env, env);
   const memo = new Memo({ root, file: memoFile });
   const out = [];
