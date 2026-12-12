@@ -70,7 +70,7 @@
   .is-done .dc-n.ok { background: var(--tone-ok); border-color: var(--tone-ok); color: var(--bg); position: static; flex: none; }
   .dc-st { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .dc-st b { font-size: 15px; font-weight: 600; }
-  .dc-where { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+  .dc-where { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text); padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
   .dc-see, .dc-tiny { margin: 0; font-size: 13px; color: var(--text-2); }
   .dc-tiny { font-size: 12px; }
 </style>

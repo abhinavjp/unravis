@@ -356,7 +356,8 @@ func (b *blackboxHub) installedBlock(ctx context.Context) string {
 
 // applyBlock decides, from a fresh doctor read, whether apply-settings may run:
 // like installedBlock, plus it refuses with "settings-unreadable" when the
-// settings check reports the installed file is missing, invalid or unreadable.
+// settings check reports the installed file is missing, invalid, unreadable, or
+// from a newer version, and with "state-unknown" when reading it timed out.
 func (b *blackboxHub) applyBlock(ctx context.Context) string {
 	if b.deps.Doctor == nil {
 		return "state-unknown"
@@ -391,8 +392,10 @@ func (b *blackboxHub) applyBlock(ctx context.Context) string {
 	}
 	if settings != nil {
 		switch settings.Reason {
-		case blackbox.DoctorReasonMissing, blackbox.DoctorReasonInvalid, blackbox.DoctorReasonUnreadable:
+		case blackbox.DoctorReasonMissing, blackbox.DoctorReasonInvalid, blackbox.DoctorReasonUnreadable, blackbox.DoctorReasonNewerFormat:
 			return "settings-unreadable"
+		case blackbox.DoctorReasonTimedOut:
+			return "state-unknown"
 		}
 	}
 	return ""

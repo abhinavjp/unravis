@@ -103,27 +103,25 @@ func TestRepairCommandsAcceptAnswerFile(t *testing.T) {
 			}
 			var out, errBuf bytes.Buffer
 			code := run([]string{tc.cmd, "--json", blackbox.AnswerFileFlag, ansPath}, &out, &errBuf, d)
-			if code == exitUsage {
-				t.Fatalf("args rejected as usage error: stderr=%q", errBuf.String())
+			if code != exitOK {
+				t.Fatalf("code=%d, want %d: stderr=%q", code, exitOK, errBuf.String())
 			}
-			if code == exitOK {
-				raw, err := os.ReadFile(ansPath)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var got struct {
-					OK      bool   `json:"ok"`
-					Service string `json:"service"`
-				}
-				if err := json.Unmarshal(raw, &got); err != nil {
-					t.Fatalf("bad json in answer file %q: %v", string(raw), err)
-				}
-				if !got.OK || got.Service != tc.service {
-					t.Fatalf("unexpected answer: %+v", got)
-				}
-				if len(svc.repaired) != 1 || svc.repaired[0] != tc.service {
-					t.Fatalf("repaired=%v, want [%s]", svc.repaired, tc.service)
-				}
+			raw, err := os.ReadFile(ansPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				OK      bool   `json:"ok"`
+				Service string `json:"service"`
+			}
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatalf("bad json in answer file %q: %v", string(raw), err)
+			}
+			if !got.OK || got.Service != tc.service {
+				t.Fatalf("unexpected answer: %+v", got)
+			}
+			if len(svc.repaired) != 1 || svc.repaired[0] != tc.service {
+				t.Fatalf("repaired=%v, want [%s]", svc.repaired, tc.service)
 			}
 		})
 	}

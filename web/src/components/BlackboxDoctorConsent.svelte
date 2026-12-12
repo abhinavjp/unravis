@@ -109,7 +109,9 @@
   @keyframes dc-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .dc-spin { animation: none; } }
   .dc-fb { margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 6px; }
-  :global(dialog.pop.pop) .dc-fb > summary { cursor: pointer; font-size: 13px; color: var(--text-2); padding: 4px 0; min-height: 28px; }
+  :global(dialog.pop.pop) .dc-fb > summary { display: list-item; list-style: revert; cursor: pointer; font-size: 13px; color: var(--text-2); padding: 4px 0; min-height: 28px; }
+  :global(dialog.pop.pop) .dc-fb > summary::before, :global(dialog.pop.pop) .dc-fb > summary::after { content: none; display: none; }
+  :global(dialog.pop.pop) .dc-fb > summary::-webkit-details-marker { display: inline-block; }
   :global(dialog.pop.pop) .dc-fb > summary:hover { color: var(--text); }
   .dc-where { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text); padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
   .dc-fb-in { display: grid; gap: 8px; padding: 6px 0 2px; }

@@ -219,9 +219,8 @@
   .dc-act .btn.primary { padding: 6px 12px; font-size: 14px; font-weight: 600; }
   .dc-meta { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 13px; flex-wrap: wrap; }
   .dc-meta b { color: var(--text); font-weight: 600; }
-  .dc-fixed { display: inline; color: var(--tone-ok); }
+  .dc-fixed { display: inline; }
   .dc-fixed :global(svg) { display: inline-block; vertical-align: -2px; margin-right: 2px; }
-  .dc-fixed b { color: var(--tone-ok); }
   .dc-chk { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
   .dc-spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: dc-spn .9s linear infinite; }
   @keyframes dc-spn { to { transform: rotate(360deg); } }

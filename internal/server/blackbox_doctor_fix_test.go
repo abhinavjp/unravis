@@ -693,6 +693,7 @@ func TestBBDoctorFixUpdateRecorderAndApplySettings(t *testing.T) {
 		blackbox.DoctorReasonMissing,
 		blackbox.DoctorReasonInvalid,
 		blackbox.DoctorReasonUnreadable,
+		blackbox.DoctorReasonNewerFormat,
 	} {
 		t.Run("apply-settings/settings-"+reason, func(t *testing.T) {
 			pc := &fixFakePC{}
@@ -722,7 +723,7 @@ func TestBBDoctorFixUpdateRecorderAndApplySettings(t *testing.T) {
 			if ans.Result.Say != "The installed settings are missing or cannot be read, so Unravis will not save them again." {
 				t.Fatalf("Say=%q", ans.Result.Say)
 			}
-			if ans.Result.Next != "Run the command below as administrator, or restore the settings file first." {
+			if ans.Result.Next != "Restore the settings file (or reinstall the recorder), then try again." {
 				t.Fatalf("Next=%q", ans.Result.Next)
 			}
 			if len(ans.Result.Manual) == 0 {
@@ -733,6 +734,35 @@ func TestBBDoctorFixUpdateRecorderAndApplySettings(t *testing.T) {
 			}
 		})
 	}
+	t.Run("apply-settings/settings-timed-out", func(t *testing.T) {
+		pc := &fixFakePC{}
+		cfg := blackbox.Default()
+		cfg.Name = "web-a"
+		h := newFixTestHandler(BlackboxDeps{
+			ThisPC: pc,
+			Doctor: func(context.Context) ([]byte, error) {
+				return []byte(`{"version":"1","verdict":"degraded","checks":[{"id":"host-service","state":"ok","say":"x"},{"id":"settings","state":"skipped","reason":"` + blackbox.DoctorReasonTimedOut + `","say":"timed out"}]}`), nil
+			},
+			Scan: func() (blackbox.LocalFound, error) {
+				c := cfg
+				return blackbox.LocalFound{Installed: true, Settings: &c}, nil
+			},
+		})
+		rec := postFixRequest(h, `{"action":"apply-settings"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+		}
+		var ans bbDoctorFixAnswer
+		if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+			t.Fatal(err)
+		}
+		if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != "state-unknown" {
+			t.Fatalf("want refused/state-unknown, got %+v", ans.Result)
+		}
+		if len(pc.applyCalls) != 0 || len(pc.applyKeepCalls) != 0 {
+			t.Fatalf("helper called: apply=%d applyKeep=%d", len(pc.applyCalls), len(pc.applyKeepCalls))
+		}
+	})
 
 	t.Run("update-recorder-ignores-unreadable-settings", func(t *testing.T) {
 		pc := &fixFakePC{}

@@ -522,7 +522,7 @@ func TestRunFixUpdateAndApplySpecificOutcomes(t *testing.T) {
 					if res.Say != "The installed settings are missing or cannot be read, so Unravis will not save them again." {
 						t.Fatalf("Say = %q", res.Say)
 					}
-					if res.Next != "Run the command below as administrator, or restore the settings file first." {
+					if res.Next != "Restore the settings file (or reinstall the recorder), then try again." {
 						t.Fatalf("Next = %q", res.Next)
 					}
 				}

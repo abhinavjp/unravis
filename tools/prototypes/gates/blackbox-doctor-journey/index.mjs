@@ -4,8 +4,8 @@ import { deviations, endsOn } from './deviations.mjs';
 export { deviations };
 export const slug = 'blackbox-doctor-journey';
 export const protoPath = 'docs/prototypes/blackbox-doctor-journey/index.html';
-// Owner approval of the review scope (pairs read versus compared structurally only): not given; every pair is opened and read.
-export const reviewScopeApproved = false;
+// nachi 12 Dec 2026 07:56 UTC, message cmsg_0154i2a1DFEjyop1DCimMhQM2iwimP6FAjf9ZgrNtwpP7C (QE): eyes on one pair per distinct screen or state, the rest compared structurally.
+export const reviewScopeApproved = true;
 
 // What the prototype's guide would set, one choice per fixture (the guide itself is not the product and is never compared):
 //   scen   the state of the PC (SCEN in the prototype's data.js)

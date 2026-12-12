@@ -2,6 +2,7 @@
   import type { Step } from '../lib/blackboxDoctor';
   import { DOC as T } from '../lib/copy/blackboxDoctorCopy';
   import Cmd from './BlackboxDoctorCmd.svelte';
+  import Icon from './BlackboxStatusIcon.svelte';
 
   /**
    * The SQL grant. Unravis never runs it (the Blackbox only prints it and never signs in to SQL Server as an administrator), so this step has
@@ -18,7 +19,7 @@
 </script>
 
 <div class="dc-grant" data-doctor-grant>
-  <div class="dc-st"><b>{step.title}</b><span class="dc-where">{T.manualWhere.ssms}</span></div>
+  <div class="dc-st"><b>{step.title}</b><span class="dc-where"><Icon kind="rec" size={13} />{T.manualWhere.ssms}</span></div>
   <p class="dc-see">{T.grantWho}</p>
   {#if step.refused}<div class="dc-err" role="alert">{T.grantRefused}</div>{/if}
   {#if script}
@@ -45,7 +46,9 @@
   .dc-grant { display: grid; gap: 8px; }
   .dc-st { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .dc-st b { font-size: 15px; font-weight: 600; }
-  .dc-where { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+  .dc-where { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text); padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+  /* Matches the prototype's inline 12px font-size on the SQL grant script block. */
+  .dc-grant :global(.dc-cmd code) { font-size: 12px; line-height: 1.5; }
   .dc-see { margin: 0; font-size: 13px; color: var(--text-2); }
   .dc-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .dc-err { padding: 8px 12px; border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }

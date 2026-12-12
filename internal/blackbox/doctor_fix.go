@@ -473,7 +473,7 @@ func blockedResult(spec FixSpec, reason string) FixResult {
 		r.Next = "Check the service status below."
 	case "settings-unreadable":
 		r.Say = "The installed settings are missing or cannot be read, so Unravis will not save them again."
-		r.Next = "Run the command below as administrator, or restore the settings file first."
+		r.Next = "Restore the settings file (or reinstall the recorder), then try again."
 	default:
 		r.Reason = "state-unknown"
 		r.Say = "Unravis could not read the recorder state, so it will not change anything."
