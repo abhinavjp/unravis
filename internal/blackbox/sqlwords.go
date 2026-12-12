@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"strconv"
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
@@ -41,6 +42,9 @@ type SQLWords struct {
 	// Code is the fixed public code of the last failure (for example login-failed, permission, too-many-rights) and FailedAt its UTC time; both are omitted when empty.
 	Code     string     `json:"code,omitempty"`
 	FailedAt *time.Time `json:"failedAt,omitempty"`
+	// Note is the fixed rights warning while the login can do more than the recorder needs. It is only a warning: recording goes
+	// on and nothing has to change. Empty when there is none.
+	Note string `json:"note,omitempty"`
 }
 
 // ReadSQLStatus reads the SQL runner's public status for the Blackbox at folder (see readSQLStatus for the rules).
@@ -89,16 +93,25 @@ func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
 			}
 		case run.State == "auto-off":
 			w.State = SQLWordTurnedOff
-			w.Say = "The SQL reader turned itself off after repeated failures. Fix the cause, then enable-sql."
+			w.Say = "The SQL reader is switched off. Fix the cause shown, then run enable-sql."
 			w.Next = "enable-sql"
 		case run.Enabled && run.State == "on" && run.LastOK != nil:
 			w.State, w.Say = SQLWordWorking, "SQL is being recorded."
+		case run.State == "backing-off" && run.Failures >= bbsql.AutoOffFailures:
+			w.State = SQLWordWaiting
+			w.Say = "SQL has not answered for " + strconv.Itoa(run.Failures) + " reads in a row. The reader keeps trying every 15 minutes and starts recording again by itself when SQL answers. Check that SQL Server is running and that the port, instance and certificate are right."
+			if s := SQLReasonSay(run.Reason); s != "" {
+				w.Say += " Last reason: " + s
+			}
 		default:
 			w.State = SQLWordWaiting
 			w.Say = "The SQL service is running but has not had a good read yet (state " + safeWord(run.State) + ")."
 		}
 	default:
 		w.State, w.Say = SQLWordUnknown, "The SQL service is in a state this version does not know."
+	}
+	if svc == SvcRunning && run.Enabled && bbsql.ValidRightsNote(run.Note) {
+		w.Note = run.Note
 	}
 	return w
 }

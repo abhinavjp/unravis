@@ -1,0 +1,5 @@
+Cost: 105,773 tokens, 5.8 min (fresh Sonnet, medium). Shots: shots/r3-clumsy/. 1 Major, 0 Blockers.
+Major: marking the grant done early leaves a dead end that contradicts itself. Repro: #sc=sqlmissing:doctor, Ask Windows on install-sql, Mark it done, Ask Windows on turn-on. Headline "SQL Server refused the recorder" but the list says 0 of 3 left, all ticked, "Done. The check saw it.", no commands left. Fix: count the grant done by acknowledgement only while SQL is not yet on; reopen the step when the reader still fails.
+Held up: full check (No, double-click Yes, Check now meanwhile, close mid-run, approval unavailable); Ask Windows (declined, refused, unavailable, close mid-run); turn-on before grant fails cleanly; typing in the port box blocks the quiet re-check; re-check off; remote dialog has no consent buttons; no page errors.
+Minor: Esc at the Windows prompt closed it without the declined message; switching scenario mid turn-on lets a stale timer set a line.
+Verdict: consent flows solid; fix the grant dead end, then recheck the SQL list.

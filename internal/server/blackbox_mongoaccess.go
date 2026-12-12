@@ -261,6 +261,9 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
 	address, authDB, wide := req.Address, req.AuthDB, req.AcceptWide
+	// Both routes (keeper and private pipe) show the Windows prompt, so both are marked (BL-1049).
+	ctx = h.bb.beginRestart(ctx, restartHandover)
+	defer h.bb.restart.End()
 	remote := req.remote
 	// Both routes (keeper and private pipe) show the Windows prompt, so both are marked (BL-1049).
 	if !testOnly {
@@ -335,6 +338,10 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 		return
 	}
 	response := map[string]any{"ok": true, "databases": result.Databases}
+	if len(result.Warnings) != 0 {
+		response["warnings"] = result.Warnings
+		response["wideWarned"] = result.WideWarned
+	}
 	if !testOnly {
 		if result.RemotePinSaved && !h.demo {
 			response["remoteAuditRecorded"] = result.RemoteAuditRecorded
@@ -356,12 +363,12 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 			}
 			_ = h.bb.setup.saveMongo(recUser, recAuthDB, recMode, h.bb.mongoCredentialSavedAt(blackbox.FreshMongoStatus(r.Context())))
 		}
-		h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide, "tlsMode", tl.Mode)
+		h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide, "wideWarned", result.WideWarned, "tlsMode", tl.Mode)
 	}
 	if remote && mongoPlain(tl.Mode) {
 		response["warning"] = bbmongo.RemotePlainWarning
 	}
-	writeJSON(w, http.StatusOK, response, 1024)
+	writeJSON(w, http.StatusOK, response, 4096)
 }
 
 // bbMongoSavedStore is the handler's saved Mongo list (nil when none is wired).

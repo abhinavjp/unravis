@@ -89,7 +89,7 @@ func DefaultLogPath(localAppData string, now time.Time, worker bool) string {
 
 // OpenFileLog opens (appends to) a log file.
 func OpenFileLog(path string) (*FileLog, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, err
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)

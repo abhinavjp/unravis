@@ -224,7 +224,7 @@ func TestRemoveDeletesSettingsFilesAndTheSQLService(t *testing.T) {
 	g.m.Svc = two
 	g.m.SQL = &SQLManager{Svc: two, Env: &fakeSQLEnv{fakeEnv: g.env}}
 	sqlDir := SQLDataDir(g.cfg.Folder)
-	if err := os.MkdirAll(sqlDir, 0o755); err != nil {
+	if err := os.MkdirAll(sqlDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(sqlDir, "x.ndjson"), []byte("x"), 0o644); err != nil {
@@ -258,7 +258,7 @@ func TestRemoveWithRecordingsAlsoDeletesTheSQLData(t *testing.T) {
 	g.m.Svc = two
 	g.m.SQL = &SQLManager{Svc: two, Env: &fakeSQLEnv{fakeEnv: g.env}}
 	sqlDir := SQLDataDir(g.cfg.Folder)
-	if err := os.MkdirAll(sqlDir, 0o755); err != nil {
+	if err := os.MkdirAll(sqlDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(g.cfg.Folder, ManifestName), []byte("{}"), 0o644); err != nil {

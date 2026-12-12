@@ -76,6 +76,7 @@ func (st *state) appStartCmd() *cobra.Command {
 		Short: "Start the app with no window, for the command line and the shell to use",
 		Long: "Starts the app program with no window and no browser (an owner called headless) and waits until it answers. If the app already runs, " +
 			"nothing is started and the answer says so. The app runs on after this command ends; stop it with 'unravis app stop'.",
+		Example:     "  unravis app start --headless\n  unravis app start --headless -o json",
 		Args:        cobra.NoArgs,
 		Annotations: withRequired(online("app.start", ""), "headless"),
 		RunE: func(c *cobra.Command, _ []string) error {
@@ -192,6 +193,7 @@ func (st *state) appStopCmd() *cobra.Command {
 		Use:         "stop",
 		Short:       "Stop a headless app",
 		Long:        "Stops the app that 'unravis app start --headless' started and waits until it is gone. An app that the desktop shell owns is not stopped from here: quit it from the tray. An app that does not run is already stopped.",
+		Example:     "  unravis app stop\n  unravis app stop -o json",
 		Args:        cobra.NoArgs,
 		Annotations: online("app.stop", ""),
 		RunE: func(c *cobra.Command, _ []string) error {

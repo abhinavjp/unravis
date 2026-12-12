@@ -53,6 +53,9 @@ func applyCrashACL(path string, elevated, inherit bool) error {
 // elevated process uses the same handle-checked routine as the recordings
 // folder (it refuses a link, checks the owner) with no read entry for users.
 func secureCrashDir(dir string) error {
+	// The crash folder is made by the product under its own data folder, so it
+	// keeps the stock locked permission list (the additive rule is only for
+	// folders that already existed with other people's entries).
 	if windows.GetCurrentProcessToken().IsElevated() {
 		return secureDirHandle(dir, false, true)
 	}

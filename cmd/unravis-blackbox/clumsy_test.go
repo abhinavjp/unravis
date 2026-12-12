@@ -162,3 +162,69 @@ func TestClumsyStopWhenNotInstalledAndApplyWithAHandEditedBrokenFile(t *testing.
 		t.Fatal("the recorder was stopped")
 	}
 }
+
+// warnInstallEnv adds the additive program-folder method to the CLI test environment.
+type warnInstallEnv struct {
+	*memEnv
+	warnings []blackbox.SetupWarning
+}
+
+func (e *warnInstallEnv) SecureExistingDir(string, bool) ([]blackbox.SetupWarning, error) {
+	return e.warnings, nil
+}
+
+// install --json shows the warnings the program folder produced. Only a program folder
+// that already exists is secured additively (and so can warn); one Install creates itself
+// gets the strict lock and no warnings.
+func TestInstallJSONShowsProgramFolderWarnings(t *testing.T) {
+	want := blackbox.SetupWarning{Code: "permissions-left-as-is", Kind: "administrator", Account: `BG-SRV-UK-01\btlsupport1`,
+		Text: `BG-SRV-UK-01\btlsupport1 is an administrator and can change this; any program that account starts without elevation can too. Nothing was changed.`}
+	install := func(t *testing.T, existing bool) map[string]any {
+		t.Helper()
+		r := newRig(t)
+		if existing {
+			if err := os.MkdirAll(r.env.prog, 0o750); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.d.mgr = &blackbox.Manager{Svc: r.svc, Env: &warnInstallEnv{memEnv: r.env, warnings: []blackbox.SetupWarning{want}}, Disk: bigDisk{}}
+		// The default log folder and recordings folder are Windows paths, which the settings check refuses on Linux: install from a file with a folder of this PC.
+		cfg := blackbox.Default()
+		cfg.Name = "box-1"
+		cfg.Folder = filepath.Join(r.dir, "rec")
+		cfg.LogPaths = []string{filepath.Join(r.dir, "logs")}
+		src := filepath.Join(r.dir, "src.json")
+		if err := blackbox.SaveConfig(src, cfg, false); err != nil {
+			t.Fatal(err)
+		}
+		c, out, errs := r.do(append([]string{"install", "--json", "--config", src}, r.args...)...)
+		if c != 0 {
+			t.Fatalf("%d %s %s", c, out, errs)
+		}
+		return jsonAnswer(t, out)
+	}
+
+	t.Run("existing program folder", func(t *testing.T) {
+		got := install(t, true)
+		list, _ := got["warnings"].([]any)
+		if len(list) != 1 {
+			t.Fatalf("warnings = %v, want one", got["warnings"])
+		}
+		entry, _ := list[0].(map[string]any)
+		if entry["text"] != want.Text || entry["kind"] != "administrator" {
+			t.Fatalf("warning = %v", entry)
+		}
+	})
+
+	t.Run("missing program folder", func(t *testing.T) {
+		got := install(t, false)
+		if got["ok"] != true {
+			t.Fatalf("install did not succeed: %v", got)
+		}
+		raw, has := got["warnings"]
+		list, isList := raw.([]any)
+		if !has || !isList || len(list) != 0 {
+			t.Fatalf("warnings = %#v, want an empty list (never null)", raw)
+		}
+	})
+}

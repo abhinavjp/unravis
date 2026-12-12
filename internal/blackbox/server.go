@@ -87,6 +87,9 @@ type SQLStatus struct {
 	// Code (a fixed bbsql Code*) and FailedAt (UTC) describe the same last failure; read for `sql-status` only, like Reason.
 	Code     string     `json:"-"`
 	FailedAt *time.Time `json:"-"`
+	// Note is the fixed rights warning (a bbsql.RightsWarning sentence) while the login is wider than the recorder needs; recording
+	// goes on. Read for `sql-status` and `status` only, like Reason, and kept only when it is one of the fixed sentences.
+	Note string `json:"-"`
 }
 
 // ServerOptions wire the status server.
@@ -362,6 +365,7 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 		Reason   *string    `json:"reason"` // BL-811, optional; an old file has none
 		Code     *string    `json:"code"`
 		FailedAt *time.Time `json:"failedAt"`
+		Note     *string    `json:"note"` // optional: rights warning, additive
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -392,6 +396,10 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	}
 	if st.LastOK != nil && st.LastOK.IsZero() {
 		return off
+	}
+	// The note is a courtesy too: only one of the fixed sentences, and only while the reader is enabled.
+	if st.Enabled && p.Note != nil && bbsql.ValidRightsNote(*p.Note) {
+		st.Note = *p.Note
 	}
 	// The reason is a courtesy: a word outside the closed set, or one that does not fit the state, is dropped and the rest of the
 	// record is kept (an old or odd reason must never blank the SQL status).

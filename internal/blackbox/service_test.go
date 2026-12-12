@@ -160,6 +160,7 @@ func newSvcRig(t *testing.T) *svcRig {
 	cfg.Name = "web-b"
 	cfg.Folder = filepath.Join(root, "data", "UnravisBlackbox")
 	cfg.Port = 7788
+	cfg.LogPaths = []string{filepath.Join(root, "logs")} // Default() holds a Windows path, not a full path on Linux
 	// The zip is unpacked in root; the service is installed into prog.
 	prog := filepath.Join(root, "Program Files", "Unravis Blackbox")
 	g := &svcRig{svc: &fakeSvc{}, env: &fakeEnv{admin: true, exe: exe, prog: prog}, cfg: cfg, root: root, prog: prog,
@@ -550,6 +551,10 @@ func TestApplySavesTheNewTargetsToTheInstalledConfig(t *testing.T) {
 	if _, err := g.m.Install(cfgA); err != nil {
 		t.Fatal(err)
 	}
+	// Install keeps the validated settings as the last-known-good copy at once, so a damaged file in the first minute still has a fallback.
+	if lkg, lerr := LoadConfig(g.p.ConfigPath + LastKnownGoodSuffix); lerr != nil || strings.Join(targetNames(lkg), ",") != "appPool:PoolA" {
+		t.Fatalf("last-known-good after install: %+v %v", lkg.Targets, lerr)
+	}
 	cfgB := cfgA
 	cfgB.Targets = []Target{{Kind: "service", Name: "SvcB"}}
 	src := applySource(t, cfgB)
@@ -557,6 +562,10 @@ func TestApplySavesTheNewTargetsToTheInstalledConfig(t *testing.T) {
 	res, err := g.m.Apply(src)
 	if err != nil || !res.Restarted || g.svc.state != SvcRunning {
 		t.Fatalf("%+v %v %s", res, err, g.svc.state)
+	}
+	// Apply refreshes the last-known-good copy with the settings it just validated and saved.
+	if lkg, lerr := LoadConfig(g.p.ConfigPath + LastKnownGoodSuffix); lerr != nil || strings.Join(targetNames(lkg), ",") != "service:SvcB" {
+		t.Fatalf("last-known-good after apply: %+v %v", lkg.Targets, lerr)
 	}
 	// The installed file now selects B, not A.
 	got, err := LoadConfig(g.p.ConfigPath)

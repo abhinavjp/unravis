@@ -4,11 +4,14 @@
   import Chip from './BlackboxStatusChip.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
   import { RESTART } from '../lib/copy/blackboxRestartCopy';
+  import { DOC } from '../lib/copy/blackboxDoctorCopy';
 
-  let { cards, headline, confirmation = '', onOpen, onCharts, chartsLabel, chartsReady, chartsCaption, restarting = false, late = false, onCheckAgain }: {
+  let { cards, headline, confirmation = '', onOpen, onCharts, chartsLabel, chartsReady, chartsCaption, restarting = false, late = false, onCheckAgain, onDoctor }: {
     cards: readonly AreaCard[]; headline: Headline; confirmation?: string; onOpen: (id: StatusArea) => void; onCharts: () => void; chartsLabel: string; chartsReady: boolean; chartsCaption: string;
     /** The recorder is restarting (neutral headline) or, with `late`, did not answer after the grace (red headline with Check again). */
     restarting?: boolean; late?: boolean; onCheckAgain?: () => void;
+    /** This PC with something that needs you: the headline offers Find out why (the Check this PC screen). */
+    onDoctor?: () => void;
   } = $props();
 </script>
 
@@ -20,6 +23,7 @@
   </div>
   <div class="hl-act">
     {#if late}<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check" onclick={onCheckAgain}>{RESTART.checkAgain}</button>{' '}{/if}
+    {#if onDoctor}<button type="button" class="btn strong" data-act="doctor" data-from="status" data-key="doctor-why" onclick={onDoctor}>{DOC.findWhy}</button>{/if}
     <button type="button" class="btn" data-act="open-charts" data-where="banner" aria-label={chartsLabel} disabled={!chartsReady} title={chartsReady ? undefined : chartsCaption} aria-describedby={chartsReady ? undefined : 'cc-banner'} onclick={onCharts}><Icon kind="chart" />{T.charts}</button>
     <span class="cc-note" id="cc-banner">{chartsReady ? '' : chartsCaption}</span>
   </div>
@@ -46,7 +50,8 @@
   .headline.warn { border-left-color: var(--warn); }
   .headline.bad { border-left-color: var(--bad); }
   .hl-txt { flex: 1 1 0; min-width: 0; }
-  .hl-act { position: relative; flex: none; margin-left: auto; }
+  .hl-act { position: relative; flex: none; margin-left: auto; display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .btn.strong { font-weight: 600; border-color: var(--text-2); }
   .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text); }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: .45; border-style: dashed; cursor: not-allowed; }

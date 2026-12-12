@@ -273,8 +273,9 @@ func TestMongoGroupStates(t *testing.T) {
 	t.Run("wide", func(t *testing.T) {
 		r := newMongoRig(t, true)
 		r.fake.replies[bbmongo.CmdConnectionStatus] = mongoPrivs(t, bson.D{{Key: "anyResource", Value: true}}, "anyAction")
-		if out := r.collect(r.group()); out.State != MongoWide {
-			t.Fatalf("state = %q", out.State)
+		out := r.collect(r.group())
+		if out.State != MongoOK || out.Status == nil || !strings.Contains(out.Note, "more than read") || !strings.Contains(out.Note, "Unravis still only reads") {
+			t.Fatalf("state = %q, status = %v, note = %q: want ok and the wide-rights warning", out.State, out.Status, out.Note)
 		}
 	})
 	t.Run("wide but accepted", func(t *testing.T) {
@@ -440,35 +441,28 @@ func TestMongoGroupAuthPauseEndsAfterTenMinutes(t *testing.T) {
 }
 
 func TestMongoGroupNeverSendsAfterWide(t *testing.T) {
+	// rc.90: a wide login is a warning, never a hold. The group records every round and carries the warning as its note.
 	r := newMongoRig(t, true)
 	r.fake.replies[bbmongo.CmdConnectionStatus] = mongoPrivs(t, bson.D{{Key: "cluster", Value: true}}, "serverStatus", "shutdown")
 	g := r.group()
-	for i := 0; i < 10; i++ {
-		if out := r.collect(g); out.State != MongoWide {
-			t.Fatalf("round %d: state = %q", i, out.State)
+	for i := 0; i < 3; i++ {
+		out := r.collect(g)
+		if out.State != MongoOK || out.Status == nil || !strings.Contains(out.Note, "changing or stopping the server") {
+			t.Fatalf("round %d: state = %q, status = %v, note = %q", i, out.State, out.Status, out.Note)
 		}
 	}
-	if len(r.fake.sent) != 1 || r.fake.sent[0] != bbmongo.CmdConnectionStatus {
-		t.Fatalf("sent %v, want connectionStatus only", r.fake.sent)
-	}
-	if r.fake.closed == 0 {
-		t.Fatal("the connection was left open after a too wide account")
-	}
-	// A pause later the check is repeated, and still nothing else goes out.
-	r.clock = r.clock.Add(11 * time.Minute)
-	r.collect(g)
-	for _, c := range r.fake.sent {
-		if c != bbmongo.CmdConnectionStatus {
-			t.Fatalf("sent %v after wide", r.fake.sent)
-		}
+	if len(r.fake.sent) < 2 || r.fake.sent[0] != bbmongo.CmdConnectionStatus {
+		t.Fatalf("sent %v, want connectionStatus first and then the figures", r.fake.sent)
 	}
 }
 
 func TestMongoGroupReplyWithoutPrivilegeListIsWide(t *testing.T) {
+	// A reply without a privilege list is "could not check": a warning, and the recorder still records.
 	r := newMongoRig(t, true)
 	r.fake.replies[bbmongo.CmdConnectionStatus] = mongoDoc(t, bson.D{{Key: "ok", Value: 1}})
-	if out := r.collect(r.group()); out.State != MongoWide || len(r.fake.sent) != 1 {
-		t.Fatalf("state = %q, sent = %v", out.State, r.fake.sent)
+	out := r.collect(r.group())
+	if out.State != MongoOK || !strings.Contains(out.Note, "could not check what this user can do") {
+		t.Fatalf("state = %q, note = %q", out.State, out.Note)
 	}
 }
 

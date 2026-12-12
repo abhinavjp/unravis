@@ -123,6 +123,43 @@ func TestRunAnswerEqualsTheDispatcherBridgeAnswerForTheGrant(t *testing.T) {
 	}
 }
 
+func TestBL1047CodeModeAuditSort(t *testing.T) {
+	for _, tc := range []struct {
+		name, sort, want, wantCode string
+	}{
+		{"omitted", "", "impact", ""},
+		{"explicit impact", "impact", "impact", ""},
+		{"unknown", "extra_waiting", "", mcp.WireInvalidArguments},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var raw json.RawMessage
+			var callErr error
+			script, wait := scriptThatFinishes(func(w *fakeWorker) {
+				query := demoQuery()
+				query["sourceIds"] = []string{"demo-west"}
+				args := map[string]any{"query": query}
+				if tc.sort != "" {
+					args["sort"] = tc.sort
+				}
+				raw, callErr = w.Call("audit_compare", args)
+				w.done(1)
+			})
+			_, res := tierRun(t, mcpsrv.TierEvidence, false, script)
+			wait(t)
+			if res.Status != casestore.RunOK || callErr != nil {
+				t.Fatalf("run status %s, tool call error %v", res.Status, callErr)
+			}
+			var answer struct {
+				Sort  string
+				Error struct{ Code string }
+			}
+			if err := json.Unmarshal(raw, &answer); err != nil || answer.Sort != tc.want || answer.Error.Code != tc.wantCode {
+				t.Fatalf("sort %q, error code %q, decode error %v; want sort %q, error code %q", answer.Sort, answer.Error.Code, err, tc.want, tc.wantCode)
+			}
+		})
+	}
+}
+
 // sameJSON compares two documents after decoding, leaving out the named top-level keys (a result handle is new for every bridge) and
 // setting every "elapsedMs" to zero (provenance holds the milliseconds the query took; the rest of provenance is compared).
 func sameJSON(t *testing.T, a, b []byte, skip ...string) bool {

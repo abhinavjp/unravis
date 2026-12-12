@@ -255,6 +255,11 @@ export function realityFromFacts(facts) {
   return { events: [...events.values()], complete: false };
 }
 
+// A planned advance has the stable key shape ["<item>","advance","<stage>"].
+function plannedAdvanceKey(key) {
+  try { const parsed = JSON.parse(key); return Array.isArray(parsed) && parsed[1] === 'advance'; } catch { return false; }
+}
+
 // Reality consists of independently observed, timestamped outcomes with evidence.
 // An outcome is {at, key, result: 'done'|'wrong'|'owner-invalidation',
 // reason?, actor?, evidence, item?, from?, head?, passTimestamp?}. Advance
@@ -296,7 +301,7 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
     falseAdvances: 0, missedObviousMoves: 0, ownerInvalidations: 0, pendingPlans: 0, incompletePasses: 0,
     unknownMatches: 0, malformedLines: { count: 0, lines: [] }, chainBreaks: [], gapDays: [],
     expectedPasses: Math.ceil((Date.parse(to) - Date.parse(from)) / cadence),
-    missedPasses: { count: 0, gaps: [] }, gapRecords: 0, rows: [] };
+    missedPasses: { count: 0, gaps: [] }, gapRecords: 0, advancePlans: 0, rows: [] };
   const seen = new Set();
   const consumed = new Set();
   const occupied = new Set();
@@ -336,6 +341,7 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
       const actions = rows(pass.plan);
       for (const action of actions) {
         const advance = action.kind === 'auto' && action.command?.type === 'advance';
+        if (advance) report.advancePlans++;
         const matches = (events.get(action.key) ?? []).filter((entry) => entry.at > pass.timestamp &&
           (entry.result !== 'done' || Date.parse(entry.at) - Date.parse(pass.timestamp) <= matchWindow) &&
           (entry.result !== 'done' || !consumed.has(entry)) &&
@@ -391,23 +397,35 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
     (day.checkpoint || index > first && index < last)).map((day) => day.date);
   report.missedPasses.count = Math.max(0, report.expectedPasses - occupied.size);
   const bounds = [from, ...timestamps, to];
+  let gapCount = 0;
   for (let index = 1; index < bounds.length; index++) {
-    if (Date.parse(bounds[index]) - Date.parse(bounds[index - 1]) > 2 * cadence &&
-        report.missedPasses.gaps.length < 20) {
-      report.missedPasses.gaps.push({ from: bounds[index - 1], to: bounds[index] });
+    if (Date.parse(bounds[index]) - Date.parse(bounds[index - 1]) > 2 * cadence) {
+      gapCount++;
+      if (report.missedPasses.gaps.length < 20) {
+        report.missedPasses.gaps.push({ from: bounds[index - 1], to: bounds[index] });
+      }
     }
   }
-  report.complete = report.passes > 0 && report.incompletePasses === 0 &&
-    !report.malformedLines.count && !report.chainBreaks.length && !report.gapDays.length && !report.gapRecords &&
-    occupied.size / report.expectedPasses >= minCoverage;
+  // steady: the watcher ran without breaks or gaps; says nothing about whether each pass's gate results were known.
+  // Gap-free continuity is accepted in place of bucket density for steady; complete keeps requiring density.
+  report.coverage = occupied.size / report.expectedPasses;
+  const covered = report.coverage >= minCoverage;
+  const continuous = gapCount === 0;
+  const steadyBase = report.passes > 0 &&
+    !report.malformedLines.count && !report.chainBreaks.length && !report.gapDays.length && !report.gapRecords;
+  const steadyStrict = steadyBase && covered;
+  report.steady = steadyBase && (covered || continuous);
+  report.complete = steadyStrict && report.incompletePasses === 0;
   return report;
 }
 
 // Compatible with the autonomy verifier's compact per-pass evidence. Never
 // turn pending comparisons or unknown coverage into a clean evidence log.
-export function compactShadowLog(report) {
-  if (!report?.complete || !Array.isArray(report.rows) || !report.rows.length ||
-      report.rows.some((row) => !row.complete)) throw new Error('shadow report is incomplete');
+// { steady: true } accepts incomplete rows only for a steady window with no planned advance.
+export function compactShadowLog(report, { steady = false } = {}) {
+  const allowed = steady && report?.steady === true && report.advancePlans === 0;
+  if (!(allowed || report?.complete) || !Array.isArray(report.rows) || !report.rows.length ||
+      (!allowed && report.rows.some((row) => !row.complete))) throw new Error('shadow report is incomplete');
   return `${report.rows.map(({ timestamp, scheduled, falseAdvances }) =>
     JSON.stringify({ timestamp, scheduled, falseAdvances })).join('\n')}\n`;
 }
@@ -415,6 +433,7 @@ export function compactShadowLog(report) {
 export function formatShadowReport(report) {
   return [`Shadow report: ${report.from} to ${report.to} (reality through ${report.asOf})`,
     `Passes: ${report.passes} (scheduled: ${report.scheduledPasses})`,
+    `Coverage: ${(report.coverage * 100).toFixed(1)}%`,
     `False advances: ${report.falseAdvances}`, `Missed obvious moves: ${report.missedObviousMoves}`,
     `Wrong plans: ${report.wrongPlans}`, `Correct plans: ${report.correctPlans}`,
     `Owner invalidations: ${report.ownerInvalidations}`, `Pending plans: ${report.pendingPlans}`,

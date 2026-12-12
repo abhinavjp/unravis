@@ -172,6 +172,12 @@ var toolShapes = map[string]shape{
 	"blackbox_get_fix_script": {
 		stable: []string{"kind", "why", "steps", "script", "note"},
 	},
+	"blackbox_doctor": {
+		rows:      "checks",
+		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]"},
+		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "text"},
+		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
+	},
 	"blackbox_get_disks": {
 		untrusted: []string{"drives[].label", "disks.rows[].label", "disks.rows[].path", "selection.shares[]"},
 		stable:    []string{"saved", "selection", "recordingDrive", "recorderTakesIt", "tooOld", "drives", "disks", "note"},
