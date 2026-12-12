@@ -56,6 +56,7 @@
   h3 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: normal; color: var(--text); }
   .headline p { margin: 2px 0 0; min-height: 20px; color: var(--text-2); font-size: 13px; }
   .headline p.ok-line { color: var(--tone-ok); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .headline p.ok-line :global(svg) { width: 14px; height: 14px; flex: none; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
   .card { width: 100%; height: 136px; text-align: left; display: grid; grid-template-rows: auto auto 1fr; gap: 6px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
   .card:hover { border-color: var(--control-line); }
