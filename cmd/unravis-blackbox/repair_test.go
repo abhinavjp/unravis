@@ -106,7 +106,7 @@ func TestRepairCommandsAcceptAnswerFile(t *testing.T) {
 			if code != exitOK {
 				t.Fatalf("code=%d, want %d: stderr=%q", code, exitOK, errBuf.String())
 			}
-			raw, err := os.ReadFile(ansPath)
+			raw, err := os.ReadFile(ansPath) //nolint:gosec // test file in a temp dir
 			if err != nil {
 				t.Fatal(err)
 			}

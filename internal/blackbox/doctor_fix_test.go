@@ -160,6 +160,7 @@ func TestFixCatalogueMetadataAndCopy(t *testing.T) {
 	}
 }
 
+// BL-1109: every fix action is covered here and in TestRunFixRefusals (outcomes, refusals, cooldown, audit line).
 func TestRunFixOutcomesForEveryAction(t *testing.T) {
 	actions := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings, FixEnableSQL, FixRepairService, FixRepairSQLService}
 	cases := []struct {

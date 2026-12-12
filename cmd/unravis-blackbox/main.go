@@ -670,7 +670,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		var err error
 		bind := ""
 		if *keepSettings && cfgData == nil {
-			return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig))
+			return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig)) //nolint:staticcheck // shown to the person as a sentence
 		}
 		if cfgData != nil {
 			cfg, perr := blackbox.ParseConfig(cfgData)
@@ -680,7 +680,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			if *keepSettings {
 				installed, lerr := loadInstalledConfig(installedConfigPath)
 				if lerr != nil || !configsMatch(installed, cfg) {
-					return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig))
+					return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig)) //nolint:staticcheck // shown to the person as a sentence
 				}
 			}
 			bind = cfg.Bind
