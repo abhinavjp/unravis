@@ -31,7 +31,7 @@ export function mergeMaps(parts) {
     if (p.commit !== first.commit || p.module !== first.module) throw new Error('map parts come from different commits');
     for (const [dir, e] of Object.entries(p.packages)) {
       if (out.packages[dir]?.ok && !e.ok) continue;
-      out.packages[dir] = e.ok ? { ok: true, seconds: e.seconds, covered: e.covered.map((i) => idOf(p.decls[i])).sort((a, b) => a - b) } : e;
+      out.packages[dir] = e.ok ? { ok: true, seconds: e.seconds, skipped: e.skipped || 0, covered: e.covered.map((i) => idOf(p.decls[i])).sort((a, b) => a - b) } : e;
     }
   }
   return out;
@@ -54,15 +54,18 @@ export async function buildMap({ cwd = root, jobs = 2, skip = '', only = null, s
   const runOne = (dir) => new Promise((resolve) => {
     const prof = path.join(tmp, dir.replace(/[^\w]/g, '_') + '.out');
     const t0 = performance.now();
-    const args = ['test', '-count=1', '-timeout', '8m', '-covermode=set', `-coverpkg=${mod}/...`, `-coverprofile=${prof}`];
+    const args = ['test', '-json', '-count=1', '-timeout', '8m', '-covermode=set', `-coverpkg=${mod}/...`, `-coverprofile=${prof}`];
     if (skip) args.push('-skip', skip);
     args.push(dir === '.' ? mod : `${mod}/${dir}`);
-    const p = spawn('go', args, { cwd, stdio: 'ignore', windowsHide: true, env: { ...process.env, CGO_ENABLED: process.env.CGO_ENABLED ?? '0' } });
+    const p = spawn('go', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, env: { ...process.env, CGO_ENABLED: process.env.CGO_ENABLED ?? '0' } });
+    // a skipped test did not run: the package's recorded coverage is not evidence for what the skip hides
+    let skipped = 0, rest = '';
+    p.stdout.on('data', (d) => { rest += d; let i; while ((i = rest.indexOf('\n')) >= 0) { const l = rest.slice(0, i); rest = rest.slice(i + 1); if (l.includes('"Action":"skip"') && l.includes('"Test":')) skipped++; } });
     p.on('exit', (code) => {
       const seconds = +((performance.now() - t0) / 1000).toFixed(1);
       if (code === 0 && fs.existsSync(prof)) {
         const ok = [...coveredDecls(coveredBlocks(fs.readFileSync(prof, 'utf8'), mod), idx.files)].map(idOf).sort((x, y) => x - y);
-        packages[dir] = { ok: true, seconds, covered: ok };
+        packages[dir] = { ok: true, seconds, skipped, covered: ok };
       } else packages[dir] = { ok: false, seconds, why: `go test exit ${code}` };
       fs.rmSync(prof, { force: true });
       resolve();

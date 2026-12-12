@@ -50,6 +50,7 @@ type Decl struct {
 	Test   string   `json:"test,omitempty"`   // Test, Benchmark, Example or Fuzz for test entry points
 	Effect bool     `json:"effect,omitempty"` // runs at load time: init(), or a var whose initializer calls something
 	Ptr    bool     `json:"ptr,omitempty"`    // method with a pointer receiver (a change moves the type's method set)
+	Sig    string   `json:"sig,omitempty"`    // hash of the name, receiver and signature of a func or method: a change breaks callers at compile time
 }
 
 // Route is a call like mux.HandleFunc("GET /api/x", s.handleX): the pattern and the names the other arguments refer to.
@@ -69,6 +70,7 @@ type File struct {
 	EffectOrder string            `json:"effectOrder,omitempty"` // hash of the load-time declarations in source order (init order is behaviour)
 	Embeds      []string          `json:"embeds,omitempty"`
 	Special     []string          `json:"special,omitempty"` // cgo, linkname, dotimport, reflect-dispatch
+	Blanks      []string          `json:"blanks,omitempty"`  // blank imports (import _ "x"): an edge in the package graph that has no alias
 	Decls       []Decl            `json:"decls"`
 	TestMain    bool              `json:"testMain,omitempty"`
 	Error       string            `json:"error,omitempty"`
@@ -526,6 +528,7 @@ func indexFile(label, path string) File {
 		}
 		switch name {
 		case "_":
+			f.Blanks = append(f.Blanks, p)
 			continue
 		case ".":
 			f.Special = append(f.Special, "dotimport:"+p)
@@ -600,6 +603,11 @@ func indexFile(label, path string) File {
 				f.TestMain = true
 			}
 			dc.Hash = hashOf(printNode(fset, d))
+			sigSrc := append([]byte(d.Name.Name+"|"), printNode(fset, d.Type)...)
+			if d.Recv != nil {
+				sigSrc = append(sigSrc, printNode(fset, d.Recv)...)
+			}
+			dc.Sig = hashOf(sigSrc)
 			dc.End = fset.Position(d.End()).Line
 			dc.Routes = routesIn(d, f.Imports)
 			dc.Q, dc.U, dc.S, dc.Str = uniqSorted(r.q), uniqSorted(r.u), uniqSorted(r.s), uniqSorted(r.str)

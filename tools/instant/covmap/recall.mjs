@@ -16,10 +16,10 @@ import { selectForTree } from './select.mjs';
 const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 /** Functions that can take a panic at the top of a multi-line body, in files without build constraints. */
-export function candidates(files, tests) {
+export function candidates(files) {
   const out = [];
   for (const f of files) {
-    if (f.error || f.path.endsWith('_test.go') || f.build || !tests.has(dirOf(f.path))) continue;
+    if (f.error || f.path.endsWith('_test.go') || f.build) continue;
     for (const d of f.decls || []) if ((d.kind === 'func' || d.kind === 'method') && d.line && d.end && d.end - d.line >= 3) out.push({ file: f.path, key: d.key, line: d.line, end: d.end });
   }
   return out;
@@ -37,25 +37,26 @@ export function mutateText(text, decl) {
   return null;
 }
 
-function goTest(cwd, pkgs, jobs) {
+function goTest(cwd, pkgs, jobs, skip = '') {
   return new Promise((resolve) => {
     if (!pkgs.length) return resolve([]);
     let out = '';
-    const p = spawn('go', ['test', '-count=1', '-timeout', '8m', '-p', String(jobs), ...pkgs], { cwd, windowsHide: true, env: { ...process.env, CGO_ENABLED: process.env.CGO_ENABLED ?? '0' } });
+    const p = spawn('go', ['test', '-count=1', '-timeout', '8m', '-p', String(jobs), ...(skip ? ['-skip', skip] : []), ...pkgs], { cwd, windowsHide: true, env: { ...process.env, CGO_ENABLED: process.env.CGO_ENABLED ?? '0' } });
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { out += d; });
-    p.on('exit', () => resolve([...new Set([...out.matchAll(/^FAIL\s+(\S+)/gm)].map((m) => m[1]))]));
+    p.on('exit', () => resolve([...new Set([...out.matchAll(/^FAIL[ \t]+(\S+)/gm)].map((m) => m[1]))]));
   });
 }
 
 /** One mutation: returns { decl, mode, selected, oracle, failing, missed }. Restores the file whatever happens. */
-export async function runMutation({ cwd = root, covmap, decl, oracle = 'closure', jobs = 2, names }) {
+export async function runMutation({ cwd = root, covmap, decl, oracle = 'closure', jobs = 2, names, skip = '', baseline = new Set() }) {
   const abs = path.join(cwd, decl.file);
   const original = fs.readFileSync(abs, 'utf8');
   const mutated = mutateText(original, decl);
   if (mutated === null) return { decl, skipped: 'not a plain multi-line function' };
   const mod = moduleOf(cwd);
   const toPkg = (d) => (d === '.' ? mod : `${mod}/${d}`);
+  restoring.add(() => fs.writeFileSync(abs, original));
   try {
     fs.writeFileSync(abs, mutated);
     const sel = selectForTree({ cwd, covmap, names });
@@ -64,12 +65,19 @@ export async function runMutation({ cwd = root, covmap, decl, oracle = 'closure'
     const g = buildGraph(idx.files, mod);
     const dir = dirOf(decl.file);
     const oracleDirs = oracle === 'all' ? [...tests] : [...new Set([dir, ...importClosure(g, [dir])])].filter((d) => tests.has(d));
-    const failing = (await goTest(cwd, oracleDirs.map(toPkg), jobs)).map((p) => (p === mod ? '.' : p.startsWith(mod + '/') ? p.slice(mod.length + 1) : p));
+    // packages that already fail on this platform without any mutation (the Linux baseline) say nothing about the selection
+    const failing = (await goTest(cwd, oracleDirs.map(toPkg), jobs, skip)).map((p) => (p === mod ? '.' : p.startsWith(mod + '/') ? p.slice(mod.length + 1) : p)).filter((d) => !baseline.has(d));
     const selected = sel.mode === 'selected' ? new Set(sel.packages) : null; // a fallback runs the caller's own, broader scope: nothing can be missed
     const missed = selected ? failing.filter((d) => !selected.has(d)) : [];
     return { decl: `${decl.file}#${decl.key}`, mode: sel.mode, selected: selected ? sel.packages.length : null, oracle: oracleDirs.length, failing, missed };
-  } finally { fs.writeFileSync(abs, original); }
+  } finally { fs.writeFileSync(abs, original); restoring.clear(); }
 }
+
+// Ctrl-C or a kill in the middle of a mutation must not leave a panic in somebody's source file.
+const restoring = new Set();
+const restoreAll = () => { for (const f of restoring) { try { f(); } catch { /* best effort */ } } };
+process.on('exit', restoreAll);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { restoreAll(); process.exit(130); });
 
 async function main() {
   const a = process.argv.slice(2);
@@ -77,7 +85,11 @@ async function main() {
   if (!opt('--map')) { console.error('usage: recall.mjs --map covmap.json [--samples 5] [--seed 1] [--oracle closure|all]'); process.exit(2); }
   const covmap = JSON.parse(fs.readFileSync(opt('--map'), 'utf8'));
   const idx = indexTree();
-  const cands = candidates(idx.files, new Set(testDirs(idx.files)));
+  const cands = candidates(idx.files);
+  const mod = moduleOf();
+  // packages with a known failure on this platform (docs/desktop/baseline-go-tests.txt: `pkg.TestName` per line)
+  const baseline = new Set();
+  try { for (const l of fs.readFileSync(path.join(root, 'docs/desktop/baseline-go-tests.txt'), 'utf8').split('\n')) { const m = /^(\S+?)\.(?:Test|Example|Fuzz)\w*/.exec(l.trim()); if (m) baseline.add(m[1] === mod ? '.' : m[1].startsWith(mod + '/') ? m[1].slice(mod.length + 1) : m[1]); } } catch { /* no baseline file: nothing subtracted */ }
   const rand = rng(Number(opt('--seed', 1)));
   const results = [];
   const want = Number(opt('--samples', 5));
@@ -87,17 +99,20 @@ async function main() {
     const id = `${c.file}#${c.key}`;
     if (tried.has(id)) continue;
     tried.add(id);
-    const r = await runMutation({ covmap, decl: c, oracle: opt('--oracle', 'closure'), jobs: Number(opt('--jobs', 2)) });
+    const r = await runMutation({ covmap, decl: c, oracle: opt('--oracle', 'closure'), jobs: Number(opt('--jobs', 2)), skip: opt('--skip', ''), baseline });
     if (r.skipped) continue;
     results.push(r);
     console.error(`${r.decl}: selected ${r.selected ?? 'fallback'}, oracle ${r.oracle}, failing ${r.failing.length}, missed ${r.missed.length}`);
   }
   const missed = results.filter((r) => r.missed.length);
+  const fellBack = results.filter((r) => r.mode !== 'selected').length;
   const summary = { commit: covmap.commit, oracle: opt('--oracle', 'closure'), samples: results.length, killed: results.filter((r) => r.failing.length).length, missedCount: missed.length, results };
   if (opt('--out')) fs.writeFileSync(opt('--out'), JSON.stringify(summary, null, 1));
+  if (fellBack) console.log(`${fellBack} of ${results.length} mutations fell back to the caller's scope (nothing was tested for them)`);
   console.log(`recall: ${results.length} mutations, ${summary.killed} caught by some test, ${missed.length} with a failing package outside the selection`);
   for (const m of missed) console.log(`  MISSED ${m.decl}: ${m.missed.join(', ')}`);
-  process.exit(missed.length ? 1 : 0);
+  // a run where every sample fell back proved nothing: that is a failure, not a pass
+  process.exit(missed.length || !results.length || fellBack === results.length ? 1 : 0);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main();

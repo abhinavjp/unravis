@@ -33,7 +33,7 @@ export function buildGraph(files, modulePath) {
     di.testMain ||= !!f.testMain;
     for (const s of f.special || []) di.special.add(s);
     const imp = pkgImports.get(dir) || pkgImports.set(dir, new Set()).get(dir);
-    for (const p of Object.values(f.imports || {})) { const d = dirByImport(p); if (d !== null) imp.add(d); }
+    for (const p of [...Object.values(f.imports || {}), ...(f.blanks || [])]) { const d = dirByImport(p); if (d !== null) imp.add(d); }
     for (const d of f.decls || []) {
       const id = `${f.path}\0${d.key}`;
       decls.set(id, { id, dir, file: f.path, d, test: isTestFile(f.path) });
@@ -87,6 +87,7 @@ export function diffIndex(base, head) {
       if ((only.embeds || []).length) mark(dir, `${path}: ${b ? 'removed' : 'added'} file with go:embed`);
       if ((only.special || []).length) mark(dir, `${path}: ${b ? 'removed' : 'added'} file using ${only.special.join(',')}`);
       if (only.pragmas) mark(dir, `${path}: ${b ? 'removed' : 'added'} file with compiler directives`);
+      if ((only.blanks || []).length) mark(dir, `${path}: ${b ? 'removed' : 'added'} file with a blank import (it changes what the package links)`);
       for (const d of only.decls) classifyAddRemove(dir, path, d, b ? 'removed' : 'added', seeds, mark, !!b);
       continue;
     }
@@ -104,6 +105,8 @@ export function diffIndex(base, head) {
       if (!o) { classifyAddRemove(dir, path, d, 'added', seeds, mark, false); continue; }
       if (o.hash === d.hash) continue;
       if (d.effect || o.effect) mark(dir, `${path}: ${key} runs at load time (init or initialised var)`);
+      // a changed signature breaks every caller at compile time, including callers in code the tests never run: coverage records execution, not references
+      if ((d.kind === 'func' || d.kind === 'method') && o.sig && d.sig && o.sig !== d.sig) mark(dir, `${path}: ${key} changed its signature (callers must still compile)`);
       if (d.kind === 'method' && o.kind === 'method' && !!d.ptr !== !!o.ptr) mark(dir, `${path}: ${key} changed receiver kind (moves the method set of its type)`);
       // Coverage can only be recorded for code that executes. A type, const or var has no statements, so a change to one cannot be mapped to
       // tests by coverage (interface method lists, embedded fields, struct tags, constant values, tables): widen to the package.
@@ -119,6 +122,7 @@ function classifyAddRemove(dir, path, d, what, seeds, mark, inBase) {
   if (d.kind === 'method') { mark(dir, `${path}: method ${d.key} ${what} (may change which interfaces a type satisfies)`); return; }
   if (d.effect) { mark(dir, `${path}: ${d.key} ${what} and runs at load time`); return; }
   if (d.kind !== 'func') { mark(dir, `${path}: ${d.kind} ${d.key} ${what} (not a function: coverage cannot map it)`); return; }
+  if (what === 'removed' && /^[A-Z]/.test(d.name)) { mark(dir, `${path}: exported function ${d.key} removed (importers must still compile)`); return; }
   if (UNIVERSE.has(d.name)) { mark(dir, `${path}: ${d.key} ${what} and shadows a predeclared name`); return; }
   seeds.push({ file: path, key: d.key, why: what, inBase });
 }
