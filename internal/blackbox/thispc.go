@@ -56,15 +56,16 @@ const (
 func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 
 // NeedsGuard says whether the program is checked against the pinned build before
-// the permission prompt. Only install and apply fail closed: they put new
-// settings and a new service in place. Start, stop and remove never need the
-// check to pass, so a Blackbox that was installed by another version can always
+// the permission prompt. Install, apply and start fail closed: install and apply
+// put new settings and a new service in place, and without the guard start would
+// run whatever program sits at the given path elevated. Stop, remove and snapshot
+// stay unguarded, so a Blackbox that was installed by another version can always
 // be stopped and removed (SEC-FIX-15).
 //
 // Update fails closed as well: it copies the program that is about to run into
 // Program Files, so that program must be the pinned build.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpSetRedisPassword || o == OpSetMongoCredentials
+	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpSetRedisPassword || o == OpSetMongoCredentials
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -104,6 +105,7 @@ func WithWindowsPermissionObserver(ctx context.Context, observe func(bool)) cont
 type HelperRequest struct {
 	Op               Op
 	Config           Config // install, apply and snapshot (snapshot reads the installed copy)
+	KeepSettings     bool   // apply: refuse unless the installed settings still match Config
 	DeleteRecordings bool   // remove
 	ConfirmName      string // remove with DeleteRecordings: the name, typed
 
@@ -235,6 +237,9 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 	switch req.Op {
 	case OpInstall, OpApply:
 		args = append(args, "--config", cfgPath)
+		if req.Op == OpApply && req.KeepSettings {
+			args = append(args, "--keep-settings")
+		}
 	case OpSQLSetup:
 		switch {
 		case req.SQLWindows:
@@ -790,6 +795,13 @@ func (t *ThisPC) Stop(ctx context.Context) error {
 // be put back after the save (BL-139).
 func (t *ThisPC) Apply(ctx context.Context, cfg Config) (ApplyOutcome, error) {
 	a, err := t.do(ctx, HelperRequest{Op: OpApply, Config: cfg})
+	return ApplyOutcome{Restarted: a.Restarted, SQLSettingsUnlocked: a.SQLSettingsUnlocked}, err
+}
+
+// ApplyKeep is Apply with --keep-settings, so the helper refuses unless the
+// installed settings still match cfg.
+func (t *ThisPC) ApplyKeep(ctx context.Context, cfg Config) (ApplyOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpApply, Config: cfg, KeepSettings: true})
 	return ApplyOutcome{Restarted: a.Restarted, SQLSettingsUnlocked: a.SQLSettingsUnlocked}, err
 }
 

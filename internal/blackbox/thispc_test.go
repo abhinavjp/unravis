@@ -538,3 +538,48 @@ func TestApplyCarriesTheSQLSettingsWarning(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 }
+
+func TestHelperArgsKeepSettingsOnlyOnApply(t *testing.T) {
+	hasFlag := func(args []string, flag string) bool {
+		for _, a := range args {
+			if a == flag {
+				return true
+			}
+		}
+		return false
+	}
+	ops := []Op{
+		OpInstall, OpStart, OpStop, OpApply, OpRemove, OpSnapshot,
+		OpUpdate, OpSQLSetup, OpEnableSQL, OpClearSQLLogin,
+		OpSetRedisPassword, OpClearRedisPassword,
+		OpSetMongoCredentials, OpClearMongoCredentials,
+	}
+	for _, op := range ops {
+		for _, keep := range []bool{false, true} {
+			args := HelperArgs(HelperRequest{Op: op, KeepSettings: keep}, `C:\tmp\blackbox.json`)
+			want := op == OpApply && keep
+			if got := hasFlag(args, "--keep-settings"); got != want {
+				t.Errorf("op=%s keep=%v: --keep-settings=%v, want %v (args=%v)", op, keep, got, want, args)
+			}
+		}
+	}
+	f := &fakeElev{answer: `{"ok":true,"restarted":true}`}
+	out, err := newThisPC(f, t).ApplyKeep(t.Context(), packCfg())
+	if err != nil || !out.Restarted {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if len(f.calls) != 1 || !hasFlag(f.calls[0].args, "--keep-settings") {
+		t.Fatalf("ApplyKeep did not pass --keep-settings: %+v", f.calls)
+	}
+}
+
+func TestStartOpNeedsGuard(t *testing.T) {
+	if !OpStart.NeedsGuard() {
+		t.Fatal("start must be guarded")
+	}
+	for _, op := range []Op{OpStop, OpRemove, OpSnapshot} {
+		if op.NeedsGuard() {
+			t.Errorf("%s must stay unguarded", op)
+		}
+	}
+}

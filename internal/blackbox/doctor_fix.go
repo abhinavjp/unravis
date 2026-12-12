@@ -72,7 +72,7 @@ var fixCatalogue = []FixSpec{
 	{
 		Action:    FixEnableSQL,
 		Title:     "Turn on the SQL reader service",
-		Consent:   "Unravis will ask Windows for administrator approval, then start the Blackbox SQL reader service that is already installed on this PC, and clear its \"switched off\" mark so it keeps recording. It does not run the SQL Server grant and does not change any SQL Server setting. Run the grant in SSMS first.",
+		Consent:   "Unravis will ask Windows for administrator approval, then start the Blackbox SQL reader service that is already installed on this PC, and clear its \"switched off\" mark so it keeps recording. It does not run the SQL Server grant and does not change any SQL Server setting. Run the grant in SSMS first. If the reader was stopped for using too much of the server, it may stop itself again.",
 		Checks:    []string{CheckSQLService, CheckSQLReader},
 		NeedsPort: false,
 		Manual:    []string{"unravis-blackbox enable-sql"},
@@ -128,6 +128,7 @@ const (
 type FixPC interface {
 	Start(ctx context.Context) error
 	Apply(ctx context.Context, cfg Config) (ApplyOutcome, error)
+	ApplyKeep(ctx context.Context, cfg Config) (ApplyOutcome, error)
 	Update(ctx context.Context) (UpdateOutcome, error)
 	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (SQLSetupOutcome, error)
 	EnableSQL(ctx context.Context) (SQLSetupOutcome, error)
@@ -274,7 +275,7 @@ func RunFix(ctx context.Context, pc FixPC, in FixInput) FixResult {
 			}
 		}
 		var out ApplyOutcome
-		out, err = pc.Apply(ctx, cfg)
+		out, err = pc.ApplyKeep(ctx, cfg)
 		if err == nil && out.SQLSettingsUnlocked {
 			return FixResult{
 				Action:  spec.Action,

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -18,6 +19,7 @@ type fixFakePC struct {
 	mu             sync.Mutex
 	startCalls     int
 	applyCalls     []blackbox.Config
+	applyKeepCalls []blackbox.Config
 	updateCalls    int
 	setupCalls     int
 	setupWin       bool
@@ -58,6 +60,13 @@ func (f *fixFakePC) Stop(context.Context) error { return nil }
 func (f *fixFakePC) Apply(_ context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error) {
 	f.mu.Lock()
 	f.applyCalls = append(f.applyCalls, cfg)
+	f.mu.Unlock()
+	return blackbox.ApplyOutcome{Restarted: true}, f.applyErr
+}
+
+func (f *fixFakePC) ApplyKeep(_ context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error) {
+	f.mu.Lock()
+	f.applyKeepCalls = append(f.applyKeepCalls, cfg)
 	f.mu.Unlock()
 	return blackbox.ApplyOutcome{Restarted: true}, f.applyErr
 }
@@ -604,11 +613,14 @@ func TestBBDoctorFixUpdateRecorderAndApplySettings(t *testing.T) {
 		if ans.Result.Outcome != blackbox.FixDone {
 			t.Fatalf("unexpected result: %+v", ans.Result)
 		}
-		if len(pc.applyCalls) != 1 {
-			t.Fatalf("Apply calls = %d, want 1", len(pc.applyCalls))
+		if len(pc.applyKeepCalls) != 1 {
+			t.Fatalf("ApplyKeep calls = %d, want 1", len(pc.applyKeepCalls))
 		}
-		if !reflect.DeepEqual(pc.applyCalls[0], cfg) {
-			t.Fatalf("Apply got %+v, want %+v", pc.applyCalls[0], cfg)
+		if !reflect.DeepEqual(pc.applyKeepCalls[0], cfg) {
+			t.Fatalf("ApplyKeep got %+v, want %+v", pc.applyKeepCalls[0], cfg)
+		}
+		if len(pc.applyCalls) != 0 {
+			t.Fatalf("Apply called %d times, want 0", len(pc.applyCalls))
 		}
 		if pc.updateCalls != 0 {
 			t.Fatalf("Update called %d times, want 0", pc.updateCalls)
@@ -626,6 +638,8 @@ func TestBBDoctorFixUpdateRecorderAndApplySettings(t *testing.T) {
 			{"missing-host-service", func(context.Context) ([]byte, error) {
 				return []byte(`{"version":"1","verdict":"healthy","checks":[{"id":"recording","state":"ok","say":"x"}]}`), nil
 			}},
+			{"host-service-state-unreadable", hostServiceDoctor(blackbox.DoctorReasonStateUnreadable, "skipped")},
+			{"host-service-timed-out", hostServiceDoctor(blackbox.DoctorReasonTimedOut, "skipped")},
 		} {
 			t.Run(action+"/"+tc.name, func(t *testing.T) {
 				pc := &fixFakePC{}
@@ -647,10 +661,69 @@ func TestBBDoctorFixUpdateRecorderAndApplySettings(t *testing.T) {
 				if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != "state-unknown" {
 					t.Fatalf("want refused/state-unknown, got %+v", ans.Result)
 				}
-				if pc.updateCalls != 0 || len(pc.applyCalls) != 0 {
-					t.Fatalf("helper called: update=%d apply=%d", pc.updateCalls, len(pc.applyCalls))
+				if pc.updateCalls != 0 || len(pc.applyCalls) != 0 || len(pc.applyKeepCalls) != 0 {
+					t.Fatalf("helper called: update=%d apply=%d applyKeep=%d", pc.updateCalls, len(pc.applyCalls), len(pc.applyKeepCalls))
 				}
 			})
 		}
+	}
+}
+
+func TestBBDoctorFixCooldownAfterCancel(t *testing.T) {
+	now := time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC)
+	pc := &fixFakePC{startErr: blackbox.ErrDeclined}
+	h := newFixTestHandler(BlackboxDeps{ThisPC: pc})
+	h.bb.fixNow = func() time.Time { return now }
+
+	rec1 := postFixRequest(h, `{"action":"start-recorder"}`)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first status=%d, want 200", rec1.Code)
+	}
+	var ans1 bbDoctorFixAnswer
+	if err := json.Unmarshal(rec1.Body.Bytes(), &ans1); err != nil {
+		t.Fatal(err)
+	}
+	if ans1.Result.Outcome != blackbox.FixCancelled {
+		t.Fatalf("first outcome=%q, want cancelled", ans1.Result.Outcome)
+	}
+	if pc.startCalls != 1 {
+		t.Fatalf("first startCalls=%d, want 1", pc.startCalls)
+	}
+
+	// Immediate second call is refused with cooldown without calling the PC.
+	rec2 := postFixRequest(h, `{"action":"start-recorder"}`)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("second status=%d, want 200", rec2.Code)
+	}
+	var ans2 bbDoctorFixAnswer
+	if err := json.Unmarshal(rec2.Body.Bytes(), &ans2); err != nil {
+		t.Fatal(err)
+	}
+	if ans2.Result.Outcome != blackbox.FixRefused || ans2.Result.Reason != "cooldown" {
+		t.Fatalf("second result=%+v, want refused/cooldown", ans2.Result)
+	}
+	if len(ans2.Verify) != 0 || ans2.Verify == nil {
+		t.Fatalf("second verify=%#v, want empty slice", ans2.Verify)
+	}
+	if pc.startCalls != 1 {
+		t.Fatalf("second call hit PC: startCalls=%d, want 1", pc.startCalls)
+	}
+
+	// After 31 seconds the second call runs again.
+	now = now.Add(31 * time.Second)
+	pc.startErr = nil
+	rec3 := postFixRequest(h, `{"action":"start-recorder"}`)
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("third status=%d, want 200", rec3.Code)
+	}
+	var ans3 bbDoctorFixAnswer
+	if err := json.Unmarshal(rec3.Body.Bytes(), &ans3); err != nil {
+		t.Fatal(err)
+	}
+	if ans3.Result.Outcome != blackbox.FixDone {
+		t.Fatalf("third outcome=%q, want done", ans3.Result.Outcome)
+	}
+	if pc.startCalls != 2 {
+		t.Fatalf("third startCalls=%d, want 2", pc.startCalls)
 	}
 }

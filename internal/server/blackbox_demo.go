@@ -740,6 +740,11 @@ func (p *simPC) Stop(ctx context.Context) error {
 	return nil
 }
 
+// ApplyKeep pretends to save the same settings again; the pretend PC has nothing that can change under it.
+func (p *simPC) ApplyKeep(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error) {
+	return p.Apply(ctx, cfg)
+}
+
 func (p *simPC) Apply(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error) {
 	if err := p.enter(ctx, "apply"); err != nil {
 		return blackbox.ApplyOutcome{}, err

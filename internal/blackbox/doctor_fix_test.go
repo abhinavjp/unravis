@@ -11,6 +11,7 @@ import (
 type fakeFixPC struct {
 	startCalls     []struct{}
 	applyCalls     []Config
+	applyKeepCalls []Config
 	updateCalls    []struct{}
 	setupCalls     []fakeSetupSQLCall
 	enableSQLCalls []struct{}
@@ -39,6 +40,15 @@ func (f *fakeFixPC) Start(_ context.Context) error {
 
 func (f *fakeFixPC) Apply(_ context.Context, cfg Config) (ApplyOutcome, error) {
 	f.applyCalls = append(f.applyCalls, cfg)
+	out := f.applyOut
+	if !out.Restarted && !out.SQLSettingsUnlocked && f.applyErr == nil {
+		out = ApplyOutcome{Restarted: true}
+	}
+	return out, f.applyErr
+}
+
+func (f *fakeFixPC) ApplyKeep(_ context.Context, cfg Config) (ApplyOutcome, error) {
+	f.applyKeepCalls = append(f.applyKeepCalls, cfg)
 	out := f.applyOut
 	if !out.Restarted && !out.SQLSettingsUnlocked && f.applyErr == nil {
 		out = ApplyOutcome{Restarted: true}
@@ -258,7 +268,7 @@ func TestRunFixRefusals(t *testing.T) {
 		if res.Outcome != FixRefused || res.Reason != "unknown-action" {
 			t.Fatalf("unexpected result: %+v", res)
 		}
-		if len(pc.startCalls)+len(pc.applyCalls)+len(pc.updateCalls)+len(pc.setupCalls)+len(pc.enableSQLCalls) != 0 {
+		if len(pc.startCalls)+len(pc.applyCalls)+len(pc.applyKeepCalls)+len(pc.updateCalls)+len(pc.setupCalls)+len(pc.enableSQLCalls) != 0 {
 			t.Fatal("fake pc must not be called")
 		}
 	})
@@ -305,8 +315,8 @@ func TestRunFixRefusals(t *testing.T) {
 		if res.Outcome != FixRefused || res.Reason != "no-settings" || len(res.Manual) == 0 {
 			t.Fatalf("unexpected result: %+v", res)
 		}
-		if len(pc.applyCalls) != 0 {
-			t.Fatalf("Apply called %d times, want 0", len(pc.applyCalls))
+		if len(pc.applyCalls) != 0 || len(pc.applyKeepCalls) != 0 {
+			t.Fatalf("Apply called %d times, ApplyKeep called %d times, want 0", len(pc.applyCalls), len(pc.applyKeepCalls))
 		}
 	})
 
@@ -318,8 +328,8 @@ func TestRunFixRefusals(t *testing.T) {
 		if res.Outcome != FixRefused || res.Reason != ReasonInvalid || len(res.Manual) == 0 {
 			t.Fatalf("unexpected result: %+v", res)
 		}
-		if len(pc.applyCalls) != 0 {
-			t.Fatalf("Apply called %d times, want 0", len(pc.applyCalls))
+		if len(pc.applyCalls) != 0 || len(pc.applyKeepCalls) != 0 {
+			t.Fatalf("Apply called %d times, ApplyKeep called %d times, want 0", len(pc.applyCalls), len(pc.applyKeepCalls))
 		}
 	})
 }
@@ -466,8 +476,8 @@ func TestRunFixUpdateAndApplySpecificOutcomes(t *testing.T) {
 		if res.Outcome != FixRefused || res.Reason != "no-settings" || len(res.Manual) == 0 {
 			t.Fatalf("unexpected result: %+v", res)
 		}
-		if len(pc.applyCalls) != 0 {
-			t.Fatalf("Apply called %d times, want 0", len(pc.applyCalls))
+		if len(pc.applyCalls) != 0 || len(pc.applyKeepCalls) != 0 {
+			t.Fatalf("Apply called %d times, ApplyKeep called %d times, want 0", len(pc.applyCalls), len(pc.applyKeepCalls))
 		}
 	})
 
@@ -487,8 +497,8 @@ func TestRunFixUpdateAndApplySpecificOutcomes(t *testing.T) {
 				if res.Outcome != FixRefused || res.Reason != tc.wantReason || res.Say == "" || res.Next == "" || len(res.Manual) == 0 {
 					t.Fatalf("unexpected result: %+v", res)
 				}
-				if len(pc.updateCalls)+len(pc.applyCalls) != 0 {
-					t.Fatalf("helper was called: update=%d apply=%d", len(pc.updateCalls), len(pc.applyCalls))
+				if len(pc.updateCalls)+len(pc.applyCalls)+len(pc.applyKeepCalls) != 0 {
+					t.Fatalf("helper was called: update=%d apply=%d applyKeep=%d", len(pc.updateCalls), len(pc.applyCalls), len(pc.applyKeepCalls))
 				}
 			})
 		}
@@ -502,5 +512,10 @@ type applyOutFakePC struct {
 
 func (f *applyOutFakePC) Apply(_ context.Context, cfg Config) (ApplyOutcome, error) {
 	f.applyCalls = append(f.applyCalls, cfg)
+	return f.out, f.applyErr
+}
+
+func (f *applyOutFakePC) ApplyKeep(_ context.Context, cfg Config) (ApplyOutcome, error) {
+	f.applyKeepCalls = append(f.applyKeepCalls, cfg)
 	return f.out, f.applyErr
 }

@@ -9,7 +9,29 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-const bbDoctorFixVerifyTimeout = 10 * time.Second
+const (
+	bbDoctorFixVerifyTimeout = 10 * time.Second
+	bbDoctorFixCooldown      = 30 * time.Second
+)
+
+func (b *blackboxHub) doctorFixNow() time.Time {
+	if b.fixNow != nil {
+		return b.fixNow()
+	}
+	return time.Now()
+}
+
+func (b *blackboxHub) doctorFixCooldownActive() bool {
+	b.fixMu.Lock()
+	defer b.fixMu.Unlock()
+	return !b.fixCancelledAt.IsZero() && b.doctorFixNow().Sub(b.fixCancelledAt) < bbDoctorFixCooldown
+}
+
+func (b *blackboxHub) recordDoctorFixCancelled() {
+	b.fixMu.Lock()
+	b.fixCancelledAt = b.doctorFixNow()
+	b.fixMu.Unlock()
+}
 
 type bbDoctorFixSpec struct {
 	Action    blackbox.FixAction `json:"action"`
@@ -80,6 +102,20 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 		}, 4096)
 		return
 	}
+	if h.bb.doctorFixCooldownActive() {
+		writeJSON(w, http.StatusOK, bbDoctorFixAnswer{
+			Result: blackbox.FixResult{
+				Action:  spec.Action,
+				Outcome: blackbox.FixRefused,
+				Reason:  "cooldown",
+				Say:     "The Windows approval box was closed a moment ago. Wait about 30 seconds, then press the button again.",
+				Next:    "Wait about 30 seconds, then try again.",
+				Manual:  spec.Manual,
+			},
+			Verify: []bbDoctorFixVerify{},
+		}, maxResponseBytes)
+		return
+	}
 	if !h.bbLockPC(w) {
 		return
 	}
@@ -126,6 +162,9 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 		SQLBlock: sqlBlock,
 		Block:    block,
 	})
+	if res.Outcome == blackbox.FixCancelled {
+		h.bb.recordDoctorFixCancelled()
+	}
 	if res.Outcome == blackbox.FixDone && spec.Action == blackbox.FixStartRecorder {
 		h.bb.restart.expectReading()
 	}
@@ -277,8 +316,8 @@ func (b *blackboxHub) enableSQLBlock(ctx context.Context) string {
 }
 
 // installedBlock decides, from a fresh doctor read, whether update-recorder or apply-settings may run:
-// "" only when the recorder's doctor can be read and host-service is not reported not-installed.
-// Anything unreadable is "state-unknown"; not installed is "not-installed".
+// "" only when the recorder's doctor can be read and host-service is installed and readable.
+// Anything unreadable or timed out is "state-unknown"; not installed is "not-installed".
 func (b *blackboxHub) installedBlock(ctx context.Context) string {
 	if b.deps.Doctor == nil {
 		return "state-unknown"
@@ -299,6 +338,9 @@ func (b *blackboxHub) installedBlock(ctx context.Context) string {
 		}
 		if c.Reason == blackbox.DoctorReasonNotInstalled {
 			return "not-installed"
+		}
+		if c.Reason == blackbox.DoctorReasonStateUnreadable || c.Reason == blackbox.DoctorReasonTimedOut {
+			return "state-unknown"
 		}
 		return ""
 	}

@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -457,6 +458,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	outName := fs.String("out", "", "bundle file name, without folder and .zip (bundle)")
 	every := fs.String("every", "", "how often a collector runs: seconds or 60s, 5m (config set)")
 	configSHA := fs.String("config-sha256", "", "SHA-256 of the settings file Unravis checked (install, apply)")
+	keepSettings := fs.Bool("keep-settings", false, "refuse apply unless the installed settings match the checked file (apply)")
 	// Short names for typing by hand on a server where nothing can be pasted (BL-1040).
 	type aliasTarget struct {
 		longName string
@@ -585,6 +587,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return filepath.Join(d.exeDir(), name)
 	}
+	installedConfigPath := pick("", defaultConfigName)
 	paths.ConfigPath = pick(paths.ConfigPath, defaultConfigName)
 	paths.KeyPath = pick(paths.KeyPath, defaultKeyName)
 	// W8-09: the SQL commands bind the config path into the service registry,
@@ -653,10 +656,19 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		var res blackbox.ApplyResult
 		var err error
 		bind := ""
+		if *keepSettings && cfgData == nil {
+			return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig))
+		}
 		if cfgData != nil {
 			cfg, perr := blackbox.ParseConfig(cfgData)
 			if perr != nil {
 				return ans.fail(perr)
+			}
+			if *keepSettings {
+				installed, lerr := loadInstalledConfig(installedConfigPath)
+				if lerr != nil || !reflect.DeepEqual(installed, cfg) {
+					return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig))
+				}
 			}
 			bind = cfg.Bind
 			res, err = d.mgr.ApplyConfig(cfg)

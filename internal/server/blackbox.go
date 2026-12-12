@@ -53,6 +53,8 @@ type BlackboxPC interface {
 	Start(ctx context.Context) error
 	Stop(ctx context.Context) error
 	Apply(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error)
+	// ApplyKeep is Apply that the helper refuses unless the installed settings still equal cfg (the doctor's "save again" fix).
+	ApplyKeep(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error)
 	Remove(ctx context.Context, name string, deleteRecordings bool, confirmName string) (blackbox.RemoveOutcome, error)
 	Snapshot(ctx context.Context) (blackbox.SnapshotOutcome, error)
 	Update(ctx context.Context) (blackbox.UpdateOutcome, error)
@@ -135,7 +137,11 @@ type blackboxHub struct {
 	stagingRoot string
 	pcMu        sync.Mutex // one change to this PC at a time
 	restart     restartState
-	probes      connectionTestLimiter
+	// fixCancelledAt is when the last doctor fix ended with a closed Windows approval box (the 30 s cooldown); fixNow is the clock (a test seam).
+	fixMu          sync.Mutex
+	fixCancelledAt time.Time
+	fixNow         func() time.Time
+	probes         connectionTestLimiter
 	// quietProbes is the budget for quiet doctor re-checks while the Check this PC
 	// screen is open, separate from probes so background polling cannot drain
 	// the connection-test budget.
