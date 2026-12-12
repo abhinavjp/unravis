@@ -130,10 +130,10 @@
       "recover": "none",
       "surface": "generic sentence",
       "test": "pure rule tests; no real chain test",
-      "gap": "Hard rule: never block on too-wide ACLs: warn with account and risk, audit line, still allow",
+      "gap": "Fixed: a wide-rights account on the program folder now warns with the account and risk, writes an audit line, and still installs",
       "sev": "high",
-      "status": "rc90",
-      "proof": "S5 on a real chain with a named admin entry OBSERVED (hosted windows-2022 run 48824798082, R13): the SQL command answers \"The SQL command could not be completed.\", the incident sentence.",
+      "status": "fixed-rc90",
+      "proof": "S5 on a real chain with a named admin entry OBSERVED (hosted windows-2022 run 48824798082, R13): the SQL command answers \"The SQL command could not be completed.\", the incident sentence. It also failed on some hosted runs because the drive root D:\\ is owned by NETWORK SERVICE there (real error read from the diagnostics of runs 48913005269, 48913014050 and 48913022693: the SQL data folder chain has an untrusted owner). Fixed in rc.90: an untrusted owner above the SQL data folder now warns and the install continues.",
       "refs": "sqlservice_windows.go:159-312"
     },
     {
