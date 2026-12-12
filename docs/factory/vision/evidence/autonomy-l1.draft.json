@@ -1,0 +1,24 @@
+{
+  "subject": {
+    "paths": [
+      "tools/factory/lib",
+      "tools/factory/conduct"
+    ],
+    "treeHash": {
+      "tools/factory/lib": "e9d7237da92158e603ca117657b5b5f568523f3f",
+      "tools/factory/conduct": "d69050123c6fa8d9b884a4de2c85458e51ae5c9f"
+    }
+  },
+  "passes": 207,
+  "distinctDays": 3,
+  "windowDays": 1.458230763888889,
+  "advancePlans": 0,
+  "realityRequired": false,
+  "incompleteRows": 207,
+  "rule": "replay-24h",
+  "windowFrom": "2026-12-10T12:51:00.000Z",
+  "replaySha256": "5bc13459b4226bed4d24e9c785ce154c77a888fa85e7399a11aa2728a2a8541e",
+  "shadowLogSha256": "94a705cd8267ed885bdf5ff644ba32ce2b82bb4873f8b5b75e7972df8ce894a3",
+  "falseAdvances": 0,
+  "ownerRound": null
+}

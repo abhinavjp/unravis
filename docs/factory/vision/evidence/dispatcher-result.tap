@@ -1,0 +1,952 @@
+TAP version 13
+# Subtest: job-id-recorded-before-poll
+ok 1 - job-id-recorded-before-poll
+  ---
+  duration_ms: 383.0861
+  type: 'test'
+  ...
+# Subtest: crash-after-submit-no-second-job
+ok 2 - crash-after-submit-no-second-job
+  ---
+  duration_ms: 558.0712
+  type: 'test'
+  ...
+# Subtest: result-handed-to-attest
+ok 3 - result-handed-to-attest
+  ---
+  duration_ms: 181.8604
+  type: 'test'
+  ...
+# Subtest: paused-no-launch
+ok 4 - paused-no-launch
+  ---
+  duration_ms: 15.5858
+  type: 'test'
+  ...
+# Subtest: level-below-2-no-launch
+ok 5 - level-below-2-no-launch
+  ---
+  duration_ms: 26.0509
+  type: 'test'
+  ...
+# Subtest: downgrade-cancels-queued
+ok 6 - downgrade-cancels-queued
+  ---
+  duration_ms: 35.3958
+  type: 'test'
+  ...
+# Subtest: judge-launched-with-spec
+ok 7 - judge-launched-with-spec
+  ---
+  duration_ms: 134.9716
+  type: 'test'
+  ...
+# Subtest: timeout-is-failed
+ok 8 - timeout-is-failed
+  ---
+  duration_ms: 55.9893
+  type: 'test'
+  ...
+# Subtest: job-prompt-starts-with-client-ref
+ok 9 - job-prompt-starts-with-client-ref
+  ---
+  duration_ms: 127.9425
+  type: 'test'
+  ...
+# Subtest: result-signed-before-attest
+ok 10 - result-signed-before-attest
+  ---
+  duration_ms: 140.3467
+  type: 'test'
+  ...
+# Subtest: request-without-visible-cause-refused
+ok 11 - request-without-visible-cause-refused
+  ---
+  duration_ms: 8.4227
+  type: 'test'
+  ...
+# Subtest: two-dispatchers-one-claim
+ok 12 - two-dispatchers-one-claim
+  ---
+  duration_ms: 105.6859
+  type: 'test'
+  ...
+# Subtest: guard-and-history-block-unsafe-launches
+ok 13 - guard-and-history-block-unsafe-launches
+  ---
+  duration_ms: 197.3938
+  type: 'test'
+  ...
+# Subtest: capacity-and-item-locks-are-enforced
+ok 14 - capacity-and-item-locks-are-enforced
+  ---
+  duration_ms: 58.0442
+  type: 'test'
+  ...
+# Subtest: usage-is-rechecked-before-claim
+ok 15 - usage-is-rechecked-before-claim
+  ---
+  duration_ms: 26.0656
+  type: 'test'
+  ...
+# Subtest: dispatcher-never-starts-above-guard-over-1000-trials
+ok 16 - dispatcher-never-starts-above-guard-over-1000-trials
+  ---
+  duration_ms: 7613.2302
+  type: 'test'
+  ...
+# Subtest: authority-rechecked-at-submit-boundary
+ok 17 - authority-rechecked-at-submit-boundary
+  ---
+  duration_ms: 19.0176
+  type: 'test'
+  ...
+# Subtest: restart-resumes-recorded-job
+ok 18 - restart-resumes-recorded-job
+  ---
+  duration_ms: 47.8731
+  type: 'test'
+  ...
+# Subtest: restart-before-submission-resumes-once
+ok 19 - restart-before-submission-resumes-once
+  ---
+  duration_ms: 136.1188
+  type: 'test'
+  ...
+# Subtest: incomplete-lists-and-stock-sandbox-fail-closed
+ok 20 - incomplete-lists-and-stock-sandbox-fail-closed
+  ---
+  duration_ms: 17.3204
+  type: 'test'
+  ...
+# Subtest: implementation-patch-is-signed-not-attested
+ok 21 - implementation-patch-is-signed-not-attested
+  ---
+  duration_ms: 105.5431
+  type: 'test'
+  ...
+# Subtest: real-client-uploads-commit-bundle-and-submits
+ok 22 - real-client-uploads-commit-bundle-and-submits
+  ---
+  duration_ms: 7368.3543
+  type: 'test'
+  ...
+# Subtest: lane-allowlist-and-credentials-fail-closed
+ok 23 - lane-allowlist-and-credentials-fail-closed
+  ---
+  duration_ms: 8.1746
+  type: 'test'
+  ...
+# Subtest: real client selects an independent judge lane from the configured list
+ok 24 - real client selects an independent judge lane from the configured list
+  ---
+  duration_ms: 3120.671
+  type: 'test'
+  ...
+# Subtest: default-dispatcher-starts-real-http-hub-job
+ok 25 - default-dispatcher-starts-real-http-hub-job
+  ---
+  duration_ms: 2224.6637
+  type: 'test'
+  ...
+# Subtest: judge-refusal-is-visible
+ok 26 - judge-refusal-is-visible
+  ---
+  duration_ms: 16.926
+  type: 'test'
+  ...
+# Subtest: bootstrap-one-probe-persists-failure-and-refuses-further-launches
+ok 27 - bootstrap-one-probe-persists-failure-and-refuses-further-launches
+  ---
+  duration_ms: 65.069
+  type: 'test'
+  ...
+# Subtest: probe-respects-cap-and-confirms-only-the-new-job
+ok 28 - probe-respects-cap-and-confirms-only-the-new-job
+  ---
+  duration_ms: 0.2898
+  type: 'test'
+  ...
+# Subtest: paging-repeats-truncation-owner-and-cycle-cache
+ok 29 - paging-repeats-truncation-owner-and-cycle-cache
+  ---
+  duration_ms: 7.8539
+  type: 'test'
+  ...
+# Subtest: find-rejects-another-owner-and-shares-the-cycle-list
+ok 30 - find-rejects-another-owner-and-shares-the-cycle-list
+  ---
+  duration_ms: 0.2007
+  type: 'test'
+  ...
+# Subtest: dispatch-shares-one-list-across-candidates
+ok 31 - dispatch-shares-one-list-across-candidates
+  ---
+  duration_ms: 322.1973
+  type: 'test'
+  ...
+# Subtest: incomplete-reconciliation-never-fails-or-resubmits
+ok 32 - incomplete-reconciliation-never-fails-or-resubmits
+  ---
+  duration_ms: 39.7304
+  type: 'test'
+  ...
+# Subtest: authority-cached-on-polls-but-refreshed-at-handoff
+ok 33 - authority-cached-on-polls-but-refreshed-at-handoff
+  ---
+  duration_ms: 123.4913
+  type: 'test'
+  ...
+# Subtest: authority-cache-expires-after-sixty-seconds
+ok 34 - authority-cache-expires-after-sixty-seconds
+  ---
+  duration_ms: 43.3974
+  type: 'test'
+  ...
+# Subtest: known-not-submitted-rolls-back-pause-and-downgrade
+ok 35 - known-not-submitted-rolls-back-pause-and-downgrade
+  ---
+  duration_ms: 1664.7617
+  type: 'test'
+  ...
+# Subtest: interrupted-known-refusal-is-recovered-before-retry
+ok 36 - interrupted-known-refusal-is-recovered-before-retry
+  ---
+  duration_ms: 120.3981
+  type: 'test'
+  ...
+# Subtest: hub-json-response-limit-applies-to-streams-and-posts
+ok 37 - hub-json-response-limit-applies-to-streams-and-posts
+  ---
+  duration_ms: 752.2433
+  type: 'test'
+  ...
+# Subtest: implementation-handoff-does-not-accept-other-refusals
+ok 38 - implementation-handoff-does-not-accept-other-refusals
+  ---
+  duration_ms: 156.46
+  type: 'test'
+  ...
+# Subtest: missing-fact-refused
+ok 39 - missing-fact-refused
+  ---
+  duration_ms: 27.0609
+  type: 'test'
+  ...
+# Subtest: untrusted-quoted
+ok 40 - untrusted-quoted
+  ---
+  duration_ms: 11.5856
+  type: 'test'
+  ...
+# Subtest: implement-and-check-templates-fill
+ok 41 - implement-and-check-templates-fill
+  ---
+  duration_ms: 1.6734
+  type: 'test'
+  ...
+# Subtest: prompt-includes-action-key-and-rev
+ok 42 - prompt-includes-action-key-and-rev
+  ---
+  duration_ms: 3.0327
+  type: 'test'
+  ...
+# Subtest: environment-redaction-only-for-long-credential-values
+ok 43 - environment-redaction-only-for-long-credential-values
+  ---
+  duration_ms: 23.1697
+  type: 'test'
+  ...
+# Subtest: packet-is-a-bounded-unmodified-path-fact
+ok 44 - packet-is-a-bounded-unmodified-path-fact
+  ---
+  duration_ms: 5.6069
+  type: 'test'
+  ...
+# Subtest: identifier-facts-and-free-text-scrubbing
+ok 45 - identifier-facts-and-free-text-scrubbing
+  ---
+  duration_ms: 7.9313
+  type: 'test'
+  ...
+# Subtest: fact-and-filled-prompt-size-limits
+ok 46 - fact-and-filled-prompt-size-limits
+  ---
+  duration_ms: 3.3041
+  type: 'test'
+  ...
+# Subtest: templates-state-authority-and-signed-result-contract
+ok 47 - templates-state-authority-and-signed-result-contract
+  ---
+  duration_ms: 2.5617
+  type: 'test'
+  ...
+# Subtest: above-guard-never-starts
+ok 48 - above-guard-never-starts
+  ---
+  duration_ms: 2.7686
+  type: 'test'
+  ...
+# Subtest: unknown-usage-waits
+ok 49 - unknown-usage-waits
+  ---
+  duration_ms: 0.6919
+  type: 'test'
+  ...
+# Subtest: stale-usage-waits
+ok 50 - stale-usage-waits
+  ---
+  duration_ms: 0.8474
+  type: 'test'
+  ...
+# Subtest: missing-invalid-or-future-usage-timestamp-waits
+ok 51 - missing-invalid-or-future-usage-timestamp-waits
+  ---
+  duration_ms: 1.0342
+  type: 'test'
+  ...
+# Subtest: parallel-cap-3
+ok 52 - parallel-cap-3
+  ---
+  duration_ms: 0.3418
+  type: 'test'
+  ...
+# Subtest: one-per-item
+ok 53 - one-per-item
+  ---
+  duration_ms: 0.3094
+  type: 'test'
+  ...
+# Subtest: item-normalisation-applies-to-running-and-history
+ok 54 - item-normalisation-applies-to-running-and-history
+  ---
+  duration_ms: 0.3874
+  type: 'test'
+  ...
+# Subtest: cooldown-respected
+ok 55 - cooldown-respected
+  ---
+  duration_ms: 0.2489
+  type: 'test'
+  ...
+# Subtest: config-floors-and-null
+ok 56 - config-floors-and-null
+  ---
+  duration_ms: 0.6751
+  type: 'test'
+  ...
+# Subtest: daily-cap
+ok 57 - daily-cap
+  ---
+  duration_ms: 0.593
+  type: 'test'
+  ...
+# Subtest: daily-cap-mixes-gate-class-and-kind-history
+ok 58 - daily-cap-mixes-gate-class-and-kind-history
+  ---
+  duration_ms: 0.407
+  type: 'test'
+  ...
+# Subtest: daily-cap-rolls-across-midnight
+ok 59 - daily-cap-rolls-across-midnight
+  ---
+  duration_ms: 0.2252
+  type: 'test'
+  ...
+# Subtest: 1000-random-trials-no-violation
+ok 60 - 1000-random-trials-no-violation
+  ---
+  duration_ms: 9.667
+  type: 'test'
+  ...
+# Subtest: bad-history-record-waits-and-reports-index
+ok 61 - bad-history-record-waits-and-reports-index
+  ---
+  duration_ms: 0.4447
+  type: 'test'
+  ...
+# Subtest: wait-has-reason-and-recheck
+ok 62 - wait-has-reason-and-recheck
+  ---
+  duration_ms: 0.295
+  type: 'test'
+  ...
+# Subtest: timer-cause-violation
+ok 63 - timer-cause-violation
+  ---
+  duration_ms: 202.5093
+  type: 'test'
+  ...
+# Subtest: owner-request-ok
+ok 64 - owner-request-ok
+  ---
+  duration_ms: 144.9175
+  type: 'test'
+  ...
+# Subtest: failed-gate-ok
+ok 65 - failed-gate-ok
+  ---
+  duration_ms: 165.1209
+  type: 'test'
+  ...
+# Subtest: missing-cause-violation
+ok 66 - missing-cause-violation
+  ---
+  duration_ms: 81.9141
+  type: 'test'
+  ...
+# Subtest: other-visible-causes-and-evidence
+ok 67 - other-visible-causes-and-evidence
+  ---
+  duration_ms: 311.6928
+  type: 'test'
+  ...
+# Subtest: journal-binds-to-durable-request
+ok 68 - journal-binds-to-durable-request
+  ---
+  duration_ms: 91.6239
+  type: 'test'
+  ...
+# Subtest: unknown-and-corrupt-history-fails-closed
+ok 69 - unknown-and-corrupt-history-fails-closed
+  ---
+  duration_ms: 27.1558
+  type: 'test'
+  ...
+# Subtest: evidence-must-reference-an-event-of-its-kind
+ok 70 - evidence-must-reference-an-event-of-its-kind
+  ---
+  duration_ms: 12.9303
+  type: 'test'
+  ...
+# Subtest: timer-words-are-rejected-even-with-valid-event-evidence
+ok 71 - timer-words-are-rejected-even-with-valid-event-evidence
+  ---
+  duration_ms: 15.5582
+  type: 'test'
+  ...
+# Subtest: usage-wait-requires-reset-and-action-reference
+ok 72 - usage-wait-requires-reset-and-action-reference
+  ---
+  duration_ms: 135.5342
+  type: 'test'
+  ...
+# Subtest: missing-history-is-empty-but-unreadable-history-fails
+ok 73 - missing-history-is-empty-but-unreadable-history-fails
+  ---
+  duration_ms: 237.4572
+  type: 'test'
+  ...
+# Subtest: dispatcher-incompatible-batch-threshold-is-rejected
+ok 74 - dispatcher-incompatible-batch-threshold-is-rejected
+  ---
+  duration_ms: 11.7894
+  type: 'test'
+  ...
+# Subtest: usage-exhaustion-plans-wait-at-reset
+ok 75 - usage-exhaustion-plans-wait-at-reset
+  ---
+  duration_ms: 19.4923
+  type: 'test'
+  ...
+# Subtest: pc-restart-resumes
+ok 76 - pc-restart-resumes
+  ---
+  duration_ms: 989.4911
+  type: 'test'
+  ...
+# Subtest: hub-job-done-while-offline-collected
+ok 77 - hub-job-done-while-offline-collected
+  ---
+  duration_ms: 158.7255
+  type: 'test'
+  ...
+# Subtest: expired recovery polls terminal and unreachable jobs before applying the cap
+ok 78 - expired recovery polls terminal and unreachable jobs before applying the cap
+  ---
+  duration_ms: 254.8139
+  type: 'test'
+  ...
+# Subtest: oldest ambiguous submission blocks new claims and resolves before later work
+ok 79 - oldest ambiguous submission blocks new claims and resolves before later work
+  ---
+  duration_ms: 210.6734
+  type: 'test'
+  ...
+# Subtest: already wedged unresolved requests reconcile in creation order
+ok 80 - already wedged unresolved requests reconcile in creation order
+  ---
+  duration_ms: 213.3642
+  type: 'test'
+  ...
+# Subtest: unstarted reference without an intent does not block another request
+ok 81 - unstarted reference without an intent does not block another request
+  ---
+  duration_ms: 137.9372
+  type: 'test'
+  ...
+# Subtest: equal creation times reconcile the lowest request id first
+ok 82 - equal creation times reconcile the lowest request id first
+  ---
+  duration_ms: 281.0096
+  type: 'test'
+  ...
+# Subtest: definite pre-submit retry failure releases marker but ambiguous failure retains it
+ok 83 - definite pre-submit retry failure releases marker but ambiguous failure retains it
+  ---
+  duration_ms: 227.2048
+  type: 'test'
+  ...
+# Subtest: usage recovery submits a new reference instead of polling the failed job
+ok 84 - usage recovery submits a new reference instead of polling the failed job
+  ---
+  duration_ms: 165.1831
+  type: 'test'
+  ...
+# Subtest: usage retry with an accepted but unrecorded job is found by its new reference
+ok 85 - usage retry with an accepted but unrecorded job is found by its new reference
+  ---
+  duration_ms: 140.9836
+  type: 'test'
+  ...
+# Subtest: usage retry preserves ambiguous attempts and rolls back definite pre-submit failures
+ok 86 - usage retry preserves ambiguous attempts and rolls back definite pre-submit failures
+  ---
+  duration_ms: 210.5469
+  type: 'test'
+  ...
+# Subtest: an older unresolved request prevents a usage failure from being marked submitting
+ok 87 - an older unresolved request prevents a usage failure from being marked submitting
+  ---
+  duration_ms: 72.8376
+  type: 'test'
+  ...
+# Subtest: usage-exhausted-waits-not-fails
+ok 88 - usage-exhausted-waits-not-fails
+  ---
+  duration_ms: 137.4379
+  type: 'test'
+  ...
+# Subtest: interrupted-job-requeued-once
+ok 89 - interrupted-job-requeued-once
+  ---
+  duration_ms: 113.2994
+  type: 'test'
+  ...
+# Subtest: finished-work-not-redone
+ok 90 - finished-work-not-redone
+  ---
+  duration_ms: 109.9477
+  type: 'test'
+  ...
+# Subtest: unknown-hub-state-stays-unknown
+ok 91 - unknown-hub-state-stays-unknown
+  ---
+  duration_ms: 159.91
+  type: 'test'
+  ...
+# Subtest: crash-after-accept-before-record-finds-job-by-ref
+ok 92 - crash-after-accept-before-record-finds-job-by-ref
+  ---
+  duration_ms: 343.949
+  type: 'test'
+  ...
+# Subtest: no-match-resubmits-once
+ok 93 - no-match-resubmits-once
+  ---
+  duration_ms: 472.2903
+  type: 'test'
+  ...
+# Subtest: mid-job-usage-exhaustion-failed-resumable
+ok 94 - mid-job-usage-exhaustion-failed-resumable
+  ---
+  duration_ms: 945.9315
+  type: 'test'
+  ...
+# Subtest: truncated-hub-list-never-resubmits
+ok 95 - truncated-hub-list-never-resubmits
+  ---
+  duration_ms: 153.5591
+  type: 'test'
+  ...
+# Subtest: recovery-respects-pause
+ok 96 - recovery-respects-pause
+  ---
+  duration_ms: 27.85
+  type: 'test'
+  ...
+# Subtest: atomic-write
+ok 97 - atomic-write
+  ---
+  duration_ms: 181.7124
+  type: 'test'
+  ...
+# Subtest: duplicate-key-returns-existing
+ok 98 - duplicate-key-returns-existing
+  ---
+  duration_ms: 155.6269
+  type: 'test'
+  ...
+# Subtest: stale-lease-reclaimed-once
+ok 99 - stale-lease-reclaimed-once
+  ---
+  duration_ms: 484.4203
+  type: 'test'
+  ...
+# Subtest: renew-extends-the-current-lease
+ok 100 - renew-extends-the-current-lease
+  ---
+  duration_ms: 112.4935
+  type: 'test'
+  ...
+# Subtest: renew-refuses-expired-leases-and-stale-tokens
+ok 101 - renew-refuses-expired-leases-and-stale-tokens
+  ---
+  duration_ms: 77.2372
+  type: 'test'
+  ...
+# Subtest: expired-holder-cannot-change-status-or-submit
+ok 102 - expired-holder-cannot-change-status-or-submit
+  ---
+  duration_ms: 57.4018
+  type: 'test'
+  ...
+# Subtest: submission-intent-allows-three-reclaims
+ok 103 - submission-intent-allows-three-reclaims
+  ---
+  duration_ms: 56.0578
+  type: 'test'
+  ...
+# Subtest: folder-deleted-rebuilt-by-plan
+ok 104 - folder-deleted-rebuilt-by-plan
+  ---
+  duration_ms: 84.3464
+  type: 'test'
+  ...
+# Subtest: status-words-fixed
+ok 105 - status-words-fixed
+  ---
+  duration_ms: 53.794
+  type: 'test'
+  ...
+# Subtest: corrupt-file-quarantined
+ok 106 - corrupt-file-quarantined
+  ---
+  duration_ms: 25.8792
+  type: 'test'
+  ...
+# Subtest: action-key-hash-mismatch-is-quarantined
+ok 107 - action-key-hash-mismatch-is-quarantined
+  ---
+  duration_ms: 11.4348
+  type: 'test'
+  ...
+# Subtest: invalid-ids-are-rejected-before-disk-access
+ok 108 - invalid-ids-are-rejected-before-disk-access
+  ---
+  duration_ms: 7.86
+  type: 'test'
+  ...
+# Subtest: two-writers-one-request
+ok 109 - two-writers-one-request
+  ---
+  duration_ms: 143.8362
+  type: 'test'
+  ...
+# Subtest: intent-written-before-submit
+ok 110 - intent-written-before-submit
+  ---
+  duration_ms: 51.5418
+  type: 'test'
+  ...
+# Subtest: submitting-refuses-repeat-intent-and-consumed-requests
+ok 111 - submitting-refuses-repeat-intent-and-consumed-requests
+  ---
+  duration_ms: 52.8373
+  type: 'test'
+  ...
+# Subtest: working-request-cannot-return-to-idle
+ok 112 - working-request-cannot-return-to-idle
+  ---
+  duration_ms: 17.8016
+  type: 'test'
+  ...
+# Subtest: find-by-client-ref
+ok 113 - find-by-client-ref
+  ---
+  duration_ms: 24.9275
+  type: 'test'
+  ...
+# Subtest: key-created-once-and-stable
+ok 114 - key-created-once-and-stable
+  ---
+  duration_ms: 179.4945
+  type: 'test'
+  ...
+# Subtest: mark-consumed-persists
+ok 115 - mark-consumed-persists
+  ---
+  duration_ms: 45.0943
+  type: 'test'
+  ...
+# Subtest: expired-consumed-lease-fails-the-request
+ok 116 - expired-consumed-lease-fails-the-request
+  ---
+  duration_ms: 24.0585
+  type: 'test'
+  ...
+# Subtest: verify-checks-the-signed-result-and-fails-closed
+ok 117 - verify-checks-the-signed-result-and-fails-closed
+  ---
+  duration_ms: 64.3165
+  type: 'test'
+  ...
+# Subtest: sign-rejects-ambiguous-json-values
+ok 118 - sign-rejects-ambiguous-json-values
+  ---
+  duration_ms: 64.7114
+  type: 'test'
+  ...
+# Subtest: invalid-key-length-is-refused
+ok 119 - invalid-key-length-is-refused
+  ---
+  duration_ms: 84.7682
+  type: 'test'
+  ...
+# Subtest: key-never-in-listing
+ok 120 - key-never-in-listing
+  ---
+  duration_ms: 71.9701
+  type: 'test'
+  ...
+# Subtest: dead-lock-owner-is-recovered
+ok 121 - dead-lock-owner-is-recovered
+  ---
+  duration_ms: 90.8007
+  type: 'test'
+  ...
+# Subtest: old-lock-marker-is-recovered-even-for-a-live-pid
+ok 122 - old-lock-marker-is-recovered-even-for-a-live-pid
+  ---
+  duration_ms: 13.5271
+  type: 'test'
+  ...
+# Subtest: nonnumeric-lock-owner-is-recovered
+ok 123 - nonnumeric-lock-owner-is-recovered
+  ---
+  duration_ms: 16.7986
+  type: 'test'
+  ...
+# Subtest: lock-release-errors-do-not-mask-a-successful-write
+ok 124 - lock-release-errors-do-not-mask-a-successful-write
+  ---
+  duration_ms: 17.2126
+  type: 'test'
+  ...
+# Subtest: invalid-localappdata-fails-on-use
+ok 125 - invalid-localappdata-fails-on-use
+  ---
+  duration_ms: 164.0231
+  type: 'test'
+  ...
+# Subtest: launch-uses-wrapper
+ok 126 - launch-uses-wrapper
+  ---
+  duration_ms: 177.5949
+  type: 'test'
+  ...
+# Subtest: env-has-no-secrets
+ok 127 - env-has-no-secrets
+  ---
+  duration_ms: 46.224
+  type: 'test'
+  ...
+# Subtest: windowless-flag-required
+ok 128 - windowless-flag-required
+  ---
+  duration_ms: 117.2741
+  type: 'test'
+  ...
+# Subtest: timeout-kills-process-tree
+ok 129 - timeout-kills-process-tree
+  ---
+  duration_ms: 97.2402
+  type: 'test'
+  ...
+# Subtest: paused-no-launch
+ok 130 - paused-no-launch
+  ---
+  duration_ms: 94.6239
+  type: 'test'
+  ...
+# Subtest: monthly-cap-refuses
+ok 131 - monthly-cap-refuses
+  ---
+  duration_ms: 335.3313
+  type: 'test'
+  ...
+# Subtest: unknown-is-not-enforcement
+ok 132 - unknown-is-not-enforcement
+  ---
+  duration_ms: 19.4994
+  type: 'test'
+  ...
+# Subtest: changed-settings-refuse-before-launch
+ok 133 - changed-settings-refuse-before-launch
+  ---
+  duration_ms: 19.1643
+  type: 'test'
+  ...
+# Subtest: overlapping-starts-reserve-budget-once-each
+ok 134 - overlapping-starts-reserve-budget-once-each
+  ---
+  duration_ms: 50.702
+  type: 'test'
+  ...
+# Subtest: uncertain-budget-and-shorter-time-cap-fail-closed
+ok 135 - uncertain-budget-and-shorter-time-cap-fail-closed
+  ---
+  duration_ms: 37.1272
+  type: 'test'
+  ...
+# Subtest: claude-action-becomes-request
+ok 136 - claude-action-becomes-request
+  ---
+  duration_ms: 984.3014
+  type: 'test'
+  ...
+# Subtest: conductor rechecks active and terminal diagnosis keys after planning
+ok 137 - conductor rechecks active and terminal diagnosis keys after planning
+  ---
+  duration_ms: 311.0596
+  type: 'test'
+  ...
+# Subtest: implement-result-queues-verifier
+ok 138 - implement-result-queues-verifier
+  ---
+  duration_ms: 146.8637
+  type: 'test'
+  ...
+# Subtest: batch-action-in-plan
+ok 139 - batch-action-in-plan
+  ---
+  duration_ms: 0.6468
+  type: 'test'
+  ...
+# Subtest: preventive-action-in-plan
+ok 140 - preventive-action-in-plan
+  ---
+  duration_ms: 0.5098
+  type: 'test'
+  ...
+# Subtest: restart-runs-recovery-first
+ok 141 - restart-runs-recovery-first
+  ---
+  duration_ms: 74.3962
+  type: 'test'
+  ...
+# Subtest: no-launch-without-visible-cause
+ok 142 - no-launch-without-visible-cause
+  ---
+  duration_ms: 10.7835
+  type: 'test'
+  ...
+# Subtest: judge-classes-routed
+ok 143 - judge-classes-routed
+  ---
+  duration_ms: 205.2641
+  type: 'test'
+  ...
+# Subtest: check-request-routed-to-transport-b
+ok 144 - check-request-routed-to-transport-b
+  ---
+  duration_ms: 114.8734
+  type: 'test'
+  ...
+# Subtest: recovery-not-run-while-paused
+ok 145 - recovery-not-run-while-paused
+  ---
+  duration_ms: 9.5554
+  type: 'test'
+  ...
+# Subtest: conductor-reads-history-and-keeps-proposals-unsubmitted
+ok 146 - conductor-reads-history-and-keeps-proposals-unsubmitted
+  ---
+  duration_ms: 45.5496
+  type: 'test'
+  ...
+# Subtest: verifier-handoff-retries-after-pr-observation-fails
+ok 147 - verifier-handoff-retries-after-pr-observation-fails
+  ---
+  duration_ms: 150.7548
+  type: 'test'
+  ...
+# Subtest: verifier recovery observes at most five recent completions per pass
+ok 148 - verifier recovery observes at most five recent completions per pass
+  ---
+  duration_ms: 301.0368
+  type: 'test'
+  ...
+# Subtest: immediate handoff shares the five-observation recovery budget
+ok 149 - immediate handoff shares the five-observation recovery budget
+  ---
+  duration_ms: 236.8111
+  type: 'test'
+  ...
+# Subtest: default PR observer is bounded at its full API call cost
+ok 150 - default PR observer is bounded at its full API call cost
+  ---
+  duration_ms: 160.7897
+  type: 'test'
+  ...
+# Subtest: losing authority during observation does not terminally mark a request
+ok 151 - losing authority during observation does not terminally mark a request
+  ---
+  duration_ms: 116.3297
+  type: 'test'
+  ...
+# Subtest: closed PR and refused verifier are terminal observations
+ok 152 - closed PR and refused verifier are terminal observations
+  ---
+  duration_ms: 385.233
+  type: 'test'
+  ...
+# Subtest: verifier-result-uses-independent-handoff
+ok 153 - verifier-result-uses-independent-handoff
+  ---
+  duration_ms: 181.2975
+  type: 'test'
+  ...
+# Subtest: no independent lane fails once, including expired submission recovery
+ok 154 - no independent lane fails once, including expired submission recovery
+  ---
+  duration_ms: 363.6975
+  type: 'test'
+  ...
+# Subtest: check-without-pc-transport-waits
+ok 155 - check-without-pc-transport-waits
+  ---
+  duration_ms: 17.3137
+  type: 'test'
+  ...
+# Subtest: unknown-cause-and-level-one-never-launch
+ok 156 - unknown-cause-and-level-one-never-launch
+  ---
+  duration_ms: 14.7592
+  type: 'test'
+  ...
+# Subtest: level zero neither queues nor dispatches wired actions
+ok 157 - level zero neither queues nor dispatches wired actions
+  ---
+  duration_ms: 29.872
+  type: 'test'
+  ...
+1..157
+# tests 157
+# suites 0
+# pass 157
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 26176.5498
+tree: 4a41e691d0c2f0adea0379910fdd02f2a76d619e
