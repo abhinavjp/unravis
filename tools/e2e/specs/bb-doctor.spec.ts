@@ -71,7 +71,7 @@ async function open(page: Page, trouble: boolean): Promise<Locator> {
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const run = (pop: Locator) => pop.locator('[data-doctor-run] [data-act="doctor-run"]').first();
 
-test('BBDOC-1 healthy: the footer button opens the check, nothing wrong, the fine fold lists what was fine', async ({ page }) => {
+test('BBDOC-1 healthy: the footer button opens the check, nothing wrong, the fine fold lists what was fine (BL-1108)', async ({ page }) => {
   await fake(page, { report: () => json(report()) });
   const pop = await open(page, false);
   await expect(pop.locator('.dc-head.good')).toBeVisible();
@@ -81,7 +81,7 @@ test('BBDOC-1 healthy: the footer button opens the check, nothing wrong, the fin
   await expect(pop.locator('[data-fold="fine"] li')).toHaveCount(10);
 });
 
-test('BBDOC-2 trouble: ordered steps, the copy command is folded, Copy says Copied', async ({ page }) => {
+test('BBDOC-2 trouble: ordered steps, the copy command is folded, Copy says Copied (BL-1108)', async ({ page }) => {
   await fake(page, { report: () => json(report(STOPPED)) });
   const pop = await open(page, true);
   await expect(run(pop)).toBeVisible();
@@ -90,7 +90,7 @@ test('BBDOC-2 trouble: ordered steps, the copy command is folded, Copy says Copi
   await expect(pop.locator('[data-act="doctor-copy"]').first()).toHaveAttribute('data-done', 'true');
 });
 
-test('BBDOC-3 a fix by keyboard only: Windows wait, Cancel, then the answer checks itself with no Check now press', async ({ page }) => {
+test('BBDOC-3 a fix by keyboard only: Windows wait, Cancel, then the answer checks itself with no Check now press (BL-1108)', async ({ page }) => {
   let release: () => void = () => {};
   const gate = new Promise<void>((go) => { release = go; });
   let fixed = false;
