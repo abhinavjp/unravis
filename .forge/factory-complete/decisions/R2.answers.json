@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "item": "factory-complete",
+  "roundId": "R2",
+  "revision": 1,
+  "submittedAt": "2026-12-12T06:52:50.040Z",
+  "buildId": "factory-complete, develop a032584",
+  "answers": [
+    {
+      "questionId": "q-l1",
+      "ids": [
+        "FAC-L1"
+      ],
+      "status": "answered",
+      "selected": [
+        "approve"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "FAC-L1": "APPROVED"
+      }
+    },
+    {
+      "questionId": "q-p7",
+      "ids": [
+        "FAC-P7"
+      ],
+      "status": "answered",
+      "selected": [
+        "accept"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "FAC-P7": "ACCEPT-LIVE"
+      }
+    }
+  ],
+  "block": "FACTORY LEVEL 1 ANSWERS\nFAC-L1: APPROVED\nFAC-P7: ACCEPT-LIVE\n\nEnd of answers."
+}
