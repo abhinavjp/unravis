@@ -82,7 +82,7 @@ export function problems(text) {
   const windowsSteps = stepsOf(text, 'go-tests-windows')
   if (jobs['go-tests-windows']?.ifExpr !== jobs['go-tests']?.ifExpr) bad.push('Windows must use the Linux push condition')
   for (const required of [
-    'runs-on: windows-2022', 'timeout-minutes: 8', 'shard: [1, 2, 3, 4]', 'fail-fast: false',
+    'runs-on: windows-2022', 'timeout-minutes: 14', 'shard: [1, 2, 3, 4]', 'fail-fast: false',
     'name: go-tests-windows (${{ matrix.shard }}/4)', 'shell: bash', 'cache: false',
     'node tools/ci/fast-scope.mjs --base HEAD^1 --head HEAD',
   ]) if (!windows.includes(required)) bad.push(`Windows must keep ${required}`)
@@ -161,7 +161,7 @@ mutants.push(
   ['Windows runner failure hidden by pipeline', t => editWindows(t, b => b.replace(WINDOWS_TEST_COMMAND, () => WINDOWS_TEST_COMMAND + ' | cat')), /propagate every failing exit code/],
 )
 for (const [before, after] of [
-  ['windows-2022', 'ubuntu-24.04'], ['timeout-minutes: 8', 'timeout-minutes: 9'],
+  ['windows-2022', 'ubuntu-24.04'], ['timeout-minutes: 14', 'timeout-minutes: 9'],
   ['shard: [1, 2, 3, 4]', 'shard: [1, 2, 3]'], ['shell: bash', 'shell: pwsh'],
   ["github.event_name != 'push'", 'false'], ['--solo-up-to 12', '--solo-up-to 0'],
   ['--of 4', '--of 3'], ['go-shard-weights.json', 'go-linux-shard-weights.json'],
