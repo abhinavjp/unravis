@@ -86,8 +86,8 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 
 	timeout := bbActionTimeout
-	if spec.Action == blackbox.FixInstallSQL {
-		timeout = bbSQLSetupTimeout // install, a stop of up to 30 s and a start: the same bound as the SQL setup route
+	if spec.Action == blackbox.FixInstallSQL || spec.Action == blackbox.FixEnableSQL {
+		timeout = bbSQLSetupTimeout // install/enable, a stop of up to 30 s and a start: the same bound as the SQL setup route
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
@@ -108,8 +108,11 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sqlBlock := ""
-	if spec.Action == blackbox.FixInstallSQL {
+	switch spec.Action {
+	case blackbox.FixInstallSQL:
 		sqlBlock = h.bb.sqlInstallBlock(ctx)
+	case blackbox.FixEnableSQL:
+		sqlBlock = h.bb.enableSQLBlock(ctx)
 	}
 	block := ""
 	if spec.Action == blackbox.FixUpdateRecorder || spec.Action == blackbox.FixApplySettings {
@@ -229,6 +232,46 @@ func (b *blackboxHub) sqlInstallBlock(ctx context.Context) string {
 				return "sql-login-saved"
 			}
 		}
+	}
+	return ""
+}
+
+// enableSQLBlock decides, from a fresh doctor read, whether the enable-sql fix may run: "" only when the recorder's doctor can be read,
+// the sql-service check says the SQL reader service is installed (its reason is not not-installed or not-configured), and it is not already
+// running and healthy. Anything unreadable is "sql-state-unknown"; not installed is "sql-not-installed"; already running fine is
+// "sql-already-running".
+func (b *blackboxHub) enableSQLBlock(ctx context.Context) string {
+	if b.deps.Doctor == nil {
+		return "sql-state-unknown"
+	}
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "sql-state-unknown"
+	}
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "sql-state-unknown"
+	}
+	var svc *bbDoctorCheck
+	var reader *bbDoctorCheck
+	for i := range ans.Checks {
+		switch ans.Checks[i].ID {
+		case blackbox.CheckSQLService:
+			svc = &ans.Checks[i]
+		case blackbox.CheckSQLReader:
+			reader = &ans.Checks[i]
+		}
+	}
+	if svc == nil || svc.Reason == blackbox.DoctorReasonStateUnreadable || svc.Reason == blackbox.DoctorReasonTimedOut {
+		return "sql-state-unknown"
+	}
+	if svc.Reason == blackbox.DoctorReasonNotInstalled || svc.Reason == blackbox.DoctorReasonNotConfigured {
+		return "sql-not-installed"
+	}
+	if svc.State == string(blackbox.DoctorOK) && (reader == nil || reader.State == string(blackbox.DoctorOK)) {
+		return "sql-already-running"
 	}
 	return ""
 }

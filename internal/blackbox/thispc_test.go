@@ -484,6 +484,47 @@ func TestUpdateOpNeedsAdminAndTheGuard(t *testing.T) {
 	}
 }
 
+func TestEnableSQLOpNeedsAdminGuardAndFixedArgs(t *testing.T) {
+	if !OpEnableSQL.NeedsAdmin() || !OpEnableSQL.NeedsGuard() {
+		t.Fatal("enable-sql must be elevated and guarded")
+	}
+	args := HelperArgs(HelperRequest{Op: OpEnableSQL}, `C:\ignored\blackbox.json`)
+	if len(args) != 2 || args[0] != "enable-sql" || args[1] != "--json" {
+		t.Fatalf("HelperArgs(enable-sql) = %v, want [enable-sql --json]", args)
+	}
+	f := &fakeElev{answer: `{"ok":true,"service":"UnravisBlackboxSql","started":true,"warnings":[{}]}`}
+	out, err := newThisPC(f, t).EnableSQL(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Started || len(out.Warnings) != 1 {
+		t.Fatalf("unexpected outcome: %+v", out)
+	}
+	if len(f.calls) != 1 || !f.calls[0].elevated || len(f.calls[0].args) != 2 || f.calls[0].args[0] != "enable-sql" || f.calls[0].args[1] != "--json" {
+		t.Fatalf("unexpected call: %+v", f.calls)
+	}
+	// Any payload field set on enable-sql is refused before the elevator runs.
+	bad := []HelperRequest{
+		{Op: OpEnableSQL, SQLEnable: true},
+		{Op: OpEnableSQL, SQLWindows: true},
+		{Op: OpEnableSQL, SQLLoginFile: `C:\tmp\login`},
+		{Op: OpEnableSQL, DeleteRecordings: true},
+		{Op: OpEnableSQL, Config: packCfg()},
+	}
+	f2 := &fakeElev{}
+	tp2 := newThisPC(f2, t)
+	for i, req := range bad {
+		_, err := tp2.do(t.Context(), req)
+		var te *ThisPCError
+		if !errors.As(err, &te) || te.Reason != ReasonInvalid {
+			t.Errorf("case %d: got %v, want invalid-config", i, err)
+		}
+	}
+	if len(f2.calls) != 0 {
+		t.Fatalf("elevator called %d times for invalid enable-sql requests", len(f2.calls))
+	}
+}
+
 // BL-139: the helper's apply answer carries the SQL settings-lock warning
 // through to the caller, so the app can say the SQL service did not apply.
 func TestApplyCarriesTheSQLSettingsWarning(t *testing.T) {

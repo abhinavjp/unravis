@@ -137,10 +137,10 @@ test('a change that could not be asked says so and never claims success', async 
   assert.match(end.say, /not known/);
 });
 
-test('the list of changes keeps only the five known actions', async () => {
-  const f = fakeFetch({ body: { fixes: [{ action: 'start-recorder', title: 'T', consent: 'C', needsPort: false, manual: ['a'] }, { action: 'format-disk', title: 'x', consent: 'y' }, { action: 'set-sql-port', title: 'P', consent: 'C2', needsPort: true, manual: [] }, { action: 'update-recorder', title: 'U', consent: 'C3', needsPort: false, manual: ['u'] }, { action: 'apply-settings', title: 'A', consent: 'C4', needsPort: false, manual: ['a'] }] } });
+test('the list of changes keeps only the six known actions', async () => {
+  const f = fakeFetch({ body: { fixes: [{ action: 'start-recorder', title: 'T', consent: 'C', needsPort: false, manual: ['a'] }, { action: 'format-disk', title: 'x', consent: 'y' }, { action: 'set-sql-port', title: 'P', consent: 'C2', needsPort: true, manual: [] }, { action: 'update-recorder', title: 'U', consent: 'C3', needsPort: false, manual: ['u'] }, { action: 'apply-settings', title: 'A', consent: 'C4', needsPort: false, manual: ['a'] }, { action: 'enable-sql', title: 'E', consent: 'C5', needsPort: false, manual: ['e'] }] } });
   const list = await clientOf(f).fixes();
-  assert.deepEqual(list.map((x) => x.action), ['start-recorder', 'set-sql-port', 'update-recorder', 'apply-settings']);
+  assert.deepEqual(list.map((x) => x.action), ['start-recorder', 'set-sql-port', 'update-recorder', 'apply-settings', 'enable-sql']);
   assert.equal(list[1].needsPort, true);
 });
 
@@ -231,7 +231,7 @@ test('two separate problems are ordered, with the count in the sub line', () => 
   assert.equal(D.verdictOf(an).sub, '2 things need fixing. Do them in this order.');
 });
 
-test('steps: the commands become steps, read-only lines are dropped, and only the known five can be run by Unravis', () => {
+test('steps: the commands become steps, read-only lines are dropped, and only the known six can be run by Unravis', () => {
   const steps = D.stepsFor(STOPPED[1]);
   assert.equal(steps.length, 1);
   assert.equal(steps[0].title, 'Start the recorder');
@@ -242,7 +242,8 @@ test('steps: the commands become steps, read-only lines are dropped, and only th
   assert.equal(by('Run as administrator: unravis-blackbox config set probe.port <the port SQL Server listens on>').action, 'set-sql-port');
   assert.equal(by('Run as administrator: unravis-blackbox update').action, 'update-recorder');
   assert.equal(by('Run as administrator: unravis-blackbox apply').action, 'apply-settings');
-  for (const line of ['Run as administrator: unravis-blackbox enable-sql', 'Run as administrator: unravis-blackbox install', 'Run as administrator: sc.exe config UnravisBlackbox start= auto']) {
+  assert.equal(by('Run as administrator: unravis-blackbox enable-sql').action, 'enable-sql');
+  for (const line of ['Run as administrator: unravis-blackbox install', 'Run as administrator: sc.exe config UnravisBlackbox start= auto']) {
     assert.equal(by(line).action, undefined, line);
     assert.equal(by(line).admin, true);
   }
@@ -261,13 +262,16 @@ test('commands with extra words are never run by Unravis (only the exact command
   assert.equal(D.actionForCommand('unravis-blackbox install-sql --x'), undefined);
   assert.equal(D.actionForCommand('unravis-blackbox update --x'), undefined);
   assert.equal(D.actionForCommand('unravis-blackbox apply --x'), undefined);
+  assert.equal(D.actionForCommand('unravis-blackbox enable-sql --x'), undefined);
   assert.equal(D.actionForCommand('unravis-blackbox start'), 'start-recorder');
   assert.equal(D.actionForCommand('unravis-blackbox update'), 'update-recorder');
   assert.equal(D.actionForCommand('unravis-blackbox apply'), 'apply-settings');
+  assert.equal(D.actionForCommand('unravis-blackbox enable-sql'), 'enable-sql');
   assert.equal(D.isFixAction('update-recorder'), true);
   assert.equal(D.isFixAction('apply-settings'), true);
+  assert.equal(D.isFixAction('enable-sql'), true);
   assert.equal(D.isFixAction('unknown'), false);
-  const allActions = ['start-recorder', 'install-sql', 'set-sql-port', 'update-recorder', 'apply-settings'];
+  const allActions = ['start-recorder', 'install-sql', 'set-sql-port', 'update-recorder', 'apply-settings', 'enable-sql'];
   assert.deepEqual(Object.keys(D.ACTION_CHECKS).sort(), allActions.sort());
   for (const action of allActions) {
     assert.ok(D.ACTION_CHECKS[action].length > 0, action);

@@ -9,15 +9,17 @@ import (
 )
 
 type fakeFixPC struct {
-	startCalls  []struct{}
-	applyCalls  []Config
-	updateCalls []struct{}
-	setupCalls  []fakeSetupSQLCall
+	startCalls     []struct{}
+	applyCalls     []Config
+	updateCalls    []struct{}
+	setupCalls     []fakeSetupSQLCall
+	enableSQLCalls []struct{}
 
-	startErr  error
-	applyErr  error
-	updateErr error
-	setupErr  error
+	startErr     error
+	applyErr     error
+	updateErr    error
+	setupErr     error
+	enableSQLErr error
 
 	applyOut  ApplyOutcome
 	updateOut UpdateOutcome
@@ -59,6 +61,11 @@ func (f *fakeFixPC) SetupSQL(_ context.Context, loginFile, loginSHA string, wind
 	return SQLSetupOutcome{Installed: true}, f.setupErr
 }
 
+func (f *fakeFixPC) EnableSQL(_ context.Context) (SQLSetupOutcome, error) {
+	f.enableSQLCalls = append(f.enableSQLCalls, struct{}{})
+	return SQLSetupOutcome{Started: true}, f.enableSQLErr
+}
+
 func validFixSettings(t *testing.T) Config {
 	t.Helper()
 	cfg := Default()
@@ -87,7 +94,7 @@ func TestFixCatalogueMetadataAndCopy(t *testing.T) {
 	}
 
 	cat := FixCatalogue()
-	wantOrder := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings}
+	wantOrder := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings, FixEnableSQL}
 	if len(cat) != len(wantOrder) {
 		t.Fatalf("len(FixCatalogue()) = %d, want %d", len(cat), len(wantOrder))
 	}
@@ -128,7 +135,7 @@ func TestFixCatalogueMetadataAndCopy(t *testing.T) {
 }
 
 func TestRunFixOutcomesForEveryAction(t *testing.T) {
-	actions := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings}
+	actions := []FixAction{FixStartRecorder, FixInstallSQL, FixSetSQLPort, FixUpdateRecorder, FixApplySettings, FixEnableSQL}
 	cases := []struct {
 		name        string
 		err         error
@@ -205,11 +212,12 @@ func TestRunFixOutcomesForEveryAction(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(string(action)+"/"+tc.name, func(t *testing.T) {
 				pc := &fakeFixPC{
-					startErr:  tc.err,
-					applyErr:  tc.err,
-					updateErr: tc.err,
-					setupErr:  tc.err,
-					updateOut: UpdateOutcome{Updated: true, WasRunning: true, Restarted: true},
+					startErr:     tc.err,
+					applyErr:     tc.err,
+					updateErr:    tc.err,
+					setupErr:     tc.err,
+					enableSQLErr: tc.err,
+					updateOut:    UpdateOutcome{Updated: true, WasRunning: true, Restarted: true},
 				}
 				cfg := validFixSettings(t)
 				res := RunFix(t.Context(), pc, FixInput{
@@ -250,7 +258,7 @@ func TestRunFixRefusals(t *testing.T) {
 		if res.Outcome != FixRefused || res.Reason != "unknown-action" {
 			t.Fatalf("unexpected result: %+v", res)
 		}
-		if len(pc.startCalls)+len(pc.applyCalls)+len(pc.updateCalls)+len(pc.setupCalls) != 0 {
+		if len(pc.startCalls)+len(pc.applyCalls)+len(pc.updateCalls)+len(pc.setupCalls)+len(pc.enableSQLCalls) != 0 {
 			t.Fatal("fake pc must not be called")
 		}
 	})
@@ -370,6 +378,41 @@ func TestRunFixInstallSQLRefusedForEveryBlock(t *testing.T) {
 		if len(pc.setupCalls) != 0 {
 			t.Fatalf("%s: the helper was called %d times, want 0", block, len(pc.setupCalls))
 		}
+	}
+}
+
+func TestRunFixEnableSQLCallsOnlyEnableSQLAndRefusesBlocks(t *testing.T) {
+	pc := &fakeFixPC{}
+	res := RunFix(t.Context(), pc, FixInput{Action: FixEnableSQL})
+	if res.Outcome != FixDone || res.Reason != "ok" || res.Say != "The SQL reader service is on and running." {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	if len(pc.enableSQLCalls) != 1 {
+		t.Fatalf("EnableSQL calls = %d, want 1", len(pc.enableSQLCalls))
+	}
+	if len(pc.setupCalls) != 0 {
+		t.Fatalf("SetupSQL must never be called by enable-sql, got %d", len(pc.setupCalls))
+	}
+
+	for _, tc := range []struct {
+		block      string
+		wantReason string
+	}{
+		{"sql-not-installed", "sql-not-installed"},
+		{"sql-already-running", "sql-already-running"},
+		{"sql-state-unknown", "sql-state-unknown"},
+		{"anything-else", "sql-state-unknown"},
+	} {
+		t.Run("refused/"+tc.block, func(t *testing.T) {
+			rpc := &fakeFixPC{}
+			got := RunFix(t.Context(), rpc, FixInput{Action: FixEnableSQL, SQLBlock: tc.block})
+			if got.Outcome != FixRefused || got.Reason != tc.wantReason || got.Say == "" || got.Next == "" || len(got.Manual) == 0 {
+				t.Fatalf("%s: unexpected result: %+v", tc.block, got)
+			}
+			if len(rpc.enableSQLCalls) != 0 || len(rpc.setupCalls) != 0 {
+				t.Fatalf("%s: helper called: enable=%d setup=%d", tc.block, len(rpc.enableSQLCalls), len(rpc.setupCalls))
+			}
+		})
 	}
 }
 

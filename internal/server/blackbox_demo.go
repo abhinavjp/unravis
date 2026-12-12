@@ -798,6 +798,14 @@ func (p *simPC) Update(ctx context.Context) (blackbox.UpdateOutcome, error) {
 	return blackbox.UpdateOutcome{}, nil
 }
 
+// EnableSQL pretends to start the installed SQL reader service. Nothing is read or changed.
+func (p *simPC) EnableSQL(ctx context.Context) (blackbox.SQLSetupOutcome, error) {
+	if err := p.enter(ctx, "enable-sql"); err != nil {
+		return blackbox.SQLSetupOutcome{}, err
+	}
+	return blackbox.SQLSetupOutcome{Started: true}, nil
+}
+
 // SetupSQL pretends to turn SQL collection on. Nothing is installed and no file is read.
 func (p *simPC) SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (blackbox.SQLSetupOutcome, error) {
 	if err := p.enter(ctx, "setup-sql"); err != nil {

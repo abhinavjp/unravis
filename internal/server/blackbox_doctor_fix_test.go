@@ -15,18 +15,20 @@ import (
 )
 
 type fixFakePC struct {
-	mu          sync.Mutex
-	startCalls  int
-	applyCalls  []blackbox.Config
-	updateCalls int
-	setupCalls  int
-	setupWin    bool
-	setupEnable bool
+	mu             sync.Mutex
+	startCalls     int
+	applyCalls     []blackbox.Config
+	updateCalls    int
+	setupCalls     int
+	setupWin       bool
+	setupEnable    bool
+	enableSQLCalls int
 
-	startErr  error
-	applyErr  error
-	updateErr error
-	setupErr  error
+	startErr     error
+	applyErr     error
+	updateErr    error
+	setupErr     error
+	enableSQLErr error
 
 	updateOut blackbox.UpdateOutcome
 
@@ -84,6 +86,13 @@ func (f *fixFakePC) SetupSQL(_ context.Context, _, _ string, windows, enable boo
 	return blackbox.SQLSetupOutcome{Installed: true}, f.setupErr
 }
 
+func (f *fixFakePC) EnableSQL(context.Context) (blackbox.SQLSetupOutcome, error) {
+	f.mu.Lock()
+	f.enableSQLCalls++
+	f.mu.Unlock()
+	return blackbox.SQLSetupOutcome{Started: true}, f.enableSQLErr
+}
+
 func (f *fixFakePC) ClearSQLLogin(context.Context) error { return nil }
 
 func (f *fixFakePC) SetupSQLHandover(context.Context, string, string, bool) (blackbox.SQLSetupOutcome, error) {
@@ -136,8 +145,8 @@ func TestBBDoctorFixesCatalogue(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Fixes) != 5 {
-		t.Fatalf("len(fixes)=%d, want 5", len(out.Fixes))
+	if len(out.Fixes) != 6 {
+		t.Fatalf("len(fixes)=%d, want 6", len(out.Fixes))
 	}
 	wantOrder := []blackbox.FixAction{
 		blackbox.FixStartRecorder,
@@ -145,6 +154,7 @@ func TestBBDoctorFixesCatalogue(t *testing.T) {
 		blackbox.FixSetSQLPort,
 		blackbox.FixUpdateRecorder,
 		blackbox.FixApplySettings,
+		blackbox.FixEnableSQL,
 	}
 	for i, want := range wantOrder {
 		if out.Fixes[i].Action != want {
@@ -413,6 +423,102 @@ func TestBBDoctorFixInstallSQLRunsOnlyWhenNothingIsInstalled(t *testing.T) {
 			}
 			if pc.setupCalls != 1 || !pc.setupWin || pc.setupEnable {
 				t.Fatalf("setup calls=%d win=%v enable=%v, want 1 windows no-enable", pc.setupCalls, pc.setupWin, pc.setupEnable)
+			}
+		})
+	}
+}
+
+func enableSQLDoctor(svcState, svcReason, readerState, readerReason string) func(context.Context) ([]byte, error) {
+	return func(context.Context) ([]byte, error) {
+		return []byte(`{"version":"1","verdict":"degraded","checks":[{"id":"sql-service","state":"` + svcState + `","reason":"` + svcReason + `","say":"x"},{"id":"sql-reader","state":"` + readerState + `","reason":"` + readerReason + `","say":"y"}]}`), nil
+	}
+}
+
+func runEnableSQLFix(t *testing.T, deps BlackboxDeps, err error) (*fixFakePC, bbDoctorFixAnswer) {
+	t.Helper()
+	pc := &fixFakePC{enableSQLErr: err}
+	deps.ThisPC = pc
+	h := newFixTestHandler(deps)
+	rec := postFixRequest(h, `{"action":"enable-sql"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var ans bbDoctorFixAnswer
+	if uerr := json.Unmarshal(rec.Body.Bytes(), &ans); uerr != nil {
+		t.Fatal(uerr)
+	}
+	return pc, ans
+}
+
+func TestBBDoctorFixEnableSQLRefusals(t *testing.T) {
+	cases := []struct {
+		name   string
+		deps   BlackboxDeps
+		reason string
+	}{
+		{"no-doctor", BlackboxDeps{}, "sql-state-unknown"},
+		{"doctor-error", BlackboxDeps{Doctor: func(context.Context) ([]byte, error) { return nil, errors.New("down") }}, "sql-state-unknown"},
+		{"doctor-garbage", BlackboxDeps{Doctor: func(context.Context) ([]byte, error) { return []byte("nope"), nil }}, "sql-state-unknown"},
+		{"no-sql-check", BlackboxDeps{Doctor: func(context.Context) ([]byte, error) {
+			return []byte(`{"version":"1","verdict":"healthy","checks":[{"id":"recording","state":"ok","say":"x"}]}`), nil
+		}}, "sql-state-unknown"},
+		{"state-unreadable", BlackboxDeps{Doctor: enableSQLDoctor("skipped", blackbox.DoctorReasonStateUnreadable, "skipped", "needs-admin")}, "sql-state-unknown"},
+		{"timed-out", BlackboxDeps{Doctor: enableSQLDoctor("skipped", blackbox.DoctorReasonTimedOut, "skipped", "timed-out")}, "sql-state-unknown"},
+		{"not-installed", BlackboxDeps{Doctor: enableSQLDoctor("fail", blackbox.DoctorReasonNotInstalled, "skipped", "not-installed")}, "sql-not-installed"},
+		{"not-configured", BlackboxDeps{Doctor: enableSQLDoctor("skipped", blackbox.DoctorReasonNotConfigured, "skipped", "not-configured")}, "sql-not-installed"},
+		{"already-running-ok", BlackboxDeps{Doctor: enableSQLDoctor("ok", "", "ok", "")}, "sql-already-running"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pc, ans := runEnableSQLFix(t, tc.deps, nil)
+			if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != tc.reason {
+				t.Fatalf("want refused/%s, got %+v", tc.reason, ans.Result)
+			}
+			if pc.enableSQLCalls != 0 || pc.setupCalls != 0 {
+				t.Fatalf("helper called: enable=%d setup=%d", pc.enableSQLCalls, pc.setupCalls)
+			}
+		})
+	}
+}
+
+func TestBBDoctorFixEnableSQLAllowedAndOutcomes(t *testing.T) {
+	t.Run("stopped-service-done", func(t *testing.T) {
+		pc, ans := runEnableSQLFix(t, BlackboxDeps{Doctor: enableSQLDoctor("fail", "stopped", "skipped", "stopped")}, nil)
+		if ans.Result.Outcome != blackbox.FixPartial && ans.Result.Outcome != blackbox.FixDone {
+			t.Fatalf("unexpected result: %+v", ans.Result)
+		}
+		if pc.enableSQLCalls != 1 || pc.setupCalls != 0 {
+			t.Fatalf("enable=%d setup=%d, want 1 and 0", pc.enableSQLCalls, pc.setupCalls)
+		}
+	})
+	t.Run("service-ok-reader-turned-off-allowed", func(t *testing.T) {
+		pc, ans := runEnableSQLFix(t, BlackboxDeps{Doctor: enableSQLDoctor("ok", "", "fail", blackbox.DoctorReasonTurnedOff)}, nil)
+		if ans.Result.Outcome != blackbox.FixPartial && ans.Result.Outcome != blackbox.FixDone {
+			t.Fatalf("unexpected result: %+v", ans.Result)
+		}
+		if pc.enableSQLCalls != 1 || pc.setupCalls != 0 {
+			t.Fatalf("enable=%d setup=%d, want 1 and 0", pc.enableSQLCalls, pc.setupCalls)
+		}
+	})
+
+	cases := []struct {
+		name        string
+		err         error
+		wantOutcome blackbox.FixOutcome
+	}{
+		{"cancelled", blackbox.ErrDeclined, blackbox.FixCancelled},
+		{"not-permitted", &blackbox.ThisPCError{Reason: string(blackbox.ReasonNoAdmin), Message: "not admin"}, blackbox.FixNotPermitted},
+		{"timed-out", context.DeadlineExceeded, blackbox.FixTimedOut},
+		{"failed", errors.New("boom"), blackbox.FixFailed},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pc, ans := runEnableSQLFix(t, BlackboxDeps{Doctor: enableSQLDoctor("fail", "stopped", "skipped", "stopped")}, tc.err)
+			if ans.Result.Outcome != tc.wantOutcome || len(ans.Result.Manual) == 0 {
+				t.Fatalf("want %s with manual, got %+v", tc.wantOutcome, ans.Result)
+			}
+			if pc.enableSQLCalls != 1 || pc.setupCalls != 0 {
+				t.Fatalf("enable=%d setup=%d, want 1 and 0", pc.enableSQLCalls, pc.setupCalls)
 			}
 		})
 	}

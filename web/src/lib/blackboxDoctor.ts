@@ -14,7 +14,7 @@ export interface DoctorCheck { id: string; state: CheckState; reason?: string; s
 export interface DoctorReport {
   supported: boolean; version?: string; at?: string; verdict?: string; partial?: boolean; only?: string[]; truncated?: boolean; checks?: DoctorCheck[]; say?: string;
 }
-export type FixAction = 'start-recorder' | 'install-sql' | 'set-sql-port' | 'update-recorder' | 'apply-settings';
+export type FixAction = 'start-recorder' | 'install-sql' | 'set-sql-port' | 'update-recorder' | 'apply-settings' | 'enable-sql';
 export type FixOutcome = 'done' | 'cancelled' | 'not-permitted' | 'failed' | 'timed-out' | 'refused' | 'partial';
 export interface FixSpec { action: FixAction; title: string; consent: string; needsPort: boolean; manual: string[] }
 export interface VerifyRow { id: string; state: string }
@@ -280,7 +280,7 @@ export function createDoctorApi(deps: DoctorDeps = {}) {
 
 export const doctorApi = createDoctorApi();
 
-export const isFixAction = (v: string): v is FixAction => v === 'start-recorder' || v === 'install-sql' || v === 'set-sql-port' || v === 'update-recorder' || v === 'apply-settings';
+export const isFixAction = (v: string): v is FixAction => v === 'start-recorder' || v === 'install-sql' || v === 'set-sql-port' || v === 'update-recorder' || v === 'apply-settings' || v === 'enable-sql';
 
 /* ------------------------------------------------------------------ what the checks mean */
 
@@ -294,7 +294,8 @@ export const ACTION_CHECKS: Record<FixAction, readonly string[]> = {
   'install-sql': ['sql-service', 'sql-install-record'],
   'set-sql-port': ['sql-port', 'sql-reader'],
   'update-recorder': ['recording', 'settings'],
-  'apply-settings': ['recording', 'settings', 'sql-install-record']
+  'apply-settings': ['recording', 'settings', 'sql-install-record'],
+  'enable-sql': ['sql-service', 'sql-reader']
 };
 export const titleOf = (id: string): string => CHECK_TITLE[id] ?? id;
 export const headOf = (c: DoctorCheck): string => CHECK_HEAD[c.id + '.' + (c.reason ?? '')] ?? titleOf(c.id) + ' needs you';
@@ -420,6 +421,7 @@ export function actionForCommand(cmd: string): FixAction | undefined {
   if (verb === 'config' && /^unravis-blackbox\s+config\s+set\s+probe\.port\b/.test(cmd)) return 'set-sql-port';
   if (verb === 'update' && /^unravis-blackbox\s+update\s*$/.test(cmd)) return 'update-recorder';
   if (verb === 'apply' && /^unravis-blackbox\s+apply\s*$/.test(cmd)) return 'apply-settings';
+  if (verb === 'enable-sql' && /^unravis-blackbox\s+enable-sql\s*$/.test(cmd)) return 'enable-sql';
   return undefined;
 }
 

@@ -15,6 +15,7 @@ const (
 	FixSetSQLPort     FixAction = "set-sql-port"
 	FixUpdateRecorder FixAction = "update-recorder"
 	FixApplySettings  FixAction = "apply-settings"
+	FixEnableSQL      FixAction = "enable-sql"
 )
 
 // FixSpec describes one fix in the catalogue shown before user consent.
@@ -67,6 +68,14 @@ var fixCatalogue = []FixSpec{
 		Checks:    []string{CheckRecording, CheckSettings, CheckSQLInstallRecord},
 		NeedsPort: false,
 		Manual:    []string{"unravis-blackbox apply"},
+	},
+	{
+		Action:    FixEnableSQL,
+		Title:     "Turn on the SQL reader service",
+		Consent:   "Unravis will ask Windows for administrator approval, then start the Blackbox SQL reader service that is already installed on this PC, and clear its \"switched off\" mark so it keeps recording. It does not run the SQL Server grant and does not change any SQL Server setting. Run the grant in SSMS first.",
+		Checks:    []string{CheckSQLService, CheckSQLReader},
+		NeedsPort: false,
+		Manual:    []string{"unravis-blackbox enable-sql"},
 	},
 }
 
@@ -121,6 +130,7 @@ type FixPC interface {
 	Apply(ctx context.Context, cfg Config) (ApplyOutcome, error)
 	Update(ctx context.Context) (UpdateOutcome, error)
 	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (SQLSetupOutcome, error)
+	EnableSQL(ctx context.Context) (SQLSetupOutcome, error)
 }
 
 var _ FixPC = (*ThisPC)(nil)
@@ -130,8 +140,8 @@ type FixInput struct {
 	Action   FixAction
 	Port     int
 	Settings *Config
-	// SQLBlock is why install-sql must not run now ("" = nothing blocks it): the answer is decided by the caller from a fresh read,
-	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-state-unknown.
+	// SQLBlock is why install-sql or enable-sql must not run now ("" = nothing blocks it): the answer is decided by the caller from a fresh read,
+	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-not-installed, sql-already-running, sql-state-unknown.
 	SQLBlock string
 	// Block is why update-recorder or apply-settings must not run now ("" = nothing blocks it): the answer is decided by the caller
 	// from a fresh read, and anything unknown is a block, never a pass. Reasons: not-installed, state-unknown.
@@ -185,6 +195,12 @@ func RunFix(ctx context.Context, pc FixPC, in FixInput) FixResult {
 		// Always use Windows sign-in and never enable before the owner runs the SQL grant.
 		_, err = pc.SetupSQL(ctx, "", "", true, false)
 		doneSay = "The SQL reader service is installed. It signs in as its own Windows identity and is not recording yet."
+	case FixEnableSQL:
+		if in.SQLBlock != "" {
+			return sqlBlockedResult(spec, in.SQLBlock)
+		}
+		_, err = pc.EnableSQL(ctx)
+		doneSay = "The SQL reader service is on and running."
 	case FixSetSQLPort:
 		if in.Port < 1 || in.Port > 65535 {
 			return FixResult{
@@ -368,6 +384,12 @@ func sqlBlockedResult(spec FixSpec, reason string) FixResult {
 	case "sql-already-installed":
 		r.Say = "The SQL reader service is already installed here, so Unravis will not touch it. Changing its sign-in would stop collection that may be working."
 		r.Next = "Use the SQL steps on this screen to fix its sign-in or start it."
+	case "sql-not-installed":
+		r.Say = "The SQL reader service is not installed on this PC, so there is nothing to turn on."
+		r.Next = "Add the SQL reader service first."
+	case "sql-already-running":
+		r.Say = "The SQL reader service is already running, so Unravis will not touch it."
+		r.Next = "Check the SQL reader status below."
 	default:
 		r.Reason = "sql-state-unknown"
 		r.Say = "Unravis could not read the current SQL reader state, so it will not change it."
