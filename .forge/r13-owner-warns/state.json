@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-12T02:00:33.256Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a8bc3bd"
+          ],
+          "rev": "a8bc3bdf44d9ae4d86b8c6a7531b056eb6e55567",
+          "at": "2026-12-12T02:00:37.428Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a8bc3bd"
+          ],
+          "rev": "a8bc3bdf44d9ae4d86b8c6a7531b056eb6e55567",
+          "at": "2026-12-12T02:00:47.934Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-12T02:00:47.934Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/r13-owner-warns\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-12T02:00:37.428Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-12T02:00:47.934Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
