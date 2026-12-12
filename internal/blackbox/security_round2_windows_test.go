@@ -292,8 +292,8 @@ func TestSQLDataFolderIsCreatedLockedAndOwned(t *testing.T) {
 		}
 	}
 
-	// Refusals: an untrusted owner on the folder, on a folder above it, or on
-	// anything inside it (including an owner that cannot be read as a SID) writes nothing.
+	// Refusals: an untrusted owner on the folder or on
+	// anything inside it (a folder above it is a warning, see below) (including an owner that cannot be read as a SID) writes nothing.
 	type refusal struct {
 		name   string
 		child  bool
@@ -320,12 +320,6 @@ func TestSQLDataFolderIsCreatedLockedAndOwned(t *testing.T) {
 				return map[string]string{d: sidOtherAccount}
 			},
 		},
-		{
-			name: "a folder above owned by another account",
-			owners: func(d, _ string) map[string]string {
-				return map[string]string{filepath.Dir(d): sidOtherAccount}
-			},
-		},
 	}
 	for i, tc := range refusals {
 		name := tc.name
@@ -345,6 +339,77 @@ func TestSQLDataFolderIsCreatedLockedAndOwned(t *testing.T) {
 		}
 		if len(*writes) != 0 {
 			t.Errorf("%s: a refused folder was written to: %+v", name, *writes)
+		}
+	}
+}
+
+// A folder above the data folder with an untrusted owner is a warning, never a
+// refusal: the lock is written as usual and nothing above the folder is touched.
+func TestSecureSQLDirWarnsForAnUntrustedOwnerAboveTheFolder(t *testing.T) {
+	dir := filepath.Join(longTempDir(t), "above", "sql")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Dir(dir)
+	grand := filepath.Dir(parent)
+	writes := watchWrites(t, map[string]string{parent: sidOtherAccount, grand: sidOtherAccount})
+	warnings, err := OSEnv{}.SecureSQLDirWithWarnings(dir, sqlTestSID, true)
+	if err != nil {
+		t.Fatalf("an untrusted owner above the folder refused: %v", err)
+	}
+	if len(warnings) != 2 {
+		t.Fatalf("got %d warnings, want one per folder above: %+v", len(warnings), warnings)
+	}
+	for i, folder := range []string{parent, grand} {
+		w := warnings[i]
+		if w.Code != "sql-data-folder-owner" || w.Kind != "warning" || w.Path != folder || w.Account == "" || !strings.Contains(w.Text, w.Account) {
+			t.Fatalf("warning %d = %+v, want a sql-data-folder-owner warning for %s", i, w, folder)
+		}
+	}
+	if len(*writes) != 1 {
+		t.Fatalf("%d descriptor writes, want the folder's one: %+v", len(*writes), *writes)
+	}
+	wantInfo := windows.SECURITY_INFORMATION(windows.OWNER_SECURITY_INFORMATION | windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION)
+	if w := (*writes)[0]; w.info != wantInfo || w.owner != bbsql.FolderOwnerSID() {
+		t.Fatalf("the folder write = %+v, want owner Administrators and a protected list", w)
+	}
+	for _, w := range *writes {
+		if w.path != dir && filepath.Dir(w.path) != dir {
+			t.Fatalf("a folder above the data folder was written to: %+v", w)
+		}
+	}
+	// The enable/confirm path no longer refuses either.
+	watchWrites(t, map[string]string{parent: sidOtherAccount})
+	if err := secureSQLDir(dir, sqlTestSID); err != nil {
+		t.Fatalf("secureSQLDir refused an untrusted owner above the folder: %v", err)
+	}
+}
+
+// The data folder itself, an unreadable owner and a file inside still refuse and write nothing.
+func TestSecureSQLDirStillRefusesTheFolderOwnerAndTheChain(t *testing.T) {
+	base := longTempDir(t)
+	type refusal struct {
+		name   string
+		owners func(dir string) map[string]string
+	}
+	for i, tc := range []refusal{
+		{"the folder owned by another account", func(d string) map[string]string { return map[string]string{d: sidOtherAccount} }},
+		{"the folder with no owner", func(d string) map[string]string { return map[string]string{d: ""} }},
+	} {
+		dir := filepath.Join(base, "refused-"+string(rune('a'+i)), "sql")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writes := watchWrites(t, tc.owners(dir))
+		warnings, err := OSEnv{}.SecureSQLDirWithWarnings(dir, sqlTestSID, true)
+		if err == nil {
+			t.Errorf("%s was adopted", tc.name)
+		}
+		if len(warnings) != 0 {
+			t.Errorf("%s: a refusal returned warnings: %+v", tc.name, warnings)
+		}
+		if len(*writes) != 0 {
+			t.Errorf("%s: a refused folder was written to: %+v", tc.name, *writes)
 		}
 	}
 }

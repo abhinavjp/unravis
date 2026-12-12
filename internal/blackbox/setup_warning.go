@@ -77,6 +77,11 @@ func settingsFileRiskText(name string) string {
 	return name + " can change the settings the SQL service reads. They could point its recordings and its saved SQL sign-in somewhere they can read. Nothing was changed."
 }
 
+// dataFolderOwnerRiskText is for an untrusted owner of a folder above the SQL data folder.
+func dataFolderOwnerRiskText(name, path string) string {
+	return name + " owns " + path + ", a folder above the SQL data folder, so it could change who can use what is kept inside. Nothing was changed."
+}
+
 func programFolderRiskText(name string) string {
 	return name + " can replace or edit what the recorder runs. Nothing was changed."
 }
