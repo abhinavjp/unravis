@@ -293,7 +293,8 @@ jobs:
     # Catch Windows regressions before merge, using the full CI Windows weights and desktop package runner.
     if: ${{ github.event_name != 'push' }}
     runs-on: windows-2022
-    timeout-minutes: 8
+    # 14 for the Go 1.27.5 bump only: the build cache is keyed by the Go version, so the first run is cold and shards 1 to 3 need more than 8 minutes. Back to 8 once the develop push has saved the new caches.
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:

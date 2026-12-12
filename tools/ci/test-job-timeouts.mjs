@@ -6,7 +6,7 @@ import fs from 'node:fs'
 const ceilings = {
   'ci.yml': { changes: 3, web: 8, 'go-tests': 12, package: 12, 'package-checks': 8, build: 3,
     'desktop-sidecar': 8, 'linux-lint': 6, 'linux-tests': 10, 'linux-gates': 2, 'go-race': 12, 'powershell-syntax': 6 },
-  'fast-gate.yml': { go: 5, 'go-tests': 8, 'go-tests-windows': 8, 'go-cover': 3, 'ci-tools': 5, web: 5, lint: 5, 'fast-build': 2 },
+  'fast-gate.yml': { go: 5, 'go-tests': 8, 'go-tests-windows': 14, 'go-cover': 3, 'ci-tools': 5, web: 5, lint: 5, 'fast-build': 2 },
   'ui-audit.yml': { shard: 12, csp: 8, merge: 5 },
   'nightly-e2e.yml': { e2e: 14, verdict: 3 },
 }
