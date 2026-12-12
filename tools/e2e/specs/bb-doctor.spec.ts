@@ -108,8 +108,10 @@ test('BBDOC-3 a fix by keyboard only: Windows wait, Cancel, then the answer chec
 });
 
 test('BBDOC-3b a change that timed out says it may or may not have happened; Check now shows which', async ({ page }) => {
+  // The change did happen, but only the full check (Check now) can see it: the quiet re-check that follows the timeout still reads the old state.
+  // If the quiet re-check saw the fix, the screen would rightly drop the timed-out note and show the good result by itself (BBDOC-3).
   let fixed = false;
-  await fake(page, { report: () => json(report(fixed ? {} : STOPPED)), fix: () => { fixed = true; return fixAnswer('timed-out', 'No answer came in time.'); } });
+  const f = await fake(page, { report: () => json(report(fixed && !/quiet=1/.test(f.calls.at(-1) ?? '') ? {} : STOPPED)), fix: () => { fixed = true; return fixAnswer('timed-out', 'No answer came in time.'); } });
   const pop = await open(page, true);
   await run(pop).click();
   await expect(pop.locator('[data-state="timed-out"]')).toBeVisible();
@@ -136,11 +138,19 @@ for (const outcome of ['cancelled', 'not-permitted', 'failed', 'timed-out', 'par
     const box = pop.locator(`[data-doctor-run] [data-state="${outcome}"]`).first();
     await expect(box).toBeVisible();
     await shot(page, 'bbdoc-fix-' + outcome);
-    await expect(pop.locator('[data-act="doctor-copy"]').first()).toBeVisible();
+    const copy = pop.locator('[data-act="doctor-copy"]').first();
+    // The copy command opens by itself after every ending that says the change did not happen. A partial change ran and the check still finds a
+    // problem (the prototype shows a note, not the command), so there the command stays folded until the person opens it.
+    if (outcome === 'partial') {
+      await expect(copy).toBeHidden();
+      await pop.locator('[data-act="doctor-fallback"]').first().click();
+    }
+    await expect(copy).toBeVisible();
   });
 }
 
-test('BBDOC-6 busy (409) is said, and a second press works once the other change ended', async ({ page }) => {
+test('BBDOC-6 busy (409) is said, and a second press works once the other change ended', async ({ page, allow }) => {
+  allow(/status of 409/, 'the doctor route answers 409 on purpose');
   let busy = true;
   await fake(page, { report: () => json(report(STOPPED)), fix: () => (busy ? json({ reason: 'busy-here' }, 409) : fixAnswer('done')) });
   const pop = await open(page, true);
