@@ -107,6 +107,12 @@ function Invoke-ScenarioR13 {
         }
 
         $res = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('install-sql') -EvidenceDir $evDir -Label 'install-sql-incident'
+        if ($res.ExitCode -ne 0) {
+            $probeDir = Join-Path $Context.DataFolder 'sql'
+            try {
+                [void](Invoke-LoggedCommand -FilePath 'go' -ArgumentList @('run', './tools/blackbox-reliability/probe-sqlfolder', $probeDir, 'S-1-5-80-1-2-3-4-5') -EvidenceDir $evDir -Label 'probe-securesqldir')
+            } catch {}
+        }
         $namesAccount = $res.Combined -match [regex]::Escape($user)
         $ok = $namesAccount
         $status = if ($ok) { 'pass' } else { 'fail' }
