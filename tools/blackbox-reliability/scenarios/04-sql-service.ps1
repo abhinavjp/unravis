@@ -134,7 +134,7 @@ function Invoke-ScenarioR13 {
         }
 
         $res = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('install-sql') -EvidenceDir $evDir -Label 'install-sql-incident'
-        if ($res.ExitCode -ne 0) { Save-InstallSqlFailureFacts -Context $Context -EvidenceDir $evDir -Label 'install-sql-incident' }
+        if ($true) { Save-InstallSqlFailureFacts -Context $Context -EvidenceDir $evDir -Label 'install-sql-incident' }
         $namesAccount = $res.Combined -match [regex]::Escape($user)
         $ok = $namesAccount
         $status = if ($ok) { 'pass' } else { 'fail' }

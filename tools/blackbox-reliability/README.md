@@ -52,4 +52,4 @@ Gaps confirmed on the VM:
 - **R05b (stopped without marker):** status has no start hint (`FM-013`).
 - **R14 (`enable-sql` with no SQL service):** says `"The service is not installed here. Install the Blackbox first."` without naming the SQL service (`FM-007`).
 - **R12 (standard user running `install-sql`):** gets the same wrong sentence instead of `"run as administrator"` (`FM-003`).
-- **R13 (named admin with write access to program folder):** gets `"The SQL command could not be completed."` (`FM-009`, the exact sentence from the real incident). When `install-sql` fails here the scenario keeps the data folder ACL, `sc showsid`, `sc qc` and a folder listing in the evidence (BL-1106: one hosted run failed once with the data-folder sentence).
+- **R13 (named admin with write access to program folder):** gets `"The SQL command could not be completed."` (`FM-009`, the exact sentence from the real incident). The scenario always keeps the data folder ACL, `sc showsid`, `sc qc` and a folder listing in the evidence (BL-1106: some hosted runs fail with the data-folder sentence, others pass).
