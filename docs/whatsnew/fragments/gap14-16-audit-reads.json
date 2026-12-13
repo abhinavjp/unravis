@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "headline": "More reads after a comparison",
+  "highlights": [
+    {
+      "label": "Reads after a comparison",
+      "text": "The timeline answer now says whether slowness followed load. Request lists can be filtered by quality state and read oldest first, like the Incomplete panel. Breakdown on the command line and AI tools adds hour of day (in a time zone you choose) and request size."
+    }
+  ],
+  "changes": [
+    "The timeline answer now says whether slowness followed load.",
+    "Request lists can be filtered by quality state and read oldest first, or for every API at once, like the Incomplete panel.",
+    "Breakdown on the command line and AI tools adds hour of day and request size."
+  ]
+}

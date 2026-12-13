@@ -271,7 +271,8 @@ func valuesRange(k int, sum int64) (lo, hi int64) {
 //   - 1 to 4 events: the count of a hidden group (or of a few);
 //   - a sum that leaves a hidden group a single possible value (k groups holding k, or 4k): every one is known;
 //   - the status code and the polling type split the groups by outcome and kind, so their rows give the sum of just those groups: no
-//     hidden group is allowed at all. (hourOfDay is not offered to hosts; uiVersion, userId and userAgent cut across groups.)
+//     hidden group is allowed at all. (hourOfDay is refused to a suppressing bridge before this is asked: see hourOfDayHidden. uiVersion,
+//     userId, userAgent and requestSizeBucket cut across groups.)
 func (b *Bridge) breakdownAllowed(result *audit.Analysis, dim string) bool {
 	k, sum := b.hiddenGroups(result)
 	if k == 0 {
@@ -288,6 +289,12 @@ func (b *Bridge) breakdownAllowed(result *audit.Analysis, dim string) bool {
 func (b *Bridge) breakdownHidden() error {
 	return codedWire(CodeInvalidArguments, WirePermissionRequired,
 		fmt.Sprintf("A breakdown of this comparison would reveal the size of a group of fewer than %d events. Run audit_compare on a wider window or with fewer filters, or ask the person for evidence access.", b.minCohort))
+}
+
+// hourOfDayHidden is the refusal of the hourOfDay breakdown on a bridge that suppresses small counts.
+func (b *Bridge) hourOfDayHidden() error {
+	return codedWire(CodeInvalidArguments, WirePermissionRequired,
+		fmt.Sprintf("The hour of day breakdown is not offered to this host: its hours line up with the timeline slots, and a slot of fewer than %d events is hidden from the host. Ask the person for evidence access, or use another dimension.", b.minCohort))
 }
 
 // shownBreakdown returns the rows of a breakdown as they may be shown. Rows below the minimum are folded into Other; while Other is itself
