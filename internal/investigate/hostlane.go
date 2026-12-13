@@ -378,10 +378,11 @@ func hostCPULane(in Input, h HostInput) HostResult {
 			res.Note += " The busiest process was " + res.TopProcess + "."
 		}
 	case coreOnset != nil:
-		res.Lanes["H1"] = Yes
-		res.Onset = coreOnset
+		// Unknown, not Yes: one busy core under a low total is often an ordinary single-threaded job (a backup, a scan), so it
+		// rules out "the host was idle" without proving contention (fresh review of R-08).
+		res.Lanes["H1"] = Unknown
 		res.TopProcess = topProcess(inc, minutes, func(m time.Time) bool { return inc[m].pegged() })
-		res.Note = fmt.Sprintf("One processor stayed at about %.0f%% from %s while the machine total stayed under %.0f%%: a single-threaded program, or interrupts landing on one core.", maxCore, fmtT(*coreOnset), hostCPUFlat)
+		res.Note = fmt.Sprintf("One processor stayed at about %.0f%% from %s while the machine total stayed under %.0f%%: a single-threaded program, or interrupts landing on one core, so the host cannot be read as idle.", maxCore, fmtT(*coreOnset), hostCPUFlat)
 		if res.TopProcess != "" {
 			res.Note += " The busiest process was " + res.TopProcess + "."
 		}
@@ -444,6 +445,7 @@ func hostEventLanes(res *HostResult, w Window, ss []HostSample) {
 		}
 	}
 	recycles := poolRecycleRise(ss, w)
+	// H3 is grey in Release 1 (decision A26, catalog.go): this lane shows the evidence, but evaluateOne keeps the verdict grey.
 	if h3.n > 0 || recycles > 0 {
 		res.Lanes["H3"] = Yes
 		switch {

@@ -130,7 +130,7 @@ func TestR08_PortExhaustionOrDNSTimeoutLightsH4(t *testing.T) {
 	}
 }
 
-func TestR08_OneCorePeggedUnderLowTotalLightsH1(t *testing.T) {
+func TestR08_OneCorePeggedUnderLowTotalIsNotFlat(t *testing.T) {
 	from := hostT0.Add(40 * time.Minute)
 	ss := calmWith(func(s *HostSample) {
 		v := 30.0
@@ -140,8 +140,8 @@ func TestR08_OneCorePeggedUnderLowTotalLightsH1(t *testing.T) {
 		s.MaxCorePct = &v
 	})
 	res := HostLane(hostInput(), hostH(ss))
-	if res.Lanes["H1"] != Yes || res.Onset == nil || !res.Onset.Equal(from) {
-		t.Fatalf("H1 = %v onset %v (%s)", res.Lanes["H1"], res.Onset, res.Note)
+	if res.Lanes["H1"] != Unknown || !strings.Contains(res.Note, fmtT(from)) {
+		t.Fatalf("H1 = %v (%s)", res.Lanes["H1"], res.Note)
 	}
 	// One pegged minute is not a run: the host is not called flat either.
 	ss = calmWith(func(s *HostSample) {
