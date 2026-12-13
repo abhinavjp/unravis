@@ -16,9 +16,11 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
@@ -157,6 +159,24 @@ var (
 )
 
 type diskSpaceError struct{ error }
+
+// ioWhy names why a local file step failed in fixed words. The error text itself is never repeated: it holds the path on this PC and
+// the account name, and a note travels to the screen, the command line and the AI tools.
+func ioWhy(err error) string {
+	var en syscall.Errno
+	var ds diskSpaceError
+	switch {
+	case errors.As(err, &ds):
+		return ds.Error() // our own sentence: sizes only, no path
+	case errors.Is(err, syscall.ENOSPC), runtime.GOOS == "windows" && errors.As(err, &en) && (en == 112 || en == 39): // ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL
+		return "the disk is full"
+	case errors.Is(err, os.ErrPermission):
+		return "access was denied"
+	case errors.Is(err, os.ErrNotExist):
+		return "the folder or file was not found"
+	}
+	return "the system gave an error"
+}
 
 // Run copies the planned files into StagingDir/JobID. Raw server text never touches the disk: each line is scrubbed first.
 func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt Options) (Result, error) {
@@ -592,12 +612,12 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 				m, werr := bw.WriteString(clean + "\n")
 				outBytes += int64(m)
 				if werr != nil {
-					return fail("disk", "Could not write to the staging folder: "+werr.Error())
+					return fail("disk", "Could not write to the staging folder ("+ioWhy(werr)+").")
 				}
 			}
 			if sinceCP >= checkpointEvery {
 				if err := checkpoint(); err != nil {
-					return fail("disk", "Could not save progress: "+err.Error())
+					return fail("disk", "Could not save progress ("+ioWhy(err)+").")
 				}
 			}
 		}
@@ -606,10 +626,10 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 		}
 	}
 	if err := bw.Flush(); err != nil {
-		return fail("disk", "Could not write to the staging folder: "+err.Error())
+		return fail("disk", "Could not write to the staging folder ("+ioWhy(err)+").")
 	}
 	if err := part.Sync(); err != nil {
-		return fail("disk", "Could not write to the staging folder: "+err.Error())
+		return fail("disk", "Could not write to the staging folder ("+ioWhy(err)+").")
 	}
 	part.Close() //nolint:errcheck,gosec // best-effort cleanup, nothing to do on failure
 
@@ -622,7 +642,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 		if ctx.Err() != nil {
 			return j.stopped(ctx, fr, "")
 		}
-		fr.Note = "The copy could not be checked against the server: " + err.Error()
+		fr.Note = "The copy could not be checked against the server (the server did not give its check value)."
 	} else {
 		fr.ServerDigest = d
 		fr.Verified = strings.EqualFold(d, fr.SHA256)
@@ -657,7 +677,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 	}
 	_ = os.Remove(finalPath)
 	if err := os.Rename(partPath, finalPath); err != nil {
-		return fail("disk", "Could not finish the staged file: "+err.Error())
+		return fail("disk", "Could not finish the staged file ("+ioWhy(err)+").")
 	}
 	fr.Status = statusDone
 	st.ScrubRev = scrubRev
