@@ -20,7 +20,8 @@
 .PARAMETER Repo        GitHub repository (default abhinavjp/unravis).
 .PARAMETER RepoFolder  The checkout whose git folder holds the stored passes: the one Release.ps1 and Promote-Develop.ps1 run from.
 .PARAMETER Commit      Commit to verify (default: the newest develop commit whose ci.yml push run succeeded).
-.PARAMETER WorkTree    Private work tree (default D:\Scratch\verify-ahead\wt). Created and removed by this script.
+.PARAMETER WorkTree    Private work tree (default %LOCALAPPDATA%\Unravis\release\verify-ahead\wt: under the same folder tree as a release's work trees, so the
+                       Playwright the specs use is found the same way, in %LOCALAPPDATA%\node_modules). Created and removed by this script.
 .PARAMETER NodeDir     Folder of the pinned node.exe (default D:\Scratch\node-dl\x\node-v22.23.5-win-x64), put first on PATH.
 .PARAMETER Force       Run again even when this commit was verified before (the stored passes still make the checks themselves instant).
 .PARAMETER DryRun      Say what would run; change nothing.
@@ -30,7 +31,7 @@ param(
     [string]$Repo = 'abhinavjp/unravis',
     [string]$RepoFolder = '',
     [string]$Commit = '',
-    [string]$WorkTree = 'D:\Scratch\verify-ahead\wt',
+    [string]$WorkTree = '',
     [string]$NodeDir = 'D:\Scratch\node-dl\x\node-v22.23.5-win-x64',
     [switch]$Force,
     [switch]$DryRun
@@ -79,13 +80,14 @@ if ($MyInvocation.InvocationName -ne '.') {
         if ($LASTEXITCODE -ne 0) { throw "$($sha.Substring(0,8)) is not on origin/develop" }
         $record = $null; if (Test-Path -LiteralPath $recordFile) { try { $record = Get-Content -LiteralPath $recordFile -Raw | ConvertFrom-Json } catch { $record = $null } }
         if ((Get-VerifyAheadDecision $record $sha ([bool]$Force)) -eq 'none') { Write-VerifyLine "$($sha.Substring(0,8)) already verified (tree $($record.finalTree.Substring(0,12)))"; exit 0 }
-        if ($DryRun) { Write-VerifyLine "would verify $($sha.Substring(0,8)) in $WorkTree"; exit 0 }
+        if ($DryRun) { Write-VerifyLine "would verify $($sha.Substring(0,8))"; exit 0 }
 
         (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
         $env:PATH = "$NodeDir;$env:PATH"
         $nodeVersion = "$(node --version)".Trim()
         if ($nodeVersion -ne 'v22.23.5') { throw "node is $nodeVersion; the web files are built with v22.23.5 (NodeDir)" }
         $clock = [Diagnostics.Stopwatch]::StartNew()
+        if (-not $WorkTree) { $WorkTree = Join-Path $env:LOCALAPPDATA 'Unravis\release\verify-ahead\wt' }
 
         # 1. a private work tree of the commit, hooks off (a hook of the shared clone must not run here).
         if (Test-Path -LiteralPath $WorkTree) { git -C $folder worktree remove --force $WorkTree 2>&1 | Out-Null; Remove-Item -LiteralPath $WorkTree -Recurse -Force -ErrorAction SilentlyContinue }
@@ -96,14 +98,13 @@ if ($MyInvocation.InvocationName -ne '.') {
         $wtMade = $true
 
         # 2. the generated web files, as the promotion makes them, committed locally so the tree is the tree a release will judge.
-        foreach ($d in 'web', 'tools/e2e') {
-            Push-Location (Join-Path $WorkTree $d)
-            try {
-                & npm ci --prefer-offline --no-audit --no-fund 2>&1 | Out-Null
-                if ($LASTEXITCODE -ne 0) { throw "npm ci failed in $d" }
-                if ($d -eq 'web') { & npm run build 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'npm run build failed in web' } }
-            } finally { Pop-Location }
-        }
+        Push-Location (Join-Path $WorkTree 'web')
+        try {
+            & npm ci --prefer-offline --no-audit --no-fund 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed in web' }
+            & npm run build 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'npm run build failed in web' }
+        } finally { Pop-Location }
         $buildSecs = [int]$clock.Elapsed.TotalSeconds
         & git -C $WorkTree add -A -- @script:Gen
         git -C $WorkTree -c core.hooksPath=NUL -c user.name=verify-ahead -c user.email=verify-ahead@localhost -c commit.gpgsign=false commit --quiet --allow-empty -m "Rebuild web files for promotion (verify-ahead, local only)" 2>&1 | Out-Null
