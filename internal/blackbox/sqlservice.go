@@ -340,8 +340,9 @@ func readSQLInstallMarker(path string) (string, error) {
 // readSQLInstallRecord reads the whole install record (SEC-6 needs the settings
 // file the grant was applied to). The folder rules are unchanged, so enable-sql
 // still fails closed exactly as SEC-3 decided it. A settings path that is not a
-// usable absolute path is dropped rather than trusted: remove-sql then revokes
-// the program's own entries and touches nothing on a path it cannot name.
+// usable local absolute path (including UNC paths) is dropped rather than
+// trusted: remove-sql then revokes the program's own entries and touches nothing
+// on a path it cannot name.
 func readSQLInstallRecord(path string) (sqlInstallRecord, error) {
 	var rec sqlInstallRecord
 	raw, err := os.ReadFile(path)
@@ -351,13 +352,77 @@ func readSQLInstallRecord(path string) (sqlInstallRecord, error) {
 	if err := json.Unmarshal(raw, &rec); err != nil {
 		return rec, err
 	}
-	if strings.TrimSpace(rec.Folder) == "" || !filepath.IsAbs(rec.Folder) {
+	if strings.TrimSpace(rec.Folder) == "" || !filepath.IsAbs(rec.Folder) || isUNCPath(rec.Folder) {
 		return rec, errors.New("blackbox: the SQL install record names no usable folder")
 	}
-	if !filepath.IsAbs(rec.Config) {
+	if !filepath.IsAbs(rec.Config) || isUNCPath(rec.Config) {
 		rec.Config = ""
 	}
 	return rec, nil
+}
+
+// isUNCPath reports whether p begins with a UNC prefix (\\server\share or
+// //server/share), ignoring leading whitespace (BL-1105).
+func isUNCPath(p string) bool {
+	s := strings.TrimSpace(p)
+	return strings.HasPrefix(s, `\\`) || strings.HasPrefix(s, `//`)
+}
+
+// SQLInstallRecordReadable reports whether sql-install.json in programDir
+// exists and passes readSQLInstallRecord (BL-1105). Callers that want to warn
+// only on a corrupt or unreadable record should check os.Stat first.
+func SQLInstallRecordReadable(programDir string) bool {
+	if strings.TrimSpace(programDir) == "" {
+		return false
+	}
+	_, err := readSQLInstallRecord(sqlInstallMarkerPath(programDir))
+	return err == nil
+}
+
+var (
+	errReparseInChain = errors.New("blackbox: refusing a reparse point in the target path chain")
+	errReparseTarget  = errors.New("blackbox: refusing a reparse point as the target path")
+	errAncestorNotDir = errors.New("blackbox: the target path chain contains a non-directory")
+)
+
+// checkNoReparseChain walks every ancestor of path and path itself using probe,
+// which reports (isReparse, isDir, err) without following links. Ancestors are
+// walked top-down so a dangling reparse point in an ancestor is refused before
+// a missing child beneath it can look nonexistent. It does not touch the
+// filesystem directly, so it can be tested with a fake probe on every platform
+// (BL-1105).
+func checkNoReparseChain(path string, probe func(string) (reparse, isDir bool, err error)) error {
+	path = filepath.Clean(path)
+	if !filepath.IsAbs(path) {
+		return errors.New("blackbox: the target path must be absolute")
+	}
+	var ancestors []string
+	for p := filepath.Dir(path); ; p = filepath.Dir(p) {
+		ancestors = append(ancestors, p)
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	for i := len(ancestors) - 1; i >= 0; i-- {
+		reparse, isDir, err := probe(ancestors[i])
+		if err != nil {
+			return err
+		}
+		if reparse {
+			return errReparseInChain
+		}
+		if !isDir {
+			return errAncestorNotDir
+		}
+	}
+	reparse, _, err := probe(path)
+	if err != nil {
+		return err
+	}
+	if reparse {
+		return errReparseTarget
+	}
+	return nil
 }
 
 // verifySQLConfigFile asks the Env's ACL reader to prove configPath is

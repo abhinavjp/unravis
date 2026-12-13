@@ -154,6 +154,16 @@ func lockAdminOnlyFile(path string) error {
 	return writeOwnerAndProtectedDACL(path, owner, dacl)
 }
 
+// winFileProbe reports whether path is a reparse point or a directory using
+// Win32 GetFileAttributes, which does not follow symbolic links or junctions.
+func winFileProbe(path string) (reparse, isDir bool, err error) {
+	attrs, err := fileAttributes(path)
+	if err != nil {
+		return false, false, err
+	}
+	return attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0, attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0, nil
+}
+
 // refuseSettingsFileChain is the path half of the settings-file proof: the path
 // is absolute, the whole ancestor chain is real directories with no reparse
 // point (a junction could redirect the privileged service at another file), and
@@ -161,32 +171,24 @@ func lockAdminOnlyFile(path string) error {
 // nothing, so the lock runs it before its descriptor write.
 func refuseSettingsFileChain(path string) error {
 	path = filepath.Clean(path)
-	if !filepath.IsAbs(path) {
-		return fmt.Errorf("blackbox: the settings file path must be absolute")
-	}
-	// The whole ancestor chain must be free of reparse points (a junction could
-	// redirect the privileged service at another file) and be real directories.
-	for p := filepath.Dir(path); ; p = filepath.Dir(p) {
-		attrs, err := fileAttributes(p)
-		if err != nil {
-			return err
-		}
-		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+	if err := checkNoReparseChain(path, winFileProbe); err != nil {
+		switch {
+		case errors.Is(err, errReparseInChain):
 			return fmt.Errorf("blackbox: refusing a reparse point in the settings file chain")
-		}
-		if attrs&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+		case errors.Is(err, errReparseTarget):
+			return fmt.Errorf("blackbox: refusing a reparse point as the settings file")
+		case errors.Is(err, errAncestorNotDir):
 			return fmt.Errorf("blackbox: the settings file chain contains a non-directory")
-		}
-		if filepath.Dir(p) == p {
-			break
+		default:
+			if !filepath.IsAbs(path) {
+				return fmt.Errorf("blackbox: the settings file path must be absolute")
+			}
+			return err
 		}
 	}
 	attrs, err := fileAttributes(path)
 	if err != nil {
 		return err
-	}
-	if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return fmt.Errorf("blackbox: refusing a reparse point as the settings file")
 	}
 	if attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
 		return fmt.Errorf("blackbox: the settings file is a directory")
@@ -1016,10 +1018,31 @@ func revokeSQLLaunchGrants(grants []sqlLaunchGrant) error {
 		dirty   bool
 	}
 	byPath := make(map[string]*target, len(grants))
+	skipped := make(map[string]bool, len(grants))
 	var order []string
+	var reparseErr error
 	for _, gr := range grants {
+		if skipped[gr.Path] {
+			continue
+		}
 		t := byPath[gr.Path]
 		if t == nil {
+			// BL-1105: refuse any target whose path or ancestor chain contains
+			// a reparse point (symlink/junction) before reading or writing its ACL.
+			if err := checkNoReparseChain(gr.Path, winFileProbe); err != nil {
+				if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+					skipped[gr.Path] = true
+					continue
+				}
+				if errors.Is(err, errReparseInChain) || errors.Is(err, errReparseTarget) || errors.Is(err, errAncestorNotDir) {
+					skipped[gr.Path] = true
+					if reparseErr == nil {
+						reparseErr = errors.New("blackbox: refusing to revoke launch permissions on a link or reparse point path")
+					}
+					continue
+				}
+				return err
+			}
 			list, err := describeACEs(gr.Path, "the SQL launch grant target")
 			if err != nil {
 				// The object is gone (a replaced program folder, an already
@@ -1027,6 +1050,7 @@ func revokeSQLLaunchGrants(grants []sqlLaunchGrant) error {
 				// nothing left to revoke. Any other read failure is returned:
 				// unknown is never treated as an empty access list.
 				if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+					skipped[gr.Path] = true
 					continue
 				}
 				return err
@@ -1059,7 +1083,7 @@ func revokeSQLLaunchGrants(grants []sqlLaunchGrant) error {
 			return err
 		}
 	}
-	return nil
+	return reparseErr
 }
 
 // dropGrantACEs returns the entries of a read list that survive revoking want and
