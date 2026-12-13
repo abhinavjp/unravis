@@ -289,6 +289,15 @@ func (m *Manifest) normalize() {
 // ReadManifest reads the manifest of a recordings folder, for readers.
 func ReadManifest(dir string) (Manifest, error) { return readManifest(dir) }
 
+// LatestRun returns the last run entry the store wrote, or false when the manifest has no runs.
+// The store closes or crash-marks the last entry and appends a new one for each start, so the last entry is the latest run even when the clock was stepped back.
+func (m Manifest) LatestRun() (RunEntry, bool) {
+	if len(m.Runs) == 0 {
+		return RunEntry{}, false
+	}
+	return m.Runs[len(m.Runs)-1], true
+}
+
 // sortFiles orders entries oldest first.
 func sortFiles(files []FileEntry) {
 	sort.Slice(files, func(i, j int) bool { return files[i].Hour.Before(files[j].Hour) })
