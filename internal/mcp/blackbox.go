@@ -73,7 +73,7 @@ const (
 		"Flags are lines named flagReset, flagRollover, flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in that reading, no point means it did not. " +
 		"Counts are per reading, covering the seconds the iisLog.coverSec line gives, never one request. " +
 		"Give iisLog.W3SVC<id>, for example iisLog.W3SVC1, to read one site: its lines and the group's own lines come back. A site name is not accepted, and a site with no readings in the window is refused with the ids of the sites that have readings. With plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines."
-	bbHTTPDoc = "http is HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded; it has one set of lines per app pool, named by the pool."
+	bbHTTPDoc = "http is HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded; it has one set of lines per app pool, named by the pool. Pools that were not running at some point of the window, or whose worker failure totals rose in it, come first, so the line limit keeps them."
 )
 
 // bbAppDoc is what the tool says about the five groups added in contract 8 (the command line help says the same).
@@ -852,7 +852,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	if err := bbIISCheckSites(set, in.Lines); err != nil {
 		return nil, err
 	}
-	lines, dropped := make([]BlackboxLine, 0, bbMaxLines), false
+	chosen := make([]BlackboxLine, 0, len(in.Lines))
 	for _, l := range in.Lines {
 		sqlSelected := l.Group == "sqlDmv" && (set["sqlDmv.health"] && strings.HasPrefix(l.Key, "sqlDmv.health.") ||
 			set["sqlDmv.qhash"] && strings.HasPrefix(l.Key, "sqlDmv.qhash."))
@@ -860,9 +860,12 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 		if l.Group == "iisLog" {
 			selected = bbIISSelected(set, l.Key)
 		}
-		if !selected {
-			continue
+		if selected {
+			chosen = append(chosen, l)
 		}
+	}
+	lines, dropped := make([]BlackboxLine, 0, bbMaxLines), false
+	for _, l := range bbPoolsNeedingAttentionFirst(chosen) {
 		if len(lines) == bbMaxLines {
 			dropped = true
 			break
@@ -897,6 +900,88 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 		out["hostName"] = name
 	}
 	return out, nil
+}
+
+// bbPoolRunning is the APP_POOL_WAS state code commonly published for a running pool (unverified on a live server, BL-1153).
+const bbPoolRunning = 3
+
+// bbPoolFailureFields are the APP_POOL_WAS totals whose step up inside the window is a failure.
+var bbPoolFailureFields = []string{"workerFailures", "workerStartupFailures", "workerPingFailures"}
+
+// bbPoolsNeedingAttentionFirst moves the http lines of pools that need attention ahead of the other pools, so the 40-line cap
+// keeps them (review R-05): a pool whose state code was anything but running at any point of the window, or whose failure
+// totals stepped up in it. The http group's own lines stay first, the pools keep name order within each rank, the lines of a
+// pool stay together, and every line of any other group keeps its place.
+func bbPoolsNeedingAttentionFirst(lines []BlackboxLine) []BlackboxLine {
+	poolOf := func(key string) string {
+		rest, ok := strings.CutPrefix(key, "http.")
+		if !ok {
+			return ""
+		}
+		i := strings.LastIndex(rest, ".")
+		if i <= 0 {
+			return ""
+		}
+		return rest[:i]
+	}
+	attention := map[string]bool{}
+	for _, l := range lines {
+		pool := poolOf(l.Key)
+		if pool == "" || l.Group != "http" {
+			continue
+		}
+		field := l.Key[len("http.")+len(pool)+1:]
+		lo, hi, seen := 0.0, 0.0, false
+		for _, p := range l.Points {
+			if len(p) < 4 {
+				continue
+			}
+			if !seen || p[2] < lo {
+				lo = p[2]
+			}
+			if !seen || p[3] > hi {
+				hi = p[3]
+			}
+			seen = true
+		}
+		switch {
+		case !seen:
+		case field == "poolState" && (lo != bbPoolRunning || hi != bbPoolRunning):
+			attention[pool] = true
+		case slices.Contains(bbPoolFailureFields, field) && hi > lo:
+			attention[pool] = true
+		}
+	}
+	if len(attention) == 0 {
+		return lines
+	}
+	var first, rest []BlackboxLine
+	start := -1 // where the pool lines begin, after the http group's own lines
+	for i, l := range lines {
+		if l.Group != "http" || poolOf(l.Key) == "" {
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+		if attention[poolOf(l.Key)] {
+			first = append(first, l)
+		} else {
+			rest = append(rest, l)
+		}
+	}
+	out := make([]BlackboxLine, 0, len(lines))
+	for i, l := range lines {
+		if i == start {
+			out = append(out, first...)
+			out = append(out, rest...)
+		}
+		if l.Group == "http" && poolOf(l.Key) != "" {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 // bbGaps cleans the recorder's own gaps: UTC times, the cause text capped, and a citable id on each.

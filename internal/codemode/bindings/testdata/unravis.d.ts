@@ -1,4 +1,4 @@
-// schema_sha256: 27412cf8a704c6289a4c25f31f33336720a501532e619e41f1049222bdcba407
+// schema_sha256: 422fe0e26e6371a3b693eae420f3a5e631a5000bdad5773ceb9f42029be02d24
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2057,12 +2057,14 @@ declare namespace unravis {
      * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http is
      * HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits
      * (current count and per-second rate), where recorded; it has one set of lines per app pool, named by
-     * the pool. redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB
-     * operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes,
-     * rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned.
-     * Row-level slow-log and operation lists are not part of them (blackbox_get_events serves the slow
-     * Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A
-     * group the recorder did not read in the window has no lines. processes adds the per-process lists.
+     * the pool. Pools that were not running at some point of the window, or whose worker failure totals
+     * rose in it, come first, so the line limit keeps them. redis, mongo, mongoOps, sqlLog and
+     * extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of
+     * the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as
+     * names, addresses and messages is never returned. Row-level slow-log and operation lists are not part
+     * of them (blackbox_get_events serves the slow Redis commands, Redis latency spikes and MongoDB
+     * operations as names, times and durations only). A group the recorder did not read in the window has
+     * no lines. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
     groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | string)[];
