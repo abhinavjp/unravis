@@ -71,7 +71,7 @@ test('FID-5 the Redis detail does not say "Not found" while its card says the re
   for (const card of [silent, unread]) {
     assert.notEqual(card.word, 'Not read');
     const say = detailSay(card, item({ freePercent: 57 }), pc, 'setup', 'on');
-    assert.match(say, /has not reported on Redis yet/);
+    assert.equal(say, card.note);
     assert.doesNotMatch(say, /Not found/);
   }
 });
