@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "parity-call-trace",
+  "title": "GAP-08 (BL-610): call trace on the CLI, MCP and Code Mode (audit_get_call_trace, unravis call trace)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-08 (BL-610): call trace on the CLI, MCP and Code Mode (audit_get_call_trace, unravis call trace)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-call-trace\",\"thread\":null,\"backlog\":[\"BL-610\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-call-trace",
+    "thread": null,
+    "backlog": [
+      "BL-610"
+    ]
+  }
+}
