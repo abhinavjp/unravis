@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<!--
+  Visual style: calm one-column modal, one primary action, outlined secondary, ADHD-friendly low-density.
+  Prototype only: no password is read, stored or sent.
+
+  What this is: a throwaway design prototype of the "Place a Blackbox on this PC" MongoDB / Redis login dialog,
+  for a "Just me" install where Windows must approve one administrator step before the recorder can start.
+  Research note: docs/prototypes/research/elevate-on-demand-dialog.md
+
+  How to use: the bar above the dialog jumps to any state. The dialog itself works by clicking its own buttons:
+  Start recording -> Windows is asking -> (use the "pretend to be Windows" box beside it) -> Done.
+  Keys: Esc = Cancel while waiting, closes the dialog otherwise. F6 jumps between the bar and the dialog.
+  Prototype-only parts (not in the real app): the bar, the "pretend to be Windows" box, and Test only always passing.
+  The wait is 2 minutes here, the same as the real Windows wait; "Do not answer" in the box beside the dialog runs it out at once.
+  The "blocked today" state quotes the old wording on purpose, so it is the one place that uses the old words.
+-->
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MongoDB login handover - prototype</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#eef1ee; --bar:#dfe6e2; --surface:#ffffff; --text:#18211d; --muted:#4d5b55;
+  --line:#b9c4be; --soft:#dfe5e1; --btn-line:#4d5b55; --input-line:#6f7f78; --input-bg:#ffffff;
+  --brand:#0f6b4f; --on-brand:#ffffff; --brand-text:#0f6b4f; --focus:#0b57d0;
+  --warn-bg:#fff4dc; --warn-tx:#6b4200; --danger-bg:#fdeceb; --danger-tx:#9b1c1c;
+  --ok-bg:#e6f4ee; --ok-tx:#0b5640; --info-bg:#eaf1fb; --info-tx:#123a6b;
+  --scrim:rgba(24,33,29,.35); --hover:rgba(24,33,29,.06); --shadow:0 8px 30px rgba(24,33,29,.18);
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0d1210; --bar:#080c0a; --surface:#18201d; --text:#e7eee9; --muted:#aab8b1;
+  --line:#4a5a53; --soft:#2a3631; --btn-line:#8a9b93; --input-line:#7f918a; --input-bg:#101714;
+  --brand:#3fb68f; --on-brand:#06150f; --brand-text:#5fd0a8; --focus:#8ab4ff;
+  --warn-bg:#3a2d10; --warn-tx:#ffd98a; --danger-bg:#3d1a1a; --danger-tx:#ffb4ac;
+  --ok-bg:#123227; --ok-tx:#8fe0c0; --info-bg:#14263d; --info-tx:#bcd6ff;
+  --scrim:rgba(0,0,0,.45); --hover:rgba(255,255,255,.08); --shadow:0 8px 30px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:var(--bg);color:var(--text);
+  font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.ic{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* prototype bar (outside the dialog) */
+.bar{flex:none;background:var(--bar);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.bar-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.bar-label{color:var(--muted);font-weight:600}
+.grp{display:flex;flex-wrap:wrap;gap:4px}
+.pb{background:transparent;border:1px solid var(--btn-line);border-radius:6px;padding:3px 10px;font-size:13px;cursor:pointer;min-height:28px}
+.pb:hover{background:var(--hover)}
+.pb[aria-pressed="true"]{background:var(--ok-bg);color:var(--ok-tx);border-color:var(--brand-text);font-weight:700}
+.theme{margin-left:auto}
+.bar-note{margin:0;color:var(--muted)}
+.bar-note .link{font-size:13px}
+
+/* stage */
+.stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--bg)}
+.stage.modal::before{content:"";position:absolute;inset:0;background:var(--scrim);z-index:1}
+.backdrop{position:absolute;inset:0;padding:24px;z-index:0}
+.backdrop h1{margin:0 0 6px;font-size:22px;font-weight:650}
+.backdrop p{margin:0 0 14px;color:var(--muted);max-width:56ch}
+.overlay{position:absolute;inset:0;z-index:2;overflow:auto;display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;align-content:flex-start;gap:20px;padding:14px 24px}
+.dialog{position:relative;flex:0 1 640px;max-width:640px;min-width:0;max-height:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.dlg-head{flex:none;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 20px;border-bottom:1px solid var(--soft)}
+.where{display:flex;align-items:baseline;gap:8px;flex:1;min-width:0}
+.where strong{font-size:15px}
+.where span{color:var(--muted);font-size:13px}
+.x{background:transparent;border:0;border-radius:6px;width:36px;height:36px;display:grid;place-items:center;cursor:pointer;color:var(--text)}
+.x:hover{background:var(--hover)}
+.x .ic{width:20px;height:20px}
+.dlg-body{flex:1 1 auto;min-height:0;overflow:auto;padding:10px 20px 8px;display:flex;flex-direction:column;gap:10px}
+.title-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.title-row h2{margin:0;font-size:21px;font-weight:650}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 10px 2px 8px;font-size:13px;font-weight:600}
+.chip.neutral{color:var(--muted)}
+.chip.needs{background:var(--warn-bg);color:var(--warn-tx);border-color:var(--warn-tx)}
+.chip.rec{background:var(--ok-bg);color:var(--ok-tx);border-color:var(--ok-tx)}
+.help{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--btn-line);background:transparent;font-weight:700;font-size:14px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.help:hover{background:var(--hover)}
+.help-text{margin:0;padding:8px 0;border-top:1px solid var(--soft);border-bottom:1px solid var(--soft);color:var(--muted);font-size:14px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.fields{display:flex;flex-direction:column;gap:10px}
+.f{display:flex;flex-direction:column;gap:4px}
+.f label.l{font-weight:600;font-size:14px}
+.f input[type=text],.f input[type=password],.f select{width:100%;height:36px;padding:0 10px;border:1px solid var(--input-line);border-radius:6px;background:var(--input-bg)}
+.f input:disabled,.f select:disabled{opacity:.7}
+.f input[aria-invalid="true"]{border-color:var(--danger-tx);border-width:2px}
+.hint{margin:0;font-size:13px;color:var(--muted)}
+.warnline{color:var(--danger-tx);font-weight:600}
+.tick{display:inline-flex;align-items:center;gap:8px;font-size:14px;margin-top:2px;width:max-content}
+.tick input{width:18px;height:18px;margin:0;accent-color:var(--brand)}
+.assure{display:flex;align-items:flex-start;gap:10px;color:var(--text);font-size:14px}
+.assure .ic{color:var(--brand-text);width:1.4em;height:1.4em;margin-top:1px}
+.assure p{margin:0}
+.link{background:none;border:0;padding:0;color:var(--brand-text);text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:14px;border-radius:3px}
+.how{margin:8px 0 0 30px;padding:0;list-style:none;border-top:1px solid var(--soft)}
+.how li{padding:7px 0;border-bottom:1px solid var(--soft);font-size:14px}
+
+/* status zone + footer */
+.zone{flex:none;border-top:1px solid var(--soft)}
+.zone.waiting{background:var(--info-bg);color:var(--info-tx)}
+.live:empty{display:none}
+.live{padding:12px 20px 0;display:flex;flex-direction:column;gap:10px}
+.msg{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:6px;animation:fade .15s ease-out}
+.msg .ic{width:1.4em;height:1.4em;margin-top:1px}
+.msg p{margin:0}
+.m-title{font-weight:650}
+.m-body{font-size:14px}
+.msg.warn{background:var(--warn-bg);color:var(--warn-tx)}
+.msg.danger{background:var(--danger-bg);color:var(--danger-tx)}
+.msg.ok{background:var(--ok-bg);color:var(--ok-tx)}
+.msg.info{background:transparent;color:var(--info-tx);padding-left:0;padding-right:0}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 20px 14px}
+.foot:empty{display:none}
+.foot .back{margin-right:auto}
+.count{margin-right:auto;font-weight:600}
+.btn{min-height:40px;padding:0 16px;border-radius:6px;border:1.5px solid var(--btn-line);background:transparent;cursor:pointer;font-weight:600}
+.btn:hover:not(:disabled){background:var(--hover)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08);background:var(--brand)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.strip{flex:none;margin:0;padding:12px 20px;background:var(--danger-bg);color:var(--danger-tx);border-radius:0 0 9px 9px;display:flex;gap:10px;align-items:flex-start}
+.strip p{margin:0;font-size:14px}
+.strip .ic{width:1.4em;height:1.4em;margin-top:1px}
+
+/* pretend-to-be-Windows box (prototype only) */
+.sim{position:relative;flex:0 0 260px;max-width:100%;background:var(--surface);border:1px dashed var(--btn-line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.sim-btns{display:flex;flex-direction:column;gap:8px}
+.sim h3{margin:0;font-size:14px}
+.sim p{margin:0;font-size:13px;color:var(--muted)}
+.sim .btn{min-height:36px;font-size:14px;text-align:left;padding:4px 12px}
+
+@media (max-width:700px){
+  .bar-row.states{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+  .bar-row.states .grp{flex-wrap:nowrap}
+  .pb{white-space:nowrap;flex:none}
+  .stage.modal::before{display:none}
+  .overlay{padding:0;gap:0;flex-direction:column;flex-wrap:nowrap;justify-content:flex-start}
+  .dialog{flex:1 1 0;max-width:none;width:100%;min-height:0;border:0;border-radius:0;box-shadow:none}
+  .strip{border-radius:0}
+  .sim{order:-1;flex:none;width:100%;border-radius:0;border-width:0 0 1px;padding:8px 12px;gap:4px}
+  .sim p{display:none}
+  .sim-btns{flex-direction:row;overflow-x:auto;padding-bottom:4px}
+  .sim .btn{flex:none;white-space:nowrap;min-height:36px}
+  .btn{min-height:44px}
+  .x{width:44px;height:44px}
+  .help{width:36px;height:36px}
+  .tick{min-height:44px}
+  .overlay{overflow:auto}
+  .dialog{flex:1 0 auto;max-height:none}
+  .dlg-body{overflow:visible}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.4-3 7.7-7 9.5-4-1.8-7-5.1-7-9.5V6l7-3z"/><path d="M9 12l2.2 2.2L15.2 10"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3L12 4z"/><path d="M12 10v4"/><path d="M12 17.2h.01"/></symbol>
+  <symbol id="i-bad" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+</svg>
+
+<header class="bar" id="bar" aria-label="Prototype controls">
+  <div class="bar-row states">
+    <span class="bar-label" title="F6 jumps between this bar and the dialog">States</span>
+    <div class="grp" role="group" aria-label="Dialog state" id="stateGrp"></div>
+  </div>
+  <div class="bar-row">
+    <div class="grp" role="group" aria-label="Which login" id="kindGrp">
+      <button type="button" class="pb" data-kind="mongo" aria-pressed="true">Mongo</button>
+      <button type="button" class="pb" data-kind="redis" aria-pressed="false">Redis</button>
+    </div>
+    <div class="grp" role="group" aria-label="Where Unravis runs" id="whereGrp">
+      <button type="button" class="pb" data-where="pc" aria-pressed="true">This PC</button>
+      <button type="button" class="pb" data-where="server" aria-pressed="false">Server over remote desktop</button>
+    </div>
+    <button type="button" class="pb theme" id="theme" aria-pressed="false">Dark theme</button>
+  </div>
+  <p class="bar-note" id="barNote" hidden>This is today's dialog, for comparison only. <button type="button" class="link" data-state="ready">See the new dialog</button></p>
+</header>
+
+<main class="stage" id="stage">
+  <div class="backdrop" id="backdrop" aria-hidden="true">
+    <h1 id="bdTitle">Start an investigation</h1>
+    <p id="bdText" hidden></p>
+    <button type="button" class="btn" id="reopen" hidden></button>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <section class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+      <div class="dlg-head">
+        <div class="where"><strong>LocalPC</strong><span id="whereText">This PC</span></div>
+        <button type="button" class="x" data-act="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+
+      <div class="dlg-body">
+        <div class="title-row">
+          <h2 id="dlgTitle">MongoDB</h2>
+          <span class="chip neutral" id="chip"></span>
+          <button type="button" class="help" id="helpBtn" aria-expanded="false" aria-controls="helpText" aria-label="Help with this login">?</button>
+        </div>
+        <p class="help-text" id="helpText" hidden></p>
+
+        <fieldset id="fs">
+          <div class="fields">
+            <div class="f" data-mongo>
+              <label class="l" for="saved">Use a saved connection</label>
+              <select id="saved">
+                <option value="saved">uk-01-mongo.brainpayroll.co.uk</option>
+                <option value="new">Type a new connection</option>
+              </select>
+            </div>
+            <div class="f">
+              <label class="l" for="addr">Connection address</label>
+              <input type="text" id="addr" autocomplete="off" spellcheck="false" aria-describedby="addrHint">
+              <p class="hint" id="addrHint"></p>
+              <p class="hint warnline" id="addrWarn" hidden></p>
+            </div>
+            <div class="f" data-mongo>
+              <label class="l" for="tls">Encryption and server trust</label>
+              <select id="tls" aria-describedby="tlsHint">
+                <option>On: verify the certificate</option>
+                <option>On: use a certificate file</option>
+                <option>On: skip verification (advanced)</option>
+                <option>As set in the address</option>
+                <option>Off</option>
+              </select>
+              <p class="hint" id="tlsHint">Choose On unless your MongoDB uses its own certificate. Ask whoever runs it.</p>
+            </div>
+            <div class="f" data-mongo>
+              <label class="l" for="user">User name (optional)</label>
+              <input type="text" id="user" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="f">
+              <label class="l" for="pw">Password (optional)</label>
+              <input type="password" id="pw" autocomplete="off" spellcheck="false" value="not-secret">
+              <label class="tick"><input type="checkbox" id="show"> Show password</label>
+            </div>
+            <div id="assureWrap">
+              <div class="assure" id="assure">
+                <svg class="ic"><use href="#i-shield"/></svg>
+                <p>Windows will ask you to approve this once: choose Yes in the box that appears. Unravis does not keep this password. <button type="button" class="link" id="howBtn" aria-expanded="false" aria-controls="how">How is it handled?</button></p>
+              </div>
+              <ul class="how" id="how" hidden></ul>
+            </div>
+            <div class="f" data-mongo>
+              <label class="l" for="db">Login database (optional)</label>
+              <input type="text" id="db" autocomplete="off" spellcheck="false" aria-describedby="dbHint">
+              <p class="hint" id="dbHint">The database that holds this user. If you are not sure, leave it as admin.</p>
+            </div>
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="zone" id="zone">
+        <div class="live" id="live" role="status" aria-live="polite"></div>
+        <div class="foot" id="foot"></div>
+      </div>
+      <div class="strip" id="strip" hidden role="alert">
+        <svg class="ic"><use href="#i-bad"/></svg>
+        <p id="stripText"></p>
+      </div>
+    </section>
+
+    <aside class="sim" id="sim" hidden aria-label="Prototype only: pretend to be Windows">
+      <h3>Prototype only: pretend to be Windows</h3>
+      <p>Choose what happens in the Windows window.</p>
+      <div class="sim-btns">      <button type="button" class="btn" data-sim="yes">Yes, and the login works</button>
+        <button type="button" class="btn" data-sim="wrong">Yes, but the login is wrong</button>
+        <button type="button" class="btn" data-sim="no">No</button>
+        <button type="button" class="btn" data-sim="noadmin">This account cannot approve</button>
+        <button type="button" class="btn" data-sim="helper">The helper program was changed</button>
+        <button type="button" class="btn" data-sim="timeout">Do not answer, run out the time</button>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script>
+(function(){
+'use strict';
+var $=function(s,r){return (r||document).querySelector(s)};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+function ic(id){return '<svg class="ic" aria-hidden="true"><use href="#i-'+id+'"/></svg>'}
+
+var STATES=[['blocked','Blocked today'],['ready','Ready'],['how','How handled'],['waiting','Waiting'],['declined','Declined'],['noadmin','No admin'],['helper','Helper changed'],['timeout','Timed out'],['testfail','Test failed'],['done','Done']];
+var S={kind:'mongo',where:'pc',state:'ready',howOpen:false,helpOpen:false,open:true,mode:'start',secs:120,timer:null,approve:null,note:null};
+var DEF={mongo:{addr:'mongodb://uk-01-mongo.brainpayroll.co.uk:27017',user:'payroll',db:'admin'},redis:{addr:'redis://127.0.0.1:6379'}};
+
+var grp=$('#stateGrp');
+STATES.forEach(function(s){var b=document.createElement('button');b.type='button';b.className='pb';b.setAttribute('data-state',s[0]);b.setAttribute('aria-pressed','false');b.textContent=s[1];grp.appendChild(b)});
+
+function clock(n){var m=Math.floor(n/60),r=n%60;return m+':'+(r<10?'0':'')+r}
+function N(){return S.kind==='mongo'?'Mongo':'Redis'}
+function NAME(){return S.kind==='mongo'?'MongoDB':'Redis'}
+function here(){return S.where==='pc'?'this PC':'this server'}
+
+function setDefaults(){
+  var d=DEF[S.kind];
+  $('#addr').value=d.addr;
+  if(S.kind==='mongo'){$('#user').value=d.user;$('#db').value=d.db;$('#saved').value='saved';$('#tls').selectedIndex=0}
+  $('#pw').value='not-secret';
+  $('#show').checked=false;$('#pw').type='password';
+}
+
+function howLines(){
+  var h=here(), own=S.where==='pc'?'On a PC set up only for you':'On '+h;
+  return [
+    'The Blackbox is the small recorder program Unravis installs on '+h+'. Your password goes from this window straight to it, over a one-time private channel, and nowhere else.',
+    'Unravis does not keep it. It is never written to a file, a log or a command line.',
+    'Only the Blackbox keeps a protected copy on '+h+', so recording continues after you close this window. You can stop it from the status page.',
+    own+', other programs running under your own Windows account could see the password while you type it, as with any password typed here.'
+  ];
+}
+
+function msg(cls,icon,title,body){return '<div class="msg '+cls+'">'+ic(icon)+'<div><p class="m-title">'+title+'</p>'+(body?'<p class="m-body">'+body+'</p>':'')+'</div></div>'}
+
+function stripWords(){return 'Not saved. The key keeper is not set up on this machine, so the '+N()+' password cannot be handed over safely. Set it up first. Use the Unravis installer that sets up the key keeper.'}
+
+function stateMsg(){
+  var n=N();
+  switch(S.state){
+    case 'waiting':
+      if(S.approve) return msg('info','shield','Approved.','Starting the Blackbox on '+here()+'.');
+      return msg('info','shield','Windows is asking for your approval.',
+        S.where==='pc'
+          ? 'Choose Yes in the Windows box that asks to allow changes. Nothing is saved until you do. If nobody answers in 2 minutes, nothing is saved. Cancel keeps what you typed.'
+          : 'You are connected by remote desktop: choose Yes in the Windows box in this session. Nothing is saved until you do. If nobody answers in 2 minutes, nothing is saved.');
+    case 'declined': return msg('warn','warn','The Windows permission prompt was cancelled.','Nothing was changed. Your details are still here. Press Try again and choose Yes.');
+    case 'noadmin': return msg('warn','warn','This account cannot approve administrator changes.','Sign in as an administrator, or use the pack and set the Blackbox up on the server by hand. The pack is the install folder Unravis writes for an administrator.');
+    case 'helper': return msg('danger','bad','The Blackbox program is not the one that came with Unravis, so it was not started.','Nothing was changed and your login was not sent anywhere. Reinstall Unravis to restore the program, then try again. If it keeps happening, tell whoever looks after this PC.');
+    case 'timeout': return msg('warn','clock','Windows was not answered in time.','Nothing was saved. Your details are still here. Press Try again when you can answer the Windows box.');
+    case 'testfail': return msg('warn','warn',n+' refused this login.','Nothing was saved. Your details are still here. '+(S.kind==='mongo'?'Check the user name, password and login database, then try again.':'Check the password, then try again.'));
+    case 'done': return msg('ok','check','Recording started on '+here()+'.','Recording '+$('#addr').value+'. Only the Blackbox keeps a protected copy of the login. Open status shows the recording and lets you stop it.');
+  }
+  return '';
+}
+
+function render(){
+  var st=S.state, redis=S.kind==='redis';
+  $$('[data-state]',grp).forEach(function(b){
+    var k=b.getAttribute('data-state'),on;
+    if(k==='how')on=(st==='ready'&&S.howOpen);
+    else if(k==='ready')on=(st==='ready'&&!S.howOpen);
+    else on=(k===st);
+    b.setAttribute('aria-pressed',String(on));
+  });
+  $$('[data-kind]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-kind')===S.kind))});
+  $$('[data-where]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-where')===S.where))});
+  $('#barNote').hidden=(st!=='blocked');
+
+  var dlgOpen=S.open;
+  $('#overlay').hidden=!dlgOpen;
+  $('#stage').classList.toggle('modal',dlgOpen);
+  $('#backdrop').toggleAttribute('inert',dlgOpen);
+  if(S.mode==='status'){$('#bdTitle').textContent='Blackbox status';$('#bdText').hidden=false;$('#bdText').textContent='The real app opens the Blackbox status page here. This prototype stops at the dialog.';$('#reopen').textContent='Show the dialog again'}
+  else{$('#bdTitle').textContent='Start an investigation';$('#bdText').hidden=true;$('#reopen').textContent='Open the '+NAME()+' dialog'}
+  $('#reopen').hidden=dlgOpen;
+
+  $('#whereText').textContent=S.where==='pc'?'This PC':'This server';
+  $('#dlgTitle').textContent=NAME();
+  $$('[data-mongo]').forEach(function(e){e.hidden=redis});
+  $('#addrHint').textContent=redis?'For example: redis://host:6379. If you type the password below, leave it out of the address.':'For example: mongodb://host:27017. If you type the user name and password below, leave them out of the address.';
+  $('#helpText').textContent=(redis?'The Blackbox records how this Redis is doing. Ask whoever runs it if you do not know the password.':'The Blackbox records how this MongoDB is doing. Ask whoever runs it which login to use.')+' Starting it needs a Windows approval because it runs with administrator rights. Test only checks the login: it starts nothing and keeps nothing.';
+  $('#helpText').hidden=!S.helpOpen;
+  $('#helpBtn').setAttribute('aria-expanded',String(S.helpOpen));
+
+  var cls='neutral',icon='ring',txt='Not read';
+  if(st==='done'){cls='rec';icon='rec';txt='Recording'}
+  else if(st==='waiting'){cls='neutral';icon='clock';txt='Needs you'}
+  else if(st!=='ready'&&st!=='blocked'){cls='needs';icon='warn';txt='Needs you'}
+  var chip=$('#chip');chip.className='chip '+cls;chip.innerHTML=ic(icon)+'<span>'+txt+'</span>';
+
+  var lock=(st==='waiting'||st==='done');
+  $$('input,select',$('#fs')).forEach(function(e){e.disabled=lock});
+  $('#fs').hidden=(st==='done');
+  if(st==='testfail')$('#pw').setAttribute('aria-invalid','true');else $('#pw').removeAttribute('aria-invalid');
+
+  $('#assureWrap').hidden=(st==='blocked'||st==='done'||st==='waiting');
+  var how=$('#how');how.hidden=!S.howOpen;
+  how.innerHTML=howLines().map(function(l){return '<li>'+l+'</li>'}).join('');
+  $('#howBtn').setAttribute('aria-expanded',String(S.howOpen));
+
+  $('#zone').className='zone'+(st==='waiting'?' waiting':'');
+  $('#live').innerHTML=(S.note&&st!=='waiting'?'':stateMsg())+(S.note||'');
+  var f='';
+  if(st==='waiting'){
+    if(!S.approve)f='<span class="count">Waiting '+clock(S.secs)+'</span><button type="button" class="btn" data-act="cancel" id="cancel">Cancel</button>';
+  }else if(st==='done'){
+    f='<button type="button" class="btn primary" data-act="status" id="primary">Open status</button><button type="button" class="btn" data-act="close">Close</button>';
+  }else{
+    var label=(st==='ready'||st==='blocked'||st==='noadmin')?'Start recording':'Try again';
+    f='<button type="button" class="btn back" data-act="back">Back</button><button type="button" class="btn" data-act="test">Test only</button>'+
+      '<button type="button" class="btn primary" data-act="start" id="primary"'+((st==='noadmin'||st==='helper')?' disabled':'')+'>'+label+'</button>';
+  }
+  $('#foot').innerHTML=f;
+  $('#strip').hidden=(st!=='blocked');
+  $('#stripText').textContent=stripWords();
+  $('#sim').hidden=!(dlgOpen&&st==='waiting'&&!S.approve);
+}
+
+function stopTimers(){clearInterval(S.timer);S.timer=null;clearTimeout(S.approve);S.approve=null}
+function inDialog(){return $('#dialog').contains(document.activeElement)}
+
+function go(state,o){
+  var wantFocus=o&&o.focus;
+  stopTimers();S.note=null;
+  S.state=state;
+  if(state==='waiting'){
+    S.secs=120;S.waitedAt=Date.now();
+    S.timer=setInterval(function(){
+      S.secs--;
+      if(S.secs<=0){go('timeout',{focus:inDialog()});return}
+      var c=$('.count');if(c)c.textContent='Waiting '+clock(S.secs);
+    },1000);
+  }
+  if(state==='done'){$('#pw').value='';$('#show').checked=false;$('#pw').type='password'}
+  render();
+  if(wantFocus){
+    var t=state==='testfail'?$('#pw'):state==='waiting'?$('#cancel'):$('#primary');
+    if(t&&!t.disabled)t.focus();
+  }
+}
+
+function openDialog(){S.open=true;S.mode='start'}
+function closeDialog(){stopTimers();if(S.state==='waiting')S.state='ready';$('#show').checked=false;$('#pw').type='password';S.open=false;render();$('#reopen').focus()}
+function refillIfEmptied(){if(S.state==='done')setDefaults()}
+
+document.addEventListener('click',function(e){
+  var t=e.target.closest('button');if(!t)return;
+  var st=t.getAttribute('data-state'),kind=t.getAttribute('data-kind'),wh=t.getAttribute('data-where'),act=t.getAttribute('data-act'),sim=t.getAttribute('data-sim');
+  if(t.id==='theme'){
+    var dark=document.documentElement.getAttribute('data-theme')!=='dark';
+    document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+    t.setAttribute('aria-pressed',String(dark));t.textContent=dark?'Light theme':'Dark theme';return;
+  }
+  if(st){
+    openDialog();
+    if(st==='how'){refillIfEmptied();S.howOpen=true;go('ready')}
+    else if(st==='ready'||st==='blocked'){S.howOpen=false;S.helpOpen=false;setDefaults();go(st)}
+    else{refillIfEmptied();S.howOpen=false;go(st)}
+    return;
+  }
+  if(kind){if(kind===S.kind)return;S.kind=kind;openDialog();S.howOpen=false;S.helpOpen=false;setDefaults();go((S.state==='done'||S.state==='waiting')?'ready':S.state);return}
+  if(wh){S.where=wh;render();return}
+  if(t.id==='reopen'){openDialog();if(S.state==='done'){setDefaults();S.howOpen=false;go('ready')}else render();var p=$('#primary');if(p&&!p.disabled)p.focus();return}
+  if(t.id==='helpBtn'){S.helpOpen=!S.helpOpen;render();return}
+  if(t.id==='howBtn'){S.howOpen=!S.howOpen;render();return}
+  if(sim){
+    if(sim==='yes'){stopTimers();S.approve=setTimeout(function(){S.approve=null;go('done',{focus:true})},900);render();var lv=$('#live');lv.tabIndex=-1;lv.focus()}
+    else go({wrong:'testfail',no:'declined',noadmin:'noadmin',helper:'helper',timeout:'timeout'}[sim],{focus:true});
+    return;
+  }
+  if(act==='close'||act==='back'){closeDialog();return}
+  if(act==='cancel'){if(Date.now()-S.waitedAt<800)return;go('ready',{focus:true});return}
+  if(act==='status'){stopTimers();S.mode='status';S.open=false;render();$('#reopen').focus();return}
+  if(act==='test'){S.note=msg('ok','check',N()+' accepted this login.','Nothing was started and nothing was saved.');render();var tb=$('[data-act="test"]');if(tb)tb.focus();return}
+  if(act==='start'){
+    if(S.state==='blocked'){var sp=$('#stripText');sp.textContent='';sp.textContent=stripWords();return}
+    if(!$('#addr').value.trim()){S.note=msg('warn','warn','Type the connection address first.','Windows was not asked anything.');$('#addr').setAttribute('aria-invalid','true');render();$('#addr').focus();return}
+    $('#addr').removeAttribute('aria-invalid');go('waiting',{focus:true});return;
+  }
+});
+
+$('#saved').addEventListener('change',function(){
+  if(this.value==='saved'){$('#addr').value=DEF.mongo.addr;$('#user').value=DEF.mongo.user;$('#db').value=DEF.mongo.db}
+  else{$('#addr').value='';$('#user').value='';$('#db').value='';$('#pw').value='';$('#show').checked=false;$('#pw').type='password';$('#addr').focus()}
+});
+$('#addr').addEventListener('input',function(){var bad=/:\/\/[^\/@\s]*@/.test(this.value);var w=$('#addrWarn');w.hidden=!bad;w.textContent=bad?'Take the user name and password out of the address. Type them in the boxes below.':''});
+$('#show').addEventListener('change',function(){$('#pw').type=this.checked?'text':'password'});
+
+document.addEventListener('keydown',function(e){
+  if(e.key==='Enter'&&e.target&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'&&S.open){var p=$('#primary');if(p&&!p.disabled&&(S.state!=='done')){e.preventDefault();p.click();return}}
+  if(e.key==='Escape'){
+    if(!S.open||(e.target&&e.target.tagName==='SELECT'))return;
+    if(S.helpOpen){S.helpOpen=false;render();$('#helpBtn').focus();return}
+    if(S.state==='waiting')go('ready',{focus:true});else closeDialog();
+    e.preventDefault();return;
+  }
+  if(e.key==='F6'){
+    e.preventDefault();
+    if(inDialog()){var b=$('#stateGrp [aria-pressed="true"]')||$('#stateGrp button');b.focus()}
+    else if(S.open){var first=$$('input,select,button',$('#dialog')).filter(function(x){return !x.disabled&&x.offsetParent})[0];if(first)first.focus()}
+    return;
+  }
+  if(e.key==='Tab'&&S.open&&inDialog()){
+    var els=$$('button,input,select',$('#dialog')).filter(function(x){return !x.disabled&&x.offsetParent!==null});
+    if(!els.length)return;
+    var f0=els[0],l0=els[els.length-1];
+    if(e.shiftKey&&document.activeElement===f0){e.preventDefault();l0.focus()}
+    else if(!e.shiftKey&&document.activeElement===l0){e.preventDefault();f0.focus()}
+  }
+});
+
+setDefaults();
+render();
+if($('#addr'))$('#addr').focus();
+})();
+</script>
+</body>
+</html>
