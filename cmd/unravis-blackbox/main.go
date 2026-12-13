@@ -935,9 +935,6 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		var warnings []blackbox.SetupWarning
 		if err := d.sqlMgr.EnableSQL(cfg, paths.ConfigPath, &warnings); err != nil {
-			if errors.Is(err, blackbox.ErrNotSQLInstalled) {
-				return ans.failSQLReason("not-installed", "The SQL service (UnravisBlackboxSql) is not installed here. Run install-sql first, from an administrator PowerShell.")
-			}
 			return ans.failSQL(err)
 		}
 		// FM-013: Running is not proof. If the service exits a moment later, say so instead of reporting success.
