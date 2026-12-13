@@ -293,6 +293,39 @@ try {
         Write-Host $scopeOut -ForegroundColor Gray
     }
 } finally { Remove-Item -LiteralPath $scopeDir -Recurse -Force -ErrorAction SilentlyContinue }
+# Requirements chain (owner rule 2026-12-13, docs/requirements/README.md): judged from what SHOULD exist, not from what was built. Every item tagged for
+# the next rc is in docs/requirements/rc-scope.json or deferred with the owner's message id (S1), has an implementing commit that names it (S2), cites the
+# owner (S4), and nothing ticked done lacks markers or still carries a forbidden default (S7). The scope file and the backlog are read at $sha, the commits
+# locally. The artifact rules (S3 markers in the built exe, S5 prototype text) run in Invoke-VerifyRelease.ps1 on the installed app. Fails closed.
+$chainDir = Join-Path ([System.IO.Path]::GetTempPath()) ("unravis-chain-" + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force -Path $chainDir
+try {
+    $chainRc = Get-NextVersion @($releaseTags) 'rc'
+    if ($chainRc -match 'rc\.(\d+)$') {
+        $chainN = $Matches[1]
+        try {
+            Set-Content -LiteralPath (Join-Path $chainDir 'BACKLOG.md') -Value (Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$sha" -H 'Accept: application/vnd.github.raw') -Encoding utf8
+            Set-Content -LiteralPath (Join-Path $chainDir 'rc-scope.json') -Value (Invoke-Gh api "repos/$Repo/contents/docs/requirements/rc-scope.json?ref=$sha" -H 'Accept: application/vnd.github.raw') -Encoding utf8
+        } catch { Stop-Here "Could not read the backlog or docs/requirements/rc-scope.json at $($sha.Substring(0, 7)) for the requirements check: $($_.Exception.Message)" }
+        $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+        $chainOut = ''; $chainExit = 2; $haveSha = $false
+        Push-Location $repoRoot
+        try {
+            $ErrorActionPreference = 'Continue'
+            & git fetch -q origin develop 2>$null
+            & git cat-file -e "$sha^{commit}" 2>$null
+            $haveSha = ($LASTEXITCODE -eq 0)
+            if ($haveSha) {
+                $chainOut = (& node (Join-Path $repoRoot 'tools/requirements/check.mjs') --rc $chainN --scope (Join-Path $chainDir 'rc-scope.json') --backlog (Join-Path $chainDir 'BACKLOG.md') --ref $sha --only S0,S1,S2,S4,S7 2>&1 | Out-String).Trim(); $chainExit = $LASTEXITCODE
+            }
+            $ErrorActionPreference = 'Stop'
+        } finally { Pop-Location }
+        if (-not $haveSha) { Stop-Here "Promote stopped: commit $($sha.Substring(0, 7)) is not in this clone, so the requirements check cannot read its history (git fetch origin develop)." }
+        if ($chainExit -eq 1) { Stop-Here "Promote refused: the requirements chain is broken for rc.$chainN.`n$chainOut`nEach item is implemented (a commit that names it and changes code) or deferred in docs/requirements/rc-scope.json with the owner's message id. See docs/requirements/README.md." }
+        if ($chainExit -ne 0) { Stop-Here "Promote stopped: the requirements check could not judge.`n$chainOut" }
+        Write-Host $chainOut -ForegroundColor Gray
+    }
+} finally { Remove-Item -LiteralPath $chainDir -Recurse -Force -ErrorAction SilentlyContinue }
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------
