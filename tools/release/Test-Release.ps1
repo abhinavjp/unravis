@@ -401,6 +401,8 @@ Assert-That 'verify-ahead: a failed check runs again' ((Get-VerifyAheadDecision 
 Assert-That 'verify-ahead: no record runs' ((Get-VerifyAheadDecision $null 'abc' $false) -eq 'run')
 $vaText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Invoke-VerifyAhead.ps1')
 Assert-That 'verify-ahead: it pushes, merges, tags and promotes nothing' ($vaText -notmatch 'git[^\n]* push|pr merge|git[^\n]* tag |Promote-Develop\.ps1 -')
+Assert-That 'click matrix: it builds its demo exe like the completeness check' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'ReleaseLib.ps1')) -match '(?s)function Invoke-ClickMatrixCheck.*?Get-CompletenessDemoExe')
+Assert-That 'verify-ahead: it puts go 1.27.5 first on PATH' ($vaText -match 'GoDir' -and $vaText -match 'go1\\.27\\.5')
 
 # Get-WhatsNewWatchDecision (ReleaseLib.ps1): prepare the notes as soon as they wait, unless that would be wrong.
 . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')

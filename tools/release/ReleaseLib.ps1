@@ -2347,7 +2347,10 @@ function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node') {
     $script = Join-Path $Root 'tools/completeness/check-click-matrix.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Click matrix could not run: $script is missing. A release is refused when the click matrix cannot run (fail closed).") }
     $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { $raw = @(& $node.Source $script --root $Root --json 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
+    $savedExe = $env:UNRAVIS_EXE
+    $demoExe = Get-CompletenessDemoExe $Root
+    if ($demoExe) { $env:UNRAVIS_EXE = $demoExe }
+    try { $raw = @(& $node.Source $script --root $Root --json 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref; if ($null -eq $savedExe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedExe } }
     $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "$([char]10)"
     $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
     if ($code -eq 0) { return (& $result $true 'Click matrix: every Blackbox control the matrix sees is clicked (all three specs passed).') }

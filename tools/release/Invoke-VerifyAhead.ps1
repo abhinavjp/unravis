@@ -23,6 +23,7 @@
 .PARAMETER WorkTree    Private work tree (default %LOCALAPPDATA%\Unravis\release\verify-ahead\wt: under the same folder tree as a release's work trees, so the
                        Playwright the specs use is found the same way, in %LOCALAPPDATA%\node_modules). Created and removed by this script.
 .PARAMETER NodeDir     Folder of the pinned node.exe (default D:\Scratch\node-dl\x\node-v22.23.5-win-x64), put first on PATH.
+.PARAMETER GoDir       Folder of the go.exe 1.27.5 the release checks need; put first on PATH
 .PARAMETER Force       Run again even when this commit was verified before (the stored passes still make the checks themselves instant).
 .PARAMETER DryRun      Say what would run; change nothing.
 #>
@@ -33,6 +34,7 @@ param(
     [string]$Commit = '',
     [string]$WorkTree = '',
     [string]$NodeDir = 'D:\Scratch\node-dl\x\node-v22.23.5-win-x64',
+    [string]$GoDir = 'D:\Scratch\go1.27.5\go\bin',
     [switch]$Force,
     [switch]$DryRun
 )
@@ -86,6 +88,8 @@ if ($MyInvocation.InvocationName -ne '.') {
         $env:PATH = "$NodeDir;$env:PATH"
         $nodeVersion = "$(node --version)".Trim()
         if ($nodeVersion -ne 'v22.23.5') { throw "node is $nodeVersion; the web files are built with v22.23.5 (NodeDir)" }
+        if ((Test-Path -LiteralPath (Join-Path $GoDir 'go.exe')) -and (& (Join-Path $GoDir 'go.exe') version) -match 'go1\.27\.5') { $env:PATH = "$GoDir;$env:PATH" }
+        else { throw "go 1.27.5 was not found in $GoDir; the release checks run Go tests with GOTOOLCHAIN=local" }
         $clock = [Diagnostics.Stopwatch]::StartNew()
         if (-not $WorkTree) { $WorkTree = Join-Path $env:LOCALAPPDATA 'Unravis\release\verify-ahead\wt' }
 
