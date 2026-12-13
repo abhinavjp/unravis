@@ -185,6 +185,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"cases": array(of(CaseItem{})), "erased": array(of(CaseErased{}))}
 	case "cases_show":
 		return map[string]any{"history": array(of(CaseHistory{}))}
+	case "audit_get_call_trace":
+		return map[string]any{"call": of(CallTraceCall{}), "window": of(CallTraceWindow{}), "lanes": array(of(CallTraceLane{})), "checks": array(of(CallTraceCheck{}))}
 	case "audit_get_source_coverage":
 		return map[string]any{"coverageRows": array(of(SourceCoverageRow{})), "fieldPaths": array(of(SourceFieldPath{})), "schemaFields": array(of(SourceSchemaField{})),
 			"sectionErrors": array(of(SourceSectionError{})), "sections": array(stringSchema())}

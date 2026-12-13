@@ -51,7 +51,7 @@ POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
 POST /api/blackbox/{id}/series	cli	blackbox.series
 POST /api/blackbox/{id}/facts	cli	blackbox.facts
 POST /api/breakdown	cli	audit.breakdown
-POST /api/call-trace	planned	OPS-13
+POST /api/call-trace	cli	call.trace
 GET /api/cases	cli	cases.list
 POST /api/cases	planned	OPS-11
 DELETE /api/cases/erased/{id}	ui-only	undecided, no plan item yet
@@ -62,7 +62,7 @@ GET /api/cases/{id}	cli	cases.show
 DELETE /api/cases/{id}/archive	planned	OPS-11
 GET /api/cases/{id}/archive	planned	OPS-11
 POST /api/cases/{id}/archive	planned	OPS-11
-POST /api/cases/{id}/call-trace	planned	OPS-13
+POST /api/cases/{id}/call-trace	cli	call.trace
 GET /api/cases/{id}/checklist	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/checklist	ui-only	undecided, no plan item yet
 DELETE /api/cases/{id}/checklist/{iid}	ui-only	undecided, no plan item yet
