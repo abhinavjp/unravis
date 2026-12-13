@@ -32,7 +32,7 @@ test('BBC-03 the tick words are the prototype’s (KEEP_HINT, KEEP_ON, KEEP_DONE
 });
 
 test('BBC-03 the new words pass the plain-words lint', () => {
-  const entries = ['keepLabel', 'keepHint', 'keepOn', 'keepDone', 'keptLine', 'notKeptLine', 'keepFailed', 'remember', 'rememberHint'].map((k) => [k, FORM[k]]);
+  const entries = ['keepLabel', 'keepHint', 'keepOn', 'keepDone', 'keptLine', 'notKeptLine', 'keepFailed', 'remember', 'rememberHint'].map((k) => ({ id: 'form.' + k, text: FORM[k] }));
   assert.deepEqual(lintScreenStrings(entries, deck.terms), []);
 });
 

@@ -78,6 +78,7 @@ test('BBC-15 the Connections drawer: no <form>, a group with an Enter handler, a
 test('BBC-15 every database password box in src/components: type=password, autocomplete new-password, a neutral name, and no password/user in its id or name', () => {
   let checked = 0;
   for (const file of all) {
+    if (rel(file) === 'CaseKeyCard.svelte') continue; // the case key unlock (id case-key-unlock) is an app passphrase, not a database password
     const src = read(file);
     for (const tag of passwordInputs(src)) {
       checked++;

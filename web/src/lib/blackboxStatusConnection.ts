@@ -170,10 +170,11 @@ const redisEntry = (f: ConnectionDraft): RedisConnectionInput => ({
   label: T.redisLabel('127.0.0.1:' + f.port.trim()), host: '127.0.0.1', port: Number(f.port), username: f.user.trim(), password: f.password, rememberPassword: !!f.password
 });
 /** The same for a MongoDB form. The login database and Encryption choice are kept with it; a CA file is a path on this PC, so only the other choices can be kept. */
-const mongoEntry = (f: ConnectionDraft): RememberConnectionInput | undefined => f.tls === 'custom' ? undefined : ({
-  label: shownAddress(f.address), uri: mongoInput(f).uri, username: f.user.trim(), password: f.password, authSource: f.authDb.trim(), tlsMode: f.tls,
-  caCertificate: '', collection: 'ApiAuditLog', rememberPassword: !!f.password
-} as RememberConnectionInput);
+const mongoEntry = (f: ConnectionDraft): RememberConnectionInput | undefined => f.tls === 'custom' ? undefined : {
+  label: shownAddress(f.address),
+  connection: { uri: mongoInput(f).uri, username: f.user.trim(), password: f.password, authSource: f.authDb.trim(), tlsMode: f.tls, caCertificate: '' },
+  collection: 'ApiAuditLog', rememberPassword: !!f.password
+};
 
 /** The Encryption part of a MongoDB request: the choice and the CA file, and the token when a warning is being answered. */
 const encryptionOf = (f: ConnectionDraft, token?: string): MongoEncryption => ({ tlsMode: radioOf(f.tls), caCertificatePath: f.caPath, acceptToken: token });

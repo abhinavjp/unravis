@@ -197,5 +197,5 @@ test('BL-1040: the Encryption part of the request is built in one place for Save
   assert.match(src, /blackboxApi\.mongoTest\(/);
   const run = read('web', 'src', 'lib', 'blackboxStatusRun.svelte.ts');
   assert.match(run, /saveConnection\(kind, draft, host\.pc\(\), partial, startUntested, mine_watch, token\)/);
-  assert.match(run, /testConnection\(kind, draft, partial, token\)/);
+  assert.match(run, /testConnection\(kind, draft, partial, token, host\.pc\(\)\.ownNames\)/);
 });
