@@ -215,7 +215,7 @@ func TestRollupBroadScanRefusalKeepsFixedText(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: no error", tool)
 		}
-		if strings.Contains(err.Error(), "PLANTED") || strings.Contains(err.Error(), "/var/secret") {
+		if strings.Contains(err.Error(), "PLANTED") || strings.Contains(err.Error(), "/var/secret") { // winok: a planted text compared as a string, never used as a path
 			t.Errorf("%s: the dashboard's text reached the caller: %v", tool, err)
 		}
 		if !strings.Contains(err.Error(), "live source") {
