@@ -96,8 +96,8 @@ export const deviations = [
     pattern: /^$/
   },
   {
-    id: 'DEV-23', approved: false,
-    note: 'After Test only on the SQL saved-connection form the built dialog scrolls the failed or passed result into view (a 274 px scroll); the prototype\'s screenshot shows the form unscrolled. Only the picture is covered, and only for that last step. Question put to nachi 13 Dec 2026; this stays awaiting him.',
+    id: 'DEV-23', approved: true,
+    note: 'After Test only on the SQL saved-connection form the built dialog scrolls the failed or passed result into view (a 274 px scroll); the prototype\'s screenshot shows the form unscrolled. Only the picture is covered, and only for that last step. Approved by nachi on 13 Dec 2026 12:25 UTC (cmsg_0154i2a1DFEjyop1DCimMhQMToUa52iApQsWrFQYKctsZB), who left this decision to the builder on the grounds of UI, UX and performance best practice and no user friction: a person who presses Test only must see the result, so the app scrolls it into view. Re-baseline under BL-1110 due 19 Dec 2026.',
     scope: (state) => String(state.screenId).startsWith('sql-server-form-use-a-saved-connection') && (lastStep(state) ?? state.path?.at?.(-1)) === 'Test only',
     kinds: ['picture'],
     pattern: /^\[null,null\]$/

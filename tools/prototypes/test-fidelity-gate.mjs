@@ -984,7 +984,7 @@ test('a different button width on the other-server overview at 390 stays a FAIL'
 });
 
 // DEV-23: the scrolled test result after Test only on the SQL saved-connection form (awaiting nachi).
-test('DEV-23 covers the picture only after Test only on the saved-connection form, and awaits approval', () => {
+test('DEV-23 covers the picture only after Test only on the saved-connection form, and is approved', () => {
   const sqlState = (last) => ({ ...doctorState(), screenId: 'sql-server-form-use-a-saved-connection-x', path: [{ name: 'Open status: web' }, { name: last }] });
   const covered = [fail('picture', null, null)];
   const used = coverDeviations(doctorGate, sqlState('Test only'), covered);
@@ -993,7 +993,7 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
   const back = [fail('picture', null, null)];
   coverDeviations(doctorGate, sqlState('Back'), back);
   assert.equal(back[0].severity, 'FAIL');
-  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-23').approved, false);
+  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-23').approved, true);
 });
 
 // retryMissing: independent of Playwright; uses only ./gate/retry.mjs
