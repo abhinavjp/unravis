@@ -2,6 +2,7 @@ package audit
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -127,5 +128,124 @@ func TestAppendFailureDoesNotAdvance(t *testing.T) {
 	}
 	if n, err := Verify(path); n != 1 || err != nil {
 		t.Fatalf("verify = %d, %v", n, err)
+	}
+}
+
+// An audit file written before the actor field existed must still verify, and new lines (with an actor) must chain onto it.
+func TestOldChainStillVerifies(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit", "servers-audit.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Three lines exactly as the struct without Actor wrote them: Actor is not in the JSON at all.
+	type oldRecord struct {
+		Seq       int    `json:"seq"`
+		Time      string `json:"time"`
+		Server    string `json:"server"`
+		Machine   string `json:"machine"`
+		Transport string `json:"transport"`
+		Verb      string `json:"verb"`
+		Path      string `json:"path"`
+		Bytes     int64  `json:"bytes"`
+		SHA256    string `json:"sha256"`
+		Outcome   string `json:"outcome"`
+		Reason    string `json:"reason"`
+		Prev      string `json:"prev"`
+		Hash      string `json:"hash,omitempty"`
+	}
+	var file bytes.Buffer
+	prev := firstPrev
+	for i, verb := range []string{"plan", "pull-start", "pull-finish"} {
+		r := oldRecord{Seq: i + 1, Time: "2026-12-01T10:00:00Z", Server: "srv-0123456789abcdef01234567", Transport: "salt", Verb: verb, Outcome: OK, Reason: "old", Prev: prev}
+		body, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Hash = digest(body)
+		line, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prev = digest(line) // the next line links to the hash of this whole line
+		file.Write(append(line, '\n'))
+	}
+	if err := os.WriteFile(path, file.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := Verify(path); n != 3 || err != nil {
+		t.Fatalf("old file verify = %d, %v", n, err)
+	}
+	l, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range []Record{{Verb: "pull-start", Outcome: OK, Actor: ActorCLI}, {Verb: "plan", Outcome: OK}} {
+		if err := l.Append(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := Verify(path); n != 5 || err != nil {
+		t.Fatalf("mixed file verify = %d, %v", n, err)
+	}
+}
+
+func TestActorEditedFailsVerify(t *testing.T) {
+	l, path := testLog(t)
+	if err := l.Append(Record{Verb: "pull-start", Outcome: OK, Actor: ActorCLI}); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(path) //nolint:gosec // test file in a temp folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(body, []byte(`"actor":"cli"`)) {
+		t.Fatalf("the line does not name its actor: %s", body)
+	}
+	if err := os.WriteFile(path, bytes.Replace(body, []byte(`"actor":"cli"`), []byte(`"actor":"ui"`), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var line *LineError
+	if n, err := Verify(path); n != 0 || !errors.As(err, &line) || line.Line != 1 {
+		t.Fatalf("edited actor verify = %d, %v", n, err)
+	}
+}
+
+func TestActorValuesRefused(t *testing.T) {
+	l, path := testLog(t)
+	for _, rec := range []Record{
+		{Verb: "pull-start", Outcome: OK},                  // a write names its actor
+		{Verb: "pull-cancel", Outcome: OK},                 // the same
+		{Verb: "pull-finish", Outcome: OK, Actor: "admin"}, // an unknown actor
+		{Verb: "plan", Outcome: OK, Actor: "root"},         // also on a read, when one is given
+	} {
+		if err := l.Append(rec); !errors.Is(err, ErrInvalidActor) {
+			t.Fatalf("append %+v = %v, want ErrInvalidActor", rec, err)
+		}
+	}
+	if n, err := Verify(path); n != 0 || err != nil {
+		t.Fatalf("a refused line left bytes: %d, %v", n, err)
+	}
+	for _, a := range []string{ActorUI, ActorCLI, ActorSchedule, ActorMCP, ActorCode} {
+		if err := l.Append(Record{Verb: "pull-start", Outcome: OK, Actor: a}); err != nil {
+			t.Fatalf("actor %s refused: %v", a, err)
+		}
+	}
+}
+
+func TestActorFromContext(t *testing.T) {
+	ctx := context.Background()
+	if got := ActorFrom(ctx); got != ActorUI {
+		t.Fatalf("default actor = %q", got)
+	}
+	if got := ActorFrom(WithActor(ctx, ActorCLI)); got != ActorCLI {
+		t.Fatalf("actor = %q", got)
+	}
+	// A value that is not an actor falls back to the person's own window, and a plain string key cannot set it.
+	if got := ActorFrom(WithActor(ctx, "mallory")); got != ActorUI {
+		t.Fatalf("unknown actor = %q", got)
+	}
+	//nolint:staticcheck // the point of the test: a string key must not reach the actor
+	if got := ActorFrom(context.WithValue(ctx, "actor", ActorCLI)); got != ActorUI {
+		t.Fatalf("string key actor = %q", got)
 	}
 }

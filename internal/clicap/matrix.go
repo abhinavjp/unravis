@@ -170,6 +170,15 @@ var matrix = []Row{
 	{Op: "servers.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "servers.browse", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "servers.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-955 (GAP-28): the pull of a saved folder from a server, and the three steps around it (list the pulls, read one, stop one). A pull
+	// copies files onto this PC, so these are the person at the command line only: dry run by default, --yes to act, and the dashboard route
+	// writes one audit line for each write with the actor "cli". A host grant, an automation profile, the MCP and Code Mode never reach them;
+	// they have no tool and no Code Mode function. The plan-only twin for an AI tool is servers_plan (it says what a pull would take and the
+	// limits, and starts nothing). The four run on the dashboard handler in this process (clisrv.InternalCall), never on the MCP bridge.
+	{Op: "servers.pull", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.pulls", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.pull.status", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.pull.discard", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// Every Blackbox write, secret and wizard route of the web app, each its own row, closed to everything but the app window.
 	{Op: "blackbox.add", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.test", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
