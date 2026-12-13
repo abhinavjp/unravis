@@ -102,6 +102,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"window of at most 7 days", "step change window of at most 120 days, whole days", "idleGaps and the step change are not run on a live source", "at most 200 stalls, 60 episodes and 40 findings shown; answerCounts has the full counts"},
 		Refuses: []string{"record ids, URLs, payloads, IP addresses and user agents; user ids read hidden-<rank> unless the person allowed identifiers"},
 	},
+	"audit_get_call_trace": {
+		Summary: "Place one audited API call on a clock and read the SQL, Mongo, Redis, IIS and other events of a case around it, with the automatic checks, as the Slow call screen does. Take the sourceId and id from audit_get_slowest or audit_get_requests; give caseId (from cases_list) to read a case.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceId":"payroll-prod","id":"payroll-prod-current-05","caseId":"ge3dgmrtgq4tkmzrha2tomjxgi","windowMinutes":5}`,
+		Limits:  []string{"windowMinutes 1 to 30 on each side of the call, 2 unless given", "at most 8 lanes, 60 events a lane and 24 checks", "at most 30 calls a minute, one at a time", "without caseId no case is read and every lane says no case"},
+		Refuses: []string{"payloads, URLs, users, IP addresses and query text; a host with a limited grant"},
+	},
 	"blackbox_get_status": {
 		Summary: "List the saved Blackboxes and how each recorder is doing, or check one by id or by host name. Each comes with its Open status: a headline and the eight cards in plain words, each with what is wrong and what to do. Give area to keep one card.",
 		Needs:   []string{"app", "blackbox"},
@@ -457,6 +464,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis audit patterns --source <source-id> --start 2026-12-01T06:00:00Z --end 2026-12-02T06:00:00Z --stall-ms 30000 -o json",
 		Limits:  []string{"window of at most 7 days", "the step change (--step-start and --step-end, the one extra window) covers at most 120 whole days", "--idle-gaps and the step change are not run on a live source", "at most 200 stalls, 60 episodes and 40 findings shown"},
 		Refuses: []string{"record ids, URLs, payloads, IP addresses and user agents; user ids are hidden unless the app was started with --mcp-allow-identifiers"},
+	},
+	"call trace": {
+		Needs:   []string{"app", "sources"},
+		Example: "unravis call trace --source <source-id> --record <record-id> --case <case-id> -o json",
+		Limits:  []string{"--window is 1 to 30 minutes on each side of the call, 2 unless given", "at most 8 lanes, 60 events a lane and 24 checks", "at most 30 calls a minute, one at a time", "without --case no case is read and every lane says no case"},
+		Refuses: []string{"payloads, URLs, users, IP addresses and query text"},
 	},
 	"audit slowest": {
 		Needs:   []string{"result"},
