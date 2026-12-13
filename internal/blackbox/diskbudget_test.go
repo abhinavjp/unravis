@@ -76,12 +76,15 @@ func TestDiskBudgetPollBetweenReadsAllocatesNothing(t *testing.T) {
 	for _, it := range w.items {
 		it.started, it.lastStart = true, now
 	}
-	before := runtime.NumGoroutine()
 	if n := testing.AllocsPerRun(100, func() { w.poll(now.Add(15 * time.Second)) }); n != 0 {
 		t.Fatalf("poll between reads allocates %.0f, want 0", n)
 	}
-	if after := runtime.NumGoroutine(); after != before {
-		t.Fatalf("poll between reads started goroutines: %d -> %d", before, after)
+	// poll starts a goroutine only by marking the share in flight, so that is what is checked. The process-wide
+	// goroutine count is not: goroutines of earlier tests exit at any moment, which made this fail on develop (4 -> 2).
+	for _, it := range w.items {
+		if it.inflight {
+			t.Fatalf("poll between reads started a read of %s", it.path)
+		}
 	}
 }
 
