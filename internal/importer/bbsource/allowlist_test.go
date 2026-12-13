@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/evidence"
 )
 
@@ -66,5 +67,36 @@ func TestServiceStateWordsMatchExportEnum(t *testing.T) {
 	}
 	if got := words("blackboxServices"); strings.Join(got, ",") != serviceMongo+","+serviceRedis {
 		t.Errorf("export services %v", got)
+	}
+}
+
+// The export's provider list is a copy of the recorder's fixed provider table (evidence cannot import internal/blackbox); every
+// name the importer can write must be on it, or the case export drops the provider of a storage reset.
+func TestEventProviderNamesMatchExportEnum(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "evidence", "caseexport_enums.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)\bblackboxEventProviders\s*=\s*fold\((.*?)\)\r?\n`).FindStringSubmatch(string(src))
+	if m == nil {
+		t.Fatal("blackboxEventProviders not found in caseexport_enums.go")
+	}
+	var got []string
+	for _, q := range regexp.MustCompile(`"([^"]*)"`).FindAllStringSubmatch(m[1], -1) {
+		got = append(got, q[1])
+	}
+	var want []string
+	for c := 1; c < 256; c++ {
+		if n := blackbox.EventProviderName(uint8(c)); n != "" {
+			want = append(want, n)
+		}
+	}
+	sort.Strings(got)
+	sort.Strings(want)
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("export providers %v, recorder table %v", got, want)
+	}
+	if !New().AllowedAttrs()["provider"] || !evidence.ExportAttrNames(Name)["provider"] {
+		t.Error("provider is not allowed or not exported")
 	}
 }

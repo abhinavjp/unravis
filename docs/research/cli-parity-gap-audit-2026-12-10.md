@@ -12,6 +12,29 @@ Successor of `docs/research/ui-parity-gaps.md` (3 Dec, route level, stale). A vi
 4. **27 gaps had no backlog item and now have real numbers BL-1047 to BL-1073**, added to `docs/BACKLOG.md`; the others keep their existing BL or point at the parent wave (BL-610, BL-990, BL-950 to BL-956).
 5. **Five judgement calls were decided overnight** (nachi asleep, all reversible, recommended answers adopted): phase numbering against the RC87 plan, writes after the audit line, statement text (qtext), suspect rules into Go, and the TLS screens. See "Decisions made"; he can overrule any of them in the wizard round.
 
+## Built so far
+
+Status as of 2026-12-14 on `origin/develop` (contract 18). "Built" means merged with CLI, tool, Code Mode, help and What's new; the live-data check and the BACKLOG tick are tracked per item in `docs/BACKLOG.md`.
+
+| Gap | State | Merged PRs | Notes |
+|---|---|---|---|
+| GAP-01, GAP-02, GAP-03, GAP-04, GAP-12 | Built | #910 (rc.89 packs), #926 (BL-1047, impact as default sort) | compare ranking and fields, series groups, source coverage, patterns |
+| GAP-34 | Built | #916 | worked examples on every command, description on every tool input |
+| GAP-05 | Built | #1013 | `ops blackbox` and `ops coverage` read the SQL service files |
+| GAP-06 | Built | #1014, #1031 | slow commands, latency spikes and Mongo operations as rows; #1031 puts the names through fixed lists (privacy review) |
+| GAP-07 | Built | #1007 | `cases lanes` with a reason per empty lane |
+| GAP-08 | Built | #1010 | `audit call-trace` and `audit_get_call_trace` |
+| GAP-09 | Built | #1018 | suspect rules in Go behind POST /api/cases/{id}/suspects |
+| GAP-10 | Built | #1033, #1035 | SQL extras decoded and served on every door |
+| GAP-11 | Built | #1021 | `cases tracing\|suspects\|timeline`, tool `cases_timeline` |
+| GAP-14, GAP-15, GAP-16 | Built | #1034 | load correlation, request pages by state and order, breakdown by hour and size |
+| GAP-17 | Built | #1027 | `blackbox facts` |
+| GAP-18 | Built | #1032 | free-space history per drive in `blackbox series` |
+| GAP-28 | Slice built | #1016 | `servers pull`, `pulls`, `pull-status`, `pull-discard`; review fixes in open #1029; the screen fetch part is not done |
+| GAP-19, GAP-20, GAP-21 | In review | #1037 (open) | daily, hour and endpoint reads, operation table, activity filters, stall minutes |
+
+Phase state: P1 done, P2 done, P3 done except GAP-45 (TLS screens, a UI item that needs its approved prototype), P4 reads GAP-14 to 16 done and GAP-19 to 21 in review, P7 has the GAP-28 slice only. P5, P6, P8 (this round), P9 and the Could phases are not started.
+
 ## Phase plan
 
 One phase is one rc. Main items run three at a time; riders are small (1 h) items that share files with a main item. Hours are builder-hours on the RC87 sizing (S 1, M 3, L 6). Every item carries its doors and words inside it (BL-1030) and its What's new note (BL-1029); the rc is never held for pictures.
@@ -20,21 +43,21 @@ One phase is one rc. Main items run three at a time; riders are small (1 h) item
 
 **Numbering caveat.** `docs/releases/RC87-PLAN.md` already puts SQL depth and old Mongo servers in rc.89 and reach and convenience in rc.90. Decision D1 (made overnight) starts parity at rc.89, so those two phases move behind the nine Must phases. Changing it is cheap: only the rc numbers shift, no item changes.
 
-| Phase | rc | Theme | Main items | Hours | Why this order |
-|---|---|---|---|---|---|
-| P1 | rc.89 | The first screens get doors, and the remote reader sees SQL | GAP-01 (M1h), GAP-02 (M1h), GAP-03 (M3h), GAP-04 (M3h), GAP-05 (M3h), GAP-12 (S1h), GAP-34 (M1h) | 13 | Fixes what an AI sees first: the answer fields and the ranking of the main comparison, Patterns, and the recorder groups it is refused today. |
-| P2 | rc.90 | The investigation timeline in Go | GAP-07 (M3h), GAP-09 (M3h), GAP-11 (M6h), GAP-17 (S1h), GAP-18 (S1h) | 14 | Lanes with reasons, then the suspect rules in Go, then the timeline door: one chain, because each step feeds the next. |
-| P3 | rc.91 | SQL depth readable, slow calls, TLS on the screens | GAP-06 (M3h), GAP-08 (M3h), GAP-10 (M6h), GAP-45 (M3h) | 15 | Makes recorded SQL extras and Redis/Mongo rows readable, opens one slow call across sources, and ends the TLS dead end on the Connect screens. |
-| P4 | rc.92 | Day, hour, request and breakdown reads | GAP-14 (S1h), GAP-15 (S1h), GAP-16 (S1h), GAP-19 (S3h), GAP-20 (S3h), GAP-21 (S3h) | 12 | The shape of slowness over days and hours, stuck requests, and the operation view. |
-| P5 | rc.93 | Remote trust: diagnostics, coverage, case resource, find files | GAP-13 (S1h), GAP-22 (S3h), GAP-23 (S3h), GAP-24 (S3h), GAP-25 (S3h), GAP-30 (C1h) | 14 | Lets an AI judge whether the data it reads is complete and whether the recorder was healthy. |
-| P6 | rc.94 | First writes: audit line, case, import, source | GAP-26 (S6h), GAP-43 (S3h), GAP-44 (S3h) | 12 | Every write needs the hash-chained audit line first (OPS-09), so it opens this phase. |
-| P7 | rc.95 | Pull, save recorder settings, settings history | GAP-28 (S6h), GAP-39 (S3h), GAP-42 (S3h), GAP-48 (S3h) | 15 | Moves logs from a server and lets the doors change what the recorder records, with the audit line from P6. |
-| P8 | rc.96 | Case reads, guide and help completeness | GAP-31 (S1h), GAP-32 (S1h), GAP-33 (S1h), GAP-35 (S1h), GAP-36 (S1h), GAP-37 (S1h), GAP-56 (S1h) | 7 | Small reads and the words around them: help, guide, glossary and user pages name every twin. |
-| P9 | rc.97 | Live lanes, screens for built backends, time and ranges | GAP-27 (S6h), GAP-38 (S3h), GAP-47 (S3h) | 12 | The riskiest read (live SQL and Mongo lanes) after the review, and the five backends with no screen. |
-| C1 | rc.98 | Could 1: browser maths moved to Go, user pages, small drifts | GAP-29 (C1h), GAP-41 (C3h), GAP-50 (C1h), GAP-51 (C1h), GAP-54 (C1h), GAP-55 (C1h), GAP-59 (C3h) | 11 | When capacity allows. |
-| C2 | rc.99 | Could 2: AI access, ledger, bundle, update history | GAP-46 (C3h), GAP-57 (C3h), GAP-58 (C3h), GAP-60 (C3h), GAP-61 (C3h) | 15 | When capacity allows. |
-| C3 | rc.100 | Could 3: recorder commands, sampler, grant scripts | GAP-49 (C6h), GAP-52 (C1h), GAP-53 (C1h) | 8 | When capacity allows. |
-| X | not scheduled | Not scheduled (Won't this round) | GAP-40, GAP-62, GAP-63, GAP-64, GAP-65, GAP-66 | - | Needs a decision, a security review or a reason that is not here yet. |
+| Phase | rc | Theme | Main items | Hours | Why this order | Status |
+|---|---|---|---|---|---|---|
+| P1 | rc.89 | The first screens get doors, and the remote reader sees SQL | GAP-01 (M1h), GAP-02 (M1h), GAP-03 (M3h), GAP-04 (M3h), GAP-05 (M3h), GAP-12 (S1h), GAP-34 (M1h) | 13 | Fixes what an AI sees first: the answer fields and the ranking of the main comparison, Patterns, and the recorder groups it is refused today. | Built (#910, #916, #926, #1013) |
+| P2 | rc.90 | The investigation timeline in Go | GAP-07 (M3h), GAP-09 (M3h), GAP-11 (M6h), GAP-17 (S1h), GAP-18 (S1h) | 14 | Lanes with reasons, then the suspect rules in Go, then the timeline door: one chain, because each step feeds the next. | Built (#1007, #1018, #1021, #1027, #1032) |
+| P3 | rc.91 | SQL depth readable, slow calls, TLS on the screens | GAP-06 (M3h), GAP-08 (M3h), GAP-10 (M6h), GAP-45 (M3h) | 15 | Makes recorded SQL extras and Redis/Mongo rows readable, opens one slow call across sources, and ends the TLS dead end on the Connect screens. | Built except GAP-45 (TLS screens, needs the approved prototype) |
+| P4 | rc.92 | Day, hour, request and breakdown reads | GAP-14 (S1h), GAP-15 (S1h), GAP-16 (S1h), GAP-19 (S3h), GAP-20 (S3h), GAP-21 (S3h) | 12 | The shape of slowness over days and hours, stuck requests, and the operation view. | GAP-14 to 16 built (#1034); GAP-19 to 21 in review (#1037) |
+| P5 | rc.93 | Remote trust: diagnostics, coverage, case resource, find files | GAP-13 (S1h), GAP-22 (S3h), GAP-23 (S3h), GAP-24 (S3h), GAP-25 (S3h), GAP-30 (C1h) | 14 | Lets an AI judge whether the data it reads is complete and whether the recorder was healthy. | Not started |
+| P6 | rc.94 | First writes: audit line, case, import, source | GAP-26 (S6h), GAP-43 (S3h), GAP-44 (S3h) | 12 | Every write needs the hash-chained audit line first (OPS-09), so it opens this phase. | Not started |
+| P7 | rc.95 | Pull, save recorder settings, settings history | GAP-28 (S6h), GAP-39 (S3h), GAP-42 (S3h), GAP-48 (S3h) | 15 | Moves logs from a server and lets the doors change what the recorder records, with the audit line from P6. | GAP-28 slice built (#1016); rest not started |
+| P8 | rc.96 | Case reads, guide and help completeness | GAP-31 (S1h), GAP-32 (S1h), GAP-33 (S1h), GAP-35 (S1h), GAP-36 (S1h), GAP-37 (S1h), GAP-56 (S1h) | 7 | Small reads and the words around them: help, guide, glossary and user pages name every twin. | In progress (this round) |
+| P9 | rc.97 | Live lanes, screens for built backends, time and ranges | GAP-27 (S6h), GAP-38 (S3h), GAP-47 (S3h) | 12 | The riskiest read (live SQL and Mongo lanes) after the review, and the five backends with no screen. | Not started |
+| C1 | rc.98 | Could 1: browser maths moved to Go, user pages, small drifts | GAP-29 (C1h), GAP-41 (C3h), GAP-50 (C1h), GAP-51 (C1h), GAP-54 (C1h), GAP-55 (C1h), GAP-59 (C3h) | 11 | When capacity allows. | Not started |
+| C2 | rc.99 | Could 2: AI access, ledger, bundle, update history | GAP-46 (C3h), GAP-57 (C3h), GAP-58 (C3h), GAP-60 (C3h), GAP-61 (C3h) | 15 | When capacity allows. | Not started |
+| C3 | rc.100 | Could 3: recorder commands, sampler, grant scripts | GAP-49 (C6h), GAP-52 (C1h), GAP-53 (C1h) | 8 | When capacity allows. | Not started |
+| X | not scheduled | Not scheduled (Won't this round) | GAP-40, GAP-62, GAP-63, GAP-64, GAP-65, GAP-66 | - | Needs a decision, a security review or a reason that is not here yet. | Not scheduled |
 
 Legend inside the table: (M) Must, (S) Should, (C) Could, then builder-hours.
 

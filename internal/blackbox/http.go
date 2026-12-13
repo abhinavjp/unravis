@@ -37,6 +37,9 @@ var httpPaths = func() []string {
 		`\HTTP Service Request Queues(*)\RejectedRequests`,
 		`\HTTP Service Request Queues(*)\ArrivalRate`,
 	}
+	for _, c := range appPoolWASCounters {
+		paths = append(paths, appPoolWASPrefix+`*)\`+c.counter)
+	}
 	for _, c := range httpTotalCounters {
 		paths = append(paths, c.Path)
 	}
@@ -56,6 +59,32 @@ var httpCounters = []struct {
 }
 
 const httpQueuePrefix = `\HTTP Service Request Queues(`
+
+// PK-COUNTERS C18: the Windows Process Activation Service counters of every app pool, read in the same query as the
+// HTTP.sys queues (one more wildcard per counter, so 6 x (pools + 1) handles; the _Total instance is read but not kept).
+// They live here and not in the iis group because the iis group only runs for selected pools and only while a verified
+// worker is running, and the most useful reading is a pool that is stopped (rapid-fail protection) and has no worker.
+// Instances are app pool names, the same names the queue rows carry, so both land in rows keyed by "pool".
+// All six are kept as Windows reports them: the state as its number, the rest as totals since WAS started (a step up is
+// one more recycle or failure). Counter names: "Current Application Pool State" is in Microsoft's IIS perfmon guide
+// (https://learn.microsoft.com/archive/blogs/friis/perfmon-iis-asp-net-2); the other five are from vendor monitoring
+// guides (SolarWinds SAM "Worker Process Activation Service", Paessler PRTG "IIS Application Pool"), not Microsoft Learn.
+// UNVERIFIED on a live server: check with typeperf -qx "APP_POOL_WAS". The state numbers (commonly 1 uninitialized,
+// 2 initialized, 3 running, 4 disabling, 5 disabled, 6 shutdown pending, 7 delete pending) are not documented by Microsoft
+// and are recorded as read, never translated.
+const appPoolWASPrefix = `\APP_POOL_WAS(`
+
+var appPoolWASCounters = []struct {
+	counter string
+	field   string
+}{
+	{"Current Application Pool State", "poolState"},
+	{"Current Worker Processes", "workerProcesses"},
+	{"Total Worker Process Failures", "workerFailures"},
+	{"Total Worker Process Startup Failures", "workerStartupFailures"},
+	{"Total Application Pool Recycles", "poolRecycles"},
+	{"Total Worker Process Ping Failures", "workerPingFailures"},
+}
 
 func init() { RegisterGroup("http", true, newHTTPGroup) }
 
@@ -142,6 +171,9 @@ func (g *httpGroup) rebuild(paths []string) {
 // parseHTTPPath extracts the pool (the instance between the parentheses)
 // and matches the counter suffix; anything else is ignored.
 func parseHTTPPath(path string) (pool, field string, kind CounterKind, ok bool) {
+	if strings.HasPrefix(path, appPoolWASPrefix) {
+		return parseAppPoolWASPath(path)
+	}
 	if !strings.HasPrefix(path, httpQueuePrefix) {
 		return "", "", 0, false
 	}
@@ -157,6 +189,21 @@ func parseHTTPPath(path string) (pool, field string, kind CounterKind, ok bool) 
 	for _, c := range httpCounters {
 		if counter == c.counter {
 			return pool, c.field, c.kind, true
+		}
+	}
+	return "", "", 0, false
+}
+
+// parseAppPoolWASPath reads one expanded APP_POOL_WAS path. The _Total instance is not a pool and is skipped.
+func parseAppPoolWASPath(path string) (pool, field string, kind CounterKind, ok bool) {
+	rest := path[len(appPoolWASPrefix):]
+	end := strings.Index(rest, `)\`) // a pool name may contain parentheses (W4-05)
+	if end < 0 || rest[:end] == "_Total" || rest[:end] == "" {
+		return "", "", 0, false
+	}
+	for _, c := range appPoolWASCounters {
+		if rest[end+2:] == c.counter {
+			return rest[:end], c.field, KindGauge, true
 		}
 	}
 	return "", "", 0, false
@@ -201,11 +248,16 @@ func (g *httpGroup) Collect(now time.Time, dt float64) (any, error) {
 		grp.BlockedAsyncIORequestsPerSec = &v
 	}
 	byPool := make(map[string]*HTTPQueue)
+	var byWAS map[string]*appPoolWASRow
 	for _, c := range g.counters {
-		v, ok := out[c.key]
+		val, ok := out[c.key]
 		if !ok {
 			continue // missing stays nil, never 0
 		}
+		if setAppPoolWAS(&byWAS, c.pool, c.field, val) {
+			continue // by value: only a queue reading below needs its own heap copy
+		}
+		v := val
 		q := byPool[c.pool]
 		if q == nil {
 			if g.poolSitesReadAt.IsZero() || now.Before(g.poolSitesReadAt) || now.Sub(g.poolSitesReadAt) >= sourcesRefreshMin*time.Minute {
@@ -238,7 +290,67 @@ func (g *httpGroup) Collect(now time.Time, dt float64) (any, error) {
 			grp.Queues = append(grp.Queues, *byPool[pool])
 		}
 	}
+	if len(byWAS) > 0 {
+		grp.Pools = make([]AppPoolWAS, 0, len(byWAS))
+		for _, w := range byWAS {
+			grp.Pools = append(grp.Pools, w.row)
+		}
+		sort.Slice(grp.Pools, func(i, j int) bool { return grp.Pools[i].Pool < grp.Pools[j].Pool })
+	}
 	return &grp, nil
+}
+
+// appPoolWASRow is one pool's row with its six values in one allocation: the row's pointers point into vals.
+type appPoolWASRow struct {
+	row  AppPoolWAS
+	vals [6]float64
+}
+
+// setAppPoolWAS puts one APP_POOL_WAS reading into its pool's row; false when the field is not an APP_POOL_WAS one. The map and
+// the row are made only when an APP_POOL_WAS reading arrives, so a host without the counters pays nothing per tick.
+func setAppPoolWAS(rows *map[string]*appPoolWASRow, pool, field string, v float64) bool {
+	var i int
+	switch field {
+	case "poolState":
+		i = 0
+	case "workerProcesses":
+		i = 1
+	case "workerFailures":
+		i = 2
+	case "workerStartupFailures":
+		i = 3
+	case "poolRecycles":
+		i = 4
+	case "workerPingFailures":
+		i = 5
+	default:
+		return false
+	}
+	if *rows == nil {
+		*rows = make(map[string]*appPoolWASRow)
+	}
+	w := (*rows)[pool]
+	if w == nil {
+		w = &appPoolWASRow{row: AppPoolWAS{Pool: pool}}
+		(*rows)[pool] = w
+	}
+	w.vals[i] = v
+	p := &w.vals[i]
+	switch i {
+	case 0:
+		w.row.State = p
+	case 1:
+		w.row.WorkerProcesses = p
+	case 2:
+		w.row.WorkerFailures = p
+	case 3:
+		w.row.WorkerStartupFailures = p
+	case 4:
+		w.row.Recycles = p
+	case 5:
+		w.row.WorkerPingFailures = p
+	}
+	return true
 }
 
 // Close releases the query handle only when the factory created the source.

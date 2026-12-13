@@ -28,6 +28,30 @@ func diskCPUPaths() []string {
 	}
 }
 
+// diskCPUCorePaths are the per-processor counters (PK-COUNTERS C13): % Processor Time, % DPC Time and % Interrupt Time for
+// every processor, so the busiest single core is seen even when the machine total looks idle. Only the maxima are recorded
+// (3 numbers), never a row per core. They are OPTIONAL on the same query (no new query): if \Processor(*) cannot expand or
+// add for any reason, they are left out and the maxima are absent, while the disk fields, dpcPct and interruptPct (plain
+// _Total paths above) stay (review R-11). The _Total instance is never added by them, so the cost is 3N handles on an
+// N-processor host.
+func diskCPUCorePaths() []string {
+	return []string{
+		`\Processor(*)\% DPC Time`,
+		`\Processor(*)\% Interrupt Time`,
+		`\Processor(*)\% Processor Time`,
+	}
+}
+
+// openDiskCPUPDH opens the diskCpu query: the machine and disk paths tolerant of a missing plain counter, the
+// per-processor wildcards optional. A seam so tests can script a host without a live PDH.
+var openDiskCPUPDH = func(paths, optional []string) (diskCPUSource, error) {
+	src, err := NewPDHSourceTolerantOptional(paths, optional)
+	if err != nil {
+		return nil, err
+	}
+	return src, nil
+}
+
 // wildcardRefreshEvery is how often a machine-wide wildcard (disks, processors,
 // network interfaces) is expanded again. A new disk or adapter is picked up
 // within this time; a busy host no longer pays the expansion for every process
@@ -65,8 +89,9 @@ type diskCPUGroup struct {
 }
 
 func newDiskCPUGroup(d GroupDeps) (Group, error) {
-	// Tolerant: the machine counters are independent; the disk wildcard is not.
-	src, err := NewPDHSourceTolerant(diskCPUPaths())
+	// Tolerant: the machine counters are independent; the disk wildcard is not. The per-processor wildcards are optional:
+	// their failure never removes the disk or machine readings (R-11).
+	src, err := openDiskCPUPDH(diskCPUPaths(), diskCPUCorePaths())
 	if err != nil {
 		return nil, err
 	}
@@ -109,9 +134,39 @@ func diskCPUSpecs(paths []string) []CounterSpec {
 			specs = append(specs, CounterSpec{Path: p, Field: "perfPct", Kind: KindPDHRate})
 		case p == `\System\Context Switches/sec`:
 			specs = append(specs, CounterSpec{Path: p, Field: "ctxSwitches", Kind: KindPDHRate})
+		default:
+			// One processor's % Processor Time / % DPC Time / % Interrupt Time: a cooked percentage like the totals above. Keyed
+			// by the full path; Collect keeps only the maximum. The _Total % Processor Time has no spec (the host CPU line
+			// already carries the machine total).
+			if _, counter, ok := cpuCoreCounter(p); ok && counter != "" {
+				specs = append(specs, CounterSpec{Path: p, Field: p, Kind: KindPDHRate})
+			}
 		}
 	}
 	return specs
+}
+
+// cpuCoreCounterNames maps the per-processor counters to the CPUSplit maximum they feed.
+var cpuCoreCounterNames = map[string]string{
+	"% Processor Time": "maxCorePct",
+	"% DPC Time":       "maxCoreDpcPct",
+	"% Interrupt Time": "maxCoreInterruptPct",
+}
+
+// cpuCoreCounter splits an expanded `\Processor(<n>)\<counter>` path into the processor instance and the CPUSplit field it
+// feeds. The _Total instance is not a core: ok is false for it.
+func cpuCoreCounter(path string) (inst, field string, ok bool) {
+	const prefix = `\Processor(`
+	if !strings.HasPrefix(path, prefix) {
+		return "", "", false
+	}
+	rest := path[len(prefix):]
+	i := strings.Index(rest, `)\`)
+	if i < 0 || rest[:i] == "_Total" {
+		return "", "", false
+	}
+	field, ok = cpuCoreCounterNames[rest[i+2:]]
+	return rest[:i], field, ok
 }
 
 // diskInstanceCounter splits an expanded disk path into instance and counter.
@@ -148,7 +203,14 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	byDisk := make(map[string]*DiskSplit)
 	var total DiskTotal
 	haveTotal := false
+	coreMax := map[string]float64{}
 	for field, v := range out {
+		if _, f, ok := cpuCoreCounter(field); ok {
+			if m, seen := coreMax[f]; !seen || v > m {
+				coreMax[f] = v
+			}
+			continue
+		}
 		inst, counter, ok := diskInstanceCounter(field)
 		if !ok {
 			continue
@@ -227,6 +289,13 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	if v, ok := out["ctxSwitches"]; ok {
 		cpu.ContextSwitchesPerSec = diskF64(v)
 		have = true
+	}
+	// The busiest single processor (C13). Absent until at least one processor has two baselines; never 0 by default.
+	for f, dst := range map[string]**float64{"maxCorePct": &cpu.MaxCorePct, "maxCoreDpcPct": &cpu.MaxCoreDPCPct, "maxCoreInterruptPct": &cpu.MaxCoreInterruptPct} {
+		if v, ok := coreMax[f]; ok {
+			*dst = diskF64(v)
+			have = true
+		}
 	}
 	if have {
 		grp.CPU = &cpu

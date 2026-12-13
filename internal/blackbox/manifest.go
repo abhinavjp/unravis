@@ -90,6 +90,10 @@ const (
 	EventHostRecovered    = "host-recovered"
 	EventSettingsRestart  = "settings-applied"
 	EventSettingsFallback = "settings-fallback"
+	// EventEventsQueryFallback (R-10) is noted when the event service refused the structured event query for a channel and a
+	// fallback form opened instead. Detail is a fixed code "<form>:<channel>": form is per-row or flat (eventsQueryForm), channel
+	// is 1 (System) or 2 (Application). In the flat form only the original storage, WAS and crash rows are read.
+	EventEventsQueryFallback = "events-query-fallback"
 	// EventDiagStopped (RV-BB-12) is raised when the diagnostics file could be
 	// neither moved nor emptied, so it stopped being written to keep it small.
 	// The detail is the fixed code "diag-log-stuck".
