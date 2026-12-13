@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "headline": "Day, hour and minute views for the command line",
+  "highlights": [
+    {
+      "label": "Day, hour and minute views",
+      "text": "The Daily table, the Hour heat map and the one-API daily view of the Patterns screen can now be read by the command line and AI tools, in the time zone you choose. The Operation table can be sorted by traffic, p95, errors or completion, and shows only the slower ones on request. Activity can be limited to one API or one user, and one episode can be counted minute by minute."
+    }
+  ],
+  "changes": [
+    "The Daily table, Hour heat map and one-API daily view can be read in a time zone you choose, up to 120 days.",
+    "The Operation table can be sorted by traffic, p95, errors or completion, and limited to operations slower than the reference.",
+    "Activity can be limited to one API or one user.",
+    "One episode can be counted minute by minute: started, finished, running and running slow."
+  ]
+}

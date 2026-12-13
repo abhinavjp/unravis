@@ -122,6 +122,36 @@ var toolShapes = map[string]shape{
 		stable:    []string{"start", "end", "sourceIds", "rows", "sources", "nextCursor", "truncated", "note"},
 		hint:      "repeat the same call with a smaller limit; rows after the last one shown were not returned",
 	},
+	"audit_get_daily": {
+		rows:      "days",
+		untrusted: withSources("provenance[].note"),
+		stable:    []string{"from", "to", "zone", "slowMs", "lowTrafficBelow", "flatPercent", "days", "sources", "note"},
+		hint:      "repeat the call with a shorter window; days after the last one shown were not returned",
+	},
+	"audit_get_hourgrid": {
+		rows:      "cells",
+		untrusted: withSources("provenance[].note"),
+		stable:    []string{"from", "to", "zone", "slowMs", "noiseBelow", "days", "cells", "cellCount", "sources", "note"},
+		hint:      "repeat the call with a shorter window (about 30 days fit); cells after the last one shown were not returned (cellCount has the full count)",
+	},
+	"audit_get_endpoint_daily": {
+		rows:      "days",
+		untrusted: []string{"operation", "warnings[]", "provenance[].note"},
+		stable:    []string{"operation", "zone", "days", "warnings", "partial", "note"},
+		hint:      "repeat the call with a shorter window; days after the last one shown were not returned",
+	},
+	"audit_get_operations": {
+		rows: "operations", offsetPaged: true,
+		untrusted: []string{"operations[].controller", "operations[].action", "operations[].kind"},
+		stable:    []string{"resultId", "sort", "state", "operations", "matchedOperations", "totalOperations", "offset", "nextOffset", "note"},
+		hint:      "repeat the call with a smaller limit; rows after the last one shown were not returned (nextOffset)",
+	},
+	"audit_get_stall_minutes": {
+		rows:      "buckets",
+		untrusted: withSources(),
+		stable:    []string{"start", "end", "minutes", "clamped", "padMinutes", "stallMs", "sourceIds", "requestsCounted", "noFinish", "noStart", "partial", "buckets", "peak", "sources", "note"},
+		hint:      "repeat the call with a shorter episode or a smaller padMinutes; minutes after the last one shown were not returned",
+	},
 	"audit_get_patterns": {
 		rows: "stalls",
 		untrusted: []string{"stalls[].sourceId", "stalls[].controller", "stalls[].action", "episodes[].operations[]", "findings[].headline", "repeats[].operation", "concentration[].key",

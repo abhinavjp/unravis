@@ -73,6 +73,12 @@ var sourcesTools = map[string]string{
 // POST /api/patterns, so the rules are the screen's (audit.RunPatterns). Nothing is changed.
 var patternsTools = map[string]string{
 	"audit.patterns": "audit_get_patterns",
+	// GAP-19, GAP-20, GAP-21 (BL-951, BL-1057, BL-1058): the day and hour views, the operation table and the stall minutes run the same way.
+	"audit.daily":         "audit_get_daily",
+	"audit.hourgrid":      "audit_get_hourgrid",
+	"audit.endpointdaily": "audit_get_endpoint_daily",
+	"audit.operations":    "audit_get_operations",
+	"audit.stallminutes":  "audit_get_stall_minutes",
 }
 
 // caseReadTools maps the case-reading operations of the Investigation timeline (GAP-07 and GAP-11, BL-612, BL-953) to the MCP tool each one

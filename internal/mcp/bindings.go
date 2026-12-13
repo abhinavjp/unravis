@@ -141,6 +141,16 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "audit_get_activity":
 		return map[string]any{"sourceIds": array(stringSchema()), "sources": sources,
 			"rows": array(b.projected([]string{"sourceId", "controller", "action", "kind", "outcome", "initiatedAt", "completedAt", "durationMs", "apiTimeMs", "auditCreateTimeMs", "payloadRecordTimeMs"}))}
+	case "audit_get_daily":
+		return map[string]any{"days": array(of(audit.RollupDay{})), "sources": sources}
+	case "audit_get_hourgrid":
+		return map[string]any{"days": array(of(audit.HourGridDay{})), "cells": array(of(HourCellRow{})), "sources": sources}
+	case "audit_get_endpoint_daily":
+		return map[string]any{"days": array(of(audit.EndpointDailyDay{})), "warnings": array(stringSchema())}
+	case "audit_get_operations":
+		return map[string]any{"operations": array(of(audit.Rollup{}))}
+	case "audit_get_stall_minutes":
+		return map[string]any{"buckets": array(of(StallMinuteBucket{})), "peak": nullable(of(StallMinutePeak{})), "sources": sources, "sourceIds": array(stringSchema())}
 	case "audit_get_patterns":
 		return map[string]any{"params": of(audit.PatternParams{}), "findings": array(of(audit.Finding{})), "episodes": array(of(audit.Episode{})),
 			"stalls": array(of(PatternStall{})), "volleys": array(of(PatternVolley{})), "repeats": array(of(PatternRepeat{})),
