@@ -60,6 +60,6 @@ Gaps confirmed on the VM:
 
 Only the Windows permission prompt is scripted. The proof seam is `internal/blackbox/elevate_proof_windows.go`, behind the `blackboxproof` build tag, so it is not in any shipped binary and the probe refuses to run outside a GitHub-hosted runner.
 
-Covered: approve (R20-R23, R26, R27), declined prompt with state byte-for-byte unchanged and the cooldown refusal (R24), pinned-build guard refusing a changed program with zero prompts (R25).
+Covered: approve (R20-R23, R26, R27), declined prompt with state byte-for-byte unchanged and the cooldown refusal (R24), pinned-build guard refusing a changed program with zero prompts (R25). Repair is step 1 of two and answers `partial` until the service is started.
 
 Not proved by this: the real UAC dialog, a person clicking in an interactive session, a production SQL Server (R26 and R27 only check what the runner can show), reboot behaviour.

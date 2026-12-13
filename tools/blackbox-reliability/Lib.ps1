@@ -590,6 +590,25 @@ function Test-ProbeAuditHasOutcome {
     return $false
 }
 
+function Test-ProbeAuditHasAnyOutcome {
+    <#
+    .SYNOPSIS
+      Returns $true when any probe audit line contains blackbox_doctor_fix with the given action and one of the expected outcomes.
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]]$AuditLines = @(),
+        [Parameter(Mandatory)][string]$Action,
+        [Parameter(Mandatory)][string[]]$Outcomes
+    )
+    foreach ($outcome in $Outcomes) {
+        if (Test-ProbeAuditHasOutcome -AuditLines $AuditLines -Action $Action -Outcome $outcome) {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Test-ProbeAuditNoDone {
     <#
     .SYNOPSIS

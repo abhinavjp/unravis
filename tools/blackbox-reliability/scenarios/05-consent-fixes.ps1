@@ -149,7 +149,7 @@ function Invoke-ScenarioR20 {
 function Invoke-ScenarioR21 {
     param($Context)
     $id = 'R21'
-    $title = 'Consent fix repair-service (approve): re-enables disabled service and keeps recovery actions'
+    $title = 'Consent fix repair-service (approve, step 1) + start-recorder (step 2): repairs config then starts and resumes recording'
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
     $program = Get-ActiveRecorderExe -Context $Context
@@ -161,27 +161,56 @@ function Invoke-ScenarioR21 {
             $s = Get-Service -Name 'UnravisBlackbox' -ErrorAction SilentlyContinue
             return ($s -and $s.Status -eq 'Stopped')
         })
+        $stBefore = (Get-StatusJsonSafe -BinaryPath $program -EvidenceDir $evDir -Label 'status-before').Json
+        $lsBefore = if ($stBefore) { [string]$stBefore.lastSample } else { '' }
         [void](Get-ServiceQcQuerySnapshot -ServiceName 'UnravisBlackbox' -EvidenceDir $evDir -Label 'before')
         [void](Save-ScenarioEvidence -EvidenceDir (Join-Path $evDir 'before') -BinaryPath $program -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder)
 
-        $probe = Invoke-FixRunProbe -Program $program -Action 'repair-service' -Answer 'approve' -EvidenceDir $evDir -Label 'probe-repair-service' -Port $Context.Port
-        $ans = Get-ProbeAnswer -ProbeJson $probe.Json -Index 0
+        # Step 1: repair-service fixes start type and recovery actions; it does not start the service, so outcome is partial (or done).
+        $probeRepair = Invoke-FixRunProbe -Program $program -Action 'repair-service' -Answer 'approve' -EvidenceDir $evDir -Label 'probe-repair-service' -Port $Context.Port
+        $ansRepair = Get-ProbeAnswer -ProbeJson $probeRepair.Json -Index 0
+
+        $afterRepairSnap = Get-ServiceQcQuerySnapshot -ServiceName 'UnravisBlackbox' -EvidenceDir $evDir -Label 'after-repair'
+        $isAuto = Test-ServiceAutoStart -QcStdout $afterRepairSnap.Qc.Stdout
+        $qfail = Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('qfailure', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-qfailure-after'
+        $restartCheck = Test-QFailureRestarts -QFailureStdout $qfail.Stdout -ExpectedDelays @(5000, 15000, 60000)
+
+        $repairOutcomeOk = ($null -ne $ansRepair) -and (($ansRepair.Outcome -eq 'done') -or ($ansRepair.Outcome -eq 'partial'))
+        $repairAuditOk = ($null -ne $ansRepair) -and (Test-ProbeAuditHasAnyOutcome -AuditLines $ansRepair.Audit -Action 'repair-service' -Outcomes @('done', 'partial'))
+        $repairOk = ($probeRepair.Raw.ExitCode -eq 0) -and $repairOutcomeOk -and ($ansRepair.Prompts -eq 1) -and $repairAuditOk -and $isAuto -and $restartCheck.Ok
+
+        # Step 2: start-recorder starts the repaired service and resumes recording.
+        $probeStart = Invoke-FixRunProbe -Program $program -Action 'start-recorder' -Answer 'approve' -EvidenceDir $evDir -Label 'probe-start-after-repair' -Port $Context.Port
+        $ansStart = Get-ProbeAnswer -ProbeJson $probeStart.Json -Index 0
 
         $waitRun = Wait-Until -TimeoutSeconds 45 -PollSeconds 2 -Condition {
             $s = Get-Service -Name 'UnravisBlackbox' -ErrorAction SilentlyContinue
             return ($s -and $s.Status -eq 'Running')
         }
-        $afterSnap = Get-ServiceQcQuerySnapshot -ServiceName 'UnravisBlackbox' -EvidenceDir $evDir -Label 'after'
-        $isAuto = Test-ServiceAutoStart -QcStdout $afterSnap.Qc.Stdout
-        $qfail = Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('qfailure', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-qfailure-after'
-        $restartCheck = Test-QFailureRestarts -QFailureStdout $qfail.Stdout -ExpectedDelays @(5000, 15000, 60000)
+        $waitSamples = Wait-Until -TimeoutSeconds 45 -PollSeconds 3 -Condition {
+            $st = Get-StatusJsonSafe -BinaryPath $program -EvidenceDir $evDir -Label 'status-after'
+            if ($st.Json -and $st.Json.ok) {
+                if ([string]::IsNullOrWhiteSpace($lsBefore)) {
+                    if (-not [string]::IsNullOrWhiteSpace([string]$st.Json.lastSample)) { return $st.Json }
+                } elseif (Test-LastSampleAdvanced -Before $lsBefore -After ([string]$st.Json.lastSample)) {
+                    return $st.Json
+                }
+            }
+            return $null
+        }
+        [void](Get-ServiceQcQuerySnapshot -ServiceName 'UnravisBlackbox' -EvidenceDir $evDir -Label 'after')
 
-        $auditOk = ($null -ne $ans) -and (Test-ProbeAuditHasOutcome -AuditLines $ans.Audit -Action 'repair-service' -Outcome 'done')
-        $ok = ($probe.Raw.ExitCode -eq 0) -and ($null -ne $ans) -and ($ans.Outcome -eq 'done') -and ($ans.Prompts -eq 1) -and $auditOk -and $isAuto -and $waitRun.Success -and $restartCheck.Ok
+        $startAuditOk = ($null -ne $ansStart) -and (Test-ProbeAuditHasOutcome -AuditLines $ansStart.Audit -Action 'start-recorder' -Outcome 'done')
+        $startOk = ($probeStart.Raw.ExitCode -eq 0) -and ($null -ne $ansStart) -and ($ansStart.Outcome -eq 'done') -and ($ansStart.Prompts -eq 1) -and $startAuditOk -and $waitRun.Success -and $waitSamples.Success
+
+        $ok = $repairOk -and $startOk
         $status = if ($ok) { 'pass' } else { 'fail' }
-        $outcomeStr = if ($ans) { $ans.Outcome } else { 'no-json' }
-        $promptsStr = if ($ans) { $ans.Prompts } else { -1 }
-        $obs = "probeExit=$($probe.Raw.ExitCode); outcome=$outcomeStr; prompts=$promptsStr; auditDone=$auditOk; autoStart=$isAuto; running=$($waitRun.Success); restarts=$($restartCheck.Delays -join '/')"
+        $repairOutcomeStr = if ($ansRepair) { $ansRepair.Outcome } else { 'no-json' }
+        $repairPromptsStr = if ($ansRepair) { $ansRepair.Prompts } else { -1 }
+        $startOutcomeStr = if ($ansStart) { $ansStart.Outcome } else { 'no-json' }
+        $startPromptsStr = if ($ansStart) { $ansStart.Prompts } else { -1 }
+        $lsAfter = if ($waitSamples.Success) { [string]$waitSamples.Value.lastSample } else { $lsBefore }
+        $obs = "repair(probeExit=$($probeRepair.Raw.ExitCode),outcome=$repairOutcomeStr,prompts=$repairPromptsStr,auditOk=$repairAuditOk,autoStart=$isAuto,restarts=$($restartCheck.Delays -join '/')); start(probeExit=$($probeStart.Raw.ExitCode),outcome=$startOutcomeStr,prompts=$startPromptsStr,auditDone=$startAuditOk,running=$($waitRun.Success),lastSample=$lsBefore->$lsAfter)"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $program -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
@@ -556,7 +585,7 @@ function Invoke-ScenarioR26 {
 function Invoke-ScenarioR27 {
     param($Context)
     $id = 'R27'
-    $title = 'Consent fix repair-sql-service (approve): re-enables disabled SQL service'
+    $title = 'Consent fix repair-sql-service (approve, step 1): restores auto-start and recovery actions on disabled SQL service without starting it'
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
     $program = Get-ActiveRecorderExe -Context $Context
@@ -566,9 +595,6 @@ function Invoke-ScenarioR27 {
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $program -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -Status 'skipped' -Expectation $exp -Observed 'UnravisBlackboxSql service is not installed on this runner.' -Evidence $evFiles
     }
-
-    $mssql = @(Get-Service -Name 'MSSQL*' -ErrorAction SilentlyContinue)
-    $hasMssql = ($mssql.Count -gt 0)
 
     try {
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('config', 'UnravisBlackboxSql', 'start=', 'disabled') -EvidenceDir $evDir -Label 'sc-disable-sql')
@@ -584,14 +610,16 @@ function Invoke-ScenarioR27 {
         $ans = Get-ProbeAnswer -ProbeJson $probe.Json -Index 0
         $afterSnap = Get-ServiceQcQuerySnapshot -ServiceName 'UnravisBlackboxSql' -EvidenceDir $evDir -Label 'after'
         $isAuto = Test-ServiceAutoStart -QcStdout $afterSnap.Qc.Stdout
+        $qfail = Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('qfailure', 'UnravisBlackboxSql') -EvidenceDir $evDir -Label 'sc-qfailure-after'
+        $restartCheck = Test-QFailureRestarts -QFailureStdout $qfail.Stdout -ExpectedDelays @(5000, 15000, 60000)
         $sqlNow = Get-Service -Name 'UnravisBlackboxSql' -ErrorAction SilentlyContinue
-        $runningOk = (-not $hasMssql) -or ($null -ne $sqlNow -and $sqlNow.Status -eq 'Running')
-        $auditOk = ($null -ne $ans) -and (Test-ProbeAuditHasOutcome -AuditLines $ans.Audit -Action 'repair-sql-service' -Outcome 'done')
+        $outcomeOk = ($null -ne $ans) -and (($ans.Outcome -eq 'done') -or ($ans.Outcome -eq 'partial'))
+        $auditOk = ($null -ne $ans) -and (Test-ProbeAuditHasAnyOutcome -AuditLines $ans.Audit -Action 'repair-sql-service' -Outcomes @('done', 'partial'))
 
-        $ok = ($probe.Raw.ExitCode -eq 0) -and ($null -ne $ans) -and ($ans.Outcome -eq 'done') -and ($ans.Prompts -eq 1) -and $auditOk -and $isAuto -and $runningOk
+        $ok = ($probe.Raw.ExitCode -eq 0) -and $outcomeOk -and ($ans.Prompts -eq 1) -and $auditOk -and $isAuto -and $restartCheck.Ok
         $status = if ($ok) { 'pass' } else { 'fail' }
         $sqlState = if ($sqlNow) { $sqlNow.Status.ToString() } else { 'Missing' }
-        $obs = "hasMssql=$hasMssql; probeExit=$($probe.Raw.ExitCode); outcome=$(if($ans){$ans.Outcome}else{'no-json'}); prompts=$(if($ans){$ans.Prompts}else{-1}); auditDone=$auditOk; autoStart=$isAuto; sqlState=$sqlState"
+        $obs = "probeExit=$($probe.Raw.ExitCode); outcome=$(if($ans){$ans.Outcome}else{'no-json'}); prompts=$(if($ans){$ans.Prompts}else{-1}); auditOk=$auditOk; autoStart=$isAuto; restarts=$($restartCheck.Delays -join '/'); sqlState=$sqlState"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $program -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
