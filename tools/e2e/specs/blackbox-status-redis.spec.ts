@@ -83,12 +83,11 @@ for (const size of SIZES) {
       await expect(dlg.getByLabel('Password (optional)', { exact: true })).toHaveValue('');
       await expect(dlg.getByText('The saved password is used. It is never shown.', { exact: true })).toBeVisible();
 
-      const [testRequest, credentialRequest] = await Promise.all([
-        page.waitForRequest('**/api/connections/test'),
+      // The credential route tests the saved login itself before it seals it, so no separate test call is made first.
+      const [credentialRequest] = await Promise.all([
         page.waitForRequest('**/api/blackbox/this-pc/mongo/credential'),
         dlg.getByRole('button', { name: 'Save and check', exact: true }).click()
       ]);
-      expect(testRequest.postDataJSON()).toMatchObject({ savedConnectionId: savedId, password: '' });
       expect(credentialRequest.postDataJSON()).toEqual({ savedId });
       await expect(dlg.getByText('Saved.', { exact: true })).toBeVisible();
       expect(world.sent).toEqual(['mongoCredential', 'mongoCheck']);

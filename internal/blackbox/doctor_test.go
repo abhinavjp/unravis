@@ -1330,7 +1330,7 @@ func TestBL1112SQLServiceStoppedDisabledAndDenied(t *testing.T) {
 	})
 }
 
-// BL-1104: doctor warns on recording when the recorder started from last-known-good or fallback settings.
+// BL-1104 / BL-1115: doctor warns on recording when the recorder started from last-known-good or fallback settings.
 func TestDoctorSettingsFallbackBL1115(t *testing.T) {
 	const (
 		wantSay = "The recorder is running on the last settings that worked, because its settings file is damaged. Recording continues, but changes you save are not used until the file is repaired."

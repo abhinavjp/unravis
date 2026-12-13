@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The Blackbox status now says when this PC reads another server's MongoDB over the network, which address it is and when you accepted it. The same line shows in the command line and in AI tools."
+    }
+  ]
+}

@@ -5,6 +5,7 @@
   import type { AreaCard } from '../lib/blackboxAreas';
   import { detailSay, statusFacts, isDatabase, type Checked, type Mode, type Next, type RecorderMode, type SessionState } from '../lib/blackboxDetail';
   import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
+  import { mongoRemoteLine } from '../lib/blackboxMongo';
   import Lead from './BlackboxStatusLead.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
   import Keep from './BlackboxStatusKeep.svelte';
@@ -15,11 +16,11 @@
   import { DOC } from '../lib/copy/blackboxDoctorCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
 
-  let { card, item, pc, mode, rec, zone, when, session, checked, next, guide, fixed, ask, dirty = $bindable(false),
+  let { card, item, pc, mode, rec, zone, when, session, checked, next, guide, fixed, top, ask, dirty = $bindable(false),
     picker = $bindable(), onSaved, openDisk, disks = null, onDisks = async () => {}, onDoctor }: {
     card: AreaCard; item: BlackboxItem; pc: ThisPc; mode: Mode; rec: RecorderMode; zone: string;
     when: (iso?: string) => string; session: SessionState; checked?: Checked; next?: Next;
-    guide?: Snippet; fixed?: string; ask: boolean; dirty?: boolean; picker?: LeavePicker;
+    guide?: Snippet; fixed?: string; top?: Snippet; ask: boolean; dirty?: boolean; picker?: LeavePicker;
     onSaved: () => Promise<void>; openDisk: () => void;
     /** Opens Check this PC from this card (the recorder when it is not fine, SQL Server when it needs you). This PC only. */
     onDoctor?: () => void;
@@ -33,6 +34,7 @@
   const capture = $derived(local && pc.installed && (id === 'recorder' || isDatabase(id) && (!!next || mode === 'ok' || mode === 'saved')));
   let driveFree = $state<number>();
   const facts = $derived(statusFacts(card, item, pc, mode, rec, zone, when, session, driveFree));
+  const remoteLine = $derived(mongoRemoteLine(pc, when));
   const say = $derived(detailSay(card, item, pc, mode, rec));
   const drive = $derived(/^([a-z]):/i.exec(settings?.folder ?? (item.kind === 'url' ? '' : item.location))?.[1] ?? '');
   $effect(() => {
@@ -50,18 +52,23 @@
 </script>
 
 <div class="detail-wrap">
+  {@render top?.()}
   {#if next}
     <div class="result {next.state === 'ok' ? 'good' : 'idle'}" id="next-step" data-next-kind={next.id} data-next-state={next.state}>
       <span class="r-ico"><Icon kind={next.state === 'ok' ? 'good' : 'warn'} /></span>
       <span><strong>{next.fixed ? T.fixed : T.saved}</strong> {next.text}</span>
     </div>
+    {#if next.audit}
+      <div class="result warn audit-line" data-testid="bb-audit-line"><span class="r-ico"><Icon kind="warn" /></span><span>{next.audit}</span></div>
+    {/if}
     <p class="next-line">
       {#if next.state === 'noaccess'}<strong>{T.nextGrant}</strong> {T.nextDenied}
       {:else if next.state === 'untested'}<strong>{T.nextCheck}</strong> {T.nextUntested}
       {:else}<strong>{T.nextChoose}</strong> {next.first ? T.nextFirst : T.nextCurrent}{/if}
     </p>
   {/if}
-  <Lead {card} host={item.name} {mode} {checked} />
+  <Lead {card} host={item.name} {mode} {checked}
+    chip={id === 'recorder' && item.restarting && card.tone === 'idle' ? { tone: 'busy', word: card.word } : undefined} />
   {#if say && !guide}<p>{say}</p>{/if}
   {#if id === 'recorder' && rec === 'disk'}
     <p><button type="button" class="btn quiet" data-act="goto" data-to="detail" data-id="disk" data-key="goto-disk" onclick={openDisk}>{T.openDisk}</button></p>
@@ -72,6 +79,7 @@
   {#if guide}{@render guide()}{:else if fixed}
     <p class="g-fixed" id="g-fixed" tabindex="-1"><Icon kind="good" /><span>{fixed}</span></p>
   {/if}
+  {#if local && id === 'mongo' && remoteLine}<p data-testid="bb-mongo-remote">{remoteLine}</p>{/if}
   {#if local && id === 'sql' && mode === 'grant' && card.word === T.noLogin}<p class="hint whole-hint">{T.wholeHint.sql}</p>{/if}
   {#if id === 'disk' && card.disks}
     <DisksList summary={card.disks} local={local && !!disks} onChange={() => void picker?.show?.()} />
@@ -139,8 +147,8 @@
 :global(.bb-status-pop .foot-row) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 :global(.bb-status-pop .foot-r) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 :global(.bb-status-pop .foot-l) { display: flex; gap: var(--space-2); }
+:global(.bb-status-pop #warn:empty) { display: none; }
 :global(.bb-status-pop #res:empty) { display: none; }
-:global(.bb-status-pop #res.reserve:empty) { display: block; min-height: 40px; }
 :global(.bb-status-pop .ask) { font-size: 13px; color: var(--text); margin-right: var(--space-2); }
 :global(.bb-status-pop .x) { order: 2; min-width: 40px; min-height: 40px; border: 0; background: transparent; font-size: 24px; line-height: 1; color: var(--text-2); }
 :global(.bb-status-pop .pill) { font-size: 12px; font-weight: 500; color: var(--text-2); cursor: default; }
@@ -227,7 +235,6 @@
 :global(dialog.bb-status-pop.pop input[type="radio"]), :global(dialog.bb-status-pop.pop .showpw input[type="checkbox"]) { accent-color: auto; }
 :global(dialog.bb-status-pop.pop input::placeholder), :global(dialog.bb-status-pop.pop textarea::placeholder) { color: var(--placeholder-native); opacity: 1; }
 :global(.bb-status-pop .fold > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-:global(.bb-status-pop .gd .code) { max-height: 200px; overflow: auto; }
 :global(.bb-status-pop .dk-watch) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 :global(.bb-status-pop .dk-watch .btn) { color: var(--text); border-color: var(--text-2); }
 :global(.bb-status-pop .fold.btnfold > summary) { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
@@ -290,7 +297,6 @@
   :global(.bb-status-pop .btn) { min-height: 44px; }
   :global(.bb-status-pop .g-actions .btn) { flex: 1 1 100%; justify-content: center; }
   :global(.bb-status-pop .ask) { flex: 1 1 100%; }
-  :global(.bb-status-pop #res.reserve:empty) { display: none; }
   :global(.bb-status-pop .x), :global(.bb-status-pop .q) { min-width: 44px; min-height: 44px; }
   :global(.bb-status-pop .fld input[type="text"]), :global(.bb-status-pop .fld input[type="password"]), :global(.bb-status-pop .fld select) { min-height: 44px; font-size: 16px; }
 }

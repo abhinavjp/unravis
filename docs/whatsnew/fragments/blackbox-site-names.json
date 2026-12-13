@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Charts show IIS site names",
+  "highlights": [
+    {
+      "label": "Charts",
+      "text": "Website lines and request queue lines on the charts now show the name of the site they belong to."
+    }
+  ],
+  "changes": [
+    "Long names are shortened on screen. Hover over a name to read all of it."
+  ]
+}

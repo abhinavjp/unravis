@@ -66,6 +66,6 @@ test('the saved password is never held in the draft, and the form shows a placeh
 test('the connection code sends the id, not a password, for a picked saved connection', () => {
   const src = read('src', 'lib', 'blackboxStatusConnection.ts');
   assert.match(src, /savedConnectionId: f\.pick/);
-  assert.match(src, /mongoCredential\(\{ savedId: f\.pick \}\)/);
+  assert.match(src, /mongoCredential\(mongoSavedBody\(f\.pick, f\.tls, accept\)\)/);
   assert.match(src, /if \(mongoKept\(f\)\) return checkSaved\(kind\)/);
 });
