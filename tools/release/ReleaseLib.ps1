@@ -2195,15 +2195,15 @@ function Save-ReleaseRunLogs([string]$Repo, [string]$Dir, [string]$AuditPath, [s
 function Invoke-CompletenessWebBuild([string]$Root) {
     $web = Join-Path $Root 'web'
     if (-not (Test-Path -LiteralPath (Join-Path $web 'package.json') -PathType Leaf)) { return $false }
-    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
-    $npx = Get-Command npx -ErrorAction SilentlyContinue
+    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $npx = Get-Command npx -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $node -or -not $npx) { return $false }
     $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         Push-Location -LiteralPath $web
         try {
             if (-not (Test-Path -LiteralPath (Join-Path $web 'node_modules') -PathType Container)) {
-                $npm = Get-Command npm -ErrorAction SilentlyContinue
+                $npm = Get-Command npm -ErrorAction SilentlyContinue | Select-Object -First 1
                 if (-not $npm) { return $false }
                 $null = & $npm.Source ci --no-audit --no-fund 2>&1
                 if ($LASTEXITCODE -ne 0) { return $false }
@@ -2216,7 +2216,7 @@ function Invoke-CompletenessWebBuild([string]$Root) {
 
 # go build of the demo exe. $true when $Exe exists afterwards. Separate so a test can replace it.
 function Invoke-CompletenessGoBuild([string]$Root, [string]$Exe) {
-    $go = Get-Command go -CommandType Application -ErrorAction SilentlyContinue
+    $go = Get-Command go -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $go) { return $false }
     $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     $code = 1
@@ -2228,15 +2228,33 @@ function Invoke-CompletenessGoBuild([string]$Root, [string]$Exe) {
     return ($code -eq 0 -and (Test-Path -LiteralPath $Exe -PathType Leaf))
 }
 
+# $true when the generated web folders have local changes, or when git cannot say (then nothing may be restored over them).
+function Test-CompletenessGeneratedDirty([string]$Root) {
+    try {
+        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $git) { return $true }
+        $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try {
+            $out = & $git.Source -C $Root status --porcelain -- web/dist cmd/unravis-setup/ui cmd/unravis-lite/ui 2>$null
+            if ($LASTEXITCODE -ne 0) { return $true }
+        } finally { $ErrorActionPreference = $prevPref }
+        return (-not [string]::IsNullOrWhiteSpace((@($out) -join "`n")))
+    } catch { return $true }
+}
+
 # Put the generated web files back as they were, so `git status --porcelain` is clean again (the completeness pass cache refuses a dirty tree).
 function Restore-CompletenessGeneratedFiles([string]$Root) {
-    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue
+    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $git) { return }
     $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         Push-Location -LiteralPath $Root
         try {
-            foreach ($p in 'web/dist', 'cmd/unravis-setup/ui', 'cmd/unravis-lite/ui') { $null = & $git.Source checkout -- $p 2>&1 }
+            foreach ($p in 'web/dist', 'cmd/unravis-setup/ui', 'cmd/unravis-lite/ui') {
+                # Only a path that exists in HEAD can be checked out; a folder this tree does not have is skipped.
+                $inHead = @(& $git.Source ls-tree -r --name-only HEAD -- $p 2>$null)
+                if ($inHead.Count -gt 0 -and $inHead[0]) { $null = & $git.Source checkout -- $p 2>&1 }
+            }
             $null = & $git.Source clean -fdq -- web/dist 2>&1
         } finally { Pop-Location }
     } catch {} finally { $ErrorActionPreference = $prevPref }
@@ -2252,6 +2270,11 @@ function Get-CompletenessDemoExe([string]$Root) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root 'cmd/audit-explorer') -PathType Container)) { return $null }
     $exe = Join-Path (Join-Path $Root '.dev/completeness') 'unravis-demo.exe'
     $ok = $false
+    # Never build over, or restore, a person's own uncommitted work in the generated folders.
+    if (Test-CompletenessGeneratedDirty $Root) {
+        Write-Host 'The generated web folders (web/dist, cmd/unravis-setup/ui, cmd/unravis-lite/ui) have local changes, so the demo is not built. A clean tree is required to build the demo from a fresh web build, or set UNRAVIS_EXE.' -ForegroundColor Yellow
+        return $null
+    }
     try {
         if (Test-Path -LiteralPath (Join-Path $Root 'web/package.json') -PathType Leaf) {
             if (-not (Invoke-CompletenessWebBuild $Root)) { return $null }

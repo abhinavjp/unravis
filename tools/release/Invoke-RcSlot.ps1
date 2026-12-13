@@ -1,7 +1,7 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-  The "rc slot" of docs/ci/RC-CADENCE.md as a plain script: no model, nothing to type. A Windows scheduled task runs it every 2 hours (-Install).
+  The "rc slot" of docs/ci/RC-CADENCE.md as a plain script: no model, nothing to type. A Windows scheduled task runs it every 4 hours (-Install; the interval is $script:SlotHours below).
 
 .DESCRIPTION
   One run is one slot. The first "no" below ends it: one line in rc-slot.log, a fresh status.json, exit 0 and no console output (-DryRun prints
@@ -23,6 +23,11 @@
 
   A held release lock or an open promote/* pull request older than 3 hours is a failed run (stuck?), not a skip. The new rc tag must contain G.
 
+  Waiting What's new notes: when the commit being promoted has .json note files in docs/whatsnew/fragments (Promote-Develop.ps1 would refuse), the
+  slot first runs Prepare-WhatsNew.ps1 from its work tree (one pull request into develop, branch whatsnew/<version>), waits up to 30 minutes for
+  that pull request's required check 'fast-build' to be green, squash-merges exactly that pull request (never --admin, never auto-merge), re-reads
+  origin/develop and promotes up to the new tip. Prepare failing, a red or late check or a refused merge is "failed", no release.
+
   Nothing a person can see changed: when Promote-Develop.ps1 refuses ONLY because there are no What's new notes for the next release (its exit
   code 6; waiting note files and every other refusal stay exit 1 = failed), the slot is "skipped" ("Nothing a person can see has changed since
   <last release>; no release cut."), exit 0, silent, no Release.ps1. This script never passes -NoUserVisibleChange: that declaration is a person's.
@@ -35,7 +40,7 @@
 .PARAMETER NodeDir     Folder of node.exe 22.23.5.
 .PARAMETER StateDir    Log, status.json and lock (default %LOCALAPPDATA%\Unravis\rcslot).
 .PARAMETER DryRun      Decide and print; no promotion, no release, no log, no status.json (git fetch and read-only gh calls still run).
-.PARAMETER Install     Copy this script to <StateDir>, save the repository folder and register the user-level task 'Unravis rc slot' (every 2 hours,
+.PARAMETER Install     Copy this script to <StateDir>, save the repository folder and register the user-level task 'Unravis rc slot' (every 4 hours,
                        only while the user is logged on, so the user's gh and Proton Pass sessions work; no admin). Same refusals as
                        tools/maint/Housekeeping.ps1 -Install (Claude desktop app sandbox, redirected %LOCALAPPDATA%).
 .PARAMETER Uninstall   Remove that task. Nothing else.
@@ -64,6 +69,11 @@ $script:NodeVersion = 'v22.23.5'
 $script:LogKeep = 500
 $script:PromoteCompletenessExit = 7   # Promote-Develop.ps1's exit code for "the completeness check refused" (see its .NOTES)
 $script:PromoteNoNotesExit = 6  # Promote-Develop.ps1's exit code for "no What's new notes for the next release" (see its .NOTES)
+$script:SlotHours = 4   # the rc slot interval: the scheduled task repeats every this many hours (docs/ci/RC-CADENCE.md)
+$script:WhatsNewCheck = 'fast-build'      # the required check of the What's new pull request
+$script:WhatsNewWaitMinutes = 30
+$script:WhatsNewPollSeconds = 30
+$script:FragmentsPath = 'docs/whatsnew/fragments'
 $script:Cfg = @{}
 
 # ---- Small pure helpers -------------------------------------------------------------------------------------------------------
@@ -268,6 +278,8 @@ function Invoke-RcNative {
 function Invoke-RcGit { param([string]$Dir, [string[]]$GitArgs) return (Invoke-RcNative -Exe 'git' -CmdArgs (@('--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', $Dir) + $GitArgs)) }
 
 function Invoke-RcGh { param([string[]]$GhArgs) return (Invoke-RcNative -Exe 'gh' -CmdArgs $GhArgs) }
+
+function Start-RcSleep { param([int]$Seconds) Start-Sleep -Seconds $Seconds }
 
 function Test-RcCommand { param([string]$Name) return [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue) }
 
@@ -474,6 +486,76 @@ function Get-RunFailure {
     return "${Name}: $why"
 }
 
+# The .json note files in docs/whatsnew/fragments on a commit. $null when git cannot say (callers fail closed).
+function Get-WaitingNoteFiles {
+    param([string]$Sha)
+    $r = Invoke-RcGit $script:Cfg.RepoFolder @('ls-tree', '-r', '--name-only', $Sha, '--', $script:FragmentsPath)
+    if ($r.Code -ne 0) { return $null }
+    $files = @($r.Lines | Where-Object { ([string]$_).Trim() -match '\.json$' })
+    return ,$files   # the comma keeps an empty list from turning into $null
+}
+
+# Pull request number from Prepare-WhatsNew.ps1 output (a URL of this repository). $null when there is none or when there are two different ones.
+function Get-PrNumberFromOutput {
+    param([string[]]$Lines, [string]$Repo)
+    $nums = @($Lines | ForEach-Object { [regex]::Matches([string]$_, ('(?i)github\.com/' + [regex]::Escape($Repo) + '/pull/(\d+)')) } | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    if ($nums.Count -ne 1) { return $null }
+    return [int]$nums[0]
+}
+
+# One reading of `gh pr checks --json`: green (the named check passed), red (failed or cancelled), pending (not reported yet or still running).
+function Get-CheckState {
+    param($Api, [string]$Name)
+    try { $all = @(($Api.Lines -join "`n") | ConvertFrom-Json -ErrorAction Stop) } catch { return 'pending' }
+    $mine = @($all | Where-Object { $_ -and [string]$_.name -eq $Name })
+    if ($mine.Count -eq 0) { return 'pending' }
+    if (@($mine | Where-Object { [string]$_.bucket -in 'fail', 'cancel' }).Count -gt 0) { return 'red' }
+    if (@($mine | Where-Object { [string]$_.bucket -ne 'pass' }).Count -eq 0) { return 'green' }
+    return 'pending'
+}
+
+# Waits for the required check of ONE pull request. $null = green, else why not.
+function Wait-WhatsNewCheck {
+    param([int]$Pr)
+    $name = $script:WhatsNewCheck
+    $tries = [math]::Ceiling($script:WhatsNewWaitMinutes * 60 / $script:WhatsNewPollSeconds)
+    for ($i = 0; $i -lt $tries; $i++) {
+        $api = Invoke-RcGh @('pr', 'checks', [string]$Pr, '-R', $script:Cfg.Repo, '--required', '--json', 'name,bucket')
+        switch (Get-CheckState $api $name) {
+            'green' { return $null }
+            'red' { return "What's new pull request #$Pr: check $name is red" }
+        }
+        Start-RcSleep $script:WhatsNewPollSeconds
+    }
+    return "What's new pull request #${Pr}: check $name not green after $($script:WhatsNewWaitMinutes) minutes"
+}
+
+# Squash-merges exactly this pull request after confirming it is an open whatsnew/* pull request into develop. Never --admin, never --auto.
+function Merge-WhatsNewPr {
+    param([int]$Pr)
+    $v = Invoke-RcGh @('pr', 'view', [string]$Pr, '-R', $script:Cfg.Repo, '--json', 'headRefName,baseRefName,state')
+    try { $info = ($v.Lines -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { $info = $null }
+    if ($v.Code -ne 0 -or -not $info -or [string]$info.state -ne 'OPEN' -or [string]$info.baseRefName -ne 'develop' -or ([string]$info.headRefName) -notlike 'whatsnew/*') {
+        return "pull request #$Pr is not an open whatsnew/* pull request into develop"
+    }
+    $m = Invoke-RcGh @('pr', 'merge', [string]$Pr, '--squash', '-R', $script:Cfg.Repo)
+    if ($m.Code -ne 0) { return "merge of What's new pull request #$Pr refused: $(Format-OneLine ([string]($m.Lines | Select-Object -Last 1)) 200)" }
+    return $null
+}
+
+# Prepare-WhatsNew.ps1, wait for fast-build, merge. $null = merged, else why not.
+function Publish-WhatsNewNotes {
+    param([string]$Wt)
+    $run = Invoke-RcScript $Wt (Join-Path $Wt 'tools\release\Prepare-WhatsNew.ps1') @()
+    Save-LastOutput 'whatsnew' $run
+    if ($run.Code -ne 0) { return (Get-RunFailure 'Prepare-WhatsNew' $run) }
+    $pr = Get-PrNumberFromOutput $run.Tail $script:Cfg.Repo
+    if (-not $pr) { return 'Prepare-WhatsNew finished but its pull request number could not be read from the output' }
+    $why = Wait-WhatsNewCheck $pr
+    if ($why) { return $why }
+    return (Merge-WhatsNewPr $pr)
+}
+
 function Invoke-SlotAct {
     param([hashtable]$Ctx)
     $prev = [string]$Ctx.Tag; $g = [string]$Ctx.GSha
@@ -485,6 +567,20 @@ function Invoke-SlotAct {
             if (-not $dev) { return (& $fail 'origin/develop cannot be read') }
             $why = Update-WorkTree $dev
             if ($why) { return (& $fail $why) }
+            # Note files waiting on the commit to promote: Promote-Develop.ps1 would refuse. Turn them into a merged What's new pull request first.
+            $waitingNotes = Get-WaitingNoteFiles $g
+            if ($null -eq $waitingNotes) { return (& $fail "cannot read $($script:FragmentsPath) on $(Get-ShortSha $g)") }
+            if ($waitingNotes.Count -gt 0) {
+                $why = Publish-WhatsNewNotes $wt
+                if ($why) { return (& $fail $why) }
+                # develop moved (the merge): the commit to promote is the new tip.
+                if ((Invoke-RcGit $script:Cfg.RepoFolder @('fetch', 'origin', 'develop')).Code -ne 0) { return (& $fail 'git fetch origin develop failed after the What''s new merge') }
+                $dev = Get-RefSha 'origin/develop'
+                if (-not $dev) { return (& $fail 'origin/develop cannot be read after the What''s new merge') }
+                $why = Update-WorkTree $dev
+                if ($why) { return (& $fail $why) }
+                $g = $dev
+            }
             $run = Invoke-RcScript $wt (Join-Path $wt 'tools\release\Promote-Develop.ps1') @('-UpTo', $g, '-CiWaitMinutes', '60', '-Repo', $script:Cfg.Repo)
             Save-LastOutput 'promote' $run
             # Promote-Develop.ps1 exits 6 ONLY when it refused for "no What's new notes for the release this promotion leads to": nothing a person can
@@ -627,7 +723,7 @@ function Get-RcInstallRefusal {
     . $hk
     $m = Get-InstallRefusal -Self $Self -LocalAppData $LocalAppData -PackageName $PackageName -Probe $Probe
     if (-not $m) { return $null }
-    return ($m -replace 'Housekeeping\.ps1', 'Invoke-RcSlot.ps1' -replace '%LOCALAPPDATA%\\Unravis\\maint', '%LOCALAPPDATA%\Unravis\rcslot' -replace 'hourly task', '2-hourly task')
+    return ($m -replace 'Housekeeping\.ps1', 'Invoke-RcSlot.ps1' -replace '%LOCALAPPDATA%\\Unravis\\maint', '%LOCALAPPDATA%\Unravis\rcslot' -replace 'hourly task', "$($script:SlotHours)-hourly task")
 }
 
 function Resolve-RepoFolder {
@@ -640,6 +736,10 @@ function Resolve-RepoFolder {
     $top = & git -C $PSScriptRoot rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -eq 0 -and $top) { return [IO.Path]::GetFullPath([string]($top | Select-Object -First 1)) }
     return $PSScriptRoot
+}
+
+function New-RcSlotTrigger {
+    return (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours $script:SlotHours) -RepetitionDuration (New-TimeSpan -Days 3650))
 }
 
 function Register-RcSlotTask {
@@ -658,12 +758,12 @@ function Register-RcSlotTask {
     # Hidden and logged (log task name rc-slot): wscript runs the wrapper without a console, the output goes to the factory logs folder.
     $taskArgs = @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', $dest)
     $action = New-HiddenTaskAction -Task 'rc-slot' -Exe $pwsh -ArgumentList $taskArgs -Launcher $launcher
-    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 2) -RepetitionDuration (New-TimeSpan -Days 3650)
+    $trigger = New-RcSlotTrigger
     # StartWhenAvailable: after sleep one catch-up slot runs, never two. Interactive logon: the user's gh and Proton Pass sessions are needed.
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 6) -MultipleInstances IgnoreNew -Hidden
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $script:RcTask -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
-    Write-Host "registered '$($script:RcTask)' (every 2 hours, user level), script copied to $StateDir, repository $RepoFolder"
+    Write-Host "registered '$($script:RcTask)' (every $($script:SlotHours) hours, user level), script copied to $StateDir, repository $RepoFolder"
 }
 
 # ---- Main. Dot-sourcing (the tests) only defines the functions.

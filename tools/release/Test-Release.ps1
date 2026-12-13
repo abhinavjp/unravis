@@ -419,6 +419,16 @@ try {
         Assert-That 'completeness: the web is built before go build' (($script:wbLog -join ',') -eq 'web,go') ($script:wbLog -join ',')
         Assert-That 'completeness: a built demo exe is returned' ($r -and (Test-Path -LiteralPath $r -PathType Leaf)) "$r"
         Assert-That 'completeness: the tree is clean after a build' ((& $dirty) -eq '') (& $dirty)
+        # A person's own uncommitted change in a generated folder: no web build, nothing restored, null.
+        $script:wbLog.Clear()
+        Set-Content -LiteralPath (Join-Path $wbRoot 'web/dist/index.html') -Value 'mine'
+        $r = Get-CompletenessDemoExe $wbRoot
+        Assert-That 'completeness: a pre-dirty web/dist returns null and builds nothing' ($null -eq $r -and $script:wbLog.Count -eq 0) ($script:wbLog -join ',')
+        Assert-That 'completeness: a pre-dirty web/dist keeps the person''s change' ((Get-Content -LiteralPath (Join-Path $wbRoot 'web/dist/index.html') -Raw).Trim() -eq 'mine') ((& $dirty))
+        & $g @('checkout', '--', 'web/dist')
+        Assert-That 'completeness: the tree is clean again after the pre-dirty test' ((& $dirty) -eq '') (& $dirty)
+        $r = Get-CompletenessDemoExe $wbRoot
+        Assert-That 'completeness: a clean tree still builds' ($r -and ($script:wbLog -join ',') -eq 'web,go') ($script:wbLog -join ',')
         $script:wbLog.Clear(); $script:wbWebOk = $false
         Remove-Item -LiteralPath (Join-Path $wbRoot '.dev') -Recurse -Force -ErrorAction SilentlyContinue
         $r = Get-CompletenessDemoExe $wbRoot

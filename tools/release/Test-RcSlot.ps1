@@ -333,18 +333,21 @@ try {
     $script:Runs = [Collections.Generic.List[object]]::new()
     $script:Promote = Ok; $script:Release = Ok; $script:RelList = '[{"tagName":"v0.1.0-rc.67","isDraft":false}]'; $script:MasterHas = 0; $script:NewTagHas = 0
     $script:Cleared = 0
+    $script:Prepare = Ok; $script:Frags = @(); $script:DevTip = $sha2; $sha3 = 'c' * 40
     function Update-WorkTree { param([string]$Sha) $script:Runs.Add("wt $Sha"); return $null }
     function Clear-WorkTree { $script:Cleared++; return $null }
     function Invoke-RcScript {
         param([string]$Dir, [string]$Script, [string[]]$ScriptArgs)
         $script:Runs.Add((Split-Path -Leaf $Script) + ' ' + ($ScriptArgs -join ' '))
-        $r = if ($Script -like '*Promote-Develop*') { $script:Promote } elseif ($ScriptArgs -contains '-Status') { Ok } else { $script:Release }
+        $r = if ($Script -like '*Prepare-WhatsNew*') { $script:Prepare } elseif ($Script -like '*Promote-Develop*') { $script:Promote } elseif ($ScriptArgs -contains '-Status') { Ok } else { $script:Release }
         return [pscustomobject]@{ Code = $r.Code; Tail = $r.Lines; Last = [string]($r.Lines | Select-Object -Last 1) }
     }
     function Invoke-RcGit {
         param([string]$Dir, [string[]]$GitArgs)
         $j = $GitArgs -join ' '
-        if ($j -like 'rev-parse --verify --quiet origin/develop*') { return (Ok @($sha2)) }
+        if ($j -like 'rev-parse --verify --quiet origin/develop*') { return (Ok @($script:DevTip)) }
+        if ($j -like 'ls-tree -r --name-only * -- docs/whatsnew/fragments') { return (Ok $script:Frags) }
+        if ($j -eq 'fetch origin develop') { $script:Runs.Add('fetch develop'); return (Ok) }
         if ($j -like 'rev-parse --verify --quiet origin/master*') { return (Ok @($sha)) }
         if ($j -eq 'fetch origin master') { return (Ok) }
         if ($j -eq 'fetch --tags --force origin') { return (Ok) }
@@ -354,7 +357,24 @@ try {
         if ($j -eq 'worktree prune') { return (Ok) }
         throw "unexpected git call: $j"
     }
-    function Invoke-RcGh { param([string[]]$GhArgs) if (($GhArgs -join ' ') -like 'release list*') { return (Ok @($script:RelList)) }; throw 'unexpected gh' }
+    $script:Gh = [Collections.Generic.List[string]]::new()
+    $script:Checks = @('green'); $script:CheckIdx = 0; $script:MergeResult = Ok; $script:PrInfo = '{"headRefName":"whatsnew/0.1.0-rc.67","baseRefName":"develop","state":"OPEN"}'
+    function Start-RcSleep { param([int]$Seconds) $script:Runs.Add('sleep') }
+    function Invoke-RcGh {
+        param([string[]]$GhArgs)
+        $j = $GhArgs -join ' '
+        $script:Gh.Add($j)
+        if ($j -like 'release list*') { return (Ok @($script:RelList)) }
+        if ($j -like 'pr checks *') {
+            $st = $script:Checks[[math]::Min($script:CheckIdx, $script:Checks.Count - 1)]; $script:CheckIdx++
+            $bucket = @{ green = 'pass'; red = 'fail'; pending = 'pending' }[$st]
+            $rows = if ($st -eq 'none') { @() } else { @(@{ name = 'build'; bucket = 'fail' }, @{ name = 'fast-build'; bucket = $bucket }) }
+            return (Ok @(ConvertTo-Json -Compress -InputObject $rows))
+        }
+        if ($j -like 'pr view *') { return (Ok @($script:PrInfo)) }
+        if ($j -like 'pr merge *') { if ($script:MergeResult.Code -eq 0) { $script:DevTip = $sha3; $script:Runs.Add("merged $j") }; return $script:MergeResult }
+        throw "unexpected gh: $j"
+    }
     $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = $wtDir; NodeDir = 'N'; StateDir = (New-StateDir); Requester = 'rc-slot'; DryRun = $false }
     $ctx = @{ Tag = 'v0.1.0-rc.66'; GSha = $sha }
     function Act { $script:Runs.Clear(); $script:Cleared = 0; return (Invoke-SlotAct $ctx) }
@@ -392,6 +412,77 @@ try {
     $ctx = @{ Tag = 'v0.1.0-rc.66'; GSha = $sha; ReleaseOnly = $false }
     $null = Act
     Check ([bool]($script:Runs | Where-Object { $_ -like 'Promote-Develop*' })) 'act: full path (not on master) runs Promote-Develop.ps1'
+
+    # ---- waiting What's new notes: Prepare-WhatsNew -> green fast-build -> squash-merge that one pull request -> promote the new tip
+    $prUrl = 'Opened https://github.com/o/r/pull/42 (whatsnew/0.1.0-rc.67)'
+    $script:Release = Ok; $script:Promote = Ok; $script:MasterHas = 0; $script:NewTagHas = 0
+    $ctx = @{ Tag = 'v0.1.0-rc.66'; GSha = $sha; ReleaseOnly = $false }
+    function Reset-Notes { $script:Prepare = Ok @($prUrl); $script:Frags = @('docs/whatsnew/fragments/a.json', 'docs/whatsnew/fragments/README.md'); $script:DevTip = $sha2; $script:Checks = @('green'); $script:CheckIdx = 0; $script:MergeResult = Ok; $script:Gh.Clear() }
+    function Has-Run { param([string]$Like) return [bool]($script:Runs | Where-Object { $_ -like $Like }) }
+
+    Reset-Notes; $script:Checks = @('pending', 'pending', 'green')
+    $r = Act
+    $ix = @{}; foreach ($k in 'Prepare-WhatsNew*', 'merged *', 'Promote-Develop*', 'Release.ps1*') { $ix[$k] = [array]::IndexOf(@($script:Runs), (@($script:Runs | Where-Object { $_ -like $k }) | Select-Object -First 1)) }
+    Check ($r.Outcome -eq 'released' -and $ix['Prepare-WhatsNew*'] -ge 0 -and $ix['Prepare-WhatsNew*'] -lt $ix['merged *'] -and $ix['merged *'] -lt $ix['Promote-Develop*'] -and $ix['Promote-Develop*'] -lt $ix['Release.ps1*']) 'whatsnew: waiting fragments run Prepare-WhatsNew first, then the merge, then promote, then release'
+    Check (@($script:Runs | Where-Object { $_ -eq 'sleep' }).Count -eq 2 -and $script:Gh.IndexOf(($script:Gh | Where-Object { $_ -like 'pr merge *' } | Select-Object -First 1)) -gt $script:Gh.IndexOf(($script:Gh | Where-Object { $_ -like 'pr checks *' } | Select-Object -Last 1))) 'whatsnew: the pull request is merged only after fast-build is green (waited through two pending readings)'
+    Check (($script:Gh | Where-Object { $_ -like 'pr checks *' } | Select-Object -First 1) -eq 'pr checks 42 -R o/r --required --json name,bucket') 'whatsnew: gh pr checks reads the required checks of pull request 42'
+    Check (@($script:Gh | Where-Object { $_ -like 'pr merge *' }).Count -eq 1 -and ($script:Gh | Where-Object { $_ -like 'pr merge *' }) -eq 'pr merge 42 --squash -R o/r') 'whatsnew: exactly one merge, of pull request 42, with --squash'
+    Check (($script:Runs | Where-Object { $_ -like 'Promote-Develop*' }) -eq "Promote-Develop.ps1 -UpTo $sha3 -CiWaitMinutes 60 -Repo o/r" -and $r.GSha -eq $sha3) 'whatsnew: promote runs with the recomputed tip (new origin/develop after the merge), not the old G'
+    Check ((Has-Run 'fetch develop') -and $script:Runs.Contains("wt $sha3")) 'whatsnew: origin/develop is fetched and the work tree moved to the new tip after the merge'
+    Check (-not (Has-Run '*NoUserVisibleChange*')) 'whatsnew: -NoUserVisibleChange is never passed'
+    Check (-not ($script:Gh | Where-Object { $_ -match '--admin|--auto' })) 'whatsnew: no gh command contains --admin or --auto'
+
+    Reset-Notes; $script:Frags = @('docs/whatsnew/fragments/README.md')
+    $r = Act
+    Check ($r.Outcome -eq 'released' -and -not (Has-Run 'Prepare-WhatsNew*') -and -not ($script:Gh | Where-Object { $_ -like 'pr *' }) -and (Has-Run "Promote-Develop.ps1 -UpTo $sha *")) 'whatsnew: only a README in the fragments folder (no .json) does NOT run Prepare-WhatsNew'
+    Reset-Notes; $script:Frags = @()
+    $r = Act
+    Check ($r.Outcome -eq 'released' -and -not (Has-Run 'Prepare-WhatsNew*') -and -not ($script:Gh | Where-Object { $_ -like 'pr *' })) 'whatsnew: no fragments, Prepare-WhatsNew is NOT run and no pull request is touched'
+
+    Reset-Notes; $script:Prepare = Bad @('prepare said: cannot open the pull request') 1
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'Prepare-WhatsNew: prepare said: cannot open the pull request' -and -not (Has-Run 'Promote-Develop*') -and -not (Has-Run 'Release.ps1*') -and -not ($script:Gh | Where-Object { $_ -like 'pr merge *' })) 'whatsnew: Prepare fails -> failed with its reason, no merge, no promote, no release'
+    Reset-Notes; $script:Prepare = Ok @('done, but no link')
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'pull request number' -and -not (Has-Run 'Promote-Develop*') -and -not ($script:Gh | Where-Object { $_ -like 'pr merge *' })) 'whatsnew: Prepare gave no pull request number -> failed, nothing merged'
+    Reset-Notes; $script:Prepare = Ok @('https://github.com/o/r/pull/42', 'https://github.com/o/r/pull/43')
+    Check ((Act).Outcome -eq 'failed' -and -not ($script:Gh | Where-Object { $_ -like 'pr merge *' })) 'whatsnew: two different pull request numbers in the output -> failed, nothing merged'
+    Reset-Notes; $script:Checks = @('red')
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'fast-build is red' -and -not (Has-Run 'Promote-Develop*') -and -not (Has-Run 'Release.ps1*') -and -not ($script:Gh | Where-Object { $_ -like 'pr merge *' })) 'whatsnew: red fast-build -> failed, not merged, no promote, no release'
+    Reset-Notes; $script:Checks = @('pending')
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'not green after 30 minutes' -and @($script:Runs | Where-Object { $_ -eq 'sleep' }).Count -eq 60 -and -not (Has-Run 'Promote-Develop*') -and -not ($script:Gh | Where-Object { $_ -like 'pr merge *' })) 'whatsnew: fast-build never green -> failed after 30 minutes (60 polls of 30 s), not merged'
+    Reset-Notes; $script:Checks = @('none', 'none', 'green')
+    Check ((Act).Outcome -eq 'released') 'whatsnew: fast-build not reported yet counts as pending, not as green or red'
+    Reset-Notes; $script:MergeResult = Bad @('Pull request is not mergeable: required check pending') 1
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'refused' -and -not (Has-Run 'Promote-Develop*') -and -not (Has-Run 'Release.ps1*')) 'whatsnew: merge refused -> failed, no promote, no release'
+    Reset-Notes; $script:PrInfo = '{"headRefName":"feature/other","baseRefName":"develop","state":"OPEN"}'
+    Check ((Act).Outcome -eq 'failed' -and -not ($script:Gh | Where-Object { $_ -like 'pr merge *' })) 'whatsnew: a pull request that is not a whatsnew/* branch is never merged'
+    Reset-Notes; $script:PrInfo = '{"headRefName":"whatsnew/x","baseRefName":"master","state":"OPEN"}'
+    Check ((Act).Outcome -eq 'failed' -and -not ($script:Gh | Where-Object { $_ -like 'pr merge *' })) 'whatsnew: a pull request into another base is never merged'
+    Reset-Notes; $script:Prepare = Ok @($prUrl); $script:PrInfo = '{"headRefName":"whatsnew/0.1.0-rc.67","baseRefName":"develop","state":"OPEN"}'
+    $script:Release = Ok; $script:Promote = Bad @('promote said: CI build red') 1
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'promote: promote said: CI build red' -and -not (Has-Run 'Release.ps1*')) 'whatsnew: a promote failure after the merge is still failed, no release'
+    $script:Promote = Ok
+    $ctx = @{ Tag = 'v0.1.0-rc.66'; GSha = $sha; ReleaseOnly = $true }; Reset-Notes
+    $null = Act
+    Check (-not (Has-Run 'Prepare-WhatsNew*') -and -not ($script:Gh | Where-Object { $_ -like 'pr *' })) 'whatsnew: release-only mode never looks at fragments and never runs Prepare-WhatsNew'
+    $ctx = @{ Tag = 'v0.1.0-rc.66'; GSha = $sha; ReleaseOnly = $false }
+    $script:Frags = @(); $script:DevTip = $sha2
+
+    # ---- the 4-hour cadence comes from one constant
+    Check ($script:SlotHours -eq 4) 'cadence: the slot constant is 4 hours'
+    $srcAll = (Get-Content -LiteralPath $script:RcSlotPath -Raw)
+    $codeOnly = [regex]::Replace($srcAll, '(?s)<#.*?#>', '')
+    Check ($codeOnly -match 'New-TimeSpan -Hours \$script:SlotHours\b' -and $codeOnly -notmatch 'RepetitionInterval \(New-TimeSpan -Hours \d') 'cadence: the trigger repetition interval is built from the constant, no literal hours'
+    Check ($srcAll -notmatch '-Hours 2\b' -and $srcAll -notmatch '(?i)every 2 hours|2-hourly|2-hour') 'cadence: no "-Hours 2", "every 2 hours" or "2-hourly" is left in the script'
+    if (Get-Command New-ScheduledTaskTrigger -ErrorAction SilentlyContinue) {
+        $trg = New-RcSlotTrigger
+        Check ($trg.Repetition.Interval -eq 'PT4H') 'cadence: the trigger the registration builds repeats every PT4H'
+    }
 
     # Promote-Develop.ps1 refuses with exit 6 when there are no What's new notes for the next release: nothing a person can see changed. A skip, not a failure.
     $noNotes = "There are no What's new notes for the release this promotion leads to (the newest entry is v0.1.0-rc.66, the newest release is v0.1.0-rc.66). Run tools\release\Prepare-WhatsNew.ps1, merge its pull request into develop and promote again."
