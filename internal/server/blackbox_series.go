@@ -26,6 +26,8 @@ const (
 	bbSeriesMaxProcs      = 8
 	bbSeriesMaxEventIDs   = 20
 	bbSeriesMaxDumps      = 50
+	// bbSeriesMaxProcStarts bounds the names of started processes the answer lists (research C20).
+	bbSeriesMaxProcStarts = 20
 	bbSeriesMaxKeys       = 400
 )
 
@@ -33,6 +35,8 @@ const (
 var bbSeriesGroups = []string{"http", "iis", "iisLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "volumes"}
 
 var bbSeriesLabels = map[string]string{
+	"procStarts":                        "Processes that started since the previous process read (one that starts and ends between two reads is not seen)",
+	"procExits":                         "Processes that ended since the previous process read",
 	"http.applicationQueueRequests":     "Requests waiting in ASP.NET application queues; 0 is normal in Integrated pipeline mode (Requests In Application Queue)",
 	"http.blockedAsyncIORequests":       "IIS requests currently blocked by bandwidth limits (Current Blocked Async I/O Requests)",
 	"http.blockedAsyncIORequestsPerSec": "IIS requests blocked by bandwidth limits per second (Total Blocked Async I/O Requests)",
@@ -122,6 +126,16 @@ type bbSeriesGroupCover struct {
 	Partial int `json:"partial"`
 }
 
+// bbSeriesProcStart is one image name of a started process over the window: in how many samples it was named as started
+// since the previous read, and the first and last of those sample times. A process that started and ended between two
+// reads is never seen; a sample lists at most blackbox.MaxProcStartNames distinct names.
+type bbSeriesProcStart struct {
+	Name    string    `json:"name"`
+	Samples int       `json:"samples"`
+	First   time.Time `json:"first"`
+	Last    time.Time `json:"last"`
+}
+
 type bbSeriesProc struct {
 	Name   string          `json:"name"`
 	PeakCP float64         `json:"peakCpuPct"`
@@ -204,6 +218,8 @@ type bbSeriesAnswer struct {
 	Lines           []bbSeriesLine       `json:"lines"`
 	Groups          []bbSeriesGroupCover `json:"groups"`
 	Processes       []bbSeriesProc       `json:"processes"`
+	// ProcessStarts are the image names the recorder saw start in the window (Sample.ProcStartNames), most often first.
+	ProcessStarts []bbSeriesProcStart `json:"processStarts,omitempty"`
 	// EventIDs has one row per channel, event id and level, with no provider (the web table keys on those three). EventProviders has the
 	// same counts split by the recorder's provider code, for the CLI and MCP readers.
 	EventIDs       []bbSeriesEventID `json:"eventIds"`
@@ -259,6 +275,18 @@ type bbBuckets struct {
 	ranked  bool
 	ranks   bbRankHeap
 	dropped map[string]bool
+	// sums are the keys whose bucket value is the SUM of what was added, not the average: counts of log entries, where
+	// two entries in one bucket are 2, not 1 (review R-03). Their lowest and highest are that sum too.
+	sums map[string]bool
+}
+
+// addSum adds v to the bucket of t on a key whose buckets are summed (see sums).
+func (b *bbBuckets) addSum(key string, t time.Time, v float64) {
+	if b.sums == nil {
+		b.sums = map[string]bool{}
+	}
+	b.sums[key] = true
+	b.add(key, t, v)
 }
 
 func (b *bbBuckets) add(key string, t time.Time, v float64) {
@@ -302,6 +330,10 @@ func (b *bbBuckets) points(key string) []bbSeriesPoint {
 		if a.n == 0 {
 			continue
 		}
+		if b.sums[key] {
+			out = append(out, bbSeriesPoint{float64(b.start.Add(time.Duration(i) * b.width).UnixMilli()), a.sum, a.sum, a.sum})
+			continue
+		}
 		out = append(out, bbSeriesPoint{float64(b.start.Add(time.Duration(i) * b.width).UnixMilli()), a.sum / float64(a.n), a.lo, a.hi})
 	}
 	return out
@@ -313,6 +345,10 @@ func (b *bbBuckets) pointsM4(key string) []bbSeriesPointM4 {
 	out := make([]bbSeriesPointM4, 0, len(row))
 	for i, a := range row {
 		if a.n == 0 {
+			continue
+		}
+		if b.sums[key] {
+			out = append(out, bbSeriesPointM4{float64(b.start.Add(time.Duration(i) * b.width).UnixMilli()), a.sum, a.sum, a.sum, a.sum, a.sum})
 			continue
 		}
 		out = append(out, bbSeriesPointM4{float64(b.start.Add(time.Duration(i) * b.width).UnixMilli()), a.sum / float64(a.n), a.lo, a.hi, edges[i].First, edges[i].Last})
@@ -330,7 +366,9 @@ var bbSeriesSkip = map[string]bool{"v": true, "run": true, "seq": true, "t": tru
 	// Counts of what a sum covered, not measurements (BL-146).
 	"outboundQueueInterfaces": true, "discardedInterfaces": true, "outErrorsInterfaces": true,
 	// IIS site names and overflow count are queue label metadata (BL-1045).
-	"sites": true, "sitesMore": true}
+	"sites": true, "sitesMore": true,
+	// Started process names have their own list (processStarts); the count of names left out is not a measurement.
+	"procStartNames": true, "procStartNamesMore": true}
 
 // walk adds every numeric value under v to the buckets. Lists of named things
 // (pools, instances, targets, disks) are keyed by their name; TCP states by the
@@ -617,6 +655,8 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	}
 	ids := map[bbEventKey]uint32{}
 	dumps := map[string]bbSeriesDump{}
+	starts := map[string]*bbSeriesProcStart{}
+	sqlLabels := map[string]string{} // the plain label of each sqlLog row line (blackbox_series_sqllog.go)
 	var prev *blackbox.Sample
 	var times []time.Time
 	var hostBreaks []bbSeriesGap
@@ -683,7 +723,13 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		delete(tree, "netOut")
 		delete(tree, bbIISLogPrefix)
 		iisLog.add(s.T, s.IISLog)
+		if sl, ok := tree["sqlLog"].(map[string]any); ok {
+			// The ERRORLOG and system_health rows are counted per number and kind below, never walked (R-03).
+			delete(sl, "errors")
+			delete(sl, "health")
+		}
 		bk.walk("", s.T, tree)
+		addSQLLogSeries(bk, sqlLabels, s.T, s.SQLLog)
 		if s.HTTP != nil {
 			// Use the latest queue-size reading for each plotted pool (BL-1045).
 			for _, q := range s.HTTP.Queues {
@@ -714,6 +760,18 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 				}
 				dumps[d.Name] = bbSeriesDump{Name: d.Name, Size: d.Size, MTime: d.MTime.UTC(), Target: d.Target}
 			}
+		}
+		for _, nm := range s.ProcStartNames {
+			ps, ok := starts[nm]
+			if !ok {
+				if len(starts) >= bbSeriesMaxKeys {
+					continue
+				}
+				ps = &bbSeriesProcStart{Name: nm, First: s.T.UTC()}
+				starts[nm] = ps
+			}
+			ps.Samples++
+			ps.Last = s.T.UTC()
 		}
 		for _, p := range s.Procs {
 			if p.CPUPct != nil {
@@ -756,6 +814,9 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		label, ok := bbSeriesLabels[k]
 		if !ok {
 			label = k
+			if l, ok := sqlLabels[k]; ok {
+				label = l
+			}
 			if q, ok := queueSites[k]; ok {
 				label = bbQueueLabel(q)
 			} else if v, ok := bbVolumeLabel(k); ok {
@@ -811,6 +872,24 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 			pr.CPU, pr.WS, pr.Priv = procBk.points("p."+nm+".cpu"), procBk.points("p."+nm+".ws"), procBk.points("p."+nm+".priv")
 		}
 		procs = append(procs, pr)
+	}
+
+	var startList []bbSeriesProcStart
+	for _, ps := range starts {
+		startList = append(startList, *ps)
+	}
+	sort.Slice(startList, func(i, j int) bool {
+		a, b := startList[i], startList[j]
+		if a.Samples != b.Samples {
+			return a.Samples > b.Samples
+		}
+		if !a.First.Equal(b.First) {
+			return a.First.Before(b.First)
+		}
+		return a.Name < b.Name
+	})
+	if len(startList) > bbSeriesMaxProcStarts {
+		startList = startList[:bbSeriesMaxProcStarts]
 	}
 
 	// Two lists from one count (R-01). eventProviders keeps the provider split for the CLI and MCP readers. eventIds merges the providers
@@ -878,7 +957,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	}
 	ans := bbSeriesAnswer{
 		Start: win.Start, End: win.End, BucketSeconds: int(width / time.Second), IntervalSeconds: m.CadenceSeconds(),
-		Samples: len(samples), Lines: lines, Groups: groups, Processes: procs, EventIDs: evs, EventProviders: byProvider, Dumps: dl,
+		Samples: len(samples), Lines: lines, Groups: groups, Processes: procs, ProcessStarts: startList, EventIDs: evs, EventProviders: byProvider, Dumps: dl,
 		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, Dropped: bk.droppedByGroup(), SQL: bbSQLSummary(sqlIn),
 	}
 	if len(samples) > 0 {

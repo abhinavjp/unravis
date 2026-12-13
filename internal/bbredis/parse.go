@@ -45,9 +45,61 @@ var InfoNumbers = []string{
 	"connected_slaves", "master_link_down_since_seconds", "master_repl_offset", "used_cpu_sys", "used_cpu_user",
 }
 
-// InfoWords are the INFO fields kept as short fixed words.
+// InfoWords are the INFO fields kept as short fixed words. garnet_version and valkey_version are the server-section
+// version fields of Garnet and Valkey (see Flavour); each is absent on the other servers.
 var InfoWords = []string{
 	"redis_version", "role", "rdb_last_bgsave_status", "aof_last_write_status", "aof_last_bgrewrite_status", "master_link_status",
+	"garnet_version", "valkey_version",
+}
+
+// Server flavours (research C25 / F5): which server answered INFO, read from its server section.
+const (
+	FlavourRedis   = "redis"
+	FlavourGarnet  = "garnet"
+	FlavourValkey  = "valkey"
+	FlavourUnknown = "unknown"
+)
+
+// Flavour names the server from fields of the INFO server section. Garnet answers with garnet_version beside a
+// redis_version it reports for client compatibility, so garnet_version wins; Valkey 8 has valkey_version and
+// server_name:valkey; a server with only redis_version is Redis (or a server that reports itself as Redis, such as
+// Memurai or Valkey 7.2 without server_name). Anything else is unknown. Garnet field names: Garnet's server commands
+// page (https://microsoft.github.io/garnet/docs/commands/server) describes the INFO sections without listing their
+// fields, so garnet_version is unverified against a live Garnet; Valkey: https://valkey.io/commands/info
+func Flavour(info map[string]string) string {
+	switch {
+	case strings.TrimSpace(info["garnet_version"]) != "":
+		return FlavourGarnet
+	case strings.TrimSpace(info["valkey_version"]) != "", strings.EqualFold(strings.TrimSpace(info["server_name"]), "valkey"):
+		return FlavourValkey
+	case strings.TrimSpace(info["redis_version"]) != "":
+		return FlavourRedis
+	}
+	return FlavourUnknown
+}
+
+// GarnetNoData are the INFO numbers that have no data on Garnet: no fork (it checkpoints instead), no allocator
+// figures, no key evictions or expirations, no CPU, no blocked clients, no RDB change count, no replica down time
+// (Netdata's Garnet collector, "Limits": https://learn.netdata.cloud/docs/collecting-metrics/collectors/databases/garnet).
+// A field Garnet does not send is already missing; one it sends as 0 is dropped as well by DropNoData, because a 0
+// there would read as "0 evictions" or "no fork stall", which nobody measured.
+var GarnetNoData = []string{
+	"latest_fork_usec", "evicted_keys", "expired_keys", "used_cpu_sys", "used_cpu_user", "blocked_clients",
+	"used_memory", "used_memory_peak", "maxmemory", "mem_fragmentation_ratio",
+	"rdb_changes_since_last_save", "rdb_bgsave_in_progress", "master_link_down_since_seconds",
+}
+
+// DropNoData removes, for a Garnet server, every GarnetNoData number that reads 0. A value above 0 is kept: it was
+// measured. Other flavours are left as they are.
+func DropNoData(nums map[string]float64, flavour string) {
+	if flavour != FlavourGarnet {
+		return
+	}
+	for _, k := range GarnetNoData {
+		if v, ok := nums[k]; ok && v == 0 {
+			delete(nums, k)
+		}
+	}
 }
 
 var wordRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)

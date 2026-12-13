@@ -29,6 +29,7 @@ type redisFake struct {
 	unknown  map[string]bool // commands answered with -ERR unknown command
 	noperm   map[string]bool // commands answered with -NOPERM
 	delay    time.Duration   // every answer after PING waits this long
+	info     string          // the INFO answer; "" = fakeInfo
 }
 
 func redisBulk(s string) string { return fmt.Sprintf("$%d\r\n%s\r\n", len(s), s) }
@@ -124,7 +125,11 @@ func (f *redisFake) serve(c net.Conn) {
 		case cmd == "PING":
 			resp = "+PONG\r\n"
 		case cmd == "INFO" && len(args) == 1:
-			resp = redisBulk(fakeInfo)
+			info := fakeInfo
+			if f.info != "" {
+				info = f.info
+			}
+			resp = redisBulk(info)
 		case cmd == "INFO" && len(args) == 2 && args[1] == "commandstats":
 			resp = redisBulk(fakeCmdstats)
 		case cmd == "SLOWLOG":

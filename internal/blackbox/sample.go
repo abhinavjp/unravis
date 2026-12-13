@@ -62,8 +62,21 @@ type Sample struct {
 	Procs []ProcRow `json:"procs,omitempty"`
 	// ProcsMore is how many processes were running but not kept in Procs: only ever set in the "all" process scope, when the
 	// list went over MaxAllProcRows. Absent (0) means every process is in Procs, or the scope is topN (which keeps N by CPU and (N+1)/2 by memory).
-	ProcsMore int        `json:"procsMore,omitempty"`
-	Logs      []LogEntry `json:"logs,omitempty"` // names, sizes and times only
+	ProcsMore int `json:"procsMore,omitempty"`
+	// ProcStarts and ProcExits count the processes that started and ended since the previous successful process read, from
+	// the same list as Procs, keyed on (PID, creation time) (research C20, procchurn.go). Both are absent when the process
+	// list was not read, and on the first read after the recorder starts, which is marked ProcBaseline instead. A process
+	// that started and ended between two reads is in neither count.
+	ProcStarts *int `json:"procStarts,omitempty"`
+	ProcExits  *int `json:"procExits,omitempty"`
+	// ProcStartNames are the distinct image base names (never a path or command line) of the started processes, earliest
+	// first, up to MaxProcStartNames; ProcStartNamesMore counts the distinct names left out. Both are written only with
+	// the "all" process scope (record.processScope, review R-12); with a top-N scope only the counts are written.
+	ProcStartNames     []string `json:"procStartNames,omitempty"`
+	ProcStartNamesMore int      `json:"procStartNamesMore,omitempty"`
+	// ProcBaseline marks the first process read of a recorder run: the list it compares against starts here.
+	ProcBaseline bool       `json:"procBaseline,omitempty"`
+	Logs         []LogEntry `json:"logs,omitempty"` // names, sizes and times only
 
 	HTTP        *HTTPGroup        `json:"http,omitempty"`
 	IIS         *IISGroup         `json:"iis,omitempty"`

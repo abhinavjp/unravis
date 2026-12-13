@@ -354,13 +354,18 @@ const (
 	SQLLogKindStartup  = "startup"  // SQL Server is starting
 	SQLLogKindShutdown = "shutdown" // SQL Server is terminating
 	SQLLogKindSlowIO   = "slowio"   // I/O requests taking longer than N seconds
+	// SQLLogKindMessage is an informational message of the fixed allowlist (sqllog_errorlog.go,
+	// sqlLogMessages: 17890 memory paged out, 3197/3198 I/O frozen/resumed, 17883/17884/17887/17888/17891
+	// non-yielding or deadlocked schedulers, 844 buffer latch wait, 5144/5145 autogrow, 18264/18265 backup
+	// completed). Only Number, Count and T are set: these lines carry no severity or state.
+	SQLLogKindMessage = "message"
 )
 
 // SQLLogEvent is one kind of ERRORLOG event, counted. Numbers and enums only.
 type SQLLogEvent struct {
 	Instance string    `json:"instance"` // MSSQLSERVER or the instance name
 	Kind     string    `json:"kind"`
-	Number   uint32    `json:"number,omitempty"`   // error number
+	Number   uint32    `json:"number,omitempty"`   // error number (error) or allowlisted message number (message)
 	Severity uint8     `json:"severity,omitempty"` // error severity
 	State    uint8     `json:"state,omitempty"`    // error state
 	Database uint32    `json:"database,omitempty"` // numeric database id (slowio)

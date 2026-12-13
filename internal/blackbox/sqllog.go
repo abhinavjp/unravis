@@ -23,7 +23,7 @@ import (
 // What is kept (security rule, reviewed with Opus because the ERRORLOG holds text
 // that can name logins, hosts, databases, file paths and even statements):
 //   - Fixed words and numbers only. Every field of SQLLogEvent is a number or one
-//     of four fixed kinds. The text of a line is matched against a few fixed
+//     of five fixed kinds. The text of a line is matched against a few fixed
 //     patterns and only DIGITS are copied out of it. No line, no message, no
 //     login, host or database name, no file path and no statement ever reaches a
 //     sample, so there is nothing for a scrubber to miss.

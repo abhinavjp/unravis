@@ -256,6 +256,9 @@ test('every field the recorder writes as a number has a plain name', () => {
   const numeric = [...src.matchAll(/^\s*\w+\s+\*?(?:float64|uint64|uint32|int)\s+`json:"(\w+)/gm)].map((m) => m[1]);
   // perfPct (CPU speed) is named in the chart-set PR (rc.88): the registered blackbox-status screen files stay untouched here.
   // sitesMore is a count of sites not shown in the queue legend, not a chart series (BL-1045).
+  // procStarts and procExits (BL-1160) get plain names with the next attested chart change: their names belong in
+  // web/src/lib/blackboxSeries.ts, inside the blackbox-status fidelity globs (BL-1160 'later:'). procStartNamesMore is a
+  // count of names left out, which the server does not chart.
   // The PK-COUNTERS fields (BL-1150..BL-1154) are named by the server's series labels (bbSeriesLabels and
   // bbSeriesFieldLabels); the per-pool ones reach this screen as the server's title (their label holds "(pool "). Their
   // web key-table names wait for a chart-set PR because web/src/lib/blackboxSeries.ts is inside the approved
@@ -265,7 +268,7 @@ test('every field the recorder writes as a number has a plain name', () => {
     'logUsedBytes', 'logSizeBytes', 'versionStoreBytes', 'tempdbFreeBytes', 'targetServerMemoryBytes', 'totalServerMemoryBytes',
     'lazyWritesPerSec', 'pageFileUsagePeakPct', 'offsetUs', 'freqAdjustPpb', 'roundtripUs', 'memCommitLimit', 'memCommitPct',
     'sysHandles', 'sysProcesses', 'sysThreads'];
-  const skip = new Set(['perfPct', 'procsMore', 'sitesMore', 'v', 'seq', 'pid', 'startTicks', 'start', 'channel', 'eventId', 'level', 'count', 'state', 'size', 'seconds', 'number', 'database', 'maxMs', 'cpuSec', 'ws', 'priv', 'handles', 'netIn', 'netOut', 'unreadable', 'outboundQueueInterfaces', 'discardedInterfaces', 'outErrorsInterfaces', 'timeWait', 'established']);
+  const skip = new Set(['procStarts', 'procExits', 'procStartNamesMore', 'perfPct', 'procsMore', 'sitesMore', 'v', 'seq', 'pid', 'startTicks', 'start', 'channel', 'eventId', 'level', 'count', 'state', 'size', 'seconds', 'number', 'database', 'maxMs', 'cpuSec', 'ws', 'priv', 'handles', 'netIn', 'netOut', 'unreadable', 'outboundQueueInterfaces', 'discardedInterfaces', 'outErrorsInterfaces', 'timeWait', 'established']);
   const missing = [...new Set(numeric)].filter((f) => !skip.has(f) && !pkCounters.includes(f)).filter((f) => s.seriesName('g.x.' + f).name === f);
   assert.deepEqual(missing, []);
 });

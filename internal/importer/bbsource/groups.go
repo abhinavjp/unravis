@@ -79,6 +79,7 @@ type tcpGroup struct {
 type notes struct {
 	cut, damaged, partial bool
 	redisSeen             bool      // a sample had a Redis group
+	garnetSeen            bool      // a Redis group said the server is Garnet
 	mongoSeen             bool      // a sample had a Mongo group
 	sqlLog, dumpsSeen     bool      // a sample had SQL log entries, a dump list
 	eventsSeen            bool      // a sample had an event log group
