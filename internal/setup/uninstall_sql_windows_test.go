@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -236,4 +237,139 @@ func TestUninstallWhenRemoveFailsAtHostStopKeepsSQLDataAndHostFiles(t *testing.T
 		t.Fatalf("expected 1 leftover for host service, got %v", res.Left)
 	}
 	assertNoRawErrorOrPath(t, res.Left, leakyErr)
+}
+
+// BL-1105 / BL-1114: compile-time assertion that bbEnv implements
+// blackbox.SQLLaunchRevoker so the installer uninstall path cannot silently
+// drop the SQL launch revoke.
+var _ blackbox.SQLLaunchRevoker = (*bbEnv)(nil)
+
+// BL-1105 / BL-1114: on a normal uninstall, the installer calls the SQL launch
+// revoke hook with the installed exe path, settings path from sql-install.json,
+// and the SQL service SID.
+func TestUninstallRevokesSQLLaunchAccessBL1105(t *testing.T) {
+	e, o, l := setupInstalledWithBlackbox(t, "1.0.0")
+	e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcRunning)
+	writeFakeSQLInstallMarker(t, l, o)
+	exe, cfgPath, _ := l.BlackboxPaths()
+	e.f.SQLRevoked = nil
+
+	res := e.mustRun(OpUninstall, Options{}, UninstallOptions{DeleteRecordings: false})
+	if len(res.Left) != 0 {
+		t.Fatalf("unexpected leftovers: %v", res.Left)
+	}
+	if len(e.f.SQLRevoked) != 1 {
+		t.Fatalf("expected 1 SQL launch revoke call, got %v", e.f.SQLRevoked)
+	}
+	parts := strings.Split(e.f.SQLRevoked[0], " ")
+	if len(parts) < 3 {
+		t.Fatalf("unexpected revoke record %q", e.f.SQLRevoked[0])
+	}
+	got := e.f.SQLRevoked[0]
+	if !strings.Contains(got, exe) || !strings.Contains(got, cfgPath) || !strings.Contains(got, "S-1-5-80-") {
+		t.Fatalf("revoke args = %q, want exe %q, cfg %q, and SQL service SID S-1-5-80-...", got, exe, cfgPath)
+	}
+}
+
+// BL-1105 / BL-1114: a failure from the SQL launch revoke hook produces its own
+// warning naming the real cause and does not block uninstall (never the
+// misleading sc.exe removal text).
+func TestUninstallRevokeFailureWarnsAndCompletesBL1105(t *testing.T) {
+	e, o, l := setupInstalledWithBlackbox(t, "1.0.0")
+	e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcRunning)
+	writeFakeSQLInstallMarker(t, l, o)
+	e.f.Faults.Set("sql.RevokeLaunchAccess", errors.New("access denied on exe"))
+
+	res := e.run(OpUninstall, Options{}, UninstallOptions{DeleteRecordings: false})
+	if res.Outcome != OutcomeLeftovers {
+		t.Fatalf("outcome = %s, want done-with-leftovers", res.Outcome)
+	}
+	if svcState(e, blackbox.SQLServiceName) != blackbox.SvcNotInstalled {
+		t.Fatalf("SQL service state = %s, want not installed", svcState(e, blackbox.SQLServiceName))
+	}
+	if len(res.Left) != 1 {
+		t.Fatalf("expected 1 warning leftover, got %v", res.Left)
+	}
+	line := res.Left[0]
+	if !strings.Contains(line, "launch permissions") || !strings.Contains(line, "does not block uninstall") {
+		t.Fatalf("expected launch permissions warning, got %q", line)
+	}
+	if strings.Contains(line, "sc.exe") {
+		t.Fatalf("launch revoke warning must not tell the user to run sc.exe: %q", line)
+	}
+}
+
+// BL-1105 / BL-1114: on the !cfgValid branch, uninstall still revokes the SQL
+// service's launch entries before deleting files, and warns and continues when
+// the install record is unreadable.
+func TestUninstallInvalidConfigRevokesSQLLaunchAccessBL1105(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		corruptMarker  bool
+		wantCfgInCall  bool
+		wantRecordWarn bool
+	}{
+		{name: "readable install record", corruptMarker: false, wantCfgInCall: true, wantRecordWarn: false},
+		{name: "unreadable install record", corruptMarker: true, wantCfgInCall: false, wantRecordWarn: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, "1.0.0")
+			o := e.machineOpts()
+			e.mustRun(OpInstall, o, UninstallOptions{})
+			l := NewLayout(o, e.dirs)
+
+			e.f.Svc.Put(ServiceSpec{Name: blackbox.ServiceName}, blackbox.SvcRunning)
+			e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcRunning)
+			exe, cfgPath, _ := l.BlackboxPaths()
+			if err := os.MkdirAll(filepath.Dir(cfgPath), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(cfgPath, []byte("{not valid json"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			marker := filepath.Join(l.BlackboxDir, "sql-install.json")
+			if tc.corruptMarker {
+				if err := os.WriteFile(marker, []byte("{corrupt"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				raw, merr := json.Marshal(struct {
+					Folder string `json:"folder"`
+					Config string `json:"config"`
+				}{Folder: filepath.Join(e.root, "rec"), Config: cfgPath})
+				if merr != nil {
+					t.Fatal(merr)
+				}
+				if err := os.WriteFile(marker, raw, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e.f.SQLRevoked = nil
+
+			res := e.run(OpUninstall, Options{}, UninstallOptions{})
+			if svcState(e, blackbox.SQLServiceName) != blackbox.SvcNotInstalled {
+				t.Fatalf("SQL service state = %s, want not installed", svcState(e, blackbox.SQLServiceName))
+			}
+			if len(e.f.SQLRevoked) != 1 {
+				t.Fatalf("expected 1 SQL launch revoke call, got %v", e.f.SQLRevoked)
+			}
+			got := e.f.SQLRevoked[0]
+			if !strings.Contains(got, exe) || !strings.Contains(got, "S-1-5-80-") {
+				t.Fatalf("revoke args = %q, want exe %q and SQL service SID", got, exe)
+			}
+			if tc.wantCfgInCall && !strings.Contains(got, cfgPath) {
+				t.Fatalf("revoke args = %q, want settings path %q from readable install record", got, cfgPath)
+			}
+			if !tc.wantCfgInCall && strings.Contains(got, cfgPath) {
+				t.Fatalf("revoke args = %q, must not guess settings path when record is unreadable", got)
+			}
+			if tc.wantRecordWarn {
+				if len(res.Left) != 1 || !strings.Contains(res.Left[0], "install record could not be read") {
+					t.Fatalf("expected install record warning, got %v outcome=%s log=%v", res.Left, res.Outcome, e.log)
+				}
+			} else if len(res.Left) != 0 {
+				t.Fatalf("expected no leftovers, got %v", res.Left)
+			}
+		})
+	}
 }

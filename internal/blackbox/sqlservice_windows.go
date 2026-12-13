@@ -967,6 +967,26 @@ func appendAllowACE(path string, sid *windows.SID, want fileACE) error {
 	return err
 }
 
+// RevokeSQLLaunchAccess takes back the launch entries install-sql added
+// (BL-1105, SEC-6). It builds the exact same plan as GrantSQLLaunchAccess via
+// sqlLaunchGrants (or only the program half when configPath is empty) and
+// delegates to revokeSQLLaunchGrants, which only drops exact-match explicit
+// ALLOW entries and never touches DENY entries, other principals, inheritance,
+// or owners. Missing objects count as done.
+func (OSEnv) RevokeSQLLaunchAccess(exePath, configPath, sid string) error {
+	var grants []sqlLaunchGrant
+	var err error
+	if strings.TrimSpace(configPath) == "" {
+		grants, err = sqlProgramLaunchGrants(exePath, sid)
+	} else {
+		grants, err = sqlLaunchGrants(exePath, configPath, sid)
+	}
+	if err != nil {
+		return err
+	}
+	return revokeSQLLaunchGrants(grants)
+}
+
 // RevokeSQLLaunchGrants takes back the launch entries install-sql added (SEC-6).
 // It is handed the very entries of the install plan, so an entry this code did
 // not add — an operator's grant, an inherited one, a deny, SYSTEM's or

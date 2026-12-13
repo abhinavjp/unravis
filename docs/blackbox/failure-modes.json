@@ -639,6 +639,20 @@
       "status": "fixed (PR 978)",
       "proof": "OBSERVED then fixed: the first hosted run of PR 978 showed repair-service refused as already-fine while the start type was disabled. After the fix, R21, R24 and R27 pass on hosted windows-2022 (run 49102915940): repair is reached and sets start type auto and the restart delays 5000/15000/60000 (verified with sc qc / sc qfailure).",
       "refs": "doctor.go evalHostService, evalSQLService"
+    },
+    {
+      "id": "FM-048",
+      "area": "lifecycle",
+      "scenario": "Installer uninstall leaves the SQL service's launch entries",
+      "detect": "revokeSQLLaunch only type-asserted unexported sqlLaunchRevoker (taking unexported []sqlLaunchGrant), which internal/setup's bbEnv could not implement, so the revoke silently returned nil; the !cfgValid branch never called revoke at all",
+      "recover": "remove-sql / uninstall now calls exported string-typed SQLLaunchRevoker via RevokeSQLServiceAccountReads, taking back only the exact planned explicit ALLOW entries; revoke failures warn without blocking uninstall",
+      "surface": "plain leftover warning naming launch permissions and stating that it does not block uninstall (never the misleading sc.exe removal text)",
+      "test": "TestRemoveSQLRevokesLaunchGrantsStringInterfaceBL1105, TestUninstallRevokesSQLLaunchAccessBL1105, TestUninstallRevokeFailureWarnsAndCompletesBL1105, TestUninstallInvalidConfigRevokesSQLLaunchAccessBL1105",
+      "gap": "CLI remove worked through OSEnv, but installer uninstall silently left the SQL service SID's read/traverse ACEs behind",
+      "sev": "low",
+      "status": "fixed (BL-1105)",
+      "proof": "S5: R28 on hosted windows-2022 (run to be filled after the run)",
+      "refs": "sqlservice.go SQLLaunchRevoker, RevokeSQLServiceAccountReads; setup/plan.go bbEnv.RevokeSQLLaunchAccess; setup/uninstall.go"
     }
   ]
 }

@@ -72,6 +72,17 @@ type sqlLaunchGranter interface {
 // The real Env must be able to grant launch access on every build.
 var _ sqlLaunchGranter = OSEnv{}
 
+// SQLLaunchRevoker takes back the launch entries install-sql added using
+// string paths and the service SID (BL-1105, SEC-6), so callers outside this
+// package (such as internal/setup's bbEnv) can implement it. OSEnv implements
+// it on Windows and refuses off Windows.
+type SQLLaunchRevoker interface {
+	RevokeSQLLaunchAccess(exePath, configPath, sid string) error
+}
+
+// The real Env must be able to revoke launch access on every build.
+var _ SQLLaunchRevoker = OSEnv{}
+
 // sqlLaunchRevoker takes back the launch entries install-sql added (SEC-6). It is
 // given exactly the entries the same pure plan produced at install, so it can
 // never strip anything this code did not add. OSEnv implements it on Windows and
@@ -84,14 +95,60 @@ type sqlLaunchRevoker interface {
 // The real Env must be able to revoke the launch grant on every build.
 var _ sqlLaunchRevoker = OSEnv{}
 
-// revokeSQLLaunch takes the planned entries back. Nothing is revoked on an Env
-// that cannot do it, and no entry is ever replaced by a guess.
-func revokeSQLLaunch(env Env, grants []sqlLaunchGrant) error {
+// revokeSQLLaunch takes the planned entries back (BL-1105, SEC-6). It prefers
+// the exported string-typed SQLLaunchRevoker interface so callers outside this
+// package can implement it, and falls back to the legacy unexported
+// sqlLaunchRevoker for existing in-package implementers. Nothing is revoked on
+// an Env that implements neither, and no entry is ever replaced by a guess.
+func revokeSQLLaunch(env Env, exePath, configPath, sid string, grants []sqlLaunchGrant) error {
+	if len(grants) == 0 {
+		return nil
+	}
+	if revoker, ok := env.(SQLLaunchRevoker); ok {
+		return revoker.RevokeSQLLaunchAccess(exePath, configPath, sid)
+	}
 	revoker, ok := env.(sqlLaunchRevoker)
-	if !ok || len(grants) == 0 {
+	if !ok {
 		return nil
 	}
 	return revoker.RevokeSQLLaunchGrants(grants)
+}
+
+// RevokeSQLServiceAccountReads reads the SQL install record inside programDir
+// to find the bound settings path (if any), derives the SQL service SID, builds
+// the exact launch-grant plan install-sql used, and revokes those exact ALLOW
+// entries through env (BL-1105, SEC-6). It is idempotent and treats missing
+// objects as done; when the install record is missing or unreadable, only the
+// program's own launch entries are revoked and no unknown settings path is
+// guessed.
+func RevokeSQLServiceAccountReads(env Env, programDir string) error {
+	if env == nil || strings.TrimSpace(programDir) == "" {
+		return nil
+	}
+	marker := sqlInstallMarkerPath(programDir)
+	rec, rerr := readSQLInstallRecord(marker)
+	sid, serr := sqlServiceSID(SQLServiceName)
+	if serr != nil {
+		return serr
+	}
+	exePath := filepath.Join(programDir, InstalledExeName)
+	configPath := ""
+	if rerr == nil {
+		configPath = rec.Config
+	}
+	prog, err := sqlProgramLaunchGrants(exePath, sid)
+	if err != nil {
+		return err
+	}
+	var settings []sqlLaunchGrant
+	if configPath != "" {
+		settings, err = sqlSettingsLaunchGrants(configPath, sid)
+		if err != nil {
+			return err
+		}
+	}
+	grants := mergeLaunchGrants(prog, settings)
+	return revokeSQLLaunch(env, exePath, configPath, sid, grants)
 }
 
 // sqlConfigVerifier proves a settings file is administrator-locked (SEC-1):
@@ -1279,23 +1336,7 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	var revokeErr error
 	if dir, derr := m.Env.ProgramDir(); derr == nil {
 		marker := sqlInstallMarkerPath(dir)
-		rec, rerr := readSQLInstallRecord(marker)
-		sid, serr := sqlServiceSID(SQLServiceName)
-		var grants []sqlLaunchGrant
-		if serr == nil {
-			var prog, settings []sqlLaunchGrant
-			if prog, revokeErr = sqlProgramLaunchGrants(filepath.Join(dir, InstalledExeName), sid); revokeErr == nil {
-				if rerr == nil && rec.Config != "" {
-					settings, revokeErr = sqlSettingsLaunchGrants(rec.Config, sid)
-				}
-			}
-			grants = mergeLaunchGrants(prog, settings)
-		} else {
-			revokeErr = serr
-		}
-		if revokeErr == nil {
-			revokeErr = revokeSQLLaunch(m.Env, grants)
-		}
+		revokeErr = RevokeSQLServiceAccountReads(m.Env, dir)
 		// SEC-3: the install record belonged to the removed service; a re-install
 		// writes a fresh one. Best effort, like the status publish above.
 		_ = os.Remove(marker)

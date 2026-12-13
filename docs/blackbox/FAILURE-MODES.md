@@ -4,7 +4,7 @@ Generated from `failure-modes.json` by `tools/blackbox/build-failure-modes.mjs` 
 
 **Basis.** Static audit of develop at 2e64afdbb by three read-only audits plus spot checks by the program owner. Nothing in this table is live-verified unless the Proof column says so. Rows marked UNVERIFIED rest on code reading only.
 
-**Counts.** 45 failure modes. By severity: high 19, med 23, low 3. By area: install 10, lifecycle 7, upgrade 4, dependency 8, config 4, surface 5, runtime 6, verification 1.
+**Counts.** 46 failure modes. By severity: high 19, med 23, low 4. By area: install 10, lifecycle 8, upgrade 4, dependency 8, config 4, surface 5, runtime 6, verification 1.
 
 ## Slices
 
@@ -42,6 +42,7 @@ Status words: a slice id means planned in that slice; `rc90` means owned by the 
 | FM-016 | SQL service account changed | folder SID must equal pinned SID | exit 2, restart loop | Info event line, flapping status | names only | Silent crash loop | med | S2 | doctor reads the last refusal word |
 | FM-017 | Settings Folder changed by apply; SQL service stays on the old folder | next start refuses (folder-lock) | none | enable-sql says re-run install-sql, install-sql refuses (service exists) | none | Dead-end advice | high | S3 | unit plus S5 |
 | FM-047 | Recorder or SQL service is disabled in Windows and stopped | doctor read the service as stopped and never looked at the start type | none: Start fails because the service is disabled, and repair was refused as already fine | doctor said stopped and offered Start, which could not work | TestBL1112HostServiceStoppedAndDisabled, TestBL1112SQLServiceStoppedAndDisabled | The repair fix for a disabled service was unreachable in the common case (a disabled service is nearly always stopped) | med | fixed (PR 978) | OBSERVED then fixed: the first hosted run of PR 978 showed repair-service refused as already-fine while the start type was disabled. After the fix, R21, R24 and R27 pass on hosted windows-2022 (run 49102915940): repair is reached and sets start type auto and the restart delays 5000/15000/60000 (verified with sc qc / sc qfailure). |
+| FM-048 | Installer uninstall leaves the SQL service's launch entries | revokeSQLLaunch only type-asserted unexported sqlLaunchRevoker (taking unexported []sqlLaunchGrant), which internal/setup's bbEnv could not implement, so the revoke silently returned nil; the !cfgValid branch never called revoke at all | remove-sql / uninstall now calls exported string-typed SQLLaunchRevoker via RevokeSQLServiceAccountReads, taking back only the exact planned explicit ALLOW entries; revoke failures warn without blocking uninstall | plain leftover warning naming launch permissions and stating that it does not block uninstall (never the misleading sc.exe removal text) | TestRemoveSQLRevokesLaunchGrantsStringInterfaceBL1105, TestUninstallRevokesSQLLaunchAccessBL1105, TestUninstallRevokeFailureWarnsAndCompletesBL1105, TestUninstallInvalidConfigRevokesSQLLaunchAccessBL1105 | CLI remove worked through OSEnv, but installer uninstall silently left the SQL service SID's read/traverse ACEs behind | low | fixed (BL-1105) | S5: R28 on hosted windows-2022 (run to be filled after the run) |
 
 ## upgrade
 
@@ -148,3 +149,4 @@ Status words: a slice id means planned in that slice; `rc90` means owned by the 
 - FM-045: host.go:327
 - FM-046: release.yml smoke; Invoke-Smoke.ps1
 - FM-047: doctor.go evalHostService, evalSQLService
+- FM-048: sqlservice.go SQLLaunchRevoker, RevokeSQLServiceAccountReads; setup/plan.go bbEnv.RevokeSQLLaunchAccess; setup/uninstall.go

@@ -3,6 +3,7 @@ package setup
 import (
 	"api-audit-explorer/internal/update"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -139,7 +140,11 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 			if t != nil {
 				t.log(res.SQLNote)
 			}
-			p.leftf("SQL service %s (could not be removed; from an administrator command prompt run: sc.exe stop %s then sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName)
+			if strings.Contains(res.SQLNote, "launch permissions") {
+				p.leftf("SQL service %s launch permissions could not all be taken back (%s; this does not block uninstall)", blackbox.SQLServiceName, res.SQLNote)
+			} else {
+				p.leftf("SQL service %s (could not be removed; from an administrator command prompt run: sc.exe stop %s then sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName)
+			}
 		} else if sqlSt, sqlErr := p.r.Sys.Svc.State(blackbox.SQLServiceName); sqlErr != nil {
 			if t != nil {
 				t.log("could not check " + blackbox.SQLServiceName + " state: " + sqlErr.Error())
@@ -153,7 +158,12 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 					if t != nil {
 						t.log("could not remove " + blackbox.SQLServiceName + ": " + serr.Error())
 					}
-					p.leftf("SQL service %s (could not be removed; from an administrator command prompt run: sc.exe stop %s then sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName)
+					var ie *blackbox.InstallError
+					if errors.As(serr, &ie) && ie.Stage == "launch-cleanup" {
+						p.leftf("SQL service %s launch permissions could not all be taken back (%s; this does not block uninstall)", blackbox.SQLServiceName, serr.Error())
+					} else {
+						p.leftf("SQL service %s (could not be removed; from an administrator command prompt run: sc.exe stop %s then sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName)
+					}
 				}
 			} else {
 				if _, stopErr := p.r.Sys.stopService(blackbox.SQLServiceName); stopErr != nil {
@@ -166,6 +176,32 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 						t.log("could not delete " + blackbox.SQLServiceName + ": " + delErr.Error())
 					}
 					p.leftf("SQL service %s (could not be deleted; from an administrator command prompt run: sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName)
+				} else {
+					// BL-1105: even when blackbox.json is missing or invalid, take back
+					// the SQL service's launch entries before the files are removed.
+					marker := filepath.Join(p.Layout.BlackboxDir, "sql-install.json")
+					if b, err := os.ReadFile(marker); err == nil {
+						var rec struct {
+							Config string `json:"config"`
+						}
+						if jerr := json.Unmarshal(b, &rec); jerr != nil {
+							if t != nil {
+								t.log("could not read SQL install record " + marker + ": " + jerr.Error())
+							}
+							p.leftf("SQL service %s install record could not be read (%s; continuing uninstall and revoking only the program launch entries)", blackbox.SQLServiceName, jerr.Error())
+						}
+					} else if !errors.Is(err, os.ErrNotExist) {
+						if t != nil {
+							t.log("could not read SQL install record " + marker + ": " + err.Error())
+						}
+						p.leftf("SQL service %s install record could not be read (%s; continuing uninstall and revoking only the program launch entries)", blackbox.SQLServiceName, err.Error())
+					}
+					if rerr := blackbox.RevokeSQLServiceAccountReads(env, p.Layout.BlackboxDir); rerr != nil {
+						if t != nil {
+							t.log("could not revoke SQL launch permissions: " + rerr.Error())
+						}
+						p.leftf("SQL service %s launch permissions could not all be taken back (%s; this does not block uninstall)", blackbox.SQLServiceName, rerr.Error())
+					}
 				}
 			}
 		}

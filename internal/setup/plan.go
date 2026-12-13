@@ -876,6 +876,16 @@ func (e bbEnv) GrantSQLLaunchAccess(exePath, configPath, sid string) error {
 	}
 	return blackbox.OSEnv{}.GrantSQLLaunchAccess(exePath, configPath, sid)
 }
+func (e bbEnv) RevokeSQLLaunchAccess(exePath, configPath, sid string) error {
+	if e.p.r.Sys.RevokeSQLLaunchAccess != nil {
+		return e.p.r.Sys.RevokeSQLLaunchAccess(exePath, configPath, sid)
+	}
+	return blackbox.OSEnv{}.RevokeSQLLaunchAccess(exePath, configPath, sid)
+}
+
+// Compile-time check (BL-1105): bbEnv must implement blackbox.SQLLaunchRevoker
+// so the installer uninstall path never silently drops the SQL launch revoke.
+var _ blackbox.SQLLaunchRevoker = bbEnv{}
 
 // bbSvc lets blackbox.Manager use the System's services.
 type bbSvc struct {

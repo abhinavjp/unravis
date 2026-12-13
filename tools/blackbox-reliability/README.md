@@ -43,6 +43,7 @@ From the `blackbox-reliability-evidence` artifact of workflow runs `48809882413`
 - **R08 (CPU saturation 60 s):** recorder PID unchanged and `lastSample` kept advancing.
 - **R10 (update mid-run):** hash matched and recording continued.
 - **R17 (remove):** host service, SQL service, install record, and ACE all gone.
+- **R28 (installer uninstall, BL-1105):** runs `unravis-setup.exe --uninstall --silent` when the installer binary is present on the runner, verifies all `UnravisBlackboxSql` / `S-1-5-80-...` launch ACEs are removed and no other `icacls` line changed (`FM-048`; skips cleanly if the installer binary or SQL install is unavailable).
 
 Gaps confirmed on the VM:
 
