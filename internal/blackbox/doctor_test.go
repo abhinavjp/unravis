@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -1360,7 +1361,7 @@ func TestFM014HostMarkedForDelete(t *testing.T) {
 	}
 	for _, st := range []SvcState{SvcRunning, SvcStopped, SvcStopPending, SvcStartPending} {
 		t.Run("state-"+st.String(), func(t *testing.T) {
-			env := newHealthyDoctorEnv()
+			env := healthyFakeDoctorEnv(time.Now())
 			c := evalHostService(env, true, st, nil, markedDetail, nil)
 			if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
 				t.Fatalf("state %s: got %+v, want warn/%s", st, c, DoctorReasonMarkedForDelete)
