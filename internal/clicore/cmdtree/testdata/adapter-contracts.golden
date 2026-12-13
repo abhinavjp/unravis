@@ -26,6 +26,7 @@ operation blackbox.series | Downsampled host measurements of one Blackbox for a 
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
+operation cases.lanes | Live query.
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources and the history (kind and...
 operation code.run | Run one script in the app's code mode, in its sandbox, over the same read tools as the app's window, and re...
@@ -154,6 +155,7 @@ schema blackbox.series | 8daf8b551cc323bee68a344af0d78436440af6e63914763d438c333
 schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+schema cases.lanes | ac29252d09de0e98c0653220f81c28c40e796251e0b5a7510061bf747f93e017
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
 schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
@@ -229,6 +231,7 @@ matrix sources.aireadable.unmark | gui=deny human=allow auto=deny mcp=deny sandb
 matrix sources.aireadable.list | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.lanes | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix doctor | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix app.status | gui=n/a human=allow auto=allow mcp=deny sandbox=deny tool=
 matrix app.start | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -332,6 +335,7 @@ command blackbox.series | unravis blackbox series
 command blackbox.status | unravis blackbox status
 command call.trace | unravis call trace
 command capabilities | unravis capabilities
+command cases.lanes | unravis cases lanes
 command cases.list | unravis cases list
 command cases.show | unravis cases show
 command code.run | unravis code run

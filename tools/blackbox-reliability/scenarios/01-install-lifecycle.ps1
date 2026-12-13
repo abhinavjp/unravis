@@ -190,9 +190,22 @@ function Invoke-ScenarioR05Group {
         }
         $hasDoctorStopped = ($doctorReason -eq 'stopped') -and (-not [string]::IsNullOrWhiteSpace($doctorStoppedAt))
 
-        $r05bOk = $hasStoppedWord -and $hasStartHint -and $hasStatusStoppedAt -and $hasStatusStoppedReason -and $hasNextTime -and $hasDoctorStopped
+        # BL-1117: the quiet door (doctor --json --only host-service) answers with exactly that one check and the same reason.
+        $onlyCmd = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('doctor', '--json', '--only', 'host-service') -EvidenceDir $evDir -Label 'doctor-only-while-stopped'
+        $onlyOk = $false
+        if ($onlyCmd.Stdout) {
+            try {
+                $onlyObj = $onlyCmd.Stdout | ConvertFrom-Json -ErrorAction Stop
+                $onlyChecks = @($onlyObj.checks)
+                $onlyOk = ($onlyChecks.Count -eq 1) -and ([string]$onlyChecks[0].id -eq 'host-service') -and ([string]$onlyChecks[0].reason -eq 'stopped')
+            } catch {
+                $onlyOk = $false
+            }
+        }
+
+        $r05bOk = $hasStoppedWord -and $hasStartHint -and $hasStatusStoppedAt -and $hasStatusStoppedReason -and $hasNextTime -and $hasDoctorStopped -and $onlyOk
         $r05bStatus = if ($r05bOk) { 'pass' } else { 'fail' }
-        $r05bObs = "stoppedWord=$hasStoppedWord; startHint=$hasStartHint; stoppedAt=$hasStatusStoppedAt; stoppedReason=$hasStatusStoppedReason; nextTime=$hasNextTime; doctorReason=$doctorReason; doctorStoppedAt=$(-not [string]::IsNullOrWhiteSpace($doctorStoppedAt)); autoRestarted=$($restarted.Success)"
+        $r05bObs = "stoppedWord=$hasStoppedWord; startHint=$hasStartHint; stoppedAt=$hasStatusStoppedAt; stoppedReason=$hasStatusStoppedReason; nextTime=$hasNextTime; doctorReason=$doctorReason; doctorOnlyOk=$onlyOk; doctorStoppedAt=$(-not [string]::IsNullOrWhiteSpace($doctorStoppedAt)); autoRestarted=$($restarted.Success)"
 
         $startRes = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('start') -EvidenceDir $evDir -Label 'bb-start'
         $waitRun = Wait-Until -TimeoutSeconds 30 -PollSeconds 2 -Condition {
