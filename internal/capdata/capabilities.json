@@ -1556,9 +1556,9 @@
           }
         ],
         "example": {
-          "sourceId": "<source-id>",
-          "id": "<record-id>",
-          "caseId": "<case-id>",
+          "sourceId": "payroll-prod",
+          "id": "payroll-prod-current-05",
+          "caseId": "ge3dgmrtgq4tkmzrha2tomjxgi",
           "windowMinutes": 5
         },
         "limits": [

@@ -147,3 +147,9 @@ node tools/instant/matrix/cli.mjs check
 @40 node tools/instant/covmap/test-covmap.mjs
 node tools/release/test-check-blackbox-reliability.mjs
 node tools/ci/test-selection-audit.mjs
+node tools/requirements/test-check.mjs
+node tools/release/test-check-release-scope.mjs
+node tools/factory/test-usage-report.mjs
+node tools/prototypes/test-check-contract-paths.mjs
+node tools/prototypes/check-contract-paths.mjs
+node tools/requirements/test-check-adversarial.mjs

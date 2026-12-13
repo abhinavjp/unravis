@@ -203,9 +203,9 @@ type CallTraceCheck struct {
 }
 
 type ctTraceIn struct {
-	Call   CallTraceCall   `json:"call"`
-	Window CallTraceWindow `json:"window"`
-	Lanes  []CallTraceLane `json:"lanes"`
+	Call   CallTraceCall    `json:"call"`
+	Window CallTraceWindow  `json:"window"`
+	Lanes  []CallTraceLane  `json:"lanes"`
 	Checks []CallTraceCheck `json:"checks"`
 }
 

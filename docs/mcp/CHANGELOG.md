@@ -24,6 +24,8 @@ BL-1107 (additive): `blackbox_doctor` now also returns a read-only `plan` array 
 
 BL-1117 (additive): `blackbox_doctor` now accepts an optional `only` array (up to 12 closed doctor check ids, unique) to re-check a subset (sets `partial: true` and echoes `only`), and attaches an optional read-only `sqlPort` block (`{found, candidates[] {port, source, listening, dynamic}}`, no instance names or server `say` text) via an uncounted second read when a plan item has `needsPort`.
 
+BL-1119 (additive, no schema change): `blackbox_get_events` marker `recordId`s now also reflect the marker's detail (never shown), so markers that differ only by detail no longer share one id; markers without detail keep their ids.
+
 Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_check_connection`, `blackbox_get_fix_script`, `blackbox_doctor`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`, `audit_get_source_coverage`, `audit_get_patterns`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`, `ops_live`, `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle`
 
 Code mode adds: `unravis_types`, `unravis_execute`

@@ -105,7 +105,7 @@ var toolDocs = map[string]toolDoc{
 	"audit_get_call_trace": {
 		Summary: "Place one audited API call on a clock and read the SQL, Mongo, Redis, IIS and other events of a case around it, with the automatic checks, as the Slow call screen does. Take the sourceId and id from audit_get_slowest or audit_get_requests; give caseId (from cases_list) to read a case.",
 		Needs:   []string{"app", "sources"},
-		Example: `{"sourceId":"<source-id>","id":"<record-id>","caseId":"<case-id>","windowMinutes":5}`,
+		Example: `{"sourceId":"payroll-prod","id":"payroll-prod-current-05","caseId":"ge3dgmrtgq4tkmzrha2tomjxgi","windowMinutes":5}`,
 		Limits:  []string{"windowMinutes 1 to 30 on each side of the call, 2 unless given", "at most 8 lanes, 60 events a lane and 24 checks", "at most 30 calls a minute, one at a time", "without caseId no case is read and every lane says no case"},
 		Refuses: []string{"payloads, URLs, users, IP addresses and query text; a host with a limited grant"},
 	},
