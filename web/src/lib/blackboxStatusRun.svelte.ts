@@ -54,9 +54,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
     /** Recording started: the form is gone and the dialog says so. */
     done: undefined as { kind: 'mongo' | 'redis'; address: string } | undefined,
     /** The other-server warning, waiting for the person's answer. `mode` says whether Save or Test only asked, `key` what it was about. */
-    warning: undefined as { mode: 'save' | 'test'; key: string; plain: boolean; insecure: boolean; ask: RemoteAsk } | undefined
+    warning: undefined as { mode: 'save' | 'test'; key: string; plain: boolean; insecure: boolean; ask: RemoteAsk } | undefined,
+    /** BBC-03: counts up each time a connection joins a saved list, so the saved-connection picker of that form reads its list again. */
+    listVersion: { sql: 0, redis: 0, mongo: 0 } as Record<WholeKind, number>
   });
-  const initial = () => ({ sql: connectionDraft(host.pc(), 'sql'), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
+  // BBC-01: this PC starts SQL on the recorder's own Windows account, another server on the SQL login.
+  const initial = () => ({ sql: connectionDraft(host.pc(), 'sql', host.item().thisPc), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
   const drafts = $state(initial());
   const points = $state<{ [key in GuideId]?: GuideState }>({});
   const ids: Partial<Record<WholeKind, string>> = {};
@@ -170,7 +173,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     try {
       const answer = save
         ? await saveConnection(kind, draft, host.pc(), partial, startUntested, mine_watch, token)
-        : { outcome: await testConnection(kind, draft, partial, token) };
+        : { outcome: await testConnection(kind, draft, partial, token, host.pc().ownNames) };
       if ('found' in answer && answer.found) host.updatePc(answer.found);
       const o = answer.outcome;
       if (mine_watch?.ended === 'leave') return;
@@ -210,6 +213,13 @@ export function statusRun(host: StatusHost, session: SessionState) {
       }
       if (kind === 'redis') state.redisRefusals = 0;
       if ('savedId' in answer && answer.savedId) ids[kind] = answer.savedId;
+      // BBC-03: a connection that joined the saved list is now the one in use, and the picker reads its list again.
+      const listed = 'listed' in answer ? answer.listed : undefined;
+      if (listed === 'kept') {
+        state.listVersion[kind]++;
+        if ('listedId' in answer && answer.listedId) Object.assign(drafts[kind], { pick: answer.listedId, savedPassword: !!draft.password && (kind !== 'sql' || draft.remember && draft.auth === 'sql'), fresh: false });
+      }
+      const keepLine = listed === 'kept' ? FORM.keptLine : listed === 'not' ? FORM.notKeptLine : listed === 'failed' ? FORM.keepFailed : '';
       if (kind === 'sql') { session.windows = draft.auth === 'windows'; session.sqlUser = draft.user; }
       drafts[kind].password = '';
       state.checked[kind] = undefined;
@@ -222,13 +232,17 @@ export function statusRun(host: StatusHost, session: SessionState) {
         next.confirmation = kind === 'mongo' ? FORM.savedMongo(shownAddress(draft.address), encryptionWords(draft)) : FORM.savedRedis('127.0.0.1:' + draft.port.trim(), encryptionWords(draft));
         next.text = next.confirmation.replace(/^(MongoDB|Redis) saved\. /, '');
       }
-      const audit = kind === 'mongo' && 'audit' in answer && answer.audit ? answer.audit : undefined;
+      const audit = 'audit' in answer && answer.audit ? answer.audit : undefined;
+      if (keepLine) {
+        next.confirmation = [next.confirmation, keepLine].filter(Boolean).join(' ');
+        if (next.text) next.text = next.text + ' ' + keepLine;
+      }
       session.db = { ...session.db, [kind]: next.state };
       // Start recording that worked: the form goes, the dialog says so, and Open status leads to the recording.
       if (mode === 'setup' && kind !== 'sql' && next.state === 'ok') {
         const address = kind === 'redis' ? '127.0.0.1:' + draft.port : draft.address.trim();
         state.done = { kind, address };
-        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: APPROVAL.doneText(address), audit });
+        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: [APPROVAL.doneText(address), keepLine].filter(Boolean).join(' '), audit });
         return;
       }
       host.onNext(audit ? { ...next, audit } : next);

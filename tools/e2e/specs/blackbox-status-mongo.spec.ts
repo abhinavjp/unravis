@@ -85,5 +85,66 @@ for (const size of SIZES) {
       await expect(password).toHaveAttribute('aria-invalid', 'true');
       expect(world.sent).toEqual([]);
     });
+
+    // BL-1089 (BBC-03): "Save this connection" is on at the start; a pass adds it to the saved list and the line says so.
+    test(`BBC-03 Mongo: the save tick is on at the start; a pass saves the connection and says so, an unticked one saves nothing and says so (${size.name})`, async ({ page }) => {
+      const world = await stubWorld(page, 'mongo', { ok: true, reasonCode: 'ok', plain: 'It works.' });
+      const posted: unknown[] = [];
+      await page.route('**/api/connections/remember', async (route) => {
+        posted.push(route.request().postDataJSON());
+        await route.fulfill({ json: { id: 'e2e-mongo-new', label: 'localhost:27017', uri: ADDRESS, username: 'reader', authSource: '', tlsMode: 'off', collection: 'ApiAuditLog', hasCredentials: true, lastUsedAt: '2026-12-13T09:00:00Z' } });
+      });
+      const pop = await openStatus(page, 'web-a');
+      await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
+      const dlg = wholeDialog(page, 'mongo');
+      await expect(dlg.locator('#m-save')).toBeChecked();
+      await expect(dlg.getByText('It will be in your saved list next time.', { exact: true })).toBeVisible();
+      await expect(dlg.locator('#f-rem')).toHaveCount(0);
+      await dlg.getByLabel('Connection address').fill(ADDRESS);
+      await dlg.getByLabel('User name (optional)').fill('reader');
+      await dlg.getByLabel(/^Password/).fill(TYPED);
+      await dlg.locator('[data-key="save"]').click();
+      await expect(dlg.locator('#next-step')).toContainText('Kept in your saved list.');
+      expect(world.sent.indexOf('mongoCheck')).toBeGreaterThan(world.sent.indexOf('mongoCredential'));
+      expect(posted).toHaveLength(1);
+      expect(posted[0]).toMatchObject({ uri: ADDRESS, username: 'reader' });
+
+      await page.reload();
+      await stubWorld(page, 'mongo', { ok: true, reasonCode: 'ok', plain: 'It works.' });
+      const again = await openStatus(page, 'web-a');
+      await (await openArea(again, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
+      const second = wholeDialog(page, 'mongo');
+      await second.locator('#m-save').uncheck();
+      await second.getByLabel('Connection address').fill(ADDRESS);
+      await second.getByLabel('User name (optional)').fill('reader');
+      await second.getByLabel(/^Password/).fill(TYPED);
+      await second.locator('[data-key="save"]').click();
+      await expect(second.locator('#next-step')).toContainText('Not added to your saved list.');
+      expect(posted).toHaveLength(1);
+    });
+
+    // BL-1089 (BBC-06): the Encryption choice that skips the certificate check says it is written to the audit log.
+    test(`BBC-06 Mongo: the "certificate not checked" choice says it is written to the audit log (${size.name})`, async ({ page }) => {
+      await stubWorld(page, 'mongo', { ok: true });
+      const pop = await openStatus(page, 'web-a');
+      await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
+      const dlg = wholeDialog(page, 'mongo');
+      await dlg.locator('#m-tls-insecure').check();
+      await expect(dlg.locator('.enc-warn')).toContainText('This choice is written to the audit log.');
+    });
+
+    // BL-1089 (BBC-15): the browser is not offered the password.
+    test(`BBC-15 Mongo: the password box is type=password with a neutral name, the user box is off (${size.name})`, async ({ page }) => {
+      await stubWorld(page, 'mongo', { ok: true });
+      const pop = await openStatus(page, 'web-a');
+      await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
+      const dlg = wholeDialog(page, 'mongo');
+      const pw = dlg.getByLabel(/^Password/);
+      await expect(pw).toHaveAttribute('type', 'password');
+      await expect(pw).toHaveAttribute('autocomplete', 'new-password');
+      await expect(pw).toHaveAttribute('name', 'db-secret-m-pw');
+      await expect(dlg.getByLabel('User name (optional)')).toHaveAttribute('name', 'db-account');
+      await expect(dlg.locator('form')).toHaveCount(0);
+    });
   });
 }

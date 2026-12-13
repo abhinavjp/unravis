@@ -149,3 +149,55 @@ test('W5 a passed SQL check says only what is true, with the method when it is k
   assert.equal(sqlCheckPassedLine({ oldRecorder: true }), 'The recorder’s last read worked. Nothing was changed.');
   for (const line of [sqlCheckPassedLine({ windows: true, oldRecorder: false }), sqlCheckPassedLine({ oldRecorder: true })]) assert.ok(!/Connected|server version/.test(line), line);
 });
+
+// BL-1089 (BBC-01): the SQL form's first sign-in. THIS PC starts on the recorder's own Windows account; another server starts on the SQL login
+// (login first) with the Windows account still available; a sign-in the app already set up wins on both.
+test('BBC-01 on this PC the SQL form starts on the recorder’s own Windows account, with no password and nothing typed', () => {
+  for (const draft of [connectionDraft(pc(), 'sql'), connectionDraft(pc(), 'sql', true)]) {
+    assert.equal(draft.auth, 'windows');
+    assert.deepEqual([draft.user, draft.password, draft.savedPassword, draft.remember, draft.trust], ['', '', false, false, false]);
+    assert.equal(validateConnection('sql', draft, 'full', false), null, 'the Windows account needs no typing before it can be tried');
+  }
+  assert.equal(FORM.recorderLogin, 'NT SERVICE\\UnravisBlackboxSql');
+  assert.equal(FORM.auths[0][0], 'windows');
+  assert.equal(FORM.auths[0][1], 'Windows account of the recorder (suggested)');
+  assert.deepEqual(FORM.auths[1], ['sql', 'My own SQL login']);
+});
+
+test('BBC-01 on another server the SQL form starts on the SQL login, and the Windows account stays one choice away', () => {
+  const draft = connectionDraft(pc(), 'sql', false);
+  assert.equal(draft.auth, 'sql');
+  assert.ok(FORM.auths.some(([key]) => key === 'windows'));
+  assert.equal(validateConnection('sql', draft, 'full', false).all['f-usr'], FORM.sqlTypedUser);
+  const picked = editConnection('sql', draft, 'auth', 'windows');
+  assert.equal(picked.auth, 'windows');
+  assert.equal(validateConnection('sql', picked, 'full', false), null);
+});
+
+test('BBC-01 the Redis and MongoDB drafts are not changed by the SQL default', () => {
+  assert.equal(connectionDraft(pc(), 'mongo').keep, true);
+  assert.equal(connectionDraft(pc(), 'redis', false).port, '6379');
+});
+
+test('BBC-01 a sign-in the app already set up wins over the default, on this PC and on another server', () => {
+  for (const thisPc of [true, false]) {
+    const kept = connectionDraft(pc(savedApp), 'sql', thisPc);
+    assert.deepEqual({ auth: kept.auth, server: kept.server, user: kept.user, savedPassword: kept.savedPassword }, { auth: 'sql', server: 'sql01', user: 'blackbox_reader', savedPassword: true }, String(thisPc));
+    const win = connectionDraft(pc({ ...windows, sqlSignInFrom: 'app', sqlServer: 'sql01' }), 'sql', thisPc);
+    assert.equal(win.auth, 'windows');
+    assert.equal(win.server, 'sql01');
+    // What the recorder itself reports, not the app's own record, is not enough to fill the form in.
+    assert.equal(connectionDraft(pc(savedRecorder), 'sql', thisPc).auth, thisPc ? 'windows' : 'sql');
+    assert.equal(connectionDraft(pc(oldRecorder), 'sql', thisPc).auth, thisPc ? 'windows' : 'sql');
+  }
+});
+
+test('BBC-01 the words of the Windows account block are the prototype’s', () => {
+  const html = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '..', 'prototype', 'blackbox-status-charts-PROTOTYPE.html'), 'utf8');
+  assert.ok(html.includes("const RECORDER_LOGIN = 'NT SERVICE\\\\UnravisBlackboxSql'"));
+  assert.ok(html.includes("[['windows', 'Windows account of the recorder (suggested)'], ['sql', 'My own SQL login']]"));
+  for (const phrase of [FORM.acctMore, FORM.acctMoreText, FORM.scriptSummary, FORM.scriptHint, FORM.ownLoginHint, FORM.ownPcNote, FORM.winOtherServer.replace('NT SERVICE\\UnravisBlackboxSql', '\u0001')]) {
+    for (const part of phrase.split('\u0001')) assert.ok(html.includes(part), part);
+  }
+  assert.ok(html.includes(FORM.acctAfter));
+});

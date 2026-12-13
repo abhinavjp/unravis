@@ -36,7 +36,7 @@
   <Field id="{p}-ca" label={T.caPath} value={draft.caPath} placeholder={T.caPathPlaceholder} hint={T.caPathHint} error={problem?.field === p + '-ca' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('caPath', v)} />
 {/if}
 {#if choice === 'insecure'}
-  <p class="enc-warn" role="note"><Icon kind="warn" /><span>{T.insecureNote}</span></p>
+  <p class="enc-warn" role="note"><Icon kind="warn" /><span>{T.insecureNote} {T.insecureAudit}</span></p>
 {/if}
 {#if kind === 'redis' && (choice === 'system' || choice === 'custom')}
   <Field id="r-sn" label={T.serverName} value={draft.serverName} hint={T.serverNameHint} error={problem?.field === 'r-sn' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('serverName', v)} />

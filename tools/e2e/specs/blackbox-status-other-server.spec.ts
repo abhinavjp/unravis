@@ -1,5 +1,5 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, WORDS, openArea, openStatus, stubCardStates, toOverview } from '../support/bbStatus';
+import { SIZES, WORDS, openArea, openStatus, stubCardStates, stubWorld, toOverview, wholeDialog } from '../support/bbStatus';
 
 for (const size of SIZES) {
   test.describe(`${size.name} px`, () => {
@@ -37,6 +37,37 @@ for (const size of SIZES) {
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       expect(copied.replace(/\r\n/g, '\n')).toBe(await note.textContent());
       expect(world.sent).toEqual([]);
+    });
+
+    // BL-1089 (BBC-01): a Blackbox on another server is view-only, so it offers no SQL form at all: nothing to start on Windows or on a login.
+    // The "login first on another server" default is held by the node test blackbox.sql.signin (connectionDraft(pc, 'sql', false)).
+    test(`BBC-01 other server: no SQL form is offered, so no sign-in default can show (${size.name})`, async ({ page }) => {
+      const world = await stubCardStates(page, 'web-b', 'failed');
+      await openStatus(page, 'web-b');
+      const pop = page.getByRole('dialog', { name: 'web-b Another server View only', exact: true });
+      await openArea(pop, 'sql');
+      await expect(pop.getByLabel('Authentication')).toHaveCount(0);
+      await expect(pop.locator('#f-save-sql, #m-save, #r-save, #f-trust')).toHaveCount(0);
+      expect(world.sent).toEqual([]);
+    });
+
+    // BL-1089 (BBC-01, BBC-06): on this PC, a typed server that is another server: the Windows account stays available, there is no this-PC note,
+    // and the trust-certificate tick is not there.
+    test(`BBC-01 BBC-06 a SQL server typed as another server: no this-PC note, no trust tick, the Windows account still chosen from the list (${size.name})`, async ({ page }) => {
+      await stubWorld(page, 'sql', {});
+      const pop = await openStatus(page, 'web-a');
+      await (await openArea(pop, 'sql')).getByRole('button', { name: /^Change the whole connection/ }).click();
+      const dlg = wholeDialog(page, 'sql');
+      await dlg.getByLabel('Server name').fill('sql01,1433');
+      await expect(dlg.locator('#f-own')).toBeHidden();
+      await dlg.locator('#f-more summary').click();
+      await expect(dlg.locator('#f-trust')).toHaveCount(0);
+      const auth = dlg.getByLabel('Authentication');
+      await auth.selectOption('sql');
+      await expect(dlg.locator('#f-usr')).toBeVisible();
+      await auth.selectOption('windows');
+      await expect(dlg.locator('#f-acct')).toContainText('NT SERVICE\\UnravisBlackboxSql');
+      await expect(dlg.locator('#f-trust')).toHaveCount(0);
     });
   });
 }

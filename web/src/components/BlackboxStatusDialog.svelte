@@ -22,6 +22,7 @@
   import Guide from './BlackboxStatusGuide.svelte';
   import SqlSetup from './BlackboxStatusSqlSetup.svelte';
   import DbChange from './BlackboxStatusDbChange.svelte';
+  import SaveRow from './BlackboxStatusSaveRow.svelte';
   import TimeZone from './BlackboxStatusTimeZone.svelte';
   import StatusResult from './BlackboxStatusResult.svelte';
   import RestartStrip from './BlackboxRestartStrip.svelte';
@@ -218,7 +219,13 @@
     if (db && !runner.mutation) { runner.drafts[db] = value; runner.edited(); }
   }
   function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
-    if (db && draft) pick(editConnection(db, draft, key, value));
+    if (db && draft) pick(editConnection(db, draft, key, value, pc.ownNames));
+  }
+  /** BBC-03: "Save this connection" sits above the foot buttons of the SQL form and of the whole Redis and MongoDB forms, not in the narrow sign-in or address forms. */
+  const keepRow = $derived(resultInForm && !recorded && !!db && !!draft && (screen?.view === 'sql-setup' || partial === 'full'));
+  /** "Test again" under the SQL script: the same as Test only. */
+  function testAgain() {
+    if (db === 'sql' && card) void runner.submit('sql', mode, partial, false, card.title, refused);
   }
   /** "Change the sign-in" from the check: the approved check prototype (D5) opens the form on Windows Authentication, the recorder's own login. A form the person already filled in is left alone. */
   function changeSignIn() {
@@ -334,7 +341,7 @@
             {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formResults} thisPc={item.thisPc} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
@@ -342,7 +349,7 @@
               {#if !recorded}
                 {#if say}<p>{say}</p>{/if}
                 <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
-                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} ownNames={pc.ownNames ?? []} listVersion={status.listVersion[db]} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
               {:else}
                 <p>{APPROVAL.doneCharts}</p>
                 {@render formResults()}
@@ -360,6 +367,7 @@
     {/if}
   </div>
   <div class="pop-foot">
+    {#if keepRow && db && draft}<SaveRow kind={db} {draft} locked={!!waiting} onEdit={edit} />{/if}
     <div class="foot-row">
       <div class="foot-l">{#if !recorded}<button type="button" class="btn" data-act={screen ? 'back' : 'close'} data-key={screen ? 'back' : 'close'} onclick={() => maybeLeave(screen ? back : onClose)}>{screen ? BBW_TEXT.back : BB_TEXT.popClose}</button>{/if}</div>
       <div class="foot-r">
