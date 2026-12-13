@@ -1277,3 +1277,51 @@ func TestBL1112SQLServiceStoppedAndDisabled(t *testing.T) {
 		}
 	})
 }
+
+// BL-1112: a stopped, disabled SQL service keeps repair steps first and adds the grant step before enable-sql when denied.
+func TestBL1112SQLServiceStoppedDisabledAndDenied(t *testing.T) {
+	detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+	repairWant := checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStartDisabled, nil)
+
+	t.Run("disabled and denied keeps repair first then grant then enable-sql once", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			run  SQLStatus
+		}{
+			{"state denied", SQLStatus{State: "denied"}},
+			{"reason login", SQLStatus{Reason: bbsql.ReasonLogin}},
+			{"reason rights", SQLStatus{Reason: bbsql.ReasonRights}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				c := evalSQLService(true, SvcStopped, nil, detail, nil, tc.run)
+				if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+					t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+				}
+				if got := c.Facts["startType"]; got != "disabled" {
+					t.Fatalf("facts[startType] = %v, want disabled", got)
+				}
+				want := []string{
+					repairWant.Fix[0],
+					"Run the grant in SQL Server Management Studio",
+					repairWant.Fix[1],
+				}
+				if strings.Join(c.Fix, "|") != strings.Join(want, "|") {
+					t.Fatalf("Fix = %v, want %v", c.Fix, want)
+				}
+			})
+		}
+	})
+
+	t.Run("disabled and not denied matches registry fix", func(t *testing.T) {
+		c := evalSQLService(true, SvcStopped, nil, detail, nil, SQLStatus{State: "on"})
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+		if strings.Join(c.Fix, "|") != strings.Join(repairWant.Fix, "|") {
+			t.Fatalf("Fix = %v, want %v", c.Fix, repairWant.Fix)
+		}
+	})
+}

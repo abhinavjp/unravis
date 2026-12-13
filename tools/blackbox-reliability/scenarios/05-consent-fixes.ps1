@@ -549,6 +549,10 @@ function Invoke-ScenarioR26 {
 
     $mssql = @(Get-Service -Name 'MSSQL*' -ErrorAction SilentlyContinue)
     $hasMssql = ($mssql.Count -gt 0)
+    if ($hasMssql) {
+        $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $program -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
+        return New-ScenarioResult -Id $id -Title $title -Status 'skipped' -Expectation $exp -Observed 'Runner has SQL Server installed; this scenario only judges the no-SQL-Server case.' -Evidence $evFiles
+    }
 
     try {
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('stop', 'UnravisBlackboxSql') -EvidenceDir $evDir -Label 'sc-stop-sql')
