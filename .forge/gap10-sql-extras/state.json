@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T20:51:09.200Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:86e82b6"
+          ],
+          "rev": "86e82b69ae30cce0c9c9ac0c6a59763a85bfa387",
+          "at": "2026-12-13T21:16:28.925Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:86e82b6"
+          ],
+          "rev": "86e82b69ae30cce0c9c9ac0c6a59763a85bfa387",
+          "at": "2026-12-13T21:16:55.388Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T21:16:55.388Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/gap10-sql-extras\",\"thread\":null,\"backlog\":[\"BL-792\"]}"
+    },
+    {
+      "at": "2026-12-13T21:16:28.925Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T21:16:55.388Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
