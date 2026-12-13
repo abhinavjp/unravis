@@ -143,6 +143,9 @@ for (const size of SIZES) {
       await c.getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'sql');
       await dlg.getByLabel('Server name').fill('db1');
+      // BL-1089, approved by nachi 13 Dec 2026 18:39 UTC (SQL-OTHER A): on This PC SQL starts on the recorder Windows account;
+      // My own SQL login is the opt-in, and the User name and Password fields appear only after choosing it.
+      await dlg.getByLabel('Authentication').selectOption('sql');
       await dlg.getByLabel('User name').fill('reader');
       await dlg.getByLabel('Password', { exact: true }).fill(TYPED);
       await dlg.locator('[data-key="save"]').click();
@@ -172,6 +175,9 @@ for (const size of SIZES) {
       await (await openArea(pop, 'sql')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'sql');
       await dlg.getByLabel('Server name').fill('db1');
+      // BL-1089, approved by nachi 13 Dec 2026 18:39 UTC (SQL-OTHER A): on This PC SQL starts on the recorder Windows account;
+      // My own SQL login is the opt-in, and the User name and Password fields appear only after choosing it.
+      await dlg.getByLabel('Authentication').selectOption('sql');
       await dlg.getByLabel('User name').fill('reader');
       await dlg.getByLabel('Password', { exact: true }).fill(TYPED);
       await dlg.locator('[data-key="save"]').click();

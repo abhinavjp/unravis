@@ -160,7 +160,10 @@ for (const size of SIZES) {
       await editor.locator('[data-key="save"]').click();
       const choice = editor.locator('[data-record-pick="sql"]');
       await expect(choice.locator(`[data-tick="${extra}"]`)).toBeChecked();
-      expect(world.sent).toEqual(['check:sql']);
+      // BL-1089, approved by nachi 13 Dec 2026 18:39 UTC (BL1089-PROTO A, build the prototype as shown; SQL-OTHER A: "Save this connection
+      // for next time is ticked at the start"). The prototype's saveRow('sql') shows that tick for Windows sign-in too, so a passing
+      // Windows check on This PC also saves the connection record (saveSql, no password).
+      expect(world.sent).toEqual(['check:sql', 'saveSql']);
       expect(modes).toEqual(['windows']);
       await editor.locator('[data-key="whole"]').click();
       const step = page.locator('[data-whole-form="sql"]');

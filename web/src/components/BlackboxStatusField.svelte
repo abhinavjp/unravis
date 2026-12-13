@@ -14,7 +14,7 @@
   const desc = $derived(`e-${id}${hint ? ' h-' + id : ''}`);
   // BBC-15: the browser must not offer to save a database password. The box is a password box with a neutral name (never "password" or "user"),
   // and the box beside it that holds a login name says "off" and is named db-account. The ids are the prototype's (f-pw, m-usr, ...), which carry neither word.
-  const secretName = $derived(type === 'password' ? 'db-secret-' + id : undefined);
+  const credName = $derived(type === 'password' ? 'db-cred-' + id : undefined);
   const accountName = $derived(type === 'text' && /-usr$/.test(id) ? 'db-account' : undefined);
 </script>
 
@@ -28,7 +28,7 @@
         {#each options as [key, name] (key)}<option value={key}>{name}</option>{/each}
       </select>
     {:else}
-      <input {id} name={secretName ?? accountName} type={show ? 'text' : type} value={String(value)} {readonly} {disabled} {placeholder} {onpaste}
+      <input {id} name={credName ?? accountName} type={show ? 'text' : type} value={String(value)} {readonly} {disabled} {placeholder} {onpaste}
         aria-invalid={error || invalid ? 'true' : undefined} aria-describedby={desc} autocomplete={type === 'password' ? 'new-password' : 'off'}
         data-1p-ignore data-lpignore="true" spellcheck={false} oninput={(e) => onchange?.(e.currentTarget.value)} />
     {/if}

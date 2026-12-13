@@ -46,6 +46,14 @@ for (const size of SIZES) {
     test(`BL-1040 Mongo: Encryption starts Off, another server asks first, the answer sends the same request with the token (${size.name})`, async ({ page, allow }) => {
       allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'mongo', { ok: true, reasonCode: 'ok', plain: 'It works.' });
+      // BL-1089 BBC-03 (approved: "Save this connection for next time is ticked at the start"): a pass now posts the connection to the saved list.
+      // The demo server has no saved-connection store (503), so the answer is stubbed with the shape of the real one.
+      const remembered: any[] = [];
+      await page.route('**/api/connections/remember', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        remembered.push(route.request().postDataJSON());
+        await route.fulfill({ status: 201, json: { id: 'e2e-mongo-new', label: 'localhost:27017', uri: 'mongodb://' + REMOTE, username: 'reader', authSource: '', tlsMode: 'off', collection: 'ApiAuditLog', hasCredentials: true, lastUsedAt: '2026-12-13T09:00:00Z' } });
+      });
       const sent = await stubRemote(page);
       const dlg = await openForm(page);
       const group = dlg.getByRole('group', { name: 'Encryption' });
@@ -70,6 +78,8 @@ for (const size of SIZES) {
       await expect(dlg.locator('#next-step')).toContainText('This PC now reads ' + REMOTE + ' with Encryption off.');
       expect(sent.credential).toHaveLength(2);
       expect(sent.credential[1]).toMatchObject({ tlsMode: 'off', acceptRemote: true, acceptToken: 'tok-1', password: TYPED });
+      await expect.poll(() => remembered.length).toBe(1);
+      expect(remembered[0]).toMatchObject({ connection: { uri: expect.stringContaining(REMOTE), username: 'reader' }, rememberPassword: true });
     });
 
     test(`BL-1040 Mongo: Choose Encryption and Cancel only close the box; a checked On choice offers Save anyway (${size.name})`, async ({ page, allow }) => {

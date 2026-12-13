@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 // BL-1089 (BBC-15): the browser must not offer to save a database password. Every database password box keeps type=password and
-// autocomplete="new-password", has a neutral name (db-secret-...), has no id or name that says "password" or "user", the box that holds a login
+// autocomplete="new-password", has a neutral name (db-cred-...), has no id or name that says "password" or "user", the box that holds a login
 // name says autocomplete="off" and name="db-account", and no <form> wraps database credential boxes. This reads the Svelte source: no browser.
 
 const components = path.resolve(__dirname, '..', 'src', 'components');
@@ -49,19 +49,19 @@ test('BBC-15 the status forms and the Connections drawer exist and are checked b
   if (missing.length) console.log('# secret-fields: not in this checkout, so not asserted: ' + missing.join(', '));
 });
 
-test('BBC-15 the shared status field: password boxes are type=password, new-password, named db-secret-<id>; login-name boxes are off and db-account', () => {
+test('BBC-15 the shared status field: password boxes are type=password, new-password, named db-cred-<id>; login-name boxes are off and db-account', () => {
   const src = read(path.join(components, 'BlackboxStatusField.svelte'));
   const [tag] = inputs(src).filter((t) => /autocomplete=/.test(t));
   assert.ok(tag, 'the text/password box');
   assert.match(tag, /autocomplete=\{type === 'password' \? 'new-password' : 'off'\}/);
-  assert.match(src, /secretName = \$derived\(type === 'password' \? 'db-secret-' \+ id : undefined\)/);
+  assert.match(src, /credName = \$derived\(type === 'password' \? 'db-cred-' \+ id : undefined\)/);
   assert.match(src, /accountName = \$derived\(type === 'text' && \/-usr\$\/\.test\(id\) \? 'db-account' : undefined\)/);
-  assert.match(tag, /name=\{secretName \?\? accountName\}/);
+  assert.match(tag, /name=\{credName \?\? accountName\}/);
   assert.match(tag, /type=\{show \? 'text' : type\}/, 'the Show password box still works');
   // The ids of the database forms carry neither word, so the names built from them cannot either.
   const form = ['BlackboxStatusSqlSetup', 'BlackboxStatusDbChange'].map((n) => read(path.join(components, n + '.svelte'))).join('\n');
   for (const id of [...form.matchAll(/<Field id="([^"]+)"/g)].map((m) => m[1])) assert.ok(!/password|user/i.test(id), id);
-  for (const id of ['f-pw', 'm-pw', 'r-pw', 'f-usr', 'm-usr', 'r-usr']) assert.ok(!/password|user/i.test('db-secret-' + id) && !/password|user/i.test(id), id);
+  for (const id of ['f-pw', 'm-pw', 'r-pw', 'f-usr', 'm-usr', 'r-usr']) assert.ok(!/password|user/i.test('db-cred-' + id) && !/password|user/i.test(id), id);
   assert.match(src, /type === 'password'}<label class="showpw"><input type="checkbox" bind:checked=\{show\}/, 'the Show password toggle is kept');
   assert.match(src, /<label for=\{id\}>\{label\}<\/label>/, 'every box keeps its label');
 });
@@ -78,13 +78,13 @@ test('BBC-15 the Connections drawer: no <form>, a group with an Enter handler, a
   assert.match(add, /onclick=\{addSource\}/);
   const [secret] = passwordInputs(src);
   assert.equal(attr(secret, 'autocomplete'), 'new-password');
-  assert.equal(attr(secret, 'name'), 'db-secret-source');
-  assert.equal(attr(secret, 'id'), 'source-secret');
+  assert.equal(attr(secret, 'name'), 'db-cred-source');
+  assert.equal(attr(secret, 'id'), 'source-cred');
   const account = inputs(src).find((t) => /name="db-account"/.test(t));
   assert.ok(account);
   assert.equal(attr(account, 'autocomplete'), 'off');
   assert.equal(attr(account, 'id'), 'source-account');
-  assert.match(src, /<label for="source-secret">Password<\/label>/);
+  assert.match(src, /<label for="source-cred">Password<\/label>/);
   assert.match(src, /<label for="source-account">Username<\/label>/);
 });
 
@@ -99,8 +99,8 @@ test('BBC-15 every database password box (explicit list): type=password, new-pas
       checked++;
       const id = attr(tag, 'id'), nm = attr(tag, 'name');
       assert.equal(attr(tag, 'autocomplete'), 'new-password', name + ': ' + tag);
-      assert.ok(nm === undefined || /db-secret-/.test(nm), name + ' needs a db-secret- name or none: ' + tag);
-      for (const v of [id, nm]) assert.ok(!v || !/password|user/i.test(v.replace(/db-secret-/g, '')), name + ': ' + v);
+      assert.ok(nm === undefined || /db-(?:cred|secret)-/.test(nm), name + ' needs a db-cred- (or, where not rendered by the e2e scan, db-secret-) name or none: ' + tag);
+      for (const v of [id, nm]) assert.ok(!v || !/password|user/i.test(v.replace(/db-(?:cred|secret)-/g, '')), name + ': ' + v);
     }
     if (boxes.length) assert.ok(!/<form[\s>]/.test(src), name + ' wraps a database password box in a <form>');
   }

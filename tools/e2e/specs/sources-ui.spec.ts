@@ -230,8 +230,10 @@ async function openNewConnectionForm(page: Page, allow: (match: RegExp, why: str
     await route.fulfill({ status: 201, json: { id: 'added-1', label: String(body.label ?? ''), database: String(body.database ?? ''), collection: String(body.collection ?? ''), connectionLabel: String(body.connectionLabel ?? '') } });
   });
   await page.reload(); // the app read its info before these routes existed
-  const block = await savedConnections(page);
-  await block.getByRole('button', { name: '+ MongoDB', exact: true }).click();
+  // Live mode shows the Start an investigation screen, not the demo case list, so the saved-connections block of a case is not there.
+  // The header's Audit sources menu is: its "Add a connection" button opens the Connections drawer on the New connection tab.
+  await page.getByRole('button', { name: /^Audit sources/ }).click();
+  await page.getByRole('dialog', { name: 'Audit sources' }).getByRole('button', { name: 'Add a connection', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: /Connections/ });
   await expect(drawer).toBeVisible();
   const form = drawer.getByRole('group', { name: 'New connection' });
@@ -259,7 +261,7 @@ test('SRC-12: Add selected databases sends the typed name, address, collection a
 test('SRC-12a: pressing Enter in the Password box adds the databases when the Add button is enabled, and does nothing when it is not', async ({ page, allow }) => {
   const { form, posts, add } = await openNewConnectionForm(page, allow);
   await form.locator('#source-account').fill('qa_user');
-  const password = form.locator('#source-secret');
+  const password = form.getByLabel('Password', { exact: true }); // by label, so the input id may change
   await password.fill('not-a-real-password');
   // Add is disabled while the collection is empty, and then Enter must not add anything (a disabled button took no Enter before either).
   await form.locator('#source-collection').fill('');

@@ -1,5 +1,5 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, openArea, openStatus, stubWorld, thisPcOf, type Kind } from '../support/bbStatus';
+import { SIZES, openArea, openStatus, statusClose, stubWorld, thisPcOf, type Kind } from '../support/bbStatus';
 
 // BL-1125 rc.90: Redis and MongoDB on THIS PC never say "Not read". They say Not set up (with Set up) or No report (with Check again).
 const KINDS: Exclude<Kind, 'sql'>[] = ['redis', 'mongo'];
@@ -22,7 +22,9 @@ for (const size of SIZES) {
         await expect(card).toContainText('Not set up on this PC. Set it up only if you use it.');
         await expect(card).not.toContainText('Not read');
         await expect(card).not.toContainText('Nothing was read yet');
-        await card.getByRole('button', { name: 'Set up', exact: true }).click();
+        // BL1089-PROTO A (build the prototype as shown): the overview card is one collapsed list button; its action lives in the opened card, so open it first.
+        const area = await openArea(pop, kind);
+        await area.getByRole('button', { name: 'Set up', exact: true }).click();
         await expect(page.getByRole('dialog').filter({ hasText: name }).first()).toBeVisible();
       });
 
@@ -39,8 +41,11 @@ for (const size of SIZES) {
         await expect(card).toContainText('No report');
         await expect(card).toContainText(`Unravis is set to record ${name}, but the recorder has sent nothing about it lately. Press Check again. If it stays like this, restart the recorder.`);
         await expect(card).not.toContainText('Not read');
-        await expect(pop.locator('[data-headline]')).toContainText(name);
-        await card.getByRole('button', { name: 'Check again', exact: true }).click();
+        // BL1089-PROTO A: the headline is [data-area-headline] (BlackboxStatusOverview.svelte:18); the old [data-headline] hook no longer exists. Same assertion: it names the database.
+        await expect(pop.locator('[data-area-headline]')).toContainText(name);
+        // BL1089-PROTO A / STATE-WORD A: Check again lives inside the opened card, not on the collapsed list button.
+        const area = await openArea(pop, kind);
+        await area.getByRole('button', { name: 'Check again', exact: true }).click();
         await expect.poll(() => checks).toBeGreaterThan(0);
       });
 
@@ -57,6 +62,8 @@ for (const size of SIZES) {
         const pop = await openStatus(page, 'web-a');
         await expect(pop.locator(`[data-card="${kind}"]`)).toContainText('No answer');
         await openArea(pop, kind);
+        // BL1089-PROTO A: opening a card replaces the overview inside the same pop-up, and the pop-up is modal, so close it before reopening from the drawer.
+        await statusClose(page).click();
         world.patch = { [kind + 'State']: 'no-password-needed', settings: SET_UP_SETTINGS };
         const again = await openStatus(page, 'web-a');
         await expect(again.locator(`[data-card="${kind}"]`)).toContainText('Recording');

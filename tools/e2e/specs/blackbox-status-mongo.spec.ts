@@ -10,6 +10,14 @@ for (const size of SIZES) {
 
     test(`BBCK-11 BBCK-10 BBST-4 Mongo: refused card, whole connection, save and check, what is recorded, Done (${size.name})`, async ({ page }) => {
       const world = await stubWorld(page, 'mongo', { ok: true, reasonCode: 'ok', plain: 'It works.' });
+      // BL-1089 BBC-03 (approved: "Save this connection for next time is ticked at the start"): a pass now posts the connection to the saved list.
+      // The demo server has no saved-connection store (503), so the answer is stubbed with the shape of the real one.
+      const remembered: any[] = [];
+      await page.route('**/api/connections/remember', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        remembered.push(route.request().postDataJSON());
+        await route.fulfill({ status: 201, json: { id: 'e2e-mongo-new', label: 'localhost:27017', uri: ADDRESS, username: 'reader', authSource: '', tlsMode: 'off', collection: 'ApiAuditLog', hasCredentials: true, lastUsedAt: '2026-12-13T09:00:00Z' } });
+      });
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'mongo');
@@ -22,6 +30,8 @@ for (const size of SIZES) {
       await expect(dlg.locator('[data-record-pick="mongo"]')).toBeVisible();
       expect(world.sent.indexOf('mongoCredential')).toBeLessThan(world.sent.indexOf('mongoCheck'));
       expect(world.sent).not.toContain('mongoClear');
+      expect(remembered).toHaveLength(1);
+      expect(remembered[0]).toMatchObject({ connection: { uri: ADDRESS, username: 'reader' }, rememberPassword: true });
       await dlg.locator('[data-key="done"]').click();
       await expect(dlg).toHaveCount(0);
       await expect(pop).toBeVisible();
@@ -107,7 +117,8 @@ for (const size of SIZES) {
       await expect(dlg.locator('#next-step')).toContainText('Kept in your saved list.');
       expect(world.sent.indexOf('mongoCheck')).toBeGreaterThan(world.sent.indexOf('mongoCredential'));
       expect(posted).toHaveLength(1);
-      expect(posted[0]).toMatchObject({ uri: ADDRESS, username: 'reader' });
+      // The real body is { label, connection: { uri, username, password, ... }, collection, rememberPassword } (internal/server/server.go rememberConnection).
+      expect(posted[0]).toMatchObject({ connection: { uri: ADDRESS, username: 'reader' }, rememberPassword: true });
 
       await page.reload();
       await stubWorld(page, 'mongo', { ok: true, reasonCode: 'ok', plain: 'It works.' });
@@ -142,7 +153,7 @@ for (const size of SIZES) {
       const pw = dlg.getByLabel(/^Password/);
       await expect(pw).toHaveAttribute('type', 'password');
       await expect(pw).toHaveAttribute('autocomplete', 'new-password');
-      await expect(pw).toHaveAttribute('name', 'db-secret-m-pw');
+      await expect(pw).toHaveAttribute('name', 'db-cred-m-pw');
       await expect(dlg.getByLabel('User name (optional)')).toHaveAttribute('name', 'db-account');
       await expect(dlg.locator('form')).toHaveCount(0);
     });

@@ -65,7 +65,7 @@
     <fieldset class="connection-section">
     <legend>Authentication</legend>
     <label for="source-account">Username</label><input id="source-account" name="db-account" bind:value={conn.addUsername} type="text" autocomplete="off" data-1p-ignore data-lpignore="true" disabled={conn.sourceBusy} />
-    <label for="source-secret">Password</label><input id="source-secret" name="db-secret-source" bind:value={conn.addPassword} type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" disabled={conn.sourceBusy} />
+    <label for="source-cred">Password</label><input id="source-cred" name="db-cred-source" bind:value={conn.addPassword} type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" disabled={conn.sourceBusy} />
     {#if conn.savedCredentialAvailable && conn.savedConnectionId && !conn.addPassword}
       <p class="field-note saved-password-note" role="status">
         {conn.savedCredentialSessionOnly ? 'Password is available for this session only; it is not saved to this Windows account.' : 'A saved password will be used. The server never returns it to this page.'}

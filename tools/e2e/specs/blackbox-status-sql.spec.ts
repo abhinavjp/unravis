@@ -247,7 +247,7 @@ for (const size of SIZES) {
       const pw = dlg.getByLabel('Password', { exact: true });
       await expect(pw).toHaveAttribute('type', 'password');
       await expect(pw).toHaveAttribute('autocomplete', 'new-password');
-      await expect(pw).toHaveAttribute('name', 'db-secret-f-pw');
+      await expect(pw).toHaveAttribute('name', 'db-cred-f-pw');
       const user = dlg.getByLabel('User name');
       await expect(user).toHaveAttribute('autocomplete', 'off');
       await expect(user).toHaveAttribute('name', 'db-account');
