@@ -84,9 +84,12 @@ type owner struct {
 	cases     http.Handler        // a dashboard handler for the case reads of an owner with its own backend (see withCases)
 	code      clisrv.Code         // the code-mode broker of the owner (see withCode); nil means the build has none
 	post      clisrv.InternalPOST // the one allow-listed write path (see withPost); nil means the build has none
+	call      clisrv.InternalCall // the Servers pull door (see withCall); nil means the build has none
 }
 
 type ownerOpt func(*owner)
+
+func withCall(c clisrv.InternalCall) ownerOpt { return func(o *owner) { o.call = c } }
 
 func withCases(h http.Handler) ownerOpt { return func(o *owner) { o.cases = h } }
 func withCode(c clisrv.Code) ownerOpt   { return func(o *owner) { o.code = c } }
@@ -123,6 +126,7 @@ func newOwner(t *testing.T, backend clisrv.Backend, opts ...ownerOpt) *owner {
 		Backend:      backend,
 		Internal:     internal,
 		InternalPost: o.post,
+		InternalCall: o.call,
 		Code:         o.code,
 		Info: func() clisrv.Info {
 			o.mu.Lock()
