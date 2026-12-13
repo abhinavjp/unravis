@@ -46,6 +46,42 @@ var sqlHostCounters = []sqlHostCounter{
 	{"forwardedRecordsPerSec", "Access Methods", "", "Forwarded Records/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.ForwardedRecordsPerSec = v }},
 }
 
+// sqlKB turns a counter reported in kilobytes into bytes, so the field says its unit (...Bytes) like every other byte figure
+// the recorder writes.
+func sqlKB(v *float64) *float64 {
+	b := *v * 1024
+	return &b
+}
+
+// sqlHostExtraCounters are the PK-COUNTERS C22 additions, read with the same per-instance source as the thirteen (no SQL
+// login, no new query: each instance's existing PDH query gets these handles too, 11 per instance). They are not picker
+// rows (the approved picker shows the thirteen): they are read whenever sql.hostCounters is absent, which is every starting
+// point, and when sql.hostCounters lists them by name. A custom tick list that does not name them leaves them out, so an
+// owner who narrowed the counters is not given more. Names and units from Microsoft Learn (2026-12-13):
+// SQL Statistics https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-sql-statistics-object
+// General Statistics https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-general-statistics-object
+// Plan Cache (has _Total) https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-plan-cache-object
+// Databases https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-databases-object
+// Transactions https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-transactions-object
+// Memory Manager https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-memory-manager-object
+// Buffer Manager https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-buffer-manager-object
+// UNVERIFIED on a live SQL Server (typeperf -qx "SQLServer:Transactions" and friends). The KB counters are stored as bytes.
+// Databases(_Total) log sizes are sums over every database; Percent Log Used is per database and has no meaningful total,
+// so the two sizes are read instead.
+var sqlHostExtraCounters = []sqlHostCounter{
+	{"attentionsPerSec", "SQL Statistics", "", "SQL Attention rate", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.AttentionsPerSec = v }},
+	{"loginsPerSec", "General Statistics", "", "Logins/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.LoginsPerSec = v }},
+	{"logoutsPerSec", "General Statistics", "", "Logouts/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.LogoutsPerSec = v }},
+	{"planCachePages", "Plan Cache", "_Total", "Cache Pages", KindGauge, func(i *SQLHostInstance, v *float64) { i.PlanCachePages = v }},
+	{"logUsedBytes", "Databases", "_Total", "Log File(s) Used Size (KB)", KindGauge, func(i *SQLHostInstance, v *float64) { i.LogUsedBytes = sqlKB(v) }},
+	{"logSizeBytes", "Databases", "_Total", "Log File(s) Size (KB)", KindGauge, func(i *SQLHostInstance, v *float64) { i.LogSizeBytes = sqlKB(v) }},
+	{"versionStoreBytes", "Transactions", "", "Version Store Size (KB)", KindGauge, func(i *SQLHostInstance, v *float64) { i.VersionStoreBytes = sqlKB(v) }},
+	{"tempdbFreeBytes", "Transactions", "", "Free Space in tempdb (KB)", KindGauge, func(i *SQLHostInstance, v *float64) { i.TempdbFreeBytes = sqlKB(v) }},
+	{"targetServerMemoryBytes", "Memory Manager", "", "Target Server Memory (KB)", KindGauge, func(i *SQLHostInstance, v *float64) { i.TargetServerMemoryBytes = sqlKB(v) }},
+	{"totalServerMemoryBytes", "Memory Manager", "", "Total Server Memory (KB)", KindGauge, func(i *SQLHostInstance, v *float64) { i.TotalServerMemoryBytes = sqlKB(v) }},
+	{"lazyWritesPerSec", "Buffer Manager", "", "Lazy writes/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.LazyWritesPerSec = v }},
+}
+
 // sqlHostTarget maps one emitted PDH path back to its instance label and field.
 type sqlHostTarget struct {
 	label string
@@ -87,15 +123,17 @@ func buildSQLHostTargets(prefixes []string, counters []sqlHostCounter) (paths []
 	return paths, specs, targets
 }
 
-// selectSQLHostCounters is the counters to read: all thirteen unless sql.hostCounters narrows them. A name no counter has is ignored,
-// so a stale list can never add a path; an empty result means there is nothing to read. Order is the table's, not the list's.
+// selectSQLHostCounters is the counters to read: all thirteen and the PK-COUNTERS extras unless sql.hostCounters narrows them. A
+// name no counter has is ignored, so a stale list can never add a path; an empty result means there is nothing to read. Order is
+// the tables', not the list's.
 func selectSQLHostCounters(c Config) []sqlHostCounter {
 	fields, restricted := c.SQLHostCounterFields()
+	all := append(slices.Clip(sqlHostCounters), sqlHostExtraCounters...)
 	if !restricted {
-		return sqlHostCounters
+		return all
 	}
 	var out []sqlHostCounter
-	for _, k := range sqlHostCounters {
+	for _, k := range all {
 		if slices.Contains(fields, k.field) {
 			out = append(out, k)
 		}
