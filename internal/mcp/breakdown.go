@@ -116,6 +116,11 @@ func (b *Bridge) breakdown(ctx context.Context, raw json.RawMessage) (any, error
 	if err != nil {
 		return nil, err
 	}
+	if b.suppressing() && args.Dim == audit.BreakdownHourOfDay {
+		// The hours of a day cut the same time line as the slots of audit_get_timeline: an hour minus the slots shown inside it is a slot that
+		// was hidden. A host that suppresses small counts is not offered the dimension.
+		return nil, b.hourOfDayHidden()
+	}
 	if b.suppressing() && !b.breakdownAllowed(result, args.Dim) {
 		return nil, b.breakdownHidden()
 	}

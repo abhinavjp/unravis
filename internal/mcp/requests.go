@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"api-audit-explorer/internal/audit"
 )
@@ -60,6 +61,12 @@ func (b *Bridge) requests(ctx context.Context, raw json.RawMessage) (any, error)
 		if group, err = findGroup(result, args.APIKey); err != nil {
 			return nil, err
 		}
+		if b.hiddenGroup(result, group) {
+			return nil, b.groupHidden()
+		}
+	} else if b.suppressing() {
+		// A page of every API, filtered by state and paged to its end, would count the requests of the groups this host is not shown.
+		return nil, codedWire(CodeInvalidArguments, WirePermissionRequired, fmt.Sprintf("This host reads requests one API group at a time: give the apiKey of a group (audit_get_groups lists them). A page of every API would include groups of fewer than %d events, which are hidden from the host.", b.minCohort))
 	}
 	// A call that asks for nothing new keeps the fingerprint (and so the cursors) it always had.
 	fp := fingerprint("audit_get_requests", result.Query, args.APIKey)

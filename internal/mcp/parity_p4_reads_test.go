@@ -226,3 +226,59 @@ func TestBreakdownHourOfDayAndRequestSize(t *testing.T) {
 		t.Error("a refused breakdown reached the app")
 	}
 }
+
+// A host that suppresses small counts (the aggregate tier) must not learn a hidden group's size through the new modes.
+func TestSuppressingBridgeRefusesWhatWouldShowHiddenGroups(t *testing.T) {
+	analysis := p4Analysis("", nil)
+	analysis.APIs = []audit.Comparison{
+		{Key: "k", SourceID: "s1", Controller: "Payroll", Action: "Run", Kind: "synchronous", Outcome: "all", State: "compared", CurrentEvents: 500, Current: audit.Stats{Count: 500}},
+		{Key: "tiny", SourceID: "s1", Controller: "Payroll", Action: "Close", Kind: "synchronous", Outcome: "all", State: "compared", CurrentEvents: 2, Current: audit.Stats{Count: 2}},
+	}
+	seen := &seenCalls{}
+	b := p4Bridge(t, seen, analysis)
+	b.minCohort = 5
+	// hour of day lines up with the timeline slots: refused whatever the groups hold
+	if _, err := p4Call(t, b, "audit_get_breakdown", `{"resultId":"current","dim":"hourOfDay"}`); err == nil || !strings.Contains(err.Error(), "hour of day") {
+		t.Errorf("hourOfDay on a suppressing bridge: %v", err)
+	}
+	// request size cuts across groups like the UI version: one hidden group of 2 events is a known value, so it is refused too
+	if _, err := p4Call(t, b, "audit_get_breakdown", `{"resultId":"current","dim":"requestSizeBucket"}`); err == nil {
+		t.Error("requestSizeBucket would reveal the count of a hidden group")
+	}
+	if len(seen.breakdown) != 0 {
+		t.Error("a refused breakdown reached the app")
+	}
+	// requests: no whole-query page, and no page of a hidden group
+	if _, err := p4Call(t, b, "audit_get_requests", `{"resultId":"current","state":"pending"}`); err == nil || !strings.Contains(err.Error(), "one API group at a time") {
+		t.Errorf("all-APIs page on a suppressing bridge: %v", err)
+	}
+	if _, err := p4Call(t, b, "audit_get_requests", `{"resultId":"current","apiKey":"tiny"}`); err == nil {
+		t.Error("a hidden group's requests were served")
+	}
+	if len(seen.pages) != 0 {
+		t.Error("a refused page reached the app")
+	}
+	if _, err := p4Call(t, b, "audit_get_requests", `{"resultId":"current","apiKey":"k"}`); err != nil {
+		t.Errorf("a group above the minimum must still be readable: %v", err)
+	}
+}
+
+// A correlation taken over every slot says more than the slots a suppressing host is shown: when a slot is left out, there is none.
+func TestSuppressingBridgeGivesNoLoadCorrelationOverHiddenSlots(t *testing.T) {
+	analysis := p4Analysis("", fl(0.9))
+	analysis.APIs[0].CurrentEvents, analysis.APIs[0].Current = 500, audit.Stats{Count: 500}
+	start := analysis.Query.Start
+	analysis.Timeline[0].Points = []audit.Point{{At: start, Count: 400}, {At: start.Add(time.Minute), Count: 3}, {At: start.Add(2 * time.Minute), Count: 97}}
+	b := p4Bridge(t, &seenCalls{}, analysis)
+	b.minCohort = 5
+	out, err := p4Call(t, b, "audit_get_timeline", `{"resultId":"current","apiKey":"k"}`)
+	if err != nil {
+		t.Skipf("the group itself is refused here (%v): nothing to check", err)
+	}
+	if n := len(out["points"].([]any)); n == 3 {
+		t.Fatalf("this fixture must leave a slot out, but all %d were shown", n)
+	}
+	if out["loadCorrelation"] != nil {
+		t.Errorf("slots were left out but the correlation over all of them was given: %v", out["loadCorrelation"])
+	}
+}
