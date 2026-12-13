@@ -142,6 +142,12 @@ func (p bbSeriesProc) MarshalJSON() ([]byte, error) {
 	}{plain(p), p.M4CPU, p.M4WS, p.M4Priv})
 }
 
+// bbEventKey identifies one event count: channel, event id, level and provider code (0 when merged across providers).
+type bbEventKey struct {
+	ch, lvl, prov uint8
+	id            uint32
+}
+
 type bbSeriesEventID struct {
 	Channel uint8 `json:"channel"`
 	// Provider is the recorder's fixed provider code (absent: not recorded, an older recording); ProviderName and Meaning are
@@ -575,7 +581,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	for _, g := range bbSeriesGroups {
 		cover[g] = &bbSeriesGroupCover{Group: g}
 	}
-	ids := map[[4]uint32]uint32{}
+	ids := map[bbEventKey]uint32{}
 	dumps := map[string]bbSeriesDump{}
 	var prev *blackbox.Sample
 	var times []time.Time
@@ -660,7 +666,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		}
 		if s.Events != nil {
 			for _, ev := range s.Events.Events {
-				ids[[4]uint32{uint32(ev.Channel), ev.EventID, uint32(ev.Level), uint32(ev.Provider)}] += ev.Count
+				ids[bbEventKey{ch: ev.Channel, id: ev.EventID, lvl: ev.Level, prov: ev.Provider}] += ev.Count
 				bk.add("events.level"+strconv.Itoa(int(ev.Level)), ev.T, float64(ev.Count))
 			}
 			bk.add("events.lost", s.T, float64(s.Events.Lost))
@@ -776,16 +782,15 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	// (web/src/lib/blackboxHappened.ts) and two rows with one key break its keyed list: an older line without a provider and a newer one
 	// with it, or storvsc 129 beside Time-Service 129, would otherwise share a key. The web provider column is BL-1141.
 	byProvider := make([]bbSeriesEventID, 0, len(ids))
-	merged := map[[3]uint32]uint32{}
+	merged := map[bbEventKey]uint32{}
 	for k, c := range ids {
-		p := uint8(k[3])
-		byProvider = append(byProvider, bbSeriesEventID{Channel: uint8(k[0]), Provider: p, ProviderName: blackbox.EventProviderName(p), Meaning: blackbox.EventMeaning(p, k[1]),
-			EventID: k[1], Level: uint8(k[2]), Count: c})
-		merged[[3]uint32{k[0], k[1], k[2]}] += c
+		byProvider = append(byProvider, bbSeriesEventID{Channel: k.ch, Provider: k.prov, ProviderName: blackbox.EventProviderName(k.prov), Meaning: blackbox.EventMeaning(k.prov, k.id),
+			EventID: k.id, Level: k.lvl, Count: c})
+		merged[bbEventKey{ch: k.ch, id: k.id, lvl: k.lvl}] += c
 	}
 	evs := make([]bbSeriesEventID, 0, len(merged))
 	for k, c := range merged {
-		evs = append(evs, bbSeriesEventID{Channel: uint8(k[0]), EventID: k[1], Level: uint8(k[2]), Count: c})
+		evs = append(evs, bbSeriesEventID{Channel: k.ch, EventID: k.id, Level: k.lvl, Count: c})
 	}
 	sortBBSeriesEventIDs(byProvider)
 	sortBBSeriesEventIDs(evs)

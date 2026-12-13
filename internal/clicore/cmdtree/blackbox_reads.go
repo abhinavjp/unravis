@@ -566,9 +566,9 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	for _, e := range d.EventIDs {
 		// The source and meaning come from the recorder's fixed table (looked up by code here, not taken from the answer's text).
 		src, mean := "-", ""
-		if e.Provider > 0 && e.Provider < 256 {
+		if e.Provider > 0 && e.Provider < 256 && e.EventID >= 0 && e.EventID <= math.MaxUint16 {
 			if n := blackbox.EventProviderName(uint8(e.Provider)); n != "" {
-				src, mean = n, blackbox.EventMeaning(uint8(e.Provider), uint32(e.EventID))
+				src, mean = n, blackbox.EventMeaning(uint8(e.Provider), uint32(e.EventID)) // #nosec G115 -- bounded to 0..65535 just above
 			}
 		}
 		ev = append(ev, []string{itoa(e.Channel), src, itoa(e.EventID), itoa(e.Level), itoa(e.Count), mean, e.RecordID})
