@@ -78,9 +78,9 @@ test('Redis and the watched sites come from this PC settings only', () => {
   assert.equal(remoteRedis.change, undefined);
 });
 
-test('no card exists for anything Unravis cannot read', () => {
+test('no card is made up: Redis and MongoDB cards say Not set up or No report, never a state the recorder did not give', () => {
   const ids = techCards(item({ sql: { enabled: true, state: 'on', lastOK: 'x' } }), pc({ settings: settings({ redis: {} }) }), when).map((c) => c.id);
-  assert.deepEqual(ids, ['sql', 'redis', 'sites']);
+  assert.deepEqual(ids, ['sql', 'redis', 'mongo', 'sites']);
 });
 
 test('the copy passes the copy lint and has no em dash', () => {

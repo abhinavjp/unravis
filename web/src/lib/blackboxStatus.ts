@@ -82,11 +82,11 @@ function wasSetUp(id: 'redis' | 'mongo', s: Settings | undefined, pc: ThisPc): b
   return !!s?.[id] || collectorOn || (id === 'mongo' && (!!pc.mongoHasCredential || !!pc.mongoAcceptedRemote));
 }
 
-/** The card for a database the recorder on this PC reports nothing about. null only when the settings were unread and nothing says it was set up. */
+/** The card for a database the recorder on this PC reports nothing about. "No report" (idle) when the settings were unread and nothing says it was set up. */
 function silentCard(id: 'redis' | 'mongo', s: Settings | undefined, pc: ThisPc): TechCard | null {
   const title = id === 'redis' ? T.redisTitle : T.mongoTitle;
   if (wasSetUp(id, s, pc)) return { id, title, tone: 'warn', word: T.noReport, sub: '', note: T.noReportNote(title), action: { label: T.checkAgain }, access: 'unknown' };
-  if (!s) return null;
+  if (!s) return { id, title, tone: 'idle', word: T.noReport, sub: '', note: T.noReportUnread, action: { label: T.checkAgain }, access: 'unknown' };
   return { id, title, tone: 'idle', word: T.notSetUp, sub: '', note: T.notSetUpNote, action: { label: T.setUpButton }, change: id };
 }
 

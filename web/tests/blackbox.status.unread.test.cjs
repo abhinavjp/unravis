@@ -58,7 +58,7 @@ test('the recorder says down: the existing No answer is still shown', () => {
 });
 
 test('the recorder says recording: still Recording', () => {
-  const cards = cardsOf(pc({ redisState: 'no-password-needed', mongoState: 'no-password-needed' }, { name: 'web-a', targets: [], redis: {}, mongo: {} }));
+  const cards = cardsOf(pc({ redisState: 'ok', mongoState: 'ok' }, { name: 'web-a', targets: [], redis: {}, mongo: {} }));
   assert.equal(by(cards, 'redis').word, 'Recording');
   assert.equal(by(cards, 'mongo').word, 'Recording');
 });
@@ -82,7 +82,9 @@ test('the word Not read never shows on a Redis, MongoDB or SQL card of this PC',
   }
   // Settings unread: honest "No report" with Check again, never a claim of Not set up.
   const unread = by(cardsOf(pc({ redisState: 'unknown', mongoState: 'unknown' }, undefined)), 'redis');
-  assert.deepEqual([unread.word, unread.action], ['No report', { label: 'Check again' }]);
+  assert.deepEqual([unread.word, unread.tone, unread.action], ['No report', 'idle', { label: 'Check again' }]);
+  assert.match(unread.note, /recorder/);
+  assert.match(unread.note, /could not read/);
 });
 
 test('another server whose facts are unknown keeps Not known from here', () => {
