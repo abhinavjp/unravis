@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Free space history per drive",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Ask for the free space of each drive over a window, drive by drive, from the command line, AI tools and Code mode, not only the total."
+    }
+  ],
+  "changes": [
+    "unravis blackbox series --group volumes and blackbox_get_series return the free percent and free bytes of every fixed drive, keyed by drive letter."
+  ]
+}
