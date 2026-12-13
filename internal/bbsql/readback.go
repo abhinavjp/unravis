@@ -25,6 +25,10 @@ var SampleKinds = map[string]int{
 	"qhash":       CapQHash,
 	"waiting":     CapWaiting, // BL-792, Everything tier
 	"locks":       CapLocks,   // BL-792, Everything tier
+	// The rest of the Everything tier (BL-792, GAP-10): the single-row kinds take no row count, so their cap is the one row.
+	"pendingio": CapPendingIO, "grants": CapGrants, "workers": CapWorkers, "trans": CapTrans, "conns": CapConns, "mem": CapMem,
+	"memclerks": CapMemClerks, "latches": CapLatches, "rg": CapRG, "agdetail": CapAGDetail, "perfctr": CapPerfctr,
+	"facts": CapFacts, "factsdb": CapFactsDB, "factscfg": CapFactsCfg,
 }
 
 // ValidQHash checks the fixed fingerprints, including recordings that predate
@@ -144,3 +148,94 @@ const (
 
 // SampleHourLayout is the hour part of the file name.
 const SampleHourLayout = hourLayout
+
+// The validators below say whether a payload is one the writer could have stored. The reader of the sample files
+// calls them on every line it decodes, so a damaged or edited line is counted corrupt and never charted. Each one
+// checks only what the writer's own statement guarantees (a flag is 0 or 1, a subset count never exceeds its total, a
+// name has its engine shape), so a real line can never be refused.
+
+// ValidClerkType says whether s is a memory clerk type the writer could have stored (an engine name such as MEMORYCLERK_SQLBUFFERPOOL).
+func ValidClerkType(s string) bool { return clerkTypeRe.MatchString(s) }
+
+// ValidLatchClass says whether s is a latch class the writer could have stored (an engine name such as BUFFER).
+func ValidLatchClass(s string) bool { return latchClassRe.MatchString(s) }
+
+// ValidPendingIO: the disk requests, and the requests pending in the engine or in the operating system, are subsets of all of them.
+func ValidPendingIO(p PendingIO) bool {
+	return p.Disk <= p.Total && uint64(p.InOS)+uint64(p.InSQL) <= uint64(p.Total)
+}
+
+// ValidGrants: the grants still waiting are a subset of all of them.
+func ValidGrants(g Grants) bool { return g.Waiting <= g.Total }
+
+// ValidWorkers: every state count is a subset of all the workers, and the three states are different workers.
+func ValidWorkers(w Workers) bool {
+	return uint64(w.Running)+uint64(w.Runnable)+uint64(w.Suspended) <= uint64(w.Total) && w.Sick <= w.Total && w.Preemptive <= w.Total
+}
+
+// ValidTrans: the transactions rolling back are a subset of the open ones.
+func ValidTrans(t Trans) bool { return t.RollingBack <= t.Open }
+
+// ValidConns: the user sessions are a subset of all sessions; running, sleeping and in a transaction are subsets of the user sessions.
+func ValidConns(c Conns) bool {
+	return c.User <= c.Total && uint64(c.Running)+uint64(c.Sleeping) <= uint64(c.User) && c.InTran <= c.User
+}
+
+// ValidMem: the four flags are 0 or 1 and the utilisation is a percent. The writer's own decode refuses the same values.
+func ValidMem(m Mem) bool {
+	return m.ProcLow <= 1 && m.VirtLow <= 1 && m.SysHighState <= 1 && m.SysLowState <= 1 && m.UtilPct <= 100
+}
+
+// ValidMemClerk: the clerk type has the engine's shape.
+func ValidMemClerk(c MemClerk) bool { return ValidClerkType(c.Type) }
+
+// ValidLatches: the latch class has the engine's shape.
+func ValidLatches(l Latches) bool { return ValidLatchClass(l.Class) }
+
+// ValidResourcePool: the three deltas exist together or not at all (they come from one earlier reading of the same pool).
+func ValidResourcePool(r ResourcePool) bool {
+	return (r.CPUMs == nil) == (r.GrantTimeouts == nil) && (r.CPUMs == nil) == (r.OOMCount == nil)
+}
+
+// ValidAGDetail: the two flags are 0 or 1 and the health is 0, 1 or 2 when the engine gave one. The writer's own decode refuses the same values.
+func ValidAGDetail(r AGDetail) bool {
+	return r.Local <= 1 && r.Suspended <= 1 && (r.Health == nil || *r.Health <= 2)
+}
+
+// ValidPerfCounter: the key is one of the writer's fixed counter keys; a database id is only given to a per-database counter and is at least 1.
+func ValidPerfCounter(c PerfCounter) bool {
+	known, perDB := PerfKeyScope(c.K)
+	return known && (c.DB == nil || (perDB && *c.DB >= 1))
+}
+
+// ValidFacts: the product version has its shape and the two flags are 0 or 1. The writer's own decode refuses the same values.
+func ValidFacts(f Facts) bool {
+	return versionRe.MatchString(f.Version) && f.Clustered <= 1 && f.Hadr <= 1
+}
+
+// ValidFactsDB: every option flag is 0 or 1. The writer's own decode refuses the same values.
+func ValidFactsDB(d FactsDB) bool {
+	return d.ReadOnly <= 1 && d.AutoClose <= 1 && d.AutoShrink <= 1 && d.AutoCreate <= 1 && d.AutoUpdate <= 1 &&
+		d.RCSI <= 1 && d.QueryStore <= 1 && d.Encrypted <= 1
+}
+
+// PerfKeyScope says whether k is a counter key the writer can store, and whether that counter is per database (it may then carry a database id).
+func PerfKeyScope(k string) (known, perDB bool) {
+	for _, d := range perfDefs {
+		if d.key != "" && d.key == k {
+			return true, d.inst == instDB
+		}
+	}
+	return false, false
+}
+
+// PerfKeys lists every counter key the writer can store, in the writer's own order.
+func PerfKeys() []string {
+	out := make([]string, 0, len(perfDefs))
+	for _, d := range perfDefs {
+		if d.key != "" {
+			out = append(out, d.key)
+		}
+	}
+	return out
+}
