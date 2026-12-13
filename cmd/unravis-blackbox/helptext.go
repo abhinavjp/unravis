@@ -188,7 +188,9 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               recorder after a change, the first line says "Applying your change:
               the recorder is restarting (since HH:MM:SS)" and --json carries a
               restarting object. With no --folder given and the app not running,
-              nothing extra is printed. Options: --folder <dir> --json`,
+              nothing extra is printed. When the recorder is stopped or not
+              installed, the answer ends with a "Next:" line (and --json has a
+              next field) saying what to do. Options: --folder <dir> --json`,
 	"doctor": `  doctor      Read-only: check every dependency of the recorder on this machine
               (elevation, services, recording, settings, SQL service/reader/port/record,
               Mongo, Redis, program folder rights, leftovers) and print the real

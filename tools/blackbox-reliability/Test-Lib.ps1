@@ -97,9 +97,9 @@ Assert-Equal (Get-ExpectationForScenario -Id 'R00' -Expectations $expObj) 'pass'
 Assert-Equal (Get-ExpectationForScenario -Id 'R03' -Expectations $expObj) 'pass' 'R03 expectation loaded'
 Assert-Equal (Get-ExpectationForScenario -Id 'R04' -Expectations $expObj) 'pass' 'R04 expectation loaded'
 Assert-Equal (Get-ExpectationForScenario -Id 'R04b' -Expectations $expObj) 'pass' 'R04b expectation loaded'
-Assert-Equal (Get-ExpectationForScenario -Id 'R05b' -Expectations $expObj) 'known-gap:FM-013' 'R05b expectation loaded'
+Assert-Equal (Get-ExpectationForScenario -Id 'R05b' -Expectations $expObj) 'pass' 'R05b expectation loaded'
 Assert-Equal (Get-ExpectationForScenario -Id 'R06' -Expectations $expObj) 'pass' 'R06 expectation flipped to pass'
-Assert-Equal (Get-ExpectationForScenario -Id 'R14' -Expectations $expObj) 'known-gap:FM-007' 'R14 expectation loaded'
+Assert-Equal (Get-ExpectationForScenario -Id 'R14' -Expectations $expObj) 'pass' 'R14 expectation loaded'
 
 # --- sc.exe qfailureflag & qfailure parsing tests ---
 $qflagTrue = @"
