@@ -160,6 +160,12 @@ Every UI string an approved prototype shows (buttons, labels, headings, options,
 
 What is not yet automated: a click-through of the packaged app per approved screen state (Playwright against the installed exe) and a per-state selector inventory from the contracts. S5 text coverage is the cheap first net; the factory thread owns the packaged-app journeys.
 
+## 5. Decisions the owner has not made yet (the only list)
+
+1. BL-1089 prototype approval: the SQL, Redis and Mongo connection prototype (PR 925) is an unapproved draft. The owner already decided: Windows account default with the grant script shown (11 Dec 09:25 UTC), "own login" opt-in, and a Save-connection offer for SQL, Redis and Mongo (09:32 UTC). Still open and parked on defaults: the restart-strip rule and the long list (questions 3 and 4 of the unanswered 11 Dec wizard). One wizard, after the fresh-eyes review.
+
+Everything else in the wizard history is answered: BL1005-PROTO and BL1006-PROTO ("NOT SURE", 8 Dec 17:50 UTC) were resolved by BL1005-PROTO2 (A, 19:18 UTC) and BL1006-USE (C, 18:23 UTC). Decisions that said "NOT SURE ... go with the recommendation" were built on the recommendation as the owner's rule says.
+
 ## Schema of requirements.jsonl
 
 `id, kind (screen|state|interaction|default|journey|cli|mcp), source{type,ref,backlog}, approved{by,at,ref,how}, release ("rc.N"|null), status (planned|built|deferred|blocked|unapproved), impl[], test[], evidence[]`, plus `trace` (the richer verdict above), `shipped_rc`, `owner_scope`, `quote`, `requirement`, `covering_item`, `gap`, `why`, `confidence` (matched | candidate | backlog | string-scan).
