@@ -1,4 +1,4 @@
-// schema_sha256: ea7771d8be0d34ba47a40f5fc613281afe9b09ffaa10c464f8257e3e106ce0de
+// schema_sha256: f5f33f6b1d5ed0a2c04975cc9de73cfd559ebd01e95e74bc7d5e5f92ab3c7cf4
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1486,6 +1486,7 @@ declare namespace unravis {
      * truncation). Read it before trusting totals or treating a page as complete.
      */
     partial: boolean;
+    plan?: PlanItem[];
     say?: string;
     /**
      * Version of this envelope and schema. Changes only for a change that is not additive.
@@ -1523,7 +1524,7 @@ declare namespace unravis {
   /**
    * The call worked: the fields the tool always returns are set.
    */
-  type BlackboxDoctorOutputSuccess = BlackboxDoctorOutputBase & Required<Pick<BlackboxDoctorOutputBase, "at" | "checks" | "say" | "supported" | "text" | "verdict" | "version">> & { error?: never };
+  type BlackboxDoctorOutputSuccess = BlackboxDoctorOutputBase & Required<Pick<BlackboxDoctorOutputBase, "at" | "checks" | "plan" | "say" | "supported" | "text" | "verdict" | "version">> & { error?: never };
   type BlackboxDump = {
     /**
      * [format date-time]
@@ -3839,6 +3840,14 @@ declare namespace unravis {
     auditMs?: number;
     payloadMs?: number;
   };
+  type PlanItem = {
+    action: string;
+    checks: string[] | null;
+    consent: string;
+    manual: string[] | null;
+    needsPort: boolean;
+    title: string;
+  };
   type Point = {
     /**
      * [format date-time]
@@ -4597,13 +4606,15 @@ declare namespace unravis {
   /**
    * Live query. Checks every dependency of the Blackbox recorder on the machine the app runs on (the
    * service, its settings, the recording folder, disk space, SQL, MongoDB and Redis) and names the
-   * reason and the fix steps for each problem. Read-only: it fixes nothing and changes nothing. Account
-   * names and other machine details are not included; run unravis-blackbox doctor on the PC for them.
-   * Answer: supported, verdict (healthy, degraded, failing or unknown), checks[] {id, state, reason,
-   * say, fix[]}, text. supported false means the recorder on this PC is too old to run the doctor.
-   * Example: {}. Never takes, holds or returns a password. Works only for an AI tool run by the person
-   * on this PC, never for an AI host with a limited grant. It counts against the Blackbox tools' limit
-   * of 6 calls a minute, one at a time.
+   * reason and the fix steps for each problem. Read-only: it fixes nothing and changes nothing, and
+   * nothing in this tool can run a fix. Account names and other machine details are not included; run
+   * unravis-blackbox doctor on the PC for them. Answer: supported, verdict (healthy, degraded, failing
+   * or unknown), checks[] {id, state, reason, say, fix[]}, plan[] {action, title, consent, checks[],
+   * needsPort, manual[]} (the fixes the Unravis app could run for you after you approve the Windows
+   * prompt, read-only here), text. supported false means the recorder on this PC is too old to run the
+   * doctor. Example: {}. Never takes, holds or returns a password. Works only for an AI tool run by the
+   * person on this PC, never for an AI host with a limited grant. It counts against the Blackbox tools'
+   * limit of 6 calls a minute, one at a time.
    * Untrusted audit text at: version, say, checks[].id, checks[].reason, checks[].say, checks[].fix[].
    */
   function blackbox_doctor(input?: BlackboxDoctorInput): Promise<BlackboxDoctorOutput>;
