@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/clicore"
 )
@@ -80,7 +81,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Dump names, gap causes and marker kinds come from the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
-		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id and level; it holds no path or address). Event ids: CHANNEL, EVENT ID, LEVEL and COUNT (how often it was logged). " +
+		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
 		bbExits + "\n\nExamples:\n  unravis blackbox events --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z -o json",
@@ -112,7 +113,7 @@ var (
 	bbStretchHeader  = []string{"LINE", "FROM", "TO", "SECONDS", "RECORD ID"}
 	bbCoverageHeader = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL"}
 	bbProcessHeader  = []string{"PROCESS", "PEAK CPU %"}
-	bbEventIDHeader  = []string{"CHANNEL", "EVENT ID", "LEVEL", "COUNT", "RECORD ID"}
+	bbEventIDHeader  = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
 	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
 	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
 	bbMarkerHeader   = []string{"TIME", "KIND", "RECORD ID"}
@@ -464,11 +465,14 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		Start    bbStamp `json:"start"`
 		End      bbStamp `json:"end"`
 		EventIDs []struct {
-			RecordID string `json:"recordId"`
-			Channel  int    `json:"channel"`
-			EventID  int    `json:"eventId"`
-			Level    int    `json:"level"`
-			Count    int    `json:"count"`
+			RecordID     string `json:"recordId"`
+			Channel      int    `json:"channel"`
+			Provider     int    `json:"provider"`
+			ProviderName string `json:"providerName"`
+			Meaning      string `json:"meaning"`
+			EventID      int    `json:"eventId"`
+			Level        int    `json:"level"`
+			Count        int    `json:"count"`
 		} `json:"eventIds"`
 		Dumps []struct {
 			RecordID string  `json:"recordId"`
@@ -522,7 +526,14 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	}
 	var ev, du, ga, ma, hb [][]string
 	for _, e := range d.EventIDs {
-		ev = append(ev, []string{itoa(e.Channel), itoa(e.EventID), itoa(e.Level), itoa(e.Count), e.RecordID})
+		// The source and meaning come from the recorder's fixed table (looked up by code here, not taken from the answer's text).
+		src, mean := "-", ""
+		if e.Provider > 0 && e.Provider < 256 {
+			if n := blackbox.EventProviderName(uint8(e.Provider)); n != "" {
+				src, mean = n, blackbox.EventMeaning(uint8(e.Provider), uint32(e.EventID))
+			}
+		}
+		ev = append(ev, []string{itoa(e.Channel), src, itoa(e.EventID), itoa(e.Level), itoa(e.Count), mean, e.RecordID})
 	}
 	for _, x := range d.Dumps {
 		du = append(du, []string{x.Name, strconv.FormatInt(x.Size, 10), x.MTime.String(), x.Target, x.RecordID})

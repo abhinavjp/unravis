@@ -140,10 +140,15 @@ func (p bbSeriesProc) MarshalJSON() ([]byte, error) {
 }
 
 type bbSeriesEventID struct {
-	Channel uint8  `json:"channel"`
-	EventID uint32 `json:"eventId"`
-	Level   uint8  `json:"level"`
-	Count   uint32 `json:"count"`
+	Channel uint8 `json:"channel"`
+	// Provider is the recorder's fixed provider code (absent: not recorded, an older recording); ProviderName and Meaning are
+	// looked up from the fixed table in internal/blackbox, never text from the host.
+	Provider     uint8  `json:"provider,omitempty"`
+	ProviderName string `json:"providerName,omitempty"`
+	Meaning      string `json:"meaning,omitempty"`
+	EventID      uint32 `json:"eventId"`
+	Level        uint8  `json:"level"`
+	Count        uint32 `json:"count"`
 }
 
 type bbSeriesDump struct {
@@ -518,7 +523,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	for _, g := range bbSeriesGroups {
 		cover[g] = &bbSeriesGroupCover{Group: g}
 	}
-	ids := map[[3]uint32]uint32{}
+	ids := map[[4]uint32]uint32{}
 	dumps := map[string]bbSeriesDump{}
 	var prev *blackbox.Sample
 	var times []time.Time
@@ -603,7 +608,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		}
 		if s.Events != nil {
 			for _, ev := range s.Events.Events {
-				ids[[3]uint32{uint32(ev.Channel), ev.EventID, uint32(ev.Level)}] += ev.Count
+				ids[[4]uint32{uint32(ev.Channel), ev.EventID, uint32(ev.Level), uint32(ev.Provider)}] += ev.Count
 				bk.add("events.level"+strconv.Itoa(int(ev.Level)), ev.T, float64(ev.Count))
 			}
 			bk.add("events.lost", s.T, float64(s.Events.Lost))
@@ -714,13 +719,21 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 
 	evs := make([]bbSeriesEventID, 0, len(ids))
 	for k, c := range ids {
-		evs = append(evs, bbSeriesEventID{Channel: uint8(k[0]), EventID: k[1], Level: uint8(k[2]), Count: c})
+		p := uint8(k[3])
+		evs = append(evs, bbSeriesEventID{Channel: uint8(k[0]), Provider: p, ProviderName: blackbox.EventProviderName(p), Meaning: blackbox.EventMeaning(p, k[1]),
+			EventID: k[1], Level: uint8(k[2]), Count: c})
 	}
 	sort.Slice(evs, func(i, j int) bool {
 		if evs[i].Count != evs[j].Count {
 			return evs[i].Count > evs[j].Count
 		}
-		return evs[i].EventID < evs[j].EventID
+		if evs[i].EventID != evs[j].EventID {
+			return evs[i].EventID < evs[j].EventID
+		}
+		if evs[i].Provider != evs[j].Provider {
+			return evs[i].Provider < evs[j].Provider
+		}
+		return evs[i].Level < evs[j].Level
 	})
 	if len(evs) > bbSeriesMaxEventIDs {
 		evs = evs[:bbSeriesMaxEventIDs]

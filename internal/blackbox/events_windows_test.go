@@ -81,7 +81,7 @@ func TestRenderEventRowReadsARealRecord(t *testing.T) {
 		t.Skip("Application log is empty")
 	}
 	defer procEvtClose.Call(hs[0])
-	paths := [...]*uint16{renderPathEventID, renderPathLevel, renderPathTime, renderPathRecordID}
+	paths := renderPaths
 	ctx, _, e := procEvtCreateContext.Call(uintptr(len(paths)), uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues)
 	if ctx == 0 {
 		t.Fatalf("EvtCreateRenderContext: %v", e)
@@ -126,5 +126,26 @@ func TestEventsResubscribePathsOnTheSystemLog(t *testing.T) {
 	}
 	if id, ok := src.newestID(); !ok || id == 0 {
 		t.Fatalf("newestID = %d, %v", id, ok)
+	}
+}
+
+// The event service must accept the generated structured query for every
+// channel: a query it judges too deep or too large fails with "The specified
+// query is invalid" (15001) and would leave the channel blind.
+func TestEventsSubscribeQueryAcceptedByTheEventLog(t *testing.T) {
+	if err := eventsSupported(); err != nil {
+		t.Skipf("wevtapi not available: %v", err)
+	}
+	for _, ch := range eventsChannels {
+		qp, err := windows.UTF16PtrFromString(eventsXPathSubscribe(ch.num))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Structured XML query: the path argument is ignored, so pass none.
+		q, _, e := procEvtQuery.Call(0, 0, uintptr(unsafe.Pointer(qp)), evtQueryChannelPath)
+		if q == 0 {
+			t.Fatalf("EvtQuery refused the %s subscription query: %v", ch.name, e)
+		}
+		procEvtClose.Call(q)
 	}
 }

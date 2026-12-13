@@ -757,10 +757,10 @@
               {#if !evRows.rows.length}<p class="bbc-note">{T.happenedEmpty}</p>
               {:else}
                 <table class="bbc-list-table">
-                  <thead><tr><th scope="col">{T.colLog}</th><th scope="col">{T.colLevel}</th><th scope="col" class="num">{T.colId}</th><th scope="col" class="num">{T.colCount}</th><th scope="col">{T.colMeaningShort}</th></tr></thead>
+                  <thead><tr><th scope="col">{T.colLog}</th><th scope="col">{T.colSource}</th><th scope="col">{T.colLevel}</th><th scope="col" class="num">{T.colId}</th><th scope="col" class="num">{T.colCount}</th><th scope="col">{T.colMeaningShort}</th></tr></thead>
                   <tbody>
                     {#each evRows.rows as r (r.id)}
-                      <tr><td>{r.log}</td><td>{r.level}</td><td class="num">{r.eventId}</td><td class="num">{r.count}</td><td>{r.meaning}</td></tr>
+                      <tr><td>{r.log}</td><td>{r.source}</td><td>{r.level}</td><td class="num">{r.eventId}</td><td class="num">{r.count}</td><td>{r.meaning}</td></tr>
                     {/each}
                   </tbody>
                 </table>

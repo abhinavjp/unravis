@@ -209,9 +209,13 @@ func bbStretches(id, kind, disc string, times []int64, start, end time.Time, buc
 }
 
 // bbEventRecID is the id of one event id count. It has no time (the count covers the whole window) and is made from the Blackbox id, the
-// channel, the event id and the level, which are the three things the recorder counts by.
+// channel, the event id, the level and (when recorded) the provider code, which are what the recorder counts by.
 func bbEventRecID(id string, e BlackboxEventID) string {
-	return bbRecID(id, "event", time.Time{}, strconv.Itoa(e.Channel)+"/"+strconv.FormatUint(uint64(e.EventID), 10)+"/"+strconv.Itoa(e.Level))
+	disc := strconv.Itoa(e.Channel) + "/" + strconv.FormatUint(uint64(e.EventID), 10) + "/" + strconv.Itoa(e.Level)
+	if e.Provider != 0 {
+		disc += "/p" + strconv.Itoa(e.Provider) // two providers' same id stay apart; old recordings keep their ids
+	}
+	return bbRecID(id, "event", time.Time{}, disc)
 }
 
 // pointTimes is the time in milliseconds of each [time, average, low, high] point.

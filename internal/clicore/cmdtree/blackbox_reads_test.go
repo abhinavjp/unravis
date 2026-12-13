@@ -384,3 +384,26 @@ func TestBlackboxReadsAreRateLimited(t *testing.T) {
 		t.Errorf("after the minute: %+v", r)
 	}
 }
+
+// The events table names the provider and its meaning from the recorder's fixed table by code, and shows "-" for an older recording.
+func TestBlackboxEventsTableShowsSourceAndMeaning(t *testing.T) {
+	data := []byte(`{"start":"2026-12-01T10:00:00Z","end":"2026-12-01T11:00:00Z","eventIds":[` +
+		`{"recordId":"r1","channel":1,"provider":64,"providerName":"forged","eventId":129,"level":3,"count":5},` +
+		`{"recordId":"r2","channel":1,"eventId":41,"level":1,"count":1}],"dumps":[],"gaps":[],"markers":[],"hostBreaks":[]}`)
+	var b strings.Builder
+	if err := blackboxEventsTable(&b, data); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if !strings.Contains(out, "SOURCE") || !strings.Contains(out, "MEANING") || !strings.Contains(out, "storvsc") || !strings.Contains(out, "reset") {
+		t.Fatalf("table:\n%s", out)
+	}
+	if strings.Contains(out, "forged") {
+		t.Fatalf("the source came from the answer's text:\n%s", out)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "r2") && !strings.Contains(l, " - ") {
+			t.Fatalf("older row has no '-' source: %q", l)
+		}
+	}
+}

@@ -513,3 +513,49 @@ func TestBlackboxSeriesReturnsStoredThrottleMarkersAndBusyCoverage(t *testing.T)
 	}
 	t.Fatalf("events busy sample absent from group coverage: %+v", ans.Groups)
 }
+
+// A recorded line with provider codes reaches the series answer with the provider's name and meaning, and the same event id from two
+// providers stays two rows. An older line without a provider reads as not recorded.
+func TestSeriesEventIDsCarryProviderAndMeaning(t *testing.T) {
+	start := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	storvsc := uint8(64)
+	lines := []string{
+		`{"v":1,"run":"r1","seq":1,"t":"2026-12-01T08:00:15Z","events":{"events":[{"channel":1,"provider":64,"eventId":129,"level":3,"count":5,"t":"2026-12-01T08:00:10Z"},{"channel":1,"provider":17,"eventId":129,"level":3,"count":1,"t":"2026-12-01T08:00:11Z"}]}}`,
+		`{"v":1,"run":"r1","seq":2,"t":"2026-12-01T08:00:30Z","events":{"events":[{"channel":1,"eventId":41,"level":1,"count":1,"t":"2026-12-01T08:00:20Z"}]}}`,
+	}
+	var samples []blackbox.Sample
+	for _, l := range lines {
+		var s blackbox.Sample
+		if err := json.Unmarshal([]byte(l), &s); err != nil {
+			t.Fatal(err)
+		}
+		samples = append(samples, s)
+	}
+	ans := buildBBSeries(blackbox.Manifest{IntervalSeconds: 15}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: start, End: start.Add(10 * time.Minute)}, 60)
+	if len(ans.EventIDs) != 3 {
+		t.Fatalf("eventIds = %+v", ans.EventIDs)
+	}
+	reset := ans.EventIDs[0]
+	if reset.Provider != storvsc || reset.ProviderName != "storvsc" || reset.Count != 5 || !strings.Contains(reset.Meaning, "reset") {
+		t.Fatalf("storvsc row = %+v", reset)
+	}
+	var timeSvc, old *bbSeriesEventID
+	for i := range ans.EventIDs {
+		switch e := &ans.EventIDs[i]; {
+		case e.Provider == 17:
+			timeSvc = e
+		case e.Provider == 0:
+			old = e
+		}
+	}
+	if timeSvc == nil || timeSvc.ProviderName != "Microsoft-Windows-Time-Service" || timeSvc.Meaning == reset.Meaning {
+		t.Fatalf("time service row = %+v", timeSvc)
+	}
+	if old == nil || old.EventID != 41 || old.ProviderName != "" || old.Meaning != "" {
+		t.Fatalf("older row = %+v", old)
+	}
+	b, _ := json.Marshal(old)
+	if strings.Contains(string(b), "provider") {
+		t.Fatalf("an older row carries a provider: %s", b)
+	}
+}

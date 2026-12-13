@@ -13,8 +13,10 @@ import (
 
 // wevtapi subscription: one pull-mode EvtSubscribe per channel with the
 // allowlist XPath (no record-ID or time term), EvtNext in bounded batches with a
-// zero timeout, EvtRender of ONLY EventID/Level/TimeCreated/EventRecordID via a
-// value-path render context (no message, no EventData, no strings at all).
+// zero timeout, EvtRender of ONLY EventID/Level/TimeCreated/EventRecordID and
+// the provider name via a value-path render context (no message, no EventData).
+// The provider name is mapped to its fixed numeric code in memory and never
+// stored (events_providers.go).
 // Nothing here ever scans the log: the event service filters as events arrive.
 
 var (
@@ -36,6 +38,7 @@ const (
 	evtSubscribeStrict       = 0x10000 // fail rather than start at the nearest record
 	evtRenderContextValues   = 0
 	evtRenderEventValues     = 0
+	evtVarTypeString         = 1
 	evtVarTypeByte           = 4
 	evtVarTypeUInt16         = 6
 	evtVarTypeUInt64         = 10
@@ -49,7 +52,16 @@ var (
 	renderPathLevel, _    = windows.UTF16PtrFromString("Event/System/Level")
 	renderPathTime, _     = windows.UTF16PtrFromString("Event/System/TimeCreated/@SystemTime")
 	renderPathRecordID, _ = windows.UTF16PtrFromString("Event/System/EventRecordID")
+	renderPathProvider, _ = windows.UTF16PtrFromString("Event/System/Provider/@Name")
+	// renderPaths is the render context's value list, in the order
+	// renderEventRow reads it.
+	renderPaths = [...]*uint16{renderPathEventID, renderPathLevel, renderPathTime, renderPathRecordID, renderPathProvider}
 )
+
+// eventsRenderWords is the render buffer in 8-byte words: the five variants
+// (16 bytes each) plus room for the provider name string the service copies
+// after them. Allowlisted provider names are under 50 characters.
+const eventsRenderWords = 64
 
 // evtVariant is EVT_VARIANT: 8-byte value union, Count, Type (16 bytes).
 type evtVariant struct {
@@ -116,7 +128,7 @@ func openEventSource(channel uint8) (eventSource, error) {
 		return nil, fmt.Errorf("CreateEvent: %w", err)
 	}
 	s := &winEventSource{channel: channel, name: name, namep: np, queryp: xp, sig: sig}
-	paths := [...]*uint16{renderPathEventID, renderPathLevel, renderPathTime, renderPathRecordID}
+	paths := renderPaths
 	ctx, _, e := procEvtCreateContext.Call(uintptr(len(paths)), uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues)
 	if ctx == 0 {
 		s.close()
@@ -311,34 +323,68 @@ func newestRecordID(name string) (uint64, bool) {
 	return buf[0].val, true
 }
 
-// renderEventRow extracts the numeric system values; anything unexpected is
-// dropped (missing, never 0). The record ID is returned even when the other
-// fields are unreadable so the cursor can advance past the record. No string
-// variant is ever requested or stored. An unreadable Level is NOT defaulted to 0
-// (W6-02): the row is dropped and counted as a failed read.
+// renderEventRow extracts the numeric system values and the provider code;
+// anything unexpected is dropped (missing, never 0). The record ID is returned
+// even when the other fields are unreadable so the cursor can advance past the
+// record. The only string read is the provider name, which is mapped to its
+// fixed code here and never kept; an unreadable or unknown provider is code 0
+// (not known), not a failed read, because the event already matched the
+// allowlist. An unreadable Level is NOT defaulted to 0 (W6-02): the row is
+// dropped and counted as a failed read.
 func renderEventRow(ctx, h uintptr, channel uint8) (rawEvent, bool) {
-	var buf [4]evtVariant
+	var buf [eventsRenderWords]uint64
 	var used, count uint32
-	r, _, _ := procEvtRender.Call(ctx, h, evtRenderEventValues, uintptr(unsafe.Sizeof(buf)),
+	r, _, _ := procEvtRender.Call(ctx, h, evtRenderEventValues, uintptr(len(buf)*8),
 		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&used)), uintptr(unsafe.Pointer(&count)))
 	if r == 0 || count < 4 {
 		return rawEvent{}, false
 	}
+	// EVT_VARIANT: an 8-byte value, then Count and Type as two DWORDs.
+	variant := func(i int) evtVariant {
+		w := buf[2*i+1]
+		return evtVariant{val: buf[2*i], count: uint32(w), typ: uint32(w >> 32)}
+	}
 	var recID uint64
-	if buf[3].typ == evtVarTypeUInt64 {
-		recID = buf[3].val
+	if rv := variant(3); rv.typ == evtVarTypeUInt64 {
+		recID = rv.val
 	}
 	out := rawEvent{Channel: channel, RecordID: recID}
-	id, level, ts := buf[0], buf[1], buf[2]
+	id, level, ts := variant(0), variant(1), variant(2)
 	if id.typ != evtVarTypeUInt16 || ts.typ != evtVarTypeFileTime || ts.val == 0 {
 		return out, false
 	}
 	if level.typ != evtVarTypeByte {
 		return out, false // unreadable Level: missing, never 0
 	}
+	if count >= 5 {
+		if pv := variant(4); pv.typ == evtVarTypeString {
+			out.Provider = eventProviderCode(renderedString(buf[:], pv.val))
+		}
+	}
 	ft := windows.Filetime{LowDateTime: uint32(ts.val), HighDateTime: uint32(ts.val >> 32)}
 	out.EventID = uint32(uint16(id.val)) // UInt16 variant: only the low 16 bits are defined
 	out.Level = uint8(level.val)
 	out.T = time.Unix(0, ft.Nanoseconds())
 	return out, true
+}
+
+// renderedString reads a NUL-terminated UTF-16 string that EvtRender wrote
+// inside buf at address ptr. An address outside buf, an odd offset or a missing
+// terminator gives "" (unknown), never a read outside the buffer.
+func renderedString(buf []uint64, ptr uint64) string {
+	words := unsafe.Slice((*uint16)(unsafe.Pointer(&buf[0])), len(buf)*4)
+	base := uint64(uintptr(unsafe.Pointer(&buf[0])))
+	if ptr < base || (ptr-base)%2 != 0 {
+		return ""
+	}
+	start := (ptr - base) / 2
+	if start >= uint64(len(words)) {
+		return ""
+	}
+	for end := start; end < uint64(len(words)); end++ {
+		if words[end] == 0 {
+			return windows.UTF16ToString(words[start:end])
+		}
+	}
+	return ""
 }

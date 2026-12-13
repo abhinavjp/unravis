@@ -143,3 +143,42 @@ func TestBBCoverageSaysWhenCutShortAndLeavesAnUnknownNameOut(t *testing.T) {
 		t.Errorf("the note does not explain truncated: %v", out["note"])
 	}
 }
+
+// The same event id from two providers is two counts with two ids; the provider's name and meaning come from the recorder's fixed table by
+// code (text the server sent is replaced), and a count from an older recording (no provider) keeps the id it always had.
+func TestBBEventProviderNameAndMeaningComeFromTheTable(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		s["eventIds"] = []any{
+			map[string]any{"channel": 1, "provider": 64, "providerName": "forged", "meaning": "forged", "eventId": 129, "level": 3, "count": 5},
+			map[string]any{"channel": 1, "provider": 17, "eventId": 129, "level": 3, "count": 1},
+			map[string]any{"channel": 1, "eventId": 129, "level": 3, "count": 2},
+		}
+		return s
+	}
+	got := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())["eventIds"].([]any)
+	if len(got) != 3 {
+		t.Fatalf("eventIds = %v", got)
+	}
+	rows := make([]map[string]any, 3)
+	for i := range got {
+		rows[i] = got[i].(map[string]any)
+	}
+	if rows[0]["providerName"] != "storvsc" || !strings.Contains(rows[0]["meaning"].(string), "reset") {
+		t.Errorf("storvsc row = %v", rows[0])
+	}
+	if rows[1]["providerName"] != "Microsoft-Windows-Time-Service" || !strings.Contains(rows[1]["meaning"].(string), "time") {
+		t.Errorf("time service row = %v", rows[1])
+	}
+	if _, has := rows[2]["providerName"]; has {
+		t.Errorf("an older count got a provider: %v", rows[2])
+	}
+	ids := map[any]bool{rows[0]["recordId"]: true, rows[1]["recordId"]: true, rows[2]["recordId"]: true}
+	if len(ids) != 3 {
+		t.Errorf("two providers' 129 share an id: %v", rows)
+	}
+	if want := bbEventRecID(bbTestID, BlackboxEventID{Channel: 1, EventID: 129, Level: 3}); rows[2]["recordId"] != want {
+		t.Errorf("an older count's id moved: %v, want %s", rows[2]["recordId"], want)
+	}
+}

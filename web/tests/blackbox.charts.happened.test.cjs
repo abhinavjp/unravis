@@ -86,6 +86,34 @@ test('Windows events are listed by severity then count, with a meaning only for 
   assert.equal(rows[3].level, 'Level 9');
 });
 
+test('a recorded source names who logged the event and its meaning; the same ID from two sources stays two rows', () => {
+  const { rows } = h.eventRows([
+    { channel: 1, provider: 64, providerName: 'storvsc', meaning: 'The storage driver gave up waiting for a disk and reset it', eventId: 129, level: 3, count: 5 },
+    { channel: 1, provider: 17, providerName: 'Microsoft-Windows-Time-Service', meaning: 'The time service could not find a domain time source', eventId: 129, level: 3, count: 1 },
+    { channel: 1, provider: 11, providerName: 'Microsoft-Windows-Kernel-Power\u202e', meaning: 'Windows restarted\u0000 without a clean shutdown', eventId: 41, level: 1, count: 1 },
+    { channel: 1, eventId: 41, level: 1, count: 2 }
+  ]);
+  assert.equal(rows.length, 4);
+  assert.equal(new Set(rows.map((r) => r.id)).size, 4);
+  const reset = rows.find((r) => r.source === 'storvsc');
+  assert.equal(reset.eventId, 129);
+  assert.equal(reset.count, 5);
+  assert.match(reset.meaning, /reset/);
+  assert.doesNotMatch(reset.meaning, /^Usually means/);
+  assert.match(rows.find((r) => r.source === 'Microsoft-Windows-Time-Service').meaning, /time source/);
+  const power = rows.find((r) => r.source.startsWith('Microsoft-Windows-Kernel-Power'));
+  assert.equal(power.source, 'Microsoft-Windows-Kernel-Power');
+  assert.equal(power.meaning, 'Windows restarted without a clean shutdown');
+  const old = rows.find((r) => r.source === h.NO_SOURCE);
+  assert.equal(old.count, 2);
+  assert.match(old.meaning, /^Usually means: /);
+  // An older row with a well-known ID keeps its hedged meaning; a sourced row with no meaning shows none rather than a guess.
+  const bare = h.eventRows([{ channel: 1, provider: 64, providerName: 'storvsc', eventId: 7, level: 2, count: 1 }]).rows[0];
+  assert.equal(bare.meaning, '');
+  assert.equal(BBC_TEXT.colSource, 'Source');
+  assert.match(read('src/components/BlackboxCharts.svelte'), /\{T\.colSource\}[\s\S]*\{r\.source\}/);
+});
+
 test('event dots come from the per-level count lines, capped, severe ones kept first', () => {
   const pt = (i, v) => [T0 + i * 1000, v, v, v];
   const lines = [

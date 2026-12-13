@@ -87,8 +87,8 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Pool Active Requests, Active Threads, WAS ping latency | partly | selected pools only; none selected means silent absence | `blackbox/iis.go:22`, `iis.go:66` |
 | Worker recycle detection | recorded | pool, PID and start time per worker (selected pools) | `blackbox/groups_types.go` |
 | App pool current state | partly | only through events and w3svc and was service state | `blackbox/facts.go:159` |
-| WAS and System events (recycle, rapid-fail, resource exhaustion) | recorded, **blocked** on UK-01 | IDs only, no text | `blackbox/events.go:30` |
-| Application Error 1000-1002, .NET Runtime 1026 | recorded, **blocked** on UK-01 | IDs only | `blackbox/events.go:30` |
+| WAS and System events (recycle, rapid-fail, resource exhaustion) | recorded, **blocked** on UK-01 | IDs and a fixed provider code only, no text | `blackbox/events_providers.go` |
+| Application Error 1000, Windows Error Reporting 1001, Application Hang 1002, .NET Runtime 1026 | recorded, **blocked** on UK-01 | IDs and a fixed provider code only; 1001/1002 provider names fixed in PK-EVENTS (BL-1140, built, not live-verified) | `blackbox/events_providers.go` |
 | HTTPERR log | partly | path and size only | `blackbox/paths.go:78`, `sources_discover.go:63` |
 | IIS site logs | partly | found by reading applicationHost.config; catalogue of files only, content not opened | `blackbox/sources_discover.go:306`, `logs.go:18` |
 | Failed request tracing (FREB) | partly | path only | `blackbox/paths.go:81` |
@@ -123,7 +123,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Disk free space | partly | the recordings volume only, not each volume | `blackbox/sample.go:40` |
 | Network and TCP | recorded | bytes, output queue, discards, errors, retransmits, resets, failures | `blackbox/tcp.go:16`, `sample.go:38` |
 | Top processes | recorded | see section 5 | `blackbox/sample.go:19` |
-| Windows events | partly, **blocked** on UK-01 | allowlist of IDs only, not the full System or Application logs | `blackbox/events.go:30` |
+| Windows events | partly, **blocked** on UK-01 | allowlist of (provider, ID) pairs only, not the full System or Application logs; each entry has a fixed provider code read back with a plain meaning. PK-EVENTS (BL-1140, built, not live-verified) added storage-miniport resets (129), restarts (41, 6005/6006/6008, 1074), service deaths (SCM 70xx), port exhaustion (4227/4231), clock changes and time sync, firmware CPU limits (37), hardware errors (WHEA), DNS timeouts and Netlogon | `blackbox/events_providers.go` |
 | VM (ballooning, steal) | partly | ballooned MB only; `stealPct` exists but is never written | `blackbox/vm.go:21`, `groups_types.go:220` |
 | Facts: OS build, versions, services, pending reboot, time zone, last boot time, link speed (BL-820, BL-821; unverified live) | recorded | hourly | `blackbox/facts.go:19` |
 | Paths: logs and config files (exists, size, time) | recorded | hourly, plus `paths.extra` | `blackbox/paths.go:78` |

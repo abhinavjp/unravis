@@ -1,9 +1,7 @@
 package blackbox
 
 import (
-	"fmt"
 	"sort"
-	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -30,80 +28,32 @@ var eventsChannels = []struct {
 	name string
 }{{1, "System"}, {2, "Application"}}
 
-// eventsDiskIDs is the shared disk/Ntfs/volmgr allowlist.
-var eventsDiskIDs = []uint32{7, 9, 11, 15, 51, 55, 57, 98, 129, 140, 153}
-
-// eventsAllowlist is the fixed (channel, provider, IDs) table. WAS and
-// Resource-Exhaustion-Detector use their canonical provider names.
-var eventsAllowlist = []struct {
-	channel  uint8
-	provider string
-	ids      []uint32
-}{
-	{1, "disk", eventsDiskIDs},
-	{1, "Ntfs", eventsDiskIDs},
-	{1, "volmgr", eventsDiskIDs},
-	{1, "Microsoft-Windows-Resource-Exhaustion-Detector", []uint32{2004}},
-	{1, "Microsoft-Windows-WAS", []uint32{5002, 5009, 5011, 5013, 5021, 5057, 5074, 5079, 5080, 5117, 5186}},
-	{2, "Application Error", []uint32{1000, 1001, 1002}},
-	{2, ".NET Runtime", []uint32{1026}},
-}
+// The allowlist, provider codes and subscription query live in
+// events_providers.go.
 
 // rawEvent is one allowlisted event: numeric fields only, never text. RecordID
 // is the channel's stable event-record identity used for the forward cursor and
 // dedupe (W6-01); it is a number, never message text.
 type rawEvent struct {
 	Channel  uint8
+	Provider uint8 // fixed provider code (events_providers.go); 0 = not known
 	EventID  uint32
 	Level    uint8
 	T        time.Time
 	RecordID uint64
 }
 
-// eventsAllowlistPredicate builds the allowlisted (provider, EventID) predicate
-// for one channel. Numbers and fixed provider names only; the caller wraps it in
-// System[...].
-func eventsAllowlistPredicate(channel uint8) string {
-	var b strings.Builder
-	first := true
-	for _, a := range eventsAllowlist {
-		if a.channel != channel {
-			continue
-		}
-		if !first {
-			b.WriteString(" or ")
-		}
-		first = false
-		fmt.Fprintf(&b, "(Provider[@Name='%s'] and (", a.provider)
-		for i, id := range a.ids {
-			if i > 0 {
-				b.WriteString(" or ")
-			}
-			fmt.Fprintf(&b, "EventID=%d", id)
-		}
-		b.WriteString("))")
-	}
-	return b.String()
-}
-
-// eventsXPathSubscribe builds the subscription query for one channel: the
-// allowlisted pairs and nothing else. It has no record-ID or time term, so the
-// event service filters each new event as it is written and never rescans the
-// log.
-func eventsXPathSubscribe(channel uint8) string {
-	return fmt.Sprintf("*[System[(%s)]]", eventsAllowlistPredicate(channel))
-}
-
-// aggregateEvents groups rows by (channel, eventID, level), counts them, keeps
+// aggregateEvents groups rows by (channel, provider, eventID, level), counts them, keeps
 // the latest T, sorts by T desc and caps the entries. Rows are deduped by
 // (channel, recordID) so a replayed record within a channel generation is counted
 // once (W6-01). The forward cursor already excluded consumed records, so there is
 // no timestamp filter here: equal timestamps are distinct records and both count.
 func aggregateEvents(rows []rawEvent) []EventEntry {
 	type key struct {
-		ch    uint8
-		id    uint32
-		level uint8
+		ch       uint8
+		provider uint8
+		id       uint32
+		level    uint8
 	}
 	type recKey struct {
 		ch uint8
@@ -117,10 +67,10 @@ func aggregateEvents(rows []rawEvent) []EventEntry {
 			continue // duplicate record ID within the channel generation
 		}
 		seen[rk] = true
-		k := key{r.Channel, r.EventID, r.Level}
+		k := key{r.Channel, r.Provider, r.EventID, r.Level}
 		e := byKey[k]
 		if e == nil {
-			e = &EventEntry{Channel: r.Channel, EventID: r.EventID, Level: r.Level}
+			e = &EventEntry{Channel: r.Channel, Provider: r.Provider, EventID: r.EventID, Level: r.Level}
 			byKey[k] = e
 		}
 		e.Count++
@@ -139,7 +89,13 @@ func aggregateEvents(rows []rawEvent) []EventEntry {
 		if out[i].Channel != out[j].Channel {
 			return out[i].Channel < out[j].Channel
 		}
-		return out[i].EventID < out[j].EventID
+		if out[i].EventID != out[j].EventID {
+			return out[i].EventID < out[j].EventID
+		}
+		if out[i].Provider != out[j].Provider {
+			return out[i].Provider < out[j].Provider
+		}
+		return out[i].Level < out[j].Level
 	})
 	if len(out) > maxEventsPerTick {
 		out = out[:maxEventsPerTick]

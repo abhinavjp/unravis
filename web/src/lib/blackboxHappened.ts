@@ -306,16 +306,26 @@ const KNOWN_EVENTS: Record<string, string> = {
   '2:1000': 'A program crashed',
   '2:1002': 'A program stopped responding'
 };
-export interface EventRow { id: string; log: string; level: string; levelNum: number; eventId: number; count: number; meaning: string }
+/** source is the Windows provider that wrote the event, or NO_SOURCE when the recording did not keep it (older recordings). */
+export interface EventRow { id: string; log: string; source: string; level: string; levelNum: number; eventId: number; count: number; meaning: string }
+export const NO_SOURCE = 'Not recorded';
 
 export function eventRows(ids: SeriesEventId[]): { rows: EventRow[]; more: number } {
-  const rows = ids.filter((e) => Number.isFinite(e.eventId) && Number.isFinite(e.count)).map((e): EventRow => ({
-    id: e.channel + ':' + e.eventId + ':' + e.level,
-    log: own(CHANNELS, String(e.channel)) ?? 'Log ' + Math.trunc(e.channel),
-    level: own(LEVELS, String(e.level)) ?? 'Level ' + Math.trunc(e.level), levelNum: e.level,
-    eventId: Math.trunc(e.eventId), count: Math.trunc(e.count),
-    meaning: own(KNOWN_EVENTS, e.channel + ':' + e.eventId) ? 'Usually means: ' + own(KNOWN_EVENTS, e.channel + ':' + e.eventId) : ''
-  })).sort((x, y) => (x.levelNum - y.levelNum) || (y.count - x.count) || (x.eventId - y.eventId));
+  const rows = ids.filter((e) => Number.isFinite(e.eventId) && Number.isFinite(e.count)).map((e): EventRow => {
+    const provider = typeof e.provider === 'number' && Number.isFinite(e.provider) && e.provider > 0 ? Math.trunc(e.provider) : 0;
+    const source = provider ? safeText(e.providerName, 60) : '';
+    // With a source, the meaning is the server's line for that source and ID. Without one (an older recording), the same ID can come from
+    // different sources, so only the well-known IDs get a hedged "Usually means".
+    const known = own(KNOWN_EVENTS, e.channel + ':' + e.eventId);
+    const meaning = provider ? safeText(e.meaning, 160) : known ? 'Usually means: ' + known : '';
+    return {
+      id: e.channel + ':' + provider + ':' + e.eventId + ':' + e.level,
+      log: own(CHANNELS, String(e.channel)) ?? 'Log ' + Math.trunc(e.channel),
+      source: source || NO_SOURCE,
+      level: own(LEVELS, String(e.level)) ?? 'Level ' + Math.trunc(e.level), levelNum: e.level,
+      eventId: Math.trunc(e.eventId), count: Math.trunc(e.count), meaning
+    };
+  }).sort((x, y) => (x.levelNum - y.levelNum) || (y.count - x.count) || (x.eventId - y.eventId) || x.source.localeCompare(y.source));
   return { rows: rows.slice(0, MAX_LISTED), more: Math.max(0, rows.length - MAX_LISTED) };
 }
 
