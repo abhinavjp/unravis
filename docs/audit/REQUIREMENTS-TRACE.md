@@ -122,6 +122,11 @@ Sorted: immediate asks first. Each row cites the owner message id and the owner'
 | Turn the incident into permanent factory regression checks | "Turn this incident into permanent regression checks for the factory itself." | untracked-not-found | - | No incident-derived factory regression checks identified. | 2026-12-13 NsWQ1S3C |
 | Remote server connect and SQL recorder on UK-01 | "Add remote server connect to Unravis, Install SQL recorder on BG-SRV-UK-01 - Lets wait for the enw rc version." | partial | - | SQL recorder install on UK-01 not shown done; state note says writes still need owner go; Salt module not deployed. | 2026-12-06 XXWmfr6h |
 
+## 2b. Built-but-unverified asks: deterministic artifact check (verify-markers.mjs)
+
+For the 69 owner asks that are in an rc but not live-verified and have a covering backlog item, the UI strings and commands the item itself quotes were looked for in rc.90 unravis.exe and unravis-blackbox.exe: all present 15; some or none present 17 (leads, listed per row in requirements.jsonl as artifact_check.missing); nothing quotable 37 (cannot be checked without markers; scope items must now carry them, rule S3). Strings that live in another exe (setup, releases app) can show as missing.
+
+
 ## 3. Prototype completeness against the shipped binary
 
 Every UI string an approved prototype shows (buttons, labels, headings, options, notes) is looked for in rc.90 `unravis.exe`. This does not depend on tests or on which screens exist. Strings built from fragments can show as missing; the list is a lead, the fidelity gate is the proof.
