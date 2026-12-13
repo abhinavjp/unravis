@@ -124,6 +124,13 @@ ul { padding: 0; list-style: none; }
 .foot-r { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .foot-l { display: flex; gap: var(--space-2); }
 #res:empty { display: none; }
+.pop-foot #res { margin-top: var(--space-1); }
+.pop-foot #res .result { font-size: 15px; line-height: 1.45; scroll-margin-bottom: var(--space-3); }
+.pop-foot #res .result .r-ico svg { width: 22px; height: 22px; }
+.pop-foot #res .result .next-step { display: block; margin-top: var(--space-1); font-weight: 600; }
+.more-set { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-3); }
+.more-set > summary { font-weight: 600; color: var(--text); }
+.more-set > .more-in { display: grid; gap: var(--space-3); padding-bottom: var(--space-3); }
 #res .result { animation: flash .5s var(--ease); }
 @keyframes flash { from { background: var(--surface-2); } }
 .ask { font-size: 13px; color: var(--text); margin-right: var(--space-2); }
@@ -164,14 +171,14 @@ ul { padding: 0; list-style: none; }
 
 /* Eight identical cards in a fixed order. A calm card is plain. A problem card is red (border, bar, tint, chip word). */
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
-.card { width: 100%; height: 136px; text-align: left; display: grid; grid-template-rows: auto auto 1fr; gap: 6px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
+.card { width: 100%; height: auto; min-height: 136px; text-align: left; display: grid; grid-template-rows: auto auto 1fr; gap: 6px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: visible; overflow-wrap: anywhere; }
 .card:hover { border-color: var(--control-line); }
 .card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .card.bad { border-color: var(--bad); box-shadow: inset 4px 0 0 var(--bad); background: var(--surface-2); background: color-mix(in srgb, var(--bad) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
 .card.off { border-style: dashed; background: transparent; }
 .card.warn { border-color: var(--warn); box-shadow: inset 4px 0 0 var(--warn); background: var(--surface-2); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
 .card-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text); font-size: 14px; font-weight: 600; }
-.card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; align-self: start; }
+.card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); align-self: start; overflow-wrap: anywhere; }
 .card .chip { justify-self: start; white-space: normal; padding: 1px 8px; gap: 4px; line-height: 1.35; }
 .chip.idle { color: var(--text-2); }
 svg.t { width: 16px; height: 16px; flex: none; }
@@ -691,7 +698,7 @@ const ICON = {
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
-const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
+const short = (v) => v; /* never cut with an ellipsis */
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
 const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capList: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null, rst: null, rstEnd: 'ok', rstOk: null, rstOkT: 0, tlsOut: 'none', audit: 'ok', warn: null, warnOk: {}, auditWarn: false };
 const run = { remote: {}, auditPending: false, dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], ssaved: [], msaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
@@ -1822,15 +1829,16 @@ const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick, own = k === 'sql' &&
 const sqlAcct = () => '<div class="fld" id="f-acct"><p class="acct-line">Signs in as <code class="code-i">' + RECORDER_LOGIN + '</code>, the recorder’s own Windows account. No password.</p><details class="fold"><summary>What can it do?</summary><p class="hint">It reads SQL Server’s health numbers and database names. It cannot read your tables or change anything.</p></details></div>';
 function sqlWinBlock() {
   const g = gs('sql'), S = gInfo('sql', { ...g, step: 1 });
-  return '<div class="fld" id="f-win">' + (ui.who === 'pc' ? '' : '<p class="hint">The recorder on that server signs in as ' + RECORDER_LOGIN + ' there. Run the script in that server’s SQL Server.</p>') + '<details id="f-script" class="cap-grp" data-cl="sqlscript"' + (capOpenL('sqlscript') ? ' open' : '') + '><summary>If the test fails, copy this script</summary><div class="cap-in"><p class="hint">SSMS (SQL Server Management Studio) is Microsoft’s free tool for running commands on a SQL Server. Run the script in a new query window, as an admin.</p>' + S.fields + '<pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Test again</button></div></div></details></div>';
+  return '<div class="fld" id="f-win">' + (ui.who === 'pc' ? '' : '<p class="hint">The recorder on that server signs in as ' + RECORDER_LOGIN + ' there. Run the script in that server’s SQL Server.</p>') + '<details id="f-script" class="cap-grp" data-cl="sqlscript"' + (ui.sqlUn ? ' hidden' : '') + (capOpenL('sqlscript') ? ' open' : '') + '><summary>If the test fails, copy this script</summary><div class="cap-in"><p class="hint">SSMS (SQL Server Management Studio) is Microsoft’s free tool for running commands on a SQL Server. Run the script in a new query window, as an admin.</p>' + S.fields + '<pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Test again</button></div></div></details></div>';
 }
 function sqlForm() {
   const f = ui.fm.sql, win = f.auth === 'windows', pc = ui.who === 'pc';
   let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: pc ? 'This PC: its name or a dot (.). A port goes after a comma: web,1433.' : 'For example db1 or 192.168.4.2,1655 (port after the comma).' }) + (pc ? '<p class="hint" id="f-own" role="status"' + (win && isOwnPc(f.srv) ? '' : ' hidden') + '>' + OWN_NOTE + '</p>' : '');
-  h += sel('f-auth', 'Authentication', authOpts(), f.auth, win ? '' : 'Use this only if you do not want the recorder’s own account.') + (win ? sqlAcct() : '') + sel('f-enc', 'Encrypt', ENC, f.enc, 'Mandatory (default): always encrypted. Optional: only if the server asks. Strict: encrypted and the certificate must match.') + chk('f-trust', 'Trust server certificate (this PC only)', f.trust, 'Skips the certificate check. Off is safest. If ticked, it is written to the audit log.');
+  h += sel('f-auth', 'Authentication', authOpts(), f.auth, win ? '' : 'Use this only if you do not want the recorder’s own account.') + (win ? sqlAcct() : '');
   if (win) h += sqlWinBlock();
   if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f);
-  return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + RESBOX + '</div>';
+  h += '<details class="fold more-set" id="f-more" data-cl="sqlmore"' + (capOpenL('sqlmore') ? ' open' : '') + '><summary>More settings</summary><div class="more-in">' + sel('f-enc', 'Encrypt', ENC, f.enc, 'Mandatory is safest. Use Optional only if the server has no certificate.') + chk('f-trust', 'Trust server certificate (this PC only)', f.trust, 'Skips the certificate check. Off unless this PC is the server. If ticked, it is written to the audit log.') + fld('f-db', 'Database (optional)', f.db, { hint: 'Leave empty to use the login’s default database.' }) + '</div></details>';
+  return h + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + RESBOX + '</div>';
 }
 /* The one-line Windows note under the password, with its link. While Windows is being asked the note is hidden and the link stays usable. */
 function approveHtml(id) {
@@ -1948,7 +1956,7 @@ function renderDetail(c) {
     if (pc) {
       if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
       else if (a.mode === 'untested') right = btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
-      else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + wholeBtn(id) + btn(a.fixLabel, { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
+      else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check' }) + wholeBtn(id) + btn(a.fixLabel, { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
       else right = btn('Set up SQL recording', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
     }
   } else if (id === 'redis' || id === 'mongo') {
@@ -1987,7 +1995,7 @@ function renderDetail(c) {
   if (!pc && !right && noteBtn) right = a.mode === 'setup' ? '' : a.mode === 'off' && a.offAsk ? btn('Copy a request for the server admin', { act: 'admin', key: 'admin' }) : noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
   if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?' + (rstBlock() ? ' ' + rstReason() + '.' : '') + '</span>' + askBtn('Save and restart', 'ask-save', 'primary', true) + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
-  return { body: '<div class="detail-wrap">' + rstStrip() + body + '</div>', left: back, right, foot, res, pre };
+  return { body: '<div class="detail-wrap">' + rstStrip() + body + '</div>', left: back, right, foot, res, pre, rf: (sub === 'sql-setup' || (sub === 'db-change' && !(khOn(id) && ui.done && ui.done.id === id))) };
 }
 /* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
 const ANY_LABEL = 'Save (still no access)', ANY_HINT = 'Saves it as not tested. Recording stays off until a check passes.';
@@ -2011,10 +2019,12 @@ function renderPop(focusSel, keepScroll) {
   const old = document.querySelector('.pop-body');
   const keep = keepScroll === false ? 0 : (old ? old.scrollTop : 0);
   const scr = c ? renderDetail(c) : renderOverview(), inl = scr.body.includes('id="res"');
+  const rf = !!scr.rf; /* a form: the Test / Start result sits right under its buttons, in the footer */
+  if (rf) scr.body = scr.body.replace(RESBOX, '<div id="warn" aria-live="polite"></div>');
   ui.t = performance.now();
   const popEl = document.getElementById('pop'); let live = document.getElementById('g-live'); if (live) live.remove();
   ui.redraw = true;
-  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (inl ? '' : '<div id="warn" aria-live="polite"></div>') + (scr.pre || '') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div>' + (inl ? '' : '<div id="res" role="status" aria-live="polite" tabindex="-1"' + '' + '></div>') + (scr.foot || '') + noteHtml() + '</div>';
+  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (inl ? '' : '<div id="warn" aria-live="polite"></div>') + (scr.pre || '') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div>' + (rf ? '<div id="res" role="status" aria-live="polite" tabindex="-1"></div>' : '') + (inl ? '' : '<div id="res" role="status" aria-live="polite" tabindex="-1"' + '' + '></div>') + (scr.foot || '') + noteHtml() + '</div>';
   ui.redraw = false;
   if (!live) { live = document.createElement('div'); live.id = 'g-live'; live.className = 'sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); }
   popEl.appendChild(live); pMixed();
@@ -2093,7 +2103,7 @@ function setMsg(tone, leadTxt, text, kind, keepFocus, acts) { ui.msg = { tone, l
 function paintMsg() {
   const r = document.getElementById('res'); if (!r) return; const m = ui.msg;
   const au = ui.auditWarn ? '<div class="result warn audit-line"><span class="r-ico">' + ICON.warn + '</span><span>Saved, but the audit entry could not be written.</span></div>' : '';
-  r.innerHTML = (m ? '<div class="result ' + m.tone + '"><span class="r-ico">' + ICON[m.tone] + '</span><span>' + (m.lead ? '<strong>' + esc(m.lead) + '</strong> ' : '') + esc(m.text) + (m.extra ? '<br>' + esc(m.extra) : '') + (m.at ? ' <span class="at">Checked ' + esc(m.at) + '</span>' : '') + (m.acts ? '<span class="r-acts">' + (m.counter ? '<span class="count" id="kh-count">Waiting ' + khClock(ui.hs ? ui.hs.left : 0) + '</span>' : '') + m.acts.map((x) => btn(x[0], x[1])).join('') + '</span>' : '') + '</span></div>' : '') + au;
+  r.innerHTML = (m ? '<div class="result ' + m.tone + '"><span class="r-ico">' + ICON[m.tone] + '</span><span>' + (m.lead ? '<strong>' + esc(m.lead) + '</strong> ' : '') + esc(m.text) + (m.extra ? '<br>' + esc(m.extra) : '') + (m.next ? '<span class="next-step">' + esc(m.next) + '</span>' : '') + (m.at ? ' <span class="at">Checked ' + esc(m.at) + '</span>' : '') + (m.acts ? '<span class="r-acts">' + (m.counter ? '<span class="count" id="kh-count">Waiting ' + khClock(ui.hs ? ui.hs.left : 0) + '</span>' : '') + m.acts.map((x) => btn(x[0], x[1])).join('') + '</span>' : '') + '</span></div>' : '') + au;
 }
 /* "Copied." sits right next to the button that copied (H5). */
 function paintCopied() {
@@ -2104,7 +2114,7 @@ function paintCopied() {
 }
 function focusRes() { const r = document.getElementById('res'); if (r) r.focus({ preventScroll: true }); }
 /* Leaving a screen cancels a running check and clears the one-shot flags. */
-function leave() { ui.warn = null; ui.warnOk = {}; ui.auditWarn = false; khStop(); ui.hs = null; ui.done = null; ui.how = {}; job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
+function leave() { ui.warn = null; ui.warnOk = {}; ui.auditWarn = false; khStop(); ui.hs = null; ui.done = null; ui.how = {}; job++; ui.busy = false; ui.anyway = false; ui.sqlUn = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
 function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null;  ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; document.getElementById('pstates').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
 /* K21: a draft of How much to record is dropped when its card is left. K25: server, login and address stay for the session, a typed password does not. */
 function dropDrafts() { ui.capd = {}; ui.capMsg = {}; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = ''; }
@@ -2244,7 +2254,9 @@ function sqlFailed(x, why) {
   const d = document.getElementById('f-script'); if (d) d.open = true;
   return run.sqlFails >= 2 ? { why: why + ' Still failing. Copy the script below and send it to your database admin with the note.', acts: [['Ask your database admin: copy a note', { act: 'admin', key: 'admin' }]] } : { why, acts: null };
 }
+const NEXT_UN = (id) => 'Check the server name and port, and that ' + (id === 'sql' ? 'SQL Server' : id === 'redis' ? 'Redis' : 'MongoDB') + ' is switched on and accepts connections.';
 function finish(mode, x, r) {
+  if (x.id === 'sql' && r.r !== 'unreachable') { ui.sqlUn = false; const d0 = document.getElementById('f-script'); if (d0) d0.hidden = false; }
   if (r.r === 'ok') { if (x.id === 'sql') run.sqlFails = 0;
     if (x.id === 'redis') run.rc = 0;
     if (mode === 'save') return commit(x, false);
@@ -2258,11 +2270,13 @@ function finish(mode, x, r) {
     scrollRes(); return;
   }
   const un = r.r === 'unreachable';
-  ui.anyway = un; setAnyway(un);
+  ui.anyway = false; setAnyway(false);
+  if (x.id === 'sql') { ui.sqlUn = un; const d = document.getElementById('f-script'); if (d) d.hidden = un; }
   let why = un ? reachMsg(r.srv, x.id) : r.why;
   if (r.r === 'rejected' && x.id === 'redis' && r.field === 'r-pw' && !r.blank) { run.rc++; if (run.rc >= 2) { why = STILL_REDIS; const nb = document.querySelector('[data-key="admin"]'); if (nb) nb.hidden = false; } }
   if (r.r === 'rejected' && x.id !== 'sql' && r.field && !r.blank && /pw|usr/.test(r.field)) why = triedText(x) + ' ' + why;
-  const sf = sqlFailed(x, why + failTail(x)); setMsg('bad', 'Failed.', sf.why, 'check', true, sf.acts);
+  const sf = un ? { why: why + failTail(x), acts: null } : sqlFailed(x, why + failTail(x)); setMsg('bad', 'Failed.', sf.why, 'check', true, sf.acts);
+  if (un) { ui.msg.next = NEXT_UN(x.id); paintMsg(); scrollRes(); }
   let f = null;
   if (!un && r.field) { f = document.getElementById(r.field); if (f) { f.setAttribute('aria-invalid', 'true'); const er = document.getElementById('e-' + r.field); if (er) { er.hidden = false; er.textContent = r.why; } } }
   if (!f) f = document.querySelector(mode === 'save' ? '[data-key="save"]' : '[data-key="test"]');
