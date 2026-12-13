@@ -15,7 +15,7 @@ const world = ({ backlog = '- [ ] **BL-8001** [Must, rc.5, owner ask] SQL flow.\
   const screens = proto ? W('screens.json', JSON.stringify({ screens: [{ slug: 'sql', prototype: W('p.html', proto), minPct, mustHave }] })) : '/nonexistent';
   return check({
     rc: 5, exe: W('app.exe', exe), scopePath: W('scope.json', JSON.stringify(scope ?? { 'rc.5': { items: [item()], deferrals: [] } })),
-    backlogPath: W('BACKLOG.md', backlog), screensPath: screens, commits: new Map([['BL-8001', [{ code: 4, inSubject: true }]]]),
+    backlogPath: W('BACKLOG.md', backlog), screensPath: screens, shippedPath: '/nonexistent', commits: new Map([['BL-8001', [{ code: 4, inSubject: true }]]]),
   });
 };
 const rules = (p) => p.map((x) => `${x.rule}:${x.id}`);
@@ -32,7 +32,7 @@ assert.ok(world({ proto: PROTO, exe: 'Connect to SQL Server Use the recorder acc
 
 // 2. an omitted requirement: tagged for the rc in the backlog, absent from scope, no deferral
 assert.ok(rules(world({ scope: { 'rc.5': { items: [], deferrals: [] } } })).includes('S1:BL-8001'), 'silently omitted item fails S1');
-assert.ok(rules(check({ rc: 5, scopePath: join(dir, 'missing.json'), backlogPath: W('B0.md', ''), screensPath: '/nonexistent', commits: new Map() })).includes('S0:rc.5'), 'a missing scope file fails S0');
+assert.ok(rules(check({ rc: 5, scopePath: join(dir, 'missing.json'), backlogPath: W('B0.md', ''), screensPath: '/nonexistent', shippedPath: '/nonexistent', commits: new Map() })).includes('S0:rc.5'), 'a missing scope file fails S0');
 assert.ok(rules(world({ scope: {} })).includes('S0:rc.5'), 'no declared scope for the rc fails S0');
 assert.ok(rules(world({ scope: { 'rc.5': { items: [], deferrals: [{ id: 'BL-8001', ref: 'agent-plan' }] } } })).includes('S4:BL-8001'), 'an owner ask cannot be deferred on the agent\'s say-so');
 assert.deepEqual(world({ scope: { 'rc.5': { items: [], deferrals: [{ id: 'BL-8001', ref: CMSG, reason: 'owner moved it' }] } } }), [], 'a deferral that cites the owner is allowed');
@@ -45,7 +45,7 @@ assert.deepEqual(world({ scope: { 'rc.5': { items: [item({ absent: ['SQL Server 
 assert.ok(rules(world({ backlog: '- [x] **BL-8001** [Must, rc.5, owner ask] SQL flow.\n', scope: { 'rc.5': { items: [], deferrals: [] } } })).includes('S7:BL-8001'), 'a ticked item with no markers fails S7');
 assert.ok(rules(world({ exe: 'nothing of it' })).includes('S3:BL-8001'), 'a done item whose markers are not in the binary fails S3');
 assert.ok(rules(check({ rc: 5, exe: W('a2.exe', 'Save this connection Use my own login'), scopePath: W('s2.json', JSON.stringify({ 'rc.5': { items: [item()], deferrals: [] } })),
-  backlogPath: W('B2.md', '- [x] **BL-8001** [Must, rc.5] SQL flow. Merged: PR 1\n'), screensPath: '/nonexistent', commits: new Map([['BL-8001', [{ code: 0, inSubject: true }]]]) })).includes('S2:BL-8001'),
+  backlogPath: W('B2.md', '- [x] **BL-8001** [Must, rc.5] SQL flow. Merged: PR 1\n'), screensPath: '/nonexistent', shippedPath: '/nonexistent', commits: new Map([['BL-8001', [{ code: 0, inSubject: true }]]]) })).includes('S2:BL-8001'),
   'a docs-only commit naming the id is not an implementation');
 
 // 5. a regression: something delivered earlier (recorded in shipped-markers.json) is gone from the new binary
@@ -59,7 +59,7 @@ import { readFileSync } from 'node:fs';
 const real = JSON.parse(readFileSync('docs/requirements/rc-scope.json', 'utf8'));
 const bl1089 = (real['rc.91']?.items ?? []).find((i) => i.id === 'BL-1089');
 assert.ok(bl1089 && bl1089.markers.length >= 2, 'BL-1089 is in the rc.91 scope with markers');
-const rc90 = check({ rc: 91, exe: W('rc90.exe', 'Server connection Use SQL Server Authentication'), scopePath: 'docs/requirements/rc-scope.json', backlogPath: 'docs/BACKLOG.md', screensPath: '/nonexistent', commits: new Map(), only: ['S2', 'S3'] });
+const rc90 = check({ rc: 91, exe: W('rc90.exe', 'Server connection Use SQL Server Authentication'), scopePath: 'docs/requirements/rc-scope.json', backlogPath: 'docs/BACKLOG.md', screensPath: '/nonexistent', shippedPath: '/nonexistent', commits: new Map(), only: ['S2', 'S3'] });
 assert.ok(rc90.some((x) => x.rule === 'S3' && x.id === 'BL-1089'), 'the rc.90 binary fails BL-1089 on its markers');
 assert.ok(rc90.some((x) => x.rule === 'S2' && x.id === 'BL-1089'), 'and on having no implementing commit');
 console.log('adversarial completeness check: ok');
