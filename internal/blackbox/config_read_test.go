@@ -12,6 +12,7 @@ func writeCfgFile(t *testing.T, path, folder string) {
 	c := Default()
 	c.Name = "LocalPC"
 	c.Folder = folder
+	c.LogPaths = []string{t.TempDir()} // the default log folder is a Windows path, which is not a full path on Linux
 	if err := SaveConfig(path, c, false); err != nil {
 		t.Fatal(err)
 	}
