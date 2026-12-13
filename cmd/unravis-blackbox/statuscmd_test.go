@@ -318,7 +318,7 @@ func TestStatusRecorderVersionIsCleanedInOutput(t *testing.T) {
 
 // BL-1111: status of a stopped or deleted recorder says what to do next.
 func TestBL1111StatusStoppedNext(t *testing.T) {
-	const wantNext = `start it with "unravis-blackbox start" from an administrator PowerShell, or press "Start the Blackbox recorder" in Check this PC in Unravis.`
+	const wantNext = `start it with "unravis-blackbox start" from an administrator PowerShell, or use "Ask Windows, then run it" on the "Start the recorder" step in Check this PC in Unravis.`
 	dir, last := statusFolder(t)
 	r := statusRig(t, last)
 	r.svc.state = blackbox.SvcStopped
@@ -362,6 +362,24 @@ func TestBL1111StatusStoppedNext(t *testing.T) {
 	}
 	if _, has := got["next"]; has {
 		t.Fatalf("running json must not have next field: %v", got)
+	}
+
+	// Start-pending recorder must have no Next line and no next field.
+	r.svc.state = blackbox.SvcStartPending
+	code, out, errs = r.do("status", "--folder", dir)
+	if code != 0 || errs != "" || strings.Contains(out, "Next:") {
+		t.Fatalf("start-pending text: code %d err %q out:\n%s", code, errs, out)
+	}
+	code, out, errs = r.do("status", "--json", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("start-pending json: code %d out %q err %q", code, out, errs)
+	}
+	got = nil
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	if _, has := got["next"]; has {
+		t.Fatalf("start-pending json must not have next field: %v", got)
 	}
 }
 

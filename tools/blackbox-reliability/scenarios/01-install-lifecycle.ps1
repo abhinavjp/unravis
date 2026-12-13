@@ -161,7 +161,7 @@ function Invoke-ScenarioR05Group {
 
         $statusText = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('status') -EvidenceDir $evDir -Label 'status-while-stopped'
         $hasStoppedWord = $statusText.Combined -match '(?i)\bstopped\b'
-        $hasStartHint = $statusText.Combined -match '(?i)\bstart\b'
+        $hasStartHint = $statusText.Combined -match '(?is)Next:.*\bstart\b'
         $r05bStatus = if ($hasStoppedWord -and $hasStartHint) { 'pass' } else { 'fail' }
         $r05bObs = "stoppedWord=$hasStoppedWord; startHint=$hasStartHint; autoRestarted=$($restarted.Success)"
 
