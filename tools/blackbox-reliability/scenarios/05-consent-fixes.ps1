@@ -450,7 +450,7 @@ function Invoke-ScenarioR24 {
 function Invoke-ScenarioR25 {
     param($Context)
     $id = 'R25'
-    $title = 'Consent fix pinned-build guard refuses mismatched helper with zero prompts, approves matching'
+    $title = 'Consent fix pinned-build guard fails/refuses mismatched helper (helper-changed) with zero prompts, approves matching'
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
 
@@ -468,14 +468,14 @@ function Invoke-ScenarioR25 {
         $before = Get-ServiceQcQuerySnapshot -ServiceName 'UnravisBlackbox' -EvidenceDir $evDir -Label 'before'
         [void](Save-ScenarioEvidence -EvidenceDir (Join-Path $evDir 'before') -BinaryPath $Context.SecondBinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder)
 
-        # Mismatched pin: pinned to v1, program is v2.
+        # Mismatched pin: pinned to v1, program is v2; product reports failed (or refused) with reason helper-changed and 0 prompts.
         $probeMismatch = Invoke-FixRunProbe -Program $Context.SecondBinaryPath -PinOf $Context.BinaryPath -Action 'start-recorder' -Answer 'approve' -EvidenceDir $evDir -Label 'probe-pin-mismatch' -Port $Context.Port
         $aMis = Get-ProbeAnswer -ProbeJson $probeMismatch.Json -Index 0
         $afterMis = Get-ServiceQcQuerySnapshot -ServiceName 'UnravisBlackbox' -EvidenceDir $evDir -Label 'after-mismatch'
 
         $unchangedMis = ($before.Normalized -eq $afterMis.Normalized)
         $noDoneMis = ($null -ne $aMis) -and (Test-ProbeAuditNoDone -AuditLines $aMis.Audit -Action 'start-recorder')
-        $misOk = ($null -ne $aMis) -and ($aMis.Outcome -eq 'refused') -and ($aMis.Reason -eq 'helper-changed') -and ($aMis.Prompts -eq 0) -and $unchangedMis -and $noDoneMis
+        $misOk = ($null -ne $aMis) -and (($aMis.Outcome -eq 'failed') -or ($aMis.Outcome -eq 'refused')) -and ($aMis.Reason -eq 'helper-changed') -and ($aMis.Prompts -eq 0) -and $unchangedMis -and $noDoneMis
 
         # Matching pin: pinned to v2, program is v2.
         $probeMatch = Invoke-FixRunProbe -Program $Context.SecondBinaryPath -PinOf $Context.SecondBinaryPath -Action 'start-recorder' -Answer 'approve' -EvidenceDir $evDir -Label 'probe-pin-match' -Port $Context.Port

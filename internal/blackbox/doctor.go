@@ -1157,6 +1157,10 @@ func evalHostService(env DoctorEnv, elevated bool, st SvcState, err error, detai
 		return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
 	if st == SvcStopped || st == SvcStopPending {
+		if detailErr == nil && detail.StartType == "disabled" {
+			facts["startType"] = detail.StartType
+			return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStartDisabled, facts)
+		}
 		type markerRes struct {
 			found bool
 			err   error
@@ -1345,6 +1349,10 @@ func evalSQLService(elevated bool, st SvcState, err error, detail ServiceDetail,
 		return checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
 	if st == SvcStopped || st == SvcStopPending {
+		if detailErr == nil && detail.StartType == "disabled" {
+			facts["startType"] = detail.StartType
+			return checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStartDisabled, facts)
+		}
 		c := checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStopped, facts)
 		if run.State == "denied" || run.Reason == bbsql.ReasonLogin || run.Reason == bbsql.ReasonRights {
 			c.Fix = []string{
