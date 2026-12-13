@@ -31,6 +31,8 @@ export const APPROVAL = {
   doneLead: (server: boolean) => 'Recording started on this ' + (server ? 'server.' : 'PC.'),
   doneText: (address: string) => `Recording ${address}. Only the Blackbox keeps a protected copy of the login. Open status shows the recording and lets you stop it.`,
   openStatus: 'Open status',
+  backToStatus: 'Back to status',
+  doneCharts: 'Charts and slow operations appear after the first reading, within about 15 s.',
   close: 'Close',
   emptyAddressLead: 'Type the connection address first.',
   emptyAddressText: 'Windows was not asked anything.',

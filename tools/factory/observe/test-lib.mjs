@@ -26,6 +26,17 @@ test('budget-exceeded-unknown', async () => {
   assert.equal(called, false);
 });
 
+test('guard-labels-budget-when-the-budget-set-the-limit', async () => {
+  const budget = new Budget(50, () => 0);
+  const result = await guard(() => new Promise(() => {}), { budget, timeoutMs: 15000 });
+  assert.equal(result.unknown, true);
+  assert.equal(result.reason, 'budget');
+
+  const largeBudget = new Budget(60000, () => 0);
+  const timeoutResult = await guard(() => new Promise(() => {}), { budget: largeBudget, timeoutMs: 40 });
+  assert.equal(timeoutResult.reason, 'timeout');
+});
+
 test('output-cap-unknown', async () => {
   const runner = createRunner({ maxBytes: 3, exec: async () => ({ stdout: 'four', stderr: '' }) });
   const result = await runner.git(['status']);

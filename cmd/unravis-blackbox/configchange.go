@@ -391,8 +391,12 @@ func restartSQLRunning(d deps, configPath string) (restarted bool, note string) 
 	if err := stopSQLService(d, 30*time.Second); err != nil {
 		return false, "The SQL service did not stop, so it was not restarted. Run enable-sql to use the new setting."
 	}
-	if err := d.sqlMgr.EnableSQL(cfg, abs); err != nil {
+	reason, err := enableSQLChecked(d, cfg, abs)
+	if err != nil {
 		return false, "The SQL service was stopped but could not be started again. Run enable-sql."
+	}
+	if reason != "" {
+		return false, "The SQL service was restarted but stopped again. Run unravis-blackbox doctor and read the SQL checks; the Windows Application log (source UnravisBlackboxSql) has the reason."
 	}
 	return true, "The SQL service was restarted so it uses the new setting."
 }

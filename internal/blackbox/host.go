@@ -47,6 +47,11 @@ type HostOptions struct {
 	// process-wide crash output, which a test must not.
 	CrashCapture bool
 
+	// SettingsFallback records in the manifest and log that the recorder started
+	// from a backup settings file ("lkg" or "bak") because blackbox.json failed
+	// to load. Empty means a normal load.
+	SettingsFallback string
+
 	// ListenRetry is how long to wait before trying a busy port again.
 	ListenRetry time.Duration
 }
@@ -99,6 +104,7 @@ func RunHost(ctx context.Context, o HostOptions) error {
 	if o.CrashCapture {
 		reportPreviousCrashes(store, cfg.Folder, logf)
 	}
+	recordSettingsFallback(store, o.SettingsFallback, logf)
 	col := o.Collector
 	if col == nil {
 		hc, cerr := OSCollector(cfg.Record.Processes)
@@ -181,6 +187,18 @@ func RunHost(ctx context.Context, o HostOptions) error {
 	_ = srv.Shutdown(sctx)
 	<-srvDone
 	return runErr
+}
+
+// recordSettingsFallback records one manifest event and log line when the
+// recorder started from a fallback settings file.
+func recordSettingsFallback(store *Store, fallback string, logf func(string, ...any)) {
+	if fallback == "" {
+		return
+	}
+	if detail := SettingsFallbackDetail(fallback); detail != "" {
+		store.Event(EventSettingsFallback, detail)
+		logf("settings fallback: %s", detail)
+	}
 }
 
 // wireResolverSnapshot gives the resolver the host collector's process list, so

@@ -108,7 +108,7 @@ for (const size of SIZES) {
       await expect(files.locator(':scope > summary')).toContainText('Now: 21 days');
       await files.locator(':scope > summary').click();
       await files.getByRole('radio', { name: /^Short/ }).check();
-      await files.getByRole('button', { name: 'Save', exact: true }).click();
+      await files.getByRole('button', { name: 'Save and restart', exact: true }).click();
       await expect(files.locator('#cap-status')).toContainText('Saved. Now: 3 days.');
       expect(saves.at(-1)).toEqual({ keepDays: 3, maxGB: 10, minFreePercent: 10 });
     });

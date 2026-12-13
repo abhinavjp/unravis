@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "item": "bbrel-s2-doctor",
+  "title": "Blackbox reliability S1: failure-mode catalogue (44 modes) with generator, explorer and sync check",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T15:52:51.362Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T15:52:51.362Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T15:52:51.362Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T15:52:51.362Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T15:52:51.362Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ff24cdb"
+          ],
+          "rev": "ff24cdbcccd7e002853b10c1d31fbb61be114955",
+          "at": "2026-12-11T15:52:58.557Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ff24cdb"
+          ],
+          "rev": "ff24cdbcccd7e002853b10c1d31fbb61be114955",
+          "at": "2026-12-11T15:53:16.464Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-11T15:53:16.464Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T15:52:51.362Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T15:52:51.362Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-11T15:52:51.362Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox reliability S1: failure-mode catalogue (44 modes) with generator, explorer and sync check"
+    },
+    {
+      "at": "2026-12-11T15:52:51.362Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T15:52:51.362Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T15:52:51.362Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T15:52:51.362Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T15:52:51.362Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T15:52:51.362Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-s2-doctor\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-11T15:52:58.557Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T15:53:16.464Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-s2-doctor",
+    "thread": null,
+    "backlog": []
+  }
+}

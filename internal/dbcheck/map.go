@@ -66,7 +66,7 @@ func FromRecorderMongo(state string) string {
 	case "credential-needed", "auth-refused":
 		return ReasonLoginRefused
 	case "wide":
-		return ReasonTooManyRights
+		return ReasonTooManyRights // legacy: the recorder no longer writes "wide" (rc.90 records and warns); only an old status file can say it
 	case "denied":
 		return ReasonPermissionMissing
 	case "down":
@@ -147,7 +147,7 @@ func FromSQLAccess(rep sqlaccess.Report) string {
 	case sqlaccess.VerdictNeedsGrant:
 		return ReasonPermissionMissing
 	case sqlaccess.VerdictTooMany:
-		return ReasonTooManyRights
+		return ReasonTooManyRights // legacy: the access probe no longer returns this verdict (rc.90: extra rights are a warning on the rights check)
 	}
 	return ReasonFailed
 }

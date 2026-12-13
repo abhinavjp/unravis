@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "item": "bbrel-doctor-fix",
+  "title": "Blackbox doctor: fix engine that runs start, install SQL reader and set SQL port after Windows approval, and checks the result",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T21:30:03.731Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T21:30:03.731Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T21:30:03.731Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T21:30:03.731Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T21:30:03.731Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:beb3a64"
+          ],
+          "rev": "beb3a64ce1081bcd4895f1d76ab1f02341083d6e",
+          "at": "2026-12-11T21:30:07.915Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:beb3a64"
+          ],
+          "rev": "beb3a64ce1081bcd4895f1d76ab1f02341083d6e",
+          "at": "2026-12-11T21:30:18.842Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:63534dc"
+          ],
+          "rev": "63534dc24c29c7fad14647084a591136e4614a44",
+          "at": "2026-12-11T21:48:27.902Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:63534dc"
+          ],
+          "rev": "63534dc24c29c7fad14647084a591136e4614a44",
+          "at": "2026-12-11T21:49:31.990Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b5567cf"
+          ],
+          "rev": "b5567cf0b9d575ee085921963419495816b9ad57",
+          "at": "2026-12-11T22:07:25.427Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b5567cf"
+          ],
+          "rev": "b5567cf0b9d575ee085921963419495816b9ad57",
+          "at": "2026-12-11T22:07:39.855Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:901bd1c"
+          ],
+          "rev": "901bd1c60ed65cd8e2f1ed4b7a48165180aafc71",
+          "at": "2026-12-11T23:21:00.312Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:901bd1c"
+          ],
+          "rev": "901bd1c60ed65cd8e2f1ed4b7a48165180aafc71",
+          "at": "2026-12-11T23:21:19.355Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-11T23:21:19.355Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T21:30:03.731Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T21:30:03.731Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-11T21:30:03.731Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox doctor: fix engine that runs start, install SQL reader and set SQL port after Windows approval, and checks the result"
+    },
+    {
+      "at": "2026-12-11T21:30:03.731Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T21:30:03.731Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T21:30:03.731Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T21:30:03.731Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T21:30:03.731Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T21:30:03.731Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-doctor-fix\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-11T21:30:07.915Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T21:30:18.842Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-11T21:48:27.902Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T21:49:31.990Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T22:07:25.427Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T22:07:39.855Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-11T23:21:00.312Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T23:21:19.355Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-doctor-fix",
+    "thread": null,
+    "backlog": []
+  }
+}

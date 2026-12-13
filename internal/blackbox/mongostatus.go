@@ -41,6 +41,8 @@ type MongoStatus struct {
 	Wide                  bool       `json:"wide"` // the owner accepted an account with more rights than read-only
 	AcceptedRemote        bool       `json:"acceptedRemote"`
 	AcceptedRemoteAddress string     `json:"acceptedRemoteAddress,omitempty"`
+	// Note is the fixed rights warning (never a name) while one holds, including "could not check"; Wide stays true only for too-wide.
+	Note string `json:"note,omitempty"`
 	// CredentialSavedAt is when the sealed login was last written (UTC, whole seconds), only with HasCredential. It is a time, never
 	// a name: an app that kept the user name when it saved the login shows it only while this time still matches its own record.
 	CredentialSavedAt *time.Time `json:"credentialSavedAt,omitempty"`
@@ -63,6 +65,7 @@ type mongoPublished struct {
 	replica bool
 	wide    bool
 	pin     string
+	note    string
 	saved   time.Time // when the sealed login was written; zero with no login
 }
 
@@ -126,11 +129,11 @@ func (g *mongoGroup) publish(now time.Time, out *MongoGroup) {
 		g.lastOK = now
 	}
 	saved := g.credMod.UTC().Truncate(time.Second)
-	cur := mongoPublished{state: out.State, major: g.major, replica: g.replica, wide: g.wide, cred: g.cred, saved: saved, pin: g.acceptedRemote}
+	cur := mongoPublished{state: out.State, major: g.major, replica: g.replica, wide: g.wide, note: out.Note, cred: g.cred, saved: saved, pin: g.acceptedRemote}
 	if cur == g.pub && !g.pubAt.IsZero() && now.Sub(g.pubAt) < mongoStatusRewrite && !now.Before(g.pubAt) {
 		return
 	}
-	st := MongoStatus{State: cur.state, VersionMajor: cur.major, HasCredential: cur.cred, ReplicaSet: cur.replica, Wide: cur.wide, WrittenAt: now.UTC(),
+	st := MongoStatus{State: cur.state, VersionMajor: cur.major, HasCredential: cur.cred, ReplicaSet: cur.replica, Wide: cur.wide, Note: cur.note, WrittenAt: now.UTC(),
 		AcceptedRemote: cur.pin != "", AcceptedRemoteAddress: cur.pin}
 	if !saved.IsZero() {
 		st.CredentialSavedAt = &saved
@@ -210,6 +213,7 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 		CredentialSavedAt     *time.Time `json:"credentialSavedAt"`
 		AcceptedRemote        bool       `json:"acceptedRemote"`
 		AcceptedRemoteAddress string     `json:"acceptedRemoteAddress"`
+		Note                  string     `json:"note"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -232,6 +236,9 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 	if st.HasCredential && p.AcceptedRemote && bbmongo.ValidPinnedAddress(p.AcceptedRemoteAddress) {
 		st.AcceptedRemote, st.AcceptedRemoteAddress = true, p.AcceptedRemoteAddress
 	}
+	if ValidMongoNote(p.Note) {
+		st.Note = p.Note
+	}
 	// The saved-at time is a courtesy: one that does not fit (no login, zero, in the future) is dropped and the rest is kept.
 	// A dropped time can only hide a name in the app, never show a wrong one.
 	if t := p.CredentialSavedAt; t != nil && *p.HasCredential && !t.IsZero() && !t.After(now.Add(mongoStatusSkew)) {
@@ -239,3 +246,8 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 	}
 	return st
 }
+
+// ValidMongoNote reports whether s is a sentence the Mongo runner can write. A reader of the status file keeps a note only when this is
+// true, so no other text can travel from a file into an answer. An empty note is not valid (there is nothing to keep).
+// The rule lives in bbmongo, next to the writer, so there is one source of truth.
+func ValidMongoNote(s string) bool { return bbmongo.ValidRightsNote(s) }

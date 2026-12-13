@@ -16,15 +16,18 @@ type helpGroup struct {
 // helpGroups is the order of usageText. verbHelp holds the paragraph of each verb, so
 // `help <verb>` and `<verb> --help` print the same words usageText shows.
 var helpGroups = []helpGroup{
-	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
+	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "repair-service", "repair-sql-service", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
 	{"Redis password and encryption (only when Redis on this machine asks for a password or needs TLS):", []string{"set-redis-password", "clear-redis-password", "set-redis-tls", "redis-status"}},
 	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
-	{"Other commands:", []string{"config", "status", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
+	{"Other commands:", []string{"config", "status", "doctor", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
 }
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
 	"install": `  install     Install and start the recorder as the UnravisBlackbox service.
-              Prints the read key once. Options: --name --folder --port --bind`,
+              Prints the read key once. Options: --name --folder --port --bind
+              Extra permissions that other accounts already have on the
+              program folder are reported as warnings; nothing is changed or
+              removed.`,
 	"start": `  start       Start the service.`,
 	"stop":  `  stop        Stop the service. The current run is closed cleanly.`,
 	"apply": `  apply       Save the settings to the installed blackbox.json and restart
@@ -37,10 +40,20 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
 	"install-sql": `  install-sql Install the SQL service (UnravisBlackboxSql) under its own
               virtual account, STOPPED, then print the grant to run in SSMS.
               The Blackbox never runs the grant for you. After the grant,
-              activate the service with enable-sql.`,
+              activate the service with enable-sql.
+              Extra permissions that other accounts already have on the
+              program folder or the settings folder are reported as warnings;
+              nothing is changed or removed.`,
 	"enable-sql": `  enable-sql  Activate the installed SQL service after the owner grant:
               confirms the installed settings and folder, clears the
-              persisted off latch (owner-only) and starts the service.`,
+              persisted off latch (owner-only) and starts the service.
+              Warnings about extra permissions on the settings folder are
+              shown the same way and never stop the start.`,
+	"repair-service": `  repair-service  Set the UnravisBlackbox service to start by itself with Windows and
+              to restart after a failure. Changes nothing else and does not
+              start or stop the service. Takes no options except --json.`,
+	"repair-sql-service": `  repair-sql-service  The same for the UnravisBlackboxSql service. Takes no options
+              except --json.`,
 	"sql-status": `  sql-status  Read-only: say in plain words where SQL recording stands (not
               installed, needs the grant, working, turned off) and the one
               next step. Prints the grant text when that is the next step.
@@ -121,7 +134,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               by hand.
               --mongo-address <host:port>  required, no user or password
               --auth-db <name>  authentication database (admin when empty)
-              --accept-wide  accept a user with more than read-only rights
+              --accept-wide  no longer needed; accepted for old scripts
               --accept-remote  accept the warning for another server and pin
                   this exact address. Off and Insecure also pin its IPv4
                   address. For a remote server, type --mongo-tls off explicitly
@@ -175,7 +188,16 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               recorder after a change, the first line says "Applying your change:
               the recorder is restarting (since HH:MM:SS)" and --json carries a
               restarting object. With no --folder given and the app not running,
-              nothing extra is printed. Options: --folder <dir> --json`,
+              nothing extra is printed. When the recorder is stopped or not
+              installed, the answer ends with a "Next:" line (and --json has a
+              next field) saying what to do. Options: --folder <dir> --json`,
+	"doctor": `  doctor      Read-only: check every dependency of the recorder on this machine
+              (elevation, services, recording, settings, SQL service/reader/port/record,
+              Mongo, Redis, program folder rights, leftovers) and print the real
+              reason and ordered fix steps for anything not ok.
+              Usage: unravis-blackbox doctor [--config <file>] [--json]
+              Options: --config <file> --json
+              Example: unravis-blackbox doctor --json`,
 	"update-status": `  update-status  Read-only: say whether the installed program kept a previous copy
               (.old), whether an update is waiting to be confirmed, whether
               Unravis updates this recorder, and the self-update mode in the

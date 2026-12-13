@@ -140,6 +140,7 @@ var matrix = []Row{
 	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_coverage (RC R7): the same
+	{Op: "blackbox.doctor", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},   // blackbox_doctor: read-only this-PC dependency check
 	// BBCK-7: what the recorder can record (blackbox_list_items), what the Blackbox on this PC records for one area (blackbox_get_record) and
 	// what a change would do (blackbox_set_record, which only plans). The same way: the person's own command line runs the tool code on the
 	// owner's bridge; a host grant and an automation profile never reach them. Saving the change is blackbox.record.set, a window-only write

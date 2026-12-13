@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -329,7 +329,34 @@ test('deadline bounds a stalled recorder and stalled observation', async (t) => 
   }
 });
 
-test('external scheduler watchdog stops a blocked event loop', () => {
+// Resolves once the child's stdout contains `text`; rejects (child never started)
+// if it does not appear within capMs or the child exits before printing it.
+function waitForLine(child, text, capMs) {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    const finish = (fn, value) => { clearTimeout(timer); child.stdout.off('data', onData); child.off('close', onClose); fn(value); };
+    const onData = (chunk) => { out += chunk; if (out.includes(text)) finish(resolve, out); };
+    const onClose = () => finish(reject, new Error(`child never started: exited before printing ${JSON.stringify(text)}`));
+    const timer = setTimeout(() => finish(reject, new Error(`child never started: no ${JSON.stringify(text)} within ${capMs}ms`)), capMs);
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', onData);
+    child.on('close', onClose);
+  });
+}
+
+test('waitForLine rejects with the phase message when the child never prints, resolves when it does', async () => {
+  const spawnNode = (script) => spawn(process.execPath, ['-e', script], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const silent = spawnNode('setTimeout(() => {}, 30000)');
+  try {
+    await assert.rejects(waitForLine(silent, 'ready\n', 300), /child never started/u);
+  } finally { silent.kill('SIGKILL'); }
+  const talker = spawnNode("process.stdout.write('ready\\n'); setTimeout(() => {}, 30000)");
+  try {
+    assert.equal(await waitForLine(talker, 'ready\n', 90000), 'ready\n');
+  } finally { talker.kill('SIGKILL'); }
+});
+
+test('external scheduler watchdog stops a blocked event loop', async () => {
   const code = `
     import fs from 'node:fs';
     import { startDeadlineWatchdog } from ${JSON.stringify(new URL('./conduct.mjs', import.meta.url).href)};
@@ -338,13 +365,36 @@ test('external scheduler watchdog stops a blocked event loop', () => {
     while (true) {}
   `;
   const entry = fileURLToPath(new URL('./test-wiring-2.mjs', import.meta.url));
-  const before = performance.now();
-  const child = spawnSync(process.execPath, ['--input-type=module', '-e', code, entry],
-    { encoding: 'utf8', timeout: 3000, killSignal: 'SIGKILL', windowsHide: true });
-  const elapsed = performance.now() - before;
-  assert.equal(child.stdout, 'blocked\n', child.stderr);
-  assert.ok(child.error?.code === 'ETIMEDOUT' || !child.error && (child.status !== 0 || child.signal), child.stderr);
-  assert.ok(elapsed < 5000, `watchdog took ${elapsed}ms`);
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code, entry],
+    { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => { stdout += chunk; });
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  child.stderr.setEncoding('utf8');
+  let exit;
+  const exited = new Promise((resolve) => child.once('exit', (status, signal) => { exit = { status, signal }; resolve(); }));
+  let killedByTest = false;
+  const killChild = () => { if (!exit) { killedByTest = true; child.kill('SIGKILL'); } };
+  // Whole test is capped at 90 s: 82 s for startup plus 8 s for the watchdog.
+  try {
+    // Phase 1 has no load-sensitive budget beyond the hard cap: slow node startup/import is not a watchdog failure.
+    await waitForLine(child, 'blocked\n', 82000);
+    // The clock starts at the marker, not at spawn: the watchdog is armed just before
+    // 'blocked' is written, so only time after the marker measures the 1000 ms deadline
+    // and is independent of how long node startup and module import took on a loaded machine.
+    let timer;
+    const timedOut = new Promise((resolve) => { timer = setTimeout(() => resolve('timeout'), 8000); });
+    const result = await Promise.race([exited.then(() => 'exited'), timedOut]);
+    clearTimeout(timer);
+    if (result === 'timeout') throw new Error(`watchdog never stopped the child within 8000ms of 'blocked' (deadline 1000ms)\n${stderr}`);
+  } finally {
+    killChild();
+  }
+  await exited;
+  assert.equal(killedByTest, false, 'test had to kill the child');
+  assert.equal(stdout, 'blocked\n', stderr);
+  assert.ok(exit.status !== 0 || exit.signal, `child exited normally: ${JSON.stringify(exit)}\n${stderr}`);
 });
 
 test('json and text expose recorder health without telemetry', (t) => {

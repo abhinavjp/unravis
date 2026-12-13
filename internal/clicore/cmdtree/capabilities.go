@@ -132,6 +132,7 @@ func (st *state) capabilitiesCmd() *cobra.Command {
 		Long: "Prints the capability manifest: every MCP tool, command line command and code mode function with a one-line description, its arguments, " +
 			"an example, what it refuses and what it needs (the app running, a case open). Without -o json it prints the short text for an AI client; " +
 			"with -o json it prints the full manifest. It works without the app.",
+		Example:     "  unravis capabilities\n  unravis capabilities -o json",
 		Args:        cobra.NoArgs,
 		Annotations: emitting("capabilities"),
 		RunE: func(c *cobra.Command, args []string) error {

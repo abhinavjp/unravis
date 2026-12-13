@@ -81,6 +81,12 @@
       "type": "integer"
     },
     "sort": {
+      "enum": [
+        "impact",
+        "p95_delta_ms",
+        "p95_ratio",
+        "current_count"
+      ],
       "type": "string"
     },
     "tool": {

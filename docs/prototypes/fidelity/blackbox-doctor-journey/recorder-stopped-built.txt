@@ -1,0 +1,26 @@
+×
+web-a
+This PC
+The recorder is not running
+
+This also stops: Recording.
+
+Check now
+Checked just now 11 Dec, 22:00 on web-a (this PC)
+Re-checks by itself every 10 s while this is open.
+Do this next
+Unravis does each step for you after Windows approves it, then checks the result by itself.
+1
+Start the recorder
+
+Unravis will ask Windows for permission to start the recorder service on this PC. Nothing else is changed.
+
+Ask Windows, then run it
+Can't run it here? Copy the command
+Not in use, optional
+2
+Fine
+8
+?
+This check reads web-a only. It cannot see other servers.
+Back

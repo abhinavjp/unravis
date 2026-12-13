@@ -31,6 +31,10 @@ export function fixtures() {
   return [...status, ...drives, { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', drives: 'real', screen: 'case' }];
 }
 
+// The recording-settings path (Open status, Set up Redis or MongoDB recording, Start recording, Back to status, What to record Now: Standard, Everything, Save and restart, What to record Now: Everything) is 8 steps long, so the clicks on its last screen need depth 9; 10 leaves one level for what those clicks open. Only the fixtures of this PC, where the recording can be set up, get it (the other fixtures keep the default limit, and a cap still hit is still reported).
+export const recordingDepth = 10;
+const recordingFixture = (fixture) => fixture.screen === 'status' && fixture.who === 'pc';
+
 const toolbar = (
   'Prototype controls|This PC|Another server|Real|All fine (made up)|Many problems (made up)|None|' +
   'SQL permission missing|Redis password refused|MongoDB sign-in refused|Service not running|' +
@@ -54,6 +58,10 @@ const formScripts = [
     { 'm-uri': 'mongodb://localhost:27017', 'm-usr': 'unravis-bb', 'm-pw': 'test-password' },
     { 'm-uri': 'mongodb://nosuch:27017', 'm-pw': 'wrong' }),
   script('MongoDB login database', { 'm-auth': 'admin' }, {}),
+  // The Encryption block's fields appear only when "On, with my company's certificate file (CA file)" (or, for the server name, a trust-list choice) is picked. Keys are the prototype ids (also the built ids): r-ca and m-ca are the CA file paths, r-sn the server name on the Redis certificate. The prototype's own check only stops an empty CA path.
+  script('Redis encryption / certificate', { 'r-ca': 'C:\\certs\\ca.pem', 'r-sn': 'redis-1.example.test' },
+    { 'r-ca': 'C:\\certs\\nosuch-ca.pem', 'r-sn': 'wrong.example.test' }),
+  script('MongoDB encryption / CA file', { 'm-ca': 'C:\\certs\\ca.pem' }, { 'm-ca': 'C:\\certs\\nosuch-ca.pem' }),
   { name: 'Time zone', choices: ['Arabian Standard Time (UTC+4)', 'UTC (UTC)'], cases: {} },
   // The case card's Redis connection: a good save on this PC, a bad server name, then one case for each other thing the card checks or answers.
   { name: 'Case Redis connection', cases: {
@@ -125,7 +133,7 @@ const PENDING_STEPS = /check again|yes, stop|start recording|take a snapshot/i;
 const waitFootEnabled = (page) => page.waitForFunction(() => document.querySelectorAll('.bb-status-pop .foot-r button:disabled').length === 0, null, { timeout: 4000 }).catch(() => {});
 
 export const hooks = {
-  containers, formScripts, cacheMissingBuilt: true, reusePrototypePage: true,
+  containers, formScripts, depthFor: (fixture) => recordingFixture(fixture) ? recordingDepth : undefined, cacheMissingBuilt: true, reusePrototypePage: true,
   // A diagnostic base fixture selects its normal status and pass outcome.
   fixtureFilterDefaults: { screen: 'status', outcome: 'pass', drives: 'real' },
   captureContext: (side) => side === 'built' ? { timezoneId: 'Asia/Dubai' } : {},

@@ -12,7 +12,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"api-audit-explorer/internal/clicore"
+	"api-audit-explorer/internal/mcp"
 )
+
+const auditSortHelp = "group ranking: impact (extra waiting), p95_delta_ms, p95_ratio or current_count"
 
 // compareFlags maps each field flag of `audit compare` to the field of the query it sets; TestFlagsMatchToolSchemas proves that every
 // field exists in the tool's input schema.
@@ -100,7 +103,7 @@ func (st *state) compareCmd() *cobra.Command {
 	f.StringArrayVar(&v.statusCodes, "status-code", nil, "only this status code (repeat)")
 	f.StringVar(&v.completion, "completion", "", "completion: all, complete, incomplete, pending, invalid")
 	f.IntVar(&v.limit, "limit", 20, "groups on the first page, 1 to 100")
-	f.StringVar(&v.sort, "sort", "", "order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count")
+	f.StringVar(&v.sort, "sort", mcp.DefaultSort, auditSortHelp)
 	return cmd
 }
 
@@ -259,6 +262,7 @@ func (st *state) groupsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "groups --result-id ID",
 		Short:       "Page, search or sort the groups of the latest comparison (no new query on the sources)",
+		Example:     "  unravis audit groups --result-id 7f3a9c1e --limit 20\n  unravis audit groups --result-id 7f3a9c1e --offset 20 --limit 20\n  unravis audit groups --result-id 7f3a9c1e --search Orders --state compared --sort p95_delta_ms",
 		Args:        cobra.NoArgs,
 		Annotations: withRequired(online("audit.groups", ""), "result-id"),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -310,7 +314,7 @@ func (st *state) groupsCmd() *cobra.Command {
 	f.IntVar(&v.limit, "limit", 20, "groups to show, 1 to 100")
 	f.StringVar(&v.search, "search", "", "only groups whose controller, action, source, type or outcome contains this text")
 	f.StringVar(&v.state, "state", "", "only groups in this state: compared, missing_current, missing_reference, insufficient_data, undefined_baseline")
-	f.StringVar(&v.sort, "sort", "", "order: impact (extra waiting, the default), p95_delta_ms, p95_ratio or current_count")
+	f.StringVar(&v.sort, "sort", mcp.DefaultSort, auditSortHelp)
 	return cmd
 }
 
@@ -318,6 +322,7 @@ func (st *state) guideCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:         "guide",
 		Short:       "Print the investigation guide of the audit tools",
+		Example:     "  unravis audit guide\n  unravis audit guide -o json",
 		Args:        cobra.NoArgs,
 		Annotations: online("audit.guide", ""),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -348,6 +353,7 @@ func (st *state) sourcesCmd() *cobra.Command {
 	g.AddCommand(&cobra.Command{
 		Use:         "list",
 		Short:       "List the connected sources",
+		Example:     "  unravis sources list\n  unravis sources list -o json",
 		Args:        cobra.NoArgs,
 		Annotations: online("sources.list", ""),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -382,6 +388,7 @@ func (st *state) appCmd() *cobra.Command {
 	g.AddCommand(&cobra.Command{
 		Use:         "status",
 		Short:       "Say whether the app runs and what it is",
+		Example:     "  unravis app status\n  unravis app status -o json",
 		Args:        cobra.NoArgs,
 		Annotations: online("app.status", ""),
 		RunE: func(c *cobra.Command, args []string) error {

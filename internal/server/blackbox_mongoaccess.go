@@ -265,6 +265,12 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 	ctx = h.bb.beginRestart(ctx, restartHandover)
 	defer h.bb.restart.End()
 	remote := req.remote
+	// Both routes (keeper and private pipe) show the Windows prompt, so both are marked (BL-1049).
+	if !testOnly {
+		// A test-only check does not restart the recorder, so it carries no marker.
+		ctx = h.bb.beginRestart(ctx, restartHandover)
+		defer h.bb.restart.End()
+	}
 	tl := blackbox.MongoTLS{Mode: req.TLSMode, CAFile: req.CACertificatePath}
 	user, password := req.User, req.Password
 	if saved != nil {
@@ -332,6 +338,10 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 		return
 	}
 	response := map[string]any{"ok": true, "databases": result.Databases}
+	if len(result.Warnings) != 0 {
+		response["warnings"] = result.Warnings
+		response["wideWarned"] = result.WideWarned
+	}
 	if !testOnly {
 		if result.RemotePinSaved && !h.demo {
 			response["remoteAuditRecorded"] = result.RemoteAuditRecorded
@@ -347,14 +357,18 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 		}
 		if !h.demo && h.bb.setup != nil {
 			// The recorder's own saved-at time is read back so the record can be matched to this very login later.
-			_ = h.bb.setup.saveMongo(recUser, recAuthDB, h.bb.mongoCredentialSavedAt(blackbox.FreshMongoStatus(r.Context())))
+			recMode := tl.Mode
+			if mongoPlain(recMode) {
+				recMode = bbmongo.TLSModeOff
+			}
+			_ = h.bb.setup.saveMongo(recUser, recAuthDB, recMode, h.bb.mongoCredentialSavedAt(blackbox.FreshMongoStatus(r.Context())))
 		}
-		h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide, "tlsMode", tl.Mode)
+		h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide, "wideWarned", result.WideWarned, "tlsMode", tl.Mode)
 	}
 	if remote && mongoPlain(tl.Mode) {
 		response["warning"] = bbmongo.RemotePlainWarning
 	}
-	writeJSON(w, http.StatusOK, response, 1024)
+	writeJSON(w, http.StatusOK, response, 4096)
 }
 
 // bbMongoSavedStore is the handler's saved Mongo list (nil when none is wired).
