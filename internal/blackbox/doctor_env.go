@@ -55,16 +55,20 @@ type DoctorConfigResult struct {
 
 // DoctorRecordingFacts holds the recording folder and manifest facts for the doctor.
 type DoctorRecordingFacts struct {
-	FolderExists   bool
-	FolderErr      error
-	FreePercent    float64
-	FreeKnown      bool
-	Samples        int64
-	Gaps           int
-	CadenceSeconds int
-	LastSample     *time.Time
-	ManifestErr    error
-	TimedOut       bool
+	FolderExists         bool
+	FolderErr            error
+	FreePercent          float64
+	FreeKnown            bool
+	Samples              int64
+	Gaps                 int
+	CadenceSeconds       int
+	LastSample           *time.Time
+	LastRunEnd           *time.Time
+	LastRunReason        string
+	SettingsFallback     bool
+	SettingsFallbackKind string
+	ManifestErr          error
+	TimedOut             bool
 }
 
 // DoctorProgramFolderRights holds the classified write accounts and unknown-ACE flag for the program folder.
@@ -290,7 +294,51 @@ func (e *OSDoctorEnv) RecordingFacts(folder string) DoctorRecordingFacts {
 	f.Gaps = len(mr.Manifest.Gaps)
 	f.CadenceSeconds = mr.Manifest.CadenceSeconds()
 	f.LastSample = mr.Manifest.LastSample
+	f.SettingsFallback, f.SettingsFallbackKind = activeSettingsFallback(mr.Manifest)
+	if run, ok := mr.Manifest.LatestRun(); ok {
+		if run.Stop != nil && !run.Stop.IsZero() {
+			t := run.Stop.UTC()
+			f.LastRunEnd = &t
+		}
+		f.LastRunReason = run.Reason
+	}
 	return f
+}
+
+var knownSettingsFallbackKinds = []string{"lkg", "bak", "this-pc", "defaults"}
+
+// activeSettingsFallback reports whether the manifest has a settings-fallback
+// event at or after the latest run entry's start time (BL-1104).
+func activeSettingsFallback(m Manifest) (bool, string) {
+	var latestRunStart time.Time
+	for _, r := range m.Runs {
+		if r.Start.After(latestRunStart) {
+			latestRunStart = r.Start
+		}
+	}
+	for i := len(m.Events) - 1; i >= 0; i-- {
+		ev := m.Events[i]
+		if ev.Kind != EventSettingsFallback {
+			continue
+		}
+		if !latestRunStart.IsZero() && ev.T.Before(latestRunStart) {
+			continue
+		}
+		return true, settingsFallbackKindFromDetail(ev.Detail)
+	}
+	return false, ""
+}
+
+func settingsFallbackKindFromDetail(detail string) string {
+	if detail == "" {
+		return ""
+	}
+	for _, k := range knownSettingsFallbackKinds {
+		if detail == SettingsFallbackDetail(k) {
+			return k
+		}
+	}
+	return ""
 }
 
 // SQLStatus reads the public SQL status file (and runner file fallback) and reports its age.

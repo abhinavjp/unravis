@@ -202,8 +202,32 @@ function Invoke-SettingsDamageCase {
             }
         } catch { $hasNote = $false }
         # Minute zero must keep recording AND say so; the old "stopped with a visible reason" outcome is not a pass any more.
-        $status = if ($MinuteZero) { if ($keptRecording -and $hasNote) { 'pass' } else { 'fail' } } elseif (($keptRecording -and $hasNote) -or $visibleReason) { 'pass' } else { 'fail' }
-        $obs = "lkgPresent=$lkgPresent; svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
+        # BL-1104: for R04, also assert that `unravis-blackbox doctor --json` reports recording with reason settings-fallback.
+        $doctorFallback = $false
+        $doctorReason = ''
+        $doctorSettingsReason = ''
+        if ($Id -eq 'R04' -and $keptRecording) {
+            # The doctor reads "late" or "no samples" first until the first sample after the start has landed, so ask again for up to 60 s.
+            $docDeadline = (Get-Date).AddSeconds(60)
+            do {
+                try {
+                    $docRaw = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('doctor', '--json') -EvidenceDir $evDir -Label 'doctor-corrupt'
+                    if ($docRaw.Stdout) {
+                        $docJson = $docRaw.Stdout | ConvertFrom-Json
+                        $recCheck = @($docJson.checks | Where-Object { $_.id -eq 'recording' }) | Select-Object -First 1
+                        $setCheck = @($docJson.checks | Where-Object { $_.id -eq 'settings' }) | Select-Object -First 1
+                        if ($recCheck) { $doctorReason = [string]$recCheck.reason }
+                        # While the damaged file is still in place the doctor names it on the settings check (and cannot read the folder for the recording check);
+                        # once the file is repaired and the recorder still runs on the fallback copy, the recording check says settings-fallback. Either one is the doctor saying it.
+                        $doctorSettingsReason = if ($setCheck) { [string]$setCheck.reason } else { '' }
+                        $doctorFallback = (($recCheck -and $recCheck.reason -eq 'settings-fallback') -or ($setCheck -and $setCheck.state -eq 'fail' -and $doctorSettingsReason -in @('unreadable', 'invalid')))
+                    }
+                } catch { $doctorFallback = $false }
+                if (-not $doctorFallback -and (Get-Date) -lt $docDeadline) { Start-Sleep -Seconds 5 }
+            } while (-not $doctorFallback -and (Get-Date) -lt $docDeadline)
+        }
+        $status = if ($MinuteZero) { if ($keptRecording -and $hasNote) { 'pass' } else { 'fail' } } elseif (($keptRecording -and $hasNote -and ($doctorFallback -or $Id -ne 'R04')) -or ($visibleReason -and -not $lkgPresent)) { 'pass' } else { 'fail' }
+        $obs = "lkgPresent=$lkgPresent; svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; doctorSettingsFallback=$doctorFallback; doctorRecordingReason=$doctorReason; doctorSettingsReason=$doctorSettingsReason; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-032' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles

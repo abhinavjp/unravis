@@ -190,7 +190,7 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 			DoctorReasonMarkedForDelete, DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 		},
 		CheckRecording: {
-			DoctorReasonNoSamples, DoctorReasonLate, DoctorReasonFolderMissing,
+			DoctorReasonNoSamples, DoctorReasonLate, DoctorReasonSettingsFallback, DoctorReasonFolderMissing,
 			DoctorReasonUnreadable, DoctorReasonCorrupt, DoctorReasonNewerFormat,
 			DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 			DoctorReasonDiskLow, DoctorReasonGaps,
@@ -378,6 +378,10 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 			old := now.Add(-10 * time.Minute)
 			e.recording.LastSample = &old
 		}, CheckRecording, DoctorFail, DoctorReasonLate},
+		{"recording settings-fallback", func(e *fakeDoctorEnv) {
+			e.recording.SettingsFallback = true
+			e.recording.SettingsFallbackKind = "lkg"
+		}, CheckRecording, DoctorWarn, DoctorReasonSettingsFallback},
 		{"recording gaps", func(e *fakeDoctorEnv) { e.recording.Gaps = 3 }, CheckRecording, DoctorWarn, DoctorReasonGaps},
 
 		// settings
@@ -1329,6 +1333,128 @@ func TestBL1112SQLServiceStoppedDisabledAndDenied(t *testing.T) {
 	})
 }
 
+// BL-1104 / BL-1115: doctor warns on recording when the recorder started from last-known-good or fallback settings.
+func TestDoctorSettingsFallbackBL1115(t *testing.T) {
+	const (
+		wantSay = "The recorder is running on the last settings that worked, because its settings file is damaged. Recording continues, but changes you save are not used until the file is repaired."
+		wantFix = "Check permissions on the settings file, or recreate it. Run as administrator: unravis-blackbox apply"
+	)
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+
+	t.Run("fallback in current run warns with expected say and fix", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.recording.SettingsFallback = true
+		env.recording.SettingsFallbackKind = "lkg"
+
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckRecording)
+		if c.State != DoctorWarn || c.Reason != DoctorReasonSettingsFallback {
+			t.Fatalf("recording = %+v, want warn/%s", c, DoctorReasonSettingsFallback)
+		}
+		if c.Say != wantSay {
+			t.Fatalf("Say = %q, want %q", c.Say, wantSay)
+		}
+		if len(c.Fix) != 1 || c.Fix[0] != wantFix {
+			t.Fatalf("Fix = %v, want [%q]", c.Fix, wantFix)
+		}
+		if c.Facts["kind"] != "lkg" {
+			t.Fatalf("Facts[kind] = %v, want lkg", c.Facts["kind"])
+		}
+	})
+
+	t.Run("unknown fallback detail still warns", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.recording.SettingsFallback = true
+		env.recording.SettingsFallbackKind = ""
+
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckRecording)
+		if c.State != DoctorWarn || c.Reason != DoctorReasonSettingsFallback {
+			t.Fatalf("recording = %+v, want warn/%s", c, DoctorReasonSettingsFallback)
+		}
+		if _, ok := c.Facts["kind"]; ok {
+			t.Fatalf("Facts should omit empty kind, got %v", c.Facts)
+		}
+	})
+
+	t.Run("reason is in closed registry for MCP allow-list", func(t *testing.T) {
+		found := false
+		for _, e := range DoctorReasonRegistryEntries() {
+			if e.CheckID == CheckRecording && e.Reason == DoctorReasonSettingsFallback {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("registry missing %s:%s", CheckRecording, DoctorReasonSettingsFallback)
+		}
+	})
+}
+
+// BL-1104: RecordingFacts reports SettingsFallback only when the event is at or after the latest run's Start.
+func TestRecordingFactsSettingsFallback(t *testing.T) {
+	runStart := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	lastSample := runStart.Add(2 * time.Minute)
+
+	writeManifest := func(t *testing.T, m Manifest) string {
+		t.Helper()
+		dir := t.TempDir()
+		raw, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ManifestName), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	t.Run("in-run fallback event sets flag and kind", func(t *testing.T) {
+		dir := writeManifest(t, Manifest{
+			Format:          FormatVersion,
+			Name:            "test",
+			IntervalSeconds: 10,
+			LastSample:      &lastSample,
+			Runs:            []RunEntry{{ID: "r1", Start: runStart.Add(-time.Hour)}, {ID: "r2", Start: runStart}},
+			Events:          []Event{{T: runStart, Kind: EventSettingsFallback, Detail: SettingsFallbackDetail("bak")}},
+		})
+		facts := NewOSDoctorEnv("").RecordingFacts(dir)
+		if !facts.SettingsFallback || facts.SettingsFallbackKind != "bak" {
+			t.Fatalf("got SettingsFallback=%v kind=%q, want true/bak", facts.SettingsFallback, facts.SettingsFallbackKind)
+		}
+	})
+
+	t.Run("older fallback event before latest run start is ignored", func(t *testing.T) {
+		dir := writeManifest(t, Manifest{
+			Format:          FormatVersion,
+			Name:            "test",
+			IntervalSeconds: 10,
+			LastSample:      &lastSample,
+			Runs:            []RunEntry{{ID: "r1", Start: runStart.Add(-time.Hour)}, {ID: "r2", Start: runStart}},
+			Events:          []Event{{T: runStart.Add(-time.Second), Kind: EventSettingsFallback, Detail: SettingsFallbackDetail("lkg")}},
+		})
+		facts := NewOSDoctorEnv("").RecordingFacts(dir)
+		if facts.SettingsFallback {
+			t.Fatalf("expected older event to be ignored, got SettingsFallback=true kind=%q", facts.SettingsFallbackKind)
+		}
+	})
+
+	t.Run("in-run unknown detail still sets flag with empty kind", func(t *testing.T) {
+		dir := writeManifest(t, Manifest{
+			Format:          FormatVersion,
+			Name:            "test",
+			IntervalSeconds: 10,
+			LastSample:      &lastSample,
+			Runs:            []RunEntry{{ID: "r1", Start: runStart}},
+			Events:          []Event{{T: runStart.Add(time.Second), Kind: EventSettingsFallback, Detail: "some future detail"}},
+		})
+		facts := NewOSDoctorEnv("").RecordingFacts(dir)
+		if !facts.SettingsFallback || facts.SettingsFallbackKind != "" {
+			t.Fatalf("got SettingsFallback=%v kind=%q, want true/empty", facts.SettingsFallback, facts.SettingsFallbackKind)
+		}
+	})
+}
+
 // FM-014 / BL-1113: detailFromConfigErr maps Windows ERROR_SERVICE_MARKED_FOR_DELETE (1072) to MarkedForDelete.
 func TestFM014DetailFromConfigErr(t *testing.T) {
 	// FM-014: errno 1072 sets MarkedForDelete and returns nil error.
@@ -1425,4 +1551,130 @@ func TestBL1113RunningAndDisabledLooksDeleted(t *testing.T) {
 	if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
 		t.Fatalf("host: got %+v, want warn/%s", c, DoctorReasonMarkedForDelete)
 	}
+}
+
+// TestBL1103DoctorHostServiceStoppedFacts checks BL-1103: when the recorder service is
+// stopped, RunDoctor attaches stoppedAt and stoppedReason from the manifest without
+// changing the check's state, reason, Say, or Fix.
+func TestBL1103DoctorHostServiceStoppedFacts(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 13, 9, 41, 0, 0, time.UTC)
+	wantStopped := checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStopped, nil)
+	wantByPerson := checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonStoppedByPerson, nil)
+
+	t.Run("stopped with ended run attaches facts without changing copy", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.recording.LastRunEnd = &end
+		env.recording.LastRunReason = "stopped"
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+		if c.Say != wantStopped.Say || strings.Join(c.Fix, "|") != strings.Join(wantStopped.Fix, "|") {
+			t.Fatalf("copy changed: got say=%q fix=%v", c.Say, c.Fix)
+		}
+		if c.Facts["stoppedAt"] != "2026-12-13T09:41:00Z" || c.Facts["stoppedReason"] != "stopped" {
+			t.Fatalf("facts = %v, want stoppedAt=2026-12-13T09:41:00Z stoppedReason=stopped", c.Facts)
+		}
+	})
+
+	t.Run("stopped without run end adds no stopped facts", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.recording.LastRunEnd = nil
+		env.recording.LastRunReason = ""
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+		if _, has := c.Facts["stoppedAt"]; has {
+			t.Fatalf("unexpected stoppedAt in facts: %v", c.Facts)
+		}
+		if _, has := c.Facts["stoppedReason"]; has {
+			t.Fatalf("unexpected stoppedReason in facts: %v", c.Facts)
+		}
+	})
+
+	t.Run("stopped-by-person also gets stoppedAt and stoppedReason", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.stoppedMarker = true
+		env.recording.LastRunEnd = &end
+		env.recording.LastRunReason = "stopped"
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorWarn || c.Reason != DoctorReasonStoppedByPerson {
+			t.Fatalf("got %+v, want warn/%s", c, DoctorReasonStoppedByPerson)
+		}
+		if c.Say != wantByPerson.Say || strings.Join(c.Fix, "|") != strings.Join(wantByPerson.Fix, "|") {
+			t.Fatalf("copy changed: got say=%q fix=%v", c.Say, c.Fix)
+		}
+		if c.Facts["stoppedAt"] != "2026-12-13T09:41:00Z" || c.Facts["stoppedReason"] != "stopped" {
+			t.Fatalf("facts = %v, want stoppedAt=2026-12-13T09:41:00Z stoppedReason=stopped", c.Facts)
+		}
+	})
+}
+
+// TestBL1103OSDoctorEnvRecordingFactsRunEnd checks BL-1103: OSDoctorEnv.RecordingFacts
+// reads the latest run's stop time and reason from the manifest, leaving LastRunEnd nil
+// when the latest run is still open.
+func TestBL1103OSDoctorEnvRecordingFactsRunEnd(t *testing.T) {
+	t0 := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	stop1 := t0.Add(41 * time.Minute)
+
+	t.Run("closed run populates LastRunEnd and LastRunReason", func(t *testing.T) {
+		dir := t.TempDir()
+		clock := t0
+		s, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r1", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1
+		if err := s.Close("stopped"); err != nil {
+			t.Fatal(err)
+		}
+		osEnv := &OSDoctorEnv{}
+		facts := osEnv.RecordingFacts(dir)
+		if facts.LastRunEnd == nil || !facts.LastRunEnd.Equal(stop1) {
+			t.Fatalf("LastRunEnd = %v, want %v", facts.LastRunEnd, stop1)
+		}
+		if facts.LastRunReason != "stopped" {
+			t.Fatalf("LastRunReason = %q, want stopped", facts.LastRunReason)
+		}
+	})
+
+	t.Run("open run leaves LastRunEnd nil", func(t *testing.T) {
+		dir := t.TempDir()
+		clock := t0
+		s, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r1", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1
+		if err := s.Close("stopped"); err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1.Add(5 * time.Minute)
+		s2, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r2", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The open file would block the temp folder cleanup on Windows.
+		t.Cleanup(func() { _ = s2.Close("stopped") })
+		// Flush manifest with open run r2 without closing it.
+		if err := s2.Append(Sample{V: 1, Run: "r2", Seq: 1, T: clock}, ""); err != nil {
+			t.Fatal(err)
+		}
+		osEnv := &OSDoctorEnv{}
+		facts := osEnv.RecordingFacts(dir)
+		if facts.LastRunEnd != nil {
+			t.Fatalf("LastRunEnd = %v, want nil for open run", facts.LastRunEnd)
+		}
+		if facts.LastRunReason != "" {
+			t.Fatalf("LastRunReason = %q, want empty for open run", facts.LastRunReason)
+		}
+	})
 }

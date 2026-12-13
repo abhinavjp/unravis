@@ -162,8 +162,37 @@ function Invoke-ScenarioR05Group {
         $statusText = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('status') -EvidenceDir $evDir -Label 'status-while-stopped'
         $hasStoppedWord = $statusText.Combined -match '(?i)\bstopped\b'
         $hasStartHint = $statusText.Combined -match '(?is)Next:.*\bstart\b'
-        $r05bStatus = if ($hasStoppedWord -and $hasStartHint) { 'pass' } else { 'fail' }
-        $r05bObs = "stoppedWord=$hasStoppedWord; startHint=$hasStartHint; autoRestarted=$($restarted.Success)"
+
+        # BL-1103: status --json must carry stoppedAt/stoppedReason and a Next sentence naming the time,
+        # and doctor --json must report host-service reason 'stopped' with facts.stoppedAt.
+        $statusJson = (Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-json-while-stopped').Json
+        $stoppedAtParsed = [DateTime]::MinValue
+        $hasStatusStoppedAt = ($null -ne $statusJson) -and [DateTime]::TryParse([string]$statusJson.stoppedAt, [ref]$stoppedAtParsed) -and (([DateTime]::UtcNow - $stoppedAtParsed.ToUniversalTime()).TotalMinutes -lt 10) -and (([DateTime]::UtcNow - $stoppedAtParsed.ToUniversalTime()).TotalMinutes -gt -1)
+        $hasStatusStoppedReason = ($null -ne $statusJson) -and ([string]$statusJson.stoppedReason -eq 'stopped')
+        $hasNextTime = ($null -ne $statusJson) -and ([string]$statusJson.next -match '\d{4}-\d{2}-\d{2} \d{2}:\d{2}')
+
+        $doctorCmd = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('doctor', '--json') -EvidenceDir $evDir -Label 'doctor-while-stopped'
+        $doctorReason = ''
+        $doctorStoppedAt = ''
+        if ($doctorCmd.Stdout) {
+            try {
+                $docObj = $doctorCmd.Stdout | ConvertFrom-Json -ErrorAction Stop
+                $hostChk = $docObj.checks | Where-Object { $_.id -eq 'host-service' } | Select-Object -First 1
+                if ($hostChk) {
+                    $doctorReason = [string]$hostChk.reason
+                    if ($hostChk.facts) {
+                        $doctorStoppedAt = [string]$hostChk.facts.stoppedAt
+                    }
+                }
+            } catch {
+                $doctorReason = 'json-parse-error'
+            }
+        }
+        $hasDoctorStopped = ($doctorReason -eq 'stopped') -and (-not [string]::IsNullOrWhiteSpace($doctorStoppedAt))
+
+        $r05bOk = $hasStoppedWord -and $hasStartHint -and $hasStatusStoppedAt -and $hasStatusStoppedReason -and $hasNextTime -and $hasDoctorStopped
+        $r05bStatus = if ($r05bOk) { 'pass' } else { 'fail' }
+        $r05bObs = "stoppedWord=$hasStoppedWord; startHint=$hasStartHint; stoppedAt=$hasStatusStoppedAt; stoppedReason=$hasStatusStoppedReason; nextTime=$hasNextTime; doctorReason=$doctorReason; doctorStoppedAt=$(-not [string]::IsNullOrWhiteSpace($doctorStoppedAt)); autoRestarted=$($restarted.Success)"
 
         $startRes = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('start') -EvidenceDir $evDir -Label 'bb-start'
         $waitRun = Wait-Until -TimeoutSeconds 30 -PollSeconds 2 -Condition {
