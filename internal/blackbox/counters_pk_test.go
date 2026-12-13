@@ -70,6 +70,7 @@ func pkDiskCPU(n int, withCores bool) (*diskCPUGroup, *fakeDiskSource) {
 	return &diskCPUGroup{src: src, eng: NewEngine(diskCPUSpecs(src.paths), n), cores: n}, src
 }
 
+// BL-1150: proved by this test.
 func TestPKBusiestCoreIsTheMaximumAndNeedsTwoBaselines(t *testing.T) {
 	g, _ := pkDiskCPU(pkCores, true)
 	t0 := time.Unix(1000, 0)
@@ -148,6 +149,7 @@ func pkMemReadings(extra bool) []CounterReading {
 	return out
 }
 
+// BL-1152: proved by this test.
 func TestPKMemPressurePageFilePeakAndTimeSync(t *testing.T) {
 	g := newMemPressureTestGroup(t, &memPressureFakeSource{readings: pkMemReadings(true)})
 	v, err := g.Collect(time.Unix(1000, 0), 15)
@@ -197,6 +199,7 @@ func pkHTTPSource(pools int, was bool) *httpFakeSource {
 	return src
 }
 
+// BL-1153: proved by this test.
 func TestPKAppPoolWASRowsForEveryPool(t *testing.T) {
 	src := pkHTTPSource(2, true)
 	// Pool 1 is stopped: no queue counters at all, only WAS (a stopped pool is the reading C18 is for).
@@ -262,6 +265,7 @@ func pkSQLGroup(prefixes []string, counters []sqlHostCounter) (*sqlHostGroup, *s
 	return &sqlHostGroup{src: src, engine: NewEngine(specs, 4), targets: targets, counters: counters, cores: 4}, src
 }
 
+// BL-1154: proved by this test.
 func TestPKSQLExtraCountersNamedInstanceBytesAndRates(t *testing.T) {
 	counters := selectSQLHostCounters(Config{})
 	g, src := pkSQLGroup([]string{"SQLServer:", "MSSQL$PAYROLL:"}, counters)
@@ -338,6 +342,7 @@ func TestPKSQLExtraCounterUnreadableIsAbsent(t *testing.T) {
 	}
 }
 
+// BL-1151: proved by this test.
 func TestPKHostTotalsFromTheExistingHostRead(t *testing.T) {
 	src := &fakeSource{cores: 1, host: []sampler.HostSample{
 		{CommittedBytes: 6 << 30, CommitLimitBytes: 8 << 30, Handles: 51000, Processes: 140, Threads: 2100},
