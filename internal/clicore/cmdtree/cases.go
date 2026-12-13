@@ -63,7 +63,7 @@ func (st *state) casesCmd() *cobra.Command {
 		archivedFlag, _ = c.Flags().GetBool("archived")
 		return run(c, args)
 	}
-	g.AddCommand(list, show, st.casesLanesCmd())
+	g.AddCommand(list, show, st.casesLanesCmd(), st.casesTracingCmd(), st.casesSuspectsCmd(), st.casesTimelineCmd())
 	return g
 }
 

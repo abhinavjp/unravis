@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -33,11 +34,15 @@ var casesLanesLong = "Shows the lanes under the Tracing paper of one case: API r
 	"\n\nExamples:\n  unravis cases lanes ge3dgmrtgq4tkmzrha2tomjxgi\n  unravis cases lanes ge3dgmrtgq4tkmzrha2tomjxgi --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z\n  unravis cases lanes ge3dgmrtgq4tkmzrha2tomjxgi --source cs_3 --source imp_2 -o json"
 
 // caseWindowArgs adds the window and the source flags a case read takes and returns the function that builds the arguments of the tool.
-func caseReadFlags(cmd *cobra.Command) func(c *cobra.Command, id string) (json.RawMessage, error) {
+func caseReadFlags(cmd *cobra.Command, view string, zoomFlag bool) func(c *cobra.Command, id string) (json.RawMessage, error) {
 	f := cmd.Flags()
 	from := f.String("from", "", "start of the window (RFC 3339, for example 2026-12-01T06:00:00Z); give --from and --to together, or neither for the last hour")
 	to := f.String("to", "", "end of the window (RFC 3339); at most 186 days after --from")
 	sources := f.StringArray("source", nil, "a source id to read, from this command's output (cs_3, imp_2 or an audit source id); repeat for up to 8; none reads every source")
+	var zoom *string
+	if zoomFlag {
+		zoom = f.String("zoom", "", "keep only the bars FROM:TO (counted from 0 on the axis of the window, TO is the bar after the last); the window line says how many bars there are")
+	}
 	return func(c *cobra.Command, id string) (json.RawMessage, error) {
 		if id == "" {
 			return nil, usage("The case id is required (it is on the list: 'unravis cases list').")
@@ -46,6 +51,16 @@ func caseReadFlags(cmd *cobra.Command) func(c *cobra.Command, id string) (json.R
 			return nil, usage("That is not a case id (26 characters). Run 'unravis cases list' to see the ids.")
 		}
 		args := map[string]any{"id": id}
+		if view != "" {
+			args["view"] = view
+		}
+		if zoom != nil && c.Flags().Changed("zoom") {
+			z, err := parseZoom(*zoom)
+			if err != nil {
+				return nil, err
+			}
+			args["zoom"] = z
+		}
 		fc, tc := c.Flags().Changed("from"), c.Flags().Changed("to")
 		if fc != tc {
 			return nil, usage("Give --from and --to together, or neither for the last hour.")
@@ -78,7 +93,7 @@ func caseReadFlags(cmd *cobra.Command) func(c *cobra.Command, id string) (json.R
 }
 
 // caseReadCmd builds one `cases VERB ID` command over the shared flags.
-func (st *state) caseReadCmd(op, use, short, long, example string, table func(io.Writer, json.RawMessage) error) *cobra.Command {
+func (st *state) caseReadCmd(op, view string, zoomFlag bool, use, short, long, example string, table func(io.Writer, json.RawMessage) error) *cobra.Command {
 	var build func(c *cobra.Command, id string) (json.RawMessage, error)
 	cmd := &cobra.Command{
 		Use: use, Short: short, Long: long, Example: example, Args: cobra.MaximumNArgs(1), Annotations: online(op, ""),
@@ -86,7 +101,7 @@ func (st *state) caseReadCmd(op, use, short, long, example string, table func(io
 			if st.opts.request != "" && len(args) > 0 {
 				return usage("--request cannot be combined with a case id.")
 			}
-			a, err := st.requestOr(c, []string{"from", "to", "source"}, func() (json.RawMessage, error) {
+			a, err := st.requestOr(c, caseReadFlagNames(zoomFlag), func() (json.RawMessage, error) {
 				id := ""
 				if len(args) == 1 {
 					id = args[0]
@@ -96,15 +111,25 @@ func (st *state) caseReadCmd(op, use, short, long, example string, table func(io
 			if err != nil {
 				return err
 			}
+			if view != "" {
+				// the verb names the view, also when the arguments come from --request
+				var m map[string]any
+				if json.Unmarshal(a, &m) == nil && m != nil {
+					m["view"] = view
+					if b, err := json.Marshal(m); err == nil {
+						a = b
+					}
+				}
+			}
 			return st.runOp(op, a, table)
 		},
 	}
-	build = caseReadFlags(cmd)
+	build = caseReadFlags(cmd, view, zoomFlag)
 	return cmd
 }
 
 func (st *state) casesLanesCmd() *cobra.Command {
-	return st.caseReadCmd("cases.lanes", "lanes ID", "The lanes of one case's Tracing paper, with the reason a lane is empty (a live read)", casesLanesLong,
+	return st.caseReadCmd("cases.lanes", "", false, "lanes ID", "The lanes of one case's Tracing paper, with the reason a lane is empty (a live read)", casesLanesLong,
 		"  unravis cases lanes ge3dgmrtgq4tkmzrha2tomjxgi\n  unravis cases lanes ge3dgmrtgq4tkmzrha2tomjxgi --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z", casesLanesTable)
 }
 
@@ -220,4 +245,22 @@ func casesLanesTable(w io.Writer, data json.RawMessage) error {
 		}
 	}
 	return nil
+}
+
+func caseReadFlagNames(zoom bool) []string {
+	if zoom {
+		return []string{"from", "to", "source", "zoom"}
+	}
+	return []string{"from", "to", "source"}
+}
+
+// parseZoom reads "FROM:TO", two whole numbers with FROM below TO.
+func parseZoom(s string) (map[string]int, error) {
+	a, b, ok := strings.Cut(s, ":")
+	from, e1 := strconv.Atoi(strings.TrimSpace(a))
+	to, e2 := strconv.Atoi(strings.TrimSpace(b))
+	if !ok || e1 != nil || e2 != nil || from < 0 || to <= from {
+		return nil, usage("--zoom is FROM:TO, two bar numbers counted from 0 with FROM below TO (for example --zoom 10:30). The window line of a first run says how many bars there are.")
+	}
+	return map[string]int{"from": from, "to": to}, nil
 }
