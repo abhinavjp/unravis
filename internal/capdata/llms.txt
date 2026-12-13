@@ -73,8 +73,8 @@ Names ending in * are required. Start with audit_get_guide, then audit_list_sour
 - blackbox_get_fix_script(kind*, why) - live - needs: app, blackbox
   Read the steps and the script that fix a database card of the Open status. Text for a person to run: safe to run twice, with a placeholder where a password goes. example: {"kind":"sql","why":"grant"}
   limits: text only: nothing is run and no server is read; why is for SQL Server only; at most 6 Blackbox calls a minute, one at a time. refuses: a real password: the script holds a placeholder or a prompt
-- blackbox_doctor() - live - needs: app, blackbox
-  Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis), name the reason and the fix steps for each problem, and list a read-only plan of fixes the Unravis app (Check this PC) could run after you approve the Windows prompt. Read-only: it fixes nothing. example: {}
+- blackbox_doctor(only) - live - needs: app, blackbox
+  Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis), name the reason and the fix steps for each problem, optionally re-check a subset with only, list a read-only plan of fixes the Unravis app (Check this PC) could run after you approve the Windows prompt, and include read-only sqlPort candidates when a plan item has needsPort. Read-only: it fixes nothing. example: {}
   limits: read-only: nothing is started, stopped, installed or changed; nothing in this tool can run a fix; the recorder on this PC only; at most 6 Blackbox calls a minute, one at a time. refuses: a host with a limited source grant
 - connections_list(kind) - live - needs: app, blackbox
   List the database connections the app has saved, by kind, name, host, port and user. Use a name with blackbox_check_connection. example: {"kind":"sql"}

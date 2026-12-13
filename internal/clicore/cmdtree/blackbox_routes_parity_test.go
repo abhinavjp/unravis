@@ -20,20 +20,21 @@ import (
 // (an operation name that exists in internal/clicap) or "gap N: ..." where N is the gap number of the parity analysis. A "gap"
 // is work left, not a claim that something is mapped.
 var blackboxRouteMap = map[string]string{
-	"GET /api/blackbox":                      "blackbox.status", // 'unravis blackbox status': the list, the same tool as blackbox_get_status
-	"POST /api/blackbox/validate":            "gap 11: settings-file validation is only in unravis-blackbox 'config validate'; no read-only unravis command",
-	"POST /api/blackbox/{id}/check":          "blackbox.status", // 'unravis blackbox status --id ID': the one check blackbox_get_status makes
-	"GET /api/blackbox/{id}/diagnostics":     "gap 1: recorder diagnostics; no status verb or tool yet",
-	"POST /api/blackbox/{id}/series":         "blackbox.series", // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
-	"POST /api/blackbox/{id}/host-reading":   "gap 3: what happened at a time; no command or tool yet",
-	"GET /api/blackbox/this-pc":              "gap 1: find the recorder on this PC and its state; no status verb yet",
-	"POST /api/blackbox/check-saved":         "blackbox.check.saved", // 'unravis blackbox check KIND --connection NAME' (blackbox_check_connection): a SAVED connection, no typed password
-	"GET /api/blackbox/items":                "blackbox.items",       // 'unravis blackbox items' (blackbox_list_items): BBCK-7
-	"GET /api/blackbox/this-pc/doctor":       "blackbox.doctor",      // 'unravis blackbox doctor' (blackbox_doctor): the recorder's own dependency check of this PC
-	"GET /api/blackbox/this-pc/record":       "blackbox.record.get",  // 'unravis blackbox record get' (blackbox_get_record): BBCK-7
-	"POST /api/blackbox/this-pc/record/plan": "blackbox.record.plan", // 'unravis blackbox record set' (blackbox_set_record): says what a change would do, writes nothing
-	"GET /api/blackbox/this-pc/disks":        "blackbox.disks.get",   // 'unravis blackbox disks get' (blackbox_get_disks): FID-22, also carries the drives of this PC (GET .../drives)
-	"POST /api/blackbox/this-pc/disks/plan":  "blackbox.disks.plan",  // 'unravis blackbox disks plan' (blackbox_plan_disks): says what a choice would do, writes nothing
+	"GET /api/blackbox":                         "blackbox.status", // 'unravis blackbox status': the list, the same tool as blackbox_get_status
+	"POST /api/blackbox/validate":               "gap 11: settings-file validation is only in unravis-blackbox 'config validate'; no read-only unravis command",
+	"POST /api/blackbox/{id}/check":             "blackbox.status", // 'unravis blackbox status --id ID': the one check blackbox_get_status makes
+	"GET /api/blackbox/{id}/diagnostics":        "gap 1: recorder diagnostics; no status verb or tool yet",
+	"POST /api/blackbox/{id}/series":            "blackbox.series", // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
+	"POST /api/blackbox/{id}/host-reading":      "gap 3: what happened at a time; no command or tool yet",
+	"GET /api/blackbox/this-pc":                 "gap 1: find the recorder on this PC and its state; no status verb yet",
+	"POST /api/blackbox/check-saved":            "blackbox.check.saved", // 'unravis blackbox check KIND --connection NAME' (blackbox_check_connection): a SAVED connection, no typed password
+	"GET /api/blackbox/items":                   "blackbox.items",       // 'unravis blackbox items' (blackbox_list_items): BBCK-7
+	"GET /api/blackbox/this-pc/doctor":          "blackbox.doctor",      // 'unravis blackbox doctor' (blackbox_doctor): the recorder's own dependency check of this PC, including --only quiet re-check
+	"GET /api/blackbox/this-pc/doctor/sql-port": "blackbox.doctor",      // 'unravis blackbox doctor' (blackbox_doctor): read-only SQL port candidates attached as sqlPort when a plan item has needsPort
+	"GET /api/blackbox/this-pc/record":          "blackbox.record.get",  // 'unravis blackbox record get' (blackbox_get_record): BBCK-7
+	"POST /api/blackbox/this-pc/record/plan":    "blackbox.record.plan", // 'unravis blackbox record set' (blackbox_set_record): says what a change would do, writes nothing
+	"GET /api/blackbox/this-pc/disks":           "blackbox.disks.get",   // 'unravis blackbox disks get' (blackbox_get_disks): FID-22, also carries the drives of this PC (GET .../drives)
+	"POST /api/blackbox/this-pc/disks/plan":     "blackbox.disks.plan",  // 'unravis blackbox disks plan' (blackbox_plan_disks): says what a choice would do, writes nothing
 }
 
 // blackboxUIOnly: the route stays in the web app on purpose. The value is the one-line reason.
@@ -48,7 +49,6 @@ var blackboxUIOnly = map[string]string{
 	"GET /api/blackbox/this-pc/folders":                 "wizard step: folder picker of the install wizard",
 	"GET /api/blackbox/this-pc/drives":                  "wizard step: drive picker of the install wizard",
 	"GET /api/blackbox/this-pc/doctor/fixes":            "window-only for now: the consent-run catalogue; the command and the tools get a plan view in the parity slice (BL-doctor-consent)",
-	"GET /api/blackbox/this-pc/doctor/sql-port":         "window-only: reads the SQL Server port to prefill the set-port step; the doctor report carries the same fact for the command and the tools",
 	"POST /api/blackbox/this-pc/doctor/fix":             "write (elevated): a person must be at the Windows approval prompt; the command and the tools get a plan view, never the run (BL-doctor-consent)",
 	"POST /api/blackbox/this-pc/doctor/full-check":      "write (elevated): a person must be at the Windows approval prompt; the command and the tools run the plain doctor, `unravis-blackbox doctor` elevated is the manual fallback",
 	"POST /api/blackbox/this-pc/install":                "write: installs the recorder service (elevated)",
