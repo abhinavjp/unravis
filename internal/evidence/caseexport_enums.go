@@ -28,6 +28,8 @@ var exportDropped = map[string]map[string]bool{
 	// The Query Store last execution time is a point in time, not a number or a
 	// fixed word.
 	"sql-querystore": {"last_execution": true},
+	// A Blackbox event's one-line meaning is looked up from its provider and id, which are exported; the sentence is left out.
+	"blackbox-source": {"meaning": true},
 }
 
 // appLogKinds are the kinds every app-log importer emits (wave-2 plan §2.3).
@@ -51,7 +53,9 @@ var exportKinds = map[string]map[string]bool{
 	"sql-pdh":         set("counter"),
 	"blackbox-source": set("counter", "recorder-start", "recording-gap", "metric", "redis-start", "slow-command", "latency-spike",
 		"win-event", "dump-file", "error", "start", "stop", "io-stall", "non-yielding", "deadlock", "wait", "login-failed",
-		"inflight-op", "mongod-start", "service-state"),
+		"inflight-op", "mongod-start", "service-state",
+		// WAS entries of a recording with provider codes take the Windows event importer's application pool kinds.
+		"apppool-recycle", "apppool-idle-shutdown", "worker-process-failure", "apppool-disabled"),
 	"win-events": set("win-event", "apppool-recycle", "apppool-idle-shutdown", "task-start", "task-complete",
 		"task-fail", "task-skipped", "task-stop",
 		// W2-g
@@ -558,6 +562,15 @@ var (
 	blackboxServiceStates = fold("ok", "password-needed", "password-refused", "credential-needed", "auth-refused", "wide",
 		"down", "not-trusted", "denied", "unknown")
 	blackboxServices = fold("redis", "mongo")
+	// blackboxEventProviders: the provider names of the recorder's fixed event table (internal/blackbox/events_providers.go;
+	// the importer writes only these, by code). bbsource's TestEventProviderNamesMatchExportEnum holds the two equal.
+	blackboxEventProviders = fold("disk", "Ntfs", "volmgr", "Microsoft-Windows-Resource-Exhaustion-Detector", "Microsoft-Windows-WAS",
+		"Application Error", ".NET Runtime", "Windows Error Reporting", "Application Hang", "Microsoft-Windows-Ntfs",
+		"Microsoft-Windows-Kernel-Power", "EventLog", "User32", "Service Control Manager", "Tcpip", "Microsoft-Windows-Kernel-General",
+		"Microsoft-Windows-Time-Service", "Microsoft-Windows-Kernel-Processor-Power", "Microsoft-Windows-WHEA-Logger",
+		"Microsoft-Windows-DNS-Client", "NETLOGON",
+		"storvsc", "storahci", "stornvme", "LSI_SAS", "LSI_SAS2", "LSI_SAS3", "pvscsi", "iaStorA", "iaStorAC", "iaStorAVC", "iaStorV",
+		"megasas", "HpCISSs2", "smartpqi", "vmscsi", "ql2300", "vhdmp", "HpAHCIsr", "amd_sata", "viostor")
 	// redisRoles: redis.log M/S/C/X, and INFO role ("slave" is written as "replica").
 	redisRoles = fold("master", "replica", "child", "sentinel")
 	// redisLogFamilies refines a redis.log kind; W2-i writes "other" for a line

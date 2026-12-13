@@ -993,10 +993,13 @@ func demoBlackboxes(now time.Time) (*memBBStore, *simWorld, *simPC) {
 				{Name: "<img src=x onerror=alert(1)>.dmp", Size: 9 << 20, MTime: now.Add(-40 * time.Minute).Truncate(time.Second)},
 			},
 			WinEvents: []blackbox.EventEntry{
-				{Channel: 1, EventID: 41, Level: 1, Count: 1, T: now.Add(-3*time.Hour + 2*time.Minute).Truncate(time.Second)},
-				{Channel: 1, EventID: 7034, Level: 2, Count: 3, T: now.Add(-100 * time.Minute).Truncate(time.Second)},
-				{Channel: 2, EventID: 1000, Level: 2, Count: 2, T: now.Add(-100 * time.Minute).Truncate(time.Second)},
-				{Channel: 2, EventID: 1002, Level: 3, Count: 1, T: now.Add(-70 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, Provider: blackbox.EventProviderCode("Microsoft-Windows-Kernel-Power"), EventID: 41, Level: 1, Count: 1, T: now.Add(-3*time.Hour + 2*time.Minute).Truncate(time.Second)},
+				{Channel: 1, Provider: blackbox.EventProviderCode("Service Control Manager"), EventID: 7034, Level: 2, Count: 3, T: now.Add(-100 * time.Minute).Truncate(time.Second)},
+				{Channel: 2, Provider: blackbox.EventProviderCode("Application Error"), EventID: 1000, Level: 2, Count: 2, T: now.Add(-100 * time.Minute).Truncate(time.Second)},
+				{Channel: 2, Provider: blackbox.EventProviderCode("Application Hang"), EventID: 1002, Level: 3, Count: 1, T: now.Add(-70 * time.Minute).Truncate(time.Second)},
+				// A storage stall: the Hyper-V disk driver reset the disk (event 129 under the miniport's name), then the disk retried.
+				{Channel: 1, Provider: blackbox.EventProviderCode("storvsc"), EventID: 129, Level: 3, Count: 4, T: now.Add(-50 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, Provider: blackbox.EventProviderCode("disk"), EventID: 153, Level: 3, Count: 2, T: now.Add(-50 * time.Minute).Truncate(time.Second)},
 			},
 			Markers: []blackbox.Event{
 				{T: now.Add(-3*time.Hour + 90*time.Second), Kind: blackbox.EventRestart, Detail: "after-crash"},

@@ -118,15 +118,16 @@ func (f *bbFake) series() map[string]any {
 	return map[string]any{
 		"start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z", "bucketSeconds": 60, "intervalSeconds": 10, "samples": 360,
 		"first": "2026-12-01T10:00:00Z", "last": "2026-12-01T10:59:50Z", "lines": lines,
-		"groups":     []any{map[string]any{"group": "host", "read": 360, "missing": 0, "slow": 0, "busy": 0, "partial": 0}, map[string]any{"group": "iis", "read": 300, "missing": 60, "slow": 0, "busy": 0, "partial": 0}},
-		"processes":  []any{map[string]any{"name": f.procName, "peakCpuPct": 12.5, "cpu": [][]float64{{1.7e12, 1, 0, 2}}, "workingSet": [][]float64{}, "privateBytes": nil}},
-		"eventIds":   []any{map[string]any{"channel": 1, "eventId": 1000, "level": 2, "count": 4}},
-		"dumps":      []any{map[string]any{"name": f.dumpName, "size": 100, "mtime": "2026-12-01T10:30:00Z", "target": f.procName}},
-		"gaps":       []any{map[string]any{"from": "2026-12-01T10:10:00Z", "to": "2026-12-01T10:11:00Z", "seconds": 60, "cause": f.gapCause}},
-		"hostBreaks": []any{map[string]any{"from": "2026-12-01T10:20:00Z", "to": "2026-12-01T10:21:00Z", "seconds": 60, "cause": "ubk-PLANTEDSECRET"}},
-		"markers":    []any{map[string]any{"t": "2026-12-01T10:05:00Z", "kind": f.markerKind, "detail": "changed C:\\ProgramData\\Rec ubk-PLANTEDSECRET"}},
-		"read":       map[string]any{"files": 3, "samples": 360, "torn": 0, "dropped": []string{`\\srv\share\a.bin`}, "missing": []string{"b.bin"}},
-		"state":      map[string]any{"state": "running", "label": "Running", "tone": "ok", "detail": "ubk-PLANTEDSECRET", "readiness": "ready"},
+		"groups":        []any{map[string]any{"group": "host", "read": 360, "missing": 0, "slow": 0, "busy": 0, "partial": 0}, map[string]any{"group": "iis", "read": 300, "missing": 60, "slow": 0, "busy": 0, "partial": 0}},
+		"processes":     []any{map[string]any{"name": f.procName, "peakCpuPct": 12.5, "cpu": [][]float64{{1.7e12, 1, 0, 2}}, "workingSet": [][]float64{}, "privateBytes": nil}},
+		"processStarts": []any{map[string]any{"name": f.procName, "samples": 2, "first": "2026-12-01T10:02:00Z", "last": "2026-12-01T10:40:00Z"}},
+		"eventIds":      []any{map[string]any{"channel": 1, "eventId": 1000, "level": 2, "count": 4}},
+		"dumps":         []any{map[string]any{"name": f.dumpName, "size": 100, "mtime": "2026-12-01T10:30:00Z", "target": f.procName}},
+		"gaps":          []any{map[string]any{"from": "2026-12-01T10:10:00Z", "to": "2026-12-01T10:11:00Z", "seconds": 60, "cause": f.gapCause}},
+		"hostBreaks":    []any{map[string]any{"from": "2026-12-01T10:20:00Z", "to": "2026-12-01T10:21:00Z", "seconds": 60, "cause": "ubk-PLANTEDSECRET"}},
+		"markers":       []any{map[string]any{"t": "2026-12-01T10:05:00Z", "kind": f.markerKind, "detail": "changed C:\\ProgramData\\Rec ubk-PLANTEDSECRET"}},
+		"read":          map[string]any{"files": 3, "samples": 360, "torn": 0, "dropped": []string{`\\srv\share\a.bin`}, "missing": []string{"b.bin"}},
+		"state":         map[string]any{"state": "running", "label": "Running", "tone": "ok", "detail": "ubk-PLANTEDSECRET", "readiness": "ready"},
 	}
 }
 
@@ -486,13 +487,17 @@ func TestBBLinesAreTrimmedAndTruncatedIsSet(t *testing.T) {
 	b = f.bridge()
 	res, _ = b.call(context.Background(), "blackbox_get_series", bbSeriesArgs(nil))
 	out = bbRoundTrip(t, res)
-	if len(out["lines"].([]any)) != 0 || out["truncated"] != false || len(out["processes"].([]any)) != 0 || len(out["groups"].([]any)) != 1 {
+	if len(out["lines"].([]any)) != 0 || out["truncated"] != false || len(out["processes"].([]any)) != 0 || len(out["processStarts"].([]any)) != 0 || len(out["groups"].([]any)) != 1 {
 		t.Errorf("unrequested data came back: %v", out)
 	}
 	res, _ = b.call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{"iis", "processes"}}))
 	out = bbRoundTrip(t, res)
 	if len(out["lines"].([]any)) != 5 || len(out["processes"].([]any)) != 1 || len(out["groups"].([]any)) != 1 {
 		t.Errorf("requested data is missing: %v", out)
+	}
+	// C20: the started process names come back with the processes group (name, samples, first, last).
+	if ps := out["processStarts"].([]any); len(ps) != 1 || ps[0].(map[string]any)["samples"] != float64(2) || ps[0].(map[string]any)["first"] != "2026-12-01T10:02:00Z" {
+		t.Errorf("processStarts = %v", out["processStarts"])
 	}
 }
 
@@ -770,7 +775,7 @@ func TestBlackboxHostTextIsCappedAndOnlyAtUntrustedPaths(t *testing.T) {
 		}
 	}
 	// Series and events between them show every host-written field that is declared untrusted.
-	for _, want := range []string{"blackbox_get_status:items[].name", "blackbox_get_status:items[].facts.name", "blackbox_get_status:items[].facts.version", "blackbox_get_status:items[].facts.state", "blackbox_get_status:items[].facts.sql.state", "blackbox_get_series:processes[].name", "blackbox_get_events:dumps[].name", "blackbox_get_events:dumps[].target", "blackbox_get_events:gaps[].cause", "blackbox_get_events:markers[].kind"} {
+	for _, want := range []string{"blackbox_get_status:items[].name", "blackbox_get_status:items[].facts.name", "blackbox_get_status:items[].facts.version", "blackbox_get_status:items[].facts.state", "blackbox_get_status:items[].facts.sql.state", "blackbox_get_series:processes[].name", "blackbox_get_series:processStarts[].name", "blackbox_get_events:dumps[].name", "blackbox_get_events:dumps[].target", "blackbox_get_events:gaps[].cause", "blackbox_get_events:markers[].kind"} {
 		if !seen[want] {
 			t.Errorf("no hostile text at %s: %v", want, seen)
 		}
