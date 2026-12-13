@@ -21,6 +21,58 @@
         {
           "label": "Blackbox",
           "text": "When the recorder is not recording, the status screen now offers Check this PC. It checks 12 things and tells you what is wrong in plain words. It only looks at first, and it changes something only after Windows asks you to approve it. If it cannot fix something, it shows you the exact steps to do yourself. After a fix, it checks again by itself."
+        },
+        {
+          "label": "MongoDB",
+          "text": "When this PC reads another server's MongoDB, the card now says so with a small mark: Another server (accepted)."
+        },
+        {
+          "label": "MongoDB",
+          "text": "The MongoDB page says which address it reads, how the connection is encrypted and when you accepted it."
+        },
+        {
+          "label": "MongoDB",
+          "text": "The MongoDB form now lets you choose how the connection is encrypted. It starts on Off, so you decide on purpose."
+        },
+        {
+          "label": "MongoDB",
+          "text": "If the address is another server, the Blackbox asks before it saves or tests. It says what that means, and you can save, change the encryption or cancel."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox status now says when this PC reads another server's MongoDB over the network, which address it is and when you accepted it. The same line shows in the command line and in AI tools."
+        },
+        {
+          "label": "Redis",
+          "text": "The Redis form now lets you choose how the connection is encrypted. It starts on Off, so you decide on purpose."
+        },
+        {
+          "label": "Redis",
+          "text": "You can also type the name on Redis's certificate when it is not the address."
+        },
+        {
+          "label": "Blackbox",
+          "text": "After you change a Blackbox setting, the status screen says it is applying your change, keeps the last readings, and tells you when recording is back. It only turns red if the recorder has not answered for 90 seconds."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Changing a Blackbox setting no longer shows the recorder as unreachable or stopped while it restarts."
+        },
+        {
+          "label": "Charts",
+          "text": "Website lines and request queue lines on the charts now show the name of the site they belong to."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Buttons now say Save and restart when saving makes the recorder restart, so a short pause is no surprise."
+        },
+        {
+          "label": "Blackbox",
+          "text": "While the recorder restarts, the status screens show the same calm words and buttons as the approved design."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Choose how many programs the recorder lists. Top 10 stays the default; pick Top 5 up to Top 100, or every program, and see the disk each one uses a day before you save."
         }
       ],
       "changes": [
@@ -201,7 +253,19 @@
         "Reliability report explorer: self-contained HTML generated from RELIABILITY-REPORT.md",
         "Observer guard: label a budget-limited wait as budget, not timeout (timer can fire 1 ms early); deterministic test",
         "Memo: share passes between worktrees of the same kind; fix the tracer for promisified execFile and process.env writes",
-        "Leave docs/BACKLOG.md out of this change: BL-1113 lands from the release thread's branch"
+        "Leave docs/BACKLOG.md out of this change: BL-1113 lands from the release thread's branch",
+        "The page also reminds you that processor and disk figures are still this PC's.",
+        "The result of Test only and Save and check now shows inside the form, under Encryption.",
+        "A failed MongoDB check now says what went wrong at the encryption step, and that your old connection keeps recording.",
+        "A save of another server that could not be written to the audit trail now says so.",
+        "A failed Redis save now says what went wrong at the encryption step, that nothing was saved, and that your old connection keeps recording.",
+        "The result of a Redis check now says which encryption it used.",
+        "Long names are shortened on screen. Hover over a name to read all of it.",
+        "The Encryption choice on the Redis and MongoDB forms now looks like the approved design.",
+        "Every program (up to 600 per reading) is now one pick in the Recorder's What to record list, with its cost of about 490 MB a day shown first.",
+        "BL-1040: Blackbox status screen matches its approved prototype (Encryption, restart state, levels, doctor knock-on deviations)",
+        "e2e: fix the three red doctor specs on develop (BBDOC-3 stub race, BBDOC-5 cancelled, BBDOC-14 Escape)",
+        "Release check: BL-1100 no longer tagged backend only; BL-1018 test titles carry the id"
       ]
     },
     {
