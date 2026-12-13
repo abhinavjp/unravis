@@ -3,11 +3,7 @@
   "else": {
     "required": [
       "resultId",
-      "sourceId",
-      "controller",
-      "action",
-      "kind",
-      "outcome",
+      "order",
       "query",
       "rows",
       "nextCursor",
@@ -73,6 +69,13 @@
     "note": {
       "type": "string"
     },
+    "order": {
+      "enum": [
+        "newest",
+        "oldest"
+      ],
+      "type": "string"
+    },
     "outcome": {
       "type": "string"
     },
@@ -105,6 +108,9 @@
         "array",
         "null"
       ]
+    },
+    "state": {
+      "type": "string"
     },
     "tool": {
       "const": "audit_get_requests",
