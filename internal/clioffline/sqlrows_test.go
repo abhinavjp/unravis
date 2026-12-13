@@ -71,7 +71,12 @@ func TestSQLGroupNamesAreTheThreeOfTheChart(t *testing.T) {
 			t.Errorf("%s", g)
 		}
 	}
-	for _, g := range []string{"", "sqlHost", "sqlDmv.", "sqlDmv.other", "SQLDMV"} {
+	for _, g := range blackbox.SQLExtraSelectors() { // the sub-selectors of the SQL extras (GAP-10)
+		if !IsSQLGroup(g) || !strings.Contains(strings.Join(OpsGroupNames(), ","), g) {
+			t.Errorf("%s is not a SQL group", g)
+		}
+	}
+	for _, g := range []string{"", "sqlHost", "sqlDmv.", "sqlDmv.other", "SQLDMV", "sqlDmv.mem", "memory"} {
 		if IsSQLGroup(g) {
 			t.Errorf("%q must not be a SQL group", g)
 		}

@@ -138,6 +138,9 @@ type simRec struct {
 	// SQL adds the SQL service's sample files (requests, waits, schedulers, memory grants, tempdb, file stalls,
 	// availability-group state). SQLLocked answers them as a folder this account may not read.
 	SQL, SQLLocked bool
+	// SQLExtras adds the SQL extras to those files (memory, memory grants, workers, sessions, transactions, pending I/O, latches, pools,
+	// availability queues, performance counters), the Everything profile's lines. None of them is a real reading.
+	SQLExtras bool
 	// IIS adds the IIS request-log rows (three sites) and the http queue rows (three pools) to every sample, with one
 	// stretch of each state the charts can show (see simIISRows).
 	IIS bool
@@ -273,7 +276,7 @@ func (r simRec) build() *simBB {
 	}
 	bb.man = m
 	if r.SQL && len(times) > 0 {
-		bb.sqlFiles = simSQLFiles(times[0], times[len(times)-1], r.CPU)
+		bb.sqlFiles = simSQLFiles(times[0], times[len(times)-1], r.CPU, r.SQLExtras)
 		bb.sqlLocked = r.SQLLocked
 	}
 	now := r.Now

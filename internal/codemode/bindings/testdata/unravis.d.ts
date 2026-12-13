@@ -1,4 +1,4 @@
-// schema_sha256: c2e522a8f89d08641a55cce7d6d61deb338cc33d83ca9832e21ee7f3ad85ecb9
+// schema_sha256: df9523aa3760a39ccbab8f057ff231c9d0b514b3bfabd7f0e8400563dc34c99c
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2068,18 +2068,34 @@ declare namespace unravis {
      * site with no readings in the window is refused with the ids of the sites that have readings. With
      * plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. Use
      * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs
-     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http is
-     * HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits
-     * (current count and per-second rate), where recorded; it has one set of lines per app pool, named by
-     * the pool. redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB
-     * operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes,
-     * rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned.
-     * Row-level slow-log and operation lists are not part of them (blackbox_get_events serves the slow
-     * Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A
-     * group the recorder did not read in the window has no lines. processes adds the per-process lists.
+     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. Memory and
+     * pressure of the SQL Server service, read from what its recorder wrote, as numbers only (no query
+     * text, login, host, program or database name; a reading the service did not take is absent, never 0):
+     * sqlDmv.memory (how much memory SQL Server holds and what is left on the machine, what its memory
+     * clerks use, and the memory grants queries ask for and wait on), sqlDmv.pressure (worker threads
+     * running, runnable or waiting, sessions and open transactions with the oldest age in seconds, pending
+     * disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools: memory used against
+     * target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), sqlDmv.agDetail
+     * (availability group send and redo queues and rates per database), sqlDmv.perfBuffer (page life
+     * expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages),
+     * sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection
+     * memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes,
+     * scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks,
+     * longest transaction, tempdb free space, version store) and sqlDmv.perfDatabases (transactions, log
+     * use, log flushes and log growths, overall and per database). Counters that count things (batch
+     * requests, lock waits) give the count in each interval. They are drawn only when asked for, and the
+     * busiest clerks, latch classes, pools and databases get lines of their own. http is HTTP.sys queues,
+     * total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count
+     * and per-second rate), where recorded; it has one set of lines per app pool, named by the pool.
+     * redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL
+     * error log and extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1
+     * flags that are numbers); text such as names, addresses and messages is never returned. Row-level
+     * slow-log and operation lists are not part of them (blackbox_get_events serves the slow Redis
+     * commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group
+     * the recorder did not read in the window has no lines. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | string)[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | string)[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that
@@ -3901,9 +3917,27 @@ declare namespace unravis {
      * The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network,
      * procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory
      * grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits,
-     * one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample).
-     * The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the
-     * sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an
+     * one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample),
+     * and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer,
+     * sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking and sqlDmv.perfDatabases (what each
+     * holds: Memory and pressure of the SQL Server service, read from what its recorder wrote, as numbers
+     * only (no query text, login, host, program or database name; a reading the service did not take is
+     * absent, never 0): sqlDmv.memory (how much memory SQL Server holds and what is left on the machine,
+     * what its memory clerks use, and the memory grants queries ask for and wait on), sqlDmv.pressure
+     * (worker threads running, runnable or waiting, sessions and open transactions with the oldest age in
+     * seconds, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools:
+     * memory used against target, requests waiting, CPU time, memory grant timeouts and out-of-memory
+     * counts), sqlDmv.agDetail (availability group send and redo queues and rates per database),
+     * sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy
+     * write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer
+     * and connection memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked
+     * processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits,
+     * deadlocks, longest transaction, tempdb free space, version store) and sqlDmv.perfDatabases
+     * (transactions, log use, log flushes and log growths, overall and per database). Counters that count
+     * things (batch requests, lock waits) give the count in each interval. They are drawn only when asked
+     * for, and the busiest clerks, latch classes, pools and databases get lines of their own.). The SQL
+     * groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv
+     * prefix, and read the SQL service files, which the reader can open only when it runs as an
      * administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu,
      * memory, disk and network. An unknown name is refused.
      * [maxItems 4]
