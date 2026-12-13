@@ -53,9 +53,31 @@
           "at": "2026-12-13T18:05:39.006Z",
           "note": "completeness check could not run: spawnSync C:\\Program Files\\nodejs\\node.exe ETIMEDOUT",
           "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:99fa9dd"
+          ],
+          "rev": "99fa9dd43939e7c6209c2a062c4ec222da2cf8db",
+          "at": "2026-12-13T18:06:29.323Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:99fa9dd"
+          ],
+          "rev": "99fa9dd43939e7c6209c2a062c4ec222da2cf8db",
+          "at": "2026-12-13T18:07:27.325Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-13T18:05:39.006Z"
+      "updatedAt": "2026-12-13T18:07:27.325Z"
     },
     "review": {
       "status": "pending",
@@ -125,6 +147,18 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: error"
+    },
+    {
+      "at": "2026-12-13T18:06:29.323Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:07:27.325Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
