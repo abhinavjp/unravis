@@ -192,7 +192,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               installed, the answer ends with a "Next:" line (and --json has a
               next field) saying what to do. If the service was deleted while
               still running, --json sets markedForDelete and "Next:" says to
-              stop it with sc.exe stop and reinstall. Options: --folder <dir> --json`,
+              stop it with net stop and reinstall. Options: --folder <dir> --json`,
 	"doctor": `  doctor      Read-only: check every dependency of the recorder on this machine
               (elevation, services, recording, settings, SQL service/reader/port/record,
               Mongo, Redis, program folder rights, leftovers) and print the real

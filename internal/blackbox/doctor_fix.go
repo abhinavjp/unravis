@@ -443,7 +443,7 @@ func sqlBlockedResult(spec FixSpec, reason string) FixResult {
 		r.Next = "Check the SQL reader status below."
 	case "marked-for-delete":
 		r.Say = "Windows is still removing the SQL reader service. Stop it first before changing it."
-		r.Next = "Stop the service with sc.exe stop " + SQLServiceName + " as administrator, then install it again."
+		r.Next = "Stop the service with net stop " + SQLServiceName + " as administrator, then install it again."
 	default:
 		r.Reason = "sql-state-unknown"
 		r.Say = "Unravis could not read the current SQL reader state, so it will not change it."
@@ -480,10 +480,10 @@ func blockedResult(spec FixSpec, reason string) FixResult {
 	case "marked-for-delete":
 		if spec.Action == FixRepairSQLService {
 			r.Say = "Windows is still removing the SQL reader service. Stop it first before changing it."
-			r.Next = "Stop the service with sc.exe stop " + SQLServiceName + " as administrator, then install it again."
+			r.Next = "Stop the service with net stop " + SQLServiceName + " as administrator, then install it again."
 		} else {
 			r.Say = "Windows is still removing the Blackbox recorder service. Stop it first before changing it."
-			r.Next = "Stop the service with sc.exe stop " + ServiceName + " as administrator, then install it again."
+			r.Next = "Stop the service with net stop " + ServiceName + " as administrator, then install it again."
 		}
 	default:
 		r.Reason = "state-unknown"

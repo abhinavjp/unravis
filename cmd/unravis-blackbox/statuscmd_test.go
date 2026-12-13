@@ -439,9 +439,9 @@ func (s *fm014DetailSvc) ServiceDetail(string) (blackbox.ServiceDetail, error) {
 }
 
 // FM-014: running service marked for deletion keeps state=running, sets markedForDelete=true,
-// and prints a Next line telling the operator to sc.exe stop and install.
+// and prints a Next line telling the operator to net stop and install.
 func TestFM014StatusMarkedForDelete(t *testing.T) {
-	const wantNext = `Windows is removing the recorder's service and it is still running: stop it with "sc.exe stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
+	const wantNext = `Windows is removing the recorder's service and it is still running: stop it with "net stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
 	dir, last := statusFolder(t)
 	r := statusRig(t, last)
 	r.svc.state = blackbox.SvcRunning

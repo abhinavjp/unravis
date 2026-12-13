@@ -214,7 +214,7 @@ func statusNext(st blackbox.SvcState, err error, markedForDelete bool) string {
 		return ""
 	}
 	if markedForDelete {
-		return `Windows is removing the recorder's service and it is still running: stop it with "sc.exe stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
+		return `Windows is removing the recorder's service and it is still running: stop it with "net stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
 	}
 	switch st {
 	case blackbox.SvcStopped:
