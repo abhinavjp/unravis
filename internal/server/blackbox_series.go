@@ -2,8 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -382,6 +384,9 @@ func (b *bbBuckets) walkEntity(prefix string, t time.Time, v any, entity bool) {
 	case float64:
 		b.addTier(prefix, bbKeyTier(prefix, entity), t, x)
 	case map[string]any:
+		if prefix == "http" {
+			x = bbFoldHTTPPoolNames(x)
+		}
 		for k, child := range x {
 			if bbSeriesSkip[k] {
 				continue
@@ -442,6 +447,53 @@ func (b *bbBuckets) walkEntity(prefix string, t time.Time, v any, entity bool) {
 			}
 		}
 	}
+}
+
+// bbFoldHTTPPoolNames gives each APP_POOL_WAS row (http.pools) the spelling of the HTTP.sys queue row (http.queues) of
+// the same pool when the two differ only in letter case, so one pool is one set of http.<pool> lines (review R-19). The
+// two counter objects name the same pool and Windows compares pool names without regard to case; which spelling each
+// object reports is not verified. A pool with no queue row keeps its own spelling. The input is not changed: the pools
+// list is copied when a row is renamed.
+func bbFoldHTTPPoolNames(x map[string]any) map[string]any {
+	queues, _ := x["queues"].([]any)
+	pools, _ := x["pools"].([]any)
+	if len(queues) == 0 || len(pools) == 0 {
+		return x
+	}
+	spell := make(map[string]string, len(queues))
+	for _, q := range queues {
+		if o, ok := q.(map[string]any); ok {
+			if n, ok := o["pool"].(string); ok && n != "" {
+				if _, seen := spell[strings.ToLower(n)]; !seen {
+					spell[strings.ToLower(n)] = n
+				}
+			}
+		}
+	}
+	var out []any
+	for i, p := range pools {
+		o, ok := p.(map[string]any)
+		if !ok {
+			continue
+		}
+		n, _ := o["pool"].(string)
+		want, has := spell[strings.ToLower(n)]
+		if !has || want == n {
+			continue
+		}
+		if out == nil {
+			out = slices.Clone(pools)
+		}
+		c := maps.Clone(o)
+		c["pool"] = want
+		out[i] = c
+	}
+	if out == nil {
+		return x
+	}
+	y := maps.Clone(x)
+	y["pools"] = out
+	return y
 }
 
 // bbPartialFlags are the flags that say a sum covered only some of what it adds up. Other "truncated" flags
