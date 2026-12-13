@@ -1,0 +1,29 @@
+{
+ "total": 929,
+ "byTrace": {
+  "one-off": 26,
+  "partial": 70,
+  "delivered-untraced": 57,
+  "shipped-unverified": 272,
+  "disputed": 4,
+  "shipped": 35,
+  "untracked-not-found": 12,
+  "deferred": 38,
+  "rejected-by-owner": 5,
+  "missing": 360,
+  "blocked": 5,
+  "superseded": 1,
+  "closed-without-code": 37,
+  "merged-not-released": 7
+ },
+ "byStatus": {
+  "built": 390,
+  "planned": 108,
+  "deferred": 10,
+  "unapproved": 420,
+  "blocked": 1
+ },
+ "ownerStatements": 634,
+ "rules": 208,
+ "latest": 90
+}

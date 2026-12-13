@@ -1,6 +1,6 @@
 # Contract: keeper-handover
 
-Prototype file: `prototype/keeper-handover/mongo-login-handover-PROTOTYPE.html` (git-ignored; copy on nachi's Desktop and in the main checkout's `prototype/keeper-handover/`)
+Prototype file: `docs/prototypes/keeper-handover/mongo-login-handover-PROTOTYPE.html` (committed 13 Dec 2026; the same file was kept git-ignored under `prototype/keeper-handover/` until then)
 Approved by nachi: 7 Dec 2026 18:53 UTC (the wording-only fix round that followed is listed in `docs/prototypes/reviews/keeper-handover-triage.md`)
 Research and reviews: `docs/prototypes/research/elevate-on-demand-dialog.md`, `docs/prototypes/reviews/keeper-handover-*.md`
 
