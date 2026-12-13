@@ -22,6 +22,10 @@ func (b *Bridge) activity(ctx context.Context, raw json.RawMessage) (any, error)
 		// reveal which user ids exist. (The input type accepts it although the published schema does not list it.)
 		return nil, codedWire(CodeInvalidArguments, WirePermissionRequired, "The userId filter is not available: "+b.noIdentifiers()+" User ids are hidden, and filtering on them would reveal them")
 	}
+	if input.Operation != "" && b.suppressing() {
+		// A host that hides small counts must not be able to ask for one API at a time: the filter would show the calls of a group that is hidden.
+		return nil, codedWire(CodeInvalidArguments, WirePermissionRequired, "The operation filter is not available to a host that hides small counts: it would show the calls of one API at a time.")
+	}
 	if _, err := audit.ActivityQuery(input); err != nil {
 		return nil, err
 	}

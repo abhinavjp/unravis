@@ -42,6 +42,20 @@ const sortImpact = "impact"
 // DefaultSort ranks comparison groups by the screen's Extra waiting (audit.Comparison.ImpactMs).
 const DefaultSort = sortImpact
 
+// groupStateMatches is the screen's scope of the group table: a comparison state, or slower (the p95 is above the reference's) or
+// unavailable (the group cannot be compared).
+func groupStateMatches(row audit.Comparison, state string) bool {
+	switch state {
+	case "":
+		return true
+	case "slower":
+		return row.P95Ratio != nil && *row.P95Ratio > 1
+	case "unavailable":
+		return row.State != "compared"
+	}
+	return row.State == state
+}
+
 var groupSorts = []string{sortImpact, "p95_delta_ms", "p95_ratio", "current_count"}
 
 func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) {
@@ -49,7 +63,7 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 		return nil, errors.New("offset must be non-negative, limit 1–100, search at most 200 bytes")
 	}
 	switch args.State {
-	case "", "compared", "missing_current", "missing_reference", "insufficient_data", "undefined_baseline":
+	case "", "compared", "missing_current", "missing_reference", "insufficient_data", "undefined_baseline", "slower", "unavailable":
 	default:
 		return nil, errors.New("unknown comparison state")
 	}
@@ -61,7 +75,7 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 	}
 	filtered := make([]audit.Comparison, 0, len(rows))
 	for _, row := range rows {
-		if args.State != "" && row.State != args.State {
+		if !groupStateMatches(row, args.State) {
 			continue
 		}
 		if !strings.Contains(strings.ToLower(row.Controller+"."+row.Action+" "+row.SourceID+" "+row.Kind+" "+row.Outcome), strings.ToLower(args.Search)) {
@@ -130,6 +144,16 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.activity(ctx, raw)
 	case "audit_get_patterns":
 		return b.patterns(ctx, raw)
+	case "audit_get_daily":
+		return b.daily(ctx, raw)
+	case "audit_get_hourgrid":
+		return b.hourgrid(ctx, raw)
+	case "audit_get_endpoint_daily":
+		return b.endpointDaily(ctx, raw)
+	case "audit_get_operations":
+		return b.operations(ctx, raw)
+	case "audit_get_stall_minutes":
+		return b.stallMinutes(ctx, raw)
 	case "audit_get_guide":
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err
