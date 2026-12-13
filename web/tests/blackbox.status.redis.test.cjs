@@ -67,9 +67,9 @@ test('a recorder that reports Redis shows the card even when its settings hold n
   assert.equal(c.word, 'Recording'); assert.equal(c.sub, 'Port 6379, Standard set'); assert.equal(c.change, 'redis');
   const unread = card(pc({ redisState: 'ok', settings: undefined }));
   assert.equal(unread.sub, ''); assert.equal(unread.change, undefined, 'Change needs the settings');
-  // Nothing reported and no block: no card, as before.
-  assert.equal(card(pc({ settings: { name: 'web-a', targets: [] } })), undefined);
-  assert.equal(card(pc({ redisState: 'unknown', settings: { name: 'web-a', targets: [] } })), undefined);
+  // Nothing reported and no block: Not set up (rc.90), never a missing card.
+  assert.equal(card(pc({ settings: { name: 'web-a', targets: [] } })).word, 'Not set up');
+  assert.equal(card(pc({ redisState: 'unknown', settings: { name: 'web-a', targets: [] } })).word, 'Not set up');
 });
 
 test('the new copy passes the copy lint', () => {
