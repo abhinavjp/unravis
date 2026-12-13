@@ -2189,25 +2189,76 @@ function Save-ReleaseRunLogs([string]$Repo, [string]$Dir, [string]$AuditPath, [s
     } catch {}
 }
 
-# The Playwright specs the completeness check runs start a demo app (tools/e2e/support/launcher.ts reads UNRAVIS_EXE, else a fixed path
-# on one PC that a release work tree never has), so every spec failed with "The demo exe is missing" and the rc.80 release stopped at Preflight.
-# Build the demo from the tree being released (go build ./cmd/audit-explorer, the same build the CI e2e job makes). A person's own
-# UNRAVIS_EXE that exists wins. $null when it cannot be built; the checker then reports what it finds, so this never makes a release pass.
-function Get-CompletenessDemoExe([string]$Root) {
-    if ($env:UNRAVIS_EXE -and (Test-Path -LiteralPath $env:UNRAVIS_EXE -PathType Leaf)) { return [string]$env:UNRAVIS_EXE }
-    if (-not (Test-Path -LiteralPath (Join-Path $Root 'cmd/audit-explorer') -PathType Container)) { return $null }
+# The generated web files (web/dist, cmd/unravis-setup/ui, cmd/unravis-lite/ui) are not committed fresh on develop (docs/pipeline/dist-on-promotion.md),
+# so a demo exe built straight from the tree embeds an old screen and the specs fail with false findings (rc.90). Build the web first.
+# $true when the web build ran and passed; $false when it could not run or failed. Separate so a test can replace it.
+function Invoke-CompletenessWebBuild([string]$Root) {
+    $web = Join-Path $Root 'web'
+    if (-not (Test-Path -LiteralPath (Join-Path $web 'package.json') -PathType Leaf)) { return $false }
+    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
+    $npx = Get-Command npx -ErrorAction SilentlyContinue
+    if (-not $node -or -not $npx) { return $false }
+    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        Push-Location -LiteralPath $web
+        try {
+            if (-not (Test-Path -LiteralPath (Join-Path $web 'node_modules') -PathType Container)) {
+                $npm = Get-Command npm -ErrorAction SilentlyContinue
+                if (-not $npm) { return $false }
+                $null = & $npm.Source ci --no-audit --no-fund 2>&1
+                if ($LASTEXITCODE -ne 0) { return $false }
+            }
+            $null = & $npx.Source vite build 2>&1
+            return ($LASTEXITCODE -eq 0)
+        } finally { Pop-Location }
+    } catch { return $false } finally { $ErrorActionPreference = $prevPref }
+}
+
+# go build of the demo exe. $true when $Exe exists afterwards. Separate so a test can replace it.
+function Invoke-CompletenessGoBuild([string]$Root, [string]$Exe) {
     $go = Get-Command go -CommandType Application -ErrorAction SilentlyContinue
-    if (-not $go) { return $null }
-    $dir = Join-Path $Root '.dev/completeness'
-    $exe = Join-Path $dir 'unravis-demo.exe'
+    if (-not $go) { return $false }
     $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     $code = 1
     try {
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Exe) | Out-Null
         Push-Location -LiteralPath $Root
-        try { $null = & $go.Source build -o $exe ./cmd/audit-explorer 2>&1; $code = $LASTEXITCODE } finally { Pop-Location }
+        try { $null = & $go.Source build -o $Exe ./cmd/audit-explorer 2>&1; $code = $LASTEXITCODE } finally { Pop-Location }
     } catch { $code = 1 } finally { $ErrorActionPreference = $prevPref }
-    if ($code -eq 0 -and (Test-Path -LiteralPath $exe -PathType Leaf)) { return $exe }
+    return ($code -eq 0 -and (Test-Path -LiteralPath $Exe -PathType Leaf))
+}
+
+# Put the generated web files back as they were, so `git status --porcelain` is clean again (the completeness pass cache refuses a dirty tree).
+function Restore-CompletenessGeneratedFiles([string]$Root) {
+    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $git) { return }
+    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        Push-Location -LiteralPath $Root
+        try {
+            foreach ($p in 'web/dist', 'cmd/unravis-setup/ui', 'cmd/unravis-lite/ui') { $null = & $git.Source checkout -- $p 2>&1 }
+            $null = & $git.Source clean -fdq -- web/dist 2>&1
+        } finally { Pop-Location }
+    } catch {} finally { $ErrorActionPreference = $prevPref }
+}
+
+# The Playwright specs the completeness check runs start a demo app (tools/e2e/support/launcher.ts reads UNRAVIS_EXE, else a fixed path
+# on one PC that a release work tree never has), so every spec failed with "The demo exe is missing" and the rc.80 release stopped at Preflight.
+# Build the demo from the tree being released: the web first (fresh embedded screens), then go build ./cmd/audit-explorer, then restore the
+# generated files. A person's own UNRAVIS_EXE that exists wins. $null when it cannot be built (a failed web step included: never stale web
+# files); the checker then reports what it finds, so this never makes a release pass.
+function Get-CompletenessDemoExe([string]$Root) {
+    if ($env:UNRAVIS_EXE -and (Test-Path -LiteralPath $env:UNRAVIS_EXE -PathType Leaf)) { return [string]$env:UNRAVIS_EXE }
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'cmd/audit-explorer') -PathType Container)) { return $null }
+    $exe = Join-Path (Join-Path $Root '.dev/completeness') 'unravis-demo.exe'
+    $ok = $false
+    try {
+        if (Test-Path -LiteralPath (Join-Path $Root 'web/package.json') -PathType Leaf) {
+            if (-not (Invoke-CompletenessWebBuild $Root)) { return $null }
+        }
+        $ok = [bool](Invoke-CompletenessGoBuild $Root $exe)
+    } catch { $ok = $false } finally { Restore-CompletenessGeneratedFiles $Root }
+    if ($ok -and (Test-Path -LiteralPath $exe -PathType Leaf)) { return $exe }
     return $null
 }
 

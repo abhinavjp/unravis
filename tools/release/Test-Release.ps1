@@ -382,6 +382,63 @@ try {
         Assert-That 'completeness: the verdict leaves UNRAVIS_EXE as it found it' (-not $env:UNRAVIS_EXE)
     }
     finally { if ($null -eq $savedUe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedUe } }
+    # Fresh web build before the demo exe: stubs replace the web and go steps; a temp git tree proves the order and that the tree ends clean.
+    $wbRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-webbuild-selftest-' + [guid]::NewGuid().ToString('N'))
+    $savedUe2 = $env:UNRAVIS_EXE
+    try {
+        Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue
+        foreach ($d in 'cmd/audit-explorer', 'web/dist', 'cmd/unravis-setup/ui', 'cmd/unravis-lite/ui') { New-Item -ItemType Directory -Force -Path (Join-Path $wbRoot $d) | Out-Null }
+        Set-Content -LiteralPath (Join-Path $wbRoot 'cmd/audit-explorer/main.go') -Value 'package main'
+        Set-Content -LiteralPath (Join-Path $wbRoot 'web/package.json') -Value '{}'
+        Set-Content -LiteralPath (Join-Path $wbRoot 'web/dist/index.html') -Value 'old'
+        Set-Content -LiteralPath (Join-Path $wbRoot 'cmd/unravis-setup/ui/index.html') -Value 'old'
+        Set-Content -LiteralPath (Join-Path $wbRoot 'cmd/unravis-lite/ui/index.html') -Value 'old'
+        Set-Content -LiteralPath (Join-Path $wbRoot '.gitignore') -Value '.dev/'
+        $g = { param($a) $null = & git -C $wbRoot @a 2>&1 }
+        & $g @('init', '-q'); & $g @('add', '-A'); & $g @('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'init')
+        $dirty = { (& git -C $wbRoot status --porcelain | Out-String).Trim() }
+        Assert-That 'completeness: the temp tree starts clean' ((& $dirty) -eq '') (& $dirty)
+        $script:wbLog = [System.Collections.Generic.List[string]]::new()
+        $script:wbWebOk = $true
+        $script:wbGoOk = $true
+        function Invoke-CompletenessWebBuild([string]$Root) {
+            $script:wbLog.Add('web')
+            Set-Content -LiteralPath (Join-Path $Root 'web/dist/index.html') -Value 'new'
+            Set-Content -LiteralPath (Join-Path $Root 'web/dist/new-asset.js') -Value 'new'
+            Set-Content -LiteralPath (Join-Path $Root 'cmd/unravis-setup/ui/index.html') -Value 'new'
+            return $script:wbWebOk
+        }
+        function Invoke-CompletenessGoBuild([string]$Root, [string]$Exe) {
+            $script:wbLog.Add('go')
+            if (-not $script:wbGoOk) { return $false }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Exe) | Out-Null
+            Set-Content -LiteralPath $Exe -Value 'exe'
+            return $true
+        }
+        $r = Get-CompletenessDemoExe $wbRoot
+        Assert-That 'completeness: the web is built before go build' (($script:wbLog -join ',') -eq 'web,go') ($script:wbLog -join ',')
+        Assert-That 'completeness: a built demo exe is returned' ($r -and (Test-Path -LiteralPath $r -PathType Leaf)) "$r"
+        Assert-That 'completeness: the tree is clean after a build' ((& $dirty) -eq '') (& $dirty)
+        $script:wbLog.Clear(); $script:wbWebOk = $false
+        Remove-Item -LiteralPath (Join-Path $wbRoot '.dev') -Recurse -Force -ErrorAction SilentlyContinue
+        $r = Get-CompletenessDemoExe $wbRoot
+        Assert-That 'completeness: a failed web step returns null and never runs go build' ($null -eq $r -and ($script:wbLog -join ',') -eq 'web') ($script:wbLog -join ',')
+        Assert-That 'completeness: the tree is clean after a failed web step' ((& $dirty) -eq '') (& $dirty)
+        $script:wbLog.Clear(); $script:wbWebOk = $true; $script:wbGoOk = $false
+        $r = Get-CompletenessDemoExe $wbRoot
+        Assert-That 'completeness: a failed go build returns null' ($null -eq $r -and ($script:wbLog -join ',') -eq 'web,go') ($script:wbLog -join ',')
+        Assert-That 'completeness: the tree is clean after a failed go build' ((& $dirty) -eq '') (& $dirty)
+        $script:wbLog.Clear()
+        $own2 = Join-Path $wbRoot 'own-demo.exe'; Set-Content -LiteralPath $own2 -Value 'x'
+        $env:UNRAVIS_EXE = $own2
+        $r = Get-CompletenessDemoExe $wbRoot
+        Assert-That 'completeness: an existing UNRAVIS_EXE runs no web build and no go build' ($r -eq $own2 -and $script:wbLog.Count -eq 0) ($script:wbLog -join ',')
+    }
+    finally {
+        if ($null -eq $savedUe2) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedUe2 }
+        . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')   # put the real functions back
+        if (Test-Path -LiteralPath $wbRoot) { Remove-Item -LiteralPath $wbRoot -Recurse -Force -ErrorAction SilentlyContinue }
+    }
     foreach ($f in 'Promote-Develop.ps1', 'Release.ps1', 'Prepare-WhatsNew.ps1', 'Invoke-RcSlot.ps1') {
         $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
         $hit = if ($f -eq 'Invoke-RcSlot.ps1') { $text -match 'PromoteCompletenessExit' } else { $text -match 'Get-CompletenessVerdict' }
