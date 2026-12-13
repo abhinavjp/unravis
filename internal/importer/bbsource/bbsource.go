@@ -63,12 +63,15 @@ const (
 	GapPartialSum   = "A TCP figure that the recorder marked as covering only some network adapters is left out, not shown as a machine-wide total."
 	GapRedisEdges   = "Redis figures that need an earlier sample (a CPU rate, a restart read from the uptime) are not shown for the first sample of a file, " +
 		"and a slow command or latency spike from more than five minutes before the first sample of a file is left out of it (the file before it holds it)."
+	// GapGarnet says why some Redis figures are absent when the server is Garnet (research F5).
+	GapGarnet = "The cache server is Garnet, which has no data for fork time, key evictions and expirations, CPU, blocked clients, " +
+		"allocator memory or RDB changes: those figures are missing, not 0."
 	GapMongo = "MongoDB figures that are a rate per second are not shown for the first sample after the recorder starts or the MongoDB server restarts, " +
 		"and a figure the MongoDB account was not allowed to read is left out; no operation, query or document text is recorded."
 	GapSQLInstance   = "A SQL Server log entry of a Blackbox recording does not say which SQL Server instance it came from."
 	GapDumpsExisting = "A dump file that already existed more than five minutes before the first sample of a file is not shown as an event of that file."
 	GapRecorderLoss  = "The recorder marked part of its event log, SQL log or dump readings as cut, unreadable or lost; the timeline shows only what was kept."
-	GapNoProvider    = "A Blackbox event log entry carries no provider name, so it is shown as a plain event and never as a recognised service or application-pool event."
+	GapNoProvider    = "A Blackbox event log entry carries no provider code (a recording made before the code existed, or a code this version does not know), so it is shown as a plain event and never as a recognised service or application-pool event."
 	GapNoHostName    = "A Blackbox recording holds no machine name; its events are filed under the host that was picked."
 	GapIntervalGuess = "The recording interval is taken from the spacing of the neighbouring samples in this file; the file does not state it."
 	GapFileEdges     = "Gaps are judged inside one file: a hole at the start or the end of a file, or a missing hourly file, is not shown as a gap."
@@ -103,7 +106,7 @@ func (*imp) AllowedAttrs() map[string]bool {
 	return map[string]bool{"object": true, "counter": true, "instance": true, "sqlinstance": true, "intervals": true, "log": true, "error_number": true, "sql_severity": true,
 		"metric": true, "process": true, "pid": true, "role": true, "command": true, "id": true, "event": true,
 		"op": true, "ns": true, "waitingForLock": true, "numYields": true, "planSummary": true,
-		"service": true, "state": true}
+		"service": true, "state": true, "provider": true, "meaning": true, "reason": true}
 }
 
 func (*imp) DefaultLimits() importer.Limits {
@@ -164,6 +167,10 @@ type line struct {
 	VM          json.RawMessage `json:"vm"`
 	DiskCPU     json.RawMessage `json:"diskCpu"`
 	Procs       json.RawMessage `json:"procs"`
+	// Process starts and exits since the previous read, and the started image names (research C20, procs.go).
+	ProcStarts     *float64        `json:"procStarts"`
+	ProcExits      *float64        `json:"procExits"`
+	ProcStartNames json.RawMessage `json:"procStartNames"`
 }
 
 // figure is one number of a sample and how the timeline names it. The names are the Windows counter names, so a recording
@@ -367,6 +374,9 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 	if nt.redisSeen {
 		acc.Gap(GapRedisEdges)
 	}
+	if nt.garnetSeen {
+		acc.Gap(GapGarnet)
+	}
 	if nt.mongoSeen {
 		acc.Gap(GapMongo)
 	}
@@ -379,7 +389,7 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 	if nt.procsSeen {
 		acc.Gap(GapProcs)
 	}
-	if nt.eventsSeen {
+	if nt.noProvider {
 		acc.Gap(GapNoProvider)
 	}
 	if nt.recorderLoss {
@@ -438,6 +448,13 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		pe, pbad := procEvents(l.Procs, t, no, opts, host, notes)
 		evs = append(evs, pe...)
 		if pbad {
+			bad = importer.ReasonBadNumber
+		}
+	}
+	if l.ProcStarts != nil || l.ProcExits != nil || len(l.ProcStartNames) > 0 {
+		ce, cbad := procChurnEvents(l, t, no, opts, host, notes)
+		evs = append(evs, ce...)
+		if cbad {
 			bad = importer.ReasonBadNumber
 		}
 	}

@@ -128,6 +128,10 @@ func (w *winSource) Host() (HostSample, error) {
 		return HostSample{}, err
 	}
 	h.CommittedBytes = uint64(pi.CommitTotal) * uint64(pi.PageSize)
+	// Same PERFORMANCE_INFORMATION read, no new call (PK-COUNTERS C15/C17).
+	// https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-performance_information
+	h.CommitLimitBytes = uint64(pi.CommitLimit) * uint64(pi.PageSize)
+	h.Handles, h.Processes, h.Threads = pi.HandleCount, pi.ProcessCount, pi.ThreadCount
 	return h, nil
 }
 

@@ -81,7 +81,7 @@ func TestRenderEventRowReadsARealRecord(t *testing.T) {
 		t.Skip("Application log is empty")
 	}
 	defer procEvtClose.Call(hs[0])
-	paths := [...]*uint16{renderPathEventID, renderPathLevel, renderPathTime, renderPathRecordID}
+	paths := renderPaths
 	ctx, _, e := procEvtCreateContext.Call(uintptr(len(paths)), uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues)
 	if ctx == 0 {
 		t.Fatalf("EvtCreateRenderContext: %v", e)
@@ -126,5 +126,37 @@ func TestEventsResubscribePathsOnTheSystemLog(t *testing.T) {
 	}
 	if id, ok := src.newestID(); !ok || id == 0 {
 		t.Fatalf("newestID = %d, %v", id, ok)
+	}
+}
+
+// The event service must accept the generated structured query for every
+// channel: a query it judges too deep or too large fails with "The specified
+// query is invalid" (15001) and would leave the channel blind.
+func TestEventsSubscribeQueryAcceptedByTheEventLog(t *testing.T) {
+	if err := eventsSupported(); err != nil {
+		t.Skipf("wevtapi not available: %v", err)
+	}
+	// Every form, the fallbacks included (R-10): a fallback the service refuses would be no fallback.
+	for _, ch := range eventsChannels {
+		for _, form := range eventsQueryForms {
+			qp, err := windows.UTF16PtrFromString(eventsQuery(ch.num, form))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A structured XML query ignores the path argument; the flat XPath needs the channel.
+			var path uintptr
+			if form == eventsQueryFlat {
+				np, err := windows.UTF16PtrFromString(ch.name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				path = uintptr(unsafe.Pointer(np))
+			}
+			q, _, e := procEvtQuery.Call(0, path, uintptr(unsafe.Pointer(qp)), evtQueryChannelPath)
+			if q == 0 {
+				t.Fatalf("EvtQuery refused the %s %s subscription query: %v", ch.name, form.code(), e)
+			}
+			procEvtClose.Call(q)
+		}
 	}
 }

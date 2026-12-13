@@ -56,6 +56,9 @@ type GroupDeps struct {
 	// IISLogSites lists the IIS site log folders the iisLog group reads. Optional: nil reads applicationHost.config the way
 	// the sources manifest does. A test gives a fake list so nothing reads the machine.
 	IISLogSites func() IISLogDiscovery
+	// Event records one manifest event (Store.Event). Optional: nil records nothing. The events group uses it to note a
+	// fallback subscription query (EventEventsQueryFallback).
+	Event func(kind, detail string)
 }
 
 // Group is one counter group with at most one read in flight.
