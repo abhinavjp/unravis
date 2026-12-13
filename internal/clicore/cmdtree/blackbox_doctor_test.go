@@ -61,7 +61,7 @@ func TestBlackboxDoctorHelpIsSelfDocumenting(t *testing.T) {
 	}
 }
 
-// Drift test: formatBlackboxDoctorText must match formatDoctorText in cmd/unravis-blackbox/doctorcmd.go byte for byte.
+// Drift test: formatBlackboxDoctorText with no plan must match formatDoctorText in cmd/unravis-blackbox/doctorcmd.go byte for byte.
 func TestBlackboxDoctorFormatMatchesDoctorCmd(t *testing.T) {
 	checks := []bbDoctorCheck{
 		{ID: "elevation", State: "ok", Say: "Running as administrator."},
@@ -81,7 +81,7 @@ func TestBlackboxDoctorFormatMatchesDoctorCmd(t *testing.T) {
 		"[?] leftovers: mystery - Unknown state.\n" +
 		"Verdict: failing"
 
-	got := formatBlackboxDoctorText(checks, "failing")
+	got := formatBlackboxDoctorText(checks, nil, "failing")
 	if got != want {
 		t.Errorf("drift from formatDoctorText:\ngot:\n%s\nwant:\n%s", got, want)
 	}
@@ -232,5 +232,44 @@ func TestBlackboxDoctorJSONAndArgs(t *testing.T) {
 	ops := o.opsSeen()
 	if len(ops) == 0 || ops[0]["op"] != "blackbox.doctor" {
 		t.Errorf("opsSeen: %v", ops)
+	}
+}
+
+// BL-1107: verifies blackbox doctor prints the plan sentence before Verdict when plan is non-empty.
+func TestBL1107DoctorPlanOutput(t *testing.T) {
+	bbClock.freeze(t)
+	backend := &bbDoctorFakeBackend{
+		reply: map[string]any{
+			"supported": true,
+			"version":   "1.0.0",
+			"at":        "2026-12-11T16:00:00Z",
+			"verdict":   "failing",
+			"checks": []map[string]any{
+				{
+					"id":     "host-service",
+					"state":  "fail",
+					"reason": "start-disabled",
+					"say":    "The UnravisBlackbox service is disabled.",
+				},
+			},
+			"plan": []map[string]any{
+				{"title": "Repair recorder service"},
+				{"title": "Start recorder"},
+			},
+		},
+	}
+	o := newOwner(t, backend)
+	r := o.run("blackbox", "doctor")
+	if r.code != 0 {
+		t.Fatalf("exit %d, want 0: %+v", r.code, r)
+	}
+	wantLine := "In the Unravis app (Check this PC), after you approve the Windows prompt, these can be run for you: Repair recorder service; Start recorder."
+	planIdx := strings.Index(r.out, wantLine)
+	verdictIdx := strings.Index(r.out, "Verdict: failing")
+	if planIdx < 0 {
+		t.Fatalf("output missing plan line %q:\n%s", wantLine, r.out)
+	}
+	if verdictIdx < 0 || planIdx > verdictIdx {
+		t.Errorf("plan line must appear before Verdict:\n%s", r.out)
 	}
 }

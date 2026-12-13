@@ -67,6 +67,7 @@ type BlackboxDoctorResult struct {
 	Say           string                `json:"say"`
 	Checks        []BlackboxDoctorCheck `json:"checks"`
 	DroppedChecks int                   `json:"droppedChecks,omitempty"`
+	Plan          []blackbox.PlanItem   `json:"plan"`
 	Text          string                `json:"text"`
 }
 
@@ -135,7 +136,14 @@ func bbDocFormatText(res BlackboxDoctorResult) string {
 			lines = append(lines, fmt.Sprintf("  %d. %s", i+1, step))
 		}
 	}
-	lines = append(lines, "Read-only check: nothing was started, stopped, installed, or changed.")
+	if len(res.Plan) > 0 {
+		titles := make([]string, len(res.Plan))
+		for i, p := range res.Plan {
+			titles[i] = p.Title
+		}
+		lines = append(lines, "In the Unravis app (Check this PC), after you approve the Windows prompt, these can be run for you: "+strings.Join(titles, "; ")+".")
+	}
+	lines = append(lines, "Read-only check: nothing was started, stopped, installed, or changed. Nothing in this tool can run a fix.")
 	return strings.Join(lines, "\n")
 }
 
@@ -203,6 +211,7 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	rawChecks := capSlice(in.Checks, bbDocMaxChecks)
 	checks := make([]BlackboxDoctorCheck, 0, len(rawChecks))
+	planInputs := make([]blackbox.PlanInput, 0, len(rawChecks))
 	dropped := 0
 	for _, c := range rawChecks {
 		if !bbDocAllowedIDs[c.ID] {
@@ -241,6 +250,10 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 			Say:    bbDocCleanText(entry.Say, bbDocMaxSay),
 			Fix:    fix,
 		})
+		planInputs = append(planInputs, blackbox.PlanInput{
+			CheckID: c.ID,
+			Fix:     fix,
+		})
 	}
 	version := ""
 	if bbDocVersionPattern.MatchString(in.Version) {
@@ -255,6 +268,10 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 	if in.Supported {
 		say = bbDocVerdictSay(verdict)
 	}
+	plan := blackbox.PlanFromChecks(planInputs)
+	if plan == nil {
+		plan = []blackbox.PlanItem{}
+	}
 	res := BlackboxDoctorResult{
 		Supported:     in.Supported,
 		Version:       version,
@@ -263,6 +280,7 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 		Say:           say,
 		Checks:        checks,
 		DroppedChecks: dropped,
+		Plan:          plan,
 	}
 	res.Text = bbDocFormatText(res)
 	return res, nil
