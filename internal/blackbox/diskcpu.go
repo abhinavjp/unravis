@@ -20,8 +20,13 @@ func diskCPUPaths() []string {
 		`\PhysicalDisk(*)\Split IO/Sec`,
 		`\System\Processor Queue Length`,
 		`\Processor(_Total)\% Privileged Time`,
-		`\Processor(_Total)\% DPC Time`,
-		`\Processor(_Total)\% Interrupt Time`,
+		// PK-COUNTERS C13: the DPC and interrupt counters are read for every processor (the wildcard includes _Total, which
+		// still feeds dpcPct/interruptPct), and % Processor Time per processor is added, so the busiest single core is seen
+		// even when the machine total looks idle. Only the maxima are recorded (3 numbers), never a row per core. Adds
+		// 3N+1 counter handles on an N-processor host to the query this group already collects (no new query).
+		`\Processor(*)\% DPC Time`,
+		`\Processor(*)\% Interrupt Time`,
+		`\Processor(*)\% Processor Time`,
 		`\Processor Information(_Total)\% Processor Utility`,
 		`\Processor Information(_Total)\% Processor Performance`,
 		`\System\Context Switches/sec`,
@@ -109,9 +114,39 @@ func diskCPUSpecs(paths []string) []CounterSpec {
 			specs = append(specs, CounterSpec{Path: p, Field: "perfPct", Kind: KindPDHRate})
 		case p == `\System\Context Switches/sec`:
 			specs = append(specs, CounterSpec{Path: p, Field: "ctxSwitches", Kind: KindPDHRate})
+		default:
+			// One processor's % Processor Time / % DPC Time / % Interrupt Time: a cooked percentage like the totals above. Keyed
+			// by the full path; Collect keeps only the maximum. The _Total % Processor Time has no spec (the host CPU line
+			// already carries the machine total).
+			if _, counter, ok := cpuCoreCounter(p); ok && counter != "" {
+				specs = append(specs, CounterSpec{Path: p, Field: p, Kind: KindPDHRate})
+			}
 		}
 	}
 	return specs
+}
+
+// cpuCoreCounterNames maps the per-processor counters to the CPUSplit maximum they feed.
+var cpuCoreCounterNames = map[string]string{
+	"% Processor Time": "maxCorePct",
+	"% DPC Time":       "maxCoreDpcPct",
+	"% Interrupt Time": "maxCoreInterruptPct",
+}
+
+// cpuCoreCounter splits an expanded `\Processor(<n>)\<counter>` path into the processor instance and the CPUSplit field it
+// feeds. The _Total instance is not a core: ok is false for it.
+func cpuCoreCounter(path string) (inst, field string, ok bool) {
+	const prefix = `\Processor(`
+	if !strings.HasPrefix(path, prefix) {
+		return "", "", false
+	}
+	rest := path[len(prefix):]
+	i := strings.Index(rest, `)\`)
+	if i < 0 || rest[:i] == "_Total" {
+		return "", "", false
+	}
+	field, ok = cpuCoreCounterNames[rest[i+2:]]
+	return rest[:i], field, ok
 }
 
 // diskInstanceCounter splits an expanded disk path into instance and counter.
@@ -148,7 +183,14 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	byDisk := make(map[string]*DiskSplit)
 	var total DiskTotal
 	haveTotal := false
+	coreMax := map[string]float64{}
 	for field, v := range out {
+		if _, f, ok := cpuCoreCounter(field); ok {
+			if m, seen := coreMax[f]; !seen || v > m {
+				coreMax[f] = v
+			}
+			continue
+		}
 		inst, counter, ok := diskInstanceCounter(field)
 		if !ok {
 			continue
@@ -227,6 +269,13 @@ func (g *diskCPUGroup) Collect(now time.Time, _ float64) (any, error) {
 	if v, ok := out["ctxSwitches"]; ok {
 		cpu.ContextSwitchesPerSec = diskF64(v)
 		have = true
+	}
+	// The busiest single processor (C13). Absent until at least one processor has two baselines; never 0 by default.
+	for f, dst := range map[string]**float64{"maxCorePct": &cpu.MaxCorePct, "maxCoreDpcPct": &cpu.MaxCoreDPCPct, "maxCoreInterruptPct": &cpu.MaxCoreInterruptPct} {
+		if v, ok := coreMax[f]; ok {
+			*dst = diskF64(v)
+			have = true
+		}
 	}
 	if have {
 		grp.CPU = &cpu

@@ -7,6 +7,21 @@ type HTTPGroup struct {
 	ApplicationQueueRequests     *float64    `json:"applicationQueueRequests,omitempty"`
 	BlockedAsyncIORequests       *float64    `json:"blockedAsyncIORequests,omitempty"`
 	BlockedAsyncIORequestsPerSec *float64    `json:"blockedAsyncIORequestsPerSec,omitempty"`
+	// Pools are the app pools' Windows Process Activation Service counters (APP_POOL_WAS, PK-COUNTERS C18), every pool on
+	// the host, whether or not it is selected or running.
+	Pools []AppPoolWAS `json:"pools,omitempty"`
+}
+
+// AppPoolWAS is one app pool as WAS sees it. State is Windows' own number (3 is commonly "running"); the totals count
+// since WAS last started, so a step up is one more recycle or failure. Absent when not read, never 0.
+type AppPoolWAS struct {
+	Pool                  string   `json:"pool"`
+	State                 *float64 `json:"poolState,omitempty"`
+	WorkerProcesses       *float64 `json:"workerProcesses,omitempty"`
+	WorkerFailures        *float64 `json:"workerFailures,omitempty"`
+	WorkerStartupFailures *float64 `json:"workerStartupFailures,omitempty"`
+	Recycles              *float64 `json:"poolRecycles,omitempty"`
+	WorkerPingFailures    *float64 `json:"workerPingFailures,omitempty"`
 }
 
 type HTTPQueue struct {
@@ -75,6 +90,12 @@ type CPUSplit struct {
 	// ran slower than normal (power saving or heat); above 100 it boosted.
 	PerfPct               *float64 `json:"perfPct,omitempty"`
 	ContextSwitchesPerSec *float64 `json:"contextSwitchesPerSec,omitempty"`
+	// MaxCorePct, MaxCoreDPCPct and MaxCoreInterruptPct are the highest single-processor % Processor Time, % DPC Time and
+	// % Interrupt Time this tick (PK-COUNTERS C13). One core pinned at 100 (a single-threaded program, network interrupts all
+	// landing on core 0) slows requests while the machine total stays low. Only the maxima are kept, never a row per core.
+	MaxCorePct          *float64 `json:"maxCorePct,omitempty"`
+	MaxCoreDPCPct       *float64 `json:"maxCoreDpcPct,omitempty"`
+	MaxCoreInterruptPct *float64 `json:"maxCoreInterruptPct,omitempty"`
 }
 
 type SQLHostGroup struct {
@@ -96,6 +117,20 @@ type SQLHostInstance struct {
 	LockWaitTimeMs         *float64 `json:"lockWaitTimeMs,omitempty"`
 	LogFlushWaitTimeMs     *float64 `json:"logFlushWaitTimeMs,omitempty"`
 	ForwardedRecordsPerSec *float64 `json:"forwardedRecordsPerSec,omitempty"`
+	// PK-COUNTERS C22 (sqlHostExtraCounters): client cancels and timeouts (attentions), login churn, the plan cache size
+	// (a sharp drop is a cache flush), the transaction log used and total size over all databases, tempdb free space and
+	// the version store, SQL Server's memory target vs what it holds (target dropping = outside pressure), and lazy writes.
+	AttentionsPerSec        *float64 `json:"attentionsPerSec,omitempty"`
+	LoginsPerSec            *float64 `json:"loginsPerSec,omitempty"`
+	LogoutsPerSec           *float64 `json:"logoutsPerSec,omitempty"`
+	PlanCachePages          *float64 `json:"planCachePages,omitempty"`
+	LogUsedBytes            *float64 `json:"logUsedBytes,omitempty"`
+	LogSizeBytes            *float64 `json:"logSizeBytes,omitempty"`
+	VersionStoreBytes       *float64 `json:"versionStoreBytes,omitempty"`
+	TempdbFreeBytes         *float64 `json:"tempdbFreeBytes,omitempty"`
+	TargetServerMemoryBytes *float64 `json:"targetServerMemoryBytes,omitempty"`
+	TotalServerMemoryBytes  *float64 `json:"totalServerMemoryBytes,omitempty"`
+	LazyWritesPerSec        *float64 `json:"lazyWritesPerSec,omitempty"`
 }
 
 type CLRGroup struct {
@@ -245,6 +280,20 @@ type MemPressureGroup struct {
 	StandbyBytes     *uint64  `json:"standbyBytes,omitempty"`
 	ModifiedBytes    *uint64  `json:"modifiedBytes,omitempty"`
 	FreeBytes        *uint64  `json:"freeBytes,omitempty"`
+	// PageFileUsagePeakPct is the highest page-file use since boot (% Usage Peak, PK-COUNTERS C28).
+	PageFileUsagePeakPct *float64 `json:"pageFileUsagePeakPct,omitempty"`
+	// TimeSync is the Windows Time service's view of the clock (PK-COUNTERS C05). It rides in this group's query only to
+	// avoid a new PDH query; absent where the counters do not exist.
+	TimeSync *TimeSync `json:"timeSync,omitempty"`
+}
+
+// TimeSync holds the Windows Time service counters (Server 2016 and later). Every value is absolute (no sign), as Windows
+// reports it. A large OffsetUs means the clock has drifted from its time source (Kerberos fails past 5 minutes); a jump
+// after a gap points at a paused VM.
+type TimeSync struct {
+	OffsetUs      *float64 `json:"offsetUs,omitempty"`      // Computed Time Offset, microseconds
+	FreqAdjustPpb *float64 `json:"freqAdjustPpb,omitempty"` // Clock Frequency Adjustment, parts per billion
+	RoundtripUs   *float64 `json:"roundtripUs,omitempty"`   // NTP Roundtrip Delay, microseconds
 }
 
 type VMGroup struct {

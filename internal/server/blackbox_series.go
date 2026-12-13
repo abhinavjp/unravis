@@ -38,7 +38,20 @@ var bbSeriesLabels = map[string]string{
 	"http.blockedAsyncIORequestsPerSec": "IIS requests blocked by bandwidth limits per second (Total Blocked Async I/O Requests)",
 	"diskCpu.total.readMs":              "All disks together: average time to read, in milliseconds; the figure Perfmon shows as _Total (Avg. Disk sec/Read)",
 	"diskCpu.total.writeMs":             "All disks together: average time to write, in milliseconds; the figure Perfmon shows as _Total (Avg. Disk sec/Write)",
-	"diskCpu.cpu.perfPct":               "Processor speed as a percent of its normal speed; under 100 means it ran slower than normal (power saving or heat), over 100 means it boosted (% Processor Performance)",
+	// PK-COUNTERS: host totals from the GetPerformanceInfo read, the busiest single processor, page file peak and clock sync.
+	"memCommitLimit":                     "Commit limit: memory the PC can promise to programs before the page file must grow (Commit Limit)",
+	"memCommitPct":                       "Committed memory as a percent of the commit limit; near 100 programs fail to get memory (% Committed Bytes In Use)",
+	"sysHandles":                         "Open handles, whole machine (Handle Count, all processes)",
+	"sysProcesses":                       "Processes running (Processes)",
+	"sysThreads":                         "Threads, whole machine (Threads)",
+	"diskCpu.cpu.maxCorePct":             "Busiest single processor: highest % Processor Time of any one core; high while the total is low means one core is the bottleneck",
+	"diskCpu.cpu.maxCoreDpcPct":          "Busiest single processor for driver work: highest % DPC Time of any one core",
+	"diskCpu.cpu.maxCoreInterruptPct":    "Busiest single processor for hardware interrupts: highest % Interrupt Time of any one core",
+	"memPressure.pageFileUsagePeakPct":   "Page file used, highest since start (% Usage Peak)",
+	"memPressure.timeSync.offsetUs":      "Clock offset from its time source, microseconds, no sign (Windows Time Service: Computed Time Offset)",
+	"memPressure.timeSync.freqAdjustPpb": "Clock speed correction, parts per billion, no sign (Windows Time Service: Clock Frequency Adjustment)",
+	"memPressure.timeSync.roundtripUs":   "Time to reach the time server and back, microseconds (Windows Time Service: NTP Roundtrip Delay)",
+	"diskCpu.cpu.perfPct":                "Processor speed as a percent of its normal speed; under 100 means it ran slower than normal (power saving or heat), over 100 means it boosted (% Processor Performance)",
 }
 
 type bbSeriesBody struct {
@@ -392,7 +405,7 @@ func bbSeriesUnit(key string) string {
 		return "pct"
 	case "maxQueueItemAge":
 		return "ms"
-	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum":
+	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "offsetUs", "roundtripUs":
 		return "us"
 	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec":
 		return "sec"
@@ -404,7 +417,7 @@ func bbSeriesUnit(key string) string {
 		return "perSec"
 	case strings.HasSuffix(l, "pct") || l == "cpu" || l == "diskfreepct":
 		return "pct"
-	case strings.HasSuffix(l, "bytes") || l == "memavail" || l == "memcommit" || l == "workingset":
+	case strings.HasSuffix(l, "bytes") || l == "memavail" || l == "memcommit" || l == "memcommitlimit" || l == "workingset":
 		return "bytes"
 	case strings.HasSuffix(last, "Ms"): // case-sensitive: "items" is a count, "diskMs" is time
 		return "ms"

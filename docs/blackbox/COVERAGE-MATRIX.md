@@ -19,16 +19,16 @@ No Brent Ozar catalogue was ever written down here. `docs/research/blackbox-sql-
 
 ## 1. SQL Server (21 areas): recorded 6, partly 9, missing 6
 
-Two parts record SQL data. The host recorder reads 13 Windows counters with no SQL login (`sqlHost`: batch requests/sec, user connections, lock waits/sec, processes blocked, memory grants pending, page life expectancy, free list stalls, compilations, recompilations, deadlocks/sec, lock wait time, log flush wait time, forwarded records; `blackbox/sqlhost.go:32`). A separate service, `UnravisBlackboxSql`, runs read-only samplers: 7 Standard and 17 opt-in "extras" (`bbsql/allowlist.go`, `bbsql/extras_*.go`). It needs a grant the owner runs. Default instance only (`(local)`), named instances refused. Only numbers and wait types are stored.
+Two parts record SQL data. The host recorder reads 13 Windows counters with no SQL login (`sqlHost`: batch requests/sec, user connections, lock waits/sec, processes blocked, memory grants pending, page life expectancy, free list stalls, compilations, recompilations, deadlocks/sec, lock wait time, log flush wait time, forwarded records; `blackbox/sqlhost.go:32`). A separate service, `UnravisBlackboxSql`, runs read-only samplers: 7 Standard and 17 opt-in "extras" (`bbsql/allowlist.go`, `bbsql/extras_*.go`). It needs a grant the owner runs. Default instance only (`(local)`), named instances refused. Only numbers and wait types are stored. PK-COUNTERS (BL-1154, built, not live-verified) adds 11 more `sqlHost` counters with no SQL login, read when `sql.hostCounters` is absent (every starting point) and not shown as picker rows: SQL Attention rate (client cancels and timeouts), Logins/sec, Logouts/sec, Plan Cache(_Total) Cache Pages, Databases(_Total) Log File(s) Used Size and Size, Transactions Version Store Size and Free Space in tempdb, Memory Manager Target and Total Server Memory (all KB stored as bytes), Buffer Manager Lazy writes/sec (`sqlHostExtraCounters` in `blackbox/sqlhost.go`).
 
 | Brent-style area | Status | What exists | Where |
 |---|---|---|---|
 | Wait stats | recorded | top 20 cumulative waits, benign filtered, 60 s; per-wait-type snapshot of requests, 15 s | `bbsql/waits.go:34`, `requests.go:24` |
 | CPU: scheduler and runnable | recorded | current and runnable tasks, 15 s; workers (opt-in) | `bbsql/schedulers.go:61`, `extras_workers.go` |
 | CPU: SQL process vs other (ring buffer) | missing | host CPU only; main app has it, Blackbox does not | `dbhealth/sql.go` qCPU only |
-| Memory: PLE, grants pending, target vs total | recorded | PLE and grants pending via `sqlHost` (no login); Std semaphores; opt-in perfctr, process memory, clerks, grants | `blackbox/sqlhost.go`, `bbsql/schedulers.go:189`, `extras_mem.go`, `extras_grants.go` |
+| Memory: PLE, grants pending, target vs total | recorded | PLE and grants pending via `sqlHost` (no login); Target and Total Server Memory and lazy writes/sec via `sqlHost` (PK-COUNTERS BL-1154, built, not live-verified); Std semaphores; opt-in perfctr, process memory, clerks, grants | `blackbox/sqlhost.go`, `bbsql/schedulers.go:189`, `extras_mem.go`, `extras_grants.go` |
 | I/O file latency | partly | per-file stalls and counts by db id and file id, no names; opt-in pending I/O and slow-I/O from ERRORLOG | `bbsql/filestats.go:32`, `extras_pendingio.go`, `blackbox/sqllog_errorlog.go` |
-| tempdb usage | partly | session space only (Std); free space and version store in opt-in perfctr | `bbsql/schedulers.go:87`, `extras_perfctr.go` |
+| tempdb usage | partly | session space only (Std); free space and version store via `sqlHost` with no login (PK-COUNTERS BL-1154, built, not live-verified) and in opt-in perfctr | `bbsql/schedulers.go:87`, `extras_perfctr.go` |
 | tempdb contention | partly | waits plus opt-in latch classes; no page-latch resource sampling | `bbsql/extras_latches.go` |
 | Blocking history | partly | snapshots only (head blockers, max block ms; opt-in waiting tasks, locks, transactions); no chains | `bbsql/requests.go`, `extras_waiting.go`, `extras_locks.go`, `extras_trans.go` |
 | Deadlock history | partly | deadlock rate from the host (PDH) and from `bb:perfctr` (counter `Number of Deadlocks/sec`, key `lk.deadlocks`); long waits in the requests and waiting data (`max_wait_ms`, `wt_max_ms`). BL-790 `bb:health` (ring-buffer XQuery) was built but is too heavy for the SQL engine (XML cast of a 4 MB ring buffer plus an XQuery, on a live production host: SQL Server 2022, 24 CPUs; server CPU and memory cost, not waiting time, is why) and is off (`healthEnabled = false`); the ring-buffer XQuery is not to be used. Graph timestamps are BL-810 (event_file, deferred). The `.xel` reader stays a stub. The read side (`sqlDmv.health.*`) still shows old dumps | `bbsql/extras_health.go`, `bbsql/extras_perfctr.go`, `blackbox/sqllog_health.go:14` |
@@ -79,14 +79,14 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | mongod log events | missing |
 | mongod config and file paths | missing |
 
-## 4. IIS and HTTP.sys (14 items): recorded 7, partly 5, missing 2
+## 4. IIS and HTTP.sys (14 items): recorded 8, partly 4, missing 2
 
 | Item | Status | What exists | Where |
 |---|---|---|---|
 | HTTP.sys request queues | recorded | queue size, oldest item age, rejected, arrival rate, per pool, every sample | `blackbox/http.go:12` |
 | Pool Active Requests, Active Threads, WAS ping latency | partly | selected pools only; none selected means silent absence | `blackbox/iis.go:22`, `iis.go:66` |
 | Worker recycle detection | recorded | pool, PID and start time per worker (selected pools) | `blackbox/groups_types.go` |
-| App pool current state | partly | only through events and w3svc and was service state | `blackbox/facts.go:159` |
+| App pool current state | recorded (built, not live-verified) | APP_POOL_WAS for every pool, selected or not, running or stopped: state number, worker processes, and the totals of worker failures, startup failures, ping failures and recycles, every sample, rows keyed by pool in the `http` group (PK-COUNTERS BL-1153); also events and w3svc and was service state | `blackbox/http.go` (`appPoolWASCounters`), `blackbox/facts.go:159` |
 | WAS and System events (recycle, rapid-fail, resource exhaustion) | recorded, **blocked** on UK-01 | IDs only, no text | `blackbox/events.go:30` |
 | Application Error 1000-1002, .NET Runtime 1026 | recorded, **blocked** on UK-01 | IDs only | `blackbox/events.go:30` |
 | HTTPERR log | partly | path and size only | `blackbox/paths.go:78`, `sources_discover.go:63` |
@@ -111,13 +111,13 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | ASP.NET Core and Kestrel counters | missing | none | none |
 | Per-request API timing and status codes | missing | nothing on the app side; nearest signals are HTTP queue age and ASP.NET wait time | none |
 
-## 6. Host and OS (18 items): recorded 12, partly 4, missing 2
+## 6. Host and OS (18 items): recorded 13, partly 4, missing 1
 
 | Item | Status | What exists | Where |
 |---|---|---|---|
-| CPU | recorded | busy %, queue, privileged, DPC, interrupt, context switches | `blackbox/sample.go:35`, `diskcpu.go:15` |
-| Memory available and committed | recorded | each sample | `blackbox/sample.go:36` |
-| Memory pressure | recorded (always on) | hard faults, pools, page file, standby, modified, free | `blackbox/mempressure.go:15` |
+| CPU | recorded | busy %, queue, privileged, DPC, interrupt, context switches; busiest single core (highest per-processor % Processor Time, % DPC Time, % Interrupt Time, PK-COUNTERS BL-1150, built, not live-verified) | `blackbox/sample.go:35`, `diskcpu.go:15` |
+| Memory available and committed | recorded | each sample; commit limit, % of it committed, and the machine's handle, process and thread totals from the same GetPerformanceInfo read (PK-COUNTERS BL-1151, built, not live-verified) | `blackbox/sample.go:36`, `blackbox/collector.go` (`hostTotals`) |
+| Memory pressure | recorded (always on) | hard faults, pools, page file, page file peak (BL-1151), standby, modified, free | `blackbox/mempressure.go:15` |
 | Disk queue and latency (total) | recorded | each sample | `blackbox/extras_windows.go:41` |
 | Per-disk read and write split | recorded | each sample | `blackbox/diskcpu.go:15` |
 | Disk free space | partly | the recordings volume only, not each volume | `blackbox/sample.go:40` |
@@ -130,7 +130,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Extra counters the owner adds | recorded (opt-in) | any Windows counter path | `blackbox/extracounters.go:16` |
 | Crash dumps | recorded | list only | `blackbox/dumps.go:50` |
 | Salt minion | partly | service state, log and config paths; no version or master | `blackbox/facts.go:159`, `paths.go:88` |
-| Time sync (w32tm offset) | missing | planned, not built | none |
+| Time sync (w32tm offset) | recorded (built, not live-verified) | Windows Time Service: computed offset and NTP round trip (microseconds), clock frequency adjustment (ppb), every sample, in the `memPressure` query as `memPressure.timeSync`; absent on hosts without the counter object (PK-COUNTERS BL-1152) | `blackbox/mempressure.go` |
 | Scheduled tasks, hotfixes, firewall, DNS | missing | none | none |
 | Recorder self-cost | recorded | CPU, heap, private bytes in the run record; widens the interval 15, 30, 60 s under load | `blackbox/budget.go`, `selfstat.go` |
 
@@ -149,10 +149,10 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | SQL Server (Brent-style areas, unverified list) | 21 | 6 | 9 | 6 |
 | Redis | 12 | 6 | 2 | 4 |
 | MongoDB | 6 | 0 | 0 | 6 |
-| IIS and HTTP.sys | 14 | 7 | 5 | 2 |
+| IIS and HTTP.sys | 14 | 8 | 4 | 2 |
 | .NET, ASP.NET, API | 8 | 4 | 1 | 3 |
-| Host and OS | 18 | 12 | 4 | 2 |
-| **All** | **79** | **35** | **21** | **23** |
+| Host and OS | 18 | 13 | 4 | 1 |
+| **All** | **79** | **37** | **20** | **22** |
 
 "Recorded" counts what the code does. Two items are also blocked on UK-01 (events twice; aspnet and clr were fixed in code for BL-691 part 1 but are not live-verified), and every SQL service item is blocked there until the service is installed.
 
