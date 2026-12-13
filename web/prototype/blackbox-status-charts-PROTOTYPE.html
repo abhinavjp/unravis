@@ -229,6 +229,8 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .r-ico { flex: none; display: inline-flex; margin-top: 2px; }
 .r-ico svg { width: 16px; height: 16px; }
 .result.good .r-ico { color: var(--tone-ok); } .result.bad .r-ico { color: var(--bad); }
+#res .result { font-size: 14px; padding: var(--space-3); } #res .result strong { font-weight: 700; } #res .result .r-ico svg { width: 20px; height: 20px; } #res .result.good { background: color-mix(in srgb, var(--tone-ok) 12%, transparent); } #res .result.bad { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.acct-line { margin: 0; font-size: 13px; } .acct-line code { overflow-wrap: anywhere; } .sub-opt { margin-left: var(--space-5); }
 @media (max-width: 859px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hl-sub { display: block; }
 .detail-wrap { max-width: 640px; width: 100%; justify-self: center; display: grid; gap: var(--space-5); }
@@ -820,7 +822,7 @@ function resetRun() {
   rstClear(); rstPress('none'); ui.rstOk = null; clearTimeout(ui.rstOkT);
   job++; epoch++; clearTimeout(ui.cTimer); khStop(); ui.hs = null; ui.done = null; ui.how = {};
   run.dk = null; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = '';
-  run.remote = {}; run.auditPending = false; ui.warn = null; ui.warnOk = {}; ui.auditWarn = false; run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.ssaved = []; run.msaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
+  run.remote = {}; run.auditPending = false; ui.warn = null; ui.warnOk = {}; ui.auditWarn = false; run.sql = null; run.sqlFails = 0; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.ssaved = []; run.msaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
   Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capList: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
 }
 const methodName = (m) => m === 'windows' ? 'the recorder’s Windows login' : 'saved SQL login';
@@ -1431,7 +1433,7 @@ function areas() {
   const sr = run.sql;
   if (sr && sr.untested) A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Not tested', line: 'Sign-in saved. Recording is off.', attn: false, untested: true, help: sqlHelp, mode: 'untested', method: sr.method, admin: '' });
   else if ((sr && !sr.noaccess) || (!sr && d === 'fine' && ui.prob !== 'sqlperm')) { const m = sr ? sr.method : 'windows'; A.push({ id: 'sql', name: 'SQL Server', tone: 'good', word: 'Recording', line: (m === 'windows' ? 'Windows login. ' : 'Saved SQL login. ') + detailLine(sc.detail), attn: false, help: sqlHelp, mode: 'ok', method: m, admin: '' }); }
-  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + SQLLOGIN + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
+  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + sqlWho() + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
   /* Off by choice is not a problem (DEV-12): grey, the word Off, nothing to fix. A Blackbox on another server reports it as a setting. */
   else if (ui.who === 'other') A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. Not turned on at this server.', say: 'This Blackbox is not recording SQL Server. Recording it is optional. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
   else A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. You have not turned this on.', say: 'SQL Server is on this PC. Recording it is optional and you have not turned it on. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', fixLabel: 'Set up SQL recording', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
@@ -1597,11 +1599,13 @@ const GFIXED = { sql: 'Fixed. SQL Server is recording.', redis: 'Fixed. Redis is
 const MASK = '••••••••';
 const gs = (id) => run.gd[id] || (run.gd[id] = { kind: GINIT[id], step: 1, still: '', usr: '' });
 const guideId = (a) => ui.who !== 'pc' ? '' : a.id === 'sql' && a.mode === 'grant' ? 'sql' : (a.id === 'redis' || a.id === 'mongo') && a.mode === 'fix' && a.kind === 'signin' ? a.id : a.id === 'recorder' && a.rs === 'service' ? 'service' : '';
-const SRV_PERM = 'The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it.';
+/* The login named in every SQL permission text: the recorder's Windows account, or the typed login only when My own SQL login was chosen. */
+const sqlWho = () => ui.fm && ui.fm.sql && ui.fm.sql.auth === 'sql' && ui.fm.sql.usr.trim() ? ui.fm.sql.usr.trim() : (run.sql && run.sql.method === 'login' && run.sql.usr) || RECORDER_LOGIN;
+const srvPerm = () => 'The login ' + sqlWho() + ' can sign in but cannot read the health numbers. A server admin has to grant it access.';
 const srvAuth = (id) => GNAME[id] + ' was reached, but it refused the sign-in.';
 const SRV_NOLOGIN = 'Windows sign-in did not work. This PC or account may not be allowed on that server.';
-const stillText = (id, k, n) => k === 'perm' ? 'Still not fixed. ' + SRV_PERM : k === 'nologin' ? 'Still not fixed. ' + SRV_NOLOGIN : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : 'Still not fixed. ' + srvAuth(id)) : GNAME[id] + ' still says this user may not read figures.';
-const newText = (id, k) => k === 'perm' ? 'New problem: ' + SRV_PERM : k === 'nologin' ? 'New problem: ' + SRV_NOLOGIN : k === 'auth' ? 'New problem: ' + srvAuth(id) : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
+const stillText = (id, k, n) => k === 'perm' ? 'Still not fixed. ' + srvPerm() : k === 'nologin' ? 'Still not fixed. ' + SRV_NOLOGIN : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : 'Still not fixed. ' + srvAuth(id)) : GNAME[id] + ' still says this user may not read figures.';
+const newText = (id, k) => k === 'perm' ? 'New problem: ' + srvPerm() : k === 'nologin' ? 'New problem: ' + SRV_NOLOGIN : k === 'auth' ? 'New problem: ' + srvAuth(id) : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
 /* What one step shows. Budget per step, code excluded: title 6 words, one reason, one instruction, 45 words in all. */
 function gInfo(id, g) {
   const n = g.step, k = g.kind;
@@ -1610,8 +1614,8 @@ function gInfo(id, g) {
     S.label = n === 1 ? 'Step 1 of 2' : ''; if (n === 2) { if (g.copied === false) S.undone = 'Step 1 of 2 not done: the script was not copied. Open Show the script and copy it by hand.'; else S.done = ['Step 1 of 2 done: you copied the script.']; }
     const ver = g.ver || '2022', scr = sqlScript(k, ver);
     if (n === 1) {
-      S.title = k === 'nologin' ? 'Create the login first' : 'Give the login access'; S.reason = k === 'nologin' ? 'SQL Server has no login with this name.' : 'This login cannot read the numbers the recorder reads.'; S.instr = 'Copy the script. Run it in SSMS (SQL Server Management Studio), in a new query window.';
-      S.fields = '<fieldset class="wz-pre g-ver"><legend>Your SQL Server version</legend>' + [['2022', 'SQL Server 2022 or newer'], ['2019', 'SQL Server 2019 or older']].map((o) => '<label class="pre"><span class="pre-top"><input type="radio" name="gv" value="' + o[0] + '"' + (ver === o[0] ? ' checked' : '') + '> ' + o[1] + '</span></label>').join('') + '</fieldset><p class="g-small">Not sure? Run SELECT @@VERSION in SSMS.</p>';
+      S.title = k === 'nologin' ? 'Create the login first' : 'Give the login access'; S.reason = k === 'nologin' ? 'SQL Server has no login named ' + sqlWho() + '.' : sqlWho() + ' cannot read the health numbers.'; S.instr = 'Copy the script. Run it in SSMS (SQL Server Management Studio, Microsoft’s free tool for SQL Server), in a new query window.';
+      S.fields = '<fieldset class="wz-pre g-ver"><legend>Your SQL Server version</legend>' + [['2022', 'SQL Server 2022 or newer'], ['2019', 'SQL Server 2019 or older']].map((o) => '<label class="pre"><span class="pre-top"><input type="radio" name="gv" value="' + o[0] + '"' + (ver === o[0] ? ' checked' : '') + '> ' + o[1] + '</span></label>').join('') + '</fieldset><p class="g-small">Not sure? Run SELECT @@VERSION in SSMS. The year is on the first line.</p>';
       S.script = scr; S.fold = k === 'nologin'; S.copy = 'Copy script'; S.copyKey = 'copy-grant'; S.copyPrimary = g.copied === undefined || g.copied === null; S.next = g.copied !== undefined && g.copied !== null; S.check = false; S.hint = 'Run it in SSMS, or send it to a SQL Server admin.';
     } else { S.title = 'Ask a SQL Server admin'; S.instr = 'A SQL Server admin runs the script in SSMS.'; S.help = 'SSMS is a free Microsoft tool for SQL Server. The admin opens it, pastes the script and presses Execute.'; S.helpLabel = 'What is SSMS?'; S.script = scr; S.fold = true; S.open = g.copied === false; S.note = true; }
   } else if (id === 'redis') {
@@ -1679,7 +1683,7 @@ function lateResult(id, res) {
 }
 function guideFixed(id, quiet) {
   const g0 = run.gd[id]; delete run.gd[id]; run.lastAt = clock();
-  if (id === 'sql') { run.sql = { method: 'login', srv: 'sql01', usr: SQLLOGIN, untested: false }; if (cur() && cur().to === 'sql-grant') ui.nav.pop(); }
+  if (id === 'sql') { run.sql = { method: 'windows', srv: 'sql01', usr: '', untested: false }; if (cur() && cur().to === 'sql-grant') ui.nav.pop(); }
   else if (id === 'service') run.svcOk = true;
   else { run.saved[id] = 'ok'; if (g0 && g0.pw) { const f = ui.fm[id]; f.usr = g0.usr || f.usr; f.pw = ''; f.spw = true; run.cred[id] = { spw: true, vals: id === 'redis' ? [['r-port', 'port', f.port], ['r-usr', 'usr', f.usr], ['r-pw', 'pw', '•']] : [['m-uri', 'srv', f.uri], ['m-usr', 'usr', f.usr], ['m-pw', 'pw', '•']] }; } }
   ui.msg = null; ui.note = '';
@@ -1734,7 +1738,10 @@ const REDIS_SAVED = [
 /* The recorder reads Redis on this PC only, so a saved Redis on another computer shows greyed out in the Blackbox form. */
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost|::1)$/i;
 const SAVED_NAME = { sql: 'SQL Server', mongo: 'MongoDB', redis: 'Redis' };
-const savedList = (k) => k === 'sql' ? SQL_SAVED.concat(run.ssaved) : k === 'mongo' ? MONGO_SAVED.concat(run.msaved) : (ui.data === 'real' ? [] : REDIS_SAVED).concat(run.rsaved);
+/* Made-up entries are demo data: shown only outside the Real state, and each is marked (example). */
+const isExample = (id) => /^[smr]\d+$/.test(id);
+const demo = (L) => ui.data === 'real' ? [] : L;
+const savedList = (k) => k === 'sql' ? demo(SQL_SAVED).concat(run.ssaved) : k === 'mongo' ? demo(MONGO_SAVED).concat(run.msaved) : demo(REDIS_SAVED).concat(run.rsaved);
 const ENC = [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']];
 const ENCW = { off: 'Encryption off', system: 'Encryption on, checked with this PC\u2019s trust list', ca: 'Encryption on, with my company\u2019s certificate file (CA file)', insecure: 'Encryption on, certificate not checked' };
 const OFF_HINT = 'Ask whoever runs the database if you are not sure.';
@@ -1803,26 +1810,26 @@ const chk = (id, label, on, hint) => '<div class="fld"><label class="showpw" for
 const FRESH = 'This is now a new connection.';
 const pickSel = (k) => {
   const L = savedList(k), f = ui.fm[k], id = PICKID[k];
-  return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && !LOCAL_HOST.test(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + (far ? ' disabled' : '') + '>' + esc(s.label + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : f.repl ? 'Replaced what you typed with ' + esc(f.repl) + '.' : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
+  return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && !LOCAL_HOST.test(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + (far ? ' disabled' : '') + '>' + esc(s.label + (isExample(s.id) ? ' (example)' : '') + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : f.repl ? 'Replaced what you typed with ' + esc(f.repl) + '.' : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
 };
 const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick && !ui.fm[id].fresh); };
 const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : f.fresh ? 'The saved password is not used. Type one if it is needed.' : (dh || '') });
 const KEEP_HINT = 'Not ticked: used now, not kept.', KEEP_ON = 'It will be in your saved list next time.', KEEP_DONE = 'Already saved.';
 const keepTxt = (f) => (f.pick ? KEEP_DONE : f.keep ? KEEP_ON : KEEP_HINT);
 /* One row above the foot buttons. Ticked and locked while a saved connection is picked. */
-const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick; return '<div class="fld save-row" style="display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-2);justify-content:flex-start;text-align:left"><label class="showpw" style="min-height:0;white-space:nowrap" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection for next time</label><span class="hint" style="white-space:nowrap" id="h-f-save-' + k + '">' + keepTxt(f) + '</span></div>'; };
+const saveRow = (k) => { const f = ui.fm[k], on = !!f.pick, own = k === 'sql' && f.auth === 'sql', sub = own ? '<label class="showpw sub-opt" id="rem-row" style="min-height:0"' + (f.keep || on ? '' : ' hidden') + ' for="f-rem"><input type="checkbox" id="f-rem"' + (f.rem ? ' checked' : '') + ' aria-describedby="h-f-rem"> Also keep the password <span class="hint" id="h-f-rem">Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.</span></label>' : ''; return '<div class="fld save-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);justify-content:flex-start;text-align:left"><label class="showpw" style="min-height:0" for="f-save-' + k + '"><input type="checkbox" id="f-save-' + k + '"' + (on || f.keep ? ' checked' : '') + (on ? ' disabled' : '') + ' aria-describedby="h-f-save-' + k + '"> Save this connection</label><span class="hint" id="h-f-save-' + k + '" style="flex:1 1 12em;min-width:0">' + keepTxt(f) + '</span>' + sub + '</div>'; };
 /* The ready-to-copy read-only script of the guided SQL step, reused as is. */
-const sqlAcct = () => '<dl class="acct" id="f-acct"><div><dt>Account</dt><dd><code class="code-i">' + RECORDER_LOGIN + '</code></dd></div><div><dt>What it is</dt><dd>A Windows service account with no password. It can read SQL Server’s health numbers and database names. It cannot read what is inside your tables or change anything.</dd></div></dl>';
+const sqlAcct = () => '<div class="fld" id="f-acct"><p class="acct-line">Signs in as <code class="code-i">' + RECORDER_LOGIN + '</code>, the recorder’s own Windows account. No password.</p><details class="fold"><summary>What can it do?</summary><p class="hint">It reads SQL Server’s health numbers and database names. It cannot read your tables or change anything.</p></details></div>';
 function sqlWinBlock() {
   const g = gs('sql'), S = gInfo('sql', { ...g, step: 1 });
-  return '<div class="fld" id="f-win">' + (ui.who === 'pc' ? '' : '<p class="hint">The recorder on that server signs in as ' + RECORDER_LOGIN + ' there. Run the script in that server’s SQL Server.</p>') + '<details id="f-script" class="cap-grp" data-cl="sqlscript"' + (capOpenL('sqlscript') ? ' open' : '') + '><summary>If Test only cannot read the health numbers: copy the permission script</summary><div class="cap-in">' + S.fields + '<p class="hint">Run this script only if Test only says it cannot read the health numbers.</p><p class="g-do">' + esc(S.instr) + '</p><pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Check again</button></div></div></details></div>';
+  return '<div class="fld" id="f-win">' + (ui.who === 'pc' ? '' : '<p class="hint">The recorder on that server signs in as ' + RECORDER_LOGIN + ' there. Run the script in that server’s SQL Server.</p>') + '<details id="f-script" class="cap-grp" data-cl="sqlscript"' + (capOpenL('sqlscript') ? ' open' : '') + '><summary>If the test fails, copy this script</summary><div class="cap-in"><p class="hint">SSMS (SQL Server Management Studio) is Microsoft’s free tool for running commands on a SQL Server. Run the script in a new query window, as an admin.</p>' + S.fields + '<pre class="code" id="g-code">' + esc(S.script) + '</pre><div class="g-actions"><button type="button" class="btn" data-act="g-copy" data-id="sql" data-key="' + S.copyKey + '">' + S.copy + '</button><button type="button" class="btn" data-act="sql-again" data-id="sql" data-key="sql-again">Test again</button></div></div></details></div>';
 }
 function sqlForm() {
   const f = ui.fm.sql, win = f.auth === 'windows', pc = ui.who === 'pc';
-  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: pc ? 'This computer: type its name, a dot (.) or localhost. The port goes after a comma, for example web,1433.' : 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' }) + (pc ? '<p class="hint" id="f-own" role="status"' + (win && isOwnPc(f.srv) ? '' : ' hidden') + '>' + OWN_NOTE + '</p>' : '');
-  h += sel('f-auth', 'Authentication', authOpts(), f.auth, win ? '' : 'Use this only if you do not want the recorder’s own account.') + (win ? sqlAcct() : '') + sel('f-enc', 'Encrypt', ENC, f.enc) + chk('f-trust', 'Trust server certificate', f.trust);
+  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: pc ? 'This PC: its name or a dot (.). A port goes after a comma: web,1433.' : 'For example db1 or 192.168.4.2,1655 (port after the comma).' }) + (pc ? '<p class="hint" id="f-own" role="status"' + (win && isOwnPc(f.srv) ? '' : ' hidden') + '>' + OWN_NOTE + '</p>' : '');
+  h += sel('f-auth', 'Authentication', authOpts(), f.auth, win ? '' : 'Use this only if you do not want the recorder’s own account.') + (win ? sqlAcct() : '') + sel('f-enc', 'Encrypt', ENC, f.enc, 'Mandatory (default): always encrypted. Optional: only if the server asks. Strict: encrypted and the certificate must match.') + chk('f-trust', 'Trust server certificate (this PC only)', f.trust, 'Skips the certificate check. Off is safest. If ticked, it is written to the audit log.');
   if (win) h += sqlWinBlock();
-  if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f) + chk('f-rem', 'Remember password', f.rem, 'Off: the password is not kept at all. On: it is kept on this computer, sealed to your Windows account, and never shown again.');
+  if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f);
   return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + RESBOX + '</div>';
 }
 /* The one-line Windows note under the password, with its link. While Windows is being asked the note is hidden and the link stays usable. */
@@ -1875,7 +1882,7 @@ function fmSet(id, el) {
   const m = FMID[id], f = ui.fm[m[0]];
   f[m[1]] = el.type === 'checkbox' ? el.checked : el.value; if (f.repl) { f.repl = ''; const rh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (rh && !f.fresh) rh.textContent = ''; }
   if (m[0] === 'sql') ui.sqlDraft = true;
-  if (m[1] === 'keep') { const kh = document.getElementById('h-' + id); if (kh) kh.textContent = keepTxt(f); }
+  if (m[1] === 'keep') { const kh = document.getElementById('h-' + id); if (kh) kh.textContent = keepTxt(f); const rr = document.getElementById('rem-row'); if (rr) rr.hidden = !f.keep && !f.pick; }
   if (id === 'f-srv') { const on = document.getElementById('f-own'); if (on) on.hidden = !(f.auth === 'windows' && isOwnPc(f.srv)); }
   if (ui.warn) paintWarn();
   if ((f.pick || f.spw) && clearsPick(id, f)) {
@@ -2117,7 +2124,7 @@ function carryTyped(id) {
 function gotoScreen(to, id, key) {
   leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.rstOk = null; ui.notice = ''; ui.nav.push({ to, id, key });
   /* The sign-in form keeps what was typed until a save works (G3). */
-  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r ? (r.method === 'windows' ? 'windows' : 'sql') : g ? 'sql' : fmDef().sql.auth, spw: r ? r.method === 'login' : !!g }; }
+  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : '', name: r ? r.name || '' : '', auth: r ? (r.method === 'windows' ? 'windows' : 'sql') : fmDef().sql.auth, spw: r ? r.method === 'login' : false }; }
   if (to === 'tz') ui.tzSel = Math.max(0, ZONES.findIndex((z) => z[0] === (run.tz ? run.tz.name : SNAP.tzName)));
   renderPop(to === 'sql-grant' ? '#g-h' : '#dt', false);
 }
@@ -2148,7 +2155,7 @@ const blank = (id) => !val(id).trim();
 const SCRIPTY = 'That looks like a script, not a server name.';
 const looksScript = (v) => /[\r\n;]/.test(v) || /^\s*(--|grant |create |if |select )/i.test(v);
 function syncForm() { for (const fid of Object.keys(FMID)) { const el = document.getElementById(fid), m = FMID[fid]; if (el) ui.fm[m[0]][m[1]] = el.type === 'checkbox' ? el.checked : el.value; } }
-const PERM_TEXT = SRV_PERM;
+const permText = () => srvPerm() + ' Open “If the test fails” below for the script.';
 const STILL_REDIS = 'Still refused. The password may have changed. Ask whoever runs Redis, or copy the admin note.';
 function validForm() {
   const c = cur(), id = c.to === 'sql-setup' ? 'sql' : c.id, f = ui.fm[id];
@@ -2163,7 +2170,7 @@ function validForm() {
 }
 /* The stand-in connection check. Nothing is sent anywhere.
    Unreachable: a server or address with nosuch, down or a space, or a Redis port of 1 to 1023. Refused: a value with wrong or bad. Rejected: over 120 characters. */
-const WIN_REFUSED = 'This Windows login cannot read the numbers the recorder reads. The server admin must give it access.';
+const WIN_REFUSED = 'The recorder’s account ' + RECORDER_LOGIN + ' signed in but cannot read the health numbers. Next: open “If the test fails” below, copy the script and run it in SSMS as an admin.';
 function fmX(id) {
   const f = ui.fm[id], one = (s) => String(s).replace(/[\r\n]+/g, ' ').trim();
   if (id === 'sql') { const win = f.auth === 'windows'; return { id, keep: f.keep && !f.pick, win, spw: !win && f.spw, vals: win ? [['f-srv', 'srv', one(f.srv)]] : [['f-srv', 'srv', one(f.srv)], ['f-usr', 'usr', one(f.usr)], ['f-pw', 'pw', f.pw]] }; }
@@ -2176,13 +2183,13 @@ function classify(x) {
   const h = x.vals.find((v) => v[1] === 'srv'), pt = x.vals.find((v) => v[1] === 'port');
   if (h && (/\s/.test(h[2]) || /nosuch|down/i.test(h[2]))) return { r: 'unreachable', srv: h[2] };
   if (pt && Number(pt[2]) >= 1 && Number(pt[2]) <= 1023) return { r: 'unreachable', srv: (x.id === 'redis' ? ui.fm.redis.host : '127.0.0.1') + ':' + pt[2] };
-  const refusal = { pw: x.id === 'redis' ? 'Redis refused the password.' : x.id === 'mongo' ? 'MongoDB refused the login.' : 'SQL Server refused this login.', usr: x.id === 'redis' ? 'Redis refused the user name.' : x.id === 'mongo' ? 'MongoDB refused the login.' : 'SQL Server refused this login.', srv: x.id === 'mongo' ? 'That address is not valid.' : 'That server name is not valid.' };
+  const refusal = { pw: x.id === 'redis' ? 'Redis refused the password.' : x.id === 'mongo' ? 'MongoDB refused the login.' : 'SQL Server refused this login. Check the user name and password, or switch to the recorder’s Windows account.', usr: x.id === 'redis' ? 'Redis refused the user name.' : x.id === 'mongo' ? 'MongoDB refused the login.' : 'SQL Server refused this login. Check the user name and password, or switch to the recorder’s Windows account.', srv: x.id === 'mongo' ? 'That address is not valid.' : 'That server name is not valid.' };
   for (const [f, k, v] of x.vals) if (/wrong|bad/i.test(v) && refusal[k]) return { r: 'rejected', field: f, why: refusal[k] };
   if (x.id !== 'sql') { const u = x.vals.find((v) => v[1] === 'usr'), w = x.vals.find((v) => v[1] === 'pw'); if (u && u[2] && w && !w[2] && !x.spw) return { r: 'rejected', field: w[0], why: 'You gave a user name but no password. Add the password or clear the user name.', blank: true }; }
   if (x.id !== 'sql') { const ar = areas().find((q) => q.id === x.id), w = x.vals.find((v) => v[1] === 'pw'); if (ar && ar.mode === 'fix' && ar.kind === 'signin' && w && !w[2] && (!ui.fm[x.id].pick || ui.fm[x.id].pick === (x.id === 'redis' ? 'r1' : 'm2'))) return { r: 'rejected', field: w[0], why: (x.id === 'redis' ? 'Redis' : 'MongoDB') + ' still refuses the saved password. Type the new password.', blank: true }; }
   if (x.id === 'mongo' && x.form && ui.tlsOut !== 'none') return { r: 'tls', why: typeof TLS_WORDS[ui.tlsOut] === 'function' ? TLS_WORDS[ui.tlsOut](x) : TLS_WORDS[ui.tlsOut] };
   /* The stand-in: the same server and login as the failed one is still refused. A different server (a wrong name fixed) or a different login passes. */
-  if (x.id === 'sql' && sqlBlocked() && (x.win || (x.vals.find((v) => v[1] === 'srv') || [0, 0, ''])[2] === 'sql01' && (x.vals.find((v) => v[1] === 'usr') || [0, 0, ''])[2] === SQLLOGIN)) return x.win ? { r: 'rejected', field: null, why: WIN_REFUSED } : { r: 'noaccess', why: PERM_TEXT };
+  if (x.id === 'sql' && sqlBlocked() && (x.win || (x.vals.find((v) => v[1] === 'srv') || [0, 0, ''])[2] === 'sql01' && (x.vals.find((v) => v[1] === 'usr') || [0, 0, ''])[2] === SQLLOGIN)) return x.win ? { r: 'rejected', field: null, why: WIN_REFUSED } : { r: 'noaccess', why: permText() };
   return { r: 'ok' };
 }
 const reachMsg = (srv, id) => id === 'redis' ? 'Could not reach Redis at ' + short(srv) + '. It may be switched off, or it uses a different port.' : 'Could not reach ' + short(id === 'mongo' ? hostOf(srv) : srv) + '. It may be switched off or the address is wrong.';
@@ -2230,8 +2237,15 @@ function triedText(x) {
   const v = (k) => (x.vals.find((a) => a[1] === k) || [0, 0, ''])[2], at = x.id === 'redis' ? ui.fm.redis.host + ':' + v('port') : v('srv');
   return 'Tried ' + at + ' with ' + (v('usr') ? 'user ' + v('usr') : 'no user name') + ' and ' + (v('pw') ? 'the password you typed' : x.spw ? 'the saved password' : 'no password') + '.';
 }
+/* A failed SQL test opens the script section by itself. The second failure in a row adds a different step: the admin note. */
+function sqlFailed(x, why) {
+  if (x.id !== 'sql') return { why, acts: null };
+  run.sqlFails = (run.sqlFails || 0) + 1; ui.capList.sqlscript = true;
+  const d = document.getElementById('f-script'); if (d) d.open = true;
+  return run.sqlFails >= 2 ? { why: why + ' Still failing. Copy the script below and send it to your database admin with the note.', acts: [['Ask your database admin: copy a note', { act: 'admin', key: 'admin' }]] } : { why, acts: null };
+}
 function finish(mode, x, r) {
-  if (r.r === 'ok') {
+  if (r.r === 'ok') { if (x.id === 'sql') run.sqlFails = 0;
     if (x.id === 'redis') run.rc = 0;
     if (mode === 'save') return commit(x, false);
     setMsg('good', 'Passed.', testText(x), 'check'); focusRes(); scrollRes();
@@ -2239,7 +2253,7 @@ function finish(mode, x, r) {
   }
   if (r.r === 'noaccess') {
     if (mode === 'save') return commit(x, false, true);
-    setMsg('bad', 'Failed.', r.why, 'check', true);
+    const sf = sqlFailed(x, r.why); setMsg('bad', 'Failed.', sf.why, 'check', true, sf.acts);
     const t = document.querySelector('[data-key="test"]'); if (t) t.focus({ preventScroll: true });
     scrollRes(); return;
   }
@@ -2248,7 +2262,7 @@ function finish(mode, x, r) {
   let why = un ? reachMsg(r.srv, x.id) : r.why;
   if (r.r === 'rejected' && x.id === 'redis' && r.field === 'r-pw' && !r.blank) { run.rc++; if (run.rc >= 2) { why = STILL_REDIS; const nb = document.querySelector('[data-key="admin"]'); if (nb) nb.hidden = false; } }
   if (r.r === 'rejected' && x.id !== 'sql' && r.field && !r.blank && /pw|usr/.test(r.field)) why = triedText(x) + ' ' + why;
-  setMsg('bad', 'Failed.', why + failTail(x), 'check', true);
+  const sf = sqlFailed(x, why + failTail(x)); setMsg('bad', 'Failed.', sf.why, 'check', true, sf.acts);
   let f = null;
   if (!un && r.field) { f = document.getElementById(r.field); if (f) { f.setAttribute('aria-invalid', 'true'); const er = document.getElementById('e-' + r.field); if (er) { er.hidden = false; er.textContent = r.why; } } }
   if (!f) f = document.querySelector(mode === 'save' ? '[data-key="save"]' : '[data-key="test"]');
@@ -2492,7 +2506,7 @@ async function act(name, b) {
     syncForm(); if (!validForm()) return;
     const x = readForm(); let r = classify(x); ui.msg = null;
     if (ui.outcome === 'pass' && r.r === 'rejected' && r.why === WIN_REFUSED) r = { r: 'ok' };
-    if (r.r === 'ok') setMsg('good', 'Passed.', okText(x), 'check'); else setMsg('bad', 'Failed.', r.r === 'unreachable' ? reachMsg(r.srv, 'sql') : r.why, 'check', true);
+    if (r.r === 'ok') { run.sqlFails = 0; setMsg('good', 'Passed.', okText(x), 'check'); } else { const sf = sqlFailed(x, r.r === 'unreachable' ? reachMsg(r.srv, 'sql') : r.why); setMsg('bad', 'Failed.', sf.why, 'check', true, sf.acts); }
     focusRes(); scrollRes();
   }
   else if (name === 'cap-save') { if (rstBlock()) return; if (PNL[id]) pSave(id); else capSave(id); }
