@@ -21,12 +21,13 @@ export class Budget {
 // The timer also bounds injected readers that do not support cancellation.
 export async function guard(fn, { budget, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   if (budget && budget.remaining() <= 0) return unknown('budget');
+  const budgetLimited = Boolean(budget) && budget.remaining() <= timeoutMs;
   const limit = Math.min(timeoutMs, budget?.remaining() ?? Infinity);
   let timer;
   try {
     return await Promise.race([
       Promise.resolve().then(fn),
-      new Promise((resolve) => { timer = setTimeout(() => resolve(unknown(budget && budget.remaining() <= 0 ? 'budget' : 'timeout')), limit); }),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(unknown(budgetLimited ? 'budget' : 'timeout')), limit); }),
     ]);
   } catch (error) {
     return unknown(error?.reason ?? (error?.name === 'AbortError' || error?.name === 'TimeoutError' || error?.code === 'ETIMEDOUT' ? 'timeout' : 'error'));

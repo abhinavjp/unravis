@@ -100,12 +100,12 @@
       "scenario": "enable-sql before install-sql",
       "detect": "ErrNotSQLInstalled",
       "recover": "none",
-      "surface": "'The service is not installed here. Install the Blackbox first.' (wrong: the SQL service is missing, not the Blackbox)",
+      "surface": "'The SQL service is missing. Run unravis-blackbox setup-sql --windows-signin in an administrator PowerShell.' (the existing sentence was already right; the harness check was too strict)",
       "test": "TestEnableSQLRefusals (reason only)",
-      "gap": "Wrong advice",
+      "gap": "none: the answer names the SQL service and the real command",
       "sev": "med",
-      "status": "S3",
-      "proof": "sentence test names install-sql OBSERVED (hosted windows-2022 run 48824798082, R14): the known gap reproduced.",
+      "status": "fixed (check corrected, PR 979)",
+      "proof": "S5: R14 passes on hosted windows-2022 (run 49102918536). The earlier \"known gap\" came from a check that only accepted the word install-sql; the product text comes from the protected sql_setup_words.go and was not changed.",
       "refs": "main.go:193,261"
     },
     {
@@ -170,12 +170,12 @@
       "scenario": "Service stopped cleanly from services.msc or by a killed updater",
       "detect": "state stopped; no marker",
       "recover": "none (clean stop is not a failure)",
-      "surface": "status 'stopped'",
+      "surface": "status 'stopped' now ends with a Next line (and a next field in --json) naming the start command and the button in Check this PC",
       "test": "marker honoured by setup upgrade only",
-      "gap": "Stays off until reboot or a human; no alert",
+      "gap": "Stays off until a person starts it after a clean stop (by design); there is still no alert",
       "sev": "med",
-      "status": "S2 + S3",
-      "proof": "doctor flags stopped-without-marker; S5 OBSERVED (hosted windows-2022 run 48824798082, R05b): the known gap reproduced.",
+      "status": "partly fixed (PR 979)",
+      "proof": "S5: R05b passes on hosted windows-2022 (run 49102918536): the stopped status carries the Next line. The no-alert part stays open.",
       "refs": "service.go:566-588"
     },
     {
@@ -184,12 +184,12 @@
       "scenario": "Service deleted, disabled, or start type changed",
       "detect": "State() sees deleted; start type read only by diagnostics",
       "recover": "none",
-      "surface": "'not installed'; a disabled service fails as the generic sentence",
+      "surface": "'not installed' plus a Next line saying to install it; a disabled service is reported as start-disabled (FM-047)",
       "test": "facts tests (names only)",
-      "gap": "Disabled and delete-marked services never flagged; orphan files stay",
+      "gap": "A service marked for deletion while it is still running is not flagged (Windows keeps it until it stops); orphan files stay",
       "sev": "med",
-      "status": "S2",
-      "proof": "doctor reports start type; S5 sc delete and sc config disabled OBSERVED (hosted windows-2022 run 48824798082, R07): after sc delete while running, status names the missing service but does not say to install.",
+      "status": "partly fixed (PR 978, PR 979)",
+      "proof": "S5: R07 passes on hosted windows-2022 (run 49102918536) in its corrected form: after the service is gone, status says not-installed and says to install. The delete-marked running service is still not flagged.",
       "refs": "service_windows.go:72-95; facts_windows.go:160-210"
     },
     {
@@ -625,6 +625,20 @@
       "status": "S5",
       "proof": "hosted windows-2022 job: real installer, install-sql, enable-sql, break-it matrix",
       "refs": "release.yml smoke; Invoke-Smoke.ps1"
+    },
+    {
+      "id": "FM-047",
+      "area": "lifecycle",
+      "scenario": "Recorder or SQL service is disabled in Windows and stopped",
+      "detect": "doctor read the service as stopped and never looked at the start type",
+      "recover": "none: Start fails because the service is disabled, and repair was refused as already fine",
+      "surface": "doctor said stopped and offered Start, which could not work",
+      "test": "TestBL1112HostServiceStoppedAndDisabled, TestBL1112SQLServiceStoppedAndDisabled",
+      "gap": "The repair fix for a disabled service was unreachable in the common case (a disabled service is nearly always stopped)",
+      "sev": "med",
+      "status": "fixed (PR 978)",
+      "proof": "OBSERVED then fixed: the first hosted run of PR 978 showed repair-service refused as already-fine while the start type was disabled. After the fix, R21, R24 and R27 pass on hosted windows-2022 (run 49102915940): repair is reached and sets start type auto and the restart delays 5000/15000/60000 (verified with sc qc / sc qfailure).",
+      "refs": "doctor.go evalHostService, evalSQLService"
     }
   ]
 }

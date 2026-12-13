@@ -58,6 +58,47 @@
             }
           }
         }
+      },
+      "plan": {
+        "type": "array",
+        "description": "Read-only list of fixes the Unravis app (Check this PC) could run for you after you approve the Windows prompt. Nothing here can run a fix.",
+        "items": {
+          "type": "object",
+          "required": [
+            "action",
+            "title",
+            "consent",
+            "checks",
+            "needsPort",
+            "manual"
+          ],
+          "properties": {
+            "action": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "consent": {
+              "type": "string"
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "needsPort": {
+              "type": "boolean"
+            },
+            "manual": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
