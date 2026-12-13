@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T15:48:13.792Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:bc51789"
+          ],
+          "rev": "bc517894680468a5a16b3ed21bc69445fb43c276",
+          "at": "2026-12-13T15:48:17.421Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bc51789"
+          ],
+          "rev": "bc517894680468a5a16b3ed21bc69445fb43c276",
+          "at": "2026-12-13T15:48:25.878Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T15:48:25.878Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-stopcause\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-13T15:48:17.421Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T15:48:25.878Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
