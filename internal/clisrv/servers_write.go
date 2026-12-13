@@ -19,14 +19,14 @@ import (
 //
 // A pull copies files from a server onto this PC, so it is the one Servers step that writes. It is never an MCP tool and never a Code Mode
 // function (the matrix denies both): the four operations run on the dashboard handler in this process through InternalCall, which reaches
-// exactly five route shapes, and which carries the actor "cli" in the Go context of the request (audit.WithActor), so the route writes a
+// exactly four route shapes, and which carries the actor "cli" in the Go context of the request (audit.WithActor), so the route writes a
 // "cli" audit line for the start, for every file read, for the finish and for a stop. A client header is never read for the actor.
 //
 // The pull itself is the Servers screen's: the same route starts the same job, with the screen's limits (512 MiB a file, 4 GiB and 2000
 // files a job), resume from the last complete chunk, the hash check of every file and the scrub of secrets before a byte reaches disk. The
 // job runs on the dashboard in the background, so these operations return at once and the person follows it with pull-status.
 
-// The five route shapes of InternalCall. The server id and the job id are the real formats (internal/remote/registry, internal/server).
+// The four route shapes of InternalCall. The server id and the job id are the real formats (internal/remote/registry, internal/server).
 const (
 	srvIDPart  = `srv-[0-9a-f]{24}`
 	srvJobPart = `job-[0-9a-f]{16}`
@@ -54,8 +54,8 @@ const (
 // It runs only the shapes of allowedServersCall, and it sets the actor "cli" on the request's context.
 type InternalCall func(ctx context.Context, method, path string, body []byte) (status int, respBody []byte, err error)
 
-// allowedServersCall says whether method and path are one of the five shapes: start a pull, list the pulls, read one, stop one, and the
-// read-only plan the dry run asks for. Nothing else reaches the handler: not another Servers route, not a query, not a file download.
+// allowedServersCall says whether method and path are one of the four shapes: start a pull, list the pulls, read one, and stop one. (The
+// dry run asks for the plan through the read-only 'servers.plan' operation, not through this door.) Nothing else reaches the handler: not another Servers route, not a query, not a file download.
 func allowedServersCall(method, path string) bool {
 	switch method {
 	case http.MethodPost:
@@ -69,7 +69,7 @@ func allowedServersCall(method, path string) bool {
 }
 
 // NewInternalCall builds an InternalCall over the dashboard handler. token is the dashboard's own session token, which never leaves this
-// process. A path outside the five shapes is refused before the handler runs (TestInternalCallAllowlist).
+// process. A path outside the four shapes is refused before the handler runs (TestInternalCallAllowlist).
 func NewInternalCall(h http.Handler, token string) InternalCall {
 	return func(ctx context.Context, method, path string, body []byte) (status int, respBody []byte, err error) {
 		if !allowedServersCall(method, path) {
@@ -386,6 +386,7 @@ var pullReasons = map[string]pullReason{
 	"sign-in":            {clicore.CodeUpstreamUnavailable, "The server did not accept the saved sign-in. Nothing was copied.", "Open Servers in the Unravis app and check the user and the key or password."},
 	"unreachable":        {clicore.CodeUpstreamUnavailable, "Could not reach the server. Nothing was copied.", "Check the address, and connect to the VPN or office network first if it needs one."},
 	"timeout":            {clicore.CodeTimeout, "The server took too long to answer.", ""},
+	"not-running":        {clicore.CodeInvalidArgument, "That pull is not running any more, so there was nothing to stop. Nothing was changed.", "Run 'unravis servers pull-status' to see how it ended."},
 	"failed":             {clicore.CodeInternal, "Something went wrong. Nothing was changed on the server.", ""},
 }
 

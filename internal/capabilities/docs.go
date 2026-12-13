@@ -17,7 +17,7 @@ var needDocs = []Need{
 	{ID: "cli_window", Text: "For the command line only: the app's Code mode settings have allowed the command line for a while. The window is kept in memory and shuts by itself."},
 	{ID: "saved_connection", Text: "Each source in the list names a connection that is already saved in the app, with its password (Sources, Connect, Remember). The list file carries names only."},
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
-	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server. Only the person at the command line can pull (unravis servers pull --yes); an AI tool can plan a pull (servers_plan) and nothing more."},
+	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server. An AI host reached through MCP or Code Mode cannot pull: its tool can only plan a pull (servers_plan). A pull is started from the command line (unravis servers pull --yes), so anything that can run the command line as you, such as an AI agent with a shell, can start one."},
 	{ID: "cases", Text: "The app can open its cases: if a master key is set it is unlocked, and a case sealed with its own key is unlocked in the app before cases_show can read it. Only an AI tool you run yourself on this PC can read them; an AI host with limited access cannot. The tools only read: they never make, close, archive, free, export or erase a case."},
 	{ID: "ops", Text: "The tools start the command line `unravis ops` that sits in the bin folder of this Unravis install and read this PC's own recording and case files, as the command line does. Only an AI tool you run yourself on this PC can use them; an AI host with limited access cannot. They only read, and they never return the text of a case or a recording."},
 }
@@ -732,7 +732,7 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"servers"},
 		Example: "unravis servers pull --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 --yes -o json",
 		Changes: "copies the files of one saved folder of a server onto this PC (scrubbed of secrets and hash-checked), in the background in the app; nothing on the server is changed. The app writes one audit line for the start, each file read and the finish, naming the actor cli",
-		Limits:  []string{"a dry run is the default: it prints the plan and exits 6, add --yes to start", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is refused before anything is copied", "one pull at a time on a server (OWNER_BUSY)", "a person's command only: there is no MCP tool and no Code mode function that starts a pull, only the plan (servers_plan)"},
+		Limits:  []string{"a dry run is the default: it prints the plan and exits 6, add --yes to start", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is refused before anything is copied", "one pull at a time on a server (OWNER_BUSY)", "a command-line command only: there is no MCP tool and no Code mode function that starts a pull, only the plan (servers_plan); anything that can run the command line as you can run it"},
 		Refuses: []string{"a folder that is not saved for the server under that kind", "sign-in secrets, user names, host keys and paths on this PC (never shown)"},
 	},
 	"servers pulls": {
@@ -751,7 +751,7 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"servers"},
 		Example: "unravis servers pull-discard --id <server-id> --job <job-id> --yes -o json",
 		Changes: "asks the app to stop a running pull; it deletes nothing, the files already copied stay and the pull can be resumed. The app writes one audit line naming the actor cli",
-		Limits:  []string{"a dry run is the default: it shows the pull and exits 6, add --yes to stop it", "a pull that is not running is left alone", "a person's command only: no MCP tool and no Code mode function"},
+		Limits:  []string{"a dry run is the default: it shows the pull and exits 6, add --yes to stop it", "a pull that is not running is left alone", "a command-line command only: no MCP tool and no Code mode function; anything that can run the command line as you can run it"},
 		Refuses: []string{"a pull that is not running (nothing is stopped and no audit line is written)"},
 	},
 	"servers plan": {

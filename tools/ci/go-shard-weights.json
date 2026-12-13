@@ -150,6 +150,6 @@
     "api-audit-explorer/internal/setup": 2,
     "api-audit-explorer/internal/casestore/sqlite": 2,
     "api-audit-explorer/internal/clicore/cmdtree": 2,
-    "api-audit-explorer/internal/server": 2
+    "api-audit-explorer/internal/server": 3
   }
 }

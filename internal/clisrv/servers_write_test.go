@@ -415,3 +415,11 @@ func TestPullOpsNeverUseTheBackend(t *testing.T) {
 		t.Fatalf("calls = %v", seen)
 	}
 }
+
+// A stop that races the end of the pull gets the app's 409 "not-running": the command line says so in its own words.
+func TestPullFailureNotRunning(t *testing.T) {
+	e := pullFailure(http.StatusConflict, []byte(`{"error":"C:\\secret\\path","reason":"not-running"}`))
+	if e.Code != clicore.CodeInvalidArgument || !strings.Contains(e.Message, "not running any more") || strings.Contains(e.Message, "secret") {
+		t.Fatalf("error = %+v", e)
+	}
+}

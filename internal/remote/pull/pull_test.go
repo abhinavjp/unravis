@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -583,5 +584,24 @@ func TestPlanNeverTakesSQLStatementFiles(t *testing.T) {
 		if len(p.Files) != 1 || len(p.Skipped) != 2 {
 			t.Errorf("pattern %q: %+v", pat, p)
 		}
+	}
+}
+
+// A note that comes from a failed local file step never repeats the system's error text: it names a path on this PC.
+func TestIOWhyIsFixedText(t *testing.T) {
+	leakyPath := `C:\Users\someone\AppData\Local\Unravis\pulled\job-1\a.log.part`
+	for _, err := range []error{
+		&os.PathError{Op: "write", Path: leakyPath, Err: os.ErrPermission},
+		&os.PathError{Op: "write", Path: leakyPath, Err: syscall.ENOSPC},
+		&os.PathError{Op: "rename", Path: leakyPath, Err: errors.New("the process cannot access the file")},
+		os.ErrNotExist,
+	} {
+		got := ioWhy(err)
+		if got == "" || strings.Contains(got, "someone") || strings.Contains(got, `\`) || strings.Contains(got, "cannot access") {
+			t.Errorf("ioWhy(%v) = %q", err, got)
+		}
+	}
+	if got := ioWhy(&os.PathError{Op: "write", Path: leakyPath, Err: os.ErrPermission}); got != "access was denied" {
+		t.Errorf("permission = %q", got)
 	}
 }
