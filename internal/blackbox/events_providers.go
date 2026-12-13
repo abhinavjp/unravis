@@ -354,6 +354,16 @@ const (
 	eventUnreadMeaning      = "The recorder could not read the name of this event's source (a current recording, not an older one)"
 )
 
+// EventProviderIsStorageDriver is true for a storage driver (miniport) code of the table, and for EventProviderUnlisted: on
+// System only event 129 is read from any source, so an unlisted source is usually a storage driver. The investigation
+// engine reads a 129 under such a code as a storage reset (review R-08).
+func EventProviderIsStorageDriver(code uint8) bool {
+	if code == EventProviderUnlisted {
+		return true
+	}
+	return code >= provMiniportFirst && int(code-provMiniportFirst) < len(eventMiniports)
+}
+
 // EventProviderLabel is the word a table shows for a provider code: the provider's name, "unlisted source" for
 // EventProviderUnlisted, "source not read" for EventProviderUnread, and "" for 0 (not recorded) and unknown codes.
 func EventProviderLabel(code uint8) string {

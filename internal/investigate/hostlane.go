@@ -39,12 +39,42 @@ const (
 	hostDiskSlowMs  = 15.0
 	hostDiskRiseMs  = 5.0
 	hostDiskRisePct = 0.3
+
+	// hostCorePegged is the busiest single processor's percent (diskCpu maxCorePct) a minute must reach, while the machine
+	// total stays under hostCPUFlat, to count as one core pegged under a low total (review R-08, H1).
+	hostCorePegged = 95.0
 )
+
+// Event-log evidence for the host lanes (review R-08). The recorder writes a count per (provider, event id); only a count
+// inside the incident window lights a lane. The events group is omitted when nothing was logged, so no count is never
+// read as "clear": these lanes are Yes or left unanswered, never No.
+const (
+	hostProvWAS = "Microsoft-Windows-WAS"
+	hostProvTCP = "Tcpip"
+	hostProvDNS = "Microsoft-Windows-DNS-Client"
+)
+
+// hostWASIDs are the WAS events that mean a pool recycled, a worker failed or a pool stopped (H3): 5002 rapid-fail
+// protection, 5011 worker ping failure, 5013 worker shutdown time limit, 5074 recycle, 5186 idle shutdown.
+var hostWASIDs = map[uint32]bool{5002: true, 5011: true, 5013: true, 5074: true, 5186: true}
 
 // HostProc is one process row of a sample: its name and its CPU share.
 type HostProc struct {
 	Name   string
 	CPUPct *float64
+}
+
+// HostEvent is one event-log count of a recording: the provider (the name from the recorder's fixed table; "" when the
+// line has no provider name), its fixed code, the event id, how often it was logged and when (the latest time).
+type HostEvent struct {
+	Provider string
+	Code     uint8
+	ID       uint32
+	Count    float64
+	T        time.Time
+	// StorageDriver is true when the provider is a storage driver in the recorder's table, or a source the table does not
+	// list (on System only event 129 is read from any source, so an unlisted 129 is usually a storage driver).
+	StorageDriver bool
 }
 
 // HostSample is one Blackbox sample, reduced to what the lane reads. A value the
@@ -55,6 +85,13 @@ type HostSample struct {
 	// DiskMs is the average ms per disk transfer; nil when not recorded.
 	DiskMs *float64
 	Procs  []HostProc
+	// MaxCorePct is the busiest single processor's percent (diskCpu maxCorePct); nil when not recorded.
+	MaxCorePct *float64
+	// Events are the event-log counts of the sample by (provider, event id); empty when none was logged or the events
+	// group was not recorded (the two cannot be told apart, so no event is never "clear").
+	Events []HostEvent
+	// PoolRecycles is each app pool's total recycles since WAS started (http poolRecycles), only for pools with a reading.
+	PoolRecycles map[string]float64
 }
 
 // HostInput is a Blackbox recording as the engine sees it.
@@ -69,8 +106,11 @@ type HostInput struct {
 
 // HostResult is what the host lane concludes.
 type HostResult struct {
-	// Lanes holds H1, and D9 and D10 when the recording is on the SQL Server machine;
-	// the Blackbox has no counters for H2–H6.
+	// Lanes holds H1, and D9 and D10 when the recording is on the SQL Server machine.
+	// H3 (app pool recycle or failure), H4 (port exhaustion, DNS timeouts) and H6
+	// (storage resets) are Yes when the recording holds their evidence in the
+	// incident window and are left out otherwise (cannot test, never No: an event
+	// that was not logged leaves no line). H2 and H5 have no Blackbox evidence.
 	Lanes map[string]Tri
 	// Onset is when host CPU first stayed busy in the incident window (nil if never,
 	// or not readable).
@@ -177,6 +217,9 @@ type minuteStat struct {
 	sum   float64
 	n     int
 	procs map[string]float64
+	// coreSum and coreN average the busiest-core readings of the minute (coreN 0: none recorded).
+	coreSum float64
+	coreN   int
 }
 
 // hostMinutes averages the CPU readings of each minute. A minute with no reading
@@ -195,6 +238,10 @@ func hostMinutes(ss []HostSample, w Window) map[time.Time]*minuteStat {
 		}
 		st.sum += *s.CPU
 		st.n++
+		if c := s.MaxCorePct; c != nil && !math.IsNaN(*c) && !math.IsInf(*c, 0) && *c >= 0 {
+			st.coreSum += *c
+			st.coreN++
+		}
 		for _, p := range s.Procs {
 			if p.CPUPct != nil && p.Name != "" {
 				st.procs[p.Name] += *p.CPUPct
@@ -205,6 +252,11 @@ func hostMinutes(ss []HostSample, w Window) map[time.Time]*minuteStat {
 }
 
 func (m *minuteStat) mean() float64 { return m.sum / float64(m.n) }
+
+// pegged is true when the minute's busiest core reached hostCorePegged while the machine total stayed under hostCPUFlat.
+func (m *minuteStat) pegged() bool {
+	return m.coreN > 0 && m.coreSum/float64(m.coreN) >= hostCorePegged && m.mean() < hostCPUFlat
+}
 
 func medianOf(v []float64) (float64, bool) {
 	if len(v) == 0 {
@@ -224,6 +276,15 @@ func medianOf(v []float64) (float64, bool) {
 // and no long gap hides a minute, and Unknown otherwise. A window the recording
 // does not cover well enough reads Unknown: unknown is never "did not move".
 func HostLane(in Input, h HostInput) HostResult {
+	res := hostCPULane(in, h)
+	// The event-log lanes do not depend on CPU coverage: a storage reset in the window is evidence even when the CPU
+	// readings are too few to read H1.
+	hostEventLanes(&res, in.Incident, h.Samples)
+	return res
+}
+
+// hostCPULane is H1, the gaps, and D9 and D10 on the SQL Server machine.
+func hostCPULane(in Input, h HostInput) HostResult {
 	res := HostResult{Lanes: map[string]Tri{}}
 	warn := Current().GapWarnMinutes
 	res.Gaps = append(res.Gaps, HostGaps(h, in.Reference, "reference", warn)...)
@@ -266,16 +327,16 @@ func HostLane(in Input, h HostInput) HostResult {
 		minutes = append(minutes, m)
 	}
 	sort.Slice(minutes, func(i, j int) bool { return minutes[i].Before(minutes[j]) })
-	var onset *time.Time
-	run := 0
-	maxMean := 0.0
+	var onset, coreOnset *time.Time
+	run, coreRun, peggedMinutes := 0, 0, 0
+	maxMean, maxCore := 0.0, 0.0
 	for k, m := range minutes {
 		v := inc[m].mean()
 		if v > maxMean {
 			maxMean = v
 		}
 		if k > 0 && m.Sub(minutes[k-1]) > time.Minute {
-			run = 0
+			run, coreRun = 0, 0
 		}
 		if busy(v) {
 			run++
@@ -285,6 +346,20 @@ func HostLane(in Input, h HostInput) HostResult {
 			}
 		} else {
 			run = 0
+		}
+		// One core pegged under a low total (R-08): a run of such minutes is contention the machine total hides.
+		if inc[m].pegged() {
+			peggedMinutes++
+			if c := inc[m].coreSum / float64(inc[m].coreN); c > maxCore {
+				maxCore = c
+			}
+			coreRun++
+			if coreRun == hostOnsetRun && coreOnset == nil {
+				t := minutes[k-hostOnsetRun+1]
+				coreOnset = &t
+			}
+		} else {
+			coreRun = 0
 		}
 	}
 	longInIncident := false
@@ -297,11 +372,22 @@ func HostLane(in Input, h HostInput) HostResult {
 	case onset != nil:
 		res.Lanes["H1"] = Yes
 		res.Onset = onset
-		res.TopProcess = topProcess(inc, minutes, busy)
+		res.TopProcess = topProcess(inc, minutes, func(m time.Time) bool { return busy(inc[m].mean()) })
 		res.Note = "Host CPU stayed busy from " + fmtT(*onset) + "."
 		if res.TopProcess != "" {
 			res.Note += " The busiest process was " + res.TopProcess + "."
 		}
+	case coreOnset != nil:
+		res.Lanes["H1"] = Yes
+		res.Onset = coreOnset
+		res.TopProcess = topProcess(inc, minutes, func(m time.Time) bool { return inc[m].pegged() })
+		res.Note = fmt.Sprintf("One processor stayed at about %.0f%% from %s while the machine total stayed under %.0f%%: a single-threaded program, or interrupts landing on one core.", maxCore, fmtT(*coreOnset), hostCPUFlat)
+		if res.TopProcess != "" {
+			res.Note += " The busiest process was " + res.TopProcess + "."
+		}
+	case peggedMinutes > 0:
+		res.Lanes["H1"] = Unknown
+		res.Note = fmt.Sprintf("One processor reached about %.0f%% in %d incident minute(s) under a low machine total, too few in a row to call contention, so the host cannot be read as flat.", maxCore, peggedMinutes)
 	case maxMean < hostCPUFlat && !longInIncident:
 		res.Lanes["H1"] = No
 		res.Note = fmt.Sprintf("Host CPU stayed under %.0f%% in every minute that was recorded.", hostCPUFlat)
@@ -320,6 +406,90 @@ func HostLane(in Input, h HostInput) HostResult {
 		hostSQLLanes(&res, in, h, total)
 	}
 	return res
+}
+
+// hostEventLanes lights H3, H4 and H6 from the recording's own evidence in the incident window (review R-08): WAS
+// recycle and failure events or a rise in a pool's recycle total (H3), Tcpip port exhaustion or DNS lookup timeouts (H4),
+// and storage resets, event 129 from a storage driver (H6). A lane with no evidence is left out: unknown, never No.
+func hostEventLanes(res *HostResult, w Window, ss []HostSample) {
+	if !w.Valid() {
+		return
+	}
+	type tally struct {
+		n    float64
+		what string
+	}
+	var h3, h4, h6 tally
+	for _, s := range ss {
+		for _, e := range s.Events {
+			at := e.T.UTC()
+			if at.IsZero() {
+				at = s.T.UTC()
+			}
+			if !w.Contains(at) || !(e.Count > 0) {
+				continue
+			}
+			switch {
+			case e.ID == 129 && e.StorageDriver:
+				h6.n += e.Count
+			case e.Provider == hostProvWAS && hostWASIDs[e.ID]:
+				h3.n += e.Count
+			case e.Provider == hostProvTCP && (e.ID == 4227 || e.ID == 4231), e.Provider == hostProvDNS && e.ID == 1014:
+				h4.n += e.Count
+			}
+		}
+	}
+	recycles := poolRecycleRise(ss, w)
+	if h3.n > 0 || recycles > 0 {
+		res.Lanes["H3"] = Yes
+		switch {
+		case h3.n > 0 && recycles > 0:
+			h3.what = fmt.Sprintf("Application pools recycled or failed in the incident window: %.0f WAS event(s) and %.0f recycle(s) counted by WAS.", h3.n, recycles)
+		case h3.n > 0:
+			h3.what = fmt.Sprintf("Application pools recycled or failed in the incident window: %.0f WAS event(s) (recycle, rapid-fail, ping or shutdown).", h3.n)
+		default:
+			h3.what = fmt.Sprintf("Application pools recycled in the incident window: %.0f recycle(s) counted by WAS.", recycles)
+		}
+	}
+	if h4.n > 0 {
+		res.Lanes["H4"] = Yes
+		h4.what = fmt.Sprintf("Windows logged %.0f port-exhaustion or DNS-timeout event(s) in the incident window.", h4.n)
+	}
+	if h6.n > 0 {
+		res.Lanes["H6"] = Yes
+		h6.what = fmt.Sprintf("A storage driver reset a disk %.0f time(s) in the incident window (event 129): disk reads and writes stalled.", h6.n)
+	}
+	for _, t := range []tally{h3, h4, h6} {
+		if t.what != "" {
+			res.Note = strings.TrimSpace(res.Note + " " + t.what)
+		}
+	}
+}
+
+// poolRecycleRise is how many recycles the pools' WAS totals rose by between consecutive readings whose later reading is in
+// w. A total that falls (WAS restarted) is a new start, not a recycle count.
+func poolRecycleRise(ss []HostSample, w Window) float64 {
+	sorted := make([]HostSample, 0, len(ss))
+	for _, s := range ss {
+		if len(s.PoolRecycles) > 0 {
+			sorted = append(sorted, s)
+		}
+	}
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].T.Before(sorted[j].T) })
+	prev := map[string]float64{}
+	rise := 0.0
+	for _, s := range sorted {
+		for pool, v := range s.PoolRecycles {
+			if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+				continue
+			}
+			if p, ok := prev[pool]; ok && v > p && w.Contains(s.T.UTC()) {
+				rise += v - p
+			}
+			prev[pool] = v
+		}
+	}
+	return rise
 }
 
 // referenceNote says why the reference window gave no baseline, so the reader
@@ -419,10 +589,10 @@ func diskMean(ss []HostSample, w Window) (mean float64, minutes int, ok bool) {
 	return sum / float64(n), len(seen), true
 }
 
-func topProcess(inc map[time.Time]*minuteStat, minutes []time.Time, busy func(float64) bool) string {
+func topProcess(inc map[time.Time]*minuteStat, minutes []time.Time, busy func(time.Time) bool) string {
 	total := map[string]float64{}
 	for _, m := range minutes {
-		if !busy(inc[m].mean()) {
+		if !busy(m) {
 			continue
 		}
 		for name, v := range inc[m].procs {
