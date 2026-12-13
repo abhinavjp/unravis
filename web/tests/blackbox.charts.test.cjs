@@ -256,7 +256,10 @@ test('every field the recorder writes as a number has a plain name', () => {
   const numeric = [...src.matchAll(/^\s*\w+\s+\*?(?:float64|uint64|uint32|int)\s+`json:"(\w+)/gm)].map((m) => m[1]);
   // perfPct (CPU speed) is named in the chart-set PR (rc.88): the registered blackbox-status screen files stay untouched here.
   // sitesMore is a count of sites not shown in the queue legend, not a chart series (BL-1045).
-  const skip = new Set(['perfPct', 'procsMore', 'sitesMore', 'v', 'seq', 'pid', 'startTicks', 'start', 'channel', 'eventId', 'level', 'count', 'state', 'size', 'seconds', 'number', 'database', 'maxMs', 'cpuSec', 'ws', 'priv', 'handles', 'netIn', 'netOut', 'unreadable', 'outboundQueueInterfaces', 'discardedInterfaces', 'outErrorsInterfaces', 'timeWait', 'established']);
+  // procStarts and procExits (BL-1160) get plain names with the next attested chart change: their names belong in
+  // web/src/lib/blackboxSeries.ts, inside the blackbox-status fidelity globs (BL-1160 'later:'). procStartNamesMore is a
+  // count of names left out, which the server does not chart.
+  const skip = new Set(['procStarts', 'procExits', 'procStartNamesMore', 'perfPct', 'procsMore', 'sitesMore', 'v', 'seq', 'pid', 'startTicks', 'start', 'channel', 'eventId', 'level', 'count', 'state', 'size', 'seconds', 'number', 'database', 'maxMs', 'cpuSec', 'ws', 'priv', 'handles', 'netIn', 'netOut', 'unreadable', 'outboundQueueInterfaces', 'discardedInterfaces', 'outErrorsInterfaces', 'timeWait', 'established']);
   const missing = [...new Set(numeric)].filter((f) => !skip.has(f)).filter((f) => s.seriesName('g.x.' + f).name === f);
   assert.deepEqual(missing, []);
 });
