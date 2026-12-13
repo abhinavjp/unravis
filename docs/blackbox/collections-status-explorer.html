@@ -101,22 +101,22 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 108 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 61, IN PROGRESS 6, PENDING 41.</p>
+<p><strong>By status:</strong> DONE 68, IN PROGRESS 6, PENDING 34.</p>
 <div class="tiles">
-<div class="tile done"><div class="big">61</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
+<div class="tile done"><div class="big">68</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
 <div class="tile prog"><div class="big">6</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">41</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile pend"><div class="big">34</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 61, IN PROGRESS 6, PENDING 41 of 108"><span class="seg done" style="width:56.48%"><span aria-hidden="true">✔</span> 61</span><span class="seg prog" style="width:5.56%"><span aria-hidden="true">◐</span> 6</span><span class="seg pend" style="width:37.96%"><span aria-hidden="true">○</span> 41</span></div>
+<div class="bar" role="img" aria-label="DONE 68, IN PROGRESS 6, PENDING 34 of 108"><span class="seg done" style="width:62.96%"><span aria-hidden="true">✔</span> 68</span><span class="seg prog" style="width:5.56%"><span aria-hidden="true">◐</span> 6</span><span class="seg pend" style="width:31.48%"><span aria-hidden="true">○</span> 34</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
 <div class="filters">
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">108</span></button>
-<button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">61</span></button>
+<button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">68</span></button>
 <button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">6</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">41</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">34</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -942,36 +942,36 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-790; internal/bbsql/extras_health.go (healthEnabled = false)</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="52 sql blocker identity sql server adds the head blocker session number and query fingerprint to the running requests row. no query text. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-815) unverified: no history unverified: no tag or merged pr named; bl-815; docs/blackbox/blocker-identity.md">
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="52 sql blocker identity sql server adds the head blocker session number and query fingerprint to the running requests row. no query text. done  rc.76 bl-815; docs/blackbox/blocker-identity.md; git: first tag containing a commit that names bl-815">
 <td class="num">52</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r51"><span class="chev" aria-hidden="true">▸</span> SQL blocker identity</button></td>
 <td>SQL Server</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>unverified: no history</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
 </tr>
-<tr class="detail" id="r51" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r51" data-for-status="DONE" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Adds the head blocker session number and query fingerprint to the running requests row. No query text.</dd>
-<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-815)</dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-815; docs/blackbox/BLOCKER-IDENTITY.md</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>BL-815; docs/blackbox/BLOCKER-IDENTITY.md; git: first tag containing a commit that names BL-815</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="53 sql backup, restore and checkdb running now sql server adds two numbers to the running requests row: how many backups or checks run and how far along they are. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-819) unverified: no history unverified: no tag or merged pr named; bl-819; docs/blackbox/bl-819-footprint.md">
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="53 sql backup, restore and checkdb running now sql server adds two numbers to the running requests row: how many backups or checks run and how far along they are. done  rc.76 bl-819; docs/blackbox/bl-819-footprint.md; git: first tag containing a commit that names bl-819">
 <td class="num">53</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r52"><span class="chev" aria-hidden="true">▸</span> SQL backup, restore and CHECKDB running now</button></td>
 <td>SQL Server</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>unverified: no history</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
 </tr>
-<tr class="detail" id="r52" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r52" data-for-status="DONE" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Adds two numbers to the running requests row: how many backups or checks run and how far along they are.</dd>
-<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-819)</dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-819; docs/blackbox/BL-819-footprint.md</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>BL-819; docs/blackbox/BL-819-footprint.md; git: first tag containing a commit that names BL-819</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="54 sql processor use: sql against other programs sql server would split processor use between sql server and other programs, using the sql scheduler monitor. pending deferred: needs a new collector or agent (owner has not given the go); bl-793 planned: bl-793 bl-793; docs/blackbox/coverage-matrix.md">
@@ -1310,20 +1310,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>docs/blackbox/WHOLE-STACK.md section 2 (base group); series seen 13 Dec in docs/blackbox/LIVE-CHECK-2026-12-13.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Disk" data-hay="75 free space of every drive disk adds the free percent and free bytes of each fixed drive, by drive letter. checked once a minute. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-802) unverified: no history unverified: no tag or merged pr named; bl-802; docs/blackbox/bl-802-footprint.md">
+<tr class="item" data-status="DONE" data-source="Disk" data-hay="75 free space of every drive disk adds the free percent and free bytes of each fixed drive, by drive letter. checked once a minute. done  rc.76 bl-802; docs/blackbox/bl-802-footprint.md; git: first tag containing a commit that names bl-802">
 <td class="num">75</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r74"><span class="chev" aria-hidden="true">▸</span> Free space of every drive</button></td>
 <td>Disk</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>unverified: no history</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
 </tr>
-<tr class="detail" id="r74" data-for-status="PENDING" data-for-source="Disk" hidden>
+<tr class="detail" id="r74" data-for-status="DONE" data-for-source="Disk" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Adds the free percent and free bytes of each fixed drive, by drive letter. Checked once a minute.</dd>
-<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-802)</dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-802; docs/blackbox/BL-802-footprint.md</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>BL-802; docs/blackbox/BL-802-footprint.md; git: first tag containing a commit that names BL-802</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="DONE" data-source="Processes" data-hay="76 busiest programs (top 20) processes records the busiest programs by processor and memory, with handle and thread counts, at each reading. done  rc.90 or earlier docs/blackbox/whole-stack.md section 2 (procs group); coverage type processes seen 13 dec in live-check-2026-12-13.md">
@@ -1342,84 +1342,84 @@ dd{margin:0}
 <dt>Evidence</dt><dd>docs/blackbox/WHOLE-STACK.md section 2 (procs group); coverage type processes seen 13 Dec in LIVE-CHECK-2026-12-13.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Machine" data-hay="77 processor speed percent machine records the real processor speed as a percent of normal. under 100 means slowed by power saving or heat. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-1017) unverified: no history unverified: no tag or merged pr named; bl-1017; docs/blackbox/bl-1017-footprint.md">
+<tr class="item" data-status="DONE" data-source="Machine" data-hay="77 processor speed percent machine records the real processor speed as a percent of normal. under 100 means slowed by power saving or heat. done  rc.87 bl-1017; docs/blackbox/bl-1017-footprint.md; git: first tag containing a commit that names bl-1017">
 <td class="num">77</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r76"><span class="chev" aria-hidden="true">▸</span> Processor speed percent</button></td>
 <td>Machine</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>unverified: no history</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.87</td>
 </tr>
-<tr class="detail" id="r76" data-for-status="PENDING" data-for-source="Machine" hidden>
+<tr class="detail" id="r76" data-for-status="DONE" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the real processor speed as a percent of normal. Under 100 means slowed by power saving or heat.</dd>
-<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-1017)</dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-1017; docs/blackbox/BL-1017-footprint.md</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.87</dd>
+<dt>Evidence</dt><dd>BL-1017; docs/blackbox/BL-1017-footprint.md; git: first tag containing a commit that names BL-1017</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Disk" data-hay="78 read and write time of all disks together disk records the disk read and write time summed over all disks, in milliseconds. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-1019) unverified: no history unverified: no tag or merged pr named; bl-1019; docs/blackbox/bl-1019-footprint.md">
+<tr class="item" data-status="DONE" data-source="Disk" data-hay="78 read and write time of all disks together disk records the disk read and write time summed over all disks, in milliseconds. done  rc.87 bl-1019; docs/blackbox/bl-1019-footprint.md; git: first tag containing a commit that names bl-1019">
 <td class="num">78</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r77"><span class="chev" aria-hidden="true">▸</span> Read and write time of all disks together</button></td>
 <td>Disk</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>unverified: no history</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.87</td>
 </tr>
-<tr class="detail" id="r77" data-for-status="PENDING" data-for-source="Disk" hidden>
+<tr class="detail" id="r77" data-for-status="DONE" data-for-source="Disk" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the disk read and write time summed over all disks, in milliseconds.</dd>
-<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-1019)</dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-1019; docs/blackbox/BL-1019-footprint.md</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.87</dd>
+<dt>Evidence</dt><dd>BL-1019; docs/blackbox/BL-1019-footprint.md; git: first tag containing a commit that names BL-1019</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Network" data-hay="79 network connections per program network records the five programs that own the most network connections. program names and counts only. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-817) unverified: no history unverified: no tag or merged pr named; bl-817; docs/blackbox/bl-817-footprint.md">
+<tr class="item" data-status="DONE" data-source="Network" data-hay="79 network connections per program network records the five programs that own the most network connections. program names and counts only. done  rc.76 bl-817; docs/blackbox/bl-817-footprint.md; git: first tag containing a commit that names bl-817">
 <td class="num">79</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r78"><span class="chev" aria-hidden="true">▸</span> Network connections per program</button></td>
 <td>Network</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>unverified: no history</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
 </tr>
-<tr class="detail" id="r78" data-for-status="PENDING" data-for-source="Network" hidden>
+<tr class="detail" id="r78" data-for-status="DONE" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the five programs that own the most network connections. Program names and counts only.</dd>
-<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-817)</dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-817; docs/blackbox/BL-817-footprint.md</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>BL-817; docs/blackbox/BL-817-footprint.md; git: first tag containing a commit that names BL-817</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="DONE" data-source="Machine" data-hay="80 last boot time machine records when the server last started once an hour. a reboot or crash then shows on the timeline. done  unverified: no history merged pr 570 (bl-820); docs/blackbox/bl-820-821-footprint.md; not read on a real windows server">
+<tr class="item" data-status="DONE" data-source="Machine" data-hay="80 last boot time machine records when the server last started once an hour. a reboot or crash then shows on the timeline. done  rc.76 merged pr 570; git: first tag containing a commit that names pr 570 (bl-820); docs/blackbox/bl-820-821-footprint.md; not read on a real windows server">
 <td class="num">80</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r79"><span class="chev" aria-hidden="true">▸</span> Last boot time</button></td>
 <td>Machine</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
-<td>unverified: no history</td>
+<td>rc.76</td>
 </tr>
 <tr class="detail" id="r79" data-for-status="DONE" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records when the server last started once an hour. A reboot or crash then shows on the timeline.</dd>
 <dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>merged PR 570 (BL-820); docs/blackbox/BL-820-821-footprint.md; not read on a real Windows server</dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>merged PR 570; git: first tag containing a commit that names PR 570 (BL-820); docs/blackbox/BL-820-821-footprint.md; not read on a real Windows server</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="DONE" data-source="Network" data-hay="81 network link speed network records the speed of each network link, once an hour, up to eight links. names and megabits only. done  unverified: no history merged pr 570 (bl-821); docs/blackbox/bl-820-821-footprint.md; not read on a real server">
+<tr class="item" data-status="DONE" data-source="Network" data-hay="81 network link speed network records the speed of each network link, once an hour, up to eight links. names and megabits only. done  rc.76 merged pr 570; git: first tag containing a commit that names pr 570 (bl-821); docs/blackbox/bl-820-821-footprint.md; not read on a real server">
 <td class="num">81</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r80"><span class="chev" aria-hidden="true">▸</span> Network link speed</button></td>
 <td>Network</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
-<td>unverified: no history</td>
+<td>rc.76</td>
 </tr>
 <tr class="detail" id="r80" data-for-status="DONE" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the speed of each network link, once an hour, up to eight links. Names and megabits only.</dd>
 <dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>merged PR 570 (BL-821); docs/blackbox/BL-820-821-footprint.md; not read on a real server</dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>merged PR 570; git: first tag containing a commit that names PR 570 (BL-821); docs/blackbox/BL-820-821-footprint.md; not read on a real server</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="DONE" data-source="Time and clock" data-hay="82 server time zone time and clock records the time zone of the server once an hour. a reader can then show local time next to utc. done  rc.64 or earlier (group tag only) docs/blackbox/coverage-matrix.md section 6 (facts row); unverified: the time zone field has no tag of its own">
@@ -1790,20 +1790,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>docs/blackbox/RETENTION-LIVE.md; retention seen 13 Dec in LIVE-CHECK-2026-12-13.md; BL-994 (Live-host proof owed)</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Files and logs" data-hay="105 recorder settings history files and logs keeps a signed list of every change to the recorder settings, with roll-back after an unhealthy change. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-694) unverified: no history unverified: no tag or merged pr named; bl-694; round trip skipped 13 dec (needs uac)">
+<tr class="item" data-status="DONE" data-source="Files and logs" data-hay="105 recorder settings history files and logs keeps a signed list of every change to the recorder settings, with roll-back after an unhealthy change. done  rc.65 bl-694; git: first tag containing a commit that names bl-694; round trip skipped 13 dec (needs uac)">
 <td class="num">105</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r104"><span class="chev" aria-hidden="true">▸</span> Recorder settings history</button></td>
 <td>Files and logs</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>unverified: no history</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.65</td>
 </tr>
-<tr class="detail" id="r104" data-for-status="PENDING" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r104" data-for-status="DONE" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Keeps a signed list of every change to the recorder settings, with roll-back after an unhealthy change.</dd>
-<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-694)</dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-694; round trip skipped 13 Dec (needs UAC)</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.65</dd>
+<dt>Evidence</dt><dd>BL-694; git: first tag containing a commit that names BL-694; round trip skipped 13 Dec (needs UAC)</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Files and logs" data-hay="106 support bundle (zip) files and logs packs the recordings of a time window, settings and facts into one zip with a file list and hashes. in progress partly built: the bundle command exists. scrubbed log tails and live proof are still open (bl-697). planned: bl-697 bl-697">
