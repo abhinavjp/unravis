@@ -197,7 +197,7 @@ func TestServersCancelNotRunningWritesNoAudit(t *testing.T) {
 func TestServersBlackboxNoteHasNoErrorText(t *testing.T) {
 	s := newSrvEnv(t, true)
 	e := s.mustAdd()
-	secretPath := `C:\Users\someone\AppData\pulled\job-secret`
+	leakyPath := `C:\Users\someone\AppData\pulled\job-secret`
 	s.svc.pulled = service.Pulled{Result: pull.Result{Files: []pull.FileResult{{Name: "a.log", Status: "done"}}}, BlackboxFolder: &blackbox.Location{}}
 	var v srvJobView
 	decodeBody(t, s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"blackbox","dir":"C:\\bb"}`), &v)
@@ -207,7 +207,7 @@ func TestServersBlackboxNoteHasNoErrorText(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		done = s.waitJob(e.ID, v.ID, "done")
 	}
-	if !strings.Contains(done.BlackboxNote, "could not be added to the Blackbox list") || strings.Contains(done.BlackboxNote, ":") || strings.Contains(done.BlackboxNote, secretPath) || strings.Contains(done.BlackboxNote, "invalid") {
+	if !strings.Contains(done.BlackboxNote, "could not be added to the Blackbox list") || strings.Contains(done.BlackboxNote, ":") || strings.Contains(done.BlackboxNote, leakyPath) || strings.Contains(done.BlackboxNote, "invalid") {
 		t.Fatalf("blackbox note = %q", done.BlackboxNote)
 	}
 }
