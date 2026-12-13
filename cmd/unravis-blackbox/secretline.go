@@ -9,7 +9,7 @@ import (
 // dropped, LF ends the line, and the end of input ends it too. Any other read error is a failure: the partial input is
 // wiped and not returned, so a read cut off part-way is never taken for the whole secret.
 func readSecretLine(r io.Reader, limit int) ([]byte, error) {
-	out := make([]byte, 0, 64)
+	out := make([]byte, 0, limit) // sized once, so append never leaves an unwiped copy of the secret behind
 	one := make([]byte, 1)
 	for {
 		n, err := r.Read(one)
