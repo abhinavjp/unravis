@@ -437,6 +437,97 @@ func eventsXPathSubscribe(channel uint8) string {
 	return b.String()
 }
 
+// eventsQueryForm is how one channel's subscription query is written (R-10). The structured form is the designed one; the other two
+// are fallbacks for an event service that refuses it, tried in this order. The form in use is a fixed code (eventsQueryForm.code)
+// recorded in the manifest as an EventEventsQueryFallback note whenever a fallback opens.
+type eventsQueryForm uint8
+
+const (
+	// eventsQueryStructured: a QueryList of several Selects, each at most eventsSelectMaxTerms comparisons (eventsXPathSubscribe).
+	eventsQueryStructured eventsQueryForm = iota
+	// eventsQueryPerRow: a QueryList with one Select per allowlist term (at most eventsChunk providers and eventsChunk IDs), so no
+	// Select holds more than one provider-by-ID block and the nesting is the shallowest the table allows.
+	eventsQueryPerRow
+	// eventsQueryFlat: the plain XPath the recorder used before the provider table (develop before PK-EVENTS), for the original
+	// rows only: disk, Ntfs and volmgr storage IDs, Resource-Exhaustion-Detector 2004 and WAS on System; Application Error
+	// 1000/1001/1002 and .NET Runtime 1026 on Application. It was accepted on live hosts. The new events and the miniport 129
+	// rows are not read in this form.
+	eventsQueryFlat
+)
+
+// eventsQueryForms is the order the forms are tried in.
+var eventsQueryForms = []eventsQueryForm{eventsQueryStructured, eventsQueryPerRow, eventsQueryFlat}
+
+// code is the form's fixed word, as recorded in the manifest note.
+func (f eventsQueryForm) code() string {
+	switch f {
+	case eventsQueryStructured:
+		return "structured"
+	case eventsQueryPerRow:
+		return "per-row"
+	case eventsQueryFlat:
+		return "flat"
+	}
+	return "unknown"
+}
+
+// eventsQuery builds one channel's subscription query in the given form.
+func eventsQuery(channel uint8, form eventsQueryForm) string {
+	switch form {
+	case eventsQueryPerRow:
+		name := eventsChannelLogName(channel)
+		var b strings.Builder
+		b.WriteString(`<QueryList><Query Id="0" Path="` + name + `">`)
+		for _, t := range eventsTerms(channel) {
+			b.WriteString(`<Select Path="` + name + `">*[System[` + eventsSelectPredicate([]eventsTerm{t}) + `]]</Select>`)
+		}
+		b.WriteString(`</Query></QueryList>`)
+		return b.String()
+	case eventsQueryFlat:
+		return eventsXPathFlat(channel)
+	}
+	return eventsXPathSubscribe(channel)
+}
+
+// eventsFlatRows is the allowlist as it was before the provider table, kept only for the flat fallback query.
+var eventsFlatRows = []struct {
+	channel  uint8
+	provider string
+	ids      []uint32
+}{
+	{1, "disk", eventsDiskIDs},
+	{1, "Ntfs", eventsDiskIDs},
+	{1, "volmgr", eventsDiskIDs},
+	{1, "Microsoft-Windows-Resource-Exhaustion-Detector", []uint32{2004}},
+	{1, "Microsoft-Windows-WAS", []uint32{5002, 5009, 5011, 5013, 5021, 5057, 5074, 5079, 5080, 5117, 5186}},
+	{2, "Application Error", []uint32{1000, 1001, 1002}},
+	{2, ".NET Runtime", []uint32{1026}},
+}
+
+// eventsXPathFlat is the pre-PK-EVENTS subscription query: one plain XPath, a flat "or" of (provider and (id or id ...)).
+func eventsXPathFlat(channel uint8) string {
+	var b strings.Builder
+	first := true
+	for _, a := range eventsFlatRows {
+		if a.channel != channel {
+			continue
+		}
+		if !first {
+			b.WriteString(" or ")
+		}
+		first = false
+		fmt.Fprintf(&b, "(Provider[@Name='%s'] and (", a.provider)
+		for i, id := range a.ids {
+			if i > 0 {
+				b.WriteString(" or ")
+			}
+			fmt.Fprintf(&b, "EventID=%d", id)
+		}
+		b.WriteString("))")
+	}
+	return fmt.Sprintf("*[System[(%s)]]", b.String())
+}
+
 // eventsChannelLogName maps the fixed channel enum to its log name.
 func eventsChannelLogName(channel uint8) string {
 	for _, ch := range eventsChannels {

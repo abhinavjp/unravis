@@ -153,11 +153,11 @@ type eventsGroup struct {
 	started   bool                // worker-only
 }
 
-func newEventsGroup(GroupDeps) (Group, error) {
+func newEventsGroup(deps GroupDeps) (Group, error) {
 	if err := eventsSupported(); err != nil {
 		return nil, err // no wevtapi (non-Windows): group skipped
 	}
-	subs := newEventSubscriptions(openEventSource)
+	subs := newEventSubscriptions(eventsOpenWithFallback(openEventSourceQuery, deps.Event))
 	return &eventsGroup{query: subs.query, subs: subs}, nil
 }
 

@@ -107,10 +107,17 @@ type winEventSource struct {
 	origin  uint64 // newest record ID when the source first opened (0: unknown): the replay point while nothing is acknowledged
 }
 
-// openEventSource opens the channel's subscription at the end of the log, which
-// is the no-historical-backfill start. Any failure (e.g. access denied) is
-// returned: the group is omitted for the round, never 0.
+// openEventSource opens the channel's subscription in the designed structured
+// query form (the tests use it; the group goes through eventsOpenWithFallback).
 func openEventSource(channel uint8) (eventSource, error) {
+	return openEventSourceQuery(channel, eventsQueryStructured)
+}
+
+// openEventSourceQuery opens the channel's subscription, with the query written
+// in the given form, at the end of the log, which is the no-historical-backfill
+// start. Any failure (e.g. access denied, or ERROR_EVT_INVALID_QUERY for a query
+// the service refuses) is returned: the group is omitted for the round, never 0.
+func openEventSourceQuery(channel uint8, form eventsQueryForm) (eventSource, error) {
 	name := eventsChannelName(channel)
 	if name == "" {
 		return nil, errNoEventChannel
@@ -119,7 +126,7 @@ func openEventSource(channel uint8) (eventSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	xp, err := windows.UTF16PtrFromString(eventsXPathSubscribe(channel))
+	xp, err := windows.UTF16PtrFromString(eventsQuery(channel, form))
 	if err != nil {
 		return nil, err
 	}

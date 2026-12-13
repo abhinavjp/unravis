@@ -136,16 +136,27 @@ func TestEventsSubscribeQueryAcceptedByTheEventLog(t *testing.T) {
 	if err := eventsSupported(); err != nil {
 		t.Skipf("wevtapi not available: %v", err)
 	}
+	// Every form, the fallbacks included (R-10): a fallback the service refuses would be no fallback.
 	for _, ch := range eventsChannels {
-		qp, err := windows.UTF16PtrFromString(eventsXPathSubscribe(ch.num))
-		if err != nil {
-			t.Fatal(err)
+		for _, form := range eventsQueryForms {
+			qp, err := windows.UTF16PtrFromString(eventsQuery(ch.num, form))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A structured XML query ignores the path argument; the flat XPath needs the channel.
+			var path uintptr
+			if form == eventsQueryFlat {
+				np, err := windows.UTF16PtrFromString(ch.name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				path = uintptr(unsafe.Pointer(np))
+			}
+			q, _, e := procEvtQuery.Call(0, path, uintptr(unsafe.Pointer(qp)), evtQueryChannelPath)
+			if q == 0 {
+				t.Fatalf("EvtQuery refused the %s %s subscription query: %v", ch.name, form.code(), e)
+			}
+			procEvtClose.Call(q)
 		}
-		// Structured XML query: the path argument is ignored, so pass none.
-		q, _, e := procEvtQuery.Call(0, 0, uintptr(unsafe.Pointer(qp)), evtQueryChannelPath)
-		if q == 0 {
-			t.Fatalf("EvtQuery refused the %s subscription query: %v", ch.name, e)
-		}
-		procEvtClose.Call(q)
 	}
 }
