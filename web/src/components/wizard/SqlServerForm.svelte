@@ -165,7 +165,7 @@
       </div>
       <div class="field">
         <label for="{uid}-pass">{SOURCES_TEXT.sqlPassword}</label>
-        <input id="{uid}-pass" type="password" bind:value={form.password} maxlength="512" name="db-secret-{uid}" autocomplete="new-password" onkeydown={onKey} />
+        <input id="{uid}-pass" type="password" bind:value={form.password} maxlength="512" name="db-cred-{uid}" autocomplete="new-password" onkeydown={onKey} />
       </div>
     </div>
     <label class="tick"><input type="checkbox" bind:checked={form.rememberPassword} aria-describedby="{uid}-remember-hint" /> <span>{SOURCES_TEXT.sqlRemember}</span></label>
