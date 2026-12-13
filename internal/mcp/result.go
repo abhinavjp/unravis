@@ -138,8 +138,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_series": {
 		rows:      "lines",
-		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "gaps[].cause"},
-		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "gaps", "state", "truncated", "read", "note"},
+		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "gaps[].cause"},
+		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "processStarts", "gaps", "state", "truncated", "read", "note"},
 		hint:      "ask for fewer groups or fewer points",
 	},
 	"blackbox_get_coverage": {
@@ -208,12 +208,12 @@ var toolShapes = map[string]shape{
 		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
 	},
 	"cases_show": {
-		rows:      "history",
+		rows: "history",
 		untrusted: []string{"title", "history[].kind", "sourceTags[].kind", "sourceTags[].label", "sourceTags[].env", "sourceTags[].portal", "sourceTags[].api", "sourceTags[].classification",
 			"importList[].importer", "importList[].fileName", "importList[].hostLabel", "importList[].tzRule", "importList[].knownGaps[]", "importList[].status", "importList[].reason",
 			"importList[].quality.sourceVersion", "importList[].quality.threshold", "importList[].quality.sampling", "importList[].quality.timezoneRule", "environmentNames[]", "sampler.stopReason"},
-		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
-		hint:      "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
+		stable: []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
+		hint:   "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
 	},
 	"audit_get_source_coverage": {
 		rows:      "schemaFields",

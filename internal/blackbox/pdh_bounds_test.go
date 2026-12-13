@@ -116,6 +116,9 @@ func installFakePDH(t *testing.T, expandFn func(string, *uint16, *uint32) uintpt
 	pdhExpandCall = func(pattern *uint16, buf *uint16, size *uint32) uintptr {
 		p := windows.UTF16PtrToString(pattern)
 		r.events = append(r.events, "expand:"+p)
+		if r.expandFn == nil {
+			return 0xC0000BB8 // no provider scripted: PDH_CSTATUS_NO_OBJECT, as a host without the object answers
+		}
 		return r.expandFn(p, buf, size)
 	}
 	pdhRemoveCall = func(handle uintptr) {

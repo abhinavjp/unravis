@@ -46,14 +46,37 @@ type Sample struct {
 	NetOut      *uint64  `json:"netOut,omitempty"`      // cumulative bytes sent
 	DiskFreePct *float64 `json:"diskFreePct,omitempty"` // free space of the recordings volume
 
+	// MemCommitLimit is how much the system can commit before the page file must grow (bytes), and MemCommitPct is MemCommit as a
+	// percent of it: near 100 programs start failing to get memory. SysHandles, SysProcesses and SysThreads are the machine totals.
+	// All five come from the GetPerformanceInfo read the host already makes (PK-COUNTERS C15/C17, no new PDH handle or system
+	// call); absent when not read, never 0.
+	MemCommitLimit *uint64  `json:"memCommitLimit,omitempty"`
+	MemCommitPct   *float64 `json:"memCommitPct,omitempty"`
+	SysHandles     *uint64  `json:"sysHandles,omitempty"`
+	SysProcesses   *uint64  `json:"sysProcesses,omitempty"`
+	SysThreads     *uint64  `json:"sysThreads,omitempty"`
+
 	// Volumes is the free space of every fixed local volume (drive letter only), read at most once a minute.
 	Volumes []VolumeFree `json:"volumes,omitempty"`
 
 	Procs []ProcRow `json:"procs,omitempty"`
 	// ProcsMore is how many processes were running but not kept in Procs: only ever set in the "all" process scope, when the
 	// list went over MaxAllProcRows. Absent (0) means every process is in Procs, or the scope is topN (which keeps N by CPU and (N+1)/2 by memory).
-	ProcsMore int        `json:"procsMore,omitempty"`
-	Logs      []LogEntry `json:"logs,omitempty"` // names, sizes and times only
+	ProcsMore int `json:"procsMore,omitempty"`
+	// ProcStarts and ProcExits count the processes that started and ended since the previous successful process read, from
+	// the same list as Procs, keyed on (PID, creation time) (research C20, procchurn.go). Both are absent when the process
+	// list was not read, and on the first read after the recorder starts, which is marked ProcBaseline instead. A process
+	// that started and ended between two reads is in neither count.
+	ProcStarts *int `json:"procStarts,omitempty"`
+	ProcExits  *int `json:"procExits,omitempty"`
+	// ProcStartNames are the distinct image base names (never a path or command line) of the started processes, earliest
+	// first, up to MaxProcStartNames; ProcStartNamesMore counts the distinct names left out. Both are written only with
+	// the "all" process scope (record.processScope, review R-12); with a top-N scope only the counts are written.
+	ProcStartNames     []string `json:"procStartNames,omitempty"`
+	ProcStartNamesMore int      `json:"procStartNamesMore,omitempty"`
+	// ProcBaseline marks the first process read of a recorder run: the list it compares against starts here.
+	ProcBaseline bool       `json:"procBaseline,omitempty"`
+	Logs         []LogEntry `json:"logs,omitempty"` // names, sizes and times only
 
 	HTTP        *HTTPGroup        `json:"http,omitempty"`
 	IIS         *IISGroup         `json:"iis,omitempty"`
