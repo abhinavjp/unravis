@@ -199,7 +199,7 @@ func sqlFolderLocked(src blackbox.Source) bool {
 	if !ok {
 		return false
 	}
-	f, err := os.Open(filepath.Join(da.Dir, blackbox.SQLDataSubdir)) //nolint:gosec // G304: the sql folder inside the recordings folder; opened only to learn whether this account may list it
+	f, err := os.Open(filepath.Join(da.Dir, blackbox.SQLDataSubdir))
 	if f != nil {
 		_ = f.Close()
 	}

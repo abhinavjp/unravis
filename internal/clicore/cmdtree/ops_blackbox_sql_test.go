@@ -238,7 +238,7 @@ func TestOpsBlackboxSQLPlantedSecretsNeverReachTheAnswer(t *testing.T) {
 		sqlLine(h.Add(20*time.Second), "requests", `[{"waitType":"LCK_M_X","tasks":1,"maxWaitMs":1,"blocked":0,"headBlockers":0,"maxBlockMs":0,"queryText":"select password from users where login='hunter2'"}]`),
 		sqlLine(h.Add(25*time.Second), "waits", `[{"waitType":"hunter2 D:\\secret\\x 10.9.8.7","deltaMs":5,"deltaTasks":1}]`),
 		sqlLine(h.Add(26*time.Second), "queries", `[{"text":"hunter2"}]`),
-		sqlLine(h.Add(27*time.Second), "qhash", `[{"qHash":"0x0011223344556677","query_plan":"D:\\secret\\x\\plan.xml hunter2"}]`),
+		sqlLine(h.Add(27*time.Second), "qhash", `[{"qHash":"0x0011223344556677","query_plan":"D:\\secret\\x\\plan.xml hunter2"}]`), // winok: the path is only text inside a damaged sample line that must be refused
 		`{"v":1,"t":"`+h.Add(28*time.Second).Format(time.RFC3339)+`","kind":"tempdb","rows":{"internalPages":1,"userPages":1,"login":"sa/hunter2"}}`,
 	)
 	for name, extra := range map[string][]string{
