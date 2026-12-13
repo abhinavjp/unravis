@@ -4,6 +4,7 @@ package audit
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -44,6 +45,49 @@ type Record struct {
 	Reason    string `json:"reason"`
 	Prev      string `json:"prev"`
 	Hash      string `json:"hash,omitempty"`
+	// Actor says who asked for the operation (ActorUI, ActorCLI and so on). It is the last field and omitted when empty, so a line
+	// written before it existed re-encodes to the same bytes and still verifies. It is inside the hashed line: editing it later breaks
+	// the chain. Reads that go through the MCP bridge leave it empty (the dashboard cannot tell who asked); the writes always name it.
+	Actor string `json:"actor,omitempty"`
+}
+
+// Actors that may be named on a line. The actor is chosen by the code that carries the request out (WithActor), never by a client header.
+const (
+	ActorUI       = "ui"
+	ActorCLI      = "cli"
+	ActorSchedule = "schedule"
+	ActorMCP      = "mcp"
+	ActorCode     = "code"
+)
+
+// ErrInvalidActor: the actor is not one of the five above, or a write line has none.
+var ErrInvalidActor = errors.New("servers audit line has no valid actor")
+
+func validActor(a string) bool {
+	switch a {
+	case ActorUI, ActorCLI, ActorSchedule, ActorMCP, ActorCode:
+		return true
+	}
+	return false
+}
+
+// writeVerbs are the lines that change something on this PC or in the saved list; they must name their actor.
+var writeVerbs = map[string]bool{"pull-start": true, "pull-finish": true, "pull-cancel": true, "pin": true, "replace-key": true}
+
+type actorKey struct{}
+
+// WithActor returns a context that carries the actor of a request. Only code in this process can set it: an HTTP client cannot, because
+// the value lives in the Go context and is never read from a header.
+func WithActor(ctx context.Context, actor string) context.Context {
+	return context.WithValue(ctx, actorKey{}, actor)
+}
+
+// ActorFrom is the actor a context carries; ActorUI when it carries none (a request that came in over HTTP is the person's own window).
+func ActorFrom(ctx context.Context) string {
+	if a, ok := ctx.Value(actorKey{}).(string); ok && validActor(a) {
+		return a
+	}
+	return ActorUI
 }
 
 type tail struct {
@@ -90,6 +134,9 @@ func Open(path string) (*Log, error) {
 func (l *Log) Append(r Record) error {
 	if l == nil {
 		return ErrNoAudit
+	}
+	if (r.Actor != "" || writeVerbs[r.Verb]) && !validActor(r.Actor) {
+		return ErrInvalidActor
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
