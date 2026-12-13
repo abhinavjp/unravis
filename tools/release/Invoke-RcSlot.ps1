@@ -523,7 +523,7 @@ function Wait-WhatsNewCheck {
         $api = Invoke-RcGh @('pr', 'checks', [string]$Pr, '-R', $script:Cfg.Repo, '--required', '--json', 'name,bucket')
         switch (Get-CheckState $api $name) {
             'green' { return $null }
-            'red' { return "What's new pull request #$Pr: check $name is red" }
+            'red' { return "What's new pull request #${Pr}: check $name is red" }
         }
         Start-RcSleep $script:WhatsNewPollSeconds
     }
