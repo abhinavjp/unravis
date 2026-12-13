@@ -141,6 +141,17 @@ func selectSQLHostCounters(c Config) []sqlHostCounter {
 	return out
 }
 
+// SQLHostExtraCounterNames is the sqlHost field names of the added counters (PK-COUNTERS C22), in the order the recorder
+// reads them. A saved sql.hostCounters list reads only the names it holds, so one of these is read under a list only when the
+// list names it (review R-22: the picker shows only the first thirteen).
+func SQLHostExtraCounterNames() []string {
+	names := make([]string, 0, len(sqlHostExtraCounters))
+	for _, c := range sqlHostExtraCounters {
+		names = append(names, c.field)
+	}
+	return names
+}
+
 // sqlHostMultiSource aggregates several per-instance counter sources into one
 // CounterSource (W4-06). A source that fails to collect is skipped so the other
 // instances stay readable; only when every source fails is an error returned.

@@ -137,12 +137,12 @@ func TestEventsQueryIncludesEveryAllowlistedPair(t *testing.T) {
 			t.Errorf("query misses %s %d", want.name, want.id)
 		}
 	}
-	// Not listed: an ID alone never matches under another provider.
+	// Not listed: an ID alone never matches under another provider (System 129 is the one any-provider row, R-09).
 	for _, no := range []struct {
 		ch   uint8
 		name string
 		id   uint32
-	}{{1, "Microsoft-Windows-Time-Service", 153}, {1, "storvsc", 153}, {1, "storvsc", 7}, {1, "SomeOtherDriver", 129},
+	}{{1, "Microsoft-Windows-Time-Service", 153}, {1, "storvsc", 153}, {1, "storvsc", 7}, {2, "SomeOtherDriver", 129},
 		{2, "Application Error", 1002}, {1, "Microsoft-Windows-Kernel-Power", 42}} {
 		if queryMatches(t, no.ch, no.name, no.id) {
 			t.Errorf("query matches unlisted %s %d", no.name, no.id)
