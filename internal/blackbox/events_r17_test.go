@@ -23,7 +23,7 @@ func TestR17_UnreadProviderIsItsOwnCodeNotOlderRecording(t *testing.T) {
 	if EventMeaning(0, 129) != "" || EventProviderLabel(0) != "" {
 		t.Fatal("code 0 (older recording) gained a meaning or label")
 	}
-	if EventProviderUnread == EventProviderUnlisted || EventProviderUnread < provMiniportFirst+uint8(len(eventMiniports)) {
+	if EventProviderUnread == EventProviderUnlisted || int(EventProviderUnread) < int(provMiniportFirst)+len(eventMiniports) {
 		t.Fatal("the unread code overlaps a table code")
 	}
 }
