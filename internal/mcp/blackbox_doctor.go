@@ -332,6 +332,11 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 			dropped++
 			continue
 		}
+		// An app build that ignored the filter must not look like a partial re-check of everything.
+		if len(only) > 0 && !slices.Contains(only, c.ID) {
+			dropped++
+			continue
+		}
 		if c.State == "ok" {
 			checks = append(checks, BlackboxDoctorCheck{
 				ID:    c.ID,
@@ -402,6 +407,8 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 		var portIn bbSQLPortIn
 		if err := b.bbRequestCounted(ctx, false, opSQLPort, "", nil, &portIn); err == nil {
 			sqlPort = bbDocCleanSQLPort(portIn)
+		} else {
+			say += " The SQL port candidates could not be read just now; try again in a minute."
 		}
 	}
 	res := BlackboxDoctorResult{

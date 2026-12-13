@@ -888,3 +888,26 @@ func TestBL1117DoctorSQLPortUncountedAndLimitsHold(t *testing.T) {
 	b.bb.busy = false
 	b.bb.mu.Unlock()
 }
+
+// BL-1117: an app build that ignores the filter returns every check; the tool keeps only the asked ones and does not pretend a full answer is partial.
+func TestBL1117DoctorOnlyDropsChecksTheAppDidNotFilter(t *testing.T) {
+	f, _ := newDoctorAndPortFake(t, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "healthy",
+		"checks": []any{
+			map[string]any{"id": "sql-service", "state": "ok"},
+			map[string]any{"id": "host-service", "state": "ok"},
+			map[string]any{"id": "settings", "state": "ok"},
+		},
+	}, 0, nil)
+	got := bbcCall(t, f.bridge(), "blackbox_doctor", `{"only":["sql-service"]}`)
+	checks, _ := got["checks"].([]any)
+	if len(checks) != 1 {
+		t.Fatalf("want only the asked check, got %#v", got["checks"])
+	}
+	if first, _ := checks[0].(map[string]any); first["id"] != "sql-service" {
+		t.Fatalf("wrong check kept: %#v", checks[0])
+	}
+}
