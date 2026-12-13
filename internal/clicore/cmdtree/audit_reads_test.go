@@ -124,8 +124,70 @@ func TestReadCommandTables(t *testing.T) {
 		t.Errorf("activity table: %+v", ac)
 	}
 	tl := o.run("audit", "timeline", "--result-id", id, "--api-key", key)
-	if tl.code != 0 || !strings.Contains(tl.out, "points") {
+	// GAP-14: the table opens with the load line, then one row per slot.
+	if tl.code != 0 || !strings.Contains(tl.out, "Load: ") || !strings.Contains(tl.out, "not proof of cause") || !strings.Contains(tl.out, "SLOT") || !strings.Contains(tl.out, "P95 MS") {
 		t.Errorf("timeline text: %+v", tl)
+	}
+	tj := o.run("audit", "timeline", "--result-id", id, "--api-key", key, "-o", "json")
+	if tj.code != 0 || !strings.Contains(tj.out, `"loadReading"`) || !strings.Contains(tj.out, `"loadCorrelation"`) {
+		t.Errorf("timeline json has no load fields: %.400s", tj.out)
+	}
+}
+
+// GAP-15: --state and --order reach the tool; the key may be left out; oldest first needs an unfinished list.
+func TestRequestsStateOrderAndNoKey(t *testing.T) {
+	o := newOwner(t, nil)
+	id, key := compareKey(t, o)
+	all := o.run("audit", "requests", "--result-id", id, "--limit", "4")
+	if all.code != 0 || !strings.Contains(all.out, "API") || !strings.Contains(all.out, "demo-") {
+		t.Errorf("every API: %+v", all)
+	}
+	if a := lastArgs(o); a["apiKey"] != nil || a["limit"] != float64(4) || len(a) != 2 {
+		t.Errorf("args of the all-APIs call: %v", a)
+	}
+	st := o.run("audit", "requests", "--result-id", id, "--api-key", key, "--state", "complete", "--limit", "2")
+	if st.code != 0 {
+		t.Errorf("state: %+v", st)
+	}
+	if a := lastArgs(o); a["state"] != "complete" || a["apiKey"] != key {
+		t.Errorf("state args: %v", a)
+	}
+	// the tool refuses oldest first without an unfinished list, with a plain reason
+	bad := o.run("audit", "requests", "--result-id", id, "--order", "oldest", "--json")
+	if bad.code == 0 || !strings.Contains(bad.err, "unfinished") {
+		t.Errorf("oldest without state: %+v", bad)
+	}
+	ok := o.run("audit", "requests", "--result-id", id, "--state", "incomplete", "--order", "oldest", "--limit", "3")
+	if ok.code != 0 {
+		t.Errorf("oldest incomplete: %+v", ok)
+	}
+	if a := lastArgs(o); a["order"] != "oldest" || a["state"] != "incomplete" {
+		t.Errorf("oldest args: %v", a)
+	}
+}
+
+// GAP-16: hour of day and request size are dimensions of the command, and --zone belongs to hour of day.
+func TestBreakdownHourOfDayAndSizeCommand(t *testing.T) {
+	o := newOwner(t, nil)
+	id, _ := compareKey(t, o)
+	hr := o.run("audit", "breakdown", "--result-id", id, "--dim", "hourOfDay", "--zone", "Europe/Paris")
+	if hr.code != 0 || !strings.Contains(hr.out, "requests in total") {
+		t.Errorf("hourOfDay: %+v", hr)
+	}
+	if a := lastArgs(o); a["dim"] != "hourOfDay" || a["zone"] != "Europe/Paris" {
+		t.Errorf("hourOfDay args: %v", a)
+	}
+	sz := o.run("audit", "breakdown", "--result-id", id, "--dim", "requestSizeBucket")
+	if sz.code != 0 || !strings.Contains(sz.out, "KB") {
+		t.Errorf("requestSizeBucket: %+v", sz)
+	}
+	for name, args := range map[string][]string{
+		"zone on another dim": {"audit", "breakdown", "--result-id", id, "--dim", "statusCode", "--zone", "Europe/Paris", "--json"},
+		"not a zone":          {"audit", "breakdown", "--result-id", id, "--dim", "hourOfDay", "--zone", "Mars/Olympus", "--json"},
+	} {
+		if r := o.run(args...); r.code == 0 {
+			t.Errorf("%s was accepted: %+v", name, r)
+		}
 	}
 }
 
@@ -138,7 +200,6 @@ func TestReadCommandUsageErrors(t *testing.T) {
 		"timeline no key":     {"audit", "timeline", "--result-id", id},
 		"timeline no result":  {"audit", "timeline", "--api-key", key},
 		"empty key":           {"audit", "timeline", "--result-id", id, "--api-key", ""},
-		"requests no key":     {"audit", "requests", "--result-id", id},
 		"slowest no result":   {"audit", "slowest"},
 		"breakdown no dim":    {"audit", "breakdown", "--result-id", id},
 		"compare no keys":     {"audit", "timelines", "compare", "--result-id", id},

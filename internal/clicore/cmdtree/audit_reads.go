@@ -51,23 +51,36 @@ const (
 
 var readSpecs = []readSpec{
 	{op: "audit.timeline", use: "timeline --result-id ID --api-key KEY", example: "  unravis audit timeline --result-id 7f3a9c1e --api-key API_KEY\n  unravis audit timeline --result-id 7f3a9c1e --api-key API_KEY -o json",
-		short: "One group's timeline and baseline statistics (from the stored comparison)",
-		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage, kString, true}}},
-	{op: "audit.requests", use: "requests --result-id ID --api-key KEY", example: "  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY --limit 20\n  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY -o jsonl --max-rows 200",
-		short: "A page of the newest requests of one group (a live read of metadata)",
-		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage, kString, true},
-			{"cursor", "cursor", "the nextCursor of the last page", kString, false}, {"limit", "limit", "rows on the page, 1 to 100", kInt, false}},
+		short: "One group's timeline, baseline statistics and whether slowness followed load (from the stored comparison)",
+		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage, kString, true}},
+		table: timelineTable},
+	{op: "audit.requests", use: "requests --result-id ID [--api-key KEY]", example: "  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY --limit 20\n  unravis audit requests --result-id 7f3a9c1e --state incomplete --order oldest --limit 50\n  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY -o jsonl --max-rows 200",
+		short: "A page of the requests of one group, or of every API of the comparison (a live read of metadata)",
+		long: "Reads a page of request metadata of the stored comparison: the newest first, or with --order oldest the unfinished requests that waited longest first, like the Incomplete panel. " +
+			"Give --api-key for one group, or leave it out to read every API of the comparison (each row then names its source and API). " +
+			"--state keeps one quality state: complete, incomplete (includes pending), pending, invalid, unclassified or all. " +
+			"--order oldest needs --state incomplete or pending, or a comparison made with --completion incomplete or pending. " +
+			"No payload, URL, address, user agent or header is shown. Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema audit.requests' lists them).",
+		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage + "; leave it out to read every API", kString, false},
+			{"cursor", "cursor", "the nextCursor of the last page", kString, false}, {"limit", "limit", "rows on the page, 1 to 100", kInt, false},
+			{"state", "state", "only this state: all, complete, incomplete, pending, invalid or unclassified", kString, false},
+			{"order", "order", "newest (the default) or oldest (unfinished requests, longest waiting first; needs --state incomplete or pending)", kString, false}},
 		table: requestsTable, page: 100},
 	{op: "audit.slowest", use: "slowest --result-id ID", example: "  unravis audit slowest --result-id 7f3a9c1e --limit 10\n  unravis audit slowest --result-id 7f3a9c1e --min-ms 5000",
 		short: "The slowest completed requests of the comparison (a live read of metadata)",
 		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"cursor", "cursor", "the nextCursor of the last page", kString, false},
 			{"limit", "limit", "rows on the page, 1 to 50", kInt, false}, {"min-ms", "minMs", "only requests at least this slow, in milliseconds", kFloat, false}},
 		table: requestsTable, page: 50},
-	{op: "audit.breakdown", use: "breakdown --result-id ID --dim DIM", example: "  unravis audit breakdown --result-id 7f3a9c1e --dim statusCode\n  unravis audit breakdown --result-id 7f3a9c1e --dim userAgent --top 10",
-		short: "Count the comparison's requests by status code, user, UI version, user agent, polling type or IP",
+	{op: "audit.breakdown", use: "breakdown --result-id ID --dim DIM", example: "  unravis audit breakdown --result-id 7f3a9c1e --dim statusCode\n  unravis audit breakdown --result-id 7f3a9c1e --dim userAgent --top 10\n  unravis audit breakdown --result-id 7f3a9c1e --dim hourOfDay --zone Europe/Paris\n  unravis audit breakdown --result-id 7f3a9c1e --dim requestSizeBucket",
+		short: "Count the comparison's requests by status code, user, UI version, user agent, polling type, hour of day, request size or IP",
+		long: "Counts the requests of the stored comparison by one dimension, as the Breakdown panel does. --dim hourOfDay counts the hour each request started, in --zone (an IANA name such as Europe/Paris; UTC when unset), " +
+			"which shows 'slow every day at 06:00 local'. --dim requestSizeBucket counts by the stored request size (<1 KB, 1-10 KB, 10-100 KB, 100-1000 KB, 1000 KB or more, unknown). " +
+			"Rows of hourOfDay and requestSizeBucket only count requests: no filter can list them. With -o json each row also holds its filter where one exists. " +
+			"Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema audit.breakdown' lists them).",
 		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true},
-			{"dim", "dim", "statusCode, userId, uiVersion, userAgent, pollingType or userIp", kString, true},
-			{"top", "top", "values to list, 1 to 50 (0 or unset: 20)", kInt, false}, {"include-ip", "includeIp", "needed for --dim userIp (the app must allow identifiers)", kBool, false}},
+			{"dim", "dim", "statusCode, userId, uiVersion, userAgent, pollingType, hourOfDay, requestSizeBucket or userIp", kString, true},
+			{"top", "top", "values to list, 1 to 50 (0 or unset: 20)", kInt, false}, {"include-ip", "includeIp", "needed for --dim userIp (the app must allow identifiers)", kBool, false},
+			{"zone", "zone", "IANA time zone name such as Europe/Paris that cuts the hours of --dim hourOfDay (UTC when unset)", kString, false}},
 		table: breakdownTable},
 	{op: "audit.activity", use: "activity --source ID --start T --end T", example: "  unravis audit activity --source demo-west --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --limit 50\n  unravis audit activity --source demo-west --source demo-east --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z -o json",
 		short: "Activity of the sources around a time, across their APIs and jobs (a live read, at most 24 hours)",
@@ -326,6 +339,74 @@ func requestsTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	return nil
+}
+
+// loadWords says the load reading of `audit timeline` in the words of the screen's badge.
+var loadWords = map[string]string{
+	"slows_under_load":  "slows under load: this group's P95 is higher in slots where the other API groups put more load on the system",
+	"faster_under_load": "faster under load: this group's P95 is lower in slots where the other API groups put more load on the system",
+	"no_clear_link":     "no clear link between the load of the other API groups and this group's P95",
+	"not_enough_data":   "not enough data to say (needs eight slots with a P95 and a load that varies)",
+}
+
+// timelineTable prints `audit timeline`: the load line first (whether slowness followed load), then one row per slot. -o json has the full answer.
+func timelineTable(w io.Writer, data json.RawMessage) error {
+	var d struct {
+		Group struct {
+			Controller string `json:"controller"`
+			Action     string `json:"action"`
+			Kind       string `json:"kind"`
+		} `json:"group"`
+		Points []struct {
+			At    string `json:"at"`
+			Count int64  `json:"count"`
+			P50   *struct {
+				ValueMs *float64 `json:"valueMs"`
+			} `json:"p50"`
+			P95 *struct {
+				ValueMs *float64 `json:"valueMs"`
+			} `json:"p95"`
+			Count4xx int64 `json:"count4xx"`
+			Count5xx int64 `json:"count5xx"`
+		} `json:"points"`
+		LoadCorrelation *float64 `json:"loadCorrelation"`
+		LoadReading     string   `json:"loadReading"`
+	}
+	if err := json.Unmarshal(data, &d); err != nil || d.Points == nil {
+		return pretty(w, data)
+	}
+	ms := func(v *float64) string {
+		if v == nil {
+			return ""
+		}
+		return strconv.FormatFloat(*v, 'f', -1, 64)
+	}
+	if d.Group.Controller != "" || d.Group.Action != "" {
+		if _, err := fmt.Fprintf(w, "%s.%s %s\n", clicore.Printable(d.Group.Controller), clicore.Printable(d.Group.Action), clicore.Printable(d.Group.Kind)); err != nil {
+			return err
+		}
+	}
+	if words, ok := loadWords[d.LoadReading]; ok {
+		rho := ""
+		if d.LoadCorrelation != nil {
+			rho = " (rho " + strconv.FormatFloat(*d.LoadCorrelation, 'f', 2, 64) + ")"
+		}
+		if _, err := fmt.Fprintf(w, "Load: %s%s. A correlation, not proof of cause.\n\n", words, rho); err != nil {
+			return err
+		}
+	}
+	rows := make([][]string, len(d.Points))
+	for i, p := range d.Points {
+		var p50, p95 *float64
+		if p.P50 != nil {
+			p50 = p.P50.ValueMs
+		}
+		if p.P95 != nil {
+			p95 = p.P95.ValueMs
+		}
+		rows[i] = []string{clicore.Printable(p.At), strconv.FormatInt(p.Count, 10), ms(p50), ms(p95), strconv.FormatInt(p.Count4xx, 10), strconv.FormatInt(p.Count5xx, 10)}
+	}
+	return clicore.WriteTable(w, []string{"SLOT", "COUNT", "P50 MS", "P95 MS", "4XX", "5XX"}, rows)
 }
 
 // breakdownTable prints the counts of `audit breakdown`; the Other row comes last.

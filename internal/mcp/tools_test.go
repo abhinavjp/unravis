@@ -25,7 +25,8 @@ var legacySchema = map[string]struct {
 	"audit_get_groups":        {[]string{"resultId", "offset", "limit", "search", "state", "sort"}, []string{"resultId"}},
 	"audit_get_timeline":      {[]string{"resultId", "apiKey"}, []string{"resultId", "apiKey"}},
 	"audit_compare_timelines": {[]string{"resultId", "apiKeys"}, []string{"resultId", "apiKeys"}},
-	"audit_get_requests":      {[]string{"resultId", "apiKey", "cursor", "limit"}, []string{"resultId", "apiKey"}},
+	// GAP-15: apiKey became optional (left out, the page covers every API); a call that was valid before is still valid.
+	"audit_get_requests": {[]string{"resultId", "apiKey", "cursor", "limit"}, []string{"resultId"}},
 }
 
 var legacyQuery = struct {

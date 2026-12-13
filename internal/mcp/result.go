@@ -88,7 +88,7 @@ var toolShapes = map[string]shape{
 	"audit_get_timeline": {
 		rows:      "points",
 		untrusted: []string{"group.key", "group.controller", "group.action", "group.kind", "group.outcome"},
-		stable:    []string{"resultId", "query", "group", "points", "note"},
+		stable:    []string{"resultId", "query", "group", "points", "loadCorrelation", "loadReading", "note"},
 		hint:      "run audit_compare again with a larger bucketSeconds or a shorter window",
 	},
 	"audit_compare_timelines": {
@@ -99,8 +99,8 @@ var toolShapes = map[string]shape{
 	},
 	"audit_get_requests": {
 		rows: "rows", cursorPaged: true,
-		untrusted: withSources("controller", "action", "kind", "outcome", "rows[].outcome", "rows[].state", "rows[].status"),
-		stable:    []string{"resultId", "sourceId", "controller", "action", "kind", "outcome", "query", "rows", "nextCursor", "sources", "truncated", "note"},
+		untrusted: withSources("controller", "action", "kind", "outcome", "rows[].controller", "rows[].action", "rows[].kind", "rows[].outcome", "rows[].state", "rows[].status"),
+		stable:    []string{"resultId", "order", "query", "rows", "nextCursor", "sources", "truncated", "note"},
 		hint:      "repeat the same call with a smaller limit; rows after the last one shown were not returned",
 	},
 	"audit_get_slowest": {

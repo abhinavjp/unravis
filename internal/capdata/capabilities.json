@@ -417,7 +417,7 @@
       },
       {
         "name": "audit_get_timeline",
-        "summary": "Read one API group's time slots and reference statistics from the latest comparison. No new query.",
+        "summary": "Read one API group's time slots and reference statistics from the latest comparison, with whether its slowness followed load (loadCorrelation and loadReading). No new query.",
         "data": "cached",
         "readOnly": true,
         "needs": [
@@ -480,7 +480,7 @@
       },
       {
         "name": "audit_get_requests",
-        "summary": "Read the newest requests of one API group: timing, status class and an evidenceRef to cite. A page of metadata, not a ranking.",
+        "summary": "Read the requests of one API group, or of every API when apiKey is left out: timing, status class and an evidenceRef to cite. Filter by quality state, or read the unfinished ones oldest first. A page of metadata, not a ranking.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -489,16 +489,16 @@
         ],
         "args": [
           {
-            "name": "apiKey",
-            "type": "string",
-            "required": true,
-            "description": "Exact group key from audit_compare or audit_get_groups; never reconstruct it from names"
-          },
-          {
             "name": "resultId",
             "type": "string",
             "required": true,
             "description": "Opaque resultId from the latest successful audit_compare, valid for ten minutes"
+          },
+          {
+            "name": "apiKey",
+            "type": "string",
+            "required": false,
+            "description": "Exact group key from audit_compare or audit_get_groups; never reconstruct it from names. Leave it out to read every API of the comparison."
           },
           {
             "name": "cursor",
@@ -511,6 +511,18 @@
             "type": "integer 1-100",
             "required": false,
             "description": "How many requests to return on the page; default 20, at most 100."
+          },
+          {
+            "name": "order",
+            "type": "enum newest|oldest",
+            "required": false,
+            "description": "newest (default) or oldest. oldest lists unfinished requests, longest waiting first, and needs state incomplete or pending (or a comparison whose completion filter is incomplete or pending)."
+          },
+          {
+            "name": "state",
+            "type": "enum all|complete|incomplete|pending|invalid|unclassified",
+            "required": false,
+            "description": "Keep only requests in this quality state (the screen's quality tiles); default all. incomplete includes pending asynchronous requests."
           }
         ],
         "example": {
@@ -519,7 +531,7 @@
           "limit": 20
         },
         "limits": [
-          "newest first, not random and not slowest first",
+          "newest first unless order is oldest (which needs state incomplete or pending), not random and not slowest first",
           "follow nextCursor for the next page"
         ],
         "refuses": [
@@ -579,7 +591,7 @@
       },
       {
         "name": "audit_get_breakdown",
-        "summary": "Count the latest comparison's requests by one dimension, such as status code or UI version, with an Other row.",
+        "summary": "Count the latest comparison's requests by one dimension, such as status code, UI version, hour of day (in a zone you name) or request size, with an Other row.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -589,7 +601,7 @@
         "args": [
           {
             "name": "dim",
-            "type": "enum statusCode|userId|uiVersion|userAgent|pollingType|userIp",
+            "type": "enum statusCode|userId|uiVersion|userAgent|pollingType|userIp|hourOfDay|requestSizeBucket",
             "required": true
           },
           {
@@ -609,15 +621,22 @@
             "type": "integer 0-50",
             "required": false,
             "description": "How many of the most frequent values to list before the Other row; 0 or omitted gives 20, at most 50."
+          },
+          {
+            "name": "zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone name such as Europe/Paris that cuts the hours of dim hourOfDay (default UTC). Allowed only with hourOfDay; a name that is not a real zone is refused."
           }
         ],
         "example": {
           "resultId": "<resultId>",
-          "dim": "statusCode",
-          "top": 10
+          "dim": "hourOfDay",
+          "zone": "Europe/Paris"
         },
         "limits": [
-          "top 20 values by default"
+          "top 20 values by default",
+          "zone is only for hourOfDay"
         ],
         "refuses": [
           "user ids and user agents read hidden-<rank>; the IP breakdown needs includeIp true and --mcp-allow-identifiers"
@@ -2321,7 +2340,7 @@
       {
         "path": "audit breakdown",
         "usage": "unravis audit breakdown --result-id ID --dim DIM",
-        "summary": "Count the comparison's requests by status code, user, UI version, user agent, polling type or IP",
+        "summary": "Count the comparison's requests by status code, user, UI version, user agent, polling type, hour of day, request size or IP",
         "readOnly": true,
         "needs": [
           "app",
@@ -2332,7 +2351,7 @@
             "name": "--dim",
             "type": "string",
             "required": true,
-            "description": "statusCode, userId, uiVersion, userAgent, pollingType or userIp"
+            "description": "statusCode, userId, uiVersion, userAgent, pollingType, hourOfDay, requestSizeBucket or userIp"
           },
           {
             "name": "--result-id",
@@ -2351,6 +2370,12 @@
             "type": "integer",
             "required": false,
             "description": "values to list, 1 to 50 (0 or unset: 20)"
+          },
+          {
+            "name": "--zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone name such as Europe/Paris that cuts the hours of --dim hourOfDay (UTC when unset)"
           }
         ],
         "example": "unravis audit breakdown --result-id <resultId> --dim statusCode -o json",
@@ -2660,8 +2685,8 @@
       },
       {
         "path": "audit requests",
-        "usage": "unravis audit requests --result-id ID --api-key KEY",
-        "summary": "A page of the newest requests of one group (a live read of metadata)",
+        "usage": "unravis audit requests --result-id ID [--api-key KEY]",
+        "summary": "A page of the requests of one group, or of every API of the comparison (a live read of metadata)",
         "readOnly": true,
         "needs": [
           "app",
@@ -2669,16 +2694,16 @@
         ],
         "args": [
           {
-            "name": "--api-key",
-            "type": "string",
-            "required": true,
-            "description": "the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names)"
-          },
-          {
             "name": "--result-id",
             "type": "string",
             "required": true,
             "description": "the result id that 'audit compare' printed"
+          },
+          {
+            "name": "--api-key",
+            "type": "string",
+            "required": false,
+            "description": "the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names); leave it out to read every API"
           },
           {
             "name": "--cursor",
@@ -2705,6 +2730,18 @@
             "required": false,
             "default": "1000",
             "description": "with -o jsonl: most rows to print, 1 to 10000"
+          },
+          {
+            "name": "--order",
+            "type": "string",
+            "required": false,
+            "description": "newest (the default) or oldest (unfinished requests, longest waiting first; needs --state incomplete or pending)"
+          },
+          {
+            "name": "--state",
+            "type": "string",
+            "required": false,
+            "description": "only this state: all, complete, incomplete, pending, invalid or unclassified"
           }
         ],
         "example": "unravis audit requests --result-id <resultId> --api-key <apiKey> -o jsonl",
@@ -2779,7 +2816,7 @@
       {
         "path": "audit timeline",
         "usage": "unravis audit timeline --result-id ID --api-key KEY",
-        "summary": "One group's timeline and baseline statistics (from the stored comparison)",
+        "summary": "One group's timeline, baseline statistics and whether slowness followed load (from the stored comparison)",
         "readOnly": true,
         "needs": [
           "app",

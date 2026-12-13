@@ -273,9 +273,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 			return nil, b.groupHidden()
 		}
 		points := []audit.Point{}
+		var load *float64
 		for _, series := range result.Timeline {
 			if series.Key == args.APIKey {
-				points = series.Points
+				points, load = series.Points, series.LoadCorrelation
 				break
 			}
 		}
@@ -283,7 +284,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		if !ok {
 			return nil, b.groupHidden()
 		}
-		return map[string]any{"resultId": args.ResultID, "query": result.Query, "group": row, "points": shownPoints, "note": "Each point summarizes a time slot, not an individual request. Absent slots are missing observations, not zero duration. Reference statistics cover the whole fixed earlier period. Slot P95 values with few samples are unstable; inspect counts and narrow the interval before claiming precise incident boundaries."}, nil
+		if kept, isList := shownPoints.([]audit.Point); isList && len(kept) < len(points) {
+			load = nil // slots were left out to protect small groups: a correlation over all of them would say more than the slots shown
+		}
+		return map[string]any{"resultId": args.ResultID, "query": result.Query, "group": row, "points": shownPoints, "loadCorrelation": load, "loadReading": audit.LoadReading(load), "note": "Each point summarizes a time slot, not an individual request. Absent slots are missing observations, not zero duration. Reference statistics cover the whole fixed earlier period. Slot P95 values with few samples are unstable; inspect counts and narrow the interval before claiming precise incident boundaries. loadCorrelation is the Spearman rank correlation (rho, -1 to 1) between the load other API groups put on the system in each slot (their summed request time, as concurrent requests) and this group's P95 in that slot; it is null below eight paired slots or when either side never varies. loadReading says it in words, as the screen's load badge does: slows_under_load (rho at or above 0.6), faster_under_load (at or below -0.6), no_clear_link (weaker) or not_enough_data (null). A correlation, not proof of cause."}, nil
 	case "audit_compare_timelines":
 		var args struct {
 			ResultID string   `json:"resultId"`
@@ -298,49 +302,7 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		}
 		return b.compareTimelines(result, args.ResultID, args.APIKeys)
 	case "audit_get_requests":
-		var args struct {
-			ResultID string `json:"resultId"`
-			APIKey   string `json:"apiKey"`
-			Cursor   string `json:"cursor"`
-			Limit    int    `json:"limit"`
-		}
-		if err := strictArgs(raw, &args); err != nil {
-			return nil, err
-		}
-		args.Limit = defaultLimit(raw, args.Limit, 20)
-		if args.Limit < 1 || args.Limit > 100 || len(args.Cursor) > 4096 {
-			return nil, errors.New("limit must be 1–100 and cursor at most 4096 bytes")
-		}
-		result, err := b.cached(args.ResultID)
-		if err != nil {
-			return nil, err
-		}
-		row, err := findGroup(result, args.APIKey)
-		if err != nil {
-			return nil, err
-		}
-		fp := fingerprint("audit_get_requests", result.Query, args.APIKey)
-		pos, err := b.openCursor("audit_get_requests", fp, args.Cursor)
-		if err != nil {
-			return nil, err
-		}
-		var page audit.Page
-		if err = b.request(ctx, "/api/requests", audit.PageInput{Query: result.Query, APIKey: args.APIKey, Cursor: pos, Limit: args.Limit}, &page); err != nil {
-			return nil, err
-		}
-		rows := make([]map[string]any, 0, len(page.Rows))
-		for _, record := range page.Rows {
-			rows = append(rows, b.projectRecord(record))
-		}
-		if err = b.evidenceRefs(ctx, page.Rows, rows, row.SourceID); err != nil {
-			return nil, err
-		}
-		if page.NextCursor, err = b.sealCursor("audit_get_requests", fp, page.NextCursor); err != nil {
-			return nil, err
-		}
-		out := map[string]any{"resultId": args.ResultID, "sourceId": row.SourceID, "controller": row.Controller, "action": row.Action, "kind": row.Kind, "outcome": row.Outcome, "query": echoQuery(result.Query), "rows": rows, "nextCursor": page.NextCursor, "sources": page.Sources, "truncated": page.Truncated, "note": "Newest-first metadata page; not a random sample or a complete ranking of slow requests. AuditCreateTime plus ApiTime make up total latency; PayloadRecordTime happens after the response and is not latency. Do not infer database, network or queue wait from them without checking their instrumentation in code."}
-		b.withProvenance(out, page.Provenance)
-		return out, nil
+		return b.requests(ctx, raw)
 	case "audit_get_slowest":
 		return b.slowest(ctx, raw)
 	case "audit_get_breakdown":
