@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -422,5 +423,67 @@ func TestOpsBlackboxSQLRowsAreMarshalledAsPlainJSONNumbers(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(r.out), &env); err != nil || len(env.Data.Rows) == 0 {
 		t.Fatalf("%v %.300s", err, r.out)
+	}
+}
+
+// GAP-10 / BL-792: the sub-groups of the SQL extras read the writer's own lines from the same files, one row per reading, under the
+// names of the chart lines; plain sqlDmv carries none of them, and the lines are never counted as damaged.
+func TestOpsBlackboxSQLExtraGroupsReadTheRecorderLines(t *testing.T) {
+	fx := opsRecord3h(t)
+	h10 := opsFixT0
+	rows := func(v any) string {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	writeSQLHour(t, fx.dir, h10,
+		sqlLine(h10.Add(15*time.Second), "requests", sqlRequestsRows),
+		sqlLine(h10.Add(15*time.Second), "mem", rows(bbsql.Mem{ProcKb: 2048, UtilPct: 91, CommitAvail: 1, SysTotalKb: 8192, SysAvailKb: 512, PfTotalKb: 16384, PfAvailKb: 8192})),
+		sqlLine(h10.Add(15*time.Second), "grants", rows(bbsql.Grants{Total: 4, Waiting: 3, RequestedKb: 100, GrantedKb: 50, UsedKb: 20, MaxWaitMs: 6000})),
+		sqlLine(h10.Add(15*time.Second), "memclerks", rows([]bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 1000}, {Type: "CACHESTORE_SQLCP", PagesKb: 10}})),
+		sqlLine(h10.Add(30*time.Second), "workers", rows(bbsql.Workers{Total: 100, Running: 3, Runnable: 9, Suspended: 80})),
+		sqlLine(h10.Add(30*time.Second), "perfctr", rows([]bbsql.PerfCounter{{K: "bm.ple", V: 300}, {K: "bm.hit", V: 9950}})),
+	)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	r := e.blackbox("--group", "sqlDmv.memory", "--group", "sqlDmv.pressure", "--group", "sqlDmv.perfBuffer", "--group", "sqlDmv")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	d := bbData(t, r)
+	mem := sqlRowsOf(t, d, "sqlDmv.memory")
+	if len(mem) != 1 {
+		t.Fatalf("%d memory rows: %v", len(mem), mem)
+	}
+	f := figuresOf(mem[0], "sqlDmv.memory")
+	for k, want := range map[string]float64{"mem.processBytes": 2048 * 1024, "mem.utilizationPct": 91, "grants.waiting": 3, "grants.maxWaitMs": 6000, "memClerks.MEMORYCLERK_SQLBUFFERPOOL.pagesBytes": 1000 * 1024} {
+		if f[k] != want {
+			t.Errorf("%s = %v, want %v (row %v)", k, f[k], want, f)
+		}
+	}
+	if w := figuresOf(sqlRowsOf(t, d, "sqlDmv.pressure")[0], "sqlDmv.pressure"); w["workers.runnable"] != float64(9) {
+		t.Errorf("pressure row %v", w)
+	}
+	if p := figuresOf(sqlRowsOf(t, d, "sqlDmv.perfBuffer")[0], "sqlDmv.perfBuffer"); p["perfBuffer.pageLifeExpectancy"] != float64(300) || p["perfBuffer.cacheHitPct"] != 99.5 {
+		t.Errorf("perfBuffer row %v", p)
+	}
+	for _, row := range sqlRowsOf(t, d, "sqlDmv") {
+		for k := range figuresOf(row, "sqlDmv") {
+			if blackbox.SQLExtraSelectorOf(k) != "" {
+				t.Errorf("plain sqlDmv carries %s", k)
+			}
+		}
+	}
+	for _, w := range d["warnings"].([]any) {
+		if strings.Contains(strings.ToLower(w.(string)), "damaged") || strings.Contains(strings.ToLower(w.(string)), "corrupt") {
+			t.Errorf("the recorder's own lines were called damaged: %v", w)
+		}
+	}
+	// A summary reads them too.
+	r = e.blackbox("--group", "sqlDmv.pressure", "--summary")
+	if r.code != 0 {
+		t.Fatalf("summary: %+v", r)
 	}
 }

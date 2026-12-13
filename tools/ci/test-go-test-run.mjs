@@ -94,6 +94,12 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
     assert.equal(lines.filter(l=>l.startsWith('mode:')).length,1)
     assert.equal(lines.length,1+packages.length)
   }
+  // A very long package list runs in several calls that together hold every package once (a Windows command line is limited).
+  const many = Array.from({length: 600}, (_, i) => `example.com/some/long/module/path/internal/package${String(i).padStart(4, '0')}`)
+  r = run(many); assert.equal(r.status, 0, r.stderr)
+  const manyCalls = r.calls.filter(a => !a.includes('-list'))
+  assert.ok(manyCalls.length > 1, 'split into several calls')
+  assert.deepEqual(manyCalls.flatMap(a => a.filter(x => x.startsWith('example.com/'))), many)
   assert.equal(run([]).status,2)
   assert.equal(run(parts,['-run','TestA']).status,2)
   assert.equal(run(['m/split@7/2']).status,2)
