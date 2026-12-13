@@ -986,6 +986,9 @@
    "blackbox-status-sql.spec.ts": [
     "blackbox"
    ],
+   "blackbox-status-unread.spec.ts": [
+    "blackbox"
+   ],
    "servers-skip-copied.spec.ts": [
    "servers"
   ],

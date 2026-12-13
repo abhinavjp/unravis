@@ -207,3 +207,71 @@ test('SRC-11a: changing the preview in the address while the page is open update
   await expect(page.locator('[data-keeper=stopped]')).toBeVisible();
   await expect(block).toBeVisible();
 });
+
+// The New connection tab can only be filled when the app says it is not the demo, and the demo cannot reach a real MongoDB. So the page is told
+// it is not the demo, and the connection test and the connect (POST /api/sources) are answered here; every other call is the real demo.
+async function openNewConnectionForm(page: Page, allow: (match: RegExp, why: string) => void) {
+  allow(/50\d.*\/api\//, 'the page is told it is not the demo while the backend is, so some saves are refused');
+  const posts: Array<Record<string, unknown>> = [];
+  await page.route('**/api/info', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.demo = false;
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route('**/api/connections/test', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({ json: { databases: ['payroll_audit', 'admin'] } });
+  });
+  await page.route(/\/api\/sources(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    posts.push(body);
+    await route.fulfill({ status: 201, json: { id: 'added-1', label: String(body.label ?? ''), database: String(body.database ?? ''), collection: String(body.collection ?? ''), connectionLabel: String(body.connectionLabel ?? '') } });
+  });
+  await page.reload(); // the app read its info before these routes existed
+  const block = await savedConnections(page);
+  await block.getByRole('button', { name: '+ MongoDB', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: /Connections/ });
+  await expect(drawer).toBeVisible();
+  const form = drawer.getByRole('group', { name: 'New connection' });
+  await form.locator('#source-label').fill('QA add button');
+  await form.locator('#source-uri').fill('qa-mongo.example.invalid');
+  await form.locator('#source-collection').fill('QaAuditLog');
+  await form.getByRole('button', { name: 'Test connection' }).click();
+  await form.getByRole('checkbox', { name: 'payroll_audit' }).check();
+  return { form, posts, add: form.locator('[data-add-source]') };
+}
+
+test('SRC-12: Add selected databases sends the typed name, address, collection and the picked database to POST /api/sources', async ({ page, allow }) => {
+  // covers: data-add-source
+  const { posts, add } = await openNewConnectionForm(page, allow);
+  await expect(add).toBeEnabled();
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/sources(\?.*)?$/.test(r.url()));
+  await page.locator('[data-add-source]').click();
+  await sent;
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ database: 'payroll_audit', collection: 'QaAuditLog' });
+  expect(JSON.stringify(posts[0])).toContain('QA add button');
+  expect(JSON.stringify(posts[0])).toContain('qa-mongo.example.invalid');
+});
+
+test('SRC-12a: pressing Enter in the Password box adds the databases when the Add button is enabled, and does nothing when it is not', async ({ page, allow }) => {
+  const { form, posts, add } = await openNewConnectionForm(page, allow);
+  await form.locator('#source-account').fill('qa_user');
+  const password = form.locator('#source-secret');
+  await password.fill('not-a-real-password');
+  // Add is disabled while the collection is empty, and then Enter must not add anything (a disabled button took no Enter before either).
+  await form.locator('#source-collection').fill('');
+  await expect(add).toBeDisabled();
+  await password.press('Enter');
+  await expect(add).toBeDisabled();
+  expect(posts, 'Enter with a disabled Add button sends nothing').toHaveLength(0);
+  await form.locator('#source-collection').fill('QaAuditLog');
+  await expect(add).toBeEnabled();
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/sources(\?.*)?$/.test(r.url()));
+  await password.press('Enter');
+  await sent;
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ database: 'payroll_audit', collection: 'QaAuditLog' });
+});

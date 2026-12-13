@@ -593,11 +593,6 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "components/ConnectionsDrawer.svelte::button {conn.sourceBusy || conn.connectionTesting || conn.histor...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/ConnectionsDrawer.svelte::button Create a connection",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
