@@ -59,7 +59,9 @@ func TestBBSeriesStoppedPoolSortingLastIsKept(t *testing.T) {
 
 // A pool whose failure total stepped up in the window also comes first; a flat total does not.
 func TestBBPoolsNeedingAttentionFirstFailureStep(t *testing.T) {
-	line := func(key string, pts ...[]float64) BlackboxLine { return BlackboxLine{Key: key, Group: "http", Points: pts} }
+	line := func(key string, pts ...[]float64) BlackboxLine {
+		return BlackboxLine{Key: key, Group: "http", Points: pts}
+	}
 	in := []BlackboxLine{
 		{Key: "cpu", Group: "host"},
 		line("http.A.workerFailures", []float64{1, 37, 37, 37}, []float64{2, 37, 37, 37}),
