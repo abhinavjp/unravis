@@ -4,7 +4,7 @@
 //
 //   node tools/completeness/check-click-matrix.mjs [--root <repo>] [--json]
 //   exit 0 passed, 1 refused (message says why), 2 could not run at all
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -43,13 +43,18 @@ export function describeFailure(output) {
 function runOnce(cli, plan, cwd) {
   const args = plan.args.some(a => String(a).startsWith('--reporter')) ? plan.args : [...plan.args, '--reporter=line'];
   // Playwright enforces each test's timeout throughout these multi-minute specs.
-  const result = spawnSync(process.execPath, [cli, ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true });
-  if (result.error && result.error.code !== 'ENOBUFS') return 'runner unavailable (' + result.error.code + ')';
-  if (!result.error && result.status === 0) return 'passed';
-  return describeFailure(result.stdout);
+  return new Promise((done) => {
+    const chunks = [];
+    let size = 0;
+    const child = spawn(process.execPath, [cli, ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    child.stdout.on('data', (chunk) => { if (size < 16 * 1024 * 1024) { chunks.push(chunk); size += chunk.length; } });
+    child.once('error', (error) => done('runner unavailable (' + error.code + ')'));
+    child.once('close', (status) => done(status === 0 ? 'passed' : describeFailure(Buffer.concat(chunks).toString('utf8'))));
+  });
 }
 
-function runMatrixSpec(plan, root) {
+// One run. The caller decides about a second one: a failed spec is run again ALONE, after the others have finished.
+async function runMatrixSpec(plan, root) {
   const exe = process.env.UNRAVIS_EXE;
   if (!exe || !existsSync(exe)) return NO_EXE;
   const cwd = join(root, 'tools/e2e');
@@ -62,24 +67,27 @@ function runMatrixSpec(plan, root) {
     throw error;
   }
   const cli = join(dirname(playwright), JSON.parse(readFileSync(playwright, 'utf8')).bin.playwright);
-  const first = runOnce(cli, plan, cwd);
-  if (first === 'passed' || first.startsWith('runner unavailable')) return first;
-  // A failed spec is run once more alone; it must then pass in full. A second failure is reported with its own reason.
-  const second = runOnce(cli, plan, cwd);
-  return second === 'passed' ? 'passed-after-retry' : second;
+  return runOnce(cli, plan, cwd);
 }
 
-export function judge(root, { runner = runMatrixSpec } = {}) {
+// The three specs share nothing (each test starts its own demo on a free port in its own folder), so they run at the same time: the wall time is the
+// slowest spec, not the sum. A spec that fails under that load is run again alone once the others are done, and must then pass in full, exactly as before.
+export async function judge(root, { runner = runMatrixSpec } = {}) {
   const read = (file) => { try { return readFileSync(join(root, file), 'utf8'); } catch { return undefined; } };
   const plans = MATRIX_SPECS.map(file => ({ file, plan: specEvidence({ id: MATRIX_ID, fields: { Test: file } }, read) }));
   for (const { file, plan } of plans) {
     if (plan.problem) return { ok: false, message: `Click matrix (${MATRIX_ID}): ${plan.problem}. A release is refused until ${file} exists and has a test with a ${MATRIX_ID} group id.` };
   }
+  // Matrix titles end their id with a group letter, such as BBMX-1a.
+  for (const { plan } of plans) plan.args[plan.args.length - 1] = '\\b' + MATRIX_ID + '[a-i]:';
+  const verdicts = await Promise.all(plans.map(({ plan }) => Promise.resolve().then(() => runner(plan, root))));
   const retried = [];
-  for (const { file, plan } of plans) {
-    // Matrix titles end their id with a group letter, such as BBMX-1a.
-    plan.args[plan.args.length - 1] = '\\b' + MATRIX_ID + '[a-i]:';
-    const verdict = runner(plan, root);
+  for (const [index, { file, plan }] of plans.entries()) {
+    let verdict = verdicts[index];
+    if (verdict !== 'passed' && verdict !== 'passed-after-retry' && !String(verdict).startsWith('runner unavailable')) {
+      const second = await runner(plan, root);
+      verdict = second === 'passed' ? 'passed-after-retry' : second;
+    }
     if (verdict === 'passed-after-retry') { retried.push(file); continue; }
     if (verdict !== 'passed') return { ok: false, message: `Click matrix (${MATRIX_ID}): ${file} ${verdict}. A release is refused while the click matrix is not green.` };
   }
@@ -93,7 +101,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const i = argv.indexOf('--root');
   const root = i >= 0 ? resolve(argv[i + 1]) : resolve(fileURLToPath(new URL('../..', import.meta.url)));
   let r;
-  try { r = judge(root); } catch (error) { console.error(`Click matrix could not run: ${error.message}`); process.exit(2); }
+  try { r = await judge(root); } catch (error) { console.error(`Click matrix could not run: ${error.message}`); process.exit(2); }
   if (argv.includes('--json')) console.log(JSON.stringify(r)); else (r.ok ? console.log : console.error)(r.message);
   process.exit(r.ok ? 0 : 1);
 }

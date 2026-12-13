@@ -390,6 +390,18 @@ try {
 }
 finally { if (Test-Path -LiteralPath $cvRoot) { Remove-Item -LiteralPath $cvRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+# Invoke-VerifyAhead.ps1: the decision is a pure function; the script makes no push, merge, tag or promotion.
+. (Join-Path $PSScriptRoot 'Invoke-VerifyAhead.ps1')
+$va = [pscustomobject]@{ g = 'abc'; completeness = [pscustomobject]@{ ok = $true }; click = [pscustomobject]@{ ok = $true } }
+Assert-That 'verify-ahead: a commit with both passes is not run again' ((Get-VerifyAheadDecision $va 'abc' $false) -eq 'none')
+Assert-That 'verify-ahead: -Force runs it again' ((Get-VerifyAheadDecision $va 'abc' $true) -eq 'run')
+Assert-That 'verify-ahead: another commit runs' ((Get-VerifyAheadDecision $va 'def' $false) -eq 'run')
+$va.click.ok = $false
+Assert-That 'verify-ahead: a failed check runs again' ((Get-VerifyAheadDecision $va 'abc' $false) -eq 'run')
+Assert-That 'verify-ahead: no record runs' ((Get-VerifyAheadDecision $null 'abc' $false) -eq 'run')
+$vaText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Invoke-VerifyAhead.ps1')
+Assert-That 'verify-ahead: it pushes, merges, tags and promotes nothing' ($vaText -notmatch 'git[^\n]* push|pr merge|git[^\n]* tag |Promote-Develop\.ps1 -')
+
 # Get-WhatsNewWatchDecision (ReleaseLib.ps1): prepare the notes as soon as they wait, unless that would be wrong.
 . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
 $wd = Get-WhatsNewWatchDecision 0 0 $false $false
