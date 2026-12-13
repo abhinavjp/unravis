@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T14:08:39.521Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:49630ed"
+          ],
+          "rev": "49630ed00899f989977340077d8947392073a49e",
+          "at": "2026-12-13T14:08:43.188Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:49630ed"
+          ],
+          "rev": "49630ed00899f989977340077d8947392073a49e",
+          "at": "2026-12-13T14:08:50.911Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T14:08:50.911Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-sqlrevoke\",\"thread\":null,\"backlog\":[\"BL-1105\"]}"
+    },
+    {
+      "at": "2026-12-13T14:08:43.188Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T14:08:50.911Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
