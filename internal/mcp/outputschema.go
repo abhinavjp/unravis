@@ -76,7 +76,8 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_doctor": {
 		"supported": jsonType("boolean"), "version": jsonType("string"), "at": jsonType("string"),
 		"verdict": map[string]any{"type": "string", "enum": []any{"healthy", "degraded", "failing", "unknown"}},
-		"say":     jsonType("string"), "checks": jsonType("array"), "plan": jsonType("array"), "text": jsonType("string"),
+		"say":     jsonType("string"), "only": jsonType("array"), "checks": jsonType("array"), "plan": jsonType("array"),
+		"sqlPort": jsonType("object"), "text": jsonType("string"),
 	},
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
