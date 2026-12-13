@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -15,10 +16,10 @@ import (
 // events (blackbox_get_events, `blackbox events`, Code Mode) can say WHICH command or operation was slow.
 //
 // What leaves, and what never does (the note for the privacy review is in the pull request):
-//   - Redis slow command: the command NAME (a closed charset, else "other"), when it ran, how long it took in milliseconds. The arguments are
+//   - Redis slow command: the command NAME (only a Redis core command name, with an optional subcommand word, else "other"), when it ran, how long it took in milliseconds. The arguments are
 //     never copied: SlowEntry.Arg (a key name the owner may have switched on in the recorder) is not read here, whatever the setting says.
 //     The client address and name are not in the recorder row at all.
-//   - Redis latency spike: the event word (a closed charset, else "other"), when, the last and the highest milliseconds.
+//   - Redis latency spike: the event word (only a real LATENCY event name, else "other"), when, the last and the highest milliseconds.
 //   - MongoDB operation: the kind word and the plan word (both fixed sets, else "other"), seconds running, whether it waited for a lock and
 //     the yield count. The namespace (database.collection) is NOT served: the recorder clips it but does not reduce it to a fixed set, so it
 //     is not proven to be free of names a person typed. The opid is used to join the snapshots of one operation and is not served.
@@ -83,19 +84,21 @@ type bbRowsAnswer struct {
 	Truncated bool `json:"truncated"`
 }
 
+// bbRowCommand maps a Redis command name through the fixed list of Redis core command names (with an optional |subcommand word), else "other".
 func bbRowCommand(s string) string {
 	s = strings.ToLower(s)
 	if !bbRowCommandRe.MatchString(s) {
 		return "other"
 	}
-	return s
+	return bbredis.KnownCommand(s)
 }
 
+// bbRowEvent maps a Redis latency event word through the fixed set of real LATENCY event names, else "other".
 func bbRowEvent(s string) string {
 	if !bbRowEventRe.MatchString(s) {
 		return "other"
 	}
-	return s
+	return bbredis.KnownLatencyEvent(s)
 }
 
 func bbRowWord(s string, set map[string]bool) string {
