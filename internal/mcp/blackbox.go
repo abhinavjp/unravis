@@ -392,6 +392,16 @@ type BlackboxProcess struct {
 	PrivateBytes [][]float64 `json:"privateBytes"`
 }
 
+// BlackboxProcessStart is one image name the recorder saw start in the window (research C20): in how many samples it was
+// named as started since the previous process read, and the first and last such sample time. Names only, never a path or
+// command line; a process that starts and ends between two reads is never seen.
+type BlackboxProcessStart struct {
+	Name    string    `json:"name"`
+	Samples int       `json:"samples"`
+	First   time.Time `json:"first"`
+	Last    time.Time `json:"last"`
+}
+
 type BlackboxEventID struct {
 	RecordID string `json:"recordId"`
 	Channel  int    `json:"channel"`
@@ -441,21 +451,22 @@ type bbMarkerIn struct {
 // bbSeriesIn is what the series route answers, cut to what the two tools keep. Marker detail is decoded only to hash into the recordId;
 // other fields not named here (the dropped and missing file names, the state's detail text) are never decoded.
 type bbSeriesIn struct {
-	Start           time.Time         `json:"start"`
-	End             time.Time         `json:"end"`
-	BucketSeconds   int               `json:"bucketSeconds"`
-	IntervalSeconds int               `json:"intervalSeconds"`
-	Samples         int               `json:"samples"`
-	First           *time.Time        `json:"first"`
-	Last            *time.Time        `json:"last"`
-	Lines           []BlackboxLine    `json:"lines"`
-	Groups          []BlackboxCover   `json:"groups"`
-	Processes       []BlackboxProcess `json:"processes"`
-	EventIDs        []BlackboxEventID `json:"eventIds"`
-	Dumps           []BlackboxDump    `json:"dumps"`
-	Gaps            []BlackboxGap     `json:"gaps"`
-	HostBreaks      []BlackboxGap     `json:"hostBreaks"`
-	Markers         []bbMarkerIn      `json:"markers"`
+	Start           time.Time              `json:"start"`
+	End             time.Time              `json:"end"`
+	BucketSeconds   int                    `json:"bucketSeconds"`
+	IntervalSeconds int                    `json:"intervalSeconds"`
+	Samples         int                    `json:"samples"`
+	First           *time.Time             `json:"first"`
+	Last            *time.Time             `json:"last"`
+	Lines           []BlackboxLine         `json:"lines"`
+	Groups          []BlackboxCover        `json:"groups"`
+	Processes       []BlackboxProcess      `json:"processes"`
+	ProcessStarts   []BlackboxProcessStart `json:"processStarts"`
+	EventIDs        []BlackboxEventID      `json:"eventIds"`
+	Dumps           []BlackboxDump         `json:"dumps"`
+	Gaps            []BlackboxGap          `json:"gaps"`
+	HostBreaks      []BlackboxGap          `json:"hostBreaks"`
+	Markers         []bbMarkerIn           `json:"markers"`
 	Read            struct {
 		Files   int               `json:"files"`
 		Samples int               `json:"samples"`
@@ -824,16 +835,21 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 		}
 	}
 	procs := []BlackboxProcess{}
+	starts := []BlackboxProcessStart{}
 	if set["processes"] {
 		for _, p := range in.Processes {
 			p.Name, p.CPU, p.WorkingSet, p.PrivateBytes = cleanText(p.Name), nonNil(p.CPU), nonNil(p.WorkingSet), nonNil(p.PrivateBytes)
 			procs = append(procs, p)
 		}
+		for _, p := range in.ProcessStarts {
+			p.Name, p.First, p.Last = cleanText(p.Name), p.First.UTC(), p.Last.UTC()
+			starts = append(starts, p)
+		}
 	}
 	gaps := b.bbGaps(target.ID, in.Gaps)
 	out := map[string]any{
 		"id": target.ID, "start": in.Start.UTC(), "end": in.End.UTC(), "bucketSeconds": in.BucketSeconds, "intervalSeconds": in.IntervalSeconds, "samples": in.Samples,
-		"first": utcPtr(in.First), "last": utcPtr(in.Last), "lines": lines, "groups": covers, "processes": procs, "gaps": gaps, "state": bbCleanState(in.State),
+		"first": utcPtr(in.First), "last": utcPtr(in.Last), "lines": lines, "groups": covers, "processes": procs, "processStarts": starts, "gaps": gaps, "state": bbCleanState(in.State),
 		"truncated": in.Truncated || dropped, "read": bbRead(in), "timeZone": "UTC",
 		"note": "Times are RFC3339 UTC. Values are host measurements, averaged per bucket as [time in ms, average, lowest, highest]. A bucket with no reading is absent, never zero: each line lists its missing stretches in its own gaps (at most 20 per line), and gaps lists the stretches the recorder itself reports as not recorded. Cite a record by its recordId; cite one point as the line's recordId, @, and the point's time in UTC. At most 40 lines are returned; ask for fewer groups to see the rest. minCohort and identifier settings do not apply: these are host metrics.",
 	}
@@ -966,7 +982,7 @@ func blackboxTools() []map[string]any {
 	}{
 		{"blackbox_get_status", "Live query. Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Blackbox). Answer: items[] with id, name (the host name), kind, thisPc, hasKey, addedAt, state {state, label}, stateReason and facts {name, version, intervalSeconds, state, firstSample, lastSample (the newest record), files, samples, gaps (count), longestGapSeconds, freePercent, bytes, maxGB, keepDays, sql {enabled, state, lastOK, failures}, update}, then its Open status: headline and cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files) in plain words, each with what is wrong and what to do; a card with a fix names the command that prints its script. Give area to keep one card. Then note. The list is cached for 30 seconds. " + times + " Example: {} lists all; {\"host\":\"UK-WEB-01\"} checks one. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "area": map[string]any{"type": "string", "enum": areaEnum, "description": "Keep the card of one area only; leave out for every card. The headline still counts every card."}})},
-		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts}, processes[], gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
+		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts}, processes[], processStarts[] {name, samples, first, last} (image names seen starting since the previous process read, with the processes group; a process that starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End"), "points": map[string]any{"type": "integer", "minimum": 1, "maximum": bbMaxPoints, "description": "Number of points per line, 1 to 120 (default 60)."},
 				"groups": map[string]any{"type": "array", "items": groupItems, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return. " + bbIISLogDoc + " Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. " + bbHTTPDoc + " " + bbAppDoc + " processes adds the per-process lists."}}, "start", "end", "groups")},
 		{"blackbox_get_events", "Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end, timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind} (at most 100), hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\"}. " + common,

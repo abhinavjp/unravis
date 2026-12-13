@@ -164,6 +164,10 @@ type line struct {
 	VM          json.RawMessage `json:"vm"`
 	DiskCPU     json.RawMessage `json:"diskCpu"`
 	Procs       json.RawMessage `json:"procs"`
+	// Process starts and exits since the previous read, and the started image names (research C20, procs.go).
+	ProcStarts     *float64        `json:"procStarts"`
+	ProcExits      *float64        `json:"procExits"`
+	ProcStartNames json.RawMessage `json:"procStartNames"`
 }
 
 // figure is one number of a sample and how the timeline names it. The names are the Windows counter names, so a recording
@@ -438,6 +442,13 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		pe, pbad := procEvents(l.Procs, t, no, opts, host, notes)
 		evs = append(evs, pe...)
 		if pbad {
+			bad = importer.ReasonBadNumber
+		}
+	}
+	if l.ProcStarts != nil || l.ProcExits != nil || len(l.ProcStartNames) > 0 {
+		ce, cbad := procChurnEvents(l, t, no, opts, host, notes)
+		evs = append(evs, ce...)
+		if cbad {
 			bad = importer.ReasonBadNumber
 		}
 	}

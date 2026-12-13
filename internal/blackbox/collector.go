@@ -59,6 +59,12 @@ type HostCollector struct {
 	// allBuf is the buffer of the "all" ranking, reused every tick. procsMore is how many processes the last ranking dropped.
 	allBuf    []scored
 	procsMore int
+	// seenPrev holds every process (PID, creation time) of the last successful process read, seenNow the one being read;
+	// they swap each read. haveSeen is false until the first successful read (that sample is the baseline). startedBuf is
+	// the reused list of started rows (procchurn.go).
+	seenPrev, seenNow map[procID]struct{}
+	haveSeen          bool
+	startedBuf        []int
 }
 
 // SetProcessScope sets what the process list holds from a level value. "all" lists every process (up to MaxAllProcRows), "top5"/"top10"/"top20"/"top50"/"top100" list the N busiest by processor and (N+1)/2 largest by memory, and empty/"top" means top10 (10 and 5). An unknown value keeps the default (10 and 5). It is read once when the recorder starts.
@@ -145,6 +151,7 @@ func (h *HostCollector) Prime(now time.Time) error {
 			return err
 		}
 		h.remember()
+		h.procChurn(&Sample{}) // the Prime read is the baseline the first Collect compares with
 		h.prevProcAt = now
 	}
 	return nil
@@ -221,6 +228,7 @@ func (h *HostCollector) Collect(now time.Time) (Sample, error) {
 			}
 			s.Procs = h.topProcesses(wall)
 			s.ProcsMore = h.procsMore
+			h.procChurn(&s)
 			h.remember()
 			h.prevProcAt = now
 		}

@@ -29,9 +29,12 @@ var groupCopiers = map[string]func(src, dst *blackbox.Sample){
 	"disk": func(s, d *blackbox.Sample) {
 		d.DiskQueue, d.DiskMs, d.DiskFreePct = s.DiskQueue, s.DiskMs, s.DiskFreePct
 	},
-	"network":       func(s, d *blackbox.Sample) { d.NetIn, d.NetOut = s.NetIn, s.NetOut },
-	"volumes":       func(s, d *blackbox.Sample) { d.Volumes = s.Volumes },
-	"procs":         func(s, d *blackbox.Sample) { d.Procs = s.Procs },
+	"network": func(s, d *blackbox.Sample) { d.NetIn, d.NetOut = s.NetIn, s.NetOut },
+	"volumes": func(s, d *blackbox.Sample) { d.Volumes = s.Volumes },
+	"procs": func(s, d *blackbox.Sample) {
+		d.Procs, d.ProcsMore = s.Procs, s.ProcsMore
+		d.ProcStarts, d.ProcExits, d.ProcStartNames, d.ProcStartNamesMore, d.ProcBaseline = s.ProcStarts, s.ProcExits, s.ProcStartNames, s.ProcStartNamesMore, s.ProcBaseline
+	},
 	"logs":          func(s, d *blackbox.Sample) { d.Logs = s.Logs },
 	"http":          func(s, d *blackbox.Sample) { d.HTTP = s.HTTP },
 	"iis":           func(s, d *blackbox.Sample) { d.IIS = s.IIS },
