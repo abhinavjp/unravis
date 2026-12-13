@@ -202,8 +202,24 @@ function Invoke-SettingsDamageCase {
             }
         } catch { $hasNote = $false }
         # Minute zero must keep recording AND say so; the old "stopped with a visible reason" outcome is not a pass any more.
-        $status = if ($MinuteZero) { if ($keptRecording -and $hasNote) { 'pass' } else { 'fail' } } elseif (($keptRecording -and $hasNote) -or $visibleReason) { 'pass' } else { 'fail' }
-        $obs = "lkgPresent=$lkgPresent; svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
+        # BL-1104: for R04, also assert that `unravis-blackbox doctor --json` reports recording with reason settings-fallback.
+        $doctorFallback = $false
+        $doctorReason = ''
+        if ($Id -eq 'R04' -and $keptRecording) {
+            try {
+                $docRaw = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('doctor', '--json') -EvidenceDir $evDir -Label 'doctor-corrupt'
+                if ($docRaw.Stdout) {
+                    $docJson = $docRaw.Stdout | ConvertFrom-Json
+                    $recCheck = @($docJson.checks | Where-Object { $_.id -eq 'recording' }) | Select-Object -First 1
+                    if ($recCheck) {
+                        $doctorReason = [string]$recCheck.reason
+                        $doctorFallback = ($recCheck.reason -eq 'settings-fallback')
+                    }
+                }
+            } catch { $doctorFallback = $false }
+        }
+        $status = if ($MinuteZero) { if ($keptRecording -and $hasNote) { 'pass' } else { 'fail' } } elseif (($keptRecording -and $hasNote -and $doctorFallback) -or $visibleReason) { 'pass' } else { 'fail' }
+        $obs = "lkgPresent=$lkgPresent; svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; doctorSettingsFallback=$doctorFallback; doctorRecordingReason=$doctorReason; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -FM 'FM-032' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
