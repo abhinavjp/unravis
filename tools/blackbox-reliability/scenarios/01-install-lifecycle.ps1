@@ -308,7 +308,8 @@ function Invoke-ScenarioR07 {
         } catch {
             $doctorFlagsMarked = $false
         }
-        $qcHas1072 = $qcMarked.Combined -match 'FAILED 1072'
+        # Windows shows a delete-marked running service in one of two ways: QueryServiceConfig fails with 1072, or (seen on the hosted run) it reads as a normal config whose start type is Disabled while the service is still running.
+        $qcHas1072 = ($qcMarked.Combined -match 'FAILED 1072') -or ($qcMarked.Combined -match 'START_TYPE\s*:\s*4\s+DISABLED')
         [BbSvcHold]::Close($holdHandle)
         $holdHandle = $null
         $r07bStatus = if ($statusFlagsMarked -and $doctorFlagsMarked -and $qcHas1072) { 'pass' } else { 'fail' }

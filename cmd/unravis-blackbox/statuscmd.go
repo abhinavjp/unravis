@@ -80,7 +80,7 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	var markedForDelete bool
 	if svcErr == nil && svc == blackbox.SvcRunning {
 		if dr, ok := d.mgr.Svc.(blackbox.ServiceDetailReader); ok {
-			if detail, derr := dr.ServiceDetail(blackbox.ServiceName); derr == nil && detail.MarkedForDelete {
+			if detail, derr := dr.ServiceDetail(blackbox.ServiceName); derr == nil && detail.LooksDeleted(svc) {
 				markedForDelete = true
 				fields["markedForDelete"] = true
 			}

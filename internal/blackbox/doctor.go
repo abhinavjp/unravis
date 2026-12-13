@@ -232,7 +232,7 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 	},
 	{
 		CheckID: CheckHostService, Reason: DoctorReasonMarkedForDelete,
-		Say: "The recorder's Windows service was deleted while it was running, so Windows keeps it running but will not change or restart it until it stops.",
+		Say: "The recorder's Windows service was deleted while it was running (Windows now shows it as disabled but still running), so it keeps running but cannot be changed or restarted until it stops.",
 		Fix: []string{
 			"Run as administrator: net stop " + ServiceName,
 			"Run as administrator: unravis-blackbox install",
@@ -373,7 +373,7 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 	},
 	{
 		CheckID: CheckSQLService, Reason: DoctorReasonMarkedForDelete,
-		Say: "The recorder's SQL service was deleted while it was running, so Windows keeps it running but will not change or restart it until it stops.",
+		Say: "The recorder's SQL service was deleted while it was running (Windows now shows it as disabled but still running), so it keeps running but cannot be changed or restarted until it stops.",
 		Fix: []string{
 			"Run as administrator: net stop " + SQLServiceName,
 			"Run as administrator: unravis-blackbox install-sql",
@@ -1173,7 +1173,7 @@ func evalHostService(env DoctorEnv, elevated bool, st SvcState, err error, detai
 	if st == SvcNotInstalled {
 		return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
-	if detailErr == nil && detail.MarkedForDelete {
+	if detailErr == nil && detail.LooksDeleted(st) {
 		facts["markedForDelete"] = true
 		return checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonMarkedForDelete, facts)
 	}
@@ -1369,7 +1369,7 @@ func evalSQLService(elevated bool, st SvcState, err error, detail ServiceDetail,
 	if st == SvcNotInstalled {
 		return checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
-	if detailErr == nil && detail.MarkedForDelete {
+	if detailErr == nil && detail.LooksDeleted(st) {
 		facts["markedForDelete"] = true
 		return checkFromRegistry(CheckSQLService, DoctorWarn, DoctorReasonMarkedForDelete, facts)
 	}

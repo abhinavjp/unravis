@@ -24,6 +24,13 @@ type ServiceDetail struct {
 
 const errServiceMarkedForDelete = syscall.Errno(1072)
 
+// LooksDeleted says whether the service was deleted while it was running. Windows answers a read of such a service either with error 1072 or,
+// as the hosted reliability run showed (R07b), with a normal read whose start type is Disabled while the service is still Running.
+// A running service that is Disabled is not a state the installer ever makes, so it is reported as deleted-while-running.
+func (d ServiceDetail) LooksDeleted(st SvcState) bool {
+	return d.MarkedForDelete || (st == SvcRunning && d.StartType == "disabled")
+}
+
 // detailFromConfigErr maps Windows ERROR_SERVICE_MARKED_FOR_DELETE (1072) from
 // QueryServiceConfig or recovery-actions reads to MarkedForDelete.
 func detailFromConfigErr(err error) (ServiceDetail, error) {

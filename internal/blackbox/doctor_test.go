@@ -359,6 +359,7 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 			e.stoppedMarker = true
 		}, CheckHostService, DoctorWarn, DoctorReasonStoppedByPerson},
 		{"host start-disabled", func(e *fakeDoctorEnv) {
+			e.svcState[ServiceName] = SvcStopped
 			e.svcDetail[ServiceName] = ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
 		}, CheckHostService, DoctorFail, DoctorReasonStartDisabled},
 		{"host no-restart-on-failure", func(e *fakeDoctorEnv) {
@@ -388,6 +389,7 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 		// sql-service
 		{"sql-service stopped", func(e *fakeDoctorEnv) { e.svcState[SQLServiceName] = SvcStopped }, CheckSQLService, DoctorFail, DoctorReasonStopped},
 		{"sql-service start-disabled", func(e *fakeDoctorEnv) {
+			e.svcState[SQLServiceName] = SvcStopped
 			e.svcDetail[SQLServiceName] = ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
 		}, CheckSQLService, DoctorFail, DoctorReasonStartDisabled},
 		{"sql-service no-restart-on-failure", func(e *fakeDoctorEnv) {
@@ -1405,5 +1407,22 @@ func TestFM014SQLMarkedForDelete(t *testing.T) {
 				t.Fatalf("facts[markedForDelete] = %v, want true", c.Facts["markedForDelete"])
 			}
 		})
+	}
+}
+
+// BL-1113 (FM-014): the hosted run R07b showed Windows reads a running service that was deleted with sc delete as Disabled and still Running.
+func TestBL1113RunningAndDisabledLooksDeleted(t *testing.T) {
+	detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+	if !detail.LooksDeleted(SvcRunning) {
+		t.Fatal("a running service that is disabled must look deleted")
+	}
+	if detail.LooksDeleted(SvcStopped) {
+		t.Fatal("a stopped service that is disabled is only disabled")
+	}
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	c := evalHostService(env, true, SvcRunning, nil, detail, nil)
+	if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
+		t.Fatalf("host: got %+v, want warn/%s", c, DoctorReasonMarkedForDelete)
 	}
 }
