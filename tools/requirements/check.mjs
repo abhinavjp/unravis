@@ -8,35 +8,45 @@
 //   S2 every scope item is implemented: a commit whose subject names the id and changes non-doc, non-test code is on the ref.
 //   S3 every marker of every scope item (UI string, CLI verb, route) is present in the built artifact (--exe).
 //   S4 every deferral and every scope approval cites an owner message id (cmsg_...) so "approved" is never a claim.
+//   S0 the scope file exists and declares this rc at all (an undeclared scope is not an empty scope).
+//   S7 a backlog item ticked done for rc.N must be in the scope with markers, and a scope item's `absent` strings (a wrong default, a removed option) must NOT be in the artifact.
 //   S5 prototype coverage may not fall below docs/requirements/screens.json baselines; mustHave strings must be present.
 import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { blCommits, parseBacklog, git } from './lib/sources.mjs';
 import { coverage, loadHaystack } from './proto-coverage.mjs';
 
-export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, requireArtifact = false }) {
+export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, requireArtifact = false, only = null }) {
   const problems = [];
+  const on = r => !only || only.includes(r);
   const scopeAll = existsSync(scopePath) ? JSON.parse(readFileSync(scopePath, 'utf8')) : {};
+  if (on('S0') && !existsSync(scopePath)) problems.push({ rule: 'S0', id: `rc.${rc}`, msg: `scope file ${scopePath} does not exist: nothing is declared for rc.${rc}` });
+  else if (on('S0') && !scopeAll[`rc.${rc}`]) problems.push({ rule: 'S0', id: `rc.${rc}`, msg: `${scopePath} has no entry for rc.${rc}: declare its scope (an empty list is a decision, an absent one is a gap)` });
   const scope = scopeAll[`rc.${rc}`] ?? { items: [], deferrals: [] };
   const inScope = new Map(scope.items.map(i => [i.id, i]));
   const deferred = new Map((scope.deferrals ?? []).map(d => [d.id, d]));
-  const bc = commits ?? blCommits(ref, new Map());
+  const bc = commits ?? (on('S2') ? blCommits(ref, new Map()) : new Map()); // git history only when S2 asks for it (it is the slow part)
   const backlog = parseBacklog(backlogPath);
   const cmsg = v => typeof v === 'string' && /^cmsg_[A-Za-z0-9]+$/.test(v);
   // S1
-  for (const it of backlog) if (it.targetRc === rc && !it.ticked && !inScope.has(it.id) && !deferred.has(it.id))
+  for (const it of backlog) if (on('S1') && it.targetRc === rc && !it.ticked && !inScope.has(it.id) && !deferred.has(it.id))
     problems.push({ rule: 'S1', id: it.id, msg: `${it.id} is tagged rc.${rc} in the backlog but is neither in the rc.${rc} scope nor deferred with an owner citation (silently omitted)` });
+  // S7a: a done-claim with nothing that can be checked
+  for (const it of backlog) if (on('S7') && it.targetRc === rc && it.ticked && !inScope.has(it.id) && !deferred.has(it.id))
+    problems.push({ rule: 'S7', id: it.id, msg: `${it.id} is ticked done for rc.${rc} but is not in the rc.${rc} scope with markers, so nothing proves it shipped (a false completion claim cannot be told from a true one)` });
   // S4
   const ownerIds = new Set(backlog.filter(b => b.ownerAsk).map(b => b.id));
-  for (const d of scope.deferrals ?? []) if (!cmsg(d.ref) && !(d.ref === 'agent-plan' && !ownerIds.has(d.id))) problems.push({ rule: 'S4', id: d.id, msg: `deferral of ${d.id} cites no owner message id (cmsg_...); only an item the owner never asked for may be deferred as ref "agent-plan"` });
-  for (const i of scope.items) if (!cmsg(i.approvedRef)) problems.push({ rule: 'S4', id: i.id, msg: `scope item ${i.id} cites no owner message id as its approval (approvedRef)` });
+  for (const d of scope.deferrals ?? []) if (on('S4') && !cmsg(d.ref) && !(d.ref === 'agent-plan' && !ownerIds.has(d.id))) problems.push({ rule: 'S4', id: d.id, msg: `deferral of ${d.id} cites no owner message id (cmsg_...); only an item the owner never asked for may be deferred as ref "agent-plan"` });
+  for (const i of scope.items) if (on('S4') && !cmsg(i.approvedRef)) problems.push({ rule: 'S4', id: i.id, msg: `scope item ${i.id} cites no owner message id as its approval (approvedRef)` });
   // S2 / S3
   const hay = exe && existsSync(exe) ? loadHaystack(exe) : null;
   for (const i of scope.items) {
-    if (i.kind !== 'doc' && /^BL-/.test(i.id)) {
+    if (on('S2') && i.kind !== 'doc' && /^BL-/.test(i.id)) {
       const c = (bc.get(i.id) ?? []).filter(x => x.code > 0 && x.inSubject);
       if (!c.length) problems.push({ rule: 'S2', id: i.id, msg: `${i.id} (${i.title ?? ''}) has no implementing commit: nothing in code changed under a commit that names it` });
     }
+    if (hay && on('S7')) for (const m of i.absent ?? []) if (hay.includes(m.toLowerCase().replace(/\s+/g, ' '))) problems.push({ rule: 'S7', id: i.id, msg: `${i.id}: "${m}" must NOT be in the built artifact (a wrong default or a removed choice is still there)` });
+    if (!on('S3')) continue;
     for (const m of i.markers ?? []) {
       if (!hay) { if (requireArtifact) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: marker "${m}" cannot be checked, no --exe given` }); continue; }
       const n = m.toLowerCase().replace(/\s+/g, ' ');
@@ -45,7 +55,7 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
     if (!(i.markers ?? []).length && i.kind !== 'doc') problems.push({ rule: 'S3', id: i.id, msg: `${i.id} has no markers: say which UI string, CLI verb or route proves it shipped` });
   }
   // S5
-  if (hay && existsSync(screensPath)) for (const s of JSON.parse(readFileSync(screensPath, 'utf8')).screens ?? []) {
+  if (on('S5') && hay && existsSync(screensPath)) for (const s of JSON.parse(readFileSync(screensPath, 'utf8')).screens ?? []) {
     if (!existsSync(s.prototype)) { problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: prototype file ${s.prototype} is missing` }); continue; }
     const r = coverage(s.prototype, hay);
     if (r.pct < s.minPct) problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: only ${r.pct}% of the approved prototype's text is in the artifact (baseline ${s.minPct}%)` });
@@ -56,8 +66,9 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const a = process.argv.slice(2); const g = (k, d) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
-  const rcArg = g('--rc'); const rc = rcArg === 'auto' ? Math.max(0, ...git('tag', '--list', 'v0.1.0-rc.*').split('\n').map(t => Number(t.split('rc.')[1])).filter(Number.isFinite)) + 1 : Number(rcArg); if (!rc) { console.error('usage: check.mjs --rc <n> [--exe <unravis.exe>] [--scope file] [--ref ref] [--json]'); process.exit(2); }
-  const p = check({ rc, exe: g('--exe'), scopePath: g('--scope', 'docs/requirements/rc-scope.json'), ref: g('--ref', 'HEAD'), requireArtifact: a.includes('--require-artifact') });
+  const rcArg = g('--rc'); const rc = rcArg === 'auto' ? Math.max(0, ...git('tag', '--list', 'v0.1.0-rc.*').split('\n').map(t => Number(t.split('rc.')[1])).filter(Number.isFinite)) + 1 : Number(rcArg); if (!rc) { console.error('usage: check.mjs --rc <n> [--exe <unravis.exe>] [--scope file] [--backlog file] [--screens file] [--ref ref] [--only S1,S3] [--json]'); process.exit(2); }
+  const only = g('--only') ? g('--only').split(',') : null;
+  const p = check({ rc, exe: g('--exe'), scopePath: g('--scope', 'docs/requirements/rc-scope.json'), ref: g('--ref', 'HEAD'), backlogPath: g('--backlog', 'docs/BACKLOG.md'), screensPath: g('--screens', 'docs/requirements/screens.json'), requireArtifact: a.includes('--require-artifact'), only });
   if (a.includes('--json')) console.log(JSON.stringify(p, null, 1)); else for (const x of p) console.error(`${x.rule} ${x.msg}`);
   console.log(p.length ? `rc.${rc} scope check FAILED: ${p.length} problem(s)` : `rc.${rc} scope check passed`);
   process.exit(p.length ? 1 : 0);
