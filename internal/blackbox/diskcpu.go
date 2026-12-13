@@ -20,17 +20,36 @@ func diskCPUPaths() []string {
 		`\PhysicalDisk(*)\Split IO/Sec`,
 		`\System\Processor Queue Length`,
 		`\Processor(_Total)\% Privileged Time`,
-		// PK-COUNTERS C13: the DPC and interrupt counters are read for every processor (the wildcard includes _Total, which
-		// still feeds dpcPct/interruptPct), and % Processor Time per processor is added, so the busiest single core is seen
-		// even when the machine total looks idle. Only the maxima are recorded (3 numbers), never a row per core. Adds
-		// 3N+1 counter handles on an N-processor host to the query this group already collects (no new query).
-		`\Processor(*)\% DPC Time`,
-		`\Processor(*)\% Interrupt Time`,
-		`\Processor(*)\% Processor Time`,
+		`\Processor(_Total)\% DPC Time`,
+		`\Processor(_Total)\% Interrupt Time`,
 		`\Processor Information(_Total)\% Processor Utility`,
 		`\Processor Information(_Total)\% Processor Performance`,
 		`\System\Context Switches/sec`,
 	}
+}
+
+// diskCPUCorePaths are the per-processor counters (PK-COUNTERS C13): % Processor Time, % DPC Time and % Interrupt Time for
+// every processor, so the busiest single core is seen even when the machine total looks idle. Only the maxima are recorded
+// (3 numbers), never a row per core. They are OPTIONAL on the same query (no new query): if \Processor(*) cannot expand or
+// add for any reason, they are left out and the maxima are absent, while the disk fields, dpcPct and interruptPct (plain
+// _Total paths above) stay (review R-11). The _Total instance is never added by them, so the cost is 3N handles on an
+// N-processor host.
+func diskCPUCorePaths() []string {
+	return []string{
+		`\Processor(*)\% DPC Time`,
+		`\Processor(*)\% Interrupt Time`,
+		`\Processor(*)\% Processor Time`,
+	}
+}
+
+// openDiskCPUPDH opens the diskCpu query: the machine and disk paths tolerant of a missing plain counter, the
+// per-processor wildcards optional. A seam so tests can script a host without a live PDH.
+var openDiskCPUPDH = func(paths, optional []string) (diskCPUSource, error) {
+	src, err := NewPDHSourceTolerantOptional(paths, optional)
+	if err != nil {
+		return nil, err
+	}
+	return src, nil
 }
 
 // wildcardRefreshEvery is how often a machine-wide wildcard (disks, processors,
@@ -70,8 +89,9 @@ type diskCPUGroup struct {
 }
 
 func newDiskCPUGroup(d GroupDeps) (Group, error) {
-	// Tolerant: the machine counters are independent; the disk wildcard is not.
-	src, err := NewPDHSourceTolerant(diskCPUPaths())
+	// Tolerant: the machine counters are independent; the disk wildcard is not. The per-processor wildcards are optional:
+	// their failure never removes the disk or machine readings (R-11).
+	src, err := openDiskCPUPDH(diskCPUPaths(), diskCPUCorePaths())
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,19 +20,20 @@ import (
 // pkCores is the processor count of the fakes: the diskCpu fixture has one counter per core and counter.
 const pkCores = 4
 
+// pkCorePaths is what the optional \Processor(*) wildcards add on an n-processor host: one path per core and counter, never
+// _Total (the source skips it; the machine totals are plain paths).
 func pkCorePaths(n int) []string {
 	var out []string
 	for _, c := range []string{"% Processor Time", "% DPC Time", "% Interrupt Time"} {
 		for i := 0; i < n; i++ {
 			out = append(out, `\Processor(`+strconv.Itoa(i)+`)\`+c)
 		}
-		out = append(out, `\Processor(_Total)\`+c)
 	}
 	return out
 }
 
-// pkDiskCPU builds the diskCpu group over the given processor count; withCores false is the set before PK-COUNTERS (only
-// the _Total DPC and interrupt counters).
+// pkDiskCPU builds the diskCpu group over the given processor count; withCores false is a host where the optional
+// per-processor wildcards could not open (and the set before PK-COUNTERS): only the _Total DPC and interrupt counters.
 func pkDiskCPU(n int, withCores bool) (*diskCPUGroup, *fakeDiskSource) {
 	src := &fakeDiskSource{}
 	add := func(p string, v float64) {
@@ -44,25 +46,18 @@ func pkDiskCPU(n int, withCores bool) (*diskCPUGroup, *fakeDiskSource) {
 	add(`\Processor(_Total)\% Privileged Time`, 10)
 	add(`\Processor Information(_Total)\% Processor Utility`, 20)
 	add(`\System\Context Switches/sec`, 4000)
-	if !withCores {
-		add(`\Processor(_Total)\% DPC Time`, 2)
-		add(`\Processor(_Total)\% Interrupt Time`, 1)
-	} else {
+	add(`\Processor(_Total)\% DPC Time`, 2)
+	add(`\Processor(_Total)\% Interrupt Time`, 1)
+	if withCores {
 		for _, p := range pkCorePaths(n) {
 			v := 5.0
 			switch p {
 			case `\Processor(2)\% Processor Time`:
 				v = 97 // the pinned core
-			case `\Processor(_Total)\% Processor Time`:
-				v = 29
 			case `\Processor(0)\% DPC Time`:
 				v = 31 // network interrupts landing on core 0
-			case `\Processor(_Total)\% DPC Time`:
-				v = 2
 			case `\Processor(0)\% Interrupt Time`:
 				v = 12
-			case `\Processor(_Total)\% Interrupt Time`:
-				v = 1
 			}
 			add(p, v)
 		}
@@ -85,14 +80,14 @@ func TestBL1150_BusiestCoreIsTheMaximumAndNeedsTwoBaselines(t *testing.T) {
 	}
 	c := grp.CPU
 	if c.MaxCorePct == nil || *c.MaxCorePct != 97 {
-		t.Errorf("maxCorePct = %v, want 97 (core 2; the _Total 29 is not a core)", c.MaxCorePct)
+		t.Errorf("maxCorePct = %v, want 97 (core 2)", c.MaxCorePct)
 	}
 	if c.MaxCoreDPCPct == nil || *c.MaxCoreDPCPct != 31 || c.MaxCoreInterruptPct == nil || *c.MaxCoreInterruptPct != 12 {
 		t.Errorf("max DPC/interrupt = %v/%v, want 31/12", c.MaxCoreDPCPct, c.MaxCoreInterruptPct)
 	}
-	// The _Total instance of the new wildcards still feeds the machine-wide fields, as before.
+	// The plain _Total paths still feed the machine-wide fields, as before.
 	if c.DPCPct == nil || *c.DPCPct != 2 || c.InterruptPct == nil || *c.InterruptPct != 1 {
-		t.Errorf("dpcPct/interruptPct = %v/%v, want 2/1 from the _Total instance", c.DPCPct, c.InterruptPct)
+		t.Errorf("dpcPct/interruptPct = %v/%v, want 2/1 from the _Total paths", c.DPCPct, c.InterruptPct)
 	}
 	// No row per core is ever written.
 	raw, _ := json.Marshal(grp)
@@ -133,6 +128,47 @@ func TestPKCPUCoreCounterParsing(t *testing.T) {
 		if (want == "") == ok || got != want {
 			t.Errorf("%s: got %q %v, want %q", path, got, ok, want)
 		}
+	}
+}
+
+// R-11: the per-processor wildcards are optional on the diskCpu query. The group is opened with the fixed paths and the
+// per-core wildcards apart, and a host where \Processor(*) could not open (the source then holds only the fixed paths) still
+// records the disk fields, dpcPct and interruptPct, with the per-core maxima absent. The Windows half (the source leaving a
+// failed optional wildcard out) is TestDiskCPUProcessorWildcardFailureKeepsDiskAndTotals.
+func TestPKDiskCPUSurvivesAProcessorWildcardThatCannotOpen(t *testing.T) {
+	for _, p := range diskCPUPaths() {
+		if strings.HasPrefix(p, `\Processor(*)`) {
+			t.Errorf("fixed path %s is a per-processor wildcard: a failure to expand it would fail the whole group", p)
+		}
+	}
+	saved := openDiskCPUPDH
+	t.Cleanup(func() { openDiskCPUPDH = saved })
+	var gotFixed, gotOptional []string
+	_, fake := pkDiskCPU(pkCores, false) // what the source holds when the optional wildcards were left out
+	openDiskCPUPDH = func(paths, optional []string) (diskCPUSource, error) {
+		gotFixed, gotOptional = paths, optional
+		return fake, nil
+	}
+	grp0, err := newDiskCPUGroup(GroupDeps{Cores: pkCores})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if !slices.Equal(gotFixed, diskCPUPaths()) || !slices.Equal(gotOptional, diskCPUCorePaths()) {
+		t.Fatalf("opened with fixed %v optional %v", gotFixed, gotOptional)
+	}
+	g := grp0.(*diskCPUGroup)
+	var grp *DiskCPUGroup
+	for i := 0; i < 3; i++ {
+		grp = collectDiskCPU(t, g, time.Unix(int64(1000+15*i), 0))
+	}
+	if grp == nil || grp.CPU == nil || len(grp.Disks) != 1 || grp.Disks[0].ReadMs == nil {
+		t.Fatalf("disk and machine fields must survive: %+v", grp)
+	}
+	if grp.CPU.DPCPct == nil || *grp.CPU.DPCPct != 2 || grp.CPU.InterruptPct == nil || *grp.CPU.InterruptPct != 1 {
+		t.Errorf("dpcPct/interruptPct = %v/%v, want 2/1", grp.CPU.DPCPct, grp.CPU.InterruptPct)
+	}
+	if grp.CPU.MaxCorePct != nil || grp.CPU.MaxCoreDPCPct != nil || grp.CPU.MaxCoreInterruptPct != nil {
+		t.Errorf("per-core maxima must be absent, never 0: %+v", grp.CPU)
 	}
 }
 
@@ -454,8 +490,9 @@ func TestPKReadBackWriterToFileLine(t *testing.T) {
 // app pools and sqlInstances SQL Server instances (wildcards expand per instance; _Total is an instance too).
 func pkHandleCounts(cores, pools, sqlInstances int) map[string]int {
 	return map[string]int{
-		// % DPC Time and % Interrupt Time were 2 handles on _Total; now 2 x (cores + 1), plus % Processor Time x (cores + 1).
-		"diskCpu":     3*(cores+1) - 2,
+		// % Processor Time, % DPC Time and % Interrupt Time per core (the optional wildcards never add _Total; the two _Total
+		// totals stay the plain paths they were).
+		"diskCpu":     3 * cores,
 		"memPressure": 4, // % Usage Peak + 3 Windows Time Service counters
 		"http":        len(appPoolWASCounters) * (pools + 1),
 		"sqlHost":     len(sqlHostExtraCounters) * sqlInstances,
@@ -465,7 +502,7 @@ func pkHandleCounts(cores, pools, sqlInstances int) map[string]int {
 
 func TestPKHandleCountsAreStated(t *testing.T) {
 	got := pkHandleCounts(8, 10, 1)
-	want := map[string]int{"diskCpu": 25, "memPressure": 4, "http": 66, "sqlHost": 11, "host": 0}
+	want := map[string]int{"diskCpu": 24, "memPressure": 4, "http": 66, "sqlHost": 11, "host": 0}
 	for k, w := range want {
 		if got[k] != w {
 			t.Errorf("%s: %d handles, want %d", k, got[k], w)
@@ -475,8 +512,8 @@ func TestPKHandleCountsAreStated(t *testing.T) {
 	if n := len(memPressurePaths) - 11; n != 4 {
 		t.Errorf("memPressure gained %d paths, the count says 4", n)
 	}
-	if n := len(diskCPUPaths()); n != 13 {
-		t.Errorf("diskCpu has %d path patterns, want 13 (12 before, the two _Total ones became wildcards, one added)", n)
+	if n, o := len(diskCPUPaths()), len(diskCPUCorePaths()); n != 12 || o != 3 {
+		t.Errorf("diskCpu has %d fixed and %d optional path patterns, want 12 (as before) and 3 per-core wildcards", n, o)
 	}
 	t.Logf("added PDH handles on 8 cores, 10 pools, 1 SQL instance: %v (total %d)", got, got["diskCpu"]+got["memPressure"]+got["http"]+got["sqlHost"])
 }
