@@ -72,7 +72,10 @@ test('Redis and the watched sites come from this PC settings only', () => {
   // The recorder leaves "targets" out when none are picked (Go omitempty), so a missing list must read as none.
   const noList = settings(); delete noList.targets;
   assert.equal(techCards(item({}), pc({ settings: noList }), when).find((c) => c.id === 'sites').word, 'Whole machine only');
-  assert.equal(techCards(item({}), pc({ settings: undefined }), when).some((c) => c.id === 'redis' || c.id === 'sites'), false);
+  const unreadCards = techCards(item({}), pc({ settings: undefined }), when);
+  assert.equal(unreadCards.some((c) => c.id === 'sites'), false);
+  const unreadRedis = unreadCards.find((c) => c.id === 'redis');
+  if (unreadRedis) assert.deepEqual([unreadRedis.word, unreadRedis.tone], ['No report', 'idle']);
   const remoteRedis = techCards(item({}, false), pc({ settings: settings({ redis: {} }), redisState: 'ok' }), when).find((c) => c.id === 'redis');
   assert.equal(remoteRedis.word, 'Not known from here', 'another server never shows this PC settings or this PC state');
   assert.equal(remoteRedis.change, undefined);

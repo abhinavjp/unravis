@@ -70,7 +70,7 @@ test('the word Not read never shows on a Redis, MongoDB or SQL card of this PC',
     [pc({}, { name: 'web-a', targets: [], redis: {}, mongo: {} }), item()],
     [pc({ redisState: 'unknown', mongoState: 'unknown', mongoHasCredential: true }), item()],
     // The app could not read the settings at all.
-    [pc({ redisState: 'unknown', mongoState: 'unknown' }, undefined), item()],
+    [pc({ redisState: 'unknown', mongoState: 'unknown', settings: undefined }), item()],
     // SQL running but with no report from the recorder.
     [pc({ redisState: 'unknown', mongoState: 'unknown' }), item({ facts: undefined })]
   ];
@@ -81,7 +81,7 @@ test('the word Not read never shows on a Redis, MongoDB or SQL card of this PC',
     }
   }
   // Settings unread: honest "No report" with Check again, never a claim of Not set up.
-  const unread = by(cardsOf(pc({ redisState: 'unknown', mongoState: 'unknown' }, undefined)), 'redis');
+  const unread = by(cardsOf(pc({ redisState: 'unknown', mongoState: 'unknown', settings: undefined })), 'redis');
   assert.deepEqual([unread.word, unread.tone, unread.action], ['No report', 'idle', { label: 'Check again' }]);
   assert.match(unread.note, /recorder/);
   assert.match(unread.note, /could not read/);
