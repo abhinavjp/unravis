@@ -31,8 +31,20 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T17:53:37.483Z"
+      "gates": [
+        {
+          "name": "packets-verified",
+          "result": "error",
+          "evidence": [
+            "completeness:430ff34"
+          ],
+          "rev": "430ff34e150382d6d9f4b85099a64145b461489d",
+          "at": "2026-12-13T17:55:57.883Z",
+          "note": "completeness check could not run: spawnSync C:\\Program Files\\nodejs\\node.exe ETIMEDOUT",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T17:55:57.883Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +102,12 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/gap05-ops-blackbox-sql\",\"thread\":null,\"backlog\":[\"BL-990\"]}"
+    },
+    {
+      "at": "2026-12-13T17:55:57.883Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: error"
     }
   ],
   "links": {
