@@ -11,9 +11,13 @@ import (
 //
 // The provider code is an enum from this table and never a free-text name: the
 // recorder maps the rendered provider name to its code in memory and writes
-// only the number. Absent or 0 is "unknown" (recordings made before the code
-// existed, or a name the table does not know). Codes are stable: never
-// renumber or reuse one; add new providers at the end of their range.
+// only the number. Absent or 0 is "not recorded" (recordings made before the
+// code existed). Two fixed codes stand for a source the table cannot name:
+// EventProviderUnlisted (254, the name was read but the table does not list it;
+// only System event 129 is subscribed from any provider, so in practice an
+// unlisted storage driver) and EventProviderUnread (255, the name could not be
+// read on this recording). Codes are stable: never renumber or reuse one; add
+// new providers at the end of their range.
 //
 // Verification tags in the comments:
 //   V  = a Microsoft page shows this provider name with this event ID.
@@ -57,6 +61,15 @@ const (
 	provMiniportFirst     uint8 = 64
 	miniportAbout               = "a storage controller driver (miniport); Windows logs disk resets under its name"
 	eventsUnknownProvider       = "source not recorded"
+)
+
+// The two codes for a source the table cannot name. Both are above the miniport range and never a table entry.
+const (
+	// EventProviderUnlisted is the code of an entry whose provider name was read but is not in the table (review R-09).
+	EventProviderUnlisted uint8 = 254
+	// EventProviderUnread is the code of an entry whose provider name could not be read on a current recording (review
+	// R-17). It is not 0, which means a recording made before the code existed.
+	EventProviderUnread uint8 = 255
 )
 
 // eventProviders is the fixed provider table. Sources for the named providers:
@@ -116,8 +129,11 @@ var eventProviders = []eventProvider{
 // stays under disk only:
 // https://learn.microsoft.com/en-us/archive/blogs/ntdebugging/interpreting-event-153-errors
 // Event 129 also exists for unrelated providers (Microsoft-Windows-Time-Service
-// 129 is a time-source discovery failure), so it is matched per provider, never
-// by ID alone. Codes are 64 + index: append only.
+// 129 is a time-source discovery failure). Since review R-09 the System channel
+// subscribes 129 from any provider, so a reset logged by a miniport this list
+// does not name is still recorded (as EventProviderUnlisted); the list gives
+// the known names their own codes and keeps Time-Service 129 apart by its code.
+// Codes are 64 + index: append only.
 var eventMiniports = []string{
 	"storvsc",   // V  Hyper-V synthetic SCSI: https://learn.microsoft.com/en-us/answers/questions/440255/event-129-storvsc-reset-to-device-deviceraidport1
 	"storahci",  // V  inbox AHCI (Microsoft blog title spells it "storachi"): https://learn.microsoft.com/en-us/archive/blogs/kevinholman/event-id-129-storachi-reset-to-device-deviceraidport0-was-issued
@@ -139,6 +155,10 @@ var eventMiniports = []string{
 	"HpAHCIsr",  // P  HPE community "B110i HpAHCIsr event ID 129"
 	"amd_sata",  // P  comment on the Microsoft 129 blog above
 	"viostor",   // P  VirtIO block driver, Proxmox forum
+	"megasas2i", // U  Dell PERC (review R-09); whether it logs 129 is not verified
+	"megasas35", // U  Dell PERC (review R-09); not verified
+	"HpSAMD",    // U  HPE Smart Array (review R-09); not verified
+	"vioscsi",   // U  VirtIO SCSI, beside the viostor block driver (review R-09); not verified
 }
 
 // eventsDiskIDs is the shared disk/Ntfs/volmgr allowlist. 129 under these
@@ -147,7 +167,8 @@ var eventMiniports = []string{
 var eventsDiskIDs = []uint32{7, 9, 11, 15, 51, 55, 57, 98, 129, 140, 153}
 
 // eventsAllow is one allowlist row: every provider in providers with every ID
-// in ids, on one channel.
+// in ids, on one channel. A row with no providers matches its IDs from any
+// provider (only System 129, review R-09).
 type eventsAllow struct {
 	channel   uint8
 	providers []uint8
@@ -156,8 +177,8 @@ type eventsAllow struct {
 
 // eventsAllowlist is the fixed (channel, providers, IDs) table. Expected volume
 // per row on a healthy server, all capped by maxEventsPerTick per tick:
-//   - disk/Ntfs/volmgr, miniport 129: 0; bursts during storage trouble (a 129
-//     can repeat every 30-60 s while a path is stalled).
+//   - disk/Ntfs/volmgr, 129 from any provider: 0; bursts during storage
+//     trouble (a 129 can repeat every 30-60 s while a path is stalled).
 //   - Kernel-Power 41, EventLog 6005/6006/6008, User32 1074: a few per restart.
 //   - Service Control Manager: 0 on a healthy host; a crash-looping service
 //     with recovery set can log 7031 every few seconds (chatty, capped).
@@ -173,7 +194,7 @@ type eventsAllow struct {
 //   - DNS Client 1014, Netlogon 5719: 0; a few per minute during an outage.
 var eventsAllowlist = []eventsAllow{
 	{1, []uint8{provDisk, provNtfs, provNtfsManifest, provVolmgr}, eventsDiskIDs},
-	{1, miniportCodes(), []uint32{129}},
+	{1, nil, []uint32{129}}, // any provider: a storage reset from any miniport, and Time-Service 129 (told apart by code)
 	{1, []uint8{provResourceExhaust}, []uint32{2004}},
 	{1, []uint8{provWAS}, []uint32{5002, 5009, 5011, 5013, 5021, 5057, 5074, 5079, 5080, 5117, 5186}},
 	{1, []uint8{provKernelPower}, []uint32{41}},
@@ -194,25 +215,21 @@ var eventsAllowlist = []eventsAllow{
 }
 
 // EventsStorageResetNote states the limit of the storage-reset reading (R-09) wherever event counts are shown (MCP
-// blackbox_get_events, `unravis blackbox events`): event 129 is subscribed per provider, under the fixed miniport list only, so
-// silence is not proof that no reset happened.
+// blackbox_get_events, `unravis blackbox events`): event 129 on System is subscribed from any provider, the listed storage
+// drivers get their own code, any other source is recorded as unlisted, and the flat fallback form reads none of them.
 func EventsStorageResetNote() string {
-	return fmt.Sprintf("Storage resets (event 129) are recorded only from the %d storage drivers the recorder lists (storvsc, LSI_SAS, stornvme, pvscsi and others); "+
-		"a reset logged by any other driver is not recorded, and none at all while the recording has an %s note with the flat form, so no 129 row does not prove there were no resets.",
-		len(eventMiniports), EventEventsQueryFallback)
+	return fmt.Sprintf("Event 129 on the System log is recorded from any source: the %d storage drivers the recorder lists (storvsc, LSI_SAS, stornvme, pvscsi and others) "+
+		"and the Windows Time service carry their own provider code, and any other source is recorded as provider %d (unlisted, its name is not kept), usually a storage driver resetting a disk. "+
+		"None at all is recorded while the recording has an %s note with the flat form, so no 129 row there does not prove there were no resets.",
+		len(eventMiniports), EventProviderUnlisted, EventEventsQueryFallback)
 }
 
-func miniportCodes() []uint8 {
-	out := make([]uint8, len(eventMiniports))
-	for i := range eventMiniports {
-		out[i] = provMiniportFirst + uint8(i)
-	}
-	return out
-}
-
-// eventProviderByCode returns the provider for a code (ok=false for 0 or an
-// unknown code).
+// eventProviderByCode returns the provider for a code (ok=false for 0, the
+// unlisted and unread codes, and an unknown code).
 func eventProviderByCode(code uint8) (eventProvider, bool) {
+	if code == EventProviderUnlisted || code == EventProviderUnread {
+		return eventProvider{}, false
+	}
 	if code >= provMiniportFirst {
 		i := int(code - provMiniportFirst)
 		if i < len(eventMiniports) {
@@ -243,13 +260,31 @@ var eventProviderCodeByName = func() map[string]uint8 {
 
 func eventProviderCode(name string) uint8 { return eventProviderCodeByName[strings.ToLower(name)] }
 
+// eventRenderedProviderCode is the code the recorder writes for a provider name it rendered: the table's code, or
+// EventProviderUnlisted for a name the table does not list. The name is never kept.
+func eventRenderedProviderCode(name string) uint8 {
+	if c := eventProviderCode(name); c != 0 {
+		return c
+	}
+	return EventProviderUnlisted
+}
+
+// renderedProviderCode is the code for what the renderer gave: "" (the name could not be read) is EventProviderUnread
+// (R-17), never 0, which means a recording made before the code existed.
+func renderedProviderCode(name string) uint8 {
+	if name == "" {
+		return EventProviderUnread
+	}
+	return eventRenderedProviderCode(name)
+}
+
 // EventProviderCode returns the fixed code of a provider name in the table
 // (case ignored), or 0 when the table does not list it. For tests and demo
 // data; the recorder maps names in renderEventRow.
 func EventProviderCode(name string) uint8 { return eventProviderCode(name) }
 
 // EventProviderName returns the provider name for a recorded provider code, or
-// "" for 0 (not recorded) and unknown codes.
+// "" for 0 (not recorded), the unlisted and unread codes, and unknown codes.
 func EventProviderName(code uint8) string {
 	if p, ok := eventProviderByCode(code); ok {
 		return p.name
@@ -312,10 +347,49 @@ var eventMeanings = map[eventMeaningKey]string{
 // eventMiniportResetMeaning is the meaning of event 129 under any miniport.
 const eventMiniportResetMeaning = "The storage driver gave up waiting for a disk and reset it: disk reads and writes stalled (often about 30 seconds or more)"
 
+// eventUnlistedMeaning and eventUnlisted129Meaning are the meanings of an entry from a source the table does not list.
+const (
+	eventUnlistedMeaning    = "Logged by a source the recorder does not list (its name is not recorded)"
+	eventUnlisted129Meaning = "Event 129 from a source the recorder does not list, usually a storage driver resetting a disk (its name is not recorded)"
+	eventUnreadMeaning      = "The recorder could not read the name of this event's source (a current recording, not an older one)"
+)
+
+// EventProviderIsStorageDriver is true for a storage driver (miniport) code of the table, and for EventProviderUnlisted: on
+// System only event 129 is read from any source, so an unlisted source is usually a storage driver. The investigation
+// engine reads a 129 under such a code as a storage reset (review R-08).
+func EventProviderIsStorageDriver(code uint8) bool {
+	if code == EventProviderUnlisted {
+		return true
+	}
+	return code >= provMiniportFirst && int(code-provMiniportFirst) < len(eventMiniports)
+}
+
+// EventProviderLabel is the word a table shows for a provider code: the provider's name, "unlisted source" for
+// EventProviderUnlisted, "source not read" for EventProviderUnread, and "" for 0 (not recorded) and unknown codes.
+func EventProviderLabel(code uint8) string {
+	switch code {
+	case EventProviderUnlisted:
+		return "unlisted source"
+	case EventProviderUnread:
+		return "source not read"
+	}
+	return EventProviderName(code)
+}
+
 // EventMeaning returns one plain line for a recorded (provider, event ID):
-// the specific meaning when the table has one, otherwise what the source is.
-// "" when the provider is unknown or was not recorded (older recordings).
+// the specific meaning when the table has one, otherwise what the source is;
+// for the unlisted and unread codes, what the code stands for. "" when the
+// provider is unknown or was not recorded (0, older recordings).
 func EventMeaning(provider uint8, id uint32) string {
+	if provider == EventProviderUnread {
+		return eventUnreadMeaning
+	}
+	if provider == EventProviderUnlisted {
+		if id == 129 {
+			return eventUnlisted129Meaning
+		}
+		return eventUnlistedMeaning
+	}
 	if provider >= provMiniportFirst && id == 129 {
 		if _, ok := eventProviderByCode(provider); ok {
 			return eventMiniportResetMeaning
@@ -367,9 +441,15 @@ func eventsTerms(channel uint8) []eventsTerm {
 		if a.channel != channel {
 			continue
 		}
-		names := make([]string, 0, len(a.providers))
+		names := make([]string, 0, len(a.providers)) // none: the IDs from any provider
 		for _, c := range a.providers {
 			names = append(names, EventProviderName(c))
+		}
+		if len(names) == 0 {
+			for i := 0; i < len(a.ids); i += eventsChunk {
+				out = append(out, eventsTerm{ids: a.ids[i:min(i+eventsChunk, len(a.ids))]})
+			}
+			continue
 		}
 		for p := 0; p < len(names); p += eventsChunk {
 			for i := 0; i < len(a.ids); i += eventsChunk {
@@ -413,10 +493,19 @@ func balanced(leaves []string, op string) string {
 	return "(" + balanced(leaves[:mid], op) + " " + op + " " + balanced(leaves[mid:], op) + ")"
 }
 
-// eventsSelectPredicate renders one Select's predicate (inside System[...]).
+// eventsSelectPredicate renders one Select's predicate (inside System[...]). A term with no providers is its IDs alone
+// (any provider).
 func eventsSelectPredicate(terms []eventsTerm) string {
 	conj := make([]string, 0, len(terms))
 	for _, t := range terms {
+		if len(t.providers) == 0 {
+			ids := make([]string, len(t.ids))
+			for i, id := range t.ids {
+				ids[i] = fmt.Sprintf("EventID=%d", id)
+			}
+			conj = append(conj, balanced(ids, "or"))
+			continue
+		}
 		ps := make([]string, len(t.providers))
 		for i, p := range t.providers {
 			ps[i] = fmt.Sprintf("Provider[@Name='%s']", p)

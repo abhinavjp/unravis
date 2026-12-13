@@ -212,7 +212,7 @@ At every sample (`intervalSeconds`, 15 by default) it writes one line. Most sour
 - Web and network: HTTP queues, IIS, ASP.NET, TCP connections and resets, and the processes holding the most TCP sockets (process id, how many sockets, and how many of them are waiting or established; never a name or an address).
 - Runtime and programs: .NET memory and threads, CPU, memory and IO of the programs you watch (`targets`), and selected Windows events.
 - Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), boot time and network link speeds, and VM counters on a virtual machine.
-- SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above.
+- SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above. If you saved a list of SQL counters in the picker (`sql.hostCounters`), only the counters on that list are read. The picker shows thirteen; eleven more (cancels, logins, log and tempdb space, memory targets and others) are read only when you add their names to the list. `unravis-blackbox config show` names the ones your list leaves out.
 - Redis and MongoDB, when you set them up. A remote MongoDB requires explicit acceptance for its exact address. Both need a read-only login.
 - Extra Windows counters and extra paths that you add yourself in `counters` and `paths`.
 
