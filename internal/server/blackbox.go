@@ -264,7 +264,6 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/redis/credential", bbExact("/api/blackbox/this-pc/redis/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/credential/clear", bbExact("/api/blackbox/this-pc/redis/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential", bbExact("/api/blackbox/this-pc/mongo/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCredential(w, r) })),
-		// completeness: api-only the Test only button of the Mongo form arrives with the BL-1040 screen PR; until then the route is for the API and the tests
 		bbRoute("/api/blackbox/this-pc/mongo/test", bbExact("/api/blackbox/this-pc/mongo/test"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoTest(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential/clear", bbExact("/api/blackbox/this-pc/mongo/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/snapshot", bbExact("/api/blackbox/this-pc/snapshot"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSnapshot(w, r) })),
@@ -413,17 +412,17 @@ type bbThisPC struct {
 
 	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
 	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.
-	MongoState                 string     `json:"mongoState"`
-	MongoSay                   string     `json:"mongoSay"`
-	MongoShowScript            bool       `json:"mongoShowScript"`
-	MongoAclScript             string     `json:"mongoAclScript,omitempty"`
-	MongoVersion               int        `json:"mongoVersion"`
-	MongoReplicaSet            bool       `json:"mongoReplicaSet"`
-	MongoHasCredential         bool       `json:"mongoHasCredential"`
-	MongoAcceptedRemote        bool       `json:"mongoAcceptedRemote"`
-	MongoAcceptedRemoteAddress string     `json:"mongoAcceptedRemoteAddress,omitempty"`
-	MongoWide                  bool       `json:"mongoWide"`
-	MongoLastOK                *time.Time `json:"mongoLastOK,omitempty"`
+	MongoState         string `json:"mongoState"`
+	MongoSay           string `json:"mongoSay"`
+	MongoShowScript    bool   `json:"mongoShowScript"`
+	MongoAclScript     string `json:"mongoAclScript,omitempty"`
+	MongoVersion       int    `json:"mongoVersion"`
+	MongoReplicaSet    bool   `json:"mongoReplicaSet"`
+	MongoHasCredential bool   `json:"mongoHasCredential"`
+	// MongoAcceptedRemote is present only while the saved Mongo connection is a pinned other server: {address, tlsMode, acceptedAt}.
+	MongoAcceptedRemote *statuscards.MongoAcceptedRemote `json:"mongoAcceptedRemote,omitempty"`
+	MongoWide           bool                             `json:"mongoWide"`
+	MongoLastOK         *time.Time                       `json:"mongoLastOK,omitempty"`
 	// MongoUser is the user name this app saved with the recorder's Mongo login, shown only while the recorder's own saved-at time still
 	// matches the record's. Never a password.
 	MongoUser        string `json:"mongoUser,omitempty"`

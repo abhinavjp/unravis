@@ -28,7 +28,7 @@ import { readSeriesBinary, SERIES_BINARY_TYPE, type SeriesRequest } from './blac
 
 const base = '/api/blackbox';
 
-export type PageState = 'running' | 'running-late' | 'stopped' | 'disk-low' | 'clock-differs' | 'not-found' | 'unreachable' | 'incomplete' | 'not-placed';
+export type PageState = 'restarting' | 'running' | 'running-late' | 'stopped' | 'disk-low' | 'clock-differs' | 'not-found' | 'unreachable' | 'incomplete' | 'not-placed';
 export type Tone = 'good' | 'warn' | 'bad' | 'idle';
 
 /** The nine states of A36, in the order the page documents them. */
@@ -82,6 +82,16 @@ export const wholePercent = (x: number): string => Math.round(x) + '%';
 
 export type LocationKind = 'folder' | 'share' | 'url';
 
+/** A restart that Unravis itself started on the recorder of this PC (status JSON `restarting`, internal/server/blackbox_restart.go). */
+export interface Restarting {
+  since: string;
+  /** What started it: apply, update, start, stop, level, keeper-handover or service-restart. */
+  reason: string;
+  waitingForWindows: boolean;
+  elapsedSeconds: number;
+  graceSeconds: number;
+}
+
 export interface BlackboxItem {
   id: string;
   name: string;
@@ -96,7 +106,14 @@ export interface BlackboxItem {
   addedAt: string;
   state: StateInfo;
   facts?: Facts;
+  /** Set while the recorder of this PC restarts after a change made here. Absent otherwise. */
+  restarting?: Restarting;
+  /** "Restarted. Recording again." on the one answer that sees the recorder back. */
+  restartNote?: string;
 }
+
+/** Go: statuscards.MongoAcceptedRemote. `address` is host:port; `tlsMode` (off, system, custom, insecure) and `acceptedAt` (RFC 3339, UTC) are left out when the app cannot tell them. */
+export interface MongoAcceptedRemote { address: string; tlsMode?: string; acceptedAt?: string }
 
 export interface ThisPc {
   available: boolean;
@@ -161,6 +178,8 @@ export interface ThisPc {
   mongoWide?: boolean;
   /** Time of the last good MongoDB read. */
   mongoLastOK?: string;
+  /** Present only while the recorder's saved MongoDB connection is a pinned other server (BL-1040). Never holds a login or the pinned IP. */
+  mongoAcceptedRemote?: MongoAcceptedRemote;
   name?: string;
   folder?: string;
   port?: number;
@@ -184,10 +203,33 @@ export interface ThisPc {
 }
 
 /** What "Save for the recorder" sends. The user is left out when empty. The body goes up once and is never kept. */
-export type RedisCredentialRequest = { user?: string; password: string } | { savedId: string }
+export type RedisCredentialRequest =
+  | {
+    user?: string; password: string;
+    /** The Encryption choice (internal/server/blackbox_redisaccess.go bbRedisCredentialReq). Off is sent as "off". A saved id sends none of these three. */
+    tlsMode?: MongoTlsMode;
+    /** Absolute path of the CA file on this PC. Only with tlsMode "custom". */
+    caCertificatePath?: string;
+    /** The name on Redis's certificate. The server asks for it with "system" and "custom"; the connection itself is always to 127.0.0.1. */
+    serverName?: string;
+  }
+  | { savedId: string }
 
 /** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
-export interface MongoCredentialRequest { address?: string; user?: string; password?: string; authDb?: string; acceptWide?: boolean; /** A saved connection of the Mongo list: the server resolves it, so the password is never sent from the page. Not with a user, password or address. */ savedId?: string }
+export interface MongoCredentialRequest {
+  address?: string; user?: string; password?: string; authDb?: string; acceptWide?: boolean;
+  /** The Encryption choice. Off is sent as "off", never left out, so the choice is the person's own. */
+  tlsMode?: MongoTlsMode;
+  /** Absolute path of the CA file on this PC. Only with tlsMode "custom". */
+  caCertificatePath?: string;
+  /** The answer to the other-server warning: the same request is sent again with this and the token the warning gave. */
+  acceptRemote?: boolean; acceptToken?: string;
+  /** A saved connection of the Mongo list: the server resolves it, so the password is never sent from the page. Not with a user, password or address. */ savedId?: string;
+}
+/** The Encryption choices the credential and test routes take. */
+export type MongoTlsMode = 'off' | 'system' | 'custom' | 'insecure';
+/** What a passed MongoDB credential or test call says. `auditWarning` is set when a save of another server could not be written to the audit trail. */
+export interface MongoCredentialAnswer { ok: boolean; databases?: number; warning?: string; auditWarning?: string }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {
@@ -298,7 +340,7 @@ export interface Settings {
   minFreePercent: number;
   port: number;
   bind: string;
-  record: { processes: boolean; logsCatalogue: boolean; copyLogsOnSnapshot: boolean };
+  record: { processes: boolean; logsCatalogue: boolean; copyLogsOnSnapshot: boolean; /** Recorder only: top5, top20, top50, top100 or all. Absent means the default, top10. */ processScope?: string };
   logPaths: string[];
   probe: { enabled: boolean };
   /** Which SQL checks the SQL service runs. Missing means the standard set. Settings only: no server, login or password lives here. */
@@ -326,6 +368,10 @@ export interface Refusal {
   reason: string;
   what?: string;
   next?: string;
+  /** The other-server warning's second sentence about the Encryption choice (MongoDB credential and test routes). */
+  warning?: string;
+  /** Sent with a warning: the same request, sent again with acceptRemote and this token, is the person's answer. */
+  acceptToken?: string;
   state?: StateInfo;
   existing?: BlackboxItem;
   /** Set when "turn SQL collection on" stopped because the login is not ready: the access report, with the script for what is missing. */
@@ -450,6 +496,8 @@ export interface RecordView {
   selected: string[];
   counters?: { state: string; on: number; total: number; label: string };
   textSize?: number;
+  /** Recorder area only: how many programs are listed (top5, top10, top20, top50, top100, all). Absent means top10. */
+  processScope?: string;
 }
 /** What to change, as the record route reads it: reset to a starting point, then tick and untick. Settings only: no password is ever in it. */
 export interface RecordRequest {
@@ -458,6 +506,8 @@ export interface RecordRequest {
   confirmQueryText?: boolean;
   /** The longest query text kept: 500, 1000, 2000 or 4000. Sent with confirmQueryText. */
   textSize?: number;
+  /** Recorder area only: the level to save (top5, top10, top20, top50, top100, all). Sent only when it differs from what is saved. */
+  processScope?: string;
 }
 /** The answer of a save. `wrote` is false when nothing differed. `savedUntested` is true when the server could not be reached and it was saved anyway. */
 export interface RecordSaved { ok: boolean; changed: boolean; wrote: boolean; savedUntested?: boolean; added: string[]; removed: string[]; customTicks: boolean }
@@ -483,7 +533,7 @@ async function readRefusal(response: Response): Promise<Refusal> {
     status: response.status,
     error: typeof body.error === 'string' && body.error ? body.error : 'The Blackbox request failed (' + response.status + ').',
     reason: typeof body.reason === 'string' && body.reason ? body.reason : 'other',
-    what: body.what, next: body.next, state: body.state, existing: body.existing, report: body.report, problems: Array.isArray(body.problems) ? body.problems : undefined
+    what: body.what, next: body.next, warning: typeof body.warning === 'string' ? body.warning : undefined, acceptToken: typeof body.acceptToken === 'string' ? body.acceptToken : undefined, state: body.state, existing: body.existing, report: body.report, problems: Array.isArray(body.problems) ? body.problems : undefined
   };
 }
 
@@ -561,7 +611,9 @@ export const blackboxApi = {
   /** A fresh look at MongoDB through the recorder on this PC. */
   mongoCheck: () => call<ThisPc>('POST', '/this-pc/mongo/check', {}),
   /** Hands the typed MongoDB login to the recorder on this PC, which seals it. Nothing here keeps the body. */
-  mongoCredential: (body: MongoCredentialRequest, signal?: AbortSignal) => call<{ ok: boolean; databases?: number }>('POST', '/this-pc/mongo/credential', body, signal),
+  mongoCredential: (body: MongoCredentialRequest, signal?: AbortSignal) => call<MongoCredentialAnswer>('POST', '/this-pc/mongo/credential', body, signal),
+  /** The same login and checks as the credential call, but nothing is sealed or saved and the recorder is not restarted. */
+  mongoTest: (body: MongoCredentialRequest, signal?: AbortSignal) => call<MongoCredentialAnswer>('POST', '/this-pc/mongo/test', body, signal),
   /** Removes the saved MongoDB login. */
   mongoClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/mongo/credential/clear', {}),
   /** Deletes the SQL login saved on this PC and stops the SQL service. */

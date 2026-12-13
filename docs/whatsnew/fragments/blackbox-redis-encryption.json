@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "headline": "Choose encryption for Redis on this PC",
+  "highlights": [
+    {
+      "label": "Redis",
+      "text": "The Redis form now lets you choose how the connection is encrypted. It starts on Off, so you decide on purpose."
+    },
+    {
+      "label": "Redis",
+      "text": "You can also type the name on Redis's certificate when it is not the address."
+    }
+  ],
+  "changes": [
+    "A failed Redis save now says what went wrong at the encryption step, that nothing was saved, and that your old connection keeps recording.",
+    "The result of a Redis check now says which encryption it used."
+  ]
+}

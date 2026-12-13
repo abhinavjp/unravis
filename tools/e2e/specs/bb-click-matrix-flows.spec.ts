@@ -134,7 +134,7 @@ for (const size of SIZES) {
               const dialogs = page.locator('dialog[open]');
               const count = await dialogs.count();
               if (key === 'retry') world.unreadable = false;
-              if (key === 'record-fold' || key === 'figures') {
+              if (key === 'record-fold' || key === 'figures' || key === 'text:Cost and history details') {
                 const disclosure = target.locator('..');
                 const wasOpen = await disclosure.evaluate((el: HTMLDetailsElement) => el.open);
                 await target.click();

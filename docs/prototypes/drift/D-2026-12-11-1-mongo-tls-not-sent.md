@@ -3,8 +3,8 @@ id: D-2026-12-11-1
 date: 2026-12-11
 screen: blackbox-status
 cause: built-form-dropped-what-prototype-showed
-status: open
-check-added: none yet (BL-1090)
+status: closed
+check-added: tools/e2e/specs/blackbox-status-mongo-encryption.spec.ts
 ---
 
 # Strike D-2026-12-11-1: MongoDB Start recording ignores the Encryption choice and blames bindIp
@@ -22,3 +22,6 @@ Ship the BL-1040 screen first in rc.90 (BL-1090).
 
 ## Check to add
 A gate state and an e2e for Start recording with Encryption "custom" and a CA path: the request carries tlsMode and the path; each failed stage shows its own sentence. To be added with BL-1090.
+
+## Closed
+Closed by the BL-1040 screen PR, which ships the fix in the same change: Start recording now sends the Encryption choice (tlsMode, CA file path) and each failed stage shows its own sentence. The check is `tools/e2e/specs/blackbox-status-mongo-encryption.spec.ts` (asserts the credential request carries `tlsMode` and `caCertificatePath`, and the per-stage sentences); it passes on the merged branch.

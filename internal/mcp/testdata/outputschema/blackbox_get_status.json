@@ -51,6 +51,9 @@
     "items": {
       "type": "array"
     },
+    "mongoAcceptedRemote": {
+      "type": "object"
+    },
     "note": {
       "type": "string"
     },

@@ -42,6 +42,8 @@ type bbSetupDoc struct {
 	MongoUser       string `json:"mongoUser,omitempty"`
 	MongoAuthDB     string `json:"mongoAuthDb,omitempty"`
 	MongoSavedAt    string `json:"mongoSavedAt,omitempty"`
+	// MongoTLSMode is the encryption mode of the saved login (off, system, custom, insecure), kept for the other-server status line.
+	MongoTLSMode string `json:"mongoTlsMode,omitempty"`
 }
 
 // bbSetupRecord is the sealed file. A nil record keeps nothing and answers "no record", so a build with no data folder (and the demo)
@@ -159,10 +161,10 @@ func (r *bbSetupRecord) saveSQL(method, server, login, savedID string, savedAt t
 }
 
 // saveMongo remembers the Mongo user and login database the person saved, with the time the recorder reports for the sealed login.
-func (r *bbSetupRecord) saveMongo(user, authDB string, savedAt time.Time) error {
+func (r *bbSetupRecord) saveMongo(user, authDB, tlsMode string, savedAt time.Time) error {
 	return r.update(func(d *bbSetupDoc) {
 		d.clearMongo()
-		d.MongoUser, d.MongoAuthDB = user, authDB
+		d.MongoUser, d.MongoAuthDB, d.MongoTLSMode = user, authDB, tlsMode
 		if !savedAt.IsZero() {
 			d.MongoSavedAt = savedAt.UTC().Format(time.RFC3339)
 		}
@@ -181,7 +183,9 @@ func (d *bbSetupDoc) clearSQL() {
 	d.SQLSignIn, d.SQLServer, d.SQLLogin, d.SQLSavedID, d.SQLLoginSavedAt = "", "", "", "", ""
 }
 
-func (d *bbSetupDoc) clearMongo() { d.MongoUser, d.MongoAuthDB, d.MongoSavedAt = "", "", "" }
+func (d *bbSetupDoc) clearMongo() {
+	d.MongoUser, d.MongoAuthDB, d.MongoSavedAt, d.MongoTLSMode = "", "", "", ""
+}
 
 // cleaned drops control characters and caps every text, so a record that was edited or damaged cannot put anything odd on the page.
 func (d bbSetupDoc) cleaned() bbSetupDoc {
@@ -198,7 +202,7 @@ func (d bbSetupDoc) cleaned() bbSetupDoc {
 	}
 	d.SQLServer, d.SQLLogin, d.SQLSavedID = c(d.SQLServer), c(d.SQLLogin), c(d.SQLSavedID)
 	d.SQLLoginSavedAt, d.MongoSavedAt = c(d.SQLLoginSavedAt), c(d.MongoSavedAt)
-	d.MongoUser, d.MongoAuthDB = c(d.MongoUser), c(d.MongoAuthDB)
+	d.MongoUser, d.MongoAuthDB, d.MongoTLSMode = c(d.MongoUser), c(d.MongoAuthDB), c(d.MongoTLSMode)
 	return d
 }
 

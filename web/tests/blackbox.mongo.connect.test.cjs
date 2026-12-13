@@ -206,7 +206,9 @@ test('W7: the manage pill follows the section kind', () => {
 test('W7: the database count comes from the save answer, not from a status field the server never sends', () => {
   assert.ok(!/mongoDatabases|dbCount/.test(src));
   assert.match(script, /\.then\(\(a\) => \{ databases = a\.databases; \}\)/);
-  assert.match(read('src/lib/blackbox.ts'), /call<\{ ok: boolean; databases\?: number \}>\('POST', '\/this-pc\/mongo\/credential'/);
+  const api = read('src/lib/blackbox.ts');
+  assert.match(api, /call<MongoCredentialAnswer>\('POST', '\/this-pc\/mongo\/credential'/);
+  assert.match(api, /interface MongoCredentialAnswer \{ ok: boolean; databases\?: number;/);
 });
 
 test('W7: Replace sign-in is off while a call runs', () => {

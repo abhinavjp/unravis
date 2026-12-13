@@ -117,6 +117,7 @@ export const DETAIL = {
   saved: 'Saved.',
   fixed: 'Fixed.',
   save: 'Save',
+  saveRestart: 'Save and restart',
   done: 'Done',
   discard: 'Discard',
   keep: 'Keep editing',
