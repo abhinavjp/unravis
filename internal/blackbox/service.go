@@ -875,9 +875,11 @@ type RemoveResult struct {
 	FilesDeleted      int
 	// SQLServiceRemoved is set when the UnravisBlackboxSql service was found and
 	// removed with the host service. SQLNote carries a warning from that step
-	// (for example launch permissions to take back by hand).
+	// (for example launch permissions to take back by hand), and SQLNoteStage
+	// carries the InstallError.Stage when available (BL-1105).
 	SQLServiceRemoved bool
 	SQLNote           string
+	SQLNoteStage      string
 }
 
 // RemoveError is a remove that stopped part way. Message is the plain sentence
@@ -963,6 +965,10 @@ func (m *Manager) Remove(cfg Config, keyPath string, deleteRecordings bool, conf
 			if left, lerr := m.Svc.State(SQLServiceName); lerr == nil && left == SvcNotInstalled {
 				res.SQLServiceRemoved = true
 				res.SQLNote = serr.Error()
+				var ie *InstallError
+				if errors.As(serr, &ie) {
+					res.SQLNoteStage = ie.Stage
+				}
 			} else {
 				return fail("The SQL service of this Blackbox could not be removed, so nothing else was removed. Try again, or run remove-sql as an administrator.", serr)
 			}
