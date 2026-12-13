@@ -19,8 +19,8 @@ const savedSql = [
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
 
 const savedMongo = [
-  { id: 'm1', label: 'Local MongoDB', uri: 'mongodb://localhost:27017', username: '', authSource: '', tlsMode: 'system', hasCredentials: false },
-  { id: 'm2', label: 'Orders database', uri: 'mongodb://mongo01:27017', username: 'unravis-bb', authSource: 'admin', tlsMode: 'system', hasCredentials: true },
+  { id: 'm1', label: 'Local MongoDB', uri: 'mongodb://localhost:27017', username: '', authSource: '', tlsMode: 'off', hasCredentials: false },
+  { id: 'm2', label: 'Orders database', uri: 'mongodb://mongo01:27017', username: 'unravis-bb', authSource: 'admin', tlsMode: 'off', hasCredentials: true },
   { id: 'm3', label: 'Staging cluster', uri: 'mongodb://stage-mongo:27018', username: 'reader', authSource: 'admin', tlsMode: 'uri', hasCredentials: true }
 ].map((entry) => ({ ...entry, lastUsedAt: snap.lastSample, collection: '', caCertificate: '' }));
 
@@ -92,11 +92,14 @@ export async function configureBuilt(page, fixture, url) {
     return route.fulfill({ status: 502, headers: { 'x-fidelity-expected': '1' }, json: { error: 'The recording share did not answer.', reason: 'unreachable', what: 'The recording share did not answer.', next: 'Check that the share is reachable, then press Try again.' } });
   });
   let stopped = false, started = false, diskFreed = false;
+  // Keep the last recorder restart active through the capture.
+  let restartReason = '';
   for (const [path, body, flag] of [['this-pc/snapshot', { dir: snap.folder + '\\snapshots\\status-2026-12-03-1616.json', bytes: 2048, recordings: 1, logs: 0 }], ['this-pc/stop', { ok: true, started: false }, true], ['this-pc/start', { ok: true, started: true }, false]]) {
     await page.route('**/api/blackbox/' + path, async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
       if (flag !== undefined) stopped = flag;
-      if (path === 'this-pc/start') started = true;
+      if (path === 'this-pc/start') { started = true; restartReason = 'start'; }
+      if (path === 'this-pc/stop') restartReason = 'stop';
       return route.fulfill({ json: body });
     });
   }
@@ -117,6 +120,7 @@ export async function configureBuilt(page, fixture, url) {
     if (request.method() === 'POST') {
       const body = request.postDataJSON();
       records[body.area] = body;
+      restartReason = 'level';
       return route.fulfill({ json: { ok: true, changed: true, wrote: true, added: body.tick ?? [], removed: body.untick ?? [], customTicks: (body.tick?.length ?? 0) + (body.untick?.length ?? 0) > 0 } });
     }
     const response = await fetchRoute(route);
@@ -138,6 +142,11 @@ export async function configureBuilt(page, fixture, url) {
   await page.route('**/api/local/open-folder', async (route) => route.fulfill({ json: { opened: true } }));
   const { stubWorld } = await import('../../../e2e/support/bbStatus.ts');
   const world = await stubWorld(page, kind, { ok: outcome === 'pass', reasonCode, plain });
+  // Observe the apply before the shared fixture answers it. Keep the restart flag set through the capture.
+  await page.route(/\/api\/blackbox\/this-pc\/apply$/, async (route) => {
+    if (route.request().method() === 'POST') restartReason = 'apply';
+    return route.fallback();
+  });
   // Redis connections saved in this visit (the case card's "Save connection") join the saved list, as the server would return them.
   const savedHere = [];
   for (const [endpoint, json] of [
@@ -212,7 +221,7 @@ export async function configureBuilt(page, fixture, url) {
       return route.fallback();
     });
     await page.route(new RegExp('/api/blackbox/this-pc/' + kind + '/credential$'), async (route) => {
-      if (route.request().method() === 'POST') { const body = route.request().postDataJSON() ?? {}; passwords[kind] = !!(body.password || body.savedId); savedAreas.add(kind); }
+      if (route.request().method() === 'POST') { const body = route.request().postDataJSON() ?? {}; passwords[kind] = !!(body.password || body.savedId); savedAreas.add(kind); restartReason = 'keeper-handover'; }
       return route.fallback();
     });
   }
@@ -403,7 +412,7 @@ export async function configureBuilt(page, fixture, url) {
       ...(sqlNoLogin ? { sqlReason: 'login' } : {}),
       // The recorder's own words on how it signs in (a newer recorder): the prototype's default is its Windows login; the "many problems" and
       // "No access" data use the saved login blackbox_reader on sql01, which the app knows from its own record of the set-up.
-      sqlSignInFacts: true, recorderCapabilities: ['sql.perItemChecks', 'sql.signInFacts', 'sql.textAnyBase', 'sql.textPurge'],
+      sqlSignInFacts: true, recorderCapabilities: ['sql.perItemChecks', 'sql.signInFacts', 'sql.textAnyBase', 'sql.textPurge', 'record.processScope', 'disk.drives'],
       ...(() => {
         const typed = sqlSet.value;
         const saved = typed ? !typed.windows : sqlDenied;
@@ -452,7 +461,12 @@ export async function configureBuilt(page, fixture, url) {
       // After a setup the recorder has just read again, so its last reading is the moment of the prototype's clock.
       const reread = [['sqlSetup', 'sql'], ['check:sql', 'sql'], ['redisCredential', 'redis'], ['redisClear', 'redis'], ['redisCheck', 'redis'], ['mongoCredential', 'mongo'], ['mongoClear', 'mongo'], ['mongoCheck', 'mongo']]
         .some(([key, area]) => world.sent.includes(key) && worksFor(area));
-      item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state,
+      if (item.thisPc && restartReason) {
+        item.restarting = { since: '2026-12-03T12:16:00Z', reason: restartReason, waitingForWindows: false, elapsedSeconds: 0, graceSeconds: 90 };
+        // The server keeps the reported disk pause while the recorder still answers during a restart.
+        if (state !== 'disk-low') item.state = { ...item.state, state: 'restarting', label: 'Applying your change', tone: 'idle', readiness: 'Partly ready' };
+      }
+      item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state: state === 'disk-low' ? 'running' : state,
         freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 44.5 : freeGB,
         ...(disksStatus() ? { disks: disksStatus() } : {}),
         gaps: fine ? 2 : snap.gaps, longestGapSeconds: fine ? 180 : snap.longestGapSeconds,

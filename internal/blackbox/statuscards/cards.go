@@ -44,6 +44,14 @@ type Item struct {
 	RestartNote string      `json:"restartNote,omitempty"`
 }
 
+// MongoAcceptedRemote says this PC's recorder reads another server's MongoDB over the network (BL-1040). Address is host:port. It never
+// holds a login or the pinned IP. TLSMode and AcceptedAt are left out when this app cannot tell them without elevation.
+type MongoAcceptedRemote struct {
+	Address    string     `json:"address"`
+	TLSMode    string     `json:"tlsMode,omitempty"`
+	AcceptedAt *time.Time `json:"acceptedAt,omitempty"`
+}
+
 // Restarting is the current app-initiated operation on the local recorder.
 type Restarting struct {
 	Since             time.Time `json:"since"`
@@ -96,21 +104,23 @@ type SQLFacts struct {
 // ThisPC is the this-PC scan of the same answer: what the service manager and the recorder itself said about this machine. The scripts it
 // also carries are not decoded: the fix scripts come from FixFor.
 type ThisPC struct {
-	Available       bool        `json:"available"`
-	Restarting      *Restarting `json:"restarting,omitempty"`
-	Installed       bool        `json:"installed"`
-	SQLInstalled    bool        `json:"sqlInstalled"`
-	SQLRunning      bool        `json:"sqlRunning"`
-	SQLShowGrant    bool        `json:"sqlShowGrant"`
-	RedisState      string      `json:"redisState"`
-	RedisSay        string      `json:"redisSay"`
-	RedisShowScript bool        `json:"redisShowScript"`
-	RedisLastOK     *time.Time  `json:"redisLastOK"`
-	MongoState      string      `json:"mongoState"`
-	MongoSay        string      `json:"mongoSay"`
-	MongoShowScript bool        `json:"mongoShowScript"`
-	MongoLastOK     *time.Time  `json:"mongoLastOK"`
-	Settings        *Settings   `json:"settings"`
+	Available  bool        `json:"available"`
+	Restarting *Restarting `json:"restarting,omitempty"`
+	// MongoAcceptedRemote is set only when the saved Mongo connection is a pinned other server (BL-1040).
+	MongoAcceptedRemote *MongoAcceptedRemote `json:"mongoAcceptedRemote,omitempty"`
+	Installed           bool                 `json:"installed"`
+	SQLInstalled        bool                 `json:"sqlInstalled"`
+	SQLRunning          bool                 `json:"sqlRunning"`
+	SQLShowGrant        bool                 `json:"sqlShowGrant"`
+	RedisState          string               `json:"redisState"`
+	RedisSay            string               `json:"redisSay"`
+	RedisShowScript     bool                 `json:"redisShowScript"`
+	RedisLastOK         *time.Time           `json:"redisLastOK"`
+	MongoState          string               `json:"mongoState"`
+	MongoSay            string               `json:"mongoSay"`
+	MongoShowScript     bool                 `json:"mongoShowScript"`
+	MongoLastOK         *time.Time           `json:"mongoLastOK"`
+	Settings            *Settings            `json:"settings"`
 }
 
 // Settings is what the installed recorder runs with, cut to what the cards show.

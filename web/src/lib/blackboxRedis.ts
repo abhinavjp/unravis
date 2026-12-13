@@ -1,4 +1,4 @@
-import type { RedisCredentialRequest, ThisPc } from './blackbox';
+import type { MongoTlsMode, RedisCredentialRequest, ThisPc } from './blackbox';
 import { REDISC_TEXT } from './copy/blackboxRedisCopy';
 
 export type RedisKind = 'recording' | 'none' | 'refused' | 'down' | 'old' | 'denied' | 'not-trusted' | 'not-installed' | 'unknown';
@@ -71,8 +71,23 @@ export function redisBodyOk(user: string, password: string): boolean {
   return byteLength(user) <= 64 && !/[\u0000- \u007f-\u009f]/.test(user);
 }
 
-/** The request for "Save for the recorder". An empty user is left out. The password is never trimmed. */
-export function redisCredentialBody(user: string, password: string): RedisCredentialRequest {
+/** The Encryption part of a Redis request: the person's choice, the CA file path with "custom", and the name on the certificate. */
+export interface RedisEncryption { tlsMode: MongoTlsMode; caCertificatePath?: string; serverName?: string }
+
+/** True when the person chose one of the On choices (the pre-check of the app cannot carry it, so the save route does the test). */
+export const redisEncrypted = (enc?: RedisEncryption): boolean => !!enc && enc.tlsMode !== 'off';
+
+/**
+ * The request for "Save for the recorder". An empty user is left out. The password is never trimmed. The Encryption choice is always
+ * sent (Off as "off"); the path only with "custom", the server name only with "system" or "custom", and only when typed.
+ */
+export function redisCredentialBody(user: string, password: string, enc?: RedisEncryption): RedisCredentialRequest {
   const u = user.trim();
-  return u ? { user: u, password } : { password };
+  const body: Extract<RedisCredentialRequest, { password: string }> = u ? { user: u, password } : { password };
+  if (!enc) return body;
+  body.tlsMode = enc.tlsMode;
+  if (enc.tlsMode === 'custom') body.caCertificatePath = (enc.caCertificatePath ?? '').trim();
+  const name = (enc.serverName ?? '').trim();
+  if ((enc.tlsMode === 'system' || enc.tlsMode === 'custom') && name) body.serverName = name;
+  return body;
 }
