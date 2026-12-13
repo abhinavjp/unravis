@@ -51,7 +51,39 @@ var bbSeriesGroupNames = []string{"host", "http", "iis", "iisLog", "diskCpu", "s
 
 // SQL selectors use the existing series group and keep these lines reachable
 // even when other sqlDmv lines fill the reply limit.
-var bbSeriesSelectors = append(slices.Clone(bbSeriesGroupNames), "sqlDmv.health", "sqlDmv.qhash")
+var bbSeriesSelectors = append(append(slices.Clone(bbSeriesGroupNames), "sqlDmv.health", "sqlDmv.qhash"), bbSQLKindSelectors()...)
+
+// bbSQLKindSelectors are sqlDmv.<kind> for every Everything-tier kind of the SQL service
+// (BL-1130): each one selects the lines whose key starts with sqlDmv.<kind>., so a kind
+// stays reachable when other sqlDmv lines fill the reply limit.
+func bbSQLKindSelectors() []string {
+	out := make([]string, 0, len(blackbox.SQLExtraFigureKinds))
+	for _, k := range blackbox.SQLExtraFigureKinds {
+		out = append(out, "sqlDmv."+k)
+	}
+	return out
+}
+
+// bbSQLSubSelected says whether a sqlDmv line is asked for by one of the sqlDmv.<part>
+// selectors (health, qhash or an Everything-tier kind).
+func bbSQLSubSelected(set map[string]bool, key string) bool {
+	for sel := range set {
+		if strings.HasPrefix(sel, "sqlDmv.") && strings.HasPrefix(key, sel+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// bbSQLAnySub says whether any sqlDmv.<part> selector was asked for.
+func bbSQLAnySub(set map[string]bool) bool {
+	for sel := range set {
+		if strings.HasPrefix(sel, "sqlDmv.") {
+			return true
+		}
+	}
+	return false
+}
 
 // bbIISSiteSelector is the selector of one IIS site's request-log lines: iisLog.W3SVC<digits>, up to 9 digits. The tool's schema cannot hold
 // it in an enum, so the schema takes any text that starts with iisLog. (bbIISSchemaPattern) and bbGroupSet explains a wrong one in plain words.
@@ -65,6 +97,13 @@ const bbIISSchemaPattern = `^iisLog\..{1,64}$`
 // bbIISBadSiteText is the plain refusal of a selector after iisLog. that is not W3SVC<digits>. It is the same on every door (the command
 // line runs this tool) and never repeats the text: a site name is written by the monitored host.
 const bbIISBadSiteText = "Give a site as its W3SVC folder number, for example iisLog.W3SVC1. Site names are not accepted."
+
+// bbSQLKindDoc is what the tool says about the sqlDmv.<kind> selectors (BL-1130). The
+// command line help of blackbox series says the same.
+const bbSQLKindDoc = "With the SQL Everything or Deep profile, sqlDmv also holds latches, trans, grants, mem, memclerks, conns, workers, rg, perfctr, pendingio, agdetail, facts, factsdb and factscfg; " +
+	"use sqlDmv.<kind> (for example sqlDmv.perfctr or sqlDmv.factscfg) to keep one kind. Their lines are named sqlDmv.<kind>..., identities only in names (latch class, clerk type, pool<id>, db<id>), never as values; " +
+	"factscfg names server settings such as maxServerMemoryBytes, maxDegreeOfParallelism and costThresholdForParallelism. " +
+	"sqlDmv also has requests.headBlocker.s<session>.<query hash>.maxBlockMs and .blockedTasks (the head blocker of each wait group) and requests.maintOps and requests.maintMaxPct (backups, restores and DBCC running now); none of these is drawn at zero. Query text is never returned."
 
 // bbIISLogDoc and bbHTTPDoc are what the tool says about the two groups the chart screens read (the command line help says the same).
 const (
@@ -798,8 +837,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	lines, dropped := make([]BlackboxLine, 0, bbMaxLines), false
 	for _, l := range in.Lines {
-		sqlSelected := l.Group == "sqlDmv" && (set["sqlDmv.health"] && strings.HasPrefix(l.Key, "sqlDmv.health.") ||
-			set["sqlDmv.qhash"] && strings.HasPrefix(l.Key, "sqlDmv.qhash."))
+		sqlSelected := l.Group == "sqlDmv" && bbSQLSubSelected(set, l.Key)
 		selected := set[l.Group] || sqlSelected
 		if l.Group == "iisLog" {
 			selected = bbIISSelected(set, l.Key)
@@ -818,7 +856,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	covers := make([]BlackboxCover, 0, len(in.Groups))
 	for _, c := range in.Groups {
-		if set[c.Group] || (c.Group == "sqlDmv" && (set["sqlDmv.health"] || set["sqlDmv.qhash"])) || (c.Group == "iisLog" && bbIISAnySite(set)) {
+		if set[c.Group] || (c.Group == "sqlDmv" && bbSQLAnySub(set)) || (c.Group == "iisLog" && bbIISAnySite(set)) {
 			c.Group = cleanText(c.Group)
 			covers = append(covers, c)
 		}
@@ -968,7 +1006,7 @@ func blackboxTools() []map[string]any {
 			object(map[string]any{"id": idSchema, "host": hostSchema, "area": map[string]any{"type": "string", "enum": areaEnum, "description": "Keep the card of one area only; leave out for every card. The headline still counts every card."}})},
 		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts}, processes[], gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End"), "points": map[string]any{"type": "integer", "minimum": 1, "maximum": bbMaxPoints, "description": "Number of points per line, 1 to 120 (default 60)."},
-				"groups": map[string]any{"type": "array", "items": groupItems, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return. " + bbIISLogDoc + " Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. " + bbHTTPDoc + " " + bbAppDoc + " processes adds the per-process lists."}}, "start", "end", "groups")},
+				"groups": map[string]any{"type": "array", "items": groupItems, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return. " + bbIISLogDoc + " Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. " + bbSQLKindDoc + " " + bbHTTPDoc + " " + bbAppDoc + " processes adds the per-process lists."}}, "start", "end", "groups")},
 		{"blackbox_get_events", "Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end, timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind} (at most 100), hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\"}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End")}, "start", "end")},
 		{"blackbox_get_coverage", "Live query. What each Blackbox has recorded, so you can tell nothing happened from nothing was recorded. With no argument: one entry per saved Blackbox from the recorders' own facts (detailed false). With id or host: one entry with the data types host_metrics, processes, events and sql (sql only when recorded), read from the last 24 hours. Answer: now, staleAfterSeconds (300), timeZone, items[] {recordId, id, name, state, detailed, truncated, windowStart, windowEnd, bucketSeconds, retainedFrom, newest, lagSeconds, gaps, gapsScope (retained or window), stale, dataTypes[] {type, recorded, first, last, lagSeconds, gaps, stale}, sql {verdict, state, code, failedAt, say, source}, retention {keepDays, maxGB, bytes, earliest, targetFrom, limitedBy}}, note. sql is the SQL rights verdict: verdict is ready, too-many-rights (the SQL login holds more rights than the recorder accepts, so it stopped), needs-grant (a right is missing), denied (SQL was refused for another or unknown cause), not-installed (no SQL service, or SQL is not on) or not-reported (this recorder does not tell: a remote recorder shows only four SQL fields; run unravis-blackbox sql-status --json on that host, through Salt tools/remote -Action BlackboxSqlStatus). state, code (a fixed code word) and failedAt (UTC) are the recorder's own closed-set words and are given for the recorder on this PC only; source is recorder-sql-status or status-page; say is a fixed plain sentence. No host, login name, address, path, grant text or driver text is ever given. retention says how far back the Blackbox keeps its recording: keepDays and maxGB are the recorder's limits, bytes what it holds, earliest the same as retainedFrom, targetFrom is now minus keepDays, and limitedBy says why history is not longer: age (the keep window is the limit), size (the size cap is cutting history short), recording-started (the recording simply began later) or unknown. A field the recorder did not report (an older recorder) is left out. host_metrics and processes are stale when their newest record is more than 5 minutes old, or when nothing was recorded; events and sql are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. host_metrics first and last are exact; the other types are bucket-accurate. truncated true means the read was cut short, so a type with no record may be hidden, not unrecorded. A coverage recordId names this one read (it holds the time of the read) and is not the same on the next read. " + times + " Example: {} for all, or {\"host\":\"UK-WEB-01\"} for the detail. " + common,

@@ -1,4 +1,4 @@
-// schema_sha256: f76c8b6007b6e6b39dd9cec2d9c4ff69e23ba66e9ff96859d6ccbaf115d5df1f
+// schema_sha256: 1a0caad29caca2ef2d37f801729b2edef4242dceb2c2c01a4dcdc083e6d92c76
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2049,17 +2049,25 @@ declare namespace unravis {
      * site with no readings in the window is refused with the ids of the sites that have readings. With
      * plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. Use
      * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs
-     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http is
-     * HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits
-     * (current count and per-second rate), where recorded; it has one set of lines per app pool, named by
-     * the pool. redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB
-     * operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes,
-     * rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned.
-     * Row-level slow-log and operation lists are not part of them. A group the recorder did not read in
-     * the window has no lines. processes adds the per-process lists.
+     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. With the
+     * SQL Everything or Deep profile, sqlDmv also holds latches, trans, grants, mem, memclerks, conns,
+     * workers, rg, perfctr, pendingio, agdetail, facts, factsdb and factscfg; use sqlDmv.<kind> (for
+     * example sqlDmv.perfctr or sqlDmv.factscfg) to keep one kind. Their lines are named sqlDmv.<kind>...,
+     * identities only in names (latch class, clerk type, pool<id>, db<id>), never as values; factscfg
+     * names server settings such as maxServerMemoryBytes, maxDegreeOfParallelism and
+     * costThresholdForParallelism. sqlDmv also has requests.headBlocker.s<session>.<query hash>.maxBlockMs
+     * and .blockedTasks (the head blocker of each wait group) and requests.maintOps and
+     * requests.maintMaxPct (backups, restores and DBCC running now); none of these is drawn at zero. Query
+     * text is never returned. http is HTTP.sys queues, total ASP.NET application queue depth and IIS
+     * requests blocked by bandwidth limits (current count and per-second rate), where recorded; it has one
+     * set of lines per app pool, named by the pool. redis, mongo, mongoOps, sqlLog and extraCounters are
+     * the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as
+     * numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as names, addresses
+     * and messages is never returned. Row-level slow-log and operation lists are not part of them. A group
+     * the recorder did not read in the window has no lines. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | string)[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.agdetail" | "sqlDmv.conns" | "sqlDmv.facts" | "sqlDmv.factscfg" | "sqlDmv.factsdb" | "sqlDmv.grants" | "sqlDmv.latches" | "sqlDmv.mem" | "sqlDmv.memclerks" | "sqlDmv.pendingio" | "sqlDmv.perfctr" | "sqlDmv.rg" | "sqlDmv.trans" | "sqlDmv.workers" | string)[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that
@@ -3584,12 +3592,15 @@ declare namespace unravis {
     /**
      * The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network,
      * procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory
-     * grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits,
-     * one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample).
-     * The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the
-     * sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an
-     * administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu,
-     * memory, disk and network. An unknown name is refused.
+     * grants, tempdb, file stalls, availability groups, locks, head blockers, backups running, and with
+     * the Everything or Deep profile latches, transactions, memory, clerks, connections, workers, resource
+     * pools, performance counters, pending I/O, availability-group detail and instance, database and
+     * server-setting facts), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash
+     * (the busiest query and plan fingerprints by CPU in each sample). The SQL groups are numbers only,
+     * named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL
+     * service files, which the reader can open only when it runs as an administrator or SYSTEM (as through
+     * Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown
+     * name is refused.
      * [maxItems 4]
      */
     groups?: string[];

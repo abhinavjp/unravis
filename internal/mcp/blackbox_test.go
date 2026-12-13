@@ -9,12 +9,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"api-audit-explorer/internal/blackbox"
 )
 
 // BBM-1: the four Blackbox tools against a fake dashboard that counts every request it receives. Nothing here runs against a real
@@ -436,6 +439,32 @@ func TestBBSQLSeriesSelectorsReachLinesAfterOtherSQLMetrics(t *testing.T) {
 		if len(lines) != 1 || lines[0].(map[string]any)["key"] != f.sqlKeys[i] || out["truncated"] != false {
 			t.Fatalf("%s returned %v, truncated=%v", selector, lines, out["truncated"])
 		}
+	}
+}
+
+// BL-1130: every Everything-tier kind of the SQL service has its own selector, which keeps the
+// lines of that kind (and only them) reachable after 60 other sqlDmv lines.
+func TestBBSQLKindSelectorsReachTheirLines(t *testing.T) {
+	f := newBBFake(t)
+	f.nLines, f.lineGroup = 60, "sqlDmv"
+	f.sqlKeys = []string{"sqlDmv.perfctr.bm.pleSec", "sqlDmv.factscfg.maxServerMemoryBytes", "sqlDmv.requests.headBlocker.s61.maxBlockMs"}
+	for i, selector := range []string{"sqlDmv.perfctr", "sqlDmv.factscfg"} {
+		res, err := f.bridge().call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{selector}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := bbRoundTrip(t, res)["lines"].([]any)
+		if len(lines) != 1 || lines[0].(map[string]any)["key"] != f.sqlKeys[i] {
+			t.Fatalf("%s returned %v", selector, lines)
+		}
+	}
+	for _, k := range blackbox.SQLExtraFigureKinds {
+		if !slices.Contains(bbSeriesSelectors, "sqlDmv."+k) {
+			t.Errorf("no selector for %s", k)
+		}
+	}
+	if _, err := f.bridge().call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{"sqlDmv.qtext"}})); err == nil {
+		t.Error("a query-text selector was accepted")
 	}
 }
 
