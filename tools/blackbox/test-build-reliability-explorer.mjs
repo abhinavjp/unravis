@@ -30,11 +30,11 @@ test('parses and counts the real RELIABILITY-REPORT.md consistently', () => {
     ['s1', 's2', 's3', 's4', 's5', 's6', 's7'],
   )
   assert.equal(counts.tableRows, 21) // 10 in s1 + 11 in s4
-  assert.equal(counts.olItems, 9) // s2
+  assert.equal(counts.olItems, 10) // s2
   assert.equal(counts.ulItems, 21) // 12 in s3 + 4 in s5 + 5 in s7
   assert.equal(counts.paragraphs, 2) // 1 in s6 + 1 in s7
-  assert.equal(counts.total, 53)
-  assert.equal(countRendered(model), 53)
+  assert.equal(counts.total, 54)
+  assert.equal(countRendered(model), 54)
   assert.equal(model.md, md.replace(/\r\n/g, '\n'))
 
   const html = buildHtml(model)
@@ -96,5 +96,5 @@ test('inlineMd allows http(s) links and refuses javascript: links', () => {
 
 test('--check passes against the committed output', () => {
   const out = execFileSync(process.execPath, [scriptPath, '--check'], { encoding: 'utf8' })
-  assert.match(out, /^ok: 53 items/)
+  assert.match(out, /^ok: 54 items/)
 })
