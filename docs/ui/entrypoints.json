@@ -163,6 +163,7 @@
     "POST /api/cases/{id}/retries/{retryId}/retry": {"ui":"Home > Case home > Run analysis"},
     "POST /api/cases/{id}/sampler": {"ui":"Home > More > Add files"},
     "POST /api/cases/{id}/sources": {"ui":"Home > Case home > Run analysis"},
+    "POST /api/cases/{id}/suspects": {"ui":"Home > Case home > Run analysis"},
     "POST /api/cases/{id}/timeline": {"ui":"Home > Case home > Run analysis"},
     "POST /api/cases/{id}/tracing": {"ui":"Home > Case home > Run analysis"},
     "POST /api/cases/{id}/verify": {"ui":"Home > Case home > Archive"},
