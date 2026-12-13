@@ -63,6 +63,9 @@ const (
 	GapPartialSum   = "A TCP figure that the recorder marked as covering only some network adapters is left out, not shown as a machine-wide total."
 	GapRedisEdges   = "Redis figures that need an earlier sample (a CPU rate, a restart read from the uptime) are not shown for the first sample of a file, " +
 		"and a slow command or latency spike from more than five minutes before the first sample of a file is left out of it (the file before it holds it)."
+	// GapGarnet says why some Redis figures are absent when the server is Garnet (research F5).
+	GapGarnet = "The cache server is Garnet, which has no data for fork time, key evictions and expirations, CPU, blocked clients, " +
+		"allocator memory or RDB changes: those figures are missing, not 0."
 	GapMongo = "MongoDB figures that are a rate per second are not shown for the first sample after the recorder starts or the MongoDB server restarts, " +
 		"and a figure the MongoDB account was not allowed to read is left out; no operation, query or document text is recorded."
 	GapSQLInstance   = "A SQL Server log entry of a Blackbox recording does not say which SQL Server instance it came from."
@@ -370,6 +373,9 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 	}
 	if nt.redisSeen {
 		acc.Gap(GapRedisEdges)
+	}
+	if nt.garnetSeen {
+		acc.Gap(GapGarnet)
 	}
 	if nt.mongoSeen {
 		acc.Gap(GapMongo)

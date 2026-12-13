@@ -55,6 +55,7 @@ type redisLatency struct {
 
 type redisGroup struct {
 	State   string             `json:"state"`
+	Flavour string             `json:"flavour"` // redis, garnet, valkey or unknown (research C25)
 	Numbers map[string]float64 `json:"numbers"`
 	Words   map[string]string  `json:"words"`
 	Slow    []redisSlow        `json:"slow"`
@@ -118,6 +119,9 @@ func redisEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Optio
 		return nil
 	}
 	nt.redisSeen = true
+	if g.Flavour == "garnet" {
+		nt.garnetSeen = true
+	}
 	st := nt.redis
 	if st == nil {
 		st = newRedisState()

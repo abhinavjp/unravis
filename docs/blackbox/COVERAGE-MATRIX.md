@@ -65,6 +65,7 @@ Local only (`127.0.0.1`, port from settings, default 6379). Own RESP client with
 | Keyspace per database | partly | totals of keys and expires only (keys never read, by design) | `bbredis/parse.go` |
 | Cluster, Sentinel, error stats | missing | INFO sections allowed stop at server, clients, memory, stats, replication, persistence, commandstats, keyspace, cpu | `bbredis/allow.go:35` |
 | Redis on another host | missing | local only | `bbredis/resp.go:92` |
+| Server flavour and absent fields (Garnet, research C25/F5) | built, NOT live-verified (BL-1162) | `flavour` word (redis, garnet, valkey, unknown) from the INFO server section (garnet_version, valkey_version or server_name, redis_version); `garnet_version`/`valkey_version` kept as words. An INFO field that is absent is missing, never 0 (already true of `Numbers`); on Garnet the figures it has no data for (fork time, evictions, expirations, CPU, blocked clients, allocator memory, RDB changes, replica down time; Netdata's Garnet collector limits) are also dropped when sent as 0. Read back: raw sample, importer gap note for Garnet. Garnet's field names are unverified against a live Garnet | `bbredis/parse.go`, `blackbox/redis.go`, `importer/bbsource/redis.go` |
 
 ## 3. MongoDB (6 items): missing 6
 
