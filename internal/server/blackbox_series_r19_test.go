@@ -29,10 +29,21 @@ func TestR19_PoolRowsMergeAcrossNameCase(t *testing.T) {
 		t.Fatal("the series changed the sample")
 	}
 	// A WAS pool with no queue row keeps its own spelling.
+	spell := map[string]string{}
 	m := bbFoldHTTPPoolNames(map[string]any{"queues": []any{map[string]any{"pool": "Shop"}},
-		"pools": []any{map[string]any{"pool": "SHOP"}, map[string]any{"pool": "Batch"}}})
+		"pools": []any{map[string]any{"pool": "SHOP"}, map[string]any{"pool": "Batch"}}}, spell)
 	pools := m["pools"].([]any)
 	if pools[0].(map[string]any)["pool"] != "Shop" || pools[1].(map[string]any)["pool"] != "Batch" {
 		t.Fatalf("pools = %v", pools)
+	}
+	// A later sample with no queue row, or with rows that differ only in case, keeps the series' first spelling.
+	m = bbFoldHTTPPoolNames(map[string]any{"pools": []any{map[string]any{"pool": "shop"}, map[string]any{"pool": "BATCH"}}}, spell)
+	pools = m["pools"].([]any)
+	if pools[0].(map[string]any)["pool"] != "Shop" || pools[1].(map[string]any)["pool"] != "Batch" {
+		t.Fatalf("later sample pools = %v", pools)
+	}
+	m = bbFoldHTTPPoolNames(map[string]any{"queues": []any{map[string]any{"pool": "SHOP"}}}, spell)
+	if q := m["queues"].([]any)[0].(map[string]any)["pool"]; q != "Shop" {
+		t.Fatalf("later queue = %v", q)
 	}
 }

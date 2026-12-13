@@ -268,14 +268,17 @@ func (a *bbAcc) add(v float64) {
 // the first and last value of every bucket by time (BL-430), in edges, so the
 // default answer pays nothing for them.
 type bbBuckets struct {
-	start  time.Time
-	width  time.Duration
-	n      int
-	byKey  map[string][]bbAcc
-	maxKey int
-	over   bool
-	m4     bool
-	edges  map[string][]casestore.M4Edges
+	// poolSpell is the one spelling of each app pool (lower-cased name -> first spelling seen in the window, a queue row's
+	// first), so a pool is one set of http.<pool> lines across the whole series (review R-19).
+	poolSpell map[string]string
+	start     time.Time
+	width     time.Duration
+	n         int
+	byKey     map[string][]bbAcc
+	maxKey    int
+	over      bool
+	m4        bool
+	edges     map[string][]casestore.M4Edges
 	// ranked: the budget keeps the best-ranked keys (blackbox_series_cap.go) instead of the first ones seen. Only the
 	// group series uses it; the process and IIS log buckets are filled in a fixed order already.
 	ranked  bool
@@ -389,7 +392,10 @@ func (b *bbBuckets) walkEntity(prefix string, t time.Time, v any, entity bool) {
 		b.addTier(prefix, bbKeyTier(prefix, entity), t, x)
 	case map[string]any:
 		if prefix == "http" {
-			x = bbFoldHTTPPoolNames(x)
+			if b.poolSpell == nil {
+				b.poolSpell = map[string]string{}
+			}
+			x = bbFoldHTTPPoolNames(x, b.poolSpell)
 		}
 		for k, child := range x {
 			if bbSeriesSkip[k] {
@@ -453,50 +459,55 @@ func (b *bbBuckets) walkEntity(prefix string, t time.Time, v any, entity bool) {
 	}
 }
 
-// bbFoldHTTPPoolNames gives each APP_POOL_WAS row (http.pools) the spelling of the HTTP.sys queue row (http.queues) of
-// the same pool when the two differ only in letter case, so one pool is one set of http.<pool> lines (review R-19). The
-// two counter objects name the same pool and Windows compares pool names without regard to case; which spelling each
-// object reports is not verified. A pool with no queue row keeps its own spelling. The input is not changed: the pools
-// list is copied when a row is renamed.
-func bbFoldHTTPPoolNames(x map[string]any) map[string]any {
-	queues, _ := x["queues"].([]any)
-	pools, _ := x["pools"].([]any)
-	if len(queues) == 0 || len(pools) == 0 {
-		return x
-	}
-	spell := make(map[string]string, len(queues))
-	for _, q := range queues {
-		if o, ok := q.(map[string]any); ok {
-			if n, ok := o["pool"].(string); ok && n != "" {
-				if _, seen := spell[strings.ToLower(n)]; !seen {
-					spell[strings.ToLower(n)] = n
+// bbFoldHTTPPoolNames gives each HTTP.sys queue row (http.queues) and APP_POOL_WAS row (http.pools) one spelling per pool
+// name compared without letter case, so one pool is one set of http.<pool> lines (review R-19). The two counter objects name
+// the same pool and Windows compares pool names without regard to case; which spelling each object reports is not verified.
+// spell carries the spellings across the samples of one series: the first seen wins, and a sample's queue rows are read
+// before its pool rows. The input is not changed: a list is copied when a row is renamed.
+func bbFoldHTTPPoolNames(x map[string]any, spell map[string]string) map[string]any {
+	var y map[string]any
+	for _, key := range []string{"queues", "pools"} {
+		rows, _ := x[key].([]any)
+		for _, r := range rows {
+			if o, ok := r.(map[string]any); ok {
+				if n, ok := o["pool"].(string); ok && n != "" {
+					if _, seen := spell[strings.ToLower(n)]; !seen {
+						spell[strings.ToLower(n)] = n
+					}
 				}
 			}
 		}
 	}
-	var out []any
-	for i, p := range pools {
-		o, ok := p.(map[string]any)
-		if !ok {
-			continue
+	for _, key := range []string{"queues", "pools"} {
+		rows, _ := x[key].([]any)
+		var out []any
+		for i, r := range rows {
+			o, ok := r.(map[string]any)
+			if !ok {
+				continue
+			}
+			n, _ := o["pool"].(string)
+			want, has := spell[strings.ToLower(n)]
+			if n == "" || !has || want == n {
+				continue
+			}
+			if out == nil {
+				out = slices.Clone(rows)
+			}
+			c := maps.Clone(o)
+			c["pool"] = want
+			out[i] = c
 		}
-		n, _ := o["pool"].(string)
-		want, has := spell[strings.ToLower(n)]
-		if !has || want == n {
-			continue
+		if out != nil {
+			if y == nil {
+				y = maps.Clone(x)
+			}
+			y[key] = out
 		}
-		if out == nil {
-			out = slices.Clone(pools)
-		}
-		c := maps.Clone(o)
-		c["pool"] = want
-		out[i] = c
 	}
-	if out == nil {
+	if y == nil {
 		return x
 	}
-	y := maps.Clone(x)
-	y["pools"] = out
 	return y
 }
 
