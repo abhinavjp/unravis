@@ -12,6 +12,11 @@
             "type": "command",
             "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/completeness/hooks/stop.mjs\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/factory/token-guard.mjs\"",
+            "timeout": 10
           }
         ]
       }
