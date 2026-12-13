@@ -335,6 +335,9 @@ func srvAuditPath(path string) string {
 func (h *handler) srvAuditBefore(w http.ResponseWriter, r *http.Request, id, verb, machine, path string) (audit.Record, bool) {
 	e, _ := h.servers.deps.Reg.Get(id)
 	rec := srvAuditRecord(e, id, verb, machine, path)
+	if verb == "pin" || verb == "replace-key" {
+		rec.Actor = audit.ActorFrom(r.Context()) // the two writes of the saved list that are audited here name who asked
+	}
 	return rec, h.srvAuditAppend(w, r, rec)
 }
 
@@ -1079,6 +1082,9 @@ func (h *handler) srvPullStart(w http.ResponseWriter, r *http.Request, id string
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	rec := srvAuditRecord(e, id, "pull-start", b.Machine, req.Dir)
+	// The actor comes from the request's context, which only code in this process can set (the command line's door); never from a header.
+	// The finish and file-read lines of the job copy it from this line.
+	rec.Actor = audit.ActorFrom(r.Context())
 	job := &srvJob{id: jobID, server: id, machine: b.Machine, kind: req.Kind, dir: req.Dir, started: h.servers.now(), state: "running", cancel: cancel, audit: rec}
 	added, err := h.servers.jobs.add(job, func() error { return h.servers.audit.Append(rec) })
 	if err != nil {
@@ -1249,6 +1255,7 @@ func (h *handler) srvJobCancel(w http.ResponseWriter, r *http.Request, arg strin
 	j.mu.Lock()
 	rec := j.audit
 	rec.Verb, rec.Reason = "pull-cancel", "Cancellation authorized."
+	rec.Actor = audit.ActorFrom(r.Context()) // who stopped it, which may not be who started it
 	if !h.srvAuditAppend(w, r, rec) {
 		j.mu.Unlock()
 		return
