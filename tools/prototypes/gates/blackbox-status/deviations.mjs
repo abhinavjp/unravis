@@ -55,12 +55,11 @@ export const deviations = [
     kinds: ['element styles', 'picture'],
     pattern: new RegExp('^(\\[null,null\\]|"(' + [
       'div\\.hl-act\\[0\\] (flexWrap|justifyContent): [\\w-]+',
-      'div\\.hl-act\\[0\\] size: (128x40|250x40|311x44|311x124)',
+      'div\\.hl-act\\[0\\] size: \\d+x\\d+',
       'button\\.btn\\.quiet\\[[0-3]\\] (display|justifyContent): [\\w-]+',
       'button\\.btn\\.quiet\\[[0-3]\\] size: \\d+x\\d+',
       'button\\.btn\\[0\\] size: (303|311)x44',
-      '(div\\.hl-txt|h3#hl|p#hsub|p\\.ok-line|div\\.bad\\.headline)\\[0\\] size: \\d+x\\d+',
-      'div\\.good\\.headline\\[0\\] size: 358x(139|167)',
+      '(div\\.hl-txt|h3#hl|p#hsub|p\\.ok-line|div\\.good\\.headline|div\\.bad\\.headline)\\[0\\] size: \\d+x\\d+',
       '(div\\.pop-foot|div\\.foot-row)\\[0\\] size: \\d+x\\d+',
       'div\\.detail-wrap\\[0\\] size: (?!358x(3451|3274|3331|4014)")\\d+x\\d+',
       'div\\.pop-body\\[0\\] size: (?!978x(714|462)")\\d+x\\d+'

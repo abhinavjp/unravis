@@ -885,3 +885,29 @@ test('DEV-22 does not cover a size difference of the button row on the other-ser
   assert.equal(diffs[1].deviation, undefined);
   assert.ok(diffs.some((d) => d.severity === 'FAIL'), 'the state still fails overall');
 });
+
+// DEV-21 sizes: any size of the button row and the headline boxes is a knock-on, but only where DEV-20 fired on a status screen.
+const sizeDiffs = () => [
+  fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']),
+  fail('element styles', ['div.good.headline[0] size: 358x158'], ['div.good.headline[0] size: 358x186'])
+];
+
+test('DEV-21 covers any size of the button row and good headline when a doctor button is shown', () => {
+  const diffs = [fail('controls in order', [], [button('Find out why')]), ...sizeDiffs()];
+  coverDeviations(doctorGate, { ...doctorState(), viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-21', 'DEV-21']);
+});
+
+test('the same size differences without a doctor control stay a FAIL', () => {
+  const diffs = sizeDiffs();
+  const used = coverDeviations(doctorGate, { ...doctorState(), viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL']);
+  assert.deepEqual(used, []);
+});
+
+test('DEV-21 size differences stay a FAIL in the case screen', () => {
+  const diffs = [fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']), ...sizeDiffs()];
+  coverDeviations(doctorGate, { ...doctorState(), screenId: 'case', viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL', 'FAIL']);
+});
