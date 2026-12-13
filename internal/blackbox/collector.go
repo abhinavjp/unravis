@@ -59,10 +59,10 @@ type HostCollector struct {
 	// allBuf is the buffer of the "all" ranking, reused every tick. procsMore is how many processes the last ranking dropped.
 	allBuf    []scored
 	procsMore int
-	// seenPrev holds every process (PID, creation time) of the last successful process read, seenNow the one being read;
-	// they swap each read. haveSeen is false until the first successful read (that sample is the baseline). startedBuf is
-	// the reused list of started rows (procchurn.go).
-	seenPrev, seenNow map[procID]struct{}
+	// seenPrev holds every process of the last successful process read, PID to creation time in Unix seconds (0: not
+	// readable), seenNow the one being read; they swap each read. A PID appears once per read. haveSeen is false until the
+	// first successful read (that sample is the baseline). startedBuf is the reused list of started rows (procchurn.go).
+	seenPrev, seenNow map[uint32]int64
 	haveSeen          bool
 	startedBuf        []int
 }

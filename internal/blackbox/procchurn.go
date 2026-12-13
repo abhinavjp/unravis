@@ -10,9 +10,13 @@ import (
 // PID that Windows hands to a new process counts as one exit and one start. Nothing more is read from the system.
 //
 // What it cannot see: a process that starts and ends between two reads (a short scheduled script, a child that lives
-// under one interval) is in neither list and is never counted. A process whose creation time could not be read is keyed
-// on its PID alone, so a reuse of that PID is not told apart. Only the image base name is kept (as in Procs), never a
-// path, a command line or a user.
+// under one interval) is in neither list and is never counted. A start or an exit needs a stable creation time (review
+// R-21): when either read of a PID has no readable creation time, the PID is taken as the same process, so a creation
+// time that flips between readable and unreadable never fakes an exit and a start; the price is that a reuse of that PID
+// is not told apart. Only the image base name is kept (as in Procs), never a path, a command line or a user.
+//
+// The baseline: production never calls Prime, so the first successful Collect is the baseline (ProcBaseline, no counts);
+// a test that calls Prime makes the Prime read the baseline instead. Either way no count is taken without a previous read.
 //
 // Names follow the owner's process scope (record.processScope, review R-12): the image names of started processes are
 // written only when the scope is "all", the one level that already records the name of every process. With a top-N
@@ -30,7 +34,7 @@ const MaxProcStartNames = 10
 // process "started").
 func (h *HostCollector) procChurn(s *Sample) {
 	if h.seenNow == nil {
-		h.seenNow = map[procID]struct{}{}
+		h.seenNow = map[uint32]int64{}
 	}
 	clear(h.seenNow)
 	baseline := !h.haveSeen
@@ -41,12 +45,14 @@ func (h *HostCollector) procChurn(s *Sample) {
 		if p.PID == 0 {
 			continue // Idle is not a process that starts or ends
 		}
-		id := idOf(p)
-		h.seenNow[id] = struct{}{}
+		start := idOf(p).start // 0 when the creation time could not be read
+		h.seenNow[p.PID] = start
 		if baseline {
 			continue
 		}
-		if _, ok := h.seenPrev[id]; ok {
+		// The same process: the PID was there before with the same creation time, or one of the two reads has no
+		// creation time (unstable, so not counted as churn). Both known and different: the PID was reused.
+		if prev, ok := h.seenPrev[p.PID]; ok && (prev == start || prev == 0 || start == 0) {
 			kept++
 			continue
 		}

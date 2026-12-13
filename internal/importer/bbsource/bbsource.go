@@ -72,6 +72,7 @@ const (
 	GapDumpsExisting = "A dump file that already existed more than five minutes before the first sample of a file is not shown as an event of that file."
 	GapRecorderLoss  = "The recorder marked part of its event log, SQL log or dump readings as cut, unreadable or lost; the timeline shows only what was kept."
 	GapNoProvider    = "A Blackbox event log entry carries no provider code (a recording made before the code existed, or a code this version does not know), so it is shown as a plain event and never as a recognised service or application-pool event."
+	GapUnnamedSource = "A Blackbox event log entry came from a source the recorder does not list, or whose name it could not read; its name is not recorded, so it is shown as a plain event with only the meaning of its code."
 	GapNoHostName    = "A Blackbox recording holds no machine name; its events are filed under the host that was picked."
 	GapIntervalGuess = "The recording interval is taken from the spacing of the neighbouring samples in this file; the file does not state it."
 	GapFileEdges     = "Gaps are judged inside one file: a hole at the start or the end of a file, or a missing hourly file, is not shown as a gap."
@@ -391,6 +392,9 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 	}
 	if nt.noProvider {
 		acc.Gap(GapNoProvider)
+	}
+	if nt.unnamedProvider {
+		acc.Gap(GapUnnamedSource)
 	}
 	if nt.recorderLoss {
 		acc.Gap(GapRecorderLoss)

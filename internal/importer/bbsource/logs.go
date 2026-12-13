@@ -192,6 +192,13 @@ func logEvents(l *line, t time.Time, no int64, opts importer.Options, host strin
 						attrs[key] = v
 					}
 				}
+			} else if blackbox.EventProviderLabel(x.Provider) != "" {
+				// A source the recorder could not name (unlisted, or its name could not be read): no provider attribute, but
+				// the meaning says what the code stands for (an unlisted System 129 is usually a storage reset).
+				if m := blackbox.EventMeaning(x.Provider, x.EventID); m != "" {
+					attrs["meaning"] = m
+				}
+				nt.unnamedProvider = true
 			} else {
 				nt.noProvider = true // an older line, or a code this build does not know
 			}
