@@ -499,11 +499,19 @@ try {
     $script:Promote = Bad @($waiting) 1
     $r = Act
     Check ($r.Outcome -eq 'failed' -and $r.Reason -match '^promote: 2 What''s new note file\(s\) are still waiting' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'waiting notes refusal stays failed'
-    foreach ($code in 2, 5, 7, 127, -1) {
+    foreach ($code in 2, 5, 127, -1) {
         $script:Promote = Bad @('promote said: other refusal') $code
         $r = Act
         Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'promote: promote said: other refusal') "other promote refusal (exit $code) stays failed"
     }
+    # Exit 7 = the completeness check refused: failed, with the numbered questions (or the plain run failure) as the reason.
+    $script:Promote = Bad @('  1. R4:BL-1 spec failed', '  2. R5:BL-2 note') 7
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason.StartsWith('completeness check refused the promotion: ') -and $r.Reason.Contains('1. R4:BL-1 spec failed | 2. R5:BL-2 note') -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'completeness refusal (promote exit 7): failed, the reason lists the numbered questions, no release is run'
+    $script:Promote = Bad @('promote said: other refusal') 7
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason.StartsWith('completeness check refused the promotion: promote: ')) 'completeness refusal (promote exit 7) with no numbered questions: failed, the reason falls back to the promote failure line'
+    Check ($script:Cleared -ge 1) 'completeness refusal (promote exit 7): the work tree is still cleaned'
     $script:Promote = Bad @($noNotes) 6
     $null = Act
     Check (-not ($script:Runs | Where-Object { $_ -match 'NoUserVisibleChange' })) 'no notes: the slot never passes -NoUserVisibleChange'
