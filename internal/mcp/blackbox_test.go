@@ -167,6 +167,8 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			pc["mongoAcceptedRemote"] = f.mongoRemote
 		}
 		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
+	case "POST /api/blackbox/" + bbTestID + "/facts":
+		out = f.factsAnswer()
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
 	case "POST /api/blackbox/" + bbTestID + "/series":
@@ -216,8 +218,8 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 5 {
-		t.Errorf("the table has %d operations, want 5", len(bbOps))
+	if len(bbOps) != 6 {
+		t.Errorf("the table has %d operations, want 6", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
@@ -249,6 +251,7 @@ func TestBBIDFuzzIsRefusedWithZeroRequests(t *testing.T) {
 			"blackbox_get_status": bbArgsOf(map[string]any{"id": id}),
 			"blackbox_get_series": bbSeriesArgs(map[string]any{"id": id}),
 			"blackbox_get_events": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_facts":  bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 		} {
 			if _, err := b.call(context.Background(), name, args); err == nil {
 				t.Errorf("%s accepted id %q", name, id)
@@ -337,6 +340,7 @@ func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 			"blackbox_get_status": bbArgsOf(map[string]any{"id": bbTestID}),
 			"blackbox_get_series": bbSeriesArgs(nil),
 			"blackbox_get_events": bbEventsArgs(),
+			"blackbox_get_facts":  bbEventsArgs(),
 		} {
 			for _, a := range []json.RawMessage{args, json.RawMessage(`{}`), json.RawMessage(`{"nonsense":1}`)} {
 				_, err := b.call(context.Background(), tool, a)
@@ -714,7 +718,7 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			}
 		}
 	}
-	if len(names) != 4 || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_coverage"] {
+	if len(names) != 5 || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.

@@ -141,6 +141,9 @@ type simRec struct {
 	// IIS adds the IIS request-log rows (three sites) and the http queue rows (three pools) to every sample, with one
 	// stretch of each state the charts can show (see simIISRows).
 	IIS bool
+	// Facts, when set, gives the server facts block of a sample (called for every sample; return nil for none). The real
+	// recorder reads them once an hour, so a demo returns them only on the hour.
+	Facts func(time.Time) *blackbox.FactsGroup
 }
 
 func f64(v float64) *float64 { return &v }
@@ -190,6 +193,9 @@ func (r simRec) build() *simBB {
 		if r.IIS {
 			s.IISLog = simIISRows(r, t, step, seq == 1)
 			s.HTTP = simHTTPRows(r.Start.UTC().Truncate(time.Second), t, step)
+		}
+		if r.Facts != nil {
+			s.Facts = r.Facts(t)
 		}
 		top, share := "System", 1.0
 		if c > 80 && r.Busy != "" {
