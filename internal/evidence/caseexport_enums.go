@@ -570,7 +570,8 @@ var (
 		"Microsoft-Windows-Time-Service", "Microsoft-Windows-Kernel-Processor-Power", "Microsoft-Windows-WHEA-Logger",
 		"Microsoft-Windows-DNS-Client", "NETLOGON",
 		"storvsc", "storahci", "stornvme", "LSI_SAS", "LSI_SAS2", "LSI_SAS3", "pvscsi", "iaStorA", "iaStorAC", "iaStorAVC", "iaStorV",
-		"megasas", "HpCISSs2", "smartpqi", "vmscsi", "ql2300", "vhdmp", "HpAHCIsr", "amd_sata", "viostor")
+		"megasas", "HpCISSs2", "smartpqi", "vmscsi", "ql2300", "vhdmp", "HpAHCIsr", "amd_sata", "viostor",
+		"megasas2i", "megasas35", "HpSAMD", "vioscsi")
 	// redisRoles: redis.log M/S/C/X, and INFO role ("slave" is written as "replica").
 	redisRoles = fold("master", "replica", "child", "sentinel")
 	// redisLogFamilies refines a redis.log kind; W2-i writes "other" for a line

@@ -567,7 +567,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		// The source and meaning come from the recorder's fixed table (looked up by code here, not taken from the answer's text).
 		src, mean := "-", ""
 		if e.Provider > 0 && e.Provider < 256 && e.EventID >= 0 && e.EventID <= math.MaxUint16 {
-			if n := blackbox.EventProviderName(uint8(e.Provider)); n != "" {
+			if n := blackbox.EventProviderLabel(uint8(e.Provider)); n != "" { // a name, or the fixed word of an unlisted or unread source
 				src, mean = n, blackbox.EventMeaning(uint8(e.Provider), uint32(e.EventID)) // #nosec G115 -- bounded to 0..65535 just above
 			}
 		}
