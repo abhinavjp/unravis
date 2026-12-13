@@ -48,6 +48,12 @@ assert.ok(rules(check({ rc: 5, exe: W('a2.exe', 'Save this connection Use my own
   backlogPath: W('B2.md', '- [x] **BL-8001** [Must, rc.5] SQL flow. Merged: PR 1\n'), screensPath: '/nonexistent', commits: new Map([['BL-8001', [{ code: 0, inSubject: true }]]]) })).includes('S2:BL-8001'),
   'a docs-only commit naming the id is not an implementation');
 
+// 5. a regression: something delivered earlier (recorded in shipped-markers.json) is gone from the new binary
+const shipped = W('shipped.json', JSON.stringify({ items: [{ id: 'BL-7001', markers: ['Auto update is on'] }] }));
+const sw = (exe) => check({ rc: 5, exe: W('s.exe', exe), scopePath: W('ss.json', JSON.stringify({ 'rc.5': { items: [], deferrals: [] } })), backlogPath: W('Bs.md', ''), screensPath: '/nonexistent', commits: new Map(), shippedPath: shipped });
+assert.deepEqual(sw('xx Auto update is on xx'), [], 'a delivered marker still present passes');
+assert.ok(rules(sw('xx nothing xx')).includes('S8:BL-7001'), 'a delivered marker that vanished fails S8');
+
 // the BL-1089 regression: the real rc.91 scope against a binary that has none of its markers (rc.90) fails, naming the item
 import { readFileSync } from 'node:fs';
 const real = JSON.parse(readFileSync('docs/requirements/rc-scope.json', 'utf8'));
