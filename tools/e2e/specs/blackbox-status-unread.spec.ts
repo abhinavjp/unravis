@@ -15,7 +15,8 @@ for (const size of SIZES) {
 
       test(`BL-1125 rc.90 ${kind}: never set up shows Not set up, and Set up opens the ${kind === 'redis' ? 'Redis wizard' : 'Connect pop-up'} (${size.name})`, async ({ page }) => {
         const world = await stubWorld(page, kind, { ok: true });
-        world.patch = { [kind + 'State']: 'unknown', settings: { name: 'web-a', targets: [] } };
+        // A Mongo that was never set up has no saved login and no accepted remote; wasSetUp() (web/src/lib/blackboxStatus.ts) counts either as set up, and the shared stub world defaults mongoHasCredential to true.
+        world.patch = { [kind + 'State']: 'unknown', settings: { name: 'web-a', targets: [] }, ...(kind === 'mongo' ? { mongoHasCredential: false, mongoAcceptedRemote: null } : {}) };
         const pop = await openStatus(page, 'web-a');
         const card = pop.locator(`[data-card="${kind}"]`);
         await expect(card).toContainText('Not set up');
@@ -34,8 +35,9 @@ for (const size of SIZES) {
         world.patch = { [kind + 'State']: 'unknown', settings: SET_UP_SETTINGS };
         let checks = 0;
         await page.route(`**/api/blackbox/this-pc/${kind}/check`, async (route) => {
-          checks++;
           await route.fulfill({ json: { ...await thisPcOf(route), [kind + 'State']: 'unknown' } });
+          // Count only after the answer is sent, so the test cannot end (and close the page) while this handler is still fetching.
+          checks++;
         });
         const pop = await openStatus(page, 'web-a');
         const card = pop.locator(`[data-card="${kind}"]`);
@@ -48,6 +50,8 @@ for (const size of SIZES) {
         const area = await openArea(pop, kind);
         await area.getByRole('button', { name: 'Check again', exact: true }).click();
         await expect.poll(() => checks).toBeGreaterThan(0);
+        // The check answered unknown again, so the card still says No report. The opened card replaces the overview, so read its chip (BlackboxStatusLead.svelte) in the same pop-up.
+        await expect(area.locator('.d-title')).toContainText('No report');
       });
 
       test(`BL-1125 rc.90 ${kind}: a saved login but state unknown shows No report (${size.name})`, async ({ page }) => {

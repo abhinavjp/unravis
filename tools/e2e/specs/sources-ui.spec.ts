@@ -264,6 +264,10 @@ test('SRC-12a: pressing Enter in the Password box adds the databases when the Ad
   await form.locator('#source-account').fill('qa_user');
   const password = form.getByLabel('Password', { exact: true }); // by label (the input is now #source-cred), so the id may change
   await password.fill('not-a-real-password');
+  // The tested connection is keyed on address, account, password and the other connection fields (connectionSignature in appState.svelte.ts), so typing the
+  // account and password above made the earlier test stale and Add stays disabled. Run the same steps as SRC-12 again for these credentials: test, pick the database.
+  await form.getByRole('button', { name: 'Test connection' }).click();
+  await form.getByRole('checkbox', { name: 'payroll_audit' }).check();
   // Add is disabled while the collection is empty, and then Enter must not add anything (a disabled button took no Enter before either).
   await form.locator('#source-collection').fill('');
   await expect(add).toBeDisabled();

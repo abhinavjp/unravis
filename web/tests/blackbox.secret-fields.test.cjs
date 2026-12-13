@@ -26,7 +26,7 @@ const attr = (tag, name) => { const m = new RegExp('\\s' + name + '=(?:"([^"]*)"
 const passwordInputs = (src) => inputs(src).filter((t) => /\stype="password"/.test(t) || /\stype=\{[^}]*'password'[^}]*\}/.test(t));
 
 // Explicit lists. A file with a password input must be in exactly one of them, so a new database form cannot slip through unchecked.
-// DATABASE: every password input here must be type=password, autocomplete="new-password", name db-secret-* or none, no password/user in id/name.
+// DATABASE: every password input here must be type=password, autocomplete="new-password", name db-cred-* or none, no password/user in id/name.
 // Field (BlackboxStatusField) is the shared box of BlackboxStatusSqlSetup/DbChange/Guide; those files hold no raw <input>, so Field covers them.
 const DATABASE = ['BlackboxStatusField.svelte', 'BlackboxStatusSqlSetup.svelte', 'BlackboxStatusDbChange.svelte', 'BlackboxStatusGuide.svelte', 'ConnectionsDrawer.svelte', 'BlackboxRedisConnect.svelte', 'blackboxCheck/ConnectionsSection.svelte', 'blackboxCheck/SetupCheck.svelte', 'blackboxCheck/CheckConnection.svelte', 'wizard/MongoConnectFields.svelte', 'wizard/SqlServerForm.svelte', 'sources/SqlConnectionForm.svelte', 'wizard/RedisCaseCard.svelte'];
 // NON-DATABASE: password boxes that are not database passwords, and why each is exempt.
@@ -99,8 +99,8 @@ test('BBC-15 every database password box (explicit list): type=password, new-pas
       checked++;
       const id = attr(tag, 'id'), nm = attr(tag, 'name');
       assert.equal(attr(tag, 'autocomplete'), 'new-password', name + ': ' + tag);
-      assert.ok(nm === undefined || /db-(?:cred|secret)-/.test(nm), name + ' needs a db-cred- (or, where not rendered by the e2e scan, db-secret-) name or none: ' + tag);
-      for (const v of [id, nm]) assert.ok(!v || !/password|user/i.test(v.replace(/db-(?:cred|secret)-/g, '')), name + ': ' + v);
+      assert.ok(nm === undefined || /db-cred-/.test(nm), name + ' needs a db-cred- (or, where not rendered by the e2e scan, db-cred-) name or none: ' + tag);
+      for (const v of [id, nm]) assert.ok(!v || !/password|user/i.test(v.replace(/db-cred-/g, '')), name + ': ' + v);
     }
     if (boxes.length) assert.ok(!/<form[\s>]/.test(src), name + ' wraps a database password box in a <form>');
   }
