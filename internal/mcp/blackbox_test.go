@@ -322,7 +322,7 @@ func TestBBMethodsAndBodies(t *testing.T) {
 			t.Errorf("series body has no %s: %v", k, sent)
 		}
 	}
-	if len(sent) != 4 || sent["width"] != float64(0) || sent["shape"] != nil {
+	if len(sent) != 5 || sent["rows"] != true || sent["width"] != float64(0) || sent["shape"] != nil { // the last series call is the events one, which asks for the rows (GAP-06)
 		t.Errorf("series body: %v", sent)
 	}
 }
@@ -419,7 +419,7 @@ func TestBlackboxBoundsAreRefusedBeforeAnyRequest(t *testing.T) {
 
 func TestBBGroupsAreTheRealSeriesGroups(t *testing.T) {
 	// From internal/server/blackbox_series.go: "host" for the core measurements, bbSeriesGroups, and bbDmvGroup. "processes" is this tool's own.
-	real := []string{"host", "http", "iis", "iisLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters"}
+	real := []string{"host", "http", "iis", "iisLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters", "volumes"}
 	if got := strings.Join(bbSeriesGroupNames, ","); got != strings.Join(real, ",")+",processes" {
 		t.Errorf("groups: %s", got)
 	}

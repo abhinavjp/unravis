@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "headline": "Server facts through the command line and AI tools",
+  "headline": "Server facts from the command line, AI tools",
   "highlights": [
     {
       "label": "Blackbox",
@@ -8,7 +8,7 @@
     }
   ],
   "changes": [
-    "New command unravis blackbox facts and AI tool blackbox_get_facts read the hourly server facts of a Blackbox in a window and list what changed.",
+    "The command unravis blackbox facts reads the hourly server facts of a Blackbox in a window and lists what changed.",
     "A certificate is shown by a short fingerprint and its end date, never its name."
   ]
 }

@@ -138,6 +138,7 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 		ASPNET:      &blackbox.ASPNETGroup{RequestsQueued: f64(0), RequestWaitTimeMs: f64(8)},
 		MemPressure: &blackbox.MemPressureGroup{HardFaultsPerSec: f64(2), PoolPagedBytes: u64(4096)},
 		VM:          &blackbox.VMGroup{StealPct: f64(0.1)},
+		Volumes:     []blackbox.VolumeFree{{D: "C", P: 40, F: 50 << 30}},
 		Dumps:       &blackbox.DumpsGroup{Dumps: []blackbox.DumpEntry{{Name: "w3wp.dmp", Size: 10, MTime: t}}},
 		IISLog: &blackbox.IISLogGroup{CoverSec: 30, Sites: []blackbox.IISLogSite{{
 			Name: "W3SVC1", SiteName: "Default Web Site",
@@ -167,7 +168,7 @@ func TestSeriesChartsEveryGroupAndNeverInventsValues(t *testing.T) {
 		"cpu", "memAvail", "memCommit", "diskQueue", "diskMs", "diskFreePct", "netInBps", "netOutBps",
 		"http.api.currentQueueSize", "iis.api.pingLatencyMs", "diskCpu.C:.readMs", "diskCpu.cpu.dpcPct", "diskCpu.cpu.utilityPct", "diskCpu.cpu.perfPct", "diskCpu.total.readMs", "diskCpu.total.writeMs",
 		"sqlHost.SQLEXPRESS.batchRequestsPerSec", "clr.w3wp.gen0Bytes", "proc10.w3wp.workingSet", "procIO.w3wp.ioReadBytesPerSec",
-		"tcp.retransmitsPerSec", "tcp.states.established", "tcp.states.time-wait", "aspnet.requestWaitTimeMs",
+		"volumes.C.p", "volumes.C.f", "tcp.retransmitsPerSec", "tcp.states.established", "tcp.states.time-wait", "aspnet.requestWaitTimeMs",
 		"memPressure.hardFaultsPerSec", "vm.stealPct", "events.level1",
 		"iisLog.W3SVC1.requests", "iisLog.W3SVC1.status5xx", "iisLog.W3SVC1.p95Ms", "iisLog.W3SVC1.maxMs", "iisLog.coverSec",
 	} {

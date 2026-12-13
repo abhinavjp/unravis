@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "headline": "Investigation timeline readable outside the screen",
+  "highlights": [
+    {
+      "label": "Timeline",
+      "text": "The investigation timeline is now readable from the command line and AI tools, not only the screen: the bars of each lane, the suspects with their colours and reasons, and the rows that line slow calls up with the events around them."
+    }
+  ],
+  "changes": ["New commands and AI tool to read the bars, the suspects and the timeline of a case, with a plain reason for every empty lane and for a timeline that is switched off."]
+}

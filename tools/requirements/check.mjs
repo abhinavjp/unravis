@@ -10,13 +10,14 @@
 //   S4 every deferral and every scope approval cites an owner message id (cmsg_...) so "approved" is never a claim.
 //   S0 the scope file exists and declares this rc at all (an undeclared scope is not an empty scope).
 //   S7 a backlog item ticked done for rc.N must be in the scope with markers, and a scope item's `absent` strings (a wrong default, a removed option) must NOT be in the artifact.
+//   S8 regression ratchet: every marker in docs/requirements/shipped-markers.json (features already delivered and seen in a real build) must still be in the artifact; a delivered feature cannot silently disappear.
 //   S5 prototype coverage may not fall below docs/requirements/screens.json baselines; mustHave strings must be present.
 import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { blCommits, parseBacklog, git } from './lib/sources.mjs';
 import { coverage, loadHaystack } from './proto-coverage.mjs';
 
-export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, requireArtifact = false, only = null }) {
+export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, requireArtifact = false, only = null, shippedPath = 'docs/requirements/shipped-markers.json' }) {
   const problems = [];
   const on = r => !only || only.includes(r);
   const scopeAll = existsSync(scopePath) ? JSON.parse(readFileSync(scopePath, 'utf8')) : {};
@@ -54,6 +55,9 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
     }
     if (!(i.markers ?? []).length && i.kind !== 'doc') problems.push({ rule: 'S3', id: i.id, msg: `${i.id} has no markers: say which UI string, CLI verb or route proves it shipped` });
   }
+  // S8
+  if (on('S8') && hay && existsSync(shippedPath)) for (const i of JSON.parse(readFileSync(shippedPath, 'utf8')).items ?? []) for (const m of i.markers ?? [])
+    if (!hay.includes(m.toLowerCase().replace(/\s+/g, ' '))) problems.push({ rule: 'S8', id: i.id, msg: `${i.id}: "${m}" shipped before and is no longer in the built artifact (a regression of delivered work)` });
   // S5
   if (on('S5') && hay && existsSync(screensPath)) for (const s of JSON.parse(readFileSync(screensPath, 'utf8')).screens ?? []) {
     if (!existsSync(s.prototype)) { problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: prototype file ${s.prototype} is missing` }); continue; }
@@ -68,7 +72,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const a = process.argv.slice(2); const g = (k, d) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   const rcArg = g('--rc'); const rc = rcArg === 'auto' ? Math.max(0, ...git('tag', '--list', 'v0.1.0-rc.*').split('\n').map(t => Number(t.split('rc.')[1])).filter(Number.isFinite)) + 1 : Number(rcArg); if (!rc) { console.error('usage: check.mjs --rc <n> [--exe <unravis.exe>] [--scope file] [--backlog file] [--screens file] [--ref ref] [--only S1,S3] [--json]'); process.exit(2); }
   const only = g('--only') ? g('--only').split(',') : null;
-  const p = check({ rc, exe: g('--exe'), scopePath: g('--scope', 'docs/requirements/rc-scope.json'), ref: g('--ref', 'HEAD'), backlogPath: g('--backlog', 'docs/BACKLOG.md'), screensPath: g('--screens', 'docs/requirements/screens.json'), requireArtifact: a.includes('--require-artifact'), only });
+  const p = check({ rc, exe: g('--exe'), scopePath: g('--scope', 'docs/requirements/rc-scope.json'), ref: g('--ref', 'HEAD'), backlogPath: g('--backlog', 'docs/BACKLOG.md'), shippedPath: g('--shipped', 'docs/requirements/shipped-markers.json'), screensPath: g('--screens', 'docs/requirements/screens.json'), requireArtifact: a.includes('--require-artifact'), only });
   if (a.includes('--json')) console.log(JSON.stringify(p, null, 1)); else for (const x of p) console.error(`${x.rule} ${x.msg}`);
   console.log(p.length ? `rc.${rc} scope check FAILED: ${p.length} problem(s)` : `rc.${rc} scope check passed`);
   process.exit(p.length ? 1 : 0);

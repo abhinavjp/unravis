@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -78,11 +79,13 @@ func TestBlackboxFactsRouteSaysWhenNoFactsWereRecordedAndRefusesBadInput(t *test
 	if !ans.Missing || ans.Facts.Latest != nil || ans.Notice == "" || ans.Facts.Changes == nil {
 		t.Errorf("answer = %+v", ans)
 	}
+	// The route key is written whole ("POST /api/blackbox/{id}/facts") so the route matrix sees this test prove it.
+	factsPath := strings.TrimPrefix(fmt.Sprintf("POST /api/blackbox/%s/facts", it.ID), "POST ")
 	for name, body := range map[string]string{
 		"empty": `{}`, "end before start": `{"start":"2026-12-02T00:00:00Z","end":"2026-12-01T00:00:00Z"}`,
 		"over 7 days": `{"start":"2026-12-01T00:00:00Z","end":"2026-12-20T00:00:00Z"}`,
 	} {
-		if r := b.post("/api/blackbox/"+it.ID+"/facts", body); r.Code != http.StatusBadRequest {
+		if r := b.post(factsPath, body); r.Code != http.StatusBadRequest {
 			t.Errorf("%s = %d", name, r.Code)
 		}
 	}

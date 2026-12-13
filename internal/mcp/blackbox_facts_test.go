@@ -17,7 +17,7 @@ func (f *bbFake) factsAnswer() map[string]any {
 		"facts": map[string]any{
 			"readings": 2,
 			"latest": map[string]any{
-				"t": "2026-12-01T10:30:00Z", "os": "Windows Server‮ 2019\x07", "iis": "10.0", "zone": "GMT Standard Time", "dotNetRelease": 528049,
+				"t": "2026-12-01T10:30:00Z", "os": "Windows Server\u202e 2019\x07", "iis": "10.0", "zone": "GMT Standard Time", "dotNetRelease": 528049,
 				"pendingReboot": true, "bootTime": "2026-12-01T10:05:00Z", "subject": "CN=PLANTED-SUBJECT",
 				"sql":          []any{map[string]any{"instance": "MSSQLSERVER", "version": "16.0.1000.6"}},
 				"services":     []any{map[string]any{"name": "W3SVC", "state": "running", "start": "auto"}},
@@ -61,7 +61,7 @@ func TestBlackboxFactsAnswersLatestAndChanges(t *testing.T) {
 	if out.ID != bbTestID || out.TimeZone != "UTC" || out.Readings != 2 || !out.Latest.PendingReboot || len(out.Latest.Certificates) != 1 || out.Latest.Certificates[0].State != "ends-soon" {
 		t.Errorf("answer = %s", raw)
 	}
-	if strings.ContainsAny(out.Latest.OS, "‮\x07") {
+	if strings.ContainsAny(out.Latest.OS, "\u202e\x07") {
 		t.Errorf("control and direction characters kept in %q", out.Latest.OS)
 	}
 	if len(out.Changes) != 2 || !strings.HasPrefix(out.Changes[0].RecordID, bbTestID+":fact:2026-12-01T10:30:00Z:") || out.Changes[0].RecordID == out.Changes[1].RecordID {

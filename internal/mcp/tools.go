@@ -387,8 +387,12 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.casesList(ctx, raw)
 	case "cases_show":
 		return b.casesShow(ctx, raw)
+	case "cases_lanes":
+		return b.casesLanes(ctx, raw)
 	case "audit_get_call_trace":
 		return b.auditGetCallTrace(ctx, raw)
+	case "cases_timeline":
+		return b.casesTimeline(ctx, raw)
 	case "ops_blackbox":
 		return b.opsBlackbox(ctx, raw)
 	case "ops_coverage":

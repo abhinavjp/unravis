@@ -27,11 +27,15 @@ export function blCommits(ref, rcMap) {
   const m = new Map();
   for (const rec of out) {
     const [head, filesRaw = ''] = rec.split('\x03'); const [sha, date, subject, body = ''] = head.split('\x02');
-    const files = filesRaw.split('\n').map(x => x.trim()).filter(Boolean);
+    let files = filesRaw.split('\n').map(x => x.trim()).filter(Boolean);
+    const idRe = /\bBL-(?:[A-Z]+-)?\d+[a-z]?(?:\.\d+)?\b/g;
+    // A pull-request merge commit carries the PR title in its body and no file list: credit the id with what the PR changed (first parent to merge).
+    const isPrMerge = /^Merge pull request #\d+/.test(subject) && !files.length && idRe.test(body); idRe.lastIndex = 0;
+    if (isPrMerge) { try { files = git('diff', '--name-only', `${sha}^1`, sha).split('\n').map(x => x.trim()).filter(Boolean); } catch { /* keep empty */ } }
     const code = files.filter(f => !/^(docs\/|\.forge\/|\.claude\/|README|CLAUDE\.md|NOTICE|MCP\.md|START-HERE)/.test(f) && !/(^|\/)test[^/]*\.|_test\.go|\.spec\.ts|testdata\//.test(f)).length;
     const tests = files.filter(f => /_test\.go|\.spec\.ts|\.test\.|(^|\/)test-[^/]*\.mjs|testdata\//.test(f)).length;
-    const ids = new Set((`${subject}\n${body}`).match(/\bBL-\d+(?:\.\d+)?\b/g) ?? []);
-    for (const id of ids) { if (!m.has(id)) m.set(id, []); m.get(id).push({ sha, subject, date, rc: rcMap.get(sha), code, tests, files: files.length, fileList: files.slice(0, 40), inSubject: subject.includes(id) }); }
+    const ids = new Set((`${subject}\n${body}`).match(idRe) ?? []);
+    for (const id of ids) { if (!m.has(id)) m.set(id, []); m.get(id).push({ sha, subject, date, rc: rcMap.get(sha), code, tests, files: files.length, fileList: files.slice(0, 40), inSubject: subject.includes(id) || isPrMerge }); }
   }
   return m;
 }
