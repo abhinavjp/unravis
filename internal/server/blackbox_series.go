@@ -318,7 +318,7 @@ func (b *bbBuckets) walk(prefix string, t time.Time, v any) {
 				// The free space of a fixed volume, keyed by its drive letter (GAP-18, BL-1056): volumes.C.p is the free percent,
 				// volumes.C.f the free bytes. The letter is written by the monitored host, so it must be one letter and nothing else.
 				d, _ := obj["d"].(string)
-				if len(d) != 1 || !(d[0] >= 'A' && d[0] <= 'Z' || d[0] >= 'a' && d[0] <= 'z') {
+				if len(d) != 1 || (d[0] < 'A' || d[0] > 'Z' && d[0] < 'a' || d[0] > 'z') {
 					continue
 				}
 				letter := strings.ToUpper(d)
