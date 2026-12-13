@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -55,9 +56,10 @@ func sqlKB(v *float64) *float64 {
 
 // sqlHostExtraCounters are the PK-COUNTERS C22 additions, read with the same per-instance source as the thirteen (no SQL
 // login, no new query: each instance's existing PDH query gets these handles too, 11 per instance). They are not picker
-// rows (the approved picker shows the thirteen): they are read whenever sql.hostCounters is absent, which is every starting
-// point, and when sql.hostCounters lists them by name. A custom tick list that does not name them leaves them out, so an
-// owner who narrowed the counters is not given more. Names and units from Microsoft Learn (2026-12-13):
+// rows (the approved picker shows the thirteen), so an owner cannot tick them there: they are always read (review R-22),
+// whether sql.hostCounters is absent or lists the owner's ticks of the thirteen, unless that list names one as off with
+// "no" and the field name with a capital first letter (for example noLazyWritesPerSec). A list that ticks nothing (empty,
+// or only unknown names) still reads nothing. Names and units from Microsoft Learn (2026-12-13):
 // SQL Statistics https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-sql-statistics-object
 // General Statistics https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-general-statistics-object
 // Plan Cache (has _Total) https://learn.microsoft.com/sql/relational-databases/performance-monitor/sql-server-plan-cache-object
@@ -123,9 +125,10 @@ func buildSQLHostTargets(prefixes []string, counters []sqlHostCounter) (paths []
 	return paths, specs, targets
 }
 
-// selectSQLHostCounters is the counters to read: all thirteen and the PK-COUNTERS extras unless sql.hostCounters narrows them. A
-// name no counter has is ignored, so a stale list can never add a path; an empty result means there is nothing to read. Order is
-// the tables', not the list's.
+// selectSQLHostCounters is the counters to read: all thirteen and the PK-COUNTERS extras unless sql.hostCounters narrows them.
+// The list narrows the thirteen (the picker's ticks); the extras are always read unless the list names one as off
+// (sqlHostCounterOff), and a list that selects nothing (empty, or only unknown names or off words) reads nothing (R-22). A name no counter has is ignored, so a stale list can never add a
+// path; an empty result means there is nothing to read. Order is the tables', not the list's.
 func selectSQLHostCounters(c Config) []sqlHostCounter {
 	fields, restricted := c.SQLHostCounterFields()
 	all := append(slices.Clip(sqlHostCounters), sqlHostExtraCounters...)
@@ -133,12 +136,50 @@ func selectSQLHostCounters(c Config) []sqlHostCounter {
 		return all
 	}
 	var out []sqlHostCounter
-	for _, k := range all {
+	for _, k := range sqlHostCounters {
 		if slices.Contains(fields, k.field) {
 			out = append(out, k)
 		}
 	}
+	named := len(out) > 0
+	for _, k := range sqlHostExtraCounters {
+		named = named || slices.Contains(fields, k.field)
+	}
+	if !named {
+		return nil // the owner ticked none (an empty list, or only names no counter has, or only off words)
+	}
+	for _, k := range sqlHostExtraCounters {
+		if !slices.Contains(fields, sqlHostCounterOff(k.field)) {
+			out = append(out, k)
+		}
+	}
 	return out
+}
+
+// sqlHostCounterOff is the sql.hostCounters word that leaves an added counter out: "no" and the field with a capital first
+// letter (lazyWritesPerSec -> noLazyWritesPerSec). It passes the list's name check, so no new setting is needed.
+func sqlHostCounterOff(field string) string {
+	if field == "" {
+		return ""
+	}
+	return "no" + strings.ToUpper(field[:1]) + field[1:]
+}
+
+// SQLHostExtraCounterNames is the sqlHost field names of the added counters (PK-COUNTERS C22) that are read unless
+// sql.hostCounters names them as off (no<Field>), in the order the recorder reads them.
+func SQLHostExtraCounterNames() []string {
+	names := make([]string, 0, len(sqlHostExtraCounters))
+	for _, c := range sqlHostExtraCounters {
+		names = append(names, c.field)
+	}
+	return names
+}
+
+// SQLHostCountersNote says how sql.hostCounters selects the sqlHost counters, for the CLI and MCP help (R-22).
+func SQLHostCountersNote() string {
+	return "sqlHost holds the SQL Server counters read without a SQL login: the thirteen the owner can tick (sql.hostCounters narrows them; a list that ticks none reads nothing) " +
+		"and " + strconv.Itoa(len(sqlHostExtraCounters)) + " added ones (" + strings.Join(SQLHostExtraCounterNames(), ", ") + "), which are always read unless sql.hostCounters names one as off, " +
+		"for example noLazyWritesPerSec."
 }
 
 // sqlHostMultiSource aggregates several per-instance counter sources into one

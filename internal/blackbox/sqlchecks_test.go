@@ -194,7 +194,7 @@ func TestBBCK4CustomWithEveryExtraEqualsEverything(t *testing.T) {
 	for _, c := range sqlHostCounters {
 		fields = append(fields, c.field)
 	}
-	if got := counterFields(selectSQLHostCounters(Config{SQL: &SQLSettings{HostCounters: fields}})); !slices.Equal(got, fields) {
+	if got := counterFields(selectSQLHostCounters(Config{SQL: &SQLSettings{HostCounters: fields}})); !slices.Equal(got, counterFields(selectSQLHostCounters(Config{}))) {
 		t.Fatalf("all 13 named differs from absent: %v", got)
 	}
 	t.Logf("effective counts: Everything %d extra checks + 2 file samplers; Custom with every extra %d extra checks + 2 file samplers; 13 counters",
@@ -290,7 +290,8 @@ func TestBBCK4HostAllowListBuildsExactlyTheChosenPaths(t *testing.T) {
 		t.Fatalf("absent hostCounters built %d paths, want 48 (24 x 2 instances)", len(got))
 	}
 
-	// Two chosen: 2 paths per instance = 4, and they are the right ones.
+	// Two chosen: 2 paths per instance = 4, and they are the right ones, plus the 11 added counters per instance, which the
+	// picker cannot show and which stay on unless named off (R-22).
 	rec.asked = nil
 	two := Config{SQL: &SQLSettings{HostCounters: ptrList("lockWaitsPerSec", "userConnections", "notACounter")}}
 	if _, err := build(two); err != nil {
@@ -301,6 +302,11 @@ func TestBBCK4HostAllowListBuildsExactlyTheChosenPaths(t *testing.T) {
 		sqlHostPath("SQLServer:", "Locks", "_Total", "Lock Waits/sec"),
 		sqlHostPath("MSSQL$PAYROLL:", "General Statistics", "", "User Connections"),
 		sqlHostPath("MSSQL$PAYROLL:", "Locks", "_Total", "Lock Waits/sec"),
+	}
+	for _, prefix := range []string{"SQLServer:", "MSSQL$PAYROLL:"} {
+		for _, c := range sqlHostExtraCounters {
+			want = append(want, sqlHostPath(prefix, c.object, c.instance, c.counter))
+		}
 	}
 	sort.Strings(want)
 	if got := paths(); !slices.Equal(got, want) {
@@ -321,8 +327,8 @@ func TestBBCK4HostAllowListBuildsExactlyTheChosenPaths(t *testing.T) {
 		}
 	}
 
-	// Fewer ticks never means more paths.
-	prev := 27
+	// Fewer ticks never means more paths (the 11 added counters stay while any is ticked).
+	prev := 2*(13+len(sqlHostExtraCounters)) + 1
 	for n := 13; n >= 0; n-- {
 		var chosen []string
 		for _, c := range sqlHostCounters[:n] {
@@ -331,7 +337,11 @@ func TestBBCK4HostAllowListBuildsExactlyTheChosenPaths(t *testing.T) {
 		rec.asked = nil
 		_, _ = build(Config{SQL: &SQLSettings{HostCounters: append(ptrList(), chosen...)}})
 		got := len(paths())
-		if got != 2*n || got >= prev {
+		want := 2 * (n + len(sqlHostExtraCounters))
+		if n == 0 {
+			want = 0
+		}
+		if got != want || got >= prev {
 			t.Errorf("%d counters ticked built %d paths (previous %d)", n, got, prev)
 		}
 		prev = got

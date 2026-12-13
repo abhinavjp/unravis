@@ -212,7 +212,7 @@ At every sample (`intervalSeconds`, 15 by default) it writes one line. Most sour
 - Web and network: HTTP queues, IIS, ASP.NET, TCP connections and resets, and the processes holding the most TCP sockets (process id, how many sockets, and how many of them are waiting or established; never a name or an address).
 - Runtime and programs: .NET memory and threads, CPU, memory and IO of the programs you watch (`targets`), and selected Windows events.
 - Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), boot time and network link speeds, and VM counters on a virtual machine.
-- SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above.
+- SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above. The host counters (`sqlHost`) are the thirteen you can tick in the SQL counter list (saved as `sql.hostCounters`) and eleven added ones that the list does not show: `attentionsPerSec`, `loginsPerSec`, `logoutsPerSec`, `planCachePages`, `logUsedBytes`, `logSizeBytes`, `versionStoreBytes`, `tempdbFreeBytes`, `targetServerMemoryBytes`, `totalServerMemoryBytes` and `lazyWritesPerSec`. The added ones are always read, also when you saved your own ticks, unless `sql.hostCounters` names one as off: `no` and the name with a capital first letter, for example `noLazyWritesPerSec`. A list that ticks none of the counters reads none of them.
 - Redis and MongoDB, when you set them up. A remote MongoDB requires explicit acceptance for its exact address. Both need a read-only login.
 - Extra Windows counters and extra paths that you add yourself in `counters` and `paths`.
 
