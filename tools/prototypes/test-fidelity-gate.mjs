@@ -11,13 +11,14 @@ import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
 import { captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
 import { entryFailureText, runPath, withPageRetry } from './gate/driver.mjs';
-import { crawlKey } from './gate/enumerate.mjs';
+import { crawlKey, depthFor, depthLimit } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
 import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
   seedVerdicts, takeReused } from './gate/incremental.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
+import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
 
 const protoPath = 'tools/prototypes/testdata/gate-dialog.html';
@@ -108,6 +109,48 @@ test('crawl keys ignore theme and fixture property order', () => {
     crawlKey({ theme: 'light', data: 'real', who: 'pc' }, steps));
   assert.notEqual(crawlKey({ who: 'other', data: 'real' }, steps), crawlKey({ who: 'pc', data: 'real' }, steps));
   assert.notEqual(crawlKey({ who: 'pc', data: 'real' }), crawlKey({ who: 'pc', data: 'real' }, steps));
+});
+
+test('Encryption fields have form scripts with valid, invalid and empty cases keyed to their ids', () => {
+  const scripts = blackboxHooks.formScripts;
+  for (const [key, label] of [['r-sn', 'Redis server name'], ['r-ca', 'Redis CA path'], ['m-ca', 'MongoDB CA path']]) {
+    const found = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, key));
+    assert.equal(found.length, 1, label + ' has exactly one script');
+    const { cases } = found[0];
+    assert.ok(cases.valid[key], label + ' valid is a value');
+    assert.ok(cases.invalid[key] && cases.invalid[key] !== cases.valid[key], label + ' invalid differs from valid');
+    assert.equal(cases.empty[key], '', label + ' empty is empty');
+  }
+  const [redis] = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, 'r-sn'));
+  assert.deepEqual(Object.keys(redis.cases.empty).sort(), ['r-ca', 'r-sn']);
+  const [mongo] = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, 'm-ca'));
+  assert.deepEqual(Object.keys(mongo.cases.empty), ['m-ca']);
+  // A key that is in no script is what the gate reports as "No form script fills this field".
+  const keys = new Set(scripts.flatMap(({ cases }) => Object.values(cases).flatMap(Object.keys)));
+  for (const key of ['r-port', 'r-usr', 'r-pw', 'm-uri', 'm-usr', 'm-pw', 'm-auth', 'r-sn', 'r-ca', 'm-ca']) assert.ok(keys.has(key), key);
+});
+
+test('the recording-settings path is enumerated for fixtures of this PC and still capped for the others', () => {
+  const pathLength = 8; // Open status, Set up recording, Start recording, Back, What to record Standard, Everything, Save and restart, What to record Everything.
+  const gate = { hooks: blackboxHooks };
+  assert.equal(depthLimit, 8);
+  const all = blackboxFixtures();
+  const raised = all.filter((fixture) => depthFor(gate, fixture) > depthLimit);
+  const kept = all.filter((fixture) => depthFor(gate, fixture) === depthLimit);
+  assert.ok(raised.length > 0 && kept.length > 0);
+  for (const fixture of raised) {
+    assert.equal(fixture.who, 'pc');
+    assert.equal(fixture.screen, 'status');
+    // The clicks on the last screen of the path are queued at depth pathLength + 1, which must be within the limit.
+    assert.ok(depthFor(gate, fixture) >= pathLength + 1);
+    assert.equal(depthFor(gate, fixture), recordingDepth);
+  }
+  for (const fixture of kept) assert.ok(fixture.who !== 'pc' || fixture.screen !== 'status');
+  // The hook only raises: a lower value or no hook leaves the default, and a caller's own limit is kept.
+  assert.equal(depthFor({ hooks: {} }, {}), depthLimit);
+  assert.equal(depthFor({ hooks: { depthFor: () => 3 } }, {}), depthLimit);
+  assert.equal(depthFor({ hooks: { depthFor: () => 12 } }, {}, 4), 12);
+  assert.equal(depthFor({ hooks: {} }, {}, 4), 4);
 });
 
 test('typed values and marked data digits do not split the crawl screen', () => {
