@@ -418,7 +418,7 @@ func TestPKReadBackWriterToFileLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = st.Close("test-end")
-	line, err := os.ReadFile(filepath.Join(dir, FileNameFor(smp.T)))
+	line, err := os.ReadFile(filepath.Clean(filepath.Join(dir, FileNameFor(smp.T)))) // the test's own temp folder
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestPKReadBackWriterToFileLine(t *testing.T) {
 		t.Fatalf("the line did not read back into the same fields: %s", line)
 	}
 	if os.Getenv("PK_UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(pkGolden, line, 0o644); err != nil {
+		if err := os.WriteFile(pkGolden, line, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
