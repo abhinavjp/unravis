@@ -41,3 +41,15 @@ func TestR08_HostSamplesCarryEventsCoreAndRecycles(t *testing.T) {
 		t.Fatalf("carried events %+v core %v", b.Events, b.MaxCorePct)
 	}
 }
+
+// Fresh review of R-08: when every round in the range was host-skipped, the events still reach the host lane, on a sample
+// with no time, so the gap check sees no host reading at all.
+func TestR08_EventsSurviveWhenEveryRoundIsHostSkipped(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	ev := blackbox.EventEntry{Channel: 1, Provider: blackbox.EventProviderCode("storvsc"), EventID: 129, Level: 3, Count: 1, T: t0}
+	in := []blackbox.Sample{{T: t0, Missing: []string{blackbox.MissingHostSlow}, Events: &blackbox.EventsGroup{Events: []blackbox.EventEntry{ev}}}}
+	out := hostSamples(in)
+	if len(out) != 1 || !out[0].T.IsZero() || out[0].CPU != nil || len(out[0].Events) != 1 || !out[0].Events[0].T.Equal(t0) {
+		t.Fatalf("samples %+v", out)
+	}
+}

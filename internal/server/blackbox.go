@@ -2022,6 +2022,10 @@ func hostSamples(in []blackbox.Sample) []investigate.HostSample {
 	if len(carried) > 0 && len(out) > 0 {
 		last := &out[len(out)-1]
 		last.Events = append(last.Events, carried...)
+	} else if len(carried) > 0 {
+		// Every round was host-skipped: keep the events on a sample with no time and no readings, so they still count (each
+		// event keeps its own time) while the gap check, which reads only sample times, still sees no host reading at all.
+		out = append(out, investigate.HostSample{Events: carried})
 	}
 	return out
 }
