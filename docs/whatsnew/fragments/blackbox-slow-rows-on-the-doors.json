@@ -2,7 +2,7 @@
   "schema": 1,
   "highlights": [
     {
-      "label": "Which Redis command or MongoDB operation was slow",
+      "label": "Which Redis or MongoDB call was slow",
       "text": "Blackbox events on the command line, AI tools and Code mode now list the slow Redis commands, Redis latency spikes and MongoDB operations of a window, longest first, so you can say which one was slow and for how long."
     }
   ],
