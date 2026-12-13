@@ -103,21 +103,37 @@ func TestDecodeSQLLineExtrasTruncatedAndEmpty(t *testing.T) {
 	}
 }
 
-// An hour of recorded lines, one of each extra kind, is read with no damaged line: the "some lines were damaged" note stays honest.
-func TestReadSQLSamplesExtrasAreNotCountedCorrupt(t *testing.T) {
+// An hour of recorded lines, one of each extra kind, is read with no damaged line: the "some lines were damaged" note stays honest. A plain
+// read checks every line and hands none of them back; a read that asks for the kinds gets them.
+func TestReadSQLSamplesExtrasAreNotCountedCorruptAndAreHeldBackUnlessAsked(t *testing.T) {
 	var body strings.Builder
 	n := 0
+	asked := map[string]bool{}
 	for kind, payload := range extraPayloads() {
 		body.WriteString(writerLine(t, kind, payload, false) + "\n")
 		n++
+		asked[kind] = true
 	}
+	body.WriteString(sqlLineAt(sqlT0.Add(time.Minute), "tempdb", `{"internalPages":1,"userPages":1}`))
 	f := &fakeSQLSource{files: map[string]string{SQLFileNameFor(sqlT0): body.String()}}
 	got, rep, err := ReadSQLSamples(context.Background(), f, sqlT0, sqlT0.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != n || rep.Corrupt != 0 || rep.Torn != 0 || rep.Lines != n {
-		t.Fatalf("read %d of %d, report %+v", len(got), n, rep)
+	if len(got) != 1 || got[0].Kind != "tempdb" || rep.Corrupt != 0 || rep.Torn != 0 || rep.Lines != n+1 {
+		t.Fatalf("plain read: %d samples, report %+v", len(got), rep)
+	}
+	got, rep, err = ReadSQLSamplesFor(context.Background(), f, sqlT0, sqlT0.Add(time.Hour), asked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != n+1 || rep.Corrupt != 0 || rep.Samples != n+1 {
+		t.Fatalf("asked read: %d samples of %d, report %+v", len(got), n+1, rep)
+	}
+	// Asking for one kind hands back that kind only.
+	got, _, _ = ReadSQLSamplesFor(context.Background(), f, sqlT0, sqlT0.Add(time.Hour), map[string]bool{"mem": true})
+	if len(got) != 2 {
+		t.Errorf("one kind asked for: %d samples", len(got))
 	}
 }
 

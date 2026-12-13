@@ -837,3 +837,52 @@ func TestBBStatusListCacheDropsOnANewToken(t *testing.T) {
 		t.Fatalf("a new token should drop the cache: %d requests", f.count())
 	}
 }
+
+// GAP-10 / BL-792: the sub-selectors of the SQL extras reach their lines after 60 other SQL lines, ask the app to draw them (sqlGroups) and
+// keep to their own family; the plain sqlDmv group asks for none.
+func TestBBSQLExtraSelectorsAskTheAppAndKeepToTheirFamily(t *testing.T) {
+	keys := []string{"sqlDmv.mem.processBytes", "sqlDmv.memClerks.MEMORYCLERK_SQLBUFFERPOOL.pagesBytes", "sqlDmv.grants.waiting", "sqlDmv.workers.runnable", "sqlDmv.perfBuffer.pageLifeExpectancy"}
+	for selector, want := range map[string][]string{
+		"sqlDmv.memory":     {keys[0], keys[1], keys[2]},
+		"sqlDmv.pressure":   {keys[3]},
+		"sqlDmv.perfBuffer": {keys[4]},
+	} {
+		f := newBBFake(t)
+		f.nLines, f.lineGroup = 60, "sqlDmv"
+		f.sqlKeys = keys
+		res, err := f.bridge().call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{selector}}))
+		if err != nil {
+			t.Fatalf("%s refused: %v", selector, err)
+		}
+		var got []string
+		for _, l := range bbRoundTrip(t, res)["lines"].([]any) {
+			got = append(got, l.(map[string]any)["key"].(string))
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("%s returned %v, want %v", selector, got, want)
+		}
+		var sent map[string]any
+		if err := json.Unmarshal([]byte(f.bodies["POST /api/blackbox/"+bbTestID+"/series"]), &sent); err != nil {
+			t.Fatal(err)
+		}
+		if g, _ := sent["sqlGroups"].([]any); len(g) != 1 || g[0] != selector {
+			t.Errorf("%s: the app was asked for %v", selector, sent["sqlGroups"])
+		}
+	}
+	// Plain sqlDmv asks the app for none and shows none of the extras lines, even when the app sends them.
+	f := newBBFake(t)
+	f.nLines, f.lineGroup = 2, "sqlDmv"
+	f.sqlKeys = keys
+	res, err := f.bridge().call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{"sqlDmv"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.bodies["POST /api/blackbox/"+bbTestID+"/series"], "sqlGroups") {
+		t.Errorf("plain sqlDmv sent sqlGroups: %s", f.bodies["POST /api/blackbox/"+bbTestID+"/series"])
+	}
+	for _, l := range bbRoundTrip(t, res)["lines"].([]any) {
+		if k := l.(map[string]any)["key"].(string); strings.HasPrefix(k, "sqlDmv.mem.") || strings.Contains(k, "perfBuffer") {
+			t.Errorf("plain sqlDmv shows %s", k)
+		}
+	}
+}

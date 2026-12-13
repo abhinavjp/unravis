@@ -2128,17 +2128,29 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 // host samples. It never fails the charts: a read that cannot be made (key refused, cancelled)
 // keeps the samples already read and sets Failed.
 // nil means the SQL part was not read at all.
-func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow) *bbSQLRead {
+//
+// extras names the sub-selectors of the SQL extras that were asked for (sqlDmv.memory and so on, already checked); only the samples of
+// those families are kept, the rest are read, checked and dropped.
+func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string) *bbSQLRead {
 	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	if err != nil {
 		return nil
 	}
-	ss, rep, err := blackbox.ReadSQLSamples(ctx, src, win.Start, win.End)
+	kinds, families := map[string]bool{}, map[string]bool{}
+	for _, sel := range extras {
+		for _, k := range blackbox.SQLExtraKindsOf(sel) {
+			kinds[k] = true
+		}
+		for _, f := range blackbox.SQLExtraFamilies(sel) {
+			families[f] = true
+		}
+	}
+	ss, rep, err := blackbox.ReadSQLSamplesFor(ctx, src, win.Start, win.End, kinds)
 	// A read that stopped early (timeout, cancel, key refused, throttled) keeps what was read and says so: the view then
 	// tells the person some points are missing instead of acting as if the server were older.
-	return &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil}
+	return &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil, Families: families}
 }
 
 func summarize(r blackbox.ReadReport) bbReadSummary {

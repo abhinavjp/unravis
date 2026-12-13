@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-13.1"
+_TABLE_REV = "2026-12-14.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -31,7 +31,9 @@ _PATTERNS = {
     "zone": r"(?=.{1,64}\Z)[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}",
 }
 _BLACKBOX_GROUPS = ("counters", "disk", "facts", "memory", "queries", "sessions", "sqlDmv", "sqlDmv.health",
-                    "sqlDmv.qhash", "waiting")
+                    "sqlDmv.qhash", "sqlDmv.memory", "sqlDmv.pressure", "sqlDmv.pools", "sqlDmv.agDetail",
+                    "sqlDmv.perfBuffer", "sqlDmv.perfMemory", "sqlDmv.perfActivity", "sqlDmv.perfLocking",
+                    "sqlDmv.perfDatabases", "waiting")
 _MAX_GROUPS = 4
 _LOG_KINDS = ("app", "crash", "setup", "blackbox", "ops-audit", "keeper-audit")
 _LOG_LEVELS = ("error", "warn", "info", "debug", "all")

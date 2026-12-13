@@ -51,8 +51,26 @@ var bbIDPattern = regexp.MustCompile(`^bb-[0-9a-f]{24}$`)
 var bbSeriesGroupNames = []string{"host", "http", "iis", "iisLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters", "volumes", "processes"}
 
 // SQL selectors use the existing series group and keep these lines reachable
-// even when other sqlDmv lines fill the reply limit.
-var bbSeriesSelectors = append(slices.Clone(bbSeriesGroupNames), "sqlDmv.health", "sqlDmv.qhash")
+// even when other sqlDmv lines fill the reply limit. The sub-selectors of the SQL extras (sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools,
+// sqlDmv.agDetail and the sqlDmv.perf* families, GAP-10) also ask the app to draw those lines: it draws none of them unless asked.
+var bbSeriesSelectors = append(append(slices.Clone(bbSeriesGroupNames), "sqlDmv.health", "sqlDmv.qhash"), blackbox.SQLExtraSelectors()...)
+
+// bbSQLExtraAsked lists the sub-selectors of the SQL extras that the asked groups name, in the order the app lists them.
+func bbSQLExtraAsked(set map[string]bool) []string {
+	var out []string
+	for _, sel := range blackbox.SQLExtraSelectors() {
+		if set[sel] {
+			out = append(out, sel)
+		}
+	}
+	return out
+}
+
+// bbSQLExtraSelected says whether a line of the SQL extras is one of those asked for.
+func bbSQLExtraSelected(set map[string]bool, key string) bool {
+	sel := blackbox.SQLExtraSelectorOf(key)
+	return sel != "" && set[sel]
+}
 
 // bbIISSiteSelector is the selector of one IIS site's request-log lines: iisLog.W3SVC<digits>, up to 9 digits. The tool's schema cannot hold
 // it in an enum, so the schema takes any text that starts with iisLog. (bbIISSchemaPattern) and bbGroupSet explains a wrong one in plain words.
@@ -547,6 +565,8 @@ type bbSeriesBody struct {
 	Points int       `json:"points"`
 	Width  int       `json:"width"`
 	Rows   bool      `json:"rows,omitempty"`
+	// SQLGroups asks the app to draw the lines of the SQL extras named by these sub-selectors (GAP-10).
+	SQLGroups []string `json:"sqlGroups,omitempty"`
 }
 
 // cleanText strips control and format characters from a string that came from the monitored host and caps it at 200 runes.
@@ -817,12 +837,12 @@ func (b *Bridge) bbArgs(raw json.RawMessage, target any) error {
 }
 
 func (b *Bridge) bbSeriesCall(ctx context.Context, id string, start, end time.Time, points int) (*bbSeriesIn, error) {
-	return b.bbSeriesCallRows(ctx, id, start, end, points, false)
+	return b.bbSeriesCallRows(ctx, id, start, end, points, false, nil)
 }
 
-func (b *Bridge) bbSeriesCallRows(ctx context.Context, id string, start, end time.Time, points int, rows bool) (*bbSeriesIn, error) {
+func (b *Bridge) bbSeriesCallRows(ctx context.Context, id string, start, end time.Time, points int, rows bool, sqlGroups []string) (*bbSeriesIn, error) {
 	var in bbSeriesIn
-	body := bbSeriesBody{Start: start.UTC(), End: end.UTC(), Points: points, Rows: rows}
+	body := bbSeriesBody{Start: start.UTC(), End: end.UTC(), Points: points, Rows: rows, SQLGroups: sqlGroups}
 	if err := b.bbRequest(ctx, opSeries, id, body, &in); err != nil {
 		return nil, err
 	}
@@ -867,7 +887,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	if err != nil {
 		return nil, err
 	}
-	in, err := b.bbSeriesCall(ctx, target.ID, start, end, points)
+	in, err := b.bbSeriesCallRows(ctx, target.ID, start, end, points, false, bbSQLExtraAsked(set))
 	if err != nil {
 		return nil, err
 	}
@@ -877,8 +897,11 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	chosen := make([]BlackboxLine, 0, len(in.Lines))
 	for _, l := range in.Lines {
 		sqlSelected := l.Group == "sqlDmv" && (set["sqlDmv.health"] && strings.HasPrefix(l.Key, "sqlDmv.health.") ||
-			set["sqlDmv.qhash"] && strings.HasPrefix(l.Key, "sqlDmv.qhash."))
+			set["sqlDmv.qhash"] && strings.HasPrefix(l.Key, "sqlDmv.qhash.") || bbSQLExtraSelected(set, l.Key))
 		selected := set[l.Group] || sqlSelected
+		if l.Group == "sqlDmv" && blackbox.SQLExtraSelectorOf(l.Key) != "" {
+			selected = bbSQLExtraSelected(set, l.Key) // an extras line is shown only for the sub-selector that owns it, never for plain sqlDmv
+		}
 		if l.Group == "iisLog" {
 			selected = bbIISSelected(set, l.Key)
 		}
@@ -899,7 +922,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	covers := make([]BlackboxCover, 0, len(in.Groups))
 	for _, c := range in.Groups {
-		if set[c.Group] || (c.Group == "sqlDmv" && (set["sqlDmv.health"] || set["sqlDmv.qhash"])) || (c.Group == "iisLog" && bbIISAnySite(set)) {
+		if set[c.Group] || (c.Group == "sqlDmv" && (set["sqlDmv.health"] || set["sqlDmv.qhash"] || len(bbSQLExtraAsked(set)) > 0)) || (c.Group == "iisLog" && bbIISAnySite(set)) {
 			c.Group = cleanText(c.Group)
 			covers = append(covers, c)
 		}
@@ -1058,7 +1081,7 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 	if err != nil {
 		return nil, err
 	}
-	in, err := b.bbSeriesCallRows(ctx, target.ID, start, end, 1, true)
+	in, err := b.bbSeriesCallRows(ctx, target.ID, start, end, 1, true, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1147,7 +1170,7 @@ func blackboxTools() []map[string]any {
 			object(map[string]any{"id": idSchema, "host": hostSchema, "area": map[string]any{"type": "string", "enum": areaEnum, "description": "Keep the card of one area only; leave out for every card. The headline still counts every card."}})},
 		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts}, processes[], processStarts[] {name, samples, first, last} (image names seen starting since the previous process read, with the processes group; a process that starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + blackbox.SQLHostCountersNote() + " " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End"), "points": map[string]any{"type": "integer", "minimum": 1, "maximum": bbMaxPoints, "description": "Number of points per line, 1 to 120 (default 60)."},
-				"groups": map[string]any{"type": "array", "items": groupItems, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return. " + bbIISLogDoc + " Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. " + bbHTTPDoc + " " + bbAppDoc + " processes adds the per-process lists."}}, "start", "end", "groups")},
+				"groups": map[string]any{"type": "array", "items": groupItems, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return. " + bbIISLogDoc + " Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. " + blackbox.SQLExtraHelp + " " + bbHTTPDoc + " " + bbAppDoc + " processes adds the per-process lists."}}, "start", "end", "groups")},
 		{"blackbox_get_events", "Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end, timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), slowCommands[] {recordId, t, command, durationMs} (Redis slow log, at most 50, longest first, never arguments), latencySpikes[] {recordId, event, t, lastMs, maxMs} (Redis, at most 50), mongoOperations[] {recordId, op, plan, secs, waiting, yields, firstSeen, lastSeen, samples} (MongoDB operations seen running 1 second or more, at most 50, never a namespace or query), rowCounts, rowsTruncated, dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind} (at most 100), hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\"}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End")}, "start", "end")},
 		{"blackbox_get_facts", "Live query. The server facts of one Blackbox, named by id or host: the newest reading in a window of at most 24 hours, and what changed between the readings (the server restarted, a restart is waiting, a service stopped or started, a certificate came or went, the .NET, IIS, SQL or OS version or the time zone changed). The recorder reads the facts once an hour and nothing new is collected, so a window of under two hours may hold one reading or none. Answer: id, hostName, start, end, timeZone, readings, latest {t, os, iis, zone, dotNetRelease, pendingReboot, bootTime, sql[] {instance, version}, services[] {name, state, start}, certificates[] {id, notAfter, daysLeft, state}, unread[]} (null when no reading is in the window), changes[] {recordId, t, what, name, from, to} (at most 200), changesMore, state, read, note. what is one of boot-time, pending-reboot, os, iis, time-zone, dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added, certificate-removed. A certificate is given by the first 8 characters of its fingerprint, its end date, the days left (negative once it ended) and a state (ok, ends-soon within 30 days, expired); the subject is never returned. Only the services of the stack are listed (IIS, SQL Server, Redis, MongoDB, Salt minion, the recorder, DTC). unread names the questions the recorder could not answer (for example access denied). " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T00:00:00Z\",\"end\":\"2026-12-02T00:00:00Z\"}. " + common,
