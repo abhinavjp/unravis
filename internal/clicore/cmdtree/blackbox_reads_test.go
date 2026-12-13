@@ -58,6 +58,8 @@ type bbDash struct {
 	hits  []string
 	body  map[string]string
 	serie map[string]any
+	// facts is the answer of the facts route (GAP-17).
+	facts map[string]any
 	// restarting (BL-1049), when set, is the restart state of the Blackbox on this PC.
 	restarting map[string]any
 	// mongoRemote (BL-1040), when set, is the this-PC mongoAcceptedRemote object.
@@ -100,7 +102,7 @@ func (d *bbDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	d.hits = append(d.hits, key)
 	d.body[key] = string(b)
-	items, serie, restarting := d.items, d.serie, d.restarting
+	items, serie, restarting, facts := d.items, d.serie, d.restarting, d.facts
 	d.mu.Unlock()
 	if restarting != nil {
 		restart := map[string]any{"state": "restarting", "label": "Applying your change", "tone": "idle"}
@@ -130,6 +132,12 @@ func (d *bbDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out = items[0]
 	case "POST /api/blackbox/" + bbCLIID + "/series":
 		out = serie
+	case "POST /api/blackbox/" + bbCLIID + "/facts":
+		if facts == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		out = facts
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		return

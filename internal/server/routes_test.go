@@ -186,6 +186,7 @@ var routeCases = []routeCase{
 	{"/api/blackbox/{id}/reveal-key", "/api/blackbox/bb-1/reveal-key", "POST"},
 	{"/api/blackbox/{id}/host-reading", "/api/blackbox/bb-1/host-reading", "POST"},
 	{"/api/blackbox/{id}/series", "/api/blackbox/bb-1/series", "POST"},
+	{"/api/blackbox/{id}/facts", "/api/blackbox/bb-1/facts", "POST"},
 	{"/api/blackbox/{id}", "/api/blackbox/bb-1", "DELETE"},
 	{"/api/servers", "/api/servers", "GET, POST"},
 	{"/api/servers/audit/verify", "/api/servers/audit/verify", "GET"},
