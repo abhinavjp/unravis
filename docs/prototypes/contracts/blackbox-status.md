@@ -40,4 +40,9 @@ Primary buttons: Open status, Check connection, Change the whole connection, Sav
 
 Data: status, settings and available fixes come from the recorder. The prototype's switches set up the equivalent browser fixtures for comparison.
 
+Amendments approved by nachi 13 Dec 2026 (the prototype now matches the built app):
+
+- Encryption rows: on a phone the Encryption option rows are at least 44 px tall, so the two single-line rows ("On, with my company's certificate file (CA file)" and the skip-the-check row) are 44 px. On a desktop they stay as before.
+- Restart state: while the recorder restarts, the Recorder screen shows the restart banner and the state table but not the "Start the Blackbox service" guide. The footer shows "Wait until the restart finishes" next to a disabled "Stop recorder" button. The guide still shows when the service is not running and nothing is restarting.
+
 Deviations: none approved. The paragraph that stood here (inline cards, Time zone before Files, Connections and recorder controls kept around the cards, a built-only sites card) was written by the builder, never approved by the owner, and caused strike D-2026-12-04-1 in docs/prototypes/drift/. The approved screen is the prototype: overview of eight cards in prototype order, one detail screen per card, sub-screens, nothing else inside the modal. Features the prototype does not show live outside the modal until the prototype is updated and approved.

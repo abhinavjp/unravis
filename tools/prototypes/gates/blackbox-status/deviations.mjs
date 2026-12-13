@@ -40,6 +40,40 @@ export const deviations = [
   },
 
   {
+    id: 'DEV-20', approved: true,
+    note: 'The "Check this PC" doctor buttons. The new doctor adds four buttons to the built status screen that the status prototype never drew: "Find out why" next to Open charts in the headline of the overview, "Check this PC" in the footer of the overview, "Not sure why? Check this PC" on the SQL Server screen, and "Not sure why it stopped? Check this PC" on the recorder screen when the recorder is not running. Only these four names, as a button and as a line of text, are covered; any other new or changed button or line is still a FAIL. Approved by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A): "record the Check this PC buttons as approved differences (deviations), same pattern as the 12 approved for the doctor; re-baseline under BL-1110 due 19 Dec". The prototype is to be redrawn under BL-1110 by 19 Dec 2026, and this entry goes away then.',
+    // The doctor buttons appear wherever the status screens appear. Nothing in the evidence shows them on the case guide.
+    scope: (state) => state.screenId !== 'case' && (state.fixture?.screen ?? 'status') === 'status',
+    kinds: ['controls in order', 'visible text lines'],
+    pattern: /^(\{"role":"button","name":"(Find out why|Not sure why\? Check this PC|Not sure why it stopped\? Check this PC|Check this PC)",[^{}]*\}|"(Find out why|Not sure why\? Check this PC|Not sure why it stopped\? Check this PC|Check this PC)")$/
+  },
+  {
+    id: 'DEV-21', approved: true,
+    note: 'What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the "quiet" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px "Show more" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026.',
+    after: ['DEV-20'],
+    scope: (state) => state.screenId !== 'case' && (state.fixture?.screen ?? 'status') === 'status',
+    kinds: ['element styles', 'picture'],
+    pattern: new RegExp('^(\\[null,null\\]|"(' + [
+      'div\\.hl-act\\[0\\] (flexWrap|justifyContent): [\\w-]+',
+      'div\\.hl-act\\[0\\] size: (128x40|250x40|311x44|311x124)',
+      'button\\.btn\\.quiet\\[[0-3]\\] (display|justifyContent): [\\w-]+',
+      'button\\.btn\\.quiet\\[[0-3]\\] size: \\d+x\\d+',
+      'button\\.btn\\[0\\] size: (303|311)x44',
+      '(div\\.hl-txt|h3#hl|p#hsub|p\\.ok-line|div\\.bad\\.headline)\\[0\\] size: \\d+x\\d+',
+      'div\\.good\\.headline\\[0\\] size: 358x(139|167)',
+      '(div\\.pop-foot|div\\.foot-row)\\[0\\] size: \\d+x\\d+',
+      'div\\.detail-wrap\\[0\\] size: (?!358x(3451|3274|3331|4014)")\\d+x\\d+',
+      'div\\.pop-body\\[0\\] size: (?!978x(714|462)")\\d+x\\d+'
+    ].join('|') + ')")$')
+  },
+  {
+    id: 'DEV-22', approved: true,
+    note: 'Covered as the knock-on layout of DEV-21: the button row in the overview headline (div.hl-act) is now a wrapping row everywhere, because the same change that added the doctor buttons made it one for every screen. On the overview of another server no new button is shown (there is no doctor button there), so DEV-20 never fires and DEV-21 never applies, yet the row’s style still differs (flexWrap and justifyContent). Only those four style entries are covered; sizes, colours and fonts are not. Approved through nachi’s DOC answer of 13 Dec 2026 09:18 UTC (DOC = A); decided by the coordinator session on 13 Dec 2026. Re-baseline under BL-1110 due 19 Dec 2026.',
+    scope: (state) => state.fixture?.who === 'other' && /^overview/.test(state.screenId),
+    kinds: ['element styles'],
+    pattern: /^"div\.hl-act\[0\] (flexWrap: (nowrap|wrap)|justifyContent: (normal|flex-end))"$/
+  },
+  {
     id: 'DEV-18', approved: true,
     note: 'Case screen on a phone (390 px): the built New case guide puts its own title, the three-step strip and the step heading above the Sources step, so the Save connection row starts below the first screen and has to be scrolled to. The prototype draws only the Sources step (the guide around it is not drawn), so its Save row is on the first screen. Only this one measurement differs; the Sources step itself (rail, tiles, Redis card, texts, sizes) matches. Approved by nachi on 6 Dec 2026 08:16 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM5WrjxopvgLhaxZjACeVEY9): approved.',
     scope: (state) => state.screenId === 'case' && String(state.viewport) === '390',

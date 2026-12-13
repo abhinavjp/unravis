@@ -20,6 +20,8 @@ import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from
 import { classify } from './gates/blackbox-status/deps.mjs';
 import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
+import { coverDeviations } from './gate/deviations.mjs';
+import { deviations as blackboxDeviations } from './gates/blackbox-status/deviations.mjs';
 
 const protoPath = 'tools/prototypes/testdata/gate-dialog.html';
 const gate = {
@@ -795,4 +797,91 @@ test('an entry failure always has non-empty text', async () => {
   const gate = { protoPath: 'x.html', hooks: { openBuilt: async () => { throw new Error(); } } };
   const result = await runPath(page, 'built', {}, [], { gate, builtUrl: 'http://localhost/', containerHints: [] });
   assert.equal(result.entryFailure, fallback);
+});
+
+// DEV-20 (the "Check this PC" doctor buttons) and DEV-21 (what they push around, only after DEV-20 covered something).
+const doctorGate = { deviations: blackboxDeviations };
+const doctorState = () => ({ screenId: 'overview', fixture: { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', drives: 'real', screen: 'status' }, viewport: '1440', theme: 'dark', path: [{ name: 'Open status: web' }] });
+const fail = (kind, proto, built) => ({ kind, severity: 'FAIL', proto, built });
+const button = (name) => ({ role: 'button', name, disabled: false, expanded: null, checked: null, selected: null });
+const doctorDiffs = (name = 'Find out why') => [
+  fail('controls in order', [], [button(name)]),
+  fail('visible text lines', [], [name]),
+  fail('element styles', ['div.hl-act[0] flexWrap: nowrap', 'div.hl-act[0] justifyContent: normal'], ['div.hl-act[0] flexWrap: wrap', 'div.hl-act[0] justifyContent: flex-end']),
+  fail('picture', null, null)
+];
+
+test('DEV-20 and DEV-21 cover the Find out why button, its knock-on style and the picture', () => {
+  const diffs = doctorDiffs();
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-20', 'DEV-21', 'DEV-21']);
+  assert.deepEqual([...used].sort(), ['DEV-20', 'DEV-21']);
+});
+
+test('an extra uncovered difference stays a FAIL while the doctor differences are covered', () => {
+  const diffs = [...doctorDiffs(), fail('element styles', ['details.lv-more[0] size: 304x44'], ['details.lv-more[0] size: 304x32'])];
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[4].severity, 'FAIL');
+  assert.equal(diffs[4].deviation, undefined);
+  assert.deepEqual(diffs.slice(0, 4).map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.ok(diffs.some((d) => d.severity === 'FAIL'), 'the state still fails overall');
+});
+
+test('a picture difference with no doctor control stays a FAIL', () => {
+  const diffs = [fail('picture', null, null), fail('element styles', ['div.hl-act[0] flexWrap: nowrap'], ['div.hl-act[0] flexWrap: wrap'])];
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL']);
+  assert.deepEqual(used, []);
+});
+
+test('a button with a different name is not covered by DEV-20, and so DEV-21 does not apply either', () => {
+  for (const name of ['Check this PCs', 'Find out why now', 'check this PC']) {
+    const diffs = doctorDiffs(name);
+    const used = coverDeviations(doctorGate, doctorState(), diffs);
+    assert.equal(diffs[0].severity, 'FAIL', name);
+    assert.equal(diffs[1].severity, 'FAIL', name);
+    assert.equal(diffs[3].severity, 'FAIL', name);
+    assert.deepEqual(used, [], name);
+  }
+});
+
+test('DEV-20 covers all four doctor buttons and not the case guide', () => {
+  for (const name of ['Find out why', 'Not sure why? Check this PC', 'Not sure why it stopped? Check this PC', 'Check this PC']) {
+    const diffs = [fail('controls in order', [], [button(name)]), fail('visible text lines', [], [name])];
+    coverDeviations(doctorGate, doctorState(), diffs);
+    assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-20'], name);
+  }
+  const diffs = [fail('visible text lines', [], ['Check this PC'])];
+  coverDeviations(doctorGate, { ...doctorState(), screenId: 'case' }, diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+});
+
+// DEV-22: the same wrapping button row on the overview of another server, where no doctor button is shown.
+const rowStyle = () => fail('element styles', ['div.hl-act[0] flexWrap: nowrap', 'div.hl-act[0] justifyContent: normal'], ['div.hl-act[0] flexWrap: wrap', 'div.hl-act[0] justifyContent: flex-end']);
+const otherState = () => ({ ...doctorState(), fixture: { ...doctorState().fixture, who: 'other' } });
+
+test('DEV-22 covers the wrapping button row on the other-server overview', () => {
+  for (const viewport of ['1440', '390']) {
+    const diffs = [rowStyle()];
+    const used = coverDeviations(doctorGate, { ...otherState(), viewport }, diffs);
+    assert.equal(diffs[0].severity, 'DEVIATION', viewport);
+    assert.equal(diffs[0].deviation, 'DEV-22', viewport);
+    assert.deepEqual(used, ['DEV-22'], viewport);
+  }
+});
+
+test('DEV-22 does not cover the same row style on a this-PC overview', () => {
+  const diffs = [rowStyle()];
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+  assert.deepEqual(used, []);
+});
+
+test('DEV-22 does not cover a size difference of the button row on the other-server overview', () => {
+  const diffs = [rowStyle(), fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72'])];
+  coverDeviations(doctorGate, otherState(), diffs);
+  assert.equal(diffs[1].severity, 'FAIL');
+  assert.equal(diffs[1].deviation, undefined);
+  assert.ok(diffs.some((d) => d.severity === 'FAIL'), 'the state still fails overall');
 });

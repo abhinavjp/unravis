@@ -87,6 +87,8 @@ ul { padding: 0; list-style: none; }
 .enc-opt:has(input:checked) { border-color: var(--accent); background: var(--surface-2); }
 .enc-opt:has(input:disabled) { cursor: default; }
 .enc-opt input { margin-top: 2px; flex: none; }
+/* Amended 13 Dec 2026 on nachi's answer (RC2 B / RST A): matches the built app. */
+@media (max-width: 600px) { .enc-opt { min-height: 44px; } }
 .enc-warn { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: var(--radius-sm); font-size: 13px; color: var(--text); }
 .enc-warn svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--bad); }
 .warnbox { margin-bottom: var(--space-2); }
@@ -1876,13 +1878,15 @@ function renderDetail(c) {
     body = lead(a) + '<div class="fld"><label for="z-sel">Show times in</label><select id="z-sel">' + ZONES.map((z, i) => '<option value="' + i + '"' + (i === ui.tzSel ? ' selected' : '') + '>' + esc(z[0] + ' (' + z[1] + ')') + '</option>').join('') + '</select></div>';
     right = btn('Save', { act: 'tz-save', key: 'tz-save', cls: 'primary', primary: true });
   } else if (id === 'recorder') {
-    const G = pc && guideId(a) ? guideParts('service') : null;
+    /* Amended 13 Dec 2026 on nachi's answer (RC2 B / RST A): matches the built app. */
+    const G = pc && guideId(a) && !(a.rs === 'service' && rstBlock()) ? guideParts('service') : null;
+    const rsx = a.rs === 'service' && rstBlock() ? (ui.rst.why === 'start' ? 'stopped' : 'on') : a.rs; /* while it restarts the built app shows the recorder as on (or stopped after Start) */
     body = lead(a, G ? '' : sayP(a)) + (a.rs === 'disk' ? '<p>' + btn('Open Disk space', { act: 'goto', to: 'detail', id: 'disk', key: 'goto-disk', cls: 'quiet' }) + '</p>' : '') + (G ? G.html : pc ? gTick('service') : '') + factsHtml(a) + (pc ? capSec : '<p class="hint">View only here. Open it on that server to change what is recorded.</p>');
     if (pc) {
       right = '<span class="bcap">' + btn('Take a snapshot', { act: 'snap', key: 'snap', cls: 'quiet' }) + '<span class="foot-hint" id="snap-hint">Saves the current state to a file.</span></span>';
-      if (a.rs === 'service') { /* the guide card holds the fix; Unravis never starts the service */ }
-      else if (a.rs === 'user') right += rstWhy('rst-why-f') + rstDis(btn('Start recording', { act: 'rec-start', key: 'start-rec' }), 'rst-why-f');
-      else if (a.rs !== 'on') right += rstWhy('rst-why-f') + rstDis(btn('Start recording', { act: 'rec-start', key: 'start-rec', cls: 'primary', primary: true }), 'rst-why-f');
+      if (rsx === 'service') { /* the guide card holds the fix; Unravis never starts the service */ }
+      else if (rsx === 'user') right += rstWhy('rst-why-f') + rstDis(btn('Start recording', { act: 'rec-start', key: 'start-rec' }), 'rst-why-f');
+      else if (rsx !== 'on') right += rstWhy('rst-why-f') + rstDis(btn('Start recording', { act: 'rec-start', key: 'start-rec', cls: 'primary', primary: true }), 'rst-why-f');
       else if (ui.stopAsk) foot = '', right = '<span class="ask">Stop recording on this PC? Nothing is deleted.</span>' + btn('Keep recording', { act: 'stop-no', key: 'stop-no' }) + rstDis(btn('Yes, stop', { act: 'stop-yes', key: 'stop-yes', cls: 'danger' }), 'rst-why-f');
       else right += rstWhy('rst-why-f') + rstDis(btn('Stop recorder', { act: 'stop', key: 'stop', cls: 'danger' }), 'rst-why-f');
     }
