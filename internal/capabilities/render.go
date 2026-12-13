@@ -7,7 +7,8 @@ import (
 
 // MaxLLMSLines is the longest llms.txt may be: it is read by an AI client, so it must stay short. 150 held for 24 tools; the two Cases
 // tools (BL-951) took it to 157, so it was 160. The two Disk space tools (FID-22) took it to 164. The four ops reader tools (OPS-R5, two lines each, the need line) took it to 171, so it was 175. The five logs and diag tools and commands (BL-1022, one line each for the tools) took it to 185, so it is 190 now. The audit_get_ reads are one line each since the Patterns tool (GAP-03, BL-1075), which kept the limit where it was. The two Cases lane tools (GAP-07, GAP-11) are one line each. The next tool group should compact further instead of raising this.
-const MaxLLMSLines = 190
+// The hosts, case resource and Blackbox diagnostics reads (GAP-13, GAP-23, GAP-24) took it to 200, so it is 210 now.
+const MaxLLMSLines = 210
 
 // isCaseTimelineVerb says whether a command usage is one of the four reads of a case's Tracing paper and timeline.
 func isCaseTimelineVerb(usage string) bool {

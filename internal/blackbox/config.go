@@ -191,7 +191,8 @@ type SQLSettings struct {
 	// omitzero keeps an empty list in the file, because "none ticked" is not the same as "not chosen".
 	Checks []string `json:"checks,omitzero"`
 	// HostCounters is the list of Windows SQL counters to read, by the field name of sqlHost.<field> (for example lockWaitsPerSec).
-	// Absent means all thirteen; present and empty means none (the same as collectors."sql.host".on = false). A name no counter has is ignored.
+	// Absent means all thirteen and the eleven added ones (SQLHostExtraCounterNames); present reads only the names it holds, so an
+	// added counter is read under a list only when named (config show lists the ones left out). Present and empty means none (the same as collectors."sql.host".on = false). A name no counter has is ignored.
 	HostCounters []string `json:"hostCounters,omitzero"`
 	// QueryText is the opt-in text level: the SQL service also keeps the text of the heaviest statements, with literals and credentials
 	// removed (internal/querytext). It is honoured when Profile is "deep", or on any base when the Heaviest queries check (qhash) is on.

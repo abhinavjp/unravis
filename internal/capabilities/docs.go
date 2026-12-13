@@ -90,10 +90,45 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"user ids and user agents read hidden-<rank>; the IP breakdown needs includeIp true and --mcp-allow-identifiers"},
 	},
 	"audit_get_activity": {
-		Summary: "Read what the sources were doing around a time: API and job activity before, during and after a slow request.",
+		Summary: "Read what the sources were doing around a time: API and job activity before, during and after a slow request. operation (Controller.Action) and userId narrow it to one API or one user.",
 		Needs:   []string{"app", "sources"},
 		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","limit":50}`,
-		Limits:  []string{"window of at most 24 hours", "newest first; follow the cursor"},
+		Limits:  []string{"window of at most 24 hours", "newest first; follow the cursor", "userId needs the person to have allowed identifiers; operation is refused to a host that hides small counts"},
+	},
+	"audit_get_daily": {
+		Summary: "The Daily table of the Patterns screen: one row per local day of the window, in a time zone you name: requests, p50, p95, 4xx, 5xx and the change against the last comparable day.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-11-01T00:00:00Z","end":"2026-12-01T00:00:00Z","zone":"Europe/London"}`,
+		Limits:  []string{"window of at most 120 days", "a live source refuses a window over 24 hours that would read every request", "not available to a host grant"},
+		Refuses: []string{"record ids, URLs, payloads, users and IP addresses; a host with a limited grant"},
+	},
+	"audit_get_hourgrid": {
+		Summary: "The Hour heat map of the Patterns screen as a list: every local hour of the window in a time zone you name, with its requests, p95 and slow requests.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T00:00:00Z","end":"2026-12-08T00:00:00Z","zone":"Europe/Paris","slowMs":2000}`,
+		Limits:  []string{"window of at most 120 days; an answer holds about 30 days of hours and says when it was cut", "a live source refuses a window over 24 hours that would read every request", "not available to a host grant"},
+		Refuses: []string{"record ids, URLs, payloads, users and IP addresses; a host with a limited grant"},
+	},
+	"audit_get_endpoint_daily": {
+		Summary: "Endpoint daily of the Patterns screen: the p50 and p95 of one API (Controller.Action) for each whole local day of the window.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"operation":"Payroll.Run","start":"2026-11-20T00:00:00Z","end":"2026-12-01T00:00:00Z"}`,
+		Limits:  []string{"a live source covers at most 14 days (one day is read at a time)", "p50 and p95 are histogram estimates, about 5% accurate", "not available to a host grant"},
+		Refuses: []string{"record ids, URLs, payloads, users and IP addresses; a host with a limited grant"},
+	},
+	"audit_get_operations": {
+		Summary: "The Operation table of the screen: one row per API and kind of the cached comparison, sorted by traffic, p95, client errors, server errors or completion, with the slower-than-reference scope.",
+		Needs:   []string{"app", "result"},
+		Example: `{"resultId":"<resultId>","sort":"server","state":"slower","limit":10}`,
+		Limits:  []string{"reads the cached comparison (ten minutes), no new query", "at most 100 rows a page; follow nextOffset", "not available to a host grant"},
+		Refuses: []string{"a host with a limited grant"},
+	},
+	"audit_get_stall_minutes": {
+		Summary: "The Stall minutes panel as data: for one episode, the requests that started, finished, were running and were running slow in each clock minute, counted in Go by the screen's rules.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T06:10:00Z","end":"2026-12-01T06:40:00Z","padMinutes":15,"stallMs":45000}`,
+		Limits:  []string{"reads at most 10 pages of 100 requests and cuts the window at 24 hours; the answer says partial", "padMinutes 0 to 120, 15 unless given", "not available to a host grant"},
+		Refuses: []string{"record ids, URLs, payloads, users and IP addresses; a host with a limited grant"},
 	},
 	"audit_get_patterns": {
 		Summary: "Find the repeating slow episodes of the sources in one window, as the Patterns panel does: stalls, episodes, repeat volleys, the minute of the hour they start, quiet-gap bands, and the step change with a suggested split day. No reference window is needed; the step change has its own (stepStart and stepEnd).",
@@ -477,7 +512,32 @@ var cmdDocs = map[string]cmdDoc{
 	"audit activity": {
 		Needs:   []string{"sources"},
 		Example: "unravis audit activity --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
-		Limits:  []string{"window of at most 24 hours"},
+		Limits:  []string{"window of at most 24 hours", "--user-id needs the app to allow identifiers"},
+	},
+	"audit daily": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit daily --source <source-id> --start 2026-11-01T00:00:00Z --end 2026-12-01T00:00:00Z --zone Europe/London -o json",
+		Limits:  []string{"window of at most 120 days", "a live source refuses a window over 24 hours that would read every request"},
+	},
+	"audit hourgrid": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit hourgrid --source <source-id> --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z --zone Europe/Paris --slow-ms 2000 -o json",
+		Limits:  []string{"window of at most 120 days; an answer holds about 30 days of hours", "a live source refuses a window over 24 hours that would read every request"},
+	},
+	"audit endpoint-daily": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit endpoint-daily --source <source-id> --operation Payroll.Run --start 2026-11-20T00:00:00Z --end 2026-12-01T00:00:00Z -o json",
+		Limits:  []string{"a live source covers at most 14 days"},
+	},
+	"audit operations": {
+		Needs:   []string{"result"},
+		Example: "unravis audit operations --result-id <result-id> --sort server --state slower --limit 10 -o json",
+		Limits:  []string{"reads the stored comparison (ten minutes), no new query", "at most 100 rows a page"},
+	},
+	"audit stall-minutes": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit stall-minutes --source <source-id> --start 2026-12-01T06:10:00Z --end 2026-12-01T06:40:00Z --pm 15 -o json",
+		Limits:  []string{"reads at most 10 pages of 100 requests; the view is cut at 24 hours (the answer says partial)", "--pm 0 to 120"},
 	},
 	"audit breakdown": {
 		Needs:   []string{"result"},

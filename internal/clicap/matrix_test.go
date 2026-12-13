@@ -80,7 +80,7 @@ func TestCasesAndAdminAreHumanOnly(t *testing.T) {
 func TestAutomationMayOnlyRunAuditToolsSourcesAndStatus(t *testing.T) {
 	want := map[string]Access{"sources.list": Scoped, "app.status": Allow}
 	for _, r := range Rows() {
-		// audit.patterns (GAP-03) has no tool column: it is the person's own command line only, like sources.show.
+		// audit.patterns (GAP-03) has no tool column: it is the person's own command line only, like sources.show. The same holds for audit.daily, audit.hourgrid, audit.endpointdaily, audit.operations and audit.stallminutes (GAP-19, GAP-20, GAP-21).
 		if strings.HasPrefix(r.Op, "audit.") && r.Tool != "" {
 			want[r.Op] = Scoped
 		}
@@ -333,7 +333,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.diagnostics", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "cases.lanes", "call.trace", "cases.tracing", "cases.suspects", "cases.timeline", "cases.resource", "hosts.list"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.diagnostics", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "audit.daily", "audit.hourgrid", "audit.endpointdaily", "audit.operations", "audit.stallminutes", "cases.lanes", "call.trace", "cases.tracing", "cases.suspects", "cases.timeline", "cases.resource", "hosts.list"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {

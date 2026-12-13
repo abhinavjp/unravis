@@ -4,11 +4,16 @@ operation app.stop | Stop the headless Unravis app and wait until it is gone.
 operation audit.activity | Live query.
 operation audit.breakdown | Live query.
 operation audit.compare | Live query.
+operation audit.daily | Live query.
+operation audit.endpointdaily | Live query.
 operation audit.groups | Cached, no query.
 operation audit.guide | Cached, no query.
+operation audit.hourgrid | Live query.
+operation audit.operations | Cached, no query.
 operation audit.patterns | Live query.
 operation audit.requests | Live query.
 operation audit.slowest | Live query.
+operation audit.stallminutes | Live query.
 operation audit.timeline | Cached, no query.
 operation audit.timelines.compare | Cached, no query.
 operation blackbox.check.saved | One read-only check of a database for the Blackbox: can Unravis sign in and read it, and if not, the plain ...
@@ -139,14 +144,19 @@ native version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399
 schema app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 schema app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 schema app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
-schema audit.activity | 39eff11d2171edfab2f4f95d6eefefbde76711dbb6a340e2b669f9515e83ab1e
+schema audit.activity | 9289523cad3eb66baa6dff0ad1836c1562e33c6973c34597599499eea3d436a6
 schema audit.breakdown | d924d3eb0f00aa643bd0dbf371102105b6017ea8aad4d54a4a6c221007425848
 schema audit.compare | bb5581f09edbf110ebf46e98b81428c29f4ce990e58b99c69cecc04b7a2d837e
-schema audit.groups | a565ceb9f97a438064755081c40e53c9d921903969b21b241b738f1526fb50d7
+schema audit.daily | 2e468a473bc7e80810f696d346453eb4dab2e3cd811340ee141f441c87e47c1d
+schema audit.endpointdaily | 3b0106db379bcd486fd4cbef22977bda3adc7cc7df116faf9126d61c39e1e011
+schema audit.groups | 4362c2b0eb99ec228133aadc5ee1eba9d14f61109cc0d62cef1f145f5777f38d
 schema audit.guide | 55efa9942d65a17fa93231bb641fdd7c570a6aec682015ded604305c17a9ba52
+schema audit.hourgrid | 27b9bd5117766361dc589715c8da9aab7704b469eff73be5d46b0882dbb198b5
+schema audit.operations | ed52a48c72751263662b36cc8d093ccb5e6a7fb655f919bea3a6322e36197562
 schema audit.patterns | 8338ba9c9c114155bdcbaabe34b913f36fd00e4737f4ca05eacee880bbd86a88
 schema audit.requests | 3fbc57698e2a6513106e31cb6a76029e15107e060cec2e35e9e6976272e3c297
 schema audit.slowest | aed2eb67dd149e63fde78a72888b92e1b31a7d219e23f3b83d19dc5c22748765
+schema audit.stallminutes | daaa35ffdbd3d1e3f334a3c6f2c3d6f1548a9e7e4ce12f377c3f03c8eb43f641
 schema audit.timeline | 39cd6020894a2fda4a9d4ed1a43c48ec8826db638d825b9679e5ae1c2aa4fdce
 schema audit.timelines.compare | 9ff9df149374299b331436c860bd1ca1fcaa27c2194ac480e58fa0a65db18bc9
 schema blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
@@ -214,11 +224,11 @@ schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccef
 schema sources.list | e5bbabbdb5308b8c92efae70ec5b2a77d8c8c3acebde9fc293d038ce96a787b1
 schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 schema version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
-mcp audit_get_activity | f3c4dfb17461d14931030565a0152a37f1a940e693248c3d2420685ac55d4582
+mcp audit_get_activity | 3e12b32b66c0a4ada8a031b24ac005021a6cc27a87a2d7e7a67251c0906cddfe
 mcp audit_get_guide | 540436cc1dc47abe082e8648943a42a10de714713a6b529cb2e0482413eac124
 mcp audit_list_sources | f7a35478474f751b229197efb64076c5b2b94a2441b54c564cf2945277edb122
 mcp audit_compare | d6fe372e39da350d964ae0a8b85330984f7b2a7badb41c7dd4a0cd8986a45092
-mcp audit_get_groups | f8cecd8455c8a81d8f63503b9f65d0893d989e471e3f15799be348f2b47dadfa
+mcp audit_get_groups | 79564738e1a06dfbaaa1cddc0e954cb90c4402ca9294db9f3dcc8de68b3cd575
 mcp audit_get_timeline | 8a8d6ec1cc87314326ec93b5207329fe189bb84483e4820c1af0923b4110a341
 mcp audit_compare_timelines | ffecd6cc93af99697731ab91ccd105366c5ca8306588bb0fd6cb5322bb2926ce
 mcp audit_get_requests | a00245eb9d39c3b2ac2062d05d40d28c45ab62c751261d6273a7c1d195009d9c
@@ -238,6 +248,11 @@ matrix audit.slowest | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny
 matrix audit.breakdown | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_breakdown
 matrix audit.activity | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_activity
 matrix audit.patterns | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix audit.daily | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix audit.hourgrid | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix audit.endpointdaily | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix audit.operations | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix audit.stallminutes | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix call.trace | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -336,11 +351,16 @@ command app.stop | unravis app stop
 command audit.activity | unravis audit activity
 command audit.breakdown | unravis audit breakdown
 command audit.compare | unravis audit compare
+command audit.daily | unravis audit daily
+command audit.endpointdaily | unravis audit endpoint-daily
 command audit.groups | unravis audit groups
 command audit.guide | unravis audit guide
+command audit.hourgrid | unravis audit hourgrid
+command audit.operations | unravis audit operations
 command audit.patterns | unravis audit patterns
 command audit.requests | unravis audit requests
 command audit.slowest | unravis audit slowest
+command audit.stallminutes | unravis audit stall-minutes
 command audit.timeline | unravis audit timeline
 command audit.timelines.compare | unravis audit timelines compare
 command blackbox.check.saved | unravis blackbox check

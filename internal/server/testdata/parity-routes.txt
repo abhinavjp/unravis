@@ -137,20 +137,20 @@ DELETE /api/connections/recent/{id}	ui-only	connection credential, forgetting is
 POST /api/connections/recent/set-aside	ui-only	connection credential
 POST /api/connections/remember	ui-only	connection credential
 POST /api/connections/test	ui-only	connection credential
-GET /api/daily	ui-only	undecided, no plan item yet
+GET /api/daily	cli	audit.daily
 GET /api/discover/capabilities	planned	OPS-06
 POST /api/discover/scans	planned	OPS-06
 DELETE /api/discover/scans/{scan}	planned	OPS-06
 GET /api/discover/scans/{scan}	planned	OPS-06
 POST /api/discover/scans/{scan}/findings/{finding}/locate	planned	OPS-06
-GET /api/endpoint-daily	ui-only	undecided, no plan item yet
+GET /api/endpoint-daily	cli	audit.endpointdaily
 POST /api/export	ui-only	undecided, no plan item yet
 POST /api/export/confirm	ui-only	undecided, no plan item yet
 POST /api/export/preview	ui-only	undecided, no plan item yet
 GET /api/grant-scripts	ui-only	undecided, no plan item yet
 GET /api/hosts	cli	hosts.list
 PUT /api/hosts	planned	OPS-15
-GET /api/hourgrid	ui-only	undecided, no plan item yet
+GET /api/hourgrid	cli	audit.hourgrid
 GET /api/importers	planned	OPS-12
 GET /api/info	cli	version
 POST /api/keeper/migrate	ui-only	holds a secret

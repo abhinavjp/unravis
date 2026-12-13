@@ -76,6 +76,113 @@
     "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE",
     "markersNeeded": true,
     "markers": []
+   },
+   {
+    "id": "BL-1140",
+    "title": "Windows events: provider code on every entry, storage-reset fix (event 129 from any provider), cheap high-value events",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "providerName",
+     "The storage driver gave up waiting for a disk and reset it",
+     "unlisted source"
+    ]
+   },
+   {
+    "id": "BL-1150",
+    "title": "Busiest single core: diskCpu maxCorePct, maxCoreDpcPct, maxCoreInterruptPct",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "maxCorePct",
+     "maxCoreDpcPct"
+    ]
+   },
+   {
+    "id": "BL-1151",
+    "title": "Commit limit and machine totals: memCommitLimit, memCommitPct, sysHandles, sysProcesses, sysThreads, pageFileUsagePeakPct",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "memCommitLimit",
+     "pageFileUsagePeakPct"
+    ]
+   },
+   {
+    "id": "BL-1152",
+    "title": "Time sync counters: memPressure.timeSync offsetUs, freqAdjustPpb, roundtripUs",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "freqAdjustPpb",
+     "roundtripUs"
+    ]
+   },
+   {
+    "id": "BL-1153",
+    "title": "App pool state for every pool (APP_POOL_WAS): poolState, workerProcesses, workerFailures, workerStartupFailures, poolRecycles, workerPingFailures",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "workerStartupFailures",
+     "poolRecycles"
+    ]
+   },
+   {
+    "id": "BL-1154",
+    "title": "Eleven more SQL Server counters with no SQL login in sqlHost, on unless named off",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "attentionsPerSec",
+     "noLazyWritesPerSec"
+    ]
+   },
+   {
+    "id": "BL-1160",
+    "title": "Process starts and exits per interval (procStarts, procExits, procStartNames; MCP processStarts)",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "procStartNames",
+     "processStarts"
+    ]
+   },
+   {
+    "id": "BL-1161",
+    "title": "SQL ERRORLOG message-number allowlist (kind message, number only), one count line per message number",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "sqlLog.<instance>.message.<number>.count"
+    ]
+   },
+   {
+    "id": "BL-1162",
+    "title": "Redis vs Garnet: server flavour and absent fields never 0",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
+    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "markers": [
+     "valkey"
+    ]
    }
   ],
   "deferrals": []
@@ -92,6 +199,15 @@
      "Help with coverage",
      "Change investigation window"
     ]
+   },
+   {
+    "id": "BL-1141",
+    "title": "Show the event provider and its one-line meaning in the web Windows events table and the what-happened text",
+    "owner": "Blackbox build-out",
+    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
+    "note": "The web column label and wording come from the prototype this item needs first (blackbox-status is an approved screen under the fidelity gate); add them here with the build PR.",
+    "markersNeeded": true,
+    "markers": []
    }
   ],
   "deferrals": []
