@@ -47,4 +47,8 @@ func TestRunAcceptsDoctorOnlyFlag(t *testing.T) {
 	if code := run([]string{"doctor", "--only", "bogus-id"}, &out, &errb, realDeps()); code != exitUsage {
 		t.Fatalf("unknown id: exit %d, want %d (stderr %q)", code, exitUsage, errb.String())
 	}
+	// The usage line goes to run's own stderr, not straight to the process's, so a caller that captures it sees why.
+	if !strings.Contains(errb.String(), "usage: unravis-blackbox doctor") {
+		t.Fatalf("stderr %q, want the doctor usage line", errb.String())
+	}
 }

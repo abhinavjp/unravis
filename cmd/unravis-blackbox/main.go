@@ -845,8 +845,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if *onlyChecks != "" {
 			only, perr := parseDoctorOnly(*onlyChecks)
 			if perr != nil {
-				_, _ = fmt.Fprintf(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", perr)
-				return 2
+				_, _ = fmt.Fprintf(stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", perr)
+				return exitUsage
 			}
 			return runDoctorOnly(paths.ConfigPath, d, ans, only)
 		}
