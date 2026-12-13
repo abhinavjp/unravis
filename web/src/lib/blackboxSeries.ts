@@ -265,6 +265,21 @@ export const seriesTitle = (key: string): string => {
   return n.where ? n.name + ': ' + n.where : n.name;
 };
 
+const TITLE_MAX = 120;
+/** The server's own text for an IIS site line or IIS queue line (it names the site); null for every other line. */
+export function siteLabel(line: SeriesLine): string | null {
+  const label = line.label;
+  if (typeof label !== 'string' || label === '' || label === line.key) return null;
+  const iis = line.group === 'iisLog' || (line.key.startsWith('http.') && label.includes('(pool '));
+  return iis ? label : null;
+}
+/** The title to show for a line: the server's label for IIS lines (cut to 120 characters), else the key-table title. */
+export function lineTitle(line: SeriesLine): string {
+  const l = siteLabel(line);
+  if (l === null) return seriesTitle(line.key);
+  return l.length > TITLE_MAX ? l.slice(0, TITLE_MAX - 1) + '…' : l;
+}
+
 /** The unit to draw: the server's (it sets the units of every field). An unknown one is a plain count. */
 export function seriesUnit(_key: string, serverUnit: string): SeriesUnit {
   return (['pct', 'bytes', 'bytesPerSec', 'ms', 'sec', 'perSec', 'count'] as const).find((u) => u === serverUnit) ?? 'count';
@@ -402,7 +417,7 @@ export function pickerGroups(lines: SeriesLine[]): Array<{ group: string; title:
   const order = [...GROUP_ORDER, ...[...by.keys()].filter((g) => !GROUP_ORDER.includes(g)).sort()];
   return order.filter((g) => by.has(g)).map((g) => ({
     group: g, title: own(GROUP_TITLES, g) ?? g,
-    lines: by.get(g)!.slice().sort((a, b) => seriesTitle(a.key).localeCompare(seriesTitle(b.key)))
+    lines: by.get(g)!.slice().sort((a, b) => lineTitle(a).localeCompare(lineTitle(b)))
   }));
 }
 

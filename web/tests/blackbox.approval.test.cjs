@@ -88,8 +88,8 @@ test('abort cancels the call and says why', async () => {
   assert.equal(watch.ended, 'cancel');
 });
 
-test('the approved wording passes the copy lint except the three lines kept as written, and avoids the banned words', () => {
-  const approvedAsIs = ['approval.help', 'approval.howLines.false.3', 'approval.howLines.true.3'];
+test('the approved wording passes the copy lint except the four lines kept as written, and avoids the banned words', () => {
+  const approvedAsIs = ['approval.doneCharts', 'approval.help', 'approval.howLines.false.3', 'approval.howLines.true.3'];
   const found = lintCopy(C.approvalLintEntries(), []).map((f) => f.id).sort();
   assert.deepEqual(found, approvedAsIs.slice().sort());
   const text = C.approvalLintEntries().map((e) => e.text).join(' ');

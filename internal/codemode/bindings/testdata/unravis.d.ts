@@ -1,4 +1,4 @@
-// schema_sha256: 2739a900e5651096b6c2aabcbfda11204f2a6e4d744a93d009d6bd22fb708282
+// schema_sha256: f9c2f6791dcb83f52d8cadb37bf5a82b559db4c67567f4a3477eb2951ee4418d
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2101,6 +2101,7 @@ declare namespace unravis {
       retryable: boolean;
     };
     items?: BlackboxItem[];
+    mongoAcceptedRemote?: MongoAcceptedRemote;
     note?: string;
     /**
      * True when a source failed, a query ran short (timeout, row cap or error), the dashboard cut a page,
@@ -3320,6 +3321,14 @@ declare namespace unravis {
    * The call worked: the fields the tool always returns are set.
    */
   type LogsTailOutputSuccess = LogsTailOutputBase & Required<Pick<LogsTailOutputBase, "coverage" | "data" | "note" | "operation" | "truncated">> & { error?: never };
+  type MongoAcceptedRemote = {
+    /**
+     * [format date-time]
+     */
+    acceptedAt?: string;
+    address: string;
+    tlsMode?: string;
+  };
   type OnsetMinute = {
     days: number;
     episodes: number[] | null;

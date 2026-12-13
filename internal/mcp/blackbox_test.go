@@ -35,18 +35,19 @@ type bbFake struct {
 	block   chan struct{} // when set, the series route waits for it to close
 	entered chan struct{}
 	// what the series answer carries
-	nLines     int
-	lineGroup  string
-	sqlKeys    []string
-	procName   string
-	dumpName   string
-	markerKind string
-	gapCause   string
-	itemText   string                                  // when set, the host-written strings of a status item carry it
-	facts      map[string]any                          // merged into the facts of the first item
-	extra      []map[string]any                        // more saved Blackboxes in the list, after the first
-	seriesFn   func(req map[string]any) map[string]any // when set, builds the series answer from the request body
-	restarting map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
+	nLines      int
+	lineGroup   string
+	sqlKeys     []string
+	procName    string
+	dumpName    string
+	markerKind  string
+	gapCause    string
+	itemText    string                                  // when set, the host-written strings of a status item carry it
+	facts       map[string]any                          // merged into the facts of the first item
+	extra       []map[string]any                        // more saved Blackboxes in the list, after the first
+	seriesFn    func(req map[string]any) map[string]any // when set, builds the series answer from the request body
+	mongoRemote map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
+	restarting  map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -159,6 +160,9 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			it["state"] = map[string]any{"state": "restarting", "label": "Applying your change", "tone": "idle", "detail": "The recorder is restarting. This usually takes under a minute."}
 			list[0] = it
 		}
+		if f.mongoRemote != nil {
+			pc["mongoAcceptedRemote"] = f.mongoRemote
+		}
 		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
@@ -209,8 +213,8 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 4 {
-		t.Errorf("the table has %d operations, want 4", len(bbOps))
+	if len(bbOps) != 5 {
+		t.Errorf("the table has %d operations, want 5", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
