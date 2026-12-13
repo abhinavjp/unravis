@@ -51,7 +51,7 @@ test('FID-5 the recorder\'s own reading wins, another drive and a Blackbox that 
 });
 
 const { detailSay } = loadTypeScript('src/lib/blackboxDetail.ts');
-const cardOf = (state, id, settings = pc.settings) => areaCards(item({ freePercent: 57 }), { ...pc, settings, redisState: state, mongoState: state }, when, 'UTC').find((c) => c.id === id);
+const cardOf = (state, id, ...rest) => areaCards(item({ freePercent: 57 }), { ...pc, settings: rest.length ? rest[0] : pc.settings, redisState: state, mongoState: state }, when, 'UTC').find((c) => c.id === id);
 
 test('FID-5 the Redis detail does not say "Not found" while its card says the recorder has not reported', () => {
   // Settings read, nothing set up: "Not set up" with the Set up button, never "Not read".
