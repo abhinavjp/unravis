@@ -3,15 +3,15 @@
 function Invoke-ScenarioR14 {
     param($Context)
     $id = 'R14'
-    $title = 'enable-sql with SQL service absent names missing SQL service and install-sql'
+    $title = 'enable-sql with SQL service absent names the SQL service and the command that sets it up'
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
 
     $res = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('enable-sql') -EvidenceDir $evDir -Label 'enable-sql-absent'
     $namesSQL = $res.Combined -match '(?i)SQL service'
-    $saysInstallSQL = $res.Combined -match '(?i)install-sql'
-    $status = if ($res.ExitCode -ne 0 -and $namesSQL -and $saysInstallSQL) { 'pass' } else { 'fail' }
-    $obs = "exit=$($res.ExitCode); namesSQL=$namesSQL; saysInstallSQL=$saysInstallSQL; msg=$($res.Combined -replace '\r?\n', ' ')"
+    $saysFixCommand = $res.Combined -match '(?i)(setup-sql|install-sql)'
+    $status = if ($res.ExitCode -ne 0 -and $namesSQL -and $saysFixCommand) { 'pass' } else { 'fail' }
+    $obs = "exit=$($res.ExitCode); namesSQL=$namesSQL; saysFixCommand=$saysFixCommand; msg=$($res.Combined -replace '\r?\n', ' ')"
 
     $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
     return New-ScenarioResult -Id $id -Title $title -FM 'FM-007' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles

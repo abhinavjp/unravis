@@ -625,6 +625,20 @@
       "status": "S5",
       "proof": "hosted windows-2022 job: real installer, install-sql, enable-sql, break-it matrix",
       "refs": "release.yml smoke; Invoke-Smoke.ps1"
+    },
+    {
+      "id": "FM-047",
+      "area": "lifecycle",
+      "scenario": "Recorder or SQL service is disabled in Windows and stopped",
+      "detect": "doctor read the service as stopped and never looked at the start type",
+      "recover": "none: Start fails because the service is disabled, and repair was refused as already fine",
+      "surface": "doctor said stopped and offered Start, which could not work",
+      "test": "TestBL1112HostServiceStoppedAndDisabled, TestBL1112SQLServiceStoppedAndDisabled",
+      "gap": "The repair fix for a disabled service was unreachable in the common case (a disabled service is nearly always stopped)",
+      "sev": "med",
+      "status": "S5",
+      "proof": "OBSERVED on the hosted windows-2022 run of PR 978 (scenarios R21, R24, R27): repair-service refused as already-fine while the start type was disabled. Fixed in the same PR: a stopped and disabled service now reports start-disabled.",
+      "refs": "doctor.go evalHostService, evalSQLService"
     }
   ]
 }

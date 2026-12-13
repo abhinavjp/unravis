@@ -4,7 +4,7 @@ Generated from `failure-modes.json` by `tools/blackbox/build-failure-modes.mjs` 
 
 **Basis.** Static audit of develop at 2e64afdbb by three read-only audits plus spot checks by the program owner. Nothing in this table is live-verified unless the Proof column says so. Rows marked UNVERIFIED rest on code reading only.
 
-**Counts.** 44 failure modes. By severity: high 19, med 22, low 3. By area: install 10, lifecycle 6, upgrade 4, dependency 8, config 4, surface 5, runtime 6, verification 1.
+**Counts.** 45 failure modes. By severity: high 19, med 23, low 3. By area: install 10, lifecycle 7, upgrade 4, dependency 8, config 4, surface 5, runtime 6, verification 1.
 
 ## Slices
 
@@ -41,6 +41,7 @@ Status words: a slice id means planned in that slice; `rc90` means owned by the 
 | FM-015 | Reboot with SQL Server not yet up | back-off | back-off then retry | status | none | Counts toward the 10-failure latch (see FM-020) | low | S4 | S5 reboot scenario |
 | FM-016 | SQL service account changed | folder SID must equal pinned SID | exit 2, restart loop | Info event line, flapping status | names only | Silent crash loop | med | S2 | doctor reads the last refusal word |
 | FM-017 | Settings Folder changed by apply; SQL service stays on the old folder | next start refuses (folder-lock) | none | enable-sql says re-run install-sql, install-sql refuses (service exists) | none | Dead-end advice | high | S3 | unit plus S5 |
+| FM-047 | Recorder or SQL service is disabled in Windows and stopped | doctor read the service as stopped and never looked at the start type | none: Start fails because the service is disabled, and repair was refused as already fine | doctor said stopped and offered Start, which could not work | TestBL1112HostServiceStoppedAndDisabled, TestBL1112SQLServiceStoppedAndDisabled | The repair fix for a disabled service was unreachable in the common case (a disabled service is nearly always stopped) | med | S5 | OBSERVED on the hosted windows-2022 run of PR 978 (scenarios R21, R24, R27): repair-service refused as already-fine while the start type was disabled. Fixed in the same PR: a stopped and disabled service now reports start-disabled. |
 
 ## upgrade
 
@@ -146,3 +147,4 @@ Status words: a slice id means planned in that slice; `rc90` means owned by the 
 - FM-044: internal/clock
 - FM-045: host.go:327
 - FM-046: release.yml smoke; Invoke-Smoke.ps1
+- FM-047: doctor.go evalHostService, evalSQLService
