@@ -325,6 +325,19 @@ func srvAuditRecord(e registry.Entry, id, verb, machine, path string) audit.Reco
 		Outcome: audit.OK, Reason: "Operation requested."}
 }
 
+// srvActor says who asked for a Servers write, for the audit line. An actor set in the request's context by code in this process (the
+// command line's door) wins. Otherwise a browser's own same-origin marker names the window ("ui"): a page cannot set a Sec- header, but a
+// local program holding the session token can, so this is a label and not a proof, and a request without it is named "http", never "ui".
+func srvActor(r *http.Request) string {
+	if a, ok := audit.ActorIn(r.Context()); ok {
+		return a
+	}
+	if r.Header.Get("Sec-Fetch-Site") == "same-origin" {
+		return audit.ActorUI
+	}
+	return audit.ActorHTTP
+}
+
 func srvAuditPath(path string) string {
 	if grammar.AllowedRoot(path) != "" {
 		return ""
@@ -336,7 +349,7 @@ func (h *handler) srvAuditBefore(w http.ResponseWriter, r *http.Request, id, ver
 	e, _ := h.servers.deps.Reg.Get(id)
 	rec := srvAuditRecord(e, id, verb, machine, path)
 	if verb == "pin" || verb == "replace-key" {
-		rec.Actor = audit.ActorFrom(r.Context()) // the two writes of the saved list that are audited here name who asked
+		rec.Actor = srvActor(r) // the two writes of the saved list that are audited here name who asked
 	}
 	return rec, h.srvAuditAppend(w, r, rec)
 }
@@ -1082,9 +1095,9 @@ func (h *handler) srvPullStart(w http.ResponseWriter, r *http.Request, id string
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	rec := srvAuditRecord(e, id, "pull-start", b.Machine, req.Dir)
-	// The actor comes from the request's context, which only code in this process can set (the command line's door); never from a header.
-	// The finish and file-read lines of the job copy it from this line.
-	rec.Actor = audit.ActorFrom(r.Context())
+	// The actor comes from the request's context, which only code in this process can set (the command line's door), else from the
+	// browser's same-origin marker (srvActor); never from a client-chosen header or body field. The finish and file-read lines copy it.
+	rec.Actor = srvActor(r)
 	job := &srvJob{id: jobID, server: id, machine: b.Machine, kind: req.Kind, dir: req.Dir, started: h.servers.now(), state: "running", cancel: cancel, audit: rec}
 	added, err := h.servers.jobs.add(job, func() error { return h.servers.audit.Append(rec) })
 	if err != nil {
@@ -1197,7 +1210,8 @@ func (h *handler) srvListPulledBlackbox(job *srvJob, res service.Pulled) {
 		}
 		e, err := h.bb.deps.Store.Add(bbsaved.AddInput{Name: label, Location: *res.BlackboxFolder})
 		if err != nil && !errors.Is(err, bbsaved.ErrDuplicate) {
-			note = "The files were pulled but could not be added to the Blackbox list: " + err.Error()
+			note = "The files were pulled but could not be added to the Blackbox list. They are still on this PC; add the folder in Blackbox." // the error itself names a path on this PC: it stays out of the note
+			h.logEvent("servers.pull.blackbox-list-failed", "server", job.server, "job", job.id)
 		} else {
 			id, name = e.ID, e.Name
 		}
@@ -1253,9 +1267,14 @@ func (h *handler) srvJobCancel(w http.ResponseWriter, r *http.Request, arg strin
 		return
 	}
 	j.mu.Lock()
+	if j.state != "running" { // nothing to stop: say so and write no audit line for it
+		j.mu.Unlock()
+		writeJSON(w, http.StatusConflict, srvFailure{Error: "That pull is not running.", Reason: "not-running"}, 4096)
+		return
+	}
 	rec := j.audit
 	rec.Verb, rec.Reason = "pull-cancel", "Cancellation authorized."
-	rec.Actor = audit.ActorFrom(r.Context()) // who stopped it, which may not be who started it
+	rec.Actor = srvActor(r) // who stopped it, which may not be who started it
 	if !h.srvAuditAppend(w, r, rec) {
 		j.mu.Unlock()
 		return

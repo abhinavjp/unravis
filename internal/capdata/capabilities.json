@@ -37,7 +37,7 @@
     },
     {
       "id": "servers",
-      "text": "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server. Only the person at the command line can pull (unravis servers pull --yes); an AI tool can plan a pull (servers_plan) and nothing more."
+      "text": "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server. An AI host reached through MCP or Code Mode cannot pull: its tool can only plan a pull (servers_plan). A pull is started from the command line (unravis servers pull --yes), so anything that can run the command line as you, such as an AI agent with a shell, can start one."
     },
     {
       "id": "cases",
@@ -5280,7 +5280,7 @@
           "a dry run is the default: it prints the plan and exits 6, add --yes to start",
           "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is refused before anything is copied",
           "one pull at a time on a server (OWNER_BUSY)",
-          "a person's command only: there is no MCP tool and no Code mode function that starts a pull, only the plan (servers_plan)"
+          "a command-line command only: there is no MCP tool and no Code mode function that starts a pull, only the plan (servers_plan); anything that can run the command line as you can run it"
         ],
         "refuses": [
           "a folder that is not saved for the server under that kind",
@@ -5321,7 +5321,7 @@
         "limits": [
           "a dry run is the default: it shows the pull and exits 6, add --yes to stop it",
           "a pull that is not running is left alone",
-          "a person's command only: no MCP tool and no Code mode function"
+          "a command-line command only: no MCP tool and no Code mode function; anything that can run the command line as you can run it"
         ],
         "refuses": [
           "a pull that is not running (nothing is stopped and no audit line is written)"
