@@ -138,12 +138,28 @@ func TestAuditStallMinutesOnTheDemo(t *testing.T) {
 	if a := lastArgs(o); a["padMinutes"] != float64(5) || a["stallMs"] != float64(1000) {
 		t.Errorf("args: %v", a)
 	}
-	// the record around which an episode is read (the app allows identifiers in this owner)
-	if id, ok := rows[0].(map[string]any)["id"].(string); ok && id != "" {
-		a := data(t, o.run("audit", "stall-minutes", "--source", "demo-west", "--around", id, "--pm", "2", "-o", "json"))
-		if a["minutes"] == nil {
-			t.Errorf("around a record: %v", a)
-		}
+	// around one record: the id comes from the slowest list, which this owner (identifiers allowed) fills; the dashboard's own record route
+	// answers its start and finish and the window is read around them
+	cid, _ := compareKey(t, o)
+	slow := data(t, o.run("audit", "slowest", "--result-id", cid, "--limit", "1", "-o", "json"))
+	srows := slow["rows"].([]any)
+	if len(srows) == 0 {
+		t.Fatalf("no slowest row on the demo: %v", slow)
+	}
+	srow := srows[0].(map[string]any)
+	id, _ := srow["id"].(string)
+	if id == "" {
+		t.Fatalf("the slowest row has no id: %v", srow)
+	}
+	a := data(t, o.run("audit", "stall-minutes", "--source", srow["sourceId"].(string), "--around", id, "--pm", "2", "-o", "json"))
+	callStart, _ := time.Parse(time.RFC3339, srow["initiatedAt"].(string))
+	ws, _ := time.Parse(time.RFC3339, a["start"].(string))
+	we, _ := time.Parse(time.RFC3339, a["end"].(string))
+	if a["minutes"].(float64) < 4 || ws.After(callStart) || !we.After(callStart) || a["requestsCounted"].(float64) < 1 {
+		t.Errorf("around a record: window %v to %v for a call that started at %v: %v", ws, we, callStart, a)
+	}
+	if strings.Contains(o.run("audit", "stall-minutes", "--source", srow["sourceId"].(string), "--around", id, "-o", "json").out, id) {
+		t.Error("the record id was echoed")
 	}
 	for _, args := range [][]string{{"--source", "demo-west"}, {"--source", "demo-west", "--start", start.Format(time.RFC3339)}, {"--source", "demo-west", "--start", start.Format(time.RFC3339), "--end", end.Format(time.RFC3339), "--pm", "500"}} {
 		if r := o.run(append([]string{"audit", "stall-minutes", "-o", "json"}, args...)...); r.code == 0 {

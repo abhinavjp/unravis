@@ -81,6 +81,10 @@ var patternsTools = map[string]string{
 	"audit.stallminutes":  "audit_get_stall_minutes",
 }
 
+// rollupDeadlineOps are the reads that scan many rows (the daily, hour and endpoint views, the stall minutes): they get the five minutes the
+// dashboard routes allow, not the 90 seconds of the other owner reads.
+var rollupDeadlineOps = map[string]bool{"audit.daily": true, "audit.hourgrid": true, "audit.endpointdaily": true, "audit.stallminutes": true}
+
 // caseReadTools maps the case-reading operations of the Investigation timeline (GAP-07 and GAP-11, BL-612, BL-953) to the MCP tool each one
 // runs on the owner's bridge. The tool posts to the dashboard's own POST /api/cases/{id}/tracing (and its siblings), so the lanes and the
 // reasons are the screen's, with the screen's checks (master key lock, a case with its own key locked, an unknown id). Nothing is changed.
@@ -100,6 +104,7 @@ const (
 	MaxResponseBytes = 16 << 20
 	MaxInFlight      = 4
 	DefaultDeadline  = 30 * time.Second
+	RollupDeadline   = 5 * time.Minute  // the day and hour views read many rows: the dashboard routes allow five minutes
 	ServersDeadline  = 90 * time.Second // the default of servers.browse and servers.plan when the request names no deadline (BL-952)
 	MaxDeadline      = time.Hour
 )
@@ -309,6 +314,9 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 	deadline := DefaultDeadline
 	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
+	}
+	if rollupDeadlineOps[req.Op] {
+		deadline = RollupDeadline
 	}
 	if req.DeadlineMs > 0 {
 		if req.DeadlineMs >= MaxDeadline.Milliseconds() {

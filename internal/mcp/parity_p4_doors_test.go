@@ -181,15 +181,21 @@ func TestRollupDoorsRefuseBadInputBeforeAnyRequest(t *testing.T) {
 func TestRollupDoorsAreRefusedToAHostGrant(t *testing.T) {
 	f := newRollupFake(t)
 	f.body = map[string]any{}
-	for _, b := range []*Bridge{f.bridge(WithMinCohort(5)), func() *Bridge { x := f.bridge(); x.scoped = true; return x }()} {
-		for _, tool := range []string{"audit_get_daily", "audit_get_hourgrid", "audit_get_endpoint_daily", "audit_get_stall_minutes"} {
-			_, err := doorCall(t, b, tool, `{`+doorWindow+`,"operation":"A.B","start":"2026-11-01T00:00:00Z","end":"2026-11-02T00:00:00Z"}`)
-			if err == nil {
-				t.Errorf("%s was served to a host grant", tool)
+	scoped := f.bridge()
+	scoped.scoped = true
+	argsFor := map[string]string{
+		"audit_get_daily":          `{` + doorWindow + `}`,
+		"audit_get_hourgrid":       `{` + doorWindow + `}`,
+		"audit_get_endpoint_daily": `{` + doorWindow + `,"operation":"A.B"}`,
+		"audit_get_stall_minutes":  `{"sourceIds":["demo-east"],"start":"2026-11-01T00:00:00Z","end":"2026-11-01T01:00:00Z"}`,
+		"audit_get_operations":     `{"resultId":"current"}`,
+	}
+	for _, b := range []*Bridge{f.bridge(WithMinCohort(5)), scoped} {
+		for tool, args := range argsFor {
+			_, err := doorCall(t, b, tool, args)
+			if err == nil || !strings.Contains(err.Error(), "not available to this host") {
+				t.Errorf("%s was not refused as a host grant would see it: %v", tool, err)
 			}
-		}
-		if _, err := doorCall(t, b, "audit_get_operations", `{"resultId":"current"}`); err == nil {
-			t.Error("audit_get_operations was served to a host grant")
 		}
 	}
 	if h := f.seen(); len(h) != 0 {
@@ -200,11 +206,12 @@ func TestRollupDoorsAreRefusedToAHostGrant(t *testing.T) {
 func TestRollupBroadScanRefusalKeepsFixedText(t *testing.T) {
 	f := newRollupFake(t)
 	f.status = http.StatusConflict
-	for _, tool := range []string{"audit_get_daily", "audit_get_endpoint_daily"} {
-		_, err := doorCall(t, f.bridge(), tool, `{"sourceIds":["demo-east"],"operation":"A.B","start":"2026-11-01T00:00:00Z","end":"2026-11-03T00:00:00Z"}`)
-		if err != nil && strings.Contains(err.Error(), "unknown") {
-			continue
-		}
+	for tool, args := range map[string]string{
+		"audit_get_daily":          `{"sourceIds":["demo-east"],"start":"2026-11-01T00:00:00Z","end":"2026-11-03T00:00:00Z"}`,
+		"audit_get_hourgrid":       `{"sourceIds":["demo-east"],"start":"2026-11-01T00:00:00Z","end":"2026-11-03T00:00:00Z"}`,
+		"audit_get_endpoint_daily": `{"sourceIds":["demo-east"],"operation":"A.B","start":"2026-11-01T00:00:00Z","end":"2026-11-03T00:00:00Z"}`,
+	} {
+		_, err := doorCall(t, f.bridge(), tool, args)
 		if err == nil {
 			t.Fatalf("%s: no error", tool)
 		}
@@ -214,6 +221,9 @@ func TestRollupBroadScanRefusalKeepsFixedText(t *testing.T) {
 		if !strings.Contains(err.Error(), "live source") {
 			t.Errorf("%s: the refusal does not say why: %v", tool, err)
 		}
+	}
+	if h := f.seen(); len(h) != 3 {
+		t.Errorf("each tool should have asked its route once: %v", h)
 	}
 }
 
@@ -437,6 +447,91 @@ func TestStallMinutesAroundARecordKeepsOnlyTheTwoTimes(t *testing.T) {
 	for _, bad := range []string{`{"sourceIds":["s1","s2"],"aroundRecordId":"rec1"}`, `{"sourceIds":["s1"],"aroundRecordId":"rec1","start":"2026-12-01T10:05:00Z","end":"2026-12-01T10:07:00Z"}`} {
 		if _, err := doorCall(t, b, "audit_get_stall_minutes", bad); err == nil {
 			t.Errorf("%s: no error", bad)
+		}
+	}
+}
+
+// ---- hostile text only at untrusted paths ----
+
+func untrustedPaths(t *testing.T, tool string, got any) (map[string]bool, map[string]any) {
+	t.Helper()
+	body, err := encodeResult(tool, got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env map[string]any
+	if err := json.Unmarshal(body, &env); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, p := range env["untrusted"].(map[string]any)["paths"].([]any) {
+		listed[p.(string)] = true
+	}
+	return listed, env
+}
+
+func walkCanary(t *testing.T, listed map[string]bool, env map[string]any) int {
+	t.Helper()
+	found := 0
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, c := range x {
+				if path == "" && (k == "untrusted" || k == "tool" || k == "note") {
+					continue
+				}
+				walk(strings.TrimPrefix(path+"."+k, "."), c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(path+"[]", c)
+			}
+		case string:
+			if strings.Contains(x, "CNRY-p4") {
+				found++
+				if !listed[path] {
+					t.Errorf("hostile text at %s, which is not listed as untrusted", path)
+				}
+			}
+		}
+	}
+	walk("", env)
+	return found
+}
+
+func TestOperationsAndEndpointDailyHostileTextOnlyAtUntrustedPaths(t *testing.T) {
+	b := opsBridge(t, []audit.Rollup{{Controller: "CNRY-p4-controller", Action: "CNRY-p4-action", Kind: "CNRY-p4-kind", Events: 3}})
+	got, err := b.call(context.Background(), "audit_get_operations", json.RawMessage(`{"resultId":"current"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, env := untrustedPaths(t, "audit_get_operations", got)
+	if n := walkCanary(t, listed, env); n != 3 {
+		t.Errorf("operations: %d hostile strings seen, want 3", n)
+	}
+
+	f := newRollupFake(t)
+	f.body = audit.EndpointDaily{Operation: "CNRY-p4.op", Zone: "UTC", Days: []audit.EndpointDailyDay{}, Warnings: []string{"CNRY-p4 warning"}}
+	got, err = f.bridge().call(context.Background(), "audit_get_endpoint_daily", json.RawMessage(`{"sourceIds":["demo-east"],"operation":"A.B","start":"2026-11-20T00:00:00Z","end":"2026-11-25T00:00:00Z"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, env = untrustedPaths(t, "audit_get_endpoint_daily", got)
+	if n := walkCanary(t, listed, env); n != 2 {
+		t.Errorf("endpoint daily: %d hostile strings seen, want 2", n)
+	}
+
+	f.body = map[string]any{"from": "2026-11-01T00:00:00Z", "to": "2026-11-02T00:00:00Z", "zone": "UTC", "days": []any{}, "cells": []any{},
+		"sources": []any{map[string]any{"sourceId": "demo-east", "ok": false, "error": "CNRY-p4 source error", "version": "CNRY-p4 v", "indexWarning": "CNRY-p4 index"}}}
+	for _, tool := range []string{"audit_get_daily", "audit_get_hourgrid"} {
+		got, err = f.bridge().call(context.Background(), tool, json.RawMessage(`{`+doorWindow+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, env = untrustedPaths(t, tool, got)
+		if n := walkCanary(t, listed, env); n != 3 {
+			t.Errorf("%s: %d hostile strings seen, want 3", tool, n)
 		}
 	}
 }
