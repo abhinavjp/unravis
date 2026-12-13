@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T11:36:10.069Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:bd0fcb2"
+          ],
+          "rev": "bd0fcb2a2d883677a706f50629b8a5f85d9c39b7",
+          "at": "2026-12-13T11:36:14.821Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bd0fcb2"
+          ],
+          "rev": "bd0fcb2a2d883677a706f50629b8a5f85d9c39b7",
+          "at": "2026-12-13T11:36:24.942Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T11:36:24.942Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-plan-view\",\"thread\":null,\"backlog\":[\"BL-1107\"]}"
+    },
+    {
+      "at": "2026-12-13T11:36:14.821Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T11:36:24.942Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
