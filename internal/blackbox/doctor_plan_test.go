@@ -17,7 +17,7 @@ type fixActionFixtureCase struct {
 // the shared fix_action_cases.json fixture, and every fix line in doctorReasonRegistry.
 func TestBL1107FixActionForStepMatchesFixture(t *testing.T) {
 	path := filepath.Join("testdata", "fix_action_cases.json")
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // fixed fixture path under testdata
 	if err != nil {
 		t.Fatalf("read fixture %s: %v", path, err)
 	}
