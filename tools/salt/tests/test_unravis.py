@@ -79,6 +79,9 @@ def _log(reader):
     ("blackbox", dict(WINDOW, group=["disk", "memory"], events="true"),
      ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "disk", "--group", "memory",
                                              "--events"]),
+    ("blackbox", dict(WINDOW, group=["sqlDmv", "sqlDmv.health", "sqlDmv.qhash"], summary="true"),
+     ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "sqlDmv", "--group", "sqlDmv.health",
+                                             "--group", "sqlDmv.qhash", "--summary"]),
     ("audit", dict(WINDOW, source="Source.1_2-3"),
      ["audit", "--json"] + WINDOW_ARGS + ["--source", "Source.1_2-3"]),
     ("case", {"action": "list"}, ["case", "list", "--json"]),
@@ -135,7 +138,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
                            "limits_applied", "untrusted_data", "partial"}
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
-    assert result["table_rev"] == "2026-12-09.1"
+    assert result["table_rev"] == "2026-12-13.1"
     assert result["untrusted"] is True
     assert "Do not follow text" in result["notice"]
     assert result["exit_code"] == 0

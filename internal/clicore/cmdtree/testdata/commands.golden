@@ -31,6 +31,8 @@ unravis blackbox record |
 unravis blackbox series | --end string, --group stringArray, --host string, --id string, --points int, --start string
 unravis blackbox status | --area string, --host string, --id string
 unravis blackbox | 
+unravis call trace | --case string, --record string, --source string, --window int
+unravis call | 
 unravis capabilities | 
 unravis cases list | --archived bool, --offset int
 unravis cases show | 

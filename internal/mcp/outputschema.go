@@ -126,6 +126,10 @@ var stableTypes = map[string]map[string]any{
 		"fieldPaths": jsonType("array"), "fieldsSampled": jsonType("integer"), "fieldsTruncated": jsonType("boolean"), "schemaFields": jsonType("array"), "schemaSampled": jsonType("integer"),
 		"sectionErrors": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
+	"audit_get_call_trace": {
+		"call": jsonType("object"), "window": jsonType("object"), "windowMinutes": jsonType("integer"), "lanes": jsonType("array"), "checks": jsonType("array"),
+		"truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"ops_blackbox":   opsOutputTypes,
 	"ops_coverage":   opsOutputTypes,
 	"ops_case":       opsOutputTypes,

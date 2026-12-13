@@ -459,10 +459,12 @@ jobs:
         # The body comes through env, never into the script text.
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-pr-backlog-id.mjs --base HEAD^1 --head HEAD --title "$PR_TITLE" --pr-body-file "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
             node tools/requirements/check-approved-edits.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
