@@ -129,3 +129,59 @@ func TestDescribeSQLCarriesCodeAndTime(t *testing.T) {
 		t.Errorf("empty code/time must be omitted: %s", b)
 	}
 }
+
+func TestDescribeSQLLongTrouble(t *testing.T) {
+	assertCleanSay := func(name, say string) {
+		t.Helper()
+		if strings.Contains(say, "\\") || strings.Contains(say, "Error") || strings.Contains(say, "/") {
+			t.Errorf("%s: unexpected path/error text in %q", name, say)
+		}
+	}
+
+	// Fewer than 10 failures keeps the existing waiting sentence.
+	w9 := DescribeSQL(SvcRunning, nil, SQLStatus{Enabled: true, State: "backing-off", Failures: 9, Reason: bbsql.ReasonConnect})
+	want9 := "The SQL service is running but has not had a good read yet (state backing-off)."
+	if w9.State != SQLWordWaiting || w9.Next != "" || w9.Say != want9 {
+		t.Errorf("9 failures: %+v", w9)
+	}
+	assertCleanSay("9 failures", w9.Say)
+
+	// 10 and 50 failures give the long-trouble sentence with the count and retry cadence.
+	for _, n := range []int{10, 50} {
+		w := DescribeSQL(SvcRunning, nil, SQLStatus{Enabled: true, State: "backing-off", Failures: n})
+		if w.State != SQLWordWaiting || w.Next != "" {
+			t.Errorf("%d failures: %+v", n, w)
+		}
+		if !strings.Contains(w.Say, "every 15 minutes") || !strings.Contains(w.Say, "reads in a row") {
+			t.Errorf("%d failures: %q", n, w.Say)
+		}
+		if n == 10 && !strings.Contains(w.Say, "10 reads in a row") {
+			t.Errorf("10 failures missing count: %q", w.Say)
+		}
+		if n == 50 && !strings.Contains(w.Say, "50 reads in a row") {
+			t.Errorf("50 failures missing count: %q", w.Say)
+		}
+		if strings.Contains(w.Say, "Last reason:") {
+			t.Errorf("%d failures with empty reason must not append Last reason: %q", n, w.Say)
+		}
+		assertCleanSay("no reason", w.Say)
+
+		withReason := DescribeSQL(SvcRunning, nil, SQLStatus{Enabled: true, State: "backing-off", Failures: n, Reason: bbsql.ReasonTLS})
+		if !strings.Contains(withReason.Say, "Last reason: "+SQLReasonSay(bbsql.ReasonTLS)) {
+			t.Errorf("%d failures with reason: %q", n, withReason.Say)
+		}
+		assertCleanSay("with reason", withReason.Say)
+
+		badReason := DescribeSQL(SvcRunning, nil, SQLStatus{Enabled: true, State: "backing-off", Failures: n, Reason: "C:\\secret\\path"})
+		if strings.Contains(badReason.Say, "secret") || strings.Contains(badReason.Say, "Last reason:") {
+			t.Errorf("%d failures with unknown reason: %q", n, badReason.Say)
+		}
+		assertCleanSay("bad reason", badReason.Say)
+	}
+
+	off := DescribeSQL(SvcRunning, nil, SQLStatus{State: "auto-off", Failures: 9})
+	if off.State != SQLWordTurnedOff || off.Say != "The SQL reader is switched off. Fix the cause shown, then run enable-sql." {
+		t.Errorf("auto-off: %+v", off)
+	}
+	assertCleanSay("auto-off", off.Say)
+}

@@ -19,11 +19,12 @@ func (t *twoSvc) pick(name string) *fakeSvc {
 	}
 	return t.host
 }
-func (t *twoSvc) State(n string) (SvcState, error) { return t.pick(n).State(n) }
-func (t *twoSvc) Create(s ServiceSpec) error       { return t.pick(s.Name).Create(s) }
-func (t *twoSvc) Start(n string) error             { return t.pick(n).Start(n) }
-func (t *twoSvc) Stop(n string) error              { return t.pick(n).Stop(n) }
-func (t *twoSvc) Delete(n string) error            { return t.pick(n).Delete(n) }
+func (t *twoSvc) State(n string) (SvcState, error)      { return t.pick(n).State(n) }
+func (t *twoSvc) Create(s ServiceSpec) error            { return t.pick(s.Name).Create(s) }
+func (t *twoSvc) Start(n string) error                  { return t.pick(n).Start(n) }
+func (t *twoSvc) Stop(n string) error                   { return t.pick(n).Stop(n) }
+func (t *twoSvc) Delete(n string) error                 { return t.pick(n).Delete(n) }
+func (t *twoSvc) Repair(n string) (RepairResult, error) { return t.pick(n).Repair(n) }
 
 func installedRig(t *testing.T) *svcRig {
 	t.Helper()
@@ -224,7 +225,7 @@ func TestRemoveDeletesSettingsFilesAndTheSQLService(t *testing.T) {
 	g.m.Svc = two
 	g.m.SQL = &SQLManager{Svc: two, Env: &fakeSQLEnv{fakeEnv: g.env}}
 	sqlDir := SQLDataDir(g.cfg.Folder)
-	if err := os.MkdirAll(sqlDir, 0o755); err != nil {
+	if err := os.MkdirAll(sqlDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(sqlDir, "x.ndjson"), []byte("x"), 0o644); err != nil {
@@ -258,7 +259,7 @@ func TestRemoveWithRecordingsAlsoDeletesTheSQLData(t *testing.T) {
 	g.m.Svc = two
 	g.m.SQL = &SQLManager{Svc: two, Env: &fakeSQLEnv{fakeEnv: g.env}}
 	sqlDir := SQLDataDir(g.cfg.Folder)
-	if err := os.MkdirAll(sqlDir, 0o755); err != nil {
+	if err := os.MkdirAll(sqlDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(g.cfg.Folder, ManifestName), []byte("{}"), 0o644); err != nil {

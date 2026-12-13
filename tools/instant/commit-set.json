@@ -1,0 +1,13 @@
+{
+  "about": "The fixed set of real develop merge commits every Instant benchmark uses (one per change class). Each entry is diffed against its first parent, so the diff is the whole pull request. Never edit a sha to make a number look better; add a new entry instead.",
+  "commits": [
+    { "id": "doc-only", "class": "docs and backlog only", "sha": "2e64afdbb02798cd1e32018e69b3637c17c15b2d", "parent": "first" },
+    { "id": "web-only", "class": "web/src only", "sha": "b267b3a1a6347367cd1759c8bd9ca57f37b46a6c", "parent": "first" },
+    { "id": "leaf-package", "class": "small leaf Go package", "sha": "7c16a2edc790368d7c062c5b8cbea0068e3f027c", "parent": "first" },
+    { "id": "store", "class": "internal/store or casestore", "sha": "c6147088e74283e79e6e2bea17fddc2d19f3c72c", "parent": "first" },
+    { "id": "security", "class": "keeper, masterkey, sealedfile and similar", "sha": "860f691da787263be55de60a719a10260539c00c", "parent": "first" },
+    { "id": "blackbox", "class": "internal/blackbox (the 270 s package)", "sha": "f3a1c96b4d1d4163261a2f4b67105956c7da74fd", "parent": "first" },
+    { "id": "tools-ci", "class": "tools/ci (a wide path)", "sha": "4067b078a4e526d102755acd9f0c153868e33565", "parent": "first" },
+    { "id": "workflow", "class": ".github/workflows", "sha": "69aea9120d47484bad99c7774fdc4f81c64cf963", "parent": "first" }
+  ]
+}

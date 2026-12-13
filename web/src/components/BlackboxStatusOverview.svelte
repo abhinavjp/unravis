@@ -3,28 +3,41 @@
   import { BBA_TEXT as T } from '../lib/copy/blackboxAreasCopy';
   import Chip from './BlackboxStatusChip.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
+  import { RESTART } from '../lib/copy/blackboxRestartCopy';
+  import { DOC } from '../lib/copy/blackboxDoctorCopy';
 
-  let { cards, headline, confirmation = '', onOpen, onCharts, chartsLabel, chartsReady, chartsCaption }: { cards: readonly AreaCard[]; headline: Headline; confirmation?: string; onOpen: (id: StatusArea) => void; onCharts: () => void; chartsLabel: string; chartsReady: boolean; chartsCaption: string } = $props();
+  let { cards, headline, confirmation = '', onOpen, onCharts, chartsLabel, chartsReady, chartsCaption, restarting = false, late = false, onCheckAgain, onDoctor }: {
+    cards: readonly AreaCard[]; headline: Headline; confirmation?: string; onOpen: (id: StatusArea) => void; onCharts: () => void; chartsLabel: string; chartsReady: boolean; chartsCaption: string;
+    /** The recorder is restarting (neutral headline) or, with `late`, did not answer after the grace (red headline with Check again). */
+    restarting?: boolean; late?: boolean; onCheckAgain?: () => void;
+    /** This PC with something that needs you: the headline offers Find out why (the Check this PC screen). */
+    onDoctor?: () => void;
+  } = $props();
 </script>
 
-<div class="headline {headline.tone}" data-area-headline data-tour="recording-status">
-  <span class="big-ico"><Icon kind={headline.tone} size={32} /></span>
+<div class="headline {headline.tone}" data-area-headline data-restart={restarting ? (late ? 'late' : 'on') : undefined} data-tour="recording-status">
+  <span class="big-ico"><Icon kind={restarting && !late ? 'busy' : headline.tone} size={32} /></span>
   <div class="hl-txt">
     <h3 id="hl" tabindex="-1">{headline.text}</h3>
     <p id="hsub" role="status" class:ok-line={!!confirmation}>{#if confirmation}<Icon kind="good" size={14} /><span>{confirmation}</span>{:else}{headline.sub}{/if}</p>
   </div>
   <div class="hl-act">
+    {#if late}<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check" onclick={onCheckAgain}>{RESTART.checkAgain}</button>{' '}{/if}
+    {#if onDoctor}<button type="button" class="btn strong" data-act="doctor" data-from="status" data-key="doctor-why" onclick={onDoctor}>{DOC.findWhy}</button>{/if}
     <button type="button" class="btn" data-act="open-charts" data-where="banner" aria-label={chartsLabel} disabled={!chartsReady} title={chartsReady ? undefined : chartsCaption} aria-describedby={chartsReady ? undefined : 'cc-banner'} onclick={onCharts}><Icon kind="chart" />{T.charts}</button>
     <span class="cc-note" id="cc-banner">{chartsReady ? '' : chartsCaption}</span>
   </div>
 </div>
+{#if restarting}<p class="rst-note">{RESTART.note}</p>{/if}
 <ul class="grid" aria-label={T.areas}>
   {#each cards as card (card.id)}
     <li data-card={card.id}>
-      <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'} class:off={!!card.off}
+      <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'} class:off={!!card.off} class:stale={card.stale}
         data-act="goto" data-to="detail" data-id={card.id} data-key={'card:' + card.id} onclick={() => onOpen(card.id)}>
-        <span class="card-top"><span>{card.title}</span><span class="chev"><Icon kind="chev" /></span></span>
-        <Chip tone={card.tone} word={card.word} card />
+        <span class="card-top"><span>{card.title}</span>{#if card.mark}<span class="mark">{card.mark}</span>{/if}<span class="chev"><Icon kind="chev" /></span></span>
+        {#if card.unknown}<Chip tone="idle" word={card.word} card />
+        {:else if card.stale}<Chip tone="idle" word={RESTART.lastKnown(card.word)} card />
+        {:else}<Chip tone={card.tone} word={card.word} card />{/if}
         <span class="card-line">{card.note}</span>
       </button>
     </li>
@@ -37,7 +50,8 @@
   .headline.warn { border-left-color: var(--warn); }
   .headline.bad { border-left-color: var(--bad); }
   .hl-txt { flex: 1 1 0; min-width: 0; }
-  .hl-act { position: relative; flex: none; margin-left: auto; }
+  .hl-act { position: relative; flex: none; margin-left: auto; display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .btn.strong { font-weight: 600; border-color: var(--text-2); }
   .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text); }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: .45; border-style: dashed; cursor: not-allowed; }
@@ -47,15 +61,20 @@
   h3 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: normal; color: var(--text); }
   .headline p { margin: 2px 0 0; min-height: 20px; color: var(--text-2); font-size: 13px; }
   .headline p.ok-line { color: var(--tone-ok); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .headline p.ok-line :global(svg) { width: 14px; height: 14px; flex: none; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
   .card { width: 100%; height: 136px; text-align: left; display: grid; grid-template-rows: auto auto 1fr; gap: 6px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
   .card:hover { border-color: var(--control-line); }
   .card:focus-visible { outline-color: var(--text); }
   .card.bad, .card.warn { border-color: var(--problem); box-shadow: inset 4px 0 0 var(--problem); background: color-mix(in srgb, var(--problem) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
+  .card.stale { filter: saturate(.5); }
+  .rst-note { margin: calc(var(--space-2) * -1) 0 0; font-size: 12px; color: var(--text-2); }
+  .hl-act { display: flex; align-items: center; gap: var(--space-2); }
   .card.off { border-style: dashed; background: transparent; }
   .card.bad { --problem: var(--bad); } .card.warn { --problem: var(--warn); }
   .card-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text); font-size: 14px; font-weight: 600; }
   .card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; align-self: start; }
+  .mark { flex: none; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; font-weight: 400; line-height: 1.6; color: var(--text-2); white-space: nowrap; }
   .chev { margin-left: auto; display: inline-flex; color: var(--text-2); }
   .card:hover .chev { color: var(--text); }
   @media (max-width: 859px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -67,6 +86,7 @@
     .hl-act { grid-column: 1 / -1; margin-left: 0; }
     .hl-act .btn { width: 100%; justify-content: center; min-height: 44px; }
     .cc-note { position: static; display: block; width: auto; max-width: none; min-height: 16px; margin-top: 4px; text-align: left; }
+    .cc-note:empty { display: none; }
     :global(.pop-body:has(> .headline)) { grid-auto-rows: max-content; }
     h3 { font-size: 18px; }
   }

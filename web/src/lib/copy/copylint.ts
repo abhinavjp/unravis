@@ -82,6 +82,8 @@ function lintCausal(entry: LintEntry): LintFinding[] {
       if (entry.id === 'servers.copyQuiet' && text === 'Still waiting for data') continue;
       // A share that is slow to answer is waited for: that is load, never a cause (FID-22, owner rule LOAD NOT DURATION).
       if (entry.id.startsWith('disks.') && /^wait(?:ed|ing)? for$/i.test(m[0])) continue;
+      // The Windows approval box: the screen waits for the person's Yes. That is a state of the screen, never a cause for a measurement.
+      if (entry.id.startsWith('doctor.') && /^wait(?:ed|ing)? for$/i.test(m[0])) continue;
       findings.push({
         id: entry.id,
         rule: 'causal',

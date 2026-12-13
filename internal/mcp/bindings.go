@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"encoding/json"
 	"fmt"
@@ -148,11 +149,13 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"warnings": array(stringSchema()), "sourceIds": array(stringSchema()), "provenance": provenance,
 			"answerCounts": map[string]any{"type": "object", "additionalProperties": integerSchema()}}
 	case "blackbox_get_status":
-		return map[string]any{"items": array(of(BlackboxItem{})), "restarting": of(statuscards.Restarting{})}
+		return map[string]any{"items": array(of(BlackboxItem{})), "restarting": of(statuscards.Restarting{}), "mongoAcceptedRemote": of(statuscards.MongoAcceptedRemote{})}
 	case "blackbox_check_connection":
 		return map[string]any{"nextStep": of(bbcNextStep{})}
 	case "connections_list":
 		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
+	case "blackbox_doctor":
+		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}

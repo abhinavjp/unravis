@@ -376,6 +376,7 @@ var bbcToolArgs = map[string]string{
 	"connections_list":          `{}`,
 	"connections_forget":        `{"kind":"sql","connection":"Prod SQL"}`,
 	"blackbox_get_fix_script":   `{"kind":"redis"}`,
+	"blackbox_doctor":           `{}`,
 }
 
 func TestBBCK8ScopedBridgeRefusesTheConnectionTools(t *testing.T) {
@@ -445,6 +446,8 @@ func TestBBCK8ToolsAreReadOnlyAndNeverAskForAPassword(t *testing.T) {
 			t.Errorf("%s does not say it never takes a password", name)
 		}
 		raw, _ := json.Marshal(d["inputSchema"])
+		// The fixed list of check ids a person may name (for example host-service) is not an address or a secret: look at the input names and words, not at that list.
+		raw = regexp.MustCompile(`"enum":\[[^\]]*\]`).ReplaceAll(raw, nil)
 		if regexp.MustCompile(`(?i)pass|pwd|secret|token|uri|connectionstring|host|savedid|thispc`).Match(raw) {
 			t.Errorf("%s has an input that could carry a secret or an address: %s", name, raw)
 		}

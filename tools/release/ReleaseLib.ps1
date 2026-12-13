@@ -2214,7 +2214,98 @@ function Get-CompletenessDemoExe([string]$Root) {
 # Completeness gate for the release stage (docs/ci/COMPLETENESS-GATES.md): tools/completeness/check.mjs in release mode, tests run.
 # Fail closed: node missing, a checker that cannot run (exit 2) or output that cannot be read is NOT ok, and says why.
 # -Yes, -SkipVerify and -NoUserVisibleChange never skip it. $NodeCommand exists so a test can point at a missing node.
+# Should the What's new notes be prepared now? Prepare-WhatsNew is the slow step (a build and the pictures), so it is run as soon as a pull request that
+# carries note files has merged, instead of at release time. This is only the decision, so it can be tested without GitHub.
+#   nothing waiting | already prepared (a whatsnew/* pull request is open and will take the waiting notes) | a release holds the lock (it would
+#   pick the version being released) | run.
+function Get-WhatsNewWatchDecision([int]$WaitingNotes, [int]$OpenNotesPullRequests, [bool]$ReleaseLockHeld, [bool]$ReleaseLockUnknown) {
+    if ($WaitingNotes -le 0) { return [pscustomobject]@{ Run = $false; Reason = 'No note files are waiting on the base branch.' } }
+    if ($OpenNotesPullRequests -gt 0) { return [pscustomobject]@{ Run = $false; Reason = "A What's new pull request is already open ($OpenNotesPullRequests); it takes the waiting notes when it merges, and the next run adds any later ones." } }
+    if ($ReleaseLockUnknown) { return [pscustomobject]@{ Run = $false; Reason = 'The release lock could not be read, so a release might be running. Not started (fail closed).' } }
+    if ($ReleaseLockHeld) { return [pscustomobject]@{ Run = $false; Reason = 'A release holds the lock; its notes step would pick the version being released. Run again when it is done.' } }
+    return [pscustomobject]@{ Run = $true; Reason = "$WaitingNotes note file(s) are waiting and nothing else is preparing them." }
+}
+
+# A completeness PASS is remembered per exact tree, because Prepare-WhatsNew, Promote-Develop and Release each ask the same question (release mode,
+# every item's test run) and the answer cannot differ while nothing changed. A pass is reused only when ALL of this is the same: the committed tree
+# (git tree hash), the commit date the feature-group rule reads as "today", the node and go versions, and the demo exe a person supplied; the work
+# tree must be clean (a dirty or untracked file means the tree hash does not describe what the check would read); and it is under
+# UNRAVIS_COMPLETENESS_CACHE_HOURS old (default 24; 0 turns this off). Only passes are remembered: a failure always runs again. Not a git work
+# tree, or any doubt: no cache, the check runs. The record lives in the shared git folder, so every work tree of this clone sees it.
+function Get-CompletenessCacheKey([string]$Root, [string]$Name = 'completeness-release') {
+    try {
+        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $git -or -not (Test-Path -LiteralPath $Root -PathType Container)) { return $null }
+        $inside = (& $git.Source -C $Root rev-parse --is-inside-work-tree 2>$null)
+        if ($LASTEXITCODE -ne 0 -or "$inside".Trim() -ne 'true') { return $null }
+        $dirty = @(& $git.Source -C $Root status --porcelain --untracked-files=all 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) { return $null }
+        $tree = "$(& $git.Source -C $Root rev-parse 'HEAD^{tree}' 2>$null)".Trim()
+        $day = "$(& $git.Source -C $Root show -s --format=%cs HEAD 2>$null)".Trim()
+        if ($tree -notmatch '^[0-9a-f]{40,64}$' -or $day -notmatch '^\d{4}-\d{2}-\d{2}$') { return $null }
+        $node = Get-Command node -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $node) { return $null }
+        $nodeVersion = "$(& $node.Source --version 2>$null)".Trim()
+        $go = Get-Command go -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        $goVersion = if ($go) { "$(& $go.Source version 2>$null)".Trim() } else { 'no-go' }
+        $exe = ''
+        if ($env:UNRAVIS_EXE) {
+            if (-not (Test-Path -LiteralPath $env:UNRAVIS_EXE -PathType Leaf)) { return $null }
+            $exe = (Get-FileHash -LiteralPath $env:UNRAVIS_EXE -Algorithm SHA256).Hash
+        }
+        $text = "$Name-v1|$tree|$day|$nodeVersion|$goVersion|$exe"
+        $bytes = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))
+        $gitDir = "$(& $git.Source -C $Root rev-parse --path-format=absolute --git-common-dir 2>$null)".Trim()
+        if (-not $gitDir -or -not (Test-Path -LiteralPath $gitDir -PathType Container)) { return $null }
+        return [pscustomobject]@{ Key = ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant(); Tree = $tree.Substring(0, 12); File = (Join-Path $gitDir 'unravis-completeness-pass.json') }
+    } catch { return $null }
+}
+
+function Get-CompletenessCacheHours {
+    $hours = 24.0
+    if ($env:UNRAVIS_COMPLETENESS_CACHE_HOURS) { if (-not [double]::TryParse($env:UNRAVIS_COMPLETENESS_CACHE_HOURS, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$hours)) { return 0.0 } }
+    if ($hours -lt 0) { return 0.0 }
+    return [Math]::Min($hours, 168.0)
+}
+
+# The same remembered-pass rule for any whole-tree check that is a pure function of the tree: $Run is the real check, $Name keeps the questions apart.
+function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [string]$NodeCommand, [scriptblock]$Run) {
+    $hours = Get-CompletenessCacheHours
+    $cache = $null
+    if ($hours -gt 0 -and $NodeCommand -eq 'node') { $cache = Get-CompletenessCacheKey $Root $Name }
+    if ($cache -and (Test-Path -LiteralPath $cache.File -PathType Leaf)) {
+        try {
+            $records = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop)
+            $hit = $records | Where-Object { $_.key -eq $cache.Key } | Select-Object -First 1
+            if ($hit) {
+                $age = ([DateTime]::UtcNow - [DateTime]::Parse($hit.passedAt, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal)).TotalHours
+                if ($age -ge 0 -and $age -lt $hours) {
+                    return [pscustomobject]@{ Ok = $true; Questions = @(); Cached = $true
+                        Message = "${What}: passed earlier on this exact tree ($($cache.Tree)), $([Math]::Round($age * 60)) min ago, with the same node and go and the same date; not run again (UNRAVIS_COMPLETENESS_CACHE_HOURS=0 runs it every time)." }
+                }
+            }
+        } catch { }
+    }
+    $verdict = & $Run
+    if ($verdict.Ok -and $cache) {
+        try {
+            $kept = @()
+            # A record that cannot be read is replaced, not kept: it must not stop later passes from being remembered.
+            if (Test-Path -LiteralPath $cache.File -PathType Leaf) { try { $kept = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop | Where-Object { $_.key -ne $cache.Key }) } catch { $kept = @() } }
+            $kept = @($kept | Select-Object -Last 15) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; check = $Name; passedAt = [DateTime]::UtcNow.ToString('o') }
+            $tmp = $cache.File + '.tmp'
+            Set-Content -LiteralPath $tmp -Value (ConvertTo-Json -InputObject @($kept) -Compress) -Encoding utf8
+            Move-Item -LiteralPath $tmp -Destination $cache.File -Force
+        } catch { }
+    }
+    return $verdict
+}
+
 function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
+    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand })
+}
+
+function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') {
     $result = { param($ok, $msg, $q) [pscustomobject]@{ Ok = $ok; Message = $msg; Questions = @($q) } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Completeness check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).' @()) }
@@ -2247,6 +2338,9 @@ function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
 # Fail closed: node missing, the script missing, a runner that cannot start (Playwright not installed), a missing or red spec are all NOT ok, and say why.
 # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). $NodeCommand exists so a test can point at a missing node.
 function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
+    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand })
+}
+function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node') {
     $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Click matrix could not run: node is not installed or not on PATH. A release is refused when the click matrix cannot run (fail closed).') }
@@ -2262,4 +2356,43 @@ function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
     if (-not $why) { $why = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($why.Length -gt 300) { $why = $why.Substring(0, 300) } }
     if ($code -ne 1) { return (& $result $false "Click matrix could not run (exit $code): $why A release is refused when the click matrix cannot run (fail closed).") }
     return (& $result $false ("Click matrix is not green. Make the Blackbox click-matrix specs pass (every control clicked, each lead to the right place), then run this again:$([char]10)  1. $why"))
+}
+
+# Hosted clean-VM Blackbox reliability harness gate (BL-1102): proves a successful workflow_dispatch run of
+# blackbox-reliability.yml for the exact git tree being released, via tools/release/check-blackbox-reliability.mjs.
+# Fail closed: node missing, script missing, or any non-zero exit is NOT ok. Nothing skips it.
+# $NoDispatch passes --no-dispatch (dry run / -CheckOnly). $NodeCommand exists so tests can point at a missing node.
+function Get-BlackboxReliabilityVerdict(
+    [string]$Root,
+    [string]$Sha,
+    [string]$Ref,
+    [string]$Repo = 'abhinavjp/unravis',
+    [switch]$NoDispatch,
+    [int]$WaitMinutes = 55,
+    [string]$NodeCommand = 'node'
+) {
+    $result = { param($ok, $code, $msg, $runId, $runUrl, $tree) [pscustomobject]@{ Ok = $ok; ExitCode = $code; Message = $msg; RunId = $runId; RunUrl = $runUrl; Tree = $tree } }
+    $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
+    if (-not $node) { return (& $result $false 2 'Blackbox reliability check could not run: node is not installed or not on PATH. A release is refused when it cannot run (fail closed).' $null $null $null) }
+    $script = Join-Path $Root 'tools/release/check-blackbox-reliability.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false 2 "Blackbox reliability check could not run: $script is missing. A release is refused when it cannot run (fail closed)." $null $null $null) }
+    $cliArgs = @($script, '--sha', $Sha, '--ref', $Ref, '--repo', $Repo, '--wait-minutes', [string]$WaitMinutes, '--json')
+    if ($NoDispatch) { $cliArgs += '--no-dispatch' }
+    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $raw = @(& $node.Source @cliArgs 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
+    $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "$([char]10)"
+    $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
+    $parsed = $null
+    try { $parsed = $stdout | ConvertFrom-Json -ErrorAction Stop } catch { $parsed = $null }
+    $runId = if ($parsed -and $parsed.runId) { [string]$parsed.runId } else { $null }
+    $runUrl = if ($parsed -and $parsed.runUrl) { [string]$parsed.runUrl } else { $null }
+    $tree = if ($parsed -and $parsed.tree) { [string]$parsed.tree } else { $null }
+    $reason = if ($parsed -and $parsed.reason) { [string]$parsed.reason } else { '' }
+    if ($code -eq 0 -and $parsed -and $parsed.verified -eq $true) {
+        return (& $result $true 0 "Blackbox reliability: $reason" $runId $runUrl $tree)
+    }
+    if (-not $reason) { $reason = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($reason.Length -gt 300) { $reason = $reason.Substring(0, 300) } }
+    if ($code -eq 0) { $code = 2; if (-not $reason) { $reason = 'checker exited 0 without verified=true' } }
+    if ($code -eq 1) { return (& $result $false 1 "Blackbox reliability refused (exit 1): $reason" $runId $runUrl $tree) }
+    return (& $result $false $code "Blackbox reliability check could not run (exit $code): $reason A release is refused when it cannot run (fail closed)." $runId $runUrl $tree)
 }

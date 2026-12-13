@@ -740,6 +740,11 @@ func (p *simPC) Stop(ctx context.Context) error {
 	return nil
 }
 
+// ApplyKeep pretends to save the same settings again; the pretend PC has nothing that can change under it.
+func (p *simPC) ApplyKeep(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error) {
+	return p.Apply(ctx, cfg)
+}
+
 func (p *simPC) Apply(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error) {
 	if err := p.enter(ctx, "apply"); err != nil {
 		return blackbox.ApplyOutcome{}, err
@@ -796,6 +801,30 @@ func (p *simPC) Update(ctx context.Context) (blackbox.UpdateOutcome, error) {
 	}
 	// The pretend recorder is always the shipped one.
 	return blackbox.UpdateOutcome{}, nil
+}
+
+// EnableSQL pretends to start the installed SQL reader service. Nothing is read or changed.
+func (p *simPC) EnableSQL(ctx context.Context) (blackbox.SQLSetupOutcome, error) {
+	if err := p.enter(ctx, "enable-sql"); err != nil {
+		return blackbox.SQLSetupOutcome{}, err
+	}
+	return blackbox.SQLSetupOutcome{Started: true}, nil
+}
+
+// RepairService pretends to set the service to start by itself. Nothing is changed.
+func (p *simPC) RepairService(ctx context.Context) (blackbox.RepairOutcome, error) {
+	if err := p.enter(ctx, "repair-service"); err != nil {
+		return blackbox.RepairOutcome{}, err
+	}
+	return blackbox.RepairOutcome{}, nil
+}
+
+// RepairSQLService pretends to set the service to start by itself. Nothing is changed.
+func (p *simPC) RepairSQLService(ctx context.Context) (blackbox.RepairOutcome, error) {
+	if err := p.enter(ctx, "repair-sql-service"); err != nil {
+		return blackbox.RepairOutcome{}, err
+	}
+	return blackbox.RepairOutcome{}, nil
 }
 
 // SetupSQL pretends to turn SQL collection on. Nothing is installed and no file is read.

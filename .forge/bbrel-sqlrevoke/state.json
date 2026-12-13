@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "bbrel-sqlrevoke",
+  "title": "BL-1105: installer uninstall takes back the SQL service's launch entries",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:08:39.521Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:08:39.521Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:08:39.521Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:08:39.521Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:08:39.521Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:49630ed"
+          ],
+          "rev": "49630ed00899f989977340077d8947392073a49e",
+          "at": "2026-12-13T14:08:43.188Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:49630ed"
+          ],
+          "rev": "49630ed00899f989977340077d8947392073a49e",
+          "at": "2026-12-13T14:08:50.911Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b96e2a4"
+          ],
+          "rev": "b96e2a43d033c7547544f868f6a8a2d57efac2c1",
+          "at": "2026-12-13T15:21:33.009Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b96e2a4"
+          ],
+          "rev": "b96e2a43d033c7547544f868f6a8a2d57efac2c1",
+          "at": "2026-12-13T15:21:40.607Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f8e6276"
+          ],
+          "rev": "f8e627682ba531937c7343c02334705ab7749448",
+          "at": "2026-12-13T15:31:11.102Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f8e6276"
+          ],
+          "rev": "f8e627682ba531937c7343c02334705ab7749448",
+          "at": "2026-12-13T15:31:19.016Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T15:31:19.016Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:08:39.521Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:08:39.521Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T14:08:39.521Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1105: installer uninstall takes back the SQL service's launch entries"
+    },
+    {
+      "at": "2026-12-13T14:08:39.521Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:08:39.521Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:08:39.521Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:08:39.521Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:08:39.521Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:08:39.521Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-sqlrevoke\",\"thread\":null,\"backlog\":[\"BL-1105\"]}"
+    },
+    {
+      "at": "2026-12-13T14:08:43.188Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T14:08:50.911Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T15:21:33.009Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T15:21:40.607Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T15:31:11.102Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T15:31:19.016Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-sqlrevoke",
+    "thread": null,
+    "backlog": [
+      "BL-1105"
+    ]
+  }
+}

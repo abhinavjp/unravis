@@ -390,6 +390,102 @@ try {
 }
 finally { if (Test-Path -LiteralPath $cvRoot) { Remove-Item -LiteralPath $cvRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+# Get-WhatsNewWatchDecision (ReleaseLib.ps1): prepare the notes as soon as they wait, unless that would be wrong.
+. (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+$wd = Get-WhatsNewWatchDecision 0 0 $false $false
+Assert-That 'whatsnew watch: nothing waiting means nothing to do' (-not $wd.Run -and $wd.Reason -match 'No note files')
+$wd = Get-WhatsNewWatchDecision 3 1 $false $false
+Assert-That 'whatsnew watch: an open notes pull request already takes them' (-not $wd.Run -and $wd.Reason -match 'already open')
+$wd = Get-WhatsNewWatchDecision 3 0 $true $false
+Assert-That 'whatsnew watch: a release in progress is never raced' (-not $wd.Run -and $wd.Reason -match 'holds the lock')
+$wd = Get-WhatsNewWatchDecision 3 0 $false $true
+Assert-That 'whatsnew watch: an unreadable lock fails closed' (-not $wd.Run -and $wd.Reason -match 'fail closed')
+$wd = Get-WhatsNewWatchDecision 3 0 $false $false
+Assert-That 'whatsnew watch: waiting notes, nothing else preparing them, no release: run' ($wd.Run -and $wd.Reason -match '3 note file')
+$wdText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Invoke-WhatsNewWatch.ps1')
+Assert-That 'whatsnew watch: it merges nothing and asks the lock before it runs' ($wdText -notmatch 'pr merge' -and $wdText -match 'Release\.ps1' -and $wdText -match 'Get-WhatsNewWatchDecision')
+
+# Completeness cache (ReleaseLib.ps1 Get-CompletenessVerdict): a PASS is remembered for the exact tree and reused by the next step that asks.
+# A real git repo with a fake checker that counts its runs in a file outside the tree.
+$ccRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-completeness-cache-selftest-' + [guid]::NewGuid().ToString('N'))
+$ccSaved = @{ hours = $env:UNRAVIS_COMPLETENESS_CACHE_HOURS; count = $env:CC_SELFTEST_COUNT; exe = $env:UNRAVIS_EXE }
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    $ccRepo = Join-Path $ccRoot 'repo'
+    New-Item -ItemType Directory -Force -Path (Join-Path $ccRepo 'tools/completeness') | Out-Null
+    $ccCount = Join-Path $ccRoot 'runs.txt'
+    $env:CC_SELFTEST_COUNT = $ccCount
+    Remove-Item Env:UNRAVIS_COMPLETENESS_CACHE_HOURS, Env:UNRAVIS_EXE -ErrorAction SilentlyContinue
+    $ccGit = { param([string[]]$a) & git -C $ccRepo -c user.email=t@example.invalid -c user.name=t -c commit.gpgsign=false -c core.autocrlf=false @a 2>&1 | Out-Null }
+    $ccWrite = { param($code) Set-Content -LiteralPath (Join-Path $ccRepo 'tools/completeness/check.mjs') -Encoding utf8 -Value "import fs from 'node:fs';fs.appendFileSync(process.env.CC_SELFTEST_COUNT,'x');process.stdout.write(JSON.stringify({questions:$(if ($code -eq 1) { '[{id:"R1",question:"q",close:"c"}]' } else { '[]' })}));process.exit($code);" }
+    $ccRuns = { if (Test-Path -LiteralPath $ccCount) { (Get-Content -Raw -LiteralPath $ccCount).Length } else { 0 } }
+    & $ccGit @('init', '-q', '-b', 'main'); & $ccWrite 0; & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'one')
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: the first ask runs the checker' ($v.Ok -and (& $ccRuns) -eq 1 -and -not $v.Cached) $v.Message
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: the same tree is not checked again' ($v.Ok -and (& $ccRuns) -eq 1 -and $v.Cached -eq $true -and $v.Message -match 'not run again') $v.Message
+    $env:UNRAVIS_COMPLETENESS_CACHE_HOURS = '0'
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: 0 hours turns it off' ($v.Ok -and (& $ccRuns) -eq 2) $v.Message
+    $env:UNRAVIS_COMPLETENESS_CACHE_HOURS = 'nonsense'
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: an unreadable setting turns it off' ($v.Ok -and (& $ccRuns) -eq 3) $v.Message
+    Remove-Item Env:UNRAVIS_COMPLETENESS_CACHE_HOURS -ErrorAction SilentlyContinue
+    Set-Content -LiteralPath (Join-Path $ccRepo 'note.txt') -Value 'dirty'
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: an untracked file means the tree is not what was checked, so it runs' ($v.Ok -and (& $ccRuns) -eq 4) $v.Message
+    & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'two')
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: a different tree runs the checker' ($v.Ok -and (& $ccRuns) -eq 5 -and -not $v.Cached) $v.Message
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: and its pass is remembered too' ($v.Ok -and (& $ccRuns) -eq 5 -and $v.Cached -eq $true) $v.Message
+    $own = Join-Path $ccRoot 'own.exe'; Set-Content -LiteralPath $own -Value 'a'
+    $env:UNRAVIS_EXE = $own
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: a different demo exe is a different question' ($v.Ok -and (& $ccRuns) -eq 6) $v.Message
+    Set-Content -LiteralPath $own -Value 'b'
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: and so is a changed one' ($v.Ok -and (& $ccRuns) -eq 7) $v.Message
+    Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue
+    $file = Join-Path (& git -C $ccRepo rev-parse --path-format=absolute --git-common-dir) 'unravis-completeness-pass.json'
+    $records = @(Get-Content -Raw -LiteralPath $file | ConvertFrom-Json)
+    $old = $records | ForEach-Object { $_.passedAt = [DateTime]::UtcNow.AddHours(-30).ToString('o'); $_ }
+    Set-Content -LiteralPath $file -Value (ConvertTo-Json -InputObject @($old) -Compress) -Encoding utf8
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: a pass older than 24 hours is not reused' ($v.Ok -and (& $ccRuns) -eq 8) $v.Message
+    Set-Content -LiteralPath $file -Value 'not json at all'
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: a corrupt record means run it' ($v.Ok -and (& $ccRuns) -eq 9) $v.Message
+    & $ccWrite 1; & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'three')
+    $before = & $ccRuns
+    $v = Get-CompletenessVerdict $ccRepo
+    $v2 = Get-CompletenessVerdict $ccRepo
+    Assert-That 'completeness cache: a failure is never remembered' (-not $v.Ok -and -not $v2.Ok -and (& $ccRuns) -eq ($before + 2))
+    # The click matrix uses the same rule, kept apart from completeness by its name.
+    $fakeCm = Join-Path $ccRepo 'tools/completeness/check-click-matrix.mjs'
+    Set-Content -LiteralPath $fakeCm -Encoding utf8 -Value "import fs from 'node:fs';fs.appendFileSync(process.env.CC_SELFTEST_COUNT,'m');process.stdout.write('{}');process.exit(0);"
+    & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'matrix'); & $ccWrite 0; & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'ok')
+    $before = & $ccRuns
+    $m1 = Get-ClickMatrixVerdict $ccRepo; $m2 = Get-ClickMatrixVerdict $ccRepo
+    Assert-That 'click matrix cache: the same tree is checked once' ($m1.Ok -and $m2.Ok -and $m2.Cached -eq $true -and (& $ccRuns) -eq ($before + 1) -and $m2.Message -match '^Click matrix: passed earlier') $m2.Message
+    $c1 = Get-CompletenessVerdict $ccRepo
+    Assert-That 'click matrix cache: its pass does not stand in for the completeness check' ($c1.Ok -and -not $c1.Cached) $c1.Message
+    $nodeGit = Join-Path $ccRoot 'not-a-repo'
+    New-Item -ItemType Directory -Force -Path (Join-Path $nodeGit 'tools/completeness') | Out-Null
+    Copy-Item (Join-Path $ccRepo 'tools/completeness/check.mjs') (Join-Path $nodeGit 'tools/completeness/check.mjs')
+    & $ccWrite 0
+    Copy-Item (Join-Path $ccRepo 'tools/completeness/check.mjs') (Join-Path $nodeGit 'tools/completeness/check.mjs') -Force
+    $before = & $ccRuns
+    $null = Get-CompletenessVerdict $nodeGit; $null = Get-CompletenessVerdict $nodeGit
+    Assert-That 'completeness cache: outside a git work tree it always runs' ((& $ccRuns) -eq ($before + 2))
+}
+finally {
+    foreach ($pair in @(@('UNRAVIS_COMPLETENESS_CACHE_HOURS', $ccSaved.hours), @('CC_SELFTEST_COUNT', $ccSaved.count), @('UNRAVIS_EXE', $ccSaved.exe))) {
+        if ($null -eq $pair[1]) { Remove-Item "Env:$($pair[0])" -ErrorAction SilentlyContinue } else { Set-Item "Env:$($pair[0])" $pair[1] }
+    }
+    if (Test-Path -LiteralPath $ccRoot) { Remove-Item -LiteralPath $ccRoot -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 # Get-ClickMatrixVerdict (ReleaseLib.ps1): a fake tools/completeness/check-click-matrix.mjs in a temp root stands in for the real one
 # (tools/completeness/test-click-matrix.mjs tests the real one). BBMX-1: a release is refused while the click matrix is missing or red.
 $cmRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-clickmatrix-selftest-' + [guid]::NewGuid().ToString('N'))
@@ -427,6 +523,38 @@ try {
     Assert-That 'click matrix: the real checker is in the repo' (Test-Path -LiteralPath $realCheck -PathType Leaf)
 }
 finally { if (Test-Path -LiteralPath $cmRoot) { Remove-Item -LiteralPath $cmRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
+# Get-BlackboxReliabilityVerdict (ReleaseLib.ps1): BL-1102 release gate using a fake checker in a temp root.
+$bbRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-bbrel-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    New-Item -ItemType Directory -Force -Path (Join-Path $bbRoot 'tools/release') | Out-Null
+    $fakeBb = Join-Path $bbRoot 'tools/release/check-blackbox-reliability.mjs'
+    $setFakeBb = { param($code, $stdout, $stderr) Set-Content -LiteralPath $fakeBb -Encoding utf8 -Value "process.stdout.write(JSON.stringify($stdout));process.stderr.write('$stderr');process.exit($code);" }
+    $fakeSha = 'a' * 40
+    & $setFakeBb 0 '{verified:true,runId:"1234",runUrl:"https://example/runs/1234",tree:"bbbb",reason:"verified run 1234"}' ''
+    $v = Get-BlackboxReliabilityVerdict $bbRoot $fakeSha 'develop'
+    Assert-That 'blackbox reliability: exit 0 verified is ok' ($v.Ok -eq $true -and $v.RunId -eq '1234') $v.Message
+    & $setFakeBb 1 '{verified:false,runId:null,runUrl:null,tree:"bbbb",reason:"no usable run; would dispatch"}' ''
+    $v = Get-BlackboxReliabilityVerdict $bbRoot $fakeSha 'develop' -NoDispatch
+    Assert-That 'blackbox reliability: exit 1 refused passes exit code and reason through' ($v.Ok -eq $false -and $v.ExitCode -eq 1 -and $v.Message -match 'would dispatch') $v.Message
+    & $setFakeBb 2 '{verified:false,runId:null,runUrl:null,tree:null,reason:"dispatch failed"}' 'boom'
+    $v = Get-BlackboxReliabilityVerdict $bbRoot $fakeSha 'develop'
+    Assert-That 'blackbox reliability: exit 2 fails closed with exit code and reason' ($v.Ok -eq $false -and $v.ExitCode -eq 2 -and $v.Message -match 'exit 2' -and $v.Message -match 'fail closed') $v.Message
+    $v = Get-BlackboxReliabilityVerdict $bbRoot $fakeSha 'develop' -NodeCommand 'no-such-node-command-for-selftest'
+    Assert-That 'blackbox reliability: node missing fails closed' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
+    $v = Get-BlackboxReliabilityVerdict (Join-Path $bbRoot 'nowhere') $fakeSha 'develop'
+    Assert-That 'blackbox reliability: missing checker fails closed' ($v.Ok -eq $false -and $v.Message -match 'is missing') $v.Message
+    foreach ($f in 'Promote-Develop.ps1', 'Release.ps1') {
+        $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
+        Assert-That "blackbox reliability: $f is wired" ($text -match 'Get-BlackboxReliabilityVerdict')
+    }
+    $promote = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Promote-Develop.ps1') -Raw
+    Assert-That 'blackbox reliability: refused promotion exits 7' ($promote -match 'Stop-Here \$bbReliability\.Message 7')
+    $realBb = Join-Path $PSScriptRoot 'check-blackbox-reliability.mjs'
+    Assert-That 'blackbox reliability: real checker is in the repo' (Test-Path -LiteralPath $realBb -PathType Leaf)
+}
+finally { if (Test-Path -LiteralPath $bbRoot) { Remove-Item -LiteralPath $bbRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
 & (Join-Path $PSScriptRoot 'Test-TreeGreen.ps1')
 

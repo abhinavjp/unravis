@@ -386,11 +386,11 @@ func TestCeilingRunsAtEveryConnect(t *testing.T) {
 	}
 }
 
-// TestPermissionFailureIsDeniedAndOwnerOnly: permission, login and ceiling
+// TestPermissionFailureIsDeniedAndOwnerOnly: permission and login
 // failures go straight to auto-off, which no later tick can clear.
 func TestPermissionFailureIsDeniedAndOwnerOnly(t *testing.T) {
 	now := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
-	for _, code := range []string{CodePermission, CodeLoginFailed, CodeTooManyRights} {
+	for _, code := range []string{CodePermission, CodeLoginFailed} {
 		q := &recQuery{replies: map[string][]Row{Statements["bb:waits"]: fakeWaitRows(1)}}
 		q.errFor = func(text string) error {
 			if text == Statements["bb:ceiling_role"] {
@@ -975,7 +975,7 @@ func TestStatePersistsAndAutoOffSurvivesRestart(t *testing.T) {
 	q := &recQuery{replies: map[string][]Row{Statements["bb:waits"]: fakeWaitRows(1)}}
 	q.errFor = func(text string) error {
 		if text == Statements["bb:waits"] {
-			return &Error{CodeNetwork, "unreachable"}
+			return &Error{CodePermission, "refused"}
 		}
 		return nil
 	}
@@ -984,18 +984,16 @@ func TestStatePersistsAndAutoOffSurvivesRestart(t *testing.T) {
 		samplers: []Sampler{baseSampler("bb:waits", "waits")},
 	})
 
-	for i := 0; i < AutoOffFailures; i++ {
-		if err := r.Tick(now); err == nil {
-			t.Fatalf("tick %d: want the injected failure", i)
-		}
-		now = now.Add(r.CurrentState().Interval)
+	// A permission failure latches at once (connection trouble no longer does: see TestConnectionTroubleKeepsRetrying).
+	if err := r.Tick(now); err == nil {
+		t.Fatal("want the injected failure")
 	}
 	st := r.CurrentState()
 	if !st.AutoOff {
-		t.Fatalf("state = %+v, want auto-off after %d failures", st, AutoOffFailures)
+		t.Fatalf("state = %+v, want auto-off after a permission failure", st)
 	}
-	if st.State != StateAutoOff {
-		t.Errorf("state string = %q, want %q", st.State, StateAutoOff)
+	if st.State != StateDenied {
+		t.Errorf("state string = %q, want %q", st.State, StateDenied)
 	}
 
 	// The persisted file is the same state, and a new Runner on the same folder
@@ -1335,9 +1333,8 @@ func TestTruncatedFlagReachesTheLine(t *testing.T) {
 	}
 }
 
-// TestUnreadableCeilingProofLatchesImmediately: an unreadable C8 proof carries
-// the generic failed code but a C8 origin, so the runner latches denied on the
-// first tick instead of backing off for ten (W9-03).
+// TestUnreadableCeilingProofLatchesImmediately (rc.90): an unreadable C8 proof is "could not check what this login can
+// do", a warning. The tick succeeds, the sampler runs, and nothing latches denied or auto-off.
 func TestUnreadableCeilingProofLatchesImmediately(t *testing.T) {
 	now := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
 	q := &recQuery{replies: map[string][]Row{Statements["bb:waits"]: fakeWaitRows(1)}}
@@ -1351,12 +1348,15 @@ func TestUnreadableCeilingProofLatchesImmediately(t *testing.T) {
 		now:      now,
 		samplers: []Sampler{baseSampler("bb:waits", "waits")},
 	})
-	if err := r.Tick(now); err == nil {
-		t.Fatal("tick succeeded with an unreadable ceiling proof")
+	if err := r.Tick(now); err != nil {
+		t.Fatalf("tick failed on an unreadable rights proof: %v", err)
 	}
 	st := r.CurrentState()
-	if !st.AutoOff || st.State != StateDenied {
-		t.Fatalf("state = %+v, want auto-off/denied after one unreadable proof", st)
+	if st.AutoOff || st.State == StateDenied {
+		t.Fatalf("state = %+v, want recording to go on after an unreadable proof", st)
+	}
+	if got := q.countID("bb:waits"); got != 1 {
+		t.Errorf("%d sampler statements sent, want 1", got)
 	}
 }
 
@@ -1527,5 +1527,40 @@ func TestBL812SamplerTimeoutNotAFailure(t *testing.T) {
 	st := r.CurrentState()
 	if st.Failures != 1 {
 		t.Fatalf("after real error: Failures = %d, want 1", st.Failures)
+	}
+}
+
+// TestConnectionTroubleKeepsRetrying (FM-007): twelve failed ticks in a row from a network failure no longer switch the reader off for good: it keeps
+// retrying at the 15 minute cap and recovers by itself when SQL Server is back.
+func TestConnectionTroubleKeepsRetrying(t *testing.T) {
+	now := time.Date(2026, 3, 4, 19, 0, 0, 0, time.UTC)
+	q := &recQuery{replies: map[string][]Row{Statements["bb:waits"]: fakeWaitRows(1)}}
+	down := true
+	q.errFor = func(text string) error {
+		if down && text == Statements["bb:waits"] {
+			return &Error{CodeNetwork, "unreachable"}
+		}
+		return nil
+	}
+	r := newFakeRunner(t, q, runnerOpts{
+		now:      now,
+		samplers: []Sampler{baseSampler("bb:waits", "waits")},
+	})
+	for i := 0; i < AutoOffFailures+2; i++ {
+		if err := r.Tick(now); err == nil {
+			t.Fatalf("tick %d: want the injected failure", i)
+		}
+		now = now.Add(r.CurrentState().Interval)
+	}
+	st := r.CurrentState()
+	if st.AutoOff || st.State != StateBackingOff || !st.LongTrouble() || st.Interval != MaxInterval {
+		t.Fatalf("state = %+v, want backing-off at the cap, not auto-off", st)
+	}
+	down = false
+	if err := r.Tick(now); err != nil {
+		t.Fatalf("tick after SQL Server came back: %v", err)
+	}
+	if st := r.CurrentState(); st.Failures != 0 || st.State != StateOn {
+		t.Fatalf("state after recovery = %+v, want the failures cleared", st)
 	}
 }

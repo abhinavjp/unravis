@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "item": "bl1040-screen",
+  "title": "BL-1018: the Recorder level picker under Process list (six levels, costs, confirm, cascade, older recorder)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:885eecf"
+          ],
+          "rev": "885eecf8a6835a23b625faf7ed50a78505300c6c",
+          "at": "2026-12-11T01:36:13.808Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:885eecf"
+          ],
+          "rev": "885eecf8a6835a23b625faf7ed50a78505300c6c",
+          "at": "2026-12-11T01:36:28.111Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-11T01:36:28.111Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-11T01:36:05.766Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1018: the Recorder level picker under Process list (six levels, costs, confirm, cascade, older recorder)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-11T01:36:05.766Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1040-screen\",\"thread\":null,\"backlog\":[\"BL-1018\",\"BL-1040\",\"BL-1048\",\"BL-1049\",\"BL-999\"]}"
+    },
+    {
+      "at": "2026-12-11T01:36:13.808Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-11T01:36:28.111Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1040-screen",
+    "thread": null,
+    "backlog": [
+      "BL-1018",
+      "BL-1040",
+      "BL-1048",
+      "BL-1049",
+      "BL-999"
+    ]
+  }
+}

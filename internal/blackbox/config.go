@@ -614,8 +614,8 @@ func (c Config) Marshal() ([]byte, error) {
 }
 
 // SaveConfig validates c and writes it to path through a temporary file, so a
-// crash never leaves half a file. When keepBackup is set and a file is already
-// there, the old one is copied to path+".bak" first.
+// crash never leaves half a file. When keepBackup is set and a valid file is
+// already there, the old one is copied to path+".bak" first.
 func SaveConfig(path string, c Config, keepBackup bool) error {
 	if err := c.Validate(); err != nil {
 		return err
@@ -626,8 +626,10 @@ func SaveConfig(path string, c Config, keepBackup bool) error {
 	}
 	if keepBackup {
 		if old, err := os.ReadFile(path); err == nil {
-			if err := os.WriteFile(path+".bak", old, 0o644); err != nil {
-				return err
+			if _, perr := ParseConfig(old); perr == nil {
+				if err := os.WriteFile(path+".bak", old, 0o644); err != nil { //nolint:gosec // same mode as the settings file; the program folder ACL protects both
+					return err
+				}
 			}
 		}
 	}

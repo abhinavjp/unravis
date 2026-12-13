@@ -6,12 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/casestore/storetest"
 )
 
 func fakeMongoStatus(doc string, err error) func(context.Context) ([]byte, error) {
@@ -61,15 +63,16 @@ func TestBL1040MongoStatusRemoteMark(t *testing.T) {
 		{`,"acceptedRemote":true,"acceptedRemoteAddress":"mongodb://` + plantedUser + ":" + plantedSecret + `@db.example.test:27017"`, ""},
 	} {
 		pc := fillMongoWith(`{"ok":true,"mongo":{"state":"ok","hasCredential":true` + tc.mark + `}}`)
-		if pc.MongoAcceptedRemote != (tc.want != "") || pc.MongoAcceptedRemoteAddress != tc.want {
+		if (pc.MongoAcceptedRemote != nil) != (tc.want != "") || (pc.MongoAcceptedRemote != nil && pc.MongoAcceptedRemote.Address != tc.want) {
 			t.Fatal("wrong remote mark")
 		}
 		raw, err := json.Marshal(pc)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(raw), `"mongoAcceptedRemote":`+map[bool]string{true: "true", false: "false"}[tc.want != ""]) {
-			t.Fatal("remote mark is missing from JSON")
+		if has := strings.Contains(string(raw), `"mongoAcceptedRemote":{"address":"`+tc.want+`"`); has != (tc.want != "") ||
+			(tc.want == "" && strings.Contains(string(raw), "mongoAcceptedRemote")) {
+			t.Fatalf("remote mark in JSON is wrong: %s", raw)
 		}
 		assertNoSecret(t, map[string]string{"status": string(raw)})
 	}
@@ -266,5 +269,48 @@ func TestThisPCHasMongoFields(t *testing.T) {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("missing %s in %s", want, raw)
 		}
+	}
+}
+
+// BL-1040: the field is {address, tlsMode, acceptedAt}: the date is the recorder's saved-at time, the mode comes from this app's own record
+// and only while its saved-at time equals the recorder's, and neither the pinned IP nor a login can appear.
+func TestBL1040MongoAcceptedRemoteFieldDateAndMode(t *testing.T) {
+	savedAt := setupT0.Format(time.RFC3339)
+	doc := `{"ok":true,"mongo":{"state":"ok","hasCredential":true,"acceptedRemote":true,"acceptedRemoteAddress":"db.example.test:27017","credentialSavedAt":"` + savedAt + `"}}`
+	rec := newBBSetupRecord(filepath.Join(t.TempDir(), bbSetupFileName), storetest.RandomProtector())
+	hub := func() *blackboxHub {
+		return &blackboxHub{setup: rec, deps: BlackboxDeps{MongoStatus: fakeMongoStatus(doc, nil), Now: func() time.Time { return setupT0.Add(time.Hour) }}}
+	}
+	read := func() *bbThisPC {
+		pc := &bbThisPC{Available: true, Installed: true}
+		hub().fillMongo(context.Background(), pc)
+		return pc
+	}
+	got := read().MongoAcceptedRemote
+	if got == nil || got.Address != "db.example.test:27017" || got.AcceptedAt == nil || !got.AcceptedAt.Equal(setupT0) || got.TLSMode != "" {
+		t.Fatalf("without this app's record: %+v", got)
+	}
+	if err := rec.saveMongo("mu", "", "system", setupT0); err != nil {
+		t.Fatal(err)
+	}
+	if got = read().MongoAcceptedRemote; got == nil || got.TLSMode != "system" {
+		t.Fatalf("with a matching record: %+v", got)
+	}
+	if err := rec.saveMongo("mu", "", "system", setupT0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got = read().MongoAcceptedRemote; got == nil || got.TLSMode != "" {
+		t.Fatalf("a record for another login must not give the mode: %+v", got)
+	}
+	// no date from the recorder: the field stays, the date is left out
+	doc = `{"ok":true,"mongo":{"state":"ok","hasCredential":true,"acceptedRemote":true,"acceptedRemoteAddress":"db.example.test:27017"}}`
+	if got = read().MongoAcceptedRemote; got == nil || got.AcceptedAt != nil || got.TLSMode != "" {
+		t.Fatalf("no saved-at time: %+v", got)
+	}
+	// a local connection has no field at all
+	doc = `{"ok":true,"mongo":{"state":"ok","hasCredential":true,"credentialSavedAt":"` + savedAt + `"}}`
+	raw, _ := json.Marshal(read())
+	if strings.Contains(string(raw), "mongoAcceptedRemote") {
+		t.Fatalf("local connection carries the field: %s", raw)
 	}
 }

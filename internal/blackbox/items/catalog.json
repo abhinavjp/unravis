@@ -986,7 +986,7 @@
           "kind": "flag",
           "group": "included",
           "label": "Process list",
-          "plain": "The top 10 by processor and top 5 by memory, plus any you watch.",
+          "plain": "The busiest programs, plus any you watch.",
           "cost": "Light",
           "cadence": "",
           "figures": [

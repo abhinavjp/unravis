@@ -1,0 +1,43 @@
+# Blackbox reliability program: handoff (11 Dec 2026, 14:30 UTC)
+
+Ownership moved (nachi, 14:29 UTC) to the "Backlog build and releases" thread. Work stopped at the point below. Nothing is deployed; nothing was run on any server; no remote or production change.
+
+## What exists
+
+| Item | Where | State |
+|---|---|---|
+| Failure-mode catalogue (44 modes) | `docs/blackbox/FAILURE-MODES.md` (generated), `docs/blackbox/failure-modes.json` (source) | PR [abhinavjp/unravis#928](https://github.com/abhinavjp/unravis/pull/928), branch `claude/project-thread-qpw3z0`, base `develop`. Local Go, web and lint checks were green; `local/fast-build` was still pending at handoff |
+| Visual explorer with filters | `docs/blackbox/failure-modes-explorer.html` (double click, data inside) | in PR 928 |
+| Generator and sync check | `tools/blackbox/build-failure-modes.mjs` (`--check`, registered in `tools/ci/tool-tests.txt`) | in PR 928 |
+| Doctor spec (contract for S2) | `docs/blackbox/DOCTOR.md` | committed on the same branch (second commit, pushed with this handoff) |
+| Delegation briefs, ready to reuse | `docs/blackbox/reliability-handoff/brief-s5a.md` (clean-VM harness), `brief-s2a.md` (recorder `doctor`) | files only |
+| Audit maps (raw) | `docs/blackbox/reliability-handoff/map-deps.md` (full), `map-surfaces.md` (condensed) | lifecycle map is folded into the catalogue; its full text was not saved |
+| Factory work item | `.forge/blackbox-reliability/state.json`, item `blackbox-reliability`, stage implement | gates not recorded |
+
+Half-built: nothing in product code. Hub jobs 106855 and 106856 (lane `gumloop-kimi-k3`) returned empty patches (lane unusable, treat as failed). Jobs 106857 (harness) and 106858 (doctor) on `pi-nvidia-mistral` were submitted and I stopped waiting for them; their patches, if any, land in `C:\Users\Abhinav\AppData\Local\Temp\hub-jobs\job-<id>.patch.diff` after `node ~/.claude/skills/hub-delegate/hub-job.mjs wait <id> --out <dir>`. Treat any patch as unreviewed model output. Codex (`codex exec`) reported "workspace is out of credits" on this PC at 11 Dec 14:15 UTC.
+
+## The 6 top findings (read in code; spot-checked by the owner of this program; none live-verified)
+
+1. **install-sql, enable-sql, remove-sql read the admin-only settings file before checking for admin**, so a non-elevated run likely gives reason `other` ("The SQL command could not be completed."), and `failSQL` collapses 51 distinct fixed reasons in `internal/blackbox/sqlservice.go` into that one sentence. `cmd/unravis-blackbox/main.go:258-285` (`sqlReasonSentences`, `failSQL`), `:814-850` (config read before admin check). rc.90 (BL-1090 item 7) owns the wording.
+2. **enable-sql says "running" while the SQL service exits at once.** The handler sends Running before it loads settings or proves the folder: `cmd/unravis-blackbox/sqlservice_windows.go:57-72`; enable-sql only waits for the service manager: `internal/blackbox/sqlservice.go:1045-1050`. Windows then restarts it every 60 s. No post-start health gate (host Install and Update have one).
+3. **The SQL reader turns itself off for good after 10 failures in a row** (about 76 min of SQL down, wrong port, a certificate renewal). Only a human running `enable-sql` clears it; no marker in the recording; service shows Running. `internal/bbsql/backoff.go:17-81` (`AutoOffFailures = 10`, `OnSuccess` never clears AutoOff), `runner.go:448-462,694-718`.
+4. **unravis-setup knows nothing about the SQL service.** Upgrade neither stops nor restarts it (`internal/setup/plan.go:288-336,864-901`); uninstall builds the Manager without SQL and leaves the service, install record and ACL entries (`internal/setup/uninstall.go:105-137`). Services made by setup lack the non-crash-failure recovery flag (`internal/setup/os_windows.go:385-405`; verified in code), so host exit codes 1 and 2 stay down.
+5. **Recording folder deleted mid-run is never re-created** (`internal/blackbox/store.go:456-555`, UNVERIFIED by test: none exists); **corrupt or newer-schema settings at start** means exit 1, a restart loop and no recording (`cmd/unravis-blackbox/service_windows.go:56-122`), no last-known-good fallback.
+6. **No release check installs the SQL service for real.** `release.yml` smoke and `verify-release.yml` cover only the host service; tests use fakes (`service_windows_test.go` `fakeRecovery`); BL-140 and BL-141 are unproven live. Also the app check says "This database is not set up yet" for six different states and ignores the typed host, port and login (`internal/dbcheck/result.go:113`, `internal/server/blackbox_check.go:38-49,174-237`, `internal/dbcheck/map.go:42`).
+
+Other notes: this PC's `UnravisBlackboxSql` service is Stopped with start type Automatic since 3 Dec (read-only look; why is unknown, the program folder is admin-only; nothing was changed). Mongo Start recording drops Encryption and CA (BL-1090 A/B, rc.90).
+
+## Plan S2 to S5 (not started beyond the spec and two briefs)
+
+- **S2 doctor and status truth.** `unravis-blackbox doctor [--json]` per `DOCTOR.md`: checks for elevation, host and SQL service (installed, start type, running, restart-on-failure), recording, settings, SQL reader, SQL port, install record, Mongo, Redis, program-folder rights (warn only, names the account), leftovers; every non-ok check has a fixed reason word, a plain sentence and ordered fix steps; a test fails any reason without sentence and fix. Core in `internal/blackbox/doctor*.go` over an injected `DoctorEnv`. Then the doors: `unravis blackbox doctor` (CLI), MCP `blackbox_doctor`, Code Mode, Salt verb `blackbox.doctor`, new `/api` route with its line in `internal/server/testdata/parity-routes.txt`; split `not_set_up` in `dbcheck` into distinct reasons. UI wording only through the prototype pipeline. Brief: `brief-s2a.md`.
+- **S3 install and lifecycle hardening.** Admin check before the config read; distinct sentences for every install-sql refusal (build on rc.90's branch `claude/rc90-warn`, do not duplicate); post-start health gate for `enable-sql`; set the non-crash-failure flag in `internal/setup/os_windows.go`; make setup upgrade and uninstall SQL-aware; `apply` / `config set` keep the SQL service in step; re-lock after reinstall.
+- **S4 runtime resilience.** Self re-arm of the SQL reader for connect-class failures (keep permission and ceiling latches), recording marker for every latch and back-off; re-create a deleted recording folder with a gap marker; last-known-good settings; recover() around the tick; real Warning and Error event log levels; wire or remove the SQL public status publisher.
+- **S5 clean-runner break-it harness.** GitHub-hosted `windows-2022` (disposable, admin, no production contact): `.github/workflows/blackbox-reliability.yml` plus `tools/blackbox-reliability/` running the real `unravis-blackbox.exe` through R00..R18 (install, kill, delete service, disable, corrupt settings, delete folder, CPU load, small-VHD full disk, upgrade mid-run, install-sql as admin and as standard user, the named-admin ACL incident case, enable-sql with no SQL, remove with SQL installed). Each scenario carries `pass` or `known-gap:FM-id`; the job fails only on an unexpected result. MUST refuse to run anywhere except a GitHub-hosted runner with no recorder service present (a live production recorder is installed on nachi's PC). Reboot is not testable on a hosted runner (state it as UNVERIFIED). Brief: `brief-s5a.md`. Afterwards wire it into the release gates and run the real installer artifacts.
+- Reviews still owed: fresh no-context Sonnet reviewers on implementation and verification plan, Opus on service install, ACL and privilege code (two rounds max); then the final report in `docs/blackbox/RELIABILITY-REPORT.md` listing PROVED, UNVERIFIED, COULD STILL FAIL.
+
+## Verified versus only read
+
+- Verified by running: the generator and its `--check`; the explorer page loads and filters (headless Chromium, 19 of 44 shown for severity high, no page errors); hosted `windows-2022` runners exist and run for this repository (recent CI runs listed them); this PC has Go and no admin rights, so no service test is possible here.
+- Verified by reading code myself: the five claims quoted as "verified in code" above (config read before admin check, setup Create without the non-crash flag, setup uninstall without SQL, SQL handler sends Running before loading, SQL auto-off latch).
+- Only read, by three read-only audits and not independently re-read: everything else in the catalogue; every row marked UNVERIFIED (non-elevated ACL behaviour, whether a moved-in exe keeps the SQL launch ACE, Windows repeating the last recovery action, clock jumps).
+- Nothing was verified on a real server or a clean installed product.

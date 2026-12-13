@@ -58,6 +58,25 @@ func TestGroupPageSortTable(t *testing.T) {
 	}
 }
 
+func TestBL1047ImpactTies(t *testing.T) {
+	rows := []audit.Comparison{
+		{Key: "e", Current: audit.Stats{Count: 100}},
+		{Key: "c", ImpactMs: fp(100), Current: audit.Stats{Count: 20}},
+		{Key: "a", ImpactMs: fp(100), Current: audit.Stats{Count: 10}},
+		{Key: "b", ImpactMs: fp(100), Current: audit.Stats{Count: 20}},
+		{Key: "d", Current: audit.Stats{Count: 1}},
+	}
+	page, err := groupPage(rows, groupArgs{Limit: len(rows)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"b", "c", "a", "d", "e"} {
+		if got := page["groups"].([]audit.Comparison)[i].Key; got != want {
+			t.Errorf("row %d key %q, want %q", i, got, want)
+		}
+	}
+}
+
 // The default order of audit_compare on a real (demo) comparison is the order of the screen: impactMs, largest first.
 func TestAuditCompareDefaultSortIsImpact(t *testing.T) {
 	b := bridgeFor(t, demoDashboard(t))

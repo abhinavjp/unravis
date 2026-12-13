@@ -22,7 +22,7 @@ var stableTypes = map[string]map[string]any{
 	"audit_list_sources": {"sources": jsonType("array"), "note": jsonType("string")},
 	"audit_compare": {
 		"groups": jsonType("array"), "matchedGroups": jsonType("integer"), "totalGroups": jsonType("integer"), "offset": jsonType("integer"),
-		"nextOffset": jsonType("integer", "null"), "sort": jsonType("string"), "resultId": jsonType("string"), "query": jsonType("object"),
+		"nextOffset": jsonType("integer", "null"), "sort": map[string]any{"type": "string", "enum": groupSorts}, "resultId": jsonType("string"), "query": jsonType("object"),
 		"sources": jsonType("array", "null"), "quality": jsonType("object"), "comparableGroups": jsonType("integer"),
 		"groupsWithoutReliableRatio": jsonType("integer"), "recordedEvents": jsonType("object"), "approximate": jsonType("boolean"),
 		"expiresInSeconds": jsonType("integer"), "interpretation": jsonType("string"), "provenance": jsonType("array"),
@@ -31,7 +31,7 @@ var stableTypes = map[string]map[string]any{
 	},
 	"audit_get_groups": {
 		"groups": jsonType("array"), "matchedGroups": jsonType("integer"), "totalGroups": jsonType("integer"), "offset": jsonType("integer"),
-		"nextOffset": jsonType("integer", "null"), "sort": jsonType("string"), "resultId": jsonType("string"),
+		"nextOffset": jsonType("integer", "null"), "sort": map[string]any{"type": "string", "enum": groupSorts}, "resultId": jsonType("string"),
 	},
 	"audit_get_timeline": {
 		"resultId": jsonType("string"), "query": jsonType("object"), "group": jsonType("object"), "points": jsonType("array"), "note": jsonType("string"),
@@ -65,7 +65,7 @@ var stableTypes = map[string]map[string]any{
 		"stepChange": jsonType("object", "null"), "quality": jsonType("object"), "coverage": jsonType("object", "null"), "stallsTruncated": jsonType("boolean"),
 		"truncated": jsonType("boolean"), "warnings": jsonType("array"), "answerCounts": jsonType("object"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
-	"blackbox_get_status": {"items": jsonType("array"), "restarting": jsonType("object"), "note": jsonType("string")},
+	"blackbox_get_status": {"items": jsonType("array"), "restarting": jsonType("object"), "mongoAcceptedRemote": jsonType("object"), "note": jsonType("string")},
 	"blackbox_check_connection": {
 		"kind": jsonType("string"), "target": jsonType("string"), "ok": jsonType("boolean"), "reasonCode": jsonType("string"), "plain": jsonType("string"), "nextStep": jsonType("object"),
 		"version": jsonType("string"), "tookMs": jsonType("integer"), "note": jsonType("string"),
@@ -73,6 +73,12 @@ var stableTypes = map[string]map[string]any{
 	"connections_list":        {"connections": jsonType("array"), "unreadable": jsonType("array"), "note": jsonType("string")},
 	"connections_forget":      {"kind": jsonType("string"), "found": jsonType("boolean"), "applied": jsonType("boolean"), "note": jsonType("string")},
 	"blackbox_get_fix_script": {"kind": jsonType("string"), "why": jsonType("string"), "steps": jsonType("array"), "script": jsonType("string"), "note": jsonType("string")},
+	"blackbox_doctor": {
+		"supported": jsonType("boolean"), "version": jsonType("string"), "at": jsonType("string"),
+		"verdict": map[string]any{"type": "string", "enum": []any{"healthy", "degraded", "failing", "unknown"}},
+		"say":     jsonType("string"), "only": jsonType("array"), "checks": jsonType("array"), "plan": jsonType("array"),
+		"sqlPort": jsonType("object"), "text": jsonType("string"),
+	},
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
 		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),

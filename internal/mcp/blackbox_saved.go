@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
 )
 
@@ -401,6 +402,11 @@ func connectionTools() []map[string]any {
 	name := func(description string) map[string]any {
 		return map[string]any{"type": "string", "minLength": 1, "maxLength": bbcNameMax, "description": description}
 	}
+	doctorIDs := blackbox.DoctorCheckIDs()
+	doctorIDEnum := make([]any, len(doctorIDs))
+	for i, id := range doctorIDs {
+		doctorIDEnum[i] = id
+	}
 	common := "Never takes, holds or returns a password. Works only for an AI tool run by the person on this PC, never for an AI host with a limited grant. It counts against the Blackbox tools' limit of 6 calls a minute, one at a time."
 	defs := []struct {
 		name, description string
@@ -410,6 +416,8 @@ func connectionTools() []map[string]any {
 			object(map[string]any{"kind": kind("Which database"), "connection": name("The name of a saved connection of that kind, from connections_list; leave out to check the recorder on this PC (not for Redis)")}, "kind")},
 		{"blackbox_get_fix_script", "Live query. The step list and the script that fix a database card of the Blackbox Open status (blackbox_get_status names the command that prints it). Text for a person to run: it is safe to run twice and holds placeholders only, never a password. Nothing is run and no server is read. " + common,
 			object(map[string]any{"kind": kind("Which database"), "why": map[string]any{"type": "string", "enum": []any{statuscards.WhyGrant, statuscards.WhyStopped}, "description": "SQL Server only: grant (default) lets the recorder's login read; stopped starts the recorder's SQL service"}}, "kind")},
+		{"blackbox_doctor", "Live query. Checks every dependency of the Blackbox recorder on the machine the app runs on (the service, its settings, the recording folder, disk space, SQL, MongoDB and Redis) and names the reason and the fix steps for each problem. Optionally pass only (list of up to 12 check ids) to re-check a subset (sets partial true and echoes only). When a plan item has needsPort, an uncounted read fetches sqlPort {found, candidates[] {port, source, listening, dynamic}} with no instance names and no server say text. Read-only: it fixes nothing and changes nothing, and nothing in this tool can run a fix. Account names and other machine details are not included; run unravis-blackbox doctor on the PC for them. Answer: supported, verdict (healthy, degraded, failing or unknown), partial and only (when re-checking a subset), checks[] {id, state, reason, say, fix[]}, plan[] {action, title, consent, checks[], needsPort, manual[]} (the fixes the Unravis app could run for you after you approve the Windows prompt, read-only here), sqlPort (optional, only when a plan item needs a port), text. supported false means the recorder on this PC is too old to run the doctor. Example: {}. " + common,
+			object(map[string]any{"only": map[string]any{"type": "array", "description": "Optional subset of doctor check ids to re-check (at most 12, unique).", "items": map[string]any{"type": "string", "enum": doctorIDEnum}, "maxItems": 12, "uniqueItems": true}})},
 		{"connections_list", "Live query. The connections the Unravis app has saved, by kind, name, host, port and user. Passwords, connection strings and ids are never returned. " + common,
 			object(map[string]any{"kind": kind("One kind; leave out for all three")})},
 		{"connections_forget", "Live query. PLAN ONLY: says whether a saved connection of that kind has that name, and removes nothing. Forgetting a saved connection is done in the Unravis app. " + common,

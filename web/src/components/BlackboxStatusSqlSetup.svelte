@@ -1,12 +1,13 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { ConnectionDraft } from '../lib/blackboxStatusConnection';
   import type { WholeProblem } from '../lib/blackboxWhole';
   import { FORM as T } from '../lib/copy/blackboxConnectionCopy';
   import Field from './BlackboxStatusField.svelte';
   import Saved from './BlackboxStatusSavedConnection.svelte';
 
-  let { draft, problem, running, onEdit, onPick, onProblem }: {
-    draft: ConnectionDraft; problem?: WholeProblem; running: boolean;
+  let { draft, problem, running, results, onEdit, onPick, onProblem }: {
+    draft: ConnectionDraft; problem?: WholeProblem; running: boolean; results: Snippet;
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
     onPick: (value: ConnectionDraft) => void; onProblem: (p: WholeProblem) => void;
   } = $props();
@@ -32,5 +33,6 @@
   {/if}
   <Field id="f-db" label={T.database} value={draft.database} hint={T.databaseHint} onchange={(v) => onEdit('database', v)} />
   <Field id="f-name" label={T.name} value={draft.name} hint={T.nameHint} onchange={(v) => onEdit('name', v)} />
+  {@render results()}
 </div>
 {#if !running}<p class="hint">{T.startHint}</p>{/if}

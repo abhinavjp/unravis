@@ -216,7 +216,7 @@ func NeedsAdminFor(svc Services, o Options) bool {
 	if NeedsAdmin(o) {
 		return true
 	}
-	for _, name := range []string{keeper.ServiceName, blackbox.ServiceName} {
+	for _, name := range []string{keeper.ServiceName, blackbox.ServiceName, blackbox.SQLServiceName} {
 		if st, err := svc.State(name); err == nil && st != blackbox.SvcNotInstalled {
 			return true
 		}

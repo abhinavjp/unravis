@@ -11,6 +11,28 @@ import { chromium, contextOptions, digest, forEachConcurrent, imageDependencies,
 
 const failure = (kind, built, proto = null) => ({ kind, proto, built, severity: 'FAIL' });
 
+// The picture check judges only a clean pair: a missing step, a failed entry, a documented limit or an approved deviation already explains any difference.
+export function shouldComparePictures({ protoResult, builtResult, limit, deviations, protoSnapshot, builtSnapshot }) {
+  return Boolean(protoSnapshot && builtSnapshot) && !protoResult.missing && !builtResult.missing && !builtResult.entryFailure &&
+    !builtResult.unreproducible && !limit && deviations.length === 0;
+}
+
+// A missing snapshot must never pass silently: each side's snapshot is excused only by its own explanation (the prototype by a missing step; the built page by a limit, a missing step, a failed entry or an unreproducible fixture).
+export function missingSnapshotFailure({ protoResult, builtResult, limit, protoSnapshot, builtSnapshot }) {
+  const protoGone = !protoSnapshot && !protoResult.missing;
+  const builtGone = !builtSnapshot && !(limit || builtResult.missing || builtResult.entryFailure || builtResult.unreproducible);
+  if (!protoGone && !builtGone) return null;
+  return 'no page snapshot was taken for the ' + (protoGone && builtGone ? 'prototype and built' : protoGone ? 'prototype' : 'built') + ' page';
+}
+
+export async function captureStateNamed(capture, state, theme, viewport) {
+  try {
+    return await capture();
+  } catch (error) {
+    throw new Error(`state ${state.id} ${theme} ${viewport} (screen ${state.signature?.screenId}): ${error?.message ?? error}`, { cause: error });
+  }
+}
+
 export async function pairHeaders(browser, PNG, widths) {
   const context = await browser.newContext();
   try {
@@ -148,10 +170,12 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   if (built.result.unreproducible && !limit) diffs.push(failure('fixture', 'UNREPRODUCIBLE: ' + built.result.unreproducible));
   if (built.diagnostics.errors.length) diffs.push(failure('console and page errors', built.diagnostics.errors));
   if (built.diagnostics.requests.length) diffs.push(failure('failed requests', built.diagnostics.requests));
+  const noSnapshot = missingSnapshotFailure({ protoResult: proto.result, builtResult: built.result, limit, protoSnapshot: proto.snapshot, builtSnapshot: built.snapshot });
+  if (noSnapshot) diffs.push(failure('page snapshot', noSnapshot));
 
-  // The picture check judges only a clean pair: a missing step, a documented limit or an approved deviation already explains any difference.
-  const judge = !proto.result.missing && !built.result.missing && !built.result.unreproducible && !limit && deviations.length === 0;
-  let picture = { checked: false, reason: deviations.length ? 'deviation' : 'not compared' };
+  const judge = shouldComparePictures({ protoResult: proto.result, builtResult: built.result, limit, deviations,
+    protoSnapshot: proto.snapshot, builtSnapshot: built.snapshot });
+  let picture = { checked: false, reason: built.result.entryFailure ? 'built entry failed' : deviations.length ? 'deviation' : 'not compared' };
   if (judge) {
     const { PNG } = images;
     const base = gate.pictureLimit ?? pictureLimit;
@@ -194,8 +218,8 @@ async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl, pr
     Array.from({ length: lanes }, () => capturePage(browser, gate, 'proto')) : [];
   try {
     await forEachConcurrent(jobs, lanes, async ({ index, state, theme, viewport }, _, lane) => {
-      const result = await captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images,
-        headers.get(viewport), { missingBuilt, pairs, prototypePage: prototypePages[lane], protoCache });
+      const result = await captureStateNamed(() => captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images,
+        headers.get(viewport), { missingBuilt, pairs, prototypePage: prototypePages[lane], protoCache }), state, theme, viewport);
       accept(index, result);
     });
   } finally {

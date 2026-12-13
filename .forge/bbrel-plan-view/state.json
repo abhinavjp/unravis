@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "bbrel-plan-view",
+  "title": "Doctor plan core: FixActionForStep and PlanFromChecks with a shared Go/web fixture (BL-1107)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T11:36:10.069Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T11:36:10.069Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T11:36:10.069Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T11:36:10.069Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T11:36:10.069Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:bd0fcb2"
+          ],
+          "rev": "bd0fcb2a2d883677a706f50629b8a5f85d9c39b7",
+          "at": "2026-12-13T11:36:14.821Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bd0fcb2"
+          ],
+          "rev": "bd0fcb2a2d883677a706f50629b8a5f85d9c39b7",
+          "at": "2026-12-13T11:36:24.942Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:e7c8bdb"
+          ],
+          "rev": "e7c8bdb7be1dee5325a0c9baa1369e473ec7b545",
+          "at": "2026-12-13T12:12:17.149Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e7c8bdb"
+          ],
+          "rev": "e7c8bdb7be1dee5325a0c9baa1369e473ec7b545",
+          "at": "2026-12-13T12:12:24.582Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T12:12:24.582Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T11:36:10.069Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T11:36:10.069Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T11:36:10.069Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Doctor plan core: FixActionForStep and PlanFromChecks with a shared Go/web fixture (BL-1107)"
+    },
+    {
+      "at": "2026-12-13T11:36:10.069Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T11:36:10.069Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T11:36:10.069Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T11:36:10.069Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T11:36:10.069Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T11:36:10.069Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-plan-view\",\"thread\":null,\"backlog\":[\"BL-1107\"]}"
+    },
+    {
+      "at": "2026-12-13T11:36:14.821Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T11:36:24.942Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T12:12:17.149Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T12:12:24.582Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-plan-view",
+    "thread": null,
+    "backlog": [
+      "BL-1107"
+    ]
+  }
+}

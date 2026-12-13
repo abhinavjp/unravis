@@ -59,6 +59,7 @@ func newHostRig(t *testing.T) *hostRig {
 	g.cfg.Name = "box"
 	g.cfg.Folder = filepath.Join(t.TempDir(), "rec")
 	g.cfg.Record.LogsCatalogue = false
+	g.cfg.LogPaths = nil // the defaults name Windows folders, which are not a full path on Linux and refuse to start there
 	g.key, _ = NewReadKey()
 	g.keyP = filepath.Join(t.TempDir(), "readkey.sha256")
 	if err := SaveKeyHash(g.keyP, g.key); err != nil {
@@ -91,7 +92,15 @@ func (g *hostRig) opts() HostOptions {
 func (g *hostRig) tick(t *testing.T, now time.Time) {
 	t.Helper()
 	g.sent.Add(1)
-	g.ticks <- now
+	// A stuck loop must fail fast and say why, not hang the whole package until the CI job limit: RunHost may have ended (its error is the reason) or never started reading.
+	select {
+	case g.ticks <- now:
+	case err := <-g.done:
+		g.stopped, g.stopErr = true, err
+		t.Fatalf("RunHost ended before it took the tick: %v", err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("RunHost never took the tick")
+	}
 }
 
 // waitProcessed blocks until every tick sent so far has been fully processed and

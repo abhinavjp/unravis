@@ -198,7 +198,7 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         '--then', 'powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $refreshCommand,
         '--then', $node, $conductScript, '--scheduled', '--root', $runtime)
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
-    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew `
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew `
         -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited

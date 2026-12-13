@@ -438,7 +438,7 @@ func (c ceilingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	// guarded wrapper closes the connection if the budget expires mid-proof,
 	// so the driver's cancel-drain cannot stretch the connect either.
 	g := guardedConn{Conn: conn}
-	if err := CheckCeiling(ctx, pinnedQueryer{conn: g}); err != nil {
+	if err := CheckCeiling(ctx, pinnedQueryer{conn: g}); err != nil && RightsWarning(err) == "" {
 		_ = conn.Close()
 		return nil, err
 	}
@@ -561,11 +561,11 @@ func (s guardedStmt) ExecContext(ctx context.Context, args []driver.NamedValue) 
 	return res, err
 }
 
-// watchBudget closes conn when ctx is done. The returned stop ends the watch;
-// a close that races a finished statement only retires the connection early,
-// which is conservative (the next use re-proves the ceiling). Even when stop
-// wins the select, a cancelled context still invalidates the connection, so
-// cancellation is a hard guarantee, not a race (W8-01).
+// watchBudget closes conn when ctx is done while the statement is still running. The returned stop ends the watch. A context
+// that is cancelled only AFTER stop (the caller's deferred cancel) must never close the connection: the goroutine may be
+// scheduled late and then see both channels ready, so the done channel wins. A context that was already cancelled when the
+// statement ended is handled by the callers, which check ctx.Err() right after stop and close the connection themselves
+// (W8-01), so cancellation stays a hard guarantee without this goroutine racing a finished, healthy statement.
 func watchBudget(ctx context.Context, conn driver.Conn) func() {
 	if ctx.Done() == nil {
 		return func() {}
@@ -574,11 +574,13 @@ func watchBudget(ctx context.Context, conn driver.Conn) func() {
 	go func() {
 		select {
 		case <-ctx.Done():
-			_ = conn.Close()
-		case <-done:
-			if ctx.Err() != nil {
+			select {
+			case <-done:
+				// The statement had already finished; the caller decides about a cancelled context.
+			default:
 				_ = conn.Close()
 			}
+		case <-done:
 		}
 	}()
 	return func() { close(done) }

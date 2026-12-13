@@ -104,6 +104,10 @@
     {
       "ref": ".forge/factory-complete/decisions/R1.answers.json",
       "summary": "5 answered, 0 not-sure, 0 unanswered"
+    },
+    {
+      "ref": ".forge/factory-complete/decisions/R2.answers.json",
+      "summary": "2 answered, 0 not-sure, 0 unanswered"
     }
   ],
   "history": [
@@ -160,6 +164,12 @@
       "event": "gate",
       "stage": "prototype",
       "detail": "owner-approved: pass"
+    },
+    {
+      "at": "2026-12-12T06:52:50.046Z",
+      "event": "decision recorded",
+      "stage": "prototype",
+      "detail": "2 answered, 0 not-sure, 0 unanswered"
     }
   ],
   "links": {

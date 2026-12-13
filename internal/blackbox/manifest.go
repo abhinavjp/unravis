@@ -85,10 +85,11 @@ const (
 	// The host read (RV-BB-1): a round whose CPU, memory, disk, network and process
 	// read was slow still records the groups, and these events say so, the same way
 	// as the failure events above (first, still, recovered).
-	EventHostSlow        = "host-slow"
-	EventHostStillSlow   = "host-still-slow"
-	EventHostRecovered   = "host-recovered"
-	EventSettingsRestart = "settings-applied"
+	EventHostSlow         = "host-slow"
+	EventHostStillSlow    = "host-still-slow"
+	EventHostRecovered    = "host-recovered"
+	EventSettingsRestart  = "settings-applied"
+	EventSettingsFallback = "settings-fallback"
 	// EventDiagStopped (RV-BB-12) is raised when the diagnostics file could be
 	// neither moved nor emptied, so it stopped being written to keep it small.
 	// The detail is the fixed code "diag-log-stuck".
@@ -287,6 +288,15 @@ func (m *Manifest) normalize() {
 
 // ReadManifest reads the manifest of a recordings folder, for readers.
 func ReadManifest(dir string) (Manifest, error) { return readManifest(dir) }
+
+// LatestRun returns the last run entry the store wrote, or false when the manifest has no runs.
+// The store closes or crash-marks the last entry and appends a new one for each start, so the last entry is the latest run even when the clock was stepped back.
+func (m Manifest) LatestRun() (RunEntry, bool) {
+	if len(m.Runs) == 0 {
+		return RunEntry{}, false
+	}
+	return m.Runs[len(m.Runs)-1], true
+}
 
 // sortFiles orders entries oldest first.
 func sortFiles(files []FileEntry) {
