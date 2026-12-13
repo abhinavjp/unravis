@@ -92,6 +92,7 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "eventIds": jsonType("array"), "dumps": jsonType("array"), "gaps": jsonType("array"), "markers": jsonType("array"),
 		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "timeZone": jsonType("string"),
+		"slowCommands": jsonType("array"), "latencySpikes": jsonType("array"), "mongoOperations": jsonType("array"), "rowCounts": jsonType("object"), "rowsTruncated": jsonType("boolean"),
 	},
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {

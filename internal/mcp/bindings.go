@@ -194,7 +194,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"sectionErrors": array(of(SourceSectionError{})), "sections": array(stringSchema())}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
-			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{}),
+			"slowCommands": array(of(BlackboxSlowCommand{})), "latencySpikes": array(of(BlackboxLatencySpike{})), "mongoOperations": array(of(BlackboxMongoOperation{})), "rowCounts": of(BlackboxRowCounts{})}
 	}
 	return nil
 }

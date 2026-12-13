@@ -70,3 +70,31 @@ func TestBlackboxCoverageOverviewTableNamesItsScope(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+// GAP-06: the events table prints the Redis slow commands, latency spikes and MongoDB operations as names, times and durations, says when a
+// list was cut, and never prints a planted argument or namespace.
+func TestBlackboxEventsTablePrintsTheRowLists(t *testing.T) {
+	d := newBBDash()
+	d.serie["rows"] = map[string]any{
+		"slowCommands":    []any{map[string]any{"t": "2026-12-01T10:05:00Z", "command": "keys", "durationMs": 1500, "arg": "PLANTED-ARG"}},
+		"latencySpikes":   []any{map[string]any{"event": "command", "t": "2026-12-01T10:06:00Z", "lastMs": 5, "maxMs": 9}},
+		"mongoOperations": []any{map[string]any{"op": "query", "plan": "COLLSCAN", "secs": 12, "waiting": true, "yields": 3, "firstSeen": "2026-12-01T10:01:00Z", "lastSeen": "2026-12-01T10:02:00Z", "samples": 2, "ns": "PLANTED-NS"}},
+		"counts":          map[string]any{"slowCommands": 80, "latencySpikes": 1, "mongoOperations": 1},
+		"truncated":       true,
+	}
+	o := newBBOwner(t, d)
+	r := o.run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd)
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, want := range []string{"Redis slow commands", "keys", "1500", "Redis latency spikes", "MongoDB operations", "COLLSCAN", "yes", "cut at 50", "80 slow commands"} {
+		if !strings.Contains(r.out, want) {
+			t.Errorf("missing %q:\n%s", want, r.out)
+		}
+	}
+	for _, bad := range []string{"PLANTED-ARG", "PLANTED-NS"} {
+		if strings.Contains(r.out, bad) {
+			t.Errorf("table holds %q:\n%s", bad, r.out)
+		}
+	}
+}
