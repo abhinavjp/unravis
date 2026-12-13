@@ -383,7 +383,7 @@ type bbThisPC struct {
 	bbRestartStatus
 	// OwnNames are the names this PC answers to, lowercased: its host name, its FQDN when it can be resolved, and "localhost". Never an
 	// address. At most bbOwnNamesMax. The page uses them to tell "this PC" for a typed SQL, Redis or Mongo host.
-	OwnNames []string `json:"ownNames"`
+	OwnNames []string              `json:"ownNames"`
 	Headline *statuscards.Headline `json:"headline,omitempty"`
 	Cards    []statuscards.Card    `json:"cards,omitempty"`
 	Facts    *bbFacts              `json:"facts,omitempty"`
@@ -782,7 +782,9 @@ const (
 // ownHostname and ownCanonicalName are the name seams: the OS host name and the resolver's canonical (full) name for it.
 var (
 	ownHostname      = os.Hostname
-	ownCanonicalName = func(ctx context.Context, host string) (string, error) { return net.DefaultResolver.LookupCNAME(ctx, host) }
+	ownCanonicalName = func(ctx context.Context, host string) (string, error) {
+		return net.DefaultResolver.LookupCNAME(ctx, host)
+	}
 )
 
 var ownNamesCache struct {
