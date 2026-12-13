@@ -37,13 +37,13 @@ func (WinService) ServiceDetail(name string) (ServiceDetail, error) {
 	var detail ServiceDetail
 	cfg, err := s.Config()
 	if err != nil {
-		return ServiceDetail{}, err
+		return detailFromConfigErr(err)
 	}
 	detail.StartType = startWord(cfg.StartType)
 
 	actions, rerr := s.RecoveryActions()
 	if rerr != nil {
-		return ServiceDetail{}, rerr
+		return detailFromConfigErr(rerr)
 	}
 	for _, a := range actions {
 		if a.Type == mgr.ServiceRestart {
@@ -53,7 +53,7 @@ func (WinService) ServiceDetail(name string) (ServiceDetail, error) {
 	}
 	flag, ferr := s.RecoveryActionsOnNonCrashFailures()
 	if ferr != nil {
-		return ServiceDetail{}, ferr
+		return detailFromConfigErr(ferr)
 	}
 	detail.NonCrashFailures = flag
 	return detail, nil

@@ -930,3 +930,48 @@ func TestBBDoctorFixRepairServices(t *testing.T) {
 		}
 	}
 }
+
+// FM-014: doctor fix block checks refuse update-recorder, apply-settings, install-sql,
+// enable-sql, repair-service and repair-sql-service when the service is marked for deletion.
+func TestFM014BlocksApplyUpdateEnableWhenMarkedForDelete(t *testing.T) {
+	hostMarked := func(context.Context) ([]byte, error) {
+		return []byte(`{"version":"1","verdict":"degraded","checks":[{"id":"host-service","state":"warn","reason":"marked-for-delete","say":"marked"}]}`), nil
+	}
+	sqlMarked := func(context.Context) ([]byte, error) {
+		return []byte(`{"version":"1","verdict":"degraded","checks":[{"id":"sql-service","state":"warn","reason":"marked-for-delete","say":"marked"},{"id":"sql-reader","state":"warn","reason":"waiting","say":"waiting"}]}`), nil
+	}
+
+	cases := []struct {
+		name   string
+		action string
+		doctor func(context.Context) ([]byte, error)
+	}{
+		{"update-recorder", string(blackbox.FixUpdateRecorder), hostMarked},
+		{"apply-settings", string(blackbox.FixApplySettings), hostMarked},
+		{"repair-service", string(blackbox.FixRepairService), hostMarked},
+		{"install-sql", string(blackbox.FixInstallSQL), sqlMarked},
+		{"enable-sql", string(blackbox.FixEnableSQL), sqlMarked},
+		{"repair-sql-service", string(blackbox.FixRepairSQLService), sqlMarked},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pc := &fixFakePC{}
+			h := newFixTestHandler(BlackboxDeps{ThisPC: pc, Doctor: tc.doctor})
+			rec := postFixRequest(h, `{"action":"`+tc.action+`"}`)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+			}
+			var ans bbDoctorFixAnswer
+			if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+				t.Fatal(err)
+			}
+			if ans.Result.Outcome != blackbox.FixRefused || ans.Result.Reason != "marked-for-delete" {
+				t.Fatalf("got %+v, want refused/marked-for-delete", ans.Result)
+			}
+			if !strings.Contains(strings.ToLower(ans.Result.Say), "removing") || !strings.Contains(strings.ToLower(ans.Result.Say), "stop it first") {
+				t.Fatalf("unexpected say: %q", ans.Result.Say)
+			}
+		})
+	}
+}

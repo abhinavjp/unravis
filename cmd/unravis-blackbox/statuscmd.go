@@ -77,6 +77,15 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	}
 	doc := blackbox.BuildStatusDoc(now, cfg, mr.Manifest, rec, true)
 	svc, svcErr := d.mgr.Svc.State(blackbox.ServiceName)
+	var markedForDelete bool
+	if svcErr == nil && svc == blackbox.SvcRunning {
+		if dr, ok := d.mgr.Svc.(blackbox.ServiceDetailReader); ok {
+			if detail, derr := dr.ServiceDetail(blackbox.ServiceName); derr == nil && detail.LooksDeleted(svc) {
+				markedForDelete = true
+				fields["markedForDelete"] = true
+			}
+		}
+	}
 	sql := describeSQLForStatus(d, cfg.Folder, now)
 	state := recorderState(svc, svcErr, doc.LastSample, now, mr.Manifest.CadenceSeconds())
 
@@ -105,7 +114,7 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 			}
 		}
 	}
-	if next := statusNext(svc, svcErr, stoppedAt, stoppedReason); next != "" {
+	if next := statusNext(svc, svcErr, markedForDelete, stoppedAt, stoppedReason); next != "" {
 		fields["next"] = next
 	}
 	line := statusText(fields, doc, sql)
@@ -213,9 +222,12 @@ func recorderState(st blackbox.SvcState, err error, last *time.Time, now time.Ti
 	return blackbox.StateRunning
 }
 
-func statusNext(st blackbox.SvcState, err error, stoppedAt *time.Time, stoppedReason string) string {
+func statusNext(st blackbox.SvcState, err error, markedForDelete bool, stoppedAt *time.Time, stoppedReason string) string {
 	if err != nil {
 		return ""
+	}
+	if markedForDelete {
+		return `Windows is removing the recorder's service and it is still running: stop it with "net stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
 	}
 	switch st {
 	case blackbox.SvcStopped:
