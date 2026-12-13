@@ -25,6 +25,7 @@ func newCLIHandler(dashboard http.Handler, token, owner string, stop func(), cod
 		Backend:      clisrv.MCPBackend(bridge),
 		Internal:     clisrv.NewInternalGET(dashboard, token),
 		InternalPost: clisrv.NewInternalPOST(dashboard, token),
+		InternalCall: clisrv.NewInternalCall(dashboard, token),
 		Stop:         stop,
 		Code:         code,
 		Info: func() clisrv.Info {
