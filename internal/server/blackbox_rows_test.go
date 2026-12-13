@@ -106,3 +106,17 @@ func TestBBRowsCapsAndTruncated(t *testing.T) {
 		t.Errorf("empty lists must be empty arrays: %+v", empty)
 	}
 }
+
+// A Redis command or event word that merely passes the charset (a typed key, a module command, a made-up event) reads other.
+func TestBBRowsRedisWordsAreFixedLists(t *testing.T) {
+	for in, want := range map[string]string{"GET": "get", "config|get": "config|get", "payroll-secret-key": "other", "acme.dosomething": "other", "get|salarykey": "other"} {
+		if got := bbRowCommand(in); got != want {
+			t.Errorf("bbRowCommand(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{"command": "command", "aof-write": "aof-write", "payroll-spike": "other", "bad/event": "other"} {
+		if got := bbRowEvent(in); got != want {
+			t.Errorf("bbRowEvent(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
