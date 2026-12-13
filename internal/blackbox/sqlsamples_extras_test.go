@@ -71,7 +71,7 @@ func TestDecodeSQLLineExtrasRoundTripTheWriter(t *testing.T) {
 			continue
 		}
 		g := got.Interface()
-		if got.Kind() == reflect.Ptr {
+		if got.Kind() == reflect.Pointer {
 			g = got.Elem().Interface()
 		}
 		if !reflect.DeepEqual(g, payload) {
