@@ -1,7 +1,7 @@
 import { test, expect } from '../support/fixtures';
 import { SIZES, TYPED, openArea, openStatus, stubWorld, wholeDialog } from '../support/bbStatus';
 
-// BL-1040, Redis half: the Encryption choice and the name on the certificate. Redis stays on this PC (127.0.0.1), so there is no
+// BL-1114 (part of BL-1040), Redis half: the Encryption choice and the name on the certificate. Redis stays on this PC (127.0.0.1), so there is no
 // other-server warning. The routes are stubbed on the demo lane: nothing reaches a real server and the typed password is a stand-in.
 type Sent = Record<string, unknown>;
 
@@ -26,7 +26,7 @@ for (const size of SIZES) {
   test.describe(`${size.name} px`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test(`BL-1040 Redis: four radios start Off, the CA box and the server name follow the choice, the save sends them (${size.name})`, async ({ page, allow }) => {
+    test(`BL-1114 Redis: four radios start Off, the CA box and the server name follow the choice, the save sends them (${size.name})`, async ({ page, allow }) => {
       allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'redis', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const sent = await stubCredential(page);
@@ -55,7 +55,7 @@ for (const size of SIZES) {
       expect(sent[0]).toMatchObject({ user: 'reader', tlsMode: 'custom', caCertificatePath: 'C:\\certs\\ca.pem', serverName: 'redis.example.test' });
     });
 
-    test(`BL-1040 Redis: Off is sent as "off" with no path and no name, and the saved line says Encryption off (${size.name})`, async ({ page, allow }) => {
+    test(`BL-1114 Redis: Off is sent as "off" with no path and no name, and the saved line says Encryption off (${size.name})`, async ({ page, allow }) => {
       allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'redis', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const sent = await stubCredential(page);
@@ -68,7 +68,7 @@ for (const size of SIZES) {
       expect(sent[0]).not.toHaveProperty('serverName');
     });
 
-    test(`BL-1040 Redis: a refused Encryption choice shows the server's own sentence, inside the form, and says nothing was saved (${size.name})`, async ({ page, allow }) => {
+    test(`BL-1114 Redis: a refused Encryption choice shows the server's own sentence, inside the form, and says nothing was saved (${size.name})`, async ({ page, allow }) => {
       allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'redis', { ok: true });
       const sentence = 'Redis did not accept the Encryption choice.';
@@ -83,7 +83,7 @@ for (const size of SIZES) {
       await expect(res).toContainText('Recording continues with the connection you had (127.0.0.1:6379).');
     });
 
-    test(`BL-1040 Redis: Test only with Encryption Off says where it connected and with which Encryption (${size.name})`, async ({ page, allow }) => {
+    test(`BL-1114 Redis: Test only with Encryption Off says where it connected and with which Encryption (${size.name})`, async ({ page, allow }) => {
       allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'redis', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const dlg = await openForm(page);
