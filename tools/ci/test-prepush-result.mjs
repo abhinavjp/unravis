@@ -325,8 +325,10 @@ describe('Prepush results', { concurrency: 6 }, () => {
       const { result, out } = await run(repo, { scenario: 'interrupted', code: 143 });
       assert.equal(result.verdict, 'uncertain');
       assert.equal(result.reason, 'ended-early');
-      assert.ok(result.steps.slice(0, 6).every(({ status }) => status === 'ok'));
-      assert.ok(result.steps.slice(6).every(({ status }) => status === 'ended-early'));
+      // The cheap checks (steps 1 to 6 and 13) run before the slow ones, so the killed run left exactly steps 7 to 12 undone.
+      const done = new Set(['1', '2', '3', '4', '5', '6', '13']);
+      assert.ok(result.steps.filter(({ id }) => done.has(id)).every(({ status }) => status === 'ok'));
+      assert.ok(result.steps.filter(({ id }) => /^\d+$/.test(id) && !done.has(id)).every(({ status }) => status === 'ended-early'));
       assert.match(fs.readFileSync(step(result, '7').logFile, 'utf8'), /== step 7\/13/);
       assert.deepEqual(step(result, '8'), { id: '8', status: 'ended-early', secs: 0, logFile: '' });
       assert.match(out, /NOT FINISHED/);
