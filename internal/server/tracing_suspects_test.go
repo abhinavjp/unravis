@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,7 +11,7 @@ import (
 	"api-audit-explorer/internal/tracingview"
 )
 
-func suspectsPath(id string) string { return "/api/cases/" + id + "/suspects" }
+func suspectsPath(id string) string { return fmt.Sprintf("/api/cases/%s/suspects", id) }
 
 // GAP-09: the route takes the body of /tracing, refuses what /tracing refuses (with the same words), and answers the verdicts, not the bars.
 func TestSuspectsRouteAnswersVerdictsAndRefusesLikeTracing(t *testing.T) {
@@ -18,7 +19,7 @@ func TestSuspectsRouteAnswersVerdictsAndRefusesLikeTracing(t *testing.T) {
 		imp := seedTracingImport(t, e.store, id, "iis-w3c", "a.log", tracingEvents(3))
 		seedTracingTag(t, e.store, id, casestore.SourceTag{Kind: "iis", Label: "web-a logs", ImportID: imp.ID})
 
-		res := e.json(http.MethodPost, suspectsPath(id), tracingBody(""))
+		res := e.json(http.MethodPost, fmt.Sprintf("/api/cases/%s/suspects", id), tracingBody(""))
 		if res.Code != http.StatusOK {
 			t.Fatalf("suspects = %d %s", res.Code, res.Body)
 		}
