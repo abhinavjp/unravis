@@ -53,9 +53,9 @@ func LLMS(m Manifest) string {
 	for _, t := range m.MCP.Tools {
 		heading := fmt.Sprintf("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
-		// Keep the two Disk space entries, the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) and the two Cases lane tools (GAP-07, GAP-11) within
+		// Keep the two Disk space entries, the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11) and the blackbox_get_ reads (GAP-17 added the facts read) within
 		// MaxLLMSLines without dropping their details.
-		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" {
+		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || strings.HasPrefix(t.Name, "blackbox_get_") {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}
