@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
 )
 
@@ -101,14 +102,16 @@ const (
 	opCheck
 	opSeries
 	opDoctor
+	opSQLPort
 )
 
 // bbOps is the whole allow-list of the Blackbox tools. A route not in this table cannot be reached.
 var bbOps = map[bbOp]struct{ method, suffix string }{
-	opList:   {http.MethodGet, ""},
-	opCheck:  {http.MethodPost, "/check"},
-	opSeries: {http.MethodPost, "/series"},
-	opDoctor: {http.MethodGet, "/this-pc" + "/doctor"},
+	opList:    {http.MethodGet, ""},
+	opCheck:   {http.MethodPost, "/check"},
+	opSeries:  {http.MethodPost, "/series"},
+	opDoctor:  {http.MethodGet, "/this-pc" + "/doctor"},
+	opSQLPort: {http.MethodGet, "/this-pc" + "/doctor" + "/sql-port"},
 }
 
 // bbPath builds the exact path of an operation. The id is checked first; the path is built with net/url and parsed back, and must come
@@ -121,7 +124,7 @@ func bbPath(op bbOp, id string) (string, error) {
 	// Written in two parts: internal/clicore/cmdtree scans this package for whole "/api/..." literals as the allow-list of the raw
 	// request, and bbOps (not a path string) is the allow-list here.
 	want := "/api" + "/blackbox"
-	if op == opList || op == opDoctor {
+	if op == opList || op == opDoctor || op == opSQLPort {
 		if id != "" {
 			return "", coded(CodeInternal, "audit operation is not allowed")
 		}
@@ -138,6 +141,46 @@ func bbPath(op bbOp, id string) (string, error) {
 		return "", coded(CodeInternal, "audit operation is not allowed")
 	}
 	return u.EscapedPath(), nil
+}
+
+// bbPathWithOnly builds the path for an operation, allowing an "only" query string ONLY for opDoctor.
+// IDs must pass blackbox.IsValidDoctorCheckID, are deduplicated in stable order, and capped at 12.
+// quiet=1 is never sent: MCP has its own rate limit and must not spend the app window's after-fix budget.
+func bbPathWithOnly(op bbOp, id string, only []string) (string, error) {
+	if len(only) == 0 {
+		return bbPath(op, id)
+	}
+	if op != opDoctor || id != "" {
+		return "", coded(CodeInternal, "audit operation is not allowed")
+	}
+	seen := make(map[string]bool, len(only))
+	valid := make([]string, 0, min(len(only), 12))
+	for _, checkID := range only {
+		if !blackbox.IsValidDoctorCheckID(checkID) {
+			return "", coded(CodeInvalidArguments, "only must contain only valid doctor check ids: "+strings.Join(blackbox.DoctorCheckIDs(), ", "))
+		}
+		if seen[checkID] {
+			continue
+		}
+		seen[checkID] = true
+		valid = append(valid, checkID)
+		if len(valid) > 12 {
+			return "", coded(CodeInvalidArguments, "only accepts at most 12 doctor check ids")
+		}
+	}
+	base, err := bbPath(opDoctor, "")
+	if err != nil {
+		return "", err
+	}
+	q := url.Values{}
+	q.Set("only", strings.Join(valid, ","))
+	rawQuery := q.Encode()
+	u := url.URL{Path: base, RawQuery: rawQuery}
+	back, err := url.Parse(u.String())
+	if err != nil || back.Path != base || back.RawQuery != rawQuery || back.Fragment != "" || back.Opaque != "" || back.Host != "" {
+		return "", coded(CodeInternal, "audit operation is not allowed")
+	}
+	return u.String(), nil
 }
 
 func badBBID() error {

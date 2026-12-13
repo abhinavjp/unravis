@@ -1,4 +1,4 @@
-// schema_sha256: 7cf2ed346ad5a86b0d474b36cf0ec7bdd46afe248cd6cb3ff624103a5850f5b2
+// schema_sha256: f9c2f6791dcb83f52d8cadb37bf5a82b559db4c67567f4a3477eb2951ee4418d
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1466,7 +1466,13 @@ declare namespace unravis {
     say?: string;
     state: string;
   };
-  type BlackboxDoctorInput = Record<string, never>;
+  type BlackboxDoctorInput = {
+    /**
+     * Optional subset of doctor check ids to re-check (at most 12, unique).
+     * [maxItems 12, unique items]
+     */
+    only?: ("elevation" | "host-service" | "recording" | "settings" | "sql-service" | "sql-reader" | "sql-port" | "sql-install-record" | "mongo" | "redis" | "program-folder-rights" | "leftovers")[];
+  };
   type BlackboxDoctorOutput = BlackboxDoctorOutputFailure | BlackboxDoctorOutputSuccess;
   type BlackboxDoctorOutputBase = {
     at?: string;
@@ -1480,6 +1486,7 @@ declare namespace unravis {
       message: string;
       retryable: boolean;
     };
+    only?: string[];
     /**
      * True when a source failed, a query ran short (timeout, row cap or error), the dashboard cut a page,
      * records have no usable timing (quality counters), or rows were dropped to fit one response (see
@@ -1492,6 +1499,7 @@ declare namespace unravis {
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
     schemaVersion: 1;
+    sqlPort?: BlackboxDoctorSQLPort;
     supported?: boolean;
     text?: string;
     tool: "blackbox_doctor";
@@ -1525,6 +1533,16 @@ declare namespace unravis {
    * The call worked: the fields the tool always returns are set.
    */
   type BlackboxDoctorOutputSuccess = BlackboxDoctorOutputBase & Required<Pick<BlackboxDoctorOutputBase, "at" | "checks" | "plan" | "say" | "supported" | "text" | "verdict" | "version">> & { error?: never };
+  type BlackboxDoctorSQLPort = {
+    candidates: BlackboxDoctorSQLPortCandidate[] | null;
+    found: boolean;
+  };
+  type BlackboxDoctorSQLPortCandidate = {
+    dynamic: boolean;
+    listening: boolean;
+    port: number;
+    source: string;
+  };
   type BlackboxDump = {
     /**
      * [format date-time]
@@ -4615,15 +4633,19 @@ declare namespace unravis {
   /**
    * Live query. Checks every dependency of the Blackbox recorder on the machine the app runs on (the
    * service, its settings, the recording folder, disk space, SQL, MongoDB and Redis) and names the
-   * reason and the fix steps for each problem. Read-only: it fixes nothing and changes nothing, and
-   * nothing in this tool can run a fix. Account names and other machine details are not included; run
-   * unravis-blackbox doctor on the PC for them. Answer: supported, verdict (healthy, degraded, failing
-   * or unknown), checks[] {id, state, reason, say, fix[]}, plan[] {action, title, consent, checks[],
-   * needsPort, manual[]} (the fixes the Unravis app could run for you after you approve the Windows
-   * prompt, read-only here), text. supported false means the recorder on this PC is too old to run the
-   * doctor. Example: {}. Never takes, holds or returns a password. Works only for an AI tool run by the
-   * person on this PC, never for an AI host with a limited grant. It counts against the Blackbox tools'
-   * limit of 6 calls a minute, one at a time.
+   * reason and the fix steps for each problem. Optionally pass only (list of up to 12 check ids) to
+   * re-check a subset (sets partial true and echoes only). When a plan item has needsPort, an uncounted
+   * read fetches sqlPort {found, candidates[] {port, source, listening, dynamic}} with no instance names
+   * and no server say text. Read-only: it fixes nothing and changes nothing, and nothing in this tool
+   * can run a fix. Account names and other machine details are not included; run unravis-blackbox doctor
+   * on the PC for them. Answer: supported, verdict (healthy, degraded, failing or unknown), partial and
+   * only (when re-checking a subset), checks[] {id, state, reason, say, fix[]}, plan[] {action, title,
+   * consent, checks[], needsPort, manual[]} (the fixes the Unravis app could run for you after you
+   * approve the Windows prompt, read-only here), sqlPort (optional, only when a plan item needs a port),
+   * text. supported false means the recorder on this PC is too old to run the doctor. Example: {}. Never
+   * takes, holds or returns a password. Works only for an AI tool run by the person on this PC, never
+   * for an AI host with a limited grant. It counts against the Blackbox tools' limit of 6 calls a
+   * minute, one at a time.
    * Untrusted audit text at: version, say, checks[].id, checks[].reason, checks[].say, checks[].fix[].
    */
   function blackbox_doctor(input?: BlackboxDoctorInput): Promise<BlackboxDoctorOutput>;

@@ -1,11 +1,35 @@
 {
   "operation": "blackbox.doctor",
-  "description": "Read-only check of every dependency of the Blackbox recorder on this PC (elevation, host service, recording folder, settings, SQL Server, MongoDB, Redis, program folder permissions and leftovers). Nothing is started, stopped, installed or changed. It runs the tool blackbox_doctor of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
+  "description": "Read-only check of every dependency of the Blackbox recorder on this PC (elevation, host service, recording folder, settings, SQL Server, MongoDB, Redis, program folder permissions and leftovers). Optionally pass only (up to 12 check ids) to re-check a subset (sets partial true and echoes only). When a plan item has needsPort, an uncounted read fetches sqlPort candidates (port, source, listening, dynamic; never instance names or server say text). Nothing is started, stopped, installed or changed. It runs the tool blackbox_doctor of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
   "input": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "additionalProperties": false,
-    "properties": {}
+    "properties": {
+      "only": {
+        "type": "array",
+        "description": "Optional subset of doctor check ids to re-check (at most 12, unique).",
+        "maxItems": 12,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "enum": [
+            "elevation",
+            "host-service",
+            "recording",
+            "settings",
+            "sql-service",
+            "sql-reader",
+            "sql-port",
+            "sql-install-record",
+            "mongo",
+            "redis",
+            "program-folder-rights",
+            "leftovers"
+          ]
+        }
+      }
+    }
   },
   "output": {
     "type": "object",
@@ -27,6 +51,15 @@
       },
       "say": {
         "type": "string"
+      },
+      "partial": {
+        "type": "boolean"
+      },
+      "only": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       },
       "checks": {
         "type": "array",
@@ -99,12 +132,59 @@
             }
           }
         }
+      },
+      "sqlPort": {
+        "type": "object",
+        "description": "Read-only SQL Server TCP port candidates fetched only when a plan item has needsPort. Instance names and server say text are omitted.",
+        "required": [
+          "found",
+          "candidates"
+        ],
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "port",
+                "source",
+                "listening",
+                "dynamic"
+              ],
+              "properties": {
+                "port": {
+                  "type": "integer"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "registry-static",
+                    "registry-dynamic",
+                    "default"
+                  ]
+                },
+                "listening": {
+                  "type": "boolean"
+                },
+                "dynamic": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
   "examples": [
     {
       "command": "unravis blackbox doctor"
+    },
+    {
+      "command": "unravis blackbox doctor --only sql-service,sql-port"
     },
     {
       "command": "unravis blackbox doctor -o json"
