@@ -76,6 +76,15 @@ var matrix = []Row{
 	// stalls, episodes, volleys, onset minutes, quiet-gap bands, step change). Like sources.show it has no tool column: it is outside the ten tools
 	// a host grant reaches, and the person's own command line only. A host grant and an automation profile never reach it.
 	{Op: "audit.patterns", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-19, GAP-20, GAP-21 (BL-951, BL-1057, BL-1058): the day and hour views (the dashboard's own GET /api/daily, /api/hourgrid and
+	// /api/endpoint-daily), the operation table (the rollups of the cached comparison) and the stall minutes (the activity route, counted in Go) run
+	// the MCP tools audit_get_daily, audit_get_hourgrid, audit_get_endpoint_daily, audit_get_operations and audit_get_stall_minutes on the owner's
+	// bridge. Like patterns they have no tool column: outside the ten tools a host grant reaches, the person's own command line only.
+	{Op: "audit.daily", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "audit.hourgrid", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "audit.endpointdaily", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "audit.operations", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "audit.stallminutes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-08 (BL-610): 'unravis call trace' runs the MCP tool audit_get_call_trace on the owner's bridge (the dashboard's own POST /api/call-trace and
 	// POST /api/cases/{id}/call-trace). Read only, and the person's own command line only: it opens a case, so a host grant and an automation profile
 	// never reach it.

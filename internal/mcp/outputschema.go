@@ -59,6 +59,27 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array", "null"), "rows": jsonType("array"), "sources": jsonType("array", "null"),
 		"nextCursor": jsonType("string"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
+	"audit_get_daily": {
+		"from": jsonType("string"), "to": jsonType("string"), "zone": jsonType("string"), "slowMs": jsonType("number"), "lowTrafficBelow": jsonType("integer"),
+		"flatPercent": jsonType("integer"), "days": jsonType("array"), "sources": jsonType("array"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
+	"audit_get_hourgrid": {
+		"from": jsonType("string"), "to": jsonType("string"), "zone": jsonType("string"), "slowMs": jsonType("number"), "noiseBelow": jsonType("integer"),
+		"days": jsonType("array"), "cells": jsonType("array"), "cellCount": jsonType("integer"), "sources": jsonType("array"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
+	"audit_get_endpoint_daily": {
+		"operation": jsonType("string"), "zone": jsonType("string"), "days": jsonType("array"), "warnings": jsonType("array"), "partial": jsonType("boolean"),
+		"daysPlanned": jsonType("integer"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
+	"audit_get_operations": {
+		"resultId": jsonType("string"), "sort": jsonType("string"), "state": jsonType("string"), "operations": jsonType("array"), "matchedOperations": jsonType("integer"),
+		"totalOperations": jsonType("integer"), "offset": jsonType("integer"), "nextOffset": jsonType("integer", "null"), "note": jsonType("string"),
+	},
+	"audit_get_stall_minutes": {
+		"start": jsonType("string"), "end": jsonType("string"), "minutes": jsonType("integer"), "clamped": jsonType("boolean"), "padMinutes": jsonType("integer"), "stallMs": jsonType("number"),
+		"sourceIds": jsonType("array"), "requestsCounted": jsonType("integer"), "noFinish": jsonType("integer"), "noStart": jsonType("integer"), "partial": jsonType("boolean"),
+		"buckets": jsonType("array"), "peak": jsonType("object", "null"), "sources": jsonType("array"), "note": jsonType("string"),
+	},
 	"audit_get_patterns": {
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array"), "timeZone": jsonType("string"), "params": jsonType("object"),
 		"recurrence": jsonType("string"), "findings": jsonType("array"), "episodes": jsonType("array"), "stalls": jsonType("array"), "volleys": jsonType("array"),
