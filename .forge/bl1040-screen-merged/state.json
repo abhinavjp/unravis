@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T13:33:46.788Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:6d3bd0f"
+          ],
+          "rev": "6d3bd0fc2a9938dbe872a6b6de6930fb7831b955",
+          "at": "2026-12-13T13:33:51.084Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6d3bd0f"
+          ],
+          "rev": "6d3bd0fc2a9938dbe872a6b6de6930fb7831b955",
+          "at": "2026-12-13T13:33:59.832Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T13:33:59.832Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bl1040-screen-merged\",\"thread\":null,\"backlog\":[\"BL-1018\",\"BL-1040\",\"BL-1045\",\"BL-1048\",\"BL-1049\",\"BL-1089\",\"BL-1090\",\"BL-999\"]}"
+    },
+    {
+      "at": "2026-12-13T13:33:51.084Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T13:33:59.832Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
