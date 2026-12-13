@@ -116,6 +116,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
+	"blackbox_get_facts": {
+		Summary: "Latest server facts of one Blackbox in a window (boot time, pending reboot, services of the stack, certificate end dates, .NET, IIS, SQL and OS versions, time zone) and what changed between the hourly readings. Certificates are given by a short fingerprint and end date only, never the subject.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T00:00:00Z","end":"2026-12-02T00:00:00Z"}`,
+		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "window of at most 24 hours; the recorder reads the facts once an hour", "at most 200 changes and 64 services and 200 certificates", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "certificate subjects, account names, paths and addresses"},
+	},
 	"blackbox_get_events": {
 		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window. Each row has a stable recordId to cite.",
 		Needs:   []string{"app", "blackbox"},
@@ -490,6 +497,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox events --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+	},
+	"blackbox facts": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox facts --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z -o json",
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours; the recorder reads the facts once an hour", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"certificate subjects, account names, paths and addresses"},
 	},
 	"blackbox coverage": {
 		Needs:   []string{"blackbox"},

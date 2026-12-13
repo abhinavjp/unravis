@@ -37,6 +37,7 @@ func TestBlackboxReadsHelpNamesEveryColumn(t *testing.T) {
 		"blackbox.status":   {bbStatusHeader, bbCardHeader},
 		"blackbox.series":   {bbLineHeader, bbStretchHeader, bbGapHeader, bbCoverageHeader, bbProcessHeader},
 		"blackbox.events":   {bbEventIDHeader, bbDumpHeader, bbGapHeader, bbMarkerHeader, bbBreakHeader},
+		"blackbox.facts":    {bbFactHeader, bbServiceHeader, bbCertHeader, bbChangeHeader},
 		"blackbox.coverage": {bbTypeHeader},
 	}
 	for _, sp := range blackboxReadSpecs() {

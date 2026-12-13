@@ -31,6 +31,8 @@ var blackboxTools = map[string]string{
 	"blackbox.status": "blackbox_get_status",
 	"blackbox.series": "blackbox_get_series",
 	"blackbox.events": "blackbox_get_events",
+	// blackbox.facts: the latest server facts of one Blackbox in a window and what changed between the readings (GAP-17).
+	"blackbox.facts": "blackbox_get_facts",
 	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).
 	"blackbox.coverage": "blackbox_get_coverage",
 	// blackbox.doctor: read-only check of every dependency of the Blackbox recorder on this PC.
