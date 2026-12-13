@@ -195,6 +195,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"cases", "total", "truncated", "archivedTotal", "offset", "pageSize", "erased", "oldCases", "note"},
 		hint:      "list fewer cases: archived cases are paged 50 at a time, so use archived with offset",
 	},
+	"cases_lanes": {
+		rows:      "lanes",
+		untrusted: []string{"lanes[].label", "lanes[].why", "lanes[].sources[].label", "sources[].label", "sourceNotes[].label", "sourceNotes[].text", "warnings[]"},
+		stable:    []string{"id", "window", "asOf", "lanes", "sources", "sourceNotes", "warnings", "truncated", "mixedConsistency", "note"},
+		hint:      "fewer lanes cannot be returned: ask for fewer sources",
+	},
 	"cases_show": {
 		rows:      "history",
 		untrusted: []string{"title", "history[].kind"},
@@ -244,8 +250,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_events": {
 		rows:      "markers",
-		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note"},
+		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated"},
 		hint:      "ask for a shorter window",
 	},
 }
