@@ -7,7 +7,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"api-audit-explorer/internal/blackbox"
 	remoteaudit "api-audit-explorer/internal/remote/audit"
 	"api-audit-explorer/internal/remote/pull"
 	"api-audit-explorer/internal/remote/service"
@@ -29,12 +31,16 @@ func actorsOf(recs []remoteaudit.Record) []string {
 	return out
 }
 
-// A pull started from the window names "ui" on every line it writes.
+// A pull started from the window (a browser marks its own page requests Sec-Fetch-Site: same-origin) names "ui" on every line it writes.
 func TestServersActorUIPullStartWritesUI(t *testing.T) {
 	s := newSrvEnv(t, false)
 	e := s.mustAdd()
 	s.svc.pulled = service.Pulled{Result: pull.Result{Bytes: 4, Files: []pull.FileResult{{Name: "a.log", RawBytes: 4, Status: "done"}}}}
-	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/servers/"+e.ID+"/pulls", strings.NewReader(`{"kind":"iis","dir":"C:\\inetpub\\logs"}`))
+	req.Header.Set("X-Audit-Token", testToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	res := s.e.serve(req)
 	var v srvJobView
 	decodeBody(t, res, &v)
 	s.waitJob(e.ID, v.ID, "done")
@@ -69,7 +75,11 @@ func TestServersActorCancelNamesWhoStopped(t *testing.T) {
 	e := s.mustAdd()
 	s.svc.hold = make(chan struct{})
 	s.svc.started = make(chan struct{}, 1)
-	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs"}`) // started in the window
+	req := httptest.NewRequest(http.MethodPost, "/api/servers/"+e.ID+"/pulls", strings.NewReader(`{"kind":"iis","dir":"C:\\inetpub\\logs"}`)) // started in the window
+	req.Header.Set("X-Audit-Token", testToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	res := s.e.serve(req)
 	var v srvJobView
 	decodeBody(t, res, &v)
 	<-s.svc.started
@@ -105,8 +115,8 @@ func TestServersActorNoHeaderHonoured(t *testing.T) {
 	var v srvJobView
 	decodeBody(t, res, &v)
 	s.waitJob(e.ID, v.ID, "done")
-	if got := s.auditRecords()[0]; got.Verb != "pull-start" || got.Actor != remoteaudit.ActorUI {
-		t.Fatalf("start line = %+v, want actor ui whatever the client sent", got)
+	if got := s.auditRecords()[0]; got.Verb != "pull-start" || got.Actor != remoteaudit.ActorHTTP {
+		t.Fatalf("start line = %+v, want actor http whatever the client sent", got)
 	}
 }
 
@@ -129,5 +139,75 @@ func TestServersActorFailedAuditStopsPull(t *testing.T) {
 	defer s.svc.mu.Unlock()
 	if len(s.svc.pulls) != 0 {
 		t.Fatalf("the service was asked to pull: %v", s.svc.pulls)
+	}
+}
+
+// A request with no in-process actor is named "ui" only when the browser's own same-origin marker is on it; without the marker it is
+// "http", which does not claim to be the window. Neither a header nor a query chooses the label.
+func TestServersActorWithoutMarkerIsHTTP(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	s.svc.pulled = service.Pulled{Result: pull.Result{Files: []pull.FileResult{{Name: "a.log", Status: "done"}}}}
+	start := func(site string) srvJobView {
+		req := httptest.NewRequest(http.MethodPost, "/api/servers/"+e.ID+"/pulls", strings.NewReader(`{"kind":"iis","dir":"C:\\inetpub\\logs"}`))
+		req.Header.Set("X-Audit-Token", testToken)
+		req.Header.Set("Content-Type", "application/json")
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		res := s.e.serve(req)
+		if res.Code != http.StatusAccepted {
+			t.Fatalf("start = %d %s", res.Code, res.Body)
+		}
+		var v srvJobView
+		decodeBody(t, res, &v)
+		s.waitJob(e.ID, v.ID, "done")
+		return v
+	}
+	for _, c := range []struct{ site, want string }{{"", remoteaudit.ActorHTTP}, {"none", remoteaudit.ActorHTTP}, {"cross-site", remoteaudit.ActorHTTP}, {"same-origin", remoteaudit.ActorUI}} {
+		start(c.site)
+		recs := s.auditRecords()
+		first := recs[len(recs)-3] // pull-start, read, pull-finish
+		if first.Verb != "pull-start" || first.Actor != c.want {
+			t.Fatalf("Sec-Fetch-Site %q: start line = %+v, want actor %s", c.site, first, c.want)
+		}
+	}
+}
+
+// Stopping a pull that is not running is a 409 "not-running" and writes no audit line.
+func TestServersCancelNotRunningWritesNoAudit(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	s.svc.pulled = service.Pulled{Result: pull.Result{Files: []pull.FileResult{{Name: "a.log", Status: "done"}}}}
+	var v srvJobView
+	decodeBody(t, s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs"}`), &v)
+	s.waitJob(e.ID, v.ID, "done")
+	before := len(s.auditRecords())
+	srvFailed(t, s.serveAs(remoteaudit.ActorCLI, http.MethodDelete, "/api/servers/"+e.ID+"/pulls/"+v.ID, ""), http.StatusConflict, "not-running")
+	srvFailed(t, s.e.json(http.MethodDelete, "/api/servers/"+e.ID+"/pulls/"+v.ID, ""), http.StatusConflict, "not-running")
+	if after := len(s.auditRecords()); after != before {
+		t.Fatalf("a stop of a finished pull wrote %d audit lines", after-before)
+	}
+	if got := s.e.get("/api/servers/" + e.ID + "/pulls/" + v.ID); !strings.Contains(got.Body.String(), `"state":"done"`) || strings.Contains(got.Body.String(), `"stopReason":"user"`) {
+		t.Fatalf("a refused stop changed the job: %s", got.Body)
+	}
+}
+
+// The note of a pull whose recording could not be added to the Blackbox list is fixed text: the error names a path on this PC.
+func TestServersBlackboxNoteHasNoErrorText(t *testing.T) {
+	s := newSrvEnv(t, true)
+	e := s.mustAdd()
+	secretPath := `C:\Users\someone\AppData\pulled\job-secret`
+	s.svc.pulled = service.Pulled{Result: pull.Result{Files: []pull.FileResult{{Name: "a.log", Status: "done"}}}, BlackboxFolder: &blackbox.Location{}}
+	var v srvJobView
+	decodeBody(t, s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"blackbox","dir":"C:\\bb"}`), &v)
+	done := s.waitJob(e.ID, v.ID, "done")
+	deadline := time.Now().Add(3 * time.Second)
+	for done.BlackboxNote == "" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		done = s.waitJob(e.ID, v.ID, "done")
+	}
+	if !strings.Contains(done.BlackboxNote, "could not be added to the Blackbox list") || strings.Contains(done.BlackboxNote, ":") || strings.Contains(done.BlackboxNote, secretPath) || strings.Contains(done.BlackboxNote, "invalid") {
+		t.Fatalf("blackbox note = %q", done.BlackboxNote)
 	}
 }
