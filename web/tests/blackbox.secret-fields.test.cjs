@@ -77,21 +77,26 @@ test('BBC-15 the Connections drawer: no <form>, a group with an Enter handler, a
 
 test('BBC-15 every database password box in src/components: type=password, autocomplete new-password, a neutral name, and no password/user in its id or name', () => {
   let checked = 0;
+  const excluded = [];
   for (const file of all) {
-    if (rel(file) === 'CaseKeyPage.svelte') continue; // ck-current on the case key page is an app passphrase, not a database password
-    if (rel(file) === 'CaseKeyCard.svelte') continue; // the case key unlock (id case-key-unlock) is an app passphrase, not a database password
     const src = read(file);
+    let dbBoxes = 0;
     for (const tag of passwordInputs(src)) {
-      checked++;
+      // One rule: a case-key box is an app passphrase, not a database password. Its id has "ck" as a word part (-ck, ck-) or "case-key",
+      // or the file name starts with CaseKey. Excluded boxes are listed in the failure message so the exclusion is visible.
+      const ckId = attr(tag, 'id') ?? '';
+      if (/(^|-)ck(-|$)|-ck\b|\bck-/.test(ckId) || ckId.includes('case-key') || path.basename(file).startsWith('CaseKey')) { excluded.push(rel(file) + ' [' + ckId + ']'); continue; }
+      checked++; dbBoxes++;
       const id = attr(tag, 'id'), name = attr(tag, 'name');
       assert.equal(attr(tag, 'autocomplete'), 'new-password', rel(file) + ': ' + tag);
       // The shared field names its box with a rule (not a literal); the others carry a literal db-secret-... name.
       assert.ok(name === undefined ? false : /^db-secret-/.test(name) || /db-secret-/.test(name), rel(file) + ' needs a db-secret- name: ' + tag);
       for (const v of [id, name]) assert.ok(!v || !/password|user/i.test(v.replace(/db-secret-/g, '')), rel(file) + ': ' + v);
     }
-    if (passwordInputs(src).length) assert.ok(!/<form[\s>]/.test(src), rel(file) + ' wraps a database password box in a <form>');
+    if (dbBoxes) assert.ok(!/<form[\s>]/.test(src), rel(file) + ' wraps a database password box in a <form> (excluded case-key boxes: ' + (excluded.join(', ') || 'none') + ')');
   }
-  assert.ok(checked >= 1, 'at least the Connections drawer was checked');
+  assert.ok(checked >= 1, 'at least one database box was checked (excluded case-key boxes: ' + (excluded.join(', ') || 'none') + ')');
+  console.log('# secret-fields: excluded case-key boxes: ' + (excluded.join(', ') || 'none'));
 });
 
 test('BBC-15 no login-name box of a database form leaves autocomplete on', () => {
