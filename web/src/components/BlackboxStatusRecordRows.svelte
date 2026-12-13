@@ -270,5 +270,5 @@
 :global(.bb-status-pop .lv-cmp tbody th) { font-weight: 400; color: var(--text-2); }
 :global(.bb-status-pop .lv-cmp td) { font-weight: 600; }
 :global(.bb-status-pop .lv-code) { margin: 0; padding: var(--space-3); background: var(--bg); border: 1px solid var(--control-line, var(--line)); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
-@media (max-width: 600px) { :global(dialog.bb-status-pop.pop .wz-figs > summary) { min-height: 44px; } :global(.bb-status-pop .lv-wrap) { margin-left: 0; } :global(.bb-status-pop .lv-o) { min-height: 44px; } :global(.bb-status-pop .lv-o input[type="radio"]) { width: 22px; height: 22px; } :global(.bb-status-pop .lv-more > summary) { min-height: 44px; } }
+@media (max-width: 600px) { :global(dialog.bb-status-pop.pop .wz-figs > summary) { min-height: 44px; } :global(.bb-status-pop .lv-wrap) { margin-left: 0; } :global(.bb-status-pop .lv-o) { min-height: 44px; } :global(.bb-status-pop .lv-o input[type="radio"]) { width: 22px; height: 22px; } :global(dialog.bb-status-pop.pop .lv-more > summary) { min-height: 44px; } }
 </style>
