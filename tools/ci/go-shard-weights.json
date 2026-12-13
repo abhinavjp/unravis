@@ -1,5 +1,5 @@
 {
-  "_note": "Windows go test package seconds, median of timed ok/FAIL results in four saved GitHub shard logs log-145792823806.txt, log-145792823826.txt, log-145792823876.txt and log-145792824002.txt, 2026-12-05. Refreshed with tools/ci/refresh-go-weights.mjs on 2026-12-06; cached/unobserved packages retain previous weights. Weights only balance; all packages are planned from go list, including unknown packages (default 2). 2026-12-11: weights refreshed from the Windows shard logs of full CI run 48835141060 and PR 934 run 48838491305 (setup, sqlite, cmdtree, server and localci had drifted far above their weights, so one shard reached the 8 minute job limit); setup, sqlite, cmdtree and server now run in two -run halves.",
+  "_note": "Windows go test package seconds, median of timed ok/FAIL results in four saved GitHub shard logs log-145792823806.txt, log-145792823826.txt, log-145792823876.txt and log-145792824002.txt, 2026-12-05. Refreshed with tools/ci/refresh-go-weights.mjs on 2026-12-06; cached/unobserved packages retain previous weights. Weights only balance; all packages are planned from go list, including unknown packages (default 2). 2026-12-11: weights refreshed from the Windows shard logs of full CI run 48835141060 and PR 934 run 48838491305 (setup, sqlite, cmdtree, server and localci had drifted far above their weights, so one shard reached the 8 minute job limit); setup, sqlite, cmdtree and server now run in two -run halves. 2026-12-13: internal/blackbox runs in three -run parts, because a half listed about 32,500 characters of test names, past the 32,767-character Windows command line (fork/exec: The filename or extension is too long).",
   "default": 2,
   "weights": {
     "api-audit-explorer": 2,
@@ -146,7 +146,7 @@
     "api-audit-explorer/tools/release/sigtool": 3.791
   },
   "parts": {
-    "api-audit-explorer/internal/blackbox": 2,
+    "api-audit-explorer/internal/blackbox": 3,
     "api-audit-explorer/internal/setup": 2,
     "api-audit-explorer/internal/casestore/sqlite": 2,
     "api-audit-explorer/internal/clicore/cmdtree": 2,
