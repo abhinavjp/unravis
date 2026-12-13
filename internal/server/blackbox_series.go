@@ -32,7 +32,7 @@ const (
 )
 
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
-var bbSeriesGroups = []string{"http", "iis", "iisLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps"}
+var bbSeriesGroups = []string{"http", "iis", "iisLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "volumes"}
 
 var bbSeriesLabels = map[string]string{
 	"procStarts":                        "Processes that started since the previous process read (one that starts and ends between two reads is not seen)",
@@ -339,7 +339,7 @@ func (b *bbBuckets) walk(prefix string, t time.Time, v any) {
 			if bbSeriesSkip[k] {
 				continue
 			}
-			if _, isList := child.([]any); isList && k != "states" {
+			if _, isList := child.([]any); isList && k != "states" && k != bbVolumesGroup {
 				// A list of named things: the name is the key, the list's own word is dropped.
 				b.walk(prefix, t, child)
 				continue
@@ -350,6 +350,21 @@ func (b *bbBuckets) walk(prefix string, t time.Time, v any) {
 		for _, item := range x {
 			obj, ok := item.(map[string]any)
 			if !ok {
+				continue
+			}
+			if prefix == bbVolumesGroup {
+				// The free space of a fixed volume, keyed by its drive letter (GAP-18, BL-1056): volumes.C.p is the free percent,
+				// volumes.C.f the free bytes. The letter is written by the monitored host, so it must be one letter and nothing else.
+				d, _ := obj["d"].(string)
+				if len(d) != 1 || (d[0] < 'A' || d[0] > 'Z' && d[0] < 'a' || d[0] > 'z') {
+					continue
+				}
+				letter := strings.ToUpper(d)
+				for _, k := range []string{"p", "f"} {
+					if v, ok := obj[k].(float64); ok {
+						b.add(bbJoin(bbJoin(prefix, letter), k), t, v)
+					}
+				}
 				continue
 			}
 			name := ""
@@ -426,8 +441,34 @@ func bbQueueLabel(q blackbox.HTTPQueue) string {
 	return base + ", used by sites " + strings.Join(q.Sites[:last], ", ") + " and " + q.Sites[last] + ")"
 }
 
+// bbVolumesGroup is the group of the per-drive free space lines (volumes.<letter>.p and volumes.<letter>.f).
+const bbVolumesGroup = "volumes"
+
+// bbVolumeLabel says in words what a volumes.<letter>.p or .f line is; any other key has no label of this kind.
+func bbVolumeLabel(key string) (string, bool) {
+	parts := strings.Split(key, ".")
+	if len(parts) != 3 || parts[0] != bbVolumesGroup || len(parts[1]) != 1 {
+		return "", false
+	}
+	switch parts[2] {
+	case "p":
+		return parts[1] + ": drive free space, percent of the drive", true
+	case "f":
+		return parts[1] + ": drive free space, bytes", true
+	}
+	return "", false
+}
+
 func bbSeriesUnit(key string) string {
 	last := key[strings.LastIndex(key, ".")+1:]
+	if strings.HasPrefix(key, bbVolumesGroup+".") {
+		switch last {
+		case "p":
+			return "pct"
+		case "f":
+			return "bytes"
+		}
+	}
 	l := strings.ToLower(last)
 	// Fields whose name does not say their unit (BL-146).
 	switch last {
@@ -730,6 +771,8 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 			}
 			if q, ok := queueSites[k]; ok {
 				label = bbQueueLabel(q)
+			} else if v, ok := bbVolumeLabel(k); ok {
+				label = v
 			}
 		}
 		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: label, Unit: bbSeriesUnit(k)}
