@@ -2,23 +2,47 @@
 
 Measured on the PC (24 cores, resource guard at level "high" during the gate) and on GitHub. Filled in as each step finishes; blank means not finished yet. Feeds `docs/ci/RELEASE-WASTE-LIST.md` and BL-1113.
 
-| Step | Start | End | Minutes | Note |
-|---|---|---|---|---|
-| Blackbox screen gate, run 1 (screen12, 16 workers) | 10 Dec night | | 44 | 635 FAIL = Windows-first sign-in list (prototype amended), 72 MISSING |
-| Screen gate, run 2 (screen13, 10 workers) | | | 72 | 65 FAIL, 78 MISSING, 0 uncovered |
-| Screen gate, run 3 (screen14, 16 workers, final) | 12:26 | | | full run: an `approved` flag flip changed the gate-code hash, so nothing was reused |
-| Offline replay of the 65 FAIL states (instead of a run) | | | under 1 | proved 0 left; saved one browser run |
-| Pre-push, note-only PR 982 (13 steps) | about 12:27 | 12:31 | about 4 | step 4 (CI-tool tests) is most of it |
-| GitHub fast-build, PR 982 | 12:31:51 | 12:36:44 | 5 | merged 12:37:21 |
-| GitHub checks, draft PR 981 (first push 12:30) | 12:30 | | | |
-| Completeness check with every item test (Prepare-WhatsNew dry run) | 12:37 | | over 13 | repeated again by Promote-Develop and Release |
-| Prepare-WhatsNew (build, screenshots, PR) | | | | |
-| Fast-build and merge of the What's new PR | | | | |
-| Attest + pre-push of PR 981 | | | | |
-| GitHub fast-build and merge, PR 981 | | | | |
-| Drift gate | | | | |
-| Promote-Develop (incl. completeness and click matrix) | | | | |
-| Release.ps1 (build, sign, tag) | | | | |
+| Step | Start | End | Minutes | Kind | Note |
+|---|---|---|---|---|---|
+| Blackbox screen gate, run 1 (screen12, 16 workers) | 10 Dec night | | 44 | exec | 635 FAIL = Windows-first sign-in list (prototype amended), 72 MISSING |
+| Screen gate, run 2 (screen13, 10 workers) | | | 72 | exec | 65 FAIL, 78 MISSING, 0 uncovered |
+| Offline replay of the 65 FAIL states (instead of a run) | | | under 1 | exec | proved 0 left; saved one browser run |
+| Screen gate, run 3 (screen14, 16 workers, final) | 12:26 | about 13:19 | 53.4 | exec | 10964 states PASS; capture summed over lanes 703 min, diff 46 min; full run because an `approved` flag flip changed the gate-code hash (reused 0, recaptured 10964, 31 retried, all recovered) |
+| Pre-push, note-only PR 982 (13 steps) | about 12:27 | 12:31 | about 4 | exec | step 4 (CI-tool tests) is most of it |
+| GitHub fast-build, PR 982 | 12:31:51 | 12:36:44 | 5 | wait | merged 12:37:21 |
+| Completeness check with every item test (Prepare-WhatsNew dry run) | 12:37 | about 13:13 | 36 | exec | under gate load; Go 1.27.4 vs go.mod 1.27.5 and 90 s test cap gave 62 false open questions |
+| Wait for Proton Pass sign-in (owner) | 12:54 | 12:58 | 4 | idle | nachi had to log in |
+| Verdict review by eye (72 pairs in 24 montages) | about 13:20 | 13:24 | about 15 | exec (me) | tiered attestation under the approved review scope; verdicts written by script, no accept shortcuts |
+| Attest | 13:24:35 | 13:24:36 | under 1 | exec | |
+| Pre-push, PR 981, try 1 | 13:25 | 13:30 | 5 | exec | FAILED: matrix check (spec cited by no item), gosec G101 in a test |
+| Fix of those two (hub job 107215, apply, local checks) | 13:30 | 13:38 | 8 | exec + wait | cloud hub lane |
+| Pre-push, PR 981, try 2 | 13:38 | 13:46 | 8 | exec | green; pushed 13:46:49 |
+| Prepare-WhatsNew run 1 (completeness from pass cache, build, screenshots) | 13:22 | about 13:27 | about 5 | exec | stopped at push: branch name of the merged earlier rc.90 What's new PR (#957) still on origin; committed locally, pushed under -b |
+| What's new PR 986: create, fast-build, merge | 13:42 | 13:47:06 | 5 | wait | fast-build only |
+| GitHub checks, PR 981 (24 jobs) | 13:46:54 | 14:12:26 | 25.5 | wait | fast-build green 13:59:04 (12 min); e2e aggregate red (3 doctor specs red on plain develop too), whole workflow re-run once (about 13 min) with the same result |
+| Local reproduction of the e2e failure (web build, go build, spec run, develop comparison) | 14:15 | 14:25 | about 10 | exec | proved failure is on develop, not in 981 |
+| Merge of PR 981 | 14:25:10 | 14:25:10 | 0 | | squash by abhinavjp |
+| Drift gate | 14:26 | 14:26 | under 1 | exec | no strikes |
+| Promote-Develop attempt 1 | 14:26 | 14:28 | 2 | exec | refused: 9 What's new notes from 981 waiting; no builds ran |
+| Prepare-WhatsNew run 2 | 14:28 | 14:35 | 7 | exec | refused by completeness: 6 e2e items failed (demo exe built from the committed web files, which are stale on develop), 1 R5 (BL-1100 tagged backend only, named in the rc.90 notes) |
+| Diagnosis: stale web files, BL-1100, BL1018 titles, BL-1108 doctor spec | 14:35 | 14:55 | 20 | exec (me) | fresh web build + exe, 40 + 17 spec runs; hub job 107229 for title rename |
+| Pre-push + PR for the data fixes (BL-1100 tag, BL-1018 titles) | 14:54 | | | exec | |
+| Merge of that PR, Prepare-WhatsNew run 3, its PR and merge | | | | | blocked on BL-1108 doctor spec (Harden thread) |
+| Promote-Develop (completeness, dist rebuild x2, promote PR, full CI) | | | | | |
+| Release.ps1 (build, sign, verify, tag) | | | | | |
+
+## Builds and repeated checks in this release (so far)
+
+| What | Count | Detail |
+|---|---|---|
+| Web build (vite) | 6 | gate exe, Prepare-WhatsNew run 1, my local reproduction x3, fresh exe for the completeness check; Promote will build twice more and Release again |
+| App exe build (go build) | 8 | gate exe, demo exe by each completeness run (3 so far), Prepare-WhatsNew build.ps1, my local reproductions, fresh exe; Promote and Release build more |
+| Completeness check runs | 5 so far | dry run (36 min), Prepare run 1 (answered from the pass cache), Prepare run 2, my 2 local checks; Promote and Release still to come |
+| Pre-push runs (13 steps) | 4 | PR 982, PR 981 x2, the data-fix PR |
+| Playwright runs | gate 10964 states; 8 shards x 2 on GitHub; local specs 40 + 17 + 26 + 23 + 3 | |
+| Signing / verify | 0 so far | |
+
+Finding (data, for the CI-speed thread): the completeness check's pass cache is keyed on the test file bytes and the changed-files digest, not on the exe or web build under test. Run 1 therefore passed the six screen items from a cache made against the stale web files; run 2 (no cache) failed them. The same web files are stale on develop for every checkout, because develop does not commit them (Promote rebuilds them), so any e2e item run before promotion tests an old screen.
 
 ## Per-state evidence reuse: design to hand to the CI-speed thread
 
