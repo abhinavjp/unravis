@@ -82,10 +82,11 @@ test('BBC-15 every database password box in src/components: type=password, autoc
     const src = read(file);
     let dbBoxes = 0;
     for (const tag of passwordInputs(src)) {
-      // One rule: a case-key box is an app passphrase, not a database password. Its id has "ck" as a word part (-ck, ck-) or "case-key",
-      // or the file name starts with CaseKey. Excluded boxes are listed in the failure message so the exclusion is visible.
+      // One rule: a case-key box is an app passphrase, not a database password. Its id has "ck" as a word part (ck-..., ...-ck, or -ck
+      // followed by digits such as -ck2, as in CreateWizard's "{uid}-ck" and "{uid}-ck2") or "case-key", or the file name starts with CaseKey.
+      // Excluded boxes are listed in the failure message so the exclusion is visible.
       const ckId = attr(tag, 'id') ?? '';
-      if (/(^|-)ck(-|$)|-ck\b|\bck-/.test(ckId) || ckId.includes('case-key') || path.basename(file).startsWith('CaseKey')) { excluded.push(rel(file) + ' [' + ckId + ']'); continue; }
+      if (/(^|-)ck\d*(-|$)/.test(ckId) ||ckId.includes('case-key') || path.basename(file).startsWith('CaseKey')) { excluded.push(rel(file) + ' [' + ckId + ']'); continue; }
       checked++; dbBoxes++;
       const id = attr(tag, 'id'), name = attr(tag, 'name');
       assert.equal(attr(tag, 'autocomplete'), 'new-password', rel(file) + ': ' + tag);
