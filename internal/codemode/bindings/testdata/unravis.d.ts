@@ -1,4 +1,4 @@
-// schema_sha256: 30c79fb4afda128065b1bc1c23f13383d6c214a53085d8759fd944e29806b0c0
+// schema_sha256: a660b00be7a49eb352014eaa09b977f45daba6a70bb49b03fb02bf9e10548f0a
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2225,7 +2225,7 @@ declare namespace unravis {
      * the recorder did not read in the window has no lines. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | string)[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "volumes" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | string)[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that
