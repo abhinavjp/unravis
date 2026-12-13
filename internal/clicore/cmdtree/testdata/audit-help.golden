@@ -7,14 +7,14 @@ Usage:
 
 Available Commands:
   activity    Activity of the sources around a time, across their APIs and jobs (a live read, at most 24 hours)
-  breakdown   Count the comparison's requests by status code, user, UI version, user agent, polling type or IP
+  breakdown   Count the comparison's requests by status code, user, UI version, user agent, polling type, hour of day, request size or IP
   compare     Compare the timing of every API between a period and a baseline period
   groups      Page, search or sort the groups of the latest comparison (no new query on the sources)
   guide       Print the investigation guide of the audit tools
   patterns    Find repeating slow episodes: stalls, episodes, repeat volleys, onset minutes, quiet-gap bands, step change (a live read)
-  requests    A page of the newest requests of one group (a live read of metadata)
+  requests    A page of the requests of one group, or of every API of the comparison (a live read of metadata)
   slowest     The slowest completed requests of the comparison (a live read of metadata)
-  timeline    One group's timeline and baseline statistics (from the stored comparison)
+  timeline    One group's timeline, baseline statistics and whether slowness followed load (from the stored comparison)
   timelines   Compare the timelines of several groups
 
 Flags:
@@ -61,7 +61,7 @@ Global Flags:
       --request string       the arguments of the operation as one JSON object, from a file or - for the input
       --timeout duration     give up after this long (at most 1h) (default 30s)
 ===== unravis audit breakdown =====
-Count the comparison's requests by status code, user, UI version, user agent, polling type or IP. Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema audit.breakdown' lists them).
+Counts the requests of the stored comparison by one dimension, as the Breakdown panel does. --dim hourOfDay counts the hour each request started, in --zone (an IANA name such as Europe/Paris; UTC when unset), which shows 'slow every day at 06:00 local'. --dim requestSizeBucket counts by the stored request size (<1 KB, 1-10 KB, 10-100 KB, 100-1000 KB, 1000 KB or more, unknown). Rows of hourOfDay and requestSizeBucket only count requests: no filter can list them. With -o json each row also holds its filter where one exists. Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema audit.breakdown' lists them).
 
 Usage:
   unravis audit breakdown --result-id ID --dim DIM [flags]
@@ -69,13 +69,16 @@ Usage:
 Examples:
   unravis audit breakdown --result-id 7f3a9c1e --dim statusCode
   unravis audit breakdown --result-id 7f3a9c1e --dim userAgent --top 10
+  unravis audit breakdown --result-id 7f3a9c1e --dim hourOfDay --zone Europe/Paris
+  unravis audit breakdown --result-id 7f3a9c1e --dim requestSizeBucket
 
 Flags:
-      --dim string         statusCode, userId, uiVersion, userAgent, pollingType or userIp
+      --dim string         statusCode, userId, uiVersion, userAgent, pollingType, hourOfDay, requestSizeBucket or userIp
   -h, --help               help for breakdown
       --include-ip         needed for --dim userIp (the app must allow identifiers)
       --result-id string   the result id that 'audit compare' printed
       --top int            values to list, 1 to 50 (0 or unset: 20)
+      --zone string        IANA time zone name such as Europe/Paris that cuts the hours of --dim hourOfDay (UTC when unset)
 
 Global Flags:
       --json                 same as -o json
@@ -222,23 +225,26 @@ Global Flags:
       --request string       the arguments of the operation as one JSON object, from a file or - for the input
       --timeout duration     give up after this long (at most 1h) (default 30s)
 ===== unravis audit requests =====
-A page of the newest requests of one group (a live read of metadata). Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema audit.requests' lists them). With -o jsonl it prints one line per row, page after page, up to --max-rows (1000 unless set) and 64 MiB; --limit is then the page size. A stream that stops at a limit ends with coverage partial and the nextCursor to continue from.
+Reads a page of request metadata of the stored comparison: the newest first, or with --order oldest the unfinished requests that waited longest first, like the Incomplete panel. Give --api-key for one group, or leave it out to read every API of the comparison (each row then names its source and API). --state keeps one quality state: complete, incomplete (includes pending), pending, invalid, unclassified or all. --order oldest needs --state incomplete or pending, or a comparison made with --completion incomplete or pending. No payload, URL, address, user agent or header is shown. Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema audit.requests' lists them). With -o jsonl it prints one line per row, page after page, up to --max-rows (1000 unless set) and 64 MiB; --limit is then the page size. A stream that stops at a limit ends with coverage partial and the nextCursor to continue from.
 
 Usage:
-  unravis audit requests --result-id ID --api-key KEY [flags]
+  unravis audit requests --result-id ID [--api-key KEY] [flags]
 
 Examples:
   unravis audit requests --result-id 7f3a9c1e --api-key API_KEY --limit 20
+  unravis audit requests --result-id 7f3a9c1e --state incomplete --order oldest --limit 50
   unravis audit requests --result-id 7f3a9c1e --api-key API_KEY -o jsonl --max-rows 200
 
 Flags:
-      --api-key string     the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names)
+      --api-key string     the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names); leave it out to read every API
       --cursor string      the nextCursor of the last page
   -h, --help               help for requests
       --limit int          rows on the page, 1 to 100
       --max-bytes int      with -o jsonl: most bytes to print, at most 64 MiB (default 67108864)
       --max-rows int       with -o jsonl: most rows to print, 1 to 10000 (default 1000)
+      --order string       newest (the default) or oldest (unfinished requests, longest waiting first; needs --state incomplete or pending)
       --result-id string   the result id that 'audit compare' printed
+      --state string       only this state: all, complete, incomplete, pending, invalid or unclassified
 
 Global Flags:
       --json                 same as -o json
@@ -280,7 +286,7 @@ Global Flags:
       --request string       the arguments of the operation as one JSON object, from a file or - for the input
       --timeout duration     give up after this long (at most 1h) (default 30s)
 ===== unravis audit timeline =====
-One group's timeline and baseline statistics (from the stored comparison). Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema audit.timeline' lists them).
+One group's timeline, baseline statistics and whether slowness followed load (from the stored comparison). Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema audit.timeline' lists them).
 
 Usage:
   unravis audit timeline --result-id ID --api-key KEY [flags]

@@ -50,16 +50,33 @@ const (
 	sqlMaxHealthEvents = 10000
 )
 
-// SQLGroupNames lists the groups of the SQL service, sorted.
-func SQLGroupNames() []string { return []string{SQLGroup, SQLHealthGroup, SQLQhashGroup} }
+// SQLGroupNames lists the groups of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash and the sub-selectors of the SQL extras
+// (sqlDmv.memory, sqlDmv.pressure and so on, GAP-10).
+func SQLGroupNames() []string {
+	return append([]string{SQLGroup, SQLHealthGroup, SQLQhashGroup}, blackbox.SQLExtraSelectors()...)
+}
 
-// IsSQLGroup says whether name is a group of the SQL service (sqlDmv, sqlDmv.health or sqlDmv.qhash).
+// IsSQLGroup says whether name is a group of the SQL service (sqlDmv, sqlDmv.health, sqlDmv.qhash or a sub-selector of the SQL extras).
 func IsSQLGroup(name string) bool {
 	switch name {
 	case SQLGroup, SQLHealthGroup, SQLQhashGroup:
 		return true
 	}
-	return false
+	return blackbox.IsSQLExtraSelector(name)
+}
+
+// SQLExtraKinds lists the sample kinds of the SQL extras that the asked groups need (for SQLWindowOptions.Extras): none for the plain groups.
+func SQLExtraKinds(groups []string) map[string]bool {
+	var out map[string]bool
+	for _, g := range groups {
+		for _, k := range blackbox.SQLExtraKindsOf(g) {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[k] = true
+		}
+	}
+	return out
 }
 
 // OpsGroupNames lists every value --group of `ops blackbox` takes: the groups of a host sample and those of the SQL service, sorted.
@@ -119,6 +136,8 @@ type SQLWindowOptions struct {
 	From, To time.Time
 	// AddRead is asked for every chunk of bytes taken from a SQL file. False means the byte budget is spent. Nil means no limit.
 	AddRead func(n int64) bool
+	// Extras names the kinds of the SQL extras to hand back (see SQLExtraKinds). Their lines are read and checked either way.
+	Extras map[string]bool
 }
 
 // ReadSQLWindow reads the hourly SQL files that overlap [From, To), one hour at a time, oldest first, and hands the samples of each hour
@@ -146,7 +165,7 @@ func ReadSQLWindow(ctx context.Context, src blackbox.Source, opt SQLWindowOption
 		if opt.To.Before(to) {
 			to = opt.To
 		}
-		samples, rep, err := blackbox.ReadSQLSamples(ctx, cs, from, to)
+		samples, rep, err := blackbox.ReadSQLSamplesFor(ctx, cs, from, to, opt.Extras)
 		r := &out.Report
 		r.Files += rep.Files
 		r.Samples += rep.Samples
@@ -235,10 +254,11 @@ func NewSQLRowBuilder(from, to time.Time, groups []string) *SQLRowBuilder {
 }
 
 // Add takes the samples of one hour and gives the rows of the sqlDmv and sqlDmv.qhash groups, in time order. Samples taken at the same
-// moment (different kinds) share one sqlDmv row.
+// moment (different kinds) share one sqlDmv row; the same goes for each sub-selector of the SQL extras.
 func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 	var rows []SQLRow
 	dmv := map[time.Time]*SQLRow{}
+	ext := map[sqlExtraRowKey]*SQLRow{}
 	for i := range samples {
 		s := &samples[i]
 		if s.Truncated {
@@ -249,6 +269,8 @@ func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 			if b.want[SQLHealthGroup] {
 				b.addEvents(s)
 			}
+		case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr":
+			b.addExtras(s, ext)
 		case "qhash":
 			if !b.want[SQLQhashGroup] {
 				continue
@@ -277,8 +299,52 @@ func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 	for _, r := range dmv {
 		rows = append(rows, *r)
 	}
+	for _, r := range ext {
+		rows = append(rows, *r)
+	}
 	sortSQLRows(rows)
 	return rows
+}
+
+type sqlExtraRowKey struct {
+	t     time.Time
+	group string
+}
+
+// addExtras puts the figures of one sample of the SQL extras into the row of each asked sub-selector that owns them. The things that get
+// lines of their own (the busiest clerks, latch classes, pools and databases) are picked inside this one sample.
+func (b *SQLRowBuilder) addExtras(s *blackbox.SQLSample, ext map[sqlExtraRowKey]*SQLRow) {
+	figs := blackbox.SQLExtraFigures(s)
+	if len(figs) == 0 {
+		return
+	}
+	weights := map[string]map[string]float64{}
+	for _, f := range figs {
+		if f.Dim != "" {
+			if weights[f.Dim] == nil {
+				weights[f.Dim] = map[string]float64{}
+			}
+			weights[f.Dim][f.Item] += f.Weight
+		}
+	}
+	keep := map[string]map[string]bool{}
+	for dim, w := range weights {
+		keep[dim] = blackbox.SQLTopItems(w, blackbox.SQLDimCap(dim))
+	}
+	t := s.T.UTC()
+	for _, f := range figs {
+		sel := blackbox.SQLExtraSelectorOf(f.Key)
+		if sel == "" || !b.want[sel] || (f.Dim != "" && !keep[f.Dim][f.Item]) {
+			continue
+		}
+		k := sqlExtraRowKey{t, sel}
+		row := ext[k]
+		if row == nil {
+			row = &SQLRow{T: t, Group: sel, Figures: map[string]float64{}}
+			ext[k] = row
+		}
+		row.Figures[f.Key] = f.Val
+	}
 }
 
 func (b *SQLRowBuilder) addEvents(s *blackbox.SQLSample) {

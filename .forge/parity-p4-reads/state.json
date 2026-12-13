@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "parity-p4-reads",
+  "title": "Blackbox rows: Redis command names and latency events go through fixed lists, else other (privacy review of GAP-06)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:40:55.388Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:40:55.388Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:40:55.388Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:40:55.388Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:40:55.388Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:db57876"
+          ],
+          "rev": "db578767804c7b6e9f383927f75cfbe5dde471c9",
+          "at": "2026-12-13T21:03:14.908Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:db57876"
+          ],
+          "rev": "db578767804c7b6e9f383927f75cfbe5dde471c9",
+          "at": "2026-12-13T21:03:59.514Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:8fdd1cf"
+          ],
+          "rev": "8fdd1cf41a22cb5cf6b5644a99107f5a7c41290c",
+          "at": "2026-12-13T21:20:37.547Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:8fdd1cf"
+          ],
+          "rev": "8fdd1cf41a22cb5cf6b5644a99107f5a7c41290c",
+          "at": "2026-12-13T21:20:54.795Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T21:20:54.795Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:40:55.388Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:40:55.388Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T20:40:55.388Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox rows: Redis command names and latency events go through fixed lists, else other (privacy review of GAP-06)"
+    },
+    {
+      "at": "2026-12-13T20:40:55.388Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:40:55.388Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:40:55.388Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:40:55.388Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:40:55.388Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:40:55.388Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-p4-reads\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-13T21:03:14.908Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T21:03:59.514Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T21:20:37.547Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T21:20:54.795Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-p4-reads",
+    "thread": null,
+    "backlog": []
+  }
+}

@@ -35,6 +35,7 @@ var stableTypes = map[string]map[string]any{
 	},
 	"audit_get_timeline": {
 		"resultId": jsonType("string"), "query": jsonType("object"), "group": jsonType("object"), "points": jsonType("array"), "note": jsonType("string"),
+		"loadCorrelation": jsonType("number", "null"), "loadReading": map[string]any{"type": "string", "enum": []any{"slows_under_load", "faster_under_load", "no_clear_link", "not_enough_data"}},
 	},
 	"audit_compare_timelines": {
 		"resultId": jsonType("string"), "query": jsonType("object"), "groups": jsonType("array"), "slots": jsonType("array"), "note": jsonType("string"),
@@ -42,7 +43,7 @@ var stableTypes = map[string]map[string]any{
 	"audit_get_requests": {
 		"resultId": jsonType("string"), "sourceId": jsonType("string"), "controller": jsonType("string"), "action": jsonType("string"), "kind": jsonType("string"),
 		"outcome": jsonType("string"), "query": jsonType("object"), "rows": jsonType("array"), "nextCursor": jsonType("string"), "sources": jsonType("array", "null"),
-		"truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
+		"truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"), "order": map[string]any{"type": "string", "enum": []any{"newest", "oldest"}}, "state": jsonType("string"),
 	},
 	"audit_get_slowest": {
 		"resultId": jsonType("string"), "metric": jsonType("string"), "query": jsonType("object"), "rows": jsonType("array"), "nextCursor": jsonType("string"),

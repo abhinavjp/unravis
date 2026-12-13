@@ -58,7 +58,7 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"20 groups a page by default"},
 	},
 	"audit_get_timeline": {
-		Summary: "Read one API group's time slots and reference statistics from the latest comparison. No new query.",
+		Summary: "Read one API group's time slots and reference statistics from the latest comparison, with whether its slowness followed load (loadCorrelation and loadReading). No new query.",
 		Needs:   []string{"result"},
 		Example: `{"resultId":"<resultId>","apiKey":"<apiKey>"}`,
 		Limits:  []string{"slots with few requests are marked low-confidence and do not show exact start or end times"},
@@ -69,10 +69,10 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"resultId":"<resultId>","apiKeys":["<apiKey>"]}`,
 	},
 	"audit_get_requests": {
-		Summary: "Read the newest requests of one API group: timing, status class and an evidenceRef to cite. A page of metadata, not a ranking.",
+		Summary: "Read the requests of one API group, or of every API when apiKey is left out: timing, status class and an evidenceRef to cite. Filter by quality state, or read the unfinished ones oldest first. A page of metadata, not a ranking.",
 		Needs:   []string{"app", "result"},
 		Example: `{"resultId":"<resultId>","apiKey":"<apiKey>","limit":20}`,
-		Limits:  []string{"newest first, not random and not slowest first", "follow nextCursor for the next page"},
+		Limits:  []string{"newest first unless order is oldest (which needs state incomplete or pending), not random and not slowest first", "follow nextCursor for the next page"},
 		Refuses: []string{"payloads, raw URLs, IP addresses, user agents and headers"},
 	},
 	"audit_get_slowest": {
@@ -83,10 +83,10 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"payloads, raw URLs, IP addresses, user agents and headers"},
 	},
 	"audit_get_breakdown": {
-		Summary: "Count the latest comparison's requests by one dimension, such as status code or UI version, with an Other row.",
+		Summary: "Count the latest comparison's requests by one dimension, such as status code, UI version, hour of day (in a zone you name) or request size, with an Other row.",
 		Needs:   []string{"app", "result"},
-		Example: `{"resultId":"<resultId>","dim":"statusCode","top":10}`,
-		Limits:  []string{"top 20 values by default"},
+		Example: `{"resultId":"<resultId>","dim":"hourOfDay","zone":"Europe/Paris"}`,
+		Limits:  []string{"top 20 values by default", "zone is only for hourOfDay"},
 		Refuses: []string{"user ids and user agents read hidden-<rank>; the IP breakdown needs includeIp true and --mcp-allow-identifiers"},
 	},
 	"audit_get_activity": {
@@ -117,7 +117,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_series": {
-		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
+		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
@@ -271,7 +271,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"document values, request payloads and any change to a source"},
 	},
 	"ops_blackbox": {
-		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more, or the SQL Server service's sqlDmv, sqlDmv.health and sqlDmv.qhash, read from its files when the reader runs as an administrator or SYSTEM), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
+		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more, or the SQL Server service's sqlDmv, sqlDmv.health, sqlDmv.qhash and the memory, pressure, pools, availability queue and performance counter groups (sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perf*), read from its files when the reader runs as an administrator or SYSTEM), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
 		Needs:   []string{"app", "ops"},
 		Example: `{"from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z","groups":["cpu","sqlDmv"]}`,
 	},
