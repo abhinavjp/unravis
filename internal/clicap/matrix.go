@@ -76,6 +76,10 @@ var matrix = []Row{
 	// stalls, episodes, volleys, onset minutes, quiet-gap bands, step change). Like sources.show it has no tool column: it is outside the ten tools
 	// a host grant reaches, and the person's own command line only. A host grant and an automation profile never reach it.
 	{Op: "audit.patterns", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-08 (BL-610): 'unravis call trace' runs the MCP tool audit_get_call_trace on the owner's bridge (the dashboard's own POST /api/call-trace and
+	// POST /api/cases/{id}/call-trace). Read only, and the person's own command line only: it opens a case, so a host grant and an automation profile
+	// never reach it.
+	{Op: "call.trace", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-12 (BL-951): 'unravis sources show' and 'unravis sources coverage' run the MCP tool audit_get_source_coverage on the owner's bridge (the
 	// dashboard's own source routes). Read only, and the person's own command line only: a host grant and an automation profile never reach them.
 	{Op: "sources.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

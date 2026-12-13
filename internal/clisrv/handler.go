@@ -73,6 +73,12 @@ var patternsTools = map[string]string{
 	"audit.patterns": "audit_get_patterns",
 }
 
+// callTools maps the call trace operation (GAP-08, BL-610) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own
+// POST /api/call-trace and POST /api/cases/{id}/call-trace, so the merge and the checks are the Slow call screen's. Nothing is changed.
+var callTools = map[string]string{
+	"call.trace": "audit_get_call_trace",
+}
+
 // Limits of the wire (spec 3.5).
 const (
 	MaxRequestBytes  = 1 << 20
@@ -283,7 +289,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if req.DeadlineMs > 0 {
@@ -327,6 +333,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		// The Patterns verb runs the tool code of the MCP bridge (audit_get_patterns), with its caps (200 stalls, 100 episodes) and its allow-list
 		// of fields: no record id, and user ids hidden until the app allows identifiers.
 		data, cerr = s.d.Backend.Call(ctx, patternsTools[req.Op], args)
+	case callTools[req.Op] != "":
+		// The call trace verb runs the tool code of the MCP bridge (audit_get_call_trace), with its limits (30 calls a minute, one at a time) and
+		// its allow-list of fields: no payload, URL, user or IP address.
+		data, cerr = s.d.Backend.Call(ctx, callTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":
