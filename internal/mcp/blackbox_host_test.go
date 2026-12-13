@@ -353,6 +353,62 @@ func TestBBRecordIDsAreStableCitableAndHoldNoHostData(t *testing.T) {
 	}
 }
 
+// BL-1119: markers at the same instant and kind that differ only by detail get distinct recordIds without ever exposing detail text.
+func TestBL1119MarkerRecordIDIncludesDetailHash(t *testing.T) {
+	f := newBBFake(t)
+	ts := time.Date(2026, 12, 13, 14, 23, 43, 799787000, time.UTC)
+	tsStr := ts.Format(time.RFC3339Nano)
+	details := []string{"own-cpu:clr", "own-cpu:dumps", "own-cpu:events", "own-cpu:http", "own-cpu:tcp"}
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		markers := make([]any, 0, len(details)+1)
+		for _, d := range details {
+			markers = append(markers, map[string]any{"t": tsStr, "kind": "throttled", "detail": d})
+		}
+		markers = append(markers, map[string]any{"t": tsStr, "kind": "throttled"})
+		s["markers"] = markers
+		return s
+	}
+	b := f.bridge()
+	firstOut := bbCallMap(t, b, "blackbox_get_events", bbEventsArgs())
+	secondOut := bbCallMap(t, b, "blackbox_get_events", bbEventsArgs())
+
+	firstMarkers := firstOut["markers"].([]any)
+	secondMarkers := secondOut["markers"].([]any)
+	if len(firstMarkers) != 6 || len(secondMarkers) != 6 {
+		t.Fatalf("expected 6 markers, got %d and %d", len(firstMarkers), len(secondMarkers))
+	}
+	seen := map[string]bool{}
+	firstIDs := make([]string, len(firstMarkers))
+	for i, raw := range firstMarkers {
+		id := raw.(map[string]any)["recordId"].(string)
+		firstIDs[i] = id
+		if seen[id] {
+			t.Errorf("duplicate marker recordId %q", id)
+		}
+		seen[id] = true
+		if secondID := secondMarkers[i].(map[string]any)["recordId"].(string); secondID != id {
+			t.Errorf("marker %d id changed across calls: %q vs %q", i, id, secondID)
+		}
+	}
+	if len(seen) != 6 {
+		t.Errorf("expected 6 distinct recordIds, got %d: %v", len(seen), firstIDs)
+	}
+	wantNoDetail := bbRecID(bbTestID, "marker", ts, "throttled")
+	if got := firstIDs[5]; got != wantNoDetail {
+		t.Errorf("no-detail marker recordId = %q, want old formula %q", got, wantNoDetail)
+	}
+	rawJSON, err := json.Marshal(firstOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range details {
+		if strings.Contains(string(rawJSON), d) {
+			t.Errorf("output leaked marker detail %q: %s", d, string(rawJSON))
+		}
+	}
+}
+
 // bbWalkIDs visits every string stored under a key called recordId.
 func bbWalkIDs(prefix string, v any, visit func(path, id string)) {
 	switch x := v.(type) {
