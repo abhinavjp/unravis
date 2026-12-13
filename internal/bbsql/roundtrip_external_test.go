@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -106,8 +107,15 @@ func TestEveryWrittenKindReadsBackWithNoDamagedLine(t *testing.T) {
 	figs := map[string]bool{}
 	b := clioffline.NewSQLRowBuilder(t0, t0.Add(time.Hour), []string{clioffline.SQLGroup})
 	for _, row := range b.Add(samples) {
-		for k := range row.Figures {
+		for k, v := range row.Figures {
 			figs[k] = true
+			// R-07: the fake counters grow by 1000 batches, 300 db5 transactions and 1 deadlock
+			// per 15 s tick, so the per-second figures are those over 15 s whatever the cadence.
+			want, rate := map[string]float64{"perfctr.ss.batchRequestsPerSec": 1000.0 / 15, "perfctr.byDb.db5.transactionsPerSec": 300.0 / 15,
+				"perfctr.lk.deadlocksPerSec": 1.0 / 15}[k]
+			if rate && math.Abs(v-want) > 1e-9 {
+				t.Errorf("%s = %v, want %v per second", k, v, want)
+			}
 		}
 	}
 	want := []string{
@@ -117,8 +125,8 @@ func TestEveryWrittenKindReadsBackWithNoDamagedLine(t *testing.T) {
 		"trans.open", "trans.oldestSec", "grants.total", "grants.grantedBytes", "workers.runnable", "pendingio.disk",
 		"mem.processBytes", "mem.pageFaults", "memclerks.byType.MEMORYCLERK_SQLBUFFERPOOL.pagesBytes", "conns.idleInTransactionSec",
 		"rg.pools", "rg.pool2.cpuMs", "rg.pool2.usedBytes",
-		"perfctr.bm.pleSec", "perfctr.bm.hitPct", "perfctr.ss.batches", "perfctr.lk.deadlocks", "perfctr.db.transactions",
-		"perfctr.byDb.db5.transactions", "perfctr.byDb.db5.dataFileBytes",
+		"perfctr.bm.pleSec", "perfctr.bm.hitPct", "perfctr.ss.batchRequestsPerSec", "perfctr.lk.deadlocksPerSec", "perfctr.db.transactionsPerSec",
+		"perfctr.byDb.db5.transactionsPerSec", "perfctr.byDb.db5.dataFileBytes",
 		"agdetail.replicas", "agdetail.byDb.db5.sendQueueBytes", "agdetail.byDb.db5.redoRateBytesPerSec",
 		"facts.versionMajor", "facts.cpus", "facts.uptimeSec",
 		"factsdb.databases", "factsdb.autoShrinkOn", "factsdb.byDb.db5.compatLevel",

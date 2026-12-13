@@ -1,6 +1,7 @@
 package bbsql
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -138,8 +139,16 @@ func TestPerfCounterReaderAgreesWithTheWriter(t *testing.T) {
 			t.Errorf("writer row %+v refused by the reader", pc)
 		}
 	}
+	for _, pc := range got {
+		d := perfDefs[perfByKey[pc.K]]
+		if (d.kind == pcRate) != (pc.Ms != nil) || (pc.Ms != nil && *pc.Ms != 30000) {
+			t.Errorf("writer row %+v: elapsed ms only on a per-second counter, and 30000 here", pc)
+		}
+	}
 	one := uint32(1)
-	bad := []PerfCounter{{K: "nope", V: 1}, {K: "bm.ple", V: 1, DB: &one}, {K: "bm.hit", V: 10001}, {K: "ss.batches", V: -1}, {K: "", V: 0}}
+	zero, thirty := int64(0), int64(30000)
+	bad := []PerfCounter{{K: "nope", V: 1}, {K: "bm.ple", V: 1, DB: &one}, {K: "bm.hit", V: 10001}, {K: "ss.batches", V: -1}, {K: "", V: 0},
+		{K: "bm.ple", V: 1, Ms: &thirty}, {K: "db.loggrow", V: 1, Ms: &thirty}, {K: "ss.batches", V: 1, Ms: &zero}}
 	for _, pc := range bad {
 		if ValidPerfCounter(pc) {
 			t.Errorf("reader accepts %+v", pc)
@@ -164,5 +173,41 @@ func TestWrittenKindsCoverEveryRegistry(t *testing.T) {
 	}
 	if _, readable := SampleKinds[qtextKind]; readable {
 		t.Errorf("%s must never be a readable kind", qtextKind)
+	}
+}
+
+// R-07: every per-second counter is shown per second, under a name that ends in PerSec (so
+// the chart's unit is /s, or bytes/s for the version store and log bytes), and nothing else
+// is; a KB counter is turned into bytes. A row's figure is the difference over the elapsed
+// seconds; a row without an elapsed time (written before R-07) has none.
+func TestEveryPerfRateIsPerSecond(t *testing.T) {
+	for _, d := range perfDefs {
+		if d.kind == pcBase {
+			continue
+		}
+		f, _, _ := PerfFigureOf(d.key)
+		rate := d.kind == pcRate
+		if f.PerSec != rate || strings.HasSuffix(f.Name, "PerSec") != rate {
+			t.Errorf("%s (%s): figure %s, per second %v, want per second %v", d.key, d.counter, f.Name, f.PerSec, rate)
+		}
+		if strings.Contains(d.counter, "(KB") != (f.Scale == 1024) {
+			t.Errorf("%s (%s): scale %v, KB counters are turned into bytes", d.key, d.counter, f.Scale)
+		}
+		if strings.Contains(d.counter, "KB") && !strings.Contains(f.Name, "Bytes") {
+			t.Errorf("%s (%s): figure %s does not say bytes", d.key, d.counter, f.Name)
+		}
+	}
+	ms := int64(30000)
+	if v, ok := PerfValue(PerfCounter{K: "ss.batches", V: 900, Ms: &ms}); !ok || v != 30 {
+		t.Errorf("900 batches over 30 s = %v %v, want 30 per second", v, ok)
+	}
+	if v, ok := PerfValue(PerfCounter{K: "tx.vgen", V: 60, Ms: &ms}); !ok || v != 2048 {
+		t.Errorf("60 KB over 30 s = %v %v, want 2048 bytes per second", v, ok)
+	}
+	if _, ok := PerfValue(PerfCounter{K: "ss.batches", V: 900}); ok {
+		t.Error("a rate with no elapsed time has a value")
+	}
+	if v, ok := PerfValue(PerfCounter{K: "db.loggrow", V: 3}); !ok || v != 3 {
+		t.Errorf("log growths = %v %v, want the count since the previous reading", v, ok)
 	}
 }

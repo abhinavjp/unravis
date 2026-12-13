@@ -693,7 +693,10 @@ func TestSQLSeriesCarriesEverythingTierAndHeadBlocker(t *testing.T) {
 		"sqlDmv.mem.utilizationPct":                                       {90, "pct"},
 		"sqlDmv.perfctr.bm.pleSec":                                        {900, "sec"},
 		"sqlDmv.perfctr.bm.hitPct":                                        {99.9, "pct"},
-		"sqlDmv.perfctr.byDb.db5.transactions":                            {7, "count"},
+		"sqlDmv.perfctr.byDb.db5.transactionsPerSec":                      {0.25, "perSec"},
+		"sqlDmv.perfctr.db.transactionsPerSec":                            {0.4, "perSec"},
+		"sqlDmv.perfctr.tx.versionGeneratedBytesPerSec":                   {1024, "bytesPerSec"},
+		"sqlDmv.perfctr.lk.waitMsPerSec":                                  {20, "perSec"},
 		"sqlDmv.agdetail.byDb.db5.redoRateBytesPerSec":                    {2048, "bytesPerSec"},
 		"sqlDmv.factscfg.maxDegreeOfParallelism":                          {4, "count"},
 		"sqlDmv.factscfg.maxServerMemoryBytes":                            {6144 << 20, "bytes"},
@@ -717,6 +720,14 @@ func TestSQLSeriesCarriesEverythingTierAndHeadBlocker(t *testing.T) {
 	for _, l := range a.Lines {
 		if strings.Contains(l.Key, "qtext") {
 			t.Errorf("a query-text line was served: %s", l.Key)
+		}
+		// R-07: a rate row with no elapsed time (a line written before it existed) is no
+		// line at all, and every perfctr rate the chart draws is per second.
+		if strings.HasPrefix(l.Key, "sqlDmv.perfctr.ss.batch") {
+			t.Errorf("a rate with no elapsed time was drawn: %s", l.Key)
+		}
+		if strings.HasSuffix(l.Key, "PerSec") && strings.HasPrefix(l.Key, "sqlDmv.perfctr.") && l.Unit != "perSec" && l.Unit != "bytesPerSec" {
+			t.Errorf("%s has unit %s", l.Key, l.Unit)
 		}
 	}
 }

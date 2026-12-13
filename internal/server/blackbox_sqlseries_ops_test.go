@@ -79,6 +79,7 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 func sqlEverythingFixture(t time.Time) []blackbox.SQLSample {
 	u32 := func(v uint32) *uint32 { return &v }
 	u64 := func(v uint64) *uint64 { return &v }
+	i64 := func(v int64) *int64 { return &v }
 	u8 := func(v uint8) *uint8 { return &v }
 	hash, pct := "0x0011223344556677", 37.0
 	return []blackbox.SQLSample{
@@ -93,7 +94,8 @@ func sqlEverythingFixture(t time.Time) []blackbox.SQLSample {
 		{T: t, Kind: "conns", Conns: &bbsql.Conns{Total: 9, User: 7, Running: 1, Sleeping: 6, InTran: 1, IdleTranMaxSec: 30}},
 		{T: t, Kind: "workers", Workers: &bbsql.Workers{Total: 20, Running: 2, Runnable: 1, Suspended: 15}},
 		{T: t, Kind: "rg", Pools: []bbsql.ResourcePool{{PoolID: 2, CPUMs: u64(40), UsedKb: 64, TargetKb: 128, Waiters: 1, Active: 2}}},
-		{T: t, Kind: "perfctr", PerfCounters: []bbsql.PerfCounter{{K: "bm.ple", V: 900}, {K: "bm.hit", V: 9990}, {K: "db.trans", V: 12}, {K: "db.trans", V: 7, DB: u32(5)}}},
+		{T: t, Kind: "perfctr", PerfCounters: []bbsql.PerfCounter{{K: "bm.ple", V: 900}, {K: "bm.hit", V: 9990}, {K: "ss.batches", V: 99}, {K: "tx.vgen", V: 30, Ms: i64(30000)},
+			{K: "lk.waitms", V: 600, Ms: i64(30000)}, {K: "db.trans", V: 12, Ms: i64(30000)}, {K: "db.trans", V: 7, DB: u32(5), Ms: i64(28000)}}},
 		{T: t, Kind: "pendingio", PendingIO: &bbsql.PendingIO{Total: 2, Disk: 1, InOS: 1}},
 		{T: t, Kind: "agdetail", AGDetail: []bbsql.AGDetail{{DatabaseID: 5, Local: 1, Health: u8(1), SendQKb: u64(3), RedoQKb: u64(4), SendRate: u64(1), RedoRate: u64(2)}}},
 		{T: t, Kind: "facts", Facts: &bbsql.Facts{Version: "15.0.4345.5", EngineEdition: 2, CPUs: 4, HTRatio: 4, Schedulers: 4, MaxWorkers: 512, PhysKb: 8000, TargetKb: 6000, UptimeSec: 600}},

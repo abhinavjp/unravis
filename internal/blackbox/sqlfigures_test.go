@@ -30,7 +30,7 @@ func TestSQLExtraFiguresOfEveryKind(t *testing.T) {
 		"conns":     {"conns.total": 40, "conns.idleInTransactionSec": 90},
 		"workers":   {"workers.total": 60, "workers.preemptive": 2},
 		"rg":        {"rg.pools": 2, "rg.pool2.usedBytes": 3000 * 1024, "rg.pool2.cpuMs": 500, "rg.pool1.targetBytes": 200 * 1024},
-		"perfctr":   {"perfctr.bm.pleSec": 3000, "perfctr.bm.hitPct": 99.5, "perfctr.db.transactions": 40, "perfctr.byDb.db5.transactions": 30, "perfctr.byDb.db5.dataFileBytes": 1024 * 1024},
+		"perfctr":   {"perfctr.bm.pleSec": 3000, "perfctr.bm.hitPct": 99.5, "perfctr.db.transactionsPerSec": 2, "perfctr.byDb.db5.transactionsPerSec": 1.5, "perfctr.byDb.db5.dataFileBytes": 1024 * 1024},
 		"pendingio": {"pendingio.total": 3, "pendingio.inOs": 1},
 		"agdetail":  {"agdetail.replicas": 2, "agdetail.suspended": 1, "agdetail.sendQueueBytes": 10 * 1024, "agdetail.byDb.db5.redoRateBytesPerSec": 7 * 1024, "agdetail.byDb.db5.health": 2, "agdetail.byDb.db6.suspended": 1},
 		"facts":     {"facts.versionMajor": 16, "facts.versionBuild": 4135, "facts.cpus": 8, "facts.physicalMemoryBytes": 16000000 * 1024, "facts.uptimeSec": 86400},
@@ -59,6 +59,45 @@ func TestSQLExtraFiguresOfEveryKind(t *testing.T) {
 	}
 	if _, ok := figsOfLine(t, "agdetail")["agdetail.byDb.db6.health"]; ok {
 		t.Errorf("an unread health became a value")
+	}
+}
+
+// R-07: a per-second perfctr counter is its difference over the elapsed seconds between
+// the two reads, in a figure named ...PerSec; KB rates become bytes per second; a rate row
+// from a line written before the elapsed time existed has no figure (never the raw
+// difference, never 0); a running count stays a count since the previous reading.
+func TestSQLPerfctrRatesArePerSecond(t *testing.T) {
+	ms := func(v int64) *int64 { return &v }
+	db := uint32(7)
+	s := SQLSample{Kind: "perfctr", PerfCounters: []bbsql.PerfCounter{
+		{K: "ss.batches", V: 900, Ms: ms(30000)},
+		{K: "lk.deadlocks", V: 0, Ms: ms(29500)},
+		{K: "tx.vgen", V: 60, Ms: ms(30000)},
+		{K: "db.logbytes", V: 3000, DB: &db, Ms: ms(15000)},
+		{K: "lk.waits", V: 120},
+		{K: "db.loggrow", V: 2, DB: &db},
+	}}
+	keep := SQLExtraKeep([]SQLSample{s})
+	f := SQLExtraFigures(&s, &keep)
+	want := map[string]float64{
+		"perfctr.ss.batchRequestsPerSec":         30,
+		"perfctr.lk.deadlocksPerSec":             0, // a real quiet interval reads 0
+		"perfctr.tx.versionGeneratedBytesPerSec": 2 * 1024,
+		"perfctr.byDb.db7.logFlushedBytesPerSec": 200,
+		"perfctr.byDb.db7.logGrowths":            2,
+	}
+	for k, v := range want {
+		if g, ok := f[k]; !ok || g != v {
+			t.Errorf("%s = %v (present %v), want %v", k, g, ok, v)
+		}
+	}
+	for k := range f {
+		if strings.HasPrefix(k, "perfctr.lk.waits") {
+			t.Errorf("a rate with no elapsed time was drawn: %s", k)
+		}
+	}
+	if len(f) != len(want) {
+		t.Errorf("figures = %v", f)
 	}
 }
 

@@ -311,7 +311,12 @@ func SQLExtraFigures(s *SQLSample, keep *SQLFigureKeep) map[string]float64 {
 			if !ok {
 				continue
 			}
-			v := float64(pc.V) * fig.Scale
+			// A per-second counter is its difference over the elapsed seconds of the two
+			// reads (R-07); a row without that time has no figure, never 0.
+			v, ok := bbsql.PerfValue(pc)
+			if !ok {
+				continue
+			}
 			if pc.DB == nil {
 				f["perfctr."+fig.Name] = v // server-wide, or _Total of a per-database counter
 				continue

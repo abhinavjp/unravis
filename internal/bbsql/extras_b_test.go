@@ -641,6 +641,9 @@ func TestPerfctrRateCarriesTheElapsedTimeAndAResetIsMissing(t *testing.T) {
 		got[1].K != "db.loggrow" || got[1].V != 1 || got[1].Ms != nil {
 		t.Fatalf("second reading = %+v", got)
 	}
+	if v, ok := PerfValue(got[0]); !ok || v != 20 {
+		t.Errorf("590 batches over 29.5 s = %v, want 20 per second", v)
+	}
 	// The counters reset (a SQL Server restart, or DBCC SQLPERF clear): no row, not 0, not negative.
 	if got := read(t0.Add(60*time.Second), 1, 50, 0); got != nil {
 		t.Errorf("after a reset = %+v, want nothing", got)
