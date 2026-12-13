@@ -263,6 +263,20 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 240 bars per lane, 200 timeline rows and 26 suspects (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"event records, payloads, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key (the reason is said in plain words)"},
 	},
+	"cases_resource": {
+		Summary: "Read the Resource panel of one case for a window, as the screen builds it: the resource rules the server fired (this looks wrong, with the readings behind it, the limits used and a plain sentence that states no cause), the summary of each host with how much of each metric the case holds, the busiest processes by name, the markers (restarts and similar) and the gaps in the data. Answers: did the host run out of something in this window, and could that be tested. A narrower window zooms in; with no window the hour before now.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
+		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 20 episodes named", "at most 100 rules, 100 markers, 50 hosts and 50 gaps (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"event records, payloads, series points and selectors, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key, or a busy case (the reason is said in plain words)"},
+	},
+	"hosts_list": {
+		Summary: "List the host map (hosts.json) as the Host map screen shows it: each host's label, role (iis, sql, mongo, app), time zone, logical cores and runtime, and how many aliases it has. A wrong time zone or a missing alias is the usual reason two sources do not line up. Read only: the map is edited on the screen.",
+		Needs:   []string{"app", "cases"},
+		Example: `{}`,
+		Limits:  []string{"at most 200 hosts (the map's own cap)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"the alias names (they are the raw host names of the files; only their count is given), any change to the map, and an AI host with a limited grant"},
+	},
 	"audit_get_source_coverage": {
 		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
 		Needs:   []string{"app", "sources"},
@@ -641,6 +655,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis cases timeline <case-id> --source <audit-source-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
 		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids", "at most 200 rows"},
 		Refuses: []string{"event records, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"cases resource": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases resource <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
+		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 20 --episode spans", "at most 100 rules and 100 markers"},
+		Refuses: []string{"event records, series points, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"hosts list": {
+		Needs:   []string{"cases"},
+		Example: "unravis hosts list -o json",
+		Limits:  []string{"at most 200 hosts", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"the alias names (raw host names), and any change to the map"},
 	},
 	"code run": {
 		Needs:   []string{"case", "code_mode_on", "cli_window"},

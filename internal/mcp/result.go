@@ -207,6 +207,18 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
 		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
 	},
+	"cases_resource": {
+		rows:      "rules",
+		untrusted: []string{"hosts[].host", "hosts[].summary[]", "hosts[].coverage[].metric", "hosts[].processes[]", "rules[].host", "rules[].title", "rules[].wording", "rules[].label", "rules[].thresholds", "rules[].evidence[]", "markers[].kind", "markers[].edge", "markers[].host", "markers[].text", "gaps[]"},
+		stable:    []string{"id", "window", "partial", "hosts", "rules", "markers", "episodes", "gaps", "truncated", "note"},
+		hint:      "fewer rules cannot be returned: use a shorter window",
+	},
+	"hosts_list": {
+		rows:      "hosts",
+		untrusted: []string{"hosts[].label", "hosts[].role", "hosts[].timeZone", "hosts[].runtime"},
+		stable:    []string{"count", "hosts", "note"},
+		hint:      "the host map is capped at 200 hosts already",
+	},
 	"cases_show": {
 		rows:      "history",
 		untrusted: []string{"title", "history[].kind"},

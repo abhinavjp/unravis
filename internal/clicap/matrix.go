@@ -104,6 +104,9 @@ var matrix = []Row{
 	{Op: "cases.tracing", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.suspects", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.timeline", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-24 and GAP-13 (BL-610): the Resource panel of a case (cases_resource) and the host map (hosts_list), read only, the person's own command line only.
+	{Op: "cases.resource", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "hosts.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "app.status", Gui: NA, Human: Allow, Auto: Allow, MCP: Deny, Sandbox: Deny},
 	{Op: "app.start", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

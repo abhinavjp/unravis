@@ -57,7 +57,7 @@ func describe(op string) (map[string]any, bool) {
 
 // ownerReadTools names the tool of a read command that has no tool column in the matrix: it is outside the ten tools a host grant reaches, so
 // only the person's own command line runs it (audit.patterns, GAP-03).
-var ownerReadTools = map[string]string{"audit.patterns": "audit_get_patterns", "cases.lanes": "cases_lanes", "call.trace": "audit_get_call_trace", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline"}
+var ownerReadTools = map[string]string{"audit.patterns": "audit_get_patterns", "cases.lanes": "cases_lanes", "call.trace": "audit_get_call_trace", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline", "cases.resource": "cases_resource", "hosts.list": "hosts_list"}
 
 // toolOf is the MCP tool an operation runs, from the matrix or from ownerReadTools.
 func toolOf(r clicap.Row) string {

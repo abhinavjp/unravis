@@ -101,7 +101,7 @@ POST /api/cases/{id}/ledger/{hid}/reuse	ui-only	undecided, no plan item yet
 GET /api/cases/{id}/mongo-sources	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/reopen	planned	OPS-11
 POST /api/cases/{id}/report	ui-only	undecided, no plan item yet
-GET /api/cases/{id}/resource	planned	OPS-14
+GET /api/cases/{id}/resource	cli	cases.resource
 POST /api/cases/{id}/restore-as-new	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/restore-in-place	ui-only	undecided, no plan item yet
 PUT /api/cases/{id}/retries	planned	OPS-12
@@ -148,7 +148,7 @@ POST /api/export	ui-only	undecided, no plan item yet
 POST /api/export/confirm	ui-only	undecided, no plan item yet
 POST /api/export/preview	ui-only	undecided, no plan item yet
 GET /api/grant-scripts	ui-only	undecided, no plan item yet
-GET /api/hosts	planned	OPS-15
+GET /api/hosts	cli	hosts.list
 PUT /api/hosts	planned	OPS-15
 GET /api/hourgrid	ui-only	undecided, no plan item yet
 GET /api/importers	planned	OPS-12

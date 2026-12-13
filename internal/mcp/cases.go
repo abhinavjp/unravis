@@ -417,5 +417,6 @@ func casesTools() []map[string]any {
 	for _, d := range defs {
 		out = append(out, map[string]any{"name": d.name, "description": d.description, "inputSchema": d.schema, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}})
 	}
-	return append(out, clLanesTool(), clTimelineTool())
+	out = append(out, clLanesTool(), clTimelineTool(), crTool())
+	return append(out, hostsTools()...)
 }
