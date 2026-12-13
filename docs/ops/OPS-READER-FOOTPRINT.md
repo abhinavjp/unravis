@@ -52,3 +52,15 @@ Measured on the owner PC, 2026-12-06, on the REAL per-user case folder (10 cases
 | 18 MB (31,934 events) | series, 1 h buckets | 172 cells | 337 to 367 ms | 328 to 344 ms |
 
 Memory: 13 MB allocated for 5000 rows, under 1 MB for a series. Disk read: at most the database file (the series scan reads it all). Nothing is written: a snapshot of the whole case folder (45 entries: names, sizes, times, hashes, folder ACLs) was identical afterwards. Correctness: on copies of two real cases the reader gave exactly the rows (same ids, order, kind, source) that the production store's own `Events` gives (119 of 119 and 3,080 of 3,080). The folder lock is held for the read, up to 15 seconds. Not measured: running as SYSTEM or through Salt, a busy server, a case the app is writing to.
+
+## SQL service files: ops blackbox --group sqlDmv*, and the sql row of ops coverage (GAP-05, OPS-R2)
+
+No new collector, agent or service: the reader opens the SQL service's existing hourly files (`<recordings>\sql\bb-sql-<hour>.ndjson`, a few MB a busy hour) read-only, with the same share-flag opener, containment rules (a link or reparse point anywhere on the way is refused) and caps as the host files. Added load, by design:
+
+- One hourly file at a time is decoded and dropped (never the whole window in memory); a window of 24 hours is at most 25 files, 7 days at most 169.
+- Every byte counts against the 256 MiB read cap and the wall cap; every row against the 5000 row cap; the 4 group cap counts SQL groups too. A cap that cuts the answer is partial (exit 7), as for host groups.
+- A call for SQL groups alone never opens the host recording files. `ops coverage` now reads the SQL files after the host files (one extra pass of the same size class), and only when the host read was not cut.
+- A line is accepted only if the SQL service's own strict decoder accepts it (known kind, no field the writer does not have, validated wait types, row caps); the rest is counted and told in warnings, never printed. Output is numbers only; names are the fixed wait types, fingerprints and ids already in the files.
+- The folder is readable only by SYSTEM, administrators and the service account. Run as an ordinary user the reader answers a warning ("locked to this account") and no row.
+
+Measured: not yet. Not measured on a real server through Salt (OPS-R7). Locally on the owner PC (2026-12-13), read-only against the running recorder files: see the pull request.

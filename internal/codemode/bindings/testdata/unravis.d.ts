@@ -1,4 +1,4 @@
-// schema_sha256: 947c663ae3859b2f84e2fa294bb6ff46fc895db15640fbf6f25c61d63f953da3
+// schema_sha256: 4188d6821b18133c5dc53214b01af719506af74cbf9540a2c248e2114f3e3cb5
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3712,8 +3712,14 @@ declare namespace unravis {
      */
     from: string;
     /**
-     * The groups of the sample to read, at most 4 (for example cpu, memory, disk, network, procs,
-     * sqlHost). Without it: cpu, memory, disk and network. An unknown name is refused.
+     * The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network,
+     * procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory
+     * grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits,
+     * one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample).
+     * The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the
+     * sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an
+     * administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu,
+     * memory, disk and network. An unknown name is refused.
      * [maxItems 4]
      */
     groups?: string[];
