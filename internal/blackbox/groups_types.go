@@ -164,11 +164,15 @@ type EventsGroup struct {
 }
 
 type EventEntry struct {
-	Channel uint8     `json:"channel"` // fixed enum: 1=System, 2=Application
-	EventID uint32    `json:"eventId"`
-	Level   uint8     `json:"level"`
-	Count   uint32    `json:"count"`
-	T       time.Time `json:"t"`
+	Channel uint8 `json:"channel"` // fixed enum: 1=System, 2=Application
+	// Provider is the fixed provider code from the allowlist table
+	// (events_providers.go; EventProviderName and EventMeaning map it back).
+	// Absent (0) = not known: recordings made before the code existed.
+	Provider uint8     `json:"provider,omitempty"`
+	EventID  uint32    `json:"eventId"`
+	Level    uint8     `json:"level"`
+	Count    uint32    `json:"count"`
+	T        time.Time `json:"t"`
 }
 
 type TCPGroup struct {

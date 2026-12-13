@@ -142,11 +142,22 @@ func (p bbSeriesProc) MarshalJSON() ([]byte, error) {
 	}{plain(p), p.M4CPU, p.M4WS, p.M4Priv})
 }
 
+// bbEventKey identifies one event count: channel, event id, level and provider code (0 when merged across providers).
+type bbEventKey struct {
+	ch, lvl, prov uint8
+	id            uint32
+}
+
 type bbSeriesEventID struct {
-	Channel uint8  `json:"channel"`
-	EventID uint32 `json:"eventId"`
-	Level   uint8  `json:"level"`
-	Count   uint32 `json:"count"`
+	Channel uint8 `json:"channel"`
+	// Provider is the recorder's fixed provider code (absent: not recorded, an older recording); ProviderName and Meaning are
+	// looked up from the fixed table in internal/blackbox, never text from the host.
+	Provider     uint8  `json:"provider,omitempty"`
+	ProviderName string `json:"providerName,omitempty"`
+	Meaning      string `json:"meaning,omitempty"`
+	EventID      uint32 `json:"eventId"`
+	Level        uint8  `json:"level"`
+	Count        uint32 `json:"count"`
 }
 
 type bbSeriesDump struct {
@@ -180,9 +191,12 @@ type bbSeriesAnswer struct {
 	Lines           []bbSeriesLine       `json:"lines"`
 	Groups          []bbSeriesGroupCover `json:"groups"`
 	Processes       []bbSeriesProc       `json:"processes"`
-	EventIDs        []bbSeriesEventID    `json:"eventIds"`
-	Dumps           []bbSeriesDump       `json:"dumps"`
-	Gaps            []bbSeriesGap        `json:"gaps"`
+	// EventIDs has one row per channel, event id and level, with no provider (the web table keys on those three). EventProviders has the
+	// same counts split by the recorder's provider code, for the CLI and MCP readers.
+	EventIDs       []bbSeriesEventID `json:"eventIds"`
+	EventProviders []bbSeriesEventID `json:"eventProviders"`
+	Dumps          []bbSeriesDump    `json:"dumps"`
+	Gaps           []bbSeriesGap     `json:"gaps"`
 	// HostBreaks are the runs of samples whose host read was slow: each runs from the last host reading to the next one. The host
 	// lines (CPU, memory, disk, network) must break across them, while the group lines, which were read, carry on.
 	HostBreaks []bbSeriesGap      `json:"hostBreaks,omitempty"`
@@ -567,7 +581,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	for _, g := range bbSeriesGroups {
 		cover[g] = &bbSeriesGroupCover{Group: g}
 	}
-	ids := map[[3]uint32]uint32{}
+	ids := map[bbEventKey]uint32{}
 	dumps := map[string]bbSeriesDump{}
 	var prev *blackbox.Sample
 	var times []time.Time
@@ -652,7 +666,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		}
 		if s.Events != nil {
 			for _, ev := range s.Events.Events {
-				ids[[3]uint32{uint32(ev.Channel), ev.EventID, uint32(ev.Level)}] += ev.Count
+				ids[bbEventKey{ch: ev.Channel, id: ev.EventID, lvl: ev.Level, prov: ev.Provider}] += ev.Count
 				bk.add("events.level"+strconv.Itoa(int(ev.Level)), ev.T, float64(ev.Count))
 			}
 			bk.add("events.lost", s.T, float64(s.Events.Lost))
@@ -763,16 +777,26 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		procs = append(procs, pr)
 	}
 
-	evs := make([]bbSeriesEventID, 0, len(ids))
+	// Two lists from one count (R-01). eventProviders keeps the provider split for the CLI and MCP readers. eventIds merges the providers
+	// back to one row per channel, event id and level, because the web "What happened" table keys its rows on exactly those three
+	// (web/src/lib/blackboxHappened.ts) and two rows with one key break its keyed list: an older line without a provider and a newer one
+	// with it, or storvsc 129 beside Time-Service 129, would otherwise share a key. The web provider column is BL-1141.
+	byProvider := make([]bbSeriesEventID, 0, len(ids))
+	merged := map[bbEventKey]uint32{}
 	for k, c := range ids {
-		evs = append(evs, bbSeriesEventID{Channel: uint8(k[0]), EventID: k[1], Level: uint8(k[2]), Count: c})
+		byProvider = append(byProvider, bbSeriesEventID{Channel: k.ch, Provider: k.prov, ProviderName: blackbox.EventProviderName(k.prov), Meaning: blackbox.EventMeaning(k.prov, k.id),
+			EventID: k.id, Level: k.lvl, Count: c})
+		merged[bbEventKey{ch: k.ch, id: k.id, lvl: k.lvl}] += c
 	}
-	sort.Slice(evs, func(i, j int) bool {
-		if evs[i].Count != evs[j].Count {
-			return evs[i].Count > evs[j].Count
-		}
-		return evs[i].EventID < evs[j].EventID
-	})
+	evs := make([]bbSeriesEventID, 0, len(merged))
+	for k, c := range merged {
+		evs = append(evs, bbSeriesEventID{Channel: k.ch, EventID: k.id, Level: k.lvl, Count: c})
+	}
+	sortBBSeriesEventIDs(byProvider)
+	sortBBSeriesEventIDs(evs)
+	if len(byProvider) > bbSeriesMaxEventIDs {
+		byProvider = byProvider[:bbSeriesMaxEventIDs]
+	}
 	if len(evs) > bbSeriesMaxEventIDs {
 		evs = evs[:bbSeriesMaxEventIDs]
 	}
@@ -818,7 +842,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	}
 	ans := bbSeriesAnswer{
 		Start: win.Start, End: win.End, BucketSeconds: int(width / time.Second), IntervalSeconds: m.CadenceSeconds(),
-		Samples: len(samples), Lines: lines, Groups: groups, Processes: procs, EventIDs: evs, Dumps: dl,
+		Samples: len(samples), Lines: lines, Groups: groups, Processes: procs, EventIDs: evs, EventProviders: byProvider, Dumps: dl,
 		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, SQL: bbSQLSummary(sqlIn),
 	}
 	if len(samples) > 0 {
@@ -826,4 +850,24 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		ans.First, ans.Last = &f, &l
 	}
 	return ans
+}
+
+// sortBBSeriesEventIDs orders event counts most first, then by event id, provider, channel and level, so the order never depends on map order.
+func sortBBSeriesEventIDs(evs []bbSeriesEventID) {
+	sort.Slice(evs, func(i, j int) bool {
+		a, b := evs[i], evs[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if a.EventID != b.EventID {
+			return a.EventID < b.EventID
+		}
+		if a.Provider != b.Provider {
+			return a.Provider < b.Provider
+		}
+		if a.Channel != b.Channel {
+			return a.Channel < b.Channel
+		}
+		return a.Level < b.Level
+	})
 }

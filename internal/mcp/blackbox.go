@@ -398,9 +398,14 @@ type BlackboxProcess struct {
 type BlackboxEventID struct {
 	RecordID string `json:"recordId"`
 	Channel  int    `json:"channel"`
-	EventID  uint32 `json:"eventId"`
-	Level    int    `json:"level"`
-	Count    uint32 `json:"count"`
+	// Provider is the recorder's fixed provider code; 0 or absent means not recorded (an older recording). ProviderName and
+	// Meaning come from the fixed table in internal/blackbox, looked up here from the code, never text from the host.
+	Provider     int    `json:"provider,omitempty"`
+	ProviderName string `json:"providerName,omitempty"`
+	Meaning      string `json:"meaning,omitempty"`
+	EventID      uint32 `json:"eventId"`
+	Level        int    `json:"level"`
+	Count        uint32 `json:"count"`
 }
 
 type BlackboxDump struct {
@@ -503,11 +508,14 @@ type bbSeriesIn struct {
 	Groups          []BlackboxCover   `json:"groups"`
 	Processes       []BlackboxProcess `json:"processes"`
 	EventIDs        []BlackboxEventID `json:"eventIds"`
-	Dumps           []BlackboxDump    `json:"dumps"`
-	Gaps            []BlackboxGap     `json:"gaps"`
-	HostBreaks      []BlackboxGap     `json:"hostBreaks"`
-	Markers         []bbMarkerIn      `json:"markers"`
-	Read            struct {
+	// EventProviders is the same counts split by provider code (the server's eventIds merges providers for the web table, R-01). The
+	// tools read it when the server sent it, and eventIds otherwise.
+	EventProviders []BlackboxEventID `json:"eventProviders"`
+	Dumps          []BlackboxDump    `json:"dumps"`
+	Gaps           []BlackboxGap     `json:"gaps"`
+	HostBreaks     []BlackboxGap     `json:"hostBreaks"`
+	Markers        []bbMarkerIn      `json:"markers"`
+	Read           struct {
 		Files   int               `json:"files"`
 		Samples int               `json:"samples"`
 		Torn    int               `json:"torn"`
@@ -978,18 +986,27 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 			Kind:     kind,
 		}
 	}
-	// An event id count covers the whole window and has no time of its own. The server counts by channel, event id and level, so the id is
-	// made from those three and the Blackbox id only: it does not move with the window asked for, and two levels never share one.
-	events := slices.Clone(capSlice(in.EventIDs, bbMaxEventIDs))
+	// An event id count covers the whole window and has no time of its own. The server counts by channel, event id, level and provider, so the id is
+	// made from those (provider only when recorded) and the Blackbox id only: it does not move with the window asked for, and two levels never share one.
+	src := in.EventIDs
+	if in.EventProviders != nil {
+		src = in.EventProviders
+	}
+	events := slices.Clone(capSlice(src, bbMaxEventIDs))
 	for i := range events {
 		events[i].RecordID = bbEventRecID(id, events[i])
+		events[i].ProviderName, events[i].Meaning = "", ""
+		if p := events[i].Provider; p > 0 && p < 256 {
+			events[i].ProviderName = blackbox.EventProviderName(uint8(p))
+			events[i].Meaning = blackbox.EventMeaning(uint8(p), events[i].EventID)
+		}
 	}
 	slowCmds, spikes, mongoOps, counts, rowsCut := bbRowsOut(id, in.Rows)
 	out := map[string]any{
 		"slowCommands": slowCmds, "latencySpikes": spikes, "mongoOperations": mongoOps, "rowCounts": counts, "rowsTruncated": rowsCut,
 		"id": id, "start": in.Start.UTC(), "end": in.End.UTC(), "eventIds": events, "dumps": dumps, "gaps": gaps, "markers": markers,
 		"hostBreaks": breaks, "state": bbCleanState(in.State), "read": bbRead(in), "timeZone": "UTC",
-		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, id, level, count), with no message text. Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id and level; a marker's recordId also reflects its detail, which is never shown, so two notes at the same instant and kind have different ids), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host. slowCommands (Redis), latencySpikes (Redis) and mongoOperations are counts, durations and fixed words only: never a command argument, key, query, namespace or client; a Redis command name that is not a core Redis command, or an event name that is not a real Redis latency event, reads other. They are capped at 50 each, longest first; rowCounts is the full count and rowsTruncated says a list was cut. A MongoDB operation's recordId is made from its first sighting in the window, so it can change when the window changes. A Redis or MongoDB group that was not recorded or not read in the window gives empty lists, which is not the same as none happened: check blackbox_get_coverage.",
+		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, provider, id, level, count), with no message text; provider is a fixed code, and providerName and meaning are looked up from the recorder's fixed table (absent on older recordings, which did not record the provider). " + blackbox.EventsStorageResetNote() + " Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id, level and provider code; a marker's recordId also reflects its detail, which is never shown, so two notes at the same instant and kind have different ids), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host. slowCommands (Redis), latencySpikes (Redis) and mongoOperations are counts, durations and fixed words only: never a command argument, key, query, namespace or client; a Redis command name that is not a core Redis command, or an event name that is not a real Redis latency event, reads other. They are capped at 50 each, longest first; rowCounts is the full count and rowsTruncated says a list was cut. A MongoDB operation's recordId is made from its first sighting in the window, so it can change when the window changes. A Redis or MongoDB group that was not recorded or not read in the window gives empty lists, which is not the same as none happened: check blackbox_get_coverage.",
 	}
 	if name := b.bbNameOf(target); name != "" {
 		out["hostName"] = name

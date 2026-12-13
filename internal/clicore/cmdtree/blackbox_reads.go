@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/clicore"
 )
@@ -82,7 +83,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Dump names, gap causes and marker kinds come from the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
-		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id and level; it holds no path or address). Event ids: CHANNEL, EVENT ID, LEVEL and COUNT (how often it was logged). " +
+		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
@@ -117,7 +118,7 @@ var (
 	bbStretchHeader  = []string{"LINE", "FROM", "TO", "SECONDS", "RECORD ID"}
 	bbCoverageHeader = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL"}
 	bbProcessHeader  = []string{"PROCESS", "PEAK CPU %"}
-	bbEventIDHeader  = []string{"CHANNEL", "EVENT ID", "LEVEL", "COUNT", "RECORD ID"}
+	bbEventIDHeader  = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
 	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
 	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
 	bbMarkerHeader   = []string{"TIME", "KIND", "RECORD ID"}
@@ -472,11 +473,14 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		Start    bbStamp `json:"start"`
 		End      bbStamp `json:"end"`
 		EventIDs []struct {
-			RecordID string `json:"recordId"`
-			Channel  int    `json:"channel"`
-			EventID  int    `json:"eventId"`
-			Level    int    `json:"level"`
-			Count    int    `json:"count"`
+			RecordID     string `json:"recordId"`
+			Channel      int    `json:"channel"`
+			Provider     int    `json:"provider"`
+			ProviderName string `json:"providerName"`
+			Meaning      string `json:"meaning"`
+			EventID      int    `json:"eventId"`
+			Level        int    `json:"level"`
+			Count        int    `json:"count"`
 		} `json:"eventIds"`
 		Dumps []struct {
 			RecordID string  `json:"recordId"`
@@ -547,7 +551,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations) == 0 {
-		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.")
+		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.\n"+blackbox.EventsStorageResetNote())
 	}
 	section := func(title string, header []string, rows [][]string) error {
 		if len(rows) == 0 {
@@ -560,7 +564,14 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	}
 	var ev, du, ga, ma, hb [][]string
 	for _, e := range d.EventIDs {
-		ev = append(ev, []string{itoa(e.Channel), itoa(e.EventID), itoa(e.Level), itoa(e.Count), e.RecordID})
+		// The source and meaning come from the recorder's fixed table (looked up by code here, not taken from the answer's text).
+		src, mean := "-", ""
+		if e.Provider > 0 && e.Provider < 256 && e.EventID >= 0 && e.EventID <= math.MaxUint16 {
+			if n := blackbox.EventProviderName(uint8(e.Provider)); n != "" {
+				src, mean = n, blackbox.EventMeaning(uint8(e.Provider), uint32(e.EventID)) // #nosec G115 -- bounded to 0..65535 just above
+			}
+		}
+		ev = append(ev, []string{itoa(e.Channel), src, itoa(e.EventID), itoa(e.Level), itoa(e.Count), mean, e.RecordID})
 	}
 	for _, x := range d.Dumps {
 		du = append(du, []string{x.Name, strconv.FormatInt(x.Size, 10), x.MTime.String(), x.Target, x.RecordID})
@@ -608,6 +619,9 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 				return err
 			}
 		}
+	}
+	if err := writeLine(w, "\n"+blackbox.EventsStorageResetNote()); err != nil {
+		return err
 	}
 	if d.RowsTruncated {
 		return writeLine(w, fmt.Sprintf("\nThe row lists were cut at 50 each, longest first (found %d slow commands, %d latency spikes, %d MongoDB operations). Ask for a shorter window to see the rest.",
