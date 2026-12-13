@@ -71,7 +71,7 @@ func pkDiskCPU(n int, withCores bool) (*diskCPUGroup, *fakeDiskSource) {
 }
 
 // BL-1150: proved by this test.
-func TestPKBusiestCoreIsTheMaximumAndNeedsTwoBaselines(t *testing.T) {
+func TestBL1150_BusiestCoreIsTheMaximumAndNeedsTwoBaselines(t *testing.T) {
 	g, _ := pkDiskCPU(pkCores, true)
 	t0 := time.Unix(1000, 0)
 	for i := 0; i < 2; i++ {
@@ -150,7 +150,7 @@ func pkMemReadings(extra bool) []CounterReading {
 }
 
 // BL-1152: proved by this test.
-func TestPKMemPressurePageFilePeakAndTimeSync(t *testing.T) {
+func TestBL1152_MemPressurePageFilePeakAndTimeSync(t *testing.T) {
 	g := newMemPressureTestGroup(t, &memPressureFakeSource{readings: pkMemReadings(true)})
 	v, err := g.Collect(time.Unix(1000, 0), 15)
 	if err != nil {
@@ -200,7 +200,7 @@ func pkHTTPSource(pools int, was bool) *httpFakeSource {
 }
 
 // BL-1153: proved by this test.
-func TestPKAppPoolWASRowsForEveryPool(t *testing.T) {
+func TestBL1153_AppPoolWASRowsForEveryPool(t *testing.T) {
 	src := pkHTTPSource(2, true)
 	// Pool 1 is stopped: no queue counters at all, only WAS (a stopped pool is the reading C18 is for).
 	src.readings = slices.DeleteFunc(src.readings, func(r CounterReading) bool {
@@ -266,7 +266,7 @@ func pkSQLGroup(prefixes []string, counters []sqlHostCounter) (*sqlHostGroup, *s
 }
 
 // BL-1154: proved by this test.
-func TestPKSQLExtraCountersNamedInstanceBytesAndRates(t *testing.T) {
+func TestBL1154_SQLExtraCountersNamedInstanceBytesAndRates(t *testing.T) {
 	counters := selectSQLHostCounters(Config{})
 	g, src := pkSQLGroup([]string{"SQLServer:", "MSSQL$PAYROLL:"}, counters)
 	want := map[string]float64{}
@@ -343,7 +343,7 @@ func TestPKSQLExtraCounterUnreadableIsAbsent(t *testing.T) {
 }
 
 // BL-1151: proved by this test.
-func TestPKHostTotalsFromTheExistingHostRead(t *testing.T) {
+func TestBL1151_HostTotalsFromTheExistingHostRead(t *testing.T) {
 	src := &fakeSource{cores: 1, host: []sampler.HostSample{
 		{CommittedBytes: 6 << 30, CommitLimitBytes: 8 << 30, Handles: 51000, Processes: 140, Threads: 2100},
 		{CommittedBytes: 6 << 30}, // a source that does not read the new fields
