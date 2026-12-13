@@ -21,6 +21,9 @@ import (
 
 const srvCLIJob = "job-0123456789abcdef"
 
+// a path on the PC that no answer may show
+const pullPlanted = "/planted/home/pulled"
+
 // pullDash adds the pull routes to the Servers read dashboard and records the actor each request carried.
 type pullDash struct {
 	*srvDash
@@ -39,7 +42,7 @@ func newPullDash() *pullDash { return &pullDash{srvDash: newSrvDash(), states: [
 
 func (d *pullDash) job(state string) map[string]any {
 	j := map[string]any{"id": srvCLIJob, "server": srvCLIID, "kind": "iis", "dir": srvWinDir, "state": state, "started": "2026-12-13T10:00:00Z",
-		"stagedAt": `C:\Users\PLANTED\pulled`, "blackboxId": "PLANTED-BBKEY"}
+		"stagedAt": pullPlanted, "blackboxId": "PLANTED-BBKEY"}
 	switch state {
 	case "running":
 		j["progress"] = map[string]any{"file": "u_exa.log", "filesTotal": 2, "filesDone": 1, "planBytes": 4608, "bytesDone": 1536, "bytesPerSec": 1024.0, "quietSeconds": 1, "active": []any{}}
@@ -52,7 +55,7 @@ func (d *pullDash) job(state string) map[string]any {
 		if state == "done" {
 			files = files[:1]
 		}
-		j["result"] = map[string]any{"jobId": srvCLIJob, "stagedAt": `C:\Users\PLANTED\pulled`, "bytesCopied": 1536, "files": files, "skipped": []any{map[string]any{"name": "old.log", "reason": "older than the time range"}}}
+		j["result"] = map[string]any{"jobId": srvCLIJob, "stagedAt": pullPlanted, "bytesCopied": 1536, "files": files, "skipped": []any{map[string]any{"name": "old.log", "reason": "older than the time range"}}}
 		if state == "stopped" {
 			j["stopReason"] = "user"
 		}
@@ -118,7 +121,7 @@ func newPullOwner(t *testing.T, d *pullDash) *owner {
 func pullNoSecrets(t *testing.T, where, text string) {
 	t.Helper()
 	srvNoSecrets(t, where, text)
-	for _, bad := range []string{`C:\Users`, "stagedAt", "blackboxId"} {
+	for _, bad := range []string{pullPlanted, "stagedAt", "blackboxId"} {
 		if strings.Contains(text, bad) {
 			t.Errorf("%s shows %q:\n%s", where, bad, text)
 		}
@@ -424,13 +427,15 @@ func TestServersPullWaitOutlivesTheTimeout(t *testing.T) {
 	d := newPullDash()
 	d.states = []string{"running", "running", "running", "running", "running", "running", "done"}
 	o := newPullOwner(t, d)
-	start := time.Now()
 	r := o.run(with(pullArgs, "--yes", "--wait", "--timeout", "200ms", "-o", "json")...)
 	if r.code != 0 {
 		t.Fatalf("exit %d: %+v", r.code, r)
 	}
-	if time.Since(start) < 300*time.Millisecond {
-		t.Errorf("the wait ended after %v, before the timeout would have", time.Since(start))
+	d.pmu.Lock()
+	reads := d.reads
+	d.pmu.Unlock()
+	if reads < 7 { // seven polls at 60 ms each need more than the 200 ms timeout
+		t.Errorf("the wait polled %d times, want 7", reads)
 	}
 }
 

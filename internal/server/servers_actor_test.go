@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -115,15 +114,13 @@ func TestServersActorNoHeaderHonoured(t *testing.T) {
 func TestServersActorFailedAuditStopsPull(t *testing.T) {
 	s := newSrvEnv(t, false)
 	e := s.mustAdd()
-	dir := filepath.Dir(s.auditPath)
-	if err := os.Chmod(dir, 0o500); err != nil { //nolint:gosec // test makes a folder read-only
+	// A folder where the log file should be: the audit line cannot be written on any system.
+	if err := os.RemoveAll(s.auditPath); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // test restores the folder
-			t.Error(err)
-		}
-	})
+	if err := os.MkdirAll(s.auditPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	res := s.serveAs(remoteaudit.ActorCLI, http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs"}`)
 	if res.Code == http.StatusAccepted {
 		t.Fatalf("a pull started with no audit line: %s", res.Body)
