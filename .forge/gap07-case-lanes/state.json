@@ -1,0 +1,274 @@
+{
+  "schema": 1,
+  "item": "gap07-case-lanes",
+  "title": "WIP GAP-07",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:03:27.447Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:03:27.447Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:03:27.447Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:03:27.447Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:03:27.447Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a9da658"
+          ],
+          "rev": "a9da6584ce1b01d650eea52ec34e11ad598bf5c4",
+          "at": "2026-12-13T18:03:38.983Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "error",
+          "evidence": [
+            "completeness:a9da658"
+          ],
+          "rev": "a9da6584ce1b01d650eea52ec34e11ad598bf5c4",
+          "at": "2026-12-13T18:05:39.006Z",
+          "note": "completeness check could not run: spawnSync C:\\Program Files\\nodejs\\node.exe ETIMEDOUT",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:99fa9dd"
+          ],
+          "rev": "99fa9dd43939e7c6209c2a062c4ec222da2cf8db",
+          "at": "2026-12-13T18:06:29.323Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:99fa9dd"
+          ],
+          "rev": "99fa9dd43939e7c6209c2a062c4ec222da2cf8db",
+          "at": "2026-12-13T18:07:27.325Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5479880"
+          ],
+          "rev": "54798802151c1a39c5d506702b3612f3fa62e5f7",
+          "at": "2026-12-13T18:15:57.634Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5479880"
+          ],
+          "rev": "54798802151c1a39c5d506702b3612f3fa62e5f7",
+          "at": "2026-12-13T18:16:17.950Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:13bde16"
+          ],
+          "rev": "13bde168132720a20c1d74840cc69b76222c88fd",
+          "at": "2026-12-13T18:20:41.006Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:13bde16"
+          ],
+          "rev": "13bde168132720a20c1d74840cc69b76222c88fd",
+          "at": "2026-12-13T18:21:00.575Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:2e0f748"
+          ],
+          "rev": "2e0f74894100bbe70b6d1c11924ade5356bca799",
+          "at": "2026-12-13T18:35:16.675Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2e0f748"
+          ],
+          "rev": "2e0f74894100bbe70b6d1c11924ade5356bca799",
+          "at": "2026-12-13T18:35:37.342Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T18:35:37.342Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:03:27.447Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:03:27.447Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T18:03:27.447Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "WIP GAP-07"
+    },
+    {
+      "at": "2026-12-13T18:03:27.447Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:03:27.447Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:03:27.447Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:03:27.447Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:03:27.447Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:03:27.447Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/gap07-case-lanes\",\"thread\":null,\"backlog\":[\"BL-612\"]}"
+    },
+    {
+      "at": "2026-12-13T18:03:38.983Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:05:39.006Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: error"
+    },
+    {
+      "at": "2026-12-13T18:06:29.323Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:07:27.325Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T18:15:57.634Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:16:17.950Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T18:20:41.006Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:21:00.575Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T18:35:16.675Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:35:37.342Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/gap07-case-lanes",
+    "thread": null,
+    "backlog": [
+      "BL-612"
+    ]
+  }
+}

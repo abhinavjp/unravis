@@ -50,6 +50,9 @@ type bbSeriesBody struct {
 	// per pixel once first and last are asked for (Shape "m4"). Without it the
 	// answer is cut to Points, as before.
 	Width int `json:"width"`
+	// Rows asks for the row lists of the recorder (Redis slow commands and latency spikes, MongoDB operations) in the answer (GAP-06). The
+	// screen never sets it, so its answer is the same as before.
+	Rows bool `json:"rows,omitempty"`
 	// Shape is "" (the points are [t, avg, lo, hi]) or "m4" (the points are
 	// [t, avg, lo, hi, first, last]).
 	Shape string `json:"shape"`
@@ -189,6 +192,8 @@ type bbSeriesAnswer struct {
 	Truncated  bool               `json:"truncated,omitempty"` // more measurements than the answer carries
 	// SQL says what the SQL service's part of the answer rests on (absent when it was not asked for).
 	SQL *bbSeriesSQL `json:"sql,omitempty"`
+	// Rows are the Redis slow commands, Redis latency spikes and MongoDB operations of the window (blackbox_rows.go): only when asked for.
+	Rows *bbRowsAnswer `json:"rows,omitempty"`
 }
 
 // bbAcc is the sum, lowest, highest and count of one bucket of one measurement.
@@ -456,6 +461,9 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
 	sqlRead := b.readSQLSamples(r.Context(), e, win)
 	ans := buildBBSeriesWith(rd.Manifest, samples, rep, state, win, points, body.Shape == "m4", body.Width > 0 || body.Shape == "m4", sqlRead)
+	if body.Rows {
+		ans.Rows = buildBBRows(samples, win)
+	}
 	if body.Shape == "m4" && strings.Contains(r.Header.Get("Accept"), bbSeriesBinaryType) {
 		writeBBSeriesBinary(w, ans)
 		return

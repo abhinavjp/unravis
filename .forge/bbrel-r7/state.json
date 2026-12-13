@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "item": "bbrel-r7",
+  "title": "BL-1117: the app route gets the quiet doctor door (DoctorOnly); R05b proves it hosted",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:43:12.449Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:43:12.449Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:43:12.449Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:43:12.449Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:43:12.449Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:8d248bc"
+          ],
+          "rev": "8d248bcab53f5d42309c4f1251e01b47a584ed75",
+          "at": "2026-12-13T18:43:25.831Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:8d248bc"
+          ],
+          "rev": "8d248bcab53f5d42309c4f1251e01b47a584ed75",
+          "at": "2026-12-13T18:43:49.048Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:446ecea"
+          ],
+          "rev": "446eceaf531ced9704530b012d4e8ddcd46e6614",
+          "at": "2026-12-13T19:10:29.294Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:446ecea"
+          ],
+          "rev": "446eceaf531ced9704530b012d4e8ddcd46e6614",
+          "at": "2026-12-13T19:10:46.926Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:fbb8a09"
+          ],
+          "rev": "fbb8a098d1859d1cba61a953c5f9a6cf0a56b585",
+          "at": "2026-12-13T19:38:09.723Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:fbb8a09"
+          ],
+          "rev": "fbb8a098d1859d1cba61a953c5f9a6cf0a56b585",
+          "at": "2026-12-13T19:38:43.941Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:1362b94"
+          ],
+          "rev": "1362b9431f7f8ad0c2c0526f5b090895a77b256d",
+          "at": "2026-12-13T19:54:09.955Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:1362b94"
+          ],
+          "rev": "1362b9431f7f8ad0c2c0526f5b090895a77b256d",
+          "at": "2026-12-13T19:54:49.656Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T19:54:49.656Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:43:12.449Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:43:12.449Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T18:43:12.449Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1117: the app route gets the quiet doctor door (DoctorOnly); R05b proves it hosted"
+    },
+    {
+      "at": "2026-12-13T18:43:12.449Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:43:12.449Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:43:12.449Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:43:12.449Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:43:12.449Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:43:12.449Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-r7\",\"thread\":null,\"backlog\":[\"BL-1117\"]}"
+    },
+    {
+      "at": "2026-12-13T18:43:25.831Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:43:49.048Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T19:10:29.294Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T19:10:46.926Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T19:38:09.723Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T19:38:43.941Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T19:54:09.955Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T19:54:49.656Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-r7",
+    "thread": null,
+    "backlog": [
+      "BL-1117"
+    ]
+  }
+}

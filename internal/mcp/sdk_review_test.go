@@ -416,7 +416,7 @@ func TestSDKServerVersionAndHints(t *testing.T) {
 		t.Fatalf("serverInfo %v", info)
 	}
 	list := resultOf(t, w.request("tools/list", ""))["tools"].([]any)
-	if len(list) != 42 {
+	if len(list) != 43 {
 		t.Fatalf("%d tools", len(list))
 	}
 	for _, item := range list {
