@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 	"time"
+
+	"api-audit-explorer/internal/blackbox/statuscards"
 )
 
 // RC wish list R7: blackbox_get_coverage says what a Blackbox has recorded, per data type, so an AI host can tell "nothing happened"
@@ -18,6 +20,11 @@ const (
 	bbTypeProcesses = "processes"
 	bbTypeEvents    = "events"
 	bbTypeSQL       = "sql"
+	// GAP-30 (BL-1061): one data type for each family the recorder reads besides the host: Redis, MongoDB and the IIS request log. They used to
+	// count as host_metrics, so "was Redis recorded for this window" could not be answered.
+	bbTypeRedis  = "redis"
+	bbTypeMongo  = "mongo"
+	bbTypeIISLog = "iis_log"
 )
 
 // bbTypeOfGroup says which data type a series group belongs to.
@@ -29,6 +36,12 @@ func bbTypeOfGroup(group string) string {
 		return bbTypeEvents
 	case "sqlHost", "sqlDmv":
 		return bbTypeSQL
+	case "redis":
+		return bbTypeRedis
+	case "mongo", "mongoOps":
+		return bbTypeMongo
+	case "iisLog":
+		return bbTypeIISLog
 	}
 	return bbTypeHost
 }
@@ -42,6 +55,8 @@ type BlackboxCoverageType struct {
 	LagSeconds *int       `json:"lagSeconds"`
 	Gaps       int        `json:"gaps"`
 	Stale      bool       `json:"stale"`
+	// Reason is said only for a data type that was not recorded in the window read: in fixed words, why it may be off (GAP-30).
+	Reason string `json:"reason,omitempty"`
 }
 
 // BlackboxCoverageItem is the coverage of one Blackbox.
@@ -100,7 +115,7 @@ func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any
 	}
 	now := b.now().UTC()
 	var items []BlackboxCoverageItem
-	note := "Times are RFC3339 UTC. host_metrics and processes are stale when their newest record is more than 5 minutes old, or when nothing was recorded; events and sql are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. A coverage recordId names this one read (it holds the time of the read), so it is not the same on the next read. "
+	note := "Times are RFC3339 UTC. host_metrics and processes are stale when their newest record is more than 5 minutes old, or when nothing was recorded; events, sql, redis, mongo and iis_log are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. redis, mongo and iis_log (the IIS request log) are Redis, MongoDB and IIS log readings: they used to count as host_metrics. A data type with no record in the window has a reason in fixed words. A coverage recordId names this one read (it holds the time of the read), so it is not the same on the next read. "
 	if target.ID == "" {
 		list, _, err := b.bbItems(ctx)
 		if err != nil {
@@ -182,6 +197,8 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	if sqlOn || len(longTimes[bbTypeSQL]) > 0 || len(tailTimes[bbTypeSQL]) > 0 {
 		kinds = append(kinds, bbTypeSQL)
 	}
+	// Redis, MongoDB and the IIS request log are always listed: a family with no record says why it may be off instead of being left out.
+	kinds = append(kinds, bbTypeRedis, bbTypeMongo, bbTypeIISLog)
 	// Per-type gaps count from the start of the recording, not from the start of the 24 hours: time before the recording existed is not a gap.
 	gapStart := ws
 	if out.RetainedFrom != nil && out.RetainedFrom.After(gapStart) {
@@ -230,7 +247,11 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 		if kind == bbTypeHost {
 			hostLast = ct.Last
 		}
-		out.DataTypes = append(out.DataTypes, bbCoverageType(now, hostLast, ct))
+		ct = bbCoverageType(now, hostLast, ct)
+		if !ct.Recorded {
+			ct.Reason = BlackboxTypeReason(kind, bbCardOf(t.Item, kind), long.Truncated || tail.Truncated)
+		}
+		out.DataTypes = append(out.DataTypes, ct)
 	}
 	out.Truncated = long.Truncated || tail.Truncated
 	out.Gaps, out.BucketSeconds = len(long.Gaps), long.BucketSeconds
@@ -478,4 +499,51 @@ func bbCoverageRetention(now time.Time, f *BlackboxFacts) *BlackboxRetention {
 		r.LimitedBy = bbLimitStarted
 	}
 	return r
+}
+
+// bbCardOf is the Open status card of the area a data type belongs to (redis, mongo), when the item carries cards.
+func bbCardOf(it *BlackboxItem, kind string) *statuscards.Card {
+	if it == nil {
+		return nil
+	}
+	want := ""
+	switch kind {
+	case bbTypeRedis:
+		want = statuscards.AreaRedis
+	case bbTypeMongo:
+		want = statuscards.AreaMongo
+	default:
+		return nil
+	}
+	for i := range it.Cards {
+		if it.Cards[i].ID == want {
+			c := it.Cards[i]
+			return &c
+		}
+	}
+	return nil
+}
+
+// bbReasonOff is the fixed sentence of each family that may be off. None of them holds a name, address, path or text of the host.
+var bbReasonOff = map[string]string{
+	bbTypeRedis:  "No Redis reading was recorded in this window: Redis may not be set up in this recorder, may not be on this server, or may not have been reachable. 'unravis blackbox status --area redis' (tool blackbox_get_status with area redis) says which.",
+	bbTypeMongo:  "No MongoDB reading was recorded in this window: MongoDB may not be set up in this recorder, may not be on this server, or may not have been reachable. 'unravis blackbox status --area mongo' (tool blackbox_get_status with area mongo) says which.",
+	bbTypeIISLog: "No IIS request log reading was recorded in this window: this server may have no IIS, its log folder may not be found or readable, or the recorder may not read it. blackbox_get_series with groups iisLog shows the sites it did read.",
+}
+
+// BlackboxTypeReason says, in fixed words, why a data type with no record in the window may be off, or "" for a type that has no reason to give
+// (host_metrics, processes, events, sql: the sql verdict and the host heartbeat say it). card is the Open status card of the family when the
+// answer has one: its own chip word and sentence are then the reason, as the Blackbox page shows them. truncated says the read was cut short.
+func BlackboxTypeReason(kind string, card *statuscards.Card, truncated bool) string {
+	text, ok := bbReasonOff[kind]
+	if !ok {
+		return ""
+	}
+	if card != nil && cleanText(card.State) != "" {
+		text = "The " + cleanText(card.Title) + " card says " + cleanText(card.State) + ". " + cleanLong(card.Note)
+	}
+	if truncated {
+		text += " The read was cut short, so a reading may be hidden by the cut."
+	}
+	return text
 }

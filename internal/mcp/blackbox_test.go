@@ -166,6 +166,8 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
 	case "POST /api/blackbox/" + bbTestID + "/facts":
 		out = f.factsAnswer()
+	case "GET /api/blackbox/" + bbTestID + "/diagnostics":
+		out = f.diagAnswer()
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
 	case "POST /api/blackbox/" + bbTestID + "/series":

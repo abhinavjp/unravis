@@ -144,7 +144,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_coverage": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].state.label"},
+		untrusted: []string{"items[].name", "items[].state.label", "items[].dataTypes[].reason"},
 		stable:    []string{"now", "staleAfterSeconds", "timeZone", "items", "note"},
 		hint:      "ask for one Blackbox with id or host",
 	},
@@ -273,6 +273,12 @@ var toolShapes = map[string]shape{
 			"changes[].what", "changes[].name", "changes[].from", "changes[].to"},
 		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note"},
 		hint:   "ask for a shorter window",
+	},
+	"blackbox_get_diagnostics": {
+		rows:      "findings",
+		untrusted: []string{"hostName", "state.label", "stateDetail", "headline", "findings[].code", "findings[].title", "findings[].detail", "newestLines[]"},
+		stable:    []string{"id", "state", "stateDetail", "headline", "causeFound", "findings", "logLines", "newestLines", "note"},
+		hint:      "findings are capped at 20 already",
 	},
 	"blackbox_get_events": {
 		rows:      "markers",

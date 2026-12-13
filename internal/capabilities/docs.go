@@ -130,6 +130,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "window of at most 24 hours; the recorder reads the facts once an hour", "at most 200 changes and 64 services and 200 certificates", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "certificate subjects, account names, paths and addresses"},
 	},
+	"blackbox_get_diagnostics": {
+		Summary: "Why the recorder of one Blackbox runs late, in the plain words of the Diagnostics screen: the state, a one-sentence verdict and each finding of the recorder's own diagnostics log (causes first), with the newest scrubbed log lines. A recorder that runs late makes every other Blackbox answer suspect, so read this before trusting a series.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01"}`,
+		Limits:  []string{"id or host, not both", "at most 20 findings and the newest 20 log lines, each cut to 300 bytes and scrubbed of secrets", "read-only: nothing new is collected", "at most 6 Blackbox calls a minute, one at a time; spends the Diagnostics screen's one-minute check budget"},
+		Refuses: []string{"a host with a limited source grant", "the route's full 200-line log and copy text, paths, host names, queries and read keys"},
+	},
 	"blackbox_get_events": {
 		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
 		Needs:   []string{"app", "blackbox"},
@@ -538,6 +545,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox events --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
+	},
+	"blackbox diagnostics": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox diagnostics --host UK-WEB-01 -o json",
+		Limits:  []string{"id or host, not both", "at most 20 findings and the newest 20 log lines, scrubbed of secrets", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"the full log, paths, host names, queries and read keys"},
 	},
 	"blackbox facts": {
 		Needs:   []string{"app", "blackbox"},

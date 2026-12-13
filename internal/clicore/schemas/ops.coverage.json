@@ -23,8 +23,8 @@
     "stale": {"type": "boolean"},
     "truncated": {"type": "boolean"},
     "dataTypes": {"type": "array", "items": {"type": "object", "required": ["type", "recorded", "first", "last", "lagSeconds", "gaps", "stale", "truncated"], "properties": {
-      "type": {"enum": ["host_metrics", "processes", "events", "sql"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"]}, "last": {"type": ["string", "null"]},
-      "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}, "truncated": {"type": "boolean"}}}},
+      "type": {"enum": ["host_metrics", "processes", "events", "sql", "redis", "mongo", "iis_log"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"]}, "last": {"type": ["string", "null"]},
+      "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}, "truncated": {"type": "boolean"}, "reason": {"type": "string", "description": "Only for redis, mongo or iis_log with no record in the window: in fixed words, why it may be off."}}}},
     "warnings": {"type": "array", "items": {"type": "string"}},
     "caps": {"type": "array", "items": {"type": "string"}}}},
   "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "PERMISSION_DENIED", "VERSION_INCOMPATIBLE", "INCOMPLETE", "INTERNAL", "TIMEOUT", "CANCELED"],

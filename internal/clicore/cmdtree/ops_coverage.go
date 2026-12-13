@@ -30,6 +30,8 @@ type opsCoverageType struct {
 	Gaps       int        `json:"gaps"`
 	Stale      bool       `json:"stale"`
 	Truncated  bool       `json:"truncated"`
+	// Reason is said for a redis, mongo or iis_log type with no record in the window: in fixed words, why it may be off (GAP-30).
+	Reason string `json:"reason,omitempty"`
 }
 
 // opsCoverageData is the answer. recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, stale and dataTypes are the fields
@@ -55,7 +57,7 @@ type opsCoverageData struct {
 }
 
 // opsCoverageTypes is the order of the data types in the answer. The first three are always listed; sql only when it was recorded.
-var opsCoverageTypes = []string{mcp.BlackboxTypeHost, mcp.BlackboxTypeProcesses, mcp.BlackboxTypeEvents, mcp.BlackboxTypeSQL}
+var opsCoverageTypes = []string{mcp.BlackboxTypeHost, mcp.BlackboxTypeProcesses, mcp.BlackboxTypeEvents, mcp.BlackboxTypeSQL, mcp.BlackboxTypeRedis, mcp.BlackboxTypeMongo, mcp.BlackboxTypeIISLog}
 
 // opsTypeAcc is what one data type has shown so far in the window.
 type opsTypeAcc struct {
@@ -105,7 +107,7 @@ func (st *state) opsCoverageCmd() *cobra.Command {
 	spec := opsSpec{Op: "ops.coverage", Verb: "coverage", NeedsWindow: true, Run: opsCoverageRun}
 	c, _ := st.opsVerb(spec, "coverage",
 		"Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)",
-		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (a stretch with no sample longer than twice the recorder interval), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events and, when it was recorded, sql. sql is read from the SQL service's own sample files (only an administrator or SYSTEM may open them, as Salt runs the reader) when it wrote any in the window, joined with the SQL counters of the host samples; its gaps are stretches longer than twice the service's sampling time (15 seconds, 60 when it backs off). A SQL file that cannot be read, or is damaged, is told in warnings; an hour with no SQL file is not.
+		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (a stretch with no sample longer than twice the recorder interval), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events, sql (only when it was recorded), redis, mongo and iis_log (the IIS request log); the last three are always listed, and one with no record in the window says in reason why it may be off (a read that was cut short says so, because then a record may be hidden by the cut). sql is read from the SQL service's own sample files (only an administrator or SYSTEM may open them, as Salt runs the reader) when it wrote any in the window, joined with the SQL counters of the host samples; its gaps are stretches longer than twice the service's sampling time (15 seconds, 60 when it backs off). A SQL file that cannot be read, or is damaged, is told in warnings; an hour with no SQL file is not.
 
 host_metrics and processes are stale when their newest record is more than 5 minutes old, or when there is none: nothing is not fresh; events and sql are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage.
 
@@ -222,6 +224,9 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			}
 		}
 		ct.Stale = mcp.BlackboxTypeStale(kind, ct.Last, hostLast, now)
+		if !ct.Recorded {
+			ct.Reason = mcp.BlackboxTypeReason(kind, nil, truncated)
+		}
 		data.DataTypes = append(data.DataTypes, ct)
 	}
 	data.LagSeconds = opsLag(now, data.Newest)
