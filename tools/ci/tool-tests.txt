@@ -148,3 +148,4 @@ node tools/instant/matrix/cli.mjs check
 node tools/release/test-check-blackbox-reliability.mjs
 node tools/ci/test-selection-audit.mjs
 node tools/release/test-check-release-scope.mjs
+node tools/factory/test-usage-report.mjs
