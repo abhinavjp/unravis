@@ -26,7 +26,7 @@ func bbRowsOut(id string, in *bbRowsIn) ([]BlackboxSlowCommand, []BlackboxLatenc
 	for i := range ops {
 		ops[i].Op, ops[i].Plan = cleanText(ops[i].Op), cleanText(ops[i].Plan)
 		ops[i].FirstSeen, ops[i].LastSeen = ops[i].FirstSeen.UTC(), ops[i].LastSeen.UTC()
-		ops[i].RecordID = bbRecID(id, "mongoop", ops[i].FirstSeen, ops[i].Op+"/"+ops[i].Plan+"/"+time.Duration(ops[i].Secs).String())
+		ops[i].RecordID = bbRecID(id, "mongoop", ops[i].FirstSeen, ops[i].Op+"/"+ops[i].Plan)
 	}
 	cut := in.Truncated || len(in.SlowCommands) > bbMaxRows || len(in.LatencySpikes) > bbMaxRows || len(in.MongoOperations) > bbMaxRows
 	return slow, spikes, ops, in.Counts, cut
