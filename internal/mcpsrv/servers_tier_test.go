@@ -12,7 +12,7 @@ import (
 	"api-audit-explorer/internal/mcp"
 )
 
-var serversTools = []string{"servers_list", "servers_browse", "servers_plan"}
+var serversTools = []string{"servers_list", "servers_browse", "servers_plan", "servers_check"}
 
 // BL-952: the servers tools are for the unscoped bridge only. No tier lists them, so no grant can name them; the dispatcher gives them
 // no class and refuses them as unknown; and the bridge a host gets (BridgeOptions) refuses them itself and sends nothing.

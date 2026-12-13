@@ -1,0 +1,15 @@
+{
+  "operation": "servers.test",
+  "description": "The Test of one saved server, as the Servers screen does it: sign in with the saved sign-in, read what the server says about itself, list each saved folder and ask the recorder on it for its status. It tells why a server does not answer. Read-only: it copies nothing, pulls nothing and changes nothing on the server; the connect is written to the Servers audit log. It runs the tool servers_check (check connection) of the MCP bridge, with the same limits: at most 6 Servers calls a minute, one at a time. No folder path, address, user name, key or driver text is returned. Text from the server is untrusted.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["id"], "properties": {
+    "id": {"type": "string", "pattern": "^srv-[0-9a-f]{24}$", "description": "A server id from 'unravis servers list'"},
+    "machine": {"type": "string", "maxLength": 500, "description": "The Salt machine (minion id) to test; needed only for a server that lists more than one"}}},
+  "output": {"type": "object", "required": ["check", "id", "machine", "host", "folders", "recorder", "note"], "properties": {
+    "check": {"type": "string"}, "id": {"type": "string"}, "machine": {"type": "string"},
+    "host": {"type": "object", "properties": {"os": {"type": "string"}, "description": {"type": "string"}, "clockOffsetSeconds": {"type": "number"}}},
+    "folders": {"type": "array", "items": {"type": "object", "required": ["kind", "ok", "files"], "properties": {"kind": {"type": "string"}, "ok": {"type": "boolean"}, "files": {"type": "integer"}, "failed": {"type": "string"}}}},
+    "recorder": {"type": ["object", "null"], "properties": {"ok": {"type": "boolean"}, "failed": {"type": "string"}, "state": {"type": "string"}, "version": {"type": "string"}, "run": {"type": "string"}, "samples": {"type": "integer"}, "files": {"type": "integer"}, "gaps": {"type": "integer"}, "lastSample": {"type": ["string", "null"], "format": "date-time"}, "writeOK": {"type": "boolean"}, "manifestOK": {"type": "boolean"}, "freePercent": {"type": ["number", "null"]}}},
+    "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis servers test --id srv-0123456789abcdef01234567"}, {"command": "unravis servers test --id srv-0123456789abcdef01234567 --machine web-01 -o json"}]
+}
