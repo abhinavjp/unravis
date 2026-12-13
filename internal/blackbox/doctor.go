@@ -234,7 +234,7 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		CheckID: CheckHostService, Reason: DoctorReasonMarkedForDelete,
 		Say: "The recorder's Windows service was deleted while it was running, so Windows keeps it running but will not change or restart it until it stops.",
 		Fix: []string{
-			"Run as administrator: sc.exe stop " + ServiceName,
+			"Run as administrator: net stop " + ServiceName,
 			"Run as administrator: unravis-blackbox install",
 		},
 	},
@@ -375,7 +375,7 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		CheckID: CheckSQLService, Reason: DoctorReasonMarkedForDelete,
 		Say: "The recorder's SQL service was deleted while it was running, so Windows keeps it running but will not change or restart it until it stops.",
 		Fix: []string{
-			"Run as administrator: sc.exe stop " + SQLServiceName,
+			"Run as administrator: net stop " + SQLServiceName,
 			"Run as administrator: unravis-blackbox install-sql",
 		},
 	},

@@ -446,9 +446,7 @@ export function parseStep(line: string, key: string): Step | null {
     if (READ_ONLY.has(verb)) return null;
     // A named instance is another way to the same goal, not the next step.
     if (/probe\.instance\b/.test(cmd)) return null;
-    const words = verb === 'sc.exe' && /^sc\.exe\s+stop\s+\S+/.test(cmd)
-      ? STEP_WORDS['sc.exe stop']
-      : (STEP_WORDS[verb] ?? { title: 'Run this command', does: '', worked: '' });
+    const words = STEP_WORDS[verb] ?? { title: 'Run this command', does: '', worked: '' };
     const action = actionForCommand(cmd);
     const placeholder = /<[^>]+>/.test(cmd);
     const optional = /^Optional/i.test(prefix);

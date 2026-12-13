@@ -1327,7 +1327,7 @@ func TestBL1112SQLServiceStoppedDisabledAndDenied(t *testing.T) {
 	})
 }
 
-// FM-014: detailFromConfigErr maps Windows ERROR_SERVICE_MARKED_FOR_DELETE (1072) to MarkedForDelete.
+// FM-014 / BL-1113: detailFromConfigErr maps Windows ERROR_SERVICE_MARKED_FOR_DELETE (1072) to MarkedForDelete.
 func TestFM014DetailFromConfigErr(t *testing.T) {
 	// FM-014: errno 1072 sets MarkedForDelete and returns nil error.
 	d, err := detailFromConfigErr(fmt.Errorf("wrapped: %w", errServiceMarkedForDelete))

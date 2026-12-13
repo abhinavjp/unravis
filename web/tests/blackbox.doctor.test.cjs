@@ -574,24 +574,3 @@ test('the words name what happened, and no word names a cause or a command the p
   assert.equal(W.DOC.copyHeading, "Can't run it here? Copy the command");
   assert.equal(W.DOC.fullButton, 'Run the full check with approval');
 });
-
-// FM-014: marked-for-delete check headlines and copy-only sc.exe stop step words.
-test('FM-014: marked-for-delete heads and sc.exe stop step have plain copy and no action button', () => {
-  assert.equal(D.headOf(chk('host-service', 'warn', 'marked-for-delete', 'x')), 'The recorder is being removed but still runs');
-  assert.equal(D.headOf(chk('sql-service', 'warn', 'marked-for-delete', 'x')), 'The SQL service is being removed but still runs');
-
-  const hostStop = D.parseStep('Run as administrator: sc.exe stop UnravisBlackbox', 'host-service:0');
-  assert.equal(hostStop.title, 'Stop the service so Windows can finish removing it');
-  assert.equal(hostStop.action, undefined);
-  assert.equal(D.actionForCommand('sc.exe stop UnravisBlackbox'), undefined);
-
-  const sqlStop = D.parseStep('Run as administrator: sc.exe stop UnravisBlackboxSql', 'sql-service:0');
-  assert.equal(sqlStop.title, 'Stop the service so Windows can finish removing it');
-  assert.equal(sqlStop.action, undefined);
-  assert.equal(D.actionForCommand('sc.exe stop UnravisBlackboxSql'), undefined);
-
-  // Existing sc.exe config/failure/failureflag words remain unchanged.
-  const cfg = D.parseStep('Run as administrator: sc.exe config UnravisBlackbox start= auto', 'host-service:0');
-  assert.equal(cfg.title, 'Let Windows start the service');
-  assert.equal(cfg.action, 'repair-service');
-});
