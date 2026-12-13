@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { matches, treeHash } from './treehash.mjs';
 import { buildAttestation, checkPackets } from './attest.mjs';
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { sha256 } from './treehash.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const screen = { slug: 'test', prototype: 'docs/prototypes/registry.json', builtGlobs: ['tools/prototypes/treehash.mjs'] };
@@ -20,12 +22,30 @@ test('clean report produces attestation and all dirty reports refuse', () => {
 });
 test('a real gate report needs one matching verdict per state, and approved deviations', () => {
   const states = [{ id: 'a', theme: 'dark', viewport: '1440', status: 'PASS', pairHash: 'p1', builtHash: 'b1' }, { id: 'b', theme: 'dark', viewport: '1440', status: 'PASS', pairHash: 'p2', builtHash: 'b2' }];
-  const real = { mode: 'compare', incomplete: false, states, uncoveredControls: [], capsHit: [], summary: { states: 2, pass: 2, fail: 0, missing: 0, unreproducible: 0 }, deviations: [{ id: 'DEV-1', approved: true }] };
+  const real = { mode: 'compare', incomplete: false, protoSha256: sha256(readFileSync(screen.prototype)), states, uncoveredControls: [], capsHit: [], summary: { states: 2, pass: 2, fail: 0, missing: 0, unreproducible: 0 }, deviations: [{ id: 'DEV-1', approved: true }] };
   const verdicts = { 'a|dark|1440': { verdict: 'matches', pairHash: 'p1', builtHash: 'b1' }, 'b|dark|1440': { verdict: 'matches', pairHash: 'p2', builtHash: 'b2' } };
   assert.equal(buildAttestation(screen, real, verdicts, 'r').gate.verdictsMatches, 2);
   assert.throws(() => buildAttestation(screen, { ...real, deviations: [{ id: 'DEV-1', approved: false }] }, verdicts, 'r'), /awaiting approval/);
   assert.throws(() => buildAttestation(screen, real, { ...verdicts, 'b|dark|1440': { verdict: 'matches', pairHash: 'old', builtHash: 'b2' } }, 'r'));
   assert.throws(() => buildAttestation(screen, { ...real, incomplete: true }, verdicts, 'r'));
+  assert.throws(() => buildAttestation(screen, { ...real, protoSha256: 'another prototype' }, verdicts, 'r'), /different prototype/);
+  assert.throws(() => buildAttestation(screen, { ...real, protoSha256: undefined }, verdicts, 'r'), /different prototype/);
+  // The counts are read from the states: a summary that says everything passed cannot hide a failing state.
+  const failing = { ...real, states: [{ ...states[0], status: 'FAIL' }, states[1]] };
+  assert.throws(() => buildAttestation(screen, failing, verdicts, 'r'));
+});
+test('a run that reused earlier states is attested only when git said what changed, from a clean tree, at HEAD', () => {
+  const states = [{ id: 'a', theme: 'dark', viewport: '1440', status: 'PASS', pairHash: 'p1', builtHash: 'b1', reused: true }];
+  const verdicts = { 'a|dark|1440': { verdict: 'matches', pairHash: 'p1', builtHash: 'b1' } };
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const run = (incremental, extra = {}) => ({ mode: 'compare', incomplete: false, protoSha256: sha256(readFileSync(screen.prototype)), states, uncoveredControls: [], capsHit: [],
+    summary: { states: 1 }, deviations: [], builtCommit: head, builtDirty: false, incremental, ...extra });
+  assert.equal(buildAttestation(screen, run({ used: true, changedSource: 'git' }), verdicts, 'r').gate.states, 1);
+  assert.equal(buildAttestation(screen, run({ used: false }), verdicts, 'r').gate.states, 1);
+  assert.throws(() => buildAttestation(screen, run({ used: true, changedSource: 'file' }), verdicts, 'r'), /hand-written/);
+  assert.throws(() => buildAttestation(screen, run({ used: true }), verdicts, 'r'), /hand-written/);
+  assert.throws(() => buildAttestation(screen, run({ used: true, changedSource: 'git' }, { builtDirty: true }), verdicts, 'r'), /dirty/);
+  assert.throws(() => buildAttestation(screen, run({ used: true, changedSource: 'git' }, { builtCommit: 'abc' }), verdicts, 'r'), /another commit/);
 });
 test('structural-only verdicts count separately and still need every deviation approved', () => {
   const flat = { states: 2, pass: 2, fail: 0, missing: 0, unreproducible: 0, uncoveredControls: 0, capsHit: 0 };
