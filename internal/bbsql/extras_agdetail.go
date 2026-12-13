@@ -68,7 +68,7 @@ func (agDetailSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, false, err
 	}
 	for _, r := range out {
-		if r.Local > 1 || r.Suspended > 1 || (r.Health != nil && *r.Health > 2) {
+		if !ValidAGDetail(r) {
 			return nil, false, errEnumDomain
 		}
 	}

@@ -1,6 +1,9 @@
 package bbsql
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // readback.go is the small public face the READER of the sample files needs. The
 // samplers write; Unravis (a different process, usually a different account)
@@ -25,6 +28,56 @@ var SampleKinds = map[string]int{
 	"qhash":       CapQHash,
 	"waiting":     CapWaiting, // BL-792, Everything tier
 	"locks":       CapLocks,   // BL-792, Everything tier
+	// BL-1130: the rest of the Everything tier, read back since BL-1130 (before it every
+	// such line was counted damaged).
+	"latches":   CapLatches,
+	"trans":     CapTrans,
+	"grants":    CapGrants,
+	"mem":       CapMem,
+	"memclerks": CapMemClerks,
+	"conns":     CapConns,
+	"workers":   CapWorkers,
+	"rg":        CapRG,
+	"perfctr":   CapPerfctr,
+	"pendingio": CapPendingIO,
+	"agdetail":  CapAGDetail,
+	"facts":     CapFacts,
+	"factsdb":   CapFactsDB,
+	"factscfg":  CapFactsCfg,
+}
+
+// NotServedKinds are the kinds the writer can record that the reader never serves, each
+// with the reason. A line of such a kind is skipped and counted as "not served", never as
+// damaged. qtext (BL-1131 decision): the scrubbed statement text of the busiest query
+// hashes. It is written to its own file (bb-sqlq-<hour>.ndjson, TextSamplePath), the pull
+// plan refuses that file, and no chart, MCP tool or CLI reads it: it stays on the server
+// for a person who opens the file there. If a qtext line ever turns up in a numbers file
+// it is still not decoded, so statement text can never reach a series or a row.
+var NotServedKinds = map[string]string{
+	qtextKind: "scrubbed statement text: kept on the server, never served",
+}
+
+// WrittenKinds lists every kind the writer can put on a sample line, sorted: the
+// Standard samplers and every registered extra, the text sampler included. The reader's
+// guard test walks it, so a new kind is either read back or named in NotServedKinds.
+func WrittenKinds() []string {
+	seen := map[string]bool{}
+	registryMu.Lock()
+	for _, e := range registry {
+		seen[e.kind] = true
+	}
+	registryMu.Unlock()
+	extraMu.Lock()
+	for _, e := range extraRegistry {
+		seen[e.kind] = true
+	}
+	extraMu.Unlock()
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ValidQHash checks the fixed fingerprints, including recordings that predate

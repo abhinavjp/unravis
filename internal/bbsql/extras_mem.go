@@ -121,15 +121,15 @@ func (s *memSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, truncated, nil
 	}
 	r := out[0]
-	if r.ProcLow > 1 || r.VirtLow > 1 || r.SysHighState > 1 || r.SysLowState > 1 || r.UtilPct > 100 {
-		return nil, false, errEnumDomain
-	}
 	m := Mem{
 		ProcKb: r.ProcKb, UtilPct: r.UtilPct, LockedKb: r.LockedKb, LargeKb: r.LargeKb,
 		CommitAvail: r.CommitAvail, ProcLow: r.ProcLow, VirtLow: r.VirtLow,
 		SysTotalKb: r.SysTotalKb, SysAvailKb: r.SysAvailKb, PfTotalKb: r.PfTotalKb, PfAvailKb: r.PfAvailKb,
 		CacheKb: r.CacheKb, PagedKb: r.PagedKb, NonpagedKb: r.NonpagedKb,
 		SysHighState: r.SysHighState, SysLowState: r.SysLowState,
+	}
+	if !ValidMem(m) { // the reader's own check (readback_extras.go)
+		return nil, false, errEnumDomain
 	}
 	if s.prev != nil && s.baselineEpoch == s.obs.Epoch && r.FaultsCum >= *s.prev {
 		d := r.FaultsCum - *s.prev
@@ -166,7 +166,7 @@ func (memClerksSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, false, err
 	}
 	for _, c := range out {
-		if !clerkTypeRe.MatchString(c.Type) {
+		if !ValidMemClerk(c) {
 			return nil, false, errClerkShape
 		}
 	}

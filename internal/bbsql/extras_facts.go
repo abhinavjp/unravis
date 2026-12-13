@@ -113,7 +113,7 @@ func (factsSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, truncated, nil
 	}
 	f := out[0]
-	if !versionRe.MatchString(f.Version) || f.Clustered > 1 || f.Hadr > 1 {
+	if !ValidFacts(f) {
 		return nil, false, errFactsShape
 	}
 	return f, truncated, nil
@@ -151,8 +151,7 @@ func (factsDBSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, false, err
 	}
 	for _, d := range out {
-		if d.ReadOnly > 1 || d.AutoClose > 1 || d.AutoShrink > 1 || d.AutoCreate > 1 || d.AutoUpdate > 1 ||
-			d.RCSI > 1 || d.QueryStore > 1 || d.Encrypted > 1 {
+		if !ValidFactsDB(d) {
 			return nil, false, errFactsShape
 		}
 	}

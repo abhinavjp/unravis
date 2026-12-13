@@ -580,36 +580,39 @@ func TestDecodeSQLLineHealthRefusesWhatTheWriterNeverWrites(t *testing.T) {
 	}
 }
 
-// pendingExtraKinds are the extra kinds the writer can record that the reader cannot read yet
-// (BL-792). Each later packet removes its kinds from this list when it adds their decoders; the
-// test below fails if a kind is listed here and also decoded, and fails if a new extra is
-// registered with neither a reader nor a place on this list.
-var pendingExtraKinds = map[string]bool{
-	"agdetail": true, "conns": true, "facts": true, "factscfg": true, "factsdb": true,
-	"grants": true, "latches": true, "mem": true, "memclerks": true, "pendingio": true,
-	"perfctr": true, "rg": true, "trans": true, "workers": true,
-}
-
-// Every kind the writer's extra registry holds either has a SampleKinds entry AND a decoder,
-// or is named in the pending list. Neither table may hold a kind the other lacks.
+// Every kind the writer can put on a line (the Standard samplers and the whole extra
+// registry, the text sampler included: bbsql.WrittenKinds) is either read back, with a
+// SampleKinds cap AND a decoder, or named in bbsql.NotServedKinds, never both and never
+// neither. So a kind added to the writer cannot silently become "damaged lines" on the
+// charts (BL-1130, which retired the old pending list of 14 unread kinds).
 func TestEveryExtraKindHasAReader(t *testing.T) {
+	written := bbsql.WrittenKinds()
+	if len(written) < len(bbsql.ExtraKinds())+1 {
+		t.Fatalf("WrittenKinds = %v: fewer kinds than the extra registry", written)
+	}
 	registered := map[string]bool{}
-	for _, k := range bbsql.ExtraKinds() {
+	for _, k := range written {
 		registered[k] = true
 		_, capped := bbsql.SampleKinds[k]
 		_, decoded := sqlKindDecoders[k]
+		_, notServed := bbsql.NotServedKinds[k]
 		switch {
-		case pendingExtraKinds[k]:
+		case notServed:
 			if capped || decoded {
-				t.Errorf("extra %q is on the pending list but already has a reader (cap=%v decoder=%v): remove it from the list", k, capped, decoded)
+				t.Errorf("kind %q is named not-served but also has a reader (cap=%v decoder=%v)", k, capped, decoded)
 			}
 		case !capped || !decoded:
-			t.Errorf("extra %q is registered by the writer but the reader has no complete support (SampleKinds=%v decoder=%v); add both, or name it in pendingExtraKinds", k, capped, decoded)
+			t.Errorf("kind %q is written but the reader has no complete support (SampleKinds=%v decoder=%v); add both, or name it in bbsql.NotServedKinds", k, capped, decoded)
 		}
 	}
-	for k := range pendingExtraKinds {
+	for _, k := range bbsql.ExtraKinds() {
 		if !registered[k] {
-			t.Errorf("pending kind %q is not a registered extra: remove it from the list", k)
+			t.Errorf("extra %q is missing from bbsql.WrittenKinds", k)
+		}
+	}
+	for k := range bbsql.NotServedKinds {
+		if !registered[k] {
+			t.Errorf("not-served kind %q is not a kind the writer can write: remove it", k)
 		}
 	}
 	for k := range bbsql.SampleKinds {
@@ -743,10 +746,15 @@ func TestDecodeSQLLineShapesAreNotInterchangeable(t *testing.T) {
 	for name, line := range map[string]string{
 		"array for single-row kind": head + `"tempdb","rows":[{"internalPages":1,"userPages":2}]}`,
 		"object for array kind":     head + `"locks","rows":{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}}`,
-		"unknown kind":              head + `"qtext","rows":[]}`,
+		"unknown kind":              head + `"nosuch","rows":[]}`,
 	} {
 		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
 			t.Errorf("%s: accepted (%v)", name, res)
 		}
+	}
+	// qtext is a kind the writer records and the reader skips on purpose (BL-1131): never
+	// decoded, never counted damaged.
+	if _, res := decodeSQLLine([]byte(head + `"qtext","rows":[]}`)); res != sqlLineNotServed {
+		t.Errorf("qtext line: result %v, want not served", res)
 	}
 }
