@@ -574,3 +574,37 @@ test('the words name what happened, and no word names a cause or a command the p
   assert.equal(W.DOC.copyHeading, "Can't run it here? Copy the command");
   assert.equal(W.DOC.fullButton, 'Run the full check with approval');
 });
+
+/* ---------------------------------------------------------------- a problem with no step to list */
+
+test('a failing Mongo or Redis check whose only fix is a read-only command gets its sentence and the card to open', () => {
+  const mongo = chk('mongo', 'fail', 'down', 'MongoDB does not answer on this PC.', ['unravis-blackbox mongo-status']);
+  const redis = chk('redis', 'fail', 'cert-untrusted', 'The Redis certificate is not trusted.', ['unravis-blackbox redis-status']);
+  assert.equal(D.stepsFor(mongo).length, 0);
+  assert.deepEqual({ ...D.noStepGuidance(mongo) }, { say: 'MongoDB does not answer on this PC.', card: 'mongo' });
+  assert.deepEqual({ ...D.noStepGuidance(redis) }, { say: 'The Redis certificate is not trusted.', card: 'redis' });
+  assert.equal(W.DOC.noSteps.mongo, 'Open the MongoDB card');
+  assert.equal(W.DOC.noSteps.redis, 'Open the Redis card');
+});
+
+test('a failing SQL "reader waiting" check with only read-only fixes gets its sentence and the SQL card', () => {
+  for (const fix of [['unravis-blackbox sql-status'], ['unravis-blackbox status'], ['unravis-blackbox doctor']]) {
+    const c = chk('sql-reader', 'fail', 'waiting', 'The SQL Server reader is still waiting for an answer.', fix);
+    assert.equal(D.stepsFor(c).length, 0);
+    assert.deepEqual({ ...D.noStepGuidance(c) }, { say: 'The SQL Server reader is still waiting for an answer.', card: 'sql' });
+  }
+  assert.equal(W.DOC.noSteps.sql, 'Open the SQL Server card');
+});
+
+test('another failing check with no step and no card gets its sentence and "Check again", never an empty list', () => {
+  const c = chk('leftovers', 'fail', 'found', 'Old files are left in the program folder.', ['unravis-blackbox status']);
+  assert.deepEqual({ ...D.noStepGuidance(c) }, { say: 'Old files are left in the program folder.', card: null });
+  assert.equal(W.DOC.noSteps.again, 'Check again');
+});
+
+test('a check that has steps keeps its steps and gets no open-card guidance', () => {
+  const c = STOPPED[0];
+  assert.ok(D.stepsFor(c).length > 0);
+  assert.equal(D.noStepGuidance(c), null);
+  assert.equal(D.cardOf(c.id), null);
+});

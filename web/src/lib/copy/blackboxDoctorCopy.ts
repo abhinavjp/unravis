@@ -75,6 +75,8 @@ export const DOC = {
   /** The steps. */
   nextHeading: 'Do this next',
   nextHeadingThen: 'Then',
+  /** A problem with no step to do here: say it, then point to where it is fixed. */
+  noSteps: { mongo: 'Open the MongoDB card', redis: 'Open the Redis card', sql: 'Open the SQL Server card', again: 'Check again', fallback: 'This needs a look. Open the card to see more, or check again.', hint: 'Nothing here can be done for you. The card shows what to change.', hintAgain: 'Nothing here can be done for you. Fix it, then check again.' },
   nextSub: 'Unravis does each step for you after Windows approves it, then checks the result by itself.',
   sqlHeading: 'SQL recording',
   sqlLeft: (left: number, n: number) => `${left} of ${n} left. This list ticks itself when the check sees a step done.`,

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { blackboxApi, shownBytes } from '../lib/blackbox';
-  import { analyse, headOf, inSqlPlan, isSettled, stepsFor, titleOf, verdictOf } from '../lib/blackboxDoctor';
+  import { analyse, headOf, inSqlPlan, isSettled, noStepGuidance, stepsFor, titleOf, verdictOf } from '../lib/blackboxDoctor';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import { visiblePoll } from '../lib/visibility';
+  import type { DoctorCheck } from '../lib/blackboxDoctor';
   import { DOC as T, CHECK_TITLE } from '../lib/copy/blackboxDoctorCopy';
   import Folds from './BlackboxDoctorFolds.svelte';
   import Full from './BlackboxDoctorFull.svelte';
@@ -14,9 +15,9 @@
    * "Check this PC": one screen inside the Blackbox status pop-up. It asks the recorder on this PC (read only), says what is wrong in order, does
    * each step for the person after Windows approves it, and checks the result by itself. Prototype: docs/prototypes/blackbox-doctor-journey.
    */
-  let { host, when, grantScript = '', from = '', onDone, onContinue, onRecorder, onSignIn, onGuide }: {
+  let { host, when, grantScript = '', from = '', onDone, onContinue, onRecorder, onOpenCard, onSignIn, onGuide }: {
     host: string; when: (iso?: string) => string; grantScript?: string; from?: string;
-    onDone: () => void; onContinue?: () => void; onRecorder: () => void; onSignIn?: () => void; onGuide?: () => void;
+    onDone: () => void; onContinue?: () => void; onRecorder: () => void; onOpenCard?: (card: 'mongo' | 'redis' | 'sql') => void; onSignIn?: () => void; onGuide?: () => void;
   } = $props();
 
   const s = doctor.state;
@@ -99,6 +100,24 @@
   const lookList = Object.keys(CHECK_TITLE).map((id) => titleOf(id)).join(', ');
 </script>
 
+{#snippet guide(check: DoctorCheck)}
+  {@const g = noStepGuidance(check)}
+  {#if g}
+    <div class="dc-step dc-nosteps" data-doctor-noguide={check.id}>
+      <div class="dc-st"><b>{headOf(check)}</b></div>
+      <p class="dc-say dc-sayline">{g.say ? g.say.replace(/\.$/, '') + '.' : T.noSteps.fallback}</p>
+      <p class="dc-see">{g.card && onOpenCard ? T.noSteps.hint : T.noSteps.hintAgain}</p>
+      <div class="dc-row">
+        {#if g.card && onOpenCard}
+          <button type="button" class="btn primary" data-act="doctor-open-card" data-card={g.card} data-key="dc-open-{g.card}" onclick={() => onOpenCard?.(g.card!)}>{T.noSteps[g.card]}</button>
+        {:else}
+          <button type="button" class="btn primary" data-act="doctor-check" data-key="dc-again-{check.id}" disabled={checkingNow} onclick={checkNow}>{T.noSteps.again}</button>
+        {/if}
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 <div class="dc-doc" bind:this={root} data-doctor data-phase={s.phase} data-tone={s.phase === 'result' ? v.tone : undefined}>
   {#if s.phase === 'running' || (s.phase === 'none')}
     <div class="dc-head" data-state="running">
@@ -157,11 +176,20 @@
     {/if}
     {#if hasProblems}
       {#if roots.length}
-        <div><div class="dc-next"><h4>{T.nextHeading}</h4><span class="dc-tiny">{T.nextSub}</span></div>
-          <Steps steps={stepsFor(roots[0])} {now} {grantScript} {onSignIn} {onGuide} /></div>
+        {#if noStepGuidance(roots[0])}
+          <div>{@render guide(roots[0])}</div>
+        {:else}
+          <div><div class="dc-next"><h4>{T.nextHeading}</h4><span class="dc-tiny">{T.nextSub}</span></div>
+            <Steps steps={stepsFor(roots[0])} {now} {grantScript} {onSignIn} {onGuide} /></div>
+        {/if}
         {#each roots.slice(1) as r (r.id)}
-          <details class="dc-then"><summary>{T.nextHeadingThen}: {headOf(r)}<span class="dc-ct">{T.thenCount(stepsFor(r).length)}</span></summary>
-            <div class="dc-then-in"><Steps steps={stepsFor(r)} isCurrent={false} {now} {grantScript} {onSignIn} {onGuide} /></div></details>
+          {#if noStepGuidance(r)}
+            <details class="dc-then"><summary>{T.nextHeadingThen}: {headOf(r)}</summary>
+              <div class="dc-then-in">{@render guide(r)}</div></details>
+          {:else}
+            <details class="dc-then"><summary>{T.nextHeadingThen}: {headOf(r)}<span class="dc-ct">{T.thenCount(stepsFor(r).length)}</span></summary>
+              <div class="dc-then-in"><Steps steps={stepsFor(r)} isCurrent={false} {now} {grantScript} {onSignIn} {onGuide} /></div></details>
+          {/if}
         {/each}
         {#if plan && plan.steps.length}
           <details class="dc-then"><summary>{T.nextHeadingThen}: {T.sqlHeading}<span class="dc-ct">{T.thenLeft(planLeft)}</span></summary>

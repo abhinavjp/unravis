@@ -483,6 +483,18 @@ export function stepsFor(check: DoctorCheck): Step[] {
   return out;
 }
 
+export type DoctorCard = 'mongo' | 'redis' | 'sql';
+/** The card that holds the fix for a check, if there is one. */
+export const cardOf = (id: string): DoctorCard | null => id === 'mongo' ? 'mongo' : id === 'redis' ? 'redis' : id.startsWith('sql-') ? 'sql' : null;
+/**
+ * What to show for a failing check that has no step to list (its fix lines are only read-only commands): the check's own sentence, and the card
+ * to open. No card: the screen offers "Check again". Null when the check has steps, so the normal list is shown.
+ */
+export function noStepGuidance(check: DoctorCheck): { say: string; card: DoctorCard | null } | null {
+  if (stepsFor(check).length) return null;
+  return { say: (check.say ?? '').trim(), card: cardOf(check.id) };
+}
+
 /* The SQL list: port, add the service, grant, turn on. One list across several checks, so it ticks as one. */
 const PLAN_SERVICE = ['not-installed', 'stopped'];
 const PLAN_PORT = ['port-not-set', 'nothing-listening'];
