@@ -28,6 +28,12 @@ func extraSamples() []SQLSample {
 		}
 		out = append(out, s)
 	}
+	// bb:requests is a Standard kind; its head blockers and maintenance requests are the sqlDmv.blocking figures (BL-815, BL-819).
+	s, res := decodeSQLLine([]byte(writerLineT("requests", blockingRequests())))
+	if res != sqlLineOK {
+		panic("fixture does not decode: requests")
+	}
+	out = append(out, s)
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
 	return out
 }
@@ -229,5 +235,136 @@ func TestSQLExtraSelectors(t *testing.T) {
 	}
 	if SQLExtraSelectorOf("sqlDmv.agDetail.notHealthy") != "sqlDmv.agDetail" || SQLExtraSelectorOf("memClerks.X.pagesBytes") != "sqlDmv.memory" {
 		t.Error("selector of a key is wrong")
+	}
+}
+
+func f64p(v float64) *float64 { return &v }
+func strp(v string) *string   { return &v }
+
+// blockingRequests is one bb:requests reading with two wait-type groups headed by the same blocker, one headed by a blocker that ran no
+// statement, one with nothing blocking, and backups or checks running in two groups.
+func blockingRequests() []bbsql.Requests {
+	return []bbsql.Requests{
+		{WaitType: "LCK_M_X", Tasks: 4, MaxWaitMs: 9000, Blocked: 4, HeadBlockers: 1, MaxBlockMs: 8000, HeadSessionID: u32(52), HeadQueryHash: strp("0x00AB00CD00EF0011")},
+		{WaitType: "LCK_M_S", Tasks: 2, MaxWaitMs: 3000, Blocked: 2, HeadBlockers: 1, MaxBlockMs: 3000, HeadSessionID: u32(52), HeadQueryHash: strp("0x00AB00CD00EF0011")},
+		{WaitType: "LCK_M_U", Tasks: 1, MaxWaitMs: 500, Blocked: 1, HeadBlockers: 1, MaxBlockMs: 500, HeadSessionID: u32(77)},
+		{WaitType: "BACKUPIO", Tasks: 2, MaxWaitMs: 40, MaintOps: 1, MaintMaxPct: f64p(37.5)},
+		{WaitType: "PAGEIOLATCH_SH", Tasks: 3, MaxWaitMs: 15, MaintOps: 1},
+	}
+}
+
+// BL-815 and BL-819: one bb:requests reading gives the head blockers by session and query hash, and the maintenance requests with their
+// progress; a reading without them (nothing blocking, nothing running, a recording older than either) gives no line at all, never a 0.
+func TestSQLBlockingFigures(t *testing.T) {
+	s, res := decodeSQLLine([]byte(writerLineT("requests", blockingRequests())))
+	if res != sqlLineOK {
+		t.Fatalf("decode = %v", res)
+	}
+	got := figMap(SQLExtraFigures(&s))
+	want := map[string]float64{
+		"headBlocker.s52_0x00AB00CD00EF0011.maxBlockMs":   8000,
+		"headBlocker.s52_0x00AB00CD00EF0011.blockedTasks": 6,
+		"headBlocker.s77.maxBlockMs":                      500,
+		"headBlocker.s77.blockedTasks":                    1,
+		"maint.ops":                                       2,
+		"maint.maxPct":                                    37.5,
+	}
+	if len(got) != len(want) {
+		t.Errorf("figures = %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if g, ok := got[k]; !ok || g != v {
+			t.Errorf("%s = %v (present %v), want %v", k, g, ok, v)
+		}
+	}
+	if w := SQLLineLabel("sqlDmv.headBlocker.s52_0x00AB00CD00EF0011.maxBlockMs"); !strings.HasSuffix(w, "(session 52, query 0x00AB00CD00EF0011)") {
+		t.Errorf("label = %q", w)
+	}
+	if w := SQLLineLabel("headBlocker.s77.blockedTasks"); !strings.HasSuffix(w, "(session 77, no running query)") {
+		t.Errorf("label = %q", w)
+	}
+	if SQLExtraSelectorOf("sqlDmv.maint.ops") != "sqlDmv.blocking" || SQLExtraSelectorOf("headBlocker.s77.maxBlockMs") != "sqlDmv.blocking" {
+		t.Error("the blocking figures are not reached by sqlDmv.blocking")
+	}
+	// A recording from before BL-815 and BL-819, and a reading with nothing running: no line, not a zero.
+	for name, rows := range map[string]any{
+		"older recording": []bbsql.Requests{{WaitType: "LCK_M_X", Tasks: 4, MaxWaitMs: 9000, Blocked: 4, HeadBlockers: 1, MaxBlockMs: 8000}},
+		"nothing running": nil,
+	} {
+		s, res := decodeSQLLine([]byte(writerLineT("requests", rows)))
+		if res != sqlLineOK {
+			t.Fatalf("%s: decode = %v", name, res)
+		}
+		if f := SQLExtraFigures(&s); len(f) != 0 {
+			t.Errorf("%s: figures %v, want none", name, figMap(f))
+		}
+	}
+	// A reading cut at its row cap keeps each head blocker it saw but gives no maintenance total the dropped groups could have changed.
+	s.Truncated = true
+	cut := figMap(SQLExtraFigures(&s))
+	if _, ok := cut["maint.ops"]; ok {
+		t.Error("a cut reading gave a maintenance total")
+	}
+	if _, ok := cut["maint.maxPct"]; ok {
+		t.Error("a cut reading gave a maintenance percentage")
+	}
+	if cut["headBlocker.s77.maxBlockMs"] != 500 {
+		t.Errorf("a cut reading lost its head blockers: %v", cut)
+	}
+}
+
+// The Query Store state and the other daily database options (sqlDmv.dbOptions): counts over every database, the 0-or-1 options of each
+// database by number, an unreadable option (255) never counted, and no count from a reading cut at its row cap.
+func TestSQLDBOptionFigures(t *testing.T) {
+	dbs := []bbsql.FactsDB{
+		{DatabaseID: 1, Compat: 160, Recovery: 3, State: 0, PageVerify: 2, AutoCreate: 1, AutoUpdate: 1},
+		{DatabaseID: 5, Compat: 160, Recovery: 1, State: 0, PageVerify: 2, RCSI: 1, QueryStore: 1, AutoCreate: 1, AutoUpdate: 1},
+		{DatabaseID: 7, Compat: 150, Recovery: 255, State: 255, PageVerify: 255, Snapshot: 255, AutoShrink: 1, AutoCreate: 1},
+		{DatabaseID: 9, Compat: 140, Recovery: 2, State: 6, PageVerify: 1, Snapshot: 1, AutoClose: 1, ReadOnly: 1, Encrypted: 1, QueryStore: 1, AutoCreate: 1, AutoUpdate: 1},
+	}
+	s, res := decodeSQLLine([]byte(writerLineT("factsdb", dbs)))
+	if res != sqlLineOK {
+		t.Fatalf("decode = %v", res)
+	}
+	got := figMap(SQLExtraFigures(&s))
+	for k, v := range map[string]float64{
+		"factsDb.databases": 4, "factsDb.queryStoreOn": 2, "factsDb.autoShrinkOn": 1, "factsDb.autoCloseOn": 1, "factsDb.rcsiOn": 1,
+		"factsDb.snapshotIsolationOn": 1, "factsDb.readOnly": 1, "factsDb.encrypted": 1, "factsDb.notOnline": 1,
+		"factsDb.pageVerifyNotChecksum": 1, "factsDb.autoCreateStatsOff": 0, "factsDb.autoUpdateStatsOff": 1,
+		"factsDb.recoveryFull": 1, "factsDb.recoveryBulkLogged": 1, "factsDb.recoverySimple": 1,
+		"factsDb.db5.queryStore": 1, "factsDb.db1.queryStore": 0, "factsDb.db7.autoShrink": 1, "factsDb.db9.autoClose": 1, "factsDb.db5.rcsi": 1,
+	} {
+		if g, ok := got[k]; !ok || g != v {
+			t.Errorf("%s = %v (present %v), want %v", k, g, ok, v)
+		}
+	}
+	if w := SQLLineLabel("sqlDmv.factsDb.db5.queryStore"); !strings.HasSuffix(w, "(database 5)") {
+		t.Errorf("label = %q", w)
+	}
+	if SQLExtraSelectorOf("factsDb.queryStoreOn") != "sqlDmv.dbOptions" {
+		t.Error("the Query Store count is not reached by sqlDmv.dbOptions")
+	}
+	if k := SQLExtraKindsOf("sqlDmv.dbOptions"); len(k) != 1 || k[0] != "factsdb" {
+		t.Errorf("kinds of sqlDmv.dbOptions = %v", k)
+	}
+	// The riskiest databases come first: 9 is not online and closes itself, 7 shrinks itself.
+	weights := map[string]float64{}
+	for _, f := range SQLExtraFigures(&s) {
+		if f.Dim == "factsdb" {
+			weights[f.Item] = f.Weight
+		}
+	}
+	if top := SQLTopItems(weights, 2); !top["db9"] || !top["db7"] {
+		t.Errorf("riskiest databases = %v (weights %v)", top, weights)
+	}
+	s.Truncated = true
+	for k := range figMap(SQLExtraFigures(&s)) {
+		if strings.Count(k, ".") == 1 {
+			t.Errorf("a cut reading gave the count %s", k)
+		}
+	}
+	empty := SQLSample{Kind: "factsdb"}
+	if f := SQLExtraFigures(&empty); len(f) != 0 {
+		t.Errorf("a reading with no rows gave %v", figMap(f))
 	}
 }

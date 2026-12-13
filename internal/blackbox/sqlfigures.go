@@ -9,7 +9,9 @@ import (
 )
 
 // The figures of the SQL extras (BL-792, GAP-10): memory, memory grants, worker and session pressure, open transactions, pending disk I/O, latch
-// waits, Resource Governor pools, availability-group queues and the SQL Server performance counters. One place turns a decoded SQLSample of
+// waits, Resource Governor pools, availability-group queues and the SQL Server performance counters; also the head blockers and the backup,
+// restore and DBCC requests of bb:requests (sqlDmv.blocking, BL-815, BL-819) and the daily database options of bb:factsdb, Query Store
+// among them (sqlDmv.dbOptions). One place turns a decoded SQLSample of
 // those kinds into named numbers, so the chart series (internal/server) and the one-shot ops reader (internal/clioffline) name and compute them
 // alike. Numbers only: no query text, login, host, program or database name. A thing with a name of its own (a memory clerk, a latch class) is
 // the engine's own name; a database or pool is its number.
@@ -21,7 +23,8 @@ import (
 type SQLFig struct {
 	Key string
 	Val float64
-	// Dim is "" for a fixed line, else what kind of thing the line is about: "clerk", "latch", "pool", "agdb" or "perfdb".
+	// Dim is "" for a fixed line, else what kind of thing the line is about: "clerk", "latch", "pool", "agdb", "perfdb", "blocker" or
+	// "factsdb".
 	Dim string
 	// Item names the thing inside its Dim (a clerk type, a latch class, "pool2", "db5"); Weight ranks it against the others of its Dim.
 	Item   string
@@ -30,11 +33,13 @@ type SQLFig struct {
 
 // The most things of each Dim that get lines of their own (the chart's, over the window; the ops reader's, inside one sample).
 const (
-	SQLMaxClerkLines  = 6 // memory clerks: pages and virtual memory, 2 lines each
-	SQLMaxLatchLines  = 8 // latch classes: waits and wait time, 2 lines each
-	SQLMaxPoolLines   = 4 // Resource Governor pools: 7 lines each
-	SQLMaxAGDBLines   = 5 // availability databases: 4 lines each
-	SQLMaxPerfDBLines = 3 // databases for the per-database counters: 10 lines each
+	SQLMaxClerkLines   = 6 // memory clerks: pages and virtual memory, 2 lines each
+	SQLMaxLatchLines   = 8 // latch classes: waits and wait time, 2 lines each
+	SQLMaxPoolLines    = 4 // Resource Governor pools: 7 lines each
+	SQLMaxAGDBLines    = 5 // availability databases: 4 lines each
+	SQLMaxPerfDBLines  = 3 // databases for the per-database counters: 10 lines each
+	SQLMaxBlockerLines = 5 // head blockers (a session and the query it ran): 2 lines each
+	SQLMaxFactsDBLines = 5 // databases whose options get lines of their own: 4 lines each
 )
 
 // SQLDimCap is how many things of a Dim get lines of their own.
@@ -50,6 +55,10 @@ func SQLDimCap(dim string) int {
 		return SQLMaxAGDBLines
 	case "perfdb":
 		return SQLMaxPerfDBLines
+	case "blocker":
+		return SQLMaxBlockerLines
+	case "factsdb":
+		return SQLMaxFactsDBLines
 	}
 	return 0
 }
@@ -92,6 +101,8 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.perfActivity", []string{"perfActivity"}},
 	{"sqlDmv.perfLocking", []string{"perfLocking"}},
 	{"sqlDmv.perfDatabases", []string{"perfDatabases"}},
+	{"sqlDmv.blocking", []string{"headBlocker", "maint"}},
+	{"sqlDmv.dbOptions", []string{"factsDb"}},
 }
 
 // SQLExtraSelectors lists the sub-selectors of the SQL extras (sqlDmv.memory and so on), in a fixed order.
@@ -151,6 +162,10 @@ func SQLExtraKindsOf(selector string) []string {
 			out = append(out, "pendingio")
 		case "agDetail":
 			out = append(out, "agdetail")
+		case "headBlocker", "maint": // read from the Standard bb:requests lines, which every read hands back
+			out = append(out, "requests")
+		case "factsDb":
+			out = append(out, "factsdb")
 		default: // the perf families all come from the one counter kind
 			out = append(out, "perfctr")
 		}
@@ -165,6 +180,12 @@ func SQLExtraKind(kind string) bool {
 		return true
 	}
 	return false
+}
+
+// SQLExtraFigureKind says whether SQLExtraFigures can give figures for a sample kind: the extras above, the head blockers and the
+// maintenance requests of bb:requests (sqlDmv.blocking) and the database options of bb:factsdb (sqlDmv.dbOptions).
+func SQLExtraFigureKind(kind string) bool {
+	return SQLExtraKind(kind) || kind == "requests" || kind == "factsdb"
 }
 
 const bytesPerKb = 1024
@@ -319,8 +340,159 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 			}
 			addItem("perfdb", item, lane.family+"."+item+"."+lane.name, v, w)
 		}
+	case "requests":
+		requestsExtraFigures(s, add, addItem)
+	case "factsdb":
+		factsDBFigures(s, add, addItem)
 	}
 	return out
+}
+
+// requestsExtraFigures draws the head blockers (BL-815) and the backup, restore and DBCC requests (BL-819) of one bb:requests sample. A head
+// blocker is named by its session number and the query hash of what it ran ("s52_0x..."), never by a login, host or statement; its lines are
+// the longest block it caused and the tasks it held up, over every wait-type group it heads. The writer stores neither reading when there is
+// none, and a recording older than BL-815 or BL-819 cannot say, so no line is ever drawn at 0. A sample the recorder cut at its row cap gives
+// no maintenance total, because the dropped groups could have held more.
+func requestsExtraFigures(s *SQLSample, add func(string, float64), addItem func(dim, item, key string, v, weight float64)) {
+	type blocker struct{ maxBlockMs, blocked float64 }
+	var order []string
+	byItem := map[string]*blocker{}
+	var maintOps, maxPct float64
+	havePct := false
+	for _, r := range s.Requests {
+		maintOps += float64(r.MaintOps)
+		if r.MaintMaxPct != nil && (!havePct || *r.MaintMaxPct > maxPct) {
+			maxPct, havePct = *r.MaintMaxPct, true
+		}
+		item, ok := sqlHeadBlockerItem(r)
+		if !ok {
+			continue
+		}
+		b := byItem[item]
+		if b == nil {
+			b = &blocker{}
+			byItem[item] = b
+			order = append(order, item)
+		}
+		b.maxBlockMs = maxF(b.maxBlockMs, float64(r.MaxBlockMs))
+		b.blocked += float64(r.Blocked)
+	}
+	for _, item := range order {
+		b := byItem[item]
+		addItem("blocker", item, "headBlocker."+item+".maxBlockMs", b.maxBlockMs, b.maxBlockMs)
+		addItem("blocker", item, "headBlocker."+item+".blockedTasks", b.blocked, b.maxBlockMs)
+	}
+	if s.Truncated {
+		return
+	}
+	if maintOps > 0 {
+		add("maint.ops", maintOps)
+	}
+	if havePct {
+		add("maint.maxPct", maxPct)
+	}
+}
+
+// sqlHeadBlockerItem names the head blocker of one bb:requests group: "s<session>", with "_<query hash>" when the blocker was running a
+// statement. A group without a head-blocker identity (none was blocking, or a recording older than BL-815) has none.
+func sqlHeadBlockerItem(r bbsql.Requests) (string, bool) {
+	if r.HeadSessionID == nil {
+		return "", false
+	}
+	item := "s" + strconv.FormatUint(uint64(*r.HeadSessionID), 10)
+	if r.HeadQueryHash != nil {
+		item += "_" + *r.HeadQueryHash
+	}
+	return item, true
+}
+
+// The option values of sys.databases the database counts read: recovery_model 1 FULL, 2 BULK_LOGGED, 3 SIMPLE; state 0 ONLINE;
+// page_verify_option 2 CHECKSUM; snapshot_isolation_state 1 ON. The writer stores 255 for a value it could not read.
+const (
+	sqlRecoveryFull       = 1
+	sqlRecoveryBulkLogged = 2
+	sqlRecoverySimple     = 3
+	sqlStateOnline        = 0
+	sqlPageVerifyChecksum = 2
+	sqlSnapshotOn         = 1
+	sqlOptionUnreadable   = 255
+)
+
+// factsDBFigures draws the daily database options of one bb:factsdb sample (sys.databases, ids and numbers only, never a database name): how
+// many databases have Query Store, auto-shrink, auto-close and the other options on, and the 0-or-1 options of the riskiest databases by
+// number. An option the writer stored as unreadable (255) is not counted. A sample the recorder cut at its row cap gives no count, because
+// the dropped databases could have changed it.
+func factsDBFigures(s *SQLSample, add func(string, float64), addItem func(dim, item, key string, v, weight float64)) {
+	if len(s.FactsDB) == 0 {
+		return
+	}
+	var qs, shrink, closeOn, rcsi, snap, ro, enc, notOnline, notChecksum, noCreate, noUpdate, full, bulk, simple float64
+	for _, d := range s.FactsDB {
+		qs += float64(d.QueryStore)
+		shrink += float64(d.AutoShrink)
+		closeOn += float64(d.AutoClose)
+		rcsi += float64(d.RCSI)
+		ro += float64(d.ReadOnly)
+		enc += float64(d.Encrypted)
+		noCreate += float64(1 - d.AutoCreate)
+		noUpdate += float64(1 - d.AutoUpdate)
+		if d.Snapshot == sqlSnapshotOn {
+			snap++
+		}
+		offline := d.State != sqlStateOnline && d.State != sqlOptionUnreadable
+		if offline {
+			notOnline++
+		}
+		weakVerify := d.PageVerify != sqlPageVerifyChecksum && d.PageVerify != sqlOptionUnreadable
+		if weakVerify {
+			notChecksum++
+		}
+		switch d.Recovery {
+		case sqlRecoveryFull:
+			full++
+		case sqlRecoveryBulkLogged:
+			bulk++
+		case sqlRecoverySimple:
+			simple++
+		}
+		item := "db" + strconv.FormatUint(uint64(d.DatabaseID), 10)
+		w := factsDBRisk(d, offline, weakVerify)
+		addItem("factsdb", item, "factsDb."+item+".queryStore", float64(d.QueryStore), w)
+		addItem("factsdb", item, "factsDb."+item+".autoShrink", float64(d.AutoShrink), w)
+		addItem("factsdb", item, "factsDb."+item+".autoClose", float64(d.AutoClose), w)
+		addItem("factsdb", item, "factsDb."+item+".rcsi", float64(d.RCSI), w)
+	}
+	if s.Truncated {
+		return
+	}
+	add("factsDb.databases", float64(len(s.FactsDB)))
+	add("factsDb.queryStoreOn", qs)
+	add("factsDb.autoShrinkOn", shrink)
+	add("factsDb.autoCloseOn", closeOn)
+	add("factsDb.rcsiOn", rcsi)
+	add("factsDb.snapshotIsolationOn", snap)
+	add("factsDb.readOnly", ro)
+	add("factsDb.encrypted", enc)
+	add("factsDb.notOnline", notOnline)
+	add("factsDb.pageVerifyNotChecksum", notChecksum)
+	add("factsDb.autoCreateStatsOff", noCreate)
+	add("factsDb.autoUpdateStatsOff", noUpdate)
+	add("factsDb.recoveryFull", full)
+	add("factsDb.recoveryBulkLogged", bulk)
+	add("factsDb.recoverySimple", simple)
+}
+
+// factsDBRisk ranks a database for a line of its own: one that is not online, shrinks or closes itself, has a weak page check, keeps no
+// statistics up to date or has Query Store off comes first.
+func factsDBRisk(d bbsql.FactsDB, offline, weakVerify bool) float64 {
+	r := 4*float64(d.AutoShrink) + 4*float64(d.AutoClose) + float64(1-d.AutoCreate) + float64(1-d.AutoUpdate) + float64(1-d.QueryStore)
+	if offline {
+		r += 8
+	}
+	if weakVerify {
+		r += 2
+	}
+	return r
 }
 
 // agDetailFigures draws one bb:agdetail sample. The recorder writes two rows per database (this server's own copy and the other copies);

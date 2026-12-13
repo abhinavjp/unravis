@@ -25,7 +25,7 @@ func addSQLExtraSeries(bk *bbBuckets, in *bbSQLRead) {
 	weights := map[string]map[string]float64{}
 	for i := range in.Samples {
 		s := &in.Samples[i]
-		if !blackbox.SQLExtraKind(s.Kind) {
+		if !blackbox.SQLExtraFigureKind(s.Kind) {
 			continue
 		}
 		for _, f := range blackbox.SQLExtraFigures(s) {
