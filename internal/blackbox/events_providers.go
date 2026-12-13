@@ -193,6 +193,15 @@ var eventsAllowlist = []eventsAllow{
 	{2, []uint8{provDotNetRuntime}, []uint32{1026}},
 }
 
+// EventsStorageResetNote states the limit of the storage-reset reading (R-09) wherever event counts are shown (MCP
+// blackbox_get_events, `unravis blackbox events`): event 129 is subscribed per provider, under the fixed miniport list only, so
+// silence is not proof that no reset happened.
+func EventsStorageResetNote() string {
+	return fmt.Sprintf("Storage resets (event 129) are recorded only from the %d storage drivers the recorder lists (storvsc, LSI_SAS, stornvme, pvscsi and others); "+
+		"a reset logged by any other driver is not recorded, and none at all while the recording has an %s note with the flat form, so no 129 row does not prove there were no resets.",
+		len(eventMiniports), EventEventsQueryFallback)
+}
+
 func miniportCodes() []uint8 {
 	out := make([]uint8, len(eventMiniports))
 	for i := range eventMiniports {

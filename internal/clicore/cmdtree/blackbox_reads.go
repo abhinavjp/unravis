@@ -550,7 +550,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations) == 0 {
-		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.")
+		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.\n"+blackbox.EventsStorageResetNote())
 	}
 	section := func(title string, header []string, rows [][]string) error {
 		if len(rows) == 0 {
@@ -618,6 +618,9 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 				return err
 			}
 		}
+	}
+	if err := writeLine(w, "\n"+blackbox.EventsStorageResetNote()); err != nil {
+		return err
 	}
 	if d.RowsTruncated {
 		return writeLine(w, fmt.Sprintf("\nThe row lists were cut at 50 each, longest first (found %d slow commands, %d latency spikes, %d MongoDB operations). Ask for a shorter window to see the rest.",

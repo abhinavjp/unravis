@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -205,5 +206,14 @@ func TestBBEventsReadTheProviderSplitNotTheMergedWebRows(t *testing.T) {
 	}
 	if r := got[1].(map[string]any); r["providerName"] != "Microsoft-Windows-Time-Service" || r["count"] != float64(1) {
 		t.Errorf("time service row = %v", r)
+	}
+}
+
+// R-09: the events answer's note says that storage resets are read from a closed list of drivers, so no 129 row is not proof of none.
+func TestBBEventsNoteStatesTheStorageResetLimit(t *testing.T) {
+	f := newBBFake(t)
+	note, _ := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())["note"].(string)
+	if !strings.Contains(note, blackbox.EventsStorageResetNote()) {
+		t.Fatalf("note = %q", note)
 	}
 }

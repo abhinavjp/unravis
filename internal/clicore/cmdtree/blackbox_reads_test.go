@@ -1,6 +1,7 @@
 package cmdtree
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -404,6 +405,22 @@ func TestBlackboxEventsTableShowsSourceAndMeaning(t *testing.T) {
 	for _, l := range strings.Split(out, "\n") {
 		if strings.Contains(l, "r2") && !strings.Contains(l, " - ") {
 			t.Fatalf("older row has no '-' source: %q", l)
+		}
+	}
+}
+
+// R-09: the storage-reset reading states its limit where it is shown, also when nothing was recorded (silence is not "no resets").
+func TestBlackboxEventsTableStatesTheStorageResetLimit(t *testing.T) {
+	for _, data := range []string{
+		`{"start":"2026-12-01T10:00:00Z","end":"2026-12-01T11:00:00Z","eventIds":[{"recordId":"r1","channel":1,"provider":64,"eventId":129,"level":3,"count":5}],"dumps":[],"gaps":[],"markers":[],"hostBreaks":[]}`,
+		`{"start":"2026-12-01T10:00:00Z","end":"2026-12-01T11:00:00Z","eventIds":[],"dumps":[],"gaps":[],"markers":[],"hostBreaks":[]}`,
+	} {
+		var b strings.Builder
+		if err := blackboxEventsTable(&b, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), blackbox.EventsStorageResetNote()) {
+			t.Fatalf("no storage-reset limit:\n%s", b.String())
 		}
 	}
 }
