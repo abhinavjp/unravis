@@ -120,6 +120,11 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "window": jsonType("object"), "asOf": jsonType("string", "null"), "lanes": jsonType("array"), "sources": jsonType("array"),
 		"sourceNotes": jsonType("array"), "warnings": jsonType("array"), "truncated": jsonType("boolean"), "mixedConsistency": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"cases_timeline": {
+		"id": jsonType("string"), "view": jsonType("string"), "window": jsonType("object"), "asOf": jsonType("string", "null"), "zoom": jsonType("object", "null"), "lanes": jsonType("array"), "bars": jsonType("array"),
+		"suspects": jsonType("array"), "ranking": jsonType("object", "null"), "counts": jsonType("object", "null"), "timeline": jsonType("object", "null"), "rows": jsonType("array"), "sources": jsonType("array"),
+		"sourceNotes": jsonType("array"), "warnings": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"cases_show": {
 		"recordId": jsonType("string"), "id": jsonType("string"), "title": jsonType("string"), "created": jsonType("string", "null"), "closed": jsonType("string", "null"),
 		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),

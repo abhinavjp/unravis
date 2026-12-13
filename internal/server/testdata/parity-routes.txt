@@ -114,8 +114,8 @@ GET /api/cases/{id}/sources	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/sources	ui-only	undecided, no plan item yet
 DELETE /api/cases/{id}/sources/{sourceId}	ui-only	undecided, no plan item yet
 PUT /api/cases/{id}/sources/{sourceId}	ui-only	undecided, no plan item yet
-POST /api/cases/{id}/suspects	planned	OPS-13
-POST /api/cases/{id}/timeline	planned	OPS-13
+POST /api/cases/{id}/suspects	cli	cases.suspects
+POST /api/cases/{id}/timeline	cli	cases.timeline
 POST /api/cases/{id}/tracing	cli	cases.lanes
 DELETE /api/cases/{id}/verify	ui-only	undecided, no plan item yet
 GET /api/cases/{id}/verify	ui-only	undecided, no plan item yet

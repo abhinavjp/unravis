@@ -201,6 +201,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "window", "asOf", "lanes", "sources", "sourceNotes", "warnings", "truncated", "mixedConsistency", "note"},
 		hint:      "fewer lanes cannot be returned: ask for fewer sources",
 	},
+	"cases_timeline": {
+		rows:      "bars",
+		untrusted: []string{"lanes[].label", "lanes[].why", "lanes[].sources[].label", "sources[].label", "sourceNotes[].label", "sourceNotes[].text", "warnings[]", "suspects[].why", "suspects[].evidence[].why", "timeline.reason", "timeline.sources[].name", "timeline.sources[].hosts[]", "rows[].source", "rows[].host", "rows[].label", "rows[].wording"},
+		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
+		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
+	},
 	"cases_show": {
 		rows:      "history",
 		untrusted: []string{"title", "history[].kind"},

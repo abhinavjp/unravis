@@ -249,6 +249,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 50 sources, 50 source notes and 20 warnings listed", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"events, bars, records and payloads (only the lane rows), case keys, folder paths, ledger text and import content"},
 	},
+	"cases_timeline": {
+		Summary: "Read the Investigation timeline of one case in three views, as the screen builds it: tracing (the bars of each lane, API requests, database and web server, with each lane's state and the plain reason it is empty or partly read; an optional zoom keeps a range of bars), suspects (the verdicts of the Suspects rail: green ruled out, orange consistent, grey cannot be tested yet, each with the readings behind it, the cheapest check and what would overturn it; where to look, never a cause) and timeline (slow audit calls lined up with the imported events that overlap them, with why it is off when the clocks cannot be aligned). Answers: where are the slow minutes, and who are the suspects. With no window the hour before now.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","view":"suspects","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
+		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 240 bars per lane, 200 timeline rows and 26 suspects (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"event records, payloads, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key (the reason is said in plain words)"},
+	},
 	"audit_get_source_coverage": {
 		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
 		Needs:   []string{"app", "sources"},
@@ -603,6 +610,24 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis cases lanes <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
 		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids"},
 		Refuses: []string{"events, bars, records, case keys, folder paths and ledger text"},
+	},
+	"cases tracing": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases tracing <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z --zoom 20:60 -o json",
+		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids", "at most 240 bars per lane"},
+		Refuses: []string{"event records, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"cases suspects": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases suspects <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
+		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids"},
+		Refuses: []string{"event records, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"cases timeline": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases timeline <case-id> --source <audit-source-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
+		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids", "at most 200 rows"},
+		Refuses: []string{"event records, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
 	},
 	"code run": {
 		Needs:   []string{"case", "code_mode_on", "cli_window"},
