@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T22:53:06.158Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:f02a3b4"
+          ],
+          "rev": "f02a3b4fdd50b413a18ea31bcc159bab030beb76",
+          "at": "2026-12-13T23:13:44.455Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f02a3b4"
+          ],
+          "rev": "f02a3b4fdd50b413a18ea31bcc159bab030beb76",
+          "at": "2026-12-13T23:13:57.145Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T23:13:57.145Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/parity-p8-gap31\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-13T23:13:44.455Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T23:13:57.145Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
