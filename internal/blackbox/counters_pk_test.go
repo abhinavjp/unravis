@@ -473,7 +473,7 @@ func TestPKReadBackWriterToFileLine(t *testing.T) {
 		t.Fatalf("the line did not read back into the same fields: %s", line)
 	}
 	if os.Getenv("PK_UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(pkGolden, line, 0o600); err != nil {
+		if err := os.WriteFile(pkGolden, line, 0o600); err != nil { // #nosec G703 -- pkGolden is a fixed testdata path; written only with PK_UPDATE_GOLDEN=1
 			t.Fatal(err)
 		}
 	}
@@ -481,6 +481,8 @@ func TestPKReadBackWriterToFileLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v (run with PK_UPDATE_GOLDEN=1 to write it)", err)
 	}
+	// A Windows checkout (core.autocrlf) turns the file's line end into CRLF; the recorder writes LF.
+	golden = bytes.ReplaceAll(golden, []byte("\r\n"), []byte("\n"))
 	if !bytes.Equal(golden, line) {
 		t.Fatalf("the writer's line differs from %s (the server read-back test reads that file):\nwant %s\ngot  %s", pkGolden, golden, line)
 	}
