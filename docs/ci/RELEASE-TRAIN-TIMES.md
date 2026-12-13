@@ -26,21 +26,26 @@ Measured on the PC (24 cores, resource guard at level "high" during the gate) an
 | Promote-Develop attempt 1 | 14:26 | 14:28 | 2 | exec | refused: 9 What's new notes from 981 waiting; no builds ran |
 | Prepare-WhatsNew run 2 | 14:28 | 14:35 | 7 | exec | refused by completeness: 6 e2e items failed (demo exe built from the committed web files, which are stale on develop), 1 R5 (BL-1100 tagged backend only, named in the rc.90 notes) |
 | Diagnosis: stale web files, BL-1100, BL1018 titles, BL-1108 doctor spec | 14:35 | 14:55 | 20 | exec (me) | fresh web build + exe, 40 + 17 spec runs; hub job 107229 for title rename |
-| Pre-push + PR for the data fixes (BL-1100 tag, BL-1018 titles) | 14:54 | | | exec | |
-| Merge of that PR, Prepare-WhatsNew run 3, its PR and merge | | | | | blocked on BL-1108 doctor spec (Harden thread) |
-| Promote-Develop (completeness, dist rebuild x2, promote PR, full CI) | | | | | |
-| Release.ps1 (build, sign, verify, tag) | | | | | |
+| Pre-push + PR 993 for the data fixes (BL-1100 tag, BL-1018 titles) | 14:54 | 15:10:40 | 16 | exec + wait | prepush, fast-build, squash merge |
+| Wait for Harden thread: doctor spec fix PR 992 | 14:58 | 15:00 | 2 | idle | merged 15:00 |
+| Prepare-WhatsNew run 3 (fresh exe) + PR 994 fast-build + merge | 15:10 | 15:19:39 | 9.5 | exec 5 + wait 4 | run 15:12-15:15, PR 994 merged 15:19:39 |
+| Promote-Develop (drift gate, completeness, dist rebuild, promote PR 995, full CI, merge) | 15:19 | 15:49:06 | 30 | exec + wait | completeness about 14, dist build + push about 3, build check about 10 |
+| Release.ps1: lock, pin, PC work before the tag push (not timed in its log; consistent with a completeness re-run) | 15:50 | 16:18:39 | 28.7 | exec (PC) | master CI itself took 15:49:19-15:52:12 (3 min, reused from run 49128666247); the 26 min gap 15:52-16:18 has no log line, ask the CI thread to timestamp it |
+| Release workflow on GitHub (build, smoke x2, draft) | 16:18:39 | 16:25:59 | 7.3 | wait | build 4.9 min, smoke 0.5, draft 0.5 |
+| Sign, publish, feed update (PC) | 16:26:07 | 16:27:36 | 1.5 | exec | signing gates 16:26:26, signed 16:27:06, published 16:27:13 |
+| verify-release run | 16:27:42 | 16:31:26 | 3.7 | wait | audit: verified + done 16:31:28 |
+| TOTAL rc.90, screen gate start to done | 12:26 | 16:31:28 | 245 | | owner clock: from last dispatched work order 11:xx to tag 16:27 |
 
 ## Builds and repeated checks in this release (so far)
 
 | What | Count | Detail |
 |---|---|---|
-| Web build (vite) | 6 | gate exe, Prepare-WhatsNew run 1, my local reproduction x3, fresh exe for the completeness check; Promote will build twice more and Release again |
+| Web build (vite) | 6 | gate exe, Prepare-WhatsNew run 1, my local reproduction x3, fresh exe for the completeness check; Promote built once more (dist), Release built once on GitHub (4.9 min) |
 | App exe build (go build) | 8 | gate exe, demo exe by each completeness run (3 so far), Prepare-WhatsNew build.ps1, my local reproductions, fresh exe; Promote and Release build more |
 | Completeness check runs | 5 so far | dry run (36 min), Prepare run 1 (answered from the pass cache), Prepare run 2, my 2 local checks; Promote and Release still to come |
 | Pre-push runs (13 steps) | 4 | PR 982, PR 981 x2, the data-fix PR |
 | Playwright runs | gate 10964 states; 8 shards x 2 on GitHub; local specs 40 + 17 + 26 + 23 + 3 | |
-| Signing / verify | 0 so far | |
+| Signing / verify | 1 sign, 1 verify-release | sign 40 s, verify 3.7 min |
 
 Finding (data, for the CI-speed thread): the completeness check's pass cache is keyed on the test file bytes and the changed-files digest, not on the exe or web build under test. Run 1 therefore passed the six screen items from a cache made against the stale web files; run 2 (no cache) failed them. The same web files are stale on develop for every checkout, because develop does not commit them (Promote rebuilds them), so any e2e item run before promotion tests an old screen.
 
