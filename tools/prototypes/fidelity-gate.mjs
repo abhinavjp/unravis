@@ -12,7 +12,7 @@ import { retryMissing } from './gate/retry.mjs';
 import { crawlKey, enumerate } from './gate/enumerate.mjs';
 import { summarizeDeviations } from './gate/deviations.mjs';
 import { planCaptures } from './gate/coverage.mjs';
-import { affectedScreens, carryVerdicts, changedSince, evaluateBaseline, evaluateCarryBaseline, gateCodeHash, gitState, reusedVerdicts, reusePlan, seedVerdicts, takeReused } from './gate/incremental.mjs';
+import { affectedScreens, carryVerdicts, changedSince, evaluateBaseline, evaluateCarryBaseline, captureCodeHash, gateCodeHash, gitState, reusedVerdicts, reusePlan, seedVerdicts, stateSeal, takeReused } from './gate/incremental.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { baseline, chromium, forEachConcurrent, imageDependencies, parallelism, readJson, root, sha256, themes, verdictKey, viewports, writeJson } from './gate/runtime.mjs';
 import { loadVerdicts, mergeVerdicts, readiness, sheetCandidates, verifyImages } from './gate/verdicts.mjs';
@@ -196,7 +196,8 @@ export async function run(opt, suppliedGate) {
   // The baseline is read before anything is written, so a mistaken --out cannot overwrite it.
   const current = gitState([directory, opt.baseline, opt.cache].filter(Boolean));
   const codeHash = await gateCodeHash(gate.slug, gate);
-  Object.assign(report, { builtCommit: current.commit, builtDirty: current.dirty === null ? true : current.dirty.length > 0, gateCodeHash: codeHash });
+  const captureHash = await captureCodeHash(gate.slug, gate);
+  Object.assign(report, { builtCommit: current.commit, builtDirty: current.dirty === null ? true : current.dirty.length > 0, gateCodeHash: codeHash, captureCodeHash: captureHash });
   let reuse = null;
   // Where reviewed verdicts may be carried from. It is the reuse baseline when there is one, or else a looser, clean baseline (see
   // evaluateCarryBaseline); a carry never skips a recapture.
@@ -207,13 +208,13 @@ export async function run(opt, suppliedGate) {
     const orNull = (error) => { if (error.code === 'ENOENT') return null; throw error; };
     const prior = { report: await readJson(path.join(baselineDirectory, 'report.json')).catch(orNull),
       verdicts: await readJson(path.join(baselineDirectory, 'verdicts.json')).catch(orNull) };
-    const verdict = evaluateBaseline({ ...prior, slug: gate.slug, protoSha256, gateCodeHash: codeHash });
+    const verdict = evaluateBaseline({ ...prior, slug: gate.slug, protoSha256, captureCodeHash: captureHash });
     const carryVerdict = evaluateCarryBaseline({ ...prior, slug: gate.slug, protoSha256 });
     if (carryVerdict.ok) {
       carry = { ...prior, directory: baselineDirectory };
     }
     const carryInfo = carryVerdict.ok
-      ? { baseline: baselineDirectory, gateCodeChanged: prior.report.gateCodeHash !== codeHash, baselineBuiltDirty: prior.report.builtDirty !== false }
+      ? { baseline: baselineDirectory, gateCodeChanged: prior.report.gateCodeHash !== codeHash, captureCodeChanged: prior.report.captureCodeHash !== captureHash, baselineBuiltDirty: prior.report.builtDirty !== false }
       : { baseline: baselineDirectory, reason: carryVerdict.reason };
     if (!verdict.ok) {
       report.incremental.reason = 'baseline ignored: ' + verdict.reason;
@@ -222,6 +223,7 @@ export async function run(opt, suppliedGate) {
       const plan = affectedScreens(changed, await loadClassify(gate));
       reuse = { ...prior, directory: baselineDirectory, plan };
       report.incremental = { used: true, baseline: baselineDirectory, baselineCommit: prior.report.builtCommit, changedFiles: changed?.length ?? null,
+        changedSource: opt.changedFiles ? 'file' : 'git',
         full: plan.full, prefixes: plan.prefixes, reasons: plan.reasons };
     }
     report.incremental.carry = carryInfo;
@@ -318,6 +320,7 @@ export async function run(opt, suppliedGate) {
     console.log('Capture plan: ' + baseStates.length + ' baseline + ' + captures.length + ' additional comparisons');
     report.states = [...baseStates, ...await compare(captures.map(({ id, ...dimensions }) => ({ state: byId.get(id), ...dimensions })))];
     report.summary.states = report.states.length;
+    report.stateSeal = stateSeal(report.states);
     report.deviations = summarizeDeviations(gate, report.states);
     for (const state of report.states) report.summary[state.status.toLowerCase()]++;
     report.summary.pairs = report.states.filter(({ shots }) => shots.pair).length;

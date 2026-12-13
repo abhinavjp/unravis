@@ -1,0 +1,99 @@
+{
+ "_note": "Per release candidate: what the owner asked for or approved and committed to that rc. markers = exact UI strings, CLI verbs or route fields that must be in the built unravis.exe. A marker listed 'provisional' is the owner's wording, to be replaced by the real label when the approved prototype fixes it (change it in the same PR as the build, with the owner message id). Deferral needs the owner's own message id. Checked by tools/requirements/check.mjs; rule list in docs/requirements/README.md.",
+ "rc.91": {
+  "items": [
+   {
+    "id": "BL-1089",
+    "title": "SQL Server on This PC starts on the recorder's own Windows account with the grant script shown; own login is opt-in; Save this connection offered for SQL, Redis and Mongo",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM3LjZAtYKbXUURzTNitiPRC",
+    "approvedWords": "by default you should suggest the user and give the script",
+    "alsoApprovedRef": [
+     "cmsg_0154i2a1DFEjyop1DCimMhQMCxKMCz4Ztsz3p49RdqJKv1"
+    ],
+    "markersProvisional": true,
+    "markers": [
+     "Save this connection",
+     "use my own login"
+    ]
+   },
+   {
+    "id": "BL-1090",
+    "title": "Mongo TLS dialog sends the Encryption choice with the CA file; stage-named failure sentences; wide-login 'Use it anyway' tick and --accept-wide hint; same-machine TLS without CA",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMWhSAT98Arv7RAHR4w6h3jJ",
+    "approvedWords": "We need to fix this as early as possible",
+    "alsoApprovedRef": [
+     "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE"
+    ],
+    "markers": [
+     "Use it anyway",
+     "add --accept-wide"
+    ]
+   },
+   {
+    "id": "BL-1103",
+    "title": "install-sql, enable-sql, remove-sql: each failure names its own cause and fix",
+    "owner": "Harden Blackbox recorder reliability",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMWhSAT98Arv7RAHR4w6h3jJ",
+    "approvedWords": "We need to fix this as early as possible",
+    "markers": [
+     "The program folder can be changed by"
+    ]
+   },
+   {
+    "id": "BL-1114",
+    "title": "Redis encryption choice on the Open status pop-up (Off, On, own CA file, On without checking)",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE",
+    "approvedWords": "If I am connecting from inside the server why do we need TLS? So that case should be allowed",
+    "markers": [
+     "On without checking"
+    ]
+   },
+   {
+    "id": "BL-1088",
+    "title": "App pool rows in the target picker show 'used by <site>' (BL-1045 leftover)",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM3LjZAtYKbXUURzTNitiPRC",
+    "approvedWords": "tagged rc.90 in the backlog and silently omitted from rc.90",
+    "markers": [
+     "sitesMore"
+    ]
+   },
+   {
+    "id": "BL-AUD-009",
+    "title": "Connection strings for SQL/Mongo are offered as a step inside the Blackbox install wizard",
+    "owner": "Harden Blackbox recorder reliability",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMQ6TzJnkcSisHSwDxjunMXX",
+    "markersNeeded": true,
+    "markers": []
+   },
+   {
+    "id": "BL-AUD-066",
+    "title": "No-TLS (or no CA file) allowed when the database is on the same machine, for SQL, Mongo and Redis, with an explicit labelled tick",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE",
+    "markersNeeded": true,
+    "markers": []
+   }
+  ],
+  "deferrals": []
+ },
+ "rc.92": {
+  "items": [
+   {
+    "id": "BL-1005",
+    "title": "Blackbox coverage screen (approved Round 4 and 5 decisions BL1005-USE, BL1005-WINDOW, BL1005-REFWIN, BL1005-PROTO2)",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMvPcBBXBjyOjUzC5PkxHKxJ",
+    "approvedWords": "BL1005-WINDOW: B - Coverage gets its own date and time picker",
+    "markers": [
+     "Help with coverage",
+     "Change investigation window"
+    ]
+   }
+  ],
+  "deferrals": []
+ }
+}

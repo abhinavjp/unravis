@@ -65,3 +65,7 @@ Only the Windows permission prompt is scripted. The proof seam is `internal/blac
 Covered: approve (R20-R23, R26, R27), declined prompt with state byte-for-byte unchanged and the cooldown refusal (R24), pinned-build guard refusing a changed program with zero prompts (R25). Repair is step 1 of two and answers `partial` until the service is started.
 
 Not proved by this: the real UAC dialog, a person clicking in an interactive session, a production SQL Server (R26 and R27 only check what the runner can show), reboot behaviour.
+
+## Release check
+
+`tools/release/check-blackbox-reliability.mjs` (BL-1102) enforces this harness before promotion (`Promote-Develop.ps1`) and release (`Release.ps1`). It requires a successful `workflow_dispatch` run of `blackbox-reliability.yml` triggered by the repository owner within the last 7 days on the exact git tree (`git rev-parse <sha>^{tree}`), with one unexpired `blackbox-reliability-evidence` artifact (<= 5 MB) whose `results.json` matches `expectations.json` read from `<sha>` and has `verdict === 'ok'` on every row. Pull request runs do not qualify because they run on a synthetic merge commit. If no usable run exists, it waits on an in-flight run for the same SHA or dispatches the workflow on `--ref`; `--no-dispatch` (used by `-DryRun` and `-CheckOnly`) reports `would dispatch` and exits `1`. Any API, parse, timeout, or dispatch error fails closed with exit `2`.

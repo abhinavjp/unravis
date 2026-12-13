@@ -34,7 +34,9 @@ export function classify(file) {
   const base = path.slice(path.lastIndexOf('/') + 1);
   if (path.startsWith('docs/') || /\.md$/i.test(base) || /_test\.go$/.test(base) || path.startsWith('web/tests/')) return none;
   // Gate code is covered by the gate code hash, so any edit there is a full run; the entry file is in that hash too.
-  if (path.startsWith('tools/')) return path.startsWith('tools/prototypes/gate') || path === 'tools/prototypes/fidelity-gate.mjs' ? all : none;
+  // Only tools that cannot reach a built screen are 'none'. tools/e2e/support holds the stubs and the launcher the built app runs against, so it is not one of them.
+  if (path.startsWith('tools/e2e/support/')) return all;
+  if (path.startsWith('tools/')) return /^tools\/(ci|e2e|instant|factory|decisions|whatsnew|salt|completeness|maint|remote|codemode)\//.test(path) || /^tools\/prototypes\/(test-|testdata\/|attest\.mjs$|treehash\.mjs$)/.test(path) ? none : all;
   const screens = new Set();
   const component = /^web\/src\/components\/Blackbox(?:Status)?([A-Za-z]+)/.exec(path);
   if (component) {

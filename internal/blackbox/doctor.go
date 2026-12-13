@@ -101,12 +101,13 @@ const (
 	DoctorReasonMarkedForDelete    = "marked-for-delete"
 	DoctorReasonStateUnreadable    = "state-unreadable"
 
-	DoctorReasonNoSamples     = "no-samples"
-	DoctorReasonLate          = "late"
-	DoctorReasonFolderMissing = "folder-missing"
-	DoctorReasonDiskLow       = "disk-low"
-	DoctorReasonGaps          = "gaps"
-	DoctorReasonCorrupt       = "corrupt"
+	DoctorReasonNoSamples        = "no-samples"
+	DoctorReasonLate             = "late"
+	DoctorReasonSettingsFallback = "settings-fallback"
+	DoctorReasonFolderMissing    = "folder-missing"
+	DoctorReasonDiskLow          = "disk-low"
+	DoctorReasonGaps             = "gaps"
+	DoctorReasonCorrupt          = "corrupt"
 
 	DoctorReasonUnreadable  = "unreadable"
 	DoctorReasonInvalid     = "invalid"
@@ -302,6 +303,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		CheckID: CheckRecording, Reason: DoctorReasonGaps,
 		Say: "The recording history contains gaps where samples were missed.",
 		Fix: []string{"unravis-blackbox status"},
+	},
+	{
+		CheckID: CheckRecording, Reason: DoctorReasonSettingsFallback,
+		Say: "The recorder is running on the last settings that worked, because its settings file is damaged. Recording continues, but changes you save are not used until the file is repaired.",
+		Fix: []string{"Check permissions on the settings file, or recreate it. Run as administrator: unravis-blackbox apply"},
 	},
 	// settings
 	{
@@ -1375,6 +1381,13 @@ func evalRecordingFromFacts(f DoctorRecordingFacts, completed bool, elevated boo
 		})
 		c.Say = fmt.Sprintf("The newest sample is %ds old (expected every %ds).", ageSec, cadence)
 		return c
+	}
+	if f.SettingsFallback {
+		var facts map[string]any
+		if f.SettingsFallbackKind != "" {
+			facts = map[string]any{"kind": f.SettingsFallbackKind}
+		}
+		return checkFromRegistry(CheckRecording, DoctorWarn, DoctorReasonSettingsFallback, facts)
 	}
 	if f.FreeKnown && f.FreePercent < float64(cfg.MinFreePercent) {
 		return checkFromRegistry(CheckRecording, DoctorWarn, DoctorReasonDiskLow, map[string]any{

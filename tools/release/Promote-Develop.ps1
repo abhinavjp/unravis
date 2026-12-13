@@ -222,6 +222,13 @@ if (-not $clickMatrix.Ok) {
     if ($DryRun) { Write-Host "$($clickMatrix.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
     else { Stop-Here $clickMatrix.Message 7 }
 } else { Write-Host $clickMatrix.Message -ForegroundColor Gray }
+# Blackbox clean-VM reliability harness (BL-1102): prove a successful workflow_dispatch run for the exact tree at $sha.
+# Same exit 7 and dry-run rule as the click matrix. In -DryRun, never dispatch (reports "would dispatch").
+$bbReliability = Get-BlackboxReliabilityVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path $sha 'develop' $Repo -NoDispatch:$DryRun
+if (-not $bbReliability.Ok) {
+    if ($DryRun) { Write-Host "$($bbReliability.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
+    else { Stop-Here $bbReliability.Message 7 }
+} else { Write-Host $bbReliability.Message -ForegroundColor Gray }
 
 # Split features (BL "Group:" fields): a feature built in parts reaches master whole, or its backend waits behind an off-by-default flag with no
 # What's new note. tools/release/check-feature-groups.mjs judges docs/BACKLOG.md as it is at $sha, with the waiting What's new notes and the
@@ -263,6 +270,29 @@ try {
         Write-Host $groupOut -ForegroundColor Gray
     }
 } finally { Remove-Item -LiteralPath $groupDir -Recurse -Force -ErrorAction SilentlyContinue }
+# Release scope: every backlog item promised to the next rc (or an earlier one) is merged or visibly moved with a reason, so an rc can never
+# silently drop what it was promised (rc.90 shipped without BL-1089, BL-1090 and others tagged for it). tools/release/check-release-scope.mjs judges
+# docs/BACKLOG.md at $sha against the backlog at the newest release tag. Read only, fails closed, also in -DryRun and in the rc slot.
+$scopeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("unravis-scope-" + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force -Path $scopeDir
+try {
+    $newestTag = Get-NewestVersion @($releaseTags)
+    if (-not $newestTag) { Write-Host 'Release scope: no earlier version tag; scope check skipped.' -ForegroundColor Yellow }
+    else {
+        $nextRc = Get-NextVersion @($releaseTags) 'rc'
+        $scopeNow = ''; $scopeBase = ''
+        try { $scopeNow = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md to check the release scope: $($_.Exception.Message)" }
+        try { $scopeBase = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$newestTag" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md at $newestTag to check the release scope: $($_.Exception.Message)" }
+        Set-Content -LiteralPath (Join-Path $scopeDir 'now.md') -Value $scopeNow -Encoding utf8
+        Set-Content -LiteralPath (Join-Path $scopeDir 'base.md') -Value $scopeBase -Encoding utf8
+        $ErrorActionPreference = 'Continue'
+        $scopeOut = (& node (Join-Path $PSScriptRoot 'check-release-scope.mjs') --target $nextRc --backlog (Join-Path $scopeDir 'now.md') --base-backlog (Join-Path $scopeDir 'base.md') 2>&1 | Out-String).Trim(); $scopeExit = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        if ($scopeExit -eq 1) { Stop-Here "Promote refused: the release scope is not reconciled for $nextRc.`n$scopeOut`nEvery item promised to this rc is merged (tick it or add 'Merged: <PR>') or moved to a later rc with 'Moved: rc.M -> rc.K; <reason>' (a Must or owner ask also needs 'Owner-ack: <date>'). See docs/ci/RELEASE-SCOPE.md." }
+        if ($scopeExit -ne 0) { Stop-Here "Promote stopped: the release-scope check could not judge.`n$scopeOut" }
+        Write-Host $scopeOut -ForegroundColor Gray
+    }
+} finally { Remove-Item -LiteralPath $scopeDir -Recurse -Force -ErrorAction SilentlyContinue }
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------

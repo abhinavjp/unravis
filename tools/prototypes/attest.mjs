@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { treeHash, sha256 } from './treehash.mjs';
@@ -7,11 +8,22 @@ import { verdictKey } from './gate/runtime.mjs';
 // keyed by verdictKey). A flat report ({ states: N, pass, fail, ... } with a list of verdicts) is still read, for the unit test.
 export function buildAttestation(screen, report, verdicts, reportDir, packets, reviewScopeApproved = false) {
   const real = Array.isArray(report.states);
-  const g = real ? { ...report.summary, uncoveredControls: report.uncoveredControls?.length, capsHit: report.capsHit?.length } : report;
+  // The counts come from the states themselves, not from the summary a report carries about them.
+  const count = (status) => real ? report.states.filter((state) => state.status === status).length : 0;
+  const g = real ? { ...report.summary, pass: count('PASS'), fail: count('FAIL'), missing: count('MISSING'), unreproducible: count('UNREPRODUCIBLE'),
+    uncoveredControls: report.uncoveredControls?.length, capsHit: report.capsHit?.length } : report;
   const states = real ? report.states.length : g.states;
   let values;
   if (real) {
     if (report.mode !== 'compare' || report.incomplete) throw new Error('the report is a partial or enumerate-only run');
+    if (screen.prototype && report.protoSha256 !== sha256(readFileSync(screen.prototype))) throw new Error('the report was made for a different prototype than the one on disk');
+    // A run that reused earlier states is attested only if every part of "nothing else changed" came from git: a hand-written list of changed files
+    // (--changed-files) or a dirty working tree is not evidence, and the run must have been made at the commit being attested.
+    if (report.incremental?.used) {
+      if (report.incremental.changedSource !== 'git') throw new Error('a run that reused states from a hand-written changed-files list cannot be attested; run it again without --changed-files');
+      if (report.builtDirty !== false) throw new Error('a run that reused states was made from a dirty working tree');
+      if (report.builtCommit !== execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim()) throw new Error('a run that reused states was made at another commit than HEAD');
+    }
     values = report.states.map((state) => verdicts?.[verdictKey(state)]).map((v) => v && v.pairHash && v.builtHash
       && report.states.some((st) => st.pairHash === v.pairHash && st.builtHash === v.builtHash) ? v.verdict : undefined);
   } else {

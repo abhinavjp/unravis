@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { forEachConcurrent, parallelism, readJson, sha256, verdictKey } from './runtime.mjs';
+import { forEachConcurrent, parallelism, readJson, safeShot, sha256, verdictKey } from './runtime.mjs';
 import { validCoverage } from './coverage.mjs';
 
 export { verdictKey };
@@ -88,7 +88,7 @@ export async function verifyImages(report, directory) {
     for (const side of ['proto', 'built', 'pair']) {
       const shot = state.shots?.[side];
       const expectedHash = state[side + 'Hash'];
-      if (typeof shot !== 'string' || !shot.startsWith('shots/') || shot.split('/').some((part) => part === '..')) {
+      if (!safeShot(shot)) {
         invalid++;
         continue;
       }
