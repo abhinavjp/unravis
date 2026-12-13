@@ -17,7 +17,7 @@ var needDocs = []Need{
 	{ID: "cli_window", Text: "For the command line only: the app's Code mode settings have allowed the command line for a while. The window is kept in memory and shuts by itself."},
 	{ID: "saved_connection", Text: "Each source in the list names a connection that is already saved in the app, with its password (Sources, Connect, Remember). The list file carries names only."},
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
-	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server."},
+	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server. Only the person at the command line can pull (unravis servers pull --yes); an AI tool can plan a pull (servers_plan) and nothing more."},
 	{ID: "cases", Text: "The app can open its cases: if a master key is set it is unlocked, and a case sealed with its own key is unlocked in the app before cases_show can read it. Only an AI tool you run yourself on this PC can read them; an AI host with limited access cannot. The tools only read: they never make, close, archive, free, export or erase a case."},
 	{ID: "ops", Text: "The tools start the command line `unravis ops` that sits in the bin folder of this Unravis install and read this PC's own recording and case files, as the command line does. Only an AI tool you run yourself on this PC can use them; an AI host with limited access cannot. They only read, and they never return the text of a case or a recording."},
 }
@@ -248,6 +248,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
 		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
+	},
+	"cases_lanes": {
+		Summary: "Read the lanes under the Tracing paper of one case (API requests, database, web server) as the screen builds them: the state of each, how many events were counted in the window, and when a lane is empty or only partly read one plain sentence saying why (a file never imported or set aside, left out by the 8-source cap, a time zone rule not confirmed, files outside the window, a read that ran out of time). Answers: my IIS file is loaded, why is there no lane? With no window the hour before now is read, as the screen does. Reads live audit sources like the screen; writes nothing to the case.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
+		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 50 sources, 50 source notes and 20 warnings listed", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"events, bars, records and payloads (only the lane rows), case keys, folder paths, ledger text and import content"},
 	},
 	"audit_get_source_coverage": {
 		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
@@ -604,6 +611,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis cases show <case-id> -o json",
 		Refuses: []string{"key text, folder paths and ledger text"},
 	},
+	"cases lanes": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases lanes <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
+		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids"},
+		Refuses: []string{"events, bars, records, case keys, folder paths and ledger text"},
+	},
 	"code run": {
 		Needs:   []string{"case", "code_mode_on", "cli_window"},
 		Example: "unravis code run my-script.ts --reason \"first look\" -o json",
@@ -629,6 +642,32 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers list -o json",
 		Limits:  []string{"at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers pull": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers pull --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 --yes -o json",
+		Changes: "copies the files of one saved folder of a server onto this PC (scrubbed of secrets and hash-checked), in the background in the app; nothing on the server is changed. The app writes one audit line for the start, each file read and the finish, naming the actor cli",
+		Limits:  []string{"a dry run is the default: it prints the plan and exits 6, add --yes to start", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is refused before anything is copied", "one pull at a time on a server (OWNER_BUSY)", "a person's command only: there is no MCP tool and no Code mode function that starts a pull, only the plan (servers_plan)"},
+		Refuses: []string{"a folder that is not saved for the server under that kind", "sign-in secrets, user names, host keys and paths on this PC (never shown)"},
+	},
+	"servers pulls": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers pulls --id <server-id> -o json",
+		Limits:  []string{"only the pulls the app has run since it started (it keeps them in memory); the newest 30"},
+		Refuses: []string{"sign-in secrets, user names, host keys and paths on this PC"},
+	},
+	"servers pull-status": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers pull-status --id <server-id> --job <job-id> -o json",
+		Limits:  []string{"at most 200 files and 100 skipped listed (the counts are real)", "a pull from before the app's last start is NOT_FOUND"},
+		Refuses: []string{"sign-in secrets, user names, host keys and paths on this PC"},
+	},
+	"servers pull-discard": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers pull-discard --id <server-id> --job <job-id> --yes -o json",
+		Changes: "asks the app to stop a running pull; it deletes nothing, the files already copied stay and the pull can be resumed. The app writes one audit line naming the actor cli",
+		Limits:  []string{"a dry run is the default: it shows the pull and exits 6, add --yes to stop it", "a pull that is not running is left alone", "a person's command only: no MCP tool and no Code mode function"},
+		Refuses: []string{"a pull that is not running (nothing is stopped and no audit line is written)"},
 	},
 	"servers plan": {
 		Needs:   []string{"servers"},

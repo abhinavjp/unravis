@@ -118,8 +118,8 @@ func TestMCPAndSandboxNeverRunAdminOps(t *testing.T) {
 	}
 }
 
-// BL-952: the three Servers read rows are open to the app window and the person's own command line, and to no host grant, automation
-// profile or sandbox; they have no tool row (the ten-tool catalog does not hold them) and nothing else is named servers.*.
+// BL-952 and BL-955: the three Servers read rows and the four pull rows are open to the person's own command line, and to no host grant,
+// automation profile, MCP or sandbox; they have no tool row (the ten-tool catalog does not hold them) and nothing else is named servers.*.
 func TestServersReadRowsAreForThePersonOnly(t *testing.T) {
 	var found int
 	for _, r := range Rows() {
@@ -127,8 +127,9 @@ func TestServersReadRowsAreForThePersonOnly(t *testing.T) {
 			continue
 		}
 		found++
-		if !map[string]bool{"servers.list": true, "servers.browse": true, "servers.plan": true}[r.Op] {
-			t.Errorf("%s: only the three reads may be open to the command line", r.Op)
+		if !map[string]bool{"servers.list": true, "servers.browse": true, "servers.plan": true,
+			"servers.pull": true, "servers.pulls": true, "servers.pull.status": true, "servers.pull.discard": true}[r.Op] {
+			t.Errorf("%s: only the three reads and the four pull operations may be open to the command line", r.Op)
 		}
 		if ok, grant := Gate(r.Op, CLIHuman); !ok || grant {
 			t.Errorf("%s: a person at the command line must be let through with no grant: %v %v", r.Op, ok, grant)
@@ -142,8 +143,8 @@ func TestServersReadRowsAreForThePersonOnly(t *testing.T) {
 			t.Errorf("%s names the tool %s: the Servers tools are not in the ten-tool catalog", r.Op, r.Tool)
 		}
 	}
-	if found != 3 {
-		t.Errorf("%d Servers rows, want 3", found)
+	if found != 7 {
+		t.Errorf("%d Servers rows, want 7", found)
 	}
 }
 
@@ -332,11 +333,15 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "call.trace"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "cases.lanes", "call.trace"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {
 		golden[op] = [5]Access{a, d, d, d, d}
+	}
+	// BL-955: the four Servers pull operations are the person's command line only (a pull copies files onto this PC).
+	for _, op := range []string{"servers.pull", "servers.pulls", "servers.pull.status", "servers.pull.discard"} {
+		golden[op] = [5]Access{d, a, d, d, d}
 	}
 	if len(Rows()) != len(golden) {
 		t.Errorf("%d rows, %d in the spec table", len(Rows()), len(golden))

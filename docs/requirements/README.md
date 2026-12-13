@@ -22,6 +22,8 @@ Deferral is allowed; silence is not. An item the owner asked for "immediate" goe
 
 Where it runs: `Promote-Develop.ps1` runs `--only S0,S1,S2,S4,S7` against the scope and backlog at the commit being promoted (a promote that would drop approved work refuses before any branch exists); `Invoke-VerifyRelease.ps1` step B3a runs `--only S0,S3,S5,S7 --exe <installed unravis.exe> --require-artifact` against the scope at the tag. `tools/requirements/test-check-adversarial.mjs` proves, with one wrong-in-one-way world per case, that a never-built screen (S5), an omitted requirement (S1, S0, S4), a wrong default (S7 absent) and a false completion claim (S7, S2, S3) are each caught, and that the real BL-1089 scope fails against an rc.90-shaped binary.
 
+Convention (S2 depends on it): a pull request that changes product code names its backlog id (BL-1089, BL-AUD-009) in the title or body, or says `BL-none: <reason>`; `tools/ci/check-pr-backlog-id.mjs` runs in the fast gate (warns until 2026-12-17, then fails). S2 counts the id in a PR's title on its merge commit as the implementing claim for everything that PR changed.
+
 ## How a thread uses it
 
 1. New owner ask or approval: add the backlog item with its `rc.N` tag and the owner message id in the text; add it to `rc-scope.json` under that rc with `approvedRef` and `markers` (the exact UI strings, CLI verbs or routes that prove it shipped).

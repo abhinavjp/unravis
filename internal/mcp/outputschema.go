@@ -120,6 +120,10 @@ var stableTypes = map[string]map[string]any{
 		"cases": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "archivedTotal": jsonType("integer"), "offset": jsonType("integer"),
 		"pageSize": jsonType("integer"), "erased": jsonType("array"), "oldCases": jsonType("integer"), "note": jsonType("string"),
 	},
+	"cases_lanes": {
+		"id": jsonType("string"), "window": jsonType("object"), "asOf": jsonType("string", "null"), "lanes": jsonType("array"), "sources": jsonType("array"),
+		"sourceNotes": jsonType("array"), "warnings": jsonType("array"), "truncated": jsonType("boolean"), "mixedConsistency": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"cases_show": {
 		"recordId": jsonType("string"), "id": jsonType("string"), "title": jsonType("string"), "created": jsonType("string", "null"), "closed": jsonType("string", "null"),
 		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),
