@@ -222,14 +222,49 @@ function Invoke-ScenarioR06 {
     }
 }
 
+function Open-ServiceHandleHold {
+    # FM-014: a service is only "marked for deletion" (not removed at once) while some program still holds an open handle to it,
+    # the way services.msc or a monitoring tool does. Hold one read-only handle so the delete is delayed, like on a real PC.
+    param([string]$Name)
+    if (-not ('BbSvcHold' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class BbSvcHold {
+    [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] static extern IntPtr OpenSCManagerW(string m, string d, uint a);
+    [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] static extern IntPtr OpenServiceW(IntPtr h, string n, uint a);
+    [DllImport("advapi32.dll", SetLastError=true)] static extern bool CloseServiceHandle(IntPtr h);
+    public static IntPtr[] Open(string name) {
+        IntPtr m = OpenSCManagerW(null, null, 0x0001);
+        if (m == IntPtr.Zero) return null;
+        IntPtr s = OpenServiceW(m, name, 0x0001);
+        if (s == IntPtr.Zero) { CloseServiceHandle(m); return null; }
+        return new IntPtr[] { m, s };
+    }
+    public static void Close(IntPtr[] h) {
+        if (h == null) return;
+        CloseServiceHandle(h[1]);
+        CloseServiceHandle(h[0]);
+    }
+}
+'@
+    }
+    return [BbSvcHold]::Open($Name)
+}
+
 function Invoke-ScenarioR07 {
     param($Context)
     $id = 'R07'
-    $title = 'sc delete while running, then after the process ends status names not-installed and says to install'
+    $id7b = 'R07b'
+    $title = 'sc delete while running flags marked-for-delete (R07b), then after the process ends status names not-installed and says to install'
+    $title7b = 'Delete-marked running service is flagged by status, doctor and sc qc 1072'
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
+    $exp7b = Get-ExpectationForScenario -Id $id7b -Expectations $Context.Expectations
     $r07Folder = $Context.DataFolder + '-r07'
     $targetFolder = $Context.DataFolder
+    $results = @()
+    $holdHandle = $null
 
     try {
         # Ensure service is installed and running before deleting it via sc.exe.
@@ -245,14 +280,40 @@ function Invoke-ScenarioR07 {
             $inst = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('install', '--name', 'reliability', '--folder', $r07Folder, '--port', "$port") -EvidenceDir $evDir -Label 'reinstall-for-r07'
             if ($inst.ExitCode -ne 0) {
                 $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $r07Folder
-                return New-ScenarioResult -Id $id -Title $title -FM 'FM-014' -Status 'skipped' -Expectation $exp -Observed "Could not reinstall UnravisBlackbox before sc delete: $($inst.Combined -replace '\r?\n', ' ')" -Evidence $evFiles
+                $r07bSkip = New-ScenarioResult -Id $id7b -Title $title7b -FM 'FM-014' -Status 'skipped' -Expectation $exp7b -Observed 'Could not reinstall UnravisBlackbox before sc delete' -Evidence $evFiles
+                $r07Skip = New-ScenarioResult -Id $id -Title $title -FM 'FM-014' -Status 'skipped' -Expectation $exp -Observed "Could not reinstall UnravisBlackbox before sc delete: $($inst.Combined -replace '\r?\n', ' ')" -Evidence $evFiles
+                return @($r07bSkip, $r07Skip)
             }
         }
 
+        $holdHandle = Open-ServiceHandleHold -Name 'UnravisBlackbox'
         [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('delete', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-delete')
-        # A delete-marked service that is still running is not flagged (known limit, see FM-014).
-        # Capture status while marked for deletion as evidence only; do not judge it.
-        [void](Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('status', '--folder', $targetFolder) -EvidenceDir $evDir -Label 'status-while-marked')
+        # FM-014: while the delete-marked service is still running, verify status, doctor --json, and sc qc 1072.
+        $stMarked = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('status', '--folder', $targetFolder) -EvidenceDir $evDir -Label 'status-while-marked'
+        $docMarked = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('doctor', '--json') -EvidenceDir $evDir -Label 'doctor-while-marked'
+        $qcMarked = Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('qc', 'UnravisBlackbox') -EvidenceDir $evDir -Label 'sc-qc-while-marked'
+
+        $statusFlagsMarked = $stMarked.Combined -match '(?i)removing the recorder'
+        $doctorHostReason = ''
+        $doctorFlagsMarked = $false
+        try {
+            $docObj = $docMarked.Stdout | ConvertFrom-Json
+            if ($docObj -and $docObj.checks) {
+                $hostChk = $docObj.checks | Where-Object { $_.id -eq 'host-service' } | Select-Object -First 1
+                if ($hostChk) {
+                    $doctorHostReason = [string]$hostChk.reason
+                    $doctorFlagsMarked = ($doctorHostReason -eq 'marked-for-delete')
+                }
+            }
+        } catch {
+            $doctorFlagsMarked = $false
+        }
+        # Windows shows a delete-marked running service in one of two ways: QueryServiceConfig fails with 1072, or (seen on the hosted run) it reads as a normal config whose start type is Disabled while the service is still running.
+        $qcHas1072 = ($qcMarked.Combined -match 'FAILED 1072') -or ($qcMarked.Combined -match 'START_TYPE\s*:\s*4\s+DISABLED')
+        [BbSvcHold]::Close($holdHandle)
+        $holdHandle = $null
+        $r07bStatus = if ($statusFlagsMarked -and $doctorFlagsMarked -and $qcHas1072) { 'pass' } else { 'fail' }
+        $r07bObs = "statusFlagsMarked=$statusFlagsMarked; doctorHostReason=$doctorHostReason; doctorFlagsMarked=$doctorFlagsMarked; qcHas1072=$qcHas1072"
 
         $svcPid = Get-ServicePid -ServiceName 'UnravisBlackbox'
         if ($svcPid -gt 0) {
@@ -263,7 +324,9 @@ function Invoke-ScenarioR07 {
         }
         if (-not $waitGone.Success) {
             $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $targetFolder
-            return New-ScenarioResult -Id $id -Title $title -FM 'FM-014' -Status 'fail' -Expectation $exp -Observed "Service UnravisBlackbox did not disappear within 30s after sc delete and taskkill (pid=$svcPid)." -Evidence $evFiles
+            $results += New-ScenarioResult -Id $id7b -Title $title7b -FM 'FM-014' -Status $r07bStatus -Expectation $exp7b -Observed $r07bObs -Evidence $evFiles
+            $results += New-ScenarioResult -Id $id -Title $title -FM 'FM-014' -Status 'fail' -Expectation $exp -Observed "Service UnravisBlackbox did not disappear within 30s after sc delete and taskkill (pid=$svcPid)." -Evidence $evFiles
+            return $results
         }
 
         $stRes = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('status', '--folder', $targetFolder) -EvidenceDir $evDir -Label 'status-after-delete'
@@ -273,8 +336,11 @@ function Invoke-ScenarioR07 {
         $obs = "namesNotInstalled=$namesNotInstalled; saysInstall=$saysInstall; goneIn=$($waitGone.ElapsedSeconds)s; status=$($stRes.Combined -replace '\r?\n', ' ')"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $targetFolder
-        return New-ScenarioResult -Id $id -Title $title -FM 'FM-014' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
+        $results += New-ScenarioResult -Id $id7b -Title $title7b -FM 'FM-014' -Status $r07bStatus -Expectation $exp7b -Observed $r07bObs -Evidence $evFiles
+        $results += New-ScenarioResult -Id $id -Title $title -FM 'FM-014' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
+        return $results
     } finally {
+        if ($null -ne $holdHandle) { [BbSvcHold]::Close($holdHandle) }
         # Best-effort stop of any lingering service process after sc delete, then remove the temporary R07 folder.
         $svcPid = Get-ServicePid -ServiceName 'UnravisBlackbox'
         if ($svcPid -gt 0) {
