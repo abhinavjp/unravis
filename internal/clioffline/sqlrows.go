@@ -154,6 +154,7 @@ func ReadSQLWindow(ctx context.Context, src blackbox.Source, opt SQLWindowOption
 		r.Missing += rep.Missing
 		r.Dropped += rep.Dropped
 		r.Corrupt += rep.Corrupt
+		r.NotServed += rep.NotServed
 		r.Torn += rep.Torn
 		r.Newer = r.Newer || rep.Newer
 		r.Locked = r.Locked || rep.Locked
@@ -434,6 +435,12 @@ func SQLFigures(s *blackbox.SQLSample) map[string]float64 {
 			}
 		}
 		f["ag.databases"], f["ag.notSynchronizing"], f["ag.synchronizing"], f["ag.synchronized"], f["ag.other"] = n, notSync, syncing, synced, other
+	}
+	// The Everything-tier kinds and the head-blocker and maintenance readings of bb:requests
+	// (BL-1130, BL-1133): the same shared figures the chart draws, members picked inside
+	// this one sample.
+	for k, v := range blackbox.SQLExtraFigures(s, nil) {
+		f[k] = v
 	}
 	return f
 }

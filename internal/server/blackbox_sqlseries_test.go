@@ -675,3 +675,48 @@ func TestSQLSeriesWaitingAndLocksKeysAreSafe(t *testing.T) {
 		t.Fatal("no SQL lanes")
 	}
 }
+
+// BL-1130/1133: the Everything-tier kinds and the head-blocker and maintenance readings of
+// bb:requests reach the series answer, identities as names, with the units the chart reads.
+func TestSQLSeriesCarriesEverythingTierAndHeadBlocker(t *testing.T) {
+	a := sqlAns(sqlEverythingFixture(at(2)), blackbox.SQLReadReport{Files: 1, Samples: 15, NotServed: 2})
+	want := map[string]struct {
+		v    float64
+		unit string
+	}{
+		"sqlDmv.requests.headBlocker.s61.0x0011223344556677.maxBlockMs":   {7000, "ms"},
+		"sqlDmv.requests.headBlocker.s61.0x0011223344556677.blockedTasks": {2, "count"},
+		"sqlDmv.requests.maintOps":                                        {1, "count"},
+		"sqlDmv.requests.maintMaxPct":                                     {37, "pct"},
+		"sqlDmv.trans.oldestSec":                                          {60, "sec"},
+		"sqlDmv.grants.grantedBytes":                                      {8 * 1024, "bytes"},
+		"sqlDmv.mem.utilizationPct":                                       {90, "pct"},
+		"sqlDmv.perfctr.bm.pleSec":                                        {900, "sec"},
+		"sqlDmv.perfctr.bm.hitPct":                                        {99.9, "pct"},
+		"sqlDmv.perfctr.byDb.db5.transactions":                            {7, "count"},
+		"sqlDmv.agdetail.byDb.db5.redoRateBytesPerSec":                    {2048, "bytesPerSec"},
+		"sqlDmv.factscfg.maxDegreeOfParallelism":                          {4, "count"},
+		"sqlDmv.factscfg.maxServerMemoryBytes":                            {6144 << 20, "bytes"},
+		"sqlDmv.facts.versionMajor":                                       {15, "count"},
+		"sqlDmv.workers.runnable":                                         {1, "count"},
+		"sqlDmv.pendingio.disk":                                           {1, "count"},
+	}
+	for k, w := range want {
+		l := lineOf(a, k)
+		if l == nil || len(l.Points) != 1 {
+			t.Errorf("%s: no line", k)
+			continue
+		}
+		if v := l.Points[0][1]; v < w.v-0.001 || v > w.v+0.001 || l.Unit != w.unit || l.Group != "sqlDmv" {
+			t.Errorf("%s = %v %s (group %s), want %v %s", k, v, l.Unit, l.Group, w.v, w.unit)
+		}
+	}
+	if a.SQL == nil || a.SQL.NotServed != 2 || a.SQL.Corrupt != 0 {
+		t.Errorf("sql summary = %+v", a.SQL)
+	}
+	for _, l := range a.Lines {
+		if strings.Contains(l.Key, "qtext") {
+			t.Errorf("a query-text line was served: %s", l.Key)
+		}
+	}
+}

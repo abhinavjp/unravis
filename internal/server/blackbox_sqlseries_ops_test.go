@@ -32,6 +32,11 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 		{T: at(1), Kind: "qhash", QHashes: []bbsql.QHash{
 			{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 4, CPUUs: 900, ElapsedUs: 1500, Reads: 70, ExecsCum: 40, CPUUsCum: 9000, ElapsedUsCum: 15000, ReadsCum: 700}}},
 	}
+	// BL-1130/1133: every Everything-tier kind and the head-blocker and maintenance parts of
+	// bb:requests, on both doors under the same names.
+	// The fixture's own bb:requests sample (head blocker, backup running) replaces the one above:
+	// two requests samples at one time would be averaged by the chart and merged by the rows.
+	s = append(s[1:], sqlEverythingFixture(at(1))...)
 	series := map[string]float64{}
 	for _, l := range sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)}).Lines {
 		if strings.HasPrefix(l.Key, "sqlDmv.") && !strings.HasPrefix(l.Key, "sqlDmv.health.") && len(l.Points) == 1 {
@@ -64,7 +69,35 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 	if len(onlySeries)+len(onlyRows)+len(differ) > 0 {
 		t.Errorf("the chart lines and the ops figures differ.\nonly in the chart: %v\nonly in the ops reader: %v\nsame name, other value: %v", onlySeries, onlyRows, differ)
 	}
-	if len(rows) < 40 {
+	if len(rows) < 150 {
 		t.Errorf("only %d figures compared: the fixture lost a kind", len(rows))
+	}
+}
+
+// sqlEverythingFixture is one sample of every Everything-tier kind plus a bb:requests
+// sample with a head blocker and a backup running, all at t.
+func sqlEverythingFixture(t time.Time) []blackbox.SQLSample {
+	u32 := func(v uint32) *uint32 { return &v }
+	u64 := func(v uint64) *uint64 { return &v }
+	u8 := func(v uint8) *uint8 { return &v }
+	hash, pct := "0x0011223344556677", 37.0
+	return []blackbox.SQLSample{
+		{T: t, Kind: "requests", Requests: []bbsql.Requests{
+			{WaitType: "LCK_M_X", Tasks: 2, Blocked: 2, HeadBlockers: 1, MaxBlockMs: 7000, HeadSessionID: u32(61), HeadQueryHash: &hash},
+			{WaitType: "BACKUPIO", Tasks: 1, MaintOps: 1, MaintMaxPct: &pct}}},
+		{T: t, Kind: "latches", Latches: []bbsql.Latches{{Class: "BUFFER", DeltaWaits: 4, DeltaMs: 30}}},
+		{T: t, Kind: "trans", Trans: &bbsql.Trans{Open: 2, OldestSec: 60, RollingBack: 1}},
+		{T: t, Kind: "grants", Grants: &bbsql.Grants{Total: 2, Waiting: 1, RequestedKb: 10, GrantedKb: 8, UsedKb: 4, MaxWaitMs: 90}},
+		{T: t, Kind: "mem", Mem: &bbsql.Mem{ProcKb: 100, UtilPct: 90, PageFaults: u64(5), SysTotalKb: 1000, SysAvailKb: 200}},
+		{T: t, Kind: "memclerks", MemClerks: []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 50, VmKb: 1}}},
+		{T: t, Kind: "conns", Conns: &bbsql.Conns{Total: 9, User: 7, Running: 1, Sleeping: 6, InTran: 1, IdleTranMaxSec: 30}},
+		{T: t, Kind: "workers", Workers: &bbsql.Workers{Total: 20, Running: 2, Runnable: 1, Suspended: 15}},
+		{T: t, Kind: "rg", Pools: []bbsql.ResourcePool{{PoolID: 2, CPUMs: u64(40), UsedKb: 64, TargetKb: 128, Waiters: 1, Active: 2}}},
+		{T: t, Kind: "perfctr", PerfCounters: []bbsql.PerfCounter{{K: "bm.ple", V: 900}, {K: "bm.hit", V: 9990}, {K: "db.trans", V: 12}, {K: "db.trans", V: 7, DB: u32(5)}}},
+		{T: t, Kind: "pendingio", PendingIO: &bbsql.PendingIO{Total: 2, Disk: 1, InOS: 1}},
+		{T: t, Kind: "agdetail", AGDetail: []bbsql.AGDetail{{DatabaseID: 5, Local: 1, Health: u8(1), SendQKb: u64(3), RedoQKb: u64(4), SendRate: u64(1), RedoRate: u64(2)}}},
+		{T: t, Kind: "facts", Facts: &bbsql.Facts{Version: "15.0.4345.5", EngineEdition: 2, CPUs: 4, HTRatio: 4, Schedulers: 4, MaxWorkers: 512, PhysKb: 8000, TargetKb: 6000, UptimeSec: 600}},
+		{T: t, Kind: "factsdb", FactsDB: []bbsql.FactsDB{{DatabaseID: 5, Compat: 150, Recovery: 1, PageVerify: 2, AutoShrink: 1, AutoCreate: 1, AutoUpdate: 1}}},
+		{T: t, Kind: "factscfg", FactsCfg: []bbsql.FactsCfg{{ID: 1539, Value: 4}, {ID: 1538, Value: 50}, {ID: 1544, Value: 6144}}},
 	}
 }

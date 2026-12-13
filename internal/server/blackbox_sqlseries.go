@@ -47,6 +47,7 @@ type bbSeriesSQL struct {
 	Missing     int  `json:"missing"`
 	Dropped     int  `json:"dropped"`
 	Corrupt     int  `json:"corrupt"`
+	NotServed   int  `json:"notServed,omitempty"` // lines skipped on purpose (bbsql.NotServedKinds: query text), never damage
 	Torn        int  `json:"torn"`
 	Truncated   int  `json:"truncated"` // samples the service cut at its row cap
 	Locked      bool `json:"locked,omitempty"`
@@ -61,7 +62,7 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 		return nil
 	}
 	r := in.Report
-	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, Torn: r.Torn,
+	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, NotServed: r.NotServed, Torn: r.Torn,
 		Locked: r.Locked, Unsupported: r.Unsupported, Limited: r.Limited, Newer: r.Newer, Failed: in.Failed}
 	for _, s := range in.Samples {
 		if s.Truncated {
@@ -297,6 +298,27 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			add("ag.synchronizing", s, syncing)
 			add("ag.synchronized", s, synced)
 			add("ag.other", s, other)
+		}
+	}
+	addSQLExtraSeries(in.Samples, add)
+}
+
+// addSQLExtraSeries draws the Everything-tier kinds and the head-blocker and maintenance
+// readings of bb:requests (BL-1130, BL-1133) from the shared figures, the same names the
+// ops reader gives (blackbox.SQLExtraFigures). It runs after every other SQL line, so the
+// Standard lines are made first when the answer is near its line limit. Keyed lists (latch
+// classes, clerks, pools, databases, head blockers) are the busiest over the window.
+func addSQLExtraSeries(samples []blackbox.SQLSample, add func(string, blackbox.SQLSample, float64)) {
+	keep := blackbox.SQLExtraKeep(samples)
+	for i := range samples {
+		figs := blackbox.SQLExtraFigures(&samples[i], &keep)
+		keys := make([]string, 0, len(figs))
+		for k := range figs {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			add(k, samples[i], figs[k])
 		}
 	}
 }

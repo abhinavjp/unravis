@@ -408,6 +408,8 @@ func bbSeriesUnit(key string) string {
 		return "bytes"
 	case strings.HasSuffix(last, "Ms"): // case-sensitive: "items" is a count, "diskMs" is time
 		return "ms"
+	case strings.HasSuffix(last, "Sec"): // case-sensitive, after the per-second rules: "oldestSec" is seconds
+		return "sec"
 	case l == "netinbps" || l == "netoutbps":
 		return "bytesPerSec"
 	}
