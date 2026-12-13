@@ -213,8 +213,8 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 4 {
-		t.Errorf("the table has %d operations, want 4", len(bbOps))
+	if len(bbOps) != 5 {
+		t.Errorf("the table has %d operations, want 5", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp

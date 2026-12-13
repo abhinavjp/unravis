@@ -1100,14 +1100,21 @@
       },
       {
         "name": "blackbox_doctor",
-        "summary": "Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis), name the reason and the fix steps for each problem, and list a read-only plan of fixes the Unravis app (Check this PC) could run after you approve the Windows prompt. Read-only: it fixes nothing.",
+        "summary": "Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis), name the reason and the fix steps for each problem, optionally re-check a subset with only, list a read-only plan of fixes the Unravis app (Check this PC) could run after you approve the Windows prompt, and include read-only sqlPort candidates when a plan item has needsPort. Read-only: it fixes nothing.",
         "data": "live",
         "readOnly": true,
         "needs": [
           "app",
           "blackbox"
         ],
-        "args": [],
+        "args": [
+          {
+            "name": "only",
+            "type": "enum elevation|host-service|recording|settings|sql-service|sql-reader|sql-port|sql-install-record|mongo|redis|program-folder-rights|leftovers[] at most 12 items",
+            "required": false,
+            "description": "Optional subset of doctor check ids to re-check (at most 12, unique)."
+          }
+        ],
         "example": {},
         "limits": [
           "read-only: nothing is started, stopped, installed or changed; nothing in this tool can run a fix",
@@ -2800,6 +2807,14 @@
           "app",
           "app",
           "blackbox"
+        ],
+        "args": [
+          {
+            "name": "--only",
+            "type": "string",
+            "required": false,
+            "description": "Comma-separated list of up to 12 doctor check ids to re-check"
+          }
         ],
         "example": "unravis blackbox doctor -o json",
         "limits": [

@@ -294,6 +294,12 @@ func encodeResult(tool string, result any) ([]byte, error) {
 		return nil, coded(CodeInternal, "Could not encode audit results")
 	}
 	partial := isPartial(fields)
+	if tool == "blackbox_doctor" {
+		var only []string
+		if json.Unmarshal(fields["only"], &only) == nil && len(only) > 0 {
+			partial = true
+		}
+	}
 	paths := sh.untrusted
 	if paths == nil {
 		paths = []string{}
