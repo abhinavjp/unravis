@@ -30,6 +30,20 @@ export function scaleLocalTestTimeout(args, env) {
   return scaled
 }
 
+// A Windows command line holds about 32,000 characters: a change to a package that many others import lists hundreds of packages, and one
+// go test call with all of them failed to start (spawnSync ENAMETOOLONG). The ordinary packages go in calls of at most this many characters.
+const maxPackageChars = 12000
+export function chunkPackages(pkgs, max = maxPackageChars) {
+  const chunks = []
+  let cur = [], size = 0
+  for (const p of pkgs) {
+    if (cur.length && size + p.length + 1 > max) { chunks.push(cur); cur = []; size = 0 }
+    cur.push(p); size += p.length + 1
+  }
+  if (cur.length) chunks.push(cur)
+  return chunks
+}
+
 export function run(packages, flags, desktop = readDesktopPackages()) {
   if (!packages.length) throw new Error('empty package list')
   if (flags.some(f => /^-run(?:=|$)/.test(f))) throw new Error('-run is owned by the part runner')
@@ -46,7 +60,7 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'go-test-parts-'))
   let code = 0, infrastructureFailure = false
   const ordinary = whole.filter(p => !desktop.has(p)), locked = whole.filter(p => desktop.has(p))
-  const calls = ordinary.length ? [{ pkgs: ordinary }] : []
+  const calls = chunkPackages(ordinary).map(pkgs => ({ pkgs }))
   calls.push(...parts.map(p => ({ ...p, pkgs: [p.pkg] })))
   if (locked.length) calls.push({ pkgs: locked, desktop: true })
   const names = new Map()
