@@ -1514,7 +1514,7 @@
       },
       {
         "name": "ops_blackbox",
-        "summary": "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
+        "summary": "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more, or the SQL Server service's sqlDmv, sqlDmv.health and sqlDmv.qhash, read from its files when the reader runs as an administrator or SYSTEM), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -1544,7 +1544,7 @@
             "name": "groups",
             "type": "string[] at most 4 items",
             "required": false,
-            "description": "The groups of the sample to read, at most 4 (for example cpu, memory, disk, network, procs, sqlHost). Without it: cpu, memory, disk and network. An unknown name is refused."
+            "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."
           },
           {
             "name": "summary",
@@ -1558,14 +1558,14 @@
           "to": "2026-12-06T10:00:00Z",
           "groups": [
             "cpu",
-            "memory"
+            "sqlDmv"
           ]
         },
         "codeMode": "unravis.ops_blackbox"
       },
       {
         "name": "ops_coverage",
-        "summary": "Say what this PC's Blackbox recorded in a UTC window, per data type: recorded or not, first and last record, lag, gaps and stale, through the one-shot read-only reader (unravis ops coverage). Window at most 24 hours; 12 calls a minute.",
+        "summary": "Say what this PC's Blackbox recorded in a UTC window, per data type: recorded or not, first and last record, lag, gaps and stale, through the one-shot read-only reader (unravis ops coverage); the sql row reads the SQL service's own samples too. Window at most 24 hours; 12 calls a minute.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -3688,7 +3688,7 @@
             "name": "--group",
             "type": "string (repeat the option for more)",
             "required": false,
-            "description": "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost; repeat it, at most 4 (an unknown name lists the valid ones)"
+            "description": "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash; repeat it, at most 4 (an unknown name lists the valid ones)"
           },
           {
             "name": "--include-text",

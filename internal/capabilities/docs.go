@@ -243,12 +243,12 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"document values, request payloads and any change to a source"},
 	},
 	"ops_blackbox": {
-		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
+		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more, or the SQL Server service's sqlDmv, sqlDmv.health and sqlDmv.qhash, read from its files when the reader runs as an administrator or SYSTEM), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
 		Needs:   []string{"app", "ops"},
-		Example: `{"from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z","groups":["cpu","memory"]}`,
+		Example: `{"from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z","groups":["cpu","sqlDmv"]}`,
 	},
 	"ops_coverage": {
-		Summary: "Say what this PC's Blackbox recorded in a UTC window, per data type: recorded or not, first and last record, lag, gaps and stale, through the one-shot read-only reader (unravis ops coverage). Window at most 24 hours; 12 calls a minute.",
+		Summary: "Say what this PC's Blackbox recorded in a UTC window, per data type: recorded or not, first and last record, lag, gaps and stale, through the one-shot read-only reader (unravis ops coverage); the sql row reads the SQL service's own samples too. Window at most 24 hours; 12 calls a minute.",
 		Needs:   []string{"app", "ops"},
 		Example: `{"from":"2026-12-05T10:00:00Z","to":"2026-12-06T10:00:00Z"}`,
 	},
