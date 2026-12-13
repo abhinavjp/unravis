@@ -1194,3 +1194,134 @@ func TestDoctorSQLNamedInstanceIsOK(t *testing.T) {
 		t.Fatalf("a named instance should be ok, got %+v", c)
 	}
 }
+
+// BL-1112: a stopped service whose start type is disabled reports start-disabled, so the repair fix is offered.
+func TestBL1112HostServiceStoppedAndDisabled(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	want := checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStartDisabled, nil)
+
+	t.Run("stopped and disabled", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.svcDetail[ServiceName] = ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+		c := evalHostService(env, true, SvcStopped, nil, env.svcDetail[ServiceName], nil)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+		if strings.Join(c.Fix, "|") != strings.Join(want.Fix, "|") {
+			t.Fatalf("Fix = %v, want %v", c.Fix, want.Fix)
+		}
+	})
+
+	t.Run("stopped and disabled beats stopped-by-person marker", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.stoppedMarker = true
+		detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+		c := evalHostService(env, true, SvcStopped, nil, detail, nil)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+	})
+
+	t.Run("stopped and auto stays stopped", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		detail := ServiceDetail{StartType: "auto", HasRecovery: true, NonCrashFailures: true}
+		c := evalHostService(env, true, SvcStopped, nil, detail, nil)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+	})
+
+	t.Run("stopped and disabled with detailErr keeps old behaviour", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+		c := evalHostService(env, true, SvcStopped, nil, detail, errors.New("access denied"))
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+	})
+}
+
+func TestBL1112SQLServiceStoppedAndDisabled(t *testing.T) {
+	want := checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStartDisabled, nil)
+
+	t.Run("stopped and disabled", func(t *testing.T) {
+		detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+		c := evalSQLService(true, SvcStopped, nil, detail, nil, SQLStatus{})
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+		if strings.Join(c.Fix, "|") != strings.Join(want.Fix, "|") {
+			t.Fatalf("Fix = %v, want %v", c.Fix, want.Fix)
+		}
+	})
+
+	t.Run("stopped and auto keeps denied-grant fix", func(t *testing.T) {
+		detail := ServiceDetail{StartType: "auto", HasRecovery: true, NonCrashFailures: true}
+		c := evalSQLService(true, SvcStopped, nil, detail, nil, SQLStatus{State: "denied", Reason: bbsql.ReasonLogin})
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+		joined := strings.Join(c.Fix, "\n")
+		if !strings.Contains(joined, "Run the grant in SQL Server Management Studio") {
+			t.Fatalf("Fix = %v, want denied-grant fix", c.Fix)
+		}
+	})
+}
+
+// BL-1112: a stopped, disabled SQL service keeps repair steps first and adds the grant step before enable-sql when denied.
+func TestBL1112SQLServiceStoppedDisabledAndDenied(t *testing.T) {
+	detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+	repairWant := checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStartDisabled, nil)
+
+	t.Run("disabled and denied keeps repair first then grant then enable-sql once", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			run  SQLStatus
+		}{
+			{"state denied", SQLStatus{State: "denied"}},
+			{"reason login", SQLStatus{Reason: bbsql.ReasonLogin}},
+			{"reason rights", SQLStatus{Reason: bbsql.ReasonRights}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				c := evalSQLService(true, SvcStopped, nil, detail, nil, tc.run)
+				if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+					t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+				}
+				if got := c.Facts["startType"]; got != "disabled" {
+					t.Fatalf("facts[startType] = %v, want disabled", got)
+				}
+				want := []string{
+					repairWant.Fix[0],
+					"Run the grant in SQL Server Management Studio",
+					repairWant.Fix[1],
+				}
+				if strings.Join(c.Fix, "|") != strings.Join(want, "|") {
+					t.Fatalf("Fix = %v, want %v", c.Fix, want)
+				}
+			})
+		}
+	})
+
+	t.Run("disabled and not denied matches registry fix", func(t *testing.T) {
+		c := evalSQLService(true, SvcStopped, nil, detail, nil, SQLStatus{State: "on"})
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+		if strings.Join(c.Fix, "|") != strings.Join(repairWant.Fix, "|") {
+			t.Fatalf("Fix = %v, want %v", c.Fix, repairWant.Fix)
+		}
+	})
+}
