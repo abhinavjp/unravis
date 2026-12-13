@@ -7,12 +7,21 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// R-22: config show tells an owner with a saved counter list that the added counters are read too, and how to leave one out.
-func TestR22_ConfigShowNamesTheAddedCounters(t *testing.T) {
+// Review R-22: a saved sql.hostCounters list reads only the names it holds, and the picker shows only the first thirteen, so
+// config show names the added counters the list leaves out; with no list nothing extra is shown (all are read).
+func TestR22_ConfigShowNamesTheAddedCountersAListLeavesOut(t *testing.T) {
+	if got := sqlShowText(blackbox.Default()); strings.Contains(got, "not read") {
+		t.Errorf("no list: %q", got)
+	}
 	cfg := blackbox.Default()
-	cfg.SQL = &blackbox.SQLSettings{HostCounters: []string{"userConnections"}}
+	cfg.SQL = &blackbox.SQLSettings{HostCounters: []string{"batchRequestsPerSec", "lazyWritesPerSec"}}
 	got := sqlShowText(cfg)
-	if !strings.Contains(got, "sql.hostCounters userConnections") || !strings.Contains(got, "11 added counters are read too") || !strings.Contains(got, "noLazyWritesPerSec") {
-		t.Fatalf("config show:\n%s", got)
+	if !strings.Contains(got, "sql.hostCounters not read (add a name to the list to read it): ") || !strings.Contains(got, "loginsPerSec") {
+		t.Errorf("list: %q", got)
+	}
+	_, notRead, _ := strings.Cut(got, "not read")
+	notRead, _, _ = strings.Cut(notRead, "\n")
+	if strings.Contains(notRead, "lazyWritesPerSec") {
+		t.Errorf("a named counter is listed as not read: %q", got)
 	}
 }

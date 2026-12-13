@@ -350,13 +350,12 @@ func TestBL1154_SQLExtraCountersNamedInstanceBytesAndRates(t *testing.T) {
 			t.Fatalf("an extra counter is missing: %+v", named)
 		}
 	}
-	// A narrowed tick list (Custom in the picker) narrows the thirteen; the extras, which the picker cannot show, stay on
-	// unless named as off (R-22).
-	extras := counterFields(sqlHostExtraCounters)
-	if got := counterFields(selectSQLHostCounters(Config{SQL: &SQLSettings{HostCounters: []string{"userConnections"}}})); !slices.Equal(got, append([]string{"userConnections"}, extras...)) {
+	// A narrowed tick list (Custom in the picker) reads only what it names: the extras are not added behind the owner's back,
+	// but can be named.
+	if got := counterFields(selectSQLHostCounters(Config{SQL: &SQLSettings{HostCounters: []string{"userConnections"}}})); !slices.Equal(got, []string{"userConnections"}) {
 		t.Errorf("narrowed list read %v", got)
 	}
-	if got := counterFields(selectSQLHostCounters(Config{SQL: &SQLSettings{HostCounters: []string{"attentionsPerSec"}}})); !slices.Equal(got, extras) {
+	if got := counterFields(selectSQLHostCounters(Config{SQL: &SQLSettings{HostCounters: []string{"attentionsPerSec"}}})); !slices.Equal(got, []string{"attentionsPerSec"}) {
 		t.Errorf("an extra named by itself read %v", got)
 	}
 	// The picker's thirteen are unchanged (the approved picker shows them; the catalog test pins them).

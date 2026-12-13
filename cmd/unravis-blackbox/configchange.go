@@ -206,8 +206,16 @@ func sqlShowText(cfg blackbox.Config) string {
 		if len(fields) > 0 {
 			list = strings.Join(fields, ", ")
 		}
-		counters = "  sql.hostCounters " + list + "\n" +
-			"    (the " + strconv.Itoa(len(blackbox.SQLHostExtraCounterNames())) + " added counters are read too unless listed as off, for example noLazyWritesPerSec; a list that ticks none reads nothing)\n"
+		counters = "  sql.hostCounters " + list + "\n"
+		var off []string // R-22: the added counters a saved list leaves out, named so the owner can add them
+		for _, name := range blackbox.SQLHostExtraCounterNames() {
+			if !slices.Contains(fields, name) {
+				off = append(off, name)
+			}
+		}
+		if len(off) > 0 {
+			counters += "  sql.hostCounters not read (add a name to the list to read it): " + strings.Join(off, ", ") + "\n"
+		}
 	}
 	text := "off"
 	if on, _ := cfg.SQLQueryText(); on {
