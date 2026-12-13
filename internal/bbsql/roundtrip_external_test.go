@@ -33,7 +33,7 @@ func (s sqlDirSource) OpenSQLFile(_ context.Context, name string) (io.ReadCloser
 	if !blackbox.ValidSQLFileName(name) {
 		return nil, fs.ErrInvalid
 	}
-	return os.Open(filepath.Join(s.dir, name))
+	return os.OpenInRoot(s.dir, name)
 }
 
 // TestEveryWrittenKindReadsBackWithNoDamagedLine is the BL-1130 round trip: the real writer
@@ -48,13 +48,21 @@ func TestEveryWrittenKindReadsBackWithNoDamagedLine(t *testing.T) {
 	dir := bbsql.WriteEveryKindForTest(t, t0)
 
 	// The query text went to its own file, never into the numbers file the read key serves.
-	textFile := bbsql.TextSamplePathForTest(dir, t0)
-	text, err := os.ReadFile(textFile)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	textName, err := filepath.Rel(dir, bbsql.TextSamplePathForTest(dir, t0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := root.ReadFile(textName)
 	if err != nil || !strings.Contains(string(text), `"kind":"qtext"`) {
 		t.Fatalf("no query-text file written (%v)", err)
 	}
-	numbers := filepath.Join(dir, blackbox.SQLFileNameFor(t0))
-	data, err := os.ReadFile(numbers)
+	numbers := blackbox.SQLFileNameFor(t0)
+	data, err := root.ReadFile(numbers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +71,7 @@ func TestEveryWrittenKindReadsBackWithNoDamagedLine(t *testing.T) {
 	}
 	// Plant one real qtext line in the numbers file: it must be skipped as not served.
 	firstText := strings.SplitN(string(text), "\n", 2)[0]
-	if err := os.WriteFile(numbers, append(data, []byte(firstText+"\n")...), 0o600); err != nil {
+	if err := root.WriteFile(numbers, append(data, []byte(firstText+"\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
