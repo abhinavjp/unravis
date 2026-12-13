@@ -1,7 +1,7 @@
 import { test, expect } from '../support/fixtures';
 import { SIZES, openArea, openStatus, stubWorld, thisPcOf, type Kind } from '../support/bbStatus';
 
-// rc.90: Redis and MongoDB on THIS PC never say "Not read". They say Not set up (with Set up) or No report (with Check again).
+// BL-1125 rc.90: Redis and MongoDB on THIS PC never say "Not read". They say Not set up (with Set up) or No report (with Check again).
 const KINDS: Exclude<Kind, 'sql'>[] = ['redis', 'mongo'];
 const NAME: Record<string, string> = { redis: 'Redis', mongo: 'MongoDB' };
 const SET_UP_SETTINGS = { name: 'web-a', targets: [], redis: { port: 6379 }, mongo: { port: 27017 } };
@@ -13,7 +13,7 @@ for (const size of SIZES) {
     for (const kind of KINDS) {
       const name = NAME[kind];
 
-      test(`rc.90 ${kind}: never set up shows Not set up, and Set up opens the ${kind === 'redis' ? 'Redis wizard' : 'Connect pop-up'} (${size.name})`, async ({ page }) => {
+      test(`BL-1125 rc.90 ${kind}: never set up shows Not set up, and Set up opens the ${kind === 'redis' ? 'Redis wizard' : 'Connect pop-up'} (${size.name})`, async ({ page }) => {
         const world = await stubWorld(page, kind, { ok: true });
         world.patch = { [kind + 'State']: 'unknown', settings: { name: 'web-a', targets: [] } };
         const pop = await openStatus(page, 'web-a');
@@ -26,7 +26,7 @@ for (const size of SIZES) {
         await expect(page.getByRole('dialog').filter({ hasText: name }).first()).toBeVisible();
       });
 
-      test(`rc.90 ${kind}: set up but the recorder sent nothing shows No report and Check again (${size.name})`, async ({ page }) => {
+      test(`BL-1125 rc.90 ${kind}: set up but the recorder sent nothing shows No report and Check again (${size.name})`, async ({ page }) => {
         const world = await stubWorld(page, kind, { ok: true });
         world.patch = { [kind + 'State']: 'unknown', settings: SET_UP_SETTINGS };
         let checks = 0;
@@ -44,14 +44,14 @@ for (const size of SIZES) {
         await expect.poll(() => checks).toBeGreaterThan(0);
       });
 
-      test(`rc.90 ${kind}: a saved login but state unknown shows No report (${size.name})`, async ({ page }) => {
+      test(`BL-1125 rc.90 ${kind}: a saved login but state unknown shows No report (${size.name})`, async ({ page }) => {
         const world = await stubWorld(page, kind, { ok: true });
         world.patch = { [kind + 'State']: 'unknown', settings: { name: 'web-a', targets: [] }, ...(kind === 'mongo' ? { mongoHasCredential: true } : { settings: SET_UP_SETTINGS }) };
         const pop = await openStatus(page, 'web-a');
         await expect(pop.locator(`[data-card="${kind}"]`)).toContainText('No report');
       });
 
-      test(`rc.90 ${kind}: a recorder that reports down still shows No answer, and recording still shows Recording (${size.name})`, async ({ page }) => {
+      test(`BL-1125 rc.90 ${kind}: a recorder that reports down still shows No answer, and recording still shows Recording (${size.name})`, async ({ page }) => {
         const world = await stubWorld(page, kind, { ok: true });
         world.patch = { [kind + 'State']: 'down', settings: SET_UP_SETTINGS };
         const pop = await openStatus(page, 'web-a');
