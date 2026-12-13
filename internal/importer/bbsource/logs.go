@@ -99,6 +99,26 @@ func winLevelSeverity(l uint8) string {
 // sqlLogKinds maps the recorder's ERRORLOG kinds to the ERRORLOG importer's event kinds.
 var sqlLogKinds = map[string]string{
 	"error": sqlserver.KindError, "startup": sqlserver.KindStart, "shutdown": sqlserver.KindStop, "slowio": sqlserver.KindIOStall,
+	"message": sqlserver.KindError, // an allowlisted informational message; see sqlLogMessageLevel
+}
+
+// sqlLogMessageLevel is the event kind and severity of each allowlisted informational ERRORLOG message (kind "message",
+// internal/blackbox/sqllog_errorlog.go sqlLogMessages). The line carries no severity, so none is passed on as
+// sql_severity; the level here is this importer's reading of what the message means. A number not listed is damage.
+var sqlLogMessageLevel = map[uint32]struct{ kind, sev string }{
+	17883: {sqlserver.KindNonYielding, "error"}, // non-yielding scheduler
+	17884: {sqlserver.KindNonYielding, "error"}, // new queries not picked up by a worker (deadlocked scheduler)
+	17887: {sqlserver.KindNonYielding, "error"}, // non-yielding IO completion listener
+	17888: {sqlserver.KindNonYielding, "error"}, // all schedulers on a node appear deadlocked
+	17891: {sqlserver.KindNonYielding, "error"}, // non-yielding resource monitor
+	17890: {sqlserver.KindError, "warning"},     // a significant part of SQL Server memory paged out
+	844:   {sqlserver.KindError, "warning"},     // buffer latch wait timed out, still waiting
+	5144:  {sqlserver.KindError, "warning"},     // autogrow cancelled or timed out
+	5145:  {sqlserver.KindError, "info"},        // autogrow took N ms
+	3197:  {sqlserver.KindError, "info"},        // I/O frozen for a snapshot backup (VSS)
+	3198:  {sqlserver.KindError, "info"},        // I/O resumed
+	18264: {sqlserver.KindError, "info"},        // database backup completed
+	18265: {sqlserver.KindError, "info"},        // log backup completed
 }
 
 // sqlHealthKinds maps the recorder's system_health kinds to the system_health importer's event kinds.
@@ -191,8 +211,18 @@ func logEvents(l *line, t time.Time, no int64, opts importer.Options, host strin
 			}
 			attrs := map[string]string{}
 			sev := "info"
-			switch kind {
-			case sqlserver.KindError:
+			if x.Kind == "message" {
+				lv, listed := sqlLogMessageLevel[x.Number]
+				if !listed || x.Severity != 0 {
+					nt.damaged = true
+					continue
+				}
+				kind, sev = lv.kind, lv.sev
+				attrs["error_number"] = strconv.FormatUint(uint64(x.Number), 10)
+			}
+			switch {
+			case x.Kind == "message":
+			case kind == sqlserver.KindError:
 				if x.Number == errLoginFailed {
 					// A failed login is its own kind in the ERRORLOG importer, a warning with no attributes.
 					kind, sev = sqlserver.KindLoginFailed, "warning"
@@ -200,7 +230,7 @@ func logEvents(l *line, t time.Time, no int64, opts importer.Options, host strin
 				}
 				attrs["error_number"], attrs["sql_severity"] = strconv.FormatUint(uint64(x.Number), 10), strconv.Itoa(int(x.Severity))
 				sev = sqlserver.SeverityOf(int(x.Severity))
-			case sqlserver.KindIOStall:
+			case kind == sqlserver.KindIOStall:
 				sev = "warning"
 			}
 			e := mk(kind, idxSQLErrors+i, at, attrs)
