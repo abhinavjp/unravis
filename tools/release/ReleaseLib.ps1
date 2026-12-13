@@ -2263,3 +2263,42 @@ function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
     if ($code -ne 1) { return (& $result $false "Click matrix could not run (exit $code): $why A release is refused when the click matrix cannot run (fail closed).") }
     return (& $result $false ("Click matrix is not green. Make the Blackbox click-matrix specs pass (every control clicked, each lead to the right place), then run this again:$([char]10)  1. $why"))
 }
+
+# Hosted clean-VM Blackbox reliability harness gate (BL-1102): proves a successful workflow_dispatch run of
+# blackbox-reliability.yml for the exact git tree being released, via tools/release/check-blackbox-reliability.mjs.
+# Fail closed: node missing, script missing, or any non-zero exit is NOT ok. Nothing skips it.
+# $NoDispatch passes --no-dispatch (dry run / -CheckOnly). $NodeCommand exists so tests can point at a missing node.
+function Get-BlackboxReliabilityVerdict(
+    [string]$Root,
+    [string]$Sha,
+    [string]$Ref,
+    [string]$Repo = 'abhinavjp/unravis',
+    [switch]$NoDispatch,
+    [int]$WaitMinutes = 55,
+    [string]$NodeCommand = 'node'
+) {
+    $result = { param($ok, $code, $msg, $runId, $runUrl, $tree) [pscustomobject]@{ Ok = $ok; ExitCode = $code; Message = $msg; RunId = $runId; RunUrl = $runUrl; Tree = $tree } }
+    $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
+    if (-not $node) { return (& $result $false 2 'Blackbox reliability check could not run: node is not installed or not on PATH. A release is refused when it cannot run (fail closed).' $null $null $null) }
+    $script = Join-Path $Root 'tools/release/check-blackbox-reliability.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false 2 "Blackbox reliability check could not run: $script is missing. A release is refused when it cannot run (fail closed)." $null $null $null) }
+    $cliArgs = @($script, '--sha', $Sha, '--ref', $Ref, '--repo', $Repo, '--wait-minutes', [string]$WaitMinutes, '--json')
+    if ($NoDispatch) { $cliArgs += '--no-dispatch' }
+    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $raw = @(& $node.Source @cliArgs 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
+    $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "$([char]10)"
+    $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
+    $parsed = $null
+    try { $parsed = $stdout | ConvertFrom-Json -ErrorAction Stop } catch { $parsed = $null }
+    $runId = if ($parsed -and $parsed.runId) { [string]$parsed.runId } else { $null }
+    $runUrl = if ($parsed -and $parsed.runUrl) { [string]$parsed.runUrl } else { $null }
+    $tree = if ($parsed -and $parsed.tree) { [string]$parsed.tree } else { $null }
+    $reason = if ($parsed -and $parsed.reason) { [string]$parsed.reason } else { '' }
+    if ($code -eq 0 -and $parsed -and $parsed.verified -eq $true) {
+        return (& $result $true 0 "Blackbox reliability: $reason" $runId $runUrl $tree)
+    }
+    if (-not $reason) { $reason = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($reason.Length -gt 300) { $reason = $reason.Substring(0, 300) } }
+    if ($code -eq 0) { $code = 2; if (-not $reason) { $reason = 'checker exited 0 without verified=true' } }
+    if ($code -eq 1) { return (& $result $false 1 "Blackbox reliability refused (exit 1): $reason" $runId $runUrl $tree) }
+    return (& $result $false $code "Blackbox reliability check could not run (exit $code): $reason A release is refused when it cannot run (fail closed)." $runId $runUrl $tree)
+}

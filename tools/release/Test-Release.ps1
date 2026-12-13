@@ -428,6 +428,38 @@ try {
 }
 finally { if (Test-Path -LiteralPath $cmRoot) { Remove-Item -LiteralPath $cmRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+# Get-BlackboxReliabilityVerdict (ReleaseLib.ps1): BL-1102 release gate using a fake checker in a temp root.
+$bbRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-bbrel-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    New-Item -ItemType Directory -Force -Path (Join-Path $bbRoot 'tools/release') | Out-Null
+    $fakeBb = Join-Path $bbRoot 'tools/release/check-blackbox-reliability.mjs'
+    $setFakeBb = { param($code, $stdout, $stderr) Set-Content -LiteralPath $fakeBb -Encoding utf8 -Value "process.stdout.write(JSON.stringify($stdout));process.stderr.write('$stderr');process.exit($code);" }
+    $fakeSha = 'a' * 40
+    & $setFakeBb 0 '{verified:true,runId:"1234",runUrl:"https://example/runs/1234",tree:"bbbb",reason:"verified run 1234"}' ''
+    $v = Get-BlackboxReliabilityVerdict $bbRoot $fakeSha 'develop'
+    Assert-That 'blackbox reliability: exit 0 verified is ok' ($v.Ok -eq $true -and $v.RunId -eq '1234') $v.Message
+    & $setFakeBb 1 '{verified:false,runId:null,runUrl:null,tree:"bbbb",reason:"no usable run; would dispatch"}' ''
+    $v = Get-BlackboxReliabilityVerdict $bbRoot $fakeSha 'develop' -NoDispatch
+    Assert-That 'blackbox reliability: exit 1 refused passes exit code and reason through' ($v.Ok -eq $false -and $v.ExitCode -eq 1 -and $v.Message -match 'would dispatch') $v.Message
+    & $setFakeBb 2 '{verified:false,runId:null,runUrl:null,tree:null,reason:"dispatch failed"}' 'boom'
+    $v = Get-BlackboxReliabilityVerdict $bbRoot $fakeSha 'develop'
+    Assert-That 'blackbox reliability: exit 2 fails closed with exit code and reason' ($v.Ok -eq $false -and $v.ExitCode -eq 2 -and $v.Message -match 'exit 2' -and $v.Message -match 'fail closed') $v.Message
+    $v = Get-BlackboxReliabilityVerdict $bbRoot $fakeSha 'develop' -NodeCommand 'no-such-node-command-for-selftest'
+    Assert-That 'blackbox reliability: node missing fails closed' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
+    $v = Get-BlackboxReliabilityVerdict (Join-Path $bbRoot 'nowhere') $fakeSha 'develop'
+    Assert-That 'blackbox reliability: missing checker fails closed' ($v.Ok -eq $false -and $v.Message -match 'is missing') $v.Message
+    foreach ($f in 'Promote-Develop.ps1', 'Release.ps1') {
+        $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
+        Assert-That "blackbox reliability: $f is wired" ($text -match 'Get-BlackboxReliabilityVerdict')
+    }
+    $promote = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Promote-Develop.ps1') -Raw
+    Assert-That 'blackbox reliability: refused promotion exits 7' ($promote -match 'Stop-Here \$bbReliability\.Message 7')
+    $realBb = Join-Path $PSScriptRoot 'check-blackbox-reliability.mjs'
+    Assert-That 'blackbox reliability: real checker is in the repo' (Test-Path -LiteralPath $realBb -PathType Leaf)
+}
+finally { if (Test-Path -LiteralPath $bbRoot) { Remove-Item -LiteralPath $bbRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
 & (Join-Path $PSScriptRoot 'Test-TreeGreen.ps1')
 
 if ($script:failures.Count -gt 0) {
