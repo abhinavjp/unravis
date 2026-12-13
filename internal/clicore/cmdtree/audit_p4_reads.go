@@ -19,11 +19,20 @@ const p4Exits = "\n\nExit codes: 0 done; 2 a value is wrong (a window over 120 d
 
 const zoneUsage = "IANA time zone that cuts the days and hours, such as Europe/Paris (unset: UTC)"
 
+// The operation ids have no hyphen (an id is letters, digits and dots), while two of the commands are named endpoint-daily and stall-minutes.
+const (
+	opDaily         = "audit.daily"
+	opHourgrid      = "audit.hourgrid"
+	opEndpointDaily = "audit.endpointdaily"
+	opOperations    = "audit.operations"
+	opStallMinutes  = "audit.stallminutes"
+)
+
 func init() {
 	readSpecs = append(readSpecs, dailySpec, hourgridSpec, endpointDailySpec, operationsSpec, stallMinutesSpec)
 }
 
-var dailySpec = readSpec{op: "audit.daily", use: "daily --source ID --start T --end T", short: "One row per local day: requests, p50, p95, 4xx, 5xx and the change against the last comparable day (a live read, up to 120 days)",
+var dailySpec = readSpec{op: opDaily, use: "daily --source ID --start T --end T", short: "One row per local day: requests, p50, p95, 4xx, 5xx and the change against the last comparable day (a live read, up to 120 days)",
 	long: "The Daily table of the Patterns screen as a command: one row per local day of the window, in --zone (a 23-hour or 25-hour day is exact). " +
 		"Each day has its requests, how many were synchronous or background, p50 and p95 of the completed ones, the 4xx and 5xx counts and, against the last earlier day that was neither low-traffic nor partial, whether it was higher, lower or about the same. " +
 		"The window is at most 120 days. A live source refuses a window over 24 hours that would read every request (the error says so): run it on a restored copy. " +
@@ -34,7 +43,7 @@ var dailySpec = readSpec{op: "audit.daily", use: "daily --source ID --start T --
 		{"end", "end", "end of the window (RFC 3339), at most 120 days after --start", kTime, true}, {"zone", "zone", zoneUsage, kString, false}},
 	table: dailyTable}
 
-var hourgridSpec = readSpec{op: "audit.hourgrid", use: "hourgrid --source ID --start T --end T", short: "Every local hour of the window: requests, p95 and slow requests, the heat map as a list (a live read, up to 120 days)",
+var hourgridSpec = readSpec{op: opHourgrid, use: "hourgrid --source ID --start T --end T", short: "Every local hour of the window: requests, p95 and slow requests, the heat map as a list (a live read, up to 120 days)",
 	long: "The Hour heat map of the Patterns screen as a command: every local hour of the window in --zone, as a date and an hour (0 to 23), with its requests, timed requests, p95 and the requests of at least --slow-ms (1000 unless set). " +
 		"An hour with too few requests to read is marked noise: do not read a pattern into it. A day with a time change has 23 or 25 hours. " +
 		"The window is at most 120 days, but the answer holds about 30 days of hours: a longer window is cut and says so (ask for a shorter one). A live source refuses a window over 24 hours that would read every request. " +
@@ -46,7 +55,7 @@ var hourgridSpec = readSpec{op: "audit.hourgrid", use: "hourgrid --source ID --s
 		{"slow-ms", "slowMs", "a request at or above this many milliseconds counts as slow in an hour (unset: 1000)", kFloat, false}},
 	table: hourgridTable}
 
-var endpointDailySpec = readSpec{op: "audit.endpointdaily", use: "endpoint-daily --source ID --operation OP --start T --end T", short: "One API's p50 and p95 for each local day (a live read, at most 14 days on a live source)",
+var endpointDailySpec = readSpec{op: opEndpointDaily, use: "endpoint-daily --source ID --operation OP --start T --end T", short: "One API's p50 and p95 for each local day (a live read, at most 14 days on a live source)",
 	long: "Endpoint daily of the Patterns screen as a command: the daily series of one operation (Controller.Action): the timed requests behind each whole local day in --zone and its p50 and p95 in milliseconds (estimates accurate to about 5%). " +
 		"A day with too few timed requests, or read only in part, has no p50 or p95. It reads one day at a time, so on a live source it covers at most 14 days; if the read ran out of time the answer says partial and holds the oldest days that finished. " +
 		"Take --operation from 'unravis audit operations' or 'unravis audit groups' (Controller.Action, split on the first dot). " +
@@ -57,7 +66,7 @@ var endpointDailySpec = readSpec{op: "audit.endpointdaily", use: "endpoint-daily
 		{"start", "start", "start of the window (RFC 3339)", kTime, true}, {"end", "end", "end of the window (RFC 3339)", kTime, true}, {"zone", "zone", zoneUsage, kString, false}},
 	table: endpointDailyTable}
 
-var operationsSpec = readSpec{op: "audit.operations", use: "operations --result-id ID", short: "The operation table of the comparison: one row per API and kind, sorted by traffic, p95, errors or completion (from the stored comparison)",
+var operationsSpec = readSpec{op: opOperations, use: "operations --result-id ID", short: "The operation table of the comparison: one row per API and kind, sorted by traffic, p95, errors or completion (from the stored comparison)",
 	long: "The Operation table of the screen as a command: one row per API and kind of the stored comparison, with its requests, 4xx and 5xx rates, completion, p95 now and in the reference, and the change in each. " +
 		"--sort picks the order: events (busiest, the default), traffic, p95, client or server (the biggest rise first) or completion (the largest drop first); a row with no value for the field is last. " +
 		"--state slower keeps the operations whose p95 is above the reference's. Sorting by server errors or completion finds a failing API that is not the slowest. " +
@@ -70,7 +79,7 @@ var operationsSpec = readSpec{op: "audit.operations", use: "operations --result-
 		{"offset", "offset", "rows to skip before the page starts", kInt, false}, {"limit", "limit", "rows on the page, 1 to 100", kInt, false}},
 	table: operationsTable}
 
-var stallMinutesSpec = readSpec{op: "audit.stallminutes", use: "stall-minutes --source ID [--start T --end T | --around RECORD]", short: "Minute by minute around one episode: requests started, finished, running and running slow (a live read)",
+var stallMinutesSpec = readSpec{op: opStallMinutes, use: "stall-minutes --source ID [--start T --end T | --around RECORD]", short: "Minute by minute around one episode: requests started, finished, running and running slow (a live read)",
 	long: "The Stall minutes panel as a command: for one episode, how many requests started, finished, were running and were running as slow requests in each clock minute (UTC), from --pm minutes before it to --pm minutes after it (15 unless set). " +
 		"Give the episode as --start and --end (as 'unravis audit patterns' lists it), or --around with the record id of one slow call (from 'unravis audit slowest'; its own start and finish are the episode; one --source). " +
 		"--stall-ms is how long a request must have run to count as slow (45000 unless set). It reads at most 10 pages of 100 requests, and the view is cut at 24 hours: the answer says partial when so, and then the counts may be too low. " +
