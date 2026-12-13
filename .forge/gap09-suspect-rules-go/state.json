@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T18:50:45.604Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:7649b5e"
+          ],
+          "rev": "7649b5e08339b5aa6fdcd77bb18088e20724dbb2",
+          "at": "2026-12-13T18:50:57.508Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7649b5e"
+          ],
+          "rev": "7649b5e08339b5aa6fdcd77bb18088e20724dbb2",
+          "at": "2026-12-13T18:51:18.183Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T18:51:18.183Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/gap09-suspect-rules-go\",\"thread\":null,\"backlog\":[\"BL-610\"]}"
+    },
+    {
+      "at": "2026-12-13T18:50:57.508Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:51:18.183Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
