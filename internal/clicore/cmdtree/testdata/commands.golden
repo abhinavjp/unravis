@@ -38,6 +38,9 @@ unravis capabilities |
 unravis cases lanes | --from string, --source stringArray, --to string
 unravis cases list | --archived bool, --offset int
 unravis cases show | 
+unravis cases suspects | --from string, --source stringArray, --to string
+unravis cases timeline | --from string, --source stringArray, --to string
+unravis cases tracing | --from string, --source stringArray, --to string, --zoom string
 unravis cases | 
 unravis code run | --allow-identifiers bool, --case string, --code string, --reason string, --timeout-ms int
 unravis code types | 

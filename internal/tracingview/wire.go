@@ -26,7 +26,7 @@ type Bucket struct {
 	Count        int64     `json:"count"`
 	Errors       *int64    `json:"errors,omitempty"`
 	ClientErrors *int64    `json:"clientErrors,omitempty"`
-	TimedCount   int64     `json:"timedCount,omitempty"`
+	TimedCount   *int64    `json:"timedCount,omitempty"`
 	AvgMs        *float64  `json:"avgMs,omitempty"`
 	P50Ms        *float64  `json:"p50Ms,omitempty"`
 	P95Ms        *float64  `json:"p95Ms,omitempty"`

@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "gap09-suspect-rules-go",
+  "title": "tracingview: copy of the GAP-07 package base (why.go, wire.go), to be dropped when GAP-07 merges",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:50:45.604Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:50:45.604Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:50:45.604Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:50:45.604Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:50:45.604Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:7649b5e"
+          ],
+          "rev": "7649b5e08339b5aa6fdcd77bb18088e20724dbb2",
+          "at": "2026-12-13T18:50:57.508Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7649b5e"
+          ],
+          "rev": "7649b5e08339b5aa6fdcd77bb18088e20724dbb2",
+          "at": "2026-12-13T18:51:18.183Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T18:51:18.183Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:50:45.604Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:50:45.604Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T18:50:45.604Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "tracingview: copy of the GAP-07 package base (why.go, wire.go), to be dropped when GAP-07 merges"
+    },
+    {
+      "at": "2026-12-13T18:50:45.604Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:50:45.604Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:50:45.604Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:50:45.604Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:50:45.604Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:50:45.604Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/gap09-suspect-rules-go\",\"thread\":null,\"backlog\":[\"BL-610\"]}"
+    },
+    {
+      "at": "2026-12-13T18:50:57.508Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:51:18.183Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/gap09-suspect-rules-go",
+    "thread": null,
+    "backlog": [
+      "BL-610"
+    ]
+  }
+}

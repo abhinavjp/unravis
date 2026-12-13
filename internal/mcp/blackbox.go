@@ -37,6 +37,7 @@ const (
 	bbMaxDumps     = 50
 	bbMaxMarkers   = 100
 	bbMaxGaps      = 100
+	bbMaxRows      = 50
 	bbMaxText      = 200
 	bbCallsPerMin  = 6
 	bbListCacheTTL = 30 * time.Second
@@ -76,7 +77,7 @@ const (
 )
 
 // bbAppDoc is what the tool says about the five groups added in contract 8 (the command line help says the same).
-const bbAppDoc = "redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned. Row-level slow-log and operation lists are not part of them. A group the recorder did not read in the window has no lines."
+const bbAppDoc = "redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned. Row-level slow-log and operation lists are not part of them (blackbox_get_events serves the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group the recorder did not read in the window has no lines."
 
 // bbIISMaxSiteIDs is how many site ids the refusal of an unknown site lists.
 const bbIISMaxSiteIDs = 32
@@ -418,6 +419,54 @@ type BlackboxGap struct {
 	Cause    string    `json:"cause,omitempty"`
 }
 
+// BlackboxSlowCommand is one slow Redis command of the recording: its name, when it ran and how long it took (GAP-06). The command name is
+// reduced to a closed set by the server (else "other"); the arguments are never sent. Command is still cleaned here.
+type BlackboxSlowCommand struct {
+	RecordID   string    `json:"recordId"`
+	T          time.Time `json:"t"`
+	Command    string    `json:"command"`
+	DurationMs float64   `json:"durationMs"`
+}
+
+// BlackboxLatencySpike is one Redis latency spike (LATENCY LATEST) of one event word.
+type BlackboxLatencySpike struct {
+	RecordID string    `json:"recordId"`
+	Event    string    `json:"event"`
+	T        time.Time `json:"t"`
+	LastMs   int64     `json:"lastMs"`
+	MaxMs    int64     `json:"maxMs"`
+}
+
+// BlackboxMongoOperation is one MongoDB operation seen running for a second or more: its kind and plan word, seconds, lock wait and yields.
+// No namespace, command, filter, client or opid (the recorder clips the namespace but does not reduce it to a fixed set).
+type BlackboxMongoOperation struct {
+	RecordID  string    `json:"recordId"`
+	Op        string    `json:"op"`
+	Plan      string    `json:"plan,omitempty"`
+	Secs      int64     `json:"secs"`
+	Waiting   bool      `json:"waiting"`
+	Yields    int64     `json:"yields"`
+	FirstSeen time.Time `json:"firstSeen"`
+	LastSeen  time.Time `json:"lastSeen"`
+	Samples   int       `json:"samples"`
+}
+
+// BlackboxRowCounts are the distinct rows of each list in the window before the cap.
+type BlackboxRowCounts struct {
+	SlowCommands    int `json:"slowCommands"`
+	LatencySpikes   int `json:"latencySpikes"`
+	MongoOperations int `json:"mongoOperations"`
+}
+
+// bbRowsIn is the rows block of the series answer (internal/server/blackbox_rows.go), decoded into the allow-list structs above.
+type bbRowsIn struct {
+	SlowCommands    []BlackboxSlowCommand    `json:"slowCommands"`
+	LatencySpikes   []BlackboxLatencySpike   `json:"latencySpikes"`
+	MongoOperations []BlackboxMongoOperation `json:"mongoOperations"`
+	Counts          BlackboxRowCounts        `json:"counts"`
+	Truncated       bool                     `json:"truncated"`
+}
+
 type BlackboxMarker struct {
 	RecordID string    `json:"recordId"`
 	T        time.Time `json:"t"`
@@ -467,14 +516,17 @@ type bbSeriesIn struct {
 	} `json:"read"`
 	State     BlackboxState `json:"state"`
 	Truncated bool          `json:"truncated"`
+	Rows      *bbRowsIn     `json:"rows"`
 }
 
-// bbSeriesBody is what is sent to the series route. Width stays 0 and there is no shape.
+// bbSeriesBody is what is sent to the series route. Width stays 0 and there is no shape. Rows asks for the Redis slow commands, Redis
+// latency spikes and MongoDB operations of the window (GAP-06); only blackbox_get_events sets it.
 type bbSeriesBody struct {
 	Start  time.Time `json:"start"`
 	End    time.Time `json:"end"`
 	Points int       `json:"points"`
 	Width  int       `json:"width"`
+	Rows   bool      `json:"rows,omitempty"`
 }
 
 // cleanText strips control and format characters from a string that came from the monitored host and caps it at 200 runes.
@@ -745,8 +797,12 @@ func (b *Bridge) bbArgs(raw json.RawMessage, target any) error {
 }
 
 func (b *Bridge) bbSeriesCall(ctx context.Context, id string, start, end time.Time, points int) (*bbSeriesIn, error) {
+	return b.bbSeriesCallRows(ctx, id, start, end, points, false)
+}
+
+func (b *Bridge) bbSeriesCallRows(ctx context.Context, id string, start, end time.Time, points int, rows bool) (*bbSeriesIn, error) {
 	var in bbSeriesIn
-	body := bbSeriesBody{Start: start.UTC(), End: end.UTC(), Points: points}
+	body := bbSeriesBody{Start: start.UTC(), End: end.UTC(), Points: points, Rows: rows}
 	if err := b.bbRequest(ctx, opSeries, id, body, &in); err != nil {
 		return nil, err
 	}
@@ -892,7 +948,7 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 	if err != nil {
 		return nil, err
 	}
-	in, err := b.bbSeriesCall(ctx, target.ID, start, end, 1)
+	in, err := b.bbSeriesCallRows(ctx, target.ID, start, end, 1, true)
 	if err != nil {
 		return nil, err
 	}
@@ -928,10 +984,12 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 	for i := range events {
 		events[i].RecordID = bbEventRecID(id, events[i])
 	}
+	slowCmds, spikes, mongoOps, counts, rowsCut := bbRowsOut(id, in.Rows)
 	out := map[string]any{
+		"slowCommands": slowCmds, "latencySpikes": spikes, "mongoOperations": mongoOps, "rowCounts": counts, "rowsTruncated": rowsCut,
 		"id": id, "start": in.Start.UTC(), "end": in.End.UTC(), "eventIds": events, "dumps": dumps, "gaps": gaps, "markers": markers,
 		"hostBreaks": breaks, "state": bbCleanState(in.State), "read": bbRead(in), "timeZone": "UTC",
-		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, id, level, count), with no message text. Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id and level; a marker's recordId also reflects its detail, which is never shown, so two notes at the same instant and kind have different ids), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host.",
+		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, id, level, count), with no message text. Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id and level; a marker's recordId also reflects its detail, which is never shown, so two notes at the same instant and kind have different ids), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host. slowCommands (Redis), latencySpikes (Redis) and mongoOperations are counts, durations and fixed words only: never a command argument, key, query, namespace or client; a command or event name outside the closed set reads other. They are capped at 50 each, longest first; rowCounts is the full count and rowsTruncated says a list was cut. A MongoDB operation's recordId is made from its first sighting in the window, so it can change when the window changes. A Redis or MongoDB group that was not recorded or not read in the window gives empty lists, which is not the same as none happened: check blackbox_get_coverage.",
 	}
 	if name := b.bbNameOf(target); name != "" {
 		out["hostName"] = name
@@ -971,7 +1029,7 @@ func blackboxTools() []map[string]any {
 		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts}, processes[], gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End"), "points": map[string]any{"type": "integer", "minimum": 1, "maximum": bbMaxPoints, "description": "Number of points per line, 1 to 120 (default 60)."},
 				"groups": map[string]any{"type": "array", "items": groupItems, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return. " + bbIISLogDoc + " Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. " + bbHTTPDoc + " " + bbAppDoc + " processes adds the per-process lists."}}, "start", "end", "groups")},
-		{"blackbox_get_events", "Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end, timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind} (at most 100), hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\"}. " + common,
+		{"blackbox_get_events", "Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end, timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), slowCommands[] {recordId, t, command, durationMs} (Redis slow log, at most 50, longest first, never arguments), latencySpikes[] {recordId, event, t, lastMs, maxMs} (Redis, at most 50), mongoOperations[] {recordId, op, plan, secs, waiting, yields, firstSeen, lastSeen, samples} (MongoDB operations seen running 1 second or more, at most 50, never a namespace or query), rowCounts, rowsTruncated, dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind} (at most 100), hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\"}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End")}, "start", "end")},
 		{"blackbox_get_facts", "Live query. The server facts of one Blackbox, named by id or host: the newest reading in a window of at most 24 hours, and what changed between the readings (the server restarted, a restart is waiting, a service stopped or started, a certificate came or went, the .NET, IIS, SQL or OS version or the time zone changed). The recorder reads the facts once an hour and nothing new is collected, so a window of under two hours may hold one reading or none. Answer: id, hostName, start, end, timeZone, readings, latest {t, os, iis, zone, dotNetRelease, pendingReboot, bootTime, sql[] {instance, version}, services[] {name, state, start}, certificates[] {id, notAfter, daysLeft, state}, unread[]} (null when no reading is in the window), changes[] {recordId, t, what, name, from, to} (at most 200), changesMore, state, read, note. what is one of boot-time, pending-reboot, os, iis, time-zone, dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added, certificate-removed. A certificate is given by the first 8 characters of its fingerprint, its end date, the days left (negative once it ended) and a state (ok, ends-soon within 30 days, expired); the subject is never returned. Only the services of the stack are listed (IIS, SQL Server, Redis, MongoDB, Salt minion, the recorder, DTC). unread names the questions the recorder could not answer (for example access denied). " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T00:00:00Z\",\"end\":\"2026-12-02T00:00:00Z\"}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End")}, "start", "end")},
