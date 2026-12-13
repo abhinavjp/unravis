@@ -80,3 +80,25 @@ func TestStatusTextShowsTheSQLNote(t *testing.T) {
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }
+
+func TestBL1111EnableSQLNotInstalledMessage(t *testing.T) {
+	const wantMsg = "The SQL service (UnravisBlackboxSql) is not installed here. Run install-sql first, from an administrator PowerShell."
+	g := portableSQLRig(t)
+
+	c, out, errs := g.do("enable-sql")
+	if c == 0 {
+		t.Fatalf("expected non-zero exit, got 0 out=%q err=%q", out, errs)
+	}
+	if strings.TrimSpace(errs) != wantMsg {
+		t.Fatalf("text err = %q, want %q", strings.TrimSpace(errs), wantMsg)
+	}
+
+	c, out, errs = g.do("enable-sql", "--json")
+	if c == 0 {
+		t.Fatalf("expected non-zero exit for --json, got 0 out=%q err=%q", out, errs)
+	}
+	got := jsonAnswer(t, out)
+	if got["ok"] != false || got["reason"] != "not-installed" || got["message"] != wantMsg {
+		t.Fatalf("json = %v, want ok=false reason=not-installed message=%q", got, wantMsg)
+	}
+}

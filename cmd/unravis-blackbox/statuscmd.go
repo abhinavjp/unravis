@@ -92,6 +92,9 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	if doc.FreePercent != nil {
 		fields["freePercent"] = *doc.FreePercent
 	}
+	if next := statusNext(state); next != "" {
+		fields["next"] = next
+	}
 	line := statusText(fields, doc, sql)
 	if notice != "" {
 		line += "\n" + notice
@@ -197,6 +200,16 @@ func recorderState(st blackbox.SvcState, err error, last *time.Time, now time.Ti
 	return blackbox.StateRunning
 }
 
+func statusNext(state string) string {
+	switch state {
+	case "stopped":
+		return `start it with "unravis-blackbox start" from an administrator PowerShell, or press Start in Check this PC in Unravis.`
+	case "not-installed":
+		return `install it with "unravis-blackbox install" from an administrator PowerShell, or use Install on the This PC page in Unravis.`
+	}
+	return ""
+}
+
 func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords) string {
 	when := func(t *time.Time) string {
 		if t == nil {
@@ -219,6 +232,9 @@ func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords)
 	}
 	if sql.Note != "" {
 		lines = append(lines, "SQL note: "+sql.Note)
+	}
+	if next := statusNext(fmt.Sprint(f["state"])); next != "" {
+		lines = append(lines, "Next: "+next)
 	}
 	return strings.Join(lines, "\n")
 }
