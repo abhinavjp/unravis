@@ -166,8 +166,9 @@ function Invoke-ScenarioR05Group {
         # BL-1103: status --json must carry stoppedAt/stoppedReason and a Next sentence naming the time,
         # and doctor --json must report host-service reason 'stopped' with facts.stoppedAt.
         $statusJson = (Get-StatusJsonSafe -BinaryPath $Context.BinaryPath -EvidenceDir $evDir -Label 'status-json-while-stopped').Json
-        $hasStatusStoppedAt = ($null -ne $statusJson) -and (-not [string]::IsNullOrWhiteSpace([string]$statusJson.stoppedAt))
-        $hasStatusStoppedReason = ($null -ne $statusJson) -and (-not [string]::IsNullOrWhiteSpace([string]$statusJson.stoppedReason))
+        $stoppedAtParsed = [DateTime]::MinValue
+        $hasStatusStoppedAt = ($null -ne $statusJson) -and [DateTime]::TryParse([string]$statusJson.stoppedAt, [ref]$stoppedAtParsed) -and (([DateTime]::UtcNow - $stoppedAtParsed.ToUniversalTime()).TotalMinutes -lt 10) -and (([DateTime]::UtcNow - $stoppedAtParsed.ToUniversalTime()).TotalMinutes -gt -1)
+        $hasStatusStoppedReason = ($null -ne $statusJson) -and ([string]$statusJson.stoppedReason -eq 'stopped')
         $hasNextTime = ($null -ne $statusJson) -and ([string]$statusJson.next -match '\d{4}-\d{2}-\d{2} \d{2}:\d{2}')
 
         $doctorCmd = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('doctor', '--json') -EvidenceDir $evDir -Label 'doctor-while-stopped'

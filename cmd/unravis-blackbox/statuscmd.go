@@ -103,7 +103,8 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	}
 	var stoppedAt *time.Time
 	var stoppedReason string
-	if state == "stopped" {
+	// Only a service that is plainly stopped carries a stop time; a start that failed after an earlier stop must not claim that old stop.
+	if svcErr == nil && svc == blackbox.SvcStopped {
 		if run, ok := mr.Manifest.LatestRun(); ok && run.Stop != nil && !run.Stop.IsZero() {
 			t := run.Stop.UTC()
 			stoppedAt = &t
