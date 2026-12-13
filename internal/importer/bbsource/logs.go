@@ -5,16 +5,19 @@ import (
 	"strconv"
 	"time"
 
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/clock"
 	"api-audit-explorer/internal/evidence"
 	"api-audit-explorer/internal/importer"
+	"api-audit-explorer/internal/importer/iis"
 	"api-audit-explorer/internal/importer/sqlserver"
 	"api-audit-explorer/internal/importer/wincsv"
 )
 
 // The event log, SQL log and dump groups of a sample. Each is a list of counted, fixed-word entries the recorder wrote
-// (internal/blackbox/events.go, sqllog.go, dumps.go): numbers and enums only. No message text, no provider name, no login,
-// no host name, no path and no dump file name is read.
+// (internal/blackbox/events.go, sqllog.go, dumps.go): numbers and enums only. No message text, no login, no host name, no path and
+// no dump file name is read. An event entry's provider is a fixed numeric code; its name and one-line meaning are looked up in the
+// recorder's own table (internal/blackbox/events_providers.go), never text from the host.
 
 // Event kinds of these groups. The first four are the kinds the Windows event and SQL Server importers already use, so a
 // lane that holds both reads the same; the last is new.
@@ -37,11 +40,13 @@ const maxLogEntries = 256 // per group and sample
 const errLoginFailed = 18456
 
 type winEventEntry struct {
-	Channel uint8     `json:"channel"`
-	EventID uint32    `json:"eventId"`
-	Level   uint8     `json:"level"`
-	Count   uint32    `json:"count"`
-	T       time.Time `json:"t"`
+	Channel uint8 `json:"channel"`
+	// Provider is the recorder's fixed provider code; 0 (absent) on recordings made before the code existed.
+	Provider uint8     `json:"provider"`
+	EventID  uint32    `json:"eventId"`
+	Level    uint8     `json:"level"`
+	Count    uint32    `json:"count"`
+	T        time.Time `json:"t"`
 }
 
 type sqlLogEntry struct {
@@ -152,7 +157,25 @@ func logEvents(l *line, t time.Time, no int64, opts importer.Options, host strin
 				nt.damaged = true
 				continue
 			}
-			e := mk(KindWinEvent, idxLogEvents+i, at, map[string]string{"log": log, "id": strconv.FormatUint(uint64(x.EventID), 10)})
+			attrs := map[string]string{"log": log, "id": strconv.FormatUint(uint64(x.EventID), 10)}
+			kind := KindWinEvent
+			if name := blackbox.EventProviderName(x.Provider); name != "" {
+				// The provider keeps two providers' same id apart (storvsc 129, a storage reset, against Time-Service 129, a time
+				// source failure), and a WAS entry becomes the application pool kind the Windows event importer gives it.
+				attrs["provider"] = name
+				if m := blackbox.EventMeaning(x.Provider, x.EventID); m != "" {
+					attrs["meaning"] = m
+				}
+				if k, extra, ok := iis.ClassifyWAS(name, int(x.EventID)); ok {
+					kind = k
+					for key, v := range extra {
+						attrs[key] = v
+					}
+				}
+			} else {
+				nt.noProvider = true // an older line, or a code this build does not know
+			}
+			e := mk(kind, idxLogEvents+i, at, attrs)
 			e.Severity, e.Value, e.Unit = winLevelSeverity(x.Level), count(x.Count), "count"
 			evs = append(evs, e)
 		}
