@@ -80,6 +80,7 @@ var patternsTools = map[string]string{
 // reasons are the screen's, with the screen's checks (master key lock, a case with its own key locked, an unknown id). Nothing is changed.
 var caseReadTools = map[string]string{
 	"cases.lanes": "cases_lanes", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline",
+	"cases.health": "cases_health", "cases.verify": "cases_health",
 }
 
 // callTools maps the call trace operation (GAP-08, BL-610) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own
