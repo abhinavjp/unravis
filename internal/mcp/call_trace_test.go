@@ -275,7 +275,7 @@ func TestCallTraceFailuresAreFixedTexts(t *testing.T) {
 			t.Errorf("status %d reason %q: err=%v code=%q, want %s", c.status, c.reason, err, Code(err), c.code)
 			continue
 		}
-		if strings.Contains(err.Error(), "PLANTED-ERROR-TEXT") || strings.Contains(err.Error(), "/var/secret") {
+		if strings.Contains(err.Error(), "PLANTED-ERROR-TEXT") || strings.Contains(err.Error(), "/var/secret") { // winok: planted text compared as a string, never opened as a path
 			t.Errorf("status %d: the error repeats what the dashboard wrote: %v", c.status, err)
 		}
 	}
