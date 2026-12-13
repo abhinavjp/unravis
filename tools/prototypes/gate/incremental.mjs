@@ -24,6 +24,44 @@ export async function gateCodeHash(slug, gate, base = here) {
   return sha256(parts.join('\n'));
 }
 
+// What can change a CAPTURED state (its pictures, its structural diffs, which deviations cover it): the capture path. Report-side code only
+// decides how results are shown, checked and reused, so editing it must not throw away eleven thousand captures. A new file in gate/ is in the
+// capture path until it is named here: the safe side. deps.mjs stays in the hash because a wrong classification would reuse a stale state.
+const REPORT_SIDE = new Set(['report.mjs', 'verdicts.mjs', 'incremental.mjs']);
+
+// A deviation as the capture sees it: scope, kinds, pattern, alias, after, limit, everything and any other field decide whether a picture check
+// runs, so they are in. `approved` and `note` are only read by the report side (deviations.mjs summary, verdicts.mjs readiness): flipping them
+// is a decision, not a different capture.
+export function captureView(deviations) {
+  const view = (value) => {
+    if (typeof value === 'function') return 'fn:' + String(value);
+    if (value instanceof RegExp) return 're:' + String(value);
+    if (Array.isArray(value)) return value.map(view);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, view(value[key])]));
+    return value;
+  };
+  return (deviations ?? []).map((entry) => { const { approved, note, ...rest } = entry ?? {}; return view(rest); });
+}
+
+export async function captureCodeHash(slug, gate, base = here) {
+  const parts = [];
+  for (const folder of ['gate', 'gates/' + slug]) {
+    let names = [];
+    try { names = (await readdir(new URL(folder + '/', base))).filter((name) => name.endsWith('.mjs')).sort(); } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    for (const name of names) {
+      if (folder === 'gate' && REPORT_SIDE.has(name)) continue;
+      if (folder !== 'gate' && name === 'deviations.mjs') continue; // hashed as data below
+      parts.push(folder + '/' + name + ':' + sha256(await readFile(new URL(folder + '/' + name, base))));
+    }
+  }
+  parts.push('fidelity-gate.mjs:' + sha256(await readFile(new URL('fidelity-gate.mjs', base))));
+  parts.push('hooks:' + sha256(JSON.stringify(gate?.hooks ?? null, (_, value) => typeof value === 'function' ? String(value) : value)));
+  parts.push('deviations:' + sha256(JSON.stringify(captureView(gate?.deviations))));
+  return sha256(parts.join('\n'));
+}
+
 const no = (reason) => ({ ok: false, reason });
 
 // The checks both questions share: a complete, clean comparison of this gate, made with this prototype. null means all of them hold.
@@ -49,16 +87,29 @@ function cleanProblem(report) {
   return null;
 }
 
-// May a recapture be SKIPPED? Only when every fact that could change a built-side result is proven the same.
-export function evaluateBaseline({ report, verdicts, slug, protoSha256, gateCodeHash: codeHash }) {
+// May a recapture be SKIPPED, and for which states? The baseline as a whole must be a complete comparison of this gate for THIS prototype, made by
+// the same capture code from a clean build. It does NOT have to be clean: a state is reused one by one (stateReusable below), so FAIL, MISSING and
+// the like are simply recaptured and never supplied. (A changed prototype still means a full run: proving each state's own prototype side is
+// unchanged needs the per-state prototype proof, which is not built yet.)
+export function evaluateBaseline({ report, verdicts, slug, protoSha256, captureCodeHash: codeHash }) {
   const problem = baselineProblem({ report, verdicts, slug, protoSha256 });
   if (problem) return no(problem);
-  if (report.gateCodeHash !== codeHash) return no('gate code changed since the baseline');
-  const unclean = cleanProblem(report);
-  if (unclean) return no(unclean);
+  if (!report.captureCodeHash || report.captureCodeHash !== codeHash) return no('capture code changed since the baseline');
   // A build from uncommitted files cannot be named by a commit, so no later git diff can say what changed since it.
   if (report.builtDirty !== false) return no('baseline was built from a dirty working tree (or does not say)');
+  if (report.stateSeal !== stateSeal(report.states)) return no('baseline states do not match their seal');
   return { ok: true, reason: '' };
+}
+
+// A digest of the states exactly as recorded, written with the report and checked before any reuse. It catches a report edited or truncated after the
+// run; it cannot stop someone who rewrites report and seal together, which is why takeReused also checks every picture file against its recorded hash.
+export const stateSeal = (states) => digest((states ?? []).map(({ id, theme, viewport, status, diffs, protoHash, builtHash, pairHash }) =>
+  [id, theme, viewport, status, diffs, protoHash, builtHash, pairHash]));
+
+// One baseline state may be handed to a new run only if it was a complete, clean result by itself.
+export function stateReusable(old) {
+  return !!old && old.status === 'PASS' && Array.isArray(old.diffs) && !old.diffs.some(({ severity }) => severity === 'FAIL') &&
+    !!old.pairHash && !!old.builtHash && !!old.protoHash && !!old.shots && typeof old.shots === 'object';
 }
 
 // May a reviewed verdict be CARRIED onto a freshly captured pair? A carry never skips a recapture, so the gate code and the build
@@ -124,8 +175,9 @@ export function reusePlan({ baselineReport, plan, jobs }) {
   const prior = new Map(baselineReport.states.map((state) => [verdictKey(state), state]));
   return jobs.map(({ state, theme, viewport }) => {
     const old = prior.get(verdictKey({ id: state.id, theme, viewport }));
-    const wanted = { screenId: state.signature.screenId, kind: state.kind, fixture: { ...state.fixture, theme }, path: state.path };
-    return old && !screenAffected(plan, wanted.screenId) && stateDigest(old) === stateDigest(wanted) ? old : null;
+    // The recorded fixture is the enumerated one without the theme (the theme is part of the key above), so compare it as it is.
+    const wanted = { screenId: state.signature.screenId, kind: state.kind, fixture: state.fixture, path: state.path };
+    return stateReusable(old) && !screenAffected(plan, wanted.screenId) && stateDigest(old) === stateDigest(wanted) ? old : null;
   });
 }
 
