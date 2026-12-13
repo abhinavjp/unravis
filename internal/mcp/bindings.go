@@ -186,6 +186,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"items": array(of(ServerItem{}))}
 	case "servers_browse":
 		return map[string]any{"files": array(of(ServerFile{}))}
+	case "servers_check":
+		return map[string]any{"host": nullable(of(ServerCheckHost{})), "folders": array(of(ServerCheckFolder{})), "recorder": nullable(of(ServerCheckRecorder{}))}
 	case "servers_plan":
 		return map[string]any{"files": array(of(ServerFile{})), "skipped": array(of(ServerSkipped{})), "limits": of(ServerLimits{})}
 	case "ops_blackbox", "ops_coverage", "ops_case", "ops_audit", "ops_live", "logs_list", "logs_tail", "logs_search", "diag_status", "diag_bundle":
@@ -204,6 +206,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"counts": nullable(of(SuspectCounts{})), "timeline": nullable(of(TimelineInfo{})), "rows": array(of(TimelineRow{})),
 			"sources":     array(strictObject(map[string]any{"sourceId": stringSchema(), "label": stringSchema(), "noFile": map[string]any{"type": "boolean"}, "capped": map[string]any{"type": "boolean"}}, "sourceId", "label", "noFile", "capped")),
 			"sourceNotes": array(of(LaneSourceNote{})), "warnings": array(stringSchema())}
+	case "cases_health":
+		return map[string]any{"runs": array(of(CaseHealthRun{})), "verify": nullable(of(CaseVerify{}))}
 	case "audit_get_source_coverage":
 		return map[string]any{"coverageRows": array(of(SourceCoverageRow{})), "fieldPaths": array(of(SourceFieldPath{})), "schemaFields": array(of(SourceSchemaField{})),
 			"sectionErrors": array(of(SourceSectionError{})), "sections": array(stringSchema())}

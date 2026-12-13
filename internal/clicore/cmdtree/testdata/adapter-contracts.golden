@@ -32,12 +32,14 @@ operation blackbox.series | Downsampled host measurements of one Blackbox for a 
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
+operation cases.health | Live query.
 operation cases.lanes | Live query.
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources and the history (kind and...
 operation cases.suspects | Live query.
 operation cases.timeline | Live query.
 operation cases.tracing | Live query.
+operation cases.verify | Live query.
 operation code.run | Run one script in the app's code mode, in its sandbox, over the same read tools as the app's window, and re...
 operation code.types | Print what a code-mode script can use: the TypeScript typings of its tools, the hash of the tool list they ...
 operation connections.forget.plan | Says whether a saved connection of that kind has that name, and removes nothing (applied is always false).
@@ -63,6 +65,7 @@ operation ops.logs.search | Find the newest lines of one log on this server, the
 operation ops.logs.tail | Show the newest lines of one log on this server, the administrator-only audit logs included, oldest first, ...
 operation ops.version | Say which version of the ops reader this is, its fixed caps and load limits, and the verbs it has.
 operation schema | List the operations, or describe one: its input, output and errors.
+operation servers.audit.verify | Check the hash chain of the Servers audit log on this PC: every connect, list, browse, plan, pull and refus...
 operation servers.browse | The files of one folder of a server: name, size in bytes and write time.
 operation servers.list | Every server saved in the Servers screen: name, host, how it is reached (route, transports, Salt machine id...
 operation servers.plan | Plans a pull of one saved folder without doing it: which files a pull would copy, which it would skip and w...
@@ -70,6 +73,7 @@ operation servers.pull | Starts a pull: copies the files of one saved folder of 
 operation servers.pull.discard | Asks the app to stop a running pull, as the Stop button does.
 operation servers.pull.status | Reads one pull of a saved server from the app: its state, its progress and, when it has ended, the outcome ...
 operation servers.pulls | Lists the pulls of one saved server that the app has run since it was started, newest first (at most 30).
+operation servers.test | The Test of one saved server, as the Servers screen does it: sign in with the saved sign-in, read what the ...
 operation sources.aireadable.list | List the saved MongoDB links by id and label and say which are marked AI-readable, with the marked database...
 operation sources.aireadable.mark | Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one database, one collection a...
 operation sources.aireadable.unmark | Take the AI-readable mark away from one saved MongoDB link, so the AI reader is refused for it.
@@ -123,6 +127,7 @@ native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e
 native ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
 native ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
+native servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
 native servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
 native servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
 native servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693f09ac0
@@ -130,6 +135,7 @@ native servers.pull | 35eabade45645928611864da41323f25b18ae170c69dc058b5eda5f02e
 native servers.pull.discard | dc19714c73c3da9af348d7fb217a05ed50b96785e19c2d49ca9f8fc41e6995ba
 native servers.pull.status | 69a9379587681ca19165f3bfde51d4c91da0defaf784b0cf0393b20ce170a45e
 native servers.pulls | 7902a7c78fd9ca2afeefb6dd4afd41c6f5a41be12d537e8f48a689ea6f7d2c93
+native servers.test | 1511edaed320218c6710bcfa9f34cfd3da0ec0bae376e0ada2a5086467e6c132
 native sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
 native sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
@@ -171,12 +177,14 @@ schema blackbox.series | 48a86150b9b6e96561853613491f222930cd292a297707d162df972
 schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+schema cases.health | f1531d90048f477acc99322b6a07f1a9984e9fcd250a37307989be5f5d1b225d
 schema cases.lanes | ac29252d09de0e98c0653220f81c28c40e796251e0b5a7510061bf747f93e017
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
 schema cases.suspects | 864a3bdfdea3368a588bdd955cee2cdc831f5386814aad67af8b6b97b50d87d6
 schema cases.timeline | a6ae38e5d639517784a4478a58e4402946c5235462b1f8c7e44168acba1c045f
 schema cases.tracing | 4826fe4753c1a408a891029ad9c880383bb7d70b0c42c4081f12d4246c1a2e6c
+schema cases.verify | 144b3de7bd6d445060acef45003d6abb3ef948cebc73ebdad0fc8ba7e61dcb4b
 schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
 schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
@@ -202,6 +210,7 @@ schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e
 schema ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
 schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
+schema servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
 schema servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
 schema servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
 schema servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693f09ac0
@@ -209,6 +218,7 @@ schema servers.pull | 35eabade45645928611864da41323f25b18ae170c69dc058b5eda5f02e
 schema servers.pull.discard | dc19714c73c3da9af348d7fb217a05ed50b96785e19c2d49ca9f8fc41e6995ba
 schema servers.pull.status | 69a9379587681ca19165f3bfde51d4c91da0defaf784b0cf0393b20ce170a45e
 schema servers.pulls | 7902a7c78fd9ca2afeefb6dd4afd41c6f5a41be12d537e8f48a689ea6f7d2c93
+schema servers.test | 1511edaed320218c6710bcfa9f34cfd3da0ec0bae376e0ada2a5086467e6c132
 schema sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
 schema sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
@@ -259,6 +269,8 @@ matrix cases.lanes | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.tracing | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.timeline | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.health | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.verify | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix doctor | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix app.status | gui=n/a human=allow auto=allow mcp=deny sandbox=deny tool=
 matrix app.start | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -305,6 +317,8 @@ matrix connections.save | gui=allow human=deny auto=deny mcp=deny sandbox=deny t
 matrix servers.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.browse | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.test | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.audit.verify | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.pull | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.pulls | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.pull.status | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -369,12 +383,14 @@ command blackbox.series | unravis blackbox series
 command blackbox.status | unravis blackbox status
 command call.trace | unravis call trace
 command capabilities | unravis capabilities
+command cases.health | unravis cases health
 command cases.lanes | unravis cases lanes
 command cases.list | unravis cases list
 command cases.show | unravis cases show
 command cases.suspects | unravis cases suspects
 command cases.timeline | unravis cases timeline
 command cases.tracing | unravis cases tracing
+command cases.verify | unravis cases verify
 command code.run | unravis code run
 command code.types | unravis code types
 command connections.forget.plan | unravis connections forget
@@ -400,6 +416,7 @@ command ops.logs.search | unravis ops logs search
 command ops.logs.tail | unravis ops logs tail
 command ops.version | unravis ops version
 command schema | unravis schema
+command servers.audit.verify | unravis servers audit-verify
 command servers.browse | unravis servers browse
 command servers.list | unravis servers list
 command servers.plan | unravis servers plan
@@ -407,6 +424,7 @@ command servers.pull | unravis servers pull
 command servers.pull.discard | unravis servers pull-discard
 command servers.pull.status | unravis servers pull-status
 command servers.pulls | unravis servers pulls
+command servers.test | unravis servers test
 command sources.aireadable.list | unravis sources ai-readable list
 command sources.aireadable.mark | unravis sources ai-readable mark
 command sources.aireadable.unmark | unravis sources ai-readable unmark

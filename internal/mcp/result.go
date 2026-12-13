@@ -237,6 +237,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
 		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
 	},
+	"cases_health": {
+		rows:      "runs",
+		untrusted: []string{"runs[].label", "runs[].kind", "runs[].version", "runs[].findings[].title", "runs[].findings[].summary", "runs[].findings[].why", "runs[].findings[].id", "verify.reason", "verify.phase"},
+		stable:    []string{"id", "view", "runs", "verify", "truncated", "note"},
+		hint:      "fewer runs cannot be returned: the newest 50 are kept",
+	},
 	"cases_show": {
 		rows:      "history",
 		untrusted: []string{"title", "history[].kind"},
@@ -277,6 +283,11 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"dir", "files[].name"},
 		stable:    []string{"id", "machine", "dir", "files", "total", "truncated", "note"},
 		hint:      "browse a narrower folder",
+	},
+	"servers_check": {
+		rows:      "folders",
+		untrusted: []string{"host.description", "host.os", "recorder.version", "recorder.state", "recorder.run", "folders[].kind"},
+		stable:    []string{"check", "note"},
 	},
 	"servers_plan": {
 		rows:      "files",

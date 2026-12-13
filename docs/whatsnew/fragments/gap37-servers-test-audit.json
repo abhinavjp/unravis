@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Test servers and check their audit log",
+  "highlights": [
+    {
+      "label": "Server test and audit check on the command line",
+      "text": "unravis servers test --id ID signs in to a saved server and says what it found, or why it does not answer. unravis servers audit-verify says whether the Servers audit log is intact. Both are also an AI tool and a Code mode function, and neither copies or changes anything on the server."
+    }
+  ],
+  "changes": [
+    "New: unravis servers test and unravis servers audit-verify, the AI tool servers_check and the Code mode function unravis.servers_check."
+  ]
+}

@@ -40,12 +40,14 @@ unravis blackbox |
 unravis call trace | --case string, --record string, --source string, --window int
 unravis call | 
 unravis capabilities | 
+unravis cases health | 
 unravis cases lanes | --from string, --source stringArray, --to string
 unravis cases list | --archived bool, --offset int
 unravis cases show | 
 unravis cases suspects | --from string, --source stringArray, --to string
 unravis cases timeline | --from string, --source stringArray, --to string
 unravis cases tracing | --from string, --source stringArray, --to string, --zoom string
+unravis cases verify | 
 unravis cases | 
 unravis code run | --allow-identifiers bool, --case string, --code string, --reason string, --timeout-ms int
 unravis code types | 
@@ -82,6 +84,7 @@ unravis ops logs |
 unravis ops version | 
 unravis ops | 
 unravis schema | 
+unravis servers audit-verify | 
 unravis servers browse | --dir string, --id string, --machine string
 unravis servers list | 
 unravis servers plan | --dir string, --id string, --kind string, --machine string, --pattern string, --since-hours int
@@ -89,6 +92,7 @@ unravis servers pull | --dir string, --fresh bool, --id string, --kind string, -
 unravis servers pull-discard | --id string, --job string, --yes bool
 unravis servers pull-status | --id string, --job string
 unravis servers pulls | --id string
+unravis servers test | --id string, --machine string
 unravis servers | 
 unravis sources ai-readable list | 
 unravis sources ai-readable mark | --collection string, --database string, --ops stringSlice, --source string

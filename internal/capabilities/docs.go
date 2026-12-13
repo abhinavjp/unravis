@@ -270,6 +270,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
+	"servers_check": {
+		Summary: "Two checks of the Servers screen. check connection: the Test button for one saved server (sign in, read the host details, list each saved folder, ask the recorder for its status), which says why a server does not answer. check audit: whether the hash chain of the Servers audit log is intact, with the first bad line when it is not; no server is asked. Nothing is copied or changed on the server.",
+		Needs:   []string{"app", "servers"},
+		Example: `{"check":"connection","id":"srv-000000000000000000000000"}`,
+		Limits:  []string{"a connection check writes its connect to the Servers audit log like any other Servers read", "at most 6 Servers calls a minute, one at a time", "a broken audit chain is an answer (ok false), not an error"},
+		Refuses: []string{"sign-in secrets, user names, host keys, addresses, folder paths and driver text; an AI host with a limited grant"},
+	},
 	"cases_list": {
 		Summary: "List the saved cases as the Cases home does: id, title, made and closed times in UTC, size, number of imports and flags (own key, key locked, archived, working copy missing, untrusted folder), with the erase notices. archived true lists the archived cases, 50 to a page.",
 		Needs:   []string{"app", "cases"},
@@ -297,6 +304,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","view":"suspects","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
 		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 240 bars per lane, 200 timeline rows and 26 suspects (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"event records, payloads, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key (the reason is said in plain words)"},
+	},
+	"cases_health": {
+		Summary: "Read the saved database health runs of one case (view health, the default: when, SQL Server or MongoDB, the overall state, and each check's title, status and plain summary, newest first) or the state of the case's file check (view verify: idle, running with phase and percent, done, failed or stopped, and whether a passed check still stands). Answers: was the database healthy when this case's data was read, and was the case file checked. An empty list means nothing was checked, not healthy. It never starts a health run or a file check.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","view":"health"}`,
+		Limits:  []string{"read-only: starting a health run or a file check stays in the app", "at most 50 runs and 40 checks per run (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"finding tables, raw reports, host names, query text, folder paths, file names and case keys; a case locked by the master key or its own key (the reason is said in plain words)"},
 	},
 	"audit_get_source_coverage": {
 		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
@@ -702,6 +716,18 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids", "at most 200 rows"},
 		Refuses: []string{"event records, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
 	},
+	"cases health": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases health <case-id> -o json",
+		Limits:  []string{"at most 50 runs and 40 checks per run"},
+		Refuses: []string{"finding tables, host names, query text, case keys and folder paths; starting a health run (it stays in the app)"},
+	},
+	"cases verify": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases verify <case-id> -o json",
+		Limits:  []string{"reads the state only"},
+		Refuses: []string{"starting a file check, file names, folder paths and case keys"},
+	},
 	"code run": {
 		Needs:   []string{"case", "code_mode_on", "cli_window"},
 		Example: "unravis code run my-script.ts --reason \"first look\" -o json",
@@ -759,6 +785,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
 		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers test": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers test --id <server-id> -o json",
+		Limits:  []string{"nothing is copied or changed on the server; the connect is written to the Servers audit log", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"sign-in secrets, user names, host keys, addresses, folder paths and driver text"},
+	},
+	"servers audit-verify": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers audit-verify -o json",
+		Limits:  []string{"reads the log file of this PC and asks no server", "a broken chain is answered with ok false, not an error"},
+		Refuses: []string{"editing or repairing the log"},
 	},
 	"sources show": {
 		Needs:   []string{"sources"},

@@ -59,6 +59,9 @@ var serversTools = map[string]string{
 	"servers.list":   "servers_list",
 	"servers.browse": "servers_browse",
 	"servers.plan":   "servers_plan",
+	// GAP-37 (BL-834): the Test button of a saved server and the check of the Servers audit log chain run one tool; the verb names the check.
+	"servers.test":         "servers_check",
+	"servers.audit.verify": "servers_check",
 }
 
 // sourcesTools maps the two source-detail operations (GAP-12, BL-951) to the one MCP tool they run on the owner's bridge. The tool asks the
@@ -90,6 +93,7 @@ var rollupDeadlineOps = map[string]bool{"audit.daily": true, "audit.hourgrid": t
 // reasons are the screen's, with the screen's checks (master key lock, a case with its own key locked, an unknown id). Nothing is changed.
 var caseReadTools = map[string]string{
 	"cases.lanes": "cases_lanes", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline",
+	"cases.health": "cases_health", "cases.verify": "cases_health",
 }
 
 // callTools maps the call trace operation (GAP-08, BL-610) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own
@@ -312,7 +316,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if rollupDeadlineOps[req.Op] {

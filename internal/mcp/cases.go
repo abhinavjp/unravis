@@ -54,6 +54,8 @@ type csOp int
 const (
 	csOpList csOp = iota + 1
 	csOpShow
+	csOpHealth
+	csOpVerify
 )
 
 // csPath builds the exact path of an operation. The id is checked first; the list takes an optional archived page. The result is parsed
@@ -75,6 +77,11 @@ func csPath(op csOp, id string, archived bool, offset int) (string, error) {
 			return "", badCaseID()
 		}
 		want += "/" + id
+	case csOpHealth, csOpVerify:
+		if !csIDPattern.MatchString(id) {
+			return "", badCaseID()
+		}
+		want += "/" + id + map[csOp]string{csOpHealth: "/health", csOpVerify: "/verify"}[op]
 	default:
 		return "", coded(CodeInternal, "case operation is not allowed")
 	}
@@ -417,5 +424,5 @@ func casesTools() []map[string]any {
 	for _, d := range defs {
 		out = append(out, map[string]any{"name": d.name, "description": d.description, "inputSchema": d.schema, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}})
 	}
-	return append(out, clLanesTool(), clTimelineTool())
+	return append(out, clLanesTool(), clTimelineTool(), clHealthTool())
 }

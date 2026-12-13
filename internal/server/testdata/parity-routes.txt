@@ -75,7 +75,7 @@ PUT /api/cases/{id}/environments	ui-only	undecided, no plan item yet
 GET /api/cases/{id}/events	planned	OPS-14
 POST /api/cases/{id}/export	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/free	ui-only	undecided, no plan item yet
-GET /api/cases/{id}/health	ui-only	undecided, no plan item yet
+GET /api/cases/{id}/health	cli	cases.health
 POST /api/cases/{id}/health/run	ui-only	undecided, no plan item yet
 GET /api/cases/{id}/imports	planned	OPS-12
 POST /api/cases/{id}/imports	planned	OPS-12
@@ -119,7 +119,7 @@ POST /api/cases/{id}/suspects	cli	cases.suspects
 POST /api/cases/{id}/timeline	cli	cases.timeline
 POST /api/cases/{id}/tracing	cli	cases.lanes
 DELETE /api/cases/{id}/verify	ui-only	undecided, no plan item yet
-GET /api/cases/{id}/verify	ui-only	undecided, no plan item yet
+GET /api/cases/{id}/verify	cli	cases.verify
 POST /api/cases/{id}/verify	ui-only	undecided, no plan item yet
 GET /api/cases/{id}/views	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/views	ui-only	undecided, no plan item yet
@@ -211,7 +211,7 @@ GET /api/session-proof	ui-only	window or tray only
 DELETE /api/servers/{id}	ui-only	window only, saved server and its secret
 DELETE /api/servers/{id}/pulls/{job}	cli	servers.pull.discard
 GET /api/servers	cli	servers.list
-GET /api/servers/audit/verify	ui-only	window only, checks the audit chain
+GET /api/servers/audit/verify	cli	servers.audit.verify
 GET /api/servers/{id}/pulls	cli	servers.pulls
 GET /api/servers/{id}/pulls/{job}	cli	servers.pull.status
 GET /api/servers/{id}/pulls/{job}/files/{name}	ui-only	window only, hands one pulled file to the case import; a file can be 512 MiB and the command line answer is capped at 16 MiB, so fetching a file to disk is a remainder of BL-955 (the pulled files are already scrubbed and listed by servers pull-status)
@@ -224,7 +224,7 @@ GET /api/servers/{id}/blackbox/config-history	ui-only	window only, holds a secre
 POST /api/servers/{id}/plan	cli	servers.plan
 POST /api/servers/{id}/pulls	cli	servers.pull
 POST /api/servers/{id}/replace-key	ui-only	window only, host key replacement
-POST /api/servers/{id}/test	ui-only	holds a secret
+POST /api/servers/{id}/test	cli	servers.test
 POST /api/servers/{id}/sources	ui-only	holds a secret
 POST /api/servers/{id}/machines	ui-only	holds a secret
 PUT /api/servers/{id}/secret	ui-only	holds a secret
