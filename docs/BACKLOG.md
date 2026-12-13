@@ -1417,11 +1417,11 @@ Owner words: "Wherever UI is missing, complete the UI. Wherever UI is partly don
 
 #### Parked after rc.91 (owner verified the doctor 13 Dec 2026 18:39 UTC, cmsg_0154i2a1DFEjyop1DCimMhQMWBXs3Ew6LPLY858AwZmp2J)
 
-nachi verified the built Blackbox doctor in the UI and in the CLI, MCP and Code Mode on 13 Dec 2026 18:39 UTC: "the doctor in UI and CLI, MCP and Code Mode works properly as expected." (message id `cmsg_0154i2a1DFEjyop1DCimMhQMWBXs3Ew6LPLY858AwZmp2J`). This does not cover any item below; nothing below is built or merged, and no work is in progress.
+nachi verified the built Blackbox doctor in the UI and in the CLI, MCP and Code Mode on 13 Dec 2026 18:39 UTC: "the doctor in UI and CLI, MCP and Code Mode works properly as expected." (message id `cmsg_0154i2a1DFEjyop1DCimMhQMWBXs3Ew6LPLY858AwZmp2J`). This does not cover any item below; nothing below is built or merged, except where a bullet says otherwise, and no work is in progress on any bullet.
 
 - SQL grant step: a copy-script wording with a plain "what this does / safe twice / how to undo" explanation (the script itself stays copy-only; Unravis never runs it). Needs the prototype pipeline.
 - "Ask Windows, then run it" for `config set mongo.status on`, `config set redis.info on` and install-recorder from the doctor. The engine side exists only as an unmerged local branch; the web side and a prototype round are missing. `sql-fetch-cert` stays copy-only by design.
-- DoctorOnly route wiring (the app route's quiet re-check): BL-1107 and BL-1117 stay unticked unless that PR is merged.
+- DoctorOnly route wiring (the app route's quiet re-check): merged as PR 1017 on 13 Dec 2026 (hosted run 49156276071 green). Done, not parked. BL-1107 and BL-1117 stay unticked because the group `blackbox-reliability` is only partly merged.
 - BL-1110: re-baseline of the Blackbox status screen prototype, due 19 Dec 2026 (waiver in `docs/prototypes/waivers.json` expires then).
 - Salt doctor verb `blackbox.doctor` (Salt tool side; the command and output are described in section 7 of the report).
 - Web words for the new doctor reasons (stopped with time and reason, settings-fallback, delete-marked service) are still the generic ones.
