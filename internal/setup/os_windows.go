@@ -37,16 +37,17 @@ func NewOSSystem() (*System, error) {
 	m := osMachine{}
 	s := &System{
 		Reg: osRegistry{}, Env: osEnv{}, Svc: &osServices{}, FW: osFirewall{}, Sec: osSecurity{}, Proc: osProcesses{}, Mach: m,
-		Disk:                 blackbox.OSDisk{},
-		Paths:                osPaths{},
-		Trust:                datadir.TrustInstalled,
-		ReadPin:              datadir.ReadReaderPin,
-		Image:                inspectImage,
-		Probe:                blackbox.OSEnv{}.ProbeStatus,
-		GrantSQLLaunchAccess: blackbox.OSEnv{}.GrantSQLLaunchAccess,
-		RunVersion:           runVersion,
-		DeleteLater:          deleteLater,
-		Lock:                 setupLock,
+		Disk:                  blackbox.OSDisk{},
+		Paths:                 osPaths{},
+		Trust:                 datadir.TrustInstalled,
+		ReadPin:               datadir.ReadReaderPin,
+		Image:                 inspectImage,
+		Probe:                 blackbox.OSEnv{}.ProbeStatus,
+		GrantSQLLaunchAccess:  blackbox.OSEnv{}.GrantSQLLaunchAccess,
+		RevokeSQLLaunchAccess: blackbox.OSEnv{}.RevokeSQLLaunchAccess,
+		RunVersion:            runVersion,
+		DeleteLater:           deleteLater,
+		Lock:                  setupLock,
 	}
 	// A token that cannot be read leaves AskQuit nil: setup then ends the app after the person's yes, as before.
 	if names, err := instance.CurrentNames(instance.DefaultApp); err == nil {

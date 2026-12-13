@@ -43,6 +43,7 @@ From the `blackbox-reliability-evidence` artifact of workflow runs `48809882413`
 - **R08 (CPU saturation 60 s):** recorder PID unchanged and `lastSample` kept advancing.
 - **R10 (update mid-run):** hash matched and recording continued.
 - **R17 (remove):** host service, SQL service, install record, and ACE all gone.
+- **Installer uninstall (BL-1105):** not run here, because the hosted run has no installer binary (it needs the full embedded-payload build). The revoke the installer calls is the same Windows code `unravis-blackbox remove` uses, which R17 proves on a real VM (`noLeftoverAce`); the setup wiring is proven by `internal/setup` tests with fakes and a compile-time assertion.
 
 Gaps confirmed on the VM:
 
