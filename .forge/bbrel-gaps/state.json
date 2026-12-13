@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T10:08:45.904Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:cf4ff63"
+          ],
+          "rev": "cf4ff6361d738f9b16c910a5e6df9b4c444637d8",
+          "at": "2026-12-13T10:08:53.227Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cf4ff63"
+          ],
+          "rev": "cf4ff6361d738f9b16c910a5e6df9b4c444637d8",
+          "at": "2026-12-13T10:09:07.719Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T10:09:07.719Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-gaps\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-13T10:08:53.227Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T10:09:07.719Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
