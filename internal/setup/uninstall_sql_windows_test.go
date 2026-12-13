@@ -247,7 +247,7 @@ var _ blackbox.SQLLaunchRevoker = (*bbEnv)(nil)
 // BL-1105 / BL-1114: on a normal uninstall, the installer calls the SQL launch
 // revoke hook with the installed exe path, settings path from sql-install.json,
 // and the SQL service SID.
-func TestUninstallRevokesSQLLaunchAccessBL1105(t *testing.T) {
+func TestUninstallRevokesSQLLaunchAccessBL1114(t *testing.T) {
 	e, o, l := setupInstalledWithBlackbox(t, "1.0.0")
 	e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcRunning)
 	writeFakeSQLInstallMarker(t, l, o)
