@@ -15,6 +15,10 @@ func (OSEnv) GrantSQLLaunchAccess(string, string, string) error { return errNoSe
 // grantSQLLaunchAccess is not available off Windows.
 func grantSQLLaunchAccess(string, string, string) error { return errNoService }
 
+// RevokeSQLLaunchAccess is not available off Windows: there are no Windows ACLs
+// to take back, so the revoke fails closed (BL-1105, SEC-6).
+func (OSEnv) RevokeSQLLaunchAccess(string, string, string) error { return errNoService }
+
 // RevokeSQLLaunchGrants is not available off Windows: there are no Windows ACLs
 // to take back, so the revoke fails closed (SEC-6) rather than reporting a
 // removal that never happened. The plan and the equality rule that decide what
