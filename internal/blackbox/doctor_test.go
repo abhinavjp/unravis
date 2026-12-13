@@ -1195,6 +1195,7 @@ func TestDoctorSQLNamedInstanceIsOK(t *testing.T) {
 	}
 }
 
+// BL-1112: a stopped service whose start type is disabled reports start-disabled, so the repair fix is offered.
 func TestBL1112HostServiceStoppedAndDisabled(t *testing.T) {
 	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	want := checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStartDisabled, nil)
