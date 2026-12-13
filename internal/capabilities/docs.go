@@ -58,7 +58,7 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"20 groups a page by default"},
 	},
 	"audit_get_timeline": {
-		Summary: "Read one API group's time slots and reference statistics from the latest comparison. No new query.",
+		Summary: "Read one API group's time slots and reference statistics from the latest comparison, with whether its slowness followed load (loadCorrelation and loadReading). No new query.",
 		Needs:   []string{"result"},
 		Example: `{"resultId":"<resultId>","apiKey":"<apiKey>"}`,
 		Limits:  []string{"slots with few requests are marked low-confidence and do not show exact start or end times"},
@@ -69,10 +69,10 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"resultId":"<resultId>","apiKeys":["<apiKey>"]}`,
 	},
 	"audit_get_requests": {
-		Summary: "Read the newest requests of one API group: timing, status class and an evidenceRef to cite. A page of metadata, not a ranking.",
+		Summary: "Read the requests of one API group, or of every API when apiKey is left out: timing, status class and an evidenceRef to cite. Filter by quality state, or read the unfinished ones oldest first. A page of metadata, not a ranking.",
 		Needs:   []string{"app", "result"},
 		Example: `{"resultId":"<resultId>","apiKey":"<apiKey>","limit":20}`,
-		Limits:  []string{"newest first, not random and not slowest first", "follow nextCursor for the next page"},
+		Limits:  []string{"newest first unless order is oldest (which needs state incomplete or pending), not random and not slowest first", "follow nextCursor for the next page"},
 		Refuses: []string{"payloads, raw URLs, IP addresses, user agents and headers"},
 	},
 	"audit_get_slowest": {
@@ -83,10 +83,10 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"payloads, raw URLs, IP addresses, user agents and headers"},
 	},
 	"audit_get_breakdown": {
-		Summary: "Count the latest comparison's requests by one dimension, such as status code or UI version, with an Other row.",
+		Summary: "Count the latest comparison's requests by one dimension, such as status code, UI version, hour of day (in a zone you name) or request size, with an Other row.",
 		Needs:   []string{"app", "result"},
-		Example: `{"resultId":"<resultId>","dim":"statusCode","top":10}`,
-		Limits:  []string{"top 20 values by default"},
+		Example: `{"resultId":"<resultId>","dim":"hourOfDay","zone":"Europe/Paris"}`,
+		Limits:  []string{"top 20 values by default", "zone is only for hourOfDay"},
 		Refuses: []string{"user ids and user agents read hidden-<rank>; the IP breakdown needs includeIp true and --mcp-allow-identifiers"},
 	},
 	"audit_get_activity": {
