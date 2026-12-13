@@ -203,6 +203,9 @@ type bbSeriesAnswer struct {
 	Read       bbReadSummary      `json:"read"`
 	State      blackbox.StateInfo `json:"state"`
 	Truncated  bool               `json:"truncated,omitempty"` // more measurements than the answer carries
+	// Dropped says, per group, how many lines the line budget left out (R-02): the host and machine-total lines are kept
+	// first, so these are per-instance or per-pool lines. Absent when nothing was left out.
+	Dropped []bbSeriesDropped `json:"droppedLines,omitempty"`
 	// SQL says what the SQL service's part of the answer rests on (absent when it was not asked for).
 	SQL *bbSeriesSQL `json:"sql,omitempty"`
 	// Rows are the Redis slow commands, Redis latency spikes and MongoDB operations of the window (blackbox_rows.go): only when asked for.
@@ -237,9 +240,18 @@ type bbBuckets struct {
 	over   bool
 	m4     bool
 	edges  map[string][]casestore.M4Edges
+	// ranked: the budget keeps the best-ranked keys (blackbox_series_cap.go) instead of the first ones seen. Only the
+	// group series uses it; the process and IIS log buckets are filled in a fixed order already.
+	ranked  bool
+	ranks   bbRankHeap
+	dropped map[string]bool
 }
 
 func (b *bbBuckets) add(key string, t time.Time, v float64) {
+	b.addTier(key, bbKeyTier(key, false), t, v)
+}
+
+func (b *bbBuckets) addTier(key string, tier int, t time.Time, v float64) {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return
 	}
@@ -249,7 +261,11 @@ func (b *bbBuckets) add(key string, t time.Time, v float64) {
 	}
 	row, ok := b.byKey[key]
 	if !ok {
-		if len(b.byKey) >= b.maxKey {
+		if b.ranked {
+			if !b.admit(bbKeyRank{tier: tier, key: key}) {
+				return
+			}
+		} else if len(b.byKey) >= b.maxKey {
 			b.over = true
 			return
 		}
@@ -305,10 +321,14 @@ var bbSeriesSkip = map[string]bool{"v": true, "run": true, "seq": true, "t": tru
 // walk adds every numeric value under v to the buckets. Lists of named things
 // (pools, instances, targets, disks) are keyed by their name; TCP states by the
 // state's name.
-func (b *bbBuckets) walk(prefix string, t time.Time, v any) {
+func (b *bbBuckets) walk(prefix string, t time.Time, v any) { b.walkEntity(prefix, t, v, false) }
+
+// walkEntity is walk; entity says the values are under a named list item (a pool, an instance), which ranks them below the
+// machine totals when the line budget is full.
+func (b *bbBuckets) walkEntity(prefix string, t time.Time, v any, entity bool) {
 	switch x := v.(type) {
 	case float64:
-		b.add(prefix, t, x)
+		b.addTier(prefix, bbKeyTier(prefix, entity), t, x)
 	case map[string]any:
 		for k, child := range x {
 			if bbSeriesSkip[k] {
@@ -316,10 +336,10 @@ func (b *bbBuckets) walk(prefix string, t time.Time, v any) {
 			}
 			if _, isList := child.([]any); isList && k != "states" {
 				// A list of named things: the name is the key, the list's own word is dropped.
-				b.walk(prefix, t, child)
+				b.walkEntity(prefix, t, child, entity)
 				continue
 			}
-			b.walk(bbJoin(prefix, k), t, child)
+			b.walkEntity(bbJoin(prefix, k), t, child, entity)
 		}
 	case []any:
 		for _, item := range x {
@@ -341,7 +361,8 @@ func (b *bbBuckets) walk(prefix string, t time.Time, v any) {
 						n = "state-" + strconv.Itoa(int(st))
 					}
 					if c, ok := obj["count"].(float64); ok {
-						b.add(bbJoin(prefix, n), t, c)
+						key := bbJoin(prefix, n)
+						b.addTier(key, bbKeyTier(key, entity), t, c)
 					}
 				}
 				continue
@@ -350,7 +371,7 @@ func (b *bbBuckets) walk(prefix string, t time.Time, v any) {
 				if k == "pool" || k == "instance" || k == "target" || k == "name" || bbSeriesSkip[k] {
 					continue
 				}
-				b.walk(bbJoin(bbJoin(prefix, name), k), t, child)
+				b.walkEntity(bbJoin(bbJoin(prefix, name), k), t, child, true)
 			}
 		}
 	}
@@ -531,7 +552,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		width = time.Second
 	}
 	n := int(win.End.Sub(win.Start)/width) + 1
-	bk := &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: bbSeriesMaxKeys, m4: m4, edges: map[string][]casestore.M4Edges{}}
+	bk := &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: bbSeriesMaxKeys, m4: m4, edges: map[string][]casestore.M4Edges{}, ranked: true}
 	procBk := &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: bbSeriesMaxKeys * 3, m4: m4, edges: map[string][]casestore.M4Edges{}}
 	queueSites := map[string]blackbox.HTTPQueue{}
 	iisLog := newBBIISLogSeries(win.Start, width, n, m4) // the IIS request-log group has its own buckets and cap (blackbox_series_iislog.go)
@@ -682,6 +703,8 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 			label = k
 			if q, ok := queueSites[k]; ok {
 				label = bbQueueLabel(q)
+			} else if l, ok := bbSeriesFieldLabel(k); ok {
+				label = l
 			}
 		}
 		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: label, Unit: bbSeriesUnit(k)}
@@ -789,7 +812,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	ans := bbSeriesAnswer{
 		Start: win.Start, End: win.End, BucketSeconds: int(width / time.Second), IntervalSeconds: m.CadenceSeconds(),
 		Samples: len(samples), Lines: lines, Groups: groups, Processes: procs, EventIDs: evs, Dumps: dl,
-		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, SQL: bbSQLSummary(sqlIn),
+		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, Dropped: bk.droppedByGroup(), SQL: bbSQLSummary(sqlIn),
 	}
 	if len(samples) > 0 {
 		f, l := samples[0].T.UTC(), samples[len(samples)-1].T.UTC()
