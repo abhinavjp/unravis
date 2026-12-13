@@ -254,6 +254,14 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "machine", "kind", "dir", "fits", "problem", "bytes", "fileCount", "files", "skippedCount", "skipped", "limits", "truncated", "note"},
 		hint:      "plan a narrower time range or a more exact pattern",
 	},
+	"blackbox_get_facts": {
+		rows: "changes",
+		untrusted: []string{"hostName", "latest.os", "latest.iis", "latest.zone", "latest.bootTime", "latest.sql[].instance", "latest.sql[].version", "latest.services[].name",
+			"latest.services[].state", "latest.services[].start", "latest.certificates[].id", "latest.certificates[].notAfter", "latest.certificates[].state", "latest.unread[]",
+			"changes[].what", "changes[].name", "changes[].from", "changes[].to"},
+		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note"},
+		hint:   "ask for a shorter window",
+	},
 	"blackbox_get_events": {
 		rows:      "markers",
 		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},

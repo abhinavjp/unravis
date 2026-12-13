@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "gap17-blackbox-facts",
+  "title": "GAP-17 (BL-1055): blackbox facts route, tool blackbox_get_facts, unravis blackbox facts, Code mode, docs",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T19:35:52.187Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T19:35:52.187Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T19:35:52.187Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T19:35:52.187Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T19:35:52.187Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:392ff71"
+          ],
+          "rev": "392ff71f148aefffa74e7ee6f1b2724055b8c7f8",
+          "at": "2026-12-13T19:36:02.014Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:392ff71"
+          ],
+          "rev": "392ff71f148aefffa74e7ee6f1b2724055b8c7f8",
+          "at": "2026-12-13T19:36:15.030Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5089446"
+          ],
+          "rev": "508944690ba11e48fdf58675c3d7bfdc9c4d22cf",
+          "at": "2026-12-13T20:01:53.285Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5089446"
+          ],
+          "rev": "508944690ba11e48fdf58675c3d7bfdc9c4d22cf",
+          "at": "2026-12-13T20:02:09.409Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:f206dc3"
+          ],
+          "rev": "f206dc39f8281bc3bfb94367b8e33020f6a76b69",
+          "at": "2026-12-13T20:40:27.445Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f206dc3"
+          ],
+          "rev": "f206dc39f8281bc3bfb94367b8e33020f6a76b69",
+          "at": "2026-12-13T20:42:11.686Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T20:42:11.686Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T19:35:52.187Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T19:35:52.187Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T19:35:52.187Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-17 (BL-1055): blackbox facts route, tool blackbox_get_facts, unravis blackbox facts, Code mode, docs"
+    },
+    {
+      "at": "2026-12-13T19:35:52.187Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T19:35:52.187Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T19:35:52.187Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T19:35:52.187Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T19:35:52.187Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T19:35:52.187Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/gap17-blackbox-facts\",\"thread\":null,\"backlog\":[\"BL-1055\"]}"
+    },
+    {
+      "at": "2026-12-13T19:36:02.014Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T19:36:15.030Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-13T20:01:53.285Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T20:02:09.409Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T20:40:27.445Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T20:42:11.686Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/gap17-blackbox-facts",
+    "thread": null,
+    "backlog": [
+      "BL-1055"
+    ]
+  }
+}

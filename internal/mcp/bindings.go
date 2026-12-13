@@ -197,6 +197,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "audit_get_source_coverage":
 		return map[string]any{"coverageRows": array(of(SourceCoverageRow{})), "fieldPaths": array(of(SourceFieldPath{})), "schemaFields": array(of(SourceSchemaField{})),
 			"sectionErrors": array(of(SourceSectionError{})), "sections": array(stringSchema())}
+	case "blackbox_get_facts":
+		return map[string]any{"latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
 			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{}),
