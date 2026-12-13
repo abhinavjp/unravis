@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -54,6 +55,8 @@ func fakeServerThisPC(t *testing.T, names ...string) {
 		return false
 	}
 	sqlThisPC, redisThisPC, mongoThisPC = is, is, is
+	// The sealed login (bbsql.StoredLogin.Validate) judges by its own rule, so the fake names must reach it too.
+	t.Cleanup(bbsql.SetThisMachineHostForTest(is))
 }
 
 const (

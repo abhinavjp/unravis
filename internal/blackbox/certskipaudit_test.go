@@ -64,3 +64,26 @@ func TestAuditLocalCertSkipRefusesOddInput(t *testing.T) {
 		t.Errorf("a refused entry was written: %d lines", len(lines))
 	}
 }
+
+// The real this-PC helper delegates to the Manager, so the line reaches the administrator history file (what makes auditRecorded true).
+func TestThisPCAuditLocalCertSkipReachesAdminHistory(t *testing.T) {
+	r := newSvcRig(t)
+	pc := &ThisPC{Audit: r.m}
+	if err := pc.AuditLocalCertSkip("sql", `pcname\SQL1`, "trust"); err != nil {
+		t.Fatal(err)
+	}
+	lines, problem, err := ReadAudit(filepath.Join(r.prog, ConfigChangeDir))
+	if err != nil || problem != "" || len(lines) != 1 {
+		t.Fatalf("history: %v %q %d", err, problem, len(lines))
+	}
+	if l := lines[0]; l.Verb != LocalCertSkipAuditEvent || l.Detail != `source=sql address=pcname\SQL1 mode=trust` {
+		t.Fatalf("line: %q %q", l.Verb, l.Detail)
+	}
+}
+
+// Without a Manager the helper says it could not write, so the server keeps the app-side log line.
+func TestThisPCAuditLocalCertSkipWithoutManagerFails(t *testing.T) {
+	if err := (&ThisPC{}).AuditLocalCertSkip("sql", "pcname", "trust"); err == nil {
+		t.Fatal("no Manager, yet no error")
+	}
+}
