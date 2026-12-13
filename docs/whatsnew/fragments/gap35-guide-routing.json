@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "The AI guide says which tool answers what",
+  "highlights": [
+    {
+      "label": "A guide for the AI tools",
+      "text": "The guide an AI reads first now says which tool answers which question (audit, Blackbox, cases, servers, logs), and which things only the app window can do yet. The tool list also shows the optional filters of a comparison."
+    }
+  ],
+  "changes": [
+    "audit_get_guide now has a 'Which tool for which question' part and a 'What has no door yet' part; the generated tool list shows optional members; MCP.md's tool count is checked by a test."
+  ]
+}
