@@ -1426,7 +1426,7 @@
       },
       {
         "name": "cases_show",
-        "summary": "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, and its history (made, closed, reopened and so on). A case whose own key is locked answers locked and no data.",
+        "summary": "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state. A case whose own key is locked answers locked and no data.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -1439,13 +1439,24 @@
             "type": "string",
             "required": true,
             "description": "Case id from cases_list: 26 lowercase letters a to z and digits 2 to 7"
+          },
+          {
+            "name": "sections",
+            "type": "enum sources|imports|environments|sampler[] at most 4 items",
+            "required": false,
+            "description": "What to read besides the counts and history: sources, imports, environments, sampler. Default: all four. Each one is one more read of the app's route inside the same call; [] reads none."
           }
         ],
         "example": {
-          "id": "aaaaaaaaaaaaaaaaaaaaaaaaab"
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaab",
+          "sections": [
+            "imports",
+            "environments"
+          ]
         },
         "limits": [
           "the newest 100 history lines (truncated when older ones are left out)",
+          "at most 200 source tags or imported files (sectionsTruncated says a list was cut)",
           "at most 30 Cases calls a minute, one at a time"
         ],
         "refuses": [
@@ -3644,15 +3655,24 @@
       {
         "path": "cases show",
         "usage": "unravis cases show ID",
-        "summary": "Show one case: dates, size, counts and history (no key text, path or ledger text)",
+        "summary": "Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or ledger text)",
         "readOnly": true,
         "needs": [
           "app",
           "cases"
         ],
-        "example": "unravis cases show <case-id> -o json",
+        "args": [
+          {
+            "name": "--section",
+            "type": "stringSlice",
+            "required": false,
+            "default": "[]",
+            "description": "read only this section of the case: sources, imports, environments or sampler (repeat it); none reads no section; default all four"
+          }
+        ],
+        "example": "unravis cases show <case-id> --section imports --section environments -o json",
         "refuses": [
-          "key text, folder paths and ledger text"
+          "key text, folder paths, file hashes, supplied text and ledger text"
         ]
       },
       {

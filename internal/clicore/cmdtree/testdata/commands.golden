@@ -37,7 +37,7 @@ unravis call |
 unravis capabilities | 
 unravis cases lanes | --from string, --source stringArray, --to string
 unravis cases list | --archived bool, --offset int
-unravis cases show | 
+unravis cases show | --section stringSlice
 unravis cases suspects | --from string, --source stringArray, --to string
 unravis cases timeline | --from string, --source stringArray, --to string
 unravis cases tracing | --from string, --source stringArray, --to string, --zoom string
