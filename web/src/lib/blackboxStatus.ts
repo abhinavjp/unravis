@@ -76,6 +76,20 @@ function sqlCardState(item: BlackboxItem, pc: ThisPc, when: (iso: string) => str
   return { ...base, tone: 'idle', word: T.sqlWaiting, note: T.sqlNoteWaiting };
 }
 
+/** This PC's recorder, installed, but it said nothing (or 'unknown') about a database. True when the settings or the saved person's setup say it was set up. */
+function wasSetUp(id: 'redis' | 'mongo', s: Settings | undefined, pc: ThisPc): boolean {
+  const collectorOn = Object.entries(s?.collectors ?? {}).some(([key, c]) => key.startsWith(id) && c?.on === true);
+  return !!s?.[id] || collectorOn || (id === 'mongo' && (!!pc.mongoHasCredential || !!pc.mongoAcceptedRemote));
+}
+
+/** The card for a database the recorder on this PC reports nothing about. "No report" (idle) when the settings were unread and nothing says it was set up. */
+function silentCard(id: 'redis' | 'mongo', s: Settings | undefined, pc: ThisPc): TechCard | null {
+  const title = id === 'redis' ? T.redisTitle : T.mongoTitle;
+  if (wasSetUp(id, s, pc)) return { id, title, tone: 'warn', word: T.noReport, sub: '', note: T.noReportNote(title), action: { label: T.checkAgain }, access: 'unknown' };
+  if (!s) return { id, title, tone: 'idle', word: T.noReport, sub: '', note: T.noReportUnread, action: { label: T.checkAgain }, access: 'unknown' };
+  return { id, title, tone: 'idle', word: T.notSetUp, sub: '', note: T.notSetUpNote, action: { label: T.setUpButton }, change: id };
+}
+
 const REDIS_TONE: Record<RedisKind, Tone> = {
   recording: 'good', none: 'warn', refused: 'warn', denied: 'warn', old: 'warn', down: 'warn', 'not-trusted': 'warn', unknown: 'idle', 'not-installed': 'idle'
 };
@@ -85,10 +99,14 @@ function redisCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when
   if (!item.thisPc) return notKnownCard('redis', T.redisTitle);
   // The recorder's own report is enough for a card: a recorder with the standard Redis choice saves no Redis block in its settings.
   const reported = pc.installed && typeof pc.redisState === 'string' && pc.redisState !== 'unknown' && pc.redisState !== 'not-installed';
-  if (!s?.redis && !reported) return null;
+  const unknownState = pc.installed && pc.redisState === 'unknown';
+  const silent = pc.installed && (unknownState || pc.redisState === undefined);
+  if (!s?.redis && !reported && !silent) return null;
   const choice = s?.redis ?? {};
   const off = s?.collectors?.['redis.info']?.on === false;
   if (off) return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisOff, sub: '', note: T.redisNoteOff };
+  // Asked and not answered, or never set up: say which, instead of nothing.
+  if (unknownState || (silent && !s?.redis)) return silentCard('redis', s, pc);
   const set = choice.profile ? choice.profile.charAt(0).toUpperCase() + choice.profile.slice(1) : 'Standard';
   // With the settings unread, the port and the set are not claimed.
   const port = s ? T.redisSub(choice.port ?? 6379, set) : '';
@@ -129,6 +147,8 @@ function mongoCardState(item: BlackboxItem, s: Settings | undefined, pc: ThisPc,
     if (section.needsAction) card.access = section.kind;
     return card;
   }
+  const raw = pc.mongoState;
+  if (pc.installed && (raw === 'unknown' || (raw === undefined && !s?.mongo))) return silentCard('mongo', s, pc);
   if (!s?.mongo) return null;
   return { id: 'mongo', title: T.mongoTitle, tone: 'idle', word: T.mongoSet, sub: port, note: T.mongoNote };
 }
