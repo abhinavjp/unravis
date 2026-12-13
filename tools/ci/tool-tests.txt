@@ -155,3 +155,4 @@ node tools/prototypes/check-contract-paths.mjs
 node tools/requirements/test-check-adversarial.mjs
 node --test tools/ci/test-check-pr-backlog-id.mjs
 node tools/requirements/test-sources.mjs
+node tools/factory/test-token-guard.mjs
