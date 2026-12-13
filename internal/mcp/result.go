@@ -132,7 +132,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},

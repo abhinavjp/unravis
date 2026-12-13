@@ -48,6 +48,7 @@ type bbFake struct {
 	seriesFn    func(req map[string]any) map[string]any // when set, builds the series answer from the request body
 	mongoRemote map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
 	restarting  map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
+	pcExtra     map[string]any                          // GAP-31: merged into the this-PC block (installed, running, ...)
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -153,6 +154,9 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			list = append(list, e)
 		}
 		pc := map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"} // winok: planted text compared as a string, never opened as a path
+		for k, v := range f.pcExtra {
+			pc[k] = v
+		}
 		if f.restarting != nil {
 			pc["restarting"] = f.restarting
 			it := f.item()
