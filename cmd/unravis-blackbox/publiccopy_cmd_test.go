@@ -65,7 +65,7 @@ func TestReadConfigErrorWording(t *testing.T) {
 
 type osPathErr struct{}
 
-func (*osPathErr) Error() string { return "open x: Access is denied." }
+func (*osPathErr) Error() string        { return "open x: Access is denied." }
 func (*osPathErr) Is(target error) bool { return target == os.ErrPermission }
 
 // writeSQLPublicJSON puts a sql-status.json in the recorder folder with the given writtenAt, as the recorder would.
