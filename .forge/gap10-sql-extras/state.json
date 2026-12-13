@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "gap10-sql-extras",
+  "title": "GAP-10 (BL-792) part 1: read back the rest of the SQL extras (pendingio, grants, workers, trans, conns, mem, memclerks, latches, rg, agdetail, perfctr, facts)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:51:09.200Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:51:09.200Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:51:09.200Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:51:09.200Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:51:09.200Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:86e82b6"
+          ],
+          "rev": "86e82b69ae30cce0c9c9ac0c6a59763a85bfa387",
+          "at": "2026-12-13T21:16:28.925Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:86e82b6"
+          ],
+          "rev": "86e82b69ae30cce0c9c9ac0c6a59763a85bfa387",
+          "at": "2026-12-13T21:16:55.388Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5cb8b17"
+          ],
+          "rev": "5cb8b17b7b2d8d062d81f95fc1afe7c3ec7452a9",
+          "at": "2026-12-13T21:31:43.937Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5cb8b17"
+          ],
+          "rev": "5cb8b17b7b2d8d062d81f95fc1afe7c3ec7452a9",
+          "at": "2026-12-13T21:32:03.146Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T21:32:03.146Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:51:09.200Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:51:09.200Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T20:51:09.200Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-10 (BL-792) part 1: read back the rest of the SQL extras (pendingio, grants, workers, trans, conns, mem, memclerks, latches, rg, agdetail, perfctr, facts)"
+    },
+    {
+      "at": "2026-12-13T20:51:09.200Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:51:09.200Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:51:09.200Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:51:09.200Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:51:09.200Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:51:09.200Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/gap10-sql-extras\",\"thread\":null,\"backlog\":[\"BL-792\"]}"
+    },
+    {
+      "at": "2026-12-13T21:16:28.925Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T21:16:55.388Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T21:31:43.937Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T21:32:03.146Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/gap10-sql-extras",
+    "thread": null,
+    "backlog": [
+      "BL-792"
+    ]
+  }
+}

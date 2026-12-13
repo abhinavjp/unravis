@@ -580,15 +580,11 @@ func TestDecodeSQLLineHealthRefusesWhatTheWriterNeverWrites(t *testing.T) {
 	}
 }
 
-// pendingExtraKinds are the extra kinds the writer can record that the reader cannot read yet
-// (BL-792). Each later packet removes its kinds from this list when it adds their decoders; the
-// test below fails if a kind is listed here and also decoded, and fails if a new extra is
-// registered with neither a reader nor a place on this list.
-var pendingExtraKinds = map[string]bool{
-	"agdetail": true, "conns": true, "facts": true, "factscfg": true, "factsdb": true,
-	"grants": true, "latches": true, "mem": true, "memclerks": true, "pendingio": true,
-	"perfctr": true, "rg": true, "trans": true, "workers": true,
-}
+// pendingExtraKinds are the extra kinds the writer can record that the reader cannot read yet (BL-792).
+// GAP-10 added the readers of the last of them, so the list is empty; a new extra the reader cannot
+// decode yet is named here, and the test below fails if a kind is listed here and also decoded, and
+// fails if a new extra is registered with neither a reader nor a place on this list.
+var pendingExtraKinds = map[string]bool{}
 
 // Every kind the writer's extra registry holds either has a SampleKinds entry AND a decoder,
 // or is named in the pending list. Neither table may hold a kind the other lacks.
