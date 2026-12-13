@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { liveness } from '../lib/liveness.svelte';
-  import { appLink, checkAppAgain, dismissUpdate, dismissUpdateResult, installing, startUpdateDownload, startUpdateInstall, updateBarVisible, updates } from '../lib/updateState.svelte';
-  import { SERVER_GONE_NOTE, STILL_GONE_NOTE } from '../lib/updateLink';
+  import { appLink, checkAppAgain, dismissUpdate, dismissUpdateResult, installing, restart, startUpdateDownload, startUpdateInstall, updateBarVisible, updates } from '../lib/updateState.svelte';
+  import { RESTARTING_NOTE, SERVER_GONE_NOTE, STILL_GONE_NOTE } from '../lib/updateLink';
   import { downloadPercent, installAnnouncement, installNote, isOwnReleaseUrl, updateCheckNote } from '../lib/updateCheck';
 
   // The bar under the header when a newer, signed version exists. Nothing downloads or installs until the person presses a button.
@@ -15,7 +15,8 @@
   const stage = $derived(step?.state ?? 'idle');
   const percent = $derived(step ? downloadPercent(step.done, step.total) : 0);
   const gone = $derived(appLink.gone);
-  const text = $derived(gone ? (appLink.recheckFailed ? `${SERVER_GONE_NOTE} ${STILL_GONE_NOTE}` : SERVER_GONE_NOTE) : reply ? (stage === 'idle' ? updateCheckNote(reply) : installNote(reply)) : '');
+  // While the page waits for the restart it says so (and reloads by itself); only when the app did not come back here does it send the person elsewhere.
+  const text = $derived(gone ? (restart.phase === 'restarting' ? RESTARTING_NOTE : appLink.recheckFailed ? `${SERVER_GONE_NOTE} ${STILL_GONE_NOTE}` : SERVER_GONE_NOTE) : reply ? (stage === 'idle' ? updateCheckNote(reply) : installNote(reply)) : '');
   const announcement = $derived(gone ? text : reply ? installAnnouncement(reply) : '');
   let bar: HTMLDivElement | undefined = $state();
 

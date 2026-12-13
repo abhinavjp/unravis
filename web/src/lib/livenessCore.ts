@@ -10,6 +10,9 @@
 /** How many lost connections in a row say the app has stopped (one or two are a hiccup). */
 export const STOP_AFTER_MISSES = 3;
 
+/** The longest a restart is expected for: after this the app counts as stopped again even if nothing ended the expectation. */
+export const RESTART_EXPECT_MS = 15 * 60 * 1000;
+
 export interface LivenessState {
   /** The app does not answer. Cleared by the next answer. */
   stopped: boolean;
@@ -23,6 +26,7 @@ const state: LivenessState = { stopped: false, earlier: false, lastHeardAt: 0 };
 const listeners = new Set<() => void>();
 let misses = 0;
 let watching = false;
+let expectUntil = 0;
 
 const changed = (): void => { for (const listener of [...listeners]) listener(); };
 
@@ -34,6 +38,29 @@ export function onLivenessChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
+
+/**
+ * An update was started from this page, so the app is about to quit and start again: for a while a lost connection (or a refused session
+ * from the new run) is the restart, not a stop. The stopped and earlier-run banners stay quiet while this is on; the update screens say
+ * "restarting" instead, so the page never shows two states that disagree. Set it when the install is launched, clear it when the app
+ * answers with anything other than "launched". It also ends by itself after RESTART_EXPECT_MS.
+ */
+export function expectRestart(on: boolean): void {
+  expectUntil = on ? Date.now() + RESTART_EXPECT_MS : 0;
+  changed();
+}
+
+const restarting = (): boolean => Date.now() < expectUntil;
+
+let held = false;
+
+/**
+ * While the page waits for the app after an update restart, the app's old address is free and another program may take it, so the page
+ * must not send its session token to whatever answers there. True from the first lost read after the install was launched until the app
+ * has proved it holds the token (api.probeReturn). The request layer sends nothing while this is true.
+ */
+export function holdSession(on: boolean): void { held = on; }
+export const sessionHeld = (): boolean => held;
 
 /** Tells the rules that the light check is running (so a refused session is read as an earlier run even before any stop). */
 export function setLivenessWatching(on: boolean): void { watching = on; }
@@ -49,13 +76,13 @@ export function noteAnswered(): void {
 /** A request never got an answer. Only an `unreachable` failure may be passed in; a time-limit failure is not one. */
 export function noteUnreachable(): void {
   misses += 1;
-  if (misses >= STOP_AFTER_MISSES) state.stopped = true;
+  if (misses >= STOP_AFTER_MISSES && !restarting()) state.stopped = true;
   changed();
 }
 
 /** The light check could not reach the app: one is enough. */
 export function noteCheckUnreachable(): void {
-  state.stopped = true;
+  if (!restarting()) state.stopped = true;
   changed();
 }
 
@@ -64,6 +91,7 @@ export function noteCheckUnreachable(): void {
  * page belongs to the one before. Before any of that (the start screen) the start error already says it, so nothing is added.
  */
 export function noteRefused(): void {
+  if (restarting()) return; // the new run of an update has a new session: the update screens say so
   if (!state.stopped && !watching) return;
   misses = 0;
   state.stopped = false;
@@ -75,6 +103,8 @@ export function noteRefused(): void {
 export function resetLiveness(): void {
   misses = 0;
   watching = false;
+  expectUntil = 0;
+  held = false;
   state.stopped = false;
   state.earlier = false;
   state.lastHeardAt = 0;

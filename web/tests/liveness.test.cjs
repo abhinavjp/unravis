@@ -347,5 +347,5 @@ test('the banner words pass the copy lint and read at or below grade 8.5', () =>
 test('the app shell wires it: the banner sits above the update bar, and the light check reads the version', () => {
   const app = fs.readFileSync(path.join(root, 'src/App.svelte'), 'utf8');
   assert.match(app, /<LivenessBanner \/>\s*<UpdateBanner \/>/);
-  assert.match(app, /startLivenessWatch\(\(\) => api\.version\(\)\)/);
+  assert.match(app, /startLivenessWatch\(async \(\) => \{ const v = await api\.version\(\); noteAppVersion\(v\.version, v\.commit\); return v; \}\)/);
 });

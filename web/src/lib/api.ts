@@ -5,7 +5,9 @@ import { noticeKeeperRefusal, type KeeperStatus } from './keeper';
 import { guardSignal, isAbortLike, READ_TIMEOUT_MS, TIMEOUT_CODE, timeoutMessage } from './requestTimeout';
 import { REQUEST_FAILED_MESSAGE } from './copy/requestFailedCopy';
 import { UNREACHABLE_CODE, UNREACHABLE_MESSAGE } from './copy/unreachableCopy';
-import { noteAnswered, noteRefused, noteUnreachable } from './livenessCore';
+import { noteAnswered, noteRefused, noteUnreachable, sessionHeld } from './livenessCore';
+import { readReturnStatus, type ReturnProbe } from './updateLink';
+import { newReturnNonce, returnClientProof, returnServerProof, sameProof } from './returnProof';
 import { rollupPath, type DailyResponse, type HourGridResponse, type RollupParams } from './rollup';
 
 const base = '/api';
@@ -36,6 +38,7 @@ export function takeLaunchTarget(): '' | 'updates' | 'whatsnew' | 'blackbox' {
  * not a new tab), and removed from the address bar and history entry.
  */
 export function readSessionToken(): string {
+  if (sessionHeld()) return ''; // the app is gone and something else may now answer at this address: no module may send the token
   let fromLink = '';
   try {
     if (typeof location !== 'undefined' && location.hash.length > 1) {
@@ -63,7 +66,7 @@ let token = readSessionToken();
 
 // The journey log (clientLog.ts) sends with this tab's token, and the session
 // itself is its first entry: a launch from the link, or a resume from storage.
-configureClientLog(() => token);
+configureClientLog(() => (sessionHeld() ? '' : token));
 if (token) reportAction('session', (sessionOrigin as string) === 'link' ? 'launch' : 'resume');
 
 /** Whether this tab holds a session token right now. A refused token is dropped, so read this before a call to know what the tab had. */
@@ -120,6 +123,7 @@ function responseRequestId(response: Response): string | undefined {
 
 /** `timeoutMs` null means no time limit (a job poll or a download). The default is the read limit. */
 async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal, timeoutMs: number | null = READ_TIMEOUT_MS): Promise<T> {
+  if (sessionHeld()) throw networkFailure(new TypeError('Failed to fetch'));
   if (!token) throw noSession();
   const guard = guardSignal(signal, timeoutMs);
   try {
@@ -228,6 +232,33 @@ export const api = {
   updateInstall: (preview = '') => request<UpdateCheckReply>('/update/install' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
   /** Says a person is using the page, so an update is not applied under them. Sent only while the page is visible and was touched. */
   uiPresence: () => request<{ ok: boolean }>('/ui/presence', { method: 'POST' }),
+  /**
+   * The update-restart watch: asks whether the app is back at this address with this page's session, and tells it this page is waiting,
+   * so the new run does not open a second page. The token is never sent (see returnProof.ts): the page sends a nonce and a proof, and
+   * answers 'back' only when the reply proves the app holds the token. A 401 or a wrong proof is 'refused' (something else answers here).
+   * It reports nothing to the liveness rules and keeps the session on a refusal: during a restart a lost connection or a refused session
+   * is expected and is read by the caller, not by the request layer.
+   */
+  probeReturn: async (): Promise<ReturnProbe> => {
+    if (!token) return 'refused';
+    try {
+      const port = String(window.location.port);
+      const nonce = newReturnNonce();
+      const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(4000) : undefined;
+      const response = await fetch(base + '/ui/returned', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nonce, proof: await returnClientProof(token, port, nonce) })
+      });
+      const answer = readReturnStatus(response.status);
+      if (answer === 'down') return 'down';
+      const body = answer === 'back' ? ((await response.json()) as { proof?: unknown }) : {};
+      if (answer === 'back' && sameProof(body.proof, await returnServerProof(token, port, nonce))) return 'back';
+      // Another run (401) or another program (a wrong proof) answers at this address: this page's token is of no use to anyone but it.
+      forgetSession();
+      return 'refused';
+    } catch { return 'down'; }
+  },
   /** The person has read what the last unattended update did. */
   updateResultDismiss: () => request<UpdateCheckReply>('/update/result/dismiss', { method: 'POST' }),
   updateSettings: (auto: boolean, intervalMinutes: number, applyAuto?: boolean) => request<UpdateCheckReply>('/update/settings', { method: 'PUT', body: JSON.stringify(applyAuto === undefined ? { auto, intervalMinutes } : { auto, intervalMinutes, applyAuto }) }),
@@ -311,6 +342,7 @@ export const api = {
   /** One audited call as a timeline. With a case id the case's files are read too (/cases/{id}/call-trace); without one only the audit record is. */
   callTrace: (input: import('./callTrace').CallTraceRequest, caseId = '', signal?: AbortSignal) => request<import('./callTrace').CallTraceResult>((caseId ? '/cases/' + encodeURIComponent(caseId) : '') + '/call-trace', json(input), signal),
   export: async (query: Query, apiKey: string, signal?: AbortSignal, state = '', order = '') => {
+    if (sessionHeld()) throw networkFailure(new TypeError('Failed to fetch'));
     if (!token) throw noSession();
     reportAction('analysis', 'export');
     let response: Response;
