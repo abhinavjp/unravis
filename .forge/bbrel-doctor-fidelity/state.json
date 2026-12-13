@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "item": "bbrel-doctor-fidelity",
+  "title": "Doctor fidelity gate: register the doctor journey as its own gate screen and align the built screens (work in progress, gate not yet clean)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-12T13:39:10.263Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-12T13:39:10.263Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-12T13:39:10.263Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-12T13:39:10.263Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-12T13:39:10.263Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:12d107a"
+          ],
+          "rev": "12d107ab50a1b736a032163f5cbf98f0468b1c1a",
+          "at": "2026-12-12T13:39:14.054Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:12d107a"
+          ],
+          "rev": "12d107ab50a1b736a032163f5cbf98f0468b1c1a",
+          "at": "2026-12-12T13:39:21.851Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-12T13:39:21.851Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-12T13:39:10.263Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-12T13:39:10.263Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-12T13:39:10.263Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Doctor fidelity gate: register the doctor journey as its own gate screen and align the built screens (work in progress, gate not yet clean)"
+    },
+    {
+      "at": "2026-12-12T13:39:10.263Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T13:39:10.263Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T13:39:10.263Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T13:39:10.263Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T13:39:10.263Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T13:39:10.263Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-doctor-fidelity\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-12T13:39:14.054Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-12T13:39:21.851Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-doctor-fidelity",
+    "thread": null,
+    "backlog": []
+  }
+}

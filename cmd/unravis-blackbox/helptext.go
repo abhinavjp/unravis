@@ -16,7 +16,7 @@ type helpGroup struct {
 // helpGroups is the order of usageText. verbHelp holds the paragraph of each verb, so
 // `help <verb>` and `<verb> --help` print the same words usageText shows.
 var helpGroups = []helpGroup{
-	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
+	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "repair-service", "repair-sql-service", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
 	{"Redis password and encryption (only when Redis on this machine asks for a password or needs TLS):", []string{"set-redis-password", "clear-redis-password", "set-redis-tls", "redis-status"}},
 	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
 	{"Other commands:", []string{"config", "status", "doctor", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
@@ -49,6 +49,11 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               persisted off latch (owner-only) and starts the service.
               Warnings about extra permissions on the settings folder are
               shown the same way and never stop the start.`,
+	"repair-service": `  repair-service  Set the UnravisBlackbox service to start by itself with Windows and
+              to restart after a failure. Changes nothing else and does not
+              start or stop the service. Takes no options except --json.`,
+	"repair-sql-service": `  repair-sql-service  The same for the UnravisBlackboxSql service. Takes no options
+              except --json.`,
 	"sql-status": `  sql-status  Read-only: say in plain words where SQL recording stands (not
               installed, needs the grant, working, turned off) and the one
               next step. Prints the grant text when that is the next step.

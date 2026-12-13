@@ -85,7 +85,7 @@ test('the quiet re-check asks only for the checks that can change, merges them, 
   assert.equal(state.report.checks.find((c) => c.id === 'host-service').state, 'ok');
   assert.deepEqual(state.fixed, ['Recorder service', 'Recording']);
   assert.equal(t.pending, 0, 'settled: the loop stopped');
-  assert.equal(state.count, 1, 'a quiet pass is not a numbered check');
+  assert.equal(state.count, 2, 'every pass is numbered, the quiet ones too, as the approved prototype does ("check 2" after a change)');
 });
 
 test('the automatic re-check is never elevated and never presses the full check, even with skipped checks on screen', async () => {
@@ -403,4 +403,41 @@ test('reset forgets everything (a new session)', async () => {
   assert.equal(state.report, undefined);
   assert.equal(state.phase, 'none');
   assert.equal(t.pending, 0);
+});
+
+test('a fix that changes the failure reason of the same check clears the earlier done result for that key', async () => {
+  const disabled = over(chk('host-service', 'fail', 'start-disabled', 'disabled', ['Run as administrator: sc.exe config UnravisBlackbox start= auto']));
+  const afterRepair = partialOf([chk('host-service', 'fail', 'stopped', 'stopped', ['Run as administrator: unravis-blackbox start'])], ['host-service']);
+  const { store, state } = make({ report: [rep(disabled), afterRepair], fix: [END('done')] });
+  await store.open();
+  const step = D.stepsFor(state.report.checks.find((c) => c.id === 'host-service'))[0];
+  assert.equal(step.key, 'host-service:0');
+  await store.runStep(step);
+  assert.equal(state.ends['host-service:0'], undefined);
+  assert.equal(state.report.checks.find((c) => c.id === 'host-service').reason, 'stopped');
+});
+
+test('a cancelled fix restarts the quiet re-check loop when the result is still unsettled', async () => {
+  const { store, state, t } = make({ report: [rep(stopped())], fix: [END('cancelled')] });
+  await store.open();
+  assert.equal(t.pending, 1);
+  const step = D.stepsFor(state.report.checks.find((c) => c.id === 'host-service'))[0];
+  await store.runStep(step);
+  assert.equal(state.ends['host-service:0'].outcome, 'cancelled');
+  assert.equal(t.pending, 1, 'the quiet re-check loop is running again');
+});
+
+test('cancelWait restarts the quiet re-check loop when the result is still unsettled', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { store, state, t } = make({ report: [rep(stopped())], fix: [() => gate.then(() => END('cancelled'))] });
+  await store.open();
+  const step = D.stepsFor(state.report.checks.find((c) => c.id === 'host-service'))[0];
+  const run = store.runStep(step);
+  await flush();
+  assert.equal(t.pending, 0, 'loop stopped while waiting');
+  store.cancelWait();
+  assert.equal(t.pending, 1, 'loop restarted after cancelling wait');
+  release();
+  await run;
 });

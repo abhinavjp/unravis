@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -457,6 +458,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	outName := fs.String("out", "", "bundle file name, without folder and .zip (bundle)")
 	every := fs.String("every", "", "how often a collector runs: seconds or 60s, 5m (config set)")
 	configSHA := fs.String("config-sha256", "", "SHA-256 of the settings file Unravis checked (install, apply)")
+	keepSettings := fs.Bool("keep-settings", false, "refuse apply unless the installed settings match the checked file (apply)")
 	// Short names for typing by hand on a server where nothing can be pasted (BL-1040).
 	type aliasTarget struct {
 		longName string
@@ -531,6 +533,19 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			return exitUsage
 		}
 	}
+	if cmd == "repair-service" || cmd == "repair-sql-service" {
+		answerFlag := strings.TrimPrefix(blackbox.AnswerFileFlag, "--")
+		bad := ""
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name != "json" && f.Name != answerFlag && bad == "" {
+				bad = f.Name
+			}
+		})
+		if bad != "" {
+			_, _ = fmt.Fprintf(stderr, "%s does not take --%s\n", cmd, bad)
+			return exitUsage
+		}
+	}
 	if cmd == "config-set" || cmd == "config-validate" {
 		cfgWords = append(cfgWords, fs.Args()...)
 	} else if fs.NArg() > 0 {
@@ -571,7 +586,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 				return filepath.Join(progDir, name)
 			}
 		}
-		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
+		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "enable-sql" || cmd == "repair-service" || cmd == "repair-sql-service" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
 			cmd == "set-redis-password" || cmd == "clear-redis-password" || cmd == "set-redis-tls" ||
 			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" || cmd == "doctor" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
@@ -585,6 +600,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return filepath.Join(d.exeDir(), name)
 	}
+	installedConfigPath := pick("", defaultConfigName)
 	paths.ConfigPath = pick(paths.ConfigPath, defaultConfigName)
 	paths.KeyPath = pick(paths.KeyPath, defaultKeyName)
 	// W8-09: the SQL commands bind the config path into the service registry,
@@ -653,10 +669,19 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		var res blackbox.ApplyResult
 		var err error
 		bind := ""
+		if *keepSettings && cfgData == nil {
+			return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig)) //nolint:staticcheck // shown to the person as a sentence
+		}
 		if cfgData != nil {
 			cfg, perr := blackbox.ParseConfig(cfgData)
 			if perr != nil {
 				return ans.fail(perr)
+			}
+			if *keepSettings {
+				installed, lerr := loadInstalledConfig(installedConfigPath)
+				if lerr != nil || !configsMatch(installed, cfg) {
+					return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig)) //nolint:staticcheck // shown to the person as a sentence
+				}
 			}
 			bind = cfg.Bind
 			res, err = d.mgr.ApplyConfig(cfg)
@@ -919,6 +944,26 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return ans.ok("The "+blackbox.SQLServiceName+" service is enabled and running. It reads SQL Server figures.",
 			map[string]any{"service": blackbox.SQLServiceName, "started": true, "warnings": warnings})
+	case "repair-service":
+		res, err := d.mgr.RepairService()
+		if err != nil {
+			return ans.fail(err)
+		}
+		text := "The service now starts by itself and restarts after a failure."
+		if !res.StartChanged && !res.RecoveryChanged {
+			text = "The service already was set up that way, so nothing was changed."
+		}
+		return ans.ok(text, map[string]any{"service": blackbox.ServiceName, "startChanged": res.StartChanged, "recoveryChanged": res.RecoveryChanged})
+	case "repair-sql-service":
+		res, err := d.sqlMgr.RepairSQLService()
+		if err != nil {
+			return ans.failSQL(err)
+		}
+		text := "The service now starts by itself and restarts after a failure."
+		if !res.StartChanged && !res.RecoveryChanged {
+			text = "The service already was set up that way, so nothing was changed."
+		}
+		return ans.ok(text, map[string]any{"service": blackbox.SQLServiceName, "startChanged": res.StartChanged, "recoveryChanged": res.RecoveryChanged})
 	case "remove-sql":
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
@@ -1032,6 +1077,20 @@ func runForeground(p blackbox.Paths, d deps, ans answer, stderr io.Writer) int {
 		return ans.fail(err)
 	}
 	return exitOK
+}
+
+// configsMatch compares two configs by their marshalled blackbox.json bytes,
+// so hand-edited empty slices or processScope top/top10 count as equal.
+func configsMatch(a, b blackbox.Config) bool {
+	ab, aerr := a.Marshal()
+	if aerr != nil {
+		return false
+	}
+	bb, berr := b.Marshal()
+	if berr != nil {
+		return false
+	}
+	return bytes.Equal(ab, bb)
 }
 
 // loadInstalledConfig reads the installed settings the SQL commands work on.

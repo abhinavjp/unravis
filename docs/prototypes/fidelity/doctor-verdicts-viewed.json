@@ -1,0 +1,296 @@
+{
+ "b3c351165e0df53e09b475ca|dark|1440": {
+  "verdict": "matches",
+  "note": "Viewed. Healthy, 2 checks skipped. Differences seen are the listed, still unapproved deviations only (DEV-1 header heading, DEV-2 recorder wording, DEV-4 re-check line). Consent text is the recorder wording; the line \"Re-checks by itself every 10 s\" is absent once settled (DEV-4). Layout, colours, spacing otherwise equal.",
+  "builtHash": "03877d11aa34583065bf5139267fbab8445846b414e5bf0da4f551f8bd12244f",
+  "pairHash": "264976651a8997c015143a2e78f1acd4977c6d73b15918c27377ebeb1537b0cb"
+ },
+ "c0472da3407bd5c9fc4169cb|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to b3c35116. Viewed. Healthy, 2 checks skipped. Differences seen are the listed, still unapproved deviations only (DEV-1 header heading, DEV-2 recorder wording, DEV-4 re-check line). Consent text is the recorder wording; the line \"Re-checks by itself every 10 s\" is absent once settled (DEV-4). Layout, colours, spacing otherwise equal.",
+  "builtHash": "03877d11aa34583065bf5139267fbab8445846b414e5bf0da4f551f8bd12244f",
+  "pairHash": "264976651a8997c015143a2e78f1acd4977c6d73b15918c27377ebeb1537b0cb"
+ },
+ "beb35b6104cae52c5a76c64c|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to b3c35116. Viewed. Healthy, 2 checks skipped. Differences seen are the listed, still unapproved deviations only (DEV-1 header heading, DEV-2 recorder wording, DEV-4 re-check line). Consent text is the recorder wording; the line \"Re-checks by itself every 10 s\" is absent once settled (DEV-4). Layout, colours, spacing otherwise equal.",
+  "builtHash": "03877d11aa34583065bf5139267fbab8445846b414e5bf0da4f551f8bd12244f",
+  "pairHash": "264976651a8997c015143a2e78f1acd4977c6d73b15918c27377ebeb1537b0cb"
+ },
+ "63b30e9738b928f1174d4bd7|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to b3c35116. Viewed. Healthy, 2 checks skipped. Differences seen are the listed, still unapproved deviations only (DEV-1 header heading, DEV-2 recorder wording, DEV-4 re-check line). Consent text is the recorder wording; the line \"Re-checks by itself every 10 s\" is absent once settled (DEV-4). Layout, colours, spacing otherwise equal.",
+  "builtHash": "03877d11aa34583065bf5139267fbab8445846b414e5bf0da4f551f8bd12244f",
+  "pairHash": "264976651a8997c015143a2e78f1acd4977c6d73b15918c27377ebeb1537b0cb"
+ },
+ "b61262d14e025cdd9994bbff|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to b3c35116. Viewed. Healthy, 2 checks skipped. Differences seen are the listed, still unapproved deviations only (DEV-1 header heading, DEV-2 recorder wording, DEV-4 re-check line). Consent text is the recorder wording; the line \"Re-checks by itself every 10 s\" is absent once settled (DEV-4). Layout, colours, spacing otherwise equal.",
+  "builtHash": "03877d11aa34583065bf5139267fbab8445846b414e5bf0da4f551f8bd12244f",
+  "pairHash": "264976651a8997c015143a2e78f1acd4977c6d73b15918c27377ebeb1537b0cb"
+ },
+ "fad592ed00787274e735dde4|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to b3c35116. Viewed. Healthy, 2 checks skipped. Differences seen are the listed, still unapproved deviations only (DEV-1 header heading, DEV-2 recorder wording, DEV-4 re-check line). Consent text is the recorder wording; the line \"Re-checks by itself every 10 s\" is absent once settled (DEV-4). Layout, colours, spacing otherwise equal.",
+  "builtHash": "03877d11aa34583065bf5139267fbab8445846b414e5bf0da4f551f8bd12244f",
+  "pairHash": "264976651a8997c015143a2e78f1acd4977c6d73b15918c27377ebeb1537b0cb"
+ },
+ "b93ab2c892df72e10323fc8d|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to b3c35116. Viewed. Healthy, 2 checks skipped. Differences seen are the listed, still unapproved deviations only (DEV-1 header heading, DEV-2 recorder wording, DEV-4 re-check line). Consent text is the recorder wording; the line \"Re-checks by itself every 10 s\" is absent once settled (DEV-4). Layout, colours, spacing otherwise equal.",
+  "builtHash": "03877d11aa34583065bf5139267fbab8445846b414e5bf0da4f551f8bd12244f",
+  "pairHash": "264976651a8997c015143a2e78f1acd4977c6d73b15918c27377ebeb1537b0cb"
+ },
+ "f0cfb092938d522d2e9f1cb5|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to b3c35116. Viewed. Healthy, 2 checks skipped. Differences seen are the listed, still unapproved deviations only (DEV-1 header heading, DEV-2 recorder wording, DEV-4 re-check line). Consent text is the recorder wording; the line \"Re-checks by itself every 10 s\" is absent once settled (DEV-4). Layout, colours, spacing otherwise equal.",
+  "builtHash": "03877d11aa34583065bf5139267fbab8445846b414e5bf0da4f551f8bd12244f",
+  "pairHash": "264976651a8997c015143a2e78f1acd4977c6d73b15918c27377ebeb1537b0cb"
+ },
+ "2c0b55074afbf0fd5c674535|dark|1440": {
+  "verdict": "matches",
+  "note": "Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "4c24674fc13f4ff4061e2861|dark|1440": {
+  "verdict": "matches",
+  "note": "Viewed. Fixed after Start the recorder, check 2, skipped-checks box. Only DEV-1, DEV-2 (consent wording), DEV-4 (re-check line absent). Done since the last check line equal.",
+  "builtHash": "6f9da9fb893a28853d4439c23d7246eb22874e7d6e0971ca29801c11f3439bf2",
+  "pairHash": "60d907ef6d6aa160feb720875b525f4d66bf11dcaf2dacc7b50f4bf3ddf11ee3"
+ },
+ "8b523fe8c702a1e25e88af30|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "06428c4224996c1a9fa53943|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "cf147dc9fda5608f7eefd9fd|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "d50feebeb1f9b5c2d20eb5d1|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "ca759133e5fc8663831e8e8b|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "41f907fe975a7cda76dca7f7|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "89b63fc225da8580a6514ad3|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "507c9cf479a5fb566e0b1bf7|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "a2c60e6eb9a3cc84911cabdf|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "d38ee34c01a2f94a25606415|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "5109c92d5f196b584f845ac8|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "3bcca419433b58b5baa92252|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "c5739d37f33ea1ece780cddb|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "ad7410904cb1282b60c72806|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "360da63841e5296110cf65e6|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "d664e2a7884c78a3b6e5c504|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 4c24674f. Viewed. Fixed after Start the recorder, check 2, skipped-checks box. Only DEV-1, DEV-2 (consent wording), DEV-4 (re-check line absent). Done since the last check line equal.",
+  "builtHash": "6f9da9fb893a28853d4439c23d7246eb22874e7d6e0971ca29801c11f3439bf2",
+  "pairHash": "60d907ef6d6aa160feb720875b525f4d66bf11dcaf2dacc7b50f4bf3ddf11ee3"
+ },
+ "19bfdb9a8f99e882a7b54324|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "fd25e30a585e2c2d2174c570|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 2c0b5507. Viewed. Recorder not running, step 1 Start the recorder. Only DEV-1/DEV-2: the consent sentence is the recorder wording (two lines), so the step box is about 7 px taller. Otherwise equal.",
+  "builtHash": "86a030a27134c65ed4f3c8cdd20123874e480e93c18718a90c3da8a6e6f05865",
+  "pairHash": "a5463f950f7814ea93a1103b9fca7c38e5e34c95579d1d635d1507814928d0ab"
+ },
+ "57c9867b873d556761d202c5|dark|1440": {
+  "verdict": "differs: Install the recorder step. The prototype offers \"Ask Windows, then run it\" with its own consent sentence; the built step is copy-only: it says \"Unravis cannot do this step for you in this version yet\" and opens the command \"unravis-blackbox install\" with a Copy button. Contract deviations 2 and 4 (DEV-5): the recorder cannot run install yet.",
+  "note": "undefined",
+  "builtHash": "4f9a3bef12575755774d5ea81b0ad262a82d45319b4ec9d9491324fb4ef0d61f",
+  "pairHash": "8462577aa8fe6f3f96f808d341b5518ef5f79036c86ea1ceac46fa1e455c47df"
+ },
+ "92768fd7b3cf51fb738abd25|dark|1440": {
+  "verdict": "differs: Install the recorder step. The prototype offers \"Ask Windows, then run it\" with its own consent sentence; the built step is copy-only: it says \"Unravis cannot do this step for you in this version yet\" and opens the command \"unravis-blackbox install\" with a Copy button. Contract deviations 2 and 4 (DEV-5): the recorder cannot run install yet.",
+  "note": "Identical render to 57c9867b. undefined",
+  "builtHash": "4f9a3bef12575755774d5ea81b0ad262a82d45319b4ec9d9491324fb4ef0d61f",
+  "pairHash": "8462577aa8fe6f3f96f808d341b5518ef5f79036c86ea1ceac46fa1e455c47df"
+ },
+ "f57a2a437702c65286b8e7f0|dark|1440": {
+  "verdict": "differs: Recorder switched off in Windows. The prototype step 1 \"Let Windows start the recorder\" has Ask Windows, then run it; the built step 1 \"Let Windows start the service\" is copy-only (command sc.exe config UnravisBlackbox start= auto) and step 2 is cut off below. Contract deviations 2 and 4 (DEV-5): the recorder cannot change the start type yet.",
+  "note": "undefined",
+  "builtHash": "952c01ca495cdd1c5542c0619db550f0e7382af02bf4d0a8f800d24b912368db",
+  "pairHash": "2e635485c7a6b31393cb7bff790d76db6370da129f6890b582ce4ff0ae9348a3"
+ },
+ "f49abca625a44a0434c9af15|dark|1440": {
+  "verdict": "differs: Recorder switched off in Windows. The prototype step 1 \"Let Windows start the recorder\" has Ask Windows, then run it; the built step 1 \"Let Windows start the service\" is copy-only (command sc.exe config UnravisBlackbox start= auto) and step 2 is cut off below. Contract deviations 2 and 4 (DEV-5): the recorder cannot change the start type yet.",
+  "note": "Identical render to f57a2a43. undefined",
+  "builtHash": "952c01ca495cdd1c5542c0619db550f0e7382af02bf4d0a8f800d24b912368db",
+  "pairHash": "2e635485c7a6b31393cb7bff790d76db6370da129f6890b582ce4ff0ae9348a3"
+ },
+ "6c9aa6472959ee6ca70acff7|dark|1440": {
+  "verdict": "differs: Recorder switched off in Windows. The prototype step 1 \"Let Windows start the recorder\" has Ask Windows, then run it; the built step 1 \"Let Windows start the service\" is copy-only (command sc.exe config UnravisBlackbox start= auto) and step 2 is cut off below. Contract deviations 2 and 4 (DEV-5): the recorder cannot change the start type yet.",
+  "note": "Identical render to f57a2a43. undefined",
+  "builtHash": "952c01ca495cdd1c5542c0619db550f0e7382af02bf4d0a8f800d24b912368db",
+  "pairHash": "2e635485c7a6b31393cb7bff790d76db6370da129f6890b582ce4ff0ae9348a3"
+ },
+ "967b83cd7260f02e62b448e2|dark|1440": {
+  "verdict": "matches",
+  "note": "Viewed. Recordings folder missing, Start the recorder step. Only DEV-1/DEV-2 consent wording.",
+  "builtHash": "31458d74d49158dcacb5b3d1f3cdf8d7cfe91dfc0166f12696d87eb677aeec43",
+  "pairHash": "6599ffbef33518c209a31be0c5cff90c7b87d6b943c54d04c7fa3d8ddd179e7c"
+ },
+ "8e69954437e33b8e9e28ea60|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 967b83cd. Viewed. Recordings folder missing, Start the recorder step. Only DEV-1/DEV-2 consent wording.",
+  "builtHash": "31458d74d49158dcacb5b3d1f3cdf8d7cfe91dfc0166f12696d87eb677aeec43",
+  "pairHash": "6599ffbef33518c209a31be0c5cff90c7b87d6b943c54d04c7fa3d8ddd179e7c"
+ },
+ "1694bda5c5bbceba4ed4b3a8|dark|1440": {
+  "verdict": "matches",
+  "note": "Viewed. SQL recording is not set up, step 1 Add the SQL recording service. Only DEV-1 and DEV-2: consent wording is the recorder own text and is longer (four lines vs two).",
+  "builtHash": "c708f6235f3c900972744fe701c58b591e410e7fc5809eddf12189b1d8e9bd4e",
+  "pairHash": "8bc3a04f70d252ad331dde5baf52274477db77388528f9792a1cfb992a8fe51b"
+ },
+ "9db9184ce08b74f8e3d0a9cf|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 1694bda5. Viewed. SQL recording is not set up, step 1 Add the SQL recording service. Only DEV-1 and DEV-2: consent wording is the recorder own text and is longer (four lines vs two).",
+  "builtHash": "c708f6235f3c900972744fe701c58b591e410e7fc5809eddf12189b1d8e9bd4e",
+  "pairHash": "8bc3a04f70d252ad331dde5baf52274477db77388528f9792a1cfb992a8fe51b"
+ },
+ "828dd983c1c5853f5c0412ac|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 1694bda5. Viewed. SQL recording is not set up, step 1 Add the SQL recording service. Only DEV-1 and DEV-2: consent wording is the recorder own text and is longer (four lines vs two).",
+  "builtHash": "c708f6235f3c900972744fe701c58b591e410e7fc5809eddf12189b1d8e9bd4e",
+  "pairHash": "8bc3a04f70d252ad331dde5baf52274477db77388528f9792a1cfb992a8fe51b"
+ },
+ "743739db5deff04df47f4db1|dark|1440": {
+  "verdict": "matches",
+  "note": "Viewed. Two problems, port step with 1655 box. Only DEV-1/DEV-2: step title is the recorder title \"Change one recorder setting\" instead of \"Tell the recorder which port SQL Server uses\", and consent wording. Port box, Use a different port link, button equal.",
+  "builtHash": "58ec096404f64bf78d8bf51cd92f04c88dae599bdae351acc65261781d41dbe3",
+  "pairHash": "3fb022273f184b055252698de9a4155a40eee00b97fefe3bb82b4d46330b016e"
+ },
+ "b0b4bec5abcb7a089f649a7b|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 743739db. Viewed. Two problems, port step with 1655 box. Only DEV-1/DEV-2: step title is the recorder title \"Change one recorder setting\" instead of \"Tell the recorder which port SQL Server uses\", and consent wording. Port box, Use a different port link, button equal.",
+  "builtHash": "58ec096404f64bf78d8bf51cd92f04c88dae599bdae351acc65261781d41dbe3",
+  "pairHash": "3fb022273f184b055252698de9a4155a40eee00b97fefe3bb82b4d46330b016e"
+ },
+ "717b8c3185acef72ce494735|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 743739db. Viewed. Two problems, port step with 1655 box. Only DEV-1/DEV-2: step title is the recorder title \"Change one recorder setting\" instead of \"Tell the recorder which port SQL Server uses\", and consent wording. Port box, Use a different port link, button equal.",
+  "builtHash": "58ec096404f64bf78d8bf51cd92f04c88dae599bdae351acc65261781d41dbe3",
+  "pairHash": "3fb022273f184b055252698de9a4155a40eee00b97fefe3bb82b4d46330b016e"
+ },
+ "34ea03da78fbd8ef38db49fe|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 743739db. Viewed. Two problems, port step with 1655 box. Only DEV-1/DEV-2: step title is the recorder title \"Change one recorder setting\" instead of \"Tell the recorder which port SQL Server uses\", and consent wording. Port box, Use a different port link, button equal.",
+  "builtHash": "58ec096404f64bf78d8bf51cd92f04c88dae599bdae351acc65261781d41dbe3",
+  "pairHash": "3fb022273f184b055252698de9a4155a40eee00b97fefe3bb82b4d46330b016e"
+ },
+ "19ed4438411be2aaa3a37cf1|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 743739db. Viewed. Two problems, port step with 1655 box. Only DEV-1/DEV-2: step title is the recorder title \"Change one recorder setting\" instead of \"Tell the recorder which port SQL Server uses\", and consent wording. Port box, Use a different port link, button equal.",
+  "builtHash": "58ec096404f64bf78d8bf51cd92f04c88dae599bdae351acc65261781d41dbe3",
+  "pairHash": "3fb022273f184b055252698de9a4155a40eee00b97fefe3bb82b4d46330b016e"
+ },
+ "71af76c24abe957005aaa706|dark|1440": {
+  "verdict": "matches",
+  "note": "Viewed. The check could not be done (too many tries). Equal apart from DEV-1 and a 4 px lower Try again box.",
+  "builtHash": "399706aa1f28dc55350f8464cecc35ff27d839dce6fd03b6f366d78ddcd72037",
+  "pairHash": "8dd9cae1e31132137269325f7f4acf62dd921310c20ad22b8db5c9dbe42be5b0"
+ },
+ "fde262a944060750d73582e5|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 71af76c2. Viewed. The check could not be done (too many tries). Equal apart from DEV-1 and a 4 px lower Try again box.",
+  "builtHash": "399706aa1f28dc55350f8464cecc35ff27d839dce6fd03b6f366d78ddcd72037",
+  "pairHash": "8dd9cae1e31132137269325f7f4acf62dd921310c20ad22b8db5c9dbe42be5b0"
+ },
+ "96f42f5e2b241ee144b0a2f3|dark|1440": {
+  "verdict": "matches",
+  "note": "Identical render to 71af76c2. Viewed. The check could not be done (too many tries). Equal apart from DEV-1 and a 4 px lower Try again box.",
+  "builtHash": "399706aa1f28dc55350f8464cecc35ff27d839dce6fd03b6f366d78ddcd72037",
+  "pairHash": "8dd9cae1e31132137269325f7f4acf62dd921310c20ad22b8db5c9dbe42be5b0"
+ },
+ "b3c351165e0df53e09b475ca|dark|390": {
+  "verdict": "matches",
+  "note": "Viewed at 390. Same content; the built stacks the headline, Check now and the message in one column and keeps the heading on two lines where the prototype wraps it over six lines beside the button (DEV-12). Plus DEV-2/DEV-4.",
+  "builtHash": "4458d235936267556d39b7312cd400c3cb6ea8eba0c0b4cf11acb296a4e00dc3",
+  "pairHash": "0d1f05b39abafde0afb9715c202c880a37b139e9e0ab6ae0adecfad820cb7e50"
+ },
+ "2c0b55074afbf0fd5c674535|light|1440": {
+  "verdict": "matches",
+  "note": "Viewed, light theme. Same as dark: only DEV-1/DEV-2 wording and a slightly taller consent box. Colours, borders, buttons equal.",
+  "builtHash": "4071a33ff5d79d17a77cac5bea12164014c827b68c4e37dd9e4b5efa9dd9ac65",
+  "pairHash": "443c27add7f0aebf92c7a1d5fe82205f5f4328e696582b380ee0389c4d67a87f"
+ },
+ "1694bda5c5bbceba4ed4b3a8|light|390": {
+  "verdict": "matches",
+  "note": "Viewed at 390, light. Built stacks the headline and the Check now button in one column (DEV-12), heading on two lines instead of five; consent text is the recorder wording (DEV-2). Colours equal.",
+  "builtHash": "a6244eae5de89c899d9cde7589e2f6236279751882d6e12ddfa5b6e6deb2b78f",
+  "pairHash": "ce73e6b806e9f7bad94a393a1366eb3f81d4f7874193b8e88e10f9282091bf0c"
+ }
+}

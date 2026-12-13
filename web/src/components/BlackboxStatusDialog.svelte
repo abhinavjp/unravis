@@ -165,6 +165,8 @@
       return;
     }
     runner.clear({ password: true });
+    // The check may have started the recorder or changed a setting: read the cards again, so the screen behind it is not out of date.
+    if (from.view === 'doctor' && doctor.state.count > 1) void onRefresh();
     const key = from.view === 'detail' ? 'card:' + from.id : from.key;
     nav = nav.slice(0, -1);
     next = undefined;
@@ -188,7 +190,7 @@
   function cancel(event: Event) {
     event.preventDefault();
     event.stopPropagation();
-    const openHelp = dialog.querySelector<HTMLElement>('[aria-expanded="true"][data-act="help"]');
+    const openHelp = dialog.querySelector<HTMLElement>('[aria-expanded="true"][data-act="help"], [aria-expanded="true"][data-act="doctor-help"]');
     if (doctorOpen && doctor.state.fixing) doctor.cancelWait();
     else if (status.waiting) runner.cancelWaiting();
     else if (openHelp) { openHelp.click(); openHelp.focus(); }
@@ -217,6 +219,12 @@
   }
   function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
     if (db && draft) pick(editConnection(db, draft, key, value));
+  }
+  /** "Change the sign-in" from the check: the approved check prototype (D5) opens the form on Windows Authentication, the recorder's own login. A form the person already filled in is left alone. */
+  function changeSignIn() {
+    const sql = runner.drafts.sql;
+    if (!runner.mutation && !sql.pick && !sql.server.trim() && !sql.user.trim() && !sql.password && !sql.savedPassword && sql.auth !== 'windows') { runner.drafts.sql = { ...sql, auth: 'windows' }; runner.edited(); }
+    navigate(screenFor('sql', 'sub:db-change', 'sql-setup'));
   }
   function expandWhole() {
     if (!screen || runner.mutation) return;
@@ -298,19 +306,24 @@
     {/key}
   {/if}
 {/snippet}
+{#snippet closeX()}
+  <!-- The approved Check this PC prototype reads the heading first and the close button after it; CSS order keeps the button at the right edge either way. -->
+  <button type="button" class="x" data-act="close" aria-label={BB_TEXT.popClose} onclick={() => maybeLeave(onClose)}>&times;</button>
+{/snippet}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <dialog class="pop bb-status-pop" id="pop" bind:this={dialog} aria-labelledby="pt" oncancel={cancel} onkeydown={onKey}
   onpointerdown={(e) => { pressedBackdrop = e.target === dialog; }}
   onpointerup={(e) => { if (pressedBackdrop && e.target === dialog) maybeLeave(onClose); pressedBackdrop = false; }}>
   <div class="pop-head">
-    <button type="button" class="x" data-act="close" aria-label={BB_TEXT.popClose} onclick={() => maybeLeave(onClose)}>&times;</button>
+    {#if !doctorOpen}{@render closeX()}{/if}
     <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} />{/if}</h2>
+    {#if doctorOpen}{@render closeX()}{/if}
   </div>
   <div class="pop-body" bind:this={body}>
     {#if screen && doctorOpen}
       <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' ? 'sql' : 'status'}
         onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(back)} onRecorder={() => navigate(screenFor('recorder'))}
-        onSignIn={() => navigate(screenFor('sql', 'sub:db-change', 'sql-setup'))} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
+        onSignIn={changeSignIn} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
     {:else if screen && card}
       {#key screen.id + ':' + screen.view}
         {#if screen.view === 'detail'}

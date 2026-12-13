@@ -1116,6 +1116,24 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string, warnings ...*[]Set
 	return nil
 }
 
+// RepairSQLService sets the SQL reader service to start automatically (when
+// Disabled or Manual) and to restart after a failure. It does not change any
+// other service field, does not start or stop the service, and leaves the SQL
+// settings, locks and install record untouched.
+func (m *SQLManager) RepairSQLService() (RepairResult, error) {
+	if !m.Env.IsAdmin() {
+		return RepairResult{}, ErrNotAdmin
+	}
+	st, err := m.Svc.State(SQLServiceName)
+	if err != nil {
+		return RepairResult{}, err
+	}
+	if st == SvcNotInstalled {
+		return RepairResult{}, ErrNotSQLInstalled
+	}
+	return m.Svc.Repair(SQLServiceName)
+}
+
 // ConfirmLoginDir proves that the SQL data folder a saved login would go into is the one install-sql made and locked, and returns it.
 // A saved login is sealed with the machine key, so the folder's access list is its only protection: the folder is taken from the admin-locked
 // install record (never from a settings file alone), the settings file is proved administrator-locked, and the folder's lock is written again

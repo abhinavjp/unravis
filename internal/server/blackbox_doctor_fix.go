@@ -9,7 +9,29 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-const bbDoctorFixVerifyTimeout = 10 * time.Second
+const (
+	bbDoctorFixVerifyTimeout = 10 * time.Second
+	bbDoctorFixCooldown      = 30 * time.Second
+)
+
+func (b *blackboxHub) doctorFixNow() time.Time {
+	if b.fixNow != nil {
+		return b.fixNow()
+	}
+	return time.Now()
+}
+
+func (b *blackboxHub) doctorFixCooldownActive() bool {
+	b.fixMu.Lock()
+	defer b.fixMu.Unlock()
+	return !b.fixCancelledAt.IsZero() && b.doctorFixNow().Sub(b.fixCancelledAt) < bbDoctorFixCooldown
+}
+
+func (b *blackboxHub) recordDoctorFixCancelled() {
+	b.fixMu.Lock()
+	b.fixCancelledAt = b.doctorFixNow()
+	b.fixMu.Unlock()
+}
 
 type bbDoctorFixSpec struct {
 	Action    blackbox.FixAction `json:"action"`
@@ -84,10 +106,24 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.bb.pcMu.Unlock()
+	if h.bb.doctorFixCooldownActive() {
+		writeJSON(w, http.StatusOK, bbDoctorFixAnswer{
+			Result: blackbox.FixResult{
+				Action:  spec.Action,
+				Outcome: blackbox.FixRefused,
+				Reason:  "cooldown",
+				Say:     "The Windows approval box was closed a moment ago. Wait about 30 seconds, then press the button again.",
+				Next:    "Wait about 30 seconds, then try again.",
+				Manual:  spec.Manual,
+			},
+			Verify: []bbDoctorFixVerify{},
+		}, maxResponseBytes)
+		return
+	}
 
 	timeout := bbActionTimeout
-	if spec.Action == blackbox.FixInstallSQL {
-		timeout = bbSQLSetupTimeout // install, a stop of up to 30 s and a start: the same bound as the SQL setup route
+	if spec.Action == blackbox.FixInstallSQL || spec.Action == blackbox.FixEnableSQL {
+		timeout = bbSQLSetupTimeout // install/enable, a stop of up to 30 s and a start: the same bound as the SQL setup route
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
@@ -96,20 +132,34 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 	case blackbox.FixStartRecorder:
 		ctx = h.bb.beginRestart(ctx, restartStart)
 		defer h.bb.restart.End()
-	case blackbox.FixSetSQLPort:
+	case blackbox.FixSetSQLPort, blackbox.FixUpdateRecorder, blackbox.FixApplySettings:
 		ctx = h.bb.beginRestart(ctx, restartApply)
 		defer h.bb.restart.End()
 	}
 
 	var settings *blackbox.Config
-	if spec.Action == blackbox.FixSetSQLPort {
+	if spec.Action == blackbox.FixSetSQLPort || spec.Action == blackbox.FixApplySettings {
 		if found, err := h.bb.scan(); err == nil && found != nil {
 			settings = found.Settings
 		}
 	}
 	sqlBlock := ""
-	if spec.Action == blackbox.FixInstallSQL {
+	switch spec.Action {
+	case blackbox.FixInstallSQL:
 		sqlBlock = h.bb.sqlInstallBlock(ctx)
+	case blackbox.FixEnableSQL:
+		sqlBlock = h.bb.enableSQLBlock(ctx)
+	}
+	block := ""
+	switch spec.Action {
+	case blackbox.FixUpdateRecorder:
+		block = h.bb.installedBlock(ctx)
+	case blackbox.FixApplySettings:
+		block = h.bb.applyBlock(ctx)
+	case blackbox.FixRepairService:
+		block = h.bb.repairBlock(ctx, blackbox.CheckHostService)
+	case blackbox.FixRepairSQLService:
+		block = h.bb.repairBlock(ctx, blackbox.CheckSQLService)
 	}
 
 	res := blackbox.RunFix(ctx, pc, blackbox.FixInput{
@@ -117,7 +167,11 @@ func (h *handler) bbDoctorFix(w http.ResponseWriter, r *http.Request) {
 		Port:     body.Port,
 		Settings: settings,
 		SQLBlock: sqlBlock,
+		Block:    block,
 	})
+	if res.Outcome == blackbox.FixCancelled {
+		h.bb.recordDoctorFixCancelled()
+	}
 	if res.Outcome == blackbox.FixDone && spec.Action == blackbox.FixStartRecorder {
 		h.bb.restart.expectReading()
 	}
@@ -226,4 +280,159 @@ func (b *blackboxHub) sqlInstallBlock(ctx context.Context) string {
 		}
 	}
 	return ""
+}
+
+// enableSQLBlock decides, from a fresh doctor read, whether the enable-sql fix may run: "" only when the recorder's doctor can be read,
+// the sql-service check says the SQL reader service is installed (its reason is not not-installed or not-configured), and it is not already
+// running and healthy. Anything unreadable is "sql-state-unknown"; not installed is "sql-not-installed"; already running fine is
+// "sql-already-running".
+func (b *blackboxHub) enableSQLBlock(ctx context.Context) string {
+	if b.deps.Doctor == nil {
+		return "sql-state-unknown"
+	}
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "sql-state-unknown"
+	}
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "sql-state-unknown"
+	}
+	var svc *bbDoctorCheck
+	var reader *bbDoctorCheck
+	for i := range ans.Checks {
+		switch ans.Checks[i].ID {
+		case blackbox.CheckSQLService:
+			svc = &ans.Checks[i]
+		case blackbox.CheckSQLReader:
+			reader = &ans.Checks[i]
+		}
+	}
+	if svc == nil || svc.Reason == blackbox.DoctorReasonStateUnreadable || svc.Reason == blackbox.DoctorReasonTimedOut {
+		return "sql-state-unknown"
+	}
+	if svc.Reason == blackbox.DoctorReasonNotInstalled || svc.Reason == blackbox.DoctorReasonNotConfigured {
+		return "sql-not-installed"
+	}
+	if svc.State == string(blackbox.DoctorOK) && (reader == nil || reader.State == string(blackbox.DoctorOK)) {
+		return "sql-already-running"
+	}
+	return ""
+}
+
+// installedBlock decides, from a fresh doctor read, whether update-recorder may run:
+// "" only when the recorder's doctor can be read and host-service is installed and readable.
+// Anything unreadable or timed out is "state-unknown"; not installed is "not-installed".
+func (b *blackboxHub) installedBlock(ctx context.Context) string {
+	if b.deps.Doctor == nil {
+		return "state-unknown"
+	}
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "state-unknown"
+	}
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "state-unknown"
+	}
+	for _, c := range ans.Checks {
+		if c.ID != blackbox.CheckHostService {
+			continue
+		}
+		if c.Reason == blackbox.DoctorReasonNotInstalled {
+			return "not-installed"
+		}
+		if c.Reason == blackbox.DoctorReasonStateUnreadable || c.Reason == blackbox.DoctorReasonTimedOut {
+			return "state-unknown"
+		}
+		return ""
+	}
+	return "state-unknown"
+}
+
+// applyBlock decides, from a fresh doctor read, whether apply-settings may run:
+// like installedBlock, plus it refuses with "settings-unreadable" when the
+// settings check reports the installed file is missing, invalid, unreadable, or
+// from a newer version, and with "state-unknown" when reading it timed out.
+func (b *blackboxHub) applyBlock(ctx context.Context) string {
+	if b.deps.Doctor == nil {
+		return "state-unknown"
+	}
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "state-unknown"
+	}
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "state-unknown"
+	}
+	var host, settings *bbDoctorCheck
+	for i := range ans.Checks {
+		switch ans.Checks[i].ID {
+		case blackbox.CheckHostService:
+			host = &ans.Checks[i]
+		case blackbox.CheckSettings:
+			settings = &ans.Checks[i]
+		}
+	}
+	if host == nil {
+		return "state-unknown"
+	}
+	if host.Reason == blackbox.DoctorReasonNotInstalled {
+		return "not-installed"
+	}
+	if host.Reason == blackbox.DoctorReasonStateUnreadable || host.Reason == blackbox.DoctorReasonTimedOut {
+		return "state-unknown"
+	}
+	if settings != nil {
+		switch settings.Reason {
+		case blackbox.DoctorReasonMissing, blackbox.DoctorReasonInvalid, blackbox.DoctorReasonUnreadable, blackbox.DoctorReasonNewerFormat:
+			return "settings-unreadable"
+		case blackbox.DoctorReasonTimedOut:
+			return "state-unknown"
+		}
+	}
+	return ""
+}
+
+// repairBlock decides, from a fresh doctor read, whether repair-service or repair-sql-service may run:
+// "" only when the named check's reason is start-disabled or no-restart-on-failure.
+// A missing service is "not-installed", an unreadable/timed-out/missing check is "state-unknown",
+// and any other reason (healthy or something else) is "already-fine".
+func (b *blackboxHub) repairBlock(ctx context.Context, checkID string) string {
+	if b.deps.Doctor == nil {
+		return "state-unknown"
+	}
+	dctx, cancel := context.WithTimeout(blackbox.FreshSQLStatus(ctx), bbDoctorFixVerifyTimeout)
+	raw, err := b.deps.Doctor(dctx)
+	cancel()
+	if err != nil || len(raw) == 0 || len(raw) > bbDoctorMaxIn {
+		return "state-unknown"
+	}
+	ans, ok := parseBBDoctorAnswer(raw)
+	if !ok {
+		return "state-unknown"
+	}
+	for _, c := range ans.Checks {
+		if c.ID != checkID {
+			continue
+		}
+		switch c.Reason {
+		case blackbox.DoctorReasonStartDisabled, blackbox.DoctorReasonNoRestartOnFailure:
+			return ""
+		case blackbox.DoctorReasonNotInstalled:
+			return "not-installed"
+		case blackbox.DoctorReasonStateUnreadable, blackbox.DoctorReasonTimedOut:
+			return "state-unknown"
+		default:
+			return "already-fine"
+		}
+	}
+	return "state-unknown"
 }

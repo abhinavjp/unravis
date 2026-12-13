@@ -29,8 +29,8 @@
   <button type="button" class="dc-cp" data-act="doctor-copy" data-key={'dc-copy-' + id} data-done={copied ? 'true' : 'false'} aria-label={label || T.copyLabel(text)} onclick={copy}>{copied ? T.copied : T.copy}</button>
 </div>
 {#if manual}
-  <p class="dc-see" role="status">{T.copyByHand}</p>
-  <textarea class="dc-script" readonly {rows} bind:this={box} aria-label={T.copyByHand}>{text}</textarea>
+  <p class="dc-see" id={'dc-see-' + id} role="status">{T.copyByHand}</p>
+  <textarea class="dc-script" readonly {rows} bind:this={box} aria-describedby={'dc-see-' + id}>{text}</textarea>
 {/if}
 
 <style>
