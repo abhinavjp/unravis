@@ -240,6 +240,18 @@ type bbBuckets struct {
 	over   bool
 	m4     bool
 	edges  map[string][]casestore.M4Edges
+	// sums are the keys whose bucket value is the SUM of what was added, not the average: counts of log entries, where
+	// two entries in one bucket are 2, not 1 (review R-03). Their lowest and highest are that sum too.
+	sums map[string]bool
+}
+
+// addSum adds v to the bucket of t on a key whose buckets are summed (see sums).
+func (b *bbBuckets) addSum(key string, t time.Time, v float64) {
+	if b.sums == nil {
+		b.sums = map[string]bool{}
+	}
+	b.sums[key] = true
+	b.add(key, t, v)
 }
 
 func (b *bbBuckets) add(key string, t time.Time, v float64) {
@@ -275,6 +287,10 @@ func (b *bbBuckets) points(key string) []bbSeriesPoint {
 		if a.n == 0 {
 			continue
 		}
+		if b.sums[key] {
+			out = append(out, bbSeriesPoint{float64(b.start.Add(time.Duration(i) * b.width).UnixMilli()), a.sum, a.sum, a.sum})
+			continue
+		}
 		out = append(out, bbSeriesPoint{float64(b.start.Add(time.Duration(i) * b.width).UnixMilli()), a.sum / float64(a.n), a.lo, a.hi})
 	}
 	return out
@@ -286,6 +302,10 @@ func (b *bbBuckets) pointsM4(key string) []bbSeriesPointM4 {
 	out := make([]bbSeriesPointM4, 0, len(row))
 	for i, a := range row {
 		if a.n == 0 {
+			continue
+		}
+		if b.sums[key] {
+			out = append(out, bbSeriesPointM4{float64(b.start.Add(time.Duration(i) * b.width).UnixMilli()), a.sum, a.sum, a.sum, a.sum, a.sum})
 			continue
 		}
 		out = append(out, bbSeriesPointM4{float64(b.start.Add(time.Duration(i) * b.width).UnixMilli()), a.sum / float64(a.n), a.lo, a.hi, edges[i].First, edges[i].Last})
@@ -547,6 +567,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	ids := map[[3]uint32]uint32{}
 	dumps := map[string]bbSeriesDump{}
 	starts := map[string]*bbSeriesProcStart{}
+	sqlLabels := map[string]string{} // the plain label of each sqlLog row line (blackbox_series_sqllog.go)
 	var prev *blackbox.Sample
 	var times []time.Time
 	var hostBreaks []bbSeriesGap
@@ -613,7 +634,13 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		delete(tree, "netOut")
 		delete(tree, bbIISLogPrefix)
 		iisLog.add(s.T, s.IISLog)
+		if sl, ok := tree["sqlLog"].(map[string]any); ok {
+			// The ERRORLOG and system_health rows are counted per number and kind below, never walked (R-03).
+			delete(sl, "errors")
+			delete(sl, "health")
+		}
 		bk.walk("", s.T, tree)
+		addSQLLogSeries(bk, sqlLabels, s.T, s.SQLLog)
 		if s.HTTP != nil {
 			// Use the latest queue-size reading for each plotted pool (BL-1045).
 			for _, q := range s.HTTP.Queues {
@@ -698,6 +725,9 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		label, ok := bbSeriesLabels[k]
 		if !ok {
 			label = k
+			if l, ok := sqlLabels[k]; ok {
+				label = l
+			}
 			if q, ok := queueSites[k]; ok {
 				label = bbQueueLabel(q)
 			}

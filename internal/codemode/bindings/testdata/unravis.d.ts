@@ -1,4 +1,4 @@
-// schema_sha256: d42ddc10bf1f564aecf61e2aa586a0f82f7326703b7dd63cc0818571451b103f
+// schema_sha256: 4bf0b9854808b74657e7275a106d75cb4ef267981f514c02b82a2a51375e6b35
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2060,9 +2060,13 @@ declare namespace unravis {
      * the pool. redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB
      * operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes,
      * rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned.
-     * Row-level slow-log and operation lists are not part of them (blackbox_get_events serves the slow
-     * Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A
-     * group the recorder did not read in the window has no lines. processes adds the per-process lists.
+     * sqlLog has one line per error or message number, sqlLog.<instance>.error.<number>.count and
+     * sqlLog.<instance>.message.<number>.count (for example message 18264, a database backup), plus
+     * startup, shutdown, slowio and health.<kind> counts; these counts are summed per bucket, not
+     * averaged. Row-level slow-log and operation lists are not part of them (blackbox_get_events serves
+     * the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations
+     * only). A group the recorder did not read in the window has no lines. processes adds the per-process
+     * lists.
      * [minItems 1, maxItems 4, unique items]
      */
     groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | string)[];

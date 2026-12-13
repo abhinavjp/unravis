@@ -77,7 +77,7 @@ const (
 )
 
 // bbAppDoc is what the tool says about the five groups added in contract 8 (the command line help says the same).
-const bbAppDoc = "redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned. Row-level slow-log and operation lists are not part of them (blackbox_get_events serves the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group the recorder did not read in the window has no lines."
+const bbAppDoc = "redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned. sqlLog has one line per error or message number, sqlLog.<instance>.error.<number>.count and sqlLog.<instance>.message.<number>.count (for example message 18264, a database backup), plus startup, shutdown, slowio and health.<kind> counts; these counts are summed per bucket, not averaged. Row-level slow-log and operation lists are not part of them (blackbox_get_events serves the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group the recorder did not read in the window has no lines."
 
 // bbIISMaxSiteIDs is how many site ids the refusal of an unknown site lists.
 const bbIISMaxSiteIDs = 32
@@ -907,7 +907,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 		"id": target.ID, "start": in.Start.UTC(), "end": in.End.UTC(), "bucketSeconds": in.BucketSeconds, "intervalSeconds": in.IntervalSeconds, "samples": in.Samples,
 		"first": utcPtr(in.First), "last": utcPtr(in.Last), "lines": lines, "groups": covers, "processes": procs, "processStarts": starts, "gaps": gaps, "state": bbCleanState(in.State),
 		"truncated": in.Truncated || dropped, "read": bbRead(in), "timeZone": "UTC",
-		"note": "Times are RFC3339 UTC. Values are host measurements, averaged per bucket as [time in ms, average, lowest, highest]. A bucket with no reading is absent, never zero: each line lists its missing stretches in its own gaps (at most 20 per line), and gaps lists the stretches the recorder itself reports as not recorded. Cite a record by its recordId; cite one point as the line's recordId, @, and the point's time in UTC. At most 40 lines are returned; ask for fewer groups to see the rest. minCohort and identifier settings do not apply: these are host metrics.",
+		"note": "Times are RFC3339 UTC. Values are host measurements, averaged per bucket as [time in ms, average, lowest, highest]; a count whose label says summed (the sqlLog error, message and health counts) is the sum of the bucket in all three places. A bucket with no reading is absent, never zero: each line lists its missing stretches in its own gaps (at most 20 per line), and gaps lists the stretches the recorder itself reports as not recorded. Cite a record by its recordId; cite one point as the line's recordId, @, and the point's time in UTC. At most 40 lines are returned; ask for fewer groups to see the rest. minCohort and identifier settings do not apply: these are host metrics.",
 	}
 	if name := b.bbNameOf(target); name != "" {
 		out["hostName"] = name
