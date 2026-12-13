@@ -10,6 +10,24 @@ export function partRegex(names, part, of) {
   if (!selected.length) throw new Error(`empty part ${part}/${of}`)
   return `^(${selected.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`
 }
+// Windows limits a command line to 32,767 characters and go test passes -run on to the test binary, so a part
+// whose -run list is longer than maxRunChars is run as several go test calls, each with a slice of its names.
+export const maxRunChars = 24000
+export function partRegexes(names, part, of, max = maxRunChars) {
+  const selected = partNames(names, part, of)
+  if (!selected.length) throw new Error(`empty part ${part}/${of}`)
+  const esc = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const out = []
+  let cur = []
+  let len = 4
+  for (const n of selected) {
+    const add = esc(n).length + 1
+    if (cur.length && len + add > max) { out.push(cur); cur = []; len = 4 }
+    cur.push(n); len += add
+  }
+  out.push(cur)
+  return out.map(c => `^(${c.map(esc).join('|')})$`)
+}
 export function listNames(pkg, flags = []) {
   // Preserve build selection flags and the inherited environment, but never -skip or -run:
   // the partition covers every name; the original test invocation applies its skip rule.
