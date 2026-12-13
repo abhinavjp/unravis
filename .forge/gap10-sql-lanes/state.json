@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "gap10-sql-lanes",
+  "title": "GAP-10 (BL-792) part 1: read back the rest of the SQL extras (pendingio, grants, workers, trans, conns, mem, memclerks, latches, rg, agdetail, perfctr, facts)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:37:44.809Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:37:44.809Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:37:44.809Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:37:44.809Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:37:44.809Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:37:44.809Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:37:44.809Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:37:44.809Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T21:37:44.809Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-10 (BL-792) part 1: read back the rest of the SQL extras (pendingio, grants, workers, trans, conns, mem, memclerks, latches, rg, agdetail, perfctr, facts)"
+    },
+    {
+      "at": "2026-12-13T21:37:44.809Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:37:44.809Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:37:44.809Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:37:44.809Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:37:44.809Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:37:44.809Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/gap10-sql-lanes\",\"thread\":null,\"backlog\":[\"BL-792\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/gap10-sql-lanes",
+    "thread": null,
+    "backlog": [
+      "BL-792"
+    ]
+  }
+}
