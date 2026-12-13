@@ -17,11 +17,7 @@ export interface SeriesGroupCover { group: string; read: number; missing: number
 export interface SeriesProc { name: string; peakCpuPct: number; cpu: SeriesPoint[]; workingSet: SeriesPoint[]; privateBytes: SeriesPoint[] }
 export interface SeriesGap { from: string; to: string; seconds: number; cause: string }
 export interface SeriesMarker { t: string; kind: string; detail?: string }
-/**
- * One Windows event id count. provider is the recorder's fixed source code; providerName and meaning come from the server's fixed table for
- * that code. All three are absent for an older recording (or an older server), which did not record the source.
- */
-export interface SeriesEventId { channel: number; eventId: number; level: number; count: number; provider?: number; providerName?: string; meaning?: string }
+export interface SeriesEventId { channel: number; eventId: number; level: number; count: number }
 export interface SeriesDump { name: string; size: number; mtime: string; target?: string }
 export interface SeriesAnswer {
   start: string; end: string; bucketSeconds: number; intervalSeconds: number; samples: number; first?: string; last?: string;
