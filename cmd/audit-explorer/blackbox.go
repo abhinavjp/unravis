@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"path/filepath"
@@ -54,9 +55,16 @@ func wireBlackbox(demo bool, cfg demoSettings, getenv func(string) string, kept 
 		pv := &blackbox.ProgramVersioner{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}
 		deps.ProgramVersion = pv.Version
 		deps.SQLStatus = (&blackbox.SQLStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).SQLStatus
-		deps.Doctor = (&blackbox.DoctorAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).Doctor
+		deps.Doctor, deps.DoctorOnly = wireDoctor(program.Path)
 		deps.RedisStatus = (&blackbox.RedisStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).RedisStatus
 		deps.MongoStatus = (&blackbox.MongoStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).MongoStatus
 	}
 	return []server.Option{server.WithBlackbox(deps)}, server.NewBlackboxGlancer(deps)
+}
+
+// wireDoctor gives the app both doctor doors from one asker: the full pass and the quiet subset (`only`), so a re-check of one
+// failed check does not run all twelve. Both go through the same guard and need no elevation (BL-1107).
+func wireDoctor(programPath string) (doctor func(context.Context) ([]byte, error), doctorOnly func(context.Context, []string) ([]byte, error)) {
+	a := &blackbox.DoctorAsker{Elev: blackbox.OSElevator{}, Program: programPath, Guard: blackbox.GuardHelper}
+	return a.Doctor, a.DoctorOnly
 }

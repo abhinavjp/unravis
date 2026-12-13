@@ -23,7 +23,7 @@ var casesListSpec = readSpec{op: "cases.list", use: "list", short: "List the cas
 	table: casesTable}
 
 func (st *state) casesCmd() *cobra.Command {
-	g := &cobra.Command{Use: "cases", Short: "The cases of the running app (read only)", Args: cobra.NoArgs, RunE: func(c *cobra.Command, args []string) error { return st.groupHelp(c) }}
+	g := &cobra.Command{Use: "cases", Aliases: []string{"case"}, Short: "The cases of the running app (read only)", Args: cobra.NoArgs, RunE: func(c *cobra.Command, args []string) error { return st.groupHelp(c) }}
 	show := &cobra.Command{
 		Use:   "show ID",
 		Short: "Show one case: dates, size, counts and history (no key text, path or ledger text)",
@@ -63,7 +63,7 @@ func (st *state) casesCmd() *cobra.Command {
 		archivedFlag, _ = c.Flags().GetBool("archived")
 		return run(c, args)
 	}
-	g.AddCommand(list, show)
+	g.AddCommand(list, show, st.casesLanesCmd())
 	return g
 }
 

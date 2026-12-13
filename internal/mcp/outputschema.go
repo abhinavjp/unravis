@@ -92,6 +92,7 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "eventIds": jsonType("array"), "dumps": jsonType("array"), "gaps": jsonType("array"), "markers": jsonType("array"),
 		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "timeZone": jsonType("string"),
+		"slowCommands": jsonType("array"), "latencySpikes": jsonType("array"), "mongoOperations": jsonType("array"), "rowCounts": jsonType("object"), "rowsTruncated": jsonType("boolean"),
 	},
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {
@@ -114,6 +115,10 @@ var stableTypes = map[string]map[string]any{
 	"cases_list": {
 		"cases": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "archivedTotal": jsonType("integer"), "offset": jsonType("integer"),
 		"pageSize": jsonType("integer"), "erased": jsonType("array"), "oldCases": jsonType("integer"), "note": jsonType("string"),
+	},
+	"cases_lanes": {
+		"id": jsonType("string"), "window": jsonType("object"), "asOf": jsonType("string", "null"), "lanes": jsonType("array"), "sources": jsonType("array"),
+		"sourceNotes": jsonType("array"), "warnings": jsonType("array"), "truncated": jsonType("boolean"), "mixedConsistency": jsonType("boolean"), "note": jsonType("string"),
 	},
 	"cases_show": {
 		"recordId": jsonType("string"), "id": jsonType("string"), "title": jsonType("string"), "created": jsonType("string", "null"), "closed": jsonType("string", "null"),
