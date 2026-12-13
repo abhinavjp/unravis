@@ -79,6 +79,16 @@ var sqlLogMessages = []sqlLogMessage{
 	{18265, regexp.MustCompile(`^Log was backed up\. Database: `)},
 }
 
+// SQLLogMessageNumbers is every message number the recorder writes as kind "message", in table order. Readers that check
+// the number against their own list (the importer, review R-15) are tested against it.
+func SQLLogMessageNumbers() []uint32 {
+	out := make([]uint32, len(sqlLogMessages))
+	for i, m := range sqlLogMessages {
+		out[i] = m.number
+	}
+	return out
+}
+
 // sqlLogMessageNumber is the allowlisted message number a message starts as, or 0.
 func sqlLogMessageNumber(msg string) uint32 {
 	for i := range sqlLogMessages {
