@@ -222,6 +222,7 @@ export async function run(opt, suppliedGate) {
       const plan = affectedScreens(changed, await loadClassify(gate));
       reuse = { ...prior, directory: baselineDirectory, plan };
       report.incremental = { used: true, baseline: baselineDirectory, baselineCommit: prior.report.builtCommit, changedFiles: changed?.length ?? null,
+        changedSource: opt.changedFiles ? 'file' : 'git',
         full: plan.full, prefixes: plan.prefixes, reasons: plan.reasons };
     }
     report.incremental.carry = carryInfo;

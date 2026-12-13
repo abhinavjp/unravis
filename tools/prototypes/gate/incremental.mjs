@@ -3,9 +3,10 @@
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { digest, forEachConcurrent, parallelism, root, sha256, verdictKey } from './runtime.mjs';
+import { digest, forEachConcurrent, parallelism, root, safeShot, sha256, verdictKey } from './runtime.mjs';
 
 const here = new URL('../', import.meta.url);
+
 
 // Everything that can change a built-side result: all shared gate code, the entry, and this gate's own folder (including deps.mjs,
 // because a changed classification changes what is reused).
@@ -30,8 +31,8 @@ export async function gateCodeHash(slug, gate, base = here) {
 const REPORT_SIDE = new Set(['report.mjs', 'verdicts.mjs', 'incremental.mjs']);
 
 // A deviation as the capture sees it: scope, kinds, pattern, alias, after, limit, everything and any other field decide whether a picture check
-// runs, so they are in. `approved` and `note` are only read by the report side (deviations.mjs summary, verdicts.mjs readiness): flipping them
-// is a decision, not a different capture.
+// runs, so they are in, and so is `note` (a documented limit copies its note into the diff). Only `approved` is read by the report side alone
+// (deviations.mjs summary, verdicts.mjs readiness): flipping it is a decision, not a different capture.
 export function captureView(deviations) {
   const view = (value) => {
     if (typeof value === 'function') return 'fn:' + String(value);
@@ -40,8 +41,10 @@ export function captureView(deviations) {
     if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, view(value[key])]));
     return value;
   };
-  return (deviations ?? []).map((entry) => { const { approved, note, ...rest } = entry ?? {}; return view(rest); });
+  return (deviations ?? []).map((entry) => { const { approved, ...rest } = entry ?? {}; return view(rest); });
 }
+
+export const withoutApprovals = (source) => source.replace(/\bapproved:\s*(?:true|false)\b(?:\s*\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/)?/g, 'approved:_');
 
 export async function captureCodeHash(slug, gate, base = here) {
   const parts = [];
@@ -52,8 +55,10 @@ export async function captureCodeHash(slug, gate, base = here) {
     }
     for (const name of names) {
       if (folder === 'gate' && REPORT_SIDE.has(name)) continue;
-      if (folder !== 'gate' && name === 'deviations.mjs') continue; // hashed as data below
-      parts.push(folder + '/' + name + ':' + sha256(await readFile(new URL(folder + '/' + name, base))));
+      const bytes = await readFile(new URL(folder + '/' + name, base));
+      // A gate's deviations module holds helper functions as well as entries, so the whole source counts, except the one thing that is a
+      // decision rather than a capture: the `approved` flag and the comment that records who approved it.
+      parts.push(folder + '/' + name + ':' + (name === 'deviations.mjs' ? sha256(withoutApprovals(bytes.toString('utf8'))) : sha256(bytes)));
     }
   }
   parts.push('fidelity-gate.mjs:' + sha256(await readFile(new URL('fidelity-gate.mjs', base))));
@@ -128,7 +133,7 @@ export function gitState(ignored = []) {
     const commit = git('rev-parse', 'HEAD').trim();
     // The gate's own output folders may sit inside the repo; they are not part of the build.
     const outside = ignored.map((directory) => path.relative(root, path.resolve(directory)).replaceAll('\\', '/')).filter((rel) => rel && !rel.startsWith('..'));
-    const dirty = [...lines(git('diff', '--name-only', 'HEAD')), ...lines(git('ls-files', '--others', '--exclude-standard'))]
+    const dirty = [...lines(git('diff', '--name-only', '--no-renames', 'HEAD')), ...lines(git('ls-files', '--others', '--exclude-standard'))]
       .filter((file) => !outside.some((rel) => file === rel || file.startsWith(rel + '/')));
     return { commit, dirty: [...new Set(dirty)] };
   } catch {
@@ -141,7 +146,7 @@ export function gitState(ignored = []) {
 export async function changedSince({ baselineCommit, changedFilesFile, current }) {
   if (changedFilesFile) return lines(await readFile(changedFilesFile, 'utf8'));
   if (!baselineCommit || !current.commit || !current.dirty) return null;
-  try { return [...new Set([...lines(git('diff', '--name-only', baselineCommit + '..HEAD')), ...current.dirty])]; } catch { return null; }
+  try { return [...new Set([...lines(git('diff', '--name-only', '--no-renames', baselineCommit + '..HEAD')), ...current.dirty])]; } catch { return null; }
 }
 
 const screenList = (value) => Array.isArray(value) && value.length > 0 && value.every((prefix) => typeof prefix === 'string' && prefix);
@@ -187,7 +192,7 @@ export async function takeReused(old, baselineDirectory, directory) {
     const copies = [];
     for (const side of ['proto', 'built', 'pair']) {
       const shot = old.shots?.[side];
-      if (typeof shot !== 'string' || !shot.startsWith('shots/') || shot.split('/').includes('..') || !old[side + 'Hash']) return null;
+      if (typeof shot !== 'string' || !safeShot(shot) || !old[side + 'Hash']) return null;
       const bytes = await readFile(path.join(baselineDirectory, shot));
       if (sha256(bytes) !== old[side + 'Hash']) return null;
       copies.push([shot, bytes]);
@@ -254,7 +259,7 @@ export async function carryVerdicts({ states, baselineStates, baselineVerdicts, 
     if (verdict.carried === 'noise') return;
     // The baseline picture must be inside the baseline folder and must be the file the verdict was written for.
     const shot = old.shots.pair;
-    if (typeof shot !== 'string' || !shot.startsWith('shots/') || shot.split('/').includes('..') || !old.pairHash) return;
+    if (!safeShot(shot) || !old.pairHash) return;
     let before;
     let after;
     try {

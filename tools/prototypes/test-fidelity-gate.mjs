@@ -13,7 +13,8 @@ import { withPageRetry } from './gate/driver.mjs';
 import { crawlKey } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
 import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
-  seedVerdicts, stateReusable, stateSeal, captureCodeHash, captureView, takeReused } from './gate/incremental.mjs';
+  seedVerdicts, stateReusable, stateSeal, captureCodeHash, captureView, takeReused, withoutApprovals } from './gate/incremental.mjs';
+import { safeShot } from './gate/runtime.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
@@ -328,13 +329,14 @@ test('a baseline that is not clean is still usable, but only its own clean PASS 
 
 test('the capture code hash ignores what only the report side reads, and nothing the capture reads', async () => {
   const deviation = { id: 'DEV-1', approved: false, note: 'a', scope: (state) => state.screenId === 'x', kinds: ['visible text lines'], pattern: /a/ };
-  assert.deepEqual(captureView([deviation]), captureView([{ ...deviation, approved: true, note: 'approved by nachi on a date' }]), 'approval and note are decisions, not captures');
+  assert.deepEqual(captureView([deviation]), captureView([{ ...deviation, approved: true }]), 'approval is a decision, not a capture');
+  assert.notDeepEqual(captureView([deviation]), captureView([{ ...deviation, note: 'another' }]), 'a limit copies its note into the diff');
   for (const change of [{ scope: (state) => state.screenId === 'y' }, { kinds: ['controls in order'] }, { pattern: /b/ }, { after: ['DEV-0'] }, { limit: true }, { id: 'DEV-2' }, { everything: () => true }]) {
     assert.notDeepEqual(captureView([deviation]), captureView([{ ...deviation, ...change }]), Object.keys(change)[0] + ' changes what is covered');
   }
   const gate = { slug: 'none-such', hooks: {}, deviations: [deviation] };
   const same = await captureCodeHash('none-such', gate);
-  assert.equal(await captureCodeHash('none-such', { ...gate, deviations: [{ ...deviation, approved: true, note: 'z' }] }), same);
+  assert.equal(await captureCodeHash('none-such', { ...gate, deviations: [{ ...deviation, approved: true }] }), same);
   assert.notEqual(await captureCodeHash('none-such', { ...gate, deviations: [{ ...deviation, pattern: /zz/ }] }), same);
   assert.notEqual(await captureCodeHash('none-such', { ...gate, hooks: { captureContext: () => 1 } }), same);
 });
@@ -803,4 +805,27 @@ test('cache entries round-trip, reject a damaged picture, and leave no temporary
     assert.ok(await loadProto(cache, state, dimensions));
     assert.deepEqual([...(await readdir(folder)), ...(await readdir(cache.dir))].filter((name) => name.endsWith('.tmp')), []);
   });
+});
+
+test('the deviations source counts except the approval flag, so a changed helper is a changed capture', () => {
+  const source = `const endsOn = (s) => s.at(-1) === 'x';\nexport const deviations = [\n  { id: 'LIM-1', approved: false, note: 'n', applies: endsOn },\n  { id: 'DEV-1', approved: true /* nachi 12 Dec 2026, message cmsg_1 */, note: 'm' }\n];`;
+  const approved = source.replace("approved: false", "approved: true /* nachi 13 Dec 2026 07:56 UTC, message cmsg_2 */");
+  assert.equal(withoutApprovals(approved), withoutApprovals(source), 'approving an entry and recording who did');
+  assert.notEqual(withoutApprovals(source.replace("=== 'x'", "!== 'x'")), withoutApprovals(source), 'a helper changed');
+  assert.notEqual(withoutApprovals(source.replace("note: 'n'", "note: 'other'")), withoutApprovals(source), 'a note changed');
+  assert.notEqual(withoutApprovals(source.replace("id: 'DEV-1'", "id: 'DEV-2'")), withoutApprovals(source));
+});
+
+test('a recorded picture path must stay inside shots/, as a plain forward-slash path', () => {
+  assert.equal(safeShot('shots/a-dark-1440-pair.png'), true);
+  for (const bad of [undefined, 42, '', 'shots/', 'shots/../x.png', 'shots/..\\..\\x.png', 'shots\\x.png', 'shots/a\\b.png', '/shots/x.png', 'C:/x.png', 'shots/C:x.png', 'shots//x.png', 'shots/./x.png', 'other/x.png', 'shots/a\0b.png']) {
+    assert.equal(safeShot(bad), false, JSON.stringify(bad));
+  }
+});
+
+test('only tools that cannot reach a built screen are classified as touching none', () => {
+  for (const file of ['tools/ci/impact.mjs', 'tools/instant/matrix.mjs', 'tools/factory/x.mjs', 'tools/prototypes/test-attest.mjs', 'tools/prototypes/attest.mjs']) assert.equal(classify(file).screens, 'none', file);
+  for (const file of ['tools/e2e/support/bbStatus.ts', 'tools/e2e/support/launcher.ts', 'tools/prototypes/gate/capture.mjs', 'tools/prototypes/fidelity-gate.mjs', 'tools/prototypes/gates/blackbox-status/deviations.mjs', 'tools/unknown/x.mjs']) {
+    assert.equal(classify(file).screens, 'all', file);
+  }
 });
