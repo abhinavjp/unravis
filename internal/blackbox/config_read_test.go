@@ -46,7 +46,7 @@ func TestLoadConfigForRead(t *testing.T) {
 		}
 		p := filepath.Join(base, "locked.json")
 		writeCfgFile(t, p, filepath.Join(base, "primary"))
-		if err := os.Chmod(p, 0); err != nil {
+		if err := os.Chmod(p, 0); err != nil { // winok: the test skips on Windows above (os.PathSeparator check), so this chmod never runs there
 			t.Fatal(err)
 		}
 		cfg, err := LoadConfigForRead(p)
