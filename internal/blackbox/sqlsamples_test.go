@@ -763,7 +763,7 @@ func TestEveryWrittenKindIsServedOrNotServed(t *testing.T) {
 		switch {
 		case notServed && (capped || decoded):
 			t.Errorf("kind %q is named as never served but the reader can serve it (cap=%v decoder=%v)", k, capped, decoded)
-		case !notServed && !(capped && decoded):
+		case !notServed && (!capped || !decoded):
 			t.Errorf("kind %q is written but neither read back (cap=%v decoder=%v) nor named in bbsql.NotServedKinds", k, capped, decoded)
 		}
 	}
