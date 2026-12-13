@@ -182,3 +182,28 @@ func TestBBEventProviderNameAndMeaningComeFromTheTable(t *testing.T) {
 		t.Errorf("an older count's id moved: %v, want %s", rows[2]["recordId"], want)
 	}
 }
+
+// R-01: the server's eventIds merges providers into one row per channel, id and level (the web table's key), and its eventProviders keeps
+// the split. blackbox_get_events answers from eventProviders, so the provider split reaches MCP and the CLI unchanged.
+func TestBBEventsReadTheProviderSplitNotTheMergedWebRows(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		s["eventIds"] = []any{map[string]any{"channel": 1, "eventId": 129, "level": 3, "count": 6}}
+		s["eventProviders"] = []any{
+			map[string]any{"channel": 1, "provider": 64, "eventId": 129, "level": 3, "count": 5},
+			map[string]any{"channel": 1, "provider": 17, "eventId": 129, "level": 3, "count": 1},
+		}
+		return s
+	}
+	got := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())["eventIds"].([]any)
+	if len(got) != 2 {
+		t.Fatalf("eventIds = %v", got)
+	}
+	if r := got[0].(map[string]any); r["providerName"] != "storvsc" || r["count"] != float64(5) {
+		t.Errorf("storvsc row = %v", r)
+	}
+	if r := got[1].(map[string]any); r["providerName"] != "Microsoft-Windows-Time-Service" || r["count"] != float64(1) {
+		t.Errorf("time service row = %v", r)
+	}
+}

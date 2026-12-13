@@ -506,11 +506,14 @@ type bbSeriesIn struct {
 	Groups          []BlackboxCover   `json:"groups"`
 	Processes       []BlackboxProcess `json:"processes"`
 	EventIDs        []BlackboxEventID `json:"eventIds"`
-	Dumps           []BlackboxDump    `json:"dumps"`
-	Gaps            []BlackboxGap     `json:"gaps"`
-	HostBreaks      []BlackboxGap     `json:"hostBreaks"`
-	Markers         []bbMarkerIn      `json:"markers"`
-	Read            struct {
+	// EventProviders is the same counts split by provider code (the server's eventIds merges providers for the web table, R-01). The
+	// tools read it when the server sent it, and eventIds otherwise.
+	EventProviders []BlackboxEventID `json:"eventProviders"`
+	Dumps          []BlackboxDump    `json:"dumps"`
+	Gaps           []BlackboxGap     `json:"gaps"`
+	HostBreaks     []BlackboxGap     `json:"hostBreaks"`
+	Markers        []bbMarkerIn      `json:"markers"`
+	Read           struct {
 		Files   int               `json:"files"`
 		Samples int               `json:"samples"`
 		Torn    int               `json:"torn"`
@@ -983,7 +986,11 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	// An event id count covers the whole window and has no time of its own. The server counts by channel, event id, level and provider, so the id is
 	// made from those (provider only when recorded) and the Blackbox id only: it does not move with the window asked for, and two levels never share one.
-	events := slices.Clone(capSlice(in.EventIDs, bbMaxEventIDs))
+	src := in.EventIDs
+	if in.EventProviders != nil {
+		src = in.EventProviders
+	}
+	events := slices.Clone(capSlice(src, bbMaxEventIDs))
 	for i := range events {
 		events[i].RecordID = bbEventRecID(id, events[i])
 		events[i].ProviderName, events[i].Meaning = "", ""
