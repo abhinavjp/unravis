@@ -200,7 +200,7 @@
   @media (max-width: 720px) { .layout { grid-template-columns: minmax(0, 1fr); } .rail { position: static; } }
   .rail { position: sticky; top: 8px; display: grid; gap: var(--space-2); align-content: start; min-width: 0; padding: var(--space-4); background: var(--surface); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
   .railtop { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-  .count { min-width: 22px; padding: 0 var(--space-2); text-align: center; color: var(--text-2); background: var(--surface-2); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); font-size: var(--fs-2); }
+  .count { min-width: 22px; padding: 0 var(--space-2); text-align: center; color: var(--text-2); background: var(--surface-2); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); font-size: var(--fs-2); font-weight: 600; }
   .empty { margin: 0; padding: var(--space-3); color: var(--text-2); font-size: var(--fs-3); border: var(--hairline-width) dashed var(--control-line); border-radius: var(--radius-sm); }
   .rail h4, h3 { margin: 0; font-size: var(--fs-5); font-weight: 600; }
   .rail h4:focus { outline: none; } .rail h4:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }

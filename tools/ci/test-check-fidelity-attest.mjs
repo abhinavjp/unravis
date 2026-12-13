@@ -14,6 +14,8 @@ test('committed hashes, dirty attestations, and waivers are checked at HEAD', ()
   mkdirSync('docs/prototypes/fidelity',{recursive:true}); mkdirSync('screen',{recursive:true});
   const s = {slug:'test',prototype:'screen/proto',builtGlobs:['screen/*.js'],attestation:'docs/prototypes/fidelity/test.json'};
   writeFileSync('docs/prototypes/registry.json',JSON.stringify({screens:[s]})); writeFileSync('screen/proto','prototype'); writeFileSync('screen/view.js','one');
+  writeFileSync('docs/prototypes/waivers.json',JSON.stringify({waivers:[{slug:'test',backlog:'BL-1',decision:'cmsg_test123',due:'2099-01-01',pr:1,reason:'approved reason'}]}));
+  writeFileSync('docs/BACKLOG.md','- [ ] **BL-1** follow up\n');
   git('add','.'); git('commit','-qm','base'); writeFileSync('screen/view.js','two'); mkdirSync('tools/e2e/specs',{recursive:true}); writeFileSync('tools/e2e/specs/a.spec.js','spec'); git('add','.'); git('commit','-qm','changed');
   const run = (...args) => spawnSync(process.execPath,[script,'--base','HEAD~1','--head','HEAD',...args],{encoding:'utf8'});
   assert.equal(run().status,1); assert.match(run().stderr,/missing/);
@@ -38,6 +40,8 @@ test('built screen changes need e2e spec changes or a specs-unchanged reason', (
   mkdirSync('docs/prototypes',{recursive:true}); mkdirSync('screen',{recursive:true}); mkdirSync('tools/e2e/specs',{recursive:true});
   const s = {slug:'test',prototype:'screen/proto',builtGlobs:['screen/*.js'],attestation:'docs/prototypes/fidelity/test.json'};
   writeFileSync('docs/prototypes/registry.json',JSON.stringify({screens:[s]})); writeFileSync('screen/proto','prototype'); writeFileSync('screen/view.js','one'); writeFileSync('tools/e2e/specs/a.spec.js','one'); writeFileSync('other.txt','one');
+  writeFileSync('docs/prototypes/waivers.json',JSON.stringify({waivers:[{slug:'test',backlog:'BL-1',decision:'cmsg_test123',due:'2099-01-01',pr:1,reason:'fine'}]}));
+  writeFileSync('docs/BACKLOG.md','- [ ] **BL-1** follow up\n');
   git('add','.'); git('commit','-qm','base');
   const run = (body) => { writeFileSync('body',`Fidelity-Waiver: test fine\n${body}`); return spawnSync(process.execPath,[script,'--base','HEAD~1','--head','HEAD','--pr-body-file','body'],{encoding:'utf8'}); };
   const commit = (...files) => { for (const f of files) writeFileSync(f,`${Math.random()}`); git('add','.'); git('commit','-qm','change'); };
@@ -47,5 +51,52 @@ test('built screen changes need e2e spec changes or a specs-unchanged reason', (
   assert.equal(run('specs-unchanged: copy-only change').status,0);
   assert.equal(run('specs-unchanged:').status,1); assert.equal(run('specs-unchanged:   ').status,1);
   git('reset','-q','--hard','HEAD~1'); commit('other.txt'); assert.equal(run('').status,0);
+ } finally { process.chdir(old); rmSync(dir,{recursive:true,force:true}); }
+});
+test('a waiver needs a recorded follow-up', () => {
+ const dir = mkdtempSync(join(tmpdir(), 'fidelity-waiver-')); const old = process.cwd();
+ try {
+  process.chdir(dir); const git = (...a) => execFileSync('git', a, {stdio:'pipe'});
+  git('init','-q'); git('config','user.email','test@example.com'); git('config','user.name','Test');
+  mkdirSync('docs/prototypes',{recursive:true}); mkdirSync('screen',{recursive:true}); mkdirSync('tools/e2e/specs',{recursive:true});
+  const s = {slug:'test',prototype:'screen/proto',builtGlobs:['screen/*.js'],attestation:'docs/prototypes/fidelity/test.json'};
+  writeFileSync('docs/prototypes/registry.json',JSON.stringify({screens:[s]})); writeFileSync('screen/proto','prototype'); writeFileSync('screen/view.js','one'); writeFileSync('tools/e2e/specs/a.spec.js','one');
+  git('add','.'); git('commit','-qm','base');
+  writeFileSync('screen/view.js','two'); writeFileSync('tools/e2e/specs/a.spec.js','two');
+  git('add','.'); git('commit','-qm','changed');
+  const valid = {slug:'test',backlog:'BL-1',decision:'cmsg_abc123',due:'2099-01-01',pr:1,reason:'temp'};
+  const commitFiles = (waivers, backlog) => {
+   if (waivers === null) rmSync('docs/prototypes/waivers.json',{force:true});
+   else writeFileSync('docs/prototypes/waivers.json',JSON.stringify({waivers}));
+   if (backlog === null) rmSync('docs/BACKLOG.md',{force:true});
+   else writeFileSync('docs/BACKLOG.md',backlog);
+   git('add','-A','docs/prototypes/waivers.json','docs/BACKLOG.md'); git('commit','--amend','--no-edit','-q');
+  };
+  const run = (body = 'Fidelity-Waiver: test approved reason', env = {}) => {
+   writeFileSync('body', body);
+   return spawnSync(process.execPath,[script,'--base','HEAD~1','--head','HEAD','--pr-body-file','body'],{encoding:'utf8',env:{...process.env,...env}});
+  };
+  commitFiles([valid], '- [ ] **BL-1** follow up\n');
+  assert.equal(run().status, 0);
+  commitFiles(null, '- [ ] **BL-1** follow up\n');
+  let r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: a fidelity waiver needs docs\/prototypes\/waivers\.json/);
+  commitFiles([{...valid, slug:'other'}], '- [ ] **BL-1** follow up\n');
+  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: a fidelity waiver needs docs\/prototypes\/waivers\.json with an entry for test/);
+  commitFiles([{...valid, backlog:'BL-99'}], '- [ ] **BL-1** follow up\n');
+  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver follow-up BL-99 is not an open item in docs\/BACKLOG\.md/);
+  commitFiles([valid], '- [x] **BL-1** follow up\n');
+  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver follow-up BL-1 is not an open item in docs\/BACKLOG\.md/);
+  commitFiles([{...valid, backlog:'1110'}], '- [ ] **1110** follow up\n');
+  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver follow-up 1110 is not an open item in docs\/BACKLOG\.md/);
+  commitFiles([{...valid, decision:'msg_abc123'}], '- [ ] **BL-1** follow up\n');
+  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver has no owner decision cite/);
+  commitFiles([valid], '- [ ] **BL-1** follow up\n');
+  r = run('Fidelity-Waiver: test approved reason', {FIDELITY_TODAY:'2099-06-01'});
+  assert.equal(r.status, 1); assert.match(r.stderr, /test: the waiver's re-baseline was due on 2099-01-01/);
+  commitFiles([{...valid, due:'next week'}], '- [ ] **BL-1** follow up\n');
+  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver re-baseline due date next week is not a valid YYYY-MM-DD date/);
+  commitFiles([valid], '- [ ] **BL-1** follow up\n');
+  r = run('Fidelity-Waiver: test');
+  assert.equal(r.status, 1); assert.match(r.stderr, /test: fidelity waiver has no reason/);
  } finally { process.chdir(old); rmSync(dir,{recursive:true,force:true}); }
 });

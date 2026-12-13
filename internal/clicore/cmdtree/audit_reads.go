@@ -38,6 +38,7 @@ type readSpec struct {
 	use      string
 	short    string
 	long     string
+	example  string
 	flags    []fieldFlag
 	table    func(w io.Writer, data json.RawMessage) error
 	page     int // with -o jsonl: the page size when none is given (the most the tool takes); 0 means the command has no JSON Lines form
@@ -49,22 +50,27 @@ const (
 )
 
 var readSpecs = []readSpec{
-	{op: "audit.timeline", use: "timeline --result-id ID --api-key KEY", short: "One group's timeline and baseline statistics (from the stored comparison)",
+	{op: "audit.timeline", use: "timeline --result-id ID --api-key KEY", example: "  unravis audit timeline --result-id 7f3a9c1e --api-key API_KEY\n  unravis audit timeline --result-id 7f3a9c1e --api-key API_KEY -o json",
+		short: "One group's timeline and baseline statistics (from the stored comparison)",
 		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage, kString, true}}},
-	{op: "audit.requests", use: "requests --result-id ID --api-key KEY", short: "A page of the newest requests of one group (a live read of metadata)",
+	{op: "audit.requests", use: "requests --result-id ID --api-key KEY", example: "  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY --limit 20\n  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY -o jsonl --max-rows 200",
+		short: "A page of the newest requests of one group (a live read of metadata)",
 		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage, kString, true},
 			{"cursor", "cursor", "the nextCursor of the last page", kString, false}, {"limit", "limit", "rows on the page, 1 to 100", kInt, false}},
 		table: requestsTable, page: 100},
-	{op: "audit.slowest", use: "slowest --result-id ID", short: "The slowest completed requests of the comparison (a live read of metadata)",
+	{op: "audit.slowest", use: "slowest --result-id ID", example: "  unravis audit slowest --result-id 7f3a9c1e --limit 10\n  unravis audit slowest --result-id 7f3a9c1e --min-ms 5000",
+		short: "The slowest completed requests of the comparison (a live read of metadata)",
 		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"cursor", "cursor", "the nextCursor of the last page", kString, false},
 			{"limit", "limit", "rows on the page, 1 to 50", kInt, false}, {"min-ms", "minMs", "only requests at least this slow, in milliseconds", kFloat, false}},
 		table: requestsTable, page: 50},
-	{op: "audit.breakdown", use: "breakdown --result-id ID --dim DIM", short: "Count the comparison's requests by status code, user, UI version, user agent, polling type or IP",
+	{op: "audit.breakdown", use: "breakdown --result-id ID --dim DIM", example: "  unravis audit breakdown --result-id 7f3a9c1e --dim statusCode\n  unravis audit breakdown --result-id 7f3a9c1e --dim userAgent --top 10",
+		short: "Count the comparison's requests by status code, user, UI version, user agent, polling type or IP",
 		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true},
 			{"dim", "dim", "statusCode, userId, uiVersion, userAgent, pollingType or userIp", kString, true},
 			{"top", "top", "values to list, 1 to 50 (0 or unset: 20)", kInt, false}, {"include-ip", "includeIp", "needed for --dim userIp (the app must allow identifiers)", kBool, false}},
 		table: breakdownTable},
-	{op: "audit.activity", use: "activity --source ID --start T --end T", short: "Activity of the sources around a time, across their APIs and jobs (a live read, at most 24 hours)",
+	{op: "audit.activity", use: "activity --source ID --start T --end T", example: "  unravis audit activity --source demo-west --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --limit 50\n  unravis audit activity --source demo-west --source demo-east --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z -o json",
+		short: "Activity of the sources around a time, across their APIs and jobs (a live read, at most 24 hours)",
 		flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8)", kStrings, true}, {"start", "start", "start of the window (RFC 3339)", kTime, true},
 			{"end", "end", "end of the window (RFC 3339)", kTime, true}, {"cursor", "cursor", "the nextCursor of the last page", kString, false},
 			{"limit", "limit", "rows on the page, 1 to 100", kInt, false}},
@@ -95,7 +101,7 @@ var readSpecs = []readSpec{
 }
 
 // timelinesCompareSpec is `audit timelines compare`.
-var timelinesCompareSpec = readSpec{op: "audit.timelines.compare", use: "compare --result-id ID --api-key KEY [--api-key KEY ...]",
+var timelinesCompareSpec = readSpec{op: "audit.timelines.compare", use: "compare --result-id ID --api-key KEY [--api-key KEY ...]", example: "  unravis audit timelines compare --result-id 7f3a9c1e --api-key API_KEY_1 --api-key API_KEY_2",
 	short: "Compare 1 to 8 groups on aligned time slots (from the stored comparison)",
 	flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKeys", apiKeyUsage + "; repeat for up to 8", kStrings, true}}}
 
@@ -199,7 +205,7 @@ func (sp readSpec) command(st *state) *cobra.Command {
 		long += " With -o jsonl it prints one line per row, page after page, up to --max-rows (1000 unless set) and 64 MiB; --limit is then the page size. A stream that stops at a limit ends with coverage partial and the nextCursor to continue from."
 	}
 	cmd := &cobra.Command{
-		Use: sp.use, Short: sp.short, Long: long, Args: cobra.NoArgs, Annotations: ann,
+		Use: sp.use, Short: sp.short, Long: long, Example: sp.example, Args: cobra.NoArgs, Annotations: ann,
 		RunE: func(c *cobra.Command, _ []string) error {
 			if sp.page > 0 {
 				if err := sf.check(c, st.mode == clicore.ModeJSONL); err != nil {

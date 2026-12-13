@@ -422,7 +422,7 @@ func undoBlackbox(sys *System, u Undo) error {
 	for _, n := range u.Kept {
 		kept[n] = true
 	}
-	for _, name := range []string{blackbox.KeyFileName, blackbox.ConfigFileName, blackbox.ConfigFileName + ".bak", blackbox.InstalledExeName} {
+	for _, name := range []string{blackbox.KeyFileName, blackbox.ConfigFileName, blackbox.ConfigFileName + ".bak", blackbox.ConfigFileName + blackbox.LastKnownGoodSuffix, blackbox.InstalledExeName} {
 		if kept[name] {
 			continue
 		}

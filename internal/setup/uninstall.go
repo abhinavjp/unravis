@@ -59,8 +59,10 @@ func (p *Plan) leftf(format string, a ...any) {
 }
 
 func (p *Plan) blackboxPresent() bool {
-	if st, err := p.r.Sys.Svc.State(blackbox.ServiceName); err == nil && st != blackbox.SvcNotInstalled {
-		return true
+	for _, name := range []string{blackbox.ServiceName, blackbox.SQLServiceName} {
+		if st, err := p.r.Sys.Svc.State(name); err == nil && st != blackbox.SvcNotInstalled {
+			return true
+		}
 	}
 	_, cfg, _ := p.Layout.BlackboxPaths()
 	_, err := os.Stat(cfg)
@@ -105,17 +107,115 @@ func (p *Plan) blackboxName() string {
 func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 	exe, cfgPath, keyPath := p.Layout.BlackboxPaths()
 	cfg, haveCfg := p.blackboxConfig()
-	m := &blackbox.Manager{Svc: bbSvc{p.r.Sys.Svc}, Env: bbEnv{p: p, exe: exe}, Disk: p.r.Sys.Disk}
-	del := p.Uninst.DeleteRecordings && haveCfg
-	if _, err := m.Remove(cfg, keyPath, del, p.Uninst.ConfirmRecordings); err != nil && !errors.Is(err, blackbox.ErrNotInstalled) {
-		p.leftf("Blackbox service %s (%v)", blackbox.ServiceName, err)
+	cfgValid := haveCfg && cfg.Validate() == nil
+	svc := bbSvc{s: p.r.Sys.Svc}
+	env := bbEnv{p: p, exe: exe}
+	sqlMgr := &blackbox.SQLManager{Svc: svc, Env: env}
+	m := &blackbox.Manager{Svc: svc, Env: env, Disk: p.r.Sys.Disk}
+	if cfgValid {
+		m.SQL = sqlMgr
 	}
-	for _, f := range []string{keyPath, cfgPath, cfgPath + ".bak", exe, filepath.Join(p.Layout.BlackboxDir, blackbox.ManagedMarkerName), filepath.Join(p.Layout.BlackboxDir, blackbox.StoppedByUserMarkerName)} {
-		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-			p.leftf("File %s (%v)", f, err)
+	del := p.Uninst.DeleteRecordings && cfgValid
+	keepHostFiles := false
+	if res, err := m.Remove(cfg, keyPath, del, p.Uninst.ConfirmRecordings); err != nil && !errors.Is(err, blackbox.ErrNotInstalled) {
+		if t != nil {
+			t.log("Blackbox remove failed: " + err.Error())
+		}
+		if hostSt, hostErr := p.r.Sys.Svc.State(blackbox.ServiceName); hostErr != nil || hostSt != blackbox.SvcNotInstalled {
+			keepHostFiles = true
+			if sqlSt, sqlErr := p.r.Sys.Svc.State(blackbox.SQLServiceName); sqlErr != nil || sqlSt != blackbox.SvcNotInstalled {
+				p.leftf("Blackbox service %s (not removed because the SQL service %s could not be removed; the settings and program files were kept so it still starts; from an administrator command prompt run: sc.exe stop %s then sc.exe delete %s, then run uninstall again)", blackbox.ServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName)
+			} else {
+				p.leftf("Blackbox service %s (could not be removed; its settings and program files were kept so it can still start)", blackbox.ServiceName)
+			}
+		} else {
+			p.leftf("Blackbox service %s (removal did not complete)", blackbox.ServiceName)
+		}
+	} else {
+		if hostSt, hostErr := p.r.Sys.Svc.State(blackbox.ServiceName); hostErr == nil && hostSt != blackbox.SvcNotInstalled {
+			keepHostFiles = true
+		}
+		if res.SQLNote != "" {
+			if t != nil {
+				t.log(res.SQLNote)
+			}
+			p.leftf("%s", sqlCleanupLeftover(res.SQLNoteStage, res.SQLNote))
+		} else if sqlSt, sqlErr := p.r.Sys.Svc.State(blackbox.SQLServiceName); sqlErr != nil {
+			if t != nil {
+				t.log("could not check " + blackbox.SQLServiceName + " state: " + sqlErr.Error())
+			}
+			p.leftf("SQL service %s (could not check whether it is installed; from an administrator command prompt run: sc.exe stop %s then sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName)
+		} else if sqlSt != blackbox.SvcNotInstalled {
+			if cfgValid {
+				sql := *sqlMgr
+				sql.DeleteData = del
+				if serr := sql.RemoveSQL(cfg, cfg.Name); serr != nil && !errors.Is(serr, blackbox.ErrNotSQLInstalled) {
+					if t != nil {
+						t.log("could not remove " + blackbox.SQLServiceName + ": " + serr.Error())
+					}
+					var ie *blackbox.InstallError
+					stage := ""
+					if errors.As(serr, &ie) {
+						stage = ie.Stage
+					}
+					p.leftf("%s", sqlCleanupLeftover(stage, ""))
+				}
+			} else {
+				if _, stopErr := p.r.Sys.stopService(blackbox.SQLServiceName); stopErr != nil {
+					if t != nil {
+						t.log("could not stop " + blackbox.SQLServiceName + ": " + stopErr.Error())
+					}
+					p.leftf("SQL service %s (could not be stopped; from an administrator command prompt run: sc.exe stop %s then sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName)
+				} else if delErr := p.r.Sys.Svc.Delete(blackbox.SQLServiceName); delErr != nil && !errors.Is(delErr, ErrNotFound) {
+					if t != nil {
+						t.log("could not delete " + blackbox.SQLServiceName + ": " + delErr.Error())
+					}
+					p.leftf("SQL service %s (could not be deleted; from an administrator command prompt run: sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName)
+				} else {
+					// BL-1105: even when blackbox.json is missing or invalid, take back
+					// the SQL service's launch entries before the files are removed.
+					marker := filepath.Join(p.Layout.BlackboxDir, "sql-install.json")
+					if _, serr := os.Stat(marker); serr == nil {
+						if !blackbox.SQLInstallRecordReadable(p.Layout.BlackboxDir) {
+							if t != nil {
+								t.log("SQL install record could not be read: " + marker)
+							}
+							p.leftf("SQL service %s install record could not be read (continuing and revoking only the program launch entries)", blackbox.SQLServiceName)
+						}
+					} else if !errors.Is(serr, os.ErrNotExist) {
+						if t != nil {
+							t.log("could not stat SQL install record " + marker + ": " + serr.Error())
+						}
+						p.leftf("SQL service %s install record could not be read (continuing and revoking only the program launch entries)", blackbox.SQLServiceName)
+					}
+					if rerr := blackbox.RevokeSQLServiceAccountReads(env, p.Layout.BlackboxDir); rerr != nil {
+						if t != nil {
+							t.log("could not revoke SQL launch permissions: " + rerr.Error())
+						}
+						p.leftf("SQL service %s launch permissions could not all be taken back (this does not block uninstall)", blackbox.SQLServiceName)
+					}
+					// BL-1105: the install record belonged to the removed service; remove it best effort
+					// so removeIfEmpty(p.Layout.BlackboxDir) can remove the folder.
+					if rmErr := os.Remove(marker); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+						if t != nil {
+							t.log("could not remove SQL install record " + marker + ": " + rmErr.Error())
+						}
+					}
+				}
+			}
 		}
 	}
-	removeIfEmpty(p.Layout.BlackboxDir)
+	if !keepHostFiles {
+		for _, f := range []string{keyPath, cfgPath, cfgPath + ".bak", cfgPath + blackbox.LastKnownGoodSuffix, exe, filepath.Join(p.Layout.BlackboxDir, blackbox.ManagedMarkerName), filepath.Join(p.Layout.BlackboxDir, blackbox.StoppedByUserMarkerName)} {
+			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+				if t != nil {
+					t.log("could not remove " + f + ": " + err.Error())
+				}
+				p.leftf("File %s (could not be removed)", f)
+			}
+		}
+		removeIfEmpty(p.Layout.BlackboxDir)
+	}
 	if haveCfg && !del {
 		if _, err := os.Stat(cfg.Folder); err == nil {
 			p.un().kept = append(p.un().kept, "Blackbox recordings in "+cfg.Folder)
@@ -134,6 +234,30 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 		}
 	}
 	return nil
+}
+
+// sqlCleanupLeftover returns the fixed user-facing leftover sentence for a
+// post-delete SQL service cleanup stage, never embedding raw error text or
+// paths (BL-1105).
+func sqlCleanupLeftover(stage, note string) string {
+	switch stage {
+	case "launch-cleanup":
+		return fmt.Sprintf("SQL service %s launch permissions could not all be taken back (this does not block uninstall)", blackbox.SQLServiceName)
+	case "login-cleanup":
+		return fmt.Sprintf("SQL service %s was removed, but its saved SQL sign-in could not be deleted (this does not block uninstall)", blackbox.SQLServiceName)
+	case "text-cleanup":
+		return fmt.Sprintf("SQL service %s was removed, but its kept query text could not all be deleted (this does not block uninstall)", blackbox.SQLServiceName)
+	case "":
+		switch {
+		case strings.Contains(note, "launch permissions"):
+			return fmt.Sprintf("SQL service %s launch permissions could not all be taken back (this does not block uninstall)", blackbox.SQLServiceName)
+		case strings.Contains(note, "saved SQL login"):
+			return fmt.Sprintf("SQL service %s was removed, but its saved SQL sign-in could not be deleted (this does not block uninstall)", blackbox.SQLServiceName)
+		case strings.Contains(note, "query text"):
+			return fmt.Sprintf("SQL service %s was removed, but its kept query text could not all be deleted (this does not block uninstall)", blackbox.SQLServiceName)
+		}
+	}
+	return fmt.Sprintf("SQL service %s (could not be removed; from an administrator command prompt run: sc.exe stop %s then sc.exe delete %s)", blackbox.SQLServiceName, blackbox.SQLServiceName, blackbox.SQLServiceName)
 }
 
 func (p *Plan) removeKeeper(ctx context.Context, t *Txn) error {

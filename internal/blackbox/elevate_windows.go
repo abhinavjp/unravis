@@ -123,7 +123,7 @@ func (e OSElevator) run(ctx context.Context, exe string, args []string, elevated
 	p, _ := windows.UTF16PtrFromString(params)
 	info := shellExecuteInfo{fMask: seeMaskNoCloseProcess, lpVerb: verb, lpFile: file, lpParameters: p, nShow: windows.SW_HIDE}
 	info.cbSize = uint32(unsafe.Sizeof(info))
-	r, _, callErr := shellExecute(ctx, &info)
+	r, _, callErr := shellExecuteCall(ctx, &info)
 	if r == 0 {
 		if errors.Is(callErr, windows.ERROR_CANCELLED) {
 			return nil, ErrDeclined
@@ -178,6 +178,10 @@ func (e OSElevator) run(ctx context.Context, exe string, args []string, elevated
 	}
 	return slot.Read()
 }
+
+// shellExecuteCall is the ShellExecuteExW call used by OSElevator.run.
+// Tests compiled with the blackboxproof build tag may replace it.
+var shellExecuteCall = shellExecute
 
 func shellExecute(ctx context.Context, info *shellExecuteInfo) (uintptr, uintptr, error) {
 	if observe, ok := ctx.Value(windowsPermissionKey{}).(func(bool)); ok {

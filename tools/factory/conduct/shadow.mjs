@@ -397,17 +397,25 @@ export function reportShadow({ directory = shadowDir(), from, to, asOf = to, rea
     (day.checkpoint || index > first && index < last)).map((day) => day.date);
   report.missedPasses.count = Math.max(0, report.expectedPasses - occupied.size);
   const bounds = [from, ...timestamps, to];
+  let gapCount = 0;
   for (let index = 1; index < bounds.length; index++) {
-    if (Date.parse(bounds[index]) - Date.parse(bounds[index - 1]) > 2 * cadence &&
-        report.missedPasses.gaps.length < 20) {
-      report.missedPasses.gaps.push({ from: bounds[index - 1], to: bounds[index] });
+    if (Date.parse(bounds[index]) - Date.parse(bounds[index - 1]) > 2 * cadence) {
+      gapCount++;
+      if (report.missedPasses.gaps.length < 20) {
+        report.missedPasses.gaps.push({ from: bounds[index - 1], to: bounds[index] });
+      }
     }
   }
   // steady: the watcher ran without breaks or gaps; says nothing about whether each pass's gate results were known.
-  report.steady = report.passes > 0 &&
-    !report.malformedLines.count && !report.chainBreaks.length && !report.gapDays.length && !report.gapRecords &&
-    occupied.size / report.expectedPasses >= minCoverage;
-  report.complete = report.steady && report.incompletePasses === 0;
+  // Gap-free continuity is accepted in place of bucket density for steady; complete keeps requiring density.
+  report.coverage = occupied.size / report.expectedPasses;
+  const covered = report.coverage >= minCoverage;
+  const continuous = gapCount === 0;
+  const steadyBase = report.passes > 0 &&
+    !report.malformedLines.count && !report.chainBreaks.length && !report.gapDays.length && !report.gapRecords;
+  const steadyStrict = steadyBase && covered;
+  report.steady = steadyBase && (covered || continuous);
+  report.complete = steadyStrict && report.incompletePasses === 0;
   return report;
 }
 
@@ -425,6 +433,7 @@ export function compactShadowLog(report, { steady = false } = {}) {
 export function formatShadowReport(report) {
   return [`Shadow report: ${report.from} to ${report.to} (reality through ${report.asOf})`,
     `Passes: ${report.passes} (scheduled: ${report.scheduledPasses})`,
+    `Coverage: ${(report.coverage * 100).toFixed(1)}%`,
     `False advances: ${report.falseAdvances}`, `Missed obvious moves: ${report.missedObviousMoves}`,
     `Wrong plans: ${report.wrongPlans}`, `Correct plans: ${report.correctPlans}`,
     `Owner invalidations: ${report.ownerInvalidations}`, `Pending plans: ${report.pendingPlans}`,

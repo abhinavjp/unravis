@@ -1,11 +1,1 @@
 # Tool description gaps that existed when the self-documenting rule began. This list may only shrink.
-audit_compare | input limit has no description
-audit_compare | input query has no description
-audit_compare_timelines | input apiKeys has no description
-audit_get_activity | input limit has no description
-audit_get_activity | input sourceIds has no description
-audit_get_breakdown | input top has no description
-audit_get_groups | input limit has no description
-audit_get_groups | input offset has no description
-audit_get_requests | input limit has no description
-audit_get_slowest | input limit has no description

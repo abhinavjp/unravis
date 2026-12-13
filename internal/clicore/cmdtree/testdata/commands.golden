@@ -20,6 +20,7 @@ unravis blackbox coverage | --host string, --id string
 unravis blackbox disks get | 
 unravis blackbox disks plan | --check bool, --letter stringArray, --mode string, --share stringArray
 unravis blackbox disks | 
+unravis blackbox doctor | 
 unravis blackbox events | --end string, --host string, --id string, --start string
 unravis blackbox fix-script | --why string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string

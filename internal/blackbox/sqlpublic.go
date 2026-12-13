@@ -50,7 +50,9 @@ type SQLPublic struct {
 	FailedAt     *time.Time `json:"failedAt,omitempty"`
 	SignIn       string     `json:"signIn"`
 	LoginSavedAt *time.Time `json:"loginSavedAt,omitempty"` // only with signIn "sql": when the sealed login file was last written
-	WrittenAt    time.Time  `json:"writtenAt"`
+	// Note is the fixed rights warning sentence while the login is wider than needed (additive, a closed set of sentences).
+	Note      string    `json:"note,omitempty"`
+	WrittenAt time.Time `json:"writtenAt"`
 }
 
 // SQLFacts are the sign-in facts a reader gets from the sidecar. SignIn "" means the sidecar was missing, stale or doubtful.
@@ -118,8 +120,11 @@ func buildSQLPublic(run SQLStatus, signIn string, saved *time.Time, now time.Tim
 			p.FailedAt = &t
 		}
 	}
+	if (p.State == "on" || p.State == "backing-off") && bbsql.ValidRightsNote(run.Note) {
+		p.Note = run.Note
+	}
 	if signIn == SQLSignInNone {
-		p.State, p.Failures, p.LastOK, p.Reason, p.Code, p.FailedAt = "off", 0, nil, "", "", nil
+		p.State, p.Failures, p.LastOK, p.Reason, p.Code, p.FailedAt, p.Note = "off", 0, nil, "", "", nil, ""
 	}
 	if signIn == SQLSignInSQL && saved != nil {
 		t := saved.UTC().Truncate(sqlPublicTimeRound)
@@ -213,6 +218,7 @@ func ReadSQLPublic(folder string, now time.Time) (SQLPublic, bool) {
 		FailedAt     *time.Time `json:"failedAt"`
 		SignIn       *string    `json:"signIn"`
 		LoginSavedAt *time.Time `json:"loginSavedAt"`
+		Note         *string    `json:"note"`
 		WrittenAt    *time.Time `json:"writtenAt"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -246,6 +252,9 @@ func ReadSQLPublic(folder string, now time.Time) (SQLPublic, bool) {
 		return SQLPublic{}, false
 	}
 	out := SQLPublic{V: *p.V, State: *p.State, LastOK: p.LastOK, Failures: *p.Failures, SignIn: *p.SignIn, LoginSavedAt: p.LoginSavedAt, WrittenAt: *p.WrittenAt}
+	if (out.State == "on" || out.State == "backing-off") && p.Note != nil && bbsql.ValidRightsNote(*p.Note) {
+		out.Note = *p.Note
+	}
 	if sqlFailing(out.State) {
 		if p.Reason != nil && bbsql.ValidReason(*p.Reason) {
 			out.Reason = *p.Reason
@@ -268,15 +277,15 @@ func ReadSQLStatusFacts(folder string, now time.Time) (SQLStatus, SQLFacts) {
 	if !ok {
 		return ReadSQLStatus(folder, now), SQLFacts{}
 	}
-	st := SQLStatus{Enabled: p.State == "on" || p.State == "backing-off", State: p.State, LastOK: p.LastOK, Failures: p.Failures, Reason: p.Reason, Code: p.Code, FailedAt: p.FailedAt}
+	st := SQLStatus{Enabled: p.State == "on" || p.State == "backing-off", State: p.State, LastOK: p.LastOK, Failures: p.Failures, Reason: p.Reason, Code: p.Code, FailedAt: p.FailedAt, Note: p.Note}
 	return st, SQLFacts{SignIn: p.SignIn, LoginSavedAt: p.LoginSavedAt}
 }
 
 // sqlPublished is what the last write said, small enough to compare without allocating. lastOK and failures are left out on
 // purpose: they move on nearly every sample, and the rewrite every sqlPublicRewrite keeps them fresh enough.
 type sqlPublished struct {
-	state, reason, code, signIn string
-	saved                       time.Time
+	state, reason, code, signIn, note string
+	saved                             time.Time
 }
 
 // SQLPublisher keeps the public file true while the main recorder service runs. Call Tick from the same loop that publishes the
@@ -347,7 +356,7 @@ func (s *SQLPublisher) Tick(now time.Time) {
 		cur.saved = *saved
 	}
 	p := buildSQLPublic(run, signIn, saved, now)
-	cur.state, cur.reason, cur.code = p.State, p.Reason, p.Code
+	cur.state, cur.reason, cur.code, cur.note = p.State, p.Reason, p.Code, p.Note
 	if s.havePub && cur.same(s.pub) && now.Sub(s.pubAt) < sqlPublicRewrite && !now.Before(s.pubAt) {
 		return
 	}
@@ -357,5 +366,5 @@ func (s *SQLPublisher) Tick(now time.Time) {
 }
 
 func (a sqlPublished) same(b sqlPublished) bool {
-	return a.state == b.state && a.reason == b.reason && a.code == b.code && a.signIn == b.signIn && a.saved.Equal(b.saved)
+	return a.state == b.state && a.reason == b.reason && a.code == b.code && a.signIn == b.signIn && a.note == b.note && a.saved.Equal(b.saved)
 }

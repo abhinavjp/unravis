@@ -53,11 +53,16 @@ type BlackboxPC interface {
 	Start(ctx context.Context) error
 	Stop(ctx context.Context) error
 	Apply(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error)
+	// ApplyKeep is Apply that the helper refuses unless the installed settings still equal cfg (the doctor's "save again" fix).
+	ApplyKeep(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error)
 	Remove(ctx context.Context, name string, deleteRecordings bool, confirmName string) (blackbox.RemoveOutcome, error)
 	Snapshot(ctx context.Context) (blackbox.SnapshotOutcome, error)
 	Update(ctx context.Context) (blackbox.UpdateOutcome, error)
 	// SetupSQL turns SQL collection on (one prompt); ClearSQLLogin deletes the saved SQL login.
 	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (blackbox.SQLSetupOutcome, error)
+	EnableSQL(ctx context.Context) (blackbox.SQLSetupOutcome, error)
+	RepairService(ctx context.Context) (blackbox.RepairOutcome, error)
+	RepairSQLService(ctx context.Context) (blackbox.RepairOutcome, error)
 	ClearSQLLogin(ctx context.Context) error
 	// SetupSQLHandover is SetupSQL for a saved login the key keeper holds: the helper fetches it from the keeper by the one-time id, so
 	// no file is made and the login never reaches this process.
@@ -100,6 +105,12 @@ type BlackboxDeps struct {
 	// SQLStatus returns what `unravis-blackbox sql-status --json` prints for the recorder installed on this PC. It only reads. nil
 	// means the recorder's SQL state is not asked for and the this-PC answer carries no sqlState.
 	SQLStatus func(ctx context.Context) ([]byte, error)
+	// Doctor returns what `unravis-blackbox doctor --json` prints for the recorder installed on this PC. It only reads. nil means the
+	// route answers "not available in this build".
+	Doctor func(ctx context.Context) ([]byte, error)
+	// DoctorOnly runs `unravis-blackbox doctor --json --only <ids>` for a subset of checks.
+	// nil (or ErrDoctorOnlyUnsupported) falls back to Doctor and filters the returned checks server-side.
+	DoctorOnly func(ctx context.Context, ids []string) ([]byte, error)
 	// RedisStatus returns what `unravis-blackbox redis-status --json` prints. It only reads. nil means the recorder's Redis state is not
 	// asked for and the this-PC answer carries no redisState.
 	RedisStatus func(ctx context.Context) ([]byte, error)
@@ -128,7 +139,15 @@ type blackboxHub struct {
 	stagingRoot string
 	pcMu        sync.Mutex // one change to this PC at a time
 	restart     restartState
-	probes      connectionTestLimiter
+	// fixCancelledAt is when the last doctor fix ended with a closed Windows approval box (the 30 s cooldown); fixNow is the clock (a test seam).
+	fixMu          sync.Mutex
+	fixCancelledAt time.Time
+	fixNow         func() time.Time
+	probes         connectionTestLimiter
+	// quietProbes is the budget for quiet doctor re-checks while the Check this PC
+	// screen is open, separate from probes so background polling cannot drain
+	// the connection-test budget.
+	quietProbes connectionTestLimiter
 	// reveals is the budget of "show the read key". It is separate from probes,
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
@@ -141,6 +160,7 @@ func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b := &blackboxHub{deps: d}
 	b.restart.now = b.now
 	b.probes.limit = 30
+	b.quietProbes.limit = 12
 	b.reveals.limit = 5
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
 	return b
@@ -219,6 +239,15 @@ func init() {
 		bbRoute("/api/blackbox/validate", bbExact("/api/blackbox/validate"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbValidate(w, r) })),
 		bbRoute("/api/blackbox/pack", bbExact("/api/blackbox/pack"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbPack(w, r) })),
 		bbRoute("/api/blackbox/this-pc", bbExact("/api/blackbox/this-pc"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbThisPCScan(w, r) })),
+		bbRoute("/api/blackbox/this-pc/doctor", bbExact("/api/blackbox/this-pc/doctor"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctor(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/sql-port", bbExact("/api/blackbox/this-pc/doctor/sql-port"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLPort(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/fixes", bbExact("/api/blackbox/this-pc/doctor/fixes"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFixes(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/fix", bbExact("/api/blackbox/this-pc/doctor/fix"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFix(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/full-check", bbExact("/api/blackbox/this-pc/doctor/full-check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFull(w, r) })),
 		bbRoute("/api/blackbox/this-pc/targets", bbExact("/api/blackbox/this-pc/targets"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbTargets(w, r) })),
 		bbRoute("/api/blackbox/this-pc/folders", bbExact("/api/blackbox/this-pc/folders"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbFolders(w, r) })),
 		bbRoute("/api/blackbox/this-pc/drives", bbExact("/api/blackbox/this-pc/drives"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDrives(w, r) })),
@@ -235,7 +264,6 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/redis/credential", bbExact("/api/blackbox/this-pc/redis/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/credential/clear", bbExact("/api/blackbox/this-pc/redis/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential", bbExact("/api/blackbox/this-pc/mongo/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCredential(w, r) })),
-		// completeness: api-only the Test only button of the Mongo form arrives with the BL-1040 screen PR; until then the route is for the API and the tests
 		bbRoute("/api/blackbox/this-pc/mongo/test", bbExact("/api/blackbox/this-pc/mongo/test"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoTest(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential/clear", bbExact("/api/blackbox/this-pc/mongo/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/snapshot", bbExact("/api/blackbox/this-pc/snapshot"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSnapshot(w, r) })),
@@ -384,17 +412,17 @@ type bbThisPC struct {
 
 	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
 	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.
-	MongoState                 string     `json:"mongoState"`
-	MongoSay                   string     `json:"mongoSay"`
-	MongoShowScript            bool       `json:"mongoShowScript"`
-	MongoAclScript             string     `json:"mongoAclScript,omitempty"`
-	MongoVersion               int        `json:"mongoVersion"`
-	MongoReplicaSet            bool       `json:"mongoReplicaSet"`
-	MongoHasCredential         bool       `json:"mongoHasCredential"`
-	MongoAcceptedRemote        bool       `json:"mongoAcceptedRemote"`
-	MongoAcceptedRemoteAddress string     `json:"mongoAcceptedRemoteAddress,omitempty"`
-	MongoWide                  bool       `json:"mongoWide"`
-	MongoLastOK                *time.Time `json:"mongoLastOK,omitempty"`
+	MongoState         string `json:"mongoState"`
+	MongoSay           string `json:"mongoSay"`
+	MongoShowScript    bool   `json:"mongoShowScript"`
+	MongoAclScript     string `json:"mongoAclScript,omitempty"`
+	MongoVersion       int    `json:"mongoVersion"`
+	MongoReplicaSet    bool   `json:"mongoReplicaSet"`
+	MongoHasCredential bool   `json:"mongoHasCredential"`
+	// MongoAcceptedRemote is present only while the saved Mongo connection is a pinned other server: {address, tlsMode, acceptedAt}.
+	MongoAcceptedRemote *statuscards.MongoAcceptedRemote `json:"mongoAcceptedRemote,omitempty"`
+	MongoWide           bool                             `json:"mongoWide"`
+	MongoLastOK         *time.Time                       `json:"mongoLastOK,omitempty"`
 	// MongoUser is the user name this app saved with the recorder's Mongo login, shown only while the recorder's own saved-at time still
 	// matches the record's. Never a password.
 	MongoUser        string `json:"mongoUser,omitempty"`
@@ -435,6 +463,7 @@ type bbListAnswer struct {
 }
 
 type bbFailure struct {
+	Stage       string              `json:"stage,omitempty"`
 	Error       string              `json:"error"`
 	Reason      string              `json:"reason"`
 	What        string              `json:"what,omitempty"`

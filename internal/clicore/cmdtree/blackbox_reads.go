@@ -47,7 +47,8 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 		"Under the rows, for each Blackbox: its headline (the one line over the cards), then one row per card: CARD is its name, STATE the word the window shows on it, NEEDS YOU says yes when it waits for you, and WHAT IT MEANS says what is wrong and what to do. " +
 		"Then, for a card that a script fixes, its steps and the command to run. A card the recorder cannot tell says so. " +
 		"While the app is restarting the recorder on this PC after a change, the first line says: Applying your change: the recorder is restarting (since HH:MM:SS). With -o json the answer carries a restarting object (since, reason, waitingForWindows, elapsedSeconds, graceSeconds); it is left out otherwise. " +
-		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, headline and cards, and restarting when set)." +
+		"When the recorder on this PC reads another server's MongoDB (you accepted the other-server warning), a line above the table says: This PC reads HOST:PORT over the network (encryption: MODE). Accepted on YYYY-MM-DD. With -o json the answer carries a mongoAcceptedRemote object (address, tlsMode, acceptedAt); the date and mode are left out when this app cannot tell them, and the whole object is left out for a local MongoDB. It never holds a login. " +
+		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, headline and cards, and restarting and mongoAcceptedRemote when set)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --area sql\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json\n  unravis blackbox status --host UK-WEB-01",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
 	table: blackboxStatusTable}
@@ -154,7 +155,9 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 	var d struct {
 		// Restarting is set only while the app itself is restarting the recorder on this PC (BL-1049).
 		Restarting *statuscards.Restarting `json:"restarting"`
-		Items      []struct {
+		// MongoAcceptedRemote is set only while the saved Mongo connection is a pinned other server (BL-1040).
+		MongoAcceptedRemote *statuscards.MongoAcceptedRemote `json:"mongoAcceptedRemote"`
+		Items               []struct {
 			ID    string `json:"id"`
 			Name  string `json:"name"`
 			Kind  string `json:"kind"`
@@ -187,6 +190,14 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 			return err
 		}
 		if err := writeLine(w, r.Message()); err != nil {
+			return err
+		}
+		if err := writeLine(w, ""); err != nil {
+			return err
+		}
+	}
+	if m := d.MongoAcceptedRemote; m != nil && m.Address != "" {
+		if err := writeLine(w, statuscards.MongoRemoteLine(*m)); err != nil {
 			return err
 		}
 		if err := writeLine(w, ""); err != nil {

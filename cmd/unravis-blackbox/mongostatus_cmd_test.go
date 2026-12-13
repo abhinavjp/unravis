@@ -95,9 +95,9 @@ func TestMongoStatusNeverElevatesOrConnects(t *testing.T) {
 	var touched []string
 	r.d.sqlMgr = &blackbox.SQLManager{Svc: svc, Env: r.env}
 	r.d.elev = elev
-	r.d.mongoCheck = func(bbmongo.Credential) (int, string, error) {
+	r.d.mongoCheck = func(bbmongo.Credential) (int, string, string, error) {
 		touched = append(touched, "mongoCheck")
-		return 0, "", nil
+		return 0, "", "", nil
 	}
 	r.d.sealer = func() (sealedfile.Protector, error) { touched = append(touched, "sealer"); return testSealer{}, nil }
 	r.d.handover = func(context.Context, string, string) ([]byte, error) {

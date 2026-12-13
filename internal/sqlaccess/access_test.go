@@ -18,6 +18,7 @@ type fake struct {
 	writable []map[string]any
 	deny     map[string]bool // statement tag -> permission error
 	broken   map[string]bool // statement tag -> an error that is not a permission refusal
+	errs     map[string]error
 	whoErr   error
 	sent     []string
 }
@@ -33,6 +34,9 @@ func tag(text string) string {
 func (f *fake) Query(_ context.Context, text string) ([]map[string]any, error) {
 	t := strings.TrimSpace(tag(text))
 	f.sent = append(f.sent, t)
+	if err := f.errs[t]; err != nil {
+		return nil, err
+	}
 	if f.broken[t] {
 		return nil, errors.New("something else went wrong")
 	}
@@ -148,23 +152,37 @@ func TestMissingViewAnyDatabaseAlone(t *testing.T) {
 }
 
 func TestTooManyRightsRefusedWithReadOnlyLoginScript(t *testing.T) {
+	// rc.90: extra rights are a warning, never a refusal. The login is ready, the rights line is a warning that says
+	// Unravis still only reads, and the read-only login script is still on offer as a choice.
 	f := goodFake()
 	f.role["sysadmin"] = int64(1)
 	r := Run(context.Background(), f, nil)
-	if r.Ready || r.Verdict != VerdictTooMany || state(r, CheckRights) != Failed {
+	if !r.Ready || r.Verdict != VerdictReady || state(r, CheckRights) != Warning {
 		t.Fatalf("%+v", r)
 	}
-	if !strings.Contains(r.Script, "CREATE LOGIN [unravis_reader]") || strings.Contains(r.Script, "GRANT CONTROL") {
-		t.Fatalf("script:\n%s", r.Script)
+	for _, c := range r.Checks {
+		if c.ID == CheckRights && (!strings.Contains(c.Detail, "more rights") || !strings.Contains(c.Detail, "still only reads")) {
+			t.Fatalf("rights detail %q", c.Detail)
+		}
+	}
+	script := ReadOnlyLoginScript(15)
+	if !strings.Contains(script, "CREATE LOGIN [unravis_reader]") || strings.Contains(script, "GRANT CONTROL") {
+		t.Fatalf("script:\n%s", script)
 	}
 }
 
 func TestUnreadableRightsFailClosed(t *testing.T) {
+	// rc.90: rights that cannot be read are "could not check", a warning. The read checks decide whether the login works.
 	f := goodFake()
 	f.role["perm_empty"] = int64(1)
 	r := Run(context.Background(), f, nil)
-	if r.Ready || r.Verdict != VerdictUnreadable {
+	if !r.Ready || r.Verdict != VerdictReady || state(r, CheckRights) != Warning {
 		t.Fatalf("%+v", r)
+	}
+	for _, c := range r.Checks {
+		if c.ID == CheckRights && !strings.Contains(c.Detail, "could not check") {
+			t.Fatalf("rights detail %q", c.Detail)
+		}
 	}
 }
 
@@ -315,5 +333,53 @@ func TestCheckIdsAreUnique(t *testing.T) {
 	}
 	if state(r, CheckDatabases) != Failed {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// The probe agrees with the runner: a refused login or a permission refusal during the rights check is a failure, never Ready.
+func TestRightsCheckLoginAndPermissionFailuresAreNotReady(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"login failed", errors.New("Login failed for user 'unravis_reader'"), "refused this login"},
+		{"permission", errors.New("The SELECT permission was denied on the object"), "not allowed to read its own rights"},
+		{"other", errors.New("something else went wrong"), "could not be completed"},
+	} {
+		f := goodFake()
+		f.errs = map[string]error{"bb:ceiling_role": tc.err}
+		r := Run(context.Background(), f, nil)
+		if r.Ready || r.Verdict == VerdictReady || state(r, CheckRights) != Failed {
+			t.Fatalf("%s: %+v", tc.name, r)
+		}
+		found := false
+		for _, c := range r.Checks {
+			if c.ID == CheckRights {
+				found = strings.Contains(c.Detail, tc.want)
+				for _, leak := range []string{"unravis_reader", "SELECT"} {
+					if strings.Contains(c.Detail, leak) {
+						t.Fatalf("%s: driver text in %q", tc.name, c.Detail)
+					}
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no sentence with %q in %+v", tc.name, tc.want, r.Checks)
+		}
+	}
+}
+
+// RightsWarning, Classify and the probe stay in step for the two warning cases.
+func TestRightsOutcomeWarningsMatchTheRunner(t *testing.T) {
+	f := goodFake()
+	f.role["sysadmin"] = int64(1)
+	if r := Run(context.Background(), f, nil); !r.Ready || state(r, CheckRights) != Warning {
+		t.Fatalf("too many rights: %+v", r)
+	}
+	f = goodFake()
+	f.role["perm_empty"] = int64(1)
+	if r := Run(context.Background(), f, nil); !r.Ready || state(r, CheckRights) != Warning {
+		t.Fatalf("unreadable rights: %+v", r)
 	}
 }

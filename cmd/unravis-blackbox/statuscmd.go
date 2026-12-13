@@ -77,6 +77,15 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	}
 	doc := blackbox.BuildStatusDoc(now, cfg, mr.Manifest, rec, true)
 	svc, svcErr := d.mgr.Svc.State(blackbox.ServiceName)
+	var markedForDelete bool
+	if svcErr == nil && svc == blackbox.SvcRunning {
+		if dr, ok := d.mgr.Svc.(blackbox.ServiceDetailReader); ok {
+			if detail, derr := dr.ServiceDetail(blackbox.ServiceName); derr == nil && detail.LooksDeleted(svc) {
+				markedForDelete = true
+				fields["markedForDelete"] = true
+			}
+		}
+	}
 	sql := describeSQLForStatus(d, cfg.Folder, now)
 	state := recorderState(svc, svcErr, doc.LastSample, now, mr.Manifest.CadenceSeconds())
 
@@ -91,6 +100,23 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	}
 	if doc.FreePercent != nil {
 		fields["freePercent"] = *doc.FreePercent
+	}
+	var stoppedAt *time.Time
+	var stoppedReason string
+	// Only a service that is plainly stopped carries a stop time; a start that failed after an earlier stop must not claim that old stop.
+	if svcErr == nil && svc == blackbox.SvcStopped {
+		if run, ok := mr.Manifest.LatestRun(); ok && run.Stop != nil && !run.Stop.IsZero() {
+			t := run.Stop.UTC()
+			stoppedAt = &t
+			stoppedReason = run.Reason
+			fields["stoppedAt"] = t.Format(time.RFC3339)
+			if stoppedReason != "" {
+				fields["stoppedReason"] = stoppedReason
+			}
+		}
+	}
+	if next := statusNext(svc, svcErr, markedForDelete, stoppedAt, stoppedReason); next != "" {
+		fields["next"] = next
 	}
 	line := statusText(fields, doc, sql)
 	if notice != "" {
@@ -197,6 +223,42 @@ func recorderState(st blackbox.SvcState, err error, last *time.Time, now time.Ti
 	return blackbox.StateRunning
 }
 
+func statusNext(st blackbox.SvcState, err error, markedForDelete bool, stoppedAt *time.Time, stoppedReason string) string {
+	if err != nil {
+		return ""
+	}
+	if markedForDelete {
+		return `Windows is removing the recorder's service and it is still running: stop it with "net stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
+	}
+	switch st {
+	case blackbox.SvcStopped:
+		const advice = `start it with "unravis-blackbox start" from an administrator PowerShell, or use "Ask Windows, then run it" on the "Start the recorder" step in Check this PC in Unravis.`
+		if prefix := stoppedPrefix(stoppedAt, stoppedReason); prefix != "" {
+			return prefix + " " + advice
+		}
+		return advice
+	case blackbox.SvcNotInstalled:
+		return `install it with "unravis-blackbox install" from an administrator PowerShell, or from the This PC page in Unravis.`
+	}
+	return ""
+}
+
+// stoppedPrefix formats the plain sentence naming when and how the latest run stopped (BL-1103).
+func stoppedPrefix(stoppedAt *time.Time, reason string) string {
+	if stoppedAt == nil || stoppedAt.IsZero() {
+		return ""
+	}
+	when := stoppedAt.Local().Format("2006-01-02 15:04")
+	switch reason {
+	case "stopped":
+		return fmt.Sprintf("It stopped cleanly at %s (a person or Windows asked it to stop), and Windows does not restart a clean stop on its own.", when)
+	case "crash":
+		return fmt.Sprintf("It stopped at %s after a crash.", when)
+	default:
+		return fmt.Sprintf("It stopped at %s.", when)
+	}
+}
+
 func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords) string {
 	when := func(t *time.Time) string {
 		if t == nil {
@@ -216,6 +278,12 @@ func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords)
 		fmt.Sprintf("Samples: %d in %d files, %s, %d gaps", doc.Samples, doc.Files, humanBytes(doc.Bytes), doc.Gaps),
 		"Free space on the recordings drive: " + free,
 		"SQL: " + sql.Say,
+	}
+	if sql.Note != "" {
+		lines = append(lines, "SQL note: "+sql.Note)
+	}
+	if next, ok := f["next"].(string); ok && next != "" {
+		lines = append(lines, "Next: "+next)
 	}
 	return strings.Join(lines, "\n")
 }
