@@ -152,7 +152,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_series": {
-		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
+		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
