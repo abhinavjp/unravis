@@ -30,7 +30,7 @@ for (const size of SIZES) {
       return { rec, panel, levels };
     }
 
-    test(`BL1018 levels: six radios, Top 10 is chosen and saved, nothing to save yet (${size.name})`, async ({ page }) => {
+    test(`BL-1018 levels: six radios, Top 10 is chosen and saved, nothing to save yet (${size.name})`, async ({ page }) => {
       const { panel, levels } = await openRecorder(page);
       await expect(levels.locator('input[type="radio"]')).toHaveCount(6);
       await expect(levels.locator('[data-level="top10"]')).toBeChecked();
@@ -40,7 +40,7 @@ for (const size of SIZES) {
       await expect(panel.locator('[data-record-save]')).toHaveCount(0);
     });
 
-    test(`BL1018 levels: picking Top 50 says what Save will do, and Save sends the level (${size.name})`, async ({ page }) => {
+    test(`BL-1018 levels: picking Top 50 says what Save will do, and Save sends the level (${size.name})`, async ({ page }) => {
       const { rec, panel, levels } = await openRecorder(page);
       await levels.locator('[data-level="top50"]').check();
       await expect(levels.locator('[data-levels-pending]')).toHaveText('Not saved yet. Press Save to record the Top 50, about 61 MB a day.');
@@ -52,7 +52,7 @@ for (const size of SIZES) {
       expect(JSON.stringify(rec.saves)).not.toMatch(SECRET_WORDS);
     });
 
-    test(`BL1018 levels: Every program names its cost and asks for the confirming Save, then says how to go back (${size.name})`, async ({ page }) => {
+    test(`BL-1018 levels: Every program names its cost and asks for the confirming Save, then says how to go back (${size.name})`, async ({ page }) => {
       const { rec, panel, levels } = await openRecorder(page);
       await levels.locator('[data-level="all"]').check();
       await expect(levels.locator('[data-levels-reason]')).toHaveText('Every running program, up to 600. Keeps about 4 days, not 7.');
@@ -62,7 +62,7 @@ for (const size of SIZES) {
       expect(rec.saves[0]).toMatchObject({ processScope: 'all' });
     });
 
-    test(`BL1018 levels: unticking Process list greys the levels, sends the pick back to Top 10 and says so (${size.name})`, async ({ page }) => {
+    test(`BL-1018 levels: unticking Process list greys the levels, sends the pick back to Top 10 and says so (${size.name})`, async ({ page }) => {
       const { panel, levels } = await openRecorder(page);
       await levels.locator('[data-level="top20"]').check();
       await panel.locator('[data-tick="processes"]').uncheck();
@@ -73,7 +73,7 @@ for (const size of SIZES) {
       await expect(levels.locator('[data-level="top20"]')).toBeEnabled();
     });
 
-    test(`BL1018 levels: Discard puts the saved level back (${size.name})`, async ({ page }) => {
+    test(`BL-1018 levels: Discard puts the saved level back (${size.name})`, async ({ page }) => {
       const { panel, levels } = await openRecorder(page);
       await levels.locator('[data-level="top100"]').check();
       await panel.locator('[data-record-discard]').click();
@@ -81,14 +81,14 @@ for (const size of SIZES) {
       await expect(levels.locator('[data-levels-pending]')).toHaveText('');
     });
 
-    test(`BL1018 levels: an older recorder cannot take a level, and Update the recorder is offered (${size.name})`, async ({ page }) => {
+    test(`BL-1018 levels: an older recorder cannot take a level, and Update the recorder is offered (${size.name})`, async ({ page }) => {
       const { levels } = await openRecorder(page, ['sql.textPurge']);
       await expect(levels.locator('[data-levels-reason]')).toHaveText('This recorder is too old for this. Update the recorder first.');
       await expect(levels.locator('[data-level="top50"]')).toBeDisabled();
       await expect(levels.locator('[data-levels-update]')).toBeVisible();
     });
 
-    test(`BL1018 levels: the cost and history fold lists every level (${size.name})`, async ({ page }) => {
+    test(`BL-1018 levels: the cost and history fold lists every level (${size.name})`, async ({ page }) => {
       const { levels } = await openRecorder(page);
       const fold = levels.locator('[data-levels-fold]');
       await fold.locator(':scope > summary').click();
@@ -130,7 +130,7 @@ test.describe('1440 px review follow-ups', () => {
     return { rec, panel, levels };
   }
 
-  test('BL1018 levels: saving with Process list off from a higher level says the list is off, not "back to Top 10"', async ({ page }) => {
+  test('BL-1018 levels: saving with Process list off from a higher level says the list is off, not "back to Top 10"', async ({ page }) => {
     const { rec, panel, levels } = await open(page);
     await levels.locator('[data-level="top50"]').check();
     await panel.locator('[data-record-save]').click();
@@ -143,7 +143,7 @@ test.describe('1440 px review follow-ups', () => {
     expect(rec.saves[1]).toMatchObject({ area: 'recorder', processScope: 'top10' });
   });
 
-  test('BL1018 levels: going back to Top 10 after a higher level is saved sends top10 and says so', async ({ page }) => {
+  test('BL-1018 levels: going back to Top 10 after a higher level is saved sends top10 and says so', async ({ page }) => {
     const { rec, panel, levels } = await open(page);
     await levels.locator('[data-level="top100"]').check();
     await panel.locator('[data-record-save]').click();
@@ -155,7 +155,7 @@ test.describe('1440 px review follow-ups', () => {
     expect(rec.saves[1]).toMatchObject({ processScope: 'top10' });
   });
 
-  test('BL1018 levels: Update the recorder frees the radios, keeps its answer on the screen and keeps the keyboard in the picker', async ({ page }) => {
+  test('BL-1018 levels: Update the recorder frees the radios, keeps its answer on the screen and keeps the keyboard in the picker', async ({ page }) => {
     const { levels } = await open(page, { list: ['sql.textPurge'] });
     await expect(levels.locator('[data-level="top50"]')).toBeDisabled();
     await levels.locator('[data-levels-update]').click();

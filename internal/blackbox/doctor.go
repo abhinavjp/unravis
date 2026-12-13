@@ -98,6 +98,7 @@ const (
 	DoctorReasonStartPending       = "start-pending"
 	DoctorReasonStartDisabled      = "start-disabled"
 	DoctorReasonNoRestartOnFailure = "no-restart-on-failure"
+	DoctorReasonMarkedForDelete    = "marked-for-delete"
 	DoctorReasonStateUnreadable    = "state-unreadable"
 
 	DoctorReasonNoSamples        = "no-samples"
@@ -228,6 +229,14 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{
 			"Run as administrator: sc.exe failure " + ServiceName + " reset= 86400 actions= restart/5000/restart/15000/restart/60000",
 			"Run as administrator: sc.exe failureflag " + ServiceName + " 1",
+		},
+	},
+	{
+		CheckID: CheckHostService, Reason: DoctorReasonMarkedForDelete,
+		Say: "The recorder's Windows service was deleted while it was running (Windows now shows it as disabled but still running), so it keeps running but cannot be changed or restarted until it stops.",
+		Fix: []string{
+			"Run as administrator: net stop " + ServiceName,
+			"Run as administrator: unravis-blackbox install",
 		},
 	},
 	{
@@ -366,6 +375,14 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{
 			"Run as administrator: sc.exe failure " + SQLServiceName + " reset= 86400 actions= restart/5000/restart/15000/restart/60000",
 			"Run as administrator: sc.exe failureflag " + SQLServiceName + " 1",
+		},
+	},
+	{
+		CheckID: CheckSQLService, Reason: DoctorReasonMarkedForDelete,
+		Say: "The recorder's SQL service was deleted while it was running (Windows now shows it as disabled but still running), so it keeps running but cannot be changed or restarted until it stops.",
+		Fix: []string{
+			"Run as administrator: net stop " + SQLServiceName,
+			"Run as administrator: unravis-blackbox install-sql",
 		},
 	},
 	{
@@ -1162,6 +1179,10 @@ func evalHostService(env DoctorEnv, elevated bool, st SvcState, err error, detai
 	if st == SvcNotInstalled {
 		return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
+	if detailErr == nil && detail.LooksDeleted(st) {
+		facts["markedForDelete"] = true
+		return checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonMarkedForDelete, facts)
+	}
 	if st == SvcStopped || st == SvcStopPending {
 		if detailErr == nil && detail.StartType == "disabled" {
 			facts["startType"] = detail.StartType
@@ -1360,6 +1381,10 @@ func evalSQLService(elevated bool, st SvcState, err error, detail ServiceDetail,
 	facts["state"] = st.String()
 	if st == SvcNotInstalled {
 		return checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonNotInstalled, facts)
+	}
+	if detailErr == nil && detail.LooksDeleted(st) {
+		facts["markedForDelete"] = true
+		return checkFromRegistry(CheckSQLService, DoctorWarn, DoctorReasonMarkedForDelete, facts)
 	}
 	if st == SvcStopped || st == SvcStopPending {
 		needsGrant := run.State == "denied" || run.Reason == bbsql.ReasonLogin || run.Reason == bbsql.ReasonRights

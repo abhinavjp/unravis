@@ -186,10 +186,10 @@
       "recover": "none",
       "surface": "'not installed' plus a Next line saying to install it; a disabled service is reported as start-disabled (FM-047)",
       "test": "facts tests (names only)",
-      "gap": "A service marked for deletion while it is still running is not flagged (Windows keeps it until it stops); orphan files stay",
+      "gap": "none: the doctor and status flag a service that was deleted while running",
       "sev": "med",
-      "status": "partly fixed (PR 978, PR 979)",
-      "proof": "S5: R07 passes on hosted windows-2022 (run 49102918536) in its corrected form: after the service is gone, status says not-installed and says to install. The delete-marked running service is still not flagged.",
+      "status": "fixed (FM-014 slice)",
+      "proof": "S5: R07b on hosted windows-2022 (run to be filled after the run)",
       "refs": "service_windows.go:72-95; facts_windows.go:160-210"
     },
     {

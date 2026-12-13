@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -186,7 +187,7 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 		CheckHostService: {
 			DoctorReasonNotInstalled, DoctorReasonStopped, DoctorReasonStoppedByPerson,
 			DoctorReasonStartPending, DoctorReasonStartDisabled, DoctorReasonNoRestartOnFailure,
-			DoctorReasonStateUnreadable, DoctorReasonTimedOut,
+			DoctorReasonMarkedForDelete, DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 		},
 		CheckRecording: {
 			DoctorReasonNoSamples, DoctorReasonLate, DoctorReasonSettingsFallback, DoctorReasonFolderMissing,
@@ -201,7 +202,7 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 		CheckSQLService: {
 			DoctorReasonNotConfigured, DoctorReasonNotInstalled, DoctorReasonStopped,
 			DoctorReasonStartPending, DoctorReasonStartDisabled, DoctorReasonNoRestartOnFailure,
-			DoctorReasonStateUnreadable, DoctorReasonTimedOut,
+			DoctorReasonMarkedForDelete, DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 		},
 		CheckSQLReader: {
 			DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonNotInstalled,
@@ -358,6 +359,7 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 			e.stoppedMarker = true
 		}, CheckHostService, DoctorWarn, DoctorReasonStoppedByPerson},
 		{"host start-disabled", func(e *fakeDoctorEnv) {
+			e.svcState[ServiceName] = SvcStopped
 			e.svcDetail[ServiceName] = ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
 		}, CheckHostService, DoctorFail, DoctorReasonStartDisabled},
 		{"host no-restart-on-failure", func(e *fakeDoctorEnv) {
@@ -391,6 +393,7 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 		// sql-service
 		{"sql-service stopped", func(e *fakeDoctorEnv) { e.svcState[SQLServiceName] = SvcStopped }, CheckSQLService, DoctorFail, DoctorReasonStopped},
 		{"sql-service start-disabled", func(e *fakeDoctorEnv) {
+			e.svcState[SQLServiceName] = SvcStopped
 			e.svcDetail[SQLServiceName] = ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
 		}, CheckSQLService, DoctorFail, DoctorReasonStartDisabled},
 		{"sql-service no-restart-on-failure", func(e *fakeDoctorEnv) {
@@ -1450,4 +1453,102 @@ func TestRecordingFactsSettingsFallback(t *testing.T) {
 			t.Fatalf("got SettingsFallback=%v kind=%q, want true/empty", facts.SettingsFallback, facts.SettingsFallbackKind)
 		}
 	})
+}
+
+// FM-014 / BL-1113: detailFromConfigErr maps Windows ERROR_SERVICE_MARKED_FOR_DELETE (1072) to MarkedForDelete.
+func TestFM014DetailFromConfigErr(t *testing.T) {
+	// FM-014: errno 1072 sets MarkedForDelete and returns nil error.
+	d, err := detailFromConfigErr(fmt.Errorf("wrapped: %w", errServiceMarkedForDelete))
+	if err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	if !d.MarkedForDelete {
+		t.Fatalf("MarkedForDelete = false, want true")
+	}
+
+	// FM-014: unrelated error is returned unchanged.
+	boom := errors.New("other config error")
+	d, err = detailFromConfigErr(boom)
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want %v", err, boom)
+	}
+	if d.MarkedForDelete {
+		t.Fatalf("MarkedForDelete = true, want false")
+	}
+}
+
+// FM-014: host-service reports warn/marked-for-delete for running and stopped states, winning over
+// no-restart-on-failure and start-disabled.
+func TestFM014HostMarkedForDeleteBL1113(t *testing.T) {
+	want := checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonMarkedForDelete, nil)
+	markedDetail := ServiceDetail{
+		MarkedForDelete:  true,
+		StartType:        "disabled",
+		HasRecovery:      false,
+		NonCrashFailures: false,
+	}
+	for _, st := range []SvcState{SvcRunning, SvcStopped, SvcStopPending, SvcStartPending} {
+		t.Run("state-"+st.String(), func(t *testing.T) {
+			env := healthyFakeDoctorEnv(time.Now())
+			c := evalHostService(env, true, st, nil, markedDetail, nil)
+			if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
+				t.Fatalf("state %s: got %+v, want warn/%s", st, c, DoctorReasonMarkedForDelete)
+			}
+			if c.Say != want.Say {
+				t.Fatalf("Say = %q, want %q", c.Say, want.Say)
+			}
+			if strings.Join(c.Fix, "|") != strings.Join(want.Fix, "|") {
+				t.Fatalf("Fix = %v, want %v", c.Fix, want.Fix)
+			}
+			if c.Facts["markedForDelete"] != true {
+				t.Fatalf("facts[markedForDelete] = %v, want true", c.Facts["markedForDelete"])
+			}
+		})
+	}
+}
+
+// FM-014: sql-service reports warn/marked-for-delete for running and stopped states, winning over
+// no-restart-on-failure and start-disabled.
+func TestFM014SQLMarkedForDelete(t *testing.T) {
+	want := checkFromRegistry(CheckSQLService, DoctorWarn, DoctorReasonMarkedForDelete, nil)
+	markedDetail := ServiceDetail{
+		MarkedForDelete:  true,
+		StartType:        "disabled",
+		HasRecovery:      false,
+		NonCrashFailures: false,
+	}
+	for _, st := range []SvcState{SvcRunning, SvcStopped, SvcStopPending, SvcStartPending} {
+		t.Run("state-"+st.String(), func(t *testing.T) {
+			c := evalSQLService(true, st, nil, markedDetail, nil, SQLStatus{State: "on"})
+			if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
+				t.Fatalf("state %s: got %+v, want warn/%s", st, c, DoctorReasonMarkedForDelete)
+			}
+			if c.Say != want.Say {
+				t.Fatalf("Say = %q, want %q", c.Say, want.Say)
+			}
+			if strings.Join(c.Fix, "|") != strings.Join(want.Fix, "|") {
+				t.Fatalf("Fix = %v, want %v", c.Fix, want.Fix)
+			}
+			if c.Facts["markedForDelete"] != true {
+				t.Fatalf("facts[markedForDelete] = %v, want true", c.Facts["markedForDelete"])
+			}
+		})
+	}
+}
+
+// BL-1113 (FM-014): the hosted run R07b showed Windows reads a running service that was deleted with sc delete as Disabled and still Running.
+func TestBL1113RunningAndDisabledLooksDeleted(t *testing.T) {
+	detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+	if !detail.LooksDeleted(SvcRunning) {
+		t.Fatal("a running service that is disabled must look deleted")
+	}
+	if detail.LooksDeleted(SvcStopped) {
+		t.Fatal("a stopped service that is disabled is only disabled")
+	}
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	c := evalHostService(env, true, SvcRunning, nil, detail, nil)
+	if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
+		t.Fatalf("host: got %+v, want warn/%s", c, DoctorReasonMarkedForDelete)
+	}
 }
