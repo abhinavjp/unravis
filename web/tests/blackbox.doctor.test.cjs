@@ -608,3 +608,8 @@ test('a check that has steps keeps its steps and gets no open-card guidance', ()
   assert.equal(D.noStepGuidance(c), null);
   assert.equal(D.cardOf(c.id), null);
 });
+
+test('the status dialog hands the doctor onOpenCard, opening the card screen of the same id', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/components/BlackboxStatusDialog.svelte'), 'utf8');
+  assert.match(src, /<Doctor[\s\S]*?onOpenCard=\{\(c\) => navigate\(screenFor\(c\)\)\}/s);
+});
