@@ -1,4 +1,4 @@
-// schema_sha256: 27412cf8a704c6289a4c25f31f33336720a501532e619e41f1049222bdcba407
+// schema_sha256: 954ce1b0fb51ed2f7edffac08ac26db1f9a2b095af8d13d82668a73c297413f3
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1639,6 +1639,9 @@ declare namespace unravis {
     count: number;
     eventId: number;
     level: number;
+    meaning?: string;
+    provider?: number;
+    providerName?: string;
     recordId: string;
   };
   type BlackboxFacts = {
