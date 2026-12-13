@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T18:03:27.447Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a9da658"
+          ],
+          "rev": "a9da6584ce1b01d650eea52ec34e11ad598bf5c4",
+          "at": "2026-12-13T18:03:38.983Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "error",
+          "evidence": [
+            "completeness:a9da658"
+          ],
+          "rev": "a9da6584ce1b01d650eea52ec34e11ad598bf5c4",
+          "at": "2026-12-13T18:05:39.006Z",
+          "note": "completeness check could not run: spawnSync C:\\Program Files\\nodejs\\node.exe ETIMEDOUT",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T18:05:39.006Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/gap07-case-lanes\",\"thread\":null,\"backlog\":[\"BL-612\"]}"
+    },
+    {
+      "at": "2026-12-13T18:03:38.983Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:05:39.006Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: error"
     }
   ],
   "links": {
