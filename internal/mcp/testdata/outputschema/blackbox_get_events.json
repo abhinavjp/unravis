@@ -13,7 +13,12 @@
       "hostBreaks",
       "state",
       "read",
-      "note"
+      "note",
+      "slowCommands",
+      "latencySpikes",
+      "mongoOperations",
+      "rowCounts",
+      "rowsTruncated"
     ]
   },
   "if": {
@@ -79,7 +84,13 @@
     "id": {
       "type": "string"
     },
+    "latencySpikes": {
+      "type": "array"
+    },
     "markers": {
+      "type": "array"
+    },
+    "mongoOperations": {
       "type": "array"
     },
     "note": {
@@ -92,10 +103,19 @@
     "read": {
       "type": "object"
     },
+    "rowCounts": {
+      "type": "object"
+    },
+    "rowsTruncated": {
+      "type": "boolean"
+    },
     "schemaVersion": {
       "const": 1,
       "description": "Version of this envelope and schema. Changes only for a change that is not additive.",
       "type": "integer"
+    },
+    "slowCommands": {
+      "type": "array"
     },
     "start": {
       "type": "string"

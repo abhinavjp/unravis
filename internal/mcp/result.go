@@ -201,6 +201,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "window", "asOf", "lanes", "sources", "sourceNotes", "warnings", "truncated", "mixedConsistency", "note"},
 		hint:      "fewer lanes cannot be returned: ask for fewer sources",
 	},
+	"cases_timeline": {
+		rows:      "bars",
+		untrusted: []string{"lanes[].label", "lanes[].why", "lanes[].sources[].label", "sources[].label", "sourceNotes[].label", "sourceNotes[].text", "warnings[]", "suspects[].why", "suspects[].evidence[].why", "timeline.reason", "timeline.sources[].name", "timeline.sources[].hosts[]", "rows[].source", "rows[].host", "rows[].label", "rows[].wording"},
+		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
+		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
+	},
 	"cases_show": {
 		rows:      "history",
 		untrusted: []string{"title", "history[].kind"},
@@ -248,10 +254,18 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "machine", "kind", "dir", "fits", "problem", "bytes", "fileCount", "files", "skippedCount", "skipped", "limits", "truncated", "note"},
 		hint:      "plan a narrower time range or a more exact pattern",
 	},
+	"blackbox_get_facts": {
+		rows: "changes",
+		untrusted: []string{"hostName", "latest.os", "latest.iis", "latest.zone", "latest.bootTime", "latest.sql[].instance", "latest.sql[].version", "latest.services[].name",
+			"latest.services[].state", "latest.services[].start", "latest.certificates[].id", "latest.certificates[].notAfter", "latest.certificates[].state", "latest.unread[]",
+			"changes[].what", "changes[].name", "changes[].from", "changes[].to"},
+		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note"},
+		hint:   "ask for a shorter window",
+	},
 	"blackbox_get_events": {
 		rows:      "markers",
-		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note"},
+		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated"},
 		hint:      "ask for a shorter window",
 	},
 }

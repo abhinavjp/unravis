@@ -25,6 +25,7 @@ var blackboxRouteMap = map[string]string{
 	"POST /api/blackbox/{id}/check":             "blackbox.status", // 'unravis blackbox status --id ID': the one check blackbox_get_status makes
 	"GET /api/blackbox/{id}/diagnostics":        "gap 1: recorder diagnostics; no status verb or tool yet",
 	"POST /api/blackbox/{id}/series":            "blackbox.series", // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
+	"POST /api/blackbox/{id}/facts":             "blackbox.facts",  // 'unravis blackbox facts' (blackbox_get_facts): latest host facts and their changes
 	"POST /api/blackbox/{id}/host-reading":      "gap 3: what happened at a time; no command or tool yet",
 	"GET /api/blackbox/this-pc":                 "gap 1: find the recorder on this PC and its state; no status verb yet",
 	"POST /api/blackbox/check-saved":            "blackbox.check.saved", // 'unravis blackbox check KIND --connection NAME' (blackbox_check_connection): a SAVED connection, no typed password

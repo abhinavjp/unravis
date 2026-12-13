@@ -99,6 +99,11 @@ var matrix = []Row{
 	// GAP-07 (BL-612, BL-953): 'unravis cases lanes' runs the MCP tool cases_lanes on the owner's bridge (the dashboard's own POST /api/cases/{id}/tracing: the lanes of the
 	// Tracing paper with the plain reason a lane is empty). Read only, and the person's own command line only, like cases.list and cases.show.
 	{Op: "cases.lanes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-11 (BL-953): the bars of the Tracing paper, the verdicts of the Suspects rail and the cross-source timeline run the MCP tool cases_timeline on the owner's bridge
+	// (the dashboard's own /tracing, /suspects and /timeline routes). Read only, the person's own command line only, like cases.lanes.
+	{Op: "cases.tracing", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.suspects", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.timeline", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "app.status", Gui: NA, Human: Allow, Auto: Allow, MCP: Deny, Sandbox: Deny},
 	{Op: "app.start", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -146,6 +151,7 @@ var matrix = []Row{
 	{Op: "blackbox.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.facts", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_facts: the same
 	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_coverage (RC R7): the same
 	{Op: "blackbox.doctor", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},   // blackbox_doctor: read-only this-PC dependency check
 	// BBCK-7: what the recorder can record (blackbox_list_items), what the Blackbox on this PC records for one area (blackbox_get_record) and

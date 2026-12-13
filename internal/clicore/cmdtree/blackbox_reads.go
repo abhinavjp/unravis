@@ -2,6 +2,7 @@ package cmdtree
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"strconv"
@@ -60,7 +61,7 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"Flags are lines named flagReset, flagRollover, flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in that reading, no point means it did not. " +
 		"Counts are per reading, covering the seconds the iisLog.coverSec line gives, and nothing about a single request is ever recorded. " +
 		"Use --group iisLog.W3SVC1 (the folder number of the site) to read one site: its lines and the group's own lines come back. A site name is not accepted, and a site with no readings in the window is refused with the ids of the sites that have readings. With plain --group iisLog every site shares the 40 lines, so ask for one site to see all of its lines. " +
-		"redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only; names, addresses and messages are never returned, and row-level slow-log and operation lists are not part of them. A group not read in the window has no lines. " +
+		"redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only; names, addresses and messages are never returned, and row-level slow-log and operation lists are not part of them (blackbox events serves the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group not read in the window has no lines. " +
 		"Use --group http for HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded: one set of lines per app pool, named by the pool. " +
 		"A bucket with no reading is left out, never counted as 0: each missing stretch is listed as a gap (at most 20 per line). At most 40 lines are returned; ask for fewer groups to see the rest. Names and labels come from the monitored host. " +
 		"Read only; at most 6 Blackbox calls a minute, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
@@ -82,7 +83,10 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id and level; it holds no path or address). Event ids: CHANNEL, EVENT ID, LEVEL and COUNT (how often it was logged). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
-		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
+		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
+		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
+		"MongoDB operations seen running for a second or more: FIRST SEEN, LAST SEEN, OP (the kind), PLAN (the plan word), SECONDS, WAITING (yes when it waited for a lock), YIELDS and SEEN (how many samples saw it); never a namespace or query. " +
+		"Each of the three lists holds at most 50 rows, longest first; a line under the table says when a list was cut. Empty lists do not prove nothing happened: check blackbox coverage. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
 		bbExits + "\n\nExamples:\n  unravis blackbox events --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true}},
 	table: blackboxEventsTable}
@@ -117,11 +121,14 @@ var (
 	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
 	bbMarkerHeader   = []string{"TIME", "KIND", "RECORD ID"}
 	bbBreakHeader    = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
+	bbSlowHeader     = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
+	bbSpikeHeader    = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
+	bbMongoOpHeader  = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
 	bbTypeHeader     = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE"}
 )
 
 func blackboxReadSpecs() []readSpec {
-	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec, blackboxCoverageSpec}
+	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec, blackboxFactsSpec, blackboxCoverageSpec}
 }
 
 // The tables read the data of the tool, which is the JSON of the MCP answer. Times print as UTC to the second.
@@ -495,8 +502,38 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			To       bbStamp `json:"to"`
 			Seconds  int     `json:"seconds"`
 		} `json:"hostBreaks"`
-		State    struct{ Label, State string } `json:"state"`
-		HostName string                        `json:"hostName"`
+		SlowCommands []struct {
+			RecordID   string  `json:"recordId"`
+			T          bbStamp `json:"t"`
+			Command    string  `json:"command"`
+			DurationMs float64 `json:"durationMs"`
+		} `json:"slowCommands"`
+		LatencySpikes []struct {
+			RecordID string  `json:"recordId"`
+			Event    string  `json:"event"`
+			T        bbStamp `json:"t"`
+			LastMs   int64   `json:"lastMs"`
+			MaxMs    int64   `json:"maxMs"`
+		} `json:"latencySpikes"`
+		MongoOperations []struct {
+			RecordID  string  `json:"recordId"`
+			Op        string  `json:"op"`
+			Plan      string  `json:"plan"`
+			Secs      int64   `json:"secs"`
+			Waiting   bool    `json:"waiting"`
+			Yields    int64   `json:"yields"`
+			FirstSeen bbStamp `json:"firstSeen"`
+			LastSeen  bbStamp `json:"lastSeen"`
+			Samples   int     `json:"samples"`
+		} `json:"mongoOperations"`
+		RowCounts struct {
+			SlowCommands    int `json:"slowCommands"`
+			LatencySpikes   int `json:"latencySpikes"`
+			MongoOperations int `json:"mongoOperations"`
+		} `json:"rowCounts"`
+		RowsTruncated bool                          `json:"rowsTruncated"`
+		State         struct{ Label, State string } `json:"state"`
+		HostName      string                        `json:"hostName"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.EventIDs == nil {
 		return pretty(w, data)
@@ -508,7 +545,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	if err := writeLine(w, head+"."); err != nil {
 		return err
 	}
-	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks) == 0 {
+	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations) == 0 {
 		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.")
 	}
 	section := func(title string, header []string, rows [][]string) error {
@@ -536,12 +573,29 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	for _, b := range d.HostBreaks {
 		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds), b.RecordID})
 	}
+	var sc, sp, mo [][]string
+	for _, c := range d.SlowCommands {
+		sc = append(sc, []string{c.T.String(), c.Command, strconv.FormatFloat(c.DurationMs, 'f', -1, 64), c.RecordID})
+	}
+	for _, l := range d.LatencySpikes {
+		sp = append(sp, []string{l.T.String(), l.Event, strconv.FormatInt(l.LastMs, 10), strconv.FormatInt(l.MaxMs, 10), l.RecordID})
+	}
+	for _, o := range d.MongoOperations {
+		w := "no"
+		if o.Waiting {
+			w = "yes"
+		}
+		mo = append(mo, []string{o.FirstSeen.String(), o.LastSeen.String(), o.Op, o.Plan, strconv.FormatInt(o.Secs, 10), w, strconv.FormatInt(o.Yields, 10), itoa(o.Samples), o.RecordID})
+	}
 	for _, s := range []struct {
 		title  string
 		header []string
 		rows   [][]string
 	}{
 		{"Event ids (counts only):", bbEventIDHeader, ev},
+		{"Redis slow commands (names and durations only):", bbSlowHeader, sc},
+		{"Redis latency spikes:", bbSpikeHeader, sp},
+		{"MongoDB operations running for a second or more (no namespace or query):", bbMongoOpHeader, mo},
 		{"Crash dumps:", bbDumpHeader, du},
 		{"Gaps in the recording:", bbGapHeader, ga},
 		{"Markers:", bbMarkerHeader, ma},
@@ -553,6 +607,10 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 				return err
 			}
 		}
+	}
+	if d.RowsTruncated {
+		return writeLine(w, fmt.Sprintf("\nThe row lists were cut at 50 each, longest first (found %d slow commands, %d latency spikes, %d MongoDB operations). Ask for a shorter window to see the rest.",
+			d.RowCounts.SlowCommands, d.RowCounts.LatencySpikes, d.RowCounts.MongoOperations))
 	}
 	return nil
 }

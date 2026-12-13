@@ -49,6 +49,7 @@ POST /api/blackbox/{id}/host-reading	planned	OPS-14
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
 POST /api/blackbox/{id}/series	cli	blackbox.series
+POST /api/blackbox/{id}/facts	cli	blackbox.facts
 POST /api/breakdown	cli	audit.breakdown
 POST /api/call-trace	cli	call.trace
 GET /api/cases	cli	cases.list
@@ -114,8 +115,8 @@ GET /api/cases/{id}/sources	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/sources	ui-only	undecided, no plan item yet
 DELETE /api/cases/{id}/sources/{sourceId}	ui-only	undecided, no plan item yet
 PUT /api/cases/{id}/sources/{sourceId}	ui-only	undecided, no plan item yet
-POST /api/cases/{id}/suspects	planned	OPS-13
-POST /api/cases/{id}/timeline	planned	OPS-13
+POST /api/cases/{id}/suspects	cli	cases.suspects
+POST /api/cases/{id}/timeline	cli	cases.timeline
 POST /api/cases/{id}/tracing	cli	cases.lanes
 DELETE /api/cases/{id}/verify	ui-only	undecided, no plan item yet
 GET /api/cases/{id}/verify	ui-only	undecided, no plan item yet
