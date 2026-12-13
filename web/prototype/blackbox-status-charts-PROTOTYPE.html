@@ -691,12 +691,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
-<<<<<<< HEAD
-const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capList: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null };
-const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], ssaved: [], msaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
-=======
-const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null, rst: null, rstEnd: 'ok', rstOk: null, rstOkT: 0, tlsOut: 'none', audit: 'ok', warn: null, warnOk: {}, auditWarn: false };
-const run = { remote: {}, auditPending: false, dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
+const ui = { readings: 'has', chartsFrom: 'row', chDown: false, who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capList: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null, rst: null, rstEnd: 'ok', rstOk: null, rstOkT: 0, tlsOut: 'none', audit: 'ok', warn: null, warnOk: {}, auditWarn: false };
+const run = { remote: {}, auditPending: false, dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], ssaved: [], msaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
 /* The recorder is restarting (BL-1049). A change that restarts the recorder (Save and restart, Start, Stop, a level change, the keeper handover) shows a NEUTRAL state, never an error:
    host row "Applying your change", cards keep their last reading, buttons that act on the recorder are off. After 90 s without an answer the host row turns red and says what to check.
    Only a restart that Unravis started itself is shown, so another server never changes. Stand-ins for time: the restart takes 6 s, the Windows prompt 4 s, and "no answer" turns red after 8 s (the app waits 90 s).
@@ -816,7 +812,6 @@ const KH = {
 const khOn = (id) => ui.who === 'pc' && (id === 'redis' || id === 'mongo');
 const khClock = (n) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
 ui.hs = null; ui.done = null; ui.how = {};
->>>>>>> origin/develop
 const cwTouched = new Set();
 const lastRead = () => run.lastAt || SNAP.lastSaved;
 const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
@@ -825,13 +820,8 @@ function resetRun() {
   rstClear(); rstPress('none'); ui.rstOk = null; clearTimeout(ui.rstOkT);
   job++; epoch++; clearTimeout(ui.cTimer); khStop(); ui.hs = null; ui.done = null; ui.how = {};
   run.dk = null; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = '';
-<<<<<<< HEAD
-  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.ssaved = []; run.msaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
+  run.remote = {}; run.auditPending = false; ui.warn = null; ui.warnOk = {}; ui.auditWarn = false; run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.ssaved = []; run.msaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
   Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capList: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
-=======
-  run.remote = {}; run.auditPending = false; ui.warn = null; ui.warnOk = {}; ui.auditWarn = false; run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
-  Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
->>>>>>> origin/develop
 }
 const methodName = (m) => m === 'windows' ? 'the recorder’s Windows login' : 'saved SQL login';
 const cur = () => ui.nav[ui.nav.length - 1] || null;
@@ -1746,26 +1736,6 @@ const LOCAL_HOST = /^(127\.0\.0\.1|localhost|::1)$/i;
 const SAVED_NAME = { sql: 'SQL Server', mongo: 'MongoDB', redis: 'Redis' };
 const savedList = (k) => k === 'sql' ? SQL_SAVED.concat(run.ssaved) : k === 'mongo' ? MONGO_SAVED.concat(run.msaved) : (ui.data === 'real' ? [] : REDIS_SAVED).concat(run.rsaved);
 const ENC = [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']];
-<<<<<<< HEAD
-const TLS = [['system', 'On: verify the certificate'], ['custom', 'On: use a certificate file'], ['insecure', 'On: skip verification (advanced)'], ['uri', 'As set in the address'], ['off', 'Off']];
-/* On this PC and on another server the form starts on the recorder's own Windows account and suggests it. */
-const authOpts = () => [['windows', 'Windows account of the recorder (suggested)'], ['sql', 'My own SQL login']];
-const RECORDER_LOGIN = 'NT SERVICE\\UnravisBlackboxSql';
-/* This PC's own names and address. A server typed as one of these (with an optional ,port or \instance) is this PC. */
-const OWN_NAMES = ['web', 'desktop-qqdvsd1', '192.168.4.2', '.', '(local)', 'localhost', '127.0.0.1'];
-const isOwnPc = (srv) => ui.who === 'pc' && OWN_NAMES.includes(String(srv).trim().split('\\')[0].split(',')[0].trim().toLowerCase());
-const OWN_NOTE = 'That is this PC, so the recorder’s own Windows account is used.';
-const fmDef = () => ({
-  sql: { pick: '', srv: '', auth: 'windows', keep: true, enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
-  mongo: { pick: '', keep: true, uri: 'mongodb://localhost:27017', tls: 'system', usr: '', pw: '', authSource: '', spw: false, fresh: false },
-  redis: { pick: '', keep: true, host: '127.0.0.1', port: '6379', usr: '', pw: '', spw: false, fresh: false }
-});
-ui.fm = fmDef();
-/* One table for every form field: the id, which form it belongs to, and the key in ui.fm. */
-const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'], 'f-save-sql': ['sql', 'keep'], 'f-save-mongo': ['mongo', 'keep'], 'f-save-redis': ['redis', 'keep'],
-  'm-uri': ['mongo', 'uri'], 'm-tls': ['mongo', 'tls'], 'm-usr': ['mongo', 'usr'], 'm-pw': ['mongo', 'pw'], 'm-auth': ['mongo', 'authSource'],
-  'r-port': ['redis', 'port'], 'r-usr': ['redis', 'usr'], 'r-pw': ['redis', 'pw'] };
-=======
 const ENCW = { off: 'Encryption off', system: 'Encryption on, checked with this PC\u2019s trust list', ca: 'Encryption on, with my company\u2019s certificate file (CA file)', insecure: 'Encryption on, certificate not checked' };
 const OFF_HINT = 'Ask whoever runs the database if you are not sure.';
 const RESBOX = '<div id="warn" aria-live="polite"></div><div id="res" role="status" aria-live="polite" tabindex="-1"></div>';
@@ -1802,17 +1772,23 @@ function encHtml(k, f) {
 }
 /* Amended 13 Dec 2026: Windows Authentication first, as in the built app and the approved doctor prototype. */
 const AUTHS = [['windows', 'Windows Authentication'], ['sql', 'SQL Server Authentication']];
+/* On this PC and on another server the form starts on the recorder's own Windows account and suggests it. */
+const authOpts = () => [['windows', 'Windows account of the recorder (suggested)'], ['sql', 'My own SQL login']];
+const RECORDER_LOGIN = 'NT SERVICE\\UnravisBlackboxSql';
+/* This PC's own names and address. A server typed as one of these (with an optional ,port or \instance) is this PC. */
+const OWN_NAMES = ['web', 'desktop-qqdvsd1', '192.168.4.2', '.', '(local)', 'localhost', '127.0.0.1'];
+const isOwnPc = (srv) => ui.who === 'pc' && OWN_NAMES.includes(String(srv).trim().split('\\')[0].split(',')[0].trim().toLowerCase());
+const OWN_NOTE = 'That is this PC, so the recorder’s own Windows account is used.';
 const fmDef = () => ({
-  sql: { pick: '', srv: '', auth: 'sql', enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
-  mongo: { pick: '', uri: 'mongodb://localhost:27017', tls: 'off', ca: '', tt: false, usr: '', pw: '', authSource: '', spw: false, fresh: false },
-  redis: { pick: '', host: '127.0.0.1', port: '6379', tls: 'off', ca: '', sname: '', tt: false, usr: '', pw: '', spw: false, fresh: false }
+  sql: { pick: '', srv: '', auth: 'windows', keep: true, enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
+  mongo: { pick: '', keep: true, uri: 'mongodb://localhost:27017', tls: 'off', ca: '', tt: false, usr: '', pw: '', authSource: '', spw: false, fresh: false },
+  redis: { pick: '', keep: true, host: '127.0.0.1', port: '6379', tls: 'off', ca: '', sname: '', tt: false, usr: '', pw: '', spw: false, fresh: false }
 });
 ui.fm = fmDef();
 /* One table for every form field: the id, which form it belongs to, and the key in ui.fm. */
-const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'],
-  'm-uri': ['mongo', 'uri'], 'm-ca': ['mongo', 'ca'], 'm-usr': ['mongo', 'usr'], 'm-pw': ['mongo', 'pw'], 'm-auth': ['mongo', 'authSource'],
+const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'], 'f-save-sql': ['sql', 'keep'], 'f-save-mongo': ['mongo', 'keep'], 'f-save-redis': ['redis', 'keep'],
+  'm-uri': ['mongo', 'uri'], 'm-ca': ['mongo', 'ca'], 'm-tls': ['mongo', 'tls'], 'm-usr': ['mongo', 'usr'], 'm-pw': ['mongo', 'pw'], 'm-auth': ['mongo', 'authSource'],
   'r-port': ['redis', 'port'], 'r-ca': ['redis', 'ca'], 'r-sn': ['redis', 'sname'], 'r-usr': ['redis', 'usr'], 'r-pw': ['redis', 'pw'] };
->>>>>>> origin/develop
 const CLRPICK = ['f-srv', 'f-usr', 'm-uri', 'm-usr', 'm-auth', 'r-usr'];
 /* Redis: the port is half of its address, so editing it after a saved connection was picked also makes a new connection. */
 const clearsPick = (id, f) => CLRPICK.includes(id) || (id === 'r-port' && !!f.pick);
@@ -1899,12 +1875,9 @@ function fmSet(id, el) {
   const m = FMID[id], f = ui.fm[m[0]];
   f[m[1]] = el.type === 'checkbox' ? el.checked : el.value; if (f.repl) { f.repl = ''; const rh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (rh && !f.fresh) rh.textContent = ''; }
   if (m[0] === 'sql') ui.sqlDraft = true;
-<<<<<<< HEAD
   if (m[1] === 'keep') { const kh = document.getElementById('h-' + id); if (kh) kh.textContent = keepTxt(f); }
   if (id === 'f-srv') { const on = document.getElementById('f-own'); if (on) on.hidden = !(f.auth === 'windows' && isOwnPc(f.srv)); }
-=======
   if (ui.warn) paintWarn();
->>>>>>> origin/develop
   if ((f.pick || f.spw) && clearsPick(id, f)) {
     f.pick = ''; f.spw = false; f.fresh = true;
     /* M9: the name and Remember password belonged to the saved connection. Edited in place so the caret stays put. */
@@ -1921,13 +1894,8 @@ function fmSet(id, el) {
 
 function renderDetail(c) {
   const a = areas().find((x) => x.id === c.id), pc = ui.who === 'pc', id = a.id, sub = c.to;
-<<<<<<< HEAD
-  const back = btn('Back', { act: 'back', key: 'back' });
-  let body = '', right = '', foot = '', res = false, pre = '';
-=======
   let back = btn('Back', { act: 'back', key: 'back' });
-  let body = '', right = '', foot = '', res = false;
->>>>>>> origin/develop
+  let body = '', right = '', foot = '', res = false, pre = '';
   const noteBtn = !pc ? NOTEBTN('admin') : '';
   const capOn = (ui.next && ui.next.id === id) ? true : id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
   const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? (id === 'disk' ? dkHtml() : '') + capHtml(id) : '') : '';
@@ -1939,11 +1907,6 @@ function renderDetail(c) {
     const G = guideParts('sql');
     body = lead(a) + G.html; right = G.btns; res = true;
   } else if (sub === 'db-change') {
-<<<<<<< HEAD
-    const full = c.key === 'whole' || a.kind === 'full';
-    body = lead(a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
-    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check'); res = true; if (full) pre = saveRow(id);
-=======
     const full = c.key === 'whole' || a.kind === 'full', done = khOn(id) && ui.done && ui.done.id === id, wait = khOn(id) && ui.hs && ui.hs.id === id && ui.hs.k === 'waiting';
     if (done) {
       /* Recording started (BL-998): only the title row stays; Open status and Close are the way on. */
@@ -1951,10 +1914,9 @@ function renderDetail(c) {
       right = btn('Back to status', { act: 'done-open', id, key: 'open-status', cls: 'primary', primary: true }) + btn('Close', { act: 'done-close', key: 'done-close' });
     } else {
       body = lead(wait ? { ...a, tone: 'idle', word: 'Needs you' } : a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
-      right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check');
+      right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check'); if (full) pre = saveRow(id);
     }
     res = true;
->>>>>>> origin/develop
   } else if (sub === 'tz') {
     body = lead(a) + '<div class="fld"><label for="z-sel">Show times in</label><select id="z-sel">' + ZONES.map((z, i) => '<option value="' + i + '"' + (i === ui.tzSel ? ' selected' : '') + '>' + esc(z[0] + ' (' + z[1] + ')') + '</option>').join('') + '</select></div>';
     right = btn('Save', { act: 'tz-save', key: 'tz-save', cls: 'primary', primary: true });
@@ -2017,13 +1979,8 @@ function renderDetail(c) {
   }
   if (!pc && !right && noteBtn) right = a.mode === 'setup' ? '' : a.mode === 'off' && a.offAsk ? btn('Copy a request for the server admin', { act: 'admin', key: 'admin' }) : noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
-<<<<<<< HEAD
-  if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
-  return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res, pre };
-=======
   if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?' + (rstBlock() ? ' ' + rstReason() + '.' : '') + '</span>' + askBtn('Save and restart', 'ask-save', 'primary', true) + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
-  return { body: '<div class="detail-wrap">' + rstStrip() + body + '</div>', left: back, right, foot, res };
->>>>>>> origin/develop
+  return { body: '<div class="detail-wrap">' + rstStrip() + body + '</div>', left: back, right, foot, res, pre };
 }
 /* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
 const ANY_LABEL = 'Save (still no access)', ANY_HINT = 'Saves it as not tested. Recording stays off until a check passes.';
@@ -2050,11 +2007,7 @@ function renderPop(focusSel, keepScroll) {
   ui.t = performance.now();
   const popEl = document.getElementById('pop'); let live = document.getElementById('g-live'); if (live) live.remove();
   ui.redraw = true;
-<<<<<<< HEAD
-  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (scr.pre || '') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div><div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>' + (scr.foot || '') + noteHtml() + '</div>';
-=======
-  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (inl ? '' : '<div id="warn" aria-live="polite"></div>') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div>' + (inl ? '' : '<div id="res" role="status" aria-live="polite" tabindex="-1"' + '' + '></div>') + (scr.foot || '') + noteHtml() + '</div>';
->>>>>>> origin/develop
+  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot">' + (inl ? '' : '<div id="warn" aria-live="polite"></div>') + (scr.pre || '') + '<div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div>' + (inl ? '' : '<div id="res" role="status" aria-live="polite" tabindex="-1"' + '' + '></div>') + (scr.foot || '') + noteHtml() + '</div>';
   ui.redraw = false;
   if (!live) { live = document.createElement('div'); live.id = 'g-live'; live.className = 'sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); }
   popEl.appendChild(live); pMixed();
@@ -2213,15 +2166,9 @@ function validForm() {
 const WIN_REFUSED = 'This Windows login cannot read the numbers the recorder reads. The server admin must give it access.';
 function fmX(id) {
   const f = ui.fm[id], one = (s) => String(s).replace(/[\r\n]+/g, ' ').trim();
-<<<<<<< HEAD
   if (id === 'sql') { const win = f.auth === 'windows'; return { id, keep: f.keep && !f.pick, win, spw: !win && f.spw, vals: win ? [['f-srv', 'srv', one(f.srv)]] : [['f-srv', 'srv', one(f.srv)], ['f-usr', 'usr', one(f.usr)], ['f-pw', 'pw', f.pw]] }; }
-  if (id === 'mongo') return { id, keep: f.keep && !f.pick, spw: f.spw, vals: [['m-uri', 'srv', f.uri.trim()], ['m-usr', 'usr', one(f.usr)], ['m-pw', 'pw', f.pw]] };
+  if (id === 'mongo') return { id, keep: f.keep && !f.pick, form: true, spw: f.spw, vals: [['m-uri', 'srv', f.uri.trim()], ['m-usr', 'usr', one(f.usr)], ['m-pw', 'pw', f.pw]] };
   return { id, keep: f.keep && !f.pick, spw: f.spw, vals: [['r-port', 'port', f.port.trim()], ['r-usr', 'usr', one(f.usr)], ['r-pw', 'pw', f.pw]] };
-=======
-  if (id === 'sql') { const win = f.auth === 'windows'; return { id, win, spw: !win && f.spw, vals: win ? [['f-srv', 'srv', one(f.srv)]] : [['f-srv', 'srv', one(f.srv)], ['f-usr', 'usr', one(f.usr)], ['f-pw', 'pw', f.pw]] }; }
-  if (id === 'mongo') return { id, form: true, spw: f.spw, vals: [['m-uri', 'srv', f.uri.trim()], ['m-usr', 'usr', one(f.usr)], ['m-pw', 'pw', f.pw]] };
-  return { id, spw: f.spw, vals: [['r-port', 'port', f.port.trim()], ['r-usr', 'usr', one(f.usr)], ['r-pw', 'pw', f.pw]] };
->>>>>>> origin/develop
 }
 const readForm = () => fmX(cur().to === 'sql-setup' ? 'sql' : cur().id);
 function classify(x) {
@@ -2377,11 +2324,7 @@ function applySave(x, untested, noaccess) {
     ui.fm[id].pw = ''; ui.fm[id].spw = run.cred[id].spw;
     if (x.keep) keepConn(x);
     const nm = id === 'redis' ? 'Redis' : 'MongoDB';
-<<<<<<< HEAD
-    conf = (untested ? nm + ' saved, not tested.' : nm + ' saved. Connection works.') + kc;
-=======
-    conf = untested ? nm + ' saved, not tested.' : nm + ' saved. This PC now reads ' + addrOf(x) + ' with ' + encWord(id) + '.';
->>>>>>> origin/develop
+    conf = (untested ? nm + ' saved, not tested.' : nm + ' saved. This PC now reads ' + addrOf(x) + ' with ' + encWord(id) + '.') + kc;
   }
   return conf;
 }
@@ -2536,18 +2479,6 @@ const snapActs = () => [['Copy the path', { act: 'copy-path', key: 'r-copy', cls
 async function act(name, b) {
   const id = b.dataset.id, key = b.dataset.key, fsel = '[data-key="' + key + '"]';
   if (name === 'check') doCheck(id);
-<<<<<<< HEAD
-  else if (name === 'save') { if (!ui.anyway) submitForm('save'); else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
-  else if (name === 'test') submitForm('test');
-  else if (name === 'sql-again') {
-    syncForm(); if (!validForm()) return;
-    const x = readForm(); let r = classify(x); ui.msg = null;
-    if (ui.outcome === 'pass' && r.r === 'rejected' && r.why === WIN_REFUSED) r = { r: 'ok' };
-    if (r.r === 'ok') setMsg('good', 'Passed.', okText(x), 'check'); else setMsg('bad', 'Failed.', r.r === 'unreachable' ? reachMsg(r.srv, 'sql') : r.why, 'check', true);
-    focusRes(); scrollRes();
-  }
-  else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
-=======
   else if (name === 'save') { if (rstBlock()) return; if (warnGate(id, 'save')) return; doSave(id); }
   else if (name === 'warn-go') warnGo();
   else if (name === 'warn-cancel') warnCancel();
@@ -2557,8 +2488,14 @@ async function act(name, b) {
   else if (name === 'done-open') { ui.nav = []; gotoScreen('detail', id, 'card:' + id); }
   else if (name === 'done-close') closePop();
   else if (name === 'test') { if (!warnGate(id, 'test')) submitForm('test'); }
+  else if (name === 'sql-again') {
+    syncForm(); if (!validForm()) return;
+    const x = readForm(); let r = classify(x); ui.msg = null;
+    if (ui.outcome === 'pass' && r.r === 'rejected' && r.why === WIN_REFUSED) r = { r: 'ok' };
+    if (r.r === 'ok') setMsg('good', 'Passed.', okText(x), 'check'); else setMsg('bad', 'Failed.', r.r === 'unreachable' ? reachMsg(r.srv, 'sql') : r.why, 'check', true);
+    focusRes(); scrollRes();
+  }
   else if (name === 'cap-save') { if (rstBlock()) return; if (PNL[id]) pSave(id); else capSave(id); }
->>>>>>> origin/develop
   else if (name === 'cap-discard') pDiscard(id);
   else if (name === 'dk-save') { if (!rstBlock()) dkSave(); }
   else if (name === 'dk-discard') dkDiscard();
