@@ -911,3 +911,87 @@ test('DEV-21 size differences stay a FAIL in the case screen', () => {
   coverDeviations(doctorGate, { ...doctorState(), screenId: 'case', viewport: '390' }, diffs);
   assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL', 'FAIL']);
 });
+
+// DEV-21 residuals: the shifted quiet-button numbering, the taller dialog and its scroll area (only where DEV-20 fired).
+const withDoctor = (...diffs) => [fail('controls in order', [], [button('Find out why')]), ...diffs];
+const quietDiffs = (fontSize = '14px') => [
+  fail('element styles', ['button.btn.quiet[1] fontSize: 13px'], ['button.btn.quiet[1] fontSize: ' + fontSize]),
+  fail('element styles', ['button.btn.quiet[2] lineHeight: 19.5px'], ['button.btn.quiet[2] lineHeight: 21px'])
+];
+
+test('DEV-21 covers the shifted quiet-button font size and line height only with a doctor button', () => {
+  const diffs = withDoctor(...quietDiffs());
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.slice(1).map((d) => d.deviation), ['DEV-21', 'DEV-21']);
+  const plain = quietDiffs();
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.deepEqual(plain.map((d) => d.severity), ['FAIL', 'FAIL']);
+});
+
+test('a quiet-button font size of 16px stays a FAIL', () => {
+  const diffs = withDoctor(...quietDiffs('16px'));
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'FAIL', 'DEVIATION']);
+});
+
+test('DEV-21 covers the pop-up body size without an excluded-size list, only with a doctor button', () => {
+  const size = () => fail('element styles', ['div.pop-body[0] size: 978x674'], ['div.pop-body[0] size: 978x714']);
+  const diffs = withDoctor(size());
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[1].severity, 'DEVIATION');
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  const plain = [size()];
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.equal(plain[0].severity, 'FAIL');
+});
+
+test('DEV-21 covers nested scroll areas 0 to 1 and nothing else', () => {
+  const scroll = (proto, built) => fail('nested scroll areas', proto, built);
+  const diffs = withDoctor(scroll(0, 1));
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[1].severity, 'DEVIATION');
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  for (const [proto, built] of [[1, 0], [0, 2]]) {
+    const other = withDoctor(scroll(proto, built));
+    coverDeviations(doctorGate, doctorState(), other);
+    assert.equal(other[1].severity, 'FAIL', proto + '->' + built);
+  }
+  const plain = [scroll(0, 1)];
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.equal(plain[0].severity, 'FAIL');
+});
+
+// DEV-22 sizes: other-server overview, on a phone only.
+const phoneSizes = () => [
+  fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']),
+  fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 311x44'])
+];
+
+test('the other-server overview sizes are covered at 390 and stay a FAIL at 1440', () => {
+  const phone = phoneSizes();
+  coverDeviations(doctorGate, { ...otherState(), viewport: '390' }, phone);
+  assert.deepEqual(phone.map((d) => d.severity), ['DEVIATION', 'DEVIATION']);
+  const wide = phoneSizes();
+  coverDeviations(doctorGate, { ...otherState(), viewport: '1440' }, wide);
+  assert.deepEqual(wide.map((d) => d.severity), ['FAIL', 'FAIL']);
+});
+
+test('a different button width on the other-server overview at 390 stays a FAIL', () => {
+  const diffs = [fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 400x44'])];
+  coverDeviations(doctorGate, { ...otherState(), viewport: '390' }, diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+});
+
+// DEV-23: the scrolled test result after Test only on the SQL saved-connection form (awaiting nachi).
+test('DEV-23 covers the picture only after Test only on the saved-connection form, and awaits approval', () => {
+  const sqlState = (last) => ({ ...doctorState(), screenId: 'sql-server-form-use-a-saved-connection-x', path: [{ name: 'Open status: web' }, { name: last }] });
+  const covered = [fail('picture', null, null)];
+  const used = coverDeviations(doctorGate, sqlState('Test only'), covered);
+  assert.equal(covered[0].severity, 'DEVIATION');
+  assert.deepEqual(used, ['DEV-23']);
+  const back = [fail('picture', null, null)];
+  coverDeviations(doctorGate, sqlState('Back'), back);
+  assert.equal(back[0].severity, 'FAIL');
+  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-23').approved, false);
+});
