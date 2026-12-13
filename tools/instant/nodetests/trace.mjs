@@ -8,6 +8,7 @@ import os from 'node:os';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports, registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const out = process.env.INSTANT_TRACE_OUT;
 const root = (process.env.INSTANT_TRACE_ROOT || '').replace(/\\/g, '/').replace(/\/$/, '');
@@ -83,6 +84,16 @@ if (out && root) {
     const orig = childProcess[n];
     childProcess[n] = function (cmd, opts) { opaque.add(`shell:${String(cmd).split(/\s+/)[0]}`); return orig.apply(this, arguments); };
   }
+  // util.promisify(execFile) and (exec) use a custom promisified form that calls the ORIGINAL function: without this, a wrapped function
+  // would resolve to a bare string (breaking `const { stdout } = await run(...)`) and the child would never be noted.
+  for (const n of ['execFile', 'exec']) {
+    const wrapped = childProcess[n];
+    Object.defineProperty(wrapped, promisify.custom, { configurable: true, value: (...args) => {
+      const { promise, resolve, reject } = Promise.withResolvers();
+      promise.child = wrapped(...args, (err, stdout, stderr) => { if (err !== null) { err.stdout = stdout; err.stderr = stderr; reject(err); } else resolve({ stdout, stderr }); });
+      return promise;
+    } });
+  }
   // Modules (import and require) are read by the loader, not through fs: record each repository module and the package.json files that decide how it loads.
   try {
     registerHooks({
@@ -107,6 +118,10 @@ if (out && root) {
       getOwnPropertyDescriptor(t, k) { pending = k; queueMicrotask(() => { pending = null; }); return Reflect.getOwnPropertyDescriptor(t, k); },
       get(t, k, r) { if (pending === k) pending = null; else if (typeof k === 'string' && !k.startsWith('INSTANT_TRACE') && k !== 'NODE_OPTIONS') envNames.add(k); return Reflect.get(t, k, r); },
       has(t, k) { if (typeof k === 'string') envNames.add(k); return Reflect.has(t, k); },
+      // Writes go straight to the real environment: through the proxy as receiver they would try to define an accessor-like property, which process.env refuses.
+      set(t, k, v) { t[k] = v; return true; },
+      defineProperty(t, k, d) { if ('value' in d) { t[k] = d.value; return true; } return false; },
+      deleteProperty(t, k) { delete t[k]; return true; },
     });
   } catch { /* ignore */ }
   syncBuiltinESMExports();

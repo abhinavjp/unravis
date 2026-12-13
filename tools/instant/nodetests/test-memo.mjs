@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runTests } from '../../ci/run-tool-tests.mjs';
-import { Memo } from './memo.mjs';
+import { Memo, keyOf, rootClass } from './memo.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'memo-test-'));
 const root = path.join(dir, 'tree');
@@ -18,6 +18,8 @@ const read = (f) => fs.readFileSync(root + '/' + f, 'utf8');
 if (mode === 'file') { if (read('a.txt') !== 'one') process.exit(3); }
 if (mode === 'dir') { if (fs.readdirSync(root + '/d').length > 1) process.exit(3); }
 if (mode === 'env') { if (process.env.MEMO_FLAG === 'bad') process.exit(3); }
+if (mode === 'envwrite') { process.env.MEMO_SET = 'x'; if (process.env.MEMO_SET !== 'x') process.exit(3); delete process.env.MEMO_SET; Object.assign(process.env, { MEMO_B: '1' }); if (process.env.MEMO_B !== '1') process.exit(3); }
+if (mode === 'promisified') { const { promisify } = await import('node:util'); const cp = await import('node:child_process'); const { stdout } = await promisify(cp.execFile)(process.execPath, ['-e', 'process.stdout.write("hi")'], { env: { PATH: process.env.PATH } }); if (stdout !== 'hi') process.exit(3); }
 if (mode === 'copy') { const e = { ...process.env }; void e; }
 if (mode === 'missing') { if (fs.existsSync(root + '/flag')) process.exit(3); }
 if (mode === 'self-write') { fs.writeFileSync(root + '/w.txt', String(Date.now())); read('w.txt'); }
@@ -54,6 +56,29 @@ try {
     assert.ok(!a.text.includes('[skipped]'));
     const b = await run(['file', 'dir', 'env', 'missing']);
     for (const m of ['file', 'dir', 'env', 'missing']) assert.ok(skipped(b, m), `${m}: ${b.text}`);
+  });
+  await ok('util.promisify(execFile) keeps its { stdout, stderr } result and an untraced child still blocks the skip', async () => {
+    const a = await run(['promisified']);
+    assert.equal(a.code, 0, a.text);
+    assert.ok(!skipped(await run(['promisified']), 'promisified'), 'a child with its own environment is opaque: the test must run again');
+  });
+  await ok('a pass is evidence across worktrees of the same kind, not across a very long or oddly named folder', async () => {
+    const rec = { reads: ['a.txt'], dirs: [], trees: [], opaque: [], env: [], ext: [] };
+    const copy = (to) => { fs.mkdirSync(to, { recursive: true }); fs.writeFileSync(path.join(to, 'a.txt'), fs.readFileSync(path.join(root, 'a.txt'))); return to; };
+    const sibling = copy(path.join(dir, 'worktree-2'));
+    const deep = copy(path.join(dir, 'x'.repeat(90)));
+    const odd = copy(path.join(dir, 'a folder'));
+    const key = (r) => keyOf(r, 'node t.mjs', rec);
+    assert.equal(key(sibling), key(root), 'identical inputs in another worktree of the same kind');
+    assert.notEqual(key(deep), key(root), 'a very long path is a different kind');
+    assert.notEqual(key(odd), key(root), 'a path with a space is a different kind');
+    fs.writeFileSync(path.join(sibling, 'a.txt'), 'changed');
+    assert.notEqual(key(sibling), key(root), 'a changed input is never shared');
+    assert.equal(rootClass('C:\\a\\b'), rootClass('D:\\Scratch\\other'));
+  });
+  await ok('a test may write and delete environment variables under the tracer', async () => {
+    const r = await run(['envwrite']);
+    assert.equal(r.code, 0, r.text);
   });
   await ok('a changed read file runs it again, and an unrelated file does not', async () => {
     W('unrelated.txt', 'x');

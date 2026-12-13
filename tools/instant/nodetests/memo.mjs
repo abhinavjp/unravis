@@ -65,11 +65,21 @@ export function gitState(root) {
   };
 }
 
+/**
+ * What about the folder the repository sits in could change a test's result: not its name (the same tests pass in every worktree and on every CI
+ * runner), but a very long path (Windows path limits) and spaces or non-ASCII characters in it. A pass recorded in one worktree is evidence for
+ * another worktree of the same class holding identical inputs; a deeper or oddly named folder is a different class and runs the test again.
+ */
+export function rootClass(root) {
+  const r = path.resolve(root);
+  return `${r.length >= 70 ? 'long' : 'short'}-${/[^\x21-\x7e/\\:]/.test(r) ? 'odd' : 'plain'}`;
+}
+
 /** The key of a record against the tree at `root` and the current environment. */
 export function keyOf(root, command, rec, env = process.env, git = null) {
   const h = crypto.createHash('sha256');
   // the day is part of the key: a test with an expiry or staleness rule must be looked at again tomorrow
-  h.update(`${command}\0node=${process.version}\0platform=${process.platform}\0root=${root}\0tz=${env.TZ || ''}\0day=${new Date().toDateString()}\0trace=${inputHash(path.dirname(traceFile), 'trace.mjs')}\0`);
+  h.update(`${command}\0node=${process.version}\0platform=${process.platform}\0root=${rootClass(root)}\0tz=${env.TZ || ''}\0day=${new Date().toDateString()}\0trace=${inputHash(path.dirname(traceFile), 'trace.mjs')}\0`);
   for (const p of rec.reads) h.update(`r\0${p}\0${inputHash(root, p)}\0`);
   for (const p of rec.dirs) h.update(`d\0${p}\0${inputHash(root, p, 'dir')}\0`);
   for (const p of rec.trees || []) h.update(`t\0${p}\0${treeHash(root, p)}\0`);
