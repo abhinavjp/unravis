@@ -784,9 +784,13 @@ func TestQueryTextLineIsNeverServed(t *testing.T) {
 	if s, res := decodeSQLLine([]byte(line)); res != sqlLineNotServed || s.Kind != "" {
 		t.Fatalf("decode = %v %+v", res, s)
 	}
-	// A malformed one (not version 1, no time) is still damage, not a quiet skip.
+	// A malformed one (version 1 with no time) is still damage, not a quiet skip.
 	if _, res := decodeSQLLine([]byte(`{"v":1,"kind":"qtext","rows":[]}`)); res != sqlLineBad {
 		t.Errorf("qtext line with no time = %v", res)
+	}
+	// A newer version is never decoded either: it reads as newer or not served, never as a served sample.
+	if s, res := decodeSQLLine([]byte(`{"v":2,"t":"2026-11-23T10:05:00Z","kind":"qtext","rows":[{"qText":"SELECT 1"}]}`)); res == sqlLineOK || s.Kind == "qtext" {
+		t.Errorf("version 2 qtext line = %v %+v", res, s)
 	}
 	from, to := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC), time.Date(2026, 11, 23, 11, 0, 0, 0, time.UTC)
 	file := line + "\n" + `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"tempdb","rows":{"internalPages":1,"userPages":2}}` + "\n"

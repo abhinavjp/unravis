@@ -1,4 +1,4 @@
-// schema_sha256: 26a0361a22bcfbe9cf876ff36914d535b66b1f6bcdd2f3cd66cc7d7038dcadcf
+// schema_sha256: 1312334d7b127978fbab15750f0f73c5f0a9921931d3d10a41947fc7178f313d
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2235,12 +2235,14 @@ declare namespace unravis {
      * sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection
      * memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes,
      * scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks,
-     * longest transaction, tempdb free space, version store) sqlDmv.perfDatabases (transactions, log use,
+     * longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use,
      * log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of
      * blocking chains by session number and query hash, with the longest block and the requests held up,
      * and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily
      * database options: how many databases have Query Store, auto-shrink, auto-close and the other options
-     * on, and those options for the riskiest databases by number). Counters that count things (batch
+     * on, and those options for the riskiest databases by number; read once a day, so a short window often
+     * has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers)
+     * come with the sqlDmv group itself, not with sqlDmv.blocking. Counters that count things (batch
      * requests, lock waits) give the count in each interval. They are drawn only when asked for, and the
      * busiest clerks, latch classes, pools and databases get lines of their own. http is HTTP.sys queues,
      * total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count
@@ -4109,12 +4111,14 @@ declare namespace unravis {
      * memory grants pending, optimizer and connection memory), sqlDmv.perfActivity (batch requests,
      * compilations, user connections, blocked processes, scans, page splits, temp tables, errors),
      * sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version
-     * store) sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per
+     * store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per
      * database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash,
      * with the longest block and the requests held up, and backups, restores and DBCC checks running with
      * their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query
      * Store, auto-shrink, auto-close and the other options on, and those options for the riskiest
-     * databases by number). Counters that count things (batch requests, lock waits) give the count in each
+     * databases by number; read once a day, so a short window often has no point). The plain blocked and
+     * head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not
+     * with sqlDmv.blocking. Counters that count things (batch requests, lock waits) give the count in each
      * interval. They are drawn only when asked for, and the busiest clerks, latch classes, pools and
      * databases get lines of their own.). The SQL groups are numbers only, named like the chart lines of
      * blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can

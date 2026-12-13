@@ -368,3 +368,20 @@ func TestSQLDBOptionFigures(t *testing.T) {
 		t.Errorf("a reading with no rows gave %v", figMap(f))
 	}
 }
+
+// Fresh review: a wait-type group with two head blockers mixes their victims, so the session named for it gets its longest block but no
+// blocked-task count of its own.
+func TestSQLBlockingTwoHeadBlockersGiveNoTaskCount(t *testing.T) {
+	rows := []bbsql.Requests{{WaitType: "LCK_M_X", Tasks: 5, MaxWaitMs: 9000, Blocked: 5, HeadBlockers: 2, MaxBlockMs: 8000, HeadSessionID: u32(52), HeadQueryHash: strp("0x00AB00CD00EF0011")}}
+	s, res := decodeSQLLine([]byte(writerLineT("requests", rows)))
+	if res != sqlLineOK {
+		t.Fatalf("decode = %v", res)
+	}
+	got := figMap(SQLExtraFigures(&s))
+	if got["headBlocker.s52_0x00AB00CD00EF0011.maxBlockMs"] != 8000 {
+		t.Errorf("maxBlockMs missing: %v", got)
+	}
+	if _, ok := got["headBlocker.s52_0x00AB00CD00EF0011.blockedTasks"]; ok {
+		t.Errorf("blockedTasks drawn for a shared group: %v", got)
+	}
+}

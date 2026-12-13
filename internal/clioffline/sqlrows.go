@@ -280,7 +280,7 @@ func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 				rows = append(rows, SQLRow{T: s.T.UTC(), Group: SQLQhashGroup, Figures: figs})
 			}
 		default:
-			if s.Kind == "requests" { // its head blockers and maintenance requests are the sqlDmv.blocking lines
+			if s.Kind == "requests" && b.want["sqlDmv.blocking"] { // its head blockers and maintenance requests are the sqlDmv.blocking lines
 				b.addExtras(s, ext)
 			}
 			if !b.want[SQLGroup] {

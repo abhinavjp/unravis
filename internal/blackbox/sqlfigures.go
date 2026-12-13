@@ -350,11 +350,15 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 
 // requestsExtraFigures draws the head blockers (BL-815) and the backup, restore and DBCC requests (BL-819) of one bb:requests sample. A head
 // blocker is named by its session number and the query hash of what it ran ("s52_0x..."), never by a login, host or statement; its lines are
-// the longest block it caused and the tasks it held up, over every wait-type group it heads. The writer stores neither reading when there is
+// the longest block in the wait-type groups whose longest direct block it heads, and the tasks blocked in those groups, drawn only when it
+// was the one head blocker of each (a group with two head blockers mixes their victims). The writer stores neither reading when there is
 // none, and a recording older than BL-815 or BL-819 cannot say, so no line is ever drawn at 0. A sample the recorder cut at its row cap gives
 // no maintenance total, because the dropped groups could have held more.
 func requestsExtraFigures(s *SQLSample, add func(string, float64), addItem func(dim, item, key string, v, weight float64)) {
-	type blocker struct{ maxBlockMs, blocked float64 }
+	type blocker struct {
+		maxBlockMs, blocked float64
+		shared              bool // a group it headed had more than one head blocker, so its blocked count is not all this session's
+	}
 	var order []string
 	byItem := map[string]*blocker{}
 	var maintOps, maxPct float64
@@ -376,11 +380,14 @@ func requestsExtraFigures(s *SQLSample, add func(string, float64), addItem func(
 		}
 		b.maxBlockMs = maxF(b.maxBlockMs, float64(r.MaxBlockMs))
 		b.blocked += float64(r.Blocked)
+		b.shared = b.shared || r.HeadBlockers != 1
 	}
 	for _, item := range order {
 		b := byItem[item]
 		addItem("blocker", item, "headBlocker."+item+".maxBlockMs", b.maxBlockMs, b.maxBlockMs)
-		addItem("blocker", item, "headBlocker."+item+".blockedTasks", b.blocked, b.maxBlockMs)
+		if !b.shared { // review: with two head blockers in a group, the group's blocked count is not this session's alone
+			addItem("blocker", item, "headBlocker."+item+".blockedTasks", b.blocked, b.maxBlockMs)
+		}
 	}
 	if s.Truncated {
 		return
@@ -486,6 +493,9 @@ func factsDBFigures(s *SQLSample, add func(string, float64), addItem func(dim, i
 // statistics up to date or has Query Store off comes first.
 func factsDBRisk(d bbsql.FactsDB, offline, weakVerify bool) float64 {
 	r := 4*float64(d.AutoShrink) + 4*float64(d.AutoClose) + float64(1-d.AutoCreate) + float64(1-d.AutoUpdate) + float64(1-d.QueryStore)
+	if d.DatabaseID <= 4 { // Query Store cannot be on for master, tempdb, model or msdb: off is not a risk there
+		r -= float64(1 - d.QueryStore)
+	}
 	if offline {
 		r += 8
 	}

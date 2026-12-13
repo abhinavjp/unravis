@@ -133,7 +133,8 @@ type SQLReadReport struct {
 	Dropped int // files that could not be read for another reason
 	Corrupt int // lines that did not pass the checks
 	// NotServed counts lines of a kind the writer records but the reader never serves (bbsql.NotServedKinds: the scrubbed
-	// query text). They are skipped on purpose and are not damage.
+	// query text). They are skipped on purpose and are not damage. Like the damage counts, it covers every line of the hour files
+	// read for the window, not only the lines inside it.
 	NotServed int
 	Torn      int // files whose last line was cut
 	Newer     bool
