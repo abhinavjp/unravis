@@ -10,6 +10,7 @@ import (
 func writeCfgFile(t *testing.T, path, folder string) {
 	t.Helper()
 	c := Default()
+	c.Name = "LocalPC"
 	c.Folder = folder
 	if err := SaveConfig(path, c, false); err != nil {
 		t.Fatal(err)

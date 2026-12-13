@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -56,7 +58,7 @@ func TestStatusUsesPublicCopy(t *testing.T) {
 
 func TestReadConfigErrorWording(t *testing.T) {
 	err := readConfigError(&osPathErr{})
-	if !strings.Contains(err.Error(), "cannot read the Blackbox settings: access denied") || !strings.Contains(err.Error(), "Ask an administrator, or run this as an administrator.") {
+	if !strings.Contains(err.Error(), "cannot read the Blackbox settings: access denied") || !strings.Contains(err.Error(), "Ask an administrator, or run this as an administrator: open x: Access is denied.") {
 		t.Fatal(err)
 	}
 }
@@ -65,3 +67,40 @@ type osPathErr struct{}
 
 func (*osPathErr) Error() string { return "open x: Access is denied." }
 func (*osPathErr) Is(target error) bool { return target == os.ErrPermission }
+
+// writeSQLPublicJSON puts a sql-status.json in the recorder folder with the given writtenAt, as the recorder would.
+func writeSQLPublicJSON(t *testing.T, folder string, writtenAt time.Time) {
+	t.Helper()
+	body := fmt.Sprintf(`{"v":1,"state":"on","failures":0,"signIn":"windows","writtenAt":%q}`+"\n", writtenAt.UTC().Format(time.RFC3339))
+	if err := os.WriteFile(filepath.Join(folder, blackbox.SQLPublicFile), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A reader whose primary settings are unreadable, with a readable copy, sees the real SQL state from the public file.
+func TestSQLStatusUsesPublicCopyAndFreshFile(t *testing.T) {
+	r, missing := publicCopyRig(t)
+	cfg, err := blackbox.LoadConfigForRead(missing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.d.sqlMgr = &blackbox.SQLManager{Svc: &memSvc{state: blackbox.SvcRunning}, Env: r.env}
+	writeSQLPublicJSON(t, cfg.Folder, r.d.now().Add(-time.Minute))
+	c, fresh, errs := r.do("sql-status", "--config", missing, "--json")
+	if c != 0 || errs != "" || !strings.Contains(fresh, `"sql"`) {
+		t.Fatalf("%d %s %s", c, fresh, errs)
+	}
+
+	// Older than sqlPublicMaxAge (30 min): not shown as a current state.
+	writeSQLPublicJSON(t, cfg.Folder, r.d.now().Add(-31*time.Minute))
+	c, stale, errs := r.do("sql-status", "--config", missing, "--json")
+	if c != 0 || errs != "" {
+		t.Fatalf("%d %s %s", c, stale, errs)
+	}
+	if stale == fresh {
+		t.Fatalf("a 31 minute old sql-status.json was shown as a current state: %s", stale)
+	}
+	if strings.Contains(stale, `"signIn":"windows"`) {
+		t.Fatalf("stale sign-in facts were passed through: %s", stale)
+	}
+}
