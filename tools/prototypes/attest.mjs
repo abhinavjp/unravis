@@ -22,7 +22,7 @@ export function buildAttestation(screen, report, verdicts, reportDir, packets, r
     if (report.incremental?.used) {
       if (report.incremental.changedSource !== 'git') throw new Error('a run that reused states from a hand-written changed-files list cannot be attested; run it again without --changed-files');
       if (report.builtDirty !== false) throw new Error('a run that reused states was made from a dirty working tree');
-      if (report.builtCommit !== execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()) throw new Error('a run that reused states was made at another commit than HEAD');
+      if (report.builtCommit !== execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim()) throw new Error('a run that reused states was made at another commit than HEAD');
     }
     values = report.states.map((state) => verdicts?.[verdictKey(state)]).map((v) => v && v.pairHash && v.builtHash
       && report.states.some((st) => st.pairHash === v.pairHash && st.builtHash === v.builtHash) ? v.verdict : undefined);
