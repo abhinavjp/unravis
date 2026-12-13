@@ -651,7 +651,7 @@
       "gap": "CLI remove worked through OSEnv, but installer uninstall silently left the SQL service SID's read/traverse ACEs behind",
       "sev": "low",
       "status": "fixed (BL-1105)",
-      "proof": "S5: R28 on hosted windows-2022 (run to be filled after the run)",
+      "proof": "S3: internal/setup tests with fakes (hook receives exe, config and SID; failure warns and uninstall completes; invalid-settings branch revokes) plus S5: R17 on hosted windows-2022 proves the shared Windows revoke leaves no ACE. The full installer uninstall is not run on a VM (no installer binary there)",
       "refs": "sqlservice.go SQLLaunchRevoker, RevokeSQLServiceAccountReads; setup/plan.go bbEnv.RevokeSQLLaunchAccess; setup/uninstall.go"
     }
   ]
