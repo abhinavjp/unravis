@@ -8,6 +8,7 @@ import {
   type Area, type Catalog, type SavedSettings, type Selection
 } from './blackboxChecks';
 import type { RecordRequest, RecordView, Settings } from './blackbox';
+import { DEFAULT_LEVEL, LV, levelOf, normalizeLevel } from './blackboxLevels';
 
 export type PickAction =
   | { type: 'start'; id: string }
@@ -15,7 +16,8 @@ export type PickAction =
   | { type: 'tickAll' }
   | { type: 'untickAll' }
   | { type: 'reset' }
-  | { type: 'textSize'; size: number };
+  | { type: 'textSize'; size: number }
+  | { type: 'scope'; level: string };
 
 /** A sentence shown next to what was just changed: under a row for a linked tick, under the starting point for a new set. */
 export interface Tie { key: string; text: string }
@@ -39,7 +41,21 @@ const plural = (n: number, word: string): string => n + ' ' + word + (n === 1 ? 
 /** The one place a starting point is chosen, a box is ticked, or Tick all is pressed. */
 export function pickReduce(catalog: Catalog, area: Area, selection: Selection, action: PickAction): PickResult {
   const a = catalog.areas[area];
-  const said = (next: Selection, message = '', tie: Tie | null = null, lost = false): PickResult => ({ selection: next, message, tie, lost });
+  // The level is not a tick: it travels with the selection through every action, and goes back to Top 10 with Process list (see the contract).
+  const said = (made: Selection, message = '', tie: Tie | null = null, lost = false): PickResult => {
+    let next = area === 'recorder' && selection.processScope !== undefined && made.processScope === undefined ? { ...made, processScope: selection.processScope, scopeReset: selection.scopeReset } : made;
+    if (area === 'recorder') {
+      if (!next.ticks.processes && levelOf(next) !== DEFAULT_LEVEL) {
+        next = { ...next, processScope: DEFAULT_LEVEL, scopeReset: true };
+        return { selection: next, message: LV.cascade, tie: { key: 'processes', text: LV.cascade }, lost };
+      }
+      if (next.ticks.processes && !selection.ticks.processes && next.scopeReset) {
+        next = { ...next, scopeReset: false };
+        return { selection: next, message: message || LV.still, tie: tie ?? { key: 'processes', text: LV.still }, lost };
+      }
+    }
+    return { selection: next, message, tie, lost };
+  };
   const hadOwn = (): boolean => describeSelection(catalog, area, selection).changes > 0;
   switch (action.type) {
     case 'toggle': {
@@ -49,6 +65,7 @@ export function pickReduce(catalog: Catalog, area: Area, selection: Selection, a
     case 'tickAll': return said(tickAll(catalog, area, selection));
     case 'untickAll': return said(untickAll(catalog, area, selection));
     case 'textSize': return said(withTextSize(selection, action.size));
+    case 'scope': return said({ ...selection, processScope: normalizeLevel(action.level), scopeReset: false });
     case 'reset': {
       const lost = hadOwn();
       return said(resetTo(catalog, area, selection), lost ? REPLACED : '', null, lost);
@@ -84,7 +101,7 @@ export function selectionFromRecord(catalog: Catalog, area: Area, view: RecordVi
   const start = selectionFor(catalog, area, view.basedOn, view.textSize ?? DEFAULT_TEXT_SIZE);
   const on = new Set(view.selected);
   const ticks = Object.fromEntries(choosableIds(catalog, area).map((id) => [id, on.has(id)]));
-  return { ...start, ticks, basedOn: matchingSet(catalog, area, ticks) ?? start.basedOn };
+  return { ...start, ticks, basedOn: matchingSet(catalog, area, ticks) ?? start.basedOn, ...(area === 'recorder' ? { processScope: normalizeLevel(view.processScope) } : {}) };
 }
 
 /** True when two selections tick different boxes. The label and the text size do not count: they are not what the recorder reads. */

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Tone } from '../lib/blackbox';
   import Icon from './BlackboxStatusIcon.svelte';
-  let { tone, word, card = false }: { tone?: Tone; word: string; card?: boolean } = $props();
+  let { tone, word, card = false }: { tone?: Tone | 'busy'; word: string; card?: boolean } = $props();
 </script>
 
 <span class="chip {tone ?? ''}" class:in-card={card}>

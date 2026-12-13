@@ -42,6 +42,8 @@
   import { fetchDrives } from '../lib/blackboxDrives';
   import type { DisksView } from '../lib/blackboxDisks';
   import { visiblePoll } from '../lib/visibility';
+  import { RESTART_POLL_MS, restartCards, restartOf, restartReason, restartedLine } from '../lib/blackboxRestart';
+  import { restartGate } from '../lib/blackboxRestartGate.svelte';
   import { driveLetterOf, readDrive, withDriveFacts, type DriveRead } from '../lib/blackboxDriveFacts';
   import { recorderHandoff } from '../lib/blackboxStatusHandoff.svelte';
   import { screenFor, type SessionState } from '../lib/blackboxDetail';
@@ -83,7 +85,7 @@
   // The Time zone card names the zone the way the approved screen does (Windows style name) when the zone is one of its choices.
   const zoneName = (): string => DETAIL.zones.find(([zone]) => zone === timeZone.zone)?.[1].replace(/ \(.*\)$/, '') ?? timeZone.short;
   const zoneLabel = (): string => DETAIL.zones.find(([zone]) => zone === timeZone.zone)?.[1] ?? timeZone.named();
-  const cardsFor = (item: BlackboxItem) => areaCards(item, thisPc, shortReading, zoneName(), item.thisPc ? localStatus : undefined, item.thisPc ? disks : undefined);
+  const cardsFor = (item: BlackboxItem) => restartCards(areaCards(item, thisPc, shortReading, zoneName(), item.thisPc ? localStatus : undefined, item.thisPc ? disks : undefined), restartOf(item), shortReading(item.facts?.lastSample));
   // The Place pop-up opens over whatever the drawer shows, so closing it leaves the drawer where it was (OD-9: the drawer wizard is gone).
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
@@ -250,9 +252,24 @@
     return () => abort.abort();
   });
   const items = $derived(withDriveFacts(list?.items ?? [], driveRead, folderOf));
+  // BL-1049: while Unravis restarts the recorder of this PC the status is read every 2 s until the server stops reporting the restart.
+  // A failed read keeps the last answer: the page never turns a restart into "Unreachable" or "Stopped" by itself.
+  const restarting = $derived(items.some((i) => i.thisPc && !!i.restarting));
+  const restartWhy = $derived(restartReason(restartOf(items.find((i) => i.thisPc && !!i.restarting))));
+  let restartNote = $state('');
+  function noteRestart(next: BlackboxList) {
+    const mine = next.items.filter((i) => i.thisPc);
+    if (mine.some((i) => i.restarting)) restartNote = '';
+    else { const line = mine.map(restartedLine).find(Boolean); if (line) restartNote = line; }
+  }
+  async function readRestart(): Promise<void> {
+    try { const next = await blackboxApi.list(); noteRestart(next); list = next; } catch { /* keep the last answer */ }
+  }
+  $effect(() => { restartGate.reason = restartWhy; return () => { restartGate.reason = ''; }; });
+  $effect(() => (restarting ? visiblePoll(readRestart, RESTART_POLL_MS) : undefined));
   // Why Apply is off, in words beside the button (RV-UI-11). Null when it is on.
-  const applyBlocked = $derived(applyWait({ working: !!working, hasSettings: !!thisPc.settings, readingSettings: loading || scanning, installed: thisPc.installed }));
-  const applyWhy = $derived(applyBlocked === 'busy' ? T.applyWaitBusy : applyBlocked === 'loading' ? T.applyWaitLoading : applyBlocked === 'unreadable' ? T.applyUnreadable : applyBlocked === 'unavailable' ? T.applyWaitNotInstalled : '');
+  const applyBlocked = $derived(restartGate.reason ? 'busy' : applyWait({ working: !!working, hasSettings: !!thisPc.settings, readingSettings: loading || scanning, installed: thisPc.installed }));
+  const applyWhy = $derived(restartGate.reason ? restartGate.reason : applyBlocked === 'busy' ? T.applyWaitBusy : applyBlocked === 'loading' ? T.applyWaitLoading : applyBlocked === 'unreadable' ? T.applyUnreadable : applyBlocked === 'unavailable' ? T.applyWaitNotInstalled : '');
   const current = $derived.by(() => {
     if (view.kind === 'list' || view.kind === 'add') return null;
     const id = view.id;
@@ -296,6 +313,7 @@
     loadError = '';
     try {
       list = await blackboxApi.list();
+      noteRestart(list);
       checkedAt = formatTime(Date.now(), { zone: timeZone.zone, precision: 'minute', date: false });
     } catch (error) {
       loadError = failed(error);
@@ -325,6 +343,7 @@
     mongoOpen = false;
     changeDb = null;
     pathNote = '';
+    restartNote = '';
     actionNote = '';
     actionError = '';
     reloadHint = false;
@@ -651,7 +670,7 @@
           {#each items as item (item.id)}
             {@const last = shortReading(item.facts?.lastSample)}
             <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
-              <StatusRow {item} {last} cards={cardsFor(item)} onOpen={() => show({ kind: 'status', id: item.id })} onCharts={() => { chartsFor = item; }} />
+              <StatusRow {item} {last} {restartNote} cards={cardsFor(item)} onOpen={() => show({ kind: 'status', id: item.id })} onCharts={() => { chartsFor = item; }} />
               <details class="bb-more" open={expandedRecorder === item.id} ontoggle={(e) => {
                 if (e.currentTarget.open) expandedRecorder = item.id;
                 else if (expandedRecorder === item.id) expandedRecorder = null;
@@ -668,7 +687,7 @@
     {#if view.kind === 'status' && current}
       {#key current.id}
         <StatusDialog item={current} cards={activeCards} headline={headlineOf(activeCards, current, shortReading(current.facts?.lastSample))}
-          initial={savedRedis ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} pc={thisPc} helpScripts={list?.helpScripts}
+          initial={savedRedis ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} {restartNote} pc={thisPc} helpScripts={list?.helpScripts}
           zone={zoneLabel()} when={shortReading} onClose={closePop} onCharts={() => { if (current) chartsFor = current; }} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
           session={current.thisPc ? localStatus : {}} disks={current.thisPc ? disks : null} onDisks={readDisks} />
       {/key}

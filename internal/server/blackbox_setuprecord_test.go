@@ -259,7 +259,7 @@ func TestSetupRecordPartsAreIndependentAndMergeAtomically(t *testing.T) {
 	if err := rec.saveSQL("sql", "s", "l", "id", setupT0); err != nil {
 		t.Fatal(err)
 	}
-	if err := rec.saveMongo("mu", "", setupT0); err != nil {
+	if err := rec.saveMongo("mu", "", "", setupT0); err != nil {
 		t.Fatal(err)
 	}
 	got := rec.read()
@@ -370,7 +370,7 @@ func TestSQLSetupWritesTheRecordFromTheRequestAndClearLoginRemovesIt(t *testing.
 	if res := e.post(sqlSetupPath, body); res.Code != http.StatusOK {
 		t.Fatalf("setup = %d %s", res.Code, res.Body)
 	}
-	if err := e.rec.saveMongo("mu", "admin", setupT0); err != nil {
+	if err := e.rec.saveMongo("mu", "admin", "", setupT0); err != nil {
 		t.Fatal(err)
 	}
 	if res := e.post("/api/blackbox/this-pc/sql/login/clear", ""); res.Code != http.StatusOK {
@@ -417,7 +417,7 @@ func TestMongoUserIsServedOnlyWhenTheTimesMatchAndALoginIsSaved(t *testing.T) {
 	if pc := fill(mongoCredDoc(true, stamp(setupT0))); pc.MongoUser != "" || pc.MongoState != "ok" {
 		t.Fatalf("no record: %+v", pc)
 	}
-	if err := rec.saveMongo("mongo_reader", "admin", setupT0); err != nil {
+	if err := rec.saveMongo("mongo_reader", "admin", "", setupT0); err != nil {
 		t.Fatal(err)
 	}
 	if pc := fill(mongoCredDoc(true, stamp(setupT0))); pc.MongoUser != "mongo_reader" {
