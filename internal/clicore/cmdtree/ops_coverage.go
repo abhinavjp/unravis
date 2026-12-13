@@ -2,10 +2,12 @@ package cmdtree
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/clicore"
 	"api-audit-explorer/internal/clioffline"
@@ -62,6 +64,18 @@ type opsTypeAcc struct {
 	gaps        *opsGapTracker
 }
 
+// touch notes a record of the type at t. Times must come in order for the gap count.
+func (a *opsTypeAcc) touch(t time.Time) {
+	if !a.seen || t.Before(a.first) {
+		a.first = t
+	}
+	if !a.seen || t.After(a.last) {
+		a.last = t
+	}
+	a.seen = true
+	a.gaps.add(t)
+}
+
 func opsLag(now time.Time, last *time.Time) *int {
 	if last == nil {
 		return nil
@@ -91,7 +105,7 @@ func (st *state) opsCoverageCmd() *cobra.Command {
 	spec := opsSpec{Op: "ops.coverage", Verb: "coverage", NeedsWindow: true, Run: opsCoverageRun}
 	c, _ := st.opsVerb(spec, "coverage",
 		"Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)",
-		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (a stretch with no sample longer than twice the recorder interval), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events and, when it was recorded, sql.
+		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (a stretch with no sample longer than twice the recorder interval), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events and, when it was recorded, sql. sql is read from the SQL service's own sample files (only an administrator or SYSTEM may open them, as Salt runs the reader) when it wrote any in the window, joined with the SQL counters of the host samples; its gaps are stretches longer than twice the service's sampling time (15 seconds, 60 when it backs off). A SQL file that cannot be read, or is damaged, is told in warnings; an hour with no SQL file is not.
 
 host_metrics and processes are stale when their newest record is more than 5 minutes old, or when there is none: nothing is not fresh; events and sql are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage.
 
@@ -116,14 +130,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			a = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, interval, start, false)}
 			accs[kind] = a
 		}
-		if !a.seen || t.Before(a.first) {
-			a.first = t
-		}
-		if !a.seen || t.After(a.last) {
-			a.last = t
-		}
-		a.seen = true
-		a.gaps.add(t)
+		a.touch(t)
 	}
 	opt := clioffline.WindowOptions{From: w.From, To: w.To, AddRead: b.AddRead}
 	opt.Each = func(samples []blackbox.Sample) bool {
@@ -150,9 +157,33 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		return opsResult{}, err
 	}
 	b.Expired()
+	hostCut := len(b.Hit()) > 0 || wr.Stopped || wr.BytesCut || wr.Interrupted
+	// The SQL service's own files (bb-sql-<hour>.ndjson, in the sql folder of the recordings): the reader runs as an administrator or
+	// SYSTEM, which may open them. Their samples are the sql record of the window. The SQL service writes a sample every 15 seconds, or
+	// every 60 when it backs off, so a stretch counts as a gap only when it is longer than twice that.
+	var sqlSvc *opsTypeAcc
+	var sqlRead clioffline.SQLWindowRead
+	if !hostCut {
+		sqlSvc = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, max(interval, int(bbsql.DemotedInterval/time.Second)), start, false)}
+		var serr *clicore.Error
+		sqlRead, serr = clioffline.ReadSQLWindow(ctx, rec.src, clioffline.SQLWindowOptions{From: w.From, To: w.To, AddRead: b.AddRead}, func(samples []blackbox.SQLSample) bool {
+			for i := range samples {
+				sqlSvc.touch(samples[i].T.UTC())
+			}
+			return true
+		})
+		if serr != nil {
+			return opsResult{}, serr
+		}
+		if !sqlSvc.seen {
+			sqlSvc = nil
+		}
+	}
+	b.Expired()
 	caps := b.Hit()
 	cutShort := len(caps) > 0 || wr.Stopped || wr.BytesCut || wr.Interrupted
-	truncated := cutShort || wr.Report.Capped || wr.Report.Limited || len(wr.Report.Dropped) > 0
+	sqlCut := sqlRead.BytesCut || sqlRead.Interrupted || sqlRead.Stopped || sqlRead.Report.Limited || sqlRead.Report.Dropped > 0
+	truncated := cutShort || sqlCut || wr.Report.Capped || wr.Report.Limited || len(wr.Report.Dropped) > 0
 	data := opsCoverageData{
 		RecordID: mcp.BlackboxRecordID(rec.host, "coverage", now, ""), Host: rec.host, State: opsRecorderState(rec.m.State), Now: now,
 		Window: opsWindowText(w), TimeZone: "UTC", IntervalSeconds: interval, StaleAfterSeconds: int(mcp.BlackboxStaleAfter / time.Second),
@@ -164,8 +195,16 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	var hostLast *time.Time
 	for _, kind := range opsCoverageTypes {
 		a := accs[kind]
-		if kind == mcp.BlackboxTypeSQL && a == nil {
+		if kind == mcp.BlackboxTypeSQL && a == nil && sqlSvc == nil {
 			continue // sql is listed only when it was recorded
+		}
+		if kind == mcp.BlackboxTypeSQL && sqlSvc != nil {
+			// sql is the SQL service's own samples when it wrote any in the window (its first and last record, its gaps), joined with the
+			// SQL counters of the host samples for the first and last time.
+			if a != nil && a.seen {
+				sqlSvc.first, sqlSvc.last = minTime(sqlSvc.first, a.first), maxTime(sqlSvc.last, a.last)
+			}
+			a = sqlSvc
 		}
 		ct := opsCoverageType{Type: kind, Truncated: truncated}
 		if a != nil && a.seen {
@@ -187,8 +226,27 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	}
 	data.LagSeconds = opsLag(now, data.Newest)
 	data.Stale = data.Newest == nil || now.Sub(*data.Newest) > mcp.BlackboxStaleAfter
+	// Hours with no SQL file are normal on a server without SQL, so only what is wrong with a file that exists is said.
+	quiet := sqlRead
+	quiet.Report.Missing = 0
+	data.Warnings = append(data.Warnings, opsSQLWarnings(quiet, 0, false)...)
+	sort.Strings(data.Warnings)
 	if data.Warnings == nil {
 		data.Warnings = []string{}
 	}
 	return opsResult{Data: data, BytesRead: b.Read()}, nil
+}
+
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
