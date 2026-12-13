@@ -35,7 +35,8 @@ for (const size of SIZES) {
         world.patch = { [kind + 'State']: 'unknown', settings: SET_UP_SETTINGS };
         let checks = 0;
         await page.route(`**/api/blackbox/this-pc/${kind}/check`, async (route) => {
-          await route.fulfill({ json: { ...await thisPcOf(route), [kind + 'State']: 'unknown' } });
+          // Answer with the same settings the stub world serves, or the app re-reads settings without Redis/Mongo and shows Not set up.
+          await route.fulfill({ json: { ...await thisPcOf(route), [kind + 'State']: 'unknown', settings: SET_UP_SETTINGS } });
           // Count only after the answer is sent, so the test cannot end (and close the page) while this handler is still fetching.
           checks++;
         });
