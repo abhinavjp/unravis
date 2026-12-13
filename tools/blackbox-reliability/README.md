@@ -53,3 +53,13 @@ Gaps confirmed on the VM:
 - **R14 (`enable-sql` with no SQL service):** says `"The service is not installed here. Install the Blackbox first."` without naming the SQL service (`FM-007`).
 - **R12 (standard user running `install-sql`):** fixed by PR 941 (rc.90): the answer now says to run in an administrator PowerShell (`FM-003`). Observed on the hosted run of PR 950 (run 48897464803): `saysElevated=True`.
 - **R13 (named admin with write access to program folder):** fixed by rc.90 warn-not-block (PR 941): `install-sql` now warns about the wide rights, names the account and still installs; nothing is refused and no permission is changed (`FM-009`). The scenario passes only when the command succeeds and its answer names the account.
+
+## Consent-run fixes (R20-R27, BL-1109)
+
+`scenarios/05-consent-fixes.ps1` runs the doctor's one-press fixes (start-recorder, repair-service, update-recorder, apply-settings, enable-sql, repair-sql-service) against the real services on the hosted VM, through `probe-fixrun`. The probe builds the real app server in-process and posts to `/api/blackbox/this-pc/doctor/fix`, so fresh-read preconditions, the 30 s cooldown, the pinned-build guard, the real elevation call (argument list, answer file, wait) and the audit line all run as shipped.
+
+Only the Windows permission prompt is scripted. The proof seam is `internal/blackbox/elevate_proof_windows.go`, behind the `blackboxproof` build tag, so it is not in any shipped binary and the probe refuses to run outside a GitHub-hosted runner.
+
+Covered: approve (R20-R23, R26, R27), declined prompt with state byte-for-byte unchanged and the cooldown refusal (R24), pinned-build guard refusing a changed program with zero prompts (R25). Repair is step 1 of two and answers `partial` until the service is started.
+
+Not proved by this: the real UAC dialog, a person clicking in an interactive session, a production SQL Server (R26 and R27 only check what the runner can show), reboot behaviour.

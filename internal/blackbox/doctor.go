@@ -1157,6 +1157,10 @@ func evalHostService(env DoctorEnv, elevated bool, st SvcState, err error, detai
 		return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
 	if st == SvcStopped || st == SvcStopPending {
+		if detailErr == nil && detail.StartType == "disabled" {
+			facts["startType"] = detail.StartType
+			return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStartDisabled, facts)
+		}
 		type markerRes struct {
 			found bool
 			err   error
@@ -1345,8 +1349,23 @@ func evalSQLService(elevated bool, st SvcState, err error, detail ServiceDetail,
 		return checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
 	if st == SvcStopped || st == SvcStopPending {
+		needsGrant := run.State == "denied" || run.Reason == bbsql.ReasonLogin || run.Reason == bbsql.ReasonRights
+		if detailErr == nil && detail.StartType == "disabled" {
+			facts["startType"] = detail.StartType
+			c := checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStartDisabled, facts)
+			if needsGrant {
+				const grantStep = "Run the grant in SQL Server Management Studio"
+				if len(c.Fix) > 0 && strings.Contains(c.Fix[len(c.Fix)-1], "enable-sql") {
+					last := c.Fix[len(c.Fix)-1]
+					c.Fix = append(append([]string(nil), c.Fix[:len(c.Fix)-1]...), grantStep, last)
+				} else {
+					c.Fix = append(c.Fix, grantStep, "Run as administrator: unravis-blackbox enable-sql")
+				}
+			}
+			return c
+		}
 		c := checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStopped, facts)
-		if run.State == "denied" || run.Reason == bbsql.ReasonLogin || run.Reason == bbsql.ReasonRights {
+		if needsGrant {
 			c.Fix = []string{
 				"Run the grant in SQL Server Management Studio",
 				"Run as administrator: unravis-blackbox enable-sql",
