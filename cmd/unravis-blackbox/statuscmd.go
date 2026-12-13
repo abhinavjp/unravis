@@ -203,9 +203,9 @@ func recorderState(st blackbox.SvcState, err error, last *time.Time, now time.Ti
 func statusNext(state string) string {
 	switch state {
 	case "stopped":
-		return `start it with "unravis-blackbox start" from an administrator PowerShell, or press Start in Check this PC in Unravis.`
+		return `start it with "unravis-blackbox start" from an administrator PowerShell, or press "Start the Blackbox recorder" in Check this PC in Unravis.`
 	case "not-installed":
-		return `install it with "unravis-blackbox install" from an administrator PowerShell, or use Install on the This PC page in Unravis.`
+		return `install it with "unravis-blackbox install" from an administrator PowerShell, or from the This PC page in Unravis.`
 	}
 	return ""
 }

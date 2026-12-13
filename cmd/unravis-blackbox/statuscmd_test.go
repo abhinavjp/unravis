@@ -318,7 +318,7 @@ func TestStatusRecorderVersionIsCleanedInOutput(t *testing.T) {
 
 // BL-1111: status of a stopped or deleted recorder says what to do next.
 func TestBL1111StatusStoppedNext(t *testing.T) {
-	const wantNext = `start it with "unravis-blackbox start" from an administrator PowerShell, or press Start in Check this PC in Unravis.`
+	const wantNext = `start it with "unravis-blackbox start" from an administrator PowerShell, or press "Start the Blackbox recorder" in Check this PC in Unravis.`
 	dir, last := statusFolder(t)
 	r := statusRig(t, last)
 	r.svc.state = blackbox.SvcStopped
@@ -366,7 +366,7 @@ func TestBL1111StatusStoppedNext(t *testing.T) {
 }
 
 func TestBL1111StatusNotInstalledNext(t *testing.T) {
-	const wantNext = `install it with "unravis-blackbox install" from an administrator PowerShell, or use Install on the This PC page in Unravis.`
+	const wantNext = `install it with "unravis-blackbox install" from an administrator PowerShell, or from the This PC page in Unravis.`
 	dir, last := statusFolder(t)
 	r := statusRig(t, last)
 	r.svc.state = blackbox.SvcNotInstalled
