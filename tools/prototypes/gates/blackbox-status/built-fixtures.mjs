@@ -203,6 +203,8 @@ export async function configureBuilt(page, fixture, url) {
   });
   // A SQL sign-in typed and saved in this visit: the recorder then reports that method, and the app shows the name it was given (its own record).
   const sqlSet = { value: null };
+  // The person is setting up the very login that was just denied ("Same problem"): the server refuses it. A fix that works ("Fixed"), another login ("Another problem") or a login that was never denied is accepted.
+  const sameDeniedLogin = () => sqlDenied && outcome === 'same';
   await page.route(/\/api\/blackbox\/this-pc\/sql\/setup$/, async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() ?? {};

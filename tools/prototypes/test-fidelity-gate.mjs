@@ -19,6 +19,7 @@ import { safeShot } from './gate/runtime.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
+import { configureBuilt } from './gates/blackbox-status/built-fixtures.mjs';
 import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
 import { coverDeviations } from './gate/deviations.mjs';
@@ -1177,3 +1178,26 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
     assert.equal(out[0].retries, undefined);
   });
 }
+
+// A built-fixture SQL set-up is refused (409) only when the same denied login is tried again; it must never throw a ReferenceError.
+test('built fixtures: sql/setup refuses only the same denied login again', async () => {
+  const setup = async (fixture, body) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
+    await configureBuilt(page, fixture, 'http://localhost:1/');
+    const handler = routes.find(([matcher]) => matcher instanceof RegExp && matcher.test('/api/blackbox/this-pc/sql/setup'))[1];
+    let fulfilled = null;
+    let fell = false;
+    await handler({ request: () => ({ method: () => 'POST', postDataJSON: () => body }), fulfill: async (value) => { fulfilled = value; }, fallback: async () => { fell = true; } });
+    return { fulfilled, fell };
+  };
+  const body = { mode: 'login', server: 'sql01', username: 'blackbox_reader' };
+  const same = await setup({ who: 'pc', data: 'sample', prob: 'sqlperm', outcome: 'same' }, body);
+  assert.equal(same.fulfilled?.status, 409);
+  assert.equal(same.fulfilled.json.reason, 'access');
+  for (const fixture of [{ prob: 'sqlperm', outcome: 'pass' }, { prob: 'sqlperm', outcome: 'other' }, { prob: 'redis', outcome: 'same' }]) {
+    const result = await setup({ who: 'pc', data: 'sample', ...fixture }, body);
+    assert.equal(result.fulfilled, null, JSON.stringify(fixture));
+    assert.equal(result.fell, true, JSON.stringify(fixture));
+  }
+});
