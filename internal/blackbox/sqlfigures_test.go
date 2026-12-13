@@ -231,3 +231,22 @@ func TestSQLExtraSelectors(t *testing.T) {
 		t.Error("selector of a key is wrong")
 	}
 }
+
+// A clerk or latch class named like a database or a pool keeps the word of its own family; db and pool wording applies only to databases and pools.
+func TestSQLLineLabelItemNameFollowsFamily(t *testing.T) {
+	cases := map[string]string{
+		"sqlDmv.memClerks.db5.pagesBytes":       "(clerk db5)",
+		"sqlDmv.memClerks.pool2.virtualBytes":   "(clerk pool2)",
+		"sqlDmv.latches.db7.waits":              "(latch class db7)",
+		"sqlDmv.latches.pool1.waitMs":           "(latch class pool1)",
+		"sqlDmv.agDetail.db5.sendQueueBytes":    "(database 5)",
+		"sqlDmv.rg.pool256.usedBytes":           "(pool 256)",
+		"sqlDmv.perfDatabases.db9.transactions": "(database 9)",
+	}
+	for key, want := range cases {
+		got := SQLLineLabel(key)
+		if got == "" || !strings.HasSuffix(got, want) {
+			t.Errorf("%s: label %q does not end with %q", key, got, want)
+		}
+	}
+}
