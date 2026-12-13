@@ -180,10 +180,10 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a real password: the script holds a placeholder or a prompt"},
 	},
 	"blackbox_doctor": {
-		Summary: "Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis) and name the reason and the fix steps for each problem. Read-only: it fixes nothing.",
+		Summary: "Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis), name the reason and the fix steps for each problem, and list a read-only plan of fixes the Unravis app (Check this PC) could run after you approve the Windows prompt. Read-only: it fixes nothing.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{}`,
-		Limits:  []string{"read-only: nothing is started, stopped, installed or changed", "the recorder on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Limits:  []string{"read-only: nothing is started, stopped, installed or changed; nothing in this tool can run a fix", "the recorder on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant"},
 	},
 	"connections_list": {

@@ -4,9 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"api-audit-explorer/internal/blackbox"
 )
 
 func newDoctorFake(t *testing.T, status int, reply map[string]any) (*bbcFake, *[]string) {
@@ -57,8 +64,8 @@ func TestBlackboxDoctorHealthy(t *testing.T) {
 	if !strings.Contains(lines[0], "healthy") {
 		t.Errorf("first line should name verdict: %q", lines[0])
 	}
-	if !strings.Contains(lines[len(lines)-1], "nothing was") {
-		t.Errorf("last line should say nothing was changed: %q", lines[len(lines)-1])
+	if !strings.Contains(lines[len(lines)-1], "nothing was") || !strings.Contains(lines[len(lines)-1], "Nothing in this tool can run a fix.") {
+		t.Errorf("last line should say nothing was changed and nothing can run a fix: %q", lines[len(lines)-1])
 	}
 	raw, _ := json.Marshal(got)
 	if strings.Contains(string(raw), "leakyPath") || strings.Contains(string(raw), "alice") || strings.Contains(string(raw), "elevated") {
@@ -111,7 +118,8 @@ func TestBlackboxDoctorFailingWithFixSteps(t *testing.T) {
 		"  1. Run as administrator: unravis-blackbox start",
 		"sql-reader: SQL Server recording is not configured on this machine.",
 		"  1. Optional: to record SQL Server. Run as administrator: unravis-blackbox install-sql",
-		"Read-only check: nothing was",
+		"In the Unravis app (Check this PC), after you approve the Windows prompt, these can be run for you:",
+		"Read-only check: nothing was started, stopped, installed, or changed. Nothing in this tool can run a fix.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text missing %q:\n%s", want, text)
@@ -479,5 +487,138 @@ func TestBlackboxDoctorCatalogEntry(t *testing.T) {
 	schema := found["inputSchema"].(map[string]any)
 	if schema["additionalProperties"] != false {
 		t.Errorf("inputSchema should forbid additionalProperties: %v", schema)
+	}
+}
+
+// BL-1107: verifies the read-only plan returned by blackbox_doctor for disabled, healthy, and unknown reasons.
+func TestBL1107DoctorPlan(t *testing.T) {
+	t.Run("stopped and disabled service", func(t *testing.T) {
+		f, _ := newDoctorFake(t, 0, map[string]any{
+			"supported": true,
+			"version":   "1.2.3",
+			"at":        "2026-12-11T10:00:00Z",
+			"verdict":   "failing",
+			"checks": []any{
+				map[string]any{
+					"id":     "host-service",
+					"state":  "fail",
+					"reason": "start-disabled",
+				},
+			},
+		})
+		raw := bbcAnswer(t, f.bridge(), "blackbox_doctor", `{}`)
+		var rawMap map[string]any
+		if err := json.Unmarshal([]byte(raw), &rawMap); err != nil {
+			t.Fatalf("unmarshal map: %v", err)
+		}
+		if _, ok := rawMap["plan"].([]any); !ok {
+			t.Fatalf("plan must be a JSON array, got %#v", rawMap["plan"])
+		}
+		var out BlackboxDoctorResult
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(out.Plan) != 2 {
+			t.Fatalf("plan len = %d, want 2: %+v", len(out.Plan), out.Plan)
+		}
+		if out.Plan[0].Action != blackbox.FixRepairService || out.Plan[1].Action != blackbox.FixStartRecorder {
+			t.Errorf("plan actions = [%s %s], want [repair-service start-recorder]", out.Plan[0].Action, out.Plan[1].Action)
+		}
+		wantLine := "In the Unravis app (Check this PC), after you approve the Windows prompt, these can be run for you: " + out.Plan[0].Title + "; " + out.Plan[1].Title + "."
+		if !strings.Contains(out.Text, wantLine) {
+			t.Errorf("text missing plan line %q:\n%s", wantLine, out.Text)
+		}
+		if !strings.Contains(out.Text, "Nothing in this tool can run a fix.") {
+			t.Errorf("text missing read-only fix disclaimer:\n%s", out.Text)
+		}
+	})
+
+	t.Run("healthy", func(t *testing.T) {
+		f, _ := newDoctorFake(t, 0, map[string]any{
+			"supported": true,
+			"version":   "1.2.3",
+			"at":        "2026-12-11T10:00:00Z",
+			"verdict":   "healthy",
+			"checks": []any{
+				map[string]any{"id": "host-service", "state": "ok"},
+			},
+		})
+		raw := bbcAnswer(t, f.bridge(), "blackbox_doctor", `{}`)
+		var rawMap map[string]any
+		if err := json.Unmarshal([]byte(raw), &rawMap); err != nil {
+			t.Fatalf("unmarshal map: %v", err)
+		}
+		arr, ok := rawMap["plan"].([]any)
+		if !ok || len(arr) != 0 {
+			t.Fatalf("healthy plan must be empty JSON array, got %#v", rawMap["plan"])
+		}
+		var out BlackboxDoctorResult
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if out.Plan == nil || len(out.Plan) != 0 {
+			t.Fatalf("healthy plan must be empty non-nil slice, got %#v", out.Plan)
+		}
+		if strings.Contains(out.Text, "In the Unravis app (Check this PC)") {
+			t.Errorf("healthy text should not contain plan sentence:\n%s", out.Text)
+		}
+	})
+
+	t.Run("unknown reason", func(t *testing.T) {
+		f, _ := newDoctorFake(t, 0, map[string]any{
+			"supported": true,
+			"version":   "1.2.3",
+			"at":        "2026-12-11T10:00:00Z",
+			"verdict":   "failing",
+			"checks": []any{
+				map[string]any{
+					"id":     "host-service",
+					"state":  "fail",
+					"reason": "unknown-reason-bl1107",
+					"fix":    []string{"Run as administrator: unravis-blackbox start"},
+				},
+			},
+		})
+		raw := bbcAnswer(t, f.bridge(), "blackbox_doctor", `{}`)
+		var out BlackboxDoctorResult
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if out.Plan == nil || len(out.Plan) != 0 {
+			t.Fatalf("unknown reason must yield empty non-nil plan, got %#v", out.Plan)
+		}
+		if strings.Contains(out.Text, "In the Unravis app (Check this PC)") {
+			t.Errorf("unknown reason text should not contain plan sentence:\n%s", out.Text)
+		}
+	})
+}
+
+// BL-1107: ensures no non-test Go file in internal/mcp can reach elevated fix execution identifiers.
+func TestBL1107PlanIsReadOnly(t *testing.T) {
+	forbidden := map[string]bool{
+		"RunFix":     true,
+		"OSElevator": true,
+		"Elevator":   true,
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read dir: %v", err)
+	}
+	fset := token.NewFileSet()
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, filepath.Join(".", name), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && forbidden[id.Name] {
+				t.Errorf("%s:%d references forbidden identifier %q", name, fset.Position(id.Pos()).Line, id.Name)
+			}
+			return true
+		})
 	}
 }
