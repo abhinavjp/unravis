@@ -38,6 +38,9 @@ func (s StoredLogin) Validate() error {
 	if err := s.Login.Validate(); err != nil {
 		return err
 	}
+	if s.TrustServerCertificate && !ThisPCServer(s.Server) {
+		return errTrustNotThisPC
+	}
 	cfg := ConnConfig{Server: s.Server, Login: &s.Login}
 	if err := CheckTarget(cfg); err != nil {
 		return errLoginInvalid

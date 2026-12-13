@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/keeper"
@@ -66,6 +67,22 @@ func redisTLSReason(tl blackbox.RedisTLS) string {
 	return ""
 }
 
+// redisThisPC is the shared "this PC" rule (bbmongo.ThisMachineHost). A variable so tests can fake it.
+var redisThisPC = bbmongo.ThisMachineHost
+
+// redisHostIsThisPC says whether a saved Redis host is this PC: localhost or a loopback address, or this PC's own name, FQDN or own
+// address. The host is kept as given; the recorder's own dial is always 127.0.0.1 (bbredis).
+func redisHostIsThisPC(host string) bool {
+	host = strings.Trim(host, "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	if a, err := netip.ParseAddr(host); err == nil && a.IsLoopback() {
+		return true
+	}
+	return redisThisPC(host)
+}
+
 // redisKeeperFor is the keeper that takes the typed secret, or nil when this PC has none (the per-user layout).
 func (h *handler) redisKeeperFor() secretHandover {
 	if h.redisKeeper != nil {
@@ -120,8 +137,7 @@ func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, re
 			}
 			return false
 		}
-		host, addrErr := netip.ParseAddr(strings.Trim(saved.Host, "[]"))
-		if !strings.EqualFold(saved.Host, "localhost") && (addrErr != nil || !host.IsLoopback()) {
+		if !redisHostIsThisPC(saved.Host) {
 			writeError(w, http.StatusBadRequest, "Redis is read on this PC only.")
 			return false
 		}
@@ -243,7 +259,16 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.event(r, "blackbox_redis_credential_saved", "hasUser", hasUser, "tlsMode", tl.Mode)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true}, 1024)
+	response := map[string]any{"ok": true}
+	if tl.Mode == bbredis.TLSModeInsecure && !h.demo {
+		// The skip is used, and Redis is always read on this PC (the dial is fixed to 127.0.0.1).
+		recorded := h.auditLocalCertSkip(r, pc, "redis", "127.0.0.1", "insecure")
+		response["auditRecorded"] = recorded
+		if !recorded {
+			response["auditWarning"] = blackbox.LocalCertSkipAuditWarning
+		}
+	}
+	writeJSON(w, http.StatusOK, response, 1024)
 }
 
 // bbRedisClearCredential deletes the saved Redis password on this PC (one prompt).

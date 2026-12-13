@@ -31,6 +31,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
+
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
 )
@@ -43,6 +45,14 @@ const (
 	CodeTimeout      = "query-timeout"
 	CodeQuery        = "query-failed"
 )
+
+// CodeTrustNotThisPC: skipping the certificate check was asked for a server that is not this PC.
+const CodeTrustNotThisPC = "trust-not-this-pc"
+
+// TrustNotThisPCText is the plain sentence for CodeTrustNotThisPC.
+const TrustNotThisPCText = "Skipping the certificate check is only allowed for SQL Server on this PC."
+
+var errTrustNotThisPC = &Error{CodeTrustNotThisPC, TrustNotThisPCText}
 
 const (
 	appName        = "Unravis Blackbox SQL"
@@ -88,7 +98,42 @@ func CheckLocalTarget(server string) error {
 	case ".", "(local)", "localhost", "127.0.0.1", "::1":
 		return nil
 	}
+	if ownName(host) {
+		return nil
+	}
 	return &Error{CodeRemoteTarget, "Only the local SQL Server can be monitored."}
+}
+
+// thisMachineHost is the one shared "this PC" rule (bbmongo.ThisMachineHost: host name, FQDN, own addresses, localhost; a name is
+// resolved at call time and every IPv4 answer must be loopback or an own interface; IPv6 never). A variable so tests can fake it.
+var thisMachineHost = bbmongo.ThisMachineHost
+
+// ownName says whether host (a plain name or an IPv4 literal, no port) is this PC's own host name, FQDN or own address. A loopback
+// literal other than 127.0.0.1 stays refused here (the fixed list above is the whole loopback rule), and anything that is not a
+// plain host name never reaches the resolver.
+func ownName(host string) bool {
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() || ip.To4() == nil {
+			return false
+		}
+	} else if !anchorHostRe.MatchString(host) {
+		return false
+	}
+	return thisMachineHost(host)
+}
+
+// ThisPCServer says whether server (as typed: optional lpc:, host\instance, or host,port / host:port) names SQL Server on this PC.
+func ThisPCServer(server string) bool {
+	if CheckLocalTarget(server) == nil {
+		return true
+	}
+	s := strings.TrimSpace(server)
+	if i := strings.LastIndexAny(s, ",:"); i > 0 && !strings.Contains(s[:i], ":") && !strings.ContainsRune(s, '\\') {
+		if p, err := strconv.Atoi(s[i+1:]); err == nil && p >= 1 && p <= 65535 {
+			return CheckLocalTarget(s[:i]) == nil
+		}
+	}
+	return false
 }
 
 // ConnConfig: the local target plus the owner's trust anchors, which let
@@ -351,7 +396,8 @@ func (d loopbackDialer) DialContext(ctx context.Context, network, addr string) (
 			if ip.IsUnspecified() || ip.IsMulticast() {
 				return nil, errNotLoopback
 			}
-		} else if !ip.IsLoopback() {
+		} else if !ip.IsLoopback() && !thisMachineHost(ip.String()) {
+			// Loopback, or an address of one of this PC's own interfaces (its own name or FQDN resolves to one). Anything else is refused.
 			return nil, errNotLoopback
 		}
 	}
