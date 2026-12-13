@@ -840,10 +840,10 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 				label = bbQueueLabel(q)
 			} else if v, ok := bbVolumeLabel(k); ok {
 				label = v
-			} else if l, ok := bbSeriesFieldLabel(k); ok {
-				label = l
 			} else if w := blackbox.SQLLineLabel(k); w != "" { // the SQL extras say in plain words what each number is
 				label = w
+			} else if l, ok := bbSeriesFieldLabel(k); ok {
+				label = l
 			}
 		}
 		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: label, Unit: bbSeriesUnit(k)}
