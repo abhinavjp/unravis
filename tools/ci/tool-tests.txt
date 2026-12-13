@@ -149,5 +149,6 @@ node tools/release/test-check-blackbox-reliability.mjs
 node tools/ci/test-selection-audit.mjs
 node tools/requirements/test-check.mjs
 node tools/release/test-check-release-scope.mjs
+node tools/factory/test-usage-report.mjs
 node tools/prototypes/test-check-contract-paths.mjs
 node tools/prototypes/check-contract-paths.mjs
