@@ -1351,7 +1351,7 @@ func TestFM014DetailFromConfigErr(t *testing.T) {
 
 // FM-014: host-service reports warn/marked-for-delete for running and stopped states, winning over
 // no-restart-on-failure and start-disabled.
-func TestFM014HostMarkedForDelete(t *testing.T) {
+func TestFM014HostMarkedForDeleteBL1113(t *testing.T) {
 	want := checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonMarkedForDelete, nil)
 	markedDetail := ServiceDetail{
 		MarkedForDelete:  true,
