@@ -124,11 +124,11 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_events": {
-		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window. Each row has a stable recordId to cite.",
+		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
 	},
 	"blackbox_get_coverage": {
 		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale (host metrics and processes: newest record older than 5 minutes; events and sql: only when the host heartbeat is stale).",
@@ -502,7 +502,7 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"blackbox"},
 		Example: "unravis blackbox events --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
 	},
 	"blackbox coverage": {
 		Needs:   []string{"blackbox"},

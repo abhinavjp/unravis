@@ -244,8 +244,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_events": {
 		rows:      "markers",
-		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note"},
+		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated"},
 		hint:      "ask for a shorter window",
 	},
 }

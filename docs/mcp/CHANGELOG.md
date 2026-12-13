@@ -12,6 +12,8 @@ GAP-08 (BL-610, OPS-13): adds the read-only tool `audit_get_call_trace`, the MCP
 
 Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_check_connection`, `blackbox_get_fix_script`, `blackbox_doctor`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`, `audit_get_source_coverage`, `audit_get_patterns`, `audit_get_call_trace`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`, `ops_live`, `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle`
 
+GAP-06 (BL-1051, additive): `blackbox_get_events` now also returns `slowCommands` (Redis slow log: command name, time, duration in milliseconds), `latencySpikes` (Redis latency spikes: event word, time, last and highest milliseconds), `mongoOperations` (MongoDB operations seen running for a second or more: kind, plan word, seconds, lock wait, yields, first and last seen), `rowCounts` and `rowsTruncated`, at most 50 of each, longest first. Counts, durations and fixed words only: never a command argument, key, query, namespace, client or operation id. Existing fields are unchanged; an older app that sends no rows gives empty lists.
+
 Code mode adds: `unravis_types`, `unravis_execute`
 
 ## Contract 13
