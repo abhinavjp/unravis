@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "621b334459484ba181de6d6bc2ff88aa",
   "host": "9f484c6ac779",
   "pid": 37884,
   "requester": "Backlog build and releases",
   "started": "2026-12-13T15:50:54.2814282Z",
-  "heartbeat": "2026-12-13T16:27:36.5680786Z",
+  "heartbeat": "2026-12-13T16:31:28.7391440Z",
   "channel": "rc",
   "version": "0.1.0-rc.90",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "afee78d78f1c1ff7943ee63dc0f42f4e29bd434a",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "at": "2026-12-13T12:27:28.800745Z",
-    "version": "",
+    "version": "0.1.0-rc.90",
     "requester": "Backlog build and releases",
-    "reason": "",
-    "outcome": "check-only"
+    "at": "2026-12-13T16:31:28.3628375Z",
+    "outcome": "done",
+    "reason": ""
   }
 }
