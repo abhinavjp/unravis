@@ -23,16 +23,29 @@ function inputs(src) {
   return out;
 }
 const attr = (tag, name) => { const m = new RegExp('\\s' + name + '=(?:"([^"]*)"|\\{([^}]*)\\})').exec(tag); return m ? (m[1] ?? m[2]) : undefined; };
-const passwordInputs = (src) => inputs(src).filter((t) => /\stype="password"/.test(t));
+const passwordInputs = (src) => inputs(src).filter((t) => /\stype="password"/.test(t) || /\stype=\{[^}]*'password'[^}]*\}/.test(t));
 
-// The database password boxes of the app. Files that do not exist in this checkout are listed by the packet but cannot be asserted; the scan below
-// covers every .svelte under src/components that has one, so a file added later is held to the same rules.
-const KNOWN = ['ConnectionsDrawer.svelte', 'BlackboxStatusField.svelte', 'BlackboxStatusGuide.svelte', 'wizard/MongoConnectFields.svelte', 'sources/SqlConnectionForm.svelte', 'wizard/SqlServerForm.svelte', 'BlackboxRedisConnect.svelte', 'blackboxCheck/ConnectionsSection.svelte', 'blackboxCheck/SetupCheck.svelte', 'blackboxCheck/CheckConnection.svelte'];
+// Explicit lists. A file with a password input must be in exactly one of them, so a new database form cannot slip through unchecked.
+// DATABASE: every password input here must be type=password, autocomplete="new-password", name db-secret-* or none, no password/user in id/name.
+// Field (BlackboxStatusField) is the shared box of BlackboxStatusSqlSetup/DbChange/Guide; those files hold no raw <input>, so Field covers them.
+const DATABASE = ['BlackboxStatusField.svelte', 'BlackboxStatusSqlSetup.svelte', 'BlackboxStatusDbChange.svelte', 'BlackboxStatusGuide.svelte', 'ConnectionsDrawer.svelte', 'BlackboxRedisConnect.svelte', 'blackboxCheck/ConnectionsSection.svelte', 'blackboxCheck/SetupCheck.svelte', 'blackboxCheck/CheckConnection.svelte', 'wizard/MongoConnectFields.svelte', 'wizard/SqlServerForm.svelte', 'sources/SqlConnectionForm.svelte', 'wizard/RedisCaseCard.svelte'];
+// NON-DATABASE: password boxes that are not database passwords, and why each is exempt.
+const NON_DATABASE = {
+  'CaseKeyCard.svelte': 'the case key (app passphrase) that unlocks a case',
+  'CaseKeyPage.svelte': 'changes the case key (app passphrase)',
+  'CreateWizard.svelte': 'sets the new case key (app passphrase)',
+  'EnterCase.svelte': 'enters the case key to open a case',
+  'MasterKeySetup.svelte': 'sets the app master key',
+  'MasterKeyUnlock.svelte': 'unlocks with the app master key',
+  'servers/ConnectStep.svelte': 'SSH login of a server (password/passphrase), not a database',
+  'sources/LaneRunner.svelte': 'lane runner login password, not a database',
+  'BlackboxAdd.svelte': 'the blackbox (app) key typed when adding a case',
+  'BlackboxPanel.svelte': 'the blackbox (app) key change box',
+};
 
 test('BBC-15 the status forms and the Connections drawer exist and are checked below', () => {
   for (const name of ['ConnectionsDrawer.svelte', 'BlackboxStatusField.svelte']) assert.ok(all.map(rel).includes(name), name);
-  // Names of the packet's list that are not in this checkout are not hidden: they are named so the gap is seen.
-  const missing = KNOWN.filter((n) => !all.map(rel).includes(n));
+  const missing = DATABASE.filter((n) => !all.map(rel).includes(n));
   if (missing.length) console.log('# secret-fields: not in this checkout, so not asserted: ' + missing.join(', '));
 });
 
@@ -75,29 +88,29 @@ test('BBC-15 the Connections drawer: no <form>, a group with an Enter handler, a
   assert.match(src, /<label for="source-account">Username<\/label>/);
 });
 
-test('BBC-15 every database password box in src/components: type=password, autocomplete new-password, a neutral name, and no password/user in its id or name', () => {
+test('BBC-15 every database password box (explicit list): type=password, new-password, a neutral name, no password/user in id or name', () => {
   let checked = 0;
-  const excluded = [];
-  for (const file of all) {
+  for (const name of DATABASE) {
+    const file = path.join(components, name);
+    if (!fs.existsSync(file)) continue;
     const src = read(file);
-    let dbBoxes = 0;
-    for (const tag of passwordInputs(src)) {
-      // One rule: a case-key box is an app passphrase, not a database password. Its id has "ck" as a word part (ck-..., ...-ck, or -ck
-      // followed by digits such as -ck2, as in CreateWizard's "{uid}-ck" and "{uid}-ck2") or "case-key", or the file name starts with CaseKey.
-      // Excluded boxes are listed in the failure message so the exclusion is visible.
-      const ckId = attr(tag, 'id') ?? '';
-      if (/(^|-)ck\d*(-|$)/.test(ckId) ||ckId.includes('case-key') || path.basename(file).startsWith('CaseKey')) { excluded.push(rel(file) + ' [' + ckId + ']'); continue; }
-      checked++; dbBoxes++;
-      const id = attr(tag, 'id'), name = attr(tag, 'name');
-      assert.equal(attr(tag, 'autocomplete'), 'new-password', rel(file) + ': ' + tag);
-      // The shared field names its box with a rule (not a literal); the others carry a literal db-secret-... name.
-      assert.ok(name === undefined ? false : /^db-secret-/.test(name) || /db-secret-/.test(name), rel(file) + ' needs a db-secret- name: ' + tag);
-      for (const v of [id, name]) assert.ok(!v || !/password|user/i.test(v.replace(/db-secret-/g, '')), rel(file) + ': ' + v);
+    const boxes = passwordInputs(src);
+    for (const tag of boxes) {
+      checked++;
+      const id = attr(tag, 'id'), nm = attr(tag, 'name');
+      assert.equal(attr(tag, 'autocomplete'), 'new-password', name + ': ' + tag);
+      assert.ok(nm === undefined || /db-secret-/.test(nm), name + ' needs a db-secret- name or none: ' + tag);
+      for (const v of [id, nm]) assert.ok(!v || !/password|user/i.test(v.replace(/db-secret-/g, '')), name + ': ' + v);
     }
-    if (dbBoxes) assert.ok(!/<form[\s>]/.test(src), rel(file) + ' wraps a database password box in a <form> (excluded case-key boxes: ' + (excluded.join(', ') || 'none') + ')');
+    if (boxes.length) assert.ok(!/<form[\s>]/.test(src), name + ' wraps a database password box in a <form>');
   }
-  assert.ok(checked >= 1, 'at least one database box was checked (excluded case-key boxes: ' + (excluded.join(', ') || 'none') + ')');
-  console.log('# secret-fields: excluded case-key boxes: ' + (excluded.join(', ') || 'none'));
+  assert.ok(checked >= 1, 'at least one database box was checked');
+});
+
+test('BBC-15 non-database password boxes are listed with a reason; any other file with a password input fails', () => {
+  for (const [name, why] of Object.entries(NON_DATABASE)) assert.ok(why && !DATABASE.includes(name), name);
+  const unlisted = all.filter((f) => !DATABASE.includes(rel(f)) && !(rel(f) in NON_DATABASE) && passwordInputs(read(f)).length).map(rel);
+  assert.deepEqual(unlisted, [], 'password input in a file in neither DATABASE nor NON_DATABASE; add it to the right list: ' + unlisted.join(', '));
 });
 
 test('BBC-15 no login-name box of a database form leaves autocomplete on', () => {
