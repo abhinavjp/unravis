@@ -2,6 +2,7 @@ package localci
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,86 @@ import (
 	"testing"
 	"time"
 )
+
+func TestExclusiveHistoryRecordsHold(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	restore := SetExclusiveClockForTest(func() time.Time { return now }, nil)
+	defer restore()
+	release, err := HoldExclusiveWith(context.Background(), "resource x", dir, ExclusiveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(42 * time.Second)
+	release()
+	data, err := os.ReadFile(filepath.Join(dir, "resource_x.history.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("got %d lines", len(lines))
+	}
+	var entry struct {
+		Resource string `json:"resource"`
+		HeldSecs int    `json:"heldSecs"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &entry); err != nil {
+		t.Fatal(err)
+	}
+	if entry.Resource != "resource x" || entry.HeldSecs != 42 {
+		t.Fatalf("entry: %+v", entry)
+	}
+}
+
+func TestExclusiveHistoryRetainsNewest200(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	restore := SetExclusiveClockForTest(func() time.Time { return now }, nil)
+	defer restore()
+	for i := 0; i < 205; i++ {
+		release, err := HoldExclusiveWith(context.Background(), "retention", dir, ExclusiveOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(time.Second)
+		release()
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "retention.history.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != 200 {
+		t.Fatalf("got %d lines, want 200", len(lines))
+	}
+	var entry struct {
+		ReleasedAt string `json:"releasedAt"`
+	}
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &entry); err != nil {
+		t.Fatal(err)
+	}
+	if entry.ReleasedAt != now.Format(time.RFC3339) {
+		t.Fatalf("last release %q, want %q", entry.ReleasedAt, now.Format(time.RFC3339))
+	}
+}
+
+func TestExclusiveHistoryFailureDoesNotPreventRelease(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "unwritable.history.jsonl"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	release, err := HoldExclusiveWith(context.Background(), "unwritable", dir, ExclusiveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	release, err = HoldExclusiveWith(context.Background(), "unwritable", dir, ExclusiveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+}
 
 func TestExclusiveTakesTurns(t *testing.T) {
 	var inside, worst int32

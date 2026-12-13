@@ -2,6 +2,7 @@ package localci
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -288,7 +289,10 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 				_ = os.Remove(path)
 				return nil, werr
 			}
+			tookAt := exclusiveNow()
+			waited := tookAt.Sub(rep.start)
 			return func() {
+				appendExclusiveHistory(name, path, tookAt, waited)
 				// Only remove our own file: if it was judged stale and replaced, the new holder's stays.
 				if b, err := readLock(path); err == nil && string(b) == mine {
 					_ = os.Remove(path)
@@ -334,6 +338,67 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 		case <-exclusiveAfter(pause):
 		}
 	}
+}
+
+// appendExclusiveHistory records a completed file lock on a best-effort basis.
+func appendExclusiveHistory(name, lockPath string, tookAt time.Time, waited time.Duration) {
+	args := make([]string, len(os.Args))
+	for i, arg := range os.Args {
+		lower := strings.ToLower(arg)
+		if strings.Contains(lower, "token") || strings.Contains(lower, "password") || strings.Contains(lower, "secret") || strings.Contains(lower, "key=") {
+			args[i] = "<redacted>"
+		} else {
+			args[i] = arg
+		}
+	}
+	command := strings.Join(args, " ")
+	if len(command) > 300 {
+		command = command[:300]
+	}
+	releasedAt := exclusiveNow()
+	record := struct {
+		Resource   string `json:"resource"`
+		PID        int    `json:"pid"`
+		Program    string `json:"program"`
+		Args       string `json:"args"`
+		TookAt     string `json:"tookAt"`
+		ReleasedAt string `json:"releasedAt"`
+		HeldSecs   int64  `json:"heldSecs"`
+		WaitedSecs int64  `json:"waitedSecs"`
+	}{name, os.Getpid(), processName(os.Getpid()), command, tookAt.UTC().Format(time.RFC3339), releasedAt.UTC().Format(time.RFC3339), int64(releasedAt.Sub(tookAt) / time.Second), int64(waited / time.Second)}
+	line, err := json.Marshal(record)
+	if err != nil {
+		return
+	}
+	path := filepath.Join(filepath.Dir(lockPath), safeLockName(name)+".history.jsonl")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	if err != nil {
+		return
+	}
+	_, err = f.Write(append(line, '\n'))
+	_ = f.Close()
+	if err != nil {
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	if len(lines) <= 201 {
+		return
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".history-*")
+	if err != nil {
+		return
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	_, err = tmp.WriteString(strings.Join(lines[len(lines)-201:], ""))
+	if closeErr := tmp.Close(); err != nil || closeErr != nil {
+		return
+	}
+	_ = os.Rename(tmpPath, path)
 }
 
 // lockIsStale reports whether the lock file content names a process that is gone or a hold older than exclusiveMaxHold.
