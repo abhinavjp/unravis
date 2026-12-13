@@ -420,6 +420,7 @@ func hostEventLanes(res *HostResult, w Window, ss []HostSample) {
 		what string
 	}
 	var h3, h4, h6 tally
+	unlisted := 0.0 // storage resets whose source the recorder does not list (an inference, said in the note)
 	for _, s := range ss {
 		for _, e := range s.Events {
 			at := e.T.UTC()
@@ -432,6 +433,9 @@ func hostEventLanes(res *HostResult, w Window, ss []HostSample) {
 			switch {
 			case e.ID == 129 && e.StorageDriver:
 				h6.n += e.Count
+				if e.Provider == "" {
+					unlisted += e.Count
+				}
 			case e.Provider == hostProvWAS && hostWASIDs[e.ID]:
 				h3.n += e.Count
 			case e.Provider == hostProvTCP && (e.ID == 4227 || e.ID == 4231), e.Provider == hostProvDNS && e.ID == 1014:
@@ -458,6 +462,9 @@ func hostEventLanes(res *HostResult, w Window, ss []HostSample) {
 	if h6.n > 0 {
 		res.Lanes["H6"] = Yes
 		h6.what = fmt.Sprintf("A storage driver reset a disk %.0f time(s) in the incident window (event 129): disk reads and writes stalled.", h6.n)
+		if unlisted > 0 {
+			h6.what += fmt.Sprintf(" %.0f of them came from a source the recorder does not list, read as a storage driver.", unlisted)
+		}
 	}
 	for _, t := range []tally{h3, h4, h6} {
 		if t.what != "" {

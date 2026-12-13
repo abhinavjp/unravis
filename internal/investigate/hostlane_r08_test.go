@@ -1,6 +1,7 @@
 package investigate
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -44,8 +45,8 @@ func TestR08_StorageResetBurstInWindowLightsH6(t *testing.T) {
 	}
 	// An unlisted source's 129 (usually an unlisted storage driver) also lights it.
 	ss = withEvent(calmWith(func(*HostSample) {}), inc, HostEvent{Code: 254, ID: 129, Count: 1, StorageDriver: true})
-	if res := HostLane(hostInput(), hostH(ss)); res.Lanes["H6"] != Yes {
-		t.Fatalf("unlisted 129: H6 = %v", res.Lanes["H6"])
+	if res := HostLane(hostInput(), hostH(ss)); res.Lanes["H6"] != Yes || !strings.Contains(res.Note, "does not list") {
+		t.Fatalf("unlisted 129: H6 = %v (%s)", res.Lanes["H6"], res.Note)
 	}
 }
 
