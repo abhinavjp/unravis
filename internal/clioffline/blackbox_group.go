@@ -24,8 +24,11 @@ type Figure struct {
 
 // groupCopiers says, per group name, how to copy that group's figures from one sample to another.
 var groupCopiers = map[string]func(src, dst *blackbox.Sample){
-	"cpu":    func(s, d *blackbox.Sample) { d.CPU = s.CPU },
-	"memory": func(s, d *blackbox.Sample) { d.MemAvail, d.MemCommit = s.MemAvail, s.MemCommit },
+	"cpu": func(s, d *blackbox.Sample) { d.CPU = s.CPU },
+	"memory": func(s, d *blackbox.Sample) {
+		d.MemAvail, d.MemCommit, d.MemCommitLimit, d.MemCommitPct = s.MemAvail, s.MemCommit, s.MemCommitLimit, s.MemCommitPct
+		d.SysHandles, d.SysProcesses, d.SysThreads = s.SysHandles, s.SysProcesses, s.SysThreads
+	},
 	"disk": func(s, d *blackbox.Sample) {
 		d.DiskQueue, d.DiskMs, d.DiskFreePct = s.DiskQueue, s.DiskMs, s.DiskFreePct
 	},

@@ -19,6 +19,14 @@ type HostSample struct {
 	Times          HostTimes
 	AvailableBytes uint64
 	CommittedBytes uint64
+	// CommitLimitBytes, Handles, Processes and Threads come from the same
+	// GetPerformanceInfo call as CommittedBytes (no extra system call). 0 means
+	// the source did not read them (a fake, another OS): readers treat 0 as
+	// missing, since a live Windows host never reports 0 for any of them.
+	CommitLimitBytes uint64
+	Handles          uint32
+	Processes        uint32
+	Threads          uint32
 }
 
 // Which fields of a ProcSample the source could read.

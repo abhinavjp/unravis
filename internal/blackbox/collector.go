@@ -188,6 +188,7 @@ func (h *HostCollector) Collect(now time.Time) (Sample, error) {
 	}
 	avail, commit := hs.AvailableBytes, hs.CommittedBytes
 	s.MemAvail, s.MemCommit = &avail, &commit
+	hostTotals(&s, hs)
 
 	if q, err := h.extras.DiskQueue(); err == nil {
 		s.DiskQueue = &q
@@ -500,4 +501,26 @@ func (h *HostCollector) Close() error {
 		return err1
 	}
 	return err2
+}
+
+// hostTotals copies the commit limit and the machine's handle, process and thread totals from the host read (the same
+// GetPerformanceInfo call as MemCommit). A value the source did not read (0) stays absent, never 0 (PK-COUNTERS C15/C17).
+func hostTotals(s *Sample, hs sampler.HostSample) {
+	if hs.CommitLimitBytes > 0 {
+		limit := hs.CommitLimitBytes
+		s.MemCommitLimit = &limit
+		if hs.CommittedBytes > 0 {
+			pct := float64(hs.CommittedBytes) / float64(limit) * 100
+			s.MemCommitPct = &pct
+		}
+	}
+	for _, f := range []struct {
+		v   uint32
+		dst **uint64
+	}{{hs.Handles, &s.SysHandles}, {hs.Processes, &s.SysProcesses}, {hs.Threads, &s.SysThreads}} {
+		if f.v > 0 {
+			v := uint64(f.v)
+			*f.dst = &v
+		}
+	}
 }

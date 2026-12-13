@@ -1,4 +1,4 @@
-// schema_sha256: 601c8c6866a314aa6e38e943b848e1fb0429240daf16bc6ce0d23810fd972f3e
+// schema_sha256: 7ba9f4cf0e86b568403aea54233ff9679176bac58e3e9f47ece0ac997bcce363
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1653,9 +1653,6 @@ declare namespace unravis {
     count: number;
     eventId: number;
     level: number;
-    meaning?: string;
-    provider?: number;
-    providerName?: string;
     recordId: string;
   };
   type BlackboxFacts = {
@@ -2204,12 +2201,14 @@ declare namespace unravis {
      * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http is
      * HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits
      * (current count and per-second rate), where recorded; it has one set of lines per app pool, named by
-     * the pool. redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB
-     * operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes,
-     * rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned.
-     * Row-level slow-log and operation lists are not part of them (blackbox_get_events serves the slow
-     * Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A
-     * group the recorder did not read in the window has no lines. processes adds the per-process lists.
+     * the pool. Pools that were not running at some point of the window, or whose worker failure totals
+     * rose in it, come first, so the line limit keeps them. redis, mongo, mongoOps, sqlLog and
+     * extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of
+     * the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as
+     * names, addresses and messages is never returned. Row-level slow-log and operation lists are not part
+     * of them (blackbox_get_events serves the slow Redis commands, Redis latency spikes and MongoDB
+     * operations as names, times and durations only). A group the recorder did not read in the window has
+     * no lines. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
     groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "volumes" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | string)[];

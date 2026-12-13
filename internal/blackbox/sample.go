@@ -46,6 +46,16 @@ type Sample struct {
 	NetOut      *uint64  `json:"netOut,omitempty"`      // cumulative bytes sent
 	DiskFreePct *float64 `json:"diskFreePct,omitempty"` // free space of the recordings volume
 
+	// MemCommitLimit is how much the system can commit before the page file must grow (bytes), and MemCommitPct is MemCommit as a
+	// percent of it: near 100 programs start failing to get memory. SysHandles, SysProcesses and SysThreads are the machine totals.
+	// All five come from the GetPerformanceInfo read the host already makes (PK-COUNTERS C15/C17, no new PDH handle or system
+	// call); absent when not read, never 0.
+	MemCommitLimit *uint64  `json:"memCommitLimit,omitempty"`
+	MemCommitPct   *float64 `json:"memCommitPct,omitempty"`
+	SysHandles     *uint64  `json:"sysHandles,omitempty"`
+	SysProcesses   *uint64  `json:"sysProcesses,omitempty"`
+	SysThreads     *uint64  `json:"sysThreads,omitempty"`
+
 	// Volumes is the free space of every fixed local volume (drive letter only), read at most once a minute.
 	Volumes []VolumeFree `json:"volumes,omitempty"`
 
