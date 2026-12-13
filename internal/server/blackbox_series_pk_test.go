@@ -63,8 +63,9 @@ func TestPKCountersReachTheSeries(t *testing.T) {
 		if l.Group != tc.group || l.Unit != tc.unit || len(l.Points) == 0 {
 			t.Errorf("%s: group %q unit %q points %d, want %q %q", tc.key, l.Group, l.Unit, len(l.Points), tc.group, tc.unit)
 		}
-		if _, fixed := bbSeriesLabels[tc.key]; fixed && l.Label == tc.key {
-			t.Errorf("%s has a fixed label but answered the key", tc.key)
+		// Every PK-COUNTERS line has a plain label (the web charts' own key-table names for them wait, BL-1150 later:).
+		if l.Label == tc.key || l.Label == "" {
+			t.Errorf("%s has no plain label: %q", tc.key, l.Label)
 		}
 	}
 	// The pool rows are keyed by the pool's name: the APP_POOL_WAS _Total instance is never a line.

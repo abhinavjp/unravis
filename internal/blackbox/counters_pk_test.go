@@ -524,9 +524,10 @@ func BenchmarkPKDiskCPU(b *testing.B) {
 	for _, tc := range []struct {
 		name  string
 		cores bool
-	}{{"before", false}, {"after8cores", true}} {
+		n     int
+	}{{"before", false, 8}, {"after8cores", true, 8}, {"after64cores", true, 64}} {
 		b.Run(tc.name, func(b *testing.B) {
-			g, _ := pkDiskCPU(8, tc.cores)
+			g, _ := pkDiskCPU(tc.n, tc.cores)
 			t0 := time.Unix(1000, 0)
 			for i := 0; i < 3; i++ {
 				_, _ = g.Collect(t0.Add(time.Duration(i)*15*time.Second), 15)
@@ -558,11 +559,12 @@ func BenchmarkPKMemPressure(b *testing.B) {
 
 func BenchmarkPKHTTPAppPoolWAS(b *testing.B) {
 	for _, tc := range []struct {
-		name string
-		was  bool
-	}{{"before10pools", false}, {"after10pools", true}} {
+		name  string
+		was   bool
+		pools int
+	}{{"before10pools", false, 10}, {"after10pools", true, 10}, {"before60pools", false, 60}, {"after60pools", true, 60}} {
 		b.Run(tc.name, func(b *testing.B) {
-			g, _ := newHTTPGroup(GroupDeps{Source: pkHTTPSource(10, tc.was), Cores: 4})
+			g, _ := newHTTPGroup(GroupDeps{Source: pkHTTPSource(tc.pools, tc.was), Cores: 4})
 			g.(*httpGroup).loadPoolSites = func() map[string]iisPoolSites { return nil }
 			b.ReportAllocs()
 			b.ResetTimer()
