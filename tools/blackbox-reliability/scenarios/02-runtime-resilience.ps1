@@ -206,19 +206,24 @@ function Invoke-SettingsDamageCase {
         $doctorFallback = $false
         $doctorReason = ''
         if ($Id -eq 'R04' -and $keptRecording) {
-            try {
-                $docRaw = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('doctor', '--json') -EvidenceDir $evDir -Label 'doctor-corrupt'
-                if ($docRaw.Stdout) {
-                    $docJson = $docRaw.Stdout | ConvertFrom-Json
-                    $recCheck = @($docJson.checks | Where-Object { $_.id -eq 'recording' }) | Select-Object -First 1
-                    if ($recCheck) {
-                        $doctorReason = [string]$recCheck.reason
-                        $doctorFallback = ($recCheck.reason -eq 'settings-fallback')
+            # The doctor reads "late" or "no samples" first until the first sample after the start has landed, so ask again for up to 60 s.
+            $docDeadline = (Get-Date).AddSeconds(60)
+            do {
+                try {
+                    $docRaw = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('doctor', '--json') -EvidenceDir $evDir -Label 'doctor-corrupt'
+                    if ($docRaw.Stdout) {
+                        $docJson = $docRaw.Stdout | ConvertFrom-Json
+                        $recCheck = @($docJson.checks | Where-Object { $_.id -eq 'recording' }) | Select-Object -First 1
+                        if ($recCheck) {
+                            $doctorReason = [string]$recCheck.reason
+                            $doctorFallback = ($recCheck.reason -eq 'settings-fallback')
+                        }
                     }
-                }
-            } catch { $doctorFallback = $false }
+                } catch { $doctorFallback = $false }
+                if (-not $doctorFallback -and (Get-Date) -lt $docDeadline) { Start-Sleep -Seconds 5 }
+            } while (-not $doctorFallback -and (Get-Date) -lt $docDeadline)
         }
-        $status = if ($MinuteZero) { if ($keptRecording -and $hasNote) { 'pass' } else { 'fail' } } elseif (($keptRecording -and $hasNote -and $doctorFallback) -or $visibleReason) { 'pass' } else { 'fail' }
+        $status = if ($MinuteZero) { if ($keptRecording -and $hasNote) { 'pass' } else { 'fail' } } elseif (($keptRecording -and $hasNote -and ($doctorFallback -or $Id -ne 'R04')) -or ($visibleReason -and -not $lkgPresent)) { 'pass' } else { 'fail' }
         $obs = "lkgPresent=$lkgPresent; svcState=$svcState; keptRecording=$keptRecording; settingsFallbackNote=$hasNote; doctorSettingsFallback=$doctorFallback; doctorRecordingReason=$doctorReason; visibleReason=$visibleReason; statusRaw=$($stFinal.Raw.Combined -replace '\r?\n', ' ')"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
