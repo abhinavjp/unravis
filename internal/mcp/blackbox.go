@@ -104,6 +104,7 @@ const bbIISBadSiteText = "Give a site as its W3SVC folder number, for example ii
 const bbSQLKindDoc = "With the SQL Everything or Deep profile, sqlDmv also holds latches, trans, grants, mem, memclerks, conns, workers, rg, perfctr, pendingio, agdetail, facts, factsdb and factscfg; " +
 	"use sqlDmv.<kind> (for example sqlDmv.perfctr or sqlDmv.factscfg) to keep one kind. Their lines are named sqlDmv.<kind>..., identities only in names (latch class, clerk type, pool<id>, db<id>), never as values; " +
 	"factscfg names server settings such as maxServerMemoryBytes, maxDegreeOfParallelism and costThresholdForParallelism. " +
+	"perfctr rates (names ending PerSec, such as perfctr.ss.batchRequestsPerSec) are per second: the counter's rise divided by the seconds between two readings, in the same unit as the sqlHost figures; a rate is absent on the first reading, after a gap or reconnect, after a counter reset or SQL Server restart, and on lines recorded before this rule, never 0 or negative for those; perfctr.db.logGrowths and logShrinks are counts since the previous reading (about 30 s), and KB counters are in bytes. " +
 	"sqlDmv also has requests.headBlocker.s<session>.<query hash>.maxBlockMs and .blockedTasks (the head blocker of each wait group) and requests.maintOps and requests.maintMaxPct (backups, restores and DBCC running now); none of these is drawn at zero. Query text is never returned."
 
 // bbIISLogDoc and bbHTTPDoc are what the tool says about the two groups the chart screens read (the command line help says the same).

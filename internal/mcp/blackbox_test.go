@@ -857,3 +857,13 @@ func TestBBStatusListCacheDropsOnANewToken(t *testing.T) {
 		t.Fatalf("a new token should drop the cache: %d requests", f.count())
 	}
 }
+
+// R-07: the tool states how perfctr rates are shown: per second over the time between two
+// readings, absent (never 0) where that cannot be known, and KB counters in bytes.
+func TestBBSQLKindDocStatesThePerfctrRateRule(t *testing.T) {
+	for _, want := range []string{"PerSec", "per second", "seconds between two readings", "counter reset", "never 0", "KB counters are in bytes", "logGrowths"} {
+		if !strings.Contains(bbSQLKindDoc, want) {
+			t.Errorf("bbSQLKindDoc does not say %q", want)
+		}
+	}
+}

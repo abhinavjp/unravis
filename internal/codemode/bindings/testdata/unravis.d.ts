@@ -1,4 +1,4 @@
-// schema_sha256: d4cc2de838013f371113ea852521ed17ca79f16d49458a9ba24168e2ff36ad6d
+// schema_sha256: 434363156d2fb599ece01ecaae70628a127c0e3c448e0561a149e554adae937f
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2060,18 +2060,23 @@ declare namespace unravis {
      * example sqlDmv.perfctr or sqlDmv.factscfg) to keep one kind. Their lines are named sqlDmv.<kind>...,
      * identities only in names (latch class, clerk type, pool<id>, db<id>), never as values; factscfg
      * names server settings such as maxServerMemoryBytes, maxDegreeOfParallelism and
-     * costThresholdForParallelism. sqlDmv also has requests.headBlocker.s<session>.<query hash>.maxBlockMs
-     * and .blockedTasks (the head blocker of each wait group) and requests.maintOps and
-     * requests.maintMaxPct (backups, restores and DBCC running now); none of these is drawn at zero. Query
-     * text is never returned. http is HTTP.sys queues, total ASP.NET application queue depth and IIS
-     * requests blocked by bandwidth limits (current count and per-second rate), where recorded; it has one
-     * set of lines per app pool, named by the pool. redis, mongo, mongoOps, sqlLog and extraCounters are
-     * the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as
-     * numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as names, addresses
-     * and messages is never returned. Row-level slow-log and operation lists are not part of them
-     * (blackbox_get_events serves the slow Redis commands, Redis latency spikes and MongoDB operations as
-     * names, times and durations only). A group the recorder did not read in the window has no lines.
-     * processes adds the per-process lists.
+     * costThresholdForParallelism. perfctr rates (names ending PerSec, such as
+     * perfctr.ss.batchRequestsPerSec) are per second: the counter's rise divided by the seconds between
+     * two readings, in the same unit as the sqlHost figures; a rate is absent on the first reading, after
+     * a gap or reconnect, after a counter reset or SQL Server restart, and on lines recorded before this
+     * rule, never 0 or negative for those; perfctr.db.logGrowths and logShrinks are counts since the
+     * previous reading (about 30 s), and KB counters are in bytes. sqlDmv also has
+     * requests.headBlocker.s<session>.<query hash>.maxBlockMs and .blockedTasks (the head blocker of each
+     * wait group) and requests.maintOps and requests.maintMaxPct (backups, restores and DBCC running now);
+     * none of these is drawn at zero. Query text is never returned. http is HTTP.sys queues, total ASP.NET
+     * application queue depth and IIS requests blocked by bandwidth limits (current count and per-second
+     * rate), where recorded; it has one set of lines per app pool, named by the pool. redis, mongo,
+     * mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and
+     * extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are
+     * numbers); text such as names, addresses and messages is never returned. Row-level slow-log and
+     * operation lists are not part of them (blackbox_get_events serves the slow Redis commands, Redis
+     * latency spikes and MongoDB operations as names, times and durations only). A group the recorder did
+     * not read in the window has no lines. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
     groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.agdetail" | "sqlDmv.conns" | "sqlDmv.facts" | "sqlDmv.factscfg" | "sqlDmv.factsdb" | "sqlDmv.grants" | "sqlDmv.latches" | "sqlDmv.mem" | "sqlDmv.memclerks" | "sqlDmv.pendingio" | "sqlDmv.perfctr" | "sqlDmv.rg" | "sqlDmv.trans" | "sqlDmv.workers" | string)[];
