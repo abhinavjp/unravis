@@ -73,6 +73,12 @@ var patternsTools = map[string]string{
 	"audit.patterns": "audit_get_patterns",
 }
 
+// callTools maps the call trace operation (GAP-08, BL-610) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own
+// POST /api/call-trace and POST /api/cases/{id}/call-trace, so the merge and the checks are the Slow call screen's. Nothing is changed.
+var callTools = map[string]string{
+	"call.trace": "audit_get_call_trace",
+}
+
 // Limits of the wire (spec 3.5).
 const (
 	MaxRequestBytes  = 1 << 20
@@ -105,6 +111,9 @@ type Deps struct {
 	Internal InternalGET
 	// InternalPost runs the one allow-listed write of sources.import (NewInternalPOST). nil: sources.import answers ENDPOINT_UNAVAILABLE.
 	InternalPost InternalPOST
+	// InternalCall runs the allow-listed Servers pull routes with the actor "cli" (NewInternalCall). nil: the servers.pull* operations answer
+	// ENDPOINT_UNAVAILABLE.
+	InternalCall InternalCall
 	// Code is the code-mode broker (BL-371). nil: code.types and code.run answer ENDPOINT_UNAVAILABLE.
 	Code Code
 	// Stop starts the normal quit of the owner (the one --quit and Ctrl+C run). nil: app.stop answers ENDPOINT_UNAVAILABLE. Only an owner
@@ -283,7 +292,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if req.DeadlineMs > 0 {
@@ -327,6 +336,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		// The Patterns verb runs the tool code of the MCP bridge (audit_get_patterns), with its caps (200 stalls, 100 episodes) and its allow-list
 		// of fields: no record id, and user ids hidden until the app allows identifiers.
 		data, cerr = s.d.Backend.Call(ctx, patternsTools[req.Op], args)
+	case callTools[req.Op] != "":
+		// The call trace verb runs the tool code of the MCP bridge (audit_get_call_trace), with its limits (30 calls a minute, one at a time) and
+		// its allow-list of fields: no payload, URL, user or IP address.
+		data, cerr = s.d.Backend.Call(ctx, callTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":
@@ -337,6 +350,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.casesShow(ctx, args)
 	case req.Op == "sources.import":
 		data, cerr = s.sourcesImport(ctx, args)
+	case req.Op == "servers.pull" || req.Op == "servers.pulls" || req.Op == "servers.pull.status" || req.Op == "servers.pull.discard":
+		// The four pull operations (BL-955) run on the dashboard handler in this process through InternalCall, with the actor "cli" on the
+		// request's context. They never go through Backend.Call: no MCP tool can start or stop a pull.
+		data, cerr = s.serversWrite(ctx, req.Op, args)
 	case req.Op == "code.types":
 		data, cerr = s.codeTypes(ctx, args)
 	case req.Op == "code.run":

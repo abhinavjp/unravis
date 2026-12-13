@@ -288,7 +288,7 @@ func (st *state) root() *cobra.Command {
 		}
 		return err
 	}
-	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd(), st.opsCmd(), st.logsCmd(), st.diagCmd())
+	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.callCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd(), st.opsCmd(), st.logsCmd(), st.diagCmd())
 	return root
 }
 
@@ -336,6 +336,12 @@ func (st *state) preRun(c *cobra.Command, args []string) error {
 	}
 	if emits && st.mode == clicore.ModeJSONL && c.Annotations[jsonlAnnotation] != "1" {
 		return clicore.NewError(clicore.CodeUnsupportedFormat, "This command has no JSON Lines form. Use -o json.", "")
+	}
+	if c.Annotations[waitAnnotation] == "1" && fl.Changed("wait") && fl.Lookup("wait").Value.String() == "true" {
+		// A command that follows a background job to its end (servers pull --wait) has no overall deadline: --timeout and its default bound each
+		// call to the app, not the waiting, and Ctrl+C ends it.
+		st.ctx, st.cancel = context.WithCancel(st.ctx)
+		return nil
 	}
 	st.ctx, st.cancel = context.WithTimeout(st.ctx, st.opts.timeout) // Run cancels it when the command ends
 	return nil

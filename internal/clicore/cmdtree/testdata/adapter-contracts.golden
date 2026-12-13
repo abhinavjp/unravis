@@ -24,6 +24,7 @@ operation blackbox.record.get | What the Blackbox on this PC records now for one
 operation blackbox.record.plan | Plans a change to what the Blackbox on this PC records for one area, and says what it would do.
 operation blackbox.series | Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60...
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
+operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources and the history (kind and...
@@ -55,6 +56,10 @@ operation schema | List the operations, or describe one: its input, output and e
 operation servers.browse | The files of one folder of a server: name, size in bytes and write time.
 operation servers.list | Every server saved in the Servers screen: name, host, how it is reached (route, transports, Salt machine id...
 operation servers.plan | Plans a pull of one saved folder without doing it: which files a pull would copy, which it would skip and w...
+operation servers.pull | Starts a pull: copies the files of one saved folder of a server onto this PC, as the Servers screen does, w...
+operation servers.pull.discard | Asks the app to stop a running pull, as the Stop button does.
+operation servers.pull.status | Reads one pull of a saved server from the app: its state, its progress and, when it has ended, the outcome ...
+operation servers.pulls | Lists the pulls of one saved server that the app has run since it was started, newest first (at most 30).
 operation sources.aireadable.list | List the saved MongoDB links by id and label and say which are marked AI-readable, with the marked database...
 operation sources.aireadable.mark | Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one database, one collection a...
 operation sources.aireadable.unmark | Take the AI-readable mark away from one saved MongoDB link, so the AI reader is refused for it.
@@ -110,6 +115,10 @@ native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 native servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
 native servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
 native servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693f09ac0
+native servers.pull | 35eabade45645928611864da41323f25b18ae170c69dc058b5eda5f02ead0ac5
+native servers.pull.discard | dc19714c73c3da9af348d7fb217a05ed50b96785e19c2d49ca9f8fc41e6995ba
+native servers.pull.status | 69a9379587681ca19165f3bfde51d4c91da0defaf784b0cf0393b20ce170a45e
+native servers.pulls | 7902a7c78fd9ca2afeefb6dd4afd41c6f5a41be12d537e8f48a689ea6f7d2c93
 native sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
 native sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
@@ -143,6 +152,7 @@ schema blackbox.record.get | 62e9decf8ad3c4ae62f4cb8a220a1f91b2927f8799fd85efb75
 schema blackbox.record.plan | 654628130307ae6d633679ccbdffd9987905ad47ceb416b6ba53097c6389afa4
 schema blackbox.series | 8daf8b551cc323bee68a344af0d78436440af6e63914763d438c3332477274bc
 schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
+schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
@@ -174,6 +184,10 @@ schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
 schema servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
 schema servers.plan | 23d906c7e515e786a005993b0975e959896ad4b0f00db7f4b9137a9693f09ac0
+schema servers.pull | 35eabade45645928611864da41323f25b18ae170c69dc058b5eda5f02ead0ac5
+schema servers.pull.discard | dc19714c73c3da9af348d7fb217a05ed50b96785e19c2d49ca9f8fc41e6995ba
+schema servers.pull.status | 69a9379587681ca19165f3bfde51d4c91da0defaf784b0cf0393b20ce170a45e
+schema servers.pulls | 7902a7c78fd9ca2afeefb6dd4afd41c6f5a41be12d537e8f48a689ea6f7d2c93
 schema sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
 schema sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
@@ -206,6 +220,7 @@ matrix audit.slowest | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny
 matrix audit.breakdown | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_breakdown
 matrix audit.activity | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_activity
 matrix audit.patterns | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix call.trace | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.import | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -259,6 +274,10 @@ matrix connections.save | gui=allow human=deny auto=deny mcp=deny sandbox=deny t
 matrix servers.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.browse | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.pull | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.pulls | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.pull.status | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.pull.discard | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.add | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.test | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.pack | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
@@ -311,6 +330,7 @@ command blackbox.record.get | unravis blackbox record get
 command blackbox.record.plan | unravis blackbox record set
 command blackbox.series | unravis blackbox series
 command blackbox.status | unravis blackbox status
+command call.trace | unravis call trace
 command capabilities | unravis capabilities
 command cases.list | unravis cases list
 command cases.show | unravis cases show
@@ -342,6 +362,10 @@ command schema | unravis schema
 command servers.browse | unravis servers browse
 command servers.list | unravis servers list
 command servers.plan | unravis servers plan
+command servers.pull | unravis servers pull
+command servers.pull.discard | unravis servers pull-discard
+command servers.pull.status | unravis servers pull-status
+command servers.pulls | unravis servers pulls
 command sources.aireadable.list | unravis sources ai-readable list
 command sources.aireadable.mark | unravis sources ai-readable mark
 command sources.aireadable.unmark | unravis sources ai-readable unmark
