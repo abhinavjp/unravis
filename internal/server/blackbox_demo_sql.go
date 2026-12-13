@@ -20,7 +20,7 @@ import (
 
 // simSQLFiles builds the SQL sample files for a recording. cpu is the host curve:
 // above 80 the demo SQL Server is "busy".
-func simSQLFiles(start, end time.Time, cpu func(time.Time) float64) map[string][]byte {
+func simSQLFiles(start, end time.Time, cpu func(time.Time) float64, extras bool) map[string][]byte {
 	if cpu == nil {
 		cpu = func(time.Time) float64 { return 25 }
 	}
@@ -49,6 +49,9 @@ func simSQLFiles(start, end time.Time, cpu func(time.Time) float64) map[string][
 			req = append(req, bbsql.Requests{WaitType: "LCK_M_X", Tasks: 4, MaxWaitMs: 8000, Blocked: 4, HeadBlockers: 1, MaxBlockMs: 7800})
 		}
 		put(t, "requests", req)
+		if extras {
+			simSQLExtras(put, t, c, busy)
+		}
 		put(t, "schedulers", bbsql.Schedulers{CurrentTasks: uint32(20 + c/4), RunnableTasks: uint32(c / 20)})
 		waiters := int32(0)
 		if busy {
@@ -107,4 +110,40 @@ func (s *simHandle) OpenSQLFile(ctx context.Context, name string) (io.ReadCloser
 		return nil, &blackbox.ReadError{Kind: blackbox.ReadNotFound, Message: "No SQL samples for that hour.", Cause: fs.ErrNotExist}
 	}
 	return io.NopCloser(bytes.NewReader(data)), nil
+}
+
+// simSQLExtras writes the lines of the Everything profile for one 15-second tick: grants, workers and pending I/O every tick, the performance
+// counters every 30 seconds, and the slower ones (memory, clerks, sessions, transactions, latches, pools, availability queues) every minute.
+// A busy stretch queues memory grants, piles up pending I/O and lets a pool wait.
+func simSQLExtras(put func(time.Time, string, any), t time.Time, c float64, busy bool) {
+	waiting, pending := uint32(0), uint32(1)
+	if busy {
+		waiting, pending = 3, 9
+	}
+	put(t, "pendingio", bbsql.PendingIO{Total: pending, Disk: pending, InOS: pending / 2, InSQL: pending - pending/2})
+	put(t, "grants", bbsql.Grants{Total: 4 + waiting, Waiting: waiting, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(waiting) * 2000})
+	put(t, "workers", bbsql.Workers{Total: 200, Running: 4, Runnable: uint32(c / 10), Suspended: 150, Sick: 0, Preemptive: 2})
+	if t.Second()%30 == 0 {
+		put(t, "perfctr", []bbsql.PerfCounter{
+			{K: "bm.ple", V: 3600}, {K: "bm.hit", V: 9900}, {K: "ss.batches", V: 1500}, {K: "mm.total", V: 8 << 20}, {K: "lk.deadlocks", V: 0},
+			{K: "db.trans", V: 40}, {K: "db.logpct", V: 41}, {K: "db.trans", V: 30, DB: func() *uint32 { v := uint32(5); return &v }()},
+			{K: "db.logpct", V: 77, DB: func() *uint32 { v := uint32(5); return &v }()},
+		})
+	}
+	if t.Second() != 0 {
+		return
+	}
+	faults := uint64(100)
+	put(t, "mem", bbsql.Mem{ProcKb: 8 << 20, UtilPct: 97, CommitAvail: 1 << 20, PageFaults: &faults, SysTotalKb: 16 << 20, SysAvailKb: 1 << 20,
+		PfTotalKb: 20 << 20, PfAvailKb: 9 << 20, CacheKb: 400000, PagedKb: 90000, NonpagedKb: 60000})
+	put(t, "memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 6 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000}})
+	put(t, "conns", bbsql.Conns{Total: 80, User: 70, Running: 6, Sleeping: 60, InTran: 5, IdleTranMaxSec: 900})
+	put(t, "trans", bbsql.Trans{Open: 9, OldestSec: 420, RollingBack: 0})
+	put(t, "latches", []bbsql.Latches{{Class: "BUFFER", DeltaWaits: 40, DeltaMs: uint64(100 + c*10)}})
+	zero := uint64(0)
+	put(t, "rg", []bbsql.ResourcePool{
+		{PoolID: 2, CPUMs: &zero, GrantTimeouts: &zero, OOMCount: &zero, UsedKb: 7 << 20, TargetKb: 8 << 20, Waiters: waiting, Active: 6}})
+	sendQ, rate := uint64(5000), uint64(200)
+	health := uint8(2)
+	put(t, "agdetail", []bbsql.AGDetail{{DatabaseID: 5, Local: 1, Health: &health}, {DatabaseID: 5, SendQKb: &sendQ, SendRate: &rate, RedoQKb: &zero, RedoRate: &zero}})
 }

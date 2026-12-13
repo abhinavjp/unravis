@@ -68,3 +68,51 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 		t.Errorf("only %d figures compared: the fixture lost a kind", len(rows))
 	}
 }
+
+// The same holds for the SQL extras: every selector of the ops reader gives the figures of the chart lines of its families, under the
+// same names and with the same values, and plain sqlDmv gives none of them.
+func TestOpsReaderSQLExtraFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
+	s := extraFixture()
+	a := extraSeries(s, allFamilies())
+	series := map[string]float64{}
+	for _, l := range a.Lines {
+		if blackbox.SQLExtraSelectorOf(l.Key) != "" && len(l.Points) == 1 {
+			series[l.Key] = l.Points[0][1]
+		}
+	}
+	rows := map[string]float64{}
+	b := clioffline.NewSQLRowBuilder(sqlSeriesT0, sqlSeriesT0.Add(time.Hour), blackbox.SQLExtraSelectors())
+	for _, r := range b.Add(s) {
+		if !blackbox.IsSQLExtraSelector(r.Group) {
+			t.Errorf("a row of group %q", r.Group)
+		}
+		for k, v := range r.Figures {
+			if blackbox.SQLExtraSelectorOf(k) != r.Group {
+				t.Errorf("figure %s is in the rows of %s", k, r.Group)
+			}
+			rows["sqlDmv."+k] = v
+		}
+	}
+	for k, v := range series {
+		if rv, ok := rows[k]; !ok || rv < v-0.0001 || rv > v+0.0001 {
+			t.Errorf("%s: chart %v, ops %v (present %v)", k, v, rv, ok)
+		}
+	}
+	for k := range rows {
+		if _, ok := series[k]; !ok {
+			t.Errorf("%s only in the ops reader", k)
+		}
+	}
+	if len(rows) < 50 {
+		t.Errorf("only %d figures compared: the fixture lost a kind", len(rows))
+	}
+	// Plain sqlDmv never carries them.
+	plain := clioffline.NewSQLRowBuilder(sqlSeriesT0, sqlSeriesT0.Add(time.Hour), []string{clioffline.SQLGroup})
+	for _, r := range plain.Add(s) {
+		for k := range r.Figures {
+			if blackbox.SQLExtraSelectorOf(k) != "" {
+				t.Errorf("plain sqlDmv carries %s", k)
+			}
+		}
+	}
+}

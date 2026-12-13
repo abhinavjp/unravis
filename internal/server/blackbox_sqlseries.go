@@ -37,6 +37,8 @@ type bbSQLRead struct {
 	Report  blackbox.SQLReadReport
 	// Failed: the read stopped early (timeout, cancel, key refused, throttled); Samples holds what was read.
 	Failed bool
+	// Families are the key families of the SQL extras that were asked for (memClerks, perfBuffer and so on); none means the plain answer.
+	Families map[string]bool
 }
 
 // bbSeriesSQL says what the SQL part of the answer rests on, so the view can say why a
@@ -137,6 +139,7 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	queryKeep := topKeys(queryCPU, bbSQLMaxQueryPairs)
 
 	add := func(key string, s blackbox.SQLSample, v float64) { bk.add(bbDmvGroup+"."+key, s.T, v) }
+	defer addSQLExtraSeries(bk, in) // after every other line, so the extras can never push the plain ones out of the key budget
 	addHealthSeries(bk, in.Samples)
 	for _, s := range in.Samples {
 		if c != nil {
