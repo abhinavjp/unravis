@@ -1,0 +1,1922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blackbox collections: status of every item</title>
+<style>
+:root{
+  --bg:#f6f7f9;
+  --card:#fff;
+  --ink:#1b1f24;
+  --mute:#525c66;
+  --line:#dde1e6;
+  --accent:#2248b5;
+  --accent-bg:#e8eefc;
+  --hi:#a51d14;
+  --hib:#fbe4e2;
+  --md:#8a5300;
+  --mdb:#fdf1db;
+  --lo:#146636;
+  --lob:#e3f4ea;
+  --code-bg:#eff1f5;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#14171b;
+    --card:#1d2127;
+    --ink:#e8eaed;
+    --mute:#9aa3ad;
+    --line:#2d333b;
+    --accent:#8ab0ff;
+    --accent-bg:#1c2944;
+    --hi:#f2736b;
+    --hib:#3d1b18;
+    --md:#e3a53a;
+    --mdb:#3a2c10;
+    --lo:#4cc27d;
+    --lob:#12301f;
+    --code-bg:#262c34;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header,main,footer{max-width:1360px;margin:auto;padding:16px 24px}
+header{padding-bottom:8px}
+h1{font-size:1.45rem;margin:0 0 4px;line-height:1.25}
+.sub{color:var(--mute);margin:0}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+.summary-box{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:10px;padding:16px 20px;margin:12px 0 14px}
+.summary-box p{margin:0 0 6px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
+.tile .big{font-size:2.6rem;font-weight:700;line-height:1.1}
+.tile .lbl{font-weight:700;letter-spacing:.03em}
+.tile.done{background:var(--lob);color:var(--lo)}
+.tile.prog{background:var(--mdb);color:var(--md)}
+.tile.pend{background:var(--hib);color:var(--hi)}
+.bar{display:flex;height:30px;border-radius:8px;overflow:hidden;border:1px solid var(--line);margin:4px 0 2px}
+.seg{display:flex;align-items:center;justify-content:center;font-weight:700;white-space:nowrap;overflow:hidden}
+.seg.done{background:var(--lob);color:var(--lo)}
+.seg.prog{background:var(--mdb);color:var(--md);border-left:2px solid var(--card);border-right:2px solid var(--card)}
+.seg.pend{background:var(--hib);color:var(--hi)}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 8px}
+.chip{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 14px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:700}
+.cnt{display:inline-block;min-width:1.6em;text-align:center;background:var(--code-bg);border-radius:999px;padding:0 6px;margin-left:4px}
+select,input[type=search]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+input[type=search]{min-width:280px}
+label{color:var(--mute);font-size:.9rem}
+#showing{font-weight:700;margin:6px 0 8px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);position:sticky;top:0;background:var(--card)}
+td.num{color:var(--mute);width:48px}
+.toggle{font:inherit;background:none;border:0;color:var(--ink);text-align:left;cursor:pointer;padding:2px 4px;border-radius:4px}
+.toggle:hover{background:var(--accent-bg)}
+.chev{display:inline-block;width:1em;color:var(--accent)}
+.toggle[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.badge{display:inline-block;font-weight:700;border-radius:6px;padding:1px 8px;white-space:nowrap;border:1px solid currentColor}
+.badge.done{background:var(--lob);color:var(--lo)}
+.badge.prog{background:var(--mdb);color:var(--md)}
+.badge.pend{background:var(--hib);color:var(--hi)}
+tr.detail td{background:var(--bg)}
+dl{margin:0;display:grid;grid-template-columns:140px 1fr;gap:4px 14px}
+dt{font-weight:700;color:var(--mute)}
+dd{margin:0}
+.none{color:var(--mute)}
+.top-link{margin:6px 0 0}
+</style>
+</head>
+<body>
+<header>
+<h1>Blackbox collections: status of every item</h1>
+<p class="sub"><strong>As of:</strong> 13 Dec 2026, release <code>v0.1.0-rc.90</code>. The release rc.91 is being prepared and is not counted.</p>
+<p class="top-link">Source of truth: <a href="COLLECTIONS-STATUS.md">COLLECTIONS-STATUS.md</a></p>
+</header>
+<main>
+<section class="summary-box" aria-labelledby="sum-h">
+<h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
+<p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
+<p><strong>How many:</strong> 108 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
+<p><strong>By status:</strong> DONE 61, IN PROGRESS 6, PENDING 41.</p>
+<div class="tiles">
+<div class="tile done"><div class="big">61</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
+<div class="tile prog"><div class="big">6</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">41</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+</div>
+<div class="bar" role="img" aria-label="DONE 61, IN PROGRESS 6, PENDING 41 of 108"><span class="seg done" style="width:56.48%"><span aria-hidden="true">✔</span> 61</span><span class="seg prog" style="width:5.56%"><span aria-hidden="true">◐</span> 6</span><span class="seg pend" style="width:37.96%"><span aria-hidden="true">○</span> 41</span></div>
+</section>
+<section aria-labelledby="list-h">
+<h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
+<div class="filters">
+<div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
+<button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">108</span></button>
+<button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">61</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">6</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">41</span></button>
+</div>
+<label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
+<label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
+<button type="button" class="chip" id="expand" aria-pressed="false">Show all details</button>
+</div>
+<p id="showing" role="status" aria-live="polite">Showing 108 of 108</p>
+<table id="tbl">
+<thead><tr><th scope="col">#</th><th scope="col">Collection (select to open details)</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Release</th></tr></thead>
+<tbody>
+<tr class="item" data-status="DONE" data-source="Redis" data-hay="1 redis figures `redis.info` redis records redis figures on this machine: memory, clients, speed, slow command names and latency. numbers and command names only. never keys or values. done  rc.65 internal/blackbox/catalogue.go; internal/bbredis; bl-693 (not live-verified: no real redis read)">
+<td class="num">1</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r0"><span class="chev" aria-hidden="true">▸</span> Redis figures <code>redis.info</code></button></td>
+<td>Redis</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.65</td>
+</tr>
+<tr class="detail" id="r0" data-for-status="DONE" data-for-source="Redis" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records Redis figures on this machine: memory, clients, speed, slow command names and latency. Numbers and command names only. Never keys or values.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.65</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; internal/bbredis; BL-693 (not live-verified: no real Redis read)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="MongoDB" data-hay="2 mongodb status `mongo.status` mongodb records mongodb connections, operations, memory and queues on this machine. numbers only. done  rc.76 internal/blackbox/catalogue.go; internal/bbmongo; bl-797 (never run against a real mongodb)">
+<td class="num">2</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r1"><span class="chev" aria-hidden="true">▸</span> MongoDB status <code>mongo.status</code></button></td>
+<td>MongoDB</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
+</tr>
+<tr class="detail" id="r1" data-for-status="DONE" data-for-source="MongoDB" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records MongoDB connections, operations, memory and queues on this machine. Numbers only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; internal/bbmongo; BL-797 (never run against a real MongoDB)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="MongoDB" data-hay="3 mongodb running operations `mongo.ops` mongodb records how many operations mongodb is running right now and how long the long ones have run. this group is optional. done  rc.76 internal/blackbox/catalogue.go; docs/blackbox/mongo-collector.md section 1">
+<td class="num">3</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r2"><span class="chev" aria-hidden="true">▸</span> MongoDB running operations <code>mongo.ops</code></button></td>
+<td>MongoDB</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
+</tr>
+<tr class="detail" id="r2" data-for-status="DONE" data-for-source="MongoDB" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how many operations MongoDB is running right now and how long the long ones have run. This group is optional.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; docs/blackbox/MONGO-COLLECTOR.md section 1</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="MongoDB" data-hay="4 mongodb slow operation count `mongo.slow` mongodb counts the slow operations the mongodb profiler saw. it works only when profiling is already switched on. counts only. done  rc.76 internal/blackbox/catalogue.go; docs/blackbox/mongo-collector.md section 1">
+<td class="num">4</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r3"><span class="chev" aria-hidden="true">▸</span> MongoDB slow operation count <code>mongo.slow</code></button></td>
+<td>MongoDB</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
+</tr>
+<tr class="detail" id="r3" data-for-status="DONE" data-for-source="MongoDB" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Counts the slow operations the MongoDB profiler saw. It works only when profiling is already switched on. Counts only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; docs/blackbox/MONGO-COLLECTOR.md section 1</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Machine" data-hay="5 server facts `host.facts` machine records software versions, which windows services run, and when certificates end. it runs once an hour. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-696 (facts part)">
+<td class="num">5</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r4"><span class="chev" aria-hidden="true">▸</span> Server facts <code>host.facts</code></button></td>
+<td>Machine</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r4" data-for-status="DONE" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records software versions, which Windows services run, and when certificates end. It runs once an hour.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-696 (facts part)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Files and logs" data-hay="6 log and settings file locations `paths.files` files and logs records where the logs and settings files are: path, size and time. it never opens the files. it runs once an hour. done  rc.64 or earlier internal/blackbox/catalogue.go">
+<td class="num">6</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r5"><span class="chev" aria-hidden="true">▸</span> Log and settings file locations <code>paths.files</code></button></td>
+<td>Files and logs</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r5" data-for-status="DONE" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records where the logs and settings files are: path, size and time. It never opens the files. It runs once an hour.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Machine" data-hay="7 extra windows counters `counters.extra` machine records any extra windows counters that the owner adds in the settings. nothing is recorded until the owner adds one. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-696 (needs a live read on windows)">
+<td class="num">7</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r6"><span class="chev" aria-hidden="true">▸</span> Extra Windows counters <code>counters.extra</code></button></td>
+<td>Machine</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r6" data-for-status="DONE" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records any extra Windows counters that the owner adds in the settings. Nothing is recorded until the owner adds one.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-696 (needs a live read on Windows)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Disk" data-hay="8 processor, disk and network `host.diskcpu` disk records processor load, disk speed and disk queues, and network traffic. it cannot be switched off. done  rc.64 or earlier internal/blackbox/catalogue.go">
+<td class="num">8</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r7"><span class="chev" aria-hidden="true">▸</span> Processor, disk and network <code>host.diskcpu</code></button></td>
+<td>Disk</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r7" data-for-status="DONE" data-for-source="Disk" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records processor load, disk speed and disk queues, and network traffic. It cannot be switched off.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Machine" data-hay="9 memory pressure `host.mempressure` machine records signs of memory trouble: hard faults, page file use and free memory. it cannot be switched off. done  rc.64 or earlier internal/blackbox/catalogue.go">
+<td class="num">9</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r8"><span class="chev" aria-hidden="true">▸</span> Memory pressure <code>host.mempressure</code></button></td>
+<td>Machine</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r8" data-for-status="DONE" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records signs of memory trouble: hard faults, page file use and free memory. It cannot be switched off.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Network" data-hay="10 tcp connections and resets `host.tcp` network records how many network connections exist and how many were reset or failed. no remote addresses are stored. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-112">
+<td class="num">10</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r9"><span class="chev" aria-hidden="true">▸</span> TCP connections and resets <code>host.tcp</code></button></td>
+<td>Network</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r9" data-for-status="DONE" data-for-source="Network" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how many network connections exist and how many were reset or failed. No remote addresses are stored.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-112</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Machine" data-hay="11 virtual machine counters `host.vm` machine records counters of a virtual machine, such as memory the host took back. useful on virtual servers only. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-803 (steal time is a separate pending row)">
+<td class="num">11</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r10"><span class="chev" aria-hidden="true">▸</span> Virtual machine counters <code>host.vm</code></button></td>
+<td>Machine</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r10" data-for-status="DONE" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records counters of a virtual machine, such as memory the host took back. Useful on virtual servers only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-803 (steal time is a separate pending row)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Windows events" data-hay="12 selected windows events `host.events` windows events records chosen windows events by number, such as app crashes and app pool recycles. no message text is kept. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-804 (timeout seen on bg-srv-uk-01, not seen on the owner pc 13 dec)">
+<td class="num">12</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r11"><span class="chev" aria-hidden="true">▸</span> Selected Windows events <code>host.events</code></button></td>
+<td>Windows events</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r11" data-for-status="DONE" data-for-source="Windows events" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records chosen Windows events by number, such as app crashes and app pool recycles. No message text is kept.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-804 (timeout seen on BG-SRV-UK-01, not seen on the owner PC 13 Dec)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Files and logs" data-hay="13 crash dump list `host.dumps` files and logs lists crash dump files with name, size and time. the blackbox never creates or reads dumps. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-120">
+<td class="num">13</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r12"><span class="chev" aria-hidden="true">▸</span> Crash dump list <code>host.dumps</code></button></td>
+<td>Files and logs</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r12" data-for-status="DONE" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Lists crash dump files with name, size and time. The Blackbox never creates or reads dumps.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-120</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Processes" data-hay="14 watched programs: processor and memory `proc.top10` processes records processor and memory use of the programs the owner watches and the busiest programs. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-116, bl-117">
+<td class="num">14</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r13"><span class="chev" aria-hidden="true">▸</span> Watched programs: processor and memory <code>proc.top10</code></button></td>
+<td>Processes</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r13" data-for-status="DONE" data-for-source="Processes" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records processor and memory use of the programs the owner watches and the busiest programs.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-116, BL-117</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Processes" data-hay="15 watched programs: disk and memory `proc.io` processes records disk reads and writes and memory use of the watched programs. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-116">
+<td class="num">15</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r14"><span class="chev" aria-hidden="true">▸</span> Watched programs: disk and memory <code>proc.io</code></button></td>
+<td>Processes</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r14" data-for-status="DONE" data-for-source="Processes" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records disk reads and writes and memory use of the watched programs.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-116</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="IIS" data-hay="16 http request queues `web.http` iis records how many web requests wait in the windows web queue for each app pool. a queue is an early sign of a stuck site. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-104">
+<td class="num">16</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r15"><span class="chev" aria-hidden="true">▸</span> HTTP request queues <code>web.http</code></button></td>
+<td>IIS</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r15" data-for-status="DONE" data-for-source="IIS" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how many web requests wait in the Windows web queue for each app pool. A queue is an early sign of a stuck site.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-104</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="IIS" data-hay="17 iis sites and app pools `web.iis` iis records iis app pool figures: active requests, threads and when worker processes restart. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-105, bl-106">
+<td class="num">17</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r16"><span class="chev" aria-hidden="true">▸</span> IIS sites and app pools <code>web.iis</code></button></td>
+<td>IIS</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r16" data-for-status="DONE" data-for-source="IIS" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records IIS app pool figures: active requests, threads and when worker processes restart.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-105, BL-106</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="IIS" data-hay="18 iis request log counts `web.iislog` iis counts iis request log lines per site: requests, errors and slow requests. numbers only. no addresses or web paths are stored. done  rc.81 internal/blackbox/catalogue.go; bl-798, bl-800; docs/blackbox/iis-request-log-footprint.md (not read on a real iis host)">
+<td class="num">18</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r17"><span class="chev" aria-hidden="true">▸</span> IIS request log counts <code>web.iislog</code></button></td>
+<td>IIS</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.81</td>
+</tr>
+<tr class="detail" id="r17" data-for-status="DONE" data-for-source="IIS" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Counts IIS request log lines per site: requests, errors and slow requests. Numbers only. No addresses or web paths are stored.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.81</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-798, BL-800; docs/blackbox/IIS-REQUEST-LOG-FOOTPRINT.md (not read on a real IIS host)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="IIS" data-hay="19 asp.net requests and restarts `web.aspnet` iis records asp.net requests waiting, rejected, and application restarts. it covers older .net framework sites. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-114, bl-691 (live check owed)">
+<td class="num">19</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r18"><span class="chev" aria-hidden="true">▸</span> ASP.NET requests and restarts <code>web.aspnet</code></button></td>
+<td>IIS</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r18" data-for-status="DONE" data-for-source="IIS" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records ASP.NET requests waiting, rejected, and application restarts. It covers older .NET Framework sites.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-114, BL-691 (live check owed)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Processes" data-hay="20 .net memory and threads `web.clr` processes records .net memory cleanup time and thread counts for .net framework programs. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-109, bl-691 (live check owed)">
+<td class="num">20</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r19"><span class="chev" aria-hidden="true">▸</span> .NET memory and threads <code>web.clr</code></button></td>
+<td>Processes</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r19" data-for-status="DONE" data-for-source="Processes" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records .NET memory cleanup time and thread counts for .NET Framework programs.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-109, BL-691 (live check owed)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="21 sql server counters from windows `sql.host` sql server records 13 sql server counters that windows holds, such as batch requests and blocked processes. no sql login is needed. done  rc.64 or earlier internal/blackbox/catalogue.go; bl-100, bl-107; seen live on bg-srv-uk-01 (coverage-matrix.md section 7)">
+<td class="num">21</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r20"><span class="chev" aria-hidden="true">▸</span> SQL Server counters from Windows <code>sql.host</code></button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r20" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records 13 SQL Server counters that Windows holds, such as batch requests and blocked processes. No SQL login is needed.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; BL-100, BL-107; seen live on BG-SRV-UK-01 (COVERAGE-MATRIX.md section 7)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="22 sql server error log `sql.errlog` sql server reads the sql server error log for four kinds of line: errors, startups, shutdowns and slow disk. counts and kinds only. done  rc.64 or earlier internal/blackbox/catalogue.go; coverage-matrix.md section 1">
+<td class="num">22</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r21"><span class="chev" aria-hidden="true">▸</span> SQL Server error log <code>sql.errlog</code></button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier</td>
+</tr>
+<tr class="detail" id="r21" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Reads the SQL Server error log for four kinds of line: errors, startups, shutdowns and slow disk. Counts and kinds only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go; COVERAGE-MATRIX.md section 1</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="23 sql running requests (bb:requests) sql server takes a picture of running sql requests every 15 seconds: waiting, blocked and the longest block. no query text. done  rc.46 (package first tag) internal/bbsql/allowlist.go; bl-101; not live-verified (bl-791)">
+<td class="num">23</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r22"><span class="chev" aria-hidden="true">▸</span> SQL running requests (bb:requests)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r22" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Takes a picture of running SQL requests every 15 seconds: waiting, blocked and the longest block. No query text.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/allowlist.go; BL-101; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="24 sql wait statistics (bb:waits) sql server records the 20 things sql server waited on most, once a minute. harmless waits are left out. no query text. done  rc.46 (package first tag) internal/bbsql/allowlist.go; bl-102; not live-verified (bl-791)">
+<td class="num">24</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r23"><span class="chev" aria-hidden="true">▸</span> SQL wait statistics (bb:waits)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r23" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the 20 things SQL Server waited on most, once a minute. Harmless waits are left out. No query text.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/allowlist.go; BL-102; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="25 sql processor queues (bb:schedulers) sql server records how many sql tasks run and how many wait for processor time, every 15 seconds. done  rc.46 (package first tag) internal/bbsql/allowlist.go; bl-118; not live-verified (bl-791)">
+<td class="num">25</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r24"><span class="chev" aria-hidden="true">▸</span> SQL processor queues (bb:schedulers)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r24" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how many SQL tasks run and how many wait for processor time, every 15 seconds.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/allowlist.go; BL-118; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="26 sql memory grants (bb:semaphores) sql server records the memory sql server hands to queries and how many queries wait for it. done  rc.46 (package first tag) internal/bbsql/allowlist.go; bl-118; not live-verified (bl-791)">
+<td class="num">26</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r25"><span class="chev" aria-hidden="true">▸</span> SQL memory grants (bb:semaphores)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r25" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the memory SQL Server hands to queries and how many queries wait for it.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/allowlist.go; BL-118; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="27 sql temporary database use (bb:tempdb) sql server records how much working space the sql server temporary database uses. sizes only. done  rc.46 (package first tag) internal/bbsql/allowlist.go; bl-118; not live-verified (bl-791)">
+<td class="num">27</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r26"><span class="chev" aria-hidden="true">▸</span> SQL temporary database use (bb:tempdb)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r26" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how much working space the SQL Server temporary database uses. Sizes only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/allowlist.go; BL-118; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="28 sql data file waits (bb:filestats) sql server records disk waits for each sql database file by number. no file names or paths are stored. done  rc.46 (package first tag) internal/bbsql/allowlist.go; bl-119; not live-verified (bl-791)">
+<td class="num">28</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r27"><span class="chev" aria-hidden="true">▸</span> SQL data file waits (bb:filestats)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r27" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records disk waits for each SQL database file by number. No file names or paths are stored.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/allowlist.go; BL-119; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="29 sql availability group sync (bb:ag) sql server records the sync state of an always on availability group. it is read only when that feature is on. no server names. done  rc.46 (package first tag) internal/bbsql/allowlist.go; bl-119; not live-verified (bl-791)">
+<td class="num">29</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r28"><span class="chev" aria-hidden="true">▸</span> SQL availability group sync (bb:ag)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r28" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the sync state of an Always On availability group. It is read only when that feature is on. No server names.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/allowlist.go; BL-119; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="30 sql performance counters (bb:perfctr) sql server records about 63 sql server counters, such as page life, compiles and deadlock rate. numbers only. done  rc.46 (package first tag) internal/bbsql/extras_perfctr.go; opt-in; not live-verified (bl-791)">
+<td class="num">30</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r29"><span class="chev" aria-hidden="true">▸</span> SQL performance counters (bb:perfctr)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r29" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records about 63 SQL Server counters, such as page life, compiles and deadlock rate. Numbers only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_perfctr.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="31 sql process memory (bb:mem) sql server records how much memory the sql server process and the operating system have. sizes only. done  rc.46 (package first tag) internal/bbsql/extras_mem.go; opt-in; not live-verified (bl-791)">
+<td class="num">31</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r30"><span class="chev" aria-hidden="true">▸</span> SQL process memory (bb:mem)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r30" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how much memory the SQL Server process and the operating system have. Sizes only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_mem.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="32 sql memory users (bb:memclerks) sql server records the ten biggest memory holders inside sql server. sizes only. done  rc.46 (package first tag) internal/bbsql/extras_mem.go; opt-in; not live-verified (bl-791)">
+<td class="num">32</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r31"><span class="chev" aria-hidden="true">▸</span> SQL memory users (bb:memclerks)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r31" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the ten biggest memory holders inside SQL Server. Sizes only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_mem.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="33 sql sessions (bb:conns) sql server counts sql sessions by state. counts only. no user names. done  rc.46 (package first tag) internal/bbsql/extras_conns.go; opt-in; not live-verified (bl-791)">
+<td class="num">33</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r32"><span class="chev" aria-hidden="true">▸</span> SQL sessions (bb:conns)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r32" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Counts SQL sessions by state. Counts only. No user names.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_conns.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="34 sql open transactions (bb:trans) sql server records how many transactions are open and how old the oldest is. no statement text. done  rc.46 (package first tag) internal/bbsql/extras_trans.go; opt-in; not live-verified (bl-791)">
+<td class="num">34</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r33"><span class="chev" aria-hidden="true">▸</span> SQL open transactions (bb:trans)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r33" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how many transactions are open and how old the oldest is. No statement text.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_trans.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="35 sql waiting tasks (bb:waiting) sql server records the tasks waiting right now, grouped by wait type. no query text. done  rc.46 (package first tag) internal/bbsql/extras_waiting.go; bl-792; opt-in; not live-verified (bl-791)">
+<td class="num">35</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r34"><span class="chev" aria-hidden="true">▸</span> SQL waiting tasks (bb:waiting)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r34" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the tasks waiting right now, grouped by wait type. No query text.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_waiting.go; BL-792; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="36 sql availability group queues (bb:agdetail) sql server records the health, queue size and speed of an availability group. it runs only when that feature is on. done  rc.46 (package first tag) internal/bbsql/extras_agdetail.go; opt-in; not live-verified (bl-791)">
+<td class="num">36</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r35"><span class="chev" aria-hidden="true">▸</span> SQL availability group queues (bb:agdetail)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r35" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the health, queue size and speed of an availability group. It runs only when that feature is on.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_agdetail.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="37 sql locks (bb:locks) sql server counts the locks held and requested right now by database, kind and mode. counts only. done  rc.46 (package first tag) internal/bbsql/extras_locks.go; bl-792; opt-in; not live-verified (bl-791)">
+<td class="num">37</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r36"><span class="chev" aria-hidden="true">▸</span> SQL locks (bb:locks)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r36" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Counts the locks held and requested right now by database, kind and mode. Counts only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_locks.go; BL-792; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="38 sql server facts (bb:facts) sql server records slow-changing sql server facts, such as processor count and memory, once a day. done  rc.46 (package first tag) internal/bbsql/extras_facts.go; opt-in; not live-verified (bl-791)">
+<td class="num">38</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r37"><span class="chev" aria-hidden="true">▸</span> SQL server facts (bb:facts)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r37" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records slow-changing SQL Server facts, such as processor count and memory, once a day.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_facts.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="39 sql database settings (bb:factsdb) sql server records per-database options such as auto-shrink and compatibility level, once a day. numbered, no names. done  rc.46 (package first tag) internal/bbsql/extras_facts.go; opt-in; not live-verified (bl-791)">
+<td class="num">39</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r38"><span class="chev" aria-hidden="true">▸</span> SQL database settings (bb:factsdb)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r38" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records per-database options such as auto-shrink and compatibility level, once a day. Numbered, no names.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_facts.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="40 sql server settings (bb:factscfg) sql server records server settings such as max memory and parallelism, once a day. numbered, no names. done  rc.46 (package first tag) internal/bbsql/extras_facts.go; opt-in; not live-verified (bl-791)">
+<td class="num">40</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r39"><span class="chev" aria-hidden="true">▸</span> SQL server settings (bb:factscfg)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r39" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records server settings such as max memory and parallelism, once a day. Numbered, no names.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_facts.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="41 sql query memory grants waiting (bb:grants) sql server records the queries waiting for memory grants right now. no query text. done  rc.46 (package first tag) internal/bbsql/extras_grants.go; opt-in; not live-verified (bl-791)">
+<td class="num">41</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r40"><span class="chev" aria-hidden="true">▸</span> SQL query memory grants waiting (bb:grants)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r40" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the queries waiting for memory grants right now. No query text.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_grants.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="42 sql worker threads (bb:workers) sql server counts sql worker threads by state. counts only. done  rc.46 (package first tag) internal/bbsql/extras_workers.go; opt-in; not live-verified (bl-791)">
+<td class="num">42</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r41"><span class="chev" aria-hidden="true">▸</span> SQL worker threads (bb:workers)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r41" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Counts SQL worker threads by state. Counts only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_workers.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="43 sql slow disk requests (bb:pendingio) sql server records disk requests that are still waiting inside sql server. done  rc.46 (package first tag) internal/bbsql/extras_pendingio.go; opt-in; not live-verified (bl-791)">
+<td class="num">43</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r42"><span class="chev" aria-hidden="true">▸</span> SQL slow disk requests (bb:pendingio)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r42" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records disk requests that are still waiting inside SQL Server.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_pendingio.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="44 sql latch waits (bb:latches) sql server records which kinds of internal sql locks (latches) waited in the last minute. done  rc.46 (package first tag) internal/bbsql/extras_latches.go; opt-in; not live-verified (bl-791)">
+<td class="num">44</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r43"><span class="chev" aria-hidden="true">▸</span> SQL latch waits (bb:latches)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r43" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records which kinds of internal SQL locks (latches) waited in the last minute.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_latches.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="45 sql resource pool pressure (bb:rg) sql server records processor and memory pressure of sql resource governor pools. done  rc.46 (package first tag) internal/bbsql/extras_rg.go; opt-in; not live-verified (bl-791)">
+<td class="num">45</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r44"><span class="chev" aria-hidden="true">▸</span> SQL resource pool pressure (bb:rg)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r44" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records processor and memory pressure of SQL Resource Governor pools.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_rg.go; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="46 sql top queries by fingerprint (bb:qhash) sql server records the cost of the busiest queries, named only by a fingerprint number. no query text. done  rc.46 (package first tag) internal/bbsql/extras_qhash.go; bl-816; deep profile; opt-in; not live-verified (bl-791)">
+<td class="num">46</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r45"><span class="chev" aria-hidden="true">▸</span> SQL top queries by fingerprint (bb:qhash)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r45" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the cost of the busiest queries, named only by a fingerprint number. No query text.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_qhash.go; BL-816; Deep profile; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="47 sql query text, scrubbed (bb:qtext) sql server records scrubbed query text for each fingerprint. it runs only on the deep profile with the owner tick. done  rc.46 (package first tag) internal/bbsql/extras_qtext.go; deep profile and sql.querytext; opt-in; not live-verified (bl-791)">
+<td class="num">47</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r46"><span class="chev" aria-hidden="true">▸</span> SQL query text, scrubbed (bb:qtext)</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r46" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records scrubbed query text for each fingerprint. It runs only on the Deep profile with the owner tick.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_qtext.go; Deep profile and sql.queryText; opt-in; not live-verified (BL-791)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="SQL Server" data-hay="48 sql reader status words sql server records whether the sql reader works and, if not, a fixed reason such as login refused or connection failed. done  rc.46 (package first tag) internal/bbsql/errors.go; docs/blackbox/sql-status-reasons.md; bl-692">
+<td class="num">48</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r47"><span class="chev" aria-hidden="true">▸</span> SQL reader status words</button></td>
+<td>SQL Server</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.46 (package first tag)</td>
+</tr>
+<tr class="detail" id="r47" data-for-status="DONE" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records whether the SQL reader works and, if not, a fixed reason such as login refused or connection failed.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.46 (package first tag)</dd>
+<dt>Evidence</dt><dd>internal/bbsql/errors.go; docs/blackbox/SQL-STATUS-REASONS.md; BL-692</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="49 sql deadlock times (bb:deadlocks) sql server records the utc time of each deadlock, once an hour, from the sql system_health file. deep profile only. no victim or query details. in progress open pr (bl-810 update 6 dec). not live-verified. needs the security review record for bl-810 and bl-822, and a run on a real sql server (bl-1004). planned: bl-810 bl-810; internal/bbsql/extras_deadlocks.go; bl-1004">
+<td class="num">49</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r48"><span class="chev" aria-hidden="true">▸</span> SQL deadlock times (bb:deadlocks)</button></td>
+<td>SQL Server</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-810</td>
+</tr>
+<tr class="detail" id="r48" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the UTC time of each deadlock, once an hour, from the SQL system_health file. Deep profile only. No victim or query details.</dd>
+<dt>Why pending</dt><dd>Open PR (BL-810 update 6 Dec). Not live-verified. Needs the security review record for BL-810 and BL-822, and a run on a real SQL Server (BL-1004).</dd>
+<dt>Release</dt><dd>planned: BL-810</dd>
+<dt>Evidence</dt><dd>BL-810; internal/bbsql/extras_deadlocks.go; BL-1004</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="50 sql plan fingerprint sql server adds an eight-byte plan fingerprint to each query cost row. a changed fingerprint shows a plan change. the plan itself is never stored. in progress open pr (bl-810 update 6 dec). real fingerprints and cost are not measured yet. needs a security review record (bl-1004). planned: bl-810, bl-822 bl-810, bl-822; docs/blackbox/bl-810-822-footprint.md">
+<td class="num">50</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r49"><span class="chev" aria-hidden="true">▸</span> SQL plan fingerprint</button></td>
+<td>SQL Server</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-810, BL-822</td>
+</tr>
+<tr class="detail" id="r49" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Adds an eight-byte plan fingerprint to each query cost row. A changed fingerprint shows a plan change. The plan itself is never stored.</dd>
+<dt>Why pending</dt><dd>Open PR (BL-810 update 6 Dec). Real fingerprints and cost are not measured yet. Needs a security review record (BL-1004).</dd>
+<dt>Release</dt><dd>planned: BL-810, BL-822</dd>
+<dt>Evidence</dt><dd>BL-810, BL-822; docs/blackbox/BL-810-822-footprint.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="51 sql ring-buffer health (bb:health) sql server would read deadlock and long-wait events from the sql system_health ring buffer. it is switched off. pending built, then switched off: too heavy for the sql engine on a live host (bl-790). the file reader in bl-810 replaces it. not planned bl-790; internal/bbsql/extras_health.go (healthenabled = false)">
+<td class="num">51</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r50"><span class="chev" aria-hidden="true">▸</span> SQL ring-buffer health (bb:health)</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>not planned</td>
+</tr>
+<tr class="detail" id="r50" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would read deadlock and long-wait events from the SQL system_health ring buffer. It is switched off.</dd>
+<dt>Why pending</dt><dd>Built, then switched off: too heavy for the SQL engine on a live host (BL-790). The file reader in BL-810 replaces it.</dd>
+<dt>Release</dt><dd>not planned</dd>
+<dt>Evidence</dt><dd>BL-790; internal/bbsql/extras_health.go (healthEnabled = false)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="52 sql blocker identity sql server adds the head blocker session number and query fingerprint to the running requests row. no query text. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-815) unverified: no history unverified: no tag or merged pr named; bl-815; docs/blackbox/blocker-identity.md">
+<td class="num">52</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r51"><span class="chev" aria-hidden="true">▸</span> SQL blocker identity</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r51" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Adds the head blocker session number and query fingerprint to the running requests row. No query text.</dd>
+<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-815)</dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-815; docs/blackbox/BLOCKER-IDENTITY.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="53 sql backup, restore and checkdb running now sql server adds two numbers to the running requests row: how many backups or checks run and how far along they are. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-819) unverified: no history unverified: no tag or merged pr named; bl-819; docs/blackbox/bl-819-footprint.md">
+<td class="num">53</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r52"><span class="chev" aria-hidden="true">▸</span> SQL backup, restore and CHECKDB running now</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r52" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Adds two numbers to the running requests row: how many backups or checks run and how far along they are.</dd>
+<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-819)</dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-819; docs/blackbox/BL-819-footprint.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="54 sql processor use: sql against other programs sql server would split processor use between sql server and other programs, using the sql scheduler monitor. pending deferred: needs a new collector or agent (owner has not given the go); bl-793 planned: bl-793 bl-793; docs/blackbox/coverage-matrix.md">
+<td class="num">54</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r53"><span class="chev" aria-hidden="true">▸</span> SQL processor use: SQL against other programs</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-793</td>
+</tr>
+<tr class="detail" id="r53" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would split processor use between SQL Server and other programs, using the SQL scheduler monitor.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-793</dd>
+<dt>Release</dt><dd>planned: BL-793</dd>
+<dt>Evidence</dt><dd>BL-793; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="55 sql query store state and top queries sql server would record whether query store is on and the top query run times. no query text. pending deferred: needs a new collector or agent (owner has not given the go); bl-794; needs a security review of the allowlist planned: bl-794 bl-794; docs/blackbox/coverage-matrix.md">
+<td class="num">55</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r54"><span class="chev" aria-hidden="true">▸</span> SQL Query Store state and top queries</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-794</td>
+</tr>
+<tr class="detail" id="r54" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record whether Query Store is on and the top query run times. No query text.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-794; needs a security review of the allowlist</dd>
+<dt>Release</dt><dd>planned: BL-794</dd>
+<dt>Evidence</dt><dd>BL-794; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="56 sql missing index counts sql server would record counts of indexes sql server reports as missing. no query text. pending deferred: needs a new collector or agent (owner has not given the go); bl-794; needs a security review of the allowlist planned: bl-794 bl-794; docs/blackbox/coverage-matrix.md">
+<td class="num">56</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r55"><span class="chev" aria-hidden="true">▸</span> SQL missing index counts</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-794</td>
+</tr>
+<tr class="detail" id="r55" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record counts of indexes SQL Server reports as missing. No query text.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-794; needs a security review of the allowlist</dd>
+<dt>Release</dt><dd>planned: BL-794</dd>
+<dt>Evidence</dt><dd>BL-794; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="57 sql backups and agent job failures sql server would record when the last good backup ran and which sql agent jobs failed. pending deferred: needs a new collector or agent (owner has not given the go); bl-795; needs msdb reads that the lint bans today planned: bl-795 bl-795; docs/blackbox/coverage-matrix.md">
+<td class="num">57</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r56"><span class="chev" aria-hidden="true">▸</span> SQL backups and Agent job failures</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-795</td>
+</tr>
+<tr class="detail" id="r56" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record when the last good backup ran and which SQL Agent jobs failed.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-795; needs msdb reads that the lint bans today</dd>
+<dt>Release</dt><dd>planned: BL-795</dd>
+<dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="58 sql integrity checks sql server would record the date of the last good checkdb and any suspect pages. pending deferred: needs a new collector or agent (owner has not given the go); bl-795; needs msdb reads that the lint bans today planned: bl-795 bl-795; docs/blackbox/coverage-matrix.md">
+<td class="num">58</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r57"><span class="chev" aria-hidden="true">▸</span> SQL integrity checks</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-795</td>
+</tr>
+<tr class="detail" id="r57" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record the date of the last good CHECKDB and any suspect pages.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-795; needs msdb reads that the lint bans today</dd>
+<dt>Release</dt><dd>planned: BL-795</dd>
+<dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="59 sql trace flags sql server would record which sql server trace flags are switched on. pending deferred: needs a new collector or agent (owner has not given the go); bl-795; needs a security review planned: bl-795 bl-795; docs/blackbox/coverage-matrix.md">
+<td class="num">59</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r58"><span class="chev" aria-hidden="true">▸</span> SQL trace flags</button></td>
+<td>SQL Server</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-795</td>
+</tr>
+<tr class="detail" id="r58" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record which SQL Server trace flags are switched on.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-795; needs a security review</dd>
+<dt>Release</dt><dd>planned: BL-795</dd>
+<dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Redis" data-hay="60 redis settings (config get) redis would record redis memory limit, eviction policy and saving settings. pending deferred: needs a new collector or agent (owner has not given the go); bl-796; needs an allowlist change in internal/bbredis/allow.go planned: bl-796 bl-796; docs/blackbox/coverage-matrix.md">
+<td class="num">60</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r59"><span class="chev" aria-hidden="true">▸</span> Redis settings (CONFIG GET)</button></td>
+<td>Redis</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-796</td>
+</tr>
+<tr class="detail" id="r59" data-for-status="PENDING" data-for-source="Redis" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record Redis memory limit, eviction policy and saving settings.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-796; needs an allowlist change in internal/bbredis/allow.go</dd>
+<dt>Release</dt><dd>planned: BL-796</dd>
+<dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Redis" data-hay="61 redis log events redis would count important lines in the redis log. today only the log location is recorded. pending deferred: needs a new collector or agent (owner has not given the go); bl-796 planned: bl-796 bl-796; docs/blackbox/coverage-matrix.md">
+<td class="num">61</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r60"><span class="chev" aria-hidden="true">▸</span> Redis log events</button></td>
+<td>Redis</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-796</td>
+</tr>
+<tr class="detail" id="r60" data-for-status="PENDING" data-for-source="Redis" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would count important lines in the Redis log. Today only the log location is recorded.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-796</dd>
+<dt>Release</dt><dd>planned: BL-796</dd>
+<dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Redis" data-hay="62 redis data file size and age redis would record the size and age of the redis rdb and aof files. pending deferred: needs a new collector or agent (owner has not given the go); bl-796 planned: bl-796 bl-796; docs/blackbox/coverage-matrix.md">
+<td class="num">62</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r61"><span class="chev" aria-hidden="true">▸</span> Redis data file size and age</button></td>
+<td>Redis</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-796</td>
+</tr>
+<tr class="detail" id="r61" data-for-status="PENDING" data-for-source="Redis" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record the size and age of the Redis RDB and AOF files.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-796</dd>
+<dt>Release</dt><dd>planned: BL-796</dd>
+<dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Redis" data-hay="63 redis cluster, sentinel and error counts redis would record redis cluster, sentinel and error statistics. the recorder allows none of these sections today. pending waiting on owner decision (no backlog item; coverage-matrix.md section 2 marks it missing) not planned docs/blackbox/coverage-matrix.md section 2; internal/bbredis/allow.go">
+<td class="num">63</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r62"><span class="chev" aria-hidden="true">▸</span> Redis cluster, Sentinel and error counts</button></td>
+<td>Redis</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>not planned</td>
+</tr>
+<tr class="detail" id="r62" data-for-status="PENDING" data-for-source="Redis" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record Redis cluster, Sentinel and error statistics. The recorder allows none of these sections today.</dd>
+<dt>Why pending</dt><dd>waiting on owner decision (no backlog item; COVERAGE-MATRIX.md section 2 marks it missing)</dd>
+<dt>Release</dt><dd>not planned</dd>
+<dt>Evidence</dt><dd>docs/blackbox/COVERAGE-MATRIX.md section 2; internal/bbredis/allow.go</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Redis" data-hay="64 redis on another machine redis would record a redis that runs on a different server. the recorder reads the local redis only. pending waiting on owner decision (local only by design, bl-693) not planned docs/blackbox/coverage-matrix.md section 2; internal/bbredis/resp.go">
+<td class="num">64</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r63"><span class="chev" aria-hidden="true">▸</span> Redis on another machine</button></td>
+<td>Redis</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>not planned</td>
+</tr>
+<tr class="detail" id="r63" data-for-status="PENDING" data-for-source="Redis" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record a Redis that runs on a different server. The recorder reads the local Redis only.</dd>
+<dt>Why pending</dt><dd>waiting on owner decision (local only by design, BL-693)</dd>
+<dt>Release</dt><dd>not planned</dd>
+<dt>Evidence</dt><dd>docs/blackbox/COVERAGE-MATRIX.md section 2; internal/bbredis/resp.go</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="MongoDB" data-hay="65 mongodb cache mongodb records how full the mongodb cache is and how much it evicts. it comes from the same read as mongodb status. numbers only. done  rc.76 internal/blackbox/catalogue.go (comment on mongo.status: status, cache, replica set); mongo-collector.md">
+<td class="num">65</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r64"><span class="chev" aria-hidden="true">▸</span> MongoDB cache</button></td>
+<td>MongoDB</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
+</tr>
+<tr class="detail" id="r64" data-for-status="DONE" data-for-source="MongoDB" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how full the MongoDB cache is and how much it evicts. It comes from the same read as MongoDB status. Numbers only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go (comment on mongo.status: status, cache, replica set); MONGO-COLLECTOR.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="MongoDB" data-hay="66 mongodb replica set mongodb records replica set state, member health and how far each replica lags. it applies only when mongodb runs in a replica set. done  rc.76 internal/blackbox/catalogue.go (comment on mongo.status); mongo-collector.md; unverified: replica part never run on a real replica set">
+<td class="num">66</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r65"><span class="chev" aria-hidden="true">▸</span> MongoDB replica set</button></td>
+<td>MongoDB</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.76</td>
+</tr>
+<tr class="detail" id="r65" data-for-status="DONE" data-for-source="MongoDB" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records replica set state, member health and how far each replica lags. It applies only when MongoDB runs in a replica set.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.76</dd>
+<dt>Evidence</dt><dd>internal/blackbox/catalogue.go (comment on mongo.status); MONGO-COLLECTOR.md; unverified: replica part never run on a real replica set</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="MongoDB" data-hay="67 mongodb log events mongodb would count important lines in the mongodb log. today only the log location is recorded. pending named in the original bl-797 scope but absent from the shipped plan (mongo-collector.md). waiting on owner decision. planned: bl-797 bl-797; docs/blackbox/coverage-matrix.md section 3">
+<td class="num">67</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r66"><span class="chev" aria-hidden="true">▸</span> MongoDB log events</button></td>
+<td>MongoDB</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-797</td>
+</tr>
+<tr class="detail" id="r66" data-for-status="PENDING" data-for-source="MongoDB" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would count important lines in the MongoDB log. Today only the log location is recorded.</dd>
+<dt>Why pending</dt><dd>Named in the original BL-797 scope but absent from the shipped plan (MONGO-COLLECTOR.md). Waiting on owner decision.</dd>
+<dt>Release</dt><dd>planned: BL-797</dd>
+<dt>Evidence</dt><dd>BL-797; docs/blackbox/COVERAGE-MATRIX.md section 3</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="MongoDB" data-hay="68 mongodb on another machine mongodb would record a mongodb that runs on a different server. the recorder reads the local mongodb only. pending not built (bl-797 status 2 dec). waiting on owner decision. planned: bl-797 bl-797; internal/bbmongo/thismachine.go">
+<td class="num">68</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r67"><span class="chev" aria-hidden="true">▸</span> MongoDB on another machine</button></td>
+<td>MongoDB</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-797</td>
+</tr>
+<tr class="detail" id="r67" data-for-status="PENDING" data-for-source="MongoDB" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record a MongoDB that runs on a different server. The recorder reads the local MongoDB only.</dd>
+<dt>Why pending</dt><dd>Not built (BL-797 status 2 Dec). Waiting on owner decision.</dd>
+<dt>Release</dt><dd>planned: BL-797</dd>
+<dt>Evidence</dt><dd>BL-797; internal/bbmongo/thismachine.go</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="IIS" data-hay="69 iis bindings and app pool settings iis would record a summary of iis site bindings and app pool settings. today only the config file path is recorded. pending deferred: needs a new collector or agent (owner has not given the go); bl-798 planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
+<td class="num">69</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r68"><span class="chev" aria-hidden="true">▸</span> IIS bindings and app pool settings</button></td>
+<td>IIS</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-798</td>
+</tr>
+<tr class="detail" id="r68" data-for-status="PENDING" data-for-source="IIS" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record a summary of IIS site bindings and app pool settings. Today only the config file path is recorded.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-798</dd>
+<dt>Release</dt><dd>planned: BL-798</dd>
+<dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="IIS" data-hay="70 httperr log counts iis would count lines in the windows httperr log. today only the path and size are recorded. pending deferred: needs a new collector or agent (owner has not given the go); bl-798 planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
+<td class="num">70</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r69"><span class="chev" aria-hidden="true">▸</span> HTTPERR log counts</button></td>
+<td>IIS</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-798</td>
+</tr>
+<tr class="detail" id="r69" data-for-status="PENDING" data-for-source="IIS" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would count lines in the Windows HTTPERR log. Today only the path and size are recorded.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-798</dd>
+<dt>Release</dt><dd>planned: BL-798</dd>
+<dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="IIS" data-hay="71 iis per-site web service counters iis would record connections, bytes and 503 answers for each iis site. pending deferred: needs a new collector or agent (owner has not given the go); bl-798 planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
+<td class="num">71</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r70"><span class="chev" aria-hidden="true">▸</span> IIS per-site web service counters</button></td>
+<td>IIS</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-798</td>
+</tr>
+<tr class="detail" id="r70" data-for-status="PENDING" data-for-source="IIS" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record connections, bytes and 503 answers for each IIS site.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-798</dd>
+<dt>Release</dt><dd>planned: BL-798</dd>
+<dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="IIS" data-hay="72 api timing per route iis would record the time and status of each api route. iis log counts give this per site only. pending deferred: needs a new collector or agent (owner has not given the go); bl-800 planned: bl-800 bl-800; docs/blackbox/coverage-matrix.md">
+<td class="num">72</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r71"><span class="chev" aria-hidden="true">▸</span> API timing per route</button></td>
+<td>IIS</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-800</td>
+</tr>
+<tr class="detail" id="r71" data-for-status="PENDING" data-for-source="IIS" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record the time and status of each API route. IIS log counts give this per site only.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-800</dd>
+<dt>Release</dt><dd>planned: BL-800</dd>
+<dt>Evidence</dt><dd>BL-800; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Processes" data-hay="73 .net core and asp.net core counters processes would record runtime counters of .net 5 and later programs, including kestrel, with no restart. pending deferred: needs a new collector or agent (owner has not given the go); bl-799 (also bl-110); wire internal/dotnetdiag into the recording loop planned: bl-799 bl-799; docs/blackbox/coverage-matrix.md">
+<td class="num">73</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r72"><span class="chev" aria-hidden="true">▸</span> .NET Core and ASP.NET Core counters</button></td>
+<td>Processes</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-799</td>
+</tr>
+<tr class="detail" id="r72" data-for-status="PENDING" data-for-source="Processes" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record runtime counters of .NET 5 and later programs, including Kestrel, with no restart.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-799 (also BL-110); wire internal/dotnetdiag into the recording loop</dd>
+<dt>Release</dt><dd>planned: BL-799</dd>
+<dt>Evidence</dt><dd>BL-799; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Machine" data-hay="74 core reading: processor, memory and drive space machine records processor busy percent, free and committed memory, and disk delay and queue. it also records free space of the recordings drive. it runs every 15 seconds. done  rc.1 (package first tag) docs/blackbox/whole-stack.md section 2 (base group); series seen 13 dec in docs/blackbox/live-check-2026-12-13.md">
+<td class="num">74</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r73"><span class="chev" aria-hidden="true">▸</span> Core reading: processor, memory and drive space</button></td>
+<td>Machine</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.1 (package first tag)</td>
+</tr>
+<tr class="detail" id="r73" data-for-status="DONE" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records processor busy percent, free and committed memory, and disk delay and queue. It also records free space of the recordings drive. It runs every 15 seconds.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.1 (package first tag)</dd>
+<dt>Evidence</dt><dd>docs/blackbox/WHOLE-STACK.md section 2 (base group); series seen 13 Dec in docs/blackbox/LIVE-CHECK-2026-12-13.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Disk" data-hay="75 free space of every drive disk adds the free percent and free bytes of each fixed drive, by drive letter. checked once a minute. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-802) unverified: no history unverified: no tag or merged pr named; bl-802; docs/blackbox/bl-802-footprint.md">
+<td class="num">75</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r74"><span class="chev" aria-hidden="true">▸</span> Free space of every drive</button></td>
+<td>Disk</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r74" data-for-status="PENDING" data-for-source="Disk" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Adds the free percent and free bytes of each fixed drive, by drive letter. Checked once a minute.</dd>
+<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-802)</dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-802; docs/blackbox/BL-802-footprint.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Processes" data-hay="76 busiest programs (top 20) processes records the busiest programs by processor and memory, with handle and thread counts, at each reading. done  rc.90 or earlier docs/blackbox/whole-stack.md section 2 (procs group); coverage type processes seen 13 dec in live-check-2026-12-13.md">
+<td class="num">76</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r75"><span class="chev" aria-hidden="true">▸</span> Busiest programs (top 20)</button></td>
+<td>Processes</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.90 or earlier</td>
+</tr>
+<tr class="detail" id="r75" data-for-status="DONE" data-for-source="Processes" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the busiest programs by processor and memory, with handle and thread counts, at each reading.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.90 or earlier</dd>
+<dt>Evidence</dt><dd>docs/blackbox/WHOLE-STACK.md section 2 (procs group); coverage type processes seen 13 Dec in LIVE-CHECK-2026-12-13.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Machine" data-hay="77 processor speed percent machine records the real processor speed as a percent of normal. under 100 means slowed by power saving or heat. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-1017) unverified: no history unverified: no tag or merged pr named; bl-1017; docs/blackbox/bl-1017-footprint.md">
+<td class="num">77</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r76"><span class="chev" aria-hidden="true">▸</span> Processor speed percent</button></td>
+<td>Machine</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r76" data-for-status="PENDING" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the real processor speed as a percent of normal. Under 100 means slowed by power saving or heat.</dd>
+<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-1017)</dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-1017; docs/blackbox/BL-1017-footprint.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Disk" data-hay="78 read and write time of all disks together disk records the disk read and write time summed over all disks, in milliseconds. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-1019) unverified: no history unverified: no tag or merged pr named; bl-1019; docs/blackbox/bl-1019-footprint.md">
+<td class="num">78</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r77"><span class="chev" aria-hidden="true">▸</span> Read and write time of all disks together</button></td>
+<td>Disk</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r77" data-for-status="PENDING" data-for-source="Disk" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the disk read and write time summed over all disks, in milliseconds.</dd>
+<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-1019)</dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-1019; docs/blackbox/BL-1019-footprint.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Network" data-hay="79 network connections per program network records the five programs that own the most network connections. program names and counts only. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-817) unverified: no history unverified: no tag or merged pr named; bl-817; docs/blackbox/bl-817-footprint.md">
+<td class="num">79</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r78"><span class="chev" aria-hidden="true">▸</span> Network connections per program</button></td>
+<td>Network</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r78" data-for-status="PENDING" data-for-source="Network" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the five programs that own the most network connections. Program names and counts only.</dd>
+<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-817)</dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-817; docs/blackbox/BL-817-footprint.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Machine" data-hay="80 last boot time machine records when the server last started once an hour. a reboot or crash then shows on the timeline. done  unverified: no history merged pr 570 (bl-820); docs/blackbox/bl-820-821-footprint.md; not read on a real windows server">
+<td class="num">80</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r79"><span class="chev" aria-hidden="true">▸</span> Last boot time</button></td>
+<td>Machine</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r79" data-for-status="DONE" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records when the server last started once an hour. A reboot or crash then shows on the timeline.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>merged PR 570 (BL-820); docs/blackbox/BL-820-821-footprint.md; not read on a real Windows server</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Network" data-hay="81 network link speed network records the speed of each network link, once an hour, up to eight links. names and megabits only. done  unverified: no history merged pr 570 (bl-821); docs/blackbox/bl-820-821-footprint.md; not read on a real server">
+<td class="num">81</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r80"><span class="chev" aria-hidden="true">▸</span> Network link speed</button></td>
+<td>Network</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r80" data-for-status="DONE" data-for-source="Network" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the speed of each network link, once an hour, up to eight links. Names and megabits only.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>merged PR 570 (BL-821); docs/blackbox/BL-820-821-footprint.md; not read on a real server</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Time and clock" data-hay="82 server time zone time and clock records the time zone of the server once an hour. a reader can then show local time next to utc. done  rc.64 or earlier (group tag only) docs/blackbox/coverage-matrix.md section 6 (facts row); unverified: the time zone field has no tag of its own">
+<td class="num">82</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r81"><span class="chev" aria-hidden="true">▸</span> Server time zone</button></td>
+<td>Time and clock</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.64 or earlier (group tag only)</td>
+</tr>
+<tr class="detail" id="r81" data-for-status="DONE" data-for-source="Time and clock" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the time zone of the server once an hour. A reader can then show local time next to UTC.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.64 or earlier (group tag only)</dd>
+<dt>Evidence</dt><dd>docs/blackbox/COVERAGE-MATRIX.md section 6 (facts row); unverified: the time zone field has no tag of its own</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Time and clock" data-hay="83 clock sync offset (w32tm) time and clock would record how far the server clock is from its time source. a wrong clock would then show as a banner. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<td class="num">83</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r82"><span class="chev" aria-hidden="true">▸</span> Clock sync offset (w32tm)</button></td>
+<td>Time and clock</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-801</td>
+</tr>
+<tr class="detail" id="r82" data-for-status="PENDING" data-for-source="Time and clock" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record how far the server clock is from its time source. A wrong clock would then show as a banner.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>Release</dt><dd>planned: BL-801</dd>
+<dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Machine" data-hay="84 scheduled tasks machine would record the windows scheduled tasks on the server. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<td class="num">84</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r83"><span class="chev" aria-hidden="true">▸</span> Scheduled tasks</button></td>
+<td>Machine</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-801</td>
+</tr>
+<tr class="detail" id="r83" data-for-status="PENDING" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record the Windows scheduled tasks on the server.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>Release</dt><dd>planned: BL-801</dd>
+<dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Machine" data-hay="85 installed hotfixes machine would record which windows hotfixes are installed. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<td class="num">85</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r84"><span class="chev" aria-hidden="true">▸</span> Installed hotfixes</button></td>
+<td>Machine</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-801</td>
+</tr>
+<tr class="detail" id="r84" data-for-status="PENDING" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record which Windows hotfixes are installed.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>Release</dt><dd>planned: BL-801</dd>
+<dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Network" data-hay="86 firewall rule fingerprint network would record one fingerprint number of the firewall rules, to show when they change. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<td class="num">86</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r85"><span class="chev" aria-hidden="true">▸</span> Firewall rule fingerprint</button></td>
+<td>Network</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-801</td>
+</tr>
+<tr class="detail" id="r85" data-for-status="PENDING" data-for-source="Network" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record one fingerprint number of the firewall rules, to show when they change.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>Release</dt><dd>planned: BL-801</dd>
+<dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Network" data-hay="87 dns settings and answers network would record dns server settings and lookup results. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<td class="num">87</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r86"><span class="chev" aria-hidden="true">▸</span> DNS settings and answers</button></td>
+<td>Network</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-801</td>
+</tr>
+<tr class="detail" id="r86" data-for-status="PENDING" data-for-source="Network" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record DNS server settings and lookup results.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>Release</dt><dd>planned: BL-801</dd>
+<dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Services" data-hay="88 service state each reading services would record running, stopped or paused for chosen services each reading, with the time of each change. pending owner gave the go on 8 dec in narrow form. not built (bl-aud-051). needs a footprint measurement and a prototype decision round (bl-1011). planned: bl-1008 bl-1008; bl-aud-051">
+<td class="num">88</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r87"><span class="chev" aria-hidden="true">▸</span> Service state each reading</button></td>
+<td>Services</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-1008</td>
+</tr>
+<tr class="detail" id="r87" data-for-status="PENDING" data-for-source="Services" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record running, stopped or paused for chosen services each reading, with the time of each change.</dd>
+<dt>Why pending</dt><dd>Owner gave the go on 8 Dec in narrow form. Not built (BL-AUD-051). Needs a footprint measurement and a prototype decision round (BL-1011).</dd>
+<dt>Release</dt><dd>planned: BL-1008</dd>
+<dt>Evidence</dt><dd>BL-1008; BL-AUD-051</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Services" data-hay="89 service crash count and change time services would record how often a service crashed and when its state changed, from windows service events. pending deferred: needs a new collector or agent (owner has not given the go); bl-1008b; needs a new allowlist design planned: bl-1008b bl-1008b; docs/blackbox/coverage-matrix.md">
+<td class="num">89</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r88"><span class="chev" aria-hidden="true">▸</span> Service crash count and change time</button></td>
+<td>Services</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-1008b</td>
+</tr>
+<tr class="detail" id="r88" data-for-status="PENDING" data-for-source="Services" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record how often a service crashed and when its state changed, from Windows service events.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-1008b; needs a new allowlist design</dd>
+<dt>Release</dt><dd>planned: BL-1008b</dd>
+<dt>Evidence</dt><dd>BL-1008b; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Network" data-hay="90 dynamic port range and time_wait share network would record the windows port range and how many connections wait to close. pending decided 1 dec 2026 not to build: every way to read it starts a process (bl-818) not planned bl-818; docs/blackbox/decisions-2026-12-01.md">
+<td class="num">90</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r89"><span class="chev" aria-hidden="true">▸</span> Dynamic port range and TIME_WAIT share</button></td>
+<td>Network</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>not planned</td>
+</tr>
+<tr class="detail" id="r89" data-for-status="PENDING" data-for-source="Network" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record the Windows port range and how many connections wait to close.</dd>
+<dt>Why pending</dt><dd>decided 1 Dec 2026 not to build: every way to read it starts a process (BL-818)</dd>
+<dt>Release</dt><dd>not planned</dd>
+<dt>Evidence</dt><dd>BL-818; docs/blackbox/DECISIONS-2026-12-01.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Machine" data-hay="91 virtual machine cpu steal machine would record processor time that the virtual machine host took away. the field exists but nothing is written to it. pending decided 1 dec: read nothing until a real vmware guest gives its unit (bl-803). planned: bl-803 bl-803; docs/blackbox/decisions-2026-12-01.md">
+<td class="num">91</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r90"><span class="chev" aria-hidden="true">▸</span> Virtual machine CPU steal</button></td>
+<td>Machine</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-803</td>
+</tr>
+<tr class="detail" id="r90" data-for-status="PENDING" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record processor time that the virtual machine host took away. The field exists but nothing is written to it.</dd>
+<dt>Why pending</dt><dd>Decided 1 Dec: read nothing until a real VMware guest gives its unit (BL-803).</dd>
+<dt>Release</dt><dd>planned: BL-803</dd>
+<dt>Evidence</dt><dd>BL-803; docs/blackbox/DECISIONS-2026-12-01.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Machine" data-hay="92 windows defender performance machine would record defender scan cost, on demand only and never during normal sampling. pending deferred: needs a new collector or agent (owner has not given the go); bl-823 planned: bl-823 bl-823; docs/blackbox/coverage-matrix.md">
+<td class="num">92</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r91"><span class="chev" aria-hidden="true">▸</span> Windows Defender performance</button></td>
+<td>Machine</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-823</td>
+</tr>
+<tr class="detail" id="r91" data-for-status="PENDING" data-for-source="Machine" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record Defender scan cost, on demand only and never during normal sampling.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-823</dd>
+<dt>Release</dt><dd>planned: BL-823</dd>
+<dt>Evidence</dt><dd>BL-823; docs/blackbox/COVERAGE-MATRIX.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Network" data-hay="93 network bytes per program (etw) network would record network bytes for each program using windows event tracing. this is costly. pending deferred: needs a new collector or agent (owner has not given the go); marked not recommended (bl-824). build only if bl-817 proves insufficient. not planned bl-824">
+<td class="num">93</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r92"><span class="chev" aria-hidden="true">▸</span> Network bytes per program (ETW)</button></td>
+<td>Network</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>not planned</td>
+</tr>
+<tr class="detail" id="r92" data-for-status="PENDING" data-for-source="Network" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would record network bytes for each program using Windows event tracing. This is costly.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); marked not recommended (BL-824). Build only if BL-817 proves insufficient.</dd>
+<dt>Release</dt><dd>not planned</dd>
+<dt>Evidence</dt><dd>BL-824</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Recorder" data-hay="94 per-minute summaries recorder would store minimum, average and maximum per minute beside the hourly files. long chart windows would read these. pending needs real timings from bg-srv-uk-01 first, then fixed sizes (bl-1009). planned: bl-1009 bl-1009">
+<td class="num">94</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r93"><span class="chev" aria-hidden="true">▸</span> Per-minute summaries</button></td>
+<td>Recorder</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-1009</td>
+</tr>
+<tr class="detail" id="r93" data-for-status="PENDING" data-for-source="Recorder" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would store minimum, average and maximum per minute beside the hourly files. Long chart windows would read these.</dd>
+<dt>Why pending</dt><dd>Needs real timings from BG-SRV-UK-01 first, then fixed sizes (BL-1009).</dd>
+<dt>Release</dt><dd>planned: BL-1009</dd>
+<dt>Evidence</dt><dd>BL-1009</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Recorder" data-hay="95 readings, files and gaps recorder counts the readings taken, the files written and the gaps where no reading arrived. done  rc.90 or earlier unravis blackbox status --json on 13 dec: 17674 samples, 77 files, 6 gaps (live-check-2026-12-13.md, bl-961)">
+<td class="num">95</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r94"><span class="chev" aria-hidden="true">▸</span> Readings, files and gaps</button></td>
+<td>Recorder</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.90 or earlier</td>
+</tr>
+<tr class="detail" id="r94" data-for-status="DONE" data-for-source="Recorder" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Counts the readings taken, the files written and the gaps where no reading arrived.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.90 or earlier</dd>
+<dt>Evidence</dt><dd>unravis blackbox status --json on 13 Dec: 17674 samples, 77 files, 6 gaps (LIVE-CHECK-2026-12-13.md, BL-961)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Recorder" data-hay="96 recorder own processor and memory use recorder records how much processor and memory the recorder itself uses. it slows its own reading when it costs too much. done  rc.90 or earlier coverage-matrix.md section 6 (self-cost); own-cpu markers seen 13 dec in live-check-2026-12-13.md; bl-122, bl-813">
+<td class="num">96</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r95"><span class="chev" aria-hidden="true">▸</span> Recorder own processor and memory use</button></td>
+<td>Recorder</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.90 or earlier</td>
+</tr>
+<tr class="detail" id="r95" data-for-status="DONE" data-for-source="Recorder" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records how much processor and memory the recorder itself uses. It slows its own reading when it costs too much.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.90 or earlier</dd>
+<dt>Evidence</dt><dd>COVERAGE-MATRIX.md section 6 (self-cost); own-cpu markers seen 13 Dec in LIVE-CHECK-2026-12-13.md; BL-122, BL-813</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Recorder" data-hay="97 held-back notes recorder writes a note when the recorder holds back a group to protect the server, with the plain reason. done  rc.90 or earlier throttled markers seen 13 dec in live-check-2026-12-13.md; bl-813, bl-826 (wording)">
+<td class="num">97</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r96"><span class="chev" aria-hidden="true">▸</span> Held-back notes</button></td>
+<td>Recorder</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.90 or earlier</td>
+</tr>
+<tr class="detail" id="r96" data-for-status="DONE" data-for-source="Recorder" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Writes a note when the recorder holds back a group to protect the server, with the plain reason.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.90 or earlier</dd>
+<dt>Evidence</dt><dd>throttled markers seen 13 Dec in LIVE-CHECK-2026-12-13.md; BL-813, BL-826 (wording)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Recorder" data-hay="98 slower-by-design notes recorder writes a note when a group is read less often on purpose, such as once an hour. done  rc.77 or earlier bl-842: scheduled markers in the bg-srv-uk-01 manifest on 2 dec (live-check-2026-12-06.md says rc.77); docs/blackbox/scheduled-cadence.md">
+<td class="num">98</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r97"><span class="chev" aria-hidden="true">▸</span> Slower-by-design notes</button></td>
+<td>Recorder</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.77 or earlier</td>
+</tr>
+<tr class="detail" id="r97" data-for-status="DONE" data-for-source="Recorder" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Writes a note when a group is read less often on purpose, such as once an hour.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.77 or earlier</dd>
+<dt>Evidence</dt><dd>BL-842: scheduled markers in the BG-SRV-UK-01 manifest on 2 Dec (LIVE-CHECK-2026-12-06.md says rc.77); docs/blackbox/SCHEDULED-CADENCE.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="IN PROGRESS" data-source="Recorder" data-hay="99 recorder stop time and reason recorder records when and why the recorder stopped cleanly. a stopped recorder then explains itself. in progress group blackbox-reliability is only partly merged. proved on a hosted windows vm (run 49132055455), not on the owner pc (bl-1116). planned: bl-1116 bl-1116; cmd/unravis-blackbox/statuscmd_test.go">
+<td class="num">99</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r98"><span class="chev" aria-hidden="true">▸</span> Recorder stop time and reason</button></td>
+<td>Recorder</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-1116</td>
+</tr>
+<tr class="detail" id="r98" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records when and why the recorder stopped cleanly. A stopped recorder then explains itself.</dd>
+<dt>Why pending</dt><dd>Group blackbox-reliability is only partly merged. Proved on a hosted Windows VM (run 49132055455), not on the owner PC (BL-1116).</dd>
+<dt>Release</dt><dd>planned: BL-1116</dd>
+<dt>Evidence</dt><dd>BL-1116; cmd/unravis-blackbox/statuscmd_test.go</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="IN PROGRESS" data-source="Recorder" data-hay="100 recorder self-repair notes recorder writes a visible note when the recorder uses its last good settings. it also notes folder repairs and sql reader re-arms. in progress part merged (pr 932, folder repair). settings fallback and sql re-arm are still open (bl-1104). planned: bl-1104 bl-1104; pr 932; docs/blackbox/failure-modes.md (fm-040)">
+<td class="num">100</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r99"><span class="chev" aria-hidden="true">▸</span> Recorder self-repair notes</button></td>
+<td>Recorder</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-1104</td>
+</tr>
+<tr class="detail" id="r99" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Writes a visible note when the recorder uses its last good settings. It also notes folder repairs and SQL reader re-arms.</dd>
+<dt>Why pending</dt><dd>Part merged (PR 932, folder repair). Settings fallback and SQL re-arm are still open (BL-1104).</dd>
+<dt>Release</dt><dd>planned: BL-1104</dd>
+<dt>Evidence</dt><dd>BL-1104; PR 932; docs/blackbox/FAILURE-MODES.md (FM-040)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="IN PROGRESS" data-source="Recorder" data-hay="101 recorder self-check report (doctor) recorder checks 12 recorder dependencies and reports a plain reason and fix for each. it holds words and states, not measurements. in progress doors merged (cli, mcp, app route). still owed: the salt read verb and the owner live check (bl-1100). planned: bl-1100 bl-1100; docs/blackbox/doctor.md">
+<td class="num">101</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r100"><span class="chev" aria-hidden="true">▸</span> Recorder self-check report (doctor)</button></td>
+<td>Recorder</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-1100</td>
+</tr>
+<tr class="detail" id="r100" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Checks 12 recorder dependencies and reports a plain reason and fix for each. It holds words and states, not measurements.</dd>
+<dt>Why pending</dt><dd>Doors merged (CLI, MCP, app route). Still owed: the Salt read verb and the owner live check (BL-1100).</dd>
+<dt>Release</dt><dd>planned: BL-1100</dd>
+<dt>Evidence</dt><dd>BL-1100; docs/blackbox/DOCTOR.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Files and logs" data-hay="102 sources manifest (sources.json) files and logs lists where the server logs are, with counts, sizes and times. it never reads log lines or passwords. done  rc.69 or earlier docs/blackbox/sources-manifest.md; read live on bg-srv-uk-01 running rc.69 (coverage-matrix.md section 7)">
+<td class="num">102</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r101"><span class="chev" aria-hidden="true">▸</span> Sources manifest (sources.json)</button></td>
+<td>Files and logs</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.69 or earlier</td>
+</tr>
+<tr class="detail" id="r101" data-for-status="DONE" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Lists where the server logs are, with counts, sizes and times. It never reads log lines or passwords.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.69 or earlier</dd>
+<dt>Evidence</dt><dd>docs/blackbox/SOURCES-MANIFEST.md; read live on BG-SRV-UK-01 running rc.69 (COVERAGE-MATRIX.md section 7)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Files and logs" data-hay="103 log file catalogue files and logs lists log files found by a five-minute scan: name, size and time. the content is never read. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (catalogue scan) unverified: no history unverified: no tag or merged pr named; coverage-matrix.md section 4 (logs.go:18); docs/blackbox/swp-1129-1-footprint.md">
+<td class="num">103</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r102"><span class="chev" aria-hidden="true">▸</span> Log file catalogue</button></td>
+<td>Files and logs</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r102" data-for-status="PENDING" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Lists log files found by a five-minute scan: name, size and time. The content is never read.</dd>
+<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (catalogue scan)</dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>unverified: no tag or merged PR named; COVERAGE-MATRIX.md section 4 (logs.go:18); docs/blackbox/SWP-1129-1-footprint.md</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="DONE" data-source="Files and logs" data-hay="104 kept history and earliest record files and logs records the earliest record kept and what limited it. the default is 7 days and 30 days on live hosts. done  rc.90 or earlier docs/blackbox/retention-live.md; retention seen 13 dec in live-check-2026-12-13.md; bl-994 (live-host proof owed)">
+<td class="num">104</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r103"><span class="chev" aria-hidden="true">▸</span> Kept history and earliest record</button></td>
+<td>Files and logs</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>rc.90 or earlier</td>
+</tr>
+<tr class="detail" id="r103" data-for-status="DONE" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records the earliest record kept and what limited it. The default is 7 days and 30 days on Live hosts.</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>rc.90 or earlier</dd>
+<dt>Evidence</dt><dd>docs/blackbox/RETENTION-LIVE.md; retention seen 13 Dec in LIVE-CHECK-2026-12-13.md; BL-994 (Live-host proof owed)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Files and logs" data-hay="105 recorder settings history files and logs keeps a signed list of every change to the recorder settings, with roll-back after an unhealthy change. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (bl-694) unverified: no history unverified: no tag or merged pr named; bl-694; round trip skipped 13 dec (needs uac)">
+<td class="num">105</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r104"><span class="chev" aria-hidden="true">▸</span> Recorder settings history</button></td>
+<td>Files and logs</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>unverified: no history</td>
+</tr>
+<tr class="detail" id="r104" data-for-status="PENDING" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Keeps a signed list of every change to the recorder settings, with roll-back after an unhealthy change.</dd>
+<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (BL-694)</dd>
+<dt>Release</dt><dd>unverified: no history</dd>
+<dt>Evidence</dt><dd>unverified: no tag or merged PR named; BL-694; round trip skipped 13 Dec (needs UAC)</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="IN PROGRESS" data-source="Files and logs" data-hay="106 support bundle (zip) files and logs packs the recordings of a time window, settings and facts into one zip with a file list and hashes. in progress partly built: the bundle command exists. scrubbed log tails and live proof are still open (bl-697). planned: bl-697 bl-697">
+<td class="num">106</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r105"><span class="chev" aria-hidden="true">▸</span> Support bundle (zip)</button></td>
+<td>Files and logs</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-697</td>
+</tr>
+<tr class="detail" id="r105" data-for-status="IN PROGRESS" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Packs the recordings of a time window, settings and facts into one zip with a file list and hashes.</dd>
+<dt>Why pending</dt><dd>Partly built: the bundle command exists. Scrubbed log tails and live proof are still open (BL-697).</dd>
+<dt>Release</dt><dd>planned: BL-697</dd>
+<dt>Evidence</dt><dd>BL-697</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Files and logs" data-hay="107 scrubbed log tails in the bundle files and logs would add the scrubbed end of the sql error log and redis log to the bundle. pending not built (bl-697). planned: bl-697 bl-697">
+<td class="num">107</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r106"><span class="chev" aria-hidden="true">▸</span> Scrubbed log tails in the bundle</button></td>
+<td>Files and logs</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-697</td>
+</tr>
+<tr class="detail" id="r106" data-for-status="PENDING" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would add the scrubbed end of the SQL error log and Redis log to the bundle.</dd>
+<dt>Why pending</dt><dd>Not built (BL-697).</dd>
+<dt>Release</dt><dd>planned: BL-697</dd>
+<dt>Evidence</dt><dd>BL-697</dd>
+</dl></td>
+</tr>
+<tr class="item" data-status="PENDING" data-source="Files and logs" data-hay="108 automatic snapshots on a trigger files and logs would make a small bundle on its own after a crash dump, service restart or low disk. pending not built (bl-697). waiting on owner decision. planned: bl-697 bl-697; docs/blackbox/whole-stack.md section 4.5">
+<td class="num">108</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r107"><span class="chev" aria-hidden="true">▸</span> Automatic snapshots on a trigger</button></td>
+<td>Files and logs</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-697</td>
+</tr>
+<tr class="detail" id="r107" data-for-status="PENDING" data-for-source="Files and logs" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Would make a small bundle on its own after a crash dump, service restart or low disk.</dd>
+<dt>Why pending</dt><dd>Not built (BL-697). Waiting on owner decision.</dd>
+<dt>Release</dt><dd>planned: BL-697</dd>
+<dt>Evidence</dt><dd>BL-697; docs/blackbox/WHOLE-STACK.md section 4.5</dd>
+</dl></td>
+</tr>
+</tbody>
+</table>
+<p id="empty" hidden>No collection matches these filters.</p>
+</section>
+</main>
+<footer><p class="sub">Generated from COLLECTIONS-STATUS.md. Do not edit by hand: run <code>node tools/blackbox/build-collections-status.mjs</code>.</p></footer>
+<script>
+(function () {
+  var total = 108;
+  var status = '';
+  var items = Array.prototype.slice.call(document.querySelectorAll('tr.item'));
+  var chips = Array.prototype.slice.call(document.querySelectorAll('.chip[data-status]'));
+  var src = document.getElementById('src');
+  var q = document.getElementById('q');
+  var showing = document.getElementById('showing');
+  var empty = document.getElementById('empty');
+  var expand = document.getElementById('expand');
+  function detailOf(tr) { return tr.nextElementSibling; }
+  function apply() {
+    var text = q.value.trim().toLowerCase();
+    var words = text ? text.split(/\s+/) : [];
+    var n = 0;
+    items.forEach(function (tr) {
+      var ok = (!status || tr.getAttribute('data-status') === status) &&
+        (!src.value || tr.getAttribute('data-source') === src.value);
+      if (ok) {
+        var hay = tr.getAttribute('data-hay');
+        for (var i = 0; i < words.length; i++) if (hay.indexOf(words[i]) < 0) { ok = false; break; }
+      }
+      tr.hidden = !ok;
+      var d = detailOf(tr);
+      var open = tr.querySelector('.toggle').getAttribute('aria-expanded') === 'true';
+      d.hidden = !(ok && open);
+      if (ok) n++;
+    });
+    showing.textContent = 'Showing ' + n + ' of ' + total;
+    empty.hidden = n !== 0;
+  }
+  chips.forEach(function (c) {
+    c.addEventListener('click', function () {
+      status = c.getAttribute('data-status');
+      chips.forEach(function (o) { o.setAttribute('aria-pressed', o === c ? 'true' : 'false'); });
+      apply();
+    });
+  });
+  src.addEventListener('change', apply);
+  q.addEventListener('input', apply);
+  items.forEach(function (tr) {
+    var b = tr.querySelector('.toggle');
+    b.addEventListener('click', function () {
+      b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+      apply();
+    });
+  });
+  expand.addEventListener('click', function () {
+    var open = expand.getAttribute('aria-pressed') !== 'true';
+    expand.setAttribute('aria-pressed', open ? 'true' : 'false');
+    expand.textContent = open ? 'Hide all details' : 'Show all details';
+    items.forEach(function (tr) { tr.querySelector('.toggle').setAttribute('aria-expanded', open ? 'true' : 'false'); });
+    apply();
+  });
+  apply();
+})();
+</script>
+</body>
+</html>
