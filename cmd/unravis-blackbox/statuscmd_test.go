@@ -427,3 +427,61 @@ func TestBL1111StatusNotInstalledNext(t *testing.T) {
 		t.Fatalf("running json must not have next field: %v", got)
 	}
 }
+
+type fm014DetailSvc struct {
+	*memSvc
+	detail blackbox.ServiceDetail
+	err    error
+}
+
+func (s *fm014DetailSvc) ServiceDetail(string) (blackbox.ServiceDetail, error) {
+	return s.detail, s.err
+}
+
+// FM-014: running service marked for deletion keeps state=running, sets markedForDelete=true,
+// and prints a Next line telling the operator to sc.exe stop and install.
+func TestFM014StatusMarkedForDelete(t *testing.T) {
+	const wantNext = `Windows is removing the recorder's service and it is still running: stop it with "sc.exe stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
+	dir, last := statusFolder(t)
+	r := statusRig(t, last)
+	r.svc.state = blackbox.SvcRunning
+	r.d.mgr.Svc = &fm014DetailSvc{
+		memSvc: r.svc,
+		detail: blackbox.ServiceDetail{MarkedForDelete: true},
+	}
+
+	code, out, errs := r.do("status", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("text: code %d out %q err %q", code, out, errs)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(out), "Next: "+wantNext) {
+		t.Fatalf("marked-for-delete status text lacks Next line at end:\n%s", out)
+	}
+
+	code, out, errs = r.do("status", "--json", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("json: code %d out %q err %q", code, out, errs)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	var keys []string
+	for k := range got {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	wantKeys := "bytes,files,firstSample,freePercent,gaps,intervalSeconds,lastSample,markedForDelete,next,ok,recorderVersion,samples,service,sql,state,version"
+	if strings.Join(keys, ",") != wantKeys {
+		t.Fatalf("fields:\n got %s\nwant %s", strings.Join(keys, ","), wantKeys)
+	}
+	if got["state"] != "running" {
+		t.Fatalf("state = %v, want running", got["state"])
+	}
+	if got["markedForDelete"] != true {
+		t.Fatalf("markedForDelete = %v, want true", got["markedForDelete"])
+	}
+	if got["next"] != wantNext {
+		t.Fatalf("next = %q, want %q", got["next"], wantNext)
+	}
+}

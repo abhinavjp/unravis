@@ -170,10 +170,10 @@ type FixInput struct {
 	Port     int
 	Settings *Config
 	// SQLBlock is why install-sql or enable-sql must not run now ("" = nothing blocks it): the answer is decided by the caller from a fresh read,
-	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-not-installed, sql-already-running, sql-state-unknown.
+	// and anything unknown is a block, never a pass. Reasons: sql-login-saved, sql-already-installed, sql-not-installed, sql-already-running, marked-for-delete, sql-state-unknown.
 	SQLBlock string
 	// Block is why update-recorder, apply-settings, repair-service or repair-sql-service must not run now ("" = nothing blocks it): the answer is decided by the caller
-	// from a fresh read, and anything unknown is a block, never a pass. Reasons: not-installed, settings-unreadable, state-unknown, already-fine.
+	// from a fresh read, and anything unknown is a block, never a pass. Reasons: not-installed, settings-unreadable, marked-for-delete, state-unknown, already-fine.
 	Block string
 }
 
@@ -441,6 +441,9 @@ func sqlBlockedResult(spec FixSpec, reason string) FixResult {
 	case "sql-already-running":
 		r.Say = "The SQL reader service is already running, so Unravis will not touch it."
 		r.Next = "Check the SQL reader status below."
+	case "marked-for-delete":
+		r.Say = "Windows is still removing the SQL reader service. Stop it first before changing it."
+		r.Next = "Stop the service with sc.exe stop " + SQLServiceName + " as administrator, then install it again."
 	default:
 		r.Reason = "sql-state-unknown"
 		r.Say = "Unravis could not read the current SQL reader state, so it will not change it."
@@ -474,6 +477,14 @@ func blockedResult(spec FixSpec, reason string) FixResult {
 	case "settings-unreadable":
 		r.Say = "The installed settings are missing or cannot be read, so Unravis will not save them again."
 		r.Next = "Restore the settings file (or reinstall the recorder), then try again."
+	case "marked-for-delete":
+		if spec.Action == FixRepairSQLService {
+			r.Say = "Windows is still removing the SQL reader service. Stop it first before changing it."
+			r.Next = "Stop the service with sc.exe stop " + SQLServiceName + " as administrator, then install it again."
+		} else {
+			r.Say = "Windows is still removing the Blackbox recorder service. Stop it first before changing it."
+			r.Next = "Stop the service with sc.exe stop " + ServiceName + " as administrator, then install it again."
+		}
 	default:
 		r.Reason = "state-unknown"
 		r.Say = "Unravis could not read the recorder state, so it will not change anything."

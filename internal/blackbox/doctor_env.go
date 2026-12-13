@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
@@ -18,6 +19,18 @@ type ServiceDetail struct {
 	StartType        string // "auto", "manual", "disabled", "other"
 	HasRecovery      bool   // true if at least one restart recovery action is configured
 	NonCrashFailures bool   // true if recovery actions also trigger on non-crash failures
+	MarkedForDelete  bool   // true if Windows returned ERROR_SERVICE_MARKED_FOR_DELETE (1072)
+}
+
+const errServiceMarkedForDelete = syscall.Errno(1072)
+
+// detailFromConfigErr maps Windows ERROR_SERVICE_MARKED_FOR_DELETE (1072) from
+// QueryServiceConfig or recovery-actions reads to MarkedForDelete.
+func detailFromConfigErr(err error) (ServiceDetail, error) {
+	if errors.Is(err, errServiceMarkedForDelete) {
+		return ServiceDetail{MarkedForDelete: true}, nil
+	}
+	return ServiceDetail{}, err
 }
 
 // ServiceDetailReader is a small interface implemented by WinService without widening ServiceControl.
