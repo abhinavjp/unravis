@@ -17,7 +17,7 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 | Clean-machine break-it harness | GitHub-hosted `windows-2022` workflow `blackbox-reliability` that installs the real distributed recorder, then breaks it 19 ways and records evidence. Refuses to run anywhere else. | [#929](https://github.com/abhinavjp/unravis/pull/929) (merged) |
 | Hosted proof of the Ask-Windows fixes | Scenarios R20-R27 run the real fix handler (the app's own route, guard, elevation call, audit line) on a hosted windows-2022 VM with a non-interactive approval stub: start-recorder, update-recorder, apply-settings, enable-sql, repair-service, repair-sql-service, a declined prompt with its 30 s cooldown, and a changed program refused before any prompt. It found and fixed one real bug (a stopped and disabled service was reported as plain stopped, BL-1112 / FM-047). | [#978](https://github.com/abhinavjp/unravis/pull/978) (merged) |
 | Status says what to do next | `unravis-blackbox status` ends with a Next line (and a `next` field in --json) when the recorder is stopped or not installed. Two harness scenarios (R07, R14) were wrong checks and were corrected, not the product. | [#979](https://github.com/abhinavjp/unravis/pull/979) (merged) |
-| Doctor plan in the doors | The doctor answer in the CLI, MCP and Code Mode lists, read-only, which fixes the app could run after the person approves the Windows prompt. No door can run a fix. A shared fixture keeps the Go and web mappings equal. | [#980](https://github.com/abhinavjp/unravis/pull/980) |
+| Doctor plan in the doors | The doctor answer in the CLI, MCP and Code Mode lists, read-only, which fixes the app could run after the person approves the Windows prompt. No door can run a fix. A shared fixture keeps the Go and web mappings equal. | [#980](https://github.com/abhinavjp/unravis/pull/980) (merged) |
 
 ## 2. PROVED (with evidence)
 
@@ -66,7 +66,7 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 ## 5. State at the time of writing (13 Dec 2026)
 
 - Earlier slices (928 to 939, 943, 945, 950, 955, 960, 977) are merged into `develop`; this report's section 1 lists them.
-- Merged on 13 Dec: [978](https://github.com/abhinavjp/unravis/pull/978) (hosted proof of the consent-run fixes and the stopped-and-disabled doctor fix) and [979](https://github.com/abhinavjp/unravis/pull/979) (status Next line; R05b, R07, R14 must-pass). The doctor plan in the doors is [980](https://github.com/abhinavjp/unravis/pull/980).
+- Merged on 13 Dec: [978](https://github.com/abhinavjp/unravis/pull/978) (hosted proof of the consent-run fixes and the stopped-and-disabled doctor fix) and [979](https://github.com/abhinavjp/unravis/pull/979) (status Next line; R05b, R07, R14 must-pass). [980](https://github.com/abhinavjp/unravis/pull/980) (the doctor plan in the CLI, MCP and Code Mode doors; BL-1107 stays open for the quiet re-check and SQL port candidates).
 - The hosted harness now has scenarios R00 to R27; the expectation list (`tools/blackbox-reliability/expectations.json`) has no known gap left for R05b, R07, R14 or R20 to R27. R09 is skipped by design (no SQL Server on the runner). The `local/*` checks on every PR fail on the runner's Go toolchain mismatch (needs go 1.27.5, found 1.27.4); they are not caused by these PRs.
 - Not touched on purpose: rc.90 files and the R13 expectations (the rc.90 thread owns them), the SQL grant by the person's own Windows login (parked), and the protected SQL refusal wording.
 
