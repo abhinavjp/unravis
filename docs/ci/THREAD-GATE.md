@@ -23,6 +23,8 @@ It works in Git Bash on the PC and in a Linux container. It repeats what GitHub 
 9. `golangci-lint --new-from-rev` (the pull request's lint job).
 10. Web type check and tests when `web/` or a file the web tests read changed (needs `cd web && npm ci` once). It never runs `npm run build`: that rewrites the generated folders.
 
+The cheap checks (steps 2, 5, 6 and 13) run first; if one fails the slow steps are skipped and the run ends at once, so a failure shows in about a minute, not after the whole run (PREPUSH_FAILFAST=0 runs everything anyway).
+
 `tools/ci/check-fidelity-attest.mjs`
 
 Options: `--skip-tests` (the slow step; only when the change is docs or tooling and the scope says Go is not affected anyway), `--skip-web`, `--no-fetch`, `--base <ref>`. Exit 0 means "ready to push".
