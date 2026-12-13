@@ -137,10 +137,10 @@ test('a change that could not be asked says so and never claims success', async 
   assert.match(end.say, /not known/);
 });
 
-test('the list of changes keeps only the three known actions', async () => {
-  const f = fakeFetch({ body: { fixes: [{ action: 'start-recorder', title: 'T', consent: 'C', needsPort: false, manual: ['a'] }, { action: 'format-disk', title: 'x', consent: 'y' }, { action: 'set-sql-port', title: 'P', consent: 'C2', needsPort: true, manual: [] }] } });
+test('the list of changes keeps only the eight known actions', async () => {
+  const f = fakeFetch({ body: { fixes: [{ action: 'start-recorder', title: 'T', consent: 'C', needsPort: false, manual: ['a'] }, { action: 'format-disk', title: 'x', consent: 'y' }, { action: 'set-sql-port', title: 'P', consent: 'C2', needsPort: true, manual: [] }, { action: 'update-recorder', title: 'U', consent: 'C3', needsPort: false, manual: ['u'] }, { action: 'apply-settings', title: 'A', consent: 'C4', needsPort: false, manual: ['a'] }, { action: 'enable-sql', title: 'E', consent: 'C5', needsPort: false, manual: ['e'] }, { action: 'repair-service', title: 'R', consent: 'C6', needsPort: false, manual: ['r'] }, { action: 'repair-sql-service', title: 'RS', consent: 'C7', needsPort: false, manual: ['rs'] }] } });
   const list = await clientOf(f).fixes();
-  assert.deepEqual(list.map((x) => x.action), ['start-recorder', 'set-sql-port']);
+  assert.deepEqual(list.map((x) => x.action), ['start-recorder', 'set-sql-port', 'update-recorder', 'apply-settings', 'enable-sql', 'repair-service', 'repair-sql-service']);
   assert.equal(list[1].needsPort, true);
 });
 
@@ -231,7 +231,7 @@ test('two separate problems are ordered, with the count in the sub line', () => 
   assert.equal(D.verdictOf(an).sub, '2 things need fixing. Do them in this order.');
 });
 
-test('steps: the commands become steps, read-only lines are dropped, and only the known three can be run by Unravis', () => {
+test('steps: the commands become steps, read-only lines are dropped, and only the known eight can be run by Unravis', () => {
   const steps = D.stepsFor(STOPPED[1]);
   assert.equal(steps.length, 1);
   assert.equal(steps[0].title, 'Start the recorder');
@@ -240,7 +240,12 @@ test('steps: the commands become steps, read-only lines are dropped, and only th
   const by = (line) => D.parseStep(line, 'k');
   assert.equal(by('Run as administrator: unravis-blackbox install-sql').action, 'install-sql');
   assert.equal(by('Run as administrator: unravis-blackbox config set probe.port <the port SQL Server listens on>').action, 'set-sql-port');
-  for (const line of ['Run as administrator: unravis-blackbox enable-sql', 'Run as administrator: unravis-blackbox apply', 'Run as administrator: unravis-blackbox install', 'Run as administrator: sc.exe config UnravisBlackbox start= auto', 'Run as administrator: unravis-blackbox update']) {
+  assert.equal(by('Run as administrator: unravis-blackbox update').action, 'update-recorder');
+  assert.equal(by('Run as administrator: unravis-blackbox apply').action, 'apply-settings');
+  assert.equal(by('Run as administrator: unravis-blackbox enable-sql').action, 'enable-sql');
+  assert.equal(by('Run as administrator: sc.exe config UnravisBlackbox start= auto').action, 'repair-service');
+  assert.equal(by('Run as administrator: sc.exe config UnravisBlackboxSql start= auto').action, 'repair-sql-service');
+  for (const line of ['Run as administrator: unravis-blackbox install', 'Run as administrator: sc.exe delete UnravisBlackboxSql']) {
     assert.equal(by(line).action, undefined, line);
     assert.equal(by(line).admin, true);
   }
@@ -254,10 +259,45 @@ test('steps: the commands become steps, read-only lines are dropped, and only th
   assert.equal(by('Free disk space on the recordings drive').kind, 'manual');
 });
 
-test('install and start with extra words are never run by Unravis (only the exact command is a known change)', () => {
+test('commands with extra words are never run by Unravis (only the exact command is a known change)', () => {
   assert.equal(D.actionForCommand('unravis-blackbox start --force'), undefined);
   assert.equal(D.actionForCommand('unravis-blackbox install-sql --x'), undefined);
+  assert.equal(D.actionForCommand('unravis-blackbox update --x'), undefined);
+  assert.equal(D.actionForCommand('unravis-blackbox apply --x'), undefined);
+  assert.equal(D.actionForCommand('unravis-blackbox enable-sql --x'), undefined);
   assert.equal(D.actionForCommand('unravis-blackbox start'), 'start-recorder');
+  assert.equal(D.actionForCommand('unravis-blackbox update'), 'update-recorder');
+  assert.equal(D.actionForCommand('unravis-blackbox apply'), 'apply-settings');
+  assert.equal(D.actionForCommand('unravis-blackbox enable-sql'), 'enable-sql');
+  assert.equal(D.actionForCommand('sc.exe config UnravisBlackbox start= auto'), 'repair-service');
+  assert.equal(D.actionForCommand('sc.exe failure UnravisBlackbox reset= 86400 actions= restart/5000/restart/15000/restart/60000'), 'repair-service');
+  assert.equal(D.actionForCommand('sc.exe failureflag UnravisBlackbox 1'), 'repair-service');
+  assert.equal(D.actionForCommand('sc.exe config UnravisBlackboxSql start= auto'), 'repair-sql-service');
+  assert.equal(D.actionForCommand('sc.exe failure UnravisBlackboxSql reset= 86400 actions= restart/5000/restart/15000/restart/60000'), 'repair-sql-service');
+  assert.equal(D.actionForCommand('sc.exe failureflag UnravisBlackboxSql 1'), 'repair-sql-service');
+  for (const bad of [
+    'sc.exe config OtherService start= auto',
+    'sc.exe config UnravisBlackbox start= disabled',
+    'sc.exe failure UnravisBlackbox reset= 86400 actions= restart/1000/restart/15000/restart/60000',
+    'sc.exe failure UnravisBlackboxSql reset= 60 actions= restart/5000/restart/15000/restart/60000',
+    'sc.exe failureflag UnravisBlackbox 0',
+    'sc.exe delete UnravisBlackbox',
+    'sc.exe delete UnravisBlackboxSql',
+    'sc.exe config UnravisBlackbox start= auto --extra'
+  ]) {
+    assert.equal(D.actionForCommand(bad), undefined, bad);
+  }
+  assert.equal(D.isFixAction('update-recorder'), true);
+  assert.equal(D.isFixAction('apply-settings'), true);
+  assert.equal(D.isFixAction('enable-sql'), true);
+  assert.equal(D.isFixAction('repair-service'), true);
+  assert.equal(D.isFixAction('repair-sql-service'), true);
+  assert.equal(D.isFixAction('unknown'), false);
+  const allActions = ['start-recorder', 'install-sql', 'set-sql-port', 'update-recorder', 'apply-settings', 'enable-sql', 'repair-service', 'repair-sql-service'];
+  assert.deepEqual(Object.keys(D.ACTION_CHECKS).sort(), allActions.sort());
+  for (const action of allActions) {
+    assert.ok(D.ACTION_CHECKS[action].length > 0, action);
+  }
 });
 
 test('the SQL list: the missing service gives port, add service, grant, turn on, in that order, and ticks as the checks move', () => {
@@ -312,6 +352,39 @@ test('the grant: "I ran it" with the reader still refusing reopens the step with
   assert.equal(grant.refused, true);
   assert.equal(grant.acked, false);
   assert.equal(plan.done[plan.steps.indexOf(grant)], false);
+});
+
+test('the grant: when sql-reader fails with turned-off, it stays unknown and does not flip an ack to refused', () => {
+  const mem = D.newSqlMemory();
+  const turnedOff = D.analyse(withChecks(chk('sql-service', 'fail', 'stopped', 'x', ['Run as administrator: unravis-blackbox enable-sql']), chk('sql-reader', 'fail', 'turned-off', 'SQL is off.'), chk('sql-port', 'ok')));
+  mem.ack = true;
+  const plan = D.sqlPlan(turnedOff, mem);
+  const grant = plan.steps.find((s) => s.key === 'sql:grant');
+  assert.equal(grant.unknown, true);
+  assert.equal(grant.acked, true);
+  assert.equal(grant.refused, false);
+  assert.equal(mem.ack, true);
+  assert.equal(mem.refused, false);
+});
+
+test('currentStep: a SQL plan skips done and unknown steps so the enable step is current', () => {
+  const steps = [
+    { key: 'sql:install', kind: 'fix', title: 'Add SQL service', admin: true },
+    { key: 'sql:grant', kind: 'grant', title: 'Run grant', admin: false, unknown: true },
+    { key: 'sql:enable', kind: 'fix', title: 'Turn SQL on', admin: true }
+  ];
+  assert.equal(D.currentStep(steps, [true, false, false]), 2);
+  assert.equal(D.currentStep(steps, [true, true, true]), 3);
+  assert.equal(D.currentStep(steps, undefined, { 'sql:install': { outcome: 'done' } }), 1);
+});
+
+test('port step title uses DOC.portTitle in parseStep and sqlPlan', () => {
+  const parsed = D.parseStep('Run as administrator: unravis-blackbox config set probe.port <the port SQL Server listens on>', 'sql:port');
+  assert.equal(parsed.title, W.DOC.portTitle);
+  const two = withChecks(chk('sql-service', 'fail', 'stopped', 'x', ['Run as administrator: unravis-blackbox enable-sql']), chk('sql-reader', 'skipped', 'stopped', 'x'),
+    chk('sql-port', 'fail', 'port-not-set', 'probe.port is not set.', ['Run as administrator: unravis-blackbox config set probe.port <the port SQL Server listens on>']));
+  const plan = D.sqlPlan(D.analyse(two), D.newSqlMemory());
+  assert.equal(plan.steps.find((s) => s.key === 'sql:port').title, W.DOC.portTitle);
 });
 
 /* ---------------------------------------------------------------- which checks to ask again */

@@ -107,8 +107,8 @@ func TestHelperGetsTheHashOfTheSettingsFile(t *testing.T) {
 	}
 }
 
-// SEC-FIX-15: a pin mismatch stops install and apply, but never stops or removes
-// a Blackbox that is already there.
+// SEC-FIX-15: a pin mismatch stops install, apply, update and start, but never
+// stops or removes a Blackbox that is already there.
 func TestGuardRefusalBlocksOnlyInstallAndApply(t *testing.T) {
 	refuse := func(string) (func(), error) { return nil, errHelperRefused }
 	ans := `{"ok":true,"readKey":"ubk-TESTKEY","service":"UnravisBlackbox","port":7788,"name":"web-b","restarted":true,"serviceRemoved":true}`
@@ -121,7 +121,7 @@ func TestGuardRefusalBlocksOnlyInstallAndApply(t *testing.T) {
 		{"apply", func(tp *ThisPC) error { _, err := tp.Apply(t.Context(), packCfg()); return err }, true},
 		{"update", func(tp *ThisPC) error { _, err := tp.Update(t.Context()); return err }, true},
 		{"stop", func(tp *ThisPC) error { return tp.Stop(t.Context()) }, false},
-		{"start", func(tp *ThisPC) error { return tp.Start(t.Context()) }, false},
+		{"start", func(tp *ThisPC) error { return tp.Start(t.Context()) }, true},
 		{"remove", func(tp *ThisPC) error { _, err := tp.Remove(t.Context(), "web-b", false, ""); return err }, false},
 	}
 	for _, c := range cases {

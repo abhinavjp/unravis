@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -38,6 +39,12 @@ const (
 	OpUpdate Op = "update"
 	// OpSQLSetup installs the SQL service when needed, saves the SQL login (or goes back to Windows sign-in) and can start the service.
 	OpSQLSetup Op = "setup-sql"
+	// OpEnableSQL clears the persisted off latch and starts and health-checks the installed SQL reader service.
+	OpEnableSQL Op = "enable-sql"
+	// OpRepairService sets the host recorder service to start automatically and restart after a failure.
+	OpRepairService Op = "repair-service"
+	// OpRepairSQLService sets the SQL reader service to start automatically and restart after a failure.
+	OpRepairSQLService Op = "repair-sql-service"
 	// OpClearSQLLogin deletes the saved SQL login.
 	OpClearSQLLogin Op = "clear-sql-login"
 	// OpSetRedisPassword tests a Redis password the key keeper holds and saves it sealed; OpClearRedisPassword deletes the saved one.
@@ -53,15 +60,16 @@ const (
 func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 
 // NeedsGuard says whether the program is checked against the pinned build before
-// the permission prompt. Only install and apply fail closed: they put new
-// settings and a new service in place. Start, stop and remove never need the
-// check to pass, so a Blackbox that was installed by another version can always
+// the permission prompt. Install, apply and start fail closed: install and apply
+// put new settings and a new service in place, and without the guard start would
+// run whatever program sits at the given path elevated. Stop, remove and snapshot
+// stay unguarded, so a Blackbox that was installed by another version can always
 // be stopped and removed (SEC-FIX-15).
 //
 // Update fails closed as well: it copies the program that is about to run into
 // Program Files, so that program must be the pinned build.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpUpdate || o == OpSQLSetup || o == OpSetRedisPassword || o == OpSetMongoCredentials
+	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpSetRedisPassword || o == OpSetMongoCredentials
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -101,6 +109,7 @@ func WithWindowsPermissionObserver(ctx context.Context, observe func(bool)) cont
 type HelperRequest struct {
 	Op               Op
 	Config           Config // install, apply and snapshot (snapshot reads the installed copy)
+	KeepSettings     bool   // apply: refuse unless the installed settings still match Config
 	DeleteRecordings bool   // remove
 	ConfirmName      string // remove with DeleteRecordings: the name, typed
 
@@ -172,6 +181,8 @@ type HelperAnswer struct {
 	LoginSavedAt string `json:"loginSavedAt"`
 	// SQLSettingsUnlocked is apply's BL-139 warning (ApplyResult).
 	SQLSettingsUnlocked bool   `json:"sqlSettingsUnlocked"`
+	StartChanged        bool   `json:"startChanged"`
+	RecoveryChanged     bool   `json:"recoveryChanged"`
 	Updated             bool   `json:"updated"`
 	WasRunning          bool   `json:"wasRunning"`
 	OldHash             string `json:"oldHash"`
@@ -232,6 +243,9 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 	switch req.Op {
 	case OpInstall, OpApply:
 		args = append(args, "--config", cfgPath)
+		if req.Op == OpApply && req.KeepSettings {
+			args = append(args, "--keep-settings")
+		}
 	case OpSQLSetup:
 		switch {
 		case req.SQLWindows:
@@ -284,6 +298,8 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 		if req.DeleteRecordings {
 			args = append(args, "--delete-recordings", "--confirm-name", req.ConfirmName)
 		}
+	case OpEnableSQL, OpRepairService, OpRepairSQLService:
+		// No extra flags: nothing from the caller reaches the command line.
 	}
 	return args
 }
@@ -396,6 +412,15 @@ func (t *ThisPC) check() error {
 func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error) {
 	if err := t.check(); err != nil {
 		return HelperAnswer{}, err
+	}
+	if req.Op == OpEnableSQL && !reflect.DeepEqual(req, HelperRequest{Op: OpEnableSQL}) {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "enable-sql takes no extra settings."}
+	}
+	if req.Op == OpRepairService && !reflect.DeepEqual(req, HelperRequest{Op: OpRepairService}) {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "repair-service takes no extra settings."}
+	}
+	if req.Op == OpRepairSQLService && !reflect.DeepEqual(req, HelperRequest{Op: OpRepairSQLService}) {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "repair-sql-service takes no extra settings."}
 	}
 	if req.DeleteRecordings && (req.ConfirmName == "" || req.ConfirmName != req.Config.Name) {
 		// Caught here so a typo never costs a permission prompt.
@@ -595,6 +620,44 @@ func (t *ThisPC) SetupSQL(ctx context.Context, loginFile, loginSHA string, windo
 	return SQLSetupOutcome{Warnings: a.Warnings, Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
 }
 
+// EnableSQL clears the persisted off latch and starts and health-checks the
+// already installed SQL reader service. It never installs the service, never
+// touches a saved SQL login, and never runs SQL or the grant.
+func (t *ThisPC) EnableSQL(ctx context.Context) (SQLSetupOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpEnableSQL})
+	if err != nil {
+		return SQLSetupOutcome{}, err
+	}
+	return SQLSetupOutcome{Started: a.Started, Warnings: a.Warnings}, nil
+}
+
+// RepairOutcome says what a service repair changed.
+type RepairOutcome struct {
+	StartChanged    bool
+	RecoveryChanged bool
+}
+
+// RepairService sets the host recorder service to start automatically and restart
+// after a failure. It does not change any other field and does not start or stop it.
+func (t *ThisPC) RepairService(ctx context.Context) (RepairOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpRepairService})
+	if err != nil {
+		return RepairOutcome{}, err
+	}
+	return RepairOutcome{StartChanged: a.StartChanged, RecoveryChanged: a.RecoveryChanged}, nil
+}
+
+// RepairSQLService sets the SQL reader service to start automatically and restart
+// after a failure. It does not change any other field, does not start or stop it,
+// and leaves SQL settings, locks and install record untouched.
+func (t *ThisPC) RepairSQLService(ctx context.Context) (RepairOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpRepairSQLService})
+	if err != nil {
+		return RepairOutcome{}, err
+	}
+	return RepairOutcome{StartChanged: a.StartChanged, RecoveryChanged: a.RecoveryChanged}, nil
+}
+
 // ClearSQLLogin deletes the saved SQL login. The SQL service goes back to Windows sign-in at its next start.
 func (t *ThisPC) ClearSQLLogin(ctx context.Context) error {
 	_, err := t.do(ctx, HelperRequest{Op: OpClearSQLLogin})
@@ -771,6 +834,13 @@ func (t *ThisPC) Stop(ctx context.Context) error {
 // be put back after the save (BL-139).
 func (t *ThisPC) Apply(ctx context.Context, cfg Config) (ApplyOutcome, error) {
 	a, err := t.do(ctx, HelperRequest{Op: OpApply, Config: cfg})
+	return ApplyOutcome{Restarted: a.Restarted, SQLSettingsUnlocked: a.SQLSettingsUnlocked}, err
+}
+
+// ApplyKeep is Apply with --keep-settings, so the helper refuses unless the
+// installed settings still match cfg.
+func (t *ThisPC) ApplyKeep(ctx context.Context, cfg Config) (ApplyOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpApply, Config: cfg, KeepSettings: true})
 	return ApplyOutcome{Restarted: a.Restarted, SQLSettingsUnlocked: a.SQLSettingsUnlocked}, err
 }
 

@@ -67,3 +67,18 @@ test('packets: missing ledger, empty ledger, incomplete rows, unknown lapse and 
 test('packets: path defaults from the attestation path', () => {
   assert.throws(() => checkPackets({ slug: 'z', attestation: 'nowhere/z.attest.json' }), /nowhere\/z\.packets\.json/);
 });
+test('registry: the doctor journey is its own screen and every doctor file is in its own globs', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const registry = JSON.parse(readFileSync('docs/prototypes/registry.json', 'utf8'));
+  const doctor = registry.screens.find((s) => s.slug === 'blackbox-doctor-journey');
+  assert.ok(doctor, 'blackbox-doctor-journey is registered');
+  for (const key of ['prototype', 'contract']) assert.ok(existsSync(doctor[key]), key + ' exists');
+  assert.equal(doctor.attestation, 'docs/prototypes/fidelity/blackbox-doctor-journey.attest.json');
+  const files = execFileSync('git', ['ls-files', '-z', 'web/src'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  const doctorFiles = files.filter((p) => /^web\/src\/(components\/BlackboxDoctor[^/]*\.svelte|lib\/blackboxDoctor[^/]*\.ts|lib\/copy\/blackboxDoctorCopy\.ts)$/.test(p));
+  assert.ok(doctorFiles.length >= 11, 'the doctor files are found');
+  // Taking a doctor file out of the screen's own globs (even while the wider blackbox-status globs still match it) fails here.
+  for (const file of doctorFiles) assert.ok(doctor.builtGlobs.some((glob) => matches(file, glob)), file + ' is in the doctor screen builtGlobs');
+  for (const glob of doctor.builtGlobs) assert.ok(files.some((p) => matches(p, glob)), glob + ' matches a file');
+});

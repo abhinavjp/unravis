@@ -34,7 +34,7 @@ export const DOC = {
     blocked: { say: 'The Blackbox program on this PC could not be verified, so the check was not run.', next: 'Reinstall the Blackbox from the Blackbox screen.' },
     timeout: { say: 'The check did not finish in time.', next: 'Wait a minute and try again. If it keeps happening, let Unravis run the full check with Windows approval.' },
     unreadable: { say: 'The check did not answer in a form this app understands.', next: 'Update the Blackbox on this PC from the Blackbox screen and try again.' },
-    rate: { say: 'Too many tries in a minute.', next: 'Wait a minute and try again. Unravis keeps checking by itself once the minute is over.' },
+    rate: { say: 'Too many tries in a minute.', next: 'Wait a minute and try again.' },
     network: { say: 'Unravis could not be reached, so the check did not run.', next: 'Check that Unravis is still running on this PC, then try again.' },
     session: { say: 'This page lost its link to Unravis.', next: 'Open Unravis again from the link it printed when it started.' },
     other: { say: 'The check could not be done.', next: 'Try again in a minute. If it keeps happening, let Unravis run the full check with Windows approval.' }
@@ -121,7 +121,7 @@ export const DOC = {
     timedOut: 'The change did not finish in time. It may or may not have happened. The check below shows which.',
     timedOutNext: 'Press Check now to find out before you try again.',
     refused: 'Windows ran it, but the change was refused (for example by security software). Nothing changed.',
-    refusedNext: 'Press Try again. If it keeps being refused, give the command below to an administrator.',
+    refusedNext: 'Or open the copy option below.',
     busy: 'Another change to the Blackbox on this PC is still running. Nothing was started.',
     busyNext: 'Let it finish, then press the button again.',
     network: 'Unravis could not be reached. It is not known if the change ran.',

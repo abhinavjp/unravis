@@ -11,7 +11,7 @@ export const FORM = {
   server: 'Server name',
   serverHint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.',
   auth: 'Authentication',
-  auths: [['sql', 'SQL Server Authentication'], ['windows', 'Windows Authentication']] as const,
+  auths: [['windows', 'Windows Authentication'], ['sql', 'SQL Server Authentication']] as const,
   windows: 'The recorder signs in with its own Windows login. There is no password to keep.',
   encrypt: 'Encrypt',
   encryption: [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']] as const,

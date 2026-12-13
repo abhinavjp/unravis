@@ -1,0 +1,13 @@
+{
+  "slug": "blackbox-doctor-journey",
+  "packets": [
+    { "id": "P-gate-and-first-alignment", "what": "gate registration and the first ~25 built-screen alignments (98597247f, 458123358)", "lapse": "D-2026-12-12-1", "hubReviewJob": 107111 },
+    { "id": "P-update-apply", "what": "Ask Windows for update-recorder and apply-settings", "hubJob": 107094 },
+    { "id": "P-enable-sql", "what": "Ask Windows for enable-sql", "hubJob": 107095 },
+    { "id": "P-review-fixes-1", "what": "fixes after the first security review (keep-settings, start guard, cooldown, unreadable state)", "hubJob": 107096 },
+    { "id": "P-repair-service", "what": "Ask Windows for repair-service and repair-sql-service", "hubJob": 107097 },
+    { "id": "P-gate-simulator", "what": "gate simulator and fixtures for all eight fixes", "hubJob": 107098 },
+    { "id": "P-review-fixes-2", "what": "fixes after the second security review (answer file, restart right, Disabled only, settings compare, apply block, cooldown after lock)", "hubJob": 107099 },
+    { "id": "P-visual-fixes", "what": "four visual fixes, Windows-first sign-in order, review nits", "hubJob": 107101 }
+  ]
+}

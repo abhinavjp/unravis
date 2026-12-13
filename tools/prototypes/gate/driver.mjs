@@ -40,7 +40,8 @@ function byName(scope, step) {
   if (step.role === 'summary') {
     // Playwright has no "summary" role selector. Chromium exposes the
     // native disclosure as DisclosureTriangle.
-    const escaped = step.name.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+    // A count or an icon beside the words (a fold named "Fine 4") may or may not have a space in the markup, so a space in the name may be no space in the text.
+    const escaped = step.name.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');
     return scope.locator('summary').and(scope.getByText(new RegExp('^\\s*' + escaped + '\\s*$')));
   }
   return scope.getByRole(step.role, exact);
@@ -107,9 +108,11 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
           return true;
         })) throw new Error('Control is actionable');
       } else if (step.action === 'fill') {
-        await item.fill(step.value, { timeout });
+        // The same box is used for both steps: a box whose own label follows what is typed (the SQL port box says "Found 1655" only while it holds 1655) is not found by its old name after typing.
+        const box = await item.elementHandle({ timeout });
+        await box.fill(step.value, { timeout });
         // A person leaves the box after typing, so the change is committed (fill alone only fires input).
-        await item.dispatchEvent('change', undefined, { timeout });
+        await box.dispatchEvent('change', undefined, { timeout });
       } else if (step.action === 'select') {
         await item.waitFor({ state: 'attached', timeout });
         const optionIndex = await item.evaluate((option) => option.index, undefined, { timeout });
