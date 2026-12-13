@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-13T18:29:52.315Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:da9fdea"
+          ],
+          "rev": "da9fdea976710f91790eb984fab7f2947d81c819",
+          "at": "2026-12-13T18:30:00.633Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:da9fdea"
+          ],
+          "rev": "da9fdea976710f91790eb984fab7f2947d81c819",
+          "at": "2026-12-13T18:31:33.498Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T18:31:33.498Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/servers-pull-cli\",\"thread\":null,\"backlog\":[\"BL-955\"]}"
+    },
+    {
+      "at": "2026-12-13T18:30:00.633Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:31:33.498Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
