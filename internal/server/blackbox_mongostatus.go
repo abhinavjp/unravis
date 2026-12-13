@@ -8,6 +8,7 @@ import (
 
 	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/statuscards"
 )
 
 // The recorder's own Mongo state, as `unravis-blackbox mongo-status --json` prints it. Nothing the program says is shown as it came:
@@ -84,7 +85,7 @@ func (b *blackboxHub) fillMongo(ctx context.Context, t *bbThisPC) {
 	t.MongoVersion = min(max(doc.Mongo.Version, 0), 999)
 	t.MongoReplicaSet, t.MongoHasCredential, t.MongoWide = doc.Mongo.ReplicaSet, doc.Mongo.HasCredential, doc.Mongo.Wide
 	if t.MongoHasCredential && doc.Mongo.AcceptedRemote && bbmongo.ValidPinnedAddress(doc.Mongo.AcceptedRemoteAddress) {
-		t.MongoAcceptedRemote, t.MongoAcceptedRemoteAddress = true, doc.Mongo.AcceptedRemoteAddress
+		t.MongoAcceptedRemote = b.mongoAcceptedRemote(doc.Mongo.AcceptedRemoteAddress, doc.Mongo.CredentialSavedAt)
 	}
 	t.MongoLastOK = w.LastOK
 	// The user name this app saved is shown only while the recorder's saved-at time still equals the one in the record.
@@ -97,6 +98,24 @@ func (b *blackboxHub) fillMongo(ctx context.Context, t *bbThisPC) {
 		t.MongoShowScript = true
 		t.MongoAclScript = capRunes(doc.AclScript, bbMongoScriptMax)
 	}
+}
+
+// mongoAcceptedRemote builds the BL-1040 field. The date is the recorder's saved-at time for the sealed login, which is the same write
+// that holds the pin; the administrators-only audit history is not read, because this app does not run elevated. The encryption mode is
+// the one this app recorded when it saved the login, shown only while that record's saved-at time still equals the recorder's. A date
+// or mode that cannot be shown is left out, never guessed.
+func (b *blackboxHub) mongoAcceptedRemote(address, savedAt string) *statuscards.MongoAcceptedRemote {
+	out := &statuscards.MongoAcceptedRemote{Address: address}
+	if ts, err := time.Parse(time.RFC3339, savedAt); err == nil && !ts.IsZero() && !ts.After(b.now().Add(5*time.Minute)) {
+		u := ts.UTC()
+		out.AcceptedAt = &u
+		if b.setup != nil {
+			if rec := b.setup.read(); bbmongo.ValidTLSMode(rec.MongoTLSMode) && rec.MongoTLSMode != "" && sameSecond(rec.MongoSavedAt, savedAt) {
+				out.TLSMode = rec.MongoTLSMode
+			}
+		}
+	}
+	return out
 }
 
 // mongoCredentialSavedAt asks the recorder (fresh, not the short reuse) when its Mongo login was sealed. Zero when the recorder cannot be
@@ -127,7 +146,7 @@ func (t *bbThisPC) mongoUnknown() {
 	t.MongoShowScript, t.MongoAclScript, t.MongoVersion = false, "", 0
 	t.MongoReplicaSet, t.MongoHasCredential, t.MongoWide, t.MongoLastOK = false, false, false, nil
 	t.MongoUser = ""
-	t.MongoAcceptedRemote, t.MongoAcceptedRemoteAddress = false, ""
+	t.MongoAcceptedRemote = nil
 }
 
 // bbMongoCheck is "Check again" for Mongo: it asks the recorder afresh, without the short reuse, and answers the this-PC block.

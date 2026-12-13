@@ -11,6 +11,12 @@ const short = (value) => {
 };
 const fieldKey = (control) => control.scriptKey ?? control.name;
 
+/** The depth limit for one fixture: the default, raised (never lowered) by the gate's hook `depthFor(fixture)` for a family of fixtures whose longest honest path is deeper. A cap that is still hit is still reported. */
+export function depthFor(gate, fixture, maxDepth = depthLimit) {
+  const raised = Number(gate.hooks.depthFor?.(fixture));
+  return Number.isInteger(raised) && raised > maxDepth ? raised : maxDepth;
+}
+
 export function crawlKey(fixture, path = []) {
   const entries = Object.entries(fixture).filter(([key]) => key !== 'theme').sort(([a], [b]) => a.localeCompare(b));
   return digest({ fixture: Object.fromEntries(entries), path }).slice(0, 24);
@@ -50,7 +56,8 @@ function formEdges(screen, fields, gate) {
   return { edges, unfilled };
 }
 
-async function crawl(browser, gate, fixture, { maxDepth, maxNodes, progress }) {
+async function crawl(browser, gate, fixture, { maxDepth: defaultDepth, maxNodes, progress }) {
+  const maxDepth = depthFor(gate, fixture, defaultDepth);
   const settings = { ...fixture, theme: baseline.theme };
   let context;
   let page;

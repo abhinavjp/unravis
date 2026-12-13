@@ -253,7 +253,7 @@ export const BB_TEXT = {
   whatToRecord: 'What to record',
   recordCounters: 'Processor, memory, disk, network',
   recordCountersNote: 'Always on.',
-  recordProcesses: 'Process list: the top 10 by processor and top 5 by memory, plus any you watch',
+  recordProcesses: 'Process list: the busiest programs, plus any you watch. Choose how many in What to record.',
   recordLogs: 'IIS log catalogue: names, sizes and times of the newest log files, never their content',
   recordCopyLogs: 'Log copies in a snapshot: copy the log files of the incident hour when a snapshot is taken',
   probeNote: 'The SQL Server probe is not part of this release.',

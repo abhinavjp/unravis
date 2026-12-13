@@ -190,7 +190,12 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               restarting object. With no --folder given and the app not running,
               nothing extra is printed. When the recorder is stopped or not
               installed, the answer ends with a "Next:" line (and --json has a
-              next field) saying what to do. Options: --folder <dir> --json`,
+              next field) saying what to do. If the service was deleted while
+              still running, --json sets markedForDelete and "Next:" says to
+              stop it with net stop and reinstall. When the recorder is stopped and
+              the manifest records when the latest run ended, --json also
+              carries stoppedAt and stoppedReason and the Next line names the
+              time and reason. Options: --folder <dir> --json`,
 	"doctor": `  doctor      Read-only: check every dependency of the recorder on this machine
               (elevation, services, recording, settings, SQL service/reader/port/record,
               Mongo, Redis, program folder rights, leftovers) and print the real

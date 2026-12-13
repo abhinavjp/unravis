@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { restartGate } from '../lib/blackboxRestartGate.svelte';
+  import RestartWhy from './BlackboxRestartWhy.svelte';
   import { tick, untrack } from 'svelte';
   import { blackboxApi, refusalText, type Settings } from '../lib/blackbox';
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
@@ -93,8 +95,9 @@
     </details>
     <p class="hint">{T.cost}</p>
     <div class="cap-actions">
-      <button type="button" class="btn primary" data-act="cap-save" data-key="cap-save" disabled={busy} onclick={save}>{DETAIL.save}</button>
+      <button type="button" class="btn primary" data-act="cap-save" data-key="cap-save" disabled={busy || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-keep' : undefined} onclick={save}>{DETAIL.saveRestart}</button>
       <span class="cap-status" class:bad class:good={!bad && !!status} id="cap-status" role="status">{status}</span>
+      <RestartWhy id="rst-why-keep" />
     </div>
   </div>
 </details>

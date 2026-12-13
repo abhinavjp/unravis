@@ -12,7 +12,7 @@
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
     PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
-    alignedRequest, presetWindow, readSeriesAnswer, seriesTitle, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
+    alignedRequest, presetWindow, readSeriesAnswer, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
@@ -184,14 +184,14 @@
       return answer.processes.map((p) => ({ key: 'proc:' + p.name, title: p.name, unit, points: p[procMetric] })).filter((d) => d.points.length);
     }
     const byKey = new Map(answer.lines.map((l) => [l.key, l]));
-    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: seriesTitle(l.key), unit: seriesUnit(l.key, l.unit), points: l.points }));
+    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
   });
   const strips = $derived(unitStrips(drawn.map((d) => d.key), drawn.map((d) => ({ key: d.key, group: '', label: '', unit: d.unit, points: [] }))));
   const groups = $derived(answer ? pickerGroups(answer.lines) : []);
   const shownGroups = $derived.by(() => {
     const q = search.trim().toLowerCase();
     if (!q) return groups;
-    return groups.map((g) => ({ ...g, lines: g.lines.filter((l) => (seriesTitle(l.key) + ' ' + l.key + ' ' + g.title).toLowerCase().includes(q)) })).filter((g) => g.lines.length);
+    return groups.map((g) => ({ ...g, lines: g.lines.filter((l) => ((siteLabel(l) ?? '') + ' ' + lineTitle(l) + ' ' + l.key + ' ' + g.title).toLowerCase().includes(q)) })).filter((g) => g.lines.length);
   });
   const sqlNoteText = $derived(answer && answer.samples > 0 ? sqlNote(answer.sql) : null);
   const notRead = $derived((answer?.groups ?? []).map((c) => ({ c, note: answer && answer.samples > 0 ? coverNote(c) : null })).filter((x) => x.note));
@@ -205,6 +205,7 @@
     for (const s of strips) s.keys.forEach((k, j) => out.set(k, { color: p.series[j % n], dash: j < n ? 'solid' : j < 2 * n ? 'dashed' : 'dotted' }));
     return out;
   });
+  const fullTitle = (key: string, shown: string): string => { const l = lineByKey.get(key); return (l && siteLabel(l)) || shown; };
   const legends = $derived(strips.map((s) => {
     const names = s.keys.map((k) => ({ key: k, title: drawn.find((d) => d.key === k)?.title ?? k, c: colourOf.get(k) }));
     return { unit: s.unit, shown: names.slice(0, 4), more: Math.max(0, names.length - 4) };
@@ -298,7 +299,7 @@
   const allGroups = $derived.by(() => {
     if (view !== 'everything' || !answer) return [];
     const q = everySearch.trim().toLowerCase();
-    return pickerGroups(answer.lines).map((g) => ({ ...g, lines: q ? g.lines.filter((l) => (seriesTitle(l.key) + ' ' + l.key).toLowerCase().includes(q)) : g.lines })).filter((g) => g.lines.length);
+    return pickerGroups(answer.lines).map((g) => ({ ...g, lines: q ? g.lines.filter((l) => ((siteLabel(l) ?? '') + ' ' + lineTitle(l) + ' ' + l.key).toLowerCase().includes(q)) : g.lines })).filter((g) => g.lines.length);
   });
   const whenText = (ms: number | null | undefined) => ms == null ? '' : chartTime(ms, timeZone.zone, { seconds: false });
   const clock = (ms: number) => chartTime(ms, timeZone.zone, { seconds: false, zone: false, date: false });
@@ -551,10 +552,10 @@
                 <summary>{g.title} <span class="bbc-count">{g.lines.length}</span></summary>
                 {#each g.lines as l (l.key)}
                   {@const c = colourOf.get(l.key)}
-                  <label class="bbc-pick" title={meaningOf(l.key, l.unit)}>
+                  <label class="bbc-pick" title={siteLabel(l) ?? meaningOf(l.key, l.unit)}>
                     <input type="checkbox" checked={keys.includes(l.key)} onchange={() => toggle(l.key)} />
                     <span class="bbc-swatch {c?.dash ?? 'solid'}" style:--sw={c?.color ?? 'transparent'} aria-hidden="true"></span>
-                    <span>{seriesTitle(l.key)}</span>
+                    <span>{lineTitle(l)}</span>
                   </label>
                 {/each}
               </details>
@@ -605,7 +606,7 @@
             <div class="bbc-legends" aria-hidden="true">
               {#each legends as lg, i (lg.unit)}
                 <ul class="bbc-legend" style:top={(TOP + i * (STRIP_H + GAP) - 24) + 'px'} style:left={LEFT + 'px'}>
-                  {#each lg.shown as n (n.key)}<li><span class="bbc-swatch {n.c?.dash ?? 'solid'}" style:--sw={n.c?.color ?? 'transparent'}></span><span class="bbc-lgt" title={n.title}>{n.title}</span></li>{/each}
+                  {#each lg.shown as n (n.key)}<li><span class="bbc-swatch {n.c?.dash ?? 'solid'}" style:--sw={n.c?.color ?? 'transparent'}></span><span class="bbc-lgt" title={fullTitle(n.key, n.title)}>{n.title}</span></li>{/each}
                   {#if lg.more}<li class="bbc-legend-more">{T.legendMore(lg.more)}</li>{/if}
                 </ul>
               {/each}
@@ -813,7 +814,7 @@
                         {@const u = seriesUnit(l.key, l.unit)}
                         {@const f = lineFigures(l.points)}
                         <tr>
-                          <th scope="row">{seriesTitle(l.key)}</th>
+                          <th scope="row" title={siteLabel(l) ?? undefined}>{lineTitle(l)}</th>
                           <td class="num" data-label={T.last}>{formatValue(u, f.last)}</td><td class="num" data-label={T.average}>{formatValue(u, f.avg)}</td><td class="num" data-label={T.highest}>{formatValue(u, f.max)}</td>
                           <td><svg class="bbc-spark" viewBox="0 0 80 18" aria-hidden="true"><path d={shapePath(l.points)} /></svg></td>
                           <td class="bbc-mean">{meaningOf(l.key, l.unit)}</td>

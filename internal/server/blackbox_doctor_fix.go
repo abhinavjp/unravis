@@ -262,6 +262,9 @@ func (b *blackboxHub) sqlInstallBlock(ctx context.Context) string {
 			continue
 		}
 		found = true
+		if c.Reason == blackbox.DoctorReasonMarkedForDelete {
+			return "marked-for-delete"
+		}
 		if c.Reason != blackbox.DoctorReasonNotInstalled && c.Reason != blackbox.DoctorReasonNotConfigured {
 			return "sql-already-installed"
 		}
@@ -316,6 +319,9 @@ func (b *blackboxHub) enableSQLBlock(ctx context.Context) string {
 	if svc.Reason == blackbox.DoctorReasonNotInstalled || svc.Reason == blackbox.DoctorReasonNotConfigured {
 		return "sql-not-installed"
 	}
+	if svc.Reason == blackbox.DoctorReasonMarkedForDelete {
+		return "marked-for-delete"
+	}
 	if svc.State == string(blackbox.DoctorOK) && (reader == nil || reader.State == string(blackbox.DoctorOK)) {
 		return "sql-already-running"
 	}
@@ -348,6 +354,9 @@ func (b *blackboxHub) installedBlock(ctx context.Context) string {
 		}
 		if c.Reason == blackbox.DoctorReasonStateUnreadable || c.Reason == blackbox.DoctorReasonTimedOut {
 			return "state-unknown"
+		}
+		if c.Reason == blackbox.DoctorReasonMarkedForDelete {
+			return "marked-for-delete"
 		}
 		return ""
 	}
@@ -390,6 +399,9 @@ func (b *blackboxHub) applyBlock(ctx context.Context) string {
 	if host.Reason == blackbox.DoctorReasonStateUnreadable || host.Reason == blackbox.DoctorReasonTimedOut {
 		return "state-unknown"
 	}
+	if host.Reason == blackbox.DoctorReasonMarkedForDelete {
+		return "marked-for-delete"
+	}
 	if settings != nil {
 		switch settings.Reason {
 		case blackbox.DoctorReasonMissing, blackbox.DoctorReasonInvalid, blackbox.DoctorReasonUnreadable, blackbox.DoctorReasonNewerFormat:
@@ -428,6 +440,8 @@ func (b *blackboxHub) repairBlock(ctx context.Context, checkID string) string {
 			return ""
 		case blackbox.DoctorReasonNotInstalled:
 			return "not-installed"
+		case blackbox.DoctorReasonMarkedForDelete:
+			return "marked-for-delete"
 		case blackbox.DoctorReasonStateUnreadable, blackbox.DoctorReasonTimedOut:
 			return "state-unknown"
 		default:

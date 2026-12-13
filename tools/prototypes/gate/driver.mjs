@@ -5,6 +5,9 @@ import { aliasStep } from './deviations.mjs';
 const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
 // A built control may need a moment on a busy test PC (the capture lanes run side by side), so it is waited for longer than a person would notice.
 const timeout = 4000;
+// First line of an error message, never empty: callers test failure text by truthiness.
+export const entryFailureText = (error, fallback = 'the built page did not reach its entry step') => String(error?.message ?? '').split('\n')[0] || fallback;
+
 const pageLost = (error) => /target crashed|(?:page|context|browser|target|session)(?: has been| is)? closed/i.test(error.message);
 
 // Windows can run out of socket buffers while many pages load at once: that is the test PC, so such a load is tried again after a pause.
@@ -82,7 +85,7 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
     if (response && !response.ok()) throw new Error('Built app navigation returned HTTP ' + response.status());
     try { await hooks.openBuilt?.(page, fixture); } catch (error) {
       if (pageLost(error)) throw error;
-      return { entryFailure: error.message.split('\n')[0], unreproducible: await hooks.unreproducible?.(fixture, steps) };
+      return { entryFailure: entryFailureText(error), unreproducible: await hooks.unreproducible?.(fixture, steps) };
     }
   }
   const unreproducible = side === 'built' ? await hooks.unreproducible?.(fixture, steps) : undefined;
@@ -134,7 +137,7 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
         unreproducible, aliases,
         missing: index + 1,
         message: 'MISSING at step ' + (index + 1) + ': ' + step.role + ' "' + step.name + '"',
-        reason: error.message.split('\n')[0]
+        reason: entryFailureText(error, 'the step failed without a message')
       };
     }
   }

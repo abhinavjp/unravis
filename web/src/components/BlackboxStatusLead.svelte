@@ -6,7 +6,7 @@
   import Chip from './BlackboxStatusChip.svelte';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
 
-  let { card, host, mode, checked, chip }: { card: AreaCard; host: string; mode: Mode; checked?: Checked; chip?: { tone: Tone; word: string } } = $props();
+  let { card, host, mode, checked, chip }: { card: AreaCard; host: string; mode: Mode; checked?: Checked; chip?: { tone: Tone | 'busy'; word: string } } = $props();
   let help = $state(false);
   const words = $derived(card.id === 'recorder' ? T.help.recorder(host) : T.help[card.id] + (card.id === 'redis' || card.id === 'mongo' ? (mode === 'setup' ? ' ' + T.unused : '') + ' ' + APPROVAL.help : ''));
 </script>

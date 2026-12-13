@@ -9,8 +9,9 @@ import { pathToFileURL } from 'node:url';
 import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
-import { withPageRetry } from './gate/driver.mjs';
-import { crawlKey } from './gate/enumerate.mjs';
+import { captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
+import { entryFailureText, runPath, withPageRetry } from './gate/driver.mjs';
+import { crawlKey, depthFor, depthLimit } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
 import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
   seedVerdicts, stateReusable, stateSeal, captureCodeHash, captureView, takeReused, withoutApprovals } from './gate/incremental.mjs';
@@ -18,7 +19,10 @@ import { safeShot } from './gate/runtime.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
+import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
+import { coverDeviations } from './gate/deviations.mjs';
+import { deviations as blackboxDeviations } from './gates/blackbox-status/deviations.mjs';
 
 const protoPath = 'tools/prototypes/testdata/gate-dialog.html';
 const gate = {
@@ -108,6 +112,48 @@ test('crawl keys ignore theme and fixture property order', () => {
     crawlKey({ theme: 'light', data: 'real', who: 'pc' }, steps));
   assert.notEqual(crawlKey({ who: 'other', data: 'real' }, steps), crawlKey({ who: 'pc', data: 'real' }, steps));
   assert.notEqual(crawlKey({ who: 'pc', data: 'real' }), crawlKey({ who: 'pc', data: 'real' }, steps));
+});
+
+test('Encryption fields have form scripts with valid, invalid and empty cases keyed to their ids', () => {
+  const scripts = blackboxHooks.formScripts;
+  for (const [key, label] of [['r-sn', 'Redis server name'], ['r-ca', 'Redis CA path'], ['m-ca', 'MongoDB CA path']]) {
+    const found = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, key));
+    assert.equal(found.length, 1, label + ' has exactly one script');
+    const { cases } = found[0];
+    assert.ok(cases.valid[key], label + ' valid is a value');
+    assert.ok(cases.invalid[key] && cases.invalid[key] !== cases.valid[key], label + ' invalid differs from valid');
+    assert.equal(cases.empty[key], '', label + ' empty is empty');
+  }
+  const [redis] = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, 'r-sn'));
+  assert.deepEqual(Object.keys(redis.cases.empty).sort(), ['r-ca', 'r-sn']);
+  const [mongo] = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, 'm-ca'));
+  assert.deepEqual(Object.keys(mongo.cases.empty), ['m-ca']);
+  // A key that is in no script is what the gate reports as "No form script fills this field".
+  const keys = new Set(scripts.flatMap(({ cases }) => Object.values(cases).flatMap(Object.keys)));
+  for (const key of ['r-port', 'r-usr', 'r-pw', 'm-uri', 'm-usr', 'm-pw', 'm-auth', 'r-sn', 'r-ca', 'm-ca']) assert.ok(keys.has(key), key);
+});
+
+test('the recording-settings path is enumerated for fixtures of this PC and still capped for the others', () => {
+  const pathLength = 8; // Open status, Set up recording, Start recording, Back, What to record Standard, Everything, Save and restart, What to record Everything.
+  const gate = { hooks: blackboxHooks };
+  assert.equal(depthLimit, 8);
+  const all = blackboxFixtures();
+  const raised = all.filter((fixture) => depthFor(gate, fixture) > depthLimit);
+  const kept = all.filter((fixture) => depthFor(gate, fixture) === depthLimit);
+  assert.ok(raised.length > 0 && kept.length > 0);
+  for (const fixture of raised) {
+    assert.equal(fixture.who, 'pc');
+    assert.equal(fixture.screen, 'status');
+    // The clicks on the last screen of the path are queued at depth pathLength + 1, which must be within the limit.
+    assert.ok(depthFor(gate, fixture) >= pathLength + 1);
+    assert.equal(depthFor(gate, fixture), recordingDepth);
+  }
+  for (const fixture of kept) assert.ok(fixture.who !== 'pc' || fixture.screen !== 'status');
+  // The hook only raises: a lower value or no hook leaves the default, and a caller's own limit is kept.
+  assert.equal(depthFor({ hooks: {} }, {}), depthLimit);
+  assert.equal(depthFor({ hooks: { depthFor: () => 3 } }, {}), depthLimit);
+  assert.equal(depthFor({ hooks: { depthFor: () => 12 } }, {}, 4), 12);
+  assert.equal(depthFor({ hooks: {} }, {}, 4), 4);
 });
 
 test('typed values and marked data digits do not split the crawl screen', () => {
@@ -829,3 +875,305 @@ test('only tools that cannot reach a built screen are classified as touching non
     assert.equal(classify(file).screens, 'all', file);
   }
 });
+
+test('a built entry failure is never picture-compared and a failed job is named', async () => {
+  const ok = { protoResult: {}, builtResult: {}, limit: false, deviations: [], protoSnapshot: { regions: [] }, builtSnapshot: { regions: [] } };
+  assert.equal(shouldComparePictures(ok), true);
+  assert.equal(shouldComparePictures({ ...ok, builtResult: { entryFailure: 'no entry' } }), false);
+  assert.equal(shouldComparePictures({ ...ok, builtSnapshot: null }), false);
+  assert.equal(shouldComparePictures({ ...ok, protoSnapshot: null }), false);
+  assert.equal(shouldComparePictures({ ...ok, deviations: ['D-1'] }), false);
+  const cause = new TypeError('boom');
+  await assert.rejects(captureStateNamed(() => Promise.reject(cause), { id: 's7', signature: { screenId: 'home' } }, 'dark', '1440'), (error) => {
+    assert.ok(error.message.startsWith('state s7 dark 1440 (screen home): boom'));
+    assert.equal(error.cause, cause);
+    return true;
+  });
+  assert.equal(await captureStateNamed(async () => 5, { id: 's' }, 'dark', '1440'), 5);
+});
+
+test('a missing page snapshot fails unless something already explains it', () => {
+  const ok = { protoResult: {}, builtResult: {}, limit: false, protoSnapshot: { regions: [] }, builtSnapshot: { regions: [] } };
+  assert.equal(missingSnapshotFailure(ok), null);
+  assert.equal(missingSnapshotFailure({ ...ok, builtSnapshot: null }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure({ ...ok, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { entryFailure: 'no entry' }, builtSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { missing: 1 }, builtSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, protoResult: { missing: 1 }, protoSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, limit: { id: 'L-1' }, builtSnapshot: null }), null);
+  // An explanation on one side never hides a missing snapshot on the other side.
+  const both = { ...ok, protoSnapshot: null, builtSnapshot: null };
+  assert.equal(missingSnapshotFailure({ ...ok, limit: { id: 'L-1' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { missing: 1 }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { entryFailure: 'x' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { unreproducible: 'x' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, protoResult: { missing: 1 }, builtSnapshot: null }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure(both), 'no page snapshot was taken for the prototype and built page');
+  assert.equal(missingSnapshotFailure({ ...both, protoResult: { missing: 1 } }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure({ ...both, limit: { id: 'L-1' } }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...both, protoResult: { missing: 1 }, limit: { id: 'L-1' } }), null);
+});
+
+test('an entry failure always has non-empty text', async () => {
+  const fallback = 'the built page did not reach its entry step';
+  assert.equal(entryFailureText(new Error()), fallback);
+  assert.equal(entryFailureText(new Error('\nsecond line')), fallback);
+  assert.equal(entryFailureText(new Error('first\nsecond')), 'first');
+  // Through the real entry path: an empty-message openBuilt error still yields a truthy entryFailure.
+  const page = { goto: async () => null };
+  const gate = { protoPath: 'x.html', hooks: { openBuilt: async () => { throw new Error(); } } };
+  const result = await runPath(page, 'built', {}, [], { gate, builtUrl: 'http://localhost/', containerHints: [] });
+  assert.equal(result.entryFailure, fallback);
+});
+
+// DEV-20 (the "Check this PC" doctor buttons) and DEV-21 (what they push around, only after DEV-20 covered something).
+const doctorGate = { deviations: blackboxDeviations };
+const doctorState = () => ({ screenId: 'overview', fixture: { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', drives: 'real', screen: 'status' }, viewport: '1440', theme: 'dark', path: [{ name: 'Open status: web' }] });
+const fail = (kind, proto, built) => ({ kind, severity: 'FAIL', proto, built });
+const button = (name) => ({ role: 'button', name, disabled: false, expanded: null, checked: null, selected: null });
+const doctorDiffs = (name = 'Find out why') => [
+  fail('controls in order', [], [button(name)]),
+  fail('visible text lines', [], [name]),
+  fail('element styles', ['div.hl-act[0] flexWrap: nowrap', 'div.hl-act[0] justifyContent: normal'], ['div.hl-act[0] flexWrap: wrap', 'div.hl-act[0] justifyContent: flex-end']),
+  fail('picture', null, null)
+];
+
+test('DEV-20 and DEV-21 cover the Find out why button, its knock-on style and the picture', () => {
+  const diffs = doctorDiffs();
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-20', 'DEV-21', 'DEV-21']);
+  assert.deepEqual([...used].sort(), ['DEV-20', 'DEV-21']);
+});
+
+test('an extra uncovered difference stays a FAIL while the doctor differences are covered', () => {
+  const diffs = [...doctorDiffs(), fail('element styles', ['details.lv-more[0] size: 304x44'], ['details.lv-more[0] size: 304x32'])];
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[4].severity, 'FAIL');
+  assert.equal(diffs[4].deviation, undefined);
+  assert.deepEqual(diffs.slice(0, 4).map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.ok(diffs.some((d) => d.severity === 'FAIL'), 'the state still fails overall');
+});
+
+test('a picture difference with no doctor control stays a FAIL', () => {
+  const diffs = [fail('picture', null, null), fail('element styles', ['div.hl-act[0] flexWrap: nowrap'], ['div.hl-act[0] flexWrap: wrap'])];
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL']);
+  assert.deepEqual(used, []);
+});
+
+test('a button with a different name is not covered by DEV-20, and so DEV-21 does not apply either', () => {
+  for (const name of ['Check this PCs', 'Find out why now', 'check this PC']) {
+    const diffs = doctorDiffs(name);
+    const used = coverDeviations(doctorGate, doctorState(), diffs);
+    assert.equal(diffs[0].severity, 'FAIL', name);
+    assert.equal(diffs[1].severity, 'FAIL', name);
+    assert.equal(diffs[3].severity, 'FAIL', name);
+    assert.deepEqual(used, [], name);
+  }
+});
+
+test('DEV-20 covers all four doctor buttons and not the case guide', () => {
+  for (const name of ['Find out why', 'Not sure why? Check this PC', 'Not sure why it stopped? Check this PC', 'Check this PC']) {
+    const diffs = [fail('controls in order', [], [button(name)]), fail('visible text lines', [], [name])];
+    coverDeviations(doctorGate, doctorState(), diffs);
+    assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-20'], name);
+  }
+  const diffs = [fail('visible text lines', [], ['Check this PC'])];
+  coverDeviations(doctorGate, { ...doctorState(), screenId: 'case' }, diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+});
+
+// DEV-22: the same wrapping button row on the overview of another server, where no doctor button is shown.
+const rowStyle = () => fail('element styles', ['div.hl-act[0] flexWrap: nowrap', 'div.hl-act[0] justifyContent: normal'], ['div.hl-act[0] flexWrap: wrap', 'div.hl-act[0] justifyContent: flex-end']);
+const otherState = () => ({ ...doctorState(), fixture: { ...doctorState().fixture, who: 'other' } });
+
+test('DEV-22 covers the wrapping button row on the other-server overview', () => {
+  for (const viewport of ['1440', '390']) {
+    const diffs = [rowStyle()];
+    const used = coverDeviations(doctorGate, { ...otherState(), viewport }, diffs);
+    assert.equal(diffs[0].severity, 'DEVIATION', viewport);
+    assert.equal(diffs[0].deviation, 'DEV-22', viewport);
+    assert.deepEqual(used, ['DEV-22'], viewport);
+  }
+});
+
+test('DEV-22 does not cover the same row style on a this-PC overview', () => {
+  const diffs = [rowStyle()];
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+  assert.deepEqual(used, []);
+});
+
+test('DEV-22 does not cover a size difference of the button row on the other-server overview', () => {
+  const diffs = [rowStyle(), fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72'])];
+  coverDeviations(doctorGate, otherState(), diffs);
+  assert.equal(diffs[1].severity, 'FAIL');
+  assert.equal(diffs[1].deviation, undefined);
+  assert.ok(diffs.some((d) => d.severity === 'FAIL'), 'the state still fails overall');
+});
+
+// DEV-21 sizes: any size of the button row and the headline boxes is a knock-on, but only where DEV-20 fired on a status screen.
+const sizeDiffs = () => [
+  fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']),
+  fail('element styles', ['div.good.headline[0] size: 358x158'], ['div.good.headline[0] size: 358x186'])
+];
+
+test('DEV-21 covers any size of the button row and good headline when a doctor button is shown', () => {
+  const diffs = [fail('controls in order', [], [button('Find out why')]), ...sizeDiffs()];
+  coverDeviations(doctorGate, { ...doctorState(), viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-21', 'DEV-21']);
+});
+
+test('the same size differences without a doctor control stay a FAIL', () => {
+  const diffs = sizeDiffs();
+  const used = coverDeviations(doctorGate, { ...doctorState(), viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL']);
+  assert.deepEqual(used, []);
+});
+
+test('DEV-21 size differences stay a FAIL in the case screen', () => {
+  const diffs = [fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']), ...sizeDiffs()];
+  coverDeviations(doctorGate, { ...doctorState(), screenId: 'case', viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL', 'FAIL']);
+});
+
+// DEV-21 residuals: the shifted quiet-button numbering, the taller dialog and its scroll area (only where DEV-20 fired).
+const withDoctor = (...diffs) => [fail('controls in order', [], [button('Find out why')]), ...diffs];
+const quietDiffs = (fontSize = '14px') => [
+  fail('element styles', ['button.btn.quiet[1] fontSize: 13px'], ['button.btn.quiet[1] fontSize: ' + fontSize]),
+  fail('element styles', ['button.btn.quiet[2] lineHeight: 19.5px'], ['button.btn.quiet[2] lineHeight: 21px'])
+];
+
+test('DEV-21 covers the shifted quiet-button font size and line height only with a doctor button', () => {
+  const diffs = withDoctor(...quietDiffs());
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.slice(1).map((d) => d.deviation), ['DEV-21', 'DEV-21']);
+  const plain = quietDiffs();
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.deepEqual(plain.map((d) => d.severity), ['FAIL', 'FAIL']);
+});
+
+test('a quiet-button font size of 16px stays a FAIL', () => {
+  const diffs = withDoctor(...quietDiffs('16px'));
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'FAIL', 'DEVIATION']);
+});
+
+test('DEV-21 covers the pop-up body size without an excluded-size list, only with a doctor button', () => {
+  const size = () => fail('element styles', ['div.pop-body[0] size: 978x674'], ['div.pop-body[0] size: 978x714']);
+  const diffs = withDoctor(size());
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[1].severity, 'DEVIATION');
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  const plain = [size()];
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.equal(plain[0].severity, 'FAIL');
+});
+
+test('DEV-21 covers nested scroll areas 0 to 1 and nothing else', () => {
+  const scroll = (proto, built) => fail('nested scroll areas', proto, built);
+  const diffs = withDoctor(scroll(0, 1));
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[1].severity, 'DEVIATION');
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  for (const [proto, built] of [[1, 0], [0, 2]]) {
+    const other = withDoctor(scroll(proto, built));
+    coverDeviations(doctorGate, doctorState(), other);
+    assert.equal(other[1].severity, 'FAIL', proto + '->' + built);
+  }
+  const plain = [scroll(0, 1)];
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.equal(plain[0].severity, 'FAIL');
+});
+
+// DEV-22 sizes: other-server overview, on a phone only.
+const phoneSizes = () => [
+  fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']),
+  fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 311x44'])
+];
+
+test('the other-server overview sizes are covered at 390 and stay a FAIL at 1440', () => {
+  const phone = phoneSizes();
+  coverDeviations(doctorGate, { ...otherState(), viewport: '390' }, phone);
+  assert.deepEqual(phone.map((d) => d.severity), ['DEVIATION', 'DEVIATION']);
+  const wide = phoneSizes();
+  coverDeviations(doctorGate, { ...otherState(), viewport: '1440' }, wide);
+  assert.deepEqual(wide.map((d) => d.severity), ['FAIL', 'FAIL']);
+});
+
+test('a different button width on the other-server overview at 390 stays a FAIL', () => {
+  const diffs = [fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 400x44'])];
+  coverDeviations(doctorGate, { ...otherState(), viewport: '390' }, diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+});
+
+// DEV-23: the scrolled test result after Test only on the SQL saved-connection form (awaiting nachi).
+test('DEV-23 covers the picture only after Test only on the saved-connection form, and is approved', () => {
+  const sqlState = (last) => ({ ...doctorState(), screenId: 'sql-server-form-use-a-saved-connection-x', path: [{ name: 'Open status: web' }, { name: last }] });
+  const covered = [fail('picture', null, null)];
+  const used = coverDeviations(doctorGate, sqlState('Test only'), covered);
+  assert.equal(covered[0].severity, 'DEVIATION');
+  assert.deepEqual(used, ['DEV-23']);
+  const back = [fail('picture', null, null)];
+  coverDeviations(doctorGate, sqlState('Back'), back);
+  assert.equal(back[0].severity, 'FAIL');
+  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-23').approved, true);
+});
+
+// retryMissing: independent of Playwright; uses only ./gate/retry.mjs
+{
+  const { retryMissing } = await import('./gate/retry.mjs');
+  const job = (n) => ({ n });
+  const stub = (script) => { const calls = []; const fn = async (batch) => { calls.push(batch); return [script[calls.length - 1]]; }; fn.calls = calls; return fn; };
+
+  test('retryMissing replaces a MISSING result that recovers on the second recapture', async () => {
+    const results = [{ id: 'a', status: 'PASS' }, { id: 'b', status: 'MISSING', note: 'x' }, { id: 'c', status: 'FAIL' }];
+    const jobs = [job(0), job(1), job(2)];
+    const recapture = stub([{ id: 'b', status: 'MISSING' }, { id: 'b', status: 'PASS' }]);
+    const out = await retryMissing({ jobs, results, recapture });
+    assert.equal(out[1].status, 'PASS');
+    assert.equal(out[1].retries, 2);
+    assert.equal(out[0], results[0]);
+    assert.equal(out[2], results[2]);
+    assert.deepEqual(recapture.calls, [[jobs[1]], [jobs[1]]]);
+  });
+
+  test('retryMissing counts one retry when the first recapture succeeds', async () => {
+    const results = [{ id: 'b', status: 'MISSING' }];
+    const out = await retryMissing({ jobs: [job(0)], results, recapture: stub([{ id: 'b', status: 'PASS' }]) });
+    assert.equal(out[0].retries, 1);
+    assert.equal(out[0].status, 'PASS');
+  });
+
+  test('retryMissing keeps a state MISSING after all attempts and records retries', async () => {
+    const results = [{ id: 'b', status: 'MISSING' }];
+    const out = await retryMissing({ jobs: [job(0)], results, recapture: stub([{ id: 'b', status: 'MISSING' }, { id: 'b', status: 'MISSING' }]) });
+    assert.equal(out[0].retries, 2);
+    assert.equal(out[0].status, 'MISSING');
+  });
+
+  test('retryMissing never recaptures FAIL, PASS, UNREPRODUCIBLE or TOOLING-ERROR', async () => {
+    const results = ['FAIL', 'PASS', 'UNREPRODUCIBLE', 'TOOLING-ERROR'].map((status, i) => ({ id: String(i), status }));
+    let called = 0;
+    const out = await retryMissing({ jobs: results.map(job), results, recapture: async () => { called++; return []; } });
+    assert.equal(called, 0);
+    results.forEach((result, i) => assert.equal(out[i], result));
+  });
+
+  test('retryMissing propagates a recapture error unchanged', async () => {
+    const error = new Error('browser died');
+    await assert.rejects(retryMissing({ jobs: [job(0)], results: [{ id: 'b', status: 'MISSING' }], recapture: async () => { throw error; } }), (thrown) => thrown === error);
+  });
+
+  test('retryMissing with attempts: 0 changes nothing', async () => {
+    const results = [{ id: 'b', status: 'MISSING' }];
+    let called = 0;
+    const out = await retryMissing({ jobs: [job(0)], results, attempts: 0, recapture: async () => { called++; return []; } });
+    assert.equal(called, 0);
+    assert.equal(out[0], results[0]);
+    assert.equal(out[0].retries, undefined);
+  });
+}

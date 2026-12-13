@@ -69,9 +69,13 @@ try {
     # Waiting notes, read from the base commit (what the pull request will be built on), not from this working folder.
     $fragNames = @(git ls-tree --name-only "$baseSha" 'docs/whatsnew/fragments/' | Where-Object { $_ -like '*.json' })
     $needBefore = $false
+    $needPictures = $false
     foreach ($f in $fragNames) {
         $j = (git show "${baseSha}:$f") -join "`n" | ConvertFrom-Json
-        foreach ($h in @($j.highlights)) { if ($h -and $h.PSObject.Properties['before']) { $needBefore = $true } }
+        foreach ($h in @($j.highlights)) {
+            if ($h -and $h.PSObject.Properties['before']) { $needBefore = $true }
+            if ($h -and ($h.PSObject.Properties['before'] -or $h.PSObject.Properties['image'])) { $needPictures = $true }
+        }
     }
     # Completeness gate (docs/ci/COMPLETENESS-GATES.md), before anything is written: a note must not announce a feature nobody can reach.
     $cv = Get-CompletenessVerdict $repoRoot
@@ -80,6 +84,7 @@ try {
     } else { Write-Host $cv.Message }
     Write-Host "Next version: $Version (after $prevTag), date $Date."
     Write-Host "Base: origin/$Base at $($baseSha.Substring(0, 7)). Waiting note files: $($fragNames.Count)$(if ($fragNames.Count) { ' (' + (($fragNames | ForEach-Object { Split-Path $_ -Leaf }) -join ', ') + ')' })."
+    Write-Host "Pictures to take: $(if ($needPictures) { 'yes' } else { 'no (words only: the program is not built and nothing is captured)' })."
     Write-Host "Previous release's program needed for a 'before' picture: $(if ($needBefore) { 'yes' } else { 'no' })."
     if ($DryRun) { Write-Host 'Dry run: nothing built or created.'; exit 0 }
 
@@ -109,6 +114,9 @@ try {
     # The new program, with a fresh web build (generated web files are only rebuilt at promotion, so the base does not have them).
     Push-Location $work
     try {
+        # Notes made of words only need no pictures, so they need no program: the build, the browser install and the capture (most of the
+        # run) are skipped, and the notes are compiled from the words alone.
+        if ($needPictures) {
         & (Join-Path $work 'build.ps1') -SkipTests -Unpinned
         if (-not $?) { Stop-Here 'Building the program failed.' }
         $exe = Join-Path $work 'dist\unravis.exe'
@@ -124,6 +132,7 @@ try {
             if ($beforeExe) { $capArgs += @('--before-exe', $beforeExe) }
             & node @capArgs
             if ($LASTEXITCODE -ne 0) { Stop-Here "Taking the pictures failed (exit $LASTEXITCODE). A note or a step is wrong, or the tools cannot run; the message above says which." }
+        }
         }
 
         & node tools/whatsnew/compile-notes.mjs --version $Version --date $Date --since-tag $prevTag --consume

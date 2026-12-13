@@ -98,6 +98,7 @@ const (
 	DoctorReasonStartPending       = "start-pending"
 	DoctorReasonStartDisabled      = "start-disabled"
 	DoctorReasonNoRestartOnFailure = "no-restart-on-failure"
+	DoctorReasonMarkedForDelete    = "marked-for-delete"
 	DoctorReasonStateUnreadable    = "state-unreadable"
 
 	DoctorReasonNoSamples     = "no-samples"
@@ -227,6 +228,14 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{
 			"Run as administrator: sc.exe failure " + ServiceName + " reset= 86400 actions= restart/5000/restart/15000/restart/60000",
 			"Run as administrator: sc.exe failureflag " + ServiceName + " 1",
+		},
+	},
+	{
+		CheckID: CheckHostService, Reason: DoctorReasonMarkedForDelete,
+		Say: "The recorder's Windows service was deleted while it was running (Windows now shows it as disabled but still running), so it keeps running but cannot be changed or restarted until it stops.",
+		Fix: []string{
+			"Run as administrator: net stop " + ServiceName,
+			"Run as administrator: unravis-blackbox install",
 		},
 	},
 	{
@@ -360,6 +369,14 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{
 			"Run as administrator: sc.exe failure " + SQLServiceName + " reset= 86400 actions= restart/5000/restart/15000/restart/60000",
 			"Run as administrator: sc.exe failureflag " + SQLServiceName + " 1",
+		},
+	},
+	{
+		CheckID: CheckSQLService, Reason: DoctorReasonMarkedForDelete,
+		Say: "The recorder's SQL service was deleted while it was running (Windows now shows it as disabled but still running), so it keeps running but cannot be changed or restarted until it stops.",
+		Fix: []string{
+			"Run as administrator: net stop " + SQLServiceName,
+			"Run as administrator: unravis-blackbox install-sql",
 		},
 	},
 	{
@@ -963,6 +980,21 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 		sqlConfigured = isSQLConfigured(sqlSvc, installRec, cfgOK, cfgRes.Config, sqlRun, sqlFacts, sqlFound)
 	}
 
+	var (
+		recFactsLoaded bool
+		recFacts       DoctorRecordingFacts
+		recCompleted   bool
+	)
+	ensureRecordingFacts := func() {
+		if recFactsLoaded {
+			return
+		}
+		recFactsLoaded = true
+		recFacts, recCompleted = withDeadline(doctorCallTimeout, func() DoctorRecordingFacts {
+			return env.RecordingFacts(cfgRes.Config.Folder)
+		})
+	}
+
 	// 1. elevation
 	if need(CheckElevation) {
 		if elevated {
@@ -982,7 +1014,18 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 		if !hostCompleted {
 			rep.Checks = append(rep.Checks, checkFromRegistry(CheckHostService, DoctorUnknown, DoctorReasonTimedOut, map[string]any{"service": ServiceName}))
 		} else {
-			rep.Checks = append(rep.Checks, evalHostService(env, elevated, hostSvc, hostErr, hostDetail, hostDetailErr))
+			hc := evalHostService(env, elevated, hostSvc, hostErr, hostDetail, hostDetailErr)
+			if hc.Reason == DoctorReasonStopped || hc.Reason == DoctorReasonStoppedByPerson {
+				// BL-1103: attach stoppedAt/stoppedReason from the manifest without altering state, reason, Say, or Fix.
+				ensureSettings()
+				if cfgCompleted && cfgOK {
+					ensureRecordingFacts()
+					if recCompleted && !recFacts.TimedOut && recFacts.FolderExists && recFacts.FolderErr == nil && recFacts.ManifestErr == nil {
+						attachStoppedFacts(&hc, recFacts)
+					}
+				}
+			}
+			rep.Checks = append(rep.Checks, hc)
 		}
 	}
 
@@ -996,7 +1039,8 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 			recCheck = skippedUnreadableSettings(CheckRecording, cfgAdminSkipped)
 		} else {
 			ensureHostSvc()
-			recCheck = evalRecording(env, elevated, cfgRes.Config, hostSvc, hostErr, nowUTC)
+			ensureRecordingFacts()
+			recCheck = evalRecordingFromFacts(recFacts, recCompleted, elevated, cfgRes.Config, hostSvc, hostErr, nowUTC)
 		}
 		rep.Checks = append(rep.Checks, recCheck)
 	}
@@ -1156,6 +1200,10 @@ func evalHostService(env DoctorEnv, elevated bool, st SvcState, err error, detai
 	if st == SvcNotInstalled {
 		return checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonNotInstalled, facts)
 	}
+	if detailErr == nil && detail.LooksDeleted(st) {
+		facts["markedForDelete"] = true
+		return checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonMarkedForDelete, facts)
+	}
 	if st == SvcStopped || st == SvcStopPending {
 		if detailErr == nil && detail.StartType == "disabled" {
 			facts["startType"] = detail.StartType
@@ -1243,10 +1291,27 @@ func evalSettings(elevated bool, res DoctorConfigResult) (DoctorCheck, bool) {
 	}
 }
 
+func attachStoppedFacts(c *DoctorCheck, f DoctorRecordingFacts) {
+	if f.LastRunEnd == nil || f.LastRunEnd.IsZero() {
+		return
+	}
+	if c.Facts == nil {
+		c.Facts = map[string]any{}
+	}
+	c.Facts["stoppedAt"] = f.LastRunEnd.UTC().Format(time.RFC3339)
+	if f.LastRunReason != "" {
+		c.Facts["stoppedReason"] = f.LastRunReason
+	}
+}
+
 func evalRecording(env DoctorEnv, elevated bool, cfg Config, hostSvc SvcState, hostErr error, now time.Time) DoctorCheck {
 	f, completed := withDeadline(doctorCallTimeout, func() DoctorRecordingFacts {
 		return env.RecordingFacts(cfg.Folder)
 	})
+	return evalRecordingFromFacts(f, completed, elevated, cfg, hostSvc, hostErr, now)
+}
+
+func evalRecordingFromFacts(f DoctorRecordingFacts, completed bool, elevated bool, cfg Config, hostSvc SvcState, hostErr error, now time.Time) DoctorCheck {
 	if !completed || f.TimedOut {
 		return unknownOrSkipped(elevated, CheckRecording, DoctorReasonTimedOut, nil)
 	}
@@ -1347,6 +1412,10 @@ func evalSQLService(elevated bool, st SvcState, err error, detail ServiceDetail,
 	facts["state"] = st.String()
 	if st == SvcNotInstalled {
 		return checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonNotInstalled, facts)
+	}
+	if detailErr == nil && detail.LooksDeleted(st) {
+		facts["markedForDelete"] = true
+		return checkFromRegistry(CheckSQLService, DoctorWarn, DoctorReasonMarkedForDelete, facts)
 	}
 	if st == SvcStopped || st == SvcStopPending {
 		needsGrant := run.State == "denied" || run.Reason == bbsql.ReasonLogin || run.Reason == bbsql.ReasonRights

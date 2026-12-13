@@ -72,6 +72,17 @@ type sqlLaunchGranter interface {
 // The real Env must be able to grant launch access on every build.
 var _ sqlLaunchGranter = OSEnv{}
 
+// SQLLaunchRevoker takes back the launch entries install-sql added using
+// string paths and the service SID (BL-1105, SEC-6), so callers outside this
+// package (such as internal/setup's bbEnv) can implement it. OSEnv implements
+// it on Windows and refuses off Windows.
+type SQLLaunchRevoker interface {
+	RevokeSQLLaunchAccess(exePath, configPath, sid string) error
+}
+
+// The real Env must be able to revoke launch access on every build.
+var _ SQLLaunchRevoker = OSEnv{}
+
 // sqlLaunchRevoker takes back the launch entries install-sql added (SEC-6). It is
 // given exactly the entries the same pure plan produced at install, so it can
 // never strip anything this code did not add. OSEnv implements it on Windows and
@@ -84,14 +95,60 @@ type sqlLaunchRevoker interface {
 // The real Env must be able to revoke the launch grant on every build.
 var _ sqlLaunchRevoker = OSEnv{}
 
-// revokeSQLLaunch takes the planned entries back. Nothing is revoked on an Env
-// that cannot do it, and no entry is ever replaced by a guess.
-func revokeSQLLaunch(env Env, grants []sqlLaunchGrant) error {
+// revokeSQLLaunch takes the planned entries back (BL-1105, SEC-6). It prefers
+// the exported string-typed SQLLaunchRevoker interface so callers outside this
+// package can implement it, and falls back to the legacy unexported
+// sqlLaunchRevoker for existing in-package implementers. Nothing is revoked on
+// an Env that implements neither, and no entry is ever replaced by a guess.
+func revokeSQLLaunch(env Env, exePath, configPath, sid string, grants []sqlLaunchGrant) error {
+	if len(grants) == 0 {
+		return nil
+	}
+	if revoker, ok := env.(SQLLaunchRevoker); ok {
+		return revoker.RevokeSQLLaunchAccess(exePath, configPath, sid)
+	}
 	revoker, ok := env.(sqlLaunchRevoker)
-	if !ok || len(grants) == 0 {
+	if !ok {
 		return nil
 	}
 	return revoker.RevokeSQLLaunchGrants(grants)
+}
+
+// RevokeSQLServiceAccountReads reads the SQL install record inside programDir
+// to find the bound settings path (if any), derives the SQL service SID, builds
+// the exact launch-grant plan install-sql used, and revokes those exact ALLOW
+// entries through env (BL-1105, SEC-6). It is idempotent and treats missing
+// objects as done; when the install record is missing or unreadable, only the
+// program's own launch entries are revoked and no unknown settings path is
+// guessed.
+func RevokeSQLServiceAccountReads(env Env, programDir string) error {
+	if env == nil || strings.TrimSpace(programDir) == "" {
+		return nil
+	}
+	marker := sqlInstallMarkerPath(programDir)
+	rec, rerr := readSQLInstallRecord(marker)
+	sid, serr := sqlServiceSID(SQLServiceName)
+	if serr != nil {
+		return serr
+	}
+	exePath := filepath.Join(programDir, InstalledExeName)
+	configPath := ""
+	if rerr == nil {
+		configPath = rec.Config
+	}
+	prog, err := sqlProgramLaunchGrants(exePath, sid)
+	if err != nil {
+		return err
+	}
+	var settings []sqlLaunchGrant
+	if configPath != "" {
+		settings, err = sqlSettingsLaunchGrants(configPath, sid)
+		if err != nil {
+			return err
+		}
+	}
+	grants := mergeLaunchGrants(prog, settings)
+	return revokeSQLLaunch(env, exePath, configPath, sid, grants)
 }
 
 // sqlConfigVerifier proves a settings file is administrator-locked (SEC-1):
@@ -283,8 +340,9 @@ func readSQLInstallMarker(path string) (string, error) {
 // readSQLInstallRecord reads the whole install record (SEC-6 needs the settings
 // file the grant was applied to). The folder rules are unchanged, so enable-sql
 // still fails closed exactly as SEC-3 decided it. A settings path that is not a
-// usable absolute path is dropped rather than trusted: remove-sql then revokes
-// the program's own entries and touches nothing on a path it cannot name.
+// usable local absolute path (including UNC paths) is dropped rather than
+// trusted: remove-sql then revokes the program's own entries and touches nothing
+// on a path it cannot name.
 func readSQLInstallRecord(path string) (sqlInstallRecord, error) {
 	var rec sqlInstallRecord
 	raw, err := os.ReadFile(path)
@@ -294,13 +352,77 @@ func readSQLInstallRecord(path string) (sqlInstallRecord, error) {
 	if err := json.Unmarshal(raw, &rec); err != nil {
 		return rec, err
 	}
-	if strings.TrimSpace(rec.Folder) == "" || !filepath.IsAbs(rec.Folder) {
+	if strings.TrimSpace(rec.Folder) == "" || !filepath.IsAbs(rec.Folder) || isUNCPath(rec.Folder) {
 		return rec, errors.New("blackbox: the SQL install record names no usable folder")
 	}
-	if !filepath.IsAbs(rec.Config) {
+	if !filepath.IsAbs(rec.Config) || isUNCPath(rec.Config) {
 		rec.Config = ""
 	}
 	return rec, nil
+}
+
+// isUNCPath reports whether p begins with a UNC prefix (\\server\share or
+// //server/share), ignoring leading whitespace (BL-1105).
+func isUNCPath(p string) bool {
+	s := strings.TrimSpace(p)
+	return strings.HasPrefix(s, `\\`) || strings.HasPrefix(s, `//`)
+}
+
+// SQLInstallRecordReadable reports whether sql-install.json in programDir
+// exists and passes readSQLInstallRecord (BL-1105). Callers that want to warn
+// only on a corrupt or unreadable record should check os.Stat first.
+func SQLInstallRecordReadable(programDir string) bool {
+	if strings.TrimSpace(programDir) == "" {
+		return false
+	}
+	_, err := readSQLInstallRecord(sqlInstallMarkerPath(programDir))
+	return err == nil
+}
+
+var (
+	errReparseInChain = errors.New("blackbox: refusing a reparse point in the target path chain")
+	errReparseTarget  = errors.New("blackbox: refusing a reparse point as the target path")
+	errAncestorNotDir = errors.New("blackbox: the target path chain contains a non-directory")
+)
+
+// checkNoReparseChain walks every ancestor of path and path itself using probe,
+// which reports (isReparse, isDir, err) without following links. Ancestors are
+// walked top-down so a dangling reparse point in an ancestor is refused before
+// a missing child beneath it can look nonexistent. It does not touch the
+// filesystem directly, so it can be tested with a fake probe on every platform
+// (BL-1105).
+func checkNoReparseChain(path string, probe func(string) (reparse, isDir bool, err error)) error {
+	path = filepath.Clean(path)
+	if !filepath.IsAbs(path) {
+		return errors.New("blackbox: the target path must be absolute")
+	}
+	var ancestors []string
+	for p := filepath.Dir(path); ; p = filepath.Dir(p) {
+		ancestors = append(ancestors, p)
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	for i := len(ancestors) - 1; i >= 0; i-- {
+		reparse, isDir, err := probe(ancestors[i])
+		if err != nil {
+			return err
+		}
+		if reparse {
+			return errReparseInChain
+		}
+		if !isDir {
+			return errAncestorNotDir
+		}
+	}
+	reparse, _, err := probe(path)
+	if err != nil {
+		return err
+	}
+	if reparse {
+		return errReparseTarget
+	}
+	return nil
 }
 
 // verifySQLConfigFile asks the Env's ACL reader to prove configPath is
@@ -1279,23 +1401,7 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	var revokeErr error
 	if dir, derr := m.Env.ProgramDir(); derr == nil {
 		marker := sqlInstallMarkerPath(dir)
-		rec, rerr := readSQLInstallRecord(marker)
-		sid, serr := sqlServiceSID(SQLServiceName)
-		var grants []sqlLaunchGrant
-		if serr == nil {
-			var prog, settings []sqlLaunchGrant
-			if prog, revokeErr = sqlProgramLaunchGrants(filepath.Join(dir, InstalledExeName), sid); revokeErr == nil {
-				if rerr == nil && rec.Config != "" {
-					settings, revokeErr = sqlSettingsLaunchGrants(rec.Config, sid)
-				}
-			}
-			grants = mergeLaunchGrants(prog, settings)
-		} else {
-			revokeErr = serr
-		}
-		if revokeErr == nil {
-			revokeErr = revokeSQLLaunch(m.Env, grants)
-		}
+		revokeErr = RevokeSQLServiceAccountReads(m.Env, dir)
 		// SEC-3: the install record belonged to the removed service; a re-install
 		// writes a fresh one. Best effort, like the status publish above.
 		_ = os.Remove(marker)

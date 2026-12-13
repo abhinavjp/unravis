@@ -57,6 +57,10 @@ export interface Selection {
   textSize: number;
   /** True once the person read the query text note and pressed "Keep query text". It is never read back from the recorder: every new session asks again. */
   textConsent?: boolean;
+  /** Recorder area only: how many programs the process list keeps (top5 ... all). Absent reads as top10. */
+  processScope?: string;
+  /** True once unticking Process list sent a non-default level back to Top 10: ticking it again says so. */
+  scopeReset?: boolean;
 }
 
 export const CUSTOM = 'custom';

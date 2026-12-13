@@ -102,3 +102,7 @@ are only filtered, not rewritten.
 
 - `node tools/ci/test-whatsnew.mjs` runs on every pull request.
 - `pwsh tools/release/Test-Release.ps1` covers the release page.
+
+## Preparing the notes early
+
+`tools/release/Invoke-WhatsNewWatch.ps1` makes the notes as soon as note files are waiting on develop, so the slow step is not left to release time. It stops when no note file waits, when a What's new pull request is already open (it takes the waiting notes when it merges), or when a release holds the lock; otherwise it runs `Prepare-WhatsNew.ps1` at below-normal priority. It merges nothing and does not start itself: run it after merging a pull request that carries note files, or from a scheduler (`-DryRun` only says what it would do). Notes made of words only skip the build and the picture capture altogether.

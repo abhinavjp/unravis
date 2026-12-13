@@ -22,10 +22,10 @@ Doors (parity rule): the same report is available from the recorder CLI, from `u
 | Check id | Question | Reasons (closed set) |
 |---|---|---|
 | `elevation` | Is this run elevated? | `not-elevated` (warn: some checks are skipped) |
-| `host-service` | Is `UnravisBlackbox` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `stopped-by-person`, `start-disabled`, `no-restart-on-failure`, `state-unreadable` |
+| `host-service` | Is `UnravisBlackbox` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `stopped-by-person`, `start-disabled`, `no-restart-on-failure`, `marked-for-delete`, `state-unreadable` |
 | `recording` | Are samples arriving on time? Is the folder there and writable, with free space? | `no-samples`, `late`, `folder-missing`, `folder-not-writable`, `disk-low`, `gaps` |
 | `settings` | Does the settings file parse and match this program? | `unreadable`, `invalid`, `newer-format`, `missing` |
-| `sql-service` | Is `UnravisBlackboxSql` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `start-disabled`, `no-restart-on-failure`, `state-unreadable` |
+| `sql-service` | Is `UnravisBlackboxSql` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `start-disabled`, `no-restart-on-failure`, `marked-for-delete`, `state-unreadable` |
 | `sql-reader` | Is the SQL reader sampling? If it turned itself off or is refused, why? | `turned-off`, `denied`, `waiting`, `status-stale`, `connect`, `tls`, `login`, `timeout`, `query`, `rights`, `disk-low`, `other` |
 | `sql-port` | Which port does the reader dial (`probe.port` or the default 1433 or the named instance), and does anything listen on it on this machine? | `port-not-set`, `nothing-listening`, `instance-named` |
 | `sql-install-record` | Is the SQL install record present and does the service point at this settings file? | `record-missing`, `settings-mismatch`, `settings-not-locked` |

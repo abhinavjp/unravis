@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { cacheKey, defaultCacheDir, loadEnumeration, openCache, protoCodeHash, saveEnumeration } from './gate/cache.mjs';
 import { captureBatch } from './gate/capture.mjs';
+import { retryMissing } from './gate/retry.mjs';
 import { crawlKey, enumerate } from './gate/enumerate.mjs';
 import { summarizeDeviations } from './gate/deviations.mjs';
 import { planCaptures } from './gate/coverage.mjs';
@@ -302,10 +303,13 @@ export async function run(opt, suppliedGate) {
       });
       reuseMs += performance.now() - copied;
       jobs.forEach((job, index) => { if (!results[index]) todo.push(index); });
-      const captured = await captureBatch(browser, gate, todo.map((index) => jobs[index]), {
+      const first = await captureBatch(browser, gate, todo.map((index) => jobs[index]), {
         moduleUrl, directory, builtUrl, protoCache, stats,
         progress: (completed, total) => console.log('Captured ' + completed + ' of ' + total + ' in this phase')
       });
+      const captured = await retryMissing({ jobs: todo.map((index) => jobs[index]), results: first,
+        recapture: (batch) => captureBatch(browser, gate, batch, { moduleUrl, directory, builtUrl, protoCache, stats }) });
+      for (const state of captured) if (state.retries > 0) console.log('Retried ' + state.retries + ' time(s): ' + state.id + ' -> ' + state.status);
       todo.forEach((index, at) => { results[index] = captured[at]; });
       return results;
     };
@@ -322,6 +326,9 @@ export async function run(opt, suppliedGate) {
     report.summary.pairs = report.states.filter(({ shots }) => shots.pair).length;
     report.summary.reused = report.states.filter(({ reused }) => reused).length;
     report.summary.recaptured = report.states.length - report.summary.reused;
+    report.summary.retried = report.states.filter(({ retries }) => retries > 0).length;
+    report.summary.retriedRecovered = report.states.filter(({ retries, status }) => retries > 0 && status !== 'MISSING').length;
+    console.log('Retried states: ' + report.summary.retried + ', recovered: ' + report.summary.retriedRecovered);
     const diffStart = performance.now();
     // Verdicts that survive from the baseline: reused states verbatim, recaptured ones only when the structural result is the same
     // and the pair differs by noise at most. Everything else stays empty for a person to read.
