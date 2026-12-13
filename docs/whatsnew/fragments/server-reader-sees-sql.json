@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Server reader now sees SQL Server",
+  "highlights": [
+    {
+      "label": "Servers",
+      "text": "The server-side reader now reads SQL Server waits, requests and blocking from the recorder, so a server read through Salt no longer hides them. It reads numbers only, never query text."
+    }
+  ],
+  "changes": [
+    "ops blackbox takes the groups sqlDmv, sqlDmv.health and sqlDmv.qhash; ops coverage reads the SQL service files for its sql row.",
+    "A SQL file the account may not open, or a damaged line, is told in the warnings."
+  ]
+}
