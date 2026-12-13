@@ -14,6 +14,7 @@
     B2  Its own `unravis.exe --check-update` reaches the real public feed and says the new version is available.
     B3  Upgrade to the new release with the --expect-sha256/--expect-version pin: the app and the managed Blackbox report the new
         version, the service runs and answers.
+    B3a Every marker the rc scope commits to (docs/requirements/rc-scope.json at the tag) and the approved prototypes' text are in the installed app.
     B4  The old setup is REFUSED when asked to put the older version back over the new one (no silent downgrade).
     B5  Standalone recorder (a server with no Unravis): install the previous recorder alone, wait for the service to update ITSELF
         from the feed (first check is 1 to 5 minutes after start), then check its version and that it is still running. No one
@@ -128,6 +129,21 @@ if ($Previous) {
         Expect ((Get-Service UnravisBlackbox).Status -eq 'Running') 'service not running after upgrade'
         $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7788/' -TimeoutSec 15
         Expect ($r.StatusCode -eq 200) 'recorder did not answer'
+    }
+    Step 'B3a everything committed to this rc is in the installed app' {
+        # Completeness before correctness: the artifact people get is read against docs/requirements/rc-scope.json at the tag (every marker of every
+        # scope item, S3) and against the approved prototypes' text (S5). A release that dropped approved work fails here even if every test passed.
+        if ($ver -notmatch 'rc\.(\d+)$') { Write-Host 'not an rc: no rc scope to check'; return }
+        $rcN = $Matches[1]
+        $scopeFile = Join-Path $work 'rc-scope.json'
+        $raw = & gh api "repos/$Repo/contents/docs/requirements/rc-scope.json?ref=$Tag" -H 'Accept: application/vnd.github.raw'
+        Expect ($LASTEXITCODE -eq 0 -and $raw) "could not read docs/requirements/rc-scope.json at $Tag"
+        Set-Content -LiteralPath $scopeFile -Value $raw -Encoding utf8
+        $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+        $out = (& node (Join-Path $root 'tools/requirements/check.mjs') --rc $rcN --exe $appExe --require-artifact --only S0,S3,S5,S7 --scope $scopeFile --screens (Join-Path $root 'docs/requirements/screens.json') --backlog (Join-Path $root 'docs/BACKLOG.md') 2>&1 | Out-String).Trim()
+        $code = $LASTEXITCODE
+        Write-Host $out
+        Expect ($code -eq 0) "the installed app is missing approved work (exit $code)"
     }
     Step 'B4 old setup cannot put the old version back (no downgrade)' {
         '{}' | Set-Content -Encoding utf8 -LiteralPath (Join-Path $work 'down.json')

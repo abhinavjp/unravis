@@ -73,6 +73,7 @@ func NewLocal(handler http.Handler, token string, opts ...Option) *Bridge {
 	b.srv = srvShared
 	b.cs = csShared
 	b.sc = scShared
+	b.ct = ctShared
 	b.op = opShared
 	return b
 }

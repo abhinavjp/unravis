@@ -71,7 +71,7 @@ func TestEveryToolIsDeclared(t *testing.T) {
 	}
 	sort.Strings(declared)
 	sort.Strings(want)
-	if strings.Join(declared, ",") != strings.Join(want, ",") || len(want) != 41 {
+	if strings.Join(declared, ",") != strings.Join(want, ",") || len(want) != 42 {
 		t.Errorf("declared %v, catalog %v", declared, want)
 	}
 }
