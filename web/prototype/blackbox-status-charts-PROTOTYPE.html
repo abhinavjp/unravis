@@ -1749,7 +1749,8 @@ function encHtml(k, f) {
   if (k === 'redis' && (f.tls === 'system' || f.tls === 'ca')) h += fld('r-sn', 'Server name on its certificate', f.sname, { hint: 'The name on the certificate of the Redis server. Ask whoever runs Redis if you are not sure.' });
   return h + RESBOX; /* the warning and the result lines sit under the Encryption block, inside the scrolled form */
 }
-const AUTHS = [['sql', 'SQL Server Authentication'], ['windows', 'Windows Authentication']];
+/* Amended 13 Dec 2026: Windows Authentication first, as in the built app and the approved doctor prototype. */
+const AUTHS = [['windows', 'Windows Authentication'], ['sql', 'SQL Server Authentication']];
 const fmDef = () => ({
   sql: { pick: '', srv: '', auth: 'sql', enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
   mongo: { pick: '', uri: 'mongodb://localhost:27017', tls: 'off', ca: '', tt: false, usr: '', pw: '', authSource: '', spw: false, fresh: false },
