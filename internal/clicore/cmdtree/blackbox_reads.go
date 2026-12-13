@@ -1,8 +1,8 @@
 package cmdtree
 
 import (
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"strconv"
