@@ -172,10 +172,10 @@
       "recover": "none (clean stop is not a failure)",
       "surface": "status 'stopped' now ends with a Next line (and a next field in --json) naming the start command and the button in Check this PC",
       "test": "marker honoured by setup upgrade only",
-      "gap": "Stays off until a person starts it after a clean stop (by design); there is still no alert",
+      "gap": "A clean stop is not restarted by Windows; the doctor and status now say when it stopped, and the one-click start exists. An automatic restart (scheduled task watchdog) is deliberately not built: it would undo a deliberate stop and needs its own security review.",
       "sev": "med",
-      "status": "partly fixed (PR 979)",
-      "proof": "S5: R05b passes on hosted windows-2022 (run 49102918536): the stopped status carries the Next line. The no-alert part stays open.",
+      "status": "partly fixed (BL-1103): visible now, restart not built",
+      "proof": "S5: R05b on hosted windows-2022 (run to be filled after the run)",
       "refs": "service.go:566-588"
     },
     {

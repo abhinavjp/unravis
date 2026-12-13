@@ -92,7 +92,20 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	if doc.FreePercent != nil {
 		fields["freePercent"] = *doc.FreePercent
 	}
-	if next := statusNext(svc, svcErr); next != "" {
+	var stoppedAt *time.Time
+	var stoppedReason string
+	if state == "stopped" {
+		if run, ok := mr.Manifest.LatestRun(); ok && run.Stop != nil && !run.Stop.IsZero() {
+			t := run.Stop.UTC()
+			stoppedAt = &t
+			stoppedReason = run.Reason
+			fields["stoppedAt"] = t.Format(time.RFC3339)
+			if stoppedReason != "" {
+				fields["stoppedReason"] = stoppedReason
+			}
+		}
+	}
+	if next := statusNext(svc, svcErr, stoppedAt, stoppedReason); next != "" {
 		fields["next"] = next
 	}
 	line := statusText(fields, doc, sql)
@@ -200,17 +213,37 @@ func recorderState(st blackbox.SvcState, err error, last *time.Time, now time.Ti
 	return blackbox.StateRunning
 }
 
-func statusNext(st blackbox.SvcState, err error) string {
+func statusNext(st blackbox.SvcState, err error, stoppedAt *time.Time, stoppedReason string) string {
 	if err != nil {
 		return ""
 	}
 	switch st {
 	case blackbox.SvcStopped:
-		return `start it with "unravis-blackbox start" from an administrator PowerShell, or use "Ask Windows, then run it" on the "Start the recorder" step in Check this PC in Unravis.`
+		const advice = `start it with "unravis-blackbox start" from an administrator PowerShell, or use "Ask Windows, then run it" on the "Start the recorder" step in Check this PC in Unravis.`
+		if prefix := stoppedPrefix(stoppedAt, stoppedReason); prefix != "" {
+			return prefix + " " + advice
+		}
+		return advice
 	case blackbox.SvcNotInstalled:
 		return `install it with "unravis-blackbox install" from an administrator PowerShell, or from the This PC page in Unravis.`
 	}
 	return ""
+}
+
+// stoppedPrefix formats the plain sentence naming when and how the latest run stopped (BL-1103).
+func stoppedPrefix(stoppedAt *time.Time, reason string) string {
+	if stoppedAt == nil || stoppedAt.IsZero() {
+		return ""
+	}
+	when := stoppedAt.Local().Format("2006-01-02 15:04")
+	switch reason {
+	case "stopped":
+		return fmt.Sprintf("It stopped cleanly at %s (a person or Windows asked it to stop), and Windows does not restart a clean stop on its own.", when)
+	case "crash":
+		return fmt.Sprintf("It stopped at %s after a crash.", when)
+	default:
+		return fmt.Sprintf("It stopped at %s.", when)
+	}
 }
 
 func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords) string {

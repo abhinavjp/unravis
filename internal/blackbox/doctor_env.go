@@ -43,6 +43,8 @@ type DoctorRecordingFacts struct {
 	Gaps           int
 	CadenceSeconds int
 	LastSample     *time.Time
+	LastRunEnd     *time.Time
+	LastRunReason  string
 	ManifestErr    error
 	TimedOut       bool
 }
@@ -270,6 +272,13 @@ func (e *OSDoctorEnv) RecordingFacts(folder string) DoctorRecordingFacts {
 	f.Gaps = len(mr.Manifest.Gaps)
 	f.CadenceSeconds = mr.Manifest.CadenceSeconds()
 	f.LastSample = mr.Manifest.LastSample
+	if run, ok := mr.Manifest.LatestRun(); ok {
+		if run.Stop != nil && !run.Stop.IsZero() {
+			t := run.Stop.UTC()
+			f.LastRunEnd = &t
+		}
+		f.LastRunReason = run.Reason
+	}
 	return f
 }
 
