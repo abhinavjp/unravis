@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "headline": "Case lanes now say why they are empty",
+  "highlights": [
+    {
+      "label": "Case lanes",
+      "text": "An empty lane now tells you why: a file was not imported, the 8-source limit left it out, the time zone is not confirmed, or the files sit outside the window. The same answer is available to AI tools and the command line."
+    }
+  ],
+  "changes": ["New command and AI tool to read the lanes of a case, with a plain reason for every empty lane."]
+}
