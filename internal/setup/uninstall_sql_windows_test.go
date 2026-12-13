@@ -239,15 +239,15 @@ func TestUninstallWhenRemoveFailsAtHostStopKeepsSQLDataAndHostFiles(t *testing.T
 	assertNoRawErrorOrPath(t, res.Left, leakyErr)
 }
 
-// BL-1105 / BL-1114: compile-time assertion that bbEnv implements
+// BL-1105 / BL-1118: compile-time assertion that bbEnv implements
 // blackbox.SQLLaunchRevoker so the installer uninstall path cannot silently
 // drop the SQL launch revoke.
 var _ blackbox.SQLLaunchRevoker = (*bbEnv)(nil)
 
-// BL-1105 / BL-1114: on a normal uninstall, the installer calls the SQL launch
+// BL-1105 / BL-1118: on a normal uninstall, the installer calls the SQL launch
 // revoke hook with the installed exe path, settings path from sql-install.json,
 // and the SQL service SID.
-func TestUninstallRevokesSQLLaunchAccessBL1114(t *testing.T) {
+func TestUninstallRevokesSQLLaunchAccessBL1118(t *testing.T) {
 	e, o, l := setupInstalledWithBlackbox(t, "1.0.0")
 	e.f.Svc.Put(ServiceSpec{Name: blackbox.SQLServiceName}, blackbox.SvcRunning)
 	writeFakeSQLInstallMarker(t, l, o)
@@ -271,7 +271,7 @@ func TestUninstallRevokesSQLLaunchAccessBL1114(t *testing.T) {
 	}
 }
 
-// BL-1105 / BL-1114: a failure from the SQL launch revoke hook produces its own
+// BL-1105 / BL-1118: a failure from the SQL launch revoke hook produces its own
 // fixed warning and does not block uninstall (never the misleading sc.exe
 // removal text and never raw error text or paths).
 func TestUninstallRevokeFailureWarnsAndCompletesBL1105(t *testing.T) {
@@ -301,7 +301,7 @@ func TestUninstallRevokeFailureWarnsAndCompletesBL1105(t *testing.T) {
 	assertNoRawErrorOrPath(t, res.Left, leakyErr)
 }
 
-// BL-1105 / BL-1114: on the !cfgValid branch, uninstall still revokes the SQL
+// BL-1105 / BL-1118: on the !cfgValid branch, uninstall still revokes the SQL
 // service's launch entries before deleting files, removes sql-install.json (and
 // the empty BlackboxDir), and emits only a fixed warning when the install
 // record is unreadable or missing a folder.
