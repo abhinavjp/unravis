@@ -336,8 +336,8 @@ func newestRecordID(name string) (uint64, bool) {
 // record. The only string read is the provider name, which is mapped to its
 // fixed code here and never kept; a name the table does not list is
 // EventProviderUnlisted (System 129 is subscribed from any provider, R-09) and
-// an unreadable one is code 0 (not known), not a failed read, because the event
-// already matched the allowlist. An unreadable Level is NOT defaulted to 0 (W6-02): the row is
+// an unreadable one is EventProviderUnread (R-17; 0 stays "older recording"),
+// not a failed read, because the event already matched the allowlist. An unreadable Level is NOT defaulted to 0 (W6-02): the row is
 // dropped and counted as a failed read.
 func renderEventRow(ctx, h uintptr, channel uint8) (rawEvent, bool) {
 	var buf [eventsRenderWords]uint64
@@ -364,11 +364,10 @@ func renderEventRow(ctx, h uintptr, channel uint8) (rawEvent, bool) {
 	if level.typ != evtVarTypeByte {
 		return out, false // unreadable Level: missing, never 0
 	}
+	out.Provider = EventProviderUnread // R-17: a name that cannot be rendered is its own code, never 0 (an older recording)
 	if count >= 5 {
 		if pv := variant(4); pv.typ == evtVarTypeString {
-			if name := renderedString(buf[:], pv.val); name != "" {
-				out.Provider = eventRenderedProviderCode(name) // the table's code, or EventProviderUnlisted (R-09)
-			}
+			out.Provider = renderedProviderCode(renderedString(buf[:], pv.val))
 		}
 	}
 	ft := windows.Filetime{LowDateTime: uint32(ts.val), HighDateTime: uint32(ts.val >> 32)}

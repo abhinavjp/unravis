@@ -269,6 +269,15 @@ func eventRenderedProviderCode(name string) uint8 {
 	return EventProviderUnlisted
 }
 
+// renderedProviderCode is the code for what the renderer gave: "" (the name could not be read) is EventProviderUnread
+// (R-17), never 0, which means a recording made before the code existed.
+func renderedProviderCode(name string) uint8 {
+	if name == "" {
+		return EventProviderUnread
+	}
+	return eventRenderedProviderCode(name)
+}
+
 // EventProviderCode returns the fixed code of a provider name in the table
 // (case ignored), or 0 when the table does not list it. For tests and demo
 // data; the recorder maps names in renderEventRow.
@@ -342,6 +351,7 @@ const eventMiniportResetMeaning = "The storage driver gave up waiting for a disk
 const (
 	eventUnlistedMeaning    = "Logged by a source the recorder does not list (its name is not recorded)"
 	eventUnlisted129Meaning = "Event 129 from a source the recorder does not list, usually a storage driver resetting a disk (its name is not recorded)"
+	eventUnreadMeaning      = "The recorder could not read the name of this event's source (a current recording, not an older one)"
 )
 
 // EventProviderLabel is the word a table shows for a provider code: the provider's name, "unlisted source" for
@@ -357,9 +367,13 @@ func EventProviderLabel(code uint8) string {
 }
 
 // EventMeaning returns one plain line for a recorded (provider, event ID):
-// the specific meaning when the table has one, otherwise what the source is.
-// "" when the provider is unknown or was not recorded (older recordings).
+// the specific meaning when the table has one, otherwise what the source is;
+// for the unlisted and unread codes, what the code stands for. "" when the
+// provider is unknown or was not recorded (0, older recordings).
 func EventMeaning(provider uint8, id uint32) string {
+	if provider == EventProviderUnread {
+		return eventUnreadMeaning
+	}
 	if provider == EventProviderUnlisted {
 		if id == 129 {
 			return eventUnlisted129Meaning

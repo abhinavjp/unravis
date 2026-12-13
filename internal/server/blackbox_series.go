@@ -177,8 +177,8 @@ type bbEventKey struct {
 
 type bbSeriesEventID struct {
 	Channel uint8 `json:"channel"`
-	// Provider is the recorder's fixed provider code (absent: not recorded, an older recording); ProviderName and Meaning are
-	// looked up from the fixed table in internal/blackbox, never text from the host.
+	// Provider is the recorder's fixed provider code (absent: not recorded, an older recording; 254 unlisted source, 255 name
+	// not read); ProviderName and Meaning are looked up from the fixed table in internal/blackbox, never text from the host.
 	Provider     uint8  `json:"provider,omitempty"`
 	ProviderName string `json:"providerName,omitempty"`
 	Meaning      string `json:"meaning,omitempty"`
