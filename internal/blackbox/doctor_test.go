@@ -1552,3 +1552,129 @@ func TestBL1113RunningAndDisabledLooksDeleted(t *testing.T) {
 		t.Fatalf("host: got %+v, want warn/%s", c, DoctorReasonMarkedForDelete)
 	}
 }
+
+// TestBL1103DoctorHostServiceStoppedFacts checks BL-1103: when the recorder service is
+// stopped, RunDoctor attaches stoppedAt and stoppedReason from the manifest without
+// changing the check's state, reason, Say, or Fix.
+func TestBL1103DoctorHostServiceStoppedFacts(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 13, 9, 41, 0, 0, time.UTC)
+	wantStopped := checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStopped, nil)
+	wantByPerson := checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonStoppedByPerson, nil)
+
+	t.Run("stopped with ended run attaches facts without changing copy", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.recording.LastRunEnd = &end
+		env.recording.LastRunReason = "stopped"
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+		if c.Say != wantStopped.Say || strings.Join(c.Fix, "|") != strings.Join(wantStopped.Fix, "|") {
+			t.Fatalf("copy changed: got say=%q fix=%v", c.Say, c.Fix)
+		}
+		if c.Facts["stoppedAt"] != "2026-12-13T09:41:00Z" || c.Facts["stoppedReason"] != "stopped" {
+			t.Fatalf("facts = %v, want stoppedAt=2026-12-13T09:41:00Z stoppedReason=stopped", c.Facts)
+		}
+	})
+
+	t.Run("stopped without run end adds no stopped facts", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.recording.LastRunEnd = nil
+		env.recording.LastRunReason = ""
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+		if _, has := c.Facts["stoppedAt"]; has {
+			t.Fatalf("unexpected stoppedAt in facts: %v", c.Facts)
+		}
+		if _, has := c.Facts["stoppedReason"]; has {
+			t.Fatalf("unexpected stoppedReason in facts: %v", c.Facts)
+		}
+	})
+
+	t.Run("stopped-by-person also gets stoppedAt and stoppedReason", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.stoppedMarker = true
+		env.recording.LastRunEnd = &end
+		env.recording.LastRunReason = "stopped"
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorWarn || c.Reason != DoctorReasonStoppedByPerson {
+			t.Fatalf("got %+v, want warn/%s", c, DoctorReasonStoppedByPerson)
+		}
+		if c.Say != wantByPerson.Say || strings.Join(c.Fix, "|") != strings.Join(wantByPerson.Fix, "|") {
+			t.Fatalf("copy changed: got say=%q fix=%v", c.Say, c.Fix)
+		}
+		if c.Facts["stoppedAt"] != "2026-12-13T09:41:00Z" || c.Facts["stoppedReason"] != "stopped" {
+			t.Fatalf("facts = %v, want stoppedAt=2026-12-13T09:41:00Z stoppedReason=stopped", c.Facts)
+		}
+	})
+}
+
+// TestBL1103OSDoctorEnvRecordingFactsRunEnd checks BL-1103: OSDoctorEnv.RecordingFacts
+// reads the latest run's stop time and reason from the manifest, leaving LastRunEnd nil
+// when the latest run is still open.
+func TestBL1103OSDoctorEnvRecordingFactsRunEnd(t *testing.T) {
+	t0 := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	stop1 := t0.Add(41 * time.Minute)
+
+	t.Run("closed run populates LastRunEnd and LastRunReason", func(t *testing.T) {
+		dir := t.TempDir()
+		clock := t0
+		s, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r1", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1
+		if err := s.Close("stopped"); err != nil {
+			t.Fatal(err)
+		}
+		osEnv := &OSDoctorEnv{}
+		facts := osEnv.RecordingFacts(dir)
+		if facts.LastRunEnd == nil || !facts.LastRunEnd.Equal(stop1) {
+			t.Fatalf("LastRunEnd = %v, want %v", facts.LastRunEnd, stop1)
+		}
+		if facts.LastRunReason != "stopped" {
+			t.Fatalf("LastRunReason = %q, want stopped", facts.LastRunReason)
+		}
+	})
+
+	t.Run("open run leaves LastRunEnd nil", func(t *testing.T) {
+		dir := t.TempDir()
+		clock := t0
+		s, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r1", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1
+		if err := s.Close("stopped"); err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1.Add(5 * time.Minute)
+		s2, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r2", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The open file would block the temp folder cleanup on Windows.
+		t.Cleanup(func() { _ = s2.Close("stopped") })
+		// Flush manifest with open run r2 without closing it.
+		if err := s2.Append(Sample{V: 1, Run: "r2", Seq: 1, T: clock}, ""); err != nil {
+			t.Fatal(err)
+		}
+		osEnv := &OSDoctorEnv{}
+		facts := osEnv.RecordingFacts(dir)
+		if facts.LastRunEnd != nil {
+			t.Fatalf("LastRunEnd = %v, want nil for open run", facts.LastRunEnd)
+		}
+		if facts.LastRunReason != "" {
+			t.Fatalf("LastRunReason = %q, want empty for open run", facts.LastRunReason)
+		}
+	})
+}

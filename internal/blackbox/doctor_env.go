@@ -63,6 +63,8 @@ type DoctorRecordingFacts struct {
 	Gaps                 int
 	CadenceSeconds       int
 	LastSample           *time.Time
+	LastRunEnd           *time.Time
+	LastRunReason        string
 	SettingsFallback     bool
 	SettingsFallbackKind string
 	ManifestErr          error
@@ -293,6 +295,13 @@ func (e *OSDoctorEnv) RecordingFacts(folder string) DoctorRecordingFacts {
 	f.CadenceSeconds = mr.Manifest.CadenceSeconds()
 	f.LastSample = mr.Manifest.LastSample
 	f.SettingsFallback, f.SettingsFallbackKind = activeSettingsFallback(mr.Manifest)
+	if run, ok := mr.Manifest.LatestRun(); ok {
+		if run.Stop != nil && !run.Stop.IsZero() {
+			t := run.Stop.UTC()
+			f.LastRunEnd = &t
+		}
+		f.LastRunReason = run.Reason
+	}
 	return f
 }
 
