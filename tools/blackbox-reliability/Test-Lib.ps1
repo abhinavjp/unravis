@@ -151,6 +151,81 @@ $pw = New-RandomPassword
 Assert-Equal $pw.Length 24 'New-RandomPassword generates 24-char password'
 Assert-True ($pw -cmatch '[A-Z]' -and $pw -cmatch '[a-z]' -and $pw -match '[0-9]' -and $pw -match '[^A-Za-z0-9]') 'New-RandomPassword satisfies complexity'
 
+# --- Consent-fix probe helpers (R20..R27) ---
+$snapA = @"
+[SC] QueryServiceConfig SUCCESS
+SERVICE_NAME: UnravisBlackbox
+        START_TYPE         : 4   DISABLED
+        STATE              : 1  STOPPED
+        CHECKPOINT         : 0x0
+        WAIT_HINT          : 0x0
+        PID                : 1234
+"@
+$snapB = @"
+[SC] QueryServiceConfig SUCCESS
+SERVICE_NAME: UnravisBlackbox
+        START_TYPE         : 4   DISABLED
+        STATE              : 1  STOPPED
+        CHECKPOINT         : 0x1
+        WAIT_HINT          : 0x7d0
+        PID                : 5678
+"@
+$snapC = $snapA -replace 'DISABLED', 'AUTO_START'
+Assert-Equal (ConvertTo-NormalizedServiceSnapshot -Text $snapA) (ConvertTo-NormalizedServiceSnapshot -Text $snapB) 'ConvertTo-NormalizedServiceSnapshot ignores volatile PID/CHECKPOINT/WAIT_HINT'
+Assert-True ((ConvertTo-NormalizedServiceSnapshot -Text $snapA) -ne (ConvertTo-NormalizedServiceSnapshot -Text $snapC)) 'ConvertTo-NormalizedServiceSnapshot detects START_TYPE change'
+
+$auditLines = @(
+    'time=2026-12-13T09:00:00Z msg=blackbox_doctor_fix action=start-recorder outcome=done',
+    'time=2026-12-13T09:01:00Z msg=blackbox_doctor_fix action=repair-service outcome=cancelled'
+)
+Assert-True (Test-ProbeAuditHasOutcome -AuditLines $auditLines -Action 'start-recorder' -Outcome 'done') 'Test-ProbeAuditHasOutcome matches done line'
+Assert-True (-not (Test-ProbeAuditHasOutcome -AuditLines $auditLines -Action 'repair-service' -Outcome 'done')) 'Test-ProbeAuditHasOutcome rejects mismatched outcome'
+Assert-True (Test-ProbeAuditHasOutcome -AuditLines $auditLines -Action 'repair-service' -Outcome 'cancelled') 'Test-ProbeAuditHasOutcome matches cancelled line'
+Assert-True (Test-ProbeAuditNoDone -AuditLines $auditLines -Action 'repair-service') 'Test-ProbeAuditNoDone allows non-done for scoped action'
+Assert-True (-not (Test-ProbeAuditNoDone -AuditLines $auditLines -Action 'start-recorder')) 'Test-ProbeAuditNoDone catches done for scoped action'
+Assert-True (-not (Test-ProbeAuditNoDone -AuditLines $auditLines)) 'Test-ProbeAuditNoDone catches any done line when unscoped'
+Assert-True (Test-ProbeAuditNoDone -AuditLines @('blackbox_doctor_fix action=start-recorder outcome=cancelled')) 'Test-ProbeAuditNoDone passes with no done lines'
+
+$probeSample = @'
+{
+  "answers": [
+    {
+      "httpStatus": 200,
+      "body": {
+        "result": { "action": "start-recorder", "outcome": "cancelled", "reason": "", "say": "Cancelled", "next": "" },
+        "verify": [ { "id": "service-running", "state": "stopped" } ]
+      }
+    },
+    {
+      "httpStatus": 429,
+      "body": {
+        "result": { "action": "start-recorder", "outcome": "refused", "reason": "cooldown", "say": "Wait", "next": "" },
+        "verify": []
+      }
+    }
+  ],
+  "prompts": 1,
+  "audit": ["blackbox_doctor_fix action=start-recorder outcome=cancelled"],
+  "pin": "abc123"
+}
+'@ | ConvertFrom-Json
+$ans0 = Get-ProbeAnswer -ProbeJson $probeSample -Index 0
+$ans1 = Get-ProbeAnswer -ProbeJson $probeSample -Index 1
+Assert-Equal $ans0.Outcome 'cancelled' 'Get-ProbeAnswer extracts first answer outcome'
+Assert-Equal $ans0.Prompts 1 'Get-ProbeAnswer extracts prompt count'
+Assert-Equal $ans0.Pin 'abc123' 'Get-ProbeAnswer extracts pin'
+Assert-Equal $ans1.Outcome 'refused' 'Get-ProbeAnswer extracts second answer outcome'
+Assert-Equal $ans1.Reason 'cooldown' 'Get-ProbeAnswer extracts refusal reason'
+Assert-Equal (Get-ProbeAnswer -ProbeJson $probeSample -Index 5) $null 'Get-ProbeAnswer returns null for out-of-range index'
+
+# --- R20..R27 expectations loaded ---
+foreach ($rid in @('R20', 'R21', 'R22', 'R23', 'R24', 'R25')) {
+    Assert-Equal (Get-ExpectationForScenario -Id $rid -Expectations $expObj) 'pass' "$rid expectation loaded as pass"
+}
+foreach ($rid in @('R26', 'R27')) {
+    Assert-Equal (Get-ExpectationForScenario -Id $rid -Expectations $expObj) 'skip-ok' "$rid expectation loaded as skip-ok"
+}
+
 if ($script:Failures -gt 0) {
     Write-Host "$($script:Failures) test(s) failed." -ForegroundColor Red
     exit 1

@@ -57,6 +57,18 @@ $scenarioOrder = @(
     'Invoke-ScenarioR11',
     'Invoke-ScenarioR15',
     'Invoke-ScenarioR16',
+    # Consent-run fix scenarios (R20..R27) run here after R10/R11/R15/R16 so both
+    # UnravisBlackbox (upgraded to v2 by R10; R22 re-seeds v1 before testing upgrade)
+    # and UnravisBlackboxSql (installed by R11) are present, and before R17/R07
+    # which uninstall/delete the services.
+    'Invoke-ScenarioR20',
+    'Invoke-ScenarioR21',
+    'Invoke-ScenarioR22',
+    'Invoke-ScenarioR23',
+    'Invoke-ScenarioR24',
+    'Invoke-ScenarioR25',
+    'Invoke-ScenarioR26',
+    'Invoke-ScenarioR27',
     'Invoke-ScenarioR17',
     'Invoke-ScenarioR07'
 )
