@@ -1,4 +1,4 @@
-// schema_sha256: f1677c39dd7e4817bbb01224a97d5a942f24006e4b22157d59bacc4898b29876
+// schema_sha256: d79a44abe2c12d5c57e92b5aac66b9b0f50a4a0af834c76ba5f1c1618e5ff702
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -5201,8 +5201,13 @@ declare namespace unravis {
    * starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state,
    * truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20
    * per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a
-   * record by its recordId; a point is cited as the line's recordId, @, and its time. All times in the
-   * answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
+   * record by its recordId; a point is cited as the line's recordId, @, and its time. sqlHost holds the
+   * SQL Server counters read without a SQL login: the thirteen the owner can tick (sql.hostCounters
+   * narrows them; a list that ticks none reads nothing) and 11 added ones (attentionsPerSec,
+   * loginsPerSec, logoutsPerSec, planCachePages, logUsedBytes, logSizeBytes, versionStoreBytes,
+   * tempdbFreeBytes, targetServerMemoryBytes, totalServerMemoryBytes, lazyWritesPerSec), which are
+   * always read unless sql.hostCounters names one as off, for example noLazyWritesPerSec. All times in
+   * the answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"]}.
    * Read-only; reads the recording of a Blackbox that Unravis already knows. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. Names, versions, line keys
