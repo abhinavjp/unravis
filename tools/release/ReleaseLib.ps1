@@ -2232,7 +2232,7 @@ function Get-WhatsNewWatchDecision([int]$WaitingNotes, [int]$OpenNotesPullReques
 # tree must be clean (a dirty or untracked file means the tree hash does not describe what the check would read); and it is under
 # UNRAVIS_COMPLETENESS_CACHE_HOURS old (default 24; 0 turns this off). Only passes are remembered: a failure always runs again. Not a git work
 # tree, or any doubt: no cache, the check runs. The record lives in the shared git folder, so every work tree of this clone sees it.
-function Get-CompletenessCacheKey([string]$Root) {
+function Get-CompletenessCacheKey([string]$Root, [string]$Name = 'completeness-release') {
     try {
         $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $git -or -not (Test-Path -LiteralPath $Root -PathType Container)) { return $null }
@@ -2253,7 +2253,7 @@ function Get-CompletenessCacheKey([string]$Root) {
             if (-not (Test-Path -LiteralPath $env:UNRAVIS_EXE -PathType Leaf)) { return $null }
             $exe = (Get-FileHash -LiteralPath $env:UNRAVIS_EXE -Algorithm SHA256).Hash
         }
-        $text = "completeness-release-v1|$tree|$day|$nodeVersion|$goVersion|$exe"
+        $text = "$Name-v1|$tree|$day|$nodeVersion|$goVersion|$exe"
         $bytes = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))
         $gitDir = "$(& $git.Source -C $Root rev-parse --path-format=absolute --git-common-dir 2>$null)".Trim()
         if (-not $gitDir -or -not (Test-Path -LiteralPath $gitDir -PathType Container)) { return $null }
@@ -2268,10 +2268,11 @@ function Get-CompletenessCacheHours {
     return [Math]::Min($hours, 168.0)
 }
 
-function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
+# The same remembered-pass rule for any whole-tree check that is a pure function of the tree: $Run is the real check, $Name keeps the questions apart.
+function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [string]$NodeCommand, [scriptblock]$Run) {
     $hours = Get-CompletenessCacheHours
     $cache = $null
-    if ($hours -gt 0 -and $NodeCommand -eq 'node') { $cache = Get-CompletenessCacheKey $Root }
+    if ($hours -gt 0 -and $NodeCommand -eq 'node') { $cache = Get-CompletenessCacheKey $Root $Name }
     if ($cache -and (Test-Path -LiteralPath $cache.File -PathType Leaf)) {
         try {
             $records = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop)
@@ -2280,23 +2281,28 @@ function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
                 $age = ([DateTime]::UtcNow - [DateTime]::Parse($hit.passedAt, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal)).TotalHours
                 if ($age -ge 0 -and $age -lt $hours) {
                     return [pscustomobject]@{ Ok = $true; Questions = @(); Cached = $true
-                        Message = "Completeness check: passed earlier on this exact tree ($($cache.Tree)), $([Math]::Round($age * 60)) min ago, with the same node and go and the same date; not run again (UNRAVIS_COMPLETENESS_CACHE_HOURS=0 runs it every time)." }
+                        Message = "${What}: passed earlier on this exact tree ($($cache.Tree)), $([Math]::Round($age * 60)) min ago, with the same node and go and the same date; not run again (UNRAVIS_COMPLETENESS_CACHE_HOURS=0 runs it every time)." }
                 }
             }
         } catch { }
     }
-    $verdict = Invoke-CompletenessCheck $Root $NodeCommand
+    $verdict = & $Run
     if ($verdict.Ok -and $cache) {
         try {
             $kept = @()
-            if (Test-Path -LiteralPath $cache.File -PathType Leaf) { $kept = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop | Where-Object { $_.key -ne $cache.Key }) }
-            $kept = @($kept | Select-Object -Last 7) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; passedAt = [DateTime]::UtcNow.ToString('o') }
+            # A record that cannot be read is replaced, not kept: it must not stop later passes from being remembered.
+            if (Test-Path -LiteralPath $cache.File -PathType Leaf) { try { $kept = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop | Where-Object { $_.key -ne $cache.Key }) } catch { $kept = @() } }
+            $kept = @($kept | Select-Object -Last 15) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; check = $Name; passedAt = [DateTime]::UtcNow.ToString('o') }
             $tmp = $cache.File + '.tmp'
             Set-Content -LiteralPath $tmp -Value (ConvertTo-Json -InputObject @($kept) -Compress) -Encoding utf8
             Move-Item -LiteralPath $tmp -Destination $cache.File -Force
         } catch { }
     }
     return $verdict
+}
+
+function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
+    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand })
 }
 
 function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') {
@@ -2332,6 +2338,9 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
 # Fail closed: node missing, the script missing, a runner that cannot start (Playwright not installed), a missing or red spec are all NOT ok, and say why.
 # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). $NodeCommand exists so a test can point at a missing node.
 function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
+    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand })
+}
+function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node') {
     $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Click matrix could not run: node is not installed or not on PATH. A release is refused when the click matrix cannot run (fail closed).') }

@@ -461,6 +461,15 @@ try {
     $v = Get-CompletenessVerdict $ccRepo
     $v2 = Get-CompletenessVerdict $ccRepo
     Assert-That 'completeness cache: a failure is never remembered' (-not $v.Ok -and -not $v2.Ok -and (& $ccRuns) -eq ($before + 2))
+    # The click matrix uses the same rule, kept apart from completeness by its name.
+    $fakeCm = Join-Path $ccRepo 'tools/completeness/check-click-matrix.mjs'
+    Set-Content -LiteralPath $fakeCm -Encoding utf8 -Value "import fs from 'node:fs';fs.appendFileSync(process.env.CC_SELFTEST_COUNT,'m');process.stdout.write('{}');process.exit(0);"
+    & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'matrix'); & $ccWrite 0; & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'ok')
+    $before = & $ccRuns
+    $m1 = Get-ClickMatrixVerdict $ccRepo; $m2 = Get-ClickMatrixVerdict $ccRepo
+    Assert-That 'click matrix cache: the same tree is checked once' ($m1.Ok -and $m2.Ok -and $m2.Cached -eq $true -and (& $ccRuns) -eq ($before + 1) -and $m2.Message -match '^Click matrix: passed earlier') $m2.Message
+    $c1 = Get-CompletenessVerdict $ccRepo
+    Assert-That 'click matrix cache: its pass does not stand in for the completeness check' ($c1.Ok -and -not $c1.Cached) $c1.Message
     $nodeGit = Join-Path $ccRoot 'not-a-repo'
     New-Item -ItemType Directory -Force -Path (Join-Path $nodeGit 'tools/completeness') | Out-Null
     Copy-Item (Join-Path $ccRepo 'tools/completeness/check.mjs') (Join-Path $nodeGit 'tools/completeness/check.mjs')
