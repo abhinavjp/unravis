@@ -430,8 +430,16 @@ type BlackboxRead struct {
 	MissingCount int `json:"missingCount"`
 }
 
-// bbSeriesIn is what the series route answers, cut to what the two tools keep. Fields not named here (marker detail, the dropped and
-// missing file names, the state's detail text) are never decoded.
+// bbMarkerIn is the input shape of a marker from the series route. Detail is read only to hash into the recordId and is never copied to
+// BlackboxMarker or returned in any output.
+type bbMarkerIn struct {
+	T      time.Time `json:"t"`
+	Kind   string    `json:"kind"`
+	Detail string    `json:"detail"`
+}
+
+// bbSeriesIn is what the series route answers, cut to what the two tools keep. Marker detail is decoded only to hash into the recordId;
+// other fields not named here (the dropped and missing file names, the state's detail text) are never decoded.
 type bbSeriesIn struct {
 	Start           time.Time         `json:"start"`
 	End             time.Time         `json:"end"`
@@ -447,7 +455,7 @@ type bbSeriesIn struct {
 	Dumps           []BlackboxDump    `json:"dumps"`
 	Gaps            []BlackboxGap     `json:"gaps"`
 	HostBreaks      []BlackboxGap     `json:"hostBreaks"`
-	Markers         []BlackboxMarker  `json:"markers"`
+	Markers         []bbMarkerIn      `json:"markers"`
 	Read            struct {
 		Files   int               `json:"files"`
 		Samples int               `json:"samples"`
@@ -898,10 +906,19 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 		breaks[i].From, breaks[i].To, breaks[i].Cause = breaks[i].From.UTC(), breaks[i].To.UTC(), ""
 		breaks[i].RecordID = bbRecID(id, "hostbreak", breaks[i].From, "")
 	}
-	markers := slices.Clone(capSlice(in.Markers, bbMaxMarkers))
-	for i := range markers {
-		markers[i].Kind, markers[i].T = cleanText(markers[i].Kind), markers[i].T.UTC()
-		markers[i].RecordID = bbRecID(id, "marker", markers[i].T, markers[i].Kind)
+	rawMarkers := capSlice(in.Markers, bbMaxMarkers)
+	markers := make([]BlackboxMarker, len(rawMarkers))
+	for i, m := range rawMarkers {
+		kind, mt := cleanText(m.Kind), m.T.UTC()
+		disc := kind
+		if m.Detail != "" {
+			disc = kind + ":" + m.Detail
+		}
+		markers[i] = BlackboxMarker{
+			RecordID: bbRecID(id, "marker", mt, disc),
+			T:        mt,
+			Kind:     kind,
+		}
 	}
 	// An event id count covers the whole window and has no time of its own. The server counts by channel, event id and level, so the id is
 	// made from those three and the Blackbox id only: it does not move with the window asked for, and two levels never share one.
@@ -912,7 +929,7 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 	out := map[string]any{
 		"id": id, "start": in.Start.UTC(), "end": in.End.UTC(), "eventIds": events, "dumps": dumps, "gaps": gaps, "markers": markers,
 		"hostBreaks": breaks, "state": bbCleanState(in.State), "read": bbRead(in), "timeZone": "UTC",
-		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, id, level, count), with no message text. Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id and level), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host.",
+		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, id, level, count), with no message text. Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id and level; a marker's recordId also reflects its detail, which is never shown, so two notes at the same instant and kind have different ids), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host.",
 	}
 	if name := b.bbNameOf(target); name != "" {
 		out["hostName"] = name

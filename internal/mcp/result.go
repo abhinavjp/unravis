@@ -213,6 +213,13 @@ var toolShapes = map[string]shape{
 		stable:    []string{"sourceId", "sections", "stats", "coverage", "coverageRows", "fieldPaths", "fieldsSampled", "fieldsTruncated", "schemaFields", "schemaSampled", "sectionErrors", "truncated", "note"},
 		hint:      "the schema list was cut: ask for the other sections (sections) or read the fields section alone",
 	},
+	"audit_get_call_trace": {
+		rows: "lanes",
+		untrusted: []string{"call.sourceId", "call.id", "call.controller", "call.action", "call.outcome", "call.parts[].label", "lanes[].label", "lanes[].sources[]", "lanes[].sourceRefs[].sourceId", "lanes[].sourceRefs[].label",
+			"lanes[].events[].source", "lanes[].events[].sourceId", "lanes[].events[].label", "checks[].title", "checks[].detail", "checks[].needs", "checks[].callIds[]"},
+		stable: []string{"call", "window", "windowMinutes", "lanes", "checks", "truncated", "note"},
+		hint:   "repeat the call with a smaller windowMinutes; lanes after the last one shown were not returned",
+	},
 	"ops_blackbox": opsShape,
 	"ops_coverage": opsShape,
 	"ops_case":     opsShape,

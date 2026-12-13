@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "parity-call-trace",
+  "title": "GAP-08 (BL-610): call trace on the CLI, MCP and Code Mode (audit_get_call_trace, unravis call trace)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:bb318c7"
+          ],
+          "rev": "bb318c7d0506a33722c5a4529d340bd3e464721d",
+          "at": "2026-12-13T18:35:44.703Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bb318c7"
+          ],
+          "rev": "bb318c7d0506a33722c5a4529d340bd3e464721d",
+          "at": "2026-12-13T18:36:17.443Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T18:36:17.443Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T18:35:27.833Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-08 (BL-610): call trace on the CLI, MCP and Code Mode (audit_get_call_trace, unravis call trace)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T18:35:27.833Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-call-trace\",\"thread\":null,\"backlog\":[\"BL-610\"]}"
+    },
+    {
+      "at": "2026-12-13T18:35:44.703Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:36:17.443Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-call-trace",
+    "thread": null,
+    "backlog": [
+      "BL-610"
+    ]
+  }
+}

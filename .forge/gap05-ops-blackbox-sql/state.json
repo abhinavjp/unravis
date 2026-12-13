@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "item": "gap05-ops-blackbox-sql",
+  "title": "GAP-05 (BL-990 OPS-R2): ops blackbox reads the SQL service files (sqlDmv, health, qhash) and ops coverage gets a sql row from them",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T17:53:37.483Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T17:53:37.483Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T17:53:37.483Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T17:53:37.483Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T17:53:37.483Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "packets-verified",
+          "result": "error",
+          "evidence": [
+            "completeness:430ff34"
+          ],
+          "rev": "430ff34e150382d6d9f4b85099a64145b461489d",
+          "at": "2026-12-13T17:55:57.883Z",
+          "note": "completeness check could not run: spawnSync C:\\Program Files\\nodejs\\node.exe ETIMEDOUT",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:6d19ca6"
+          ],
+          "rev": "6d19ca6e90de8a74e8ddbd2942bf8d4bc6f12704",
+          "at": "2026-12-13T18:35:27.008Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6d19ca6"
+          ],
+          "rev": "6d19ca6e90de8a74e8ddbd2942bf8d4bc6f12704",
+          "at": "2026-12-13T18:35:47.973Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T18:35:47.973Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T17:53:37.483Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T17:53:37.483Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T17:53:37.483Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-05 (BL-990 OPS-R2): ops blackbox reads the SQL service files (sqlDmv, health, qhash) and ops coverage gets a sql row from them"
+    },
+    {
+      "at": "2026-12-13T17:53:37.483Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T17:53:37.483Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T17:53:37.483Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T17:53:37.483Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T17:53:37.483Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T17:53:37.483Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/gap05-ops-blackbox-sql\",\"thread\":null,\"backlog\":[\"BL-990\"]}"
+    },
+    {
+      "at": "2026-12-13T17:55:57.883Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: error"
+    },
+    {
+      "at": "2026-12-13T18:35:27.008Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T18:35:47.973Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/gap05-ops-blackbox-sql",
+    "thread": null,
+    "backlog": [
+      "BL-990"
+    ]
+  }
+}

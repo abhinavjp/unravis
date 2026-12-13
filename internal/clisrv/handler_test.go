@@ -315,7 +315,7 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if !r.OK || !called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)
 			}
-		case row.Op == "audit.patterns":
+		case row.Op == "audit.patterns" || row.Op == "call.trace":
 			// built (GAP-03): the verb runs the tool, which the fake backend answers
 			if !r.OK || !called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)
