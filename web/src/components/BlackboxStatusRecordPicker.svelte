@@ -6,10 +6,11 @@
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
   import Rows from './BlackboxStatusRecordRows.svelte';
 
-  let { catalog, area, selection, held, onChange, extra, extras, counters, counterLines, onReset, onUndo }: {
+  let { catalog, area, selection, held, onChange, extra, extras, counters, counterLines, onReset, onUndo, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '' }: {
     catalog: Catalog; area: Area; selection: Selection; held: readonly string[];
     onChange: (value: Selection) => void; extra?: Snippet<[CatalogItem]>; extras: number;
     counters?: readonly string[]; counterLines: boolean; onReset: () => void; onUndo: () => void;
+    savedScope?: string; scopeOld?: boolean; onUpdateRecorder?: () => void; updateNote?: string;
   } = $props();
   let tie = $state<Tie | null>(null);
   let message = $state('');
@@ -69,7 +70,7 @@
   {#if tie?.key === PRESET_TIE}<p class="tie-note" data-picker-tie aria-hidden="true">{tie.text}</p>{/if}
   {#if undo}<button type="button" class="linkbtn" data-act="p-undo" data-key="p-undo" data-picker-undo onclick={restore}>{T.undo}</button>{/if}
   {#if area === 'sql'}<p class="hint" id="cap-gloss">{T.sqlGloss}</p>{/if}
-  <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
+  <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} {savedScope} {scopeOld} {onUpdateRecorder} {updateNote} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
   <p class="sr" role="status" aria-live="polite" aria-atomic="true" id="cap-live" data-picker-announce>{message}</p>
 </div>
 

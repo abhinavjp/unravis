@@ -90,7 +90,10 @@ export const BBA_TEXT = {
   nothingAnswered: (where: string): string => `Nothing answered at ${where}.`,
   redisRefused: 'Redis refused the saved password.',
   mongoRefused: 'MongoDB refused the saved login.',
-  readBasic: 'Reads the basic health numbers.'
+  readBasic: 'Reads the basic health numbers.',
+  // BL-1040: the MongoDB card mark and detail paragraph, copied from the approved prototype. The Encryption words are the form's (blackboxConnectionCopy).
+  mongoRemoteMark: 'Another server (accepted)',
+  mongoRemote: (address: string, encryption: string, date: string): string => `This PC reads ${address} over the network.${encryption ? ' ' + encryption + '.' : ''} Processor and disk figures are still this PC\u2019s.${date ? ' Accepted on ' + date + '.' : ''}`
 };
 
 /** One sample of every string, for the copy lint. */
@@ -117,6 +120,7 @@ export function blackboxAreasCopyEntries(): LintEntry[] {
       : id === 'rowOne' ? T.rowOne('SQL')
       : id === 'rowTwo' ? T.rowTwo('SQL', 'Redis')
       : id === 'rowMany' ? T.rowMany('SQL', 2)
+      : id === 'mongoRemote' ? T.mongoRemote('uk-01-mongo.example.test:27017', 'Encryption off', '3 Dec')
       : id === 'notFoundHere' ? T.notFoundHere(true)
       : id === 'headOptional' ? T.headOptional(['SQL Server', 'Redis'])
       : T.headAlso(['Redis', 'MongoDB']);
