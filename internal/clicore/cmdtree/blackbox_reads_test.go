@@ -59,6 +59,8 @@ type bbDash struct {
 	serie map[string]any
 	// restarting (BL-1049), when set, is the restart state of the Blackbox on this PC.
 	restarting map[string]any
+	// mongoRemote (BL-1040), when set, is the this-PC mongoAcceptedRemote object.
+	mongoRemote map[string]any
 }
 
 func newBBDash() *bbDash {
@@ -112,8 +114,15 @@ func (d *bbDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch key {
 	case "GET /api/blackbox":
 		list := map[string]any{"items": items, "canPack": true}
+		pc := map[string]any{}
 		if restarting != nil {
-			list["thisPc"] = map[string]any{"restarting": restarting}
+			pc["restarting"] = restarting
+		}
+		if d.mongoRemote != nil {
+			pc["mongoAcceptedRemote"] = d.mongoRemote
+		}
+		if len(pc) > 0 {
+			list["thisPc"] = pc
 		}
 		out = list
 	case "POST /api/blackbox/" + bbCLIID + "/check":

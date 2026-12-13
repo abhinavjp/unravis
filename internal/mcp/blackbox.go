@@ -604,6 +604,10 @@ func (b *Bridge) blackboxStatus(ctx context.Context, raw json.RawMessage) (any, 
 	if pc.Restarting != nil {
 		out["restarting"] = pc.Restarting
 	}
+	// BL-1040: the same field and words as the app's this-PC answer; absent unless the saved Mongo connection is a pinned other server.
+	if pc.MongoAcceptedRemote != nil {
+		out["mongoAcceptedRemote"] = pc.MongoAcceptedRemote
+	}
 	return out, nil
 }
 

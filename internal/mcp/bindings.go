@@ -149,7 +149,7 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"warnings": array(stringSchema()), "sourceIds": array(stringSchema()), "provenance": provenance,
 			"answerCounts": map[string]any{"type": "object", "additionalProperties": integerSchema()}}
 	case "blackbox_get_status":
-		return map[string]any{"items": array(of(BlackboxItem{})), "restarting": of(statuscards.Restarting{})}
+		return map[string]any{"items": array(of(BlackboxItem{})), "restarting": of(statuscards.Restarting{}), "mongoAcceptedRemote": of(statuscards.MongoAcceptedRemote{})}
 	case "blackbox_check_connection":
 		return map[string]any{"nextStep": of(bbcNextStep{})}
 	case "connections_list":

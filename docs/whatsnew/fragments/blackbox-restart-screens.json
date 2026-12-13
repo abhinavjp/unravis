@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Blackbox status stays calm during restarts",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "After you change a Blackbox setting, the status screen says it is applying your change, keeps the last readings, and tells you when recording is back. It only turns red if the recorder has not answered for 90 seconds."
+    }
+  ]
+}

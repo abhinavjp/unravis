@@ -23,6 +23,20 @@ func RestartLine(since time.Time) string {
 	return fmt.Sprintf("%s: the recorder is restarting (since %s)", RestartHeadline, since.Local().Format("15:04:05"))
 }
 
+// MongoRemoteLine is the one line that says this PC reads another server's MongoDB (BL-1040), the same in the CLI and in the window's words.
+// The date is UTC; a mode or date that is not known is left out of the sentence.
+func MongoRemoteLine(r MongoAcceptedRemote) string {
+	s := "This PC reads " + r.Address + " over the network"
+	if r.TLSMode != "" {
+		s += " (encryption: " + r.TLSMode + ")"
+	}
+	s += "."
+	if r.AcceptedAt != nil && !r.AcceptedAt.IsZero() {
+		s += " Accepted on " + r.AcceptedAt.UTC().Format("2006-01-02") + "."
+	}
+	return s
+}
+
 // The plain words of the Open status cards. They are the same sentences the window shows (web/src/lib/copy/blackbox*Copy.ts); words_drift_test.go
 // fails when one of them is changed on one side only. Every chip starts with a capital letter, the way chip() does in the window.
 

@@ -311,7 +311,7 @@ test.describe('The Windows approval step of Start recording', () => {
           await expect(start(pop)).toHaveText('Try again');
         });
 
-        test(`done: Recording chip, message, no form, no password, Open status and Close (${kind}, ${size.name})`, async ({ page }) => {
+        test(`done: Recording chip, message, no form, no password, Back to status and Close (${kind}, ${size.name})`, async ({ page }) => {
           const w = await world(page, kind);
           const pop = await openForm(page, kind);
           await type(pop, kind);
@@ -323,7 +323,7 @@ test.describe('The Windows approval step of Start recording', () => {
           await expect(status(pop)).toBeFocused();
           await expect(pop.locator(`[data-whole-form="${kind}"]`)).toHaveCount(0);
           await expect(pop.locator('input[type="password"]')).toHaveCount(0);
-          await expect(pop.locator('[data-key="open-status"]')).toHaveText('Open status');
+          await expect(pop.locator('[data-key="open-status"]')).toHaveText('Back to status');
           await expect(pop.locator('[data-key="done-close"]')).toHaveText('Close');
           await expect(pop.locator('[data-key="open-status"]')).toHaveClass(/primary/);
           await expect(pop.locator('[data-key="done-close"]')).not.toHaveClass(/primary/);

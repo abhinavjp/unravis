@@ -50,15 +50,18 @@ async function fake(page: Page, handlers: Partial<Fake> & { report: Fake['report
 async function world(page: Page, trouble: boolean): Promise<void> {
   await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    const res = await route.fetch();
-    const j = await res.json();
+    // A read that is still in flight when the test ends finds the page closing ("Response has been disposed"): that is the end of the test, not a failure.
+    const res = await route.fetch().catch(() => null);
+    if (!res) return;
+    const j = await res.json().catch(() => null);
+    if (!j) return;
     const pc = j.thisPc ?? ('installed' in j ? j : null);
     if (pc) Object.assign(pc, { installed: true, sqlInstalled: true, sqlRunning: true });
     for (const it of j.items ?? []) if (it.thisPc) {
       it.state = { ...it.state, state: trouble ? 'stopped' : 'running', tone: trouble ? 'bad' : 'good' };
       it.facts = { ...it.facts, freePercent: 50, gaps: trouble ? 3 : 0 };
     }
-    await route.fulfill({ response: res, json: j });
+    await route.fulfill({ response: res, json: j }).catch(() => {});
   });
 }
 async function open(page: Page, trouble: boolean): Promise<Locator> {
@@ -103,7 +106,11 @@ test('BBDOC-3 a fix by keyboard only: Windows wait, Cancel, then the answer chec
   release();
   await expect(pop.locator('.dc-head.good')).toBeVisible({ timeout: 20_000 });
   expect(f.calls.some((c) => /quiet=1/.test(c))).toBe(true);
+  // Done reads the cards again (the check may have changed them). Wait for that read to be answered before the test ends, so the stub below never
+  // answers into a page that is already closing (that was the "Response has been disposed" failure).
+  const cardsRead = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/blackbox(\/this-pc)?(\?.*)?$/.test(r.url()));
   await pop.locator('[data-act="doctor-done"]').click();
+  await cardsRead;
   await expect(pop.locator('[data-area-headline]')).toBeVisible();
 });
 
@@ -139,9 +146,12 @@ for (const outcome of ['cancelled', 'not-permitted', 'failed', 'timed-out', 'par
     await expect(box).toBeVisible();
     await shot(page, 'bbdoc-fix-' + outcome);
     const copy = pop.locator('[data-act="doctor-copy"]').first();
-    // The copy command opens by itself after every ending that says the change did not happen. A partial change ran and the check still finds a
-    // problem (the prototype shows a note, not the command), so there the command stays folded until the person opens it.
-    if (outcome === 'partial') {
+    // The copy command opens by itself after every ending that says the change did not happen, except two. A partial change ran and the check still
+    // finds a problem, and a cancelled change is the person's own choice (the approved prototype keeps the command folded and offers Ask again): there the
+    // command stays folded until the person opens it. It is never a dead end: the copy option stays on the screen, and so does the button to ask again.
+    if (outcome === 'partial' || outcome === 'cancelled') {
+      await expect(pop.locator('[data-act="doctor-fallback"]').first()).toBeVisible();
+      if (outcome === 'cancelled') await expect(pop.locator('[data-doctor-run] [data-act="doctor-run"]').first()).toBeVisible();
       await expect(copy).toBeHidden();
       await pop.locator('[data-act="doctor-fallback"]').first().click();
     }
@@ -240,6 +250,10 @@ test('BBDOC-14 the cover help opens and closes; Back returns to the cards and th
   const pop = await open(page, true);
   await pop.locator('[data-act="doctor-help"]').click();
   await expect(pop.locator('#dc-cover')).toBeVisible();
+  // Escape closes the open help first (it is the innermost layer); a second Escape leaves the check and returns to the cards.
+  await page.keyboard.press('Escape');
+  await expect(pop.locator('#dc-cover')).toBeHidden();
+  await expect(pop.locator('[data-act="doctor-help"]')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(pop.locator('[data-area-headline]')).toBeVisible();
   await expect(pop.locator('[data-key="doctor-why"]')).toBeFocused();
