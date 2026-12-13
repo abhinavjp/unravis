@@ -222,6 +222,13 @@ if (-not $clickMatrix.Ok) {
     if ($DryRun) { Write-Host "$($clickMatrix.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
     else { Stop-Here $clickMatrix.Message 7 }
 } else { Write-Host $clickMatrix.Message -ForegroundColor Gray }
+# Blackbox clean-VM reliability harness (BL-1102): prove a successful workflow_dispatch run for the exact tree at $sha.
+# Same exit 7 and dry-run rule as the click matrix. In -DryRun, never dispatch (reports "would dispatch").
+$bbReliability = Get-BlackboxReliabilityVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path $sha 'develop' $Repo -NoDispatch:$DryRun
+if (-not $bbReliability.Ok) {
+    if ($DryRun) { Write-Host "$($bbReliability.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
+    else { Stop-Here $bbReliability.Message 7 }
+} else { Write-Host $bbReliability.Message -ForegroundColor Gray }
 
 # Split features (BL "Group:" fields): a feature built in parts reaches master whole, or its backend waits behind an off-by-default flag with no
 # What's new note. tools/release/check-feature-groups.mjs judges docs/BACKLOG.md as it is at $sha, with the waiting What's new notes and the
