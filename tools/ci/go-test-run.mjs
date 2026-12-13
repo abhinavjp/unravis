@@ -30,6 +30,20 @@ export function scaleLocalTestTimeout(args, env) {
   return scaled
 }
 
+// A Windows command line holds about 32,000 characters: a change to a package that many others import lists hundreds of packages, and one
+// go test call with all of them failed to start (spawnSync ENAMETOOLONG). The ordinary packages go in calls of at most this many characters.
+const maxPackageChars = 12000
+export function chunkPackages(pkgs, max = maxPackageChars) {
+  const chunks = []
+  let cur = [], size = 0
+  for (const p of pkgs) {
+    if (cur.length && size + p.length + 1 > max) { chunks.push(cur); cur = []; size = 0 }
+    cur.push(p); size += p.length + 1
+  }
+  if (cur.length) chunks.push(cur)
+  return chunks
+}
+
 export function run(packages, flags, desktop = readDesktopPackages()) {
   if (!packages.length) throw new Error('empty package list')
   if (flags.some(f => /^-run(?:=|$)/.test(f))) throw new Error('-run is owned by the part runner')
@@ -46,57 +60,50 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'go-test-parts-'))
   let code = 0, infrastructureFailure = false
   const ordinary = whole.filter(p => !desktop.has(p)), locked = whole.filter(p => desktop.has(p))
-  const calls = ordinary.length ? [{ pkgs: ordinary }] : []
+  const calls = chunkPackages(ordinary).map(pkgs => ({ pkgs }))
   calls.push(...parts.map(p => ({ ...p, pkgs: [p.pkg] })))
   if (locked.length) calls.push({ pkgs: locked, desktop: true })
   const names = new Map()
   let header = null
   try {
     if (cover) fs.writeFileSync(cover, '')
-    for (const [n, call] of calls.entries()) {
-      let runs = [null]
+    for (let i = 0; i < calls.length; i++) {
+      const call = calls[i]
       try {
+        const args = [...flags]
+        if (cover) {
+          const profile = path.join(dir, `${i}.cover`)
+          args.splice(coverIndex, flags[coverIndex].includes('=') ? 1 : 2, `-coverprofile=${profile}`)
+        }
         if (call.pkg) {
           if (!names.has(call.pkg)) names.set(call.pkg, listNames(call.pkg, flags))
-          runs = partRegexes(names.get(call.pkg), call.part, call.of)
+          const regexes = call.regex ? [call.regex] : partRegexes(names.get(call.pkg), call.part, call.of)
+          // A part whose -run would not fit on a command line runs as several calls, each with its own slice of the names.
+          if (regexes.length > 1) calls.splice(i + 1, 0, ...regexes.slice(1).map(regex => ({ ...call, regex })))
+          args.push('-run', regexes[0])
+        }
+        const prefix = call.desktop && process.env.UNRAVIS_CI_EXCLUSIVE_CMD ? commandWords(process.env.UNRAVIS_CI_EXCLUSIVE_CMD) : []
+        const argv = [...prefix, 'go', 'test', ...scaleLocalTestTimeout(args, process.env), ...call.pkgs]
+        const result = spawnSync(argv[0], argv.slice(1), { windowsHide: true, stdio: 'inherit' })
+        if (result.error || result.signal) throw result.error ?? new Error(`go terminated by ${result.signal}`)
+        if (prefix.length && result.status === 75) {
+          console.error('go-test-run: desktop-first-instance lock was not free in time (exit 75)')
+          return 75
+        }
+        if (!code && result.status) code = result.status
+        if (cover) {
+          const profile = path.join(dir, `${i}.cover`)
+          if (fs.existsSync(profile)) {
+            const [mode, ...blocks] = fs.readFileSync(profile, 'utf8').trimEnd().split(/\r?\n/)
+            if (!/^mode: (set|count|atomic)$/.test(mode) || (header && header !== mode)) throw new Error('invalid or mismatched coverage mode')
+            if (!header) { header = mode; fs.appendFileSync(cover, mode + '\n') }
+            // set mode may repeat blocks: diff-cover.mjs ORs duplicates across part profiles.
+            if (blocks.length) fs.appendFileSync(cover, blocks.join('\n') + '\n')
+          } else if (!result.status) throw new Error('successful go test produced no coverage profile')
         }
       } catch (error) {
         console.error(`go-test-run: ${error.message}`)
         infrastructureFailure = true
-        continue
-      }
-      for (const [r, re] of runs.entries()) {
-        const i = `${n}-${r}`
-        try {
-          const args = [...flags]
-          if (cover) {
-            const profile = path.join(dir, `${i}.cover`)
-            args.splice(coverIndex, flags[coverIndex].includes('=') ? 1 : 2, `-coverprofile=${profile}`)
-          }
-          if (re) args.push('-run', re)
-          const prefix = call.desktop && process.env.UNRAVIS_CI_EXCLUSIVE_CMD ? commandWords(process.env.UNRAVIS_CI_EXCLUSIVE_CMD) : []
-          const argv = [...prefix, 'go', 'test', ...scaleLocalTestTimeout(args, process.env), ...call.pkgs]
-          const result = spawnSync(argv[0], argv.slice(1), { windowsHide: true, stdio: 'inherit' })
-          if (result.error || result.signal) throw result.error ?? new Error(`go terminated by ${result.signal}`)
-          if (prefix.length && result.status === 75) {
-            console.error('go-test-run: desktop-first-instance lock was not free in time (exit 75)')
-            return 75
-          }
-          if (!code && result.status) code = result.status
-          if (cover) {
-            const profile = path.join(dir, `${i}.cover`)
-            if (fs.existsSync(profile)) {
-              const [mode, ...blocks] = fs.readFileSync(profile, 'utf8').trimEnd().split(/\r?\n/)
-              if (!/^mode: (set|count|atomic)$/.test(mode) || (header && header !== mode)) throw new Error('invalid or mismatched coverage mode')
-              if (!header) { header = mode; fs.appendFileSync(cover, mode + '\n') }
-              // set mode may repeat blocks: diff-cover.mjs ORs duplicates across part profiles.
-              if (blocks.length) fs.appendFileSync(cover, blocks.join('\n') + '\n')
-            } else if (!result.status) throw new Error('successful go test produced no coverage profile')
-          }
-        } catch (error) {
-          console.error(`go-test-run: ${error.message}`)
-          infrastructureFailure = true
-        }
       }
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }

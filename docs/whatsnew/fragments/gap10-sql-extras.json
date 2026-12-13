@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "SQL Server memory and pressure now readable",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The command line, the AI tools and Code mode can now read what the SQL Server recorder writes about memory grants, pending disk I/O, latches, worker pressure, pools and performance counters, each line with a plain-word name. Numbers only, never query text."
+    }
+  ],
+  "changes": [
+    "blackbox series and ops blackbox take nine more SQL groups: sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail and sqlDmv.perfBuffer, perfMemory, perfActivity, perfLocking, perfDatabases.",
+    "A recording that holds these SQL lines is no longer reported as having damaged lines."
+  ]
+}

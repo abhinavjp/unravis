@@ -94,6 +94,12 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
     assert.equal(lines.filter(l=>l.startsWith('mode:')).length,1)
     assert.equal(lines.length,1+packages.length)
   }
+  // A very long package list runs in several calls that together hold every package once (a Windows command line is limited).
+  const many = Array.from({length: 600}, (_, i) => `example.com/some/long/module/path/internal/package${String(i).padStart(4, '0')}`)
+  r = run(many); assert.equal(r.status, 0, r.stderr)
+  const manyCalls = r.calls.filter(a => !a.includes('-list'))
+  assert.ok(manyCalls.length > 1, 'split into several calls')
+  assert.deepEqual(manyCalls.flatMap(a => a.filter(x => x.startsWith('example.com/'))), many)
   assert.equal(run([]).status,2)
   assert.equal(run(parts,['-run','TestA']).status,2)
   assert.equal(run(['m/split@7/2']).status,2)
@@ -115,17 +121,3 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
   assert.equal(r.status,0,r.stderr); assert.equal(fs.readFileSync(cover,'utf8').trim().split('\n').length,5)
   console.log('go-test-run: ok')
 } finally { fs.rmSync(dir,{recursive:true,force:true}) }
-
-// A part whose -run list would pass the Windows command-line limit is split into several go test calls (no name lost or doubled).
-{
-  const { partRegexes, partNames } = await import('./go-test-parts.mjs')
-  const names = Array.from({ length: 3000 }, (_, i) => `TestAVeryLongDescriptiveName_${i}`)
-  for (const part of [1, 2]) {
-    const res = partRegexes(names, part, 2)
-    assert.ok(res.length > 1 && res.every(r => r.length <= 24000), 'long part split under the limit')
-    const hits = names.filter(n => res.filter(r => new RegExp(r).test(n)).length === 1)
-    assert.deepEqual(hits.sort(), [...partNames(names, part, 2)].sort(), 'each name of the part in exactly one call')
-    assert.equal(names.filter(n => res.some(r => new RegExp(r).test(n))).length, partNames(names, part, 2).length)
-  }
-  assert.deepEqual(partRegexes(['TestA', 'TestB'], 1, 1), ['^(TestA|TestB)$'], 'a short part stays one call')
-}

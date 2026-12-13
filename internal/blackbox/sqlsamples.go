@@ -146,6 +146,13 @@ type SQLReadReport struct {
 // missing, locked, dropped or corrupt. The error is only for a cancelled read or a read
 // key that was refused (those would fail every hour).
 func ReadSQLSamples(ctx context.Context, src Source, from, to time.Time) ([]SQLSample, SQLReadReport, error) {
+	return ReadSQLSamplesFor(ctx, src, from, to, nil)
+}
+
+// ReadSQLSamplesFor is ReadSQLSamples that also hands back the samples of the extras named in extras (kinds such as "mem" or "perfctr", see
+// SQLExtraKindsOf). Every line of an extras kind is still read and checked, and a damaged one is still counted, but a sample of a kind that
+// was not asked for is dropped on the spot, so a window of busy counters is never held in memory for nobody. The plain call asks for none.
+func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extras map[string]bool) ([]SQLSample, SQLReadReport, error) {
 	var rep SQLReadReport
 	ss, ok := src.(SQLSource)
 	if !ok {
@@ -195,7 +202,7 @@ func ReadSQLSamples(ctx context.Context, src Source, from, to time.Time) ([]SQLS
 			continue
 		}
 		rep.Files++
-		part, st := readSQLFile(rc, from, to, &bytesLeft, &linesLeft)
+		part, st := readSQLFileFor(rc, from, to, &bytesLeft, &linesLeft, extras)
 		_ = rc.Close()
 		out = append(out, part...)
 		rep.Lines += st.lines
@@ -233,6 +240,20 @@ type sqlLine struct {
 }
 
 func readSQLFile(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft *int) ([]SQLSample, sqlFileStatus) {
+	return readSQLFileFor(r, from, to, bytesLeft, linesLeft, nil)
+}
+
+// sqlHeldBack says whether a kind is one of the extras that a read hands back only when it is asked for: the eleven that have chart
+// lines, and the daily facts that have none.
+func sqlHeldBack(kind string) bool {
+	switch kind {
+	case "facts", "factsdb", "factscfg":
+		return true
+	}
+	return SQLExtraKind(kind)
+}
+
+func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft *int, extras map[string]bool) ([]SQLSample, sqlFileStatus) {
 	var st sqlFileStatus
 	var out []SQLSample
 	br := bufio.NewReaderSize(r, 64<<10)
@@ -247,7 +268,7 @@ func readSQLFile(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft *i
 				s, res := decodeSQLLine(line)
 				switch res {
 				case sqlLineOK:
-					if !s.T.Before(from) && s.T.Before(to) {
+					if !s.T.Before(from) && s.T.Before(to) && (!sqlHeldBack(s.Kind) || extras[s.Kind]) {
 						out = append(out, s)
 					}
 				case sqlLineNewer:

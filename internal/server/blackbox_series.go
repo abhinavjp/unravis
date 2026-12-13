@@ -70,6 +70,10 @@ type bbSeriesBody struct {
 	// Rows asks for the row lists of the recorder (Redis slow commands and latency spikes, MongoDB operations) in the answer (GAP-06). The
 	// screen never sets it, so its answer is the same as before.
 	Rows bool `json:"rows,omitempty"`
+	// SQLGroups asks for the lines of the SQL extras (memory, pressure, pools, availability queues, performance counters) by their
+	// sub-selector: sqlDmv.memory, sqlDmv.pressure and so on (blackbox.SQLExtraSelectors). The screen never sets it, so its answer is the
+	// same as before; the command line, the AI tools and Code mode do (GAP-10).
+	SQLGroups []string `json:"sqlGroups,omitempty"`
 	// Shape is "" (the points are [t, avg, lo, hi]) or "m4" (the points are
 	// [t, avg, lo, hi, first, last]).
 	Shape string `json:"shape"`
@@ -526,7 +530,7 @@ func bbSeriesUnit(key string) string {
 		return "ms"
 	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "offsetUs", "roundtripUs":
 		return "us"
-	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec":
+	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec":
 		return "sec"
 	}
 	switch {
@@ -568,7 +572,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
 		return
 	}
-	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 {
+	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
 		return
 	}
@@ -586,7 +590,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	rp := rep
 	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
-	sqlRead := b.readSQLSamples(r.Context(), e, win)
+	sqlRead := b.readSQLSamples(r.Context(), e, win, body.SQLGroups)
 	ans := buildBBSeriesWith(rd.Manifest, samples, rep, state, win, points, body.Shape == "m4", body.Width > 0 || body.Shape == "m4", sqlRead)
 	if body.Rows {
 		ans.Rows = buildBBRows(samples, win)
@@ -596,6 +600,21 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+}
+
+// bbValidSQLGroups says whether every asked sub-selector of the SQL extras is a real one, each at most once.
+func bbValidSQLGroups(groups []string) bool {
+	if len(groups) > len(blackbox.SQLExtraSelectors()) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, g := range groups {
+		if !blackbox.IsSQLExtraSelector(g) || seen[g] {
+			return false
+		}
+		seen[g] = true
+	}
+	return true
 }
 
 // bbSeriesPointCount is the number of buckets to answer: the asked points (the
@@ -823,6 +842,8 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 				label = v
 			} else if l, ok := bbSeriesFieldLabel(k); ok {
 				label = l
+			} else if w := blackbox.SQLLineLabel(k); w != "" { // the SQL extras say in plain words what each number is
+				label = w
 			}
 		}
 		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: label, Unit: bbSeriesUnit(k)}

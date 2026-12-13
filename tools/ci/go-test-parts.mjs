@@ -10,23 +10,20 @@ export function partRegex(names, part, of) {
   if (!selected.length) throw new Error(`empty part ${part}/${of}`)
   return `^(${selected.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`
 }
-// Windows limits a command line to 32,767 characters and go test passes -run on to the test binary, so a part
-// whose -run list is longer than maxRunChars is run as several go test calls, each with a slice of its names.
-export const maxRunChars = 24000
-export function partRegexes(names, part, of, max = maxRunChars) {
+// The same part as partRegex, in as many regular expressions as it takes to keep each under max characters (a Windows command line holds about
+// 32,000, and one -run holding every test name of a big package part outgrew it: spawnSync ENAMETOOLONG). One expression when it fits.
+export function partRegexes(names, part, of, max = 16000) {
   const selected = partNames(names, part, of)
   if (!selected.length) throw new Error(`empty part ${part}/${of}`)
-  const esc = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const escaped = selected.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   const out = []
-  let cur = []
-  let len = 4
-  for (const n of selected) {
-    const add = esc(n).length + 1
-    if (cur.length && len + add > max) { out.push(cur); cur = []; len = 4 }
-    cur.push(n); len += add
+  let cur = [], size = 0
+  for (const n of escaped) {
+    if (cur.length && size + n.length + 1 > max) { out.push(cur); cur = []; size = 0 }
+    cur.push(n); size += n.length + 1
   }
-  out.push(cur)
-  return out.map(c => `^(${c.map(esc).join('|')})$`)
+  if (cur.length) out.push(cur)
+  return out.map(c => `^(${c.join('|')})$`)
 }
 export function listNames(pkg, flags = []) {
   // Preserve build selection flags and the inherited environment, but never -skip or -run:
