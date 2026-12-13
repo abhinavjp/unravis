@@ -13,6 +13,12 @@ import (
 // under one interval) is in neither list and is never counted. A process whose creation time could not be read is keyed
 // on its PID alone, so a reuse of that PID is not told apart. Only the image base name is kept (as in Procs), never a
 // path, a command line or a user.
+//
+// Names follow the owner's process scope (record.processScope, review R-12): the image names of started processes are
+// written only when the scope is "all", the one level that already records the name of every process. With a top-N
+// scope the owner chose to keep only the names of the busiest processes, so a started process (often a short-lived
+// admin tool, installer or script) is counted in ProcStarts but not named. With record.processes off the process list
+// is not read at all, so there are no counts either (a count would need a read the owner switched off).
 
 // MaxProcStartNames is how many distinct image names of started processes one sample lists. Further distinct names are
 // counted in Sample.ProcStartNamesMore; ProcStarts always counts every start.
@@ -53,7 +59,9 @@ func (h *HostCollector) procChurn(s *Sample) {
 	} else {
 		exits := len(h.seenPrev) - kept
 		s.ProcStarts, s.ProcExits = &starts, &exits
-		s.ProcStartNames, s.ProcStartNamesMore = h.startNames(started)
+		if h.allProcs { // names only where the scope already records every process name (R-12)
+			s.ProcStartNames, s.ProcStartNamesMore = h.startNames(started)
+		}
 	}
 	h.seenPrev, h.seenNow = h.seenNow, h.seenPrev
 	h.haveSeen = true

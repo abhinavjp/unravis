@@ -60,7 +60,8 @@ type Sample struct {
 	ProcStarts *int `json:"procStarts,omitempty"`
 	ProcExits  *int `json:"procExits,omitempty"`
 	// ProcStartNames are the distinct image base names (never a path or command line) of the started processes, earliest
-	// first, up to MaxProcStartNames; ProcStartNamesMore counts the distinct names left out.
+	// first, up to MaxProcStartNames; ProcStartNamesMore counts the distinct names left out. Both are written only with
+	// the "all" process scope (record.processScope, review R-12); with a top-N scope only the counts are written.
 	ProcStartNames     []string `json:"procStartNames,omitempty"`
 	ProcStartNamesMore int      `json:"procStartNamesMore,omitempty"`
 	// ProcBaseline marks the first process read of a recorder run: the list it compares against starts here.

@@ -20,7 +20,9 @@ func procAt(pid uint32, name string, start int64) sampler.ProcSample {
 
 func churnHost(snaps ...[]sampler.ProcSample) *HostCollector {
 	host := []sampler.HostSample{{Times: sampler.HostTimes{Idle: 100, Kernel: 150, User: 50}}}
-	return NewHostCollector(&fakeSource{cores: 2, host: host, procs: snaps}, &fakeExtras{}, true)
+	c := NewHostCollector(&fakeSource{cores: 2, host: host, procs: snaps}, &fakeExtras{}, true)
+	c.SetProcessScope("all") // start names are written only with the "all" scope (R-12)
+	return c
 }
 
 // C20: the first read is the baseline (no starts), later reads count starts and exits keyed on (PID, creation time), so a
@@ -65,6 +67,7 @@ func TestProcChurnFailedReadAndNameCap(t *testing.T) {
 	burst = append(burst, procAt(200, "job00.exe", 2000)) // a second job00 counts as a start, not a second name
 	src := &fakeSource{cores: 1, host: []sampler.HostSample{{Times: sampler.HostTimes{Idle: 1, Kernel: 2, User: 1}}}, procs: [][]sampler.ProcSample{base, burst}}
 	c := NewHostCollector(src, &fakeExtras{}, true)
+	c.SetProcessScope("all")
 	if s, _ := c.Collect(t0); !s.ProcBaseline {
 		t.Fatal("first read must be the baseline")
 	}
@@ -110,5 +113,31 @@ func TestProcChurnWrittenAndReadBack(t *testing.T) {
 	}
 	if got[1].ProcStarts == nil || *got[1].ProcStarts != 1 || got[1].ProcExits == nil || *got[1].ProcExits != 0 || !slices.Equal(got[1].ProcStartNames, []string{"VSSVC.exe"}) {
 		t.Fatalf("second sample on disk: starts %v exits %v names %v", got[1].ProcStarts, got[1].ProcExits, got[1].ProcStartNames)
+	}
+}
+
+// R-12: with a top-N process scope (top10, the default, here) the owner keeps only the names of the busiest processes, so
+// a started process is counted but never named; the counts stay.
+func TestProcChurnTopScopeCountsWithoutNames(t *testing.T) {
+	base := []sampler.ProcSample{procAt(4, "System", 10)}
+	next := []sampler.ProcSample{procAt(4, "System", 10), procAt(900, "installer.exe", 5000), procAt(901, "admin-tool.exe", 5001)}
+	for _, scope := range []string{"", "top10", "top5", "top100"} {
+		host := []sampler.HostSample{{Times: sampler.HostTimes{Idle: 100, Kernel: 150, User: 50}}}
+		c := NewHostCollector(&fakeSource{cores: 2, host: host, procs: [][]sampler.ProcSample{base, next}}, &fakeExtras{}, true)
+		c.SetProcessScope(scope)
+		if s, _ := c.Collect(t0); !s.ProcBaseline {
+			t.Fatalf("scope %q: first read must be the baseline", scope)
+		}
+		s, _ := c.Collect(t0.Add(15 * time.Second))
+		if s.ProcStarts == nil || *s.ProcStarts != 2 || s.ProcExits == nil || *s.ProcExits != 0 {
+			t.Fatalf("scope %q: starts %v exits %v, want 2 and 0", scope, s.ProcStarts, s.ProcExits)
+		}
+		if s.ProcStartNames != nil || s.ProcStartNamesMore != 0 {
+			t.Fatalf("scope %q: start names %v (more %d) must not be written", scope, s.ProcStartNames, s.ProcStartNamesMore)
+		}
+		raw, _ := json.Marshal(s)
+		if strings.Contains(string(raw), "procStartNames") { // (the top list itself may still name a busy process, as before)
+			t.Fatalf("scope %q: the line lists started names: %s", scope, raw)
+		}
 	}
 }
