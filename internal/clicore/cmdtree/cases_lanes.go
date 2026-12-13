@@ -138,7 +138,7 @@ func caseWindowLine(w io.Writer, data []byte) error {
 		} `json:"window"`
 	}
 	if json.Unmarshal(data, &d) != nil || d.Window.Start == "" {
-		return nil
+		return nil //nolint:nilerr // a window that cannot be read is left out of the table, the rows still print
 	}
 	line := "Window " + d.Window.Start + " to " + d.Window.End + " (UTC), one bar = " + strconv.Itoa(d.Window.BucketSeconds) + " s"
 	if d.Window.Defaulted {

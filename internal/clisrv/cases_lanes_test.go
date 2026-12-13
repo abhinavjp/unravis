@@ -26,7 +26,7 @@ func lanesImport(t *testing.T, store casestore.Store, id casestore.CaseID, imp, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	events := make([]evidence.Event, n)
 	for i := range events {
 		v := float64(i)
@@ -95,7 +95,7 @@ func TestMCPCasesLanesOverTheRealDashboardHandler(t *testing.T) {
 				t.Fatal(aerr)
 			}
 		}
-		cc.Close()
+		_ = cc.Close()
 	}
 	dash := dashboard.New(audit.NewDemo(time.Now().UTC()), nil, caseToken, false, dashboard.WithCases(store, nil, nil))
 	b := mcp.NewLocal(dash, caseToken)

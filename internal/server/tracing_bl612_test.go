@@ -23,7 +23,7 @@ func seedIISRule(t *testing.T, store casestore.Store, caseID, rule, host string,
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	events := make([]evidence.Event, len(evs))
 	copy(events, evs)
 	for i := range events {
