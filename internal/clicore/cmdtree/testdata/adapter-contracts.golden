@@ -24,6 +24,7 @@ operation blackbox.record.get | What the Blackbox on this PC records now for one
 operation blackbox.record.plan | Plans a change to what the Blackbox on this PC records for one area, and says what it would do.
 operation blackbox.series | Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60...
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
+operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources and the history (kind and...
@@ -143,6 +144,7 @@ schema blackbox.record.get | 62e9decf8ad3c4ae62f4cb8a220a1f91b2927f8799fd85efb75
 schema blackbox.record.plan | 654628130307ae6d633679ccbdffd9987905ad47ceb416b6ba53097c6389afa4
 schema blackbox.series | 8daf8b551cc323bee68a344af0d78436440af6e63914763d438c3332477274bc
 schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
+schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
@@ -206,6 +208,7 @@ matrix audit.slowest | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny
 matrix audit.breakdown | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_breakdown
 matrix audit.activity | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_activity
 matrix audit.patterns | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix call.trace | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.import | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -311,6 +314,7 @@ command blackbox.record.get | unravis blackbox record get
 command blackbox.record.plan | unravis blackbox record set
 command blackbox.series | unravis blackbox series
 command blackbox.status | unravis blackbox status
+command call.trace | unravis call trace
 command capabilities | unravis capabilities
 command cases.list | unravis cases list
 command cases.show | unravis cases show
