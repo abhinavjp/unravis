@@ -198,7 +198,7 @@
             <div class="addr-fields">
               <label>{CHK_TEXT.redisHost}<input type="text" name="redis-host" autocomplete="off" spellcheck="false" bind:this={hostInput} value={typed.host !== '' ? typed.host : (r.knownHost ?? '')} oninput={(e) => typeAddr({ host: e.currentTarget.value })} /></label>
               <label class="port">{CHK_TEXT.redisPort}<input type="text" name="redis-port" inputmode="numeric" autocomplete="off" value={typed.port} oninput={(e) => typeAddr({ port: e.currentTarget.value })} /></label>
-              <label>{CHK_TEXT.redisPasswordLabel}<input type="password" name="redis-password" autocomplete="off" bind:value={redisPw} aria-describedby={uid + '-pw'} /></label>
+              <label>{CHK_TEXT.redisPasswordLabel}<input type="password" name="db-secret-redis" autocomplete="new-password" bind:value={redisPw} aria-describedby={uid + '-pw'} /></label>
             </div>
             <span class="note" id={uid + '-pw'}>{CHK_TEXT.redisPasswordNote}</span>
           </div>

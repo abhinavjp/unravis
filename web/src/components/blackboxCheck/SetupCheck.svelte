@@ -75,7 +75,7 @@
       <label>{CHK_TEXT.redisHost}<input type="text" name="check-host" autocomplete="off" spellcheck="false" bind:value={host} oninput={changed} /></label>
       <label class="port">{CHK_TEXT.redisPort}<input type="text" name="check-port" inputmode="numeric" autocomplete="off" bind:value={port} oninput={changed} /></label>
       {#if !getPassword}
-      <label class="wide">{CHK_TEXT.redisPasswordLabel}<input type="password" name="check-password" autocomplete="off" bind:value={pw} bind:this={pwInput} aria-describedby={'cpw-' + scope} /></label>
+      <label class="wide">{CHK_TEXT.redisPasswordLabel}<input type="password" name="db-secret-setup" autocomplete="new-password" bind:value={pw} bind:this={pwInput} aria-describedby={'cpw-' + scope} /></label>
       <span class="note wide" id={'cpw-' + scope}>{CHK_TEXT.redisPasswordNote}</span>
       {/if}
     </div>
