@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "item": "bbrel-fm014",
+  "title": "WIP FM-014 (hub patch applied, test file to be fixed)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T13:39:07.138Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T13:39:07.138Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T13:39:07.138Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T13:39:07.138Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T13:39:07.138Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-13T13:39:07.138Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T13:39:07.138Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T13:39:07.138Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T13:39:07.138Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "WIP FM-014 (hub patch applied, test file to be fixed)"
+    },
+    {
+      "at": "2026-12-13T13:39:07.138Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T13:39:07.138Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T13:39:07.138Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T13:39:07.138Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T13:39:07.138Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T13:39:07.138Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-fm014\",\"thread\":null,\"backlog\":[]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-fm014",
+    "thread": null,
+    "backlog": []
+  }
+}
