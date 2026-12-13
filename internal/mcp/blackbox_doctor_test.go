@@ -622,3 +622,269 @@ func TestBL1107PlanIsReadOnly(t *testing.T) {
 		})
 	}
 }
+
+func newDoctorAndPortFake(t *testing.T, doctorReply map[string]any, portStatus int, portReply map[string]any) (*bbcFake, *[]string) {
+	t.Helper()
+	f := newBbcFake(t)
+	var hits []string
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.Method+" "+r.URL.RequestURI())
+		if r.URL.Path == "/api/blackbox/this-pc/doctor/sql-port" {
+			if portStatus != 0 {
+				w.WriteHeader(portStatus)
+				_, _ = w.Write([]byte(`{"error":"PLANTED-SQLPORT-RAW-ERROR C:\\Users\\alice\\sql"}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(portReply)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(doctorReply)
+	})
+	return f, &hits
+}
+
+// BL-1117: verifies only input validation (unknown id refused without echoing, duplicates collapse, >12 refused).
+func TestBL1117DoctorOnlyValidation(t *testing.T) {
+	f, hits := newDoctorAndPortFake(t, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "healthy",
+		"checks":    []any{map[string]any{"id": "sql-service", "state": "ok"}},
+	}, 0, nil)
+
+	// Unknown id refused without echoing it.
+	_, err := f.bridge().call(context.Background(), "blackbox_doctor", json.RawMessage(`{"only":["PLANTED-UNKNOWN-ID"]}`))
+	if Code(err) != CodeInvalidArguments {
+		t.Fatalf("unknown id: got err %v (code %s), want %s", err, Code(err), CodeInvalidArguments)
+	}
+	if strings.Contains(err.Error(), "PLANTED-UNKNOWN-ID") {
+		t.Errorf("unknown id leaked into error: %v", err)
+	}
+
+	// More than 12 items refused.
+	many := `{"only":["elevation","host-service","recording","settings","sql-service","sql-reader","sql-port","sql-install-record","mongo","redis","program-folder-rights","leftovers","elevation"]}`
+	_, err = f.bridge().call(context.Background(), "blackbox_doctor", json.RawMessage(many))
+	if Code(err) != CodeInvalidArguments {
+		t.Fatalf(">12 ids: got err %v (code %s), want %s", err, Code(err), CodeInvalidArguments)
+	}
+	if len(*hits) != 0 {
+		t.Fatalf("invalid inputs must not hit backend: %v", *hits)
+	}
+
+	// Duplicates collapse preserving first-seen order.
+	got := bbcCall(t, f.bridge(), "blackbox_doctor", `{"only":["sql-port","sql-service","sql-port"]}`)
+	only, _ := got["only"].([]any)
+	if len(only) != 2 || only[0] != "sql-port" || only[1] != "sql-service" {
+		t.Fatalf("unexpected deduped only: %#v", got["only"])
+	}
+}
+
+// BL-1117: verifies the doctor query string is built only from closed ids, never sends quiet=1, and rejects other ops.
+func TestBL1117DoctorOnlyQueryBuiltFromClosedIDs(t *testing.T) {
+	path, err := bbPathWithOnly(opDoctor, "", []string{"sql-port", "sql-service", "sql-port"})
+	if err != nil {
+		t.Fatalf("bbPathWithOnly: %v", err)
+	}
+	if strings.Contains(path, "quiet=") {
+		t.Fatalf("path must never send quiet=1: %q", path)
+	}
+	if !strings.HasPrefix(path, "/api/blackbox/this-pc/doctor?only=") {
+		t.Fatalf("unexpected path: %q", path)
+	}
+	if _, err := bbPathWithOnly(opList, "", []string{"sql-port"}); err == nil {
+		t.Error("expected error when passing only to non-doctor op")
+	}
+	if _, err := bbPathWithOnly(opSQLPort, "", []string{"sql-port"}); err == nil {
+		t.Error("expected error when passing only to opSQLPort")
+	}
+	if _, err := bbPathWithOnly(opDoctor, "", []string{"bad-id"}); err == nil {
+		t.Error("expected error for unknown id in bbPathWithOnly")
+	}
+}
+
+// BL-1117: verifies partial echo and wording on both tool result and MCP envelope.
+func TestBL1117DoctorPartialEchoAndWording(t *testing.T) {
+	f, _ := newDoctorAndPortFake(t, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "healthy",
+		"partial":   true,
+		"only":      []string{"sql-service", "sql-port"},
+		"checks":    []any{map[string]any{"id": "sql-service", "state": "ok"}},
+	}, 0, nil)
+	body, isErr := f.bridge().CallEnvelope(context.Background(), "blackbox_doctor", json.RawMessage(`{"only":["sql-service","sql-port"]}`))
+	if isErr {
+		t.Fatalf("unexpected error envelope: %s", body)
+	}
+	var env map[string]any
+	if err := json.Unmarshal(body, &env); err != nil {
+		t.Fatalf("unmarshal envelope: %v", err)
+	}
+	if env["partial"] != true {
+		t.Fatalf("envelope partial = %v, want true", env["partial"])
+	}
+	say, _ := env["say"].(string)
+	if !strings.Contains(say, "Re-checked only sql-service, sql-port") {
+		t.Errorf("unexpected partial say: %q", say)
+	}
+	text, _ := env["text"].(string)
+	if !strings.Contains(text, "Re-checked: sql-service, sql-port") {
+		t.Errorf("text missing Re-checked line:\n%s", text)
+	}
+}
+
+// BL-1117: verifies sqlPort is fetched only when a plan item has needsPort and drops invalid/excess candidates.
+func TestBL1117DoctorSQLPortOnlyWhenNeedsPort(t *testing.T) {
+	// Without needsPort: no sql-port request, no sqlPort block.
+	fNoPort, hitsNoPort := newDoctorAndPortFake(t, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "healthy",
+		"checks":    []any{map[string]any{"id": "host-service", "state": "ok"}},
+	}, 0, map[string]any{"found": true, "candidates": []any{}})
+	gotNoPort := bbcCall(t, fNoPort.bridge(), "blackbox_doctor", `{}`)
+	if _, has := gotNoPort["sqlPort"]; has {
+		t.Fatalf("expected sqlPort omitted without needsPort, got %v", gotNoPort["sqlPort"])
+	}
+	for _, h := range *hitsNoPort {
+		if strings.Contains(h, "sql-port") {
+			t.Fatalf("unexpected sql-port fetch: %v", *hitsNoPort)
+		}
+	}
+
+	// With needsPort: sql-port is fetched, invalid sources/ports dropped, capped at 8.
+	cands := []any{
+		map[string]any{"instance": "SECRET-HOST\\SQLEXPRESS", "port": 1433, "source": "registry-static", "listening": true, "dynamic": false},
+		map[string]any{"instance": "BAD-PORT", "port": 0, "source": "default", "listening": false, "dynamic": false},
+		map[string]any{"instance": "BAD-PORT2", "port": 70000, "source": "default", "listening": false, "dynamic": false},
+		map[string]any{"instance": "BAD-SRC", "port": 1434, "source": "evil-source", "listening": true, "dynamic": false},
+	}
+	for i := 0; i < 10; i++ {
+		cands = append(cands, map[string]any{"instance": "EXTRA-INST", "port": 50000 + i, "source": "registry-dynamic", "listening": true, "dynamic": true})
+	}
+	fPort, hitsPort := newDoctorAndPortFake(t, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "failing",
+		"checks": []any{
+			map[string]any{"id": "sql-port", "state": "fail", "reason": "port-not-set"},
+		},
+	}, 0, map[string]any{
+		"found":      true,
+		"say":        "PLANTED-SERVER-SAY",
+		"candidates": cands,
+	})
+	raw := bbcAnswer(t, fPort.bridge(), "blackbox_doctor", `{}`)
+	var out BlackboxDoctorResult
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(*hitsPort) != 2 || !strings.Contains((*hitsPort)[1], "/api/blackbox/this-pc/doctor/sql-port") {
+		t.Fatalf("expected doctor + sql-port hits, got %v", *hitsPort)
+	}
+	if out.SQLPort == nil || !out.SQLPort.Found || len(out.SQLPort.Candidates) != bbDocMaxSQLPortCandidates {
+		t.Fatalf("unexpected sqlPort: %+v", out.SQLPort)
+	}
+	if out.SQLPort.Candidates[0].Port != 1433 || out.SQLPort.Candidates[0].Source != "registry-static" {
+		t.Errorf("unexpected first candidate: %+v", out.SQLPort.Candidates[0])
+	}
+}
+
+// BL-1117: verifies sqlPort omits instance names, paths and server say text.
+func TestBL1117DoctorSQLPortNoHostileText(t *testing.T) {
+	f, _ := newDoctorAndPortFake(t, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "failing",
+		"checks": []any{
+			map[string]any{"id": "sql-port", "state": "fail", "reason": "port-not-set"},
+		},
+	}, 0, map[string]any{
+		"found": true,
+		"say":   `PLANTED-SERVER-SAY C:\Users\bob`,
+		"candidates": []any{
+			map[string]any{"instance": `CORP-DB01\SECRETINST`, "port": 1433, "source": "registry-static", "listening": true, "dynamic": false},
+		},
+	})
+	raw := bbcAnswer(t, f.bridge(), "blackbox_doctor", `{}`)
+	for _, leak := range []string{"PLANTED-SERVER-SAY", "CORP-DB01", "SECRETINST", "bob", `C:\Users`, "C:\\\\Users"} {
+		if strings.Contains(raw, leak) {
+			t.Fatalf("leaked %q in %s", leak, raw)
+		}
+	}
+	if !strings.Contains(raw, "SQL port candidates: port 1433 (registry-static, listening).") {
+		t.Errorf("expected fixed sqlPort sentence in %s", raw)
+	}
+}
+
+// BL-1117: verifies a failing sql-port read is non-fatal and leaks no raw error text.
+func TestBL1117DoctorSQLPortFailureNonFatal(t *testing.T) {
+	f, _ := newDoctorAndPortFake(t, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "failing",
+		"checks": []any{
+			map[string]any{"id": "sql-port", "state": "fail", "reason": "port-not-set"},
+		},
+	}, http.StatusInternalServerError, nil)
+	raw := bbcAnswer(t, f.bridge(), "blackbox_doctor", `{}`)
+	if strings.Contains(raw, "PLANTED-SQLPORT-RAW-ERROR") || strings.Contains(raw, "alice") {
+		t.Fatalf("leaked sql-port raw error in %s", raw)
+	}
+	var out BlackboxDoctorResult
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if out.SQLPort != nil {
+		t.Errorf("expected nil sqlPort when sql-port read fails, got %+v", out.SQLPort)
+	}
+	if out.Verdict != "failing" {
+		t.Errorf("verdict = %q, want failing", out.Verdict)
+	}
+}
+
+// BL-1117: verifies the sql-port second read is uncounted and the 6/min and one-in-flight limits still hold.
+func TestBL1117DoctorSQLPortUncountedAndLimitsHold(t *testing.T) {
+	f, hits := newDoctorAndPortFake(t, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "failing",
+		"checks": []any{
+			map[string]any{"id": "sql-port", "state": "fail", "reason": "port-not-set"},
+		},
+	}, 0, map[string]any{
+		"found": true,
+		"candidates": []any{
+			map[string]any{"port": 1433, "source": "default", "listening": true, "dynamic": false},
+		},
+	})
+	b := f.bridge()
+	for i := 0; i < bbCallsPerMin; i++ {
+		if _, err := b.call(context.Background(), "blackbox_doctor", json.RawMessage(`{}`)); err != nil {
+			t.Fatalf("call %d failed unexpectedly: %v", i+1, err)
+		}
+	}
+	if len(*hits) != bbCallsPerMin*2 {
+		t.Fatalf("expected %d HTTP reads (%d doctor + %d uncounted sql-port), got %d", bbCallsPerMin*2, bbCallsPerMin, bbCallsPerMin, len(*hits))
+	}
+	if _, err := b.call(context.Background(), "blackbox_doctor", json.RawMessage(`{}`)); Code(err) != CodeBusy {
+		t.Fatalf("7th call: got err %v (code %s), want %s", err, Code(err), CodeBusy)
+	}
+	// One-in-flight still applies to uncounted sql-port reads.
+	b.bb.mu.Lock()
+	b.bb.busy = true
+	b.bb.mu.Unlock()
+	if _, err := b.bbAcquire(false); Code(err) != CodeBusy {
+		t.Fatalf("busy uncounted acquire: got err %v (code %s), want %s", err, Code(err), CodeBusy)
+	}
+	b.bb.mu.Lock()
+	b.bb.busy = false
+	b.bb.mu.Unlock()
+}

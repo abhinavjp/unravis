@@ -15,11 +15,13 @@ import (
 )
 
 const (
-	bbDocMaxSay      = 400
-	bbDocMaxFixStep  = 300
-	bbDocMaxID       = 64
-	bbDocMaxChecks   = 24
-	bbDocMaxFixSteps = 8
+	bbDocMaxSay               = 400
+	bbDocMaxFixStep           = 300
+	bbDocMaxID                = 64
+	bbDocMaxChecks            = 24
+	bbDocMaxFixSteps          = 8
+	bbDocMaxOnly              = 12
+	bbDocMaxSQLPortCandidates = 8
 
 	bbDocUnsupportedSay = "Blackbox doctor is not supported on this machine."
 	bbDocUnknownSay     = "This check found a problem this tool cannot describe. Run unravis-blackbox doctor on the PC to see it."
@@ -28,6 +30,7 @@ const (
 var (
 	bbDocVerdicts       = []string{"healthy", "degraded", "failing", "unknown"}
 	bbDocStates         = []string{"ok", "warn", "fail", "unknown", "skipped"}
+	bbDocSQLPortSources = []string{"registry-static", "registry-dynamic", "default"}
 	bbDocVersionPattern = regexp.MustCompile(`^[0-9A-Za-z.+_-]{1,32}$`)
 )
 
@@ -58,17 +61,34 @@ type BlackboxDoctorCheck struct {
 	Fix    []string `json:"fix,omitempty"`
 }
 
+// BlackboxDoctorSQLPortCandidate is one SQL Server TCP port candidate returned by blackbox_doctor without machine/instance names.
+type BlackboxDoctorSQLPortCandidate struct {
+	Port      int    `json:"port"`
+	Source    string `json:"source"`
+	Listening bool   `json:"listening"`
+	Dynamic   bool   `json:"dynamic"`
+}
+
+// BlackboxDoctorSQLPort is the read-only SQL port candidates block returned when a plan item needs a port.
+type BlackboxDoctorSQLPort struct {
+	Found      bool                             `json:"found"`
+	Candidates []BlackboxDoctorSQLPortCandidate `json:"candidates"`
+}
+
 // BlackboxDoctorResult is the MCP-owned allow-list result of blackbox_doctor.
 type BlackboxDoctorResult struct {
-	Supported     bool                  `json:"supported"`
-	Version       string                `json:"version"`
-	At            *time.Time            `json:"at,omitempty"`
-	Verdict       string                `json:"verdict"`
-	Say           string                `json:"say"`
-	Checks        []BlackboxDoctorCheck `json:"checks"`
-	DroppedChecks int                   `json:"droppedChecks,omitempty"`
-	Plan          []blackbox.PlanItem   `json:"plan"`
-	Text          string                `json:"text"`
+	Supported     bool                   `json:"supported"`
+	Version       string                 `json:"version"`
+	At            *time.Time             `json:"at,omitempty"`
+	Verdict       string                 `json:"verdict"`
+	Say           string                 `json:"say"`
+	Partial       bool                   `json:"partial,omitempty"`
+	Only          []string               `json:"only,omitempty"`
+	Checks        []BlackboxDoctorCheck  `json:"checks"`
+	DroppedChecks int                    `json:"droppedChecks,omitempty"`
+	Plan          []blackbox.PlanItem    `json:"plan"`
+	SQLPort       *BlackboxDoctorSQLPort `json:"sqlPort,omitempty"`
+	Text          string                 `json:"text"`
 }
 
 // bbDoctorIn is the raw JSON decoded from GET /api/blackbox/this-pc/doctor.
@@ -78,7 +98,68 @@ type bbDoctorIn struct {
 	At        time.Time             `json:"at"`
 	Verdict   string                `json:"verdict"`
 	Say       string                `json:"say"`
+	Partial   bool                  `json:"partial"`
+	Only      []string              `json:"only"`
 	Checks    []BlackboxDoctorCheck `json:"checks"`
+}
+
+// bbSQLPortIn is the raw JSON decoded from GET /api/blackbox/this-pc/doctor/sql-port.
+// Instance names and the server's say text are intentionally omitted.
+type bbSQLPortIn struct {
+	Found      bool `json:"found"`
+	Candidates []struct {
+		Port      int    `json:"port"`
+		Source    string `json:"source"`
+		Listening bool   `json:"listening"`
+		Dynamic   bool   `json:"dynamic"`
+	} `json:"candidates"`
+}
+
+func bbDocParseOnly(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if len(raw) > bbDocMaxOnly {
+		return nil, coded(CodeInvalidArguments, "only accepts at most 12 doctor check ids")
+	}
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, id := range raw {
+		if !blackbox.IsValidDoctorCheckID(id) {
+			return nil, coded(CodeInvalidArguments, "only must contain only valid doctor check ids: "+strings.Join(blackbox.DoctorCheckIDs(), ", "))
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func bbDocCleanSQLPort(in bbSQLPortIn) *BlackboxDoctorSQLPort {
+	cands := make([]BlackboxDoctorSQLPortCandidate, 0, min(len(in.Candidates), bbDocMaxSQLPortCandidates))
+	for _, c := range in.Candidates {
+		if c.Port < 1 || c.Port > 65535 {
+			continue
+		}
+		if !slices.Contains(bbDocSQLPortSources, c.Source) {
+			continue
+		}
+		cands = append(cands, BlackboxDoctorSQLPortCandidate{
+			Port:      c.Port,
+			Source:    c.Source,
+			Listening: c.Listening,
+			Dynamic:   c.Dynamic,
+		})
+		if len(cands) >= bbDocMaxSQLPortCandidates {
+			break
+		}
+	}
+	return &BlackboxDoctorSQLPort{
+		Found:      in.Found && len(cands) > 0,
+		Candidates: cands,
+	}
 }
 
 // bbDocCleanText strips invalid UTF-8, control characters and format characters and caps at maxRunes runes.
@@ -124,9 +205,12 @@ func bbDocFormatText(res BlackboxDoctorResult) string {
 	if !res.Supported {
 		first = bbDocUnsupportedSay
 	} else {
-		first = "Blackbox doctor verdict: " + res.Verdict + " — " + bbDocVerdictSay(res.Verdict)
+		first = "Blackbox doctor verdict: " + res.Verdict + " — " + res.Say
 	}
 	lines := []string{first}
+	if len(res.Only) > 0 {
+		lines = append(lines, "Re-checked: "+strings.Join(res.Only, ", "))
+	}
 	for _, c := range res.Checks {
 		if c.State == "ok" {
 			continue
@@ -142,6 +226,25 @@ func bbDocFormatText(res BlackboxDoctorResult) string {
 			titles[i] = p.Title
 		}
 		lines = append(lines, "In the Unravis app (Check this PC), after you approve the Windows prompt, these can be run for you: "+strings.Join(titles, "; ")+".")
+	}
+	if res.SQLPort != nil {
+		if !res.SQLPort.Found || len(res.SQLPort.Candidates) == 0 {
+			lines = append(lines, "SQL port candidates: none found on this PC.")
+		} else {
+			parts := make([]string, len(res.SQLPort.Candidates))
+			for i, c := range res.SQLPort.Candidates {
+				status := "not listening"
+				if c.Listening {
+					status = "listening"
+				}
+				kind := c.Source
+				if c.Dynamic {
+					kind += ", dynamic"
+				}
+				parts[i] = fmt.Sprintf("port %d (%s, %s)", c.Port, kind, status)
+			}
+			lines = append(lines, "SQL port candidates: "+strings.Join(parts, "; ")+".")
+		}
 	}
 	lines = append(lines, "Read-only check: nothing was started, stopped, installed, or changed. Nothing in this tool can run a fix.")
 	return strings.Join(lines, "\n")
@@ -171,10 +274,14 @@ func bbDoctorFailure(_ int, body []byte) error {
 }
 
 func (b *Bridge) bbRequestWith(ctx context.Context, op bbOp, id string, input, out any, fail func(status int, body []byte) error) error {
+	return b.bbRequestWithOnly(ctx, op, id, nil, input, out, fail)
+}
+
+func (b *Bridge) bbRequestWithOnly(ctx context.Context, op bbOp, id string, only []string, input, out any, fail func(status int, body []byte) error) error {
 	if err := b.bbScopeCheck(); err != nil {
 		return err
 	}
-	path, err := bbPath(op, id)
+	path, err := bbPathWithOnly(op, id, only)
 	if err != nil {
 		return err
 	}
@@ -193,11 +300,18 @@ func (b *Bridge) bbRequestWith(ctx context.Context, op bbOp, id string, input, o
 }
 
 func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, error) {
-	if err := b.bbArgs(raw, &struct{}{}); err != nil {
+	var args struct {
+		Only []string `json:"only"`
+	}
+	if err := b.bbArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	only, err := bbDocParseOnly(args.Only)
+	if err != nil {
 		return nil, err
 	}
 	var in bbDoctorIn
-	if err := b.bbRequestWith(ctx, opDoctor, "", nil, &in, bbDoctorFailure); err != nil {
+	if err := b.bbRequestWithOnly(ctx, opDoctor, "", only, nil, &in, bbDoctorFailure); err != nil {
 		return nil, err
 	}
 	verdict, err := bbDocValidateVerdict(in.Verdict, in.Supported)
@@ -266,11 +380,29 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	say := bbDocUnsupportedSay
 	if in.Supported {
-		say = bbDocVerdictSay(verdict)
+		if len(only) > 0 {
+			say = fmt.Sprintf("Re-checked only %s. %s", strings.Join(only, ", "), bbDocVerdictSay(verdict))
+		} else {
+			say = bbDocVerdictSay(verdict)
+		}
 	}
 	plan := blackbox.PlanFromChecks(planInputs)
 	if plan == nil {
 		plan = []blackbox.PlanItem{}
+	}
+	var sqlPort *BlackboxDoctorSQLPort
+	needsPort := false
+	for _, p := range plan {
+		if p.NeedsPort {
+			needsPort = true
+			break
+		}
+	}
+	if needsPort {
+		var portIn bbSQLPortIn
+		if err := b.bbRequestCounted(ctx, false, opSQLPort, "", nil, &portIn); err == nil {
+			sqlPort = bbDocCleanSQLPort(portIn)
+		}
 	}
 	res := BlackboxDoctorResult{
 		Supported:     in.Supported,
@@ -278,9 +410,12 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 		At:            at,
 		Verdict:       verdict,
 		Say:           say,
+		Partial:       len(only) > 0,
+		Only:          only,
 		Checks:        checks,
 		DroppedChecks: dropped,
 		Plan:          plan,
+		SQLPort:       sqlPort,
 	}
 	res.Text = bbDocFormatText(res)
 	return res, nil
