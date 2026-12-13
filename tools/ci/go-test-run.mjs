@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { listNames, partRegex } from './go-test-parts.mjs'
+import { listNames, partRegexes } from './go-test-parts.mjs'
 import { readDesktopPackages, commandWords } from './desktop-packages.mjs'
 
 // Mirror localTimeoutFactor and localTimeoutFloor in internal/localci/run.go.
@@ -67,7 +67,8 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
   let header = null
   try {
     if (cover) fs.writeFileSync(cover, '')
-    for (const [i, call] of calls.entries()) {
+    for (let i = 0; i < calls.length; i++) {
+      const call = calls[i]
       try {
         const args = [...flags]
         if (cover) {
@@ -76,7 +77,10 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
         }
         if (call.pkg) {
           if (!names.has(call.pkg)) names.set(call.pkg, listNames(call.pkg, flags))
-          args.push('-run', partRegex(names.get(call.pkg), call.part, call.of))
+          const regexes = call.regex ? [call.regex] : partRegexes(names.get(call.pkg), call.part, call.of)
+          // A part whose -run would not fit on a command line runs as several calls, each with its own slice of the names.
+          if (regexes.length > 1) calls.splice(i + 1, 0, ...regexes.slice(1).map(regex => ({ ...call, regex })))
+          args.push('-run', regexes[0])
         }
         const prefix = call.desktop && process.env.UNRAVIS_CI_EXCLUSIVE_CMD ? commandWords(process.env.UNRAVIS_CI_EXCLUSIVE_CMD) : []
         const argv = [...prefix, 'go', 'test', ...scaleLocalTestTimeout(args, process.env), ...call.pkgs]
