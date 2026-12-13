@@ -22,7 +22,13 @@
 // Values. A gauge is written as read. A cumulative counter (per-second or
 // running count) is written as the difference since the last reading, computed
 // here in Go: nothing on the first reading, after a gap, or when the counter
-// went backwards (a restart). A ratio is written in basis points (10000 = 100%).
+// went backwards (a restart). A per-second counter (pcRate) also carries the
+// time between the two reads in milliseconds ("ms", from Observation.Time, the
+// runner clock stamped when each query returned), so the reader can show it per
+// second (R-07): delta / (ms / 1000). The sampling cadence is never assumed. A
+// rate row with no positive elapsed time is not written. A running count
+// (pcCum, log growths) is a count since the previous reading and has no "ms".
+// A ratio is written in basis points (10000 = 100%).
 //
 // Counters the lint refuses because their name holds a credential word (the
 // logins per second counter) are not collected.
@@ -196,11 +202,15 @@ type perfRaw struct {
 
 // PerfCounter is the bb:perfctr payload: one number under a fixed short key. DB
 // is the numeric database id for a per-database counter and absent for a
-// server-wide one.
+// server-wide one. Ms is the time between the two reads a per-second counter's
+// delta covers, in milliseconds, and present only on those rows (R-07); a line
+// written before Ms existed has rate rows without it, and the reader then shows
+// no per-second figure for them rather than guess the interval.
 type PerfCounter struct {
 	K  string  `json:"k"`
 	V  int64   `json:"v"`
 	DB *uint32 `json:"db,omitempty"`
+	Ms *int64  `json:"ms,omitempty"`
 }
 
 type perfKey struct {
@@ -210,6 +220,7 @@ type perfKey struct {
 
 type perfctrSampler struct {
 	prev          map[perfKey]int64
+	prevTime      time.Time // when prev was read (Observation.Time)
 	obs           Observation
 	baselineEpoch uint64
 }
@@ -284,10 +295,17 @@ func (s *perfctrSampler) Decode(rows []Row) (any, bool, error) {
 	}
 	if len(cur) == 0 {
 		s.prev = map[perfKey]int64{}
+		s.prevTime = s.obs.Time
 		s.baselineEpoch = s.obs.Epoch
 		return nil, false, nil
 	}
 	first := s.prev == nil || s.baselineEpoch != s.obs.Epoch
+	// The elapsed time of a per-second delta: the two reads' own stamps. Zero or
+	// negative (no stamp, a clock that went back) writes no rate row.
+	var elapsedMs int64
+	if !first && !s.prevTime.IsZero() && !s.obs.Time.IsZero() {
+		elapsedMs = s.obs.Time.Sub(s.prevTime).Milliseconds()
+	}
 	keys := make([]perfKey, 0, len(cur))
 	for k := range cur {
 		keys = append(keys, k)
@@ -314,7 +332,7 @@ func (s *perfctrSampler) Decode(rows []Row) (any, bool, error) {
 			val = int64(math.Round(math.Min(float64(v)/float64(b), 1) * 10000))
 		case pcRate, pcCum:
 			p, ok := s.prev[k]
-			if first || !ok || v < p {
+			if first || !ok || v < p || (d.kind == pcRate && elapsedMs <= 0) {
 				continue
 			}
 			val = v - p
@@ -326,9 +344,14 @@ func (s *perfctrSampler) Decode(rows []Row) (any, bool, error) {
 			id := uint32(k.db) //nolint:gosec // checked against MaxInt32 above
 			pc.DB = &id
 		}
+		if d.kind == pcRate {
+			ms := elapsedMs
+			pc.Ms = &ms
+		}
 		out = append(out, pc)
 	}
 	s.prev = cur
+	s.prevTime = s.obs.Time
 	s.baselineEpoch = s.obs.Epoch
 	if len(out) == 0 {
 		return nil, truncated, nil

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -55,9 +56,14 @@ func xbSampler(t *testing.T, kind string) Sampler {
 }
 
 // xbObserve feeds a stateful sampler the continuity metadata the runner would.
+// xbClock advances 30 s on every observation, so a per-second counter sees the time
+// between two reads the way the runner stamps it (R-07).
+var xbClock atomic.Int64
+
 func xbObserve(s Sampler, epoch uint64) {
 	if o, ok := s.(ObservingSampler); ok {
-		o.Observe(Observation{Time: time.Date(2026, 5, 1, 9, 0, int(epoch), 0, time.UTC), Epoch: epoch}) //nolint:gosec // tiny test epochs
+		at := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC).Add(time.Duration(xbClock.Add(1)) * 30 * time.Second)
+		o.Observe(Observation{Time: at, Epoch: epoch})
 	}
 }
 
@@ -605,6 +611,61 @@ func TestPerfctrGaugeRateAndRatio(t *testing.T) {
 	}
 }
 
+// R-07: a per-second counter is written with the time between the two reads it spans, so
+// the reader can show it per second; it needs two readings, and a counter reset or a SQL
+// Server restart (the counter went back), a new epoch (a reconnect or a gap) or no time
+// between the reads writes no row: missing, never a negative or a 0 rate.
+func TestPerfctrRateCarriesTheElapsedTimeAndAResetIsMissing(t *testing.T) {
+	s := xbSampler(t, "perfctr").(*perfctrSampler)
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	read := func(at time.Time, epoch uint64, batches, growths int64) []PerfCounter {
+		t.Helper()
+		s.Observe(Observation{Time: at, Epoch: epoch})
+		p, _, err := s.Decode([]Row{
+			xbPC("SQL Statistics", "Batch Requests/sec", "", nil, batches, pcTypeRate),
+			xbPC("Databases", "Log Growths", "db", int64(5), growths, pcTypeValue),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p == nil {
+			return nil
+		}
+		return p.([]PerfCounter)
+	}
+	if got := read(t0, 1, 1000, 4); got != nil {
+		t.Fatalf("first reading wrote %+v (needs a baseline)", got)
+	}
+	got := read(t0.Add(29500*time.Millisecond), 1, 1590, 5)
+	if len(got) != 2 || got[0].K != "ss.batches" || got[0].V != 590 || got[0].Ms == nil || *got[0].Ms != 29500 ||
+		got[1].K != "db.loggrow" || got[1].V != 1 || got[1].Ms != nil {
+		t.Fatalf("second reading = %+v", got)
+	}
+	// The counters reset (a SQL Server restart, or DBCC SQLPERF clear): no row, not 0, not negative.
+	if got := read(t0.Add(60*time.Second), 1, 50, 0); got != nil {
+		t.Errorf("after a reset = %+v, want nothing", got)
+	}
+	// The next reading after the reset is a rate again, from the new baseline.
+	got = read(t0.Add(90*time.Second), 1, 350, 0)
+	if len(got) != 2 || got[0].V != 300 || got[0].Ms == nil || *got[0].Ms != 30000 {
+		t.Errorf("after the reset's baseline = %+v", got)
+	}
+	// A reconnect (new epoch) rebaselines even when the counter happens to be higher.
+	if got := read(t0.Add(120*time.Second), 2, 99999, 9); got != nil {
+		t.Errorf("across an epoch = %+v", got)
+	}
+	// No time between the reads (or a clock that went back): the rate is missing, the
+	// running count is still written.
+	got = read(t0.Add(120*time.Second), 2, 100500, 9)
+	if len(got) != 1 || got[0].K != "db.loggrow" {
+		t.Errorf("no elapsed time = %+v, want only the log growths", got)
+	}
+	got = read(t0.Add(110*time.Second), 2, 101000, 9)
+	if len(got) != 1 || got[0].K != "db.loggrow" {
+		t.Errorf("clock went back = %+v, want only the log growths", got)
+	}
+}
+
 func TestPerfctrInstanceRules(t *testing.T) {
 	s := xbSampler(t, "perfctr")
 	rows := []Row{
@@ -685,7 +746,7 @@ func TestPerfctrOutputHasOnlyFixedKeysAndNumbers(t *testing.T) {
 				if !valid[v.(string)] {
 					t.Errorf("key %v is not in the table", v)
 				}
-			case "v", "db":
+			case "v", "db", "ms":
 				if _, ok := v.(float64); !ok {
 					t.Errorf("%s is not a number: %v", k, v)
 				}

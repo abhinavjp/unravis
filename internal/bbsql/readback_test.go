@@ -1,6 +1,9 @@
 package bbsql
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // Every kind the reader accepts takes its row cap from the writer's own table: the cap the
 // writer registered for that kind's statement is the one SampleKinds carries, so a cap
@@ -113,14 +116,15 @@ func TestPerfCounterReaderAgreesWithTheWriter(t *testing.T) {
 			rows = append(rows, Row{"pc_object": d.object, "pc_counter": d.counter, "pc_inst": "db", "pc_db": int64(7), "pc_value": int64(100), "pc_type": typ})
 		}
 	}
-	s.Observe(Observation{Epoch: 1})
+	t0 := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	s.Observe(Observation{Time: t0, Epoch: 1})
 	if _, _, err := s.Decode(rows); err != nil {
 		t.Fatal(err)
 	}
 	for i := range rows {
 		rows[i]["pc_value"] = int64(250)
 	}
-	s.Observe(Observation{Epoch: 1})
+	s.Observe(Observation{Time: t0.Add(30 * time.Second), Epoch: 1})
 	p, _, err := s.Decode(rows)
 	if err != nil || p == nil {
 		t.Fatalf("decode: %v %v", p, err)
