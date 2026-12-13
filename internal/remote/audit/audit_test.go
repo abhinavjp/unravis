@@ -201,7 +201,7 @@ func TestActorEditedFailsVerify(t *testing.T) {
 	if !bytes.Contains(body, []byte(`"actor":"cli"`)) {
 		t.Fatalf("the line does not name its actor: %s", body)
 	}
-	if err := os.WriteFile(path, bytes.Replace(body, []byte(`"actor":"cli"`), []byte(`"actor":"ui"`), 1), 0o600); err != nil {
+	if err := os.WriteFile(path, bytes.Replace(body, []byte(`"actor":"cli"`), []byte(`"actor":"ui"`), 1), 0o600); err != nil { //nolint:gosec // a test file under t.TempDir()
 		t.Fatal(err)
 	}
 	var line *LineError
