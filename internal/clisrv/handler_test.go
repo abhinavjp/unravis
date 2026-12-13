@@ -320,6 +320,11 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || r.Error.Code != "INVALID_ARGUMENT" {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
+		case strings.HasPrefix(row.Op, "servers.pull"):
+			// built (BL-955): this handler has no Servers pull door, so each of the four answers ENDPOINT_UNAVAILABLE (and never reaches a tool)
+			if r.OK || r.Error.Code != "ENDPOINT_UNAVAILABLE" || called {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
+			}
 		case row.Op == "code.types" || row.Op == "code.run":
 			// built (BL-371): this handler has no broker behind it, so types answer ENDPOINT_UNAVAILABLE, and a run with no script is a usage error
 			want := "ENDPOINT_UNAVAILABLE"
