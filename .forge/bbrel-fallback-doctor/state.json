@@ -1,0 +1,274 @@
+{
+  "schema": 1,
+  "item": "bbrel-fallback-doctor",
+  "title": "BL-1104: the doctor warns when the recorder runs on its last-known-good settings (settings-fallback)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:29:18.492Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:29:18.492Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:29:18.492Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:29:18.492Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:29:18.492Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:142d8ed"
+          ],
+          "rev": "142d8edebc721ad3a47f9c63e49ded3c221ab8b9",
+          "at": "2026-12-13T14:29:25.600Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:142d8ed"
+          ],
+          "rev": "142d8edebc721ad3a47f9c63e49ded3c221ab8b9",
+          "at": "2026-12-13T14:29:38.065Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:891f771"
+          ],
+          "rev": "891f77105010f400230467261d76715d8b64227f",
+          "at": "2026-12-13T15:39:59.952Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:891f771"
+          ],
+          "rev": "891f77105010f400230467261d76715d8b64227f",
+          "at": "2026-12-13T15:40:07.850Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5da02f8"
+          ],
+          "rev": "5da02f8d17921004afa73ca27f89986d7aedcb2c",
+          "at": "2026-12-13T15:56:24.854Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5da02f8"
+          ],
+          "rev": "5da02f8d17921004afa73ca27f89986d7aedcb2c",
+          "at": "2026-12-13T15:56:32.722Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5a08285"
+          ],
+          "rev": "5a082853d71653e0720d30336430d2c3ccb3d944",
+          "at": "2026-12-13T16:14:59.390Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5a08285"
+          ],
+          "rev": "5a082853d71653e0720d30336430d2c3ccb3d944",
+          "at": "2026-12-13T16:15:07.684Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:3b92e3f"
+          ],
+          "rev": "3b92e3f42f0fe86136a07f075fd26f1814350824",
+          "at": "2026-12-13T16:34:16.215Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3b92e3f"
+          ],
+          "rev": "3b92e3f42f0fe86136a07f075fd26f1814350824",
+          "at": "2026-12-13T16:34:27.480Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T16:34:27.480Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:29:18.492Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T14:29:18.492Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T14:29:18.492Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1104: the doctor warns when the recorder runs on its last-known-good settings (settings-fallback)"
+    },
+    {
+      "at": "2026-12-13T14:29:18.492Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:29:18.492Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:29:18.492Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:29:18.492Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:29:18.492Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T14:29:18.492Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-fallback-doctor\",\"thread\":null,\"backlog\":[\"BL-1104\"]}"
+    },
+    {
+      "at": "2026-12-13T14:29:25.600Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T14:29:38.065Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-13T15:39:59.952Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T15:40:07.850Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T15:56:24.854Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T15:56:32.722Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T16:14:59.390Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T16:15:07.684Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T16:34:16.215Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T16:34:27.480Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-fallback-doctor",
+    "thread": null,
+    "backlog": [
+      "BL-1104"
+    ]
+  }
+}
