@@ -6,6 +6,14 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 14
+
+GAP-07 (BL-612, BL-953): adds the read-only tool `cases_lanes`, the door of the lane list under the Tracing paper. It posts to the app's own `POST /api/cases/{id}/tracing` route, so the lanes (API requests, database, web server), their states and the reasons are the ones the screen draws. It takes `id` (from `cases_list`; required), optional `from` and `to` (RFC3339 with a zone, at most 186 days; neither gives the hour before now, as the screen does) and optional `sources` (at most 8 source ids). The answer has `window`, one row per lane in `lanes` (`state`, `reasonCode`, `why` the plain sentence for an empty or partly read lane, `scanned`, `total`, `peakCount`, the imported range, `complete`, `truncated`), `sources`, `sourceNotes` (one sentence per listed source that shows nothing) and `warnings`. Source labels, file names and reasons are untrusted. No event, bar or record is returned. Reads as the window does: the master key lock and a case with its own key locked answer locked; at most 30 Cases calls a minute, one at a time; refused on a scoped bridge. In Code mode as `unravis.cases_lanes`; on the command line as `unravis cases lanes ID` (also `unravis case lanes ID`).
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_check_connection`, `blackbox_get_fix_script`, `blackbox_doctor`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`, `cases_lanes`, `audit_get_source_coverage`, `audit_get_patterns`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`, `ops_live`, `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 13
 
 BL-1100: adds the read-only tool `blackbox_doctor`. It checks every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis) and names the reason and the fix steps for each problem. No argument. Like the other this-PC tools it is refused to a host with a limited source grant. A recorder too old to run the doctor answers `supported: false`.

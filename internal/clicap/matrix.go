@@ -92,6 +92,9 @@ var matrix = []Row{
 	{Op: "sources.aireadable.list", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-07 (BL-612, BL-953): 'unravis cases lanes' runs the MCP tool cases_lanes on the owner's bridge (the dashboard's own POST /api/cases/{id}/tracing: the lanes of the
+	// Tracing paper with the plain reason a lane is empty). Read only, and the person's own command line only, like cases.list and cases.show.
+	{Op: "cases.lanes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "app.status", Gui: NA, Human: Allow, Auto: Allow, MCP: Deny, Sandbox: Deny},
 	{Op: "app.start", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

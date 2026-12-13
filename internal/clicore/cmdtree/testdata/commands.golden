@@ -32,6 +32,7 @@ unravis blackbox series | --end string, --group stringArray, --host string, --id
 unravis blackbox status | --area string, --host string, --id string
 unravis blackbox | 
 unravis capabilities | 
+unravis cases lanes | --from string, --source stringArray, --to string
 unravis cases list | --archived bool, --offset int
 unravis cases show | 
 unravis cases | 

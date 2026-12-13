@@ -303,7 +303,6 @@ func clLanesTool() map[string]any {
 		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}}
 }
 
-
 // clFailure is csFailure for the tracing route, whose refusals have words of their own: a window or a source id the route did not take, and a
 // source that is not part of the case. The route's text is never copied.
 func clFailure(status int, body []byte) error {

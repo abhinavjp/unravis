@@ -235,6 +235,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
 	},
+	"cases_lanes": {
+		Summary: "Read the lanes under the Tracing paper of one case (API requests, database, web server) as the screen builds them: the state of each, how many events were counted in the window, and when a lane is empty or only partly read one plain sentence saying why (a file never imported or set aside, left out by the 8-source cap, a time zone rule not confirmed, files outside the window, a read that ran out of time). Answers: my IIS file is loaded, why is there no lane? With no window the hour before now is read, as the screen does. Reads live audit sources like the screen; writes nothing to the case.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
+		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 50 sources, 50 source notes and 20 warnings listed", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"events, bars, records and payloads (only the lane rows), case keys, folder paths, ledger text and import content"},
+	},
 	"audit_get_source_coverage": {
 		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
 		Needs:   []string{"app", "sources"},
@@ -577,6 +584,12 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"cases"},
 		Example: "unravis cases show <case-id> -o json",
 		Refuses: []string{"key text, folder paths and ledger text"},
+	},
+	"cases lanes": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases lanes <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
+		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids"},
+		Refuses: []string{"events, bars, records, case keys, folder paths and ledger text"},
 	},
 	"code run": {
 		Needs:   []string{"case", "code_mode_on", "cli_window"},
