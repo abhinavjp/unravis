@@ -93,7 +93,7 @@ dd{margin:0}
 <body>
 <header>
 <h1>Blackbox collections: status of every item</h1>
-<p class="sub"><strong>As of:</strong> 13 Dec 2026, release <code>v0.1.0-rc.90</code>. The release rc.91 is being prepared and is not counted.</p>
+<p class="sub"><strong>As of:</strong> 13 Dec 2026, release <code>v0.1.0-rc.90</code>. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.</p>
 <p class="top-link">Source of truth: <a href="COLLECTIONS-STATUS.md">COLLECTIONS-STATUS.md</a></p>
 </header>
 <main>
@@ -101,22 +101,22 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 108 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 68, IN PROGRESS 6, PENDING 34.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 8, PENDING 31.</p>
 <div class="tiles">
-<div class="tile done"><div class="big">68</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">6</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">34</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
+<div class="tile prog"><div class="big">8</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">31</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 68, IN PROGRESS 6, PENDING 34 of 108"><span class="seg done" style="width:62.96%"><span aria-hidden="true">✔</span> 68</span><span class="seg prog" style="width:5.56%"><span aria-hidden="true">◐</span> 6</span><span class="seg pend" style="width:31.48%"><span aria-hidden="true">○</span> 34</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 8, PENDING 31 of 108"><span class="seg done" style="width:63.89%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:7.41%"><span aria-hidden="true">◐</span> 8</span><span class="seg pend" style="width:28.70%"><span aria-hidden="true">○</span> 31</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
 <div class="filters">
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">108</span></button>
-<button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">68</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">6</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">34</span></button>
+<button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">8</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">31</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -1438,20 +1438,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>docs/blackbox/COVERAGE-MATRIX.md section 6 (facts row); unverified: the time zone field has no tag of its own</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Time and clock" data-hay="83 clock sync offset (w32tm) time and clock would record how far the server clock is from its time source. a wrong clock would then show as a banner. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Time and clock" data-hay="83 clock sync offset (w32tm) time and clock would record how far the server clock is from its time source. a wrong clock would then show as a banner. in progress the offset, frequency adjustment and round trip are recorded from windows time counters (bl-1152, merged #1036), with no w32tm process. still open: the wall-clock banner and re-opening the counters after a late start (bl-801); not verified on a live server offset counters: #1036 (rc.91, not released); banner planned: bl-801 bl-1152; bl-801; internal/blackbox counters (mempressure.timesync); docs/blackbox/coverage-matrix.md">
 <td class="num">83</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r82"><span class="chev" aria-hidden="true">▸</span> Clock sync offset (w32tm)</button></td>
 <td>Time and clock</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-801</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>offset counters: #1036 (rc.91, not released); banner planned: BL-801</td>
 </tr>
-<tr class="detail" id="r82" data-for-status="PENDING" data-for-source="Time and clock" hidden>
+<tr class="detail" id="r82" data-for-status="IN PROGRESS" data-for-source="Time and clock" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record how far the server clock is from its time source. A wrong clock would then show as a banner.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
-<dt>Release</dt><dd>planned: BL-801</dd>
-<dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>Why pending</dt><dd>The offset, frequency adjustment and round trip are recorded from Windows Time counters (BL-1152, merged #1036), with no w32tm process. Still open: the wall-clock banner and re-opening the counters after a late start (BL-801); not verified on a live server</dd>
+<dt>Release</dt><dd>offset counters: #1036 (rc.91, not released); banner planned: BL-801</dd>
+<dt>Evidence</dt><dd>BL-1152; BL-801; internal/blackbox counters (memPressure.timeSync); docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="PENDING" data-source="Machine" data-hay="84 scheduled tasks machine would record the windows scheduled tasks on the server. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
@@ -1534,20 +1534,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-1008; BL-AUD-051</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Services" data-hay="89 service crash count and change time services would record how often a service crashed and when its state changed, from windows service events. pending deferred: needs a new collector or agent (owner has not given the go); bl-1008b; needs a new allowlist design planned: bl-1008b bl-1008b; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Services" data-hay="89 service crash count and change time services would record how often a service crashed and when its state changed, from windows service events. in progress service crash events (scm 7000, 7009, 7011, 7023, 7024, 7031, 7034) are counted by id, with no service name (bl-1140, merged #1036). still open: the service name and the state change time need the allowlist design (bl-1008b, owner decision) crash counts: #1036 (rc.91, not released); names planned: bl-1008b bl-1140; bl-1008b; internal/blackbox/events_providers.go; docs/blackbox/coverage-matrix.md">
 <td class="num">89</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r88"><span class="chev" aria-hidden="true">▸</span> Service crash count and change time</button></td>
 <td>Services</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-1008b</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>crash counts: #1036 (rc.91, not released); names planned: BL-1008b</td>
 </tr>
-<tr class="detail" id="r88" data-for-status="PENDING" data-for-source="Services" hidden>
+<tr class="detail" id="r88" data-for-status="IN PROGRESS" data-for-source="Services" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record how often a service crashed and when its state changed, from Windows service events.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-1008b; needs a new allowlist design</dd>
-<dt>Release</dt><dd>planned: BL-1008b</dd>
-<dt>Evidence</dt><dd>BL-1008b; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>Why pending</dt><dd>Service crash events (SCM 7000, 7009, 7011, 7023, 7024, 7031, 7034) are counted by id, with no service name (BL-1140, merged #1036). Still open: the service name and the state change time need the allowlist design (BL-1008b, owner decision)</dd>
+<dt>Release</dt><dd>crash counts: #1036 (rc.91, not released); names planned: BL-1008b</dd>
+<dt>Evidence</dt><dd>BL-1140; BL-1008b; internal/blackbox/events_providers.go; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="PENDING" data-source="Network" data-hay="90 dynamic port range and time_wait share network would record the windows port range and how many connections wait to close. pending decided 1 dec 2026 not to build: every way to read it starts a process (bl-818) not planned bl-818; docs/blackbox/decisions-2026-12-01.md">
@@ -1758,20 +1758,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>docs/blackbox/SOURCES-MANIFEST.md; read live on BG-SRV-UK-01 running rc.69 (COVERAGE-MATRIX.md section 7)</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Files and logs" data-hay="103 log file catalogue files and logs lists log files found by a five-minute scan: name, size and time. the content is never read. pending built in develop, but no release tag or merged pr is named in the facts. waiting on a tag check. (catalogue scan) unverified: no history unverified: no tag or merged pr named; coverage-matrix.md section 4 (logs.go:18); docs/blackbox/swp-1129-1-footprint.md">
+<tr class="item" data-status="DONE" data-source="Files and logs" data-hay="103 log file catalogue files and logs lists log files found by a five-minute scan: name, size and time. the content is never read. done  v0.1.0-rc.1 logs.go (e52125188) and the logscatalogue flag (75e36d868) are in v0.1.0-rc.1; internal/clicore/cmdtree/ops_blackbox_test.go; coverage-matrix.md section 4; docs/blackbox/swp-1129-1-footprint.md">
 <td class="num">103</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r102"><span class="chev" aria-hidden="true">▸</span> Log file catalogue</button></td>
 <td>Files and logs</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>unverified: no history</td>
+<td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
+<td>v0.1.0-rc.1</td>
 </tr>
-<tr class="detail" id="r102" data-for-status="PENDING" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r102" data-for-status="DONE" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Lists log files found by a five-minute scan: name, size and time. The content is never read.</dd>
-<dt>Why pending</dt><dd>Built in develop, but no release tag or merged PR is named in the facts. Waiting on a tag check. (catalogue scan)</dd>
-<dt>Release</dt><dd>unverified: no history</dd>
-<dt>Evidence</dt><dd>unverified: no tag or merged PR named; COVERAGE-MATRIX.md section 4 (logs.go:18); docs/blackbox/SWP-1129-1-footprint.md</dd>
+<dt>Why pending</dt><dd><span class="none">Nothing pending.</span></dd>
+<dt>Release</dt><dd>v0.1.0-rc.1</dd>
+<dt>Evidence</dt><dd>logs.go (e52125188) and the logsCatalogue flag (75e36d868) are in v0.1.0-rc.1; internal/clicore/cmdtree/ops_blackbox_test.go; COVERAGE-MATRIX.md section 4; docs/blackbox/SWP-1129-1-footprint.md</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="DONE" data-source="Files and logs" data-hay="104 kept history and earliest record files and logs records the earliest record kept and what limited it. the default is 7 days and 30 days on live hosts. done  rc.90 or earlier docs/blackbox/retention-live.md; retention seen 13 dec in live-check-2026-12-13.md; bl-994 (live-host proof owed)">
