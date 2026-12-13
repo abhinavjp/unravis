@@ -22,6 +22,9 @@ var blackboxDiagnosticsSpec = readSpec{op: "blackbox.diagnostics", use: "diagnos
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}},
 	table: blackboxDiagnosticsTable}
 
+// bbDiagHeader is the column header of the findings table (a test checks the help names every word).
+var bbDiagHeader = []string{"CAUSE", "FINDING", "WHAT IT MEANS"}
+
 func blackboxDiagnosticsTable(w io.Writer, data json.RawMessage) error {
 	var d struct {
 		HostName    string                        `json:"hostName"`
@@ -62,7 +65,7 @@ func blackboxDiagnosticsTable(w io.Writer, data json.RawMessage) error {
 	if err := writeLine(w, ""); err != nil {
 		return err
 	}
-	if err := clicore.WriteTable(w, []string{"CAUSE", "FINDING", "WHAT IT MEANS"}, rows); err != nil {
+	if err := clicore.WriteTable(w, bbDiagHeader, rows); err != nil {
 		return err
 	}
 	if len(d.NewestLines) > 0 {

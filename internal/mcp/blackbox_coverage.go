@@ -526,24 +526,28 @@ func bbCardOf(it *BlackboxItem, kind string) *statuscards.Card {
 
 // bbReasonOff is the fixed sentence of each family that may be off. None of them holds a name, address, path or text of the host.
 var bbReasonOff = map[string]string{
-	bbTypeRedis:  "No Redis reading was recorded in this window: Redis may not be set up in this recorder, may not be on this server, or may not have been reachable. 'unravis blackbox status --area redis' (tool blackbox_get_status with area redis) says which.",
-	bbTypeMongo:  "No MongoDB reading was recorded in this window: MongoDB may not be set up in this recorder, may not be on this server, or may not have been reachable. 'unravis blackbox status --area mongo' (tool blackbox_get_status with area mongo) says which.",
-	bbTypeIISLog: "No IIS request log reading was recorded in this window: this server may have no IIS, its log folder may not be found or readable, or the recorder may not read it. blackbox_get_series with groups iisLog shows the sites it did read.",
+	bbTypeRedis:  "No Redis reading in this window: Redis may not be set up in this recorder, not be on this server, or not be reachable. blackbox_get_status with area redis says which.",
+	bbTypeMongo:  "No MongoDB reading in this window: MongoDB may not be set up in this recorder, not be on this server, or not be reachable. blackbox_get_status with area mongo says which.",
+	bbTypeIISLog: "No IIS request log reading in this window: this server may have no IIS, its log folder may not be found or readable, or the recorder may not read it.",
 }
+
+// bbCutShort starts a reason when the read was cut short: a type with no record may then be hidden by the cut, not unrecorded.
+const bbCutShort = "The read was cut short, so a record may be hidden. "
 
 // BlackboxTypeReason says, in fixed words, why a data type with no record in the window may be off, or "" for a type that has no reason to give
 // (host_metrics, processes, events, sql: the sql verdict and the host heartbeat say it). card is the Open status card of the family when the
 // answer has one: its own chip word and sentence are then the reason, as the Blackbox page shows them. truncated says the read was cut short.
+// The answer is at most 200 runes.
 func BlackboxTypeReason(kind string, card *statuscards.Card, truncated bool) string {
 	text, ok := bbReasonOff[kind]
 	if !ok {
 		return ""
 	}
 	if card != nil && cleanText(card.State) != "" {
-		text = "The " + cleanText(card.Title) + " card says " + cleanText(card.State) + ". " + cleanLong(card.Note)
+		text = "The " + cleanText(card.Title) + " card says " + cleanText(card.State) + ". " + cleanText(card.Note)
 	}
 	if truncated {
-		text += " The read was cut short, so a reading may be hidden by the cut."
+		text = bbCutShort + text
 	}
-	return text
+	return cleanText(text)
 }
