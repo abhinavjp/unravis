@@ -28,9 +28,6 @@ func mergeLimits(l, def Limits) Limits {
 	if l.MaxRejectFraction == 0 {
 		l.MaxRejectFraction = def.MaxRejectFraction
 	}
-	if l.MaxEvents == 0 { // 0: the importer's own default; negative: no limit
-		l.MaxEvents = def.MaxEvents
-	}
 	return l.WithDefaults()
 }
 
