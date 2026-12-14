@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "review-low-fixes",
+  "title": "Review fixes: servers_check names machine untrusted, update_status drops the app's raw result message, openWorldHint true on the tools that reach the network",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:39:51.356Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:39:51.356Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:39:51.356Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:39:51.356Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:39:51.356Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:97bed78"
+          ],
+          "rev": "97bed78c0967cd36b88e7fa0cc5f7ef11f2bb769",
+          "at": "2026-12-14T01:48:34.009Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:97bed78"
+          ],
+          "rev": "97bed78c0967cd36b88e7fa0cc5f7ef11f2bb769",
+          "at": "2026-12-14T01:48:45.826Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:4a43ea1"
+          ],
+          "rev": "4a43ea10f436d63ade08776a0916c4517f640659",
+          "at": "2026-12-14T02:04:34.829Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4a43ea1"
+          ],
+          "rev": "4a43ea10f436d63ade08776a0916c4517f640659",
+          "at": "2026-12-14T02:04:49.208Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-14T02:04:49.208Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:39:51.356Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:39:51.356Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-14T01:39:51.356Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Review fixes: servers_check names machine untrusted, update_status drops the app's raw result message, openWorldHint true on the tools that reach the network"
+    },
+    {
+      "at": "2026-12-14T01:39:51.356Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:39:51.356Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:39:51.356Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:39:51.356Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:39:51.356Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:39:51.356Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/review-low-fixes\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-14T01:48:34.009Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-14T01:48:45.826Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-14T02:04:34.829Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-14T02:04:49.208Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/review-low-fixes",
+    "thread": null,
+    "backlog": []
+  }
+}

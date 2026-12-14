@@ -74,3 +74,10 @@ func TestServersCheckFailureIsAFixedSentenceAndScopedBridgeIsRefused(t *testing.
 		t.Errorf("a scoped bridge reached the app: %v %d", err, f2.count())
 	}
 }
+
+// machine comes from the server list (typed by the person who saved it), so the envelope must name it as untrusted.
+func TestServersCheckNamesMachineAsUntrusted(t *testing.T) {
+	if !listed(toolShapes["servers_check"].untrusted, "machine") {
+		t.Errorf("servers_check does not list machine as untrusted: %v", toolShapes["servers_check"].untrusted)
+	}
+}
