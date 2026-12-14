@@ -26,6 +26,11 @@ type dsFake struct {
 	running   int    // how many GETs answer "running" first
 	forever   bool   // never finish
 	body      string // the finished scan
+	// cancelBody is what a scan that was running forever answers once it has been cancelled with ?keep=1 ("" means a cancelled scan with no findings).
+	cancelBody  string
+	stuck       bool // a cancel does not stop the scan
+	cancelled   bool
+	deleteFails int // how many forgetting DELETEs (without ?keep=1) answer 500 first
 }
 
 func newDsFake(t *testing.T, body string) *dsFake {
@@ -38,7 +43,11 @@ func newDsFake(t *testing.T, body string) *dsFake {
 func (f *dsFake) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.hits = append(f.hits, r.Method+" "+r.URL.Path)
+	hit := r.Method + " " + r.URL.Path
+	if r.URL.RawQuery != "" {
+		hit += "?" + r.URL.RawQuery
+	}
+	f.hits = append(f.hits, hit)
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/discover/capabilities":
 		_, _ = fmt.Fprintf(w, `{"supported":%v,"elevated":false,"os":"windows"}`, f.supported)
@@ -51,6 +60,14 @@ func (f *dsFake) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprintf(w, `{"scanId":%q}`, dsTestScan)
 	case "GET /api/discover/scans/" + dsTestScan:
+		if f.cancelled && !f.stuck {
+			if f.cancelBody != "" {
+				_, _ = fmt.Fprint(w, f.cancelBody)
+				return
+			}
+			_, _ = fmt.Fprint(w, `{"state":"cancelled","findings":[],"gaps":[],"host":{"label":"local"},"progress":[{"detector":"iis","state":"failed"}]}`)
+			return
+		}
 		if f.forever || f.running > 0 {
 			f.running--
 			_, _ = fmt.Fprint(w, `{"state":"running","findings":[],"gaps":[],"host":{"label":"local"},"progress":[{"detector":"iis","state":"running"}]}`)
@@ -58,6 +75,13 @@ func (f *dsFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = fmt.Fprint(w, f.body)
 	case "DELETE /api/discover/scans/" + dsTestScan:
+		if r.URL.Query().Get("keep") == "1" {
+			f.cancelled = true
+		} else if f.deleteFails > 0 {
+			f.deleteFails--
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(404)
@@ -78,9 +102,9 @@ func (f *dsFake) hitList() string {
 }
 
 func dsFast(t *testing.T) {
-	oldPoll, oldWait := dsPollEvery, dsMaxWait
-	dsPollEvery, dsMaxWait = time.Millisecond, 30*time.Millisecond
-	t.Cleanup(func() { dsPollEvery, dsMaxWait = oldPoll, oldWait })
+	oldPoll, oldWait, oldCancel := dsPollEvery, dsMaxWait, dsCancelWait
+	dsPollEvery, dsMaxWait, dsCancelWait = time.Millisecond, 30*time.Millisecond, 30*time.Millisecond
+	t.Cleanup(func() { dsPollEvery, dsMaxWait, dsCancelWait = oldPoll, oldWait, oldCancel })
 }
 
 const dsDone = `{"state":"done","complete":true,"elevated":false,"host":{"label":"local","aliases":["PLANTED-MACHINE-NAME"]},
@@ -121,16 +145,74 @@ func TestDiscoverScanCutsAScanThatDoesNotFinishAndForgetsIt(t *testing.T) {
 	dsFast(t)
 	f := newDsFake(t, dsDone)
 	f.forever = true
+	f.cancelBody = `{"state":"cancelled","complete":false,"host":{"label":"local"},"findings":[{"detector":"iis","kind":"log-set","display":"IIS site Shop","shows":"discover.iis.shows","files":2}],"gaps":[],"progress":[{"detector":"iis","state":"done"}]}`
 	got, err := f.bridge().call(context.Background(), "discover_scan", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(got)
-	if !strings.Contains(string(raw), `"state":"running"`) || !strings.Contains(string(raw), "did not finish") {
+	// the scan is cancelled, read once more, and the answer holds what it had found
+	if !strings.Contains(string(raw), `"state":"cancelled"`) || !strings.Contains(string(raw), "IIS site Shop") || !strings.Contains(string(raw), "did not finish") || strings.Contains(string(raw), "No findings: the scan did not finish") {
 		t.Errorf("answer: %s", raw)
 	}
-	if !strings.HasSuffix(f.hitList(), "DELETE /api/discover/scans/"+dsTestScan) {
-		t.Errorf("the scan was left in the app: %s", f.hitList())
+	hits := f.hitList()
+	if !strings.Contains(hits, "DELETE /api/discover/scans/"+dsTestScan+"?keep=1") || !strings.HasSuffix(hits, "DELETE /api/discover/scans/"+dsTestScan) {
+		t.Errorf("the scan was not cancelled and then forgotten: %s", hits)
+	}
+}
+
+func TestDiscoverScanCutWithNothingFoundSaysNoFindingsBecauseItDidNotFinish(t *testing.T) {
+	dsFast(t)
+	f := newDsFake(t, dsDone)
+	f.forever = true
+	got, err := f.bridge().call(context.Background(), "discover_scan", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(got)
+	if !strings.Contains(string(raw), "No findings: the scan did not finish") || !strings.Contains(string(raw), `"state":"cancelled"`) {
+		t.Errorf("answer: %s", raw)
+	}
+	// a scan that ignores the cancel is still answered (state running) and still forgotten
+	f = newDsFake(t, dsDone)
+	f.forever, f.stuck = true, true
+	got, err = f.bridge().call(context.Background(), "discover_scan", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = json.Marshal(got)
+	if !strings.Contains(string(raw), `"state":"running"`) || !strings.Contains(string(raw), "No findings: the scan did not finish") || !strings.HasSuffix(f.hitList(), "DELETE /api/discover/scans/"+dsTestScan) {
+		t.Errorf("stuck: %s %s", raw, f.hitList())
+	}
+}
+
+func TestDiscoverScanForgetIsTriedTwice(t *testing.T) {
+	dsFast(t)
+	f := newDsFake(t, dsDone)
+	f.deleteFails = 1
+	if _, err := f.bridge().call(context.Background(), "discover_scan", json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(f.hitList(), "DELETE "); n != 2 || f.deleteFails != 0 {
+		t.Errorf("deletes = %d: %s", n, f.hitList())
+	}
+	f = newDsFake(t, dsDone)
+	f.deleteFails = 5
+	if _, err := f.bridge().call(context.Background(), "discover_scan", json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(f.hitList(), "DELETE "); n != 2 {
+		t.Errorf("a failing delete was tried %d times, want 2: %s", n, f.hitList())
+	}
+}
+
+func TestDiscoverScanAppRateLimitIsAPlainBusyAnswer(t *testing.T) {
+	dsFast(t)
+	f := newDsFake(t, dsDone)
+	f.startCode = http.StatusTooManyRequests
+	_, err := f.bridge().call(context.Background(), "discover_scan", json.RawMessage(`{}`))
+	if Code(err) != CodeBusy || !strings.Contains(err.Error(), "Too many scans") || strings.Contains(err.Error(), "PLANTED") {
+		t.Errorf("rate limited: %v", err)
 	}
 }
 

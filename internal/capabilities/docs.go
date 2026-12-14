@@ -330,8 +330,8 @@ var toolDocs = map[string]toolDoc{
 		Summary: "Look at the computer the app runs on for the log files and sources Unravis can read (IIS and HTTP.sys logs, event channels, application logs, Redis, MongoDB, SQL error logs, web and host files), as the Find on this PC screen does, and say for each what was found and whether it can be read, and why not (needs administrator, could not open, empty, wrong format). It waits up to 60 seconds, reads the result and forgets the scan. Answers: why was this log not read, is Redis or IIS on this PC and where does Unravis stand with it. Nothing is imported or changed.",
 		Needs:   []string{"app"},
 		Example: `{}`,
-		Limits:  []string{"one scan at a time and 3 in ten minutes (a scan reads file metadata)", "at most 200 findings and 100 gaps", "waits at most 60 seconds, then cancels and says the lists may be partial"},
-		Refuses: []string{"folder paths and machine names (the app never puts them in a scan answer), importing what a scan found, scanning another computer, a scan while one runs in the app window"},
+		Limits:  []string{"one scan at a time and 3 in ten minutes (a scan reads file metadata)", "at most 200 findings and 100 gaps", "waits at most 60 seconds, then cancels the scan and says the lists hold only what was found by then (no findings: the scan did not finish)"},
+		Refuses: []string{"full folder paths and machine names (a scan answer holds folder, file and site names only), importing what a scan found, scanning another computer, a scan while one runs in the app window"},
 	},
 	"hosts_list": {
 		Summary: "List the host map (hosts.json) as the Host map screen shows it: each host's label, role (iis, sql, mongo, app), time zone, logical cores and runtime, and how many aliases it has. A wrong time zone or a missing alias is the usual reason two sources do not line up. Read only: the map is edited on the screen.",
@@ -766,8 +766,8 @@ var cmdDocs = map[string]cmdDoc{
 	"sources scan": {
 		Needs:   []string{"app"},
 		Example: "unravis sources scan -o json",
-		Limits:  []string{"one scan at a time and 3 in ten minutes", "waits at most 60 seconds", "at most 200 findings and 100 gaps"},
-		Refuses: []string{"folder paths, machine names, importing what the scan found, scanning another computer"},
+		Limits:  []string{"one scan at a time and 3 in ten minutes (for all AI tool and command line callers together)", "waits at most 60 seconds, then cancels the scan", "at most 200 findings and 100 gaps"},
+		Refuses: []string{"full folder paths, machine names (folder, file and site names are shown), importing what the scan found, scanning another computer"},
 	},
 	"hosts list": {
 		Needs:   []string{"cases"},

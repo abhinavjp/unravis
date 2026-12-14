@@ -422,7 +422,7 @@ func TestSDKServerVersionAndHints(t *testing.T) {
 	for _, item := range list {
 		tool := item.(map[string]any)
 		hints := tool["annotations"].(map[string]any)
-		wantIdempotent := tool["name"] != "audit_compare"
+		wantIdempotent := tool["name"] != "audit_compare" && tool["name"] != "discover_scan"
 		name, _ := tool["name"].(string)
 		openWorld := name == "servers_check" || name == "servers_browse" || name == "servers_plan" || name == "update_status"
 		if hints["readOnlyHint"] != true || hints["destructiveHint"] != false || hints["openWorldHint"] != openWorld || hints["idempotentHint"] != wantIdempotent {
