@@ -1172,6 +1172,54 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
   assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-23').approved, true);
 });
 
+// DEV-21 at 390 px: the Open status button is 148 px wide beside the doctor button.
+test('DEV-21 covers the 148 px Open status button only with a doctor button, and not 149', () => {
+  const state = { ...doctorState(), viewport: '390' };
+  const diffs = [fail('controls in order', [], [button('Find out why')]), fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 148x44'])];
+  coverDeviations(doctorGate, state, diffs);
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  const other = [fail('controls in order', [], [button('Find out why')]), fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 149x44'])];
+  coverDeviations(doctorGate, state, other);
+  assert.equal(other[1].severity, 'FAIL');
+});
+
+// DEV-24 and DEV-24b: "(example)" sample connection names on the SQL saved-connection form.
+const exampleState = (screenId = 'sql-server-form-use-a-saved-connection-x', viewport = '1440', picked = 'Billing server (example) (password saved)') => ({ ...doctorState(), screenId, viewport, path: [{ name: 'Open status: web' }, { name: picked }] });
+const exampleDiffs = () => [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Billing server (example).']), fail('picture', null, null)];
+test('DEV-24 covers the example label and picture on the saved-connection form only, and only that text', () => {
+  const diffs = exampleDiffs();
+  const used = coverDeviations(doctorGate, exampleState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-24', 'DEV-24']);
+  assert.deepEqual(used, ['DEV-24']);
+  const elsewhere = exampleDiffs();
+  coverDeviations(doctorGate, exampleState('overview'), elsewhere);
+  assert.equal(elsewhere[0].severity, 'FAIL');
+  const different = [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Other (example).'])];
+  coverDeviations(doctorGate, exampleState(), different);
+  assert.equal(different[0].severity, 'FAIL');
+  // Without the label in the picked saved connection the picture stays a FAIL: DEV-24 never hides another picture difference on this screen.
+  const unlabeled = exampleDiffs();
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '1440', 'Orders reporting (password saved)'), unlabeled);
+  assert.ok(unlabeled.every((d) => d.severity === 'FAIL'));
+  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-24').approved, true);
+});
+
+test('DEV-24b covers the four sizes only at 390 px, after DEV-24, and no other element', () => {
+  const sizes = () => ['div.detail-wrap', 'div.fields', 'div.fld', 'span.hint'].map((e) => fail('element styles', [`${e}[0] size: 1x1`], [`${e}[0] size: 1x2`]));
+  const at390 = [...exampleDiffs(), ...sizes()];
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), at390);
+  assert.deepEqual(at390.slice(2).map((d) => d.deviation), ['DEV-24b', 'DEV-24b', 'DEV-24b', 'DEV-24b']);
+  const at1440 = [...exampleDiffs(), ...sizes()];
+  coverDeviations(doctorGate, exampleState(), at1440);
+  assert.ok(at1440.slice(2).every((d) => d.severity === 'FAIL'));
+  const noBase = sizes();
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), noBase);
+  assert.ok(noBase.every((d) => d.severity === 'FAIL'));
+  const pop = [...exampleDiffs(), fail('element styles', ['div.pop-body[0] size: 1x1'], ['div.pop-body[0] size: 1x2'])];
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), pop);
+  assert.equal(pop[2].severity, 'FAIL');
+});
+
 // retryMissing: independent of Playwright; uses only ./gate/retry.mjs
 {
   const { retryMissing } = await import('./gate/retry.mjs');
