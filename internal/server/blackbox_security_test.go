@@ -8,6 +8,7 @@ import (
 
 // SEC-10: an install that listens beyond this PC says so; a loopback one does not.
 func TestBlackboxInstallWarnsWhenListeningBeyondThisPC(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	res := b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`)
 	if res.Code != http.StatusCreated {
@@ -36,6 +37,7 @@ func TestBlackboxInstallWarnsWhenListeningBeyondThisPC(t *testing.T) {
 
 // SEC-18: showing the read key is rate limited, like the other routes that test a connection.
 func TestBlackboxRevealKeyIsRateLimited(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	if res := b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`); res.Code != http.StatusCreated {
 		t.Fatalf("install = %d %s", res.Code, res.Body)
@@ -63,6 +65,7 @@ func TestBlackboxRevealKeyIsRateLimited(t *testing.T) {
 
 // SEC-23: the download name is quoted by the standard library, not by hand.
 func TestBlackboxPackDownloadNameIsQuotedSafely(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	res := b.post("/api/blackbox/pack", `{"name":"web-b"}`)
 	if res.Code != http.StatusOK {

@@ -15,6 +15,7 @@ import (
 
 // D-B-42: a stopped Blackbox on this PC is Partly ready, in the list and in the status view, and it is the word state.go uses.
 func TestScn1L8StoppedBlackboxIsPartlyReady(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	if res := b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`); res.Code != http.StatusCreated {
 		t.Fatalf("install = %d %s", res.Code, res.Body)
@@ -75,6 +76,7 @@ func (s *scn1L8KeyFails) Key(id string) (string, error) {
 
 // D-C-02: the keeper refusals of reveal-key are pinned, and none of them carries the key.
 func TestScn1L8RevealKeyKeeperAnswers(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	var wrap *scn1L8KeyFails
 	b := newBBEnv(t, func(d *BlackboxDeps) {
 		wrap = &scn1L8KeyFails{BlackboxStore: d.Store}

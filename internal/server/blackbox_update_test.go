@@ -17,6 +17,7 @@ import (
 const bbUpdatePath = "/api/blackbox/this-pc/update"
 
 func TestBlackboxUpdateAnswersForAnInstalledBlackbox(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`)
 	res := b.post(bbUpdatePath, "")
@@ -48,6 +49,7 @@ func TestBlackboxUpdateWithNothingInstalledIsAPlainFailure(t *testing.T) {
 }
 
 func TestBlackboxUpdateFailureWords(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`)
 	cases := []struct {
@@ -88,6 +90,7 @@ func TestBlackboxUpdateFailureKeepsItsOwnSentence(t *testing.T) {
 }
 
 func TestBlackboxUpdateIsOneChangeAtATime(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`)
 	b.pc.entered = make(chan struct{}, 1)
@@ -136,6 +139,7 @@ func TestBlackboxUpdateRefusesTheWrongMethodAndNoToken(t *testing.T) {
 }
 
 func TestBlackboxListSaysWhenTheRecorderIsOlder(t *testing.T) {
+	requireWindowsBlackboxDefaults(t)
 	cases := []struct {
 		name    string
 		program func() string // nil: the server cannot tell
