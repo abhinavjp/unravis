@@ -346,6 +346,13 @@ test('l2-evidence-binds-tree', (t) => {
   assert.equal(verify(2, { ...f.options, now: clock }).valid, true);
   assert.equal(verifyL2Evidence(f.options), false);
   f.put(`${evidenceDir}/autonomy-l2.json`, result);
+  // Evidence without a tree-hash map is refused, not a crash.
+  for (const bad of [undefined, null, 'x', []]) {
+    f.put(`${evidenceDir}/autonomy-l2.json`, { ...result, subject: { ...result.subject, treeHash: bad } });
+    assert.equal(verifyL2Evidence(f.options), false);
+  }
+  f.put(`${evidenceDir}/autonomy-l2.json`, result);
+  assert.equal(verifyL2Evidence(f.options), true);
   const f2 = fixture(t);
   f2.state.failure = (file) => {
     if (file.endsWith('test-recovery.mjs')) f2.state.tree = 'b'.repeat(40);
