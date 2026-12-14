@@ -304,8 +304,10 @@ func nextLineKey(v string) bool {
 	return k > 0 && keyClass(strings.Trim(v[:k], "\"'")) != classNone
 }
 
-// commaBreak returns the position of the line break when the value at "from" was found on a later line, after a comma that ends the
-// line the option is on (an array of arguments). It is -1 otherwise.
+// commaBreak returns the start of the line that holds the value at "from" when the value was found on a later line and a comma came
+// before one of the line breaks crossed to reach it (an array of arguments, also after a continuation mark: "-pW `" then "," then the
+// value). It is -1 otherwise. Such a value is uncertain: it may be an item of the list or a word of its own, such as the tool of a
+// wrapped command ("sqlcmd -P," then "-P x"), so the caller reads its line again from the start.
 func commaBreak(s string, p, from int) int {
 	comma := false
 	for k := p; k < from && k < len(s); k++ {
@@ -314,9 +316,8 @@ func commaBreak(s string, p, from int) int {
 			comma = true
 		case '\n', '\r':
 			if comma {
-				return k
+				return strings.LastIndexAny(s[:from], "\r\n") + 1
 			}
-			return -1
 		}
 	}
 	return -1
@@ -561,9 +562,12 @@ func maskFlags(s, mask string, w *work) string {
 			pwRead = true // the wrapper's own "-p password": the program run may come next
 		}
 		if k := commaBreak(s, i, from); k >= 0 {
-			// The value came from the next line, after a comma: that line is read again from its start, so an option of its own
-			// ("-P" then a value) is not lost.
+			// The value came from a later line, after a comma: that line is read again from its start, so an option of its own ("-P"
+			// then a value) or a tool name ("sqlcmd") is not lost. The lines crossed hold only commas, white space and continuation
+			// marks, so they are skipped and the tool in force stays, as over any wrapped line; only what a line knows of its own
+			// words starts again.
 			next = k
+			prev, first, listItem, kindValue = "", true, false, false
 		}
 		i = next
 	}
