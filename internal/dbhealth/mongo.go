@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"time"
@@ -39,11 +40,8 @@ func ReadOnlyCommand(commandJSON string) error {
 	if err := json.Unmarshal([]byte(commandJSON), &whole); err != nil {
 		return ErrNotReadOnly
 	}
-	for key := range whole {
-		switch strings.ToLower(key) {
-		case "$where", "$function", "$accumulator", "$out", "$merge":
-			return ErrNotReadOnly
-		}
+	if hasUnsafeKey(commandJSON) {
+		return ErrNotReadOnly
 	}
 	if bytes.Contains([]byte(commandJSON), []byte("$where")) || bytes.Contains([]byte(commandJSON), []byte("$function")) {
 		return ErrNotReadOnly
@@ -62,6 +60,83 @@ func ReadOnlyCommand(commandJSON string) error {
 		}
 	}
 	return ErrNotReadOnly
+}
+
+// keyFrame is one open object or array while hasUnsafeKey reads a command.
+type keyFrame struct {
+	object bool
+	keys   map[string]bool
+	key    bool // the next token in this object is a key
+}
+
+// valueEnded marks that a whole value was read: in an object, a key or the
+// closing brace comes next.
+func valueEnded(stack []*keyFrame) {
+	if len(stack) > 0 && stack[len(stack)-1].object {
+		stack[len(stack)-1].key = true
+	}
+}
+
+// hasUnsafeKey reports whether the command names a server-side script or a
+// write stage as a key at any depth ($where, $function, $accumulator, $out,
+// $merge), or repeats a key in one object. Keys are read after JSON decoding,
+// so an escaped name such as "\u0024where" is caught as well; a repeated key
+// is refused because the server and this check could read different values.
+// Anything that is not well-formed JSON counts as unsafe.
+func hasUnsafeKey(commandJSON string) bool {
+	dec := json.NewDecoder(strings.NewReader(commandJSON))
+	var stack []*keyFrame
+	for {
+		t, err := dec.Token()
+		if err == io.EOF {
+			return len(stack) != 0
+		}
+		if err != nil {
+			return true
+		}
+		var top *keyFrame
+		if len(stack) > 0 {
+			top = stack[len(stack)-1]
+		}
+		if top != nil && top.object && top.key {
+			k, ok := t.(string)
+			if !ok {
+				if d, isDelim := t.(json.Delim); !isDelim || d != '}' {
+					return true
+				}
+				stack = stack[:len(stack)-1]
+				valueEnded(stack)
+				continue
+			}
+			switch strings.ToLower(k) {
+			case "$where", "$function", "$accumulator", "$out", "$merge":
+				return true
+			}
+			if top.keys[k] {
+				return true
+			}
+			top.keys[k] = true
+			top.key = false
+			continue
+		}
+		switch d := t.(type) {
+		case json.Delim:
+			switch d {
+			case '{':
+				stack = append(stack, &keyFrame{object: true, keys: map[string]bool{}, key: true})
+				continue
+			case '[':
+				stack = append(stack, &keyFrame{})
+				continue
+			case '}', ']':
+				if top == nil {
+					return true
+				}
+				stack = stack[:len(stack)-1]
+			}
+		}
+		valueEnded(stack)
+	}
 }
 
 type guarded struct{ inner Mongo }

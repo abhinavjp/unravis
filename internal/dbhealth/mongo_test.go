@@ -51,6 +51,28 @@ func TestReadOnlyCommandAllowsOnlyDiagnostics(t *testing.T) {
 	}
 }
 
+// TestReadOnlyCommandReadsKeysAfterDecoding covers WO09-F02: the operator
+// check compared raw bytes and top-level keys only, so a JSON escape inside a
+// nested filter ("\u0024where") or a repeated key slipped past it.
+func TestReadOnlyCommandReadsKeysAfterDecoding(t *testing.T) {
+	bad := []string{
+		`{"find":"system.profile","filter":{"\u0024where":"sleep(9999)"}}`,
+		`{"find":"system.profile","filter":{"$expr":{"\u0024function":{"body":"x","args":[],"lang":"js"}}}}`,
+		`{"find":"system.profile","filter":{"a":[{"\u0024accumulator":1}]}}`,
+		`{"find":"orders","find":"system.profile"}`,
+		`{"find":"system.profile","filter":{"ts":1,"ts":2}}`,
+	}
+	for _, c := range bad {
+		if err := ReadOnlyCommand(c); err == nil {
+			t.Errorf("%s must be refused", c)
+		}
+	}
+	ok := `{"find":"system.profile","filter":{"ts":{"$gte":{"$date":"2026-01-01T00:00:00Z"},"$lt":{"$date":"2026-01-02T00:00:00Z"}}},"sort":{"ts":1},"limit":5,"projection":{"op":1,"ns":1}}`
+	if err := ReadOnlyCommand(ok); err != nil {
+		t.Errorf("a plain profile read was refused: %v", err)
+	}
+}
+
 func TestRunMongoNeverSendsAWrite(t *testing.T) {
 	f := &fakeMongo{by: map[string]map[string]any{"profile": {"was": float64(1)}}}
 	RunMongo(context.Background(), f, "M", "AuditDb", "Logs", fixedNow)
