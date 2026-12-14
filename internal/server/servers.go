@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -488,7 +490,8 @@ func (h *handler) srvSaveKey(r *http.Request, name, host, addr, key string) (str
 		addr = "7790"
 	}
 	if !strings.Contains(addr, ":") {
-		addr = host + ":" + addr
+		// JoinHostPort brackets an IPv6 address ("[2001:db8::5]:7790"); a bare one followed by ":7790" does not parse.
+		addr = net.JoinHostPort(strings.Trim(host, "[]"), addr)
 	}
 	loc, err := blackbox.ParseLocation("http://" + addr)
 	if err != nil {
@@ -1298,13 +1301,13 @@ func (h *handler) srvJobFile(w http.ResponseWriter, r *http.Request, arg string)
 	}
 	server, job, name := parts[0], parts[2], parts[4]
 	if !srvIDRe.MatchString(server) || !srvJobRe.MatchString(job) || name == "" || name != filepath.Base(name) ||
-		strings.HasPrefix(name, ".") || hasInternalSuffix(name) {
+		strings.HasPrefix(name, ".") || hasInternalSuffix(name) || windowsAliasName(runtime.GOOS, name) {
 		http.NotFound(w, r)
 		return
 	}
 	path := filepath.Join(h.servers.deps.StagingRoot, server, job, name)
 	info, err := os.Lstat(path) //nolint:gosec // name checked above: no separators, no dot prefix
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || !listedName(runtime.GOOS, filepath.Dir(path), name) {
 		http.NotFound(w, r)
 		return
 	}
@@ -1319,6 +1322,35 @@ func (h *handler) srvJobFile(w http.ResponseWriter, r *http.Request, arg string)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", "attachment; filename=\""+strings.NewReplacer("\"", "", "\r", "", "\n", "").Replace(name)+"\"")
 	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+// windowsAliasName is true for a name that Windows would open as another file: "x.part:stream" (an alternate data stream, which the
+// suffix check above does not see) and "x.part." or "x.part " (Windows drops trailing dots and spaces, so these open x.part). No pulled
+// file on a Windows PC can carry such a name, so nothing real is refused. goos is runtime.GOOS; a parameter so the rule is tested anywhere.
+func windowsAliasName(goos, name string) bool {
+	if goos != "windows" {
+		return false
+	}
+	return strings.Contains(name, ":") || strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ")
+}
+
+// listedName is true when name is the real name of an entry in dir (case aside, as Windows compares names). On Windows a file opens by its
+// 8.3 short name too ("U_EX1L~1.PAR" opens u_ex1.log.part), which no suffix rule sees, so only a name the folder lists is served. Off
+// Windows a name opens only as itself, so nothing is read. goos is runtime.GOOS; a parameter so the rule is tested anywhere.
+func listedName(goos, dir, name string) bool {
+	if goos != "windows" {
+		return true
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if strings.EqualFold(e.Name(), name) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasInternalSuffix is true for the job's own bookkeeping files, which are never served as pulled files.
