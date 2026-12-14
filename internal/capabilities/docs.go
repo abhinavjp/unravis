@@ -165,6 +165,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "window of at most 24 hours; the recorder reads the facts once an hour", "at most 200 changes and 64 services and 200 certificates", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "certificate subjects, account names, paths and addresses"},
 	},
+	"blackbox_get_diagnostics": {
+		Summary: "Why the recorder of one Blackbox runs late, in the plain words of the Diagnostics screen: the state, a one-sentence verdict and each finding of the recorder's own diagnostics log (causes first), with the newest scrubbed log lines. A recorder that runs late makes every other Blackbox answer suspect, so read this before trusting a series.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01"}`,
+		Limits:  []string{"id or host, not both", "at most 20 findings and the newest 20 log lines, each cut to 300 bytes and scrubbed of secrets", "read-only: nothing new is collected", "at most 6 Blackbox calls a minute, one at a time; spends the Diagnostics screen's one-minute check budget"},
+		Refuses: []string{"a host with a limited source grant", "the route's full 200-line log and copy text, paths, host names, queries and read keys"},
+	},
 	"blackbox_get_events": {
 		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
 		Needs:   []string{"app", "blackbox"},
@@ -311,6 +318,20 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","view":"suspects","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
 		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 240 bars per lane, 200 timeline rows and 26 suspects (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"event records, payloads, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key (the reason is said in plain words)"},
+	},
+	"cases_resource": {
+		Summary: "Read the Resource panel of one case for a window, as the screen builds it: the resource rules the server fired (this looks wrong, with the readings behind it, the limits used and a plain sentence that states no cause), the summary of each host with how much of each metric the case holds, the busiest processes by name, the markers (restarts and similar) and the gaps in the data. Answers: did the host run out of something in this window, and could that be tested. A narrower window zooms in; with no window the hour before now.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
+		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 20 episodes named", "at most 100 rules, 100 markers, 50 hosts and 50 gaps (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"event records, payloads, series points and selectors, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key, or a busy case (the reason is said in plain words)"},
+	},
+	"hosts_list": {
+		Summary: "List the host map (hosts.json) as the Host map screen shows it: each host's label, role (iis, sql, mongo, app), time zone, logical cores and runtime, and how many aliases it has. A wrong time zone or a missing alias is the usual reason two sources do not line up. Read only: the map is edited on the screen.",
+		Needs:   []string{"app", "cases"},
+		Example: `{}`,
+		Limits:  []string{"at most 200 hosts (the map's own cap)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"the alias names (they are the raw host names of the files; only their count is given), any change to the map, and an AI host with a limited grant"},
 	},
 	"cases_health": {
 		Summary: "Read the saved database health runs of one case (view health, the default: when, SQL Server or MongoDB, the overall state, and each check's title, status and plain summary, newest first) or the state of the case's file check (view verify: idle, running with phase and percent, done, failed or stopped, and whether a passed check still stands). Answers: was the database healthy when this case's data was read, and was the case file checked. An empty list means nothing was checked, not healthy. It never starts a health run or a file check.",
@@ -606,6 +627,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
 	},
+	"blackbox diagnostics": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox diagnostics --host UK-WEB-01 -o json",
+		Limits:  []string{"id or host, not both", "at most 20 findings and the newest 20 log lines, scrubbed of secrets", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"the full log, paths, host names, queries and read keys"},
+	},
 	"blackbox facts": {
 		Needs:   []string{"app", "blackbox"},
 		Example: "unravis blackbox facts --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z -o json",
@@ -722,6 +749,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis cases timeline <case-id> --source <audit-source-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
 		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids", "at most 200 rows"},
 		Refuses: []string{"event records, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"cases resource": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases resource <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
+		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 20 --episode spans", "at most 100 rules and 100 markers"},
+		Refuses: []string{"event records, series points, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"hosts list": {
+		Needs:   []string{"cases"},
+		Example: "unravis hosts list -o json",
+		Limits:  []string{"at most 200 hosts", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"the alias names (raw host names), and any change to the map"},
 	},
 	"cases health": {
 		Needs:   []string{"cases"},

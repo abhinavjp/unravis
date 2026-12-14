@@ -171,6 +171,8 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
 	case "POST /api/blackbox/" + bbTestID + "/facts":
 		out = f.factsAnswer()
+	case "GET /api/blackbox/" + bbTestID + "/diagnostics":
+		out = f.diagAnswer()
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
 	case "POST /api/blackbox/" + bbTestID + "/series":
@@ -220,8 +222,8 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 6 {
-		t.Errorf("the table has %d operations, want 6", len(bbOps))
+	if len(bbOps) != 7 {
+		t.Errorf("the table has %d operations, want 7", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
@@ -693,12 +695,13 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			t.Errorf("%s has no untrusted paths or stable fields", name)
 		}
 		for _, p := range toolShapes[name].untrusted {
-			if strings.Contains(p, "detail") || strings.Contains(p, "dropped") {
+			// the status answer dropped its detail and dropped fields; the diagnostics answer is made of finding text and has no such drop
+			if name != "blackbox_get_diagnostics" && (strings.Contains(p, "detail") || strings.Contains(p, "dropped")) {
 				t.Errorf("%s names a dropped field %s", name, p)
 			}
 		}
 	}
-	if len(names) != 5 || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
+	if len(names) != 6 || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.

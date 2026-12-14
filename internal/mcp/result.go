@@ -174,7 +174,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_coverage": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].state.label"},
+		untrusted: []string{"items[].name", "items[].state.label", "items[].dataTypes[].reason"},
 		stable:    []string{"now", "staleAfterSeconds", "timeZone", "items", "note"},
 		hint:      "ask for one Blackbox with id or host",
 	},
@@ -236,6 +236,18 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"lanes[].label", "lanes[].why", "lanes[].sources[].label", "sources[].label", "sourceNotes[].label", "sourceNotes[].text", "warnings[]", "suspects[].why", "suspects[].evidence[].why", "timeline.reason", "timeline.sources[].name", "timeline.sources[].hosts[]", "rows[].source", "rows[].host", "rows[].label", "rows[].wording"},
 		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
 		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
+	},
+	"cases_resource": {
+		rows:      "rules",
+		untrusted: []string{"hosts[].host", "hosts[].summary[]", "hosts[].coverage[].metric", "hosts[].processes[]", "rules[].host", "rules[].title", "rules[].wording", "rules[].label", "rules[].thresholds", "rules[].evidence[]", "markers[].kind", "markers[].edge", "markers[].host", "markers[].text", "gaps[]"},
+		stable:    []string{"id", "window", "partial", "hosts", "rules", "markers", "episodes", "gaps", "truncated", "note"},
+		hint:      "fewer rules cannot be returned: use a shorter window",
+	},
+	"hosts_list": {
+		rows:      "hosts",
+		untrusted: []string{"hosts[].label", "hosts[].role", "hosts[].timeZone", "hosts[].runtime"},
+		stable:    []string{"count", "hosts", "note"},
+		hint:      "the host map is capped at 200 hosts already",
 	},
 	"cases_health": {
 		rows:      "runs",
@@ -308,6 +320,12 @@ var toolShapes = map[string]shape{
 			"changes[].what", "changes[].name", "changes[].from", "changes[].to"},
 		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note"},
 		hint:   "ask for a shorter window",
+	},
+	"blackbox_get_diagnostics": {
+		rows:      "findings",
+		untrusted: []string{"hostName", "state.label", "stateDetail", "headline", "findings[].code", "findings[].title", "findings[].detail", "newestLines[]"},
+		stable:    []string{"id", "state", "stateDetail", "headline", "causeFound", "findings", "logLines", "newestLines", "note"},
+		hint:      "findings are capped at 20 already",
 	},
 	"blackbox_get_events": {
 		rows:      "markers",
