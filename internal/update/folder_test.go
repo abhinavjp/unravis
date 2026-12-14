@@ -136,11 +136,20 @@ func TestDownloadFromFolder(t *testing.T) {
 func TestDownloadFromFolderRefusesAnUnsafeName(t *testing.T) {
 	payload := []byte("the blackbox zip")
 	root := t.TempDir()
-	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	// The download folder sits one level deeper than the update folder, so "../outside.zip" names two different files: the right
+	// payload beside the update folder (what a copy would read) and a stale file with another hash beside the download folder (so
+	// the "already downloaded" check fails and an unchecked name goes on to the folder copy, which is what this test is about).
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dl", "dst")
 	if err := os.MkdirAll(src, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "outside.zip"), payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dl", "outside.zip"), []byte("a stale zip with another hash"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(payload)

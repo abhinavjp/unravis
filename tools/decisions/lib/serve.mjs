@@ -65,7 +65,8 @@ export function startServer({ root, item, roundId, port = 0, keep = false, timeo
       return send(res, 400, { ok: false, error: 'Body is not valid JSON' });
     }
     // The page is for one round: answers for another round of the item are not this server's to store.
-    if (answers !== null && typeof answers === 'object' && answers.roundId !== roundId) {
+    // Other shapes (an array, no roundId) are left to submitAnswers, which answers 400 "Invalid round id".
+    if (answers !== null && typeof answers === 'object' && typeof answers.roundId === 'string' && answers.roundId !== roundId) {
       return send(res, 409, { ok: false, error: `This page is for round ${roundId}, not ${answers.roundId}` });
     }
     try {

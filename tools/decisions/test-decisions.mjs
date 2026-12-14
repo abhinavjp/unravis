@@ -30,7 +30,10 @@ function newRoot(items = ['demo-item']) {
   return root;
 }
 function cli(root, ...args) {
-  const run = spawnSync(process.execPath, [CLI, '--root', root, ...args], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [CLI, '--root', root, ...args], { encoding: 'utf8', timeout: 30000 });
+  // A run that hangs is killed after 30 s and fails here, rather than holding the test for ever.
+  if (run.error?.code === 'ETIMEDOUT') assert.fail(`decisions ${args.join(' ')} did not finish within 30 s`);
+  if (run.error) throw run.error;
   return { code: run.status, out: run.stdout, err: run.stderr };
 }
 function problemsOf(round) {
@@ -216,6 +219,12 @@ assert.ok(html.includes('window.__DECISIONS__'));
   // A request path that URL cannot read is refused; it must not throw out of the handler and end the server.
   assert.equal((await request(port, 'GET', '//[')).status, 400);
   assert.equal((await request(port, 'GET', '/api/ping')).status, 200, 'a bad path does not stop the server');
+  // A body that names no round (an array, or an object with no roundId) is not a round mismatch: it gets the plain 400.
+  for (const body of [[], [clone(good)], (({ roundId, ...rest }) => rest)(clone(good))]) {
+    const bad = await request(port, 'POST', '/api/answers', { headers: JSON_TYPE, body: json(body) });
+    assert.equal(bad.status, 400, bad.text);
+    assert.match(JSON.parse(bad.text).error, /round id/iu, bad.text);
+  }
   // The page serves R1: valid answers for another round of the item are not stored by it.
   stored(root); // R2
   const otherRound = makeAnswers(store.readRound(root, 'demo-item', 'R2'));
