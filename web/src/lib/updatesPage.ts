@@ -99,3 +99,19 @@ export function checkedLabel(checkedAt: string | undefined, now: Date = new Date
   if (when.toDateString() === now.toDateString()) return 'Today, ' + time;
   return when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + time;
 }
+
+/** The update settings (auto check, its interval, apply by itself) are this app's own, not the update server's. A check's answer that leaves
+ *  one out, or a check that never reached the server, keeps the value the page already showed: without it the switches fall back to their
+ *  defaults (on, 30 minutes), and the next change on the page would send those defaults back and switch automatic updates on again. */
+export function keepSettings(next: UpdateCheckReply, previous: UpdateCheckReply | null): UpdateCheckReply {
+  const kept: UpdateCheckReply = { ...next };
+  if (kept.auto === undefined && previous?.auto !== undefined) kept.auto = previous.auto;
+  if (kept.intervalMinutes === undefined && previous?.intervalMinutes !== undefined) kept.intervalMinutes = previous.intervalMinutes;
+  if (kept.applyAuto === undefined && previous?.applyAuto !== undefined) kept.applyAuto = previous.applyAuto;
+  return kept;
+}
+
+/** What the page holds after "Check now" could not reach the update server: unreachable, with the settings it already had. */
+export function unreachableReply(previous: UpdateCheckReply | null, current: string): UpdateCheckReply {
+  return keepSettings({ status: 'unreachable', current, latest: '', url: '' }, previous);
+}
