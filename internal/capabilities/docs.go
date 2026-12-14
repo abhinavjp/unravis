@@ -319,6 +319,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"at most 200 hosts (the map's own cap)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"the alias names (they are the raw host names of the files; only their count is given), any change to the map, and an AI host with a limited grant"},
 	},
+	"cases_health": {
+		Summary: "Read the saved database health runs of one case (view health, the default: when, SQL Server or MongoDB, the overall state, and each check's title, status and plain summary, newest first) or the state of the case's file check (view verify: idle, running with phase and percent, done, failed or stopped, and whether a passed check still stands). Answers: was the database healthy when this case's data was read, and was the case file checked. An empty list means nothing was checked, not healthy. It never starts a health run or a file check.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","view":"health"}`,
+		Limits:  []string{"read-only: starting a health run or a file check stays in the app", "at most 50 runs and 40 checks per run (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"finding tables, raw reports, host names, query text, folder paths, file names and case keys; a case locked by the master key or its own key (the reason is said in plain words)"},
+	},
 	"audit_get_source_coverage": {
 		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
 		Needs:   []string{"app", "sources"},
@@ -740,6 +747,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis hosts list -o json",
 		Limits:  []string{"at most 200 hosts", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"the alias names (raw host names), and any change to the map"},
+	},
+	"cases health": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases health <case-id> -o json",
+		Limits:  []string{"at most 50 runs and 40 checks per run"},
+		Refuses: []string{"finding tables, host names, query text, case keys and folder paths; starting a health run (it stays in the app)"},
+	},
+	"cases verify": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases verify <case-id> -o json",
+		Limits:  []string{"reads the state only"},
+		Refuses: []string{"starting a file check, file names, folder paths and case keys"},
 	},
 	"code run": {
 		Needs:   []string{"case", "code_mode_on", "cli_window"},

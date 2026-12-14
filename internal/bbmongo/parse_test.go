@@ -340,3 +340,27 @@ func TestParseProfile(t *testing.T) {
 		t.Fatal("entry body stored")
 	}
 }
+
+// TestOpsFromAggregateCursor: CmdCurrentOp is an aggregate with $currentOp, and its answer carries the operations in
+// cursor.firstBatch, not inprog. The live reply shape must give the same list as the legacy one (WO02-F01).
+func TestOpsFromAggregateCursor(t *testing.T) {
+	db, doc, ok := CmdCurrentOp.build()
+	if !ok || db != "admin" || doc[0].Key != "aggregate" {
+		t.Fatalf("CmdCurrentOp is no longer an aggregate (%q on %q): revisit this test", doc[0].Key, db)
+	}
+	reply := mustRaw(t, bson.D{
+		{Key: "cursor", Value: bson.D{
+			{Key: "firstBatch", Value: bson.A{plantedOp(1, 3), plantedOp(2, 9)}},
+			{Key: "id", Value: int64(0)},
+			{Key: "ns", Value: "admin.$cmd.aggregate"},
+		}},
+		{Key: "ok", Value: 1},
+	})
+	ops := ParseOps(reply)
+	if len(ops) != 2 || ops[0].Secs != 9 || ops[0].OpID != 2 || ops[1].Secs != 3 {
+		t.Fatalf("ops from the aggregate cursor = %s", js(t, ops))
+	}
+	if all := js(t, ops); strings.Contains(all, marker) || strings.Contains(all, "10.9.8.7") {
+		t.Fatalf("a planted value reached the output: %s", all)
+	}
+}

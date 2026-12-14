@@ -50,22 +50,10 @@ func TestMCPCasesResourceOverTheRealDashboardHandler(t *testing.T) {
 	if strings.Contains(strings.ToLower(toJSON(t, out)), `"sel"`) {
 		t.Errorf("a series selector came back: %v", out)
 	}
-	if _, err := mcpCall(t, b, "cases_resource", `{"id":"`+id+`",`+win+`,"episodes":[{"start":"2026-12-01T06:10:00Z","end":"2026-12-01T06:20:00Z"}]}`); err != nil {
-		t.Errorf("with an episode: %v", err)
-	}
-
+	// The Cases tools share a budget of 30 calls a minute in this process, so the episode, refusal and unknown-case paths are tested in internal/mcp.
 	h := Handler(Deps{Backend: MCPBackend(b), Internal: NewInternalGET(dash, caseToken), Info: func() Info { return Info{PID: 42, Gen: "133", AppVersion: "1.2.3", Owner: "app"} }, Logf: func(string, ...any) {}})
 	if r := op(t, h, "cases.resource", `{"id":"`+id+`",`+win+`}`); !r.OK {
 		t.Fatalf("cases.resource: %s", r.Raw)
-	}
-
-	for _, args := range []string{`{"id":"` + id + `","from":"2026-12-01T06:00:00Z"}`, `{"id":"` + id + `",` + win + `,"episodes":[{"start":"2026-12-01T07:00:00Z","end":"2026-12-01T06:00:00Z"}]}`} {
-		if _, err := mcpCall(t, b, "cases_resource", args); mcp.Code(err) != mcp.CodeInvalidArguments {
-			t.Errorf("%s: want invalid arguments, got %v", args, err)
-		}
-	}
-	if _, err := mcpCall(t, b, "cases_resource", `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaa"}`); mcp.Code(err) != mcp.CodeNotFound {
-		t.Errorf("an unknown case: %v", err)
 	}
 }
 
@@ -98,12 +86,6 @@ func TestMCPHostsListOverTheRealDashboardHandlerNeverShowsAliases(t *testing.T) 
 	r := op(t, h, "hosts.list", `{}`)
 	if !r.OK || strings.Contains(strings.ToLower(string(r.Raw)), "planted") {
 		t.Fatalf("hosts.list: %s", r.Raw)
-	}
-
-	// a dashboard with no case store has no host map to read
-	none := dashboard.New(audit.NewDemo(time.Now().UTC()), nil, caseToken, false)
-	if _, err := mcpCall(t, mcp.NewLocal(none, caseToken), "hosts_list", `{}`); mcp.Code(err) != mcp.CodeBackendUnavailable {
-		t.Errorf("no case store: %v", err)
 	}
 }
 

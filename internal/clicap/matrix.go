@@ -116,6 +116,10 @@ var matrix = []Row{
 	// GAP-24 and GAP-13 (BL-610): the Resource panel of a case (cases_resource) and the host map (hosts_list), read only, the person's own command line only.
 	{Op: "cases.resource", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "hosts.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-33 (BL-1063): the saved health runs of a case and the state of its file check run the MCP tool cases_health on the owner's bridge (the dashboard's own GET
+	// /api/cases/{id}/health and /verify). Read only, the person's own command line only, like cases.lanes.
+	{Op: "cases.health", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.verify", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "app.status", Gui: NA, Human: Allow, Auto: Allow, MCP: Deny, Sandbox: Deny},
 	{Op: "app.start", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

@@ -94,6 +94,7 @@ var caseReadTools = map[string]string{
 	"cases.lanes": "cases_lanes", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline",
 	// GAP-24 and GAP-13 (BL-610): the Resource panel of a case and the host map. Both read the dashboard's own GET routes (/api/cases/{id}/resource, /api/hosts).
 	"cases.resource": "cases_resource", "hosts.list": "hosts_list",
+	"cases.health": "cases_health", "cases.verify": "cases_health",
 }
 
 // callTools maps the call trace operation (GAP-08, BL-610) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own

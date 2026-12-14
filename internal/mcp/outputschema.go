@@ -161,6 +161,9 @@ var stableTypes = map[string]map[string]any{
 		"episodes": jsonType("array"), "gaps": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
 	"hosts_list": {"count": jsonType("integer"), "hosts": jsonType("array"), "note": jsonType("string")},
+	"cases_health": {
+		"id": jsonType("string"), "view": jsonType("string"), "runs": jsonType("array"), "verify": jsonType("object", "null"), "truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"cases_show": {
 		"recordId": jsonType("string"), "id": jsonType("string"), "title": jsonType("string"), "created": jsonType("string", "null"), "closed": jsonType("string", "null"),
 		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),

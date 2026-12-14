@@ -249,6 +249,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"count", "hosts", "note"},
 		hint:      "the host map is capped at 200 hosts already",
 	},
+	"cases_health": {
+		rows:      "runs",
+		untrusted: []string{"runs[].label", "runs[].kind", "runs[].version", "runs[].findings[].title", "runs[].findings[].summary", "runs[].findings[].why", "runs[].findings[].id", "verify.reason", "verify.phase"},
+		stable:    []string{"id", "view", "runs", "verify", "truncated", "note"},
+		hint:      "fewer runs cannot be returned: the newest 50 are kept",
+	},
 	"cases_show": {
 		rows: "history",
 		untrusted: []string{"title", "history[].kind", "sourceTags[].kind", "sourceTags[].label", "sourceTags[].env", "sourceTags[].portal", "sourceTags[].api", "sourceTags[].classification",
