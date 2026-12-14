@@ -38,7 +38,7 @@ func readLink(t *testing.T, path string) (target, args string) {
 // putLink writes a shortcut to exe (with args) at path.
 func putLink(t *testing.T, path, exe, args string) {
 	t.Helper()
-	data, err := Shortcut{Target: exe, Args: args, WorkDir: filepath.Dir(exe), Icon: exe, Description: "x"}.Bytes()
+	data, err := shortcutBytes(Shortcut{Target: exe, Args: args, WorkDir: filepath.Dir(exe), Icon: exe, Description: "x"})
 	if err != nil {
 		t.Fatal(err)
 	}
