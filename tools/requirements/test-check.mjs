@@ -19,6 +19,11 @@ assert.ok(has('S1', 'BL-9004'), 'rc-tagged item absent from scope is a silent om
 assert.ok(has('S4', 'BL-9006'), 'deferral without an owner message id fails');
 assert.ok(!p.some(x => x.id === 'BL-9007'), 'agent-proposed item may be deferred as agent-plan');
 assert.ok(has('S4', 'BL-9008'), 'an item the owner asked for cannot be deferred as agent-plan');
+// --require-artifact with an exe that is not there fails by itself, even for checks (S5, S7, S8) that have no per-marker message.
+const gone = check({ rc: 7, exe: join(dir, 'missing.exe'), scopePath: 'tools/requirements/fixtures/rc-scope.json', backlogPath: 'tools/requirements/fixtures/BACKLOG.md', screensPath: '/nonexistent', commits, requireArtifact: true, only: ['S5', 'S8'] });
+assert.ok(gone.some(x => x.rule === 'S3' && x.id === 'rc.7' && /does not exist/.test(x.msg)), 'a missing artifact is a problem when one is required');
+const s1Only = check({ rc: 7, exe: join(dir, 'missing.exe'), scopePath: 'tools/requirements/fixtures/rc-scope.json', backlogPath: 'tools/requirements/fixtures/BACKLOG.md', screensPath: '/nonexistent', commits, requireArtifact: true, only: ['S1'] });
+assert.ok(!s1Only.some(x => x.id === 'rc.7' && /artifact/.test(x.msg)), 'a missing artifact is no problem when no selected check reads it');
 console.log('requirements check: ok');
 import { check as editCheck } from './check-approved-edits.mjs';
 assert.equal(editCheck({ diff: 'docs/prototypes/contracts/blackbox-status.md\nsrc/x.go' , body: '' }).length, 1, 'contract edit with no cite fails');
