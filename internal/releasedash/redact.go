@@ -3,6 +3,8 @@ package releasedash
 import (
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"api-audit-explorer/internal/secretscrub"
 )
@@ -138,32 +140,62 @@ func cleanLine(s string) string {
 	}, s)
 }
 
+// replaceFold replaces every whole-word match of sub in s, ignoring case, with with. Lower-casing can change a character's byte
+// length (the Kelvin sign K is three bytes, its lower case k one; Ⱥ is two bytes, its lower case ⱥ three), so a position found in the
+// lowered text is mapped back to the original through a byte-offset map: an equal total length does not keep positions aligned when
+// one character shrinks and another grows.
 func replaceFold(s, sub, with string) string {
-	ls, lsub := strings.ToLower(s), strings.ToLower(sub)
-	if len(ls) != len(s) || !strings.Contains(ls, lsub) { // non-ASCII case folding changed the length: leave it
+	ls, off := lowerWithOffsets(s)
+	lsub := strings.ToLower(sub)
+	if lsub == "" || !strings.Contains(ls, lsub) {
 		return s
 	}
 	var b strings.Builder
 	alnum := func(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
-	from := 0
-	for {
+	last, from := 0, 0 // last: where the not yet written part of s starts; from: where the next search in ls starts
+	for from <= len(ls) {
 		i := strings.Index(ls[from:], lsub)
 		if i < 0 {
 			break
 		}
 		i += from
-		// The match is lsub long in ls (and so in s, which has the same length): sub itself can be longer or shorter once
-		// lowered (the Kelvin sign K is three bytes, its lower case k one), and an end taken from sub ran past the text.
 		end := i + len(lsub)
-		// Only a whole word: "abhinav" is hidden, the "abhinav" inside the repository name "abhinavjp" is not.
-		if (i > 0 && alnum(ls[i-1])) || (end < len(ls) && alnum(ls[end])) {
+		// Only a whole word: "abhinav" is hidden, the "abhinav" inside the repository name "abhinavjp" is not. A match must also
+		// start and end on a character of s, never inside one.
+		if (i > 0 && alnum(ls[i-1])) || (end < len(ls) && alnum(ls[end])) || off[i] < 0 || off[end] < 0 {
 			from = i + 1
 			continue
 		}
-		b.WriteString(s[:i])
+		b.WriteString(s[last:off[i]])
 		b.WriteString(with)
-		s, ls, from = s[end:], ls[end:], 0
+		last, from = off[end], end
 	}
-	b.WriteString(s)
+	b.WriteString(s[last:])
 	return b.String()
+}
+
+// lowerWithOffsets lower-cases s character by character and returns, for every byte position of the lowered text, the byte position
+// in s of the character it starts (or -1 inside a character); the entry at len(lowered) is len(s).
+func lowerWithOffsets(s string) (string, []int) {
+	var b strings.Builder
+	b.Grow(len(s))
+	off := make([]int, 0, len(s)+1)
+	for i, c := range s {
+		if c == utf8.RuneError {
+			if _, n := utf8.DecodeRuneInString(s[i:]); n == 1 {
+				// A byte that is not UTF-8: keep it as it is, one byte for one byte.
+				b.WriteByte(s[i])
+				off = append(off, i)
+				continue
+			}
+		}
+		lc := unicode.ToLower(c)
+		n, _ := b.WriteRune(lc)
+		off = append(off, i)
+		for k := 1; k < n; k++ {
+			off = append(off, -1)
+		}
+	}
+	off = append(off, len(s))
+	return b.String(), off
 }

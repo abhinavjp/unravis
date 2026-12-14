@@ -3,6 +3,7 @@ package releasedash
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestRedactorHidesSecrets(t *testing.T) {
@@ -174,5 +175,25 @@ func TestRedactorNameWithShorterLowerCase(t *testing.T) {
 	}
 	if got := r.Line("kate"); got != "<name>" {
 		t.Fatalf("a line that is only the name: got %q", got)
+	}
+}
+
+// Review fix: an equal total length after lower-casing does not keep positions aligned. Two Kelvin signs shrink by four bytes and
+// four letters (Ⱥ, Ⱦ) grow by four, so the old length guard let the line through, the match landed inside a Kelvin sign, the name
+// stayed visible and a character was cut in half.
+func TestRedactorNameOnALineWhoseLettersShrinkAndGrow(t *testing.T) {
+	r := NewRedactor("kate")
+	line := "KK kate ȺȾȺȾ"
+	got := r.Line(line)
+	if strings.Contains(strings.ToLower(got), "kate") || !utf8.ValidString(got) {
+		t.Fatalf("got %q, want the name hidden and valid UTF-8", got)
+	}
+	if want := "KK <name> ȺȾȺȾ"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	// A name with a Kelvin sign is still found next to letters whose lower case is longer.
+	r = NewRedactor("Kate")
+	if got := r.Line("Ⱥ KATE Ⱦ"); got != "Ⱥ <name> Ⱦ" {
+		t.Fatalf("got %q", got)
 	}
 }
