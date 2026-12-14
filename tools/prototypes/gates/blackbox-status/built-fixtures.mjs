@@ -153,7 +153,12 @@ export async function configureBuilt(page, fixture, url) {
   const savedHere = [];
   const sqlHere = [];
   const mongoHere = [];
-  const addTo = (list, entry, same) => { const at = list.findIndex(same); if (at >= 0) { entry.id = list[at].id; list[at] = entry; } else list.push(entry); return entry; };
+  // A save of a connection already in the list updates that entry (the real store matches on the address and login): a sample entry is matched too, so it is not listed twice.
+  const addTo = (list, entry, same, samples = []) => {
+    const sample = samples.find(same);
+    if (sample) { entry.id = sample.id; return entry; }
+    const at = list.findIndex(same); if (at >= 0) { entry.id = list[at].id; list[at] = entry; } else list.push(entry); return entry;
+  };
   for (const [endpoint, json, here] of [
     ['sql-connections', demo(savedSql), sqlHere],
     ['redis-connections', demo(savedRedis), savedHere],
@@ -170,20 +175,20 @@ export async function configureBuilt(page, fixture, url) {
     const body = route.request().postDataJSON() ?? {};
     const [host, port] = String(body.server ?? '').split(',');
     const entry = { id: 'sn' + (sqlHere.length + 1), label: body.label, server: body.server, host, port: Number(port) || 1433, auth: body.auth, username: body.username ?? '', database: body.database ?? '', encrypt: body.encrypt, trustServerCertificate: !!body.trustServerCertificate, hasPassword: !!body.password && body.rememberPassword !== false, savedAt: snap.lastSample };
-    return route.fulfill({ json: addTo(sqlHere, entry, (row) => row.server === entry.server && row.auth === entry.auth && row.username === entry.username) });
+    return route.fulfill({ json: addTo(sqlHere, entry, (row) => row.server === entry.server && row.auth === entry.auth && row.username === entry.username, demo(savedSql)) });
   });
   await page.route('**/api/redis-connections', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     const body = route.request().postDataJSON() ?? {};
     const entry = { id: 'rn' + (savedHere.length + 1), label: body.label, host: body.host, port: body.port, username: body.username, hasPassword: !!body.password && body.rememberPassword !== false, savedAt: snap.lastSample };
-    return route.fulfill({ json: addTo(savedHere, entry, (row) => row.host === entry.host && row.port === entry.port && row.username === entry.username) });
+    return route.fulfill({ json: addTo(savedHere, entry, (row) => row.host === entry.host && row.port === entry.port && row.username === entry.username, demo(savedRedis)) });
   });
   await page.route('**/api/connections/remember', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     const body = route.request().postDataJSON() ?? {};
     const c = body.connection ?? {};
     const entry = { id: 'mn' + (mongoHere.length + 1), label: body.label, uri: c.uri, username: c.username ?? '', authSource: c.authSource ?? '', tlsMode: c.tlsMode ?? 'off', caCertificate: '', collection: body.collection ?? '', hasCredentials: !!(c.username || c.password), lastUsedAt: snap.lastSample };
-    return route.fulfill({ json: addTo(mongoHere, entry, (row) => row.uri === entry.uri && row.username === entry.username) });
+    return route.fulfill({ json: addTo(mongoHere, entry, (row) => row.uri === entry.uri && row.username === entry.username, demo(savedMongo)) });
   });
   if (fixture.screen === 'case') {
     // The new-case wizard's Redis card: "Save connection" saves to the Redis list (the answer carries no password, only whether one was kept),

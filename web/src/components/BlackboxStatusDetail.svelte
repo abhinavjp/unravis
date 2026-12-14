@@ -137,6 +137,8 @@
 :global(.bb-status-pop .checked) { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--control-line); border-radius: var(--radius-sm); }
 :global(.bb-status-pop .showpw) { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; font-size: 13px; color: var(--text-2); cursor: pointer; }
 :global(.bb-status-pop .showpw input) { width: 18px; height: 18px; margin: 0; color: inherit; background: transparent; }
+/* Prototype has no input:disabled rule: a locked tick keeps full opacity and the browser cursor (app.css input:disabled fades it to .55 and shows not-allowed). */
+:global(.bb-status-pop .showpw input:disabled) { opacity: 1; cursor: default; }
 :global(.bb-status-pop .copied) { font-size: 13px; font-weight: 600; color: var(--tone-ok); align-self: center; }
 :global(.bb-status-pop .result.idle) { border-left-color: var(--pending); }
 :global(.bb-status-pop .result.idle .r-ico) { color: var(--text-2); }

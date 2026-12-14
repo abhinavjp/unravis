@@ -63,3 +63,9 @@ test('BBC-03 no password is in a saved entry the page builds unless one was type
   // SQL: kept only with the tick on, a SQL login and the sub-option.
   assert.match(src, /const rememberOf = \(f: ConnectionDraft\): boolean => f\.remember && f\.keep && f\.auth === 'sql'/);
 });
+
+test('the locked "Save this connection" tick is not faded like an app-wide disabled input (prototype has no input:disabled rule)', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'components', 'BlackboxStatusDetail.svelte'), 'utf8');
+  assert.match(css, /:global\(\.bb-status-pop \.showpw input:disabled\) \{ opacity: 1; cursor: default; \}/);
+  assert.match(css, /:global\(\.bb-status-pop \.showpw input\) \{ width: 18px; height: 18px; margin: 0; color: inherit; background: transparent; \}/);
+});
