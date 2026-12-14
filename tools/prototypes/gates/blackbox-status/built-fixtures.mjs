@@ -417,7 +417,9 @@ export async function configureBuilt(page, fixture, url) {
       sqlSignInFacts: true, recorderCapabilities: ['sql.perItemChecks', 'sql.signInFacts', 'sql.textAnyBase', 'sql.textPurge', 'record.processScope', 'disk.drives'],
       ...(() => {
         const typed = sqlSet.value;
-        const saved = typed ? !typed.windows : sqlDenied;
+        // Nothing typed yet: the prototype's denied card names sqlWho(), which is the recorder's own Windows account on this PC (BL-1089 / SQL-OTHER A),
+        // so "SQL permission missing" answers the Windows login. The "many problems" data keeps its saved login blackbox_reader on sql01.
+        const saved = typed ? !typed.windows : sqlDenied && prob !== 'sqlperm';
         if (!typed && !sqlOn && !sqlDenied) return { sqlSignIn: 'none', sqlSignInFrom: 'recorder' };
         if (!saved) return { sqlSignIn: 'windows', sqlSignInFrom: 'recorder', sqlLogin: 'NT SERVICE\\UnravisBlackboxSql' };
         return { sqlSignIn: 'sql', sqlSignInFrom: 'app', sqlLogin: typed ? typed.user : 'blackbox_reader', sqlServer: typed ? typed.server : 'sql01' };

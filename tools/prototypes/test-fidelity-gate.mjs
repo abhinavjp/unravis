@@ -1201,3 +1201,33 @@ test('built fixtures: sql/setup refuses only the same denied login again', async
     assert.equal(result.fell, true, JSON.stringify(fixture));
   }
 });
+
+// The denied "No access" card names the login the prototype names (sqlWho): the recorder's own Windows account on this PC for
+// "SQL permission missing", the saved login for the "many problems" data; a login typed in this visit then replaces it.
+test('built fixtures: denied SQL answers the login the prototype card names', async () => {
+  const answer = async (fixture, setupBody) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
+    await configureBuilt(page, fixture, 'http://localhost:1/');
+    if (setupBody) {
+      const setup = routes.find(([m]) => m instanceof RegExp && m.test('/api/blackbox/this-pc/sql/setup'))[1];
+      await setup({ request: () => ({ method: () => 'POST', postDataJSON: () => setupBody }), fulfill: async () => {}, fallback: async () => {} });
+    }
+    const status = routes.find(([m]) => m instanceof RegExp && m.test('/api/blackbox/this-pc'))[1];
+    let json = null;
+    const base = { thisPc: { name: 'web-a', settings: {} }, items: [] };
+    await status({ request: () => ({ method: () => 'GET' }), fetch: async () => ({ ok: () => true, json: async () => base }), fulfill: async (v) => { json = v.json; }, fallback: async () => {} });
+    return json.thisPc;
+  };
+  for (const outcome of ['pass', 'other', 'same']) {
+    const pc = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome });
+    assert.equal(pc.sqlSignIn, 'windows', outcome);
+    assert.equal(pc.sqlSignInFrom, 'recorder', outcome);
+    assert.equal(pc.sqlLogin, 'NT SERVICE\\UnravisBlackboxSql', outcome);
+    assert.equal(pc.sqlState, 'needs-grant', outcome);
+  }
+  const many = await answer({ who: 'pc', data: 'many', prob: 'none', outcome: 'pass' });
+  assert.deepEqual([many.sqlSignIn, many.sqlLogin, many.sqlServer], ['sql', 'blackbox_reader', 'sql01']);
+  const typed = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome: 'other' }, { mode: 'login', server: 'sql01', username: 'other_login' });
+  assert.deepEqual([typed.sqlSignIn, typed.sqlLogin], ['sql', 'other_login']);
+});
