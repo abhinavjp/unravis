@@ -103,8 +103,9 @@ export function buildEntry(jobId, record, values, now = new Date()) {
     effort,
     outcome: values.outcome,
     firstPassAccepted: firstPass === undefined ? null : firstPass === 'yes',
-    scopeViolations: 0,
-    retries: num(record.retry_count) ?? 0,
+    // The hub records neither scope checks nor, on older records, retries: unobserved stays null.
+    scopeViolations: null,
+    retries: num(record.retry_count),
     elapsedSeconds: finished !== null && started !== null && finished >= started ? Math.round(finished - started) : null,
     tokensIn: num(record.tokens_in),
     tokensOut: num(record.tokens_out),

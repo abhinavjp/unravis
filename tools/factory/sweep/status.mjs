@@ -26,9 +26,16 @@ function readItems(root) {
   return out;
 }
 
+// Recorded tokens of one entry, or null when it recorded none (an unknown count is not zero).
 function tokensOf(entry) {
   if (Number.isInteger(entry.tokensTotal)) return entry.tokensTotal;
+  if (!Number.isInteger(entry.tokensIn) && !Number.isInteger(entry.tokensOut)) return null;
   return (entry.tokensIn ?? 0) + (entry.tokensOut ?? 0);
+}
+
+function recordedTokens(entries) {
+  const known = entries.map(tokensOf).filter((value) => value !== null);
+  return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 }
 
 export function buildStatus({ root, now = new Date(), ledgerEntries = [], usage = null, sweep = null }) {
@@ -59,7 +66,7 @@ export function buildStatus({ root, now = new Date(), ledgerEntries = [], usage 
       reworked: count('reworked'),
       abandoned: count('abandoned'),
       pending: count('pending'),
-      tokensTotal: ledgerEntries.reduce((sum, e) => sum + tokensOf(e), 0),
+      tokensTotal: recordedTokens(ledgerEntries),
     },
     hubSweep: {
       lastRunAt: sweep?.lastRunAt ?? null,

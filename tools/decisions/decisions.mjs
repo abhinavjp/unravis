@@ -8,7 +8,7 @@ import { requireAnswers } from './lib/answers.mjs';
 import { validateRound } from './lib/round.mjs';
 import { renderRound } from './lib/render.mjs';
 import { chatText, parseChat } from './lib/chat.mjs';
-import { startServer } from './lib/serve.mjs';
+import { MAX_TIMEOUT_MIN, startServer } from './lib/serve.mjs';
 import * as store from './lib/store.mjs';
 
 const readJson = (file) => parseJson(fs.readFileSync(file, 'utf8'), file);
@@ -40,7 +40,8 @@ function build([item, roundId], values, root) {
 async function serve([item, roundId], values, root) {
   const timeoutMin = values['timeout-min'] === undefined ? 120 : Number(values['timeout-min']);
   const port = values.port === undefined ? 0 : Number(values.port);
-  requireValid(Number.isFinite(timeoutMin) && timeoutMin > 0, '--timeout-min must be a positive number');
+  requireValid(Number.isFinite(timeoutMin) && timeoutMin > 0 && timeoutMin <= MAX_TIMEOUT_MIN,
+    `--timeout-min must be a positive number of at most ${MAX_TIMEOUT_MIN} (about 24 days)`);
   requireValid(Number.isInteger(port) && port >= 0 && port < 65536, '--port must be 0-65535');
   const server = await startServer({ root, item, roundId, port, keep: Boolean(values.keep), timeoutMin });
   console.log(server.url);

@@ -94,6 +94,7 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
   assert.equal(a.lane, 'impl'); assert.equal(a.model, 'gpt-x'); assert.equal(a.elapsedSeconds, 200);
   assert.equal(a.tokensIn, 1000); assert.equal(a.tokensOut, 250); assert.equal(a.tokensCached, 400);
   assert.equal(a.tokensTotal, null); // same as ledger-hub: the total is derived from in+out when read
+  assert.equal(a.retries, 0); assert.equal(a.scopeViolations, null); // the hub reports retries, never scope checks
   assert.match(a.notes, /hub:remote:a1/);
   const f = entries.find((e) => e.id === 'hub-remote-f1');
   assert.match(f.notes, /failed: boom line one$/); assert.equal(f.tokensIn, null); assert.equal(f.tokensOut, null); assert.equal(f.tokensCached, null);
@@ -203,6 +204,11 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
   assert.deepEqual(status.items.stale, [{ item: 'stale-one', stage: 'discover', days: 10 }]);
   assert.deepEqual(Object.keys(status), ['generatedAt', 'items', 'ledger', 'hubSweep', 'usage']);
   assert.equal(status.hubSweep.lastRunAt, null);
+  // Tokens nobody recorded are unknown, not zero; recorded ones still add up.
+  assert.equal(status.ledger.tokensTotal, null);
+  const unrecorded = { tokensTotal: null, tokensIn: null, tokensOut: null };
+  assert.equal(buildStatus({ root: s.root, ledgerEntries: [unrecorded, unrecorded] }).ledger.tokensTotal, null);
+  assert.equal(buildStatus({ root: s.root, ledgerEntries: [unrecorded, { tokensTotal: 7 }, { tokensIn: 5, tokensOut: null }] }).ledger.tokensTotal, 12);
 
   const usage = { runners: [{ runner: 'claude-opus', five_hour: { percent: 95 }, seven_day: { percent: 30 } }, { runner: 'codex', five_hour: 99, seven_day: 99 }] };
   assert.deepEqual(parseUsage(usage), { fiveHourPct: 95, sevenDayPct: 30, limitFlag: true });

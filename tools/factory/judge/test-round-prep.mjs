@@ -346,6 +346,27 @@ test('l2-evidence-binds-tree', (t) => {
   assert.equal(verify(2, { ...f.options, now: clock }).valid, true);
   assert.equal(verifyL2Evidence(f.options), false);
   f.put(`${evidenceDir}/autonomy-l2.json`, result);
+  // Evidence without a tree-hash map is refused, not a crash. verify(2) reads
+  // the evidence first and would refuse it before the new guard runs, so the
+  // first read gets the valid record and only verifyL2Evidence's own read gets
+  // the bad one.
+  const l2File = `${evidenceDir}/autonomy-l2.json`;
+  const good = f.files.get(l2File);
+  for (const bad of [undefined, null, 'x', []]) {
+    const badText = JSON.stringify({ ...result, subject: { ...result.subject, treeHash: bad } });
+    let reads = 0;
+    const run = (command, args) => {
+      if (args[0] === 'show' && args[1] === `origin/develop:${l2File}`) {
+        reads += 1;
+        return { status: 0, stdout: reads === 1 ? good : badText };
+      }
+      return f.options.run(command, args);
+    };
+    assert.equal(verifyL2Evidence({ ...f.options, run }), false);
+    assert.equal(reads, 2, 'verify(2) passed and verifyL2Evidence read the bad record');
+  }
+  f.put(`${evidenceDir}/autonomy-l2.json`, result);
+  assert.equal(verifyL2Evidence(f.options), true);
   const f2 = fixture(t);
   f2.state.failure = (file) => {
     if (file.endsWith('test-recovery.mjs')) f2.state.tree = 'b'.repeat(40);

@@ -60,9 +60,12 @@ test('SWEEP-F2-07: the group table fits its box at 1440 without a sideways scrol
 
 test('SWEEP-F2-02: the All operations heading names the zone at the rows own date', async ({ page }) => {
   await zoneSelect(page).selectOption({ label: 'London' });
-  await page.getByRole('button', { name: 'All operations' }).first().click().catch(() => undefined);
+  // The request list is on the Slowest tab of All operations (the same way in as openRequestList of ui-layout.spec.ts). It has to show:
+  // a press that does not happen or a table that never draws is a failure, not a pass with nothing checked.
+  await page.getByRole('button', { name: 'All operations', exact: true }).click();
+  await page.getByRole('tab', { name: 'Slowest' }).click();
   const head = page.locator('.request-table thead th').first();
-  if (await head.count()) await expect(head).toContainText(/Initiated \(GMT(\+1|\+0)?\)/);
+  await expect(head).toContainText(/Initiated \(GMT(\+1|\+0)?\)/);
 });
 
 test('SWEEP-F2-13: the case list shows dates in the header zone', async ({ page }) => {
