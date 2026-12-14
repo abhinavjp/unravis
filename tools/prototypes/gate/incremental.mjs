@@ -70,14 +70,14 @@ export async function captureCodeHash(slug, gate, base = here) {
 const no = (reason) => ({ ok: false, reason });
 
 // The checks both questions share: a complete, clean comparison of this gate, made with this prototype. null means all of them hold.
-function baselineProblem({ report, verdicts, slug, protoSha256 }) {
+function baselineProblem({ report, verdicts, slug, protoSha256 }, { allowProtoChange = false } = {}) {
   if (!report || typeof report !== 'object') return 'baseline report.json is missing';
   if (!verdicts || typeof verdicts !== 'object' || Array.isArray(verdicts)) return 'baseline verdicts.json is missing';
   if (report.gate !== slug || report.mode !== 'compare') return 'baseline is not a comparison of this gate';
   if (report.incomplete || !report.states?.length || report.expectedCaptures !== report.states.length || report.summary?.states !== report.states.length) {
     return 'baseline is incomplete';
   }
-  if (report.protoSha256 !== protoSha256) return 'prototype changed since the baseline';
+  if (!allowProtoChange && report.protoSha256 !== protoSha256) return 'prototype changed since the baseline';
   return null;
 }
 
@@ -119,10 +119,10 @@ export function stateReusable(old) {
 
 // May a reviewed verdict be CARRIED onto a freshly captured pair? A carry never skips a recapture, so the gate code and the build
 // state do not matter here: the new run's own structural result and the pair comparison in carryVerdicts guard each state. A changed
-// prototype changes one side of every pair, so it is never carried.
+// prototype is accepted, but protoChanged tells carryVerdicts to carry only byte-identical pairs of an unchanged per-state prototype.
 export function evaluateCarryBaseline(input) {
-  const problem = baselineProblem(input) ?? cleanProblem(input.report);
-  return problem ? no(problem) : { ok: true, reason: '' };
+  const problem = baselineProblem(input, { allowProtoChange: true }) ?? cleanProblem(input.report);
+  return problem ? no(problem) : { ok: true, reason: '', protoChanged: input.report.protoSha256 !== input.protoSha256 };
 }
 
 const git = (...args) => execFileSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -236,8 +236,8 @@ export function pairsEquivalent(imageA, imageB, limits = noiseLimits) {
 
 // Same structural result as the baseline, a PASS on both sides, and either the same pictures or a pair image that differs only by noise.
 // gateCodeChanged marks each carried verdict as having crossed a gate-code change, so the report can say so.
-export async function carryVerdicts({ states, baselineStates, baselineVerdicts, baselineDirectory, directory, decode, gateCodeChanged = false }) {
-  const acrossCode = gateCodeChanged ? { carriedAcrossGateCode: true } : {};
+export async function carryVerdicts({ states, baselineStates, baselineVerdicts, baselineDirectory, directory, decode, gateCodeChanged = false, protoChanged = false }) {
+  const acrossCode = { ...(gateCodeChanged ? { carriedAcrossGateCode: true } : {}), ...(protoChanged ? { carriedAcrossPrototype: true } : {}) };
   const prior = new Map(baselineStates.map((state) => [verdictKey(state), state]));
   const carried = {};
   const stats = { exact: 0, noise: 0 };
@@ -249,7 +249,7 @@ export async function carryVerdicts({ states, baselineStates, baselineVerdicts, 
         !old.shots?.pair || !sameShape(state, old)) return;
     // The verdict must name the very pictures the baseline state has: a verdict that was written for another pair is not carried.
     if (verdict.pairHash !== old.pairHash || verdict.builtHash !== old.builtHash) return;
-    if (state.pairHash === old.pairHash && state.builtHash === old.builtHash) {
+    if (state.pairHash === old.pairHash && state.builtHash === old.builtHash && (!protoChanged || (!!state.protoHash && state.protoHash === old.protoHash))) {
       carried[key] = { ...verdict, pairHash: state.pairHash, builtHash: state.builtHash, ...acrossCode };
       stats.exact++;
       return;
@@ -257,6 +257,8 @@ export async function carryVerdicts({ states, baselineStates, baselineVerdicts, 
     // A noise carry is one step from a picture a person read: a verdict that was itself carried by noise is never carried by noise
     // again, or the drift from the pair that was read would have no limit.
     if (verdict.carried === 'noise') return;
+    // A changed prototype changes what the pair means: only an exact carry is allowed then.
+    if (protoChanged) return;
     // The baseline picture must be inside the baseline folder and must be the file the verdict was written for.
     const shot = old.shots.pair;
     if (!safeShot(shot) || !old.pairHash) return;
