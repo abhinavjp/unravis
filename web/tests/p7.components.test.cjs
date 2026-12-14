@@ -73,8 +73,10 @@ test('runProblem: each status gets its own sentence, and nothing else is passed 
 
 test('one primary button per screen, and the others are outlined', () => {
   const primary = (name) => (comp(name).match(/class="btn-primary"/g) ?? []).length;
+  // Every button that can be primary: a fixed class="btn-primary" and a promotable class={primary ? 'btn-primary' : 'btn'} alike.
+  const anyPrimary = (name) => (comp(name).match(/\bbtn-primary\b/g) ?? []).length;
   for (const name of ['ConnectionsPage', 'SqlConnectionForm', 'LaneRunner', 'GrantScriptPanel', 'ProfilerGuide', 'LaneResultView', 'NothingRead', 'SourceCombinations', 'SourcesHub']) {
-    assert.ok(primary(name) <= 1, name + ' has at most one primary button');
+    assert.ok(anyPrimary(name) <= 1, name + ' has at most one primary button');
   }
   // On case home these buttons are outlined (the home already has its main button); a shell may promote one with the primary prop.
   for (const name of ['ConnectionsPage', 'SqlConnectionForm', 'LaneRunner']) {
