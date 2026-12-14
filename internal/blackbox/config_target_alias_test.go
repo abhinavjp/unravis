@@ -6,7 +6,7 @@ import "testing"
 // validation must judge duplicates the same way. Two spellings of one Windows
 // target used to pass as distinct and resolve to the same process twice.
 func TestConfigRejectsCaseAliasTargets(t *testing.T) {
-	base := Default()
+	base := localDefault(t)
 	base.Name = "srv-01"
 	for _, tc := range []struct {
 		name    string

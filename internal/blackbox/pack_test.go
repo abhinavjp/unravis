@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -15,10 +16,21 @@ type memProgram struct{ data []byte }
 
 func (m memProgram) Open() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(m.data)), nil }
 
+// packFolder and packLogs are the folders of packCfg. Off Windows the Windows paths of Default() are not full paths,
+// so the settings use full paths of this system there. They are fixed, not temporary, so two packs of packCfg are
+// the same bytes; nothing in these tests creates them.
+var packFolder, packLogs = func() (string, []string) {
+	if runtime.GOOS == "windows" {
+		return `D:\UnravisBlackbox`, DefaultLogPaths()
+	}
+	return "/srv/UnravisBlackbox", []string{"/var/log/iis"}
+}()
+
 func packCfg() Config {
 	c := Default()
 	c.Name = "web-b"
-	c.Folder = `D:\UnravisBlackbox`
+	c.Folder = packFolder
+	c.LogPaths = append([]string(nil), packLogs...)
 	return c
 }
 
@@ -52,7 +64,7 @@ func TestPackHoldsTheProgramTheSettingsAndAReadme(t *testing.T) {
 		t.Fatalf("files: %v", files)
 	}
 	cfg, err := ParseConfig(files["blackbox.json"])
-	if err != nil || cfg.Name != "web-b" || cfg.Folder != `D:\UnravisBlackbox` || cfg.Port != DefaultPort {
+	if err != nil || cfg.Name != "web-b" || cfg.Folder != packFolder || cfg.Port != DefaultPort {
 		t.Fatalf("settings: %+v %v", cfg, err)
 	}
 	rd := string(files["README.txt"])
