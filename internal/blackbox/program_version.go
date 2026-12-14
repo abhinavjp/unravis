@@ -99,12 +99,17 @@ func UpdateAvailable(recorder, program string) bool {
 	return recorder != program
 }
 
-// compareReleases compares two dotted release numbers such as "1.4.2" or "v1.4.2"
-// (a "-suffix" is ignored). It returns -1, 0 or 1, and false when either side is
-// not a plain dotted number, so the caller falls back to "different".
+// compareReleases compares two dotted release numbers such as "1.4.2" or "v1.4.2".
+// Build metadata ("+...") is ignored. A pre-release suffix ("-rc.90") is compared
+// only when both sides carry one on the same numbers, by the semver rules for
+// pre-release identifiers, so "0.1.0-rc.86" is older than "0.1.0-rc.90" (every
+// release of this product is an rc, so ignoring the suffix hid every update).
+// When only one side carries a suffix the two count as the same release. It
+// returns -1, 0 or 1, and false when either side is not a plain dotted number,
+// so the caller falls back to "different".
 func compareReleases(a, b string) (int, bool) {
-	pa, oka := releaseParts(a)
-	pb, okb := releaseParts(b)
+	pa, prea, oka := releaseParts(a)
+	pb, preb, okb := releaseParts(b)
 	if !oka || !okb {
 		return 0, false
 	}
@@ -123,25 +128,73 @@ func compareReleases(a, b string) (int, bool) {
 			return 1, true
 		}
 	}
+	if prea != "" && preb != "" {
+		return comparePrerelease(prea, preb), true
+	}
 	return 0, true
 }
 
-func releaseParts(v string) ([]int, bool) {
+// releaseParts splits a release into its dotted numbers and its pre-release
+// suffix (without the "-"; build metadata after "+" is dropped).
+func releaseParts(v string) (nums []int, pre string, ok bool) {
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
-	if i := strings.IndexAny(v, "-+"); i >= 0 {
+	if i := strings.IndexByte(v, '+'); i >= 0 {
 		v = v[:i]
 	}
+	if i := strings.IndexByte(v, '-'); i >= 0 {
+		v, pre = v[:i], v[i+1:]
+	}
 	if v == "" {
-		return nil, false
+		return nil, "", false
 	}
 	fields := strings.Split(v, ".")
 	out := make([]int, 0, len(fields))
 	for _, f := range fields {
 		n, err := strconv.Atoi(f)
 		if err != nil || n < 0 {
-			return nil, false
+			return nil, "", false
 		}
 		out = append(out, n)
 	}
-	return out, true
+	return out, pre, true
+}
+
+// comparePrerelease orders two pre-release suffixes by the semver rules: dot
+// separated identifiers left to right, numeric ones as numbers and below any
+// text one, text ones in byte order, and a shorter list first when the rest is
+// equal.
+func comparePrerelease(a, b string) int {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		x, y := as[i], bs[i]
+		xn, yn := allDigits(x), allDigits(y)
+		switch {
+		case xn && yn:
+			x, y = strings.TrimLeft(x, "0"), strings.TrimLeft(y, "0")
+			if len(x) != len(y) {
+				if len(x) < len(y) {
+					return -1
+				}
+				return 1
+			}
+			if c := strings.Compare(x, y); c != 0 {
+				return c
+			}
+		case xn:
+			return -1
+		case yn:
+			return 1
+		default:
+			if c := strings.Compare(x, y); c != 0 {
+				return c
+			}
+		}
+	}
+	switch {
+	case len(as) < len(bs):
+		return -1
+	case len(as) > len(bs):
+		return 1
+	}
+	return 0
 }
