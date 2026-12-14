@@ -211,10 +211,10 @@ export async function run(opt, suppliedGate) {
     const verdict = evaluateBaseline({ ...prior, slug: gate.slug, protoSha256, captureCodeHash: captureHash });
     const carryVerdict = evaluateCarryBaseline({ ...prior, slug: gate.slug, protoSha256 });
     if (carryVerdict.ok) {
-      carry = { ...prior, directory: baselineDirectory };
+      carry = { ...prior, directory: baselineDirectory, protoChanged: carryVerdict.protoChanged };
     }
     const carryInfo = carryVerdict.ok
-      ? { baseline: baselineDirectory, gateCodeChanged: prior.report.gateCodeHash !== codeHash, captureCodeChanged: prior.report.captureCodeHash !== captureHash, baselineBuiltDirty: prior.report.builtDirty !== false }
+      ? { baseline: baselineDirectory, gateCodeChanged: prior.report.gateCodeHash !== codeHash, captureCodeChanged: prior.report.captureCodeHash !== captureHash, baselineBuiltDirty: prior.report.builtDirty !== false, protoChanged: carryVerdict.protoChanged }
       : { baseline: baselineDirectory, reason: carryVerdict.reason };
     if (!verdict.ok) {
       report.incremental.reason = 'baseline ignored: ' + verdict.reason;
@@ -338,8 +338,10 @@ export async function run(opt, suppliedGate) {
     if (source) {
       images = await imageDependencies();
       const gateCodeChanged = source.report.gateCodeHash !== codeHash;
+      const protoChanged = source.protoChanged === true;
+      if (protoChanged) console.log('Prototype changed since the baseline: carrying only verdicts for byte-identical pairs');
       const { carried, stats: carriedStats } = await carryVerdicts({ states: report.states, baselineStates: source.report.states,
-        baselineVerdicts: source.verdicts, baselineDirectory: source.directory, directory, decode: (buffer) => images.PNG.sync.read(buffer), gateCodeChanged });
+        baselineVerdicts: source.verdicts, baselineDirectory: source.directory, directory, decode: (buffer) => images.PNG.sync.read(buffer), gateCodeChanged, protoChanged });
       seeds = [...(reuse ? [reusedVerdicts(report.states, reuse.verdicts)] : []), carried];
       report.incremental.carried = carriedStats;
       Object.assign(report.incremental.carry, { exact: carriedStats.exact, noise: carriedStats.noise });

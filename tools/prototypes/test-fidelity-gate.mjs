@@ -515,8 +515,8 @@ test('a carry baseline needs only a complete, clean comparison of this gate and 
   assert.equal(carryAccepts({ gateCodeHash: 'code-b', builtDirty: true }).ok, true, 'both at once, as in the PR 693 baseline');
   assert.equal(carryAccepts({}, { slug: 'other' }).ok, false, 'another gate');
   assert.match(carryAccepts({ mode: 'enumerate' }).reason, /not a comparison/);
-  assert.match(carryAccepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
-  assert.match(carryAccepts({}, { protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.equal(carryAccepts({ protoSha256: 'proto-b' }).ok, true, 'a baseline made with another prototype is accepted for the carry question');
+  assert.equal(carryAccepts({}, { protoSha256: 'proto-b' }).ok, true);
   assert.match(carryAccepts({ incomplete: true }).reason, /incomplete/);
   assert.match(carryAccepts({ expectedCaptures: 5 }).reason, /incomplete/);
   assert.match(carryAccepts({ states: [] }).reason, /incomplete/);
@@ -602,6 +602,52 @@ test('across a gate-code change a verdict is carried only onto the same picture 
     for (const verdict of Object.values(same.carried)) assert.equal('carriedAcrossGateCode' in verdict, false);
     // A carried verdict is ready like any other.
     assert.equal(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, carried: 'noise', carriedAcrossGateCode: true, noiseFraction: 0 } }, gate).length, 0);
+  });
+});
+
+test('evaluateCarryBaseline accepts another prototype and says so; evaluateBaseline still refuses it', () => {
+  const other = carryAccepts({ protoSha256: 'proto-b' });
+  assert.deepEqual(other, { ok: true, reason: '', protoChanged: true });
+  assert.equal(carryAccepts({}).protoChanged, false);
+  assert.equal(carryAccepts({}, { protoSha256: 'proto-b' }).protoChanged, true);
+  assert.match(accepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.equal(accepts({ protoSha256: 'proto-b' }).ok, false);
+  assert.equal(carryAccepts({ protoSha256: 'proto-b', mode: 'enumerate' }).ok, false, 'the other checks still apply');
+});
+
+test('across a prototype change only byte-identical pairs of an unchanged prototype are carried', async () => {
+  await temporary(async (directory) => {
+    const from = path.join(directory, 'baseline');
+    const to = path.join(directory, 'new');
+    await Promise.all([mkdir(path.join(from, 'shots'), { recursive: true }), mkdir(path.join(to, 'shots'), { recursive: true })]);
+    const flat = image(200, 100);
+    const noisy = image(200, 100, (x, y) => y === 0 && x < 3 ? [200, 20, 30] : [10, 20, 30]);
+    const cases = [['same', flat, flat], ['noise', flat, noisy], ['otherproto', flat, flat, { protoHash: 'p-changed' }], ['noproto', flat, flat, { protoHash: undefined }]];
+    const baseline = [];
+    const states = [];
+    const verdicts = {};
+    for (const [id, before, after, change = {}] of cases) {
+      const old = baselineState(id, 'overview', { pairHash: sha256(encodeRaw(before)), builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
+      const same = after === flat;
+      const state = { ...old, pairHash: sha256(encodeRaw(after)), builtHash: same ? old.builtHash : 'newbuilt-' + id, ...change };
+      if (id === 'noproto') old.protoHash = undefined;
+      baseline.push(old);
+      verdicts[verdictKey(old)] = { verdict: 'matches', note: 'read ' + id, pairHash: old.pairHash, builtHash: old.builtHash };
+      states.push(state);
+      await writeFile(path.join(from, old.shots.pair), encodeRaw(before));
+      await writeFile(path.join(to, state.shots.pair), encodeRaw(after));
+    }
+    const run = (protoChanged) => carryVerdicts({ states, baselineStates: baseline, baselineVerdicts: verdicts, baselineDirectory: from, directory: to, decode: decodeRaw, protoChanged });
+    const across = await run(true);
+    assert.deepEqual(Object.keys(across.carried).map((key) => key.split('|')[0]), ['same'], 'noise, a changed protoHash and a missing protoHash are not carried');
+    assert.deepEqual(across.stats, { exact: 1, noise: 0 });
+    assert.equal(across.carried[verdictKey(states[0])].carriedAcrossPrototype, true);
+    assert.equal(across.carried[verdictKey(states[0])].carried, undefined);
+    // Without a prototype change the same input carries as before: the noise state and the protoHash-differing exact state too, unmarked.
+    const plain = await run(false);
+    assert.deepEqual(Object.keys(plain.carried).map((key) => key.split('|')[0]).sort(), ['noise', 'noproto', 'otherproto', 'same']);
+    assert.deepEqual(plain.stats, { exact: 3, noise: 1 });
+    for (const verdict of Object.values(plain.carried)) assert.equal('carriedAcrossPrototype' in verdict, false);
   });
 });
 
@@ -716,13 +762,15 @@ test('a full run with only a carry baseline recaptures every state and carries r
       assert.equal(entry.verdict, 'matches');
       assert.equal(entry.carriedAcrossGateCode, true);
     }
-    // A changed prototype is never carried.
+    // A baseline made with another prototype is accepted for the carry, but only byte-identical pairs of an unchanged per-state prototype carry,
+    // and each carried verdict says it crossed a prototype change. (Here the pictures really are identical, so every pair carries.)
     await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true, protoSha256: 'another-prototype' });
-    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 1);
+    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 0);
     const third = await readJson(path.join(out, 'third', 'report.json'));
-    assert.match(third.incremental.carry.reason, /prototype changed/);
-    assert.equal(third.incremental.carry.exact, undefined);
-    assert.equal(Object.values(await readJson(path.join(out, 'third', 'verdicts.json'))).filter(({ verdict }) => verdict).length, 0);
+    assert.equal(third.incremental.carry.protoChanged, true);
+    assert.equal(third.incremental.carry.noise, 0, 'no noise carry across a prototype change');
+    assert.equal(third.incremental.carry.exact, third.states.length);
+    for (const entry of Object.values(await readJson(path.join(out, 'third', 'verdicts.json')))) assert.equal(entry.carriedAcrossPrototype, true);
   } finally {
     await rm(out, { recursive: true, force: true });
   }
