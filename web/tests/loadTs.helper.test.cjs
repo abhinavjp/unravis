@@ -11,6 +11,7 @@ const root = path.resolve(__dirname, '..');
 // on the same drive as web/, so a relative path to it always exists, on Windows too) and returns a
 // path to each, relative to web/ as loadTypeScript takes it.
 function scratch(t, files) {
+  // A process killed outright skips t.after and can leave a small .unravis-loadts-* folder here; the next npm ci removes it.
   const dir = fs.mkdtempSync(path.join(root, 'node_modules', '.unravis-loadts-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
@@ -42,11 +43,22 @@ test('a file that loads fine is still cached: the same exports object comes back
   assert.equal(loadTypeScript(rel('plain.ts')), loadTypeScript(rel('plain.ts')));
 });
 
-test('overrides reach only the named file and do not land in the cache', (t) => {
+test('an override does not land in the cache', (t) => {
   const rel = scratch(t, {
     'dep.ts': "export const who = 'real';\n",
     'user.ts': "import { who } from './dep';\nexport const seen = who;\n"
   });
   assert.equal(loadTypeScript(rel('user.ts'), { './dep': { who: 'stub' } }).seen, 'stub');
   assert.equal(loadTypeScript(rel('user.ts')).seen, 'real');
+});
+
+test('overrides reach only the named file: a file it imports gets the real module', (t) => {
+  const rel = scratch(t, {
+    'dep.ts': "export const who = 'real';\n",
+    'mid.ts': "import { who } from './dep';\nexport const midSeen = who;\n",
+    'user.ts': "import { who } from './dep';\nimport { midSeen } from './mid';\nexport const seen = who;\nexport const viaMid = midSeen;\n"
+  });
+  const loaded = loadTypeScript(rel('user.ts'), { './dep': { who: 'stub' } });
+  assert.equal(loaded.seen, 'stub');
+  assert.equal(loaded.viaMid, 'real');
 });
