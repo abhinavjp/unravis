@@ -186,6 +186,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"items": array(of(ServerItem{}))}
 	case "servers_browse":
 		return map[string]any{"files": array(of(ServerFile{}))}
+	case "update_status":
+		return map[string]any{"install": nullable(of(UpdateInstall{})), "result": nullable(of(UpdateResult{}))}
 	case "servers_check":
 		return map[string]any{"host": nullable(of(ServerCheckHost{})), "folders": array(of(ServerCheckFolder{})), "recorder": nullable(of(ServerCheckRecorder{}))}
 	case "servers_plan":

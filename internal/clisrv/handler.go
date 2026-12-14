@@ -64,6 +64,10 @@ var serversTools = map[string]string{
 	"servers.audit.verify": "servers_check",
 }
 
+// updateTools maps the two update reads (GAP-56) to the one MCP tool they run on the owner's bridge. The tool asks the dashboard's own
+// GET /api/update/status and POST /api/update-check. Nothing is downloaded, installed or changed.
+var updateTools = map[string]string{"update.status": "update_status", "update.check": "update_status"}
+
 // sourcesTools maps the two source-detail operations (GAP-12, BL-951) to the one MCP tool they run on the owner's bridge. The tool asks the
 // dashboard's own /api/sources/{id}/stats, /fields, /schema and /coverage routes, so the checks, the broad-scan refusal and the limits are the
 // screen's. Nothing is changed.
@@ -316,7 +320,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if rollupDeadlineOps[req.Op] {
@@ -367,6 +371,8 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		// The lanes of the Tracing paper run the tool code of the MCP bridge (cases_lanes), with its limits (30 Cases calls a minute, one at a time,
 		// at most 8 sources, a window of at most 186 days) and its allow-list of fields.
 		data, cerr = s.d.Backend.Call(ctx, caseReadTools[req.Op], args)
+	case updateTools[req.Op] != "":
+		data, cerr = s.d.Backend.Call(ctx, updateTools[req.Op], args)
 	case callTools[req.Op] != "":
 		// The call trace verb runs the tool code of the MCP bridge (audit_get_call_trace), with its limits (30 calls a minute, one at a time) and
 		// its allow-list of fields: no payload, URL, user or IP address.
