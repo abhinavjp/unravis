@@ -1409,3 +1409,64 @@ func TestDiscoverScanNamelessSiteHasNoSiteNames(t *testing.T) {
 		t.Errorf("a finding without names has no siteNames key: %s", raw)
 	}
 }
+
+// reqUA sends one request with a User-Agent, as a browser screen or an AI tool client would.
+func (f *discFix) reqUA(ua, method, path string) *httptest.ResponseRecorder {
+	f.t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
+	req.Header.Set("X-Audit-Token", testToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", ua)
+	return f.e.serve(req)
+}
+
+func TestDiscoverScanStartsByToolsAreLimitedForEveryCaller(t *testing.T) {
+	f := newDiscFix(t, nil)
+	for i := 0; i < 3; i++ {
+		if res := f.reqUA("unravis-mcp", http.MethodPost, "/api/discover/scans"); res.Code != http.StatusAccepted {
+			t.Fatalf("tool start %d = %d %s", i, res.Code, res.Body)
+		}
+		f.e.handler().disc.wg.Wait()
+	}
+	// a fourth start from any tool client (another MCP process, the command line) is refused with the fixed reason
+	wantReason(t, f.reqUA("unravis-mcp", http.MethodPost, "/api/discover/scans"), http.StatusTooManyRequests, "scan-rate-limited")
+	wantReason(t, f.reqUA("unravis-cli/1.0", http.MethodPost, "/api/discover/scans"), http.StatusTooManyRequests, "scan-rate-limited")
+	// the Add files window (a browser) is not counted: a person may start a scan as often as they like
+	for i := 0; i < 6; i++ {
+		if res := f.reqUA("Mozilla/5.0 Chrome/120.0 Safari/537.36", http.MethodPost, "/api/discover/scans"); res.Code != http.StatusAccepted {
+			t.Fatalf("screen start %d = %d %s", i, res.Code, res.Body)
+		}
+		f.e.handler().disc.wg.Wait()
+	}
+	// ten minutes later a tool may start again
+	f.clk.advance(11 * time.Minute)
+	if res := f.reqUA("unravis-mcp", http.MethodPost, "/api/discover/scans"); res.Code != http.StatusAccepted {
+		t.Fatalf("tool start after the window = %d %s", res.Code, res.Body)
+	}
+}
+
+func TestDiscoverDeleteWithKeepCancelsButKeepsTheScan(t *testing.T) {
+	gate := &discGate{entered: make(chan struct{}), release: make(chan struct{})}
+	f := newDiscFix(t, func(c *DiscoverConfig) {
+		gate.EventChannels = c.Env.Channels
+		c.Env.Channels = gate
+	})
+	t.Cleanup(gate.open)
+	id := f.startScan()
+	<-gate.entered
+	if res := f.req(http.MethodDelete, "/api/discover/scans/"+id+"?keep=1", ""); res.Code != http.StatusNoContent {
+		t.Fatalf("delete keep = %d", res.Code)
+	}
+	if sc := f.getScan(id); sc.State != scanRunning && sc.State != scanCancelled {
+		t.Fatalf("the cancelled scan was not kept: %+v", sc)
+	}
+	gate.open()
+	f.e.handler().disc.wg.Wait()
+	if sc := f.getScan(id); sc.State != scanCancelled {
+		t.Fatalf("scan = %+v", sc)
+	}
+	if res := f.req(http.MethodDelete, "/api/discover/scans/"+id, ""); res.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d", res.Code)
+	}
+	wantReason(t, f.req(http.MethodGet, "/api/discover/scans/"+id, ""), http.StatusNotFound, "scan-unknown")
+}

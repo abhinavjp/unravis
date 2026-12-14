@@ -33,6 +33,8 @@ var blackboxTools = map[string]string{
 	"blackbox.events": "blackbox_get_events",
 	// blackbox.facts: the latest server facts of one Blackbox in a window and what changed between the readings (GAP-17).
 	"blackbox.facts": "blackbox_get_facts",
+	// blackbox.diagnostics: why one recorder runs late, in the words of the Diagnostics screen (GAP-23).
+	"blackbox.diagnostics": "blackbox_get_diagnostics",
 	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).
 	"blackbox.coverage": "blackbox_get_coverage",
 	// blackbox.doctor: read-only check of every dependency of the Blackbox recorder on this PC.
@@ -97,6 +99,8 @@ var rollupDeadlineOps = map[string]bool{"audit.daily": true, "audit.hourgrid": t
 // reasons are the screen's, with the screen's checks (master key lock, a case with its own key locked, an unknown id). Nothing is changed.
 var caseReadTools = map[string]string{
 	"cases.lanes": "cases_lanes", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline",
+	// GAP-24 and GAP-13 (BL-610): the Resource panel of a case and the host map. Both read the dashboard's own GET routes (/api/cases/{id}/resource, /api/hosts).
+	"cases.resource": "cases_resource", "hosts.list": "hosts_list", "sources.scan": "discover_scan",
 	"cases.health": "cases_health", "cases.verify": "cases_health",
 }
 

@@ -38,9 +38,29 @@ Status as of 2026-12-14 on `origin/develop` (contract 22). "Built" means merged 
 | GAP-37 | Built | #1051 | `servers test` and `servers audit-verify`, tool `servers_check` (contract 21); the Audit log Check button is UI (REACH-12), not built |
 | GAP-56 | Built | #1054 | `update status` and `update check`, tool `update_status` (contract 22); the offline check of a server without the app stays `unravis.exe --check-update` |
 | GAP-35 | Built | #1056 | the guide routes every tool and names what has no door; `MCP.md` count kept equal to the catalog by a test; llms.txt shows optional filter members |
+| GAP-13, GAP-23, GAP-24, GAP-30 | Built | #1049 | `hosts list`, `cases resource`, `blackbox diagnostics`; coverage lists redis, mongo and iis_log with a reason (contract 23); #1049 review: ship |
+| GAP-25 | Built | #1060 | `sources scan`, tool `discover_scan`; hardening of the scan lifecycle and wording from the Opus review is a follow-up PR |
+| GAP-22 | Not built | none | counted ERRORLOG lines are already readable as `blackbox series --group sqlLog`; discrete rows need a server change in `bbRowsAnswer` |
 | GAP-36 | Not built | none | help notes and glossary terms are screen work (web/src and a rebuilt dist) and wait for a first-time-reader review |
 
-Phase state: P1 done, P2 done, P3 done except GAP-45 (TLS screens, a UI item that needs its approved prototype), P4 done, P7 has the GAP-28 slice only, P8 done except GAP-36 (help notes and glossary, screen work). P5, P6, P9 and the Could phases are not started.
+Phase state (14 Dec): P5 done except GAP-22; P1 done, P2 done, P3 done except GAP-45 (TLS screens, a UI item that needs its approved prototype), P4 done, P7 has the GAP-28 slice only, P8 done except GAP-36 (help notes and glossary, screen work). P5, P6, P9 and the Could phases are not started.
+
+## Remainder and owners (14 Dec 2026)
+
+Everything below is not built on purpose. Each line has an owner and what it waits for; none of it is waiting on the builders.
+
+| What | Why not built | Owner | Waits for |
+|---|---|---|---|
+| GAP-45 TLS fields on the Redis and Mongo connect screens | UI: needs an approved prototype (prototype pipeline) | nachi approves the prototype; the build thread builds | a prototype run through the pipeline, then nachi |
+| GAP-36 help notes and glossary terms on analysis screens; chart picker names for the SQL, Redis and Mongo groups; the "Server facts" status card; the Audit log Check button (REACH-12); SlowCallScreen help note (BL-1121); Blackbox row list and chart drawing (BL-1120) | all are web/src screen work | build thread, after a first-time-reader review or an approved prototype | the prototype pipeline |
+| Screen calls the Go suspect rules (GAP-09 follow-up) | refactor of a screen's own logic; the screen still uses its TypeScript copy, a parity test keeps them equal | build thread | UI fidelity gate re-run |
+| GAP-22 discrete SQL ERRORLOG rows | needs a server change in `bbRowsAnswer` | backlog thread (BL-1059) | a slot in a phase |
+| GAP-26, GAP-43, GAP-44 writes (case create, import, source add/edit/remove), GAP-28 rest (fetch one pulled file, keep-current), GAP-39, 42, 48 (recorder settings, history, rollback), GAP-47, 38, 27 (live SQL and Mongo lanes) | writes and live reads each need the audit line (built for pull) plus an Opus review per item; GAP-27 is the riskiest read | backlog thread, phases P6 to P9 | one item at a time, Opus review first |
+| GAP-40 SQL statement text (qtext) | Won't this round: person-only if ever shown (decision D3) | nachi | first live use of the SQL recorder |
+| Could items GAP-29, 41, 46, 49 to 55, 57 to 61 and Won't items GAP-62 to 66 | rated Could or Won't | backlog thread | capacity |
+| Live proof for every built item | no live data on this PC for most (no case, no SQL admin rights, UK-01 untouched) | nachi / the thread with UK-01 access | UK-01 admin rights; BL-1046 children stay unticked until then |
+
+Reviews: the Opus security reviews of #1016, #1014, #1033/#1035, #1046/#1047/#1051/#1054 and #1049/#1060 all gave "ship"; their low findings are fixed in #1029, #1031, #1040, #1059 and one follow-up for #1049/#1060.
 
 ## Phase plan
 

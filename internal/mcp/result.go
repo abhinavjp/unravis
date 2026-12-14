@@ -174,7 +174,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_coverage": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].state.label"},
+		untrusted: []string{"items[].name", "items[].state.label", "items[].dataTypes[].reason"},
 		stable:    []string{"now", "staleAfterSeconds", "timeZone", "items", "note"},
 		hint:      "ask for one Blackbox with id or host",
 	},
@@ -237,6 +237,24 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
 		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
 	},
+	"cases_resource": {
+		rows:      "rules",
+		untrusted: []string{"hosts[].host", "hosts[].summary[]", "hosts[].coverage[].metric", "hosts[].processes[]", "rules[].host", "rules[].title", "rules[].wording", "rules[].label", "rules[].thresholds", "rules[].evidence[]", "markers[].kind", "markers[].edge", "markers[].host", "markers[].text", "gaps[]"},
+		stable:    []string{"id", "window", "partial", "hosts", "rules", "markers", "episodes", "gaps", "truncated", "note"},
+		hint:      "fewer rules cannot be returned: use a shorter window",
+	},
+	"discover_scan": {
+		rows:      "findings",
+		untrusted: []string{"host", "findings[].detector", "findings[].kind", "findings[].display", "gaps[].detector", "gaps[].kind", "gaps[].display", "progress[].detector"},
+		stable:    []string{"supported", "state", "complete", "elevated", "findings", "gaps", "progress", "truncated", "note"},
+		hint:      "findings are capped at 200 already: run it again after the cause is fixed",
+	},
+	"hosts_list": {
+		rows:      "hosts",
+		untrusted: []string{"hosts[].label", "hosts[].role", "hosts[].timeZone", "hosts[].runtime"},
+		stable:    []string{"count", "hosts", "note"},
+		hint:      "the host map is capped at 200 hosts already",
+	},
 	"cases_health": {
 		rows:      "runs",
 		untrusted: []string{"runs[].label", "runs[].kind", "runs[].version", "runs[].findings[].title", "runs[].findings[].summary", "runs[].findings[].why", "runs[].findings[].id", "verify.reason", "verify.phase"},
@@ -287,12 +305,12 @@ var toolShapes = map[string]shape{
 		hint:      "browse a narrower folder",
 	},
 	"update_status": {
-		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.message", "result.from", "result.to", "channel"},
+		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel"},
 		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
 	},
 	"servers_check": {
 		rows:      "folders",
-		untrusted: []string{"host.description", "host.os", "recorder.version", "recorder.state", "recorder.run", "folders[].kind"},
+		untrusted: []string{"host.description", "host.os", "recorder.version", "recorder.state", "recorder.run", "folders[].kind", "machine"},
 		stable:    []string{"check", "note"},
 	},
 	"servers_plan": {
@@ -308,6 +326,12 @@ var toolShapes = map[string]shape{
 			"changes[].what", "changes[].name", "changes[].from", "changes[].to"},
 		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note"},
 		hint:   "ask for a shorter window",
+	},
+	"blackbox_get_diagnostics": {
+		rows:      "findings",
+		untrusted: []string{"hostName", "state.label", "stateDetail", "headline", "findings[].code", "findings[].title", "findings[].detail", "newestLines[]"},
+		stable:    []string{"id", "state", "stateDetail", "headline", "causeFound", "findings", "logLines", "newestLines", "note"},
+		hint:      "findings are capped at 20 already",
 	},
 	"blackbox_get_events": {
 		rows:      "markers",

@@ -215,6 +215,36 @@ type discoverState struct {
 
 	smu     sync.Mutex // sampler
 	sampler *samplerRun
+
+	toolStarts []time.Time // starts by an AI tool or the command line inside the window, oldest first
+}
+
+// A scan reads files on this PC. The Add files window starts scans as a person clicks, so it is not counted; a start by an AI tool or the command
+// line (the unravis-* clients) is limited here for every caller together, so each MCP process cannot get a budget of its own.
+const (
+	toolScanStarts = 3
+	toolScanWindow = 10 * time.Minute
+)
+
+// toolClient says whether the request comes from an Unravis AI tool or command line client rather than the browser screen.
+func toolClient(r *http.Request) bool {
+	return strings.HasPrefix(r.UserAgent(), "unravis-")
+}
+
+// allowToolStartLocked counts one start by a tool client when the window has room. ds.mu is held.
+func (ds *discoverState) allowToolStartLocked(now time.Time) bool {
+	kept := ds.toolStarts[:0]
+	for _, t := range ds.toolStarts {
+		if now.Sub(t) < toolScanWindow {
+			kept = append(kept, t)
+		}
+	}
+	ds.toolStarts = kept
+	if len(kept) >= toolScanStarts {
+		return false
+	}
+	ds.toolStarts = append(ds.toolStarts, now)
+	return true
 }
 
 // scanFile is one file behind a finding with the identity recorded at scan time.
@@ -512,6 +542,11 @@ func (h *handler) postDiscoverScan(w http.ResponseWriter, r *http.Request) {
 			oldest, oldestAt = rec, at
 		}
 	}
+	if toolClient(r) && !ds.allowToolStartLocked(now) {
+		ds.mu.Unlock()
+		writeCaseFailure(w, http.StatusTooManyRequests, "scan-rate-limited", "Too many scans were started by AI tools or the command line in the last ten minutes. Wait and retry.")
+		return
+	}
 	for len(ds.scans) >= max && oldest != nil {
 		ds.forgetLocked(oldest.id)
 		oldest = nil
@@ -675,8 +710,8 @@ func (h *handler) getDiscoverScan(w http.ResponseWriter, _ *http.Request, id str
 }
 
 // DELETE /api/discover/scans/{scan}: a running scan is cancelled; the scan is
-// forgotten either way.
-func (h *handler) deleteDiscoverScan(w http.ResponseWriter, _ *http.Request, id string) {
+// forgotten either way. With ?keep=1 it is cancelled and kept, so a reader can still read what it had found; a later DELETE forgets it.
+func (h *handler) deleteDiscoverScan(w http.ResponseWriter, r *http.Request, id string) {
 	if _, ok := h.discoverSupported(w); !ok {
 		return
 	}
@@ -685,6 +720,10 @@ func (h *handler) deleteDiscoverScan(w http.ResponseWriter, _ *http.Request, id 
 		return
 	}
 	rec.cancel()
+	if r.URL.Query().Get("keep") == "1" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	h.disc.mu.Lock()
 	delete(h.disc.scans, rec.id)
 	h.disc.mu.Unlock()

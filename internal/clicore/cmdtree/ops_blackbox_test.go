@@ -822,7 +822,7 @@ func TestOpsCoverageSaysWhatIsRecordedPerType(t *testing.T) {
 		types[m["type"].(string)] = m
 		order = append(order, m["type"].(string))
 	}
-	if !reflect.DeepEqual(order, []string{"host_metrics", "processes", "events", "sql"}) {
+	if !reflect.DeepEqual(order, []string{"host_metrics", "processes", "events", "sql", "redis", "mongo", "iis_log"}) {
 		t.Fatalf("types %v", order)
 	}
 	host := types["host_metrics"]
@@ -845,8 +845,19 @@ func TestOpsCoverageSaysWhatIsRecordedPerType(t *testing.T) {
 		if m["recorded"] != false || m["stale"] != true || m["first"] != nil || m["last"] != nil || m["lagSeconds"] != nil || m["gaps"] != float64(0) {
 			t.Errorf("empty window: %v", m)
 		}
+		// redis, mongo and iis_log with nothing recorded say why they may be off; the other types have nothing to add.
+		switch m["type"] {
+		case "redis", "mongo", "iis_log":
+			if r, _ := m["reason"].(string); r == "" {
+				t.Errorf("%v has no reason: %v", m["type"], m)
+			}
+		default:
+			if _, ok := m["reason"]; ok {
+				t.Errorf("%v has a reason: %v", m["type"], m)
+			}
+		}
 	}
-	if n := len(d["dataTypes"].([]any)); n != 3 || d["newest"] != nil || d["stale"] != true {
+	if n := len(d["dataTypes"].([]any)); n != 6 || d["newest"] != nil || d["stale"] != true {
 		t.Errorf("empty window: %v", d)
 	}
 }

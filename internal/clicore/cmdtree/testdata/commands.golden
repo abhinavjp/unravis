@@ -22,6 +22,7 @@ unravis audit timelines |
 unravis audit | 
 unravis blackbox check | --connection string
 unravis blackbox coverage | --host string, --id string
+unravis blackbox diagnostics | --host string, --id string
 unravis blackbox disks get | 
 unravis blackbox disks plan | --check bool, --letter stringArray, --mode string, --share stringArray
 unravis blackbox disks | 
@@ -43,6 +44,7 @@ unravis capabilities |
 unravis cases health | 
 unravis cases lanes | --from string, --source stringArray, --to string
 unravis cases list | --archived bool, --offset int
+unravis cases resource | --episode stringArray, --from string, --to string
 unravis cases show | --section stringSlice
 unravis cases suspects | --from string, --source stringArray, --to string
 unravis cases timeline | --from string, --source stringArray, --to string
@@ -61,6 +63,8 @@ unravis diag bundle | --lines-per-log int, --max-bytes-out int64
 unravis diag status | 
 unravis diag | 
 unravis doctor | 
+unravis hosts list | 
+unravis hosts | 
 unravis logs list | --kind string
 unravis logs search | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --text string, --until string
 unravis logs tail | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --until string
@@ -101,6 +105,7 @@ unravis sources ai-readable |
 unravis sources coverage | --end string, --start string
 unravis sources import-list | --file string, --yes bool
 unravis sources list | 
+unravis sources scan | 
 unravis sources show | 
 unravis sources | 
 unravis update check | 

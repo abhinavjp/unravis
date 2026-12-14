@@ -44,7 +44,7 @@ POST /api/blackbox/this-pc/update	planned	OPS-08
 POST /api/blackbox/validate	planned	OPS-14
 DELETE /api/blackbox/{id}	planned	OPS-14
 POST /api/blackbox/{id}/check	cli	blackbox.status
-GET /api/blackbox/{id}/diagnostics	planned	OPS-14
+GET /api/blackbox/{id}/diagnostics	cli	blackbox.diagnostics
 POST /api/blackbox/{id}/host-reading	planned	OPS-14
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
@@ -101,7 +101,7 @@ POST /api/cases/{id}/ledger/{hid}/reuse	ui-only	undecided, no plan item yet
 GET /api/cases/{id}/mongo-sources	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/reopen	planned	OPS-11
 POST /api/cases/{id}/report	ui-only	undecided, no plan item yet
-GET /api/cases/{id}/resource	planned	OPS-14
+GET /api/cases/{id}/resource	cli	cases.resource
 POST /api/cases/{id}/restore-as-new	ui-only	undecided, no plan item yet
 POST /api/cases/{id}/restore-in-place	ui-only	undecided, no plan item yet
 PUT /api/cases/{id}/retries	planned	OPS-12
@@ -138,17 +138,17 @@ POST /api/connections/recent/set-aside	ui-only	connection credential
 POST /api/connections/remember	ui-only	connection credential
 POST /api/connections/test	ui-only	connection credential
 GET /api/daily	cli	audit.daily
-GET /api/discover/capabilities	planned	OPS-06
-POST /api/discover/scans	planned	OPS-06
-DELETE /api/discover/scans/{scan}	planned	OPS-06
-GET /api/discover/scans/{scan}	planned	OPS-06
+GET /api/discover/capabilities	cli	sources.scan
+POST /api/discover/scans	cli	sources.scan
+DELETE /api/discover/scans/{scan}	cli	sources.scan
+GET /api/discover/scans/{scan}	cli	sources.scan
 POST /api/discover/scans/{scan}/findings/{finding}/locate	planned	OPS-06
 GET /api/endpoint-daily	cli	audit.endpointdaily
 POST /api/export	ui-only	undecided, no plan item yet
 POST /api/export/confirm	ui-only	undecided, no plan item yet
 POST /api/export/preview	ui-only	undecided, no plan item yet
 GET /api/grant-scripts	ui-only	undecided, no plan item yet
-GET /api/hosts	planned	OPS-15
+GET /api/hosts	cli	hosts.list
 PUT /api/hosts	planned	OPS-15
 GET /api/hourgrid	cli	audit.hourgrid
 GET /api/importers	planned	OPS-12

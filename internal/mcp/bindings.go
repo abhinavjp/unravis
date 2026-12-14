@@ -209,11 +209,19 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"counts": nullable(of(SuspectCounts{})), "timeline": nullable(of(TimelineInfo{})), "rows": array(of(TimelineRow{})),
 			"sources":     array(strictObject(map[string]any{"sourceId": stringSchema(), "label": stringSchema(), "noFile": map[string]any{"type": "boolean"}, "capped": map[string]any{"type": "boolean"}}, "sourceId", "label", "noFile", "capped")),
 			"sourceNotes": array(of(LaneSourceNote{})), "warnings": array(stringSchema())}
+	case "cases_resource":
+		return map[string]any{"hosts": array(of(ResourceHost{})), "rules": array(of(ResourceRule{})), "markers": array(of(ResourceMarker{})), "episodes": array(of(ResourceEpisode{})), "gaps": array(stringSchema())}
+	case "discover_scan":
+		return map[string]any{"findings": array(of(DiscoverFinding{})), "gaps": array(of(DiscoverGap{})), "progress": array(map[string]any{"type": "object", "properties": map[string]any{"detector": stringSchema(), "state": stringSchema()}})}
+	case "hosts_list":
+		return map[string]any{"hosts": array(of(HostMapEntry{}))}
 	case "cases_health":
 		return map[string]any{"runs": array(of(CaseHealthRun{})), "verify": nullable(of(CaseVerify{}))}
 	case "audit_get_source_coverage":
 		return map[string]any{"coverageRows": array(of(SourceCoverageRow{})), "fieldPaths": array(of(SourceFieldPath{})), "schemaFields": array(of(SourceSchemaField{})),
 			"sectionErrors": array(of(SourceSectionError{})), "sections": array(stringSchema())}
+	case "blackbox_get_diagnostics":
+		return map[string]any{"state": of(BlackboxState{}), "findings": array(of(BlackboxDiagFinding{})), "newestLines": array(stringSchema())}
 	case "blackbox_get_facts":
 		return map[string]any{"latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_events":
