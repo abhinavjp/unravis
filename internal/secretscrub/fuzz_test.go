@@ -154,6 +154,14 @@ func TestMaskValueAfterContinuationThenCommaKeepsTheTool(t *testing.T) {
 		// The tool in force before the gap stays over it, as it did before the fix.
 		"sqlcmd -P `\n,\n\nx -P CANARY5\n",
 		"sqlcmd -P,\n,\nx -P CANARY6\n",
+		// Review of the fix: the value read again ("pw;") ended the tool's scope with its ";", so the "-P" after it showed.
+		"sqlcmd -P `\n,\npw; -P CANARY7\n",
+		"sqlcmd --password `\n,\npw; -P CANARY9\n",
+		"sqlcmd -P,\npw; -P CANARY8\n",
+		"sqlcmd -P,\npw| -P CANARY10\n",
+		// A "\r" alone is a line break too.
+		"-pW `\r,\rsqlcmd -P,\r-P CANARY11\r",
+		"sqlcmd -P,\rpw; -P CANARY12\r",
 	} {
 		if out := Mask(in, m); strings.Contains(out, "CANARY") {
 			t.Errorf("leaked: %q -> %q", in, out)

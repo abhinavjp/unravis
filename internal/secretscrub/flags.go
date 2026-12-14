@@ -344,6 +344,7 @@ func maskFlags(s, mask string, w *work) string {
 	pwKeep := false    // "-p" stays a password until the end of the command
 	kindValue := false // the word before is "--name" or another option whose value is never a program
 	resetWrap := func() { wrapper, wrapEnd, pwRead, pwKeep = "", -1, false, false }
+	valEnd := -1 // the words that start before valEnd are a value already read, read a second time from its line's start
 	for i < len(s) {
 		if w.out() {
 			// Over budget: fail closed. The edits found so far stay and the rest of the text goes.
@@ -387,8 +388,12 @@ func maskFlags(s, mask string, w *work) string {
 			listItem = true
 		}
 		first = false
+		inVal := a < valEnd // a value read again may add a tool but never end one: its own ";" or "|" is part of the secret
 		switch wordT {
 		case "|", "||", "&&", "&", ";":
+			if inVal {
+				continue
+			}
 			tools, kindValue = 0, false
 			resetWrap()
 			continue
@@ -451,7 +456,7 @@ func maskFlags(s, mask string, w *work) string {
 				}
 			}
 		}
-		if strings.HasSuffix(word, ";") {
+		if strings.HasSuffix(word, ";") && !inVal {
 			tools = 0
 			resetWrap()
 		}
@@ -563,10 +568,11 @@ func maskFlags(s, mask string, w *work) string {
 		}
 		if k := commaBreak(s, i, from); k >= 0 {
 			// The value came from a later line, after a comma: that line is read again from its start, so an option of its own ("-P"
-			// then a value) or a tool name ("sqlcmd") is not lost. The lines crossed hold only commas, white space and continuation
-			// marks, so they are skipped and the tool in force stays, as over any wrapped line; only what a line knows of its own
-			// words starts again.
-			next = k
+			// then a value) or a tool name ("sqlcmd") is not lost. The lines crossed hold only commas, white space, continuation marks
+			// and "- " list markers, and a "\r" alone counts as a line break there; they are skipped and the tool in force stays, as over
+			// any wrapped line; only what a line knows of its own words starts again. The value's own words, read a second time
+			// (before valEnd), may add a tool but never end the one in force ("pw;" is the secret, not the end of a command).
+			next, valEnd = k, to
 			prev, first, listItem, kindValue = "", true, false, false
 		}
 		i = next
