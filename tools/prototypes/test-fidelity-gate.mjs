@@ -1,6 +1,7 @@
 // No npm invocation needed: node --test tools/prototypes/test-fidelity-gate.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
-import { captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
+import { captureStateNamed, missingSnapshotFailure, recoverStalled, shouldComparePictures, stallSeconds, watchWorkers } from './gate/capture.mjs';
 import { entryFailureText, runPath, withPageRetry } from './gate/driver.mjs';
 import { crawlKey, depthFor, depthLimit } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
@@ -25,6 +26,86 @@ import { coverDeviations } from './gate/deviations.mjs';
 import { deviations as blackboxDeviations } from './gates/blackbox-status/deviations.mjs';
 
 const protoPath = 'tools/prototypes/testdata/gate-dialog.html';
+
+function fakeWatch(ids) {
+  let time = 0;
+  let tick;
+  let cleared = false;
+  let unref = false;
+  let terminated = 0;
+  const worker = new EventEmitter();
+  worker.terminate = () => { terminated++; };
+  const stalls = [];
+  let resolve;
+  const done = new Promise((finish) => { resolve = finish; });
+  const stop = watchWorkers({ workers: [{ worker, jobs: ids.map((id, index) => ({ index, state: { id } })), resolve }],
+    stallMs: 1000, now: () => time,
+    setTimer: (callback) => { tick = callback; return { unref: () => { unref = true; } }; },
+    clearTimer: () => { cleared = true; }, onStall: (index, remaining) => stalls.push({ index, remaining }) });
+  return { worker, done, stalls, advance: (ms) => { time += ms; tick(); }, stop,
+    get terminated() { return terminated; }, get cleared() { return cleared; }, get unref() { return unref; } };
+}
+
+test('capture watchdog treats every finished state as a heartbeat', () => {
+  const watch = fakeWatch(['a', 'b', 'c']);
+  watch.advance(900);
+  watch.worker.emit('message', { index: 0 });
+  watch.advance(900);
+  watch.worker.emit('message', { index: 1 });
+  watch.advance(900);
+  assert.equal(watch.terminated, 0);
+  assert.deepEqual(watch.stalls, []);
+  assert.equal(watch.unref, true);
+  watch.stop();
+  assert.equal(watch.cleared, true);
+  assert.equal(watch.worker.listenerCount('message'), 0);
+});
+
+test('capture watchdog terminates a silent worker once and resolves with unfinished ids', async () => {
+  const watch = fakeWatch(['a', 'b', 'c']);
+  watch.worker.emit('message', { index: 0 });
+  watch.advance(999);
+  assert.equal(watch.terminated, 0);
+  watch.advance(1);
+  await watch.done;
+  watch.advance(1000);
+  assert.equal(watch.terminated, 1);
+  assert.deepEqual(watch.stalls, [{ index: 0, remaining: ['b', 'c'] }]);
+  watch.stop();
+});
+
+test('capture watchdog never stalls a worker with no unfinished states', () => {
+  const watch = fakeWatch(['a']);
+  watch.worker.emit('message', { index: 0 });
+  watch.advance(5000);
+  assert.equal(watch.terminated, 0);
+  assert.deepEqual(watch.stalls, []);
+  watch.stop();
+});
+
+test('capture stall seconds use a positive integer override or the default', () => {
+  assert.equal(stallSeconds({}), 300);
+  assert.equal(stallSeconds({ UNRAVIS_GATE_STALL_SECS: '17' }), 17);
+  for (const value of ['', '0', '-1', '1.5', ' 2', 'abc', 'Infinity', '9007199254740992'])
+    assert.equal(stallSeconds({ UNRAVIS_GATE_STALL_SECS: value }), 300, value);
+});
+
+test('stalled captures are retried once and a missing retry is a named tooling failure', async () => {
+  const jobs = ['a', 'b', 'c'].map((id) => ({ state: { id, signature: { title: id, screenId: id } }, theme: 'dark', viewport: '1440' }));
+  const original = { id: 'a', status: 'PASS' };
+  const results = [original];
+  const calls = [];
+  await recoverStalled({ jobs, results, stalled: new Set([1, 2]), seconds: 5, recapture: async (job) => {
+    calls.push(job.state.id);
+    return job.state.id === 'b' ? { id: 'b', status: 'PASS' } : undefined;
+  } });
+  assert.deepEqual(calls, ['b', 'c']);
+  assert.equal(results[0], original);
+  assert.equal(results[1].status, 'PASS');
+  assert.equal(results[2].status, 'TOOLING-ERROR');
+  assert.equal(results[2].id, 'c');
+  assert.equal(results[2].diffs[0].built, 'capture stalled twice: no result after 5 s');
+});
 const gate = {
   slug: 'test', protoPath, fixtures: () => [{ data: 'sample' }],
   hooks: {

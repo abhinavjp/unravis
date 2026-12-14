@@ -11,6 +11,56 @@ import { chromium, contextOptions, digest, forEachConcurrent, imageDependencies,
 
 const failure = (kind, built, proto = null) => ({ kind, proto, built, severity: 'FAIL' });
 
+export function stallSeconds(env = process.env) {
+  const value = env.UNRAVIS_GATE_STALL_SECS;
+  const number = Number(value);
+  return typeof value === 'string' && /^\d+$/.test(value) && Number.isSafeInteger(number) && number > 0 ? number : 300;
+}
+
+// Each assignment is keyed by job index, since a state can occur at several dimensions.
+export function watchWorkers({ workers, stallMs, now = () => Date.now(), setTimer = setInterval, clearTimer = clearInterval, onStall }) {
+  const entries = workers.map(({ worker, jobs, resolve }, index) => {
+    const entry = { worker, resolve, index, unfinished: new Map(jobs.map((job) => [job.index, job.state.id])), last: now(), stalled: false };
+    entry.message = ({ index: jobIndex }) => {
+      if (entry.stalled) return;
+      entry.last = now();
+      entry.unfinished.delete(jobIndex);
+    };
+    worker.on('message', entry.message);
+    return entry;
+  });
+  const timer = setTimer(() => {
+    for (const entry of entries) {
+      if (entry.stalled || !entry.unfinished.size || now() - entry.last < stallMs) continue;
+      entry.stalled = true;
+      onStall(entry.index, [...entry.unfinished.values()]);
+      entry.termination = Promise.resolve(entry.worker.terminate()).catch(() => {});
+      entry.resolve();
+    }
+  }, Math.min(stallMs, 1000));
+  timer.unref?.();
+  return () => {
+    clearTimer(timer);
+    for (const entry of entries) entry.worker.off('message', entry.message);
+    return entries.map((entry) => entry.termination).filter(Boolean);
+  };
+}
+
+export async function recoverStalled({ jobs, results, stalled, seconds, recapture }) {
+  for (const index of stalled) {
+    const job = jobs[index];
+    const result = recapture && await recapture(job);
+    if (result) {
+      results[index] = result;
+    } else {
+      const { state, theme, viewport } = job;
+      const reason = `capture stalled twice: no result after ${seconds} s`;
+      results[index] = { id: state.id, title: state.signature.title, screenId: state.signature.screenId, kind: state.kind,
+        fixture: state.fixture, path: state.path, theme, viewport, status: 'TOOLING-ERROR', diffs: [failure('capture', reason)], shots: {} };
+    }
+  }
+}
+
 // The picture check judges only a clean pair: a missing step, a failed entry, a documented limit or an approved deviation already explains any difference.
 export function shouldComparePictures({ protoResult, builtResult, limit, deviations, protoSnapshot, builtSnapshot }) {
   return Boolean(protoSnapshot && builtSnapshot) && !protoResult.missing && !builtResult.missing && !builtResult.entryFailure &&
@@ -227,7 +277,7 @@ async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl, pr
   }
 }
 
-export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, builtUrl, protoCache, stats, progress = () => {} }) {
+export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, builtUrl, protoCache, stats, progress = () => {}, stallRetry = false }) {
   if (!jobs.length) return [];
   const indexed = jobs.map((job, index) => ({ ...job, index }));
   const groups = Map.groupBy(indexed, ({ state, theme, viewport }) => digest([state.fixture, theme, viewport]));
@@ -245,7 +295,7 @@ export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, 
     results[index] = result;
     if (++completed % 250 === 0) progress(completed, jobs.length);
   };
-  if (count === 1) {
+  if (count === 1 && !stallRetry) {
     await captureJobs(browser, gate, indexed, { directory, builtUrl, lanes, protoCache }, accept);
     return results;
   }
@@ -257,20 +307,36 @@ export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, 
     lightest.push(...group);
   }
   const active = [];
+  const watched = [];
+  const stalled = new Set();
+  const stalledWorkers = new Set();
+  const seconds = stallSeconds();
+  let stopWatching = () => [];
   try {
-    await Promise.all(assignments.map((batch, index) => new Promise((resolve, reject) => {
+    const promises = assignments.map((batch, index) => new Promise((resolve, reject) => {
       const workerLanes = Math.floor(lanes / count) + Number(index < lanes % count);
       const worker = new Worker(new URL(import.meta.url), {
         workerData: { captureAssignment: batch, moduleUrl, directory, builtUrl, protoCache, lanes: workerLanes }
       });
       active.push(worker);
-      worker.on('message', ({ index, result }) => accept(index, result));
+      let terminated = false;
+      watched.push({ worker, jobs: batch, resolve: () => { terminated = true; resolve(); } });
+      worker.on('message', ({ index, result }) => { if (!terminated) accept(index, result); });
       worker.once('error', reject);
-      worker.once('exit', (code) => code === 0 ? resolve() : reject(new Error('Capture worker exited ' + code)));
-    })));
+      worker.once('exit', (code) => terminated || code === 0 ? resolve() : reject(new Error('Capture worker exited ' + code)));
+    }));
+    stopWatching = watchWorkers({ workers: watched, stallMs: seconds * 1000, onStall: (index, ids) => {
+      stalledWorkers.add(active[index]);
+      console.log(`Stalled: capture worker ${index + 1} made no progress for ${seconds} s; ${ids.length} state(s) left, first: ${ids.slice(0, 3).join(', ')} (terminating it; these states are recaptured once)`);
+      for (const job of assignments[index]) if (results[job.index] === undefined) stalled.add(job.index);
+    } });
+    await Promise.all(promises);
   } finally {
-    await Promise.allSettled(active.map((worker) => worker.terminate()));
+    const terminations = stopWatching();
+    await Promise.allSettled([...terminations, ...active.filter((worker) => !stalledWorkers.has(worker)).map((worker) => worker.terminate())]);
   }
+  await recoverStalled({ jobs, results, stalled, seconds, recapture: stallRetry ? null : async (job) =>
+    (await captureBatch(browser, gate, [job], { moduleUrl, directory, builtUrl, protoCache, stats, stallRetry: true }))[0] });
   return results;
 }
 
