@@ -26,9 +26,11 @@ type fakeMaster struct {
 	data   []byte
 	link   string // when set, realpath answers with this instead
 	down   bool
-	garble bool   // chunk answers are an error text
-	short  bool   // chunk answers lose their last byte
-	keys   string // optional salt-key reply
+	garble bool    // chunk answers are an error text
+	short  bool    // chunk answers lose their last byte
+	keys   string  // optional salt-key reply
+	named  bool    // ls answers like a server joined to a domain: owner and group names hold a space unless -n asks for numbers
+	ls     *string // when set, ls answers with exactly this text
 }
 
 func (f *fakeMaster) reply(v any) []byte {
@@ -67,6 +69,13 @@ func (f *fakeMaster) Exec(_ context.Context, cmd string, _ int) ([]byte, error) 
 		}
 		m := regexp.MustCompile(`realpath -e -- '\\''([^']*)'\\''`).FindStringSubmatch(cmd)
 		return f.reply(m[1]), nil
+	case f.ls != nil && strings.Contains(cmd, "ls -l"):
+		return f.reply(*f.ls), nil
+	case f.named && strings.Contains(cmd, "ls -l"):
+		if strings.Contains(cmd, "ls -ln ") {
+			return f.reply("total 8\n-rw-r--r-- 1 1201 1513 12 1700000100 a b.log\n-rw-r--r-- 1 1201 1513 5 1700000200 c.log"), nil
+		}
+		return f.reply("total 8\n-rw-r--r-- 1 svc_bb domain users 12 1700000100 a b.log\n-rw-r--r-- 1 svc_bb domain users 5 1700000200 c.log"), nil
 	case strings.Contains(cmd, "ls -l"):
 		return f.reply("total 8\n-rw-r--r-- 1 root root 12 1700000100 a b.log\ndrwxr-xr-x 2 root root 4096 1700000100 sub\n-rw-r--r-- 1 root root 5 1700000200 c.log"), nil
 	case strings.Contains(cmd, "stat -c %s"):
@@ -221,6 +230,53 @@ func TestListParsesAndSkipsFolders(t *testing.T) {
 	}
 	if len(files) != 2 || files[0].Name != "a b.log" || files[0].Size != 12 || files[1].Name != "c.log" || files[1].MTime.Unix() != 1700000200 {
 		t.Fatalf("%+v", files)
+	}
+}
+
+// WO16-F01: on a Linux server joined to a domain, ls -l prints a group such as "domain users" with a space in it; the columns then
+// shifted and every file was dropped, so a full folder read as empty. The listing asks for numeric owner and group.
+func TestListReadsFilesWhoseGroupNameHasASpace(t *testing.T) {
+	f := newFake(1)
+	f.named = true
+	tr, _ := master(f).For("web-01", "linux", []string{"/var/log/blackbox"})
+	files, err := tr.List(context.Background(), "/var/log/blackbox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0].Name != "a b.log" || files[0].Size != 12 || files[1].Name != "c.log" || files[1].Size != 5 {
+		t.Fatalf("%+v", files)
+	}
+}
+
+// Review fix: on Linux an answer the parser does not understand read as an empty folder. BusyBox ls does not know --time-style and
+// prints an error and its usage text; that must be an error, while a really empty folder and one holding only subfolders and links
+// still read as empty.
+func TestLinuxListNeverCallsAnUnreadableAnswerAnEmptyFolder(t *testing.T) {
+	f := newFake(1)
+	tr, _ := master(f).For("web-01", "linux", []string{"/var/log/blackbox"})
+	list := func(out string) ([]transport.FileInfo, error) {
+		f.ls = &out
+		return tr.List(context.Background(), "/var/log/blackbox")
+	}
+	for name, out := range map[string]string{
+		"busybox":         "ls: unrecognized option '--time-style=+%s'\nBusyBox v1.36.1 (2023-07-27 17:12:24 UTC) multi-call binary.\n\nUsage: ls [-1AaCxdLHRFplinshrSXvctu] [-w WIDTH] [FILE]...\n\nList directory contents\n\n\t-1\tOne column output",
+		"columns shifted": "total 8\n-rw-r--r-- 1 1201 1513 12 Nov 14 22:13 a.log\n-rw-r--r-- 1 1201 1513 5 Nov 14 22:15 c.log",
+	} {
+		if files, err := list(out); !errors.Is(err, ErrBadListing) {
+			t.Fatalf("%s: got %+v %v", name, files, err)
+		}
+	}
+	for name, out := range map[string]string{
+		"empty folder":      "total 0",
+		"only a subfolder":  "total 4\ndrwxr-xr-x 2 0 0 4096 1700000100 sub",
+		"only a link":       "total 0\nlrwxrwxrwx 1 0 0 9 1700000100 x -> /etc/hosts",
+		"nothing at all":    "",
+		"refused name only": "total 4\n-rw-r--r-- 1 0 0 3 1700000100 a\\b",
+	} {
+		files, err := list(out)
+		if err != nil || len(files) != 0 {
+			t.Fatalf("%s: got %+v %v", name, files, err)
+		}
 	}
 }
 
