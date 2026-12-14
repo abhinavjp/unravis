@@ -26,7 +26,7 @@ function notVerified(e) {
     if (missing) list.push(`${missing} attachment file(s) listed in the e2e results were not found on disk (see "missing screenshot" entries; is --e2e-root right?).`);
     if (e.totals.unknown) list.push(`${e.totals.unknown} test(s) have a status this tool does not know.`);
     if (e.totals.runErrors) list.push(`Playwright reported ${e.totals.runErrors} run-level error(s) outside any test; they are not shown here.`);
-    if (e.totals.wallMs === null) list.push('Some or all shard files have no stats.duration: wall time is unknown or partial.');
+    if (e.shards.some((s) => s.durationMs === null)) list.push('Some or all shard files have no stats.duration: wall time is unknown or partial.');
   }
   if (!e.uiaudit) list.push('No uiaudit folder was given: looks captured and uiaudit results are unknown.');
   if (!e.matrix) list.push('No matrix was given: the inventory has no area, backlog or linked-spec columns and cannot flag screens without an e2e spec.');
