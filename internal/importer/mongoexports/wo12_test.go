@@ -45,3 +45,16 @@ func TestMongostatPickNeverMergesServers(t *testing.T) {
 		t.Fatalf("bad row: %v, %d events, rejected %d", err, len(evs), rep.Rejected)
 	}
 }
+
+// WO12-F06: an uptime too large for time.Duration never places a restart
+// marker at a wrapped time.
+func TestServerStatusHugeUptimeNoWrappedRestart(t *testing.T) {
+	lines := `{"localTime":"2001-09-09T01:00:00Z","uptime":900000000000000}` + "\n" +
+		`{"localTime":"2001-09-09T01:01:00Z","uptime":800000000000000}` + "\n"
+	evs, _ := mustParse(t, NewServerStatus(), []byte(lines), baseOpts())
+	for _, e := range evs {
+		if e.Kind == KindMongodStart {
+			t.Fatalf("restart marker from an overflowing uptime: %+v", e)
+		}
+	}
+}
