@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -56,5 +57,29 @@ func TestScanBlackboxFoldersServiceFolderLeadsAndCancelStops(t *testing.T) {
 	got, complete := scanBlackboxFolders(ctx, []string{root}, "")
 	if complete || len(got) != 0 {
 		t.Fatalf("cancelled scan: complete=%v %v", complete, got)
+	}
+}
+
+// The service's folder is offered first even when twelve other folders hold newer recordings (WO18-F02): it was cut off with the
+// rest before it was moved to the front.
+func TestScanBlackboxFoldersKeepsAnOlderServiceFolderWhenTheListIsFull(t *testing.T) {
+	root := t.TempDir()
+	svc := filepath.Join(t.TempDir(), "svc")
+	writeRec(t, svc, "bb-20240101-00.ndjson")
+	for i := 0; i < bbFoldersMax+2; i++ {
+		writeRec(t, filepath.Join(root, fmt.Sprintf("Blackbox%02d", i)), fmt.Sprintf("bb-202503%02d-09.ndjson", i+1))
+	}
+	got, complete := scanBlackboxFolders(context.Background(), []string{root}, svc)
+	if !complete || len(got) != bbFoldersMax {
+		t.Fatalf("complete=%v, %d folders", complete, len(got))
+	}
+	if !got[0].FromService || !got[0].Recommended {
+		t.Fatalf("the service folder was not offered first: %+v", got[0])
+	}
+	// The others keep newest-first order.
+	for i := 2; i < len(got); i++ {
+		if got[i].Newest.After(*got[i-1].Newest) {
+			t.Fatalf("folders %d and %d are out of order", i-1, i)
+		}
 	}
 }

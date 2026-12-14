@@ -114,9 +114,13 @@ const (
 	errAccountLockedOut  = syscall.Errno(1909)
 )
 
-// classifyDiskErr turns a Windows error into a closed reason. definite is false for an error that does not say the path is
-// gone (a timeout, an unknown failure): the caller then keeps the row waiting instead of calling it an error.
-func classifyDiskErr(err error) (reason string, definite bool) {
+// classifyDiskErr is ClassifyDiskErr, kept under its old name for the recorder's own callers.
+func classifyDiskErr(err error) (reason string, definite bool) { return ClassifyDiskErr(err) }
+
+// ClassifyDiskErr turns a Windows error into a closed reason. definite is false for an error that does not say the path is
+// gone (a timeout, an unknown failure): the caller then keeps the row waiting instead of calling it an error. It is exported so
+// the server's path Test uses this one list and cannot drift from the recorder (WO18-F01).
+func ClassifyDiskErr(err error) (reason string, definite bool) {
 	var no syscall.Errno
 	if !errors.As(err, &no) {
 		return "", false
