@@ -522,6 +522,7 @@ func TestCommandsForwardToTheEngine(t *testing.T) {
 		{"status --state-dir D", []string{"status", "--state", "D"}},
 		{"status --project unravis --state-dir=D", []string{"status", "--state=D"}},
 		{"status --project other --state-dir D", []string{"status", "--state", "D"}},
+		{"status --project other -state-dir=D", []string{"status", "--state=D"}},
 		{"queue", []string{"queue", "list"}},
 		{"queue --json", []string{"queue", "list", "--json"}},
 		{"queue list --state all --state-dir D", []string{"queue", "list", "--state", "all", "--state-dir", "D"}},
@@ -691,6 +692,10 @@ func TestPromoteRefusesWhatItDoesNotKnow(t *testing.T) {
 		"promote --up-to zz",
 		"promote --repo o/r;ls",
 		"promote --repo noslash",
+		"promote --repo -x/r",
+		"promote --repo ../x",
+		"promote --repo o/..",
+		"promote --repo _o/r",
 		"promote --wait-minutes -3",
 		"promote --wait-minutes x",
 		"promote --unknown-flag",
@@ -767,6 +772,7 @@ func TestReleaseHeldAndRefused(t *testing.T) {
 		"release rc --branch ../x",
 		"release rc --requester -x",
 		"release rc --repo bad",
+		"release rc --repo -Yes/r",
 		"release rc --wait-minutes -1",
 	} {
 		w := newWorld(t)
@@ -850,7 +856,8 @@ func TestArgumentHelpers(t *testing.T) {
 	if !reflect.DeepEqual(flags, []string{"--state-dir", "D", "--json"}) {
 		t.Errorf("flags: %q", flags)
 	}
-	if !hasStateDir([]string{"--state=D"}) || !hasStateDir([]string{"--state-dir", "D"}) || hasStateDir([]string{"--json"}) {
+	if !hasStateDir([]string{"--state=D"}) || !hasStateDir([]string{"--state-dir", "D"}) || hasStateDir([]string{"--json"}) ||
+		!hasStateDir([]string{"-state-dir=D"}) || !hasStateDir([]string{"-state=D"}) {
 		t.Error("hasStateDir")
 	}
 }
