@@ -185,10 +185,8 @@ func TestCaseKeyCallsOnAnEarlierCaseGoToTheEarlierStore(t *testing.T) {
 	if check, err := s.CaseKeyCheck(a.ID); err != nil || check == "" {
 		t.Fatalf("CaseKeyCheck of an unlocked earlier case = %q, %v", check, err)
 	}
-	if fk, _, err := s.CaseArchiveKey(a.ID); err != nil {
-		t.Fatalf("CaseArchiveKey of an unlocked earlier case: %v", err)
-	} else {
-		clear(fk.Key)
+	if _, _, err := s.CaseArchiveKey(a.ID); !errors.Is(err, ErrEarlierCase) {
+		t.Fatalf("an earlier case is never archived, so it has no archive key: %v", err)
 	}
 	if _, err := s.CaseProtectors(a.ID)(casestore.KindCaseKey); err != nil {
 		t.Fatalf("CaseProtectors of an unlocked earlier case: %v", err)
@@ -214,5 +212,14 @@ func TestCaseKeyCallsOnAnEarlierCaseGoToTheEarlierStore(t *testing.T) {
 	}
 	if list, _ := shared.List(ctx); len(list) != 0 {
 		t.Fatalf("the shared store gained cases: %v", list)
+	}
+}
+
+// A case id in neither store goes to the shared store and is not found there.
+func TestCaseKeyCallsOnAnUnknownCaseAreNotFound(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newPair(t)
+	if err := s.SetCaseKey(ctx, casestore.CaseID("abcdefghijklmnopqrstuvwxyz"), []byte("a long enough password 1")); !errors.Is(err, casestore.ErrNotFound) {
+		t.Fatalf("SetCaseKey on an unknown case = %v, want ErrNotFound", err)
 	}
 }

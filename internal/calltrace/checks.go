@@ -228,8 +228,9 @@ func CompareChecks(traces []Trace) []Check {
 		}
 	}
 
-	// 2. Each main lane. A call with no usable finish time had its lanes read around its start only, so they say nothing about
-	// the call (RunChecks says the same for one call): the comparison is then not enough data, whatever the lanes hold.
+	// 2. Each main lane. A call with no usable finish time (no end, no known duration, or a clock anomaly) had its lanes read over a
+	// window that is not the call's own, so they say nothing about the call (RunChecks says the same for one call): the comparison is
+	// then not enough data, whatever the lanes hold.
 	noFinish := false
 	for _, t := range traces {
 		if _, ok := knownDuration(t.Call); !ok || t.Call.End == nil || t.Call.ClockAnomaly {

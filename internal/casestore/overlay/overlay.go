@@ -3,7 +3,9 @@
 // On a PC moved from the per-person layout to the shared one, the person's old cases stay in their own Windows folder, sealed for their
 // account. The shared store cannot open that folder, but Unravis runs as the person, so it can: a second store opens the old folder with
 // their own protector, and this overlay answers every call by whichever store holds the case. Nothing is copied or moved. New cases are made
-// in the shared store; the old folder is never written to except by what the person does to those cases (an import, a close, an erase).
+// in the shared store; the old folder is never written to except by what the person does to those cases (an import, a close, an erase, or
+// setting, changing or removing a case's own password). Removing an earlier case's password seals it for the person's Windows account again,
+// because the earlier store has no master key of its own.
 package overlay
 
 import (
@@ -192,7 +194,12 @@ func (s *Store) RemoveCaseKey(ctx context.Context, id casestore.CaseID, cur []by
 func (s *Store) CaseKeyCheck(id casestore.CaseID) (string, error) {
 	return s.holder(id).CaseKeyCheck(id)
 }
+
+// CaseArchiveKey is the key an archive file is sealed with. An earlier case is never archived (BeginArchive refuses it), so it has none here.
 func (s *Store) CaseArchiveKey(id casestore.CaseID) (casestore.FileKey, string, error) {
+	if s.IsOld(id) {
+		return casestore.FileKey{}, "", ErrEarlierCase
+	}
 	return s.holder(id).CaseArchiveKey(id)
 }
 func (s *Store) CaseProtectors(id casestore.CaseID) casestore.ProtectorLookup {
