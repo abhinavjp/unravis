@@ -32,12 +32,14 @@ operation blackbox.series | Downsampled host measurements of one Blackbox for a 
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
+operation cases.health | Live query.
 operation cases.lanes | Live query.
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources, the history (kind and ti...
 operation cases.suspects | Live query.
 operation cases.timeline | Live query.
 operation cases.tracing | Live query.
+operation cases.verify | Live query.
 operation code.run | Run one script in the app's code mode, in its sandbox, over the same read tools as the app's window, and re...
 operation code.types | Print what a code-mode script can use: the TypeScript typings of its tools, the hash of the tool list they ...
 operation connections.forget.plan | Says whether a saved connection of that kind has that name, and removes nothing (applied is always false).
@@ -171,12 +173,14 @@ schema blackbox.series | 48a86150b9b6e96561853613491f222930cd292a297707d162df972
 schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+schema cases.health | f1531d90048f477acc99322b6a07f1a9984e9fcd250a37307989be5f5d1b225d
 schema cases.lanes | ac29252d09de0e98c0653220f81c28c40e796251e0b5a7510061bf747f93e017
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
 schema cases.suspects | 864a3bdfdea3368a588bdd955cee2cdc831f5386814aad67af8b6b97b50d87d6
 schema cases.timeline | a6ae38e5d639517784a4478a58e4402946c5235462b1f8c7e44168acba1c045f
 schema cases.tracing | 4826fe4753c1a408a891029ad9c880383bb7d70b0c42c4081f12d4246c1a2e6c
+schema cases.verify | 144b3de7bd6d445060acef45003d6abb3ef948cebc73ebdad0fc8ba7e61dcb4b
 schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
 schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
@@ -259,6 +263,8 @@ matrix cases.lanes | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.tracing | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.timeline | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.health | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.verify | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix doctor | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix app.status | gui=n/a human=allow auto=allow mcp=deny sandbox=deny tool=
 matrix app.start | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -369,12 +375,14 @@ command blackbox.series | unravis blackbox series
 command blackbox.status | unravis blackbox status
 command call.trace | unravis call trace
 command capabilities | unravis capabilities
+command cases.health | unravis cases health
 command cases.lanes | unravis cases lanes
 command cases.list | unravis cases list
 command cases.show | unravis cases show
 command cases.suspects | unravis cases suspects
 command cases.timeline | unravis cases timeline
 command cases.tracing | unravis cases tracing
+command cases.verify | unravis cases verify
 command code.run | unravis code run
 command code.types | unravis code types
 command connections.forget.plan | unravis connections forget
