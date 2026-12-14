@@ -80,8 +80,13 @@ func checkStartInfo(exe string, args []string, stateDir string) error {
 		}
 		// The same folder can be spelled another way (a symbolic link or junction, a Windows 8.3 short name such as
 		// C:\PROGRA~3, a subst drive), which the comparison of the text above does not see. So a folder of the program's
-		// path that is the state folder itself, by file identity, refuses it too.
+		// path that is the state folder itself, by file identity, refuses it too, both on the path as written and on the
+		// path it resolves to: a link to a folder inside the state folder, or a link to the program file itself, is only
+		// seen on the resolved path.
 		if insideByIdentity(stateDir, exe) {
+			return errors.New("the program is inside the state folder")
+		}
+		if real, err := filepath.EvalSymlinks(exe); err == nil && insideByIdentity(stateDir, real) {
 			return errors.New("the program is inside the state folder")
 		}
 	}

@@ -21,9 +21,10 @@ import (
 
 var (
 	projectRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	// repoRe is owner/name. The owner does not start with a dash (GitHub refuses one), so the value never reaches the
-	// script looking like a parameter name, as no other value checked here does either.
-	repoRe      = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$`)
+	// repoRe is owner/name as GitHub allows them. The owner is letters, digits and hyphens and does not start with a
+	// hyphen, so the value never reaches the script looking like a parameter name. The name has at least one character
+	// that is not a dot, so "." and ".." never reach the API path the script builds from it.
+	repoRe      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]*[A-Za-z0-9_-][A-Za-z0-9_.-]*$`)
 	shaRe       = regexp.MustCompile(`^[0-9a-fA-F]{4,40}$`)
 	versionRe   = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
 	branchRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)

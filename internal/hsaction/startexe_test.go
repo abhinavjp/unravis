@@ -149,6 +149,27 @@ func TestCheckStartInfoSeesTheStateFolderUnderAnotherPath(t *testing.T) {
 	if err := checkStartInfo(filepath.Join(state, "unravis-ci.exe"), nil, alias); err == nil {
 		t.Error("a program in the state folder must be refused when the state folder is given through a link")
 	}
+	// a link to a folder inside the state folder, and a link to the program file itself
+	if err := os.MkdirAll(filepath.Join(state, "agents"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "agents", "unravis-ci.exe"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(t.TempDir(), "agents-link")
+	if err := os.Symlink(filepath.Join(state, "agents"), sub); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkStartInfo(filepath.Join(sub, "unravis-ci.exe"), nil, state); err == nil {
+		t.Error("a program named through a link to a folder inside the state folder must be refused")
+	}
+	file := filepath.Join(t.TempDir(), "unravis-ci.exe")
+	if err := os.Symlink(filepath.Join(state, "agents", "unravis-ci.exe"), file); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkStartInfo(file, nil, state); err == nil {
+		t.Error("a link to a program inside the state folder must be refused")
+	}
 	// a program outside the state folder still passes
 	if err := checkStartInfo(goodStartExe(t), nil, alias); err != nil {
 		t.Errorf("outside: %v", err)
