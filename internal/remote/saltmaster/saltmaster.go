@@ -485,7 +485,9 @@ func (t *Transport) List(ctx context.Context, dir string) ([]transport.FileInfo,
 	if t.win() {
 		cmdline = "Get-ChildItem -LiteralPath " + t.lit(real) + " -File | ForEach-Object {'{0}|{1}|{2}' -f $_.Length,([DateTimeOffset]$_.LastWriteTimeUtc).ToUnixTimeSeconds(),$_.Name}"
 	} else {
-		cmdline = "ls -l --time-style=+%s -- " + t.lit(real)
+		// -n prints the owner and group as numbers: a name can hold a space (a domain group such as "domain users" on a server
+		// joined to Active Directory), which shifted the columns, so every file was dropped and the folder read as empty.
+		cmdline = "ls -ln --time-style=+%s -- " + t.lit(real)
 	}
 	s, err := t.text(ctx, t.m.timeout(), cmdline, false)
 	if err != nil {
