@@ -69,7 +69,9 @@ func TestJournalFolderThatIsALinkIsRefused(t *testing.T) {
 func TestJournalFolderOfAnotherAccountIsRefused(t *testing.T) {
 	e := newEnv(t, "1.2.0")
 	dir := MachineJournalDir(e.dirs)
-	if err := os.RemoveAll(dir); err != nil {
+	// Setup's folder is moved aside, not deleted: while it exists the new folder cannot get its file ID (Linux hands a deleted
+	// folder's inode number to the next new folder at once, and the fake knows a folder by its path and file ID).
+	if err := os.Rename(dir, filepath.Join(e.root, "setup-journal-moved-aside")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil { // a folder a person made: the fake gives it to the person
