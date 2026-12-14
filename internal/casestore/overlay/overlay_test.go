@@ -168,3 +168,51 @@ func TestAnEarlierCaseWithItsOwnPasswordIsListedLockedAndUnlocksInPlace(t *testi
 	}
 	_ = c.Close()
 }
+
+// Every CaseKeyer call that names a case goes to the store that holds it: an earlier case's key can be checked, changed and removed,
+// and an earlier case without a key can be given one, in place.
+func TestCaseKeyCallsOnAnEarlierCaseGoToTheEarlierStore(t *testing.T) {
+	ctx := context.Background()
+	s, shared, old := newPair(t)
+	pw, pw2 := []byte("a long enough password 1"), []byte("another long password 22")
+	a, _, err := old.CreateWithKey(ctx, "Keyed earlier", "0123456789abcdef0123456789abcdef", pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UnlockCase(ctx, a.ID, pw); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+	if check, err := s.CaseKeyCheck(a.ID); err != nil || check == "" {
+		t.Fatalf("CaseKeyCheck of an unlocked earlier case = %q, %v", check, err)
+	}
+	if fk, _, err := s.CaseArchiveKey(a.ID); err != nil {
+		t.Fatalf("CaseArchiveKey of an unlocked earlier case: %v", err)
+	} else {
+		clear(fk.Key)
+	}
+	if _, err := s.CaseProtectors(a.ID)(casestore.KindCaseKey); err != nil {
+		t.Fatalf("CaseProtectors of an unlocked earlier case: %v", err)
+	}
+	if err := s.ChangeCaseKey(ctx, a.ID, pw, pw2); err != nil {
+		t.Fatalf("ChangeCaseKey on an earlier case: %v", err)
+	}
+	if err := s.RemoveCaseKey(ctx, a.ID, pw2); err != nil {
+		t.Fatalf("RemoveCaseKey on an earlier case: %v", err)
+	}
+	if info, err := s.CaseKey(a.ID); err != nil || info.Has {
+		t.Fatalf("after remove CaseKey = %+v, %v", info, err)
+	}
+	b, err := old.Create(ctx, "Plain earlier")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetCaseKey(ctx, b.ID, pw); err != nil {
+		t.Fatalf("SetCaseKey on an earlier case: %v", err)
+	}
+	if info, err := s.CaseKey(b.ID); err != nil || !info.Has {
+		t.Fatalf("after set CaseKey = %+v, %v", info, err)
+	}
+	if list, _ := shared.List(ctx); len(list) != 0 {
+		t.Fatalf("the shared store gained cases: %v", list)
+	}
+}

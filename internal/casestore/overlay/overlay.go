@@ -178,6 +178,27 @@ func (s *Store) UnlockCase(ctx context.Context, id casestore.CaseID, pass []byte
 
 func (s *Store) LockCaseKey(id casestore.CaseID) error { return s.holder(id).LockCaseKey(id) }
 
+// The rest of casestore.CaseKeyer names a case too, so it goes to the store that holds it. Without these the embedded shared store
+// answered for an earlier case: it has no folder for it (ErrNotFound on set, change and remove) and none of its unlocked key.
+func (s *Store) SetCaseKey(ctx context.Context, id casestore.CaseID, pass []byte) error {
+	return s.holder(id).SetCaseKey(ctx, id, pass)
+}
+func (s *Store) ChangeCaseKey(ctx context.Context, id casestore.CaseID, cur, next []byte) error {
+	return s.holder(id).ChangeCaseKey(ctx, id, cur, next)
+}
+func (s *Store) RemoveCaseKey(ctx context.Context, id casestore.CaseID, cur []byte) error {
+	return s.holder(id).RemoveCaseKey(ctx, id, cur)
+}
+func (s *Store) CaseKeyCheck(id casestore.CaseID) (string, error) {
+	return s.holder(id).CaseKeyCheck(id)
+}
+func (s *Store) CaseArchiveKey(id casestore.CaseID) (casestore.FileKey, string, error) {
+	return s.holder(id).CaseArchiveKey(id)
+}
+func (s *Store) CaseProtectors(id casestore.CaseID) casestore.ProtectorLookup {
+	return s.holder(id).CaseProtectors(id)
+}
+
 func (s *Store) LockAllCaseKeys() {
 	s.Store.LockAllCaseKeys()
 	if s.old != nil {
