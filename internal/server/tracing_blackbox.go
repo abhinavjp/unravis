@@ -301,6 +301,21 @@ func (c *bbLaneCache) run(ctx context.Context, key bbLaneKey, do func() (bbLaneR
 	c.flights[key] = f
 	c.mu.Unlock()
 
+	finished := false
+	// A panic in do must not leave the flight behind: every later request for
+	// this window would wait on it until its own time ran out. The waiters get
+	// "no read" and the panic goes on to the request's own recovery.
+	defer func() {
+		if finished {
+			return
+		}
+		c.mu.Lock()
+		if c.flights[key] == f {
+			delete(c.flights, key)
+		}
+		c.mu.Unlock()
+		close(f.done)
+	}()
 	read, ok := do()
 
 	c.mu.Lock()
@@ -312,6 +327,7 @@ func (c *bbLaneCache) run(ctx context.Context, key bbLaneKey, do func() (bbLaneR
 	c.mu.Unlock()
 	// Written before done closes: every waiter happens-after the close.
 	f.read, f.ok = read, ok
+	finished = true
 	close(f.done)
 	return read, ok
 }
