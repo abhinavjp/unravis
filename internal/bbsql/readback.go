@@ -1,6 +1,9 @@
 package bbsql
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // readback.go is the small public face the READER of the sample files needs. The
 // samplers write; Unravis (a different process, usually a different account)
@@ -29,6 +32,36 @@ var SampleKinds = map[string]int{
 	"pendingio": CapPendingIO, "grants": CapGrants, "workers": CapWorkers, "trans": CapTrans, "conns": CapConns, "mem": CapMem,
 	"memclerks": CapMemClerks, "latches": CapLatches, "rg": CapRG, "agdetail": CapAGDetail, "perfctr": CapPerfctr,
 	"facts": CapFacts, "factsdb": CapFactsDB, "factscfg": CapFactsCfg,
+}
+
+// NotServedKinds are the kinds the writer can record that the reader must never serve, each with the reason. A line of such a kind is
+// skipped and counted as not served, never decoded and never counted as damaged. qtext is the scrubbed statement text of the busiest query
+// hashes: it is written to its own file (TextSamplePath), the pull plan refuses that file, and no chart, AI tool or command reads it. Should a
+// qtext line ever turn up in a numbers file, it is still not decoded, so statement text can never reach a chart line or a row.
+var NotServedKinds = map[string]string{
+	qtextKind: "scrubbed statement text: kept on the server, never served",
+}
+
+// WrittenKinds lists every kind the writer can put on a sample line, sorted: the Standard samplers and every registered extra, the text
+// sampler included. The reader's guard test walks it, so a new kind is either read back (SampleKinds) or named in NotServedKinds.
+func WrittenKinds() []string {
+	seen := map[string]bool{}
+	registryMu.Lock()
+	for _, e := range registry {
+		seen[e.kind] = true
+	}
+	registryMu.Unlock()
+	extraMu.Lock()
+	for _, e := range extraRegistry {
+		seen[e.kind] = true
+	}
+	extraMu.Unlock()
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ValidQHash checks the fixed fingerprints, including recordings that predate

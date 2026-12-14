@@ -173,6 +173,7 @@ func ReadSQLWindow(ctx context.Context, src blackbox.Source, opt SQLWindowOption
 		r.Missing += rep.Missing
 		r.Dropped += rep.Dropped
 		r.Corrupt += rep.Corrupt
+		r.NotServed += rep.NotServed
 		r.Torn += rep.Torn
 		r.Newer = r.Newer || rep.Newer
 		r.Locked = r.Locked || rep.Locked
@@ -269,7 +270,7 @@ func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 			if b.want[SQLHealthGroup] {
 				b.addEvents(s)
 			}
-		case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr":
+		case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "factsdb":
 			b.addExtras(s, ext)
 		case "qhash":
 			if !b.want[SQLQhashGroup] {
@@ -279,6 +280,9 @@ func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 				rows = append(rows, SQLRow{T: s.T.UTC(), Group: SQLQhashGroup, Figures: figs})
 			}
 		default:
+			if s.Kind == "requests" && b.want["sqlDmv.blocking"] { // its head blockers and maintenance requests are the sqlDmv.blocking lines
+				b.addExtras(s, ext)
+			}
 			if !b.want[SQLGroup] {
 				continue
 			}

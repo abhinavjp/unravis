@@ -109,18 +109,24 @@ type ThisPC struct {
 	// MongoAcceptedRemote is set only when the saved Mongo connection is a pinned other server (BL-1040).
 	MongoAcceptedRemote *MongoAcceptedRemote `json:"mongoAcceptedRemote,omitempty"`
 	Installed           bool                 `json:"installed"`
-	SQLInstalled        bool                 `json:"sqlInstalled"`
-	SQLRunning          bool                 `json:"sqlRunning"`
-	SQLShowGrant        bool                 `json:"sqlShowGrant"`
-	RedisState          string               `json:"redisState"`
-	RedisSay            string               `json:"redisSay"`
-	RedisShowScript     bool                 `json:"redisShowScript"`
-	RedisLastOK         *time.Time           `json:"redisLastOK"`
-	MongoState          string               `json:"mongoState"`
-	MongoSay            string               `json:"mongoSay"`
-	MongoShowScript     bool                 `json:"mongoShowScript"`
-	MongoLastOK         *time.Time           `json:"mongoLastOK"`
-	Settings            *Settings            `json:"settings"`
+	Running             bool                 `json:"running"`
+	// Folder, Port and Bind are what the installed recorder runs with (GAP-31): the status answer shows them as the recorder service's
+	// facts, with the folder cut to its last name and drive letter (never the full path).
+	Folder          string     `json:"folder"`
+	Port            int        `json:"port"`
+	Bind            string     `json:"bind"`
+	SQLInstalled    bool       `json:"sqlInstalled"`
+	SQLRunning      bool       `json:"sqlRunning"`
+	SQLShowGrant    bool       `json:"sqlShowGrant"`
+	RedisState      string     `json:"redisState"`
+	RedisSay        string     `json:"redisSay"`
+	RedisShowScript bool       `json:"redisShowScript"`
+	RedisLastOK     *time.Time `json:"redisLastOK"`
+	MongoState      string     `json:"mongoState"`
+	MongoSay        string     `json:"mongoSay"`
+	MongoShowScript bool       `json:"mongoShowScript"`
+	MongoLastOK     *time.Time `json:"mongoLastOK"`
+	Settings        *Settings  `json:"settings"`
 }
 
 // Settings is what the installed recorder runs with, cut to what the cards show.

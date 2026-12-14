@@ -64,6 +64,8 @@ type bbDash struct {
 	restarting map[string]any
 	// mongoRemote (BL-1040), when set, is the this-PC mongoAcceptedRemote object.
 	mongoRemote map[string]any
+	// pcExtra (GAP-31), when set, is merged into the this-PC block.
+	pcExtra map[string]any
 }
 
 func newBBDash() *bbDash {
@@ -123,6 +125,9 @@ func (d *bbDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if d.mongoRemote != nil {
 			pc["mongoAcceptedRemote"] = d.mongoRemote
+		}
+		for k, v := range d.pcExtra {
+			pc[k] = v
 		}
 		if len(pc) > 0 {
 			list["thisPc"] = pc

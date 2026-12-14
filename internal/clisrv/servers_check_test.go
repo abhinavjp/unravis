@@ -59,7 +59,7 @@ func TestMCPServersCheckOverTheRealDashboardHandler(t *testing.T) {
 	if edited == string(body) {
 		t.Fatalf("no outcome field to edit in %s", body)
 	}
-	if werr := os.WriteFile(env.auditPath, []byte(edited), 0o600); werr != nil {
+	if werr := os.WriteFile(env.auditPath, []byte(edited), 0o600); werr != nil { //nolint:gosec // a test file in the test's own temp directory
 		t.Fatal(werr)
 	}
 	out, err = mcpCall(t, b, "servers_check", `{"check":"audit"}`)

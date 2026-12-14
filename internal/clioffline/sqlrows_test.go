@@ -85,3 +85,41 @@ func TestSQLGroupNamesAreTheThreeOfTheChart(t *testing.T) {
 		t.Errorf("%s", all)
 	}
 }
+
+// The ops reader gives the head blockers and maintenance requests of bb:requests as the sqlDmv.blocking row and the database options of
+// bb:factsdb as the sqlDmv.dbOptions row, only when those groups are asked for; the plain sqlDmv row keeps its own figures only.
+func TestSQLRowsBlockingAndDBOptions(t *testing.T) {
+	sid, hash, pct := uint32(52), "0x00AB00CD00EF0011", 10.0
+	samples := []blackbox.SQLSample{
+		{T: sqlRowsT0, Kind: "requests", Requests: []bbsql.Requests{
+			{WaitType: "LCK_M_X", Tasks: 2, Blocked: 2, HeadBlockers: 1, MaxBlockMs: 700, HeadSessionID: &sid, HeadQueryHash: &hash},
+			{WaitType: "BACKUPIO", Tasks: 1, MaintOps: 1, MaintMaxPct: &pct},
+		}},
+		{T: sqlRowsT0, Kind: "factsdb", FactsDB: []bbsql.FactsDB{{DatabaseID: 5, Recovery: 1, PageVerify: 2, QueryStore: 1, AutoCreate: 1, AutoUpdate: 1}}},
+	}
+	rows := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{SQLGroup, "sqlDmv.blocking", "sqlDmv.dbOptions"}).Add(samples)
+	by := map[string]map[string]float64{}
+	for _, r := range rows {
+		by[r.Group] = r.Figures
+	}
+	if by["sqlDmv.blocking"]["headBlocker.s52_"+hash+".maxBlockMs"] != 700 || by["sqlDmv.blocking"]["maint.ops"] != 1 || by["sqlDmv.blocking"]["maint.maxPct"] != 10 {
+		t.Errorf("blocking row = %v", by["sqlDmv.blocking"])
+	}
+	if by["sqlDmv.dbOptions"]["factsDb.queryStoreOn"] != 1 || by["sqlDmv.dbOptions"]["factsDb.db5.queryStore"] != 1 {
+		t.Errorf("dbOptions row = %v", by["sqlDmv.dbOptions"])
+	}
+	for k := range by[SQLGroup] {
+		if blackbox.SQLExtraSelectorOf(k) != "" {
+			t.Errorf("the plain row holds the extra figure %s", k)
+		}
+	}
+	if by[SQLGroup]["requests.tasks"] != 3 {
+		t.Errorf("plain row = %v", by[SQLGroup])
+	}
+	plain := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{SQLGroup}).Add(samples)
+	for _, r := range plain {
+		if r.Group != SQLGroup {
+			t.Errorf("a plain read gave the row %s", r.Group)
+		}
+	}
+}

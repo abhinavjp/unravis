@@ -162,7 +162,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},
@@ -244,10 +244,12 @@ var toolShapes = map[string]shape{
 		hint:      "fewer runs cannot be returned: the newest 50 are kept",
 	},
 	"cases_show": {
-		rows:      "history",
-		untrusted: []string{"title", "history[].kind"},
-		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
-		hint:      "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
+		rows: "history",
+		untrusted: []string{"title", "history[].kind", "sourceTags[].kind", "sourceTags[].label", "sourceTags[].env", "sourceTags[].portal", "sourceTags[].api", "sourceTags[].classification",
+			"importList[].importer", "importList[].fileName", "importList[].hostLabel", "importList[].tzRule", "importList[].knownGaps[]", "importList[].status", "importList[].reason",
+			"importList[].quality.sourceVersion", "importList[].quality.threshold", "importList[].quality.sampling", "importList[].quality.timezoneRule", "environmentNames[]", "sampler.stopReason"},
+		stable: []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
+		hint:   "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
 	},
 	"audit_get_source_coverage": {
 		rows:      "schemaFields",

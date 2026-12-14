@@ -471,3 +471,43 @@ func TestDumpsUnchangedFoldersSkipRescan(t *testing.T) {
 		t.Fatal("a recent dump must not be skipped")
 	}
 }
+
+// WO04-F03: a dump that lands while the scan runs (after the folder was read) must not be hidden for an hour. The
+// folder times kept for the skip are read before the scan, so the next round sees the folder moved and scans again.
+func TestDumpsArrivingDuringTheScanAreNotSkipped(t *testing.T) {
+	root := t.TempDir()
+	old := time.Now().Add(-48 * time.Hour)
+	writeDump(t, filepath.Join(root, "a.exe.1.dmp"), []byte("x"), old)
+	if err := os.Chtimes(root, old, old); err != nil {
+		t.Fatal(err)
+	}
+	scans := 0
+	g := &dumpsGroup{roots: []string{root}, scanDirs: func(r []string) ([]DumpEntry, DumpScanStatus, []string) {
+		scans++
+		entries, st, dirs := scanDumps(r)
+		if scans == 1 {
+			// The folder was read; now a dump arrives (an old crash copied in, so nothing forces a scan by its age).
+			writeDump(t, filepath.Join(root, "b.exe.2.dmp"), []byte("yy"), old)
+			later := old.Add(time.Hour)
+			if err := os.Chtimes(root, later, later); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return entries, st, dirs
+	}}
+	now := time.Now()
+	if _, err := g.Collect(now, 1); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := g.Collect(now.Add(dumpsEvery), 1)
+	if scans != 2 {
+		t.Fatalf("the folder changed during the scan but the next round was skipped (%d scan(s))", scans)
+	}
+	if n := len(got.(*DumpsGroup).Dumps); n != 2 {
+		t.Fatalf("dumps = %d, want 2", n)
+	}
+	_, _ = g.Collect(now.Add(2*dumpsEvery), 1)
+	if scans != 2 {
+		t.Fatalf("an unchanged folder was scanned again: %d scans", scans)
+	}
+}

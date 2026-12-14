@@ -47,10 +47,10 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 		"SAMPLES is how many measurements it holds; LAST SAMPLE is the time of the newest one (UTC); GAPS is how many breaks the recording has; FREE % is the free space left for the recording. " +
 		"A column with nothing to show is left out. With no Blackbox saved it says so and exits 0. " +
 		"Under the rows, for each Blackbox: its headline (the one line over the cards), then one row per card: CARD is its name, STATE the word the window shows on it, NEEDS YOU says yes when it waits for you, and WHAT IT MEANS says what is wrong and what to do. " +
-		"Then, for a card that a script fixes, its steps and the command to run. A card the recorder cannot tell says so. " +
+		"Then, for a card that a script fixes, its steps and the command to run. A card the recorder cannot tell says so. For the Blackbox on this PC, while a recorder is installed, a line above its cards says what the recorder service is and runs with: the service name, whether it runs, the port and listen address, and the folder it records into by its last name and drive letter (never the full path); with -o json it is the recorder object (serviceName, running, port, bind, folderName, folderDrive). " +
 		"While the app is restarting the recorder on this PC after a change, the first line says: Applying your change: the recorder is restarting (since HH:MM:SS). With -o json the answer carries a restarting object (since, reason, waitingForWindows, elapsedSeconds, graceSeconds); it is left out otherwise. " +
 		"When the recorder on this PC reads another server's MongoDB (you accepted the other-server warning), a line above the table says: This PC reads HOST:PORT over the network (encryption: MODE). Accepted on YYYY-MM-DD. With -o json the answer carries a mongoAcceptedRemote object (address, tlsMode, acceptedAt); the date and mode are left out when this app cannot tell them, and the whole object is left out for a local MongoDB. It never holds a login. " +
-		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, headline and cards, and restarting and mongoAcceptedRemote when set)." +
+		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, recorder (this PC only), headline and cards, and restarting and mongoAcceptedRemote when set)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --area sql\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json\n  unravis blackbox status --host UK-WEB-01",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
 	table: blackboxStatusTable}
@@ -75,7 +75,7 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		bbExits + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
-		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
+		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
 	table: blackboxSeriesTable}
 
 var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T --end T [--id ID | --host NAME]", short: "Event counts, crash dumps, gaps and markers of one Blackbox over a window (a live read)",
@@ -185,6 +185,15 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 			} `json:"facts"`
 			Headline *bbHeadline `json:"headline"`
 			Cards    []bbCard    `json:"cards"`
+			// Recorder is the recorder service on this PC (GAP-31).
+			Recorder *struct {
+				ServiceName string `json:"serviceName"`
+				Running     bool   `json:"running"`
+				Port        int    `json:"port"`
+				Bind        string `json:"bind"`
+				FolderName  string `json:"folderName"`
+				FolderDrive string `json:"folderDrive"`
+			} `json:"recorder"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Items == nil {
@@ -236,6 +245,14 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	for _, it := range d.Items {
+		if r := it.Recorder; r != nil {
+			if err := writeLine(w, ""); err != nil {
+				return err
+			}
+			if err := writeLine(w, bbRecorderLine(it.Name, r.ServiceName, r.Running, r.Port, r.Bind, r.FolderName, r.FolderDrive)); err != nil {
+				return err
+			}
+		}
 		if it.Headline == nil && len(it.Cards) == 0 {
 			continue
 		}
@@ -244,6 +261,29 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 		}
 	}
 	return nil
+}
+
+// bbRecorderLine is the one line that says what the recorder service on this PC is and runs with (GAP-31), in words: the service name, whether it
+// runs, the port and listen address, and the folder it records into by its last name and drive letter (never the full path).
+func bbRecorderLine(name, service string, running bool, port int, bind, folder, drive string) string {
+	state := "not running"
+	if running {
+		state = "running"
+	}
+	line := name + ": recorder service " + service + " is " + state
+	if port > 0 {
+		line += ", listens on port " + itoa(port)
+		if bind != "" {
+			line += " at " + bind
+		}
+	}
+	switch {
+	case folder != "" && drive != "":
+		line += ", records into the folder " + folder + " on drive " + drive
+	case folder != "":
+		line += ", records into the folder " + folder
+	}
+	return line + "."
 }
 
 // bbHeadline and bbCard are the Open status of one Blackbox as the tool answers it (BBCK-8).
