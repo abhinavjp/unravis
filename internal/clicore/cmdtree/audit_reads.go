@@ -41,7 +41,8 @@ type readSpec struct {
 	example  string
 	flags    []fieldFlag
 	table    func(w io.Writer, data json.RawMessage) error
-	page     int // with -o jsonl: the page size when none is given (the most the tool takes); 0 means the command has no JSON Lines form
+	fixed    map[string]any // arguments the verb itself names (the check of a tool that has several), merged into the request, also one from --request
+	page     int            // with -o jsonl: the page size when none is given (the most the tool takes); 0 means the command has no JSON Lines form
 }
 
 const (
@@ -234,6 +235,17 @@ func (sp readSpec) command(st *state) *cobra.Command {
 			a, err := st.requestOr(c, fields, func() (json.RawMessage, error) { return sp.build(c, v) })
 			if err != nil {
 				return err
+			}
+			if len(sp.fixed) > 0 {
+				var m map[string]any
+				if json.Unmarshal(a, &m) == nil && m != nil {
+					for k, v := range sp.fixed {
+						m[k] = v
+					}
+					if b, merr := json.Marshal(m); merr == nil {
+						a = b
+					}
+				}
 			}
 			if st.mode == clicore.ModeJSONL {
 				return st.streamPages(sp.op, a, sp.page, sf)
