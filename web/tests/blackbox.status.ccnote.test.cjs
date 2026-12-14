@@ -17,9 +17,14 @@ function phoneBlock() {
   throw new Error('phone media block is not closed');
 }
 
-test('an empty .cc-note is hidden inside the phone block', () => {
-  assert.ok(src.includes('.cc-note:empty { display: none; }'));
-  assert.ok(phoneBlock().includes('.cc-note:empty { display: none; }'));
+test('an empty headline .cc-note stays a flex item like the prototype (no :empty rule), so the phone button is 8 px narrower (prototype :479, :502)', () => {
+  assert.ok(!src.includes('.cc-note:empty'));
+  assert.ok(phoneBlock().includes('.cc-note { position: static; display: block; width: auto;'));
+});
+
+test('form selects keep their content width (prototype has no min-width:0 for .fld select)', () => {
+  const d = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxStatusDetail.svelte'), 'utf8');
+  assert.match(d, /\.bb-status-pop \.fld select\) \{ max-width: 100%; min-width: auto; \}/);
 });
 
 test('a .cc-note with text still shows as before', () => {

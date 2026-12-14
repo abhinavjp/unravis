@@ -270,7 +270,7 @@
 :global(.bb-status-pop .r-acts) { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 :global(.bb-status-pop .bcap) { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 :global(.bb-status-pop .fld .showpw) { min-height: 44px; }
-:global(.bb-status-pop .fld select) { max-width: 100%; }
+:global(.bb-status-pop .fld select) { max-width: 100%; min-width: auto; } /* app.css `select { min-width: 0 }` removed: the prototype's select keeps its content width and grows the grid track (a long option makes it wider than the column at 390) */
 
 :global(.bb-status-pop) { width: min(980px, calc(100vw - 32px)); max-width: none; min-height: min(616px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; color: var(--text); font-size: 14px; line-height: 1.5; }
 :global(.bb-status-pop:not([open])) { display: none; }
