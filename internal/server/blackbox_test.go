@@ -73,21 +73,6 @@ func jb(v any) string {
 	return string(raw)
 }
 
-// requireWindowsBlackboxDefaults skips a test that installs, packs or updates a Blackbox with the default settings when this OS
-// does not take their Windows drive paths (D:\UnravisBlackbox, C:\inetpub\logs\LogFiles) as full paths: the server then refuses
-// every such request as invalid-config before the part the test checks. On Windows the test always runs.
-func requireWindowsBlackboxDefaults(t *testing.T) {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		return
-	}
-	cfg := blackbox.Default()
-	cfg.Name = "web-a"
-	if err := cfg.Validate(); err != nil {
-		t.Skipf("the default Blackbox settings use Windows drive paths, which this OS does not accept as full paths: %v", err)
-	}
-}
-
 // newBBEnv builds the server. mod can change the deps (drop the helper, say).
 func newBBEnv(t *testing.T, mod func(*BlackboxDeps)) *bbEnv { return newBBEnvWith(t, mod) }
 
@@ -136,7 +121,27 @@ func bbRec(name string, mod func(*simRec)) *simBB {
 }
 
 func (b *bbEnv) post(path, body string) *httptest.ResponseRecorder {
-	return b.e.json(http.MethodPost, path, body)
+	return b.e.json(http.MethodPost, path, b.localFolders(path, body))
+}
+
+// localFolders puts a local temp folder and log folder at the front of a settings body off Windows, where
+// the default Windows drive paths are not full paths; a "folder" or "logPaths" the test sends comes later and wins.
+func (b *bbEnv) localFolders(path, body string) string {
+	switch path {
+	case "/api/blackbox/this-pc/install", "/api/blackbox/pack", "/api/blackbox/this-pc/apply", "/api/blackbox/validate":
+	default:
+		return body
+	}
+	trimmed := strings.TrimSpace(body)
+	if runtime.GOOS == "windows" || !strings.HasPrefix(trimmed, "{") {
+		return body
+	}
+	dir := b.t.TempDir()
+	front := strings.TrimSuffix(jb(map[string]any{"folder": filepath.Join(dir, "bb"), "logPaths": []string{filepath.Join(dir, "logs")}}), "}")
+	if rest := strings.TrimSpace(trimmed[1:]); rest != "}" {
+		front += ","
+	}
+	return front + trimmed[1:]
 }
 
 func (b *bbEnv) list() bbListAnswer {
@@ -657,7 +662,6 @@ func TestBlackboxCaseWarnings(t *testing.T) {
 
 // Clumsy-user case 5: removed from this PC while a case reads it.
 func TestBlackboxRemovedFromThisPCWhileACaseReadsIt(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	res := b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`)
 	if res.Code != http.StatusCreated {
@@ -695,7 +699,6 @@ func TestBlackboxRemovedFromThisPCWhileACaseReadsIt(t *testing.T) {
 /* ------------------------------------------------------------ this PC */
 
 func TestBlackboxInstallSealsTheKeyAndNeverReturnsIt(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	res := b.post("/api/blackbox/this-pc/install", `{"name":"web-a","port":7790}`)
 	if res.Code != http.StatusCreated {
@@ -741,7 +744,6 @@ func TestBlackboxInstallSealsTheKeyAndNeverReturnsIt(t *testing.T) {
 }
 
 func TestBlackboxInstallOverAnEntryAddedByHand(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	b.world.put("http://127.0.0.1:7788", bbRec("web-a", func(r *simRec) { r.Key = "ubk-old-hand-added" }))
 	hand := b.mustAdd("http://127.0.0.1:7788", "ubk-old-hand-added")
@@ -761,7 +763,6 @@ func TestBlackboxInstallOverAnEntryAddedByHand(t *testing.T) {
 }
 
 func TestBlackboxThisPCActions(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`)
 	items := b.list().Items
@@ -821,7 +822,6 @@ func TestBlackboxThisPCActions(t *testing.T) {
 }
 
 func TestBlackboxThisPCFailureWords(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	cases := []struct {
 		err    error
@@ -849,7 +849,6 @@ func TestBlackboxThisPCFailureWords(t *testing.T) {
 }
 
 func TestBlackboxThisPCUnmappedReasonSaysItsCause(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	b.pc.failNext = &blackbox.ThisPCError{Reason: "other", Message: "Windows could not start the Blackbox program: file not found."}
 	f := bbFail(t, b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`), http.StatusUnprocessableEntity, "other")
@@ -859,7 +858,6 @@ func TestBlackboxThisPCUnmappedReasonSaysItsCause(t *testing.T) {
 }
 
 func TestBlackboxOnePCChangeAtATime(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`)
 	b.pc.entered = make(chan struct{}, 1)
@@ -892,7 +890,6 @@ func TestBlackboxOnePCChangeAtATime(t *testing.T) {
 }
 
 func TestBlackboxWithoutAHelperOrWithoutTheHub(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, func(d *BlackboxDeps) { d.ThisPC = nil; d.Program = nil })
 	for _, p := range []string{"install", "start", "stop", "apply", "remove", "snapshot", "update"} {
 		bbFail(t, b.post("/api/blackbox/this-pc/"+p, `{"name":"web-a"}`), http.StatusServiceUnavailable, "no-helper")
@@ -926,7 +923,6 @@ func TestBlackboxRoutesRefuseTheWrongMethod(t *testing.T) {
 /* ------------------------------------------------------------- the pack */
 
 func TestBlackboxPackHasNoReadKey(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	res := b.post("/api/blackbox/pack", `{"name":"web-b","port":7791}`)
 	if res.Code != http.StatusOK {
@@ -1110,7 +1106,6 @@ func TestBlackboxClumsyRepeatsAreAnswered(t *testing.T) {
 // Show or Copy (A33, wireframe 65). It is never in the list, a check, a failure or the
 // sealed file, and a typed-URL entry never gives its key back.
 func TestBlackboxRevealKeyOnlyForThisPC(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	res := b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`)
 	if res.Code != http.StatusCreated {
@@ -1172,7 +1167,6 @@ func TestBlackboxRevealKeyRefusedForTypedEntryAndUnknownId(t *testing.T) {
 // A garbage Listens on address and a system folder are refused in plain words on
 // every route that checks the settings, with no file or field name in the sentence.
 func TestBlackboxBadSettingsAreRefusedInPlainWords(t *testing.T) {
-	requireWindowsBlackboxDefaults(t)
 	b := newBBEnv(t, nil)
 	bodies := map[string]string{
 		"bind":   `{"name":"web-b","bind":"not an address !!"}`,
@@ -1180,13 +1174,15 @@ func TestBlackboxBadSettingsAreRefusedInPlainWords(t *testing.T) {
 	}
 	for _, route := range []string{"/api/blackbox/validate", "/api/blackbox/pack", "/api/blackbox/this-pc/apply", "/api/blackbox/this-pc/install"} {
 		for label, body := range bodies {
-			if label == "folder" && runtime.GOOS != "windows" {
-				continue
-			}
-			f := bbFail(t, b.post(route, body), http.StatusUnprocessableEntity, blackbox.ReasonInvalid)
-			if f.What == "" || strings.Contains(f.What, "blackbox.json") || strings.Contains(f.What, `"`) {
-				t.Errorf("%s %s: what = %q", route, label, f.What)
-			}
+			t.Run(route+" "+label, func(t *testing.T) {
+				if label == "folder" && runtime.GOOS != "windows" {
+					t.Skip(`C:\Windows\System32 is a Windows path; other systems do not take it as a full path, so it is refused for another reason`)
+				}
+				f := bbFail(t, b.post(route, body), http.StatusUnprocessableEntity, blackbox.ReasonInvalid)
+				if f.What == "" || strings.Contains(f.What, "blackbox.json") || strings.Contains(f.What, `"`) {
+					t.Errorf("what = %q", f.What)
+				}
+			})
 		}
 	}
 	if len(b.list().Items) != 0 {
