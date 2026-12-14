@@ -163,3 +163,16 @@ func TestRedactorEchoedKeyLinesStayHidden(t *testing.T) {
 		t.Errorf("a no-break space line should end the block, got %q", got)
 	}
 }
+
+// WO16-F02: a hidden name whose lower case is shorter in bytes (the Kelvin sign K lowers to an ASCII k) must not run the cut past
+// the end of the line (it panicked with "slice bounds out of range").
+func TestRedactorNameWithShorterLowerCase(t *testing.T) {
+	r := NewRedactor("Kate")
+	got := r.Line("build by kate done")
+	if got != "build by <name> done" {
+		t.Fatalf("got %q, want the name hidden", got)
+	}
+	if got := r.Line("kate"); got != "<name>" {
+		t.Fatalf("a line that is only the name: got %q", got)
+	}
+}

@@ -152,7 +152,9 @@ func replaceFold(s, sub, with string) string {
 			break
 		}
 		i += from
-		end := i + len(sub)
+		// The match is lsub long in ls (and so in s, which has the same length): sub itself can be longer or shorter once
+		// lowered (the Kelvin sign K is three bytes, its lower case k one), and an end taken from sub ran past the text.
+		end := i + len(lsub)
 		// Only a whole word: "abhinav" is hidden, the "abhinav" inside the repository name "abhinavjp" is not.
 		if (i > 0 && alnum(ls[i-1])) || (end < len(ls) && alnum(ls[end])) {
 			from = i + 1
