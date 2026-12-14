@@ -1307,7 +1307,7 @@ func (h *handler) srvJobFile(w http.ResponseWriter, r *http.Request, arg string)
 	}
 	path := filepath.Join(h.servers.deps.StagingRoot, server, job, name)
 	info, err := os.Lstat(path) //nolint:gosec // name checked above: no separators, no dot prefix
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || !listedName(runtime.GOOS, filepath.Dir(path), name) {
 		http.NotFound(w, r)
 		return
 	}
@@ -1332,6 +1332,25 @@ func windowsAliasName(goos, name string) bool {
 		return false
 	}
 	return strings.Contains(name, ":") || strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ")
+}
+
+// listedName is true when name is the real name of an entry in dir (case aside, as Windows compares names). On Windows a file opens by its
+// 8.3 short name too ("U_EX1L~1.PAR" opens u_ex1.log.part), which no suffix rule sees, so only a name the folder lists is served. Off
+// Windows a name opens only as itself, so nothing is read. goos is runtime.GOOS; a parameter so the rule is tested anywhere.
+func listedName(goos, dir, name string) bool {
+	if goos != "windows" {
+		return true
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if strings.EqualFold(e.Name(), name) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasInternalSuffix is true for the job's own bookkeeping files, which are never served as pulled files.
