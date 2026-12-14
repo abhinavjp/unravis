@@ -1,6 +1,6 @@
 import { test, expect, type Locator } from '../support/fixtures';
 import { SIZES, STATUS_CARDS, STATUS_DATA, card, openArea, openStatus, toOverview, statusDialog, statusClose, stubCardStates, stubWorld, thisPcOf, wholeDialog } from '../support/bbStatus';
-import { extraIds, stubRecord, stubKeepSettings } from '../support/bbPicker';
+import { extraIds, stubRecord, stubKeepSettings, openList } from '../support/bbPicker';
 import { goHome } from '../support/ui';
 
 const OK = { ok: true, reasonCode: 'ok', plain: 'It works.' };
@@ -159,6 +159,7 @@ for (const size of SIZES) {
       await expect(editor.getByLabel('Password', { exact: true })).toHaveCount(0);
       await editor.locator('[data-key="save"]').click();
       const choice = editor.locator('[data-record-pick="sql"]');
+      await openList(choice);
       await expect(choice.locator(`[data-tick="${extra}"]`)).toBeChecked();
       // BL-1089, approved by nachi 13 Dec 2026 18:39 UTC (BL1089-PROTO A, build the prototype as shown; SQL-OTHER A: "Save this connection
       // for next time is ticked at the start"). The prototype's saveRow('sql') shows that tick for Windows sign-in too, so a passing

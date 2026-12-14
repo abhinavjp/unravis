@@ -4,6 +4,7 @@
   import type { PickAction, Tie } from '../lib/blackboxPicker';
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
+  import { capList } from '../lib/blackboxListFolds.svelte';
   import { DEFAULT_LEVEL, LEVELS, LV, levelLabel, levelOf } from '../lib/blackboxLevels';
 
   let { catalog, area, selection, held, tie, onAction, onConsent, extra, counters, counterLines, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '' }: {
@@ -193,8 +194,12 @@
       </div>
     </div>
     <p class="hint">{T.sqlRights}</p>
-    {#each groups as group (group.id)}
-      <div class="wz-list"><h5 class="wz-h3">{group.label}</h5>{#each group.rows as item (item.id)}{@render row(item)}{/each}</div>
+    {#each groups as group, i (group.id)}
+      {@const n = group.rows.filter(on).length}
+      <details class="cap-grp" data-cl="{area}.{i}" open={!!capList[area + '.' + i]}>
+        <summary onclick={(e) => { capList[area + '.' + i] = !(e.currentTarget.parentElement as HTMLDetailsElement).open; }}>{group.label} <span class="chip" data-chip="g{i}">{T.groupOn(n, group.rows.length)}</span></summary>
+        <div class="wz-list">{#each group.rows as item (item.id)}{@render row(item)}{/each}</div>
+      </details>
     {/each}
   </div>
 {:else}

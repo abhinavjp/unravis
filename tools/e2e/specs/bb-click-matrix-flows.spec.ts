@@ -3,7 +3,7 @@ import { test, expect } from '../support/fixtures';
 import type { Locator } from '@playwright/test';
 import { goHome, openCase } from '../support/ui';
 import { openStatus as openStatusAtWidth, SIZES, statusClose, openArea } from '../support/bbStatus';
-import { OTHER_POINT, PICK_AREAS, stubRecord, type Area, type RecordWorld } from '../support/bbPicker';
+import { OTHER_POINT, PICK_AREAS, stubRecord, openList, type Area, type RecordWorld } from '../support/bbPicker';
 import {
   type Kind, KINDS, WORD, LIVE, BOXES, PICK_BUTTONS, answer, patchBlackbox, openStatus, sticker, tagKeys, snapshot,
   classify, commonProblems, editorProblems, runCell, keep, matrixTest, matrixCell, savedSql, savedMongo,
@@ -94,6 +94,7 @@ for (const size of SIZES) {
             } else {
               const picker = panel.locator('[data-record-picker]');
               await expect(picker).toBeVisible();
+              await openList(picker);
               if (area === 'sql') await picker.locator('[data-figures="counters"] summary').click();
               const tick = picker.locator(`[data-tick="${DRAFT_TICK[area]}"]`);
               await tick.setChecked(!(await tick.isChecked()));

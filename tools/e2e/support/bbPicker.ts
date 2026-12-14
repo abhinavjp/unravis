@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 // Shared by the blackbox-status-picker-*.spec.ts flow specs (BBCK-1, BBCK-2, BBCK-6). The What to record catalog comes from the real
 // GET /api/blackbox/items of the demo app. The record route (what is recorded now, and a save) is stubbed with a small model of the
@@ -93,4 +93,15 @@ export async function stubKeepSettings(page: Page) {
     await route.fulfill({ json: { ok: true, restarted: true } });
   });
   return saves;
+}
+
+/**
+ * BL-1089 (prototype recBody, line 1070): the list of items sits behind the disclosure "Pick items one by one", open on its own only for Custom.
+ * Open it by its exact name when it is closed, then check it is open. Safe to call twice (it only presses a closed one).
+ */
+export async function openList(scope: Locator): Promise<void> {
+  const list = scope.locator('details.cap-list');
+  await expect(list).toBeVisible();
+  if ((await list.getAttribute('open')) === null) await list.locator(':scope > summary').click();
+  await expect(list).toHaveJSProperty('open', true);
 }

@@ -1,6 +1,6 @@
 import { test, expect } from '../support/fixtures';
 import { SIZES, TYPED, openStatus, stubWorld, wholeDialog, openArea } from '../support/bbStatus';
-import { SECRET_WORDS, countBeyond, extraIds, stubRecord } from '../support/bbPicker';
+import { SECRET_WORDS, countBeyond, extraIds, stubRecord, openList } from '../support/bbPicker';
 
 // BBCK-1, BBCK-2: the What to record panel of SQL Server on the Open status screen. The checks list comes from the real items route of the
 // demo app; what is recorded now and a save go through a stand-in record route, so no real recorder setting is written. Nothing typed is a password.
@@ -19,6 +19,7 @@ for (const size of SIZES) {
       await panel.locator(':scope > summary').click();
       const picker = panel.locator('[data-record-picker="sql"]');
       await expect(picker).toBeVisible();
+      await openList(picker);
       return { rec, pop, panel, picker };
     }
 
@@ -152,6 +153,7 @@ for (const size of SIZES) {
       const seam = dlg.locator('[data-record-pick="sql"]');
       await expect(seam).toBeVisible();
       await expect(seam.locator('[data-record-picker="sql"]')).toBeVisible();
+      await openList(seam);
       const [one] = extraIds('sql', 'standard');
       await seam.locator(`[data-tick="${one}"]`).check();
       await dlg.locator('[data-key="done"]').click();
@@ -183,6 +185,7 @@ for (const size of SIZES) {
       await dlg.locator('[data-key="save"]').click();
       const seam = dlg.locator('[data-record-pick="sql"]');
       await expect(seam).toBeVisible();
+      await openList(seam);
       await seam.locator(`[data-tick="${extraIds('sql', 'standard')[0]}"]`).check();
       await dlg.locator('[data-key="done"]').click();
       await dlg.locator('[data-act="ask-discard"]').click();
