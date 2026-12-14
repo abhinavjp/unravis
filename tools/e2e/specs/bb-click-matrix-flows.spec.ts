@@ -208,11 +208,14 @@ for (const kind of ['sql', 'redis'] as Kind[]) {
         const before = asked.length;
         const btn = box.locator('[data-bbmx="' + n + '"]');
         const locked = await btn.isDisabled();
-        if (!locked) await btn.click({ timeout: 5000 }).catch(() => undefined);
+        // A press that cannot happen (covered, hidden, detached) is a finding: the button was not pressed, so nothing after it may count as judged.
+        let pressFailed = '';
+        if (!locked) await btn.click({ timeout: 5000 }).catch((e: Error) => { pressFailed = String(e?.message ?? e).split('\n')[0]; });
         await page.waitForTimeout(300);
         const s = await snapshot(page, kind);
         const wizardUp = await pop.locator('h2').first().isVisible().catch(() => false);
         const problems = commonProblems({ ...s, popUp: true }, { editors0: s0.editor ? [kind, ...s0.others] : s0.others, page, label: '', kind, hash0: s0.hash, drawers0: s0.drawers, popWasUp: false, asked, startUrl: '' });
+        if (pressFailed) problems.push('the press itself failed: ' + pressFailed);
         if (!wizardUp) problems.push('the wizard was left or covered by the press');
         if (s.editor) problems.push(...editorProblems(s, { editors0: s0.editor ? [kind, ...s0.others] : s0.others, page, label: '', kind, hash0: s0.hash, drawers0: s0.drawers, popWasUp: false, asked, startUrl: '' }));
         if (cls === 'check' && !locked && asked.length <= before) problems.push('no check request was sent');
