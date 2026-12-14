@@ -67,6 +67,8 @@ type Bridge struct {
 	sc *csLimit
 	// ct is the call trace tool's limit state (call_trace.go), shared per process for NewLocal bridges like sc.
 	ct *csLimit
+	// up is the update tool's limit state (update_status.go), shared per process for NewLocal bridges like ct.
+	up *csLimit
 	// op is the ops reader tools' limit state (ops.go), shared per process for NewLocal bridges like cs.
 	op *opLimit
 	// proven is set by New: the client's transport runs the session proof on
@@ -266,7 +268,7 @@ func checkSessionProcess(path string, record sessionRecord) error {
 }
 
 func newBridge(locate locator, client *http.Client, opts ...Option) *Bridge {
-	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}, cs: &csLimit{}, sc: &csLimit{}, ct: &csLimit{}, op: &opLimit{}}
+	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}, cs: &csLimit{}, sc: &csLimit{}, ct: &csLimit{}, up: &csLimit{}, op: &opLimit{}}
 	for _, opt := range opts {
 		opt(b)
 	}

@@ -350,9 +350,16 @@ func elections(raw bson.Raw) *float64 {
 // ParseOps reads a currentOp reply and keeps the MaxOps operations that have run longest. Each keeps its kind, a clipped
 // namespace, its opid, run time, waiting flag, plan word and yield count. The command, filter, query, application name,
 // message and client address of an operation are not read.
+//
+// CmdCurrentOp runs an aggregate with $currentOp, whose answer carries the operations in cursor.firstBatch; the older
+// currentOp command answers with inprog. Both shapes are read, so a live server's operations are never shown as none.
 func ParseOps(raw bson.Raw) []Op {
+	list := array(raw, "inprog")
+	if list == nil {
+		list = array(raw, "cursor", "firstBatch")
+	}
 	var ops []Op
-	for _, d := range docsOf(array(raw, "inprog"), maxOpsScan) {
+	for _, d := range docsOf(list, maxOpsScan) {
 		secs, _ := num(d, "secs_running")
 		op := Op{
 			Op:   word(str(d, "op"), opWords),

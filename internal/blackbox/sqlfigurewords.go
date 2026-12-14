@@ -136,6 +136,25 @@ var sqlFixedWords = map[string]string{
 	"perfDatabases.dataFileBytes":      "Size of the data files, in bytes, all databases together.",
 	"perfDatabases.logFileBytes":       "Size of the transaction log files, in bytes, all databases together.",
 	"perfDatabases.logUsedBytes":       "Log space in use, in bytes, all databases together.",
+
+	"maint.ops":    "Backups, restores and database checks (DBCC) running at that moment. No line means none was running, or the recorder is older than this reading.",
+	"maint.maxPct": "How far the furthest of those backups, restores or checks had got, in percent. No line means none reported its progress.",
+
+	"factsDb.databases":             "Databases on the server, from the daily facts the recorder reads once a day.",
+	"factsDb.queryStoreOn":          "Databases with Query Store on (the engine's own history of query plans and their speed).",
+	"factsDb.autoShrinkOn":          "Databases with auto-shrink on. Shrinking over and over fragments the files and slows the server; it is best off.",
+	"factsDb.autoCloseOn":           "Databases with auto-close on. Each one is closed when its last user leaves and opened again on the next, which is slow.",
+	"factsDb.rcsiOn":                "Databases where readers see the last committed rows instead of waiting for writers (read committed snapshot on).",
+	"factsDb.snapshotIsolationOn":   "Databases that allow snapshot isolation.",
+	"factsDb.readOnly":              "Databases that are read-only.",
+	"factsDb.encrypted":             "Databases encrypted on disk (transparent data encryption).",
+	"factsDb.notOnline":             "Databases that were not online (restoring, recovering, suspect, offline). Anything above 0 is worth a look.",
+	"factsDb.pageVerifyNotChecksum": "Databases that do not check pages with a checksum, so damage on disk can go unnoticed.",
+	"factsDb.autoCreateStatsOff":    "Databases that do not create statistics by themselves. Queries can then get poor plans.",
+	"factsDb.autoUpdateStatsOff":    "Databases that do not update statistics by themselves. Queries can then get poor plans.",
+	"factsDb.recoveryFull":          "Databases in the full recovery model (their log is kept until a log backup).",
+	"factsDb.recoveryBulkLogged":    "Databases in the bulk-logged recovery model.",
+	"factsDb.recoverySimple":        "Databases in the simple recovery model (no log backups, so no restore to a point in time).",
 }
 
 // sqlItemWords is the label of a line about one named thing, keyed "<family>.<field>"; the thing is added after it.
@@ -155,6 +174,12 @@ var sqlItemWords = map[string]string{
 	"agDetail.redoQueueBytes":      "Redo queue of this availability database, in bytes: changes received and not yet applied.",
 	"agDetail.sendRateBytesPerSec": "Slowest rate at which this database sends changes to another copy, in bytes a second. 0 beside a big queue means the copy is stalled; 0 beside an empty queue is normal.",
 	"agDetail.redoRateBytesPerSec": "Slowest rate at which a copy of this database applies changes, in bytes a second. 0 beside a big queue means it is stalled.",
+	"headBlocker.maxBlockMs":       "The longest block, in milliseconds, in the wait-type groups whose longest direct block this head blocker caused. A head blocker is the session at the front of a blocking chain; it is named by its session number and the query hash of what it ran, never by its text. Only the worst are drawn.",
+	"headBlocker.blockedTasks":     "Requests blocked at that moment in the wait-type groups this session headed. Drawn only when it was the one head blocker of each group.",
+	"factsDb.queryStore":           "1 when Query Store is on for this database, else 0. Only the databases with the riskiest options get lines of their own.",
+	"factsDb.autoShrink":           "1 when auto-shrink is on for this database, else 0.",
+	"factsDb.autoClose":            "1 when auto-close is on for this database, else 0.",
+	"factsDb.rcsi":                 "1 when readers see the last committed rows instead of waiting for writers in this database (read committed snapshot), else 0.",
 }
 
 // SQLLineLabel gives the plain-word label of a chart key of the SQL extras ("sqlDmv.mem.processBytes" or the same without the prefix), or "" when
@@ -184,7 +209,7 @@ func SQLLineLabel(key string) string {
 // sqlItemName says what the second part of a key names, for the end of a label.
 func sqlItemName(family, item string) string {
 	switch family {
-	case "perfDatabases", "agDetail":
+	case "perfDatabases", "agDetail", "factsDb":
 		if strings.HasPrefix(item, "db") && len(item) > 2 {
 			return "database " + item[2:]
 		}
@@ -196,6 +221,14 @@ func sqlItemName(family, item string) string {
 		return "clerk " + item
 	case "latches":
 		return "latch class " + item
+	case "headBlocker":
+		if strings.HasPrefix(item, "s") {
+			session, hash, ok := strings.Cut(item[1:], "_")
+			if ok {
+				return "session " + session + ", query " + hash
+			}
+			return "session " + session + ", no running query"
+		}
 	}
 	return item
 }
@@ -208,6 +241,6 @@ const SQLExtraHelp = "Memory and pressure of the SQL Server service, read from w
 	"sqlDmv.pools (Resource Governor pools: memory used against target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), " +
 	"sqlDmv.agDetail (availability group send and redo queues and rates per database), " +
 	"sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection memory), " +
-	"sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store) and sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database). " +
+	"sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the longest block and the requests held up, and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store, auto-shrink, auto-close and the other options on, and those options for the riskiest databases by number; read once a day, so a short window often has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with sqlDmv.blocking. " +
 	"Counters that count things (batch requests, lock waits) give the count in each interval. " +
 	"They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get lines of their own."

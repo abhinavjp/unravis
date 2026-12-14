@@ -3,11 +3,11 @@
   "headline": "Read a case's health and file check",
   "highlights": [
     {
-      "label": "Case health and file check on the command line",
-      "text": "unravis cases health CASE lists the saved database health runs of a case with each check's plain summary, and unravis cases verify CASE says whether the case file check is idle, running, done or failed. The same two reads are an AI tool and a Code mode function. They only read: running a check stays in the app."
+      "label": "Case health and file check as reads",
+      "text": "The command line, AI tools and Code mode can now list the saved database health runs of a case with each check's plain summary, and say whether the case file check is idle, running, done or failed. They only read: running a check stays in the app."
     }
   ],
   "changes": [
-    "New: unravis cases health and unravis cases verify, the AI tool cases_health and the Code mode function unravis.cases_health."
+    "New: case health and case file check reads for the command line, AI tools and Code mode."
   ]
 }

@@ -15,7 +15,7 @@ Read this guide (audit_get_guide) first, then audit_list_sources (what sources e
 - What a saved case holds, and what the screens of a case show: cases_list, cases_show (sources, imported files, environments, the sampler), cases_lanes and cases_timeline (the Tracing paper, suspects and cross-source timeline), cases_health (saved database health runs, the case file check).
 - Which servers are saved, and what is in their log folders: servers_list, servers_browse, servers_plan (what a pull would copy); servers_check tests a server and checks the Servers audit log.
 - The same reads for a server where Unravis runs under Salt: ops_blackbox, ops_coverage, ops_case, ops_audit, ops_live (the signed one-shot reader; no app window needed).
-- Why Unravis itself misbehaves: logs_list, logs_tail, logs_search, diag_status, diag_bundle.
+- Why Unravis itself misbehaves: logs_list, logs_tail, logs_search, diag_status, diag_bundle. Whether this Unravis is behind the newest release: update_status.
 - blackbox_set_record and connections_forget only plan a change and write nothing. Nothing here installs, imports, deletes or saves a secret.
 
 ## What has no door yet

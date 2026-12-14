@@ -124,3 +124,81 @@ func TestFilesystemFailureIsNotSQLFailure(t *testing.T) {
 		t.Error("the healthy SQL connection was dropped by a filesystem fault")
 	}
 }
+
+// WO03-F01: one sample line can be larger than the 64 KiB repair chunk (512
+// databases of bb:factsdb, or 40 query texts of up to 4000 characters). Repair
+// must keep such a valid last line whole, and must still cut a torn tail that is
+// longer than the chunk instead of leaving it to be glued to the next record.
+func TestRepairKeepsLastLineLongerThanWindow(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
+	path := SamplePath(dir, now)
+	complete := `{"v":1,"t":"2026-03-04T12:00:00Z","kind":"waits","rows":null}`
+	big := `{"v":1,"t":"2026-03-04T12:00:00Z","kind":"factsdb","rows":"` + strings.Repeat("x", 3*repairWindow) + `"}`
+	want := complete + "\n" + big + "\n"
+	if err := os.WriteFile(path, []byte(want), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := repairTornTail(path); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path) //nolint:gosec // test reads its own temp file
+	if string(got) != want {
+		t.Fatalf("repair changed a file whose long last line is valid: %d bytes -> %d bytes", len(want), len(got))
+	}
+}
+
+func TestRepairCutsTornTailLongerThanWindow(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
+	path := SamplePath(dir, now)
+	complete := `{"v":1,"t":"2026-03-04T12:00:00Z","kind":"waits","rows":null}`
+	torn := `{"v":1,"kind":"factsdb","rows":"` + strings.Repeat("x", 2*repairWindow)
+	if err := os.WriteFile(path, []byte(complete+"\n"+torn), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := repairTornTail(path); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path) //nolint:gosec // test reads its own temp file
+	if string(got) != complete+"\n" {
+		t.Fatalf("a torn tail longer than the repair chunk was not cut: %d bytes left, want %d", len(got), len(complete)+1)
+	}
+	// A torn long line that ends in a newline is cut whole, at its own start.
+	if err := os.WriteFile(path, []byte(complete+"\n"+torn+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := repairTornTail(path); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = os.ReadFile(path) //nolint:gosec // test reads its own temp file
+	if string(got) != complete+"\n" {
+		t.Fatalf("an invalid long last line was not cut at its start: %d bytes left, want %d", len(got), len(complete)+1)
+	}
+}
+
+func TestRepairLeavesLineBeyondScanBound(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
+	path := SamplePath(dir, now)
+	// Without a final newline, and with one: an invalid line longer than the scan bound is left whole, never cut mid-record
+	// (develop cut the newline-ended case at its 64 KiB window).
+	for _, data := range [][]byte{
+		[]byte("{}\n" + strings.Repeat("x", repairScanMax+10)),
+		[]byte("{}\n" + strings.Repeat("x", repairScanMax+10) + "\n"),
+	} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := repairTornTail(path); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Size() != int64(len(data)) {
+			t.Fatalf("repair guessed a boundary past its scan bound: size %d, want %d", info.Size(), len(data))
+		}
+	}
+}
