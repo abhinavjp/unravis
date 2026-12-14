@@ -125,9 +125,10 @@ async function wait() {
   const out = path.resolve(arg("out", path.join(os.tmpdir(), "hub-jobs")));
   const everySeconds = Number(arg("every", "20"));
   const maxSeconds = Number(arg("max", "3700"));
-  // A value that is not a positive number would poll the hub without a pause, or never stop.
-  if (!(everySeconds > 0 && Number.isFinite(everySeconds)) || !(maxSeconds > 0 && Number.isFinite(maxSeconds))) {
-    throw new Error("--every and --max must be positive numbers of seconds");
+  // A pause that is not a positive number would poll the hub without a pause, and a limit that is not
+  // a number would never stop. --max 0 still polls once, as before.
+  if (!(everySeconds > 0 && Number.isFinite(everySeconds)) || !(maxSeconds >= 0 && Number.isFinite(maxSeconds))) {
+    throw new Error("--every must be a positive number of seconds and --max a number of seconds from 0");
   }
   const every = everySeconds * 1000;
   const limit = Date.now() + maxSeconds * 1000;
@@ -161,7 +162,7 @@ try {
   if (cmd === "lanes") await lanes();
   else if (cmd === "submit") await submit();
   else if (cmd === "wait") await wait();
-  else console.log("usage: hub-job.mjs lanes | submit ... | wait <id> [--out DIR]");
+  else console.log("usage: hub-job.mjs lanes | submit ... | wait <id> [--out DIR --every SECONDS --max SECONDS]");
 } catch (e) { console.error("error: " + e.message); process.exitCode = 1; }
 }
 
