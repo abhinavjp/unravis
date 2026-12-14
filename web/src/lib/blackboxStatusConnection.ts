@@ -41,12 +41,12 @@ export const sqlPrefill = (pc: ThisPc): Partial<ConnectionDraft> => {
 
 /**
  * The server a SQL form for an existing connection starts on: the server the card already uses, so Test and Save never ask for a name the card knows
- * (the approved prototype fills it on entry, its `sql-setup` state). Nothing is changed once a server, a pick or a login is there. This PC falls back to ".".
+ * (the approved prototype fills it on entry, its `sql-setup` state). Nothing is changed once a server, a pick or a login is there. This PC falls back to "." on the No access card (grant) only.
  * A brand-new "Set up SQL recording" form is not passed here: it starts empty.
  */
-export const sqlOpenDraft = (draft: ConnectionDraft, pc: Pick<ThisPc, 'sqlServer'>, thisPc: boolean): ConnectionDraft => {
+export const sqlOpenDraft = (draft: ConnectionDraft, pc: Pick<ThisPc, 'sqlServer'>, thisPc: boolean, grant = true): ConnectionDraft => {
   if (draft.server.trim() || draft.pick || draft.user.trim()) return draft;
-  const server = pc.sqlServer?.trim() || (thisPc ? '.' : '');
+  const server = pc.sqlServer?.trim() || (grant && thisPc ? '.' : '');
   return server ? { ...draft, server } : draft;
 };
 

@@ -6,14 +6,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const dialog = read('src/components/BlackboxStatusDialog.svelte');
+const connection = read('src/lib/blackboxStatusConnection.ts');
 const detail = read('src/components/BlackboxStatusDetail.svelte');
 const run = read('src/lib/blackboxStatusRun.svelte.ts');
 const guideCopy = read('src/lib/copy/blackboxGuideCopy.ts');
 const fixture = fs.readFileSync(path.join(__dirname, '..', '..', 'tools/prototypes/gates/blackbox-status/built-fixtures.mjs'), 'utf8');
 
-test('only the No access card pre-fills the SQL server; Change connection on a recording card opens empty', () => {
-  assert.ok(/if \(mode !== 'grant' \|\| runner\.mutation\) return;/.test(dialog));
+test('the SQL form pre-fills the known server: grant keeps the "." fallback, a recording card only a known server, new setup stays empty', () => {
+  assert.ok(/if \(mode === 'setup' \|\| runner\.mutation\) return;/.test(dialog));
+  assert.ok(/sqlOpenDraft\(runner\.drafts\.sql, pc, item\.thisPc, mode === 'grant'\)/.test(dialog));
   assert.ok(!/\['grant', 'ok', 'saved'\]/.test(dialog));
+  assert.ok(/\(grant && thisPc \? '\.' : ''\)/.test(connection));
+});
+
+test('sqlOpenDraft: recording card with a known server pre-fills it, without one stays empty', () => {
+  const src = connection.slice(connection.indexOf('export const sqlOpenDraft'), connection.indexOf('// BBC-01'));
+  const fn = new Function('return ' + src.replace('export const sqlOpenDraft =', '').replace(/\(draft: ConnectionDraft, pc: [^)]*\)[^=]*=>/, '(draft, pc, thisPc, grant = true) =>').replace(/;\s*$/, ''))();
+  const empty = { server: '', pick: '', user: '' };
+  assert.equal(fn(empty, { sqlServer: ' sql01 ' }, true, false).server, 'sql01');
+  assert.equal(fn(empty, { sqlServer: '' }, true, false), empty);
+  assert.equal(fn(empty, { sqlServer: '' }, true, true).server, '.');
+  assert.equal(fn({ ...empty, server: 'x' }, { sqlServer: 'sql01' }, true, false).server, 'x');
 });
 
 test('the permission refusal names the login like the prototype srvPerm', () => {

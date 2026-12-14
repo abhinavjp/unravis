@@ -39,6 +39,6 @@ test('a saved Redis connection says where it reads, also when a saved one was pi
 
 test('a SQL form on an existing connection starts on the server the card uses; a new one stays empty', () => {
   assert.ok(connection.includes('export const sqlOpenDraft'));
-  assert.ok(/mode !== 'grant' \|\| runner\.mutation/.test(dialog));
-  assert.ok(/pc\.sqlServer\?\.trim\(\) \|\| \(thisPc \? '\.' : ''\)/.test(connection));
+  assert.ok(/mode === 'setup' \|\| runner\.mutation/.test(dialog));
+  assert.ok(/pc\.sqlServer\?\.trim\(\) \|\| \(grant && thisPc \? '\.' : ''\)/.test(connection));
 });

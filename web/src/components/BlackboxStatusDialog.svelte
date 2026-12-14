@@ -78,6 +78,16 @@
   const rec = $derived(recorderMode(item, pc, session));
   /** The disk pause says why the recorder stopped (the prototype has no Find out why then), so the doctor is for the stops that do not say. */
   const reasonKnown = $derived(rec === 'disk');
+  /** The check was opened from the overview (Find out why) while SQL Server is what needs the person: Done continues with SQL Server, not back to the overview. */
+  let sqlAtEntry = $state(false); // read when the check opens: a fix can clear the SQL trouble while the check is still on screen
+  const fromOverviewSql = $derived(screen?.key === 'doctor-why' && sqlAtEntry);
+  function toSql() {
+    runner.clear({ password: true });
+    if (doctor.state.count > 1) void onRefresh();
+    nav = [...nav.slice(0, -1), screenFor('sql')];
+    resetScroll();
+    focus('#dt');
+  }
   const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
   const resultInForm = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
   const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
@@ -88,15 +98,15 @@
   const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '', sqlWho(sqlSignInView(pc, item.thisPc, session)) ?? FORM.recorderLogin) : undefined);
   const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
   const draft = $derived(db ? runner.drafts[db] : undefined);
-  // Only the No access card's "Change the whole connection" starts on the server the card uses (prototype `sqlOpen`, `g ? 'sql01'`); "Change connection" of a recording card and a new "Set up SQL recording" form start empty.
+  // The SQL form starts on the server the card uses (prototype `sqlOpen`: `r ? r.srv || '' : g ? 'sql01' : ''`): the No access card (".": This PC fallback) and a recording card's "Change connection" (known server only).
   let filledFor: Screen | undefined;
   $effect(() => {
     const s = screen;
     if (s?.view !== 'sql-setup' || filledFor === s) return;
     filledFor = s;
     untrack(() => {
-      if (mode !== 'grant' || runner.mutation) return;
-      const next = sqlOpenDraft(runner.drafts.sql, pc, item.thisPc);
+      if (mode === 'setup' || runner.mutation) return;
+      const next = sqlOpenDraft(runner.drafts.sql, pc, item.thisPc, mode === 'grant');
       if (next !== runner.drafts.sql) runner.drafts.sql = next;
     });
   });
@@ -353,8 +363,8 @@
   </div>
   <div class="pop-body" bind:this={body}>
     {#if screen && doctorOpen}
-      <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' ? 'sql' : 'status'}
-        onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(back)} onRecorder={() => navigate(screenFor('recorder'))}
+      <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' || fromOverviewSql ? 'sql' : 'status'}
+        onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(fromOverviewSql ? toSql : back)} onRecorder={() => navigate(screenFor('recorder'))}
         onSignIn={changeSignIn} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
     {:else if screen && card}
       {#key screen.id + ':' + screen.view}
@@ -386,7 +396,7 @@
         {/if}
       {/key}
     {:else}
-      <Overview {cards} onDoctor={canDoctor && trouble && !reasonKnown ? () => navigate(doctorScreen('doctor-why')) : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
+      <Overview {cards} onDoctor={canDoctor && trouble && !reasonKnown ? () => { sqlAtEntry = cards.some((c) => c.id === 'sql' && needsYou(c)); navigate(doctorScreen('doctor-why')); } : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
         restarting={!!restart} late={restart?.kind === 'late'} onCheckAgain={() => void checkAgain()} onOpen={(id) => navigate(screenFor(id))}
         {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
     {/if}

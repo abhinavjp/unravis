@@ -55,3 +55,8 @@ test('N1: phone rules match the prototype (summary touch targets :412,:417-418; 
   assert.doesNotMatch(detail, /\.fld select\) \{ box-sizing: border-box; width: 100%/);
   assert.match(overview, /dialog\.bb-status-pop\.pop \.card \.chip\) \{ min-height: auto; \}/);
 });
+
+test('Q1: the ticks of the save rows keep their size when the label wraps (flex: none, min-width: auto)', () => {
+  const d = fs.readFileSync(path.join(__dirname, '..', 'src/components/BlackboxStatusDetail.svelte'), 'utf8');
+  assert.ok(/:global\(\.bb-status-pop \.showpw input\[type="checkbox"\]\) \{ flex: none; min-width: auto; \}/.test(d));
+});
