@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/clicore"
+	"api-audit-explorer/internal/mcp"
 )
 
 // The case reads (spec 05 D10): `cases.list` and `cases.show` read the same routes the app's window reads, through InternalGET, and then
@@ -25,6 +27,8 @@ type InternalGET func(ctx context.Context, path string) (status int, body []byte
 var (
 	casesListPath = regexp.MustCompile(`^/api/cases(\?archived=1&offset=[0-9]{1,9})?$`)
 	casesShowPath = regexp.MustCompile(`^/api/cases/[a-z2-7]{26}$`)
+	// casesSectionPath is one of the four section routes of `cases show` (GAP-32): sources, imports, environments and the sampler state.
+	casesSectionPath = regexp.MustCompile(`^/api/cases/[a-z2-7]{26}/(sources|imports|environments|sampler)$`)
 )
 
 const blackboxRestartView = "/api" + "/blackbox/this-pc?view=restart"
@@ -33,7 +37,7 @@ const blackboxRestartView = "/api" + "/blackbox/this-pc?view=restart"
 // process. Only GET of the two case routes is allowed (TestInternalGETAllowlist); every other path is refused before the handler runs.
 func NewInternalGET(h http.Handler, token string) InternalGET {
 	return func(ctx context.Context, path string) (status int, body []byte, err error) {
-		if path != blackboxRestartView && !casesListPath.MatchString(path) && !casesShowPath.MatchString(path) {
+		if path != blackboxRestartView && !casesListPath.MatchString(path) && !casesShowPath.MatchString(path) && !casesSectionPath.MatchString(path) {
 			return 0, nil, errNotAllowed
 		}
 		if err := ctx.Err(); err != nil {
@@ -155,6 +159,15 @@ type caseShow struct {
 	Envs    int       `json:"envs"`
 	Sources int       `json:"sources"`
 	History []history `json:"history"`
+	// The sections (GAP-32), the same fields as the AI tool cases_show: a pointer so an empty list is still shown, and nothing for a section
+	// that was not asked for or could not be read.
+	SourceTags        *[]mcp.CaseSourceTag     `json:"sourceTags,omitempty"`
+	ImportList        *[]mcp.CaseImportFile    `json:"importList,omitempty"`
+	EnvironmentNames  *[]string                `json:"environmentNames,omitempty"`
+	Sampler           *mcp.CaseSampler         `json:"sampler,omitempty"`
+	Sections          []string                 `json:"sections"`
+	SectionErrors     []mcp.SourceSectionError `json:"sectionErrors"`
+	SectionsTruncated bool                     `json:"sectionsTruncated"`
 }
 
 // erasedWire is what the dashboard sends for an erase notice; erasedCase is what the command line shows: the id and the time, and
@@ -296,13 +309,27 @@ func (s *server) casesList(ctx context.Context, args json.RawMessage) (any, *cli
 
 func (s *server) casesShow(ctx context.Context, args json.RawMessage) (any, *clicore.Error) {
 	var in struct {
-		ID string `json:"id"`
+		ID       string    `json:"id"`
+		Sections *[]string `json:"sections"`
 	}
 	if e := decodeStrict(args, &in); e != nil {
 		return nil, e
 	}
 	if _, err := casestore.ParseID(in.ID); err != nil {
 		return nil, clicore.NewError(clicore.CodeInvalidArgument, "id is not a case id (26 characters).", "Run 'unravis cases list' to see the ids.")
+	}
+	want := map[string]bool{}
+	if in.Sections == nil {
+		for _, n := range mcp.CaseSectionNames() {
+			want[n] = true
+		}
+	} else {
+		for _, n := range *in.Sections {
+			if mcp.CaseSectionRoute(n) == "" || want[n] {
+				return nil, clicore.NewError(clicore.CodeInvalidArgument, "sections must be a list without repeats of: "+strings.Join(mcp.CaseSectionNames(), ", ")+".", "")
+			}
+			want[n] = true
+		}
 	}
 	body, e := s.get(ctx, "/api/cases/"+in.ID)
 	if e != nil {
@@ -323,6 +350,37 @@ func (s *server) casesShow(ctx context.Context, args json.RawMessage) (any, *cli
 	out := caseShow{caseRow: wire.row(), Envs: wire.Envs, Sources: wire.Sources, History: make([]history, len(wire.History))}
 	for i, h := range wire.History {
 		out.History[i] = history{Kind: h.Kind, At: h.At.UTC()}
+	}
+	out.Sections, out.SectionErrors = []string{}, []mcp.SourceSectionError{}
+	for _, section := range mcp.CaseSectionNames() {
+		if !want[section] {
+			continue
+		}
+		raw, e := s.get(ctx, "/api/cases/"+in.ID+"/"+mcp.CaseSectionRoute(section))
+		if e != nil {
+			if ctx.Err() != nil {
+				return nil, e
+			}
+			out.SectionErrors = append(out.SectionErrors, mcp.CaseSectionFailure(section, string(e.Code)))
+			continue
+		}
+		value, cut, err := mcp.ProjectCaseSection(in.ID, section, raw)
+		if err != nil {
+			out.SectionErrors = append(out.SectionErrors, mcp.CaseSectionFailure(section, string(clicore.CodeInternal)))
+			continue
+		}
+		out.SectionsTruncated = out.SectionsTruncated || cut
+		out.Sections = append(out.Sections, section)
+		switch v := value.(type) {
+		case []mcp.CaseSourceTag:
+			out.SourceTags = &v
+		case []mcp.CaseImportFile:
+			out.ImportList = &v
+		case []string:
+			out.EnvironmentNames = &v
+		case mcp.CaseSampler:
+			out.Sampler = &v
+		}
 	}
 	return out, nil
 }

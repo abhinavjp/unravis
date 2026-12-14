@@ -13,6 +13,7 @@ import (
 
 	"api-audit-explorer/internal/server"
 	"api-audit-explorer/internal/tray"
+	"api-audit-explorer/internal/version"
 )
 
 var trayNow = time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
@@ -442,5 +443,20 @@ func TestToldStoreIgnoresAnOversizedFile(t *testing.T) {
 	}
 	if got := readSmall(p, int64(len(big))); len(got) != len(big) {
 		t.Fatalf("a file of exactly the limit was refused (%d)", len(got))
+	}
+}
+
+// A status with no current version must not print "Still on " with nothing after it: the failure lines fall back to this
+// program's own version, as the tooltip and the menu's first line already do.
+func TestFailedUpdateLinesNameAVersionWhenTheStatusHasNone(t *testing.T) {
+	want := "on " + version.Version + "."
+	st := server.UpdateStatus{Result: &server.UpdateNotice{Outcome: "failed", From: "1.0.0", To: "1.1.0"}}
+	v := viewUpdate(st, false, trayNow)
+	if !strings.Contains(v.Line, "Still on "+version.Version+":") {
+		t.Fatalf("line %q, want it to name %q", v.Line, version.Version)
+	}
+	n, ok := pickNotice(st, false)
+	if !ok || !strings.Contains(n.text, want) {
+		t.Fatalf("notice %+v, want its text to contain %q", n, want)
 	}
 }

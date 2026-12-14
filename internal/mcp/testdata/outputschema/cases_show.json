@@ -45,6 +45,9 @@
         "null"
       ]
     },
+    "environmentNames": {
+      "type": "array"
+    },
     "envs": {
       "type": "integer"
     },
@@ -90,6 +93,9 @@
     "id": {
       "type": "string"
     },
+    "importList": {
+      "type": "array"
+    },
     "imports": {
       "type": "integer"
     },
@@ -112,10 +118,25 @@
     "recordId": {
       "type": "string"
     },
+    "sampler": {
+      "type": "object"
+    },
     "schemaVersion": {
       "const": 1,
       "description": "Version of this envelope and schema. Changes only for a change that is not additive.",
       "type": "integer"
+    },
+    "sectionErrors": {
+      "type": "array"
+    },
+    "sections": {
+      "type": "array"
+    },
+    "sectionsTruncated": {
+      "type": "boolean"
+    },
+    "sourceTags": {
+      "type": "array"
     },
     "sources": {
       "type": "integer"
