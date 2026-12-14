@@ -48,8 +48,8 @@ function git(cwd, args, input) {
   return new Promise((resolve, reject) => {
     const child = execFile('git', args, { cwd, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, windowsHide: true },
       (error, stdout) => (error ? reject(error) : resolve(stdout)));
-    child.stdin.on('error', () => {}); // git may exit before reading its input; the exit code reports that
-    child.stdin.end(input);
+    child.stdin?.on('error', () => {}); // git may exit before reading its input; the exit code reports that
+    child.stdin?.end(input);
   });
 }
 

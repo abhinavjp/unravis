@@ -310,6 +310,7 @@ test('worker deadline returns completed partial sources', { skip: process.platfo
   assert.deepEqual(validateSnapshot(result), []);
   assert.equal(result.sources.conductor.reason, 'timeout');
   assert.equal(result.sources.metrics.reason, 'timeout');
+  assert.notEqual(result.sources.items?.reason, 'timeout'); // the partial snapshot really completed one source
   assert.equal(result.numbers.speed.reason, 'timeout');
 });
 

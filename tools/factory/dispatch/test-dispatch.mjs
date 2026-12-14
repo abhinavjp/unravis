@@ -435,7 +435,7 @@ test('real-client-uploads-commit-bundle-and-submits', async (t) => {
 // not retire the keep-alive connection an earlier hub call had pooled, the hub closed it meanwhile, and the
 // upload went out on it: "fetch failed" (ECONNRESET), in every run of four tool-test processes at once. A slow
 // `git bundle` stands in for the large tree: the event loop must keep running while the bundle is built.
-test('hub-client-keeps-the-event-loop-running-while-it-builds-the-bundle', { skip: process.platform === 'win32' }, async (t) => {
+test('hub-client-keeps-the-event-loop-running-while-it-builds-the-bundle', { skip: process.platform === 'win32' && 'uses a POSIX sh stand-in for git' }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-slow-bundle-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
