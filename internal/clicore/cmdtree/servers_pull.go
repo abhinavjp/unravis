@@ -52,6 +52,7 @@ var serversPullSpec = readSpec{op: "servers.pull", use: "pull --id ID --kind KIN
 		"A server read through the Salt master needs --machine when it lists more than one machine. Only one pull runs on a server at a time. " +
 		"A pull that was stopped or interrupted is carried on with --resume JOB (the job id): it goes on from the last complete chunk of each file and reads only what is left. --fresh reads every file again and ignores copies from earlier pulls. " +
 		"--wait polls every 5 seconds with no time limit (a slow server is not a failure) and ends when the pull is done, stopped or failed; Ctrl+C stops waiting and leaves the pull running. " +
+		"Each call to the app inside the waiting still ends after --timeout: a call that hangs ends the command with TIMEOUT while the pull goes on in the app (follow it with 'unravis servers pull-status'). " +
 		"The app writes one audit line for the start, one for each file read and one for the finish, each naming the actor cli. This command line is the only way to start a pull from outside the window: the MCP tool servers_plan and the Code Mode function only plan, so an AI host reached through MCP or Code Mode cannot pull; anything that can run this command line as you can. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a dry run prints the plan as 'servers plan' does (a header, whether it fits, the files it would copy and skip, the limits) and then says nothing was copied. " +
@@ -391,7 +392,15 @@ func planArgs(a json.RawMessage) (json.RawMessage, error) {
 }
 
 func (st *state) runPull(args json.RawMessage, yes, wait bool) error {
-	sess, e := st.attach(st.ctx)
+	// With --wait the command has no overall deadline (preRun), so every call to the app gets its own (--timeout): a call that hangs ends
+	// in a plain error instead of holding the command for ever. Without --wait the command's own deadline already bounds them.
+	call := st.callOp
+	if wait {
+		call = st.pollOp
+	}
+	actx, acancel := context.WithTimeout(st.ctx, st.opts.timeout)
+	sess, e := st.attach(actx)
+	acancel()
 	if e != nil {
 		return e
 	}
@@ -403,7 +412,7 @@ func (st *state) runPull(args json.RawMessage, yes, wait bool) error {
 		return err
 	}
 	// The plan is asked first in both cases: the dry run prints it, and --yes refuses a plan over the limits before anything is started.
-	planRes, err := st.callOp(sess, "servers.plan", pa)
+	planRes, err := call(sess, "servers.plan", pa)
 	if err != nil {
 		return err
 	}
@@ -430,7 +439,7 @@ func (st *state) runPull(args json.RawMessage, yes, wait bool) error {
 		return clicore.NewError(clicore.CodeInvalidArgument, clicore.Printable("That is more than one pull may take, so nothing was started. "+plan.Problem),
 			"Narrow it with --since-hours or --pattern. 'unravis servers plan' shows what would be copied.")
 	}
-	res, err := st.callOp(sess, "servers.pull", args)
+	res, err := call(sess, "servers.pull", args)
 	if err != nil {
 		return err
 	}
@@ -467,7 +476,7 @@ func (st *state) waitPull(sess *clicore.Session, job pullJobWire, meta clicore.M
 	}
 	say("Pull " + job.ID + " started on " + job.Server + ".")
 	for {
-		res, err := st.callOp(sess, "servers.pull.status", args)
+		res, err := st.pollOp(sess, "servers.pull.status", args)
 		if err != nil {
 			return err
 		}
@@ -495,11 +504,14 @@ func (st *state) waitPull(sess *clicore.Session, job pullJobWire, meta clicore.M
 	}
 }
 
-// pollOp is one call to the app inside the waiting: it has its own deadline (--timeout), so a call that hangs ends in a plain error while
-// the waiting itself has none.
+// pollOpMargin is the time an answer the app sends just inside --timeout has to arrive.
+const pollOpMargin = 2 * time.Second
+
+// pollOp is one call to the app inside the waiting: it has its own deadline (--timeout plus pollOpMargin, because the app ends the call at
+// --timeout itself and its answer must still arrive), so a call that hangs ends in a plain error while the waiting itself has none.
 func (st *state) pollOp(sess *clicore.Session, op string, args json.RawMessage) (*clicore.Result, error) {
 	parent := st.ctx
-	ctx, cancel := context.WithTimeout(parent, st.opts.timeout)
+	ctx, cancel := context.WithTimeout(parent, st.opts.timeout+pollOpMargin)
 	st.ctx = ctx
 	defer func() { cancel(); st.ctx = parent }()
 	return st.callOp(sess, op, args)
