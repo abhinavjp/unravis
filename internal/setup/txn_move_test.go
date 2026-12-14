@@ -50,7 +50,7 @@ func TestRemoveFileBetweenDrivesRenamesAWholeCopyIntoTheBackup(t *testing.T) {
 		if _, err := os.Stat(to); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("the backup %s was there before the rename (err %v)", to, err)
 		}
-		if got, err := os.ReadFile(from); err != nil || string(got) != body {
+		if got, err := os.ReadFile(from); err != nil || string(got) != body { //nolint:gosec // test reads its own temp file
 			t.Errorf("the copy renamed into the backup is not whole (%d bytes, err %v)", len(got), err)
 		}
 		renames = append(renames, filepath.Base(from)+" -> "+filepath.Base(to))
@@ -65,7 +65,7 @@ func TestRemoveFileBetweenDrivesRenamesAWholeCopyIntoTheBackup(t *testing.T) {
 	if _, err := os.Stat(src); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the moved file is still there (err %v)", err)
 	}
-	if got, err := os.ReadFile(filepath.Join(dir, "backup", "1-blackbox.json")); err != nil || string(got) != body {
+	if got, err := os.ReadFile(filepath.Join(dir, "backup", "1-blackbox.json")); err != nil || string(got) != body { //nolint:gosec // test reads its own temp file
 		t.Fatalf("backup: %d bytes, err %v", len(got), err)
 	}
 }
@@ -88,7 +88,7 @@ func TestRollbackKeepsTheOriginalWhenTheBackupCopyWasCutOff(t *testing.T) {
 	if left := Rollback(nil, tx.j.Undos(), nil); len(left) != 0 {
 		t.Fatalf("left = %q", left)
 	}
-	if got, err := os.ReadFile(src); err != nil || string(got) != "the old program" {
+	if got, err := os.ReadFile(src); err != nil || string(got) != "the old program" { //nolint:gosec // test reads its own temp file
 		t.Fatalf("original after the rollback = %q, %v", got, err)
 	}
 }
