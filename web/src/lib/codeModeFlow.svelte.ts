@@ -32,6 +32,8 @@ export class CodeModeFlow {
 
   private store: CodeModeStore;
   private deps: FlowDeps;
+  /** Counts the assistant reads: only the newest one may set the list (a popup opened twice must not show the older answer last). */
+  private assistantsRead = 0;
 
   constructor(store: CodeModeStore, deps: FlowDeps = { listHosts: () => listHosts() }) {
     this.store = store;
@@ -50,12 +52,15 @@ export class CodeModeFlow {
   }
 
   async loadAssistants(): Promise<void> {
+    const mine = ++this.assistantsRead;
     this.assistantsStatus = 'loading';
     try {
       const list = await this.deps.listHosts();
+      if (mine !== this.assistantsRead) return;
       this.assistants = assistantRows(list);
       this.assistantsStatus = 'ready';
     } catch {
+      if (mine !== this.assistantsRead) return;
       this.assistants = [];
       this.assistantsStatus = 'error';
     }
