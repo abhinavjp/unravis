@@ -1,8 +1,9 @@
-import { NO_SESSION_MESSAGE, readSessionToken } from './api';
+import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
 import { parseCaseKeyStatus } from './caseKey';
 import type { CaseKeyStatus } from './caseKey';
 import { isCaseId } from './cases';
 import { LOCKED_STATUS, WRONG_CASE_KEY_REASON, isCaseKeyReason, signalCasesLocked } from './lockSignal';
+import { noteRefused } from './livenessCore';
 
 /**
  * The per-case key calls (server: internal/server/case_key.go). Every request carries X-Audit-Token.
@@ -57,6 +58,13 @@ async function call(url: string, method: 'GET' | 'POST', body?: Record<string, u
   if (!response.ok) {
     const fields = parsed && typeof parsed === 'object' ? parsed as { reason?: unknown; retryAfterSeconds?: unknown } : {};
     const reason = typeof fields.reason === 'string' ? fields.reason : '';
+    // A 401 that is not a wrong case key is the dashboard refusing the token: forget it and say so, as every other request layer does
+    // (it used to stay and be sent again, and the key card showed a generic failure instead of the session message).
+    if (response.status === 401 && reason !== WRONG_CASE_KEY_REASON) {
+      noteRefused();
+      forgetSession();
+      throw new CaseKeyApiError(NO_SESSION_MESSAGE, 401, 'no_session');
+    }
     // The body is already read, so the reason is judged from it here (a clone of a used body throws, which used to read as
     // "the master key is locked" and threw the whole app to the unlock screen on a wrong case key).
     if (response.status === LOCKED_STATUS && !isCaseKeyReason(reason)) signalCasesLocked();
