@@ -12,10 +12,13 @@
 // file is used; with none, the file is refused. A first time cell in the
 // exporting machine's culture format refuses the file with a hint.
 //
-// Hosts: with hosts.json every MachineName must map through it. Without it the
-// picked host stands for one machine name; a second name refuses the file. A
-// name is never filed under the picked host just because it is unmapped. A
-// leading "#TYPE" line is skipped; no other line is treated as a comment.
+// Hosts: each MachineName is mapped through importer.HostFiler: a listed name,
+// or a full name whose first label is listed, maps to that host; on the
+// explicit import (or with no host map wired) an unlisted name goes under the
+// picked host, for one machine only (a second name refuses the file);
+// discovery refuses an unlisted name. An empty MachineName refuses the file
+// when a host map is wired. A leading "#TYPE" line is skipped; no other line
+// is treated as a comment.
 package winevents
 
 import (
@@ -172,8 +175,8 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 
 	allowed := m.AllowedAttrs()
 	hosts := map[string]importer.HostHint{}
-	onlyMachine, haveOnly := "", false // the one machine name allowed without hosts.json
-	anyTime := false                   // a time cell has parsed
+	filer := importer.NewHostFiler(opts) // the host rule for names inside the file
+	anyTime := false                     // a time cell has parsed
 	sawTask := false
 	for {
 		if err := ctx.Err(); err != nil {
@@ -202,11 +205,11 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 			continue
 		}
 
-		// Host: with hosts.json every MachineName must map through it, so an
-		// unknown name refuses the file. Without hosts.json the picked host
-		// stands for exactly one machine name (any letter case); a second
-		// distinct name refuses the file. A name is never filed under the
-		// picked host just because it is unmapped.
+		// Host: every MachineName is filed by importer.HostFiler. A listed
+		// name takes its listed hint; an unlisted name goes under the picked
+		// host only where the fallback is allowed (the explicit import, or no
+		// host map wired) and for one machine only, so two machines are never
+		// merged under one label. With a host map an empty name is refused.
 		machine := rec[cMach]
 		hint, seen := hosts[machine]
 		if !seen {
@@ -214,18 +217,9 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 				return acc.Fail(e)
 			}
 			ok := false
-			if opts.Hosts != nil {
-				if machine != "" {
-					hint, ok = opts.Hosts(machine)
-				}
-			} else if opts.Host != nil {
-				key := strings.ToLower(machine)
-				if !haveOnly {
-					onlyMachine, haveOnly = key, true
-				}
-				if key == onlyMachine {
-					hint, ok = *opts.Host, true
-				}
+			if opts.Hosts == nil || machine != "" {
+				h, ferr := filer.File(machine)
+				hint, ok = h, ferr == nil
 			}
 			if !ok {
 				return acc.Fail(importer.ErrUnknownHost)
