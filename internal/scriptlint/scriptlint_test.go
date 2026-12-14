@@ -329,3 +329,15 @@ func TestUndoMarkersStayExact(t *testing.T) {
 		t.Error("Mongo undo marker changed")
 	}
 }
+
+// WO17-F02: a quoted "pwd" key ("pwd": "secret", JSON style) was not read, so a literal password in that form passed the lint.
+func TestMongoQuotedPwdKey(t *testing.T) {
+	bad := `if (db.getUser("u")) { } else { db.createUser({"user": "u", "pwd": "secret", "roles": []}) }`
+	if len(scriptlint.Mongo(bad)) == 0 {
+		t.Errorf("the lint accepted %q", bad)
+	}
+	good := `if (db.getUser("u")) { } else { db.createUser({"user": "u", "pwd": passwordPrompt(), "roles": []}) }`
+	if b := scriptlint.Mongo(good); len(b) != 0 {
+		t.Errorf("the lint refused %q: %v", good, b)
+	}
+}
