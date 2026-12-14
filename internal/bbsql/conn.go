@@ -440,7 +440,7 @@ func (c ceilingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	// C8 admission on THIS physical connection, before it is exposed. The
 	// guarded wrapper closes the connection if the budget expires mid-proof,
 	// so the driver's cancel-drain cannot stretch the connect either.
-	g := guardedConn{Conn: conn}
+	g := guardedConn{Conn: conn, dead: &atomic.Bool{}}
 	if err := CheckCeiling(ctx, pinnedQueryer{conn: g}); err != nil && RightsWarning(err) == "" {
 		_ = conn.Close()
 		return nil, err
@@ -489,14 +489,37 @@ func connectGuarded(ctx context.Context, inner driver.Connector) (driver.Conn, e
 // ceilingConnector.Connect again — a new generation, a new proof. It does NOT
 // forward driver.Pinger: a Ping would send the driver's untagged `select 1;`
 // outside the allowlist (W8-06).
-type guardedConn struct{ driver.Conn }
+//
+// The closed mark is kept here, not left to the driver: go-mssqldb's Close
+// does not clear its own IsValid, so a statement that finished just as its
+// budget ran out would otherwise put a closed connection back in the pool.
+type guardedConn struct {
+	driver.Conn
+	dead *atomic.Bool // set when a budget closed the physical connection
+}
+
+// budgetCloser is what a statement watch closes: the physical connection,
+// marked dead on its guardedConn first so database/sql discards it.
+type budgetCloser struct {
+	driver.Conn
+	dead *atomic.Bool
+}
+
+func (b budgetCloser) Close() error {
+	if b.dead != nil {
+		b.dead.Store(true)
+	}
+	return b.Conn.Close()
+}
+
+func (g guardedConn) isDead() bool { return g.dead != nil && g.dead.Load() }
 
 func (g guardedConn) Prepare(query string) (driver.Stmt, error) {
 	s, err := g.Conn.Prepare(query)
 	if err != nil {
 		return nil, err
 	}
-	return guardedStmt{Stmt: s, conn: g.Conn}, nil
+	return guardedStmt{Stmt: s, conn: budgetCloser{Conn: g.Conn, dead: g.dead}}, nil
 }
 
 func (g guardedConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
@@ -510,10 +533,13 @@ func (g guardedConn) PrepareContext(ctx context.Context, query string) (driver.S
 	if err != nil {
 		return nil, err
 	}
-	return guardedStmt{Stmt: s, conn: g.Conn}, nil
+	return guardedStmt{Stmt: s, conn: budgetCloser{Conn: g.Conn, dead: g.dead}}, nil
 }
 
 func (g guardedConn) ResetSession(ctx context.Context) error {
+	if g.isDead() {
+		return driver.ErrBadConn
+	}
 	if sr, ok := g.Conn.(driver.SessionResetter); ok {
 		return sr.ResetSession(ctx)
 	}
@@ -521,6 +547,9 @@ func (g guardedConn) ResetSession(ctx context.Context) error {
 }
 
 func (g guardedConn) IsValid() bool {
+	if g.isDead() {
+		return false
+	}
 	if v, ok := g.Conn.(driver.Validator); ok {
 		return v.IsValid()
 	}
