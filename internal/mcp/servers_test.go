@@ -116,7 +116,7 @@ func (f *srvFake) serve(w http.ResponseWriter, r *http.Request) {
 		out = map[string]any{"kind": "iis", "dir": f.text + `C:\inetpub\logs`, "files": files, "skipped": []any{map[string]any{"name": f.text + "old.log", "reason": f.text + "older than the time range"}}, "bytes": 303, "problem": f.problm} // winok: opaque text for a fake route
 	case "POST /api/servers/" + srvTestID + "/test":
 		out = map[string]any{"host": map[string]any{"os": "linux", "description": f.text + "Linux 5.15.0", "clockOffset": int64(1500 * time.Millisecond)}, "machine": "",
-			"folders": []any{map[string]any{"kind": "iis", "path": "PLANTED-PATH", "ok": true, "files": 12}, map[string]any{"kind": "blackbox", "path": "PLANTED-PATH2", "ok": false, "files": 0, "error": "PLANTED-DRIVER open /root/x: permission denied"}},
+			"folders":  []any{map[string]any{"kind": "iis", "path": "PLANTED-PATH", "ok": true, "files": 12}, map[string]any{"kind": "blackbox", "path": "PLANTED-PATH2", "ok": false, "files": 0, "error": "PLANTED-DRIVER open /root/x: permission denied"}},
 			"blackbox": map[string]any{"ok": true, "status": map[string]any{"state": "recording", "version": "1.2.3", "host": "PLANTED-HOSTNAME", "name": "PLANTED-NAME", "run": "r1", "samples": 40, "files": 3, "gaps": 0, "lastSample": "2026-12-01T10:00:00Z", "writeOK": true, "manifestOK": true, "freePercent": 55.5}}}
 	case "GET /api/servers/audit/verify":
 		out = map[string]any{"ok": false, "records": 9, "firstBadLine": 4}
