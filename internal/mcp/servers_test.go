@@ -637,7 +637,7 @@ func TestServersToolsAreReadOnlyAndStrict(t *testing.T) {
 		}
 		seen++
 		ann, _ := def["annotations"].(map[string]any)
-		if ann["readOnlyHint"] != true || ann["destructiveHint"] != false || ann["idempotentHint"] != true || ann["openWorldHint"] != false {
+		if ann["readOnlyHint"] != true || ann["destructiveHint"] != false || ann["idempotentHint"] != true || ann["openWorldHint"] != (name != "servers_list") {
 			t.Errorf("%s annotations: %v", name, ann)
 		}
 		schema, _ := def["inputSchema"].(map[string]any)
