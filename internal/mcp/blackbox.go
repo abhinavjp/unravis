@@ -310,6 +310,42 @@ type BlackboxFacts struct {
 	Update                   *BlackboxUpdate `json:"update,omitempty"`
 }
 
+// BlackboxRecorder is the recorder service on this PC, as the Place a Blackbox wizard shows it (GAP-31): the Windows service name (a fixed
+// word), whether it is running, the port and the address it listens on, and the folder it records into cut to its last name and drive
+// letter (the full path is never returned). Only the item that stands for this PC has it, and only while a recorder is installed.
+type BlackboxRecorder struct {
+	ServiceName string `json:"serviceName"`
+	Running     bool   `json:"running"`
+	Port        int    `json:"port,omitempty"`
+	Bind        string `json:"bind,omitempty"`
+	FolderName  string `json:"folderName,omitempty"`
+	FolderDrive string `json:"folderDrive,omitempty"`
+}
+
+// bbRecorderOf builds the recorder facts of the item on this PC from the this-PC block; nil when no recorder is installed there.
+func bbRecorderOf(pc statuscards.ThisPC) *BlackboxRecorder {
+	if !pc.Installed {
+		return nil
+	}
+	r := &BlackboxRecorder{ServiceName: blackbox.ServiceName, Running: pc.Running, Port: pc.Port, Bind: cleanText(pc.Bind)}
+	if r.Port < 0 || r.Port > 65535 {
+		r.Port = 0
+	}
+	if f := strings.ReplaceAll(strings.TrimSpace(pc.Folder), "/", `\`); f != "" {
+		f = strings.TrimRight(f, `\`)
+		if len(f) >= 2 && f[1] == ':' {
+			if c := f[0] | 0x20; c >= 'a' && c <= 'z' {
+				r.FolderDrive = strings.ToUpper(f[:1])
+			}
+		}
+		r.FolderName = cleanText(f[strings.LastIndex(f, `\`)+1:])
+		if r.FolderName == r.FolderDrive+":" {
+			r.FolderName = ""
+		}
+	}
+	return r
+}
+
 type BlackboxItem struct {
 	ID          string                  `json:"id"`
 	Name        string                  `json:"name"`
@@ -325,6 +361,8 @@ type BlackboxItem struct {
 	// plain words (statuscards). The headline is worked out over every card, whatever area was asked for.
 	Headline *statuscards.Headline `json:"headline,omitempty"`
 	Cards    []statuscards.Card    `json:"cards,omitempty"`
+	// Recorder is the recorder service on this PC (GAP-31); only on the item that stands for this PC.
+	Recorder *BlackboxRecorder `json:"recorder,omitempty"`
 	// sqlPC is what the recorder on this PC said about its SQL (the cleaned this-PC block of the list). Never encoded: only the coverage
 	// verdict reads it. nil for every other Blackbox and when the recorder was not asked.
 	sqlPC *bbPCSQL
@@ -370,6 +408,9 @@ func bbWithCards(raw json.RawMessage, pc statuscards.ThisPC) (BlackboxItem, erro
 	cards := statuscards.Build(in, pc)
 	head := statuscards.HeadlineOf(cards, in)
 	item.Headline, item.Cards = &head, cards
+	if item.ThisPC {
+		item.Recorder = bbRecorderOf(pc)
+	}
 	return item, nil
 }
 
@@ -710,7 +751,7 @@ func (b *Bridge) blackboxStatus(ctx context.Context, raw json.RawMessage) (any, 
 	if args.Area != "" && !statuscards.ValidArea(args.Area) {
 		return nil, coded(CodeInvalidArguments, "area must be one of: "+strings.Join(statuscards.Areas, ", "))
 	}
-	note := "Facts come from the recorder's own status. Identifiers of the host and its folders are never returned. headline and cards are the Open status of the Blackbox in plain words: each card says what is wrong and what to do, and a card with a fix names the command that prints its script (blackbox_get_fix_script). The headline counts every card, whatever area was asked for. " + bbUTCNote
+	note := "Facts come from the recorder's own status. Identifiers of the host and its folders are never returned: the recorder object of the item for this PC gives the folder by its last name and drive letter only. headline and cards are the Open status of the Blackbox in plain words: each card says what is wrong and what to do, and a card with a fix names the command that prints its script (blackbox_get_fix_script). The headline counts every card, whatever area was asked for. " + bbUTCNote
 	target, err := b.bbResolve(ctx, args.ID, args.Host, false)
 	if err != nil {
 		return nil, err
@@ -1166,7 +1207,7 @@ func blackboxTools() []map[string]any {
 		name, description string
 		schema            map[string]any
 	}{
-		{"blackbox_get_status", "Live query. Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Blackbox). Answer: items[] with id, name (the host name), kind, thisPc, hasKey, addedAt, state {state, label}, stateReason and facts {name, version, intervalSeconds, state, firstSample, lastSample (the newest record), files, samples, gaps (count), longestGapSeconds, freePercent, bytes, maxGB, keepDays, sql {enabled, state, lastOK, failures}, update}, then its Open status: headline and cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files) in plain words, each with what is wrong and what to do; a card with a fix names the command that prints its script. Give area to keep one card. Then note. The list is cached for 30 seconds. " + times + " Example: {} lists all; {\"host\":\"UK-WEB-01\"} checks one. " + common,
+		{"blackbox_get_status", "Live query. Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Blackbox). Answer: items[] with id, name (the host name), kind, thisPc, hasKey, addedAt, state {state, label}, stateReason and facts {name, version, intervalSeconds, state, firstSample, lastSample (the newest record), files, samples, gaps (count), longestGapSeconds, freePercent, bytes, maxGB, keepDays, sql {enabled, state, lastOK, failures}, update}, then, for the Blackbox on this PC while a recorder is installed, recorder {serviceName (the Windows service), running, port, bind (the address it listens on), folderName (the last folder name only), folderDrive (the drive letter)}, then its Open status: headline and cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files) in plain words, each with what is wrong and what to do; a card with a fix names the command that prints its script. Give area to keep one card. Then note. The list is cached for 30 seconds. " + times + " Example: {} lists all; {\"host\":\"UK-WEB-01\"} checks one. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "area": map[string]any{"type": "string", "enum": areaEnum, "description": "Keep the card of one area only; leave out for every card. The headline still counts every card."}})},
 		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts}, processes[], processStarts[] {name, samples, first, last} (image names seen starting since the previous process read, with the processes group; a process that starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End"), "points": map[string]any{"type": "integer", "minimum": 1, "maximum": bbMaxPoints, "description": "Number of points per line, 1 to 120 (default 60)."},
