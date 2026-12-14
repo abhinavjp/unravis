@@ -181,18 +181,24 @@ func TestRepairLeavesLineBeyondScanBound(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
 	path := SamplePath(dir, now)
-	data := []byte("{}\n" + strings.Repeat("x", repairScanMax+10))
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := repairTornTail(path); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Size() != int64(len(data)) {
-		t.Fatalf("repair guessed a boundary past its scan bound: size %d, want %d", info.Size(), len(data))
+	// Without a final newline, and with one: an invalid line longer than the scan bound is left whole, never cut mid-record
+	// (develop cut the newline-ended case at its 64 KiB window).
+	for _, data := range [][]byte{
+		[]byte("{}\n" + strings.Repeat("x", repairScanMax+10)),
+		[]byte("{}\n" + strings.Repeat("x", repairScanMax+10) + "\n"),
+	} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := repairTornTail(path); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Size() != int64(len(data)) {
+			t.Fatalf("repair guessed a boundary past its scan bound: size %d, want %d", info.Size(), len(data))
+		}
 	}
 }

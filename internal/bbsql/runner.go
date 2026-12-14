@@ -81,7 +81,8 @@ const repairWindow = 64 << 10
 // databases of bb:factsdb, or 40 query texts of up to 4000 characters each, are
 // well over 64 KiB), so the line is found by reading backwards in repairWindow
 // chunks, but never more than this many bytes: repair stays bounded and never
-// scans a whole hour. A last line longer than this is left as it is rather than
+// scans a whole hour. A last line longer than this (just under it when a newline
+// precedes it, since the scan must also see that newline) is left as it is rather than
 // cut at a guessed boundary.
 const repairScanMax = 8 << 20
 
