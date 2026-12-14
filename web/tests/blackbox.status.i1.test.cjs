@@ -13,6 +13,7 @@ test('I1 "Also keep the password" is indented by --space-5 (prototype .sub-opt)'
   assert.match(rd('BlackboxStatusSaveRow.svelte'), /\.save-row \.showpw\.sub-opt \{ margin-left: var\(--space-5\); \}/);
 });
 
-test('I1 the pop-up checkbox rule is the prototype\'s: size and margin only', () => {
-  assert.doesNotMatch(rd('BlackboxStatusDetail.svelte'), /\.bb-status-pop \.showpw input\) \{[^}]*background: transparent/);
+test('I1 the pop-up checkbox rule is the prototype\'s: size, margin, inherited colour and a transparent background', () => {
+  // Fidelity gate: the prototype's checkboxes compute color rgb(147,163,155) (inherited), background-color transparent, border rgb(147,163,155).
+  assert.match(rd('BlackboxStatusDetail.svelte'), /\.bb-status-pop \.showpw input\) \{[^}]*color: inherit; background: transparent;/);
 });

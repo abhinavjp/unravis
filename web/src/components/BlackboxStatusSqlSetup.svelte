@@ -55,7 +55,7 @@
 </script>
 
 <div class="fields" data-whole-form="sql">
-  <Saved kind="sql" id="f-pick" title="SQL Server" {draft} {ownNames} refresh={listVersion} onPick={(v) => { touched = true; onPick(v); }} />
+  <Saved kind="sql" id="f-pick" title="SQL Server" {draft} {ownNames} refresh={listVersion} onPick={(v) => { if (v.pick) touched = true; onPick(v); }} />
   <Field id="f-srv" label={T.server} value={draft.server} hint={thisPc ? T.serverHintPc(pcName) : T.serverHint} error={problem?.all?.['f-srv'] ?? (problem?.field === 'f-srv' ? problem.message : '')} onpaste={paste} onchange={(v) => { touched = true; onEdit('server', v); }} />
   {#if thisPc}<p class="hint" id="f-own" role="status" hidden={!(windows && own && touched && draft.server.trim() !== '')}>{T.ownPcNote}</p>{/if}
   <Field id="f-auth" label={T.auth} value={draft.auth} options={T.auths} hint={windows ? '' : T.ownLoginHint} onchange={(v) => onEdit('auth', v as ConnectionDraft['auth'])} />

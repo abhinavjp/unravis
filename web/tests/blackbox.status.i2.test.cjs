@@ -16,6 +16,11 @@ test('the "this PC" note is for a server the person typed or picked, not the car
   assert.ok(setup.includes("touched = true; onEdit('server', v)"));
 });
 
+test('picking "Type a new connection" does not count as typing a server; picking a saved one does (prototype fmPick, line 1868: no saved row leaves the server as it was)', () => {
+  assert.ok(setup.includes('onPick={(v) => { if (v.pick) touched = true; onPick(v); }}'));
+  assert.ok(!setup.includes('onPick={(v) => { touched = true;'));
+});
+
 test('a Windows form that cannot read is a refusal, so Save and check stays on the form with the script open (prototype WIN_REFUSED, sqlFailed, line 2185/2253)', () => {
   assert.ok(copy.includes('signed in but cannot read the health numbers. Next: open “If the test fails” below, copy the script and run it in SSMS as an admin.'));
   assert.ok(run.includes("draft.auth === 'windows' && o.r === 'noaccess'"));
