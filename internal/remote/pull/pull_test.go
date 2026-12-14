@@ -319,6 +319,20 @@ func TestSafeName(t *testing.T) {
 	}
 }
 
+// WO16-F03: cutting a long name at 100 characters could leave a dot at its end; Windows drops that dot when it creates the file, so
+// "<99 a>.x" and "<99 a>" became one staged file and the second copy overwrote the first.
+func TestSafeNameCutNeverEndsInADot(t *testing.T) {
+	used := map[string]bool{}
+	stem := strings.Repeat("a", 99)
+	a, b := safeName(stem+".x", used), safeName(stem, used)
+	if strings.HasSuffix(a, ".") || strings.HasSuffix(b, ".") {
+		t.Fatalf("a staged name ends in a dot: %q %q", a, b)
+	}
+	if strings.EqualFold(a, b) {
+		t.Fatalf("two files share one staged name: %q", a)
+	}
+}
+
 func TestPullOriginNameIsReserved(t *testing.T) {
 	for _, name := range []string{"pull-origin.txt", "PULL-ORIGIN.TXT"} {
 		if got := safeName(name, map[string]bool{}); got != name+"_" {

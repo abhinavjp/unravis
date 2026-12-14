@@ -275,3 +275,21 @@ func TestChainWithOldUIAndNewHTTPActorsVerifies(t *testing.T) {
 		t.Fatalf("verify after reopen = %d, %v", n, err)
 	}
 }
+
+// WO16-F04: a log cut short behind this process's back is refused with words that say so, not with a bare "EOF" from reading its
+// remembered last line past the new end.
+func TestAppendRefusesAShortenedLogInPlainWords(t *testing.T) {
+	l, path := testLog(t)
+	for _, verb := range []string{"browse", "plan"} {
+		if err := l.Append(Record{Verb: verb, Outcome: OK}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Truncate(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	err := l.Append(Record{Verb: "read", Outcome: OK})
+	if err == nil || err.Error() != "servers audit log was shortened" {
+		t.Fatalf("append after the log was cut: %v", err)
+	}
+}
