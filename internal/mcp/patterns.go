@@ -337,9 +337,6 @@ func (b *Bridge) patternsAnswer(in audit.PatternInput, report audit.PatternRepor
 	return out
 }
 
-// patFit halves the secondary lists, the least useful first, until everything but the stalls fits patFixedBudget. The stalls are left to the
-// envelope, which drops trailing rows when the answer is still over the frame. A list that was shrunk sets truncated; answerCounts still
-// holds the full counts.
 // patUserRef is how a headline names a user ("User <id>", audit.concentrationName). The digits are matched whole, so "User 1" is never read
 // as the start of "User 12".
 var patUserRef = regexp.MustCompile(`User -?[0-9]+`)
@@ -356,6 +353,9 @@ func patHideUsers(h string, rename map[string]string) string {
 	})
 }
 
+// patFit halves the secondary lists, the least useful first, until everything but the stalls fits patFixedBudget. The stalls are left to the
+// envelope, which drops trailing rows when the answer is still over the frame. A list that was shrunk sets truncated; answerCounts still
+// holds the full counts.
 func patFit(out map[string]any) {
 	cost := func() int {
 		saved := out["stalls"]
