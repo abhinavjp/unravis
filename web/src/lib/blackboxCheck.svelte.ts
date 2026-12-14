@@ -91,16 +91,12 @@ class CheckSources {
   /** A fix form saved (or was closed after a change): the Check box of that kind runs once more. n changes every time, so the same kind can ask again. */
   fixed = $state<{ kind: CheckKind; n: number } | null>(null);
   private loading: Promise<void> | null = null;
-  /** Counts the reads: an older read that ends after a newer one (`again`) does not put its lists back. */
-  private reads = 0;
 
   /** Reads the three lists, once per page unless `again` is true. The demo has no saved servers to read (its server answers 503, which the browser logs as an error), so `demo` skips that list. Never throws. */
   load(demo = false, again = false): Promise<void> {
     if (this.loading && !again) return this.loading;
-    const mine = ++this.reads;
     this.loading = (async () => {
       const [servers, sql, recent] = await Promise.allSettled([demo ? Promise.resolve({ items: [] as ServerEntry[] }) : serversApi.list(), api.sqlConnections(), api.recentConnections()]);
-      if (mine !== this.reads) return;
       if (servers.status === 'fulfilled') this.servers = servers.value.items ?? [];
       if (sql.status === 'fulfilled') this.sql = (sql.value ?? []).map((s) => ({ id: s.id, label: s.label || s.server, server: s.host || s.server }));
       if (recent.status === 'fulfilled') this.mongo = (recent.value ?? []).map((r) => ({ id: r.id, label: r.label || r.uri, server: r.uri }));

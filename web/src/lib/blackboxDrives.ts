@@ -34,8 +34,7 @@ export interface DrivesAnswer { drives: DriveInfo[] }
 
 async function readRefusal(response: Response): Promise<Refusal> {
   let body: Partial<Refusal> = {};
-  // A body that is not an object (null, a number) keeps the plain sentence: reading a field of null threw a TypeError here.
-  try { const parsed: unknown = await response.json(); if (parsed && typeof parsed === 'object') body = parsed as Partial<Refusal>; } catch { /* the status is enough */ }
+  try { body = (await response.json()) as Partial<Refusal>; } catch { /* the status is enough */ }
   return {
     status: response.status,
     error: typeof body.error === 'string' && body.error ? body.error : 'The Blackbox request failed (' + response.status + ').',

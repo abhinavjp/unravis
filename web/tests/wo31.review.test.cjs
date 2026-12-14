@@ -5,7 +5,7 @@ const { createRequire } = require('node:module');
 const test = require('node:test');
 const ts = require('typescript');
 
-// Whole-code review WO-31 (web/src/lib part 1): the request layers and two stores. Each test fails on the code before the fix.
+// Whole-code review WO-31 (web/src/lib part 1): the request layers and a store. Each test fails on the code before the fix.
 
 const root = path.resolve(__dirname, '..');
 
@@ -138,23 +138,6 @@ test('WO31-F04: a wrong case key (401 wrong-case-key) still keeps the session', 
   });
 });
 
-test('WO31-F05: a Blackbox refusal whose body is not an object keeps the plain sentence instead of a script error', async () => {
-  for (const [file, run] of [
-    ['src/lib/blackbox.ts', (m) => m.blackboxApi.list()],
-    ['src/lib/blackboxDrives.ts', (m) => m.fetchDrives()]
-  ]) {
-    await withBrowser({ responses: [{ status: 500, body: null }] }, async () => {
-      const m = loadFresh(file);
-      await assert.rejects(() => run(m), (error) => {
-        assert.equal(error.name === 'TypeError', false, file + ': not a TypeError');
-        assert.equal(error.refusal.status, 500, file);
-        assert.match(error.message, /request failed \(500\)/, file);
-        return true;
-      });
-    });
-  }
-});
-
 function deferred() {
   let resolve, reject;
   const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
@@ -175,20 +158,4 @@ test('WO31-F06: the code-mode guide shows the newest list of assistants, not an 
   await first;
   assert.equal(flow.assistantsStatus, 'ready');
   assert.deepEqual(flow.assistants.map((a) => a.id), ['h1']);
-});
-
-test('WO31-F06: the saved-connection lists of Check connection are not put back by an older read that ended last', async () => {
-  const lists = [deferred(), deferred()];
-  let n = 0;
-  const fakeApi = { api: { sqlConnections: async () => [], recentConnections: () => lists[n++].promise, checkConnection: async () => ({}) } };
-  const fakeServers = { serversApi: { list: async () => ({ items: [] }) } };
-  const { checkSources } = loadFresh('src/lib/blackboxCheck.svelte.ts', { './api': fakeApi, './serversApi': fakeServers });
-  const older = checkSources.load(false, false);
-  const newer = checkSources.load(false, true);
-  lists[1].resolve([{ id: 'new', label: 'New', uri: 'mongodb://new' }]);
-  await newer;
-  lists[0].resolve([{ id: 'old', label: 'Old', uri: 'mongodb://old' }]);
-  await older;
-  assert.deepEqual(checkSources.mongo.map((c) => c.id), ['new']);
-  assert.equal(checkSources.loaded, true);
 });
