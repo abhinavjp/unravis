@@ -65,6 +65,14 @@ res = spawnSync(process.execPath, [tool, '--json', skipping, '--baseline', empty
 assert.equal(res.status, 1); assert.match(res.stdout, /TOO MANY SKIPPED/);
 res = spawnSync(process.execPath, [tool, '--json', skipping, '--baseline', empty, '--max-skipped', '1'], { encoding: 'utf8' });
 assert.equal(res.status, 0, res.stdout);
+// A limit that is not a whole number must not switch the skip check off (NaN compares false with every count).
+for (const bad of ['zero', '1.5', '-1', '']) {
+  res = spawnSync(process.execPath, [tool, '--json', skipping, '--baseline', empty, '--max-skipped', bad], { encoding: 'utf8' });
+  assert.equal(res.status, 2, `--max-skipped ${JSON.stringify(bad)}: ${res.stdout}${res.stderr}`);
+  assert.match(res.stderr, /--max-skipped needs a whole number/);
+}
+res = spawnSync(process.execPath, [tool, '--json', skipping, '--baseline', empty, '--max-skipped'], { encoding: 'utf8' });
+assert.equal(res.status, 2, 'a --max-skipped with no value is refused');
 
 // Sharded run (nightly-e2e.yml): one report per shard, merged into ONE verdict. The tool is given every shard's file, so a report that is not there is exit 2.
 const shardFile = (n, title, status = 'expected') => write(`results-shard${n}.json`, JSON.stringify({ suites: [{ file: `s${n}.spec.ts`, title: `s${n}.spec.ts`, specs: [test(`s${n}.spec.ts`, title, status), test(`s${n}.spec.ts`, `${title} two`, 'expected')] }] }));

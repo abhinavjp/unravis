@@ -450,3 +450,22 @@ func TestListedFileNamesCarryNoHiddenCharacters(t *testing.T) {
 		t.Fatalf("hidden character in the shown name: %q", n)
 	}
 }
+
+// WO14-F03: a read the budget refuses is not counted in bytesRead (the torn-tail look-back of a structured log used to
+// count its bytes before the charge said no).
+func TestRefusedTailLookBackIsNotCountedAsRead(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "audit.log", `{"time":"2026-12-09T10:00:00Z","op":"get"}`+"\n"+`{"time":"2026-12-09T10:00:01Z","op":"to`)
+	s, _ := specOf(KindKeeperAudit)
+	files, err := listFiles(s, dir)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("listFiles: %v %v", files, err)
+	}
+	sc := &scanner{s: s, route: RouteOps, files: files, charge: func(int64) bool { return false }}
+	if err := sc.backward(0, func(scanLine) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if sc.bytesRead != 0 || !sc.partial {
+		t.Fatalf("bytesRead = %d, partial = %v; want 0 and true", sc.bytesRead, sc.partial)
+	}
+}

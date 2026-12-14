@@ -16,6 +16,11 @@ for (const [value, expected] of [['8m', '32m'], ['90s', '30m'], ['1h30m', '360m'
   assert.deepEqual(scaleLocalTestTimeout([`-timeout=${value}`], localEnv), [`-timeout=${expected}`])
 }
 assert.deepEqual(scaleLocalTestTimeout(['-json', '-count=1'], localEnv), ['-json', '-count=1'])
+// -timeout 0 means no limit in go test: it stays as given instead of becoming the 30-minute floor.
+for (const value of ['0', '0s', '0m0s']) {
+  assert.deepEqual(scaleLocalTestTimeout(['-timeout', value], localEnv), ['-timeout', value])
+  assert.deepEqual(scaleLocalTestTimeout([`-timeout=${value}`], localEnv), [`-timeout=${value}`])
+}
 for (const args of [['-timeout', 'invalid'], ['-timeout=8m-invalid'], ['-timeout']]) {
   assert.deepEqual(scaleLocalTestTimeout(args, localEnv), args, 'invalid flags are left for Go to reject')
 }
