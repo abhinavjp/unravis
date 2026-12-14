@@ -5,14 +5,13 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 // The `uses:` values of one line: a block key (`uses: x`, `- uses: x`, also with the key quoted, `"uses": x`) or the keys of a
-// one-line flow mapping (`- { name: n, uses: x }`). YAML accepts all of them, so a check that read only the first form could be
-// passed by writing an unpinned action another way.
+// one-line flow mapping or sequence (`- { name: n, uses: x }`, `steps: [{ uses: x }]`). YAML accepts all of them, so a check that
+// read only the first form could be passed by writing an unpinned action another way.
 function usesOnLine(line) {
   const block = line.match(/^\s*(?:-\s+)?(["']?)uses\1\s*:\s*['"]?([^\s'"#]+)/);
   if (block) return [block[2]];
-  const flow = line.match(/^\s*(?:-\s+)?\{(.*)\}\s*(?:#.*)?$/);
-  if (!flow) return [];
-  return [...flow[1].matchAll(/(?:^|,)\s*(["']?)uses\1\s*:\s*['"]?([^\s'"#,}]+)/g)].map((m) => m[2]);
+  if (!/[{[]/.test(line)) return [];
+  return [...line.matchAll(/(?:^|[{,[])\s*(["']?)uses\1\s*:\s*['"]?([^\s'",}\]#]+)/g)].map((m) => m[2]);
 }
 
 export function checkText(text, name = 'workflow') {

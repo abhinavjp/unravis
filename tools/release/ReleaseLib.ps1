@@ -170,9 +170,10 @@ function Get-NextVersion([string[]]$Tags, [string]$Channel) {
 
 # The exact text a release version may have: X.Y.Z or X.Y.Z-rc.N, lower case, no leading v, no leading zeros. ConvertTo-SemVer is
 # lenient (it drops a leading v and ignores case), but the tag is "v" + this text and the signing tool refuses anything else, so a
-# looser text would only fail after the tag was pushed ("vv0.1.0-rc.5", "0.1.0-RC.5", "0.1.0-rc.05").
+# looser text would only fail after the tag was pushed ("vv0.1.0-rc.5", "0.1.0-RC.5", "0.1.0-rc.05"). The pattern ends in \z, not $:
+# in .NET $ also matches before a final newline, so "0.1.0-rc.5`n" would pass.
 function Test-ReleaseVersionText([string]$Version) {
-    return ($Version -cmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.(0|[1-9][0-9]*))?$')
+    return ($Version -cmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.(0|[1-9][0-9]*))?\z')
 }
 
 # A new version must sort after every version already tagged, and must fit its channel.

@@ -107,6 +107,7 @@ try {
     Assert-That 'assert-next: a leading zero refused' ([bool](Get-ThrownMessage { Assert-NextVersion '0.1.0-rc.055' $tags }))
     Assert-That 'version text: 0.1.0-rc.55 and 0.2.0 ok' ((Test-ReleaseVersionText '0.1.0-rc.55') -and (Test-ReleaseVersionText '0.2.0'))
     Assert-That 'version text: v0.2.0 refused' (-not (Test-ReleaseVersionText 'v0.2.0'))
+    Assert-That 'version text: a trailing line break refused' (-not (Test-ReleaseVersionText "0.1.0-rc.5`n"))
 
     # ---- signing tool dependencies ------------------------------------------------------------------------------------------
     $deps = @('api-audit-explorer/internal/update', 'api-audit-explorer/tools/release/sigtool', '')
