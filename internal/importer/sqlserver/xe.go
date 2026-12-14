@@ -305,6 +305,7 @@ func (x xeImporter) Parse(ctx context.Context, r io.Reader, opts importer.Option
 		return s.rep, importer.ErrUnknownHost
 	}
 	observed := map[string]string{} // raw name -> label, within this parse only
+	filer := importer.NewHostFiler(opts)
 	cell := func(rec []string, role string) string {
 		i, ok := col[role]
 		if !ok || i >= len(rec) {
@@ -362,11 +363,17 @@ func (x xeImporter) Parse(ctx context.Context, r io.Reader, opts importer.Option
 				if err := s.rep.Observe(raw); err != nil {
 					return s.rep, err
 				}
-				if opts.Hosts == nil {
+				// A host column needs the host list. Each name is filed by
+				// importer.HostFiler: a listed name (or a full name whose first
+				// label is listed) takes its listed host; an unlisted name goes
+				// under the picked host only on the explicit import and for one
+				// machine only. A name listed under another host than the one
+				// picked refuses the file, as does an empty cell.
+				if opts.Hosts == nil || raw == "" {
 					return s.rep, importer.ErrUnknownHost
 				}
-				hint, found := opts.Hosts(raw)
-				if !found || hint.Label == "" || (picked != "" && hint.Label != picked) {
+				hint, ferr := filer.File(raw)
+				if ferr != nil || (picked != "" && hint.Label != picked) {
 					return s.rep, importer.ErrUnknownHost
 				}
 				label = hint.Label
