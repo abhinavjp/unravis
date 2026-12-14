@@ -183,6 +183,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
       let o = answer.outcome;
       // Prototype `classify`: a failed check of the recorder's own Windows login is a refusal, never a "saved without access", so Save and check stays on the form.
       if (kind === 'sql' && draft.auth === 'windows' && o.r === 'noaccess') o = { r: 'rejected', why: FORM.winRefused, code: o.code };
+      const winRefused = kind === 'sql' && draft.auth === 'windows' && o.r === 'rejected' && o.why === FORM.winRefused;
       if (mine_watch?.ended === 'leave') return;
       if (o.r === 'ask') {
         if (mine === epoch) askAnswer(draft, save, o.ask);
@@ -214,7 +215,8 @@ export function statusRun(host: StatusHost, session: SessionState) {
           // Prototype `sqlFailed`: a failed SQL test or save opens "If the test fails, copy this script" by itself (not for an unreachable server).
           if (kind === 'sql' && o.r !== 'unreachable') capList.sqlscript = true;
           const kept = 'kept' in answer && !!answer.kept;
-          const lead = save && !kept ? FORM.notSaved : T.failed;
+          // Prototype finish()/WIN_REFUSED: the recorder's own account being refused says "Failed." even from Save and check.
+          const lead = save && !kept && !winRefused ? FORM.notSaved : T.failed;
           result({ tone: 'bad', lead, text: failureText(kind, o.why, mode, kept), ...(kind === 'sql' && o.r === 'unreachable' ? { next: FORM.nextUnreachableSql } : {}), at: host.when() }, false);
           host.focus(save ? '[data-key="save"]' : '[data-key="test"]');
         }

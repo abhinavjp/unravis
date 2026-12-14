@@ -44,3 +44,12 @@ test('the empty saved list says so for every kind, with the prototype words', ()
   assert.match(read('web', 'src', 'components', 'BlackboxStatusSqlSetup.svelte'), /title="SQL Server"/);
   assert.match(read('web', 'src', 'components', 'BlackboxStatusDbChange.svelte'), /'Redis' : 'MongoDB'/);
 });
+
+test('L1: Copied. sits right after Copy script (prototype paintCopied) and a refused Windows login says Failed. from Save and check', () => {
+  assert.ok(proto.includes("b.insertAdjacentElement('afterend', s)") && proto.includes("s.setAttribute('aria-hidden', 'true'); s.textContent = 'Copied.'"));
+  const setup = read('web', 'src', 'components', 'BlackboxStatusSqlSetup.svelte');
+  assert.match(setup, /\{T\.copyScript\}<\/button>\s*(<!--[^]*?-->\s*)?\{#if copied\}<span class="copied" aria-hidden="true">\{T\.copiedScript\}<\/span>\{\/if\}\s*\{#if onAgain\}/);
+  assert.ok(proto.includes("setMsg('bad', 'Failed.', sf.why, 'check', true, sf.acts)"));
+  const run = read('web', 'src', 'lib', 'blackboxStatusRun.svelte.ts');
+  assert.match(run, /const lead = save && !kept && !winRefused \? FORM\.notSaved : T\.failed;/);
+});

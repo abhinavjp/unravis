@@ -84,8 +84,9 @@
           {/if}
           <div class="g-actions">
             <button type="button" class="btn" data-act="g-copy" data-key="f-copy" disabled={!script} onclick={() => void copy()}>{T.copyScript}</button>
+            <!-- Prototype paintCopied(): the "Copied." mark sits right after the Copy button (before Test again), hidden from readers; the result line says it. -->
+            {#if copied}<span class="copied" aria-hidden="true">{T.copiedScript}</span>{/if}
             {#if onAgain}<button type="button" class="btn" data-act="sql-again" data-key="sql-again" onclick={onAgain}>{T.testAgain}</button>{/if}
-            <span class="copied" role="status" aria-live="polite">{copied ? T.copiedScript : ''}</span>
           </div>
         </div>
       </details>

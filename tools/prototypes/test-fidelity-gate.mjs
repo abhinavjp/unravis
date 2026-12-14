@@ -1230,7 +1230,7 @@ test('built fixtures: denied SQL answers the login the prototype card names', as
     assert.equal(pc.sqlState, 'needs-grant', outcome);
   }
   const many = await answer({ who: 'pc', data: 'many', prob: 'none', outcome: 'pass' });
-  assert.deepEqual([many.sqlSignIn, many.sqlLogin, many.sqlServer], ['windows', 'NT SERVICE\\UnravisBlackboxSql', undefined]);
+  assert.deepEqual([many.sqlSignIn, many.sqlLogin, many.sqlServer], ['windows', 'NT SERVICE\\UnravisBlackboxSql', 'sql01']);
   const typed = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome: 'other' }, { mode: 'login', server: 'sql01', username: 'other_login' });
   assert.deepEqual([typed.sqlSignIn, typed.sqlLogin], ['sql', 'other_login']);
 });

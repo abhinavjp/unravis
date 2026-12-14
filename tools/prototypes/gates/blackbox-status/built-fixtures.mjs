@@ -442,7 +442,8 @@ export async function configureBuilt(page, fixture, url) {
         // so "SQL permission missing" answers the Windows login. The "many problems" data answers the same (prototype sqlWho() falls back to RECORDER_LOGIN); a login typed in the form is the saved one.
         const saved = !!typed && !typed.windows;
         if (!typed && !sqlOn && !sqlDenied) return { sqlSignIn: 'none', sqlSignInFrom: 'recorder' };
-        if (!saved) return { sqlSignIn: 'windows', sqlSignInFrom: 'recorder', sqlLogin: 'NT SERVICE\\UnravisBlackboxSql' };
+        // The prototype's form opens on the card's saved server (sqlOpen: `g ? 'sql01'`); the many-problems card is a saved connection to sql01 with the Windows login.
+        if (!saved) return { sqlSignIn: 'windows', sqlSignInFrom: 'recorder', sqlLogin: 'NT SERVICE\\UnravisBlackboxSql', ...(many ? { sqlServer: 'sql01' } : {}) };
         return { sqlSignIn: 'sql', sqlSignInFrom: 'app', sqlLogin: typed ? typed.user : 'blackbox_reader', sqlServer: typed ? typed.server : 'sql01' };
       })(),
       ...(sqlDenied && !sqlChanged && !sqlNoLogin ? { sqlReason: 'rights' } : {}),
