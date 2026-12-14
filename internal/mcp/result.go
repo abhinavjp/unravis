@@ -286,6 +286,11 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "machine", "dir", "files", "total", "truncated", "note"},
 		hint:      "browse a narrower folder",
 	},
+	"servers_check": {
+		rows:      "folders",
+		untrusted: []string{"host.description", "host.os", "recorder.version", "recorder.state", "recorder.run", "folders[].kind"},
+		stable:    []string{"check", "note"},
+	},
 	"servers_plan": {
 		rows:      "files",
 		untrusted: []string{"dir", "problem", "files[].name", "skipped[].name", "skipped[].reason"},

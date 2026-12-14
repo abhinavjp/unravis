@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Test servers and check their audit log",
+  "highlights": [
+    {
+      "label": "Server test and audit check as reads",
+      "text": "The command line, AI tools and Code mode can now test a saved server (what it found, or why it does not answer) and say whether the Servers audit log is intact. Neither copies or changes anything on the server."
+    }
+  ],
+  "changes": [
+    "New: server test and Servers audit log check for the command line, AI tools and Code mode."
+  ]
+}
