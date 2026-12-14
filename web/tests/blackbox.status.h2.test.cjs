@@ -26,6 +26,12 @@ test('the No access card has no Check this PC button (prototype grant button row
   assert.ok(/id === 'sql' && mode !== 'grant'/.test(detail));
 });
 
+test('Find out why and Not sure why it stopped are not offered when the disk pause already says why (prototype many-problems recorder)', () => {
+  assert.ok(/id === 'recorder' && rec !== 'disk' && card\.tone/.test(detail));
+  assert.ok(/reasonKnown = \$derived\(rec === 'disk'\)/.test(dialog));
+  assert.ok(/canDoctor && trouble && !reasonKnown/.test(dialog));
+});
+
 test('a saved Redis connection says where it reads, also when a saved one was picked', () => {
   assert.ok(!/draft\.pick && !draft\.password\)\) \{/.test(run));
   assert.ok(run.includes("FORM.savedRedis('127.0.0.1:' + draft.port.trim(), encryptionWords(draft))"));

@@ -76,6 +76,8 @@
   const card = $derived(cards.find((c) => c.id === screen?.id));
   const mode = $derived(card ? dbMode(card, session) : 'unknown');
   const rec = $derived(recorderMode(item, pc, session));
+  /** The disk pause says why the recorder stopped (the prototype has no Find out why then), so the doctor is for the stops that do not say. */
+  const reasonKnown = $derived(rec === 'disk');
   const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
   const resultInForm = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
   const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
@@ -384,7 +386,7 @@
         {/if}
       {/key}
     {:else}
-      <Overview {cards} onDoctor={canDoctor && trouble ? () => navigate(doctorScreen('doctor-why')) : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
+      <Overview {cards} onDoctor={canDoctor && trouble && !reasonKnown ? () => navigate(doctorScreen('doctor-why')) : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
         restarting={!!restart} late={restart?.kind === 'late'} onCheckAgain={() => void checkAgain()} onOpen={(id) => navigate(screenFor(id))}
         {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
     {/if}

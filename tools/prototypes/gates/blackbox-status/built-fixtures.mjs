@@ -10,24 +10,24 @@ const snap = {
 };
 
 const savedSql = [
-  { id: 's1', label: 'Orders reporting', server: 'sql01', host: 'sql01', port: 1433, auth: 'sql',
+  { id: 's1', label: 'Orders reporting (example)', server: 'sql01', host: 'sql01', port: 1433, auth: 'sql',
     username: 'blackbox_reader', database: 'master', encrypt: 'mandatory', trustServerCertificate: false, hasPassword: true },
-  { id: 's2', label: 'Billing server', server: '192.168.4.2,1655', host: '192.168.4.2', port: 1655, auth: 'sql',
+  { id: 's2', label: 'Billing server (example)', server: '192.168.4.2,1655', host: '192.168.4.2', port: 1655, auth: 'sql',
     username: 'report_user', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: true },
-  { id: 's3', label: 'This PC (SQL Express)', server: '.\\SQLEXPRESS', host: '.\\SQLEXPRESS', port: 1433, auth: 'windows',
+  { id: 's3', label: 'This PC (SQL Express) (example)', server: '.\\SQLEXPRESS', host: '.\\SQLEXPRESS', port: 1433, auth: 'windows',
     username: '', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: false }
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
 
 const savedMongo = [
-  { id: 'm1', label: 'Local MongoDB', uri: 'mongodb://localhost:27017', username: '', authSource: '', tlsMode: 'off', hasCredentials: false },
-  { id: 'm2', label: 'Orders database', uri: 'mongodb://mongo01:27017', username: 'unravis-bb', authSource: 'admin', tlsMode: 'off', hasCredentials: true },
-  { id: 'm3', label: 'Staging cluster', uri: 'mongodb://stage-mongo:27018', username: 'reader', authSource: 'admin', tlsMode: 'uri', hasCredentials: true }
+  { id: 'm1', label: 'Local MongoDB (example)', uri: 'mongodb://localhost:27017', username: '', authSource: '', tlsMode: 'off', hasCredentials: false },
+  { id: 'm2', label: 'Orders database (example)', uri: 'mongodb://mongo01:27017', username: 'unravis-bb', authSource: 'admin', tlsMode: 'off', hasCredentials: true },
+  { id: 'm3', label: 'Staging cluster (example)', uri: 'mongodb://stage-mongo:27018', username: 'reader', authSource: 'admin', tlsMode: 'uri', hasCredentials: true }
 ].map((entry) => ({ ...entry, lastUsedAt: snap.lastSample, collection: '', caCertificate: '' }));
 
 const savedRedis = [
-  { id: 'r1', label: 'This PC (Memurai)', host: '127.0.0.1', port: 6379, username: 'unravis-bb', hasPassword: true },
-  { id: 'r2', label: 'Test Redis', host: '127.0.0.1', port: 6380, username: '', hasPassword: false },
-  { id: 'r3', label: 'Orders cache', host: '10.0.0.5', port: 6379, username: 'reader', hasPassword: true }
+  { id: 'r1', label: 'This PC (Memurai) (example)', host: '127.0.0.1', port: 6379, username: 'unravis-bb', hasPassword: true },
+  { id: 'r2', label: 'Test Redis (example)', host: '127.0.0.1', port: 6380, username: '', hasPassword: false },
+  { id: 'r3', label: 'Orders cache (example)', host: '10.0.0.5', port: 6379, username: 'reader', hasPassword: true }
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
 
 // Under a full parallel run the built app can answer slowly: one long wait and one retry before it counts as a tooling error.
@@ -433,14 +433,14 @@ export async function configureBuilt(page, fixture, url) {
       recorderVersion: snap.version, programVersion: snap.version, running,
       sqlInstalled: sqlOn || sqlDenied, sqlRunning: sqlOn, sqlShowGrant: sqlDenied && !sqlChanged && !sqlNoLogin,
       ...(sqlNoLogin ? { sqlReason: 'login' } : {}),
-      // The recorder's own words on how it signs in (a newer recorder): the prototype's default is its Windows login; the "many problems" and
-      // "No access" data use the saved login blackbox_reader on sql01, which the app knows from its own record of the set-up.
+      // The recorder's own words on how it signs in (a newer recorder): the prototype's default is its Windows login; a login typed in the form is the saved one
+      // (blackbox_reader on sql01 by default), which the app knows from its own record of the set-up.
       sqlSignInFacts: true, recorderCapabilities: ['sql.perItemChecks', 'sql.signInFacts', 'sql.textAnyBase', 'sql.textPurge', 'record.processScope', 'disk.drives'],
       ...(() => {
         const typed = sqlSet.value;
         // Nothing typed yet: the prototype's denied card names sqlWho(), which is the recorder's own Windows account on this PC (BL-1089 / SQL-OTHER A),
-        // so "SQL permission missing" answers the Windows login. The "many problems" data keeps its saved login blackbox_reader on sql01.
-        const saved = typed ? !typed.windows : sqlDenied && prob !== 'sqlperm';
+        // so "SQL permission missing" answers the Windows login. The "many problems" data answers the same (prototype sqlWho() falls back to RECORDER_LOGIN); a login typed in the form is the saved one.
+        const saved = !!typed && !typed.windows;
         if (!typed && !sqlOn && !sqlDenied) return { sqlSignIn: 'none', sqlSignInFrom: 'recorder' };
         if (!saved) return { sqlSignIn: 'windows', sqlSignInFrom: 'recorder', sqlLogin: 'NT SERVICE\\UnravisBlackboxSql' };
         return { sqlSignIn: 'sql', sqlSignInFrom: 'app', sqlLogin: typed ? typed.user : 'blackbox_reader', sqlServer: typed ? typed.server : 'sql01' };
