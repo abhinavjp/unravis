@@ -102,12 +102,37 @@ func (t *Txn) backupPath(name string) (string, error) {
 	return filepath.Join(t.backups, strconv.Itoa(t.nback)+"-"+filepath.Base(name)), nil
 }
 
+// renameFile is os.Rename; tests swap it to act as a move between two drives.
+var renameFile = os.Rename
+
 // moveFile renames, or copies and deletes when the two paths are on different drives.
 func moveFile(from, to string) error {
-	if err := os.Rename(from, to); err == nil {
+	if err := renameFile(from, to); err == nil {
 		return nil
 	}
 	if err := copyFile(context.Background(), from, to); err != nil {
+		return err
+	}
+	return os.Remove(from)
+}
+
+// moveToBackup is moveFile for a move into the run's backup folder. The rollback puts the file at to back over from, so a copy cut off
+// by a killed run or a full disk must never stand under that name: the rollback would replace the intact file with the cut-off one.
+// Between two drives the copy is written under to+".part" (which counts as ours in a backup folder, see backupEntry) and renamed to to
+// only once it is whole.
+func moveToBackup(from, to string) error {
+	if err := renameFile(from, to); err == nil {
+		return nil
+	}
+	part := to + ".part"
+	if err := clearStalePart(part); err != nil {
+		return err
+	}
+	if err := copyFile(context.Background(), from, part); err != nil {
+		return err
+	}
+	if err := renameFile(part, to); err != nil {
+		_ = os.Remove(part)
 		return err
 	}
 	return os.Remove(from)
@@ -129,7 +154,7 @@ func (t *Txn) keepOld(path, what string) error {
 	if err := t.record(Undo{Kind: UndoRestoreFile, Path: path, Backup: b, Note: what + " replaced: restore from backup " + b}); err != nil {
 		return err
 	}
-	return moveFile(path, b)
+	return moveToBackup(path, b)
 }
 
 // keepCopy journals a file that exists and will be overwritten by something else: a copy goes to the backup folder and the rollback puts
@@ -203,7 +228,7 @@ func (t *Txn) RemoveFile(path, what string) error {
 	if err := t.record(Undo{Kind: UndoRestoreFile, Path: path, Backup: b, Note: what + " removed: restore from backup " + b}); err != nil {
 		return err
 	}
-	return moveFile(path, b)
+	return moveToBackup(path, b)
 }
 
 // SetSDDL sets a folder's permissions, journalling the old ones.
@@ -396,12 +421,26 @@ func copyFile(ctx context.Context, src, dst string) error {
 		return err
 	}
 	if err := copyCtx(ctx, out, in); err != nil {
-		out.Close()
-		os.Remove(dst)
+		_ = out.Close()
+		_ = os.Remove(dst)
 		return err
 	}
-	return out.Close()
+	// Flush the copy to disk before it is renamed into place: after a power cut the rename can otherwise survive while the data does not.
+	if err := syncFile(out); err != nil {
+		_ = out.Close()
+		_ = os.Remove(dst)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		// The last write failed on close (a full disk): what is there is not the whole file.
+		_ = os.Remove(dst)
+		return err
+	}
+	return nil
 }
+
+// syncFile is (*os.File).Sync; tests swap it to see that copyFile flushes and to make the flush fail.
+var syncFile = (*os.File).Sync
 
 // copyCtx copies in 256 KB chunks and stops when ctx is cancelled.
 func copyCtx(ctx context.Context, w io.Writer, r io.Reader) error {

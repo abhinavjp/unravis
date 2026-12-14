@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -281,8 +282,7 @@ func (s *UIServer) openFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	raw := strings.TrimSpace(body.Folder)
 	dir := filepath.Clean(raw)
-	// A network path (\\host\share) or a device path (\\?\) would make this PC contact another machine: only a local drive path is opened.
-	if raw == "" || !filepath.IsAbs(dir) || strings.HasPrefix(raw, `\\`) || strings.HasPrefix(raw, "//") {
+	if !localFolderPath(raw, dir) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Give the full path of a folder on this PC."})
 		return
 	}
@@ -297,6 +297,32 @@ func (s *UIServer) openFolder(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// localFolderPath reports whether raw (as typed) and dir (filepath.Clean of it) name a folder on a local drive. A network path
+// (\\host\share) or a device path (\\?\, \\.\, \??\) would make this PC contact another machine or reach past the file system,
+// so on Windows only a plain drive-letter volume ("C:") is allowed: Go reads "\??\C:\x" and "\??\UNC\host\share" as absolute paths
+// with a long volume name, and two leading separators are refused before that.
+func localFolderPath(raw, dir string) bool {
+	if raw == "" || !filepath.IsAbs(dir) || networkOrDevicePath(raw) || networkOrDevicePath(dir) {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		return driveLetterVolume(filepath.VolumeName(dir))
+	}
+	return true
+}
+
+// driveLetterVolume reports whether v is a plain drive volume such as "C:".
+func driveLetterVolume(v string) bool {
+	return len(v) == 2 && v[1] == ':' && (v[0]|0x20 >= 'a' && v[0]|0x20 <= 'z')
+}
+
+// networkOrDevicePath reports whether p starts with two path separators of either kind (\\, //, /\ or \/): Windows reads all four as a
+// network (\\host\share) or device (\\?\, \\.\) path.
+func networkOrDevicePath(p string) bool {
+	sep := func(c byte) bool { return c == '\\' || c == '/' }
+	return len(p) >= 2 && sep(p[0]) && sep(p[1])
 }
 
 // logFiler is implemented by a backend that knows its log file without building

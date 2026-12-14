@@ -101,6 +101,13 @@ try {
     Assert-That 'assert-next: rc.54 again refused' ([bool](Get-ThrownMessage { Assert-NextVersion '0.1.0-rc.54' $tags }))
     Assert-That 'assert-next: an older one refused' ([bool](Get-ThrownMessage { Assert-NextVersion '0.1.0-rc.20' $tags }))
     Assert-That 'assert-next: beta.1 refused (no such channel)' ([bool](Get-ThrownMessage { Assert-NextVersion '0.2.0-beta.1' $tags }))
+    # The tag is "v" + the version and the signing tool takes only the exact form: a looser text would fail after the tag is pushed.
+    Assert-That 'assert-next: a leading v refused' ([bool](Get-ThrownMessage { Assert-NextVersion 'v0.1.0-rc.55' $tags }))
+    Assert-That 'assert-next: upper case RC refused' ([bool](Get-ThrownMessage { Assert-NextVersion '0.1.0-RC.55' $tags }))
+    Assert-That 'assert-next: a leading zero refused' ([bool](Get-ThrownMessage { Assert-NextVersion '0.1.0-rc.055' $tags }))
+    Assert-That 'version text: 0.1.0-rc.55 and 0.2.0 ok' ((Test-ReleaseVersionText '0.1.0-rc.55') -and (Test-ReleaseVersionText '0.2.0'))
+    Assert-That 'version text: v0.2.0 refused' (-not (Test-ReleaseVersionText 'v0.2.0'))
+    Assert-That 'version text: a trailing line break refused' (-not (Test-ReleaseVersionText "0.1.0-rc.5`n"))
 
     # ---- signing tool dependencies ------------------------------------------------------------------------------------------
     $deps = @('api-audit-explorer/internal/update', 'api-audit-explorer/tools/release/sigtool', '')
