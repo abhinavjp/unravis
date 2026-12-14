@@ -8,6 +8,6 @@
     }
   ],
   "changes": [
-    "audit_get_guide now has a 'Which tool for which question' part and a 'What has no door yet' part; the generated tool list shows optional members; MCP.md's tool count is checked by a test."
+    "The AI guide has a new part that says which tool answers which question and a part that lists what has no door yet; the generated tool list shows optional filter members; a test keeps the stated tool count equal to the real one."
   ]
 }
