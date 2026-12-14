@@ -234,17 +234,19 @@ func epochTime(s string) (time.Time, bool) {
 	return t, true
 }
 
-// hostMap maps the host names of a file to hosts, as win-counters does.
+// hostMap maps the host names of a file to hosts by the importer rule
+// (importer.HostFiler): a listed name takes its listed hint; an unlisted name is
+// filed under the picked host only on the explicit import (or with no host map
+// wired), and for one machine only.
 type hostMap struct {
-	opts     importer.Options
-	acc      *wincsv.Acc
-	cache    map[string]importer.HostHint
-	onlyName string
-	haveOnly bool
+	opts  importer.Options
+	acc   *wincsv.Acc
+	cache map[string]importer.HostHint
+	filer *importer.HostFiler
 }
 
 func newHostMap(opts importer.Options, acc *wincsv.Acc) *hostMap {
-	return &hostMap{opts: opts, acc: acc, cache: map[string]importer.HostHint{}}
+	return &hostMap{opts: opts, acc: acc, cache: map[string]importer.HostHint{}, filer: importer.NewHostFiler(opts)}
 }
 
 // picked returns the host the user chose; a file for which it is the only source
@@ -268,28 +270,9 @@ func (m *hostMap) resolve(name string) (importer.HostHint, error) {
 	if err := m.acc.Observe(name); err != nil {
 		return importer.HostHint{}, err
 	}
-	var (
-		h  importer.HostHint
-		ok bool
-	)
-	switch {
-	case m.opts.Hosts != nil:
-		// The host map is the only mapping. An unknown name is never filed
-		// under the picked host.
-		h, ok = m.opts.Hosts(name)
-	case m.opts.Host != nil:
-		// No host map: the picked host stands for exactly one machine name (any
-		// letter case); a second name would put two machines under one label.
-		key := strings.ToLower(name)
-		if !m.haveOnly {
-			m.onlyName, m.haveOnly = key, true
-		}
-		if key == m.onlyName {
-			h, ok = *m.opts.Host, true
-		}
-	}
-	if !ok || h.Label == "" {
-		return importer.HostHint{}, importer.ErrUnknownHost
+	h, err := m.filer.File(name)
+	if err != nil {
+		return importer.HostHint{}, err
 	}
 	m.cache[name] = h
 	return h, nil

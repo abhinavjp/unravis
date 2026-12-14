@@ -712,3 +712,37 @@ func TestVmstatRefusals(t *testing.T) {
 		t.Errorf("mixed zones: rejected %d, %v", rep.Rejected, err)
 	}
 }
+
+// The explicit import (AllowUnlistedHost) files a host name the host list does
+// not know under the host the person picked, for one machine only; discovery
+// keeps refusing it. A fully qualified spelling of a listed name resolves.
+func TestSadfUnlistedHostOnExplicitImport(t *testing.T) {
+	one := "# hostname;interval;timestamp;CPU;%idle\n" +
+		"lnx-a;60;2001-10-25 13:01:00 UTC;-1;90.00\n"
+	two := one + "lnx-b;60;2001-10-25 13:02:00 UTC;-1;80.00\n"
+	o := opts(4, time.UTC)
+	o.Hosts = func(string) (importer.HostHint, bool) { return importer.HostHint{}, false }
+	if _, _, err := parse(t, NewSadf(), []byte(one), o); !errors.Is(err, importer.ErrUnknownHost) {
+		t.Fatalf("discovery, unlisted: %v", err)
+	}
+	o.AllowUnlistedHost = true
+	evs, _, err := parse(t, NewSadf(), []byte(one), o)
+	if err != nil || len(evs) != 1 || evs[0].Host != "host-1" {
+		t.Fatalf("explicit, unlisted: %d events, %v", len(evs), err)
+	}
+	if _, _, err := parse(t, NewSadf(), []byte(two), o); !errors.Is(err, importer.ErrUnknownHost) {
+		t.Fatalf("explicit, two unlisted machines: %v", err)
+	}
+	o = opts(4, time.UTC)
+	o.Hosts = func(n string) (importer.HostHint, bool) {
+		if n == "lnx-a" {
+			return importer.HostHint{Label: "alpha"}, true
+		}
+		return importer.HostHint{}, false
+	}
+	fq := strings.Replace(one, "lnx-a;", "lnx-a.corp.example.test;", 1)
+	evs, _, err = parse(t, NewSadf(), []byte(fq), o)
+	if err != nil || len(evs) != 1 || evs[0].Host != "alpha" {
+		t.Fatalf("fully qualified listed name: %d events, %v", len(evs), err)
+	}
+}
