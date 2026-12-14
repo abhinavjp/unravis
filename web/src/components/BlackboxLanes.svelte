@@ -3,7 +3,7 @@
   // stretches the recorder was not running hatched and its events marked. The lanes are read from the case's own files
   // (GET /series and GET /events). Nothing here names a cause: it shows what was recorded, and "which lane moved first"
   // is a clue, not a finding. The choice of lanes (at most 10) is kept in this browser only.
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy } from 'svelte';
   import BlackboxLanePicker from './BlackboxLanePicker.svelte';
   import { BBL_TEXT } from '../lib/copy/bbLanesCopy';
   import { fetchBbData, caseHasBlackbox, type BbData } from '../lib/tracing/bbLanesApi';
@@ -55,8 +55,7 @@
     const ids = [...chosen];
     const from = fromMs, to = toMs, id = caseId, w = Math.max(200, Math.round(width));
     void retry;
-    // Nothing to read: a read that was running was cancelled by the clean-up below, so it must not leave the lanes saying "loading".
-    if (present !== true || !(to > from)) { if (untrack(() => status) === 'loading') status = 'idle'; return; }
+    if (present !== true || !(to > from)) return;
     timer = setTimeout(() => {
       controller?.abort();
       controller = new AbortController();
