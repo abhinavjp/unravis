@@ -29,7 +29,7 @@ func (o orphanConnector) Connect(ctx context.Context) (driver.Conn, error) {
 		o.result <- err
 		return nil, err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	<-o.release
 	// go-mssqldb moves the deadline to now+timeout before every read.
 	if err := c.SetReadDeadline(time.Now().Add(time.Hour)); err != nil {
@@ -49,7 +49,7 @@ func TestAbandonedConnectStaysClamped(t *testing.T) {
 	if err != nil {
 		t.Skipf("no loopback listener: %v", err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() {
 		var held []net.Conn // never answered, like a stalled prelogin
 		for {

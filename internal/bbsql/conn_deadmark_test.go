@@ -72,7 +72,7 @@ func TestBudgetClosedConnectionIsNotReused(t *testing.T) {
 	cc := ceilingConnector{cfg: msdsn.Config{}, inner: func(mssql.Dialer) driver.Connector { return lc }}
 	db := sql.OpenDB(cc)
 	applyPool(db, pool)
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	q := DBQueryer{DB: db}
 
 	// Whether this read reports rows or a timeout depends on when database/sql

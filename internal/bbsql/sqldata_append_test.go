@@ -142,7 +142,7 @@ func TestRepairKeepsLastLineLongerThanWindow(t *testing.T) {
 	if err := repairTornTail(path); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(path)
+	got, _ := os.ReadFile(path) //nolint:gosec // test reads its own temp file
 	if string(got) != want {
 		t.Fatalf("repair changed a file whose long last line is valid: %d bytes -> %d bytes", len(want), len(got))
 	}
@@ -160,7 +160,7 @@ func TestRepairCutsTornTailLongerThanWindow(t *testing.T) {
 	if err := repairTornTail(path); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(path)
+	got, _ := os.ReadFile(path) //nolint:gosec // test reads its own temp file
 	if string(got) != complete+"\n" {
 		t.Fatalf("a torn tail longer than the repair chunk was not cut: %d bytes left, want %d", len(got), len(complete)+1)
 	}
@@ -171,7 +171,7 @@ func TestRepairCutsTornTailLongerThanWindow(t *testing.T) {
 	if err := repairTornTail(path); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = os.ReadFile(path)
+	got, _ = os.ReadFile(path) //nolint:gosec // test reads its own temp file
 	if string(got) != complete+"\n" {
 		t.Fatalf("an invalid long last line was not cut at its start: %d bytes left, want %d", len(got), len(complete)+1)
 	}

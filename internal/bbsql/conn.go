@@ -519,7 +519,7 @@ func (g guardedConn) Prepare(query string) (driver.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	return guardedStmt{Stmt: s, conn: budgetCloser{Conn: g.Conn, dead: g.dead}}, nil
+	return guardedStmt{Stmt: s, conn: budgetCloser(g)}, nil
 }
 
 func (g guardedConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
@@ -533,7 +533,7 @@ func (g guardedConn) PrepareContext(ctx context.Context, query string) (driver.S
 	if err != nil {
 		return nil, err
 	}
-	return guardedStmt{Stmt: s, conn: budgetCloser{Conn: g.Conn, dead: g.dead}}, nil
+	return guardedStmt{Stmt: s, conn: budgetCloser(g)}, nil
 }
 
 func (g guardedConn) ResetSession(ctx context.Context) error {
