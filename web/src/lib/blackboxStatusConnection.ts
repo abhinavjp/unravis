@@ -117,7 +117,7 @@ function editDraft<K extends keyof ConnectionDraft>(kind: WholeKind, draft: Conn
 export function validateConnection(kind: WholeKind, draft: ConnectionDraft, partial: PartialConnection, refused: boolean): WholeProblem | null {
   if (kind === 'sql') {
     const all: Record<string, string> = {};
-    const message = !draft.server.trim() ? draft.auth === 'windows' ? '' : T.sqlTypedServer : sqlServerProblem(draft.server);
+    const message = !draft.server.trim() ? T.sqlTypedServer : sqlServerProblem(draft.server);
     if (message) all['f-srv'] = message;
     if (draft.auth !== 'windows') {
       if (!draft.user.trim()) all['f-usr'] = T.sqlTypedUser;

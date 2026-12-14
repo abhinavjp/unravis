@@ -77,8 +77,6 @@
   const rec = $derived(recorderMode(item, pc, session));
   const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
   const resultInForm = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
-  /** Prototype `rf`: the Test only / Start recording result of a form sits under its buttons in the pop-up foot (not while the "recording started" screen shows it in the body). */
-  const inFoot = $derived(screen?.view === 'db-change' && !recorded);
   const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
   const guided = $derived(item.thisPc && card ? guideId(card, mode, rec, pc) : undefined);
   const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
@@ -102,6 +100,8 @@
   // The buttons that restart or stop the recorder, or save a change that restarts it.
   const restarts = new Set(['start-rec', 'stop', 'stop-yes', 'save', 'ask-save']);
   const recorded = $derived(db && status.done?.kind === db ? status.done : undefined);
+  /** Prototype `rf`: the Test only / Start recording result of a form sits under its buttons in the pop-up foot (not while the "recording started" screen shows it in the body). */
+  const inFoot = $derived(screen?.view === 'db-change' && !recorded);
   const stopping = $derived(!!restart && item.restarting?.reason === 'stop');
   $effect(() => {
     if ((screen?.view === 'sql-setup' || inFoot) && status.message) {
@@ -351,7 +351,7 @@
             {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}

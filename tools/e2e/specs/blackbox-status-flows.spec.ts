@@ -157,6 +157,8 @@ for (const size of SIZES) {
       const editor = wholeDialog(page, 'sql');
       await editor.getByLabel('Authentication').selectOption('windows');
       await expect(editor.getByLabel('Password', { exact: true })).toHaveCount(0);
+      // The server name is always asked for (prototype "Type the server name first."); "." is this PC.
+      await editor.getByLabel('Server name').fill('.');
       await editor.locator('[data-key="save"]').click();
       const choice = editor.locator('[data-record-pick="sql"]');
       await openList(choice);

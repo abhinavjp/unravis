@@ -181,7 +181,9 @@ test('BBC-01 on this PC the SQL form starts on the recorder’s own Windows acco
   for (const draft of [connectionDraft(pc(), 'sql'), connectionDraft(pc(), 'sql', true)]) {
     assert.equal(draft.auth, 'windows');
     assert.deepEqual([draft.user, draft.password, draft.savedPassword, draft.remember, draft.trust], ['', '', false, false, false]);
-    assert.equal(validateConnection('sql', draft, 'full', false), null, 'the Windows account needs no typing before it can be tried');
+    // The server name is always asked for (prototype); on this PC "." is the valid value.
+    assert.equal(validateConnection('sql', draft, 'full', false).all['f-srv'], 'Type the server name first.');
+    assert.equal(validateConnection('sql', editConnection('sql', draft, 'server', '.'), 'full', false), null, 'the Windows account needs no more typing than the server before it can be tried');
   }
   assert.equal(FORM.recorderLogin, 'NT SERVICE\\UnravisBlackboxSql');
   assert.equal(FORM.auths[0][0], 'windows');
@@ -196,7 +198,8 @@ test('BBC-01 on another server the SQL form starts on the SQL login, and the Win
   assert.equal(validateConnection('sql', draft, 'full', false).all['f-usr'], FORM.sqlTypedUser);
   const picked = editConnection('sql', draft, 'auth', 'windows');
   assert.equal(picked.auth, 'windows');
-  assert.equal(validateConnection('sql', picked, 'full', false), null);
+  assert.equal(validateConnection('sql', picked, 'full', false).all['f-srv'], 'Type the server name first.');
+  assert.equal(validateConnection('sql', editConnection('sql', picked, 'server', 'sql01'), 'full', false), null);
 });
 
 test('BBC-01 the Redis and MongoDB drafts are not changed by the SQL default', () => {
@@ -225,4 +228,19 @@ test('BBC-01 the words of the Windows account block are the prototype’s', () =
     for (const part of phrase.split('\u0001')) assert.ok(html.includes(part), part);
   }
   assert.ok(html.includes(FORM.acctAfter));
+});
+
+test('an empty server name asks for it on field f-srv for every authentication, with the prototype wording', () => {
+  assert.equal(FORM.sqlTypedServer, 'Type the server name first.');
+  for (const thisPc of [true, false]) for (const auth of ['windows', 'sql']) {
+    const draft = { ...connectionDraft(pc(), 'sql', thisPc), auth, server: '  ' };
+    assert.equal(validateConnection('sql', draft, 'full', false).all['f-srv'], 'Type the server name first.', thisPc + ' ' + auth);
+  }
+});
+
+test('the SQL dialog passes this PC\'s name (the heading\'s item.name) to the form, and declares recorded before inFoot uses it', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/components/BlackboxStatusDialog.svelte'), 'utf8');
+  assert.match(src, /<SqlSetup [^>]*pcName=\{item\.name\}/);
+  assert.match(src, /<h2 id="pt">\{item\.name\}/);
+  assert.ok(src.indexOf('const recorded = $derived') < src.indexOf('const inFoot = $derived'), 'recorded is declared before inFoot');
 });
