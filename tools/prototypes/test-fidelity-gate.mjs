@@ -1127,32 +1127,39 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
 {
   const { retryMissing } = await import('./gate/retry.mjs');
   const job = (n) => ({ n });
-  const stub = (script) => { const calls = []; const fn = async (batch) => { calls.push(batch); return [script[calls.length - 1]]; }; fn.calls = calls; return fn; };
+  // script[callNumber][jobN] is the result for that job in that call; a batch maps each job to its scripted result.
+  const stub = (script) => { const calls = []; const fn = async (batch) => { calls.push(batch); return batch.map((j) => script[calls.length - 1][j.n]); }; fn.calls = calls; return fn; };
+  const missing = (id) => ({ id, status: 'MISSING' });
 
-  test('retryMissing replaces a MISSING result that recovers on the second recapture', async () => {
-    const results = [{ id: 'a', status: 'PASS' }, { id: 'b', status: 'MISSING', note: 'x' }, { id: 'c', status: 'FAIL' }];
+  test('retryMissing by default recaptures a MISSING state once and records retries 1, never twice', async () => {
+    const results = [{ id: 'a', status: 'PASS' }, missing('b'), { id: 'c', status: 'FAIL' }];
     const jobs = [job(0), job(1), job(2)];
-    const recapture = stub([{ id: 'b', status: 'MISSING' }, { id: 'b', status: 'PASS' }]);
+    const recapture = stub([{ 1: missing('b') }, { 1: { id: 'b', status: 'PASS' } }]);
     const out = await retryMissing({ jobs, results, recapture });
-    assert.equal(out[1].status, 'PASS');
-    assert.equal(out[1].retries, 2);
+    assert.equal(recapture.calls.length, 1);
+    assert.deepEqual(recapture.calls[0], [jobs[1]]);
+    assert.equal(out[1].status, 'MISSING');
+    assert.equal(out[1].retries, 1);
     assert.equal(out[0], results[0]);
     assert.equal(out[2], results[2]);
-    assert.deepEqual(recapture.calls, [[jobs[1]], [jobs[1]]]);
   });
 
-  test('retryMissing counts one retry when the first recapture succeeds', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
-    const out = await retryMissing({ jobs: [job(0)], results, recapture: stub([{ id: 'b', status: 'PASS' }]) });
-    assert.equal(out[0].retries, 1);
+  test('retryMissing with attempts: 2 gives retries 2 to a state that recovers on round 2', async () => {
+    const jobs = [job(0)];
+    const recapture = stub([{ 0: missing('b') }, { 0: { id: 'b', status: 'PASS' } }]);
+    const out = await retryMissing({ jobs, results: [missing('b')], recapture, attempts: 2 });
+    assert.equal(recapture.calls.length, 2);
     assert.equal(out[0].status, 'PASS');
+    assert.equal(out[0].retries, 2);
   });
 
-  test('retryMissing keeps a state MISSING after all attempts and records retries', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
-    const out = await retryMissing({ jobs: [job(0)], results, recapture: stub([{ id: 'b', status: 'MISSING' }, { id: 'b', status: 'MISSING' }]) });
-    assert.equal(out[0].retries, 2);
-    assert.equal(out[0].status, 'MISSING');
+  test('retryMissing recaptures three MISSING states in ONE recapture call, in order', async () => {
+    const jobs = [job(0), job(1), job(2)];
+    const recapture = stub([{ 0: { id: 'x', status: 'PASS' }, 1: { id: 'y', status: 'PASS' }, 2: missing('z') }]);
+    const out = await retryMissing({ jobs, results: [missing('x'), missing('y'), missing('z')], recapture });
+    assert.equal(recapture.calls.length, 1);
+    assert.deepEqual(recapture.calls[0], jobs);
+    assert.deepEqual(out.map((r) => [r.status, r.retries]), [['PASS', 1], ['PASS', 1], ['MISSING', 1]]);
   });
 
   test('retryMissing never recaptures FAIL, PASS, UNREPRODUCIBLE or TOOLING-ERROR', async () => {
@@ -1165,15 +1172,23 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
 
   test('retryMissing propagates a recapture error unchanged', async () => {
     const error = new Error('browser died');
-    await assert.rejects(retryMissing({ jobs: [job(0)], results: [{ id: 'b', status: 'MISSING' }], recapture: async () => { throw error; } }), (thrown) => thrown === error);
+    await assert.rejects(retryMissing({ jobs: [job(0)], results: [missing('b')], recapture: async () => { throw error; } }), (thrown) => thrown === error);
   });
 
   test('retryMissing with attempts: 0 changes nothing', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
+    const results = [missing('b')];
     let called = 0;
     const out = await retryMissing({ jobs: [job(0)], results, attempts: 0, recapture: async () => { called++; return []; } });
     assert.equal(called, 0);
     assert.equal(out[0], results[0]);
     assert.equal(out[0].retries, undefined);
+  });
+
+  test('retryMissing leaves the rest unchanged when recapture returns fewer results than jobs', async () => {
+    const results = [missing('a'), missing('b')];
+    const out = await retryMissing({ jobs: [job(0), job(1)], results, recapture: async () => [{ id: 'a', status: 'PASS' }] });
+    assert.equal(out[0].status, 'PASS');
+    assert.equal(out[0].retries, 1);
+    assert.equal(out[1], results[1]);
   });
 }
