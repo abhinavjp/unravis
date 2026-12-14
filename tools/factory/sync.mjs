@@ -18,7 +18,9 @@ const OPTIONS = {
   prepush: 'value', completeness: 'flag', fidelity: 'flag', ci: 'flag', base: 'value', head: 'value',
   branch: 'value', pr: 'value', commit: 'flag', 'dry-run': 'flag',
 };
-const BAD_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'action_required']);
+const BAD_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure']);
+// A completed run passes only with one of these; any other conclusion (stale, null, a new value) proves nothing.
+const GOOD_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
 const JQ = '.check_runs[] | {name: .name, status: .status, conclusion: .conclusion}';
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const STATE_FILE = /^\.forge\/[^/]+\/state\.json$/u;
@@ -63,8 +65,13 @@ export function interpretChecks(jsonText, required = []) {
   if (count === 0) return { result: 'uncertain', count, note: 'no check runs found' };
   const bad = runs.filter((run) => BAD_CONCLUSIONS.has(run.conclusion));
   if (bad.length) return { result: 'fail', count, note: `${bad.length} of ${count} check runs failed` };
+  // Every required name must have run: one passing required check does not stand in for another that never started.
+  const absent = [...new Set(required)].filter((name) => !runs.some((run) => run.name === name));
+  if (absent.length) return { result: 'uncertain', count, note: `required check not found: ${absent.join(', ')}` };
   const open = runs.filter((run) => run.status !== 'completed');
   if (open.length) return { result: 'uncertain', count, note: `${open.length} of ${count} check runs not completed` };
+  const unproven = runs.filter((run) => !GOOD_CONCLUSIONS.has(run.conclusion));
+  if (unproven.length) return { result: 'uncertain', count, note: `${unproven.length} of ${count} check runs completed without a passing conclusion` };
   return { result: 'pass', count, note: `${count} check runs passed` };
 }
 
