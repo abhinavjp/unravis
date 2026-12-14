@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -132,15 +133,28 @@ func SplitServer(text string) (host string, port int, ok bool) {
 		return "", 0, false
 	}
 	hostPart, portPart := raw, ""
-	if i := strings.LastIndexAny(raw, ",:"); i >= 0 && !strings.HasSuffix(raw, "]") {
+	if strings.HasPrefix(raw, "[") {
+		// A bracketed IPv6 address: "[::1]", "[::1],1433" or "[::1]:1433". Only a comma or a colon may follow the bracket.
+		end := strings.IndexByte(raw, ']')
+		if end < 0 {
+			return "", 0, false
+		}
+		hostPart = raw[1:end]
+		if rest := strings.TrimSpace(raw[end+1:]); rest != "" {
+			if rest[0] != ',' && rest[0] != ':' {
+				return "", 0, false
+			}
+			portPart = strings.TrimSpace(rest[1:])
+		}
+	} else if i := strings.LastIndexAny(raw, ",:"); i >= 0 {
 		// A bare IPv6 address has several colons and no comma; only one separator splits host from port.
 		if raw[i] == ',' || strings.Count(raw, ":") == 1 {
 			hostPart, portPart = strings.TrimSpace(raw[:i]), strings.TrimSpace(raw[i+1:])
 		}
 	}
-	hostPart = strings.Trim(hostPart, "[]")
+	hostPart = strings.TrimSpace(hostPart)
 	if hostPart == "" || strings.ContainsFunc(hostPart, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(`/;=@'"`, r)
+		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(`/;=@'"[]`, r)
 	}) {
 		return "", 0, false
 	}
@@ -436,6 +450,7 @@ func checkedRecord(rec Record) (Record, error) {
 	if rec.ID == "" || len(rec.ID) > 64 || rec.Host == "" || rec.HasPassword != (rec.Password != "") {
 		return Record{}, ErrInvalid
 	}
+	rec = repairedBracketHost(rec)
 	port := rec.Port
 	if port == 0 {
 		port = 1433
@@ -456,6 +471,31 @@ func checkedRecord(rec Record) (Record, error) {
 	}
 	checked.ID, checked.SavedAt = rec.ID, rec.SavedAt
 	return checked, nil
+}
+
+// repairedBracketHost mends a record saved before bracketed IPv6 was understood: "[::1]:1433" was stored as Host "::1]:1433" with the
+// default port, which the checks now refuse, and Import refuses a whole batch for one bad record. The repair is made only when it is
+// unambiguous: the part before "]" is an IPv6 address, a valid port follows "]:" or "]," and the record's own port is unset or the
+// default (the old code could not have read another). Any other host is returned unchanged for the usual checks to judge.
+func repairedBracketHost(rec Record) Record {
+	end := strings.IndexByte(rec.Host, ']')
+	if end < 0 || strings.ContainsAny(rec.Host[:end], "[]") || (rec.Port != 0 && rec.Port != 1433) {
+		return rec
+	}
+	addr, err := netip.ParseAddr(rec.Host[:end])
+	if err != nil || !addr.Is6() {
+		return rec
+	}
+	rest := rec.Host[end+1:]
+	if len(rest) < 2 || (rest[0] != ':' && rest[0] != ',') {
+		return rec
+	}
+	n, err := strconv.Atoi(rest[1:])
+	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != rest[1:] {
+		return rec
+	}
+	rec.Host, rec.Port = rec.Host[:end], n
+	return rec
 }
 
 // Import adds records, keeping their ids and save times, so a page that holds an old id still finds it. Each record is checked and
