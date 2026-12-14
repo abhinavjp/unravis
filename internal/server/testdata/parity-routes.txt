@@ -138,10 +138,10 @@ POST /api/connections/recent/set-aside	ui-only	connection credential
 POST /api/connections/remember	ui-only	connection credential
 POST /api/connections/test	ui-only	connection credential
 GET /api/daily	cli	audit.daily
-GET /api/discover/capabilities	planned	OPS-06
-POST /api/discover/scans	planned	OPS-06
-DELETE /api/discover/scans/{scan}	planned	OPS-06
-GET /api/discover/scans/{scan}	planned	OPS-06
+GET /api/discover/capabilities	cli	sources.scan
+POST /api/discover/scans	cli	sources.scan
+DELETE /api/discover/scans/{scan}	cli	sources.scan
+GET /api/discover/scans/{scan}	cli	sources.scan
 POST /api/discover/scans/{scan}/findings/{finding}/locate	planned	OPS-06
 GET /api/endpoint-daily	cli	audit.endpointdaily
 POST /api/export	ui-only	undecided, no plan item yet

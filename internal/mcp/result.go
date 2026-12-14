@@ -243,6 +243,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "window", "partial", "hosts", "rules", "markers", "episodes", "gaps", "truncated", "note"},
 		hint:      "fewer rules cannot be returned: use a shorter window",
 	},
+	"discover_scan": {
+		rows:      "findings",
+		untrusted: []string{"host", "findings[].detector", "findings[].kind", "findings[].display", "gaps[].detector", "gaps[].kind", "gaps[].display", "progress[].detector"},
+		stable:    []string{"supported", "state", "complete", "elevated", "findings", "gaps", "progress", "truncated", "note"},
+		hint:      "findings are capped at 200 already: run it again after the cause is fixed",
+	},
 	"hosts_list": {
 		rows:      "hosts",
 		untrusted: []string{"hosts[].label", "hosts[].role", "hosts[].timeZone", "hosts[].runtime"},
