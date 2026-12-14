@@ -175,8 +175,10 @@ export function evalTask(id, opts = {}) {
   const dirtyTracked = new Set();
   for (const line of git(cwd, ['status', '--porcelain', '--untracked-files=no']).split('\n')) {
     if (!line.trim()) continue;
-    // A staged rename reads "old -> new": both paths changed.
-    for (const name of line.slice(3).split(' -> ')) dirtyTracked.add(norm(name.replace(/^"|"$/g, '')));
+    // A staged rename reads "old -> new": both paths changed. A copy ("C") reads
+    // the same way, but its source is unchanged, so only the new path counts.
+    const names = line.slice(3).split(' -> ');
+    for (const name of line.slice(0, 2).includes('R') ? names : names.slice(-1)) dirtyTracked.add(norm(name.replace(/^"|"$/g, '')));
   }
   const changed = [...new Set([...diffNames.map(norm), ...[...untracked].map(norm)])].sort();
   result.changed = changed;
