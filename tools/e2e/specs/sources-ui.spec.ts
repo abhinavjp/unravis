@@ -85,7 +85,7 @@ test('SRC-06: a saved SQL connection shows password saved, Edit keeps the passwo
   expect(await page.content()).not.toContain(SECRET);
   const list = await api('GET', '/api/sql-connections');
   expect(JSON.stringify(list.json)).not.toContain(SECRET);
-  expect(rowsOf(block).filter({ hasText: 'qa-sql.example.invalid' })).toHaveCount(1);
+  await expect(rowsOf(block).filter({ hasText: 'qa-sql.example.invalid' }), 'the double-click saved the connection once').toHaveCount(1);
 
   // Edit: the box is empty and the note says the password is kept.
   await row.getByRole('button', { name: /^Edit/ }).click();

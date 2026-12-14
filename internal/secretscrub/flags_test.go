@@ -290,3 +290,115 @@ func TestMaskFlagsKeepsJSONValid(t *testing.T) {
 		}
 	}
 }
+
+// WO17-F04: the tools whose spaced short option is read (sshpass, psexec, docker login, mongo tools, ldap tools) also take the value
+// attached to the letter; those forms were left in the text.
+func TestMaskFlagsAttachedShortOptions(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{`sshpass -phunter2 ssh host`, `sshpass -p[hidden] ssh host`},
+		{`sshpass -p'hunter2' ssh host`, `sshpass -p'[hidden]' ssh host`},
+		{`mongosh -u u -phunter2 --host h`, `mongosh -u u -p[hidden] --host h`},
+		{`mongodump -u u -phunter2`, `mongodump -u u -p[hidden]`},
+		{`docker login -u u -phunter2 reg`, `docker login -u u -p[hidden] reg`},
+		{`ldapsearch -x -D cn=a -whunter2 -b dc=x`, `ldapsearch -x -D cn=a -w[hidden] -b dc=x`},
+		// The wrapper's own password stays masked when it also runs a program, before or after other options.
+		{`sshpass -e -phunter2 ssh -p2222 h`, `sshpass -e -p[hidden] ssh -p2222 h`},
+		{`sshpass -p hunter2 ssh -p 2222 h`, `sshpass -p [hidden] ssh -p 2222 h`},
+		{`sshpass -f pw -phunter2 ssh h`, `sshpass -f pw -p[hidden] ssh h`},
+		{`psexec \\h1,h2 -u bob -p hunter2 cmd`, `psexec \\h1,h2 -u bob -p [hidden] cmd`},
+		{`psexec @hosts.txt -u bob -phunter2 cmd`, `psexec @hosts.txt -u bob -p[hidden] cmd`},
+		{`sshpass -p hunter2 mysql -uroot -phunter3`, `sshpass -p [hidden] mysql -uroot -p[hidden]`},
+		{`docker run --name mongo img mongosh -u u -phunter2`, `docker run --name mongo img mongosh -u u -p[hidden]`},
+		// More database and LDAP tools.
+		{`mysqlimport -uroot -phunter2 db f.csv`, `mysqlimport -uroot -p[hidden] db f.csv`},
+		{`mysqlcheck -uroot -phunter2 --all-databases`, `mysqlcheck -uroot -p[hidden] --all-databases`},
+		{`mariadb-admin.exe -uroot -phunter2 status`, `mariadb-admin.exe -uroot -p[hidden] status`},
+		{`mongofiles -u u -p hunter2 list`, `mongofiles -u u -p [hidden] list`},
+		{`mongostat -u u -phunter2`, `mongostat -u u -p[hidden]`},
+		{`ldapcompare -x -D cn=a -w hunter2 cn=b uid:x`, `ldapcompare -x -D cn=a -w [hidden] cn=b uid:x`},
+		{`ldapmodrdn -x -D cn=a -whunter2 cn=b cn=c`, `ldapmodrdn -x -D cn=a -w[hidden] cn=b cn=c`},
+		{`ldappasswd -x -D cn=a -w hunter1 -a hunter2 -s hunter3 uid=b`, `ldappasswd -x -D cn=a -w [hidden] -a [hidden] -s [hidden] uid=b`},
+		{`ldappasswd -x -ahunter2 -shunter3 uid=b`, `ldappasswd -x -a[hidden] -s[hidden] uid=b`},
+	} {
+		if got := Mask(tc.in, rm); got != tc.want {
+			t.Errorf("\n in: %s\ngot: %s\nwant: %s", tc.in, got, tc.want)
+		}
+	}
+	// A port attached to "-p" stays where no tool reads "-p" as a password: also the program that sshpass or psexec runs, and a
+	// container named after a tool.
+	for _, in := range []string{`ssh -p2222 host`, `psql -p5432 -h x`, `docker run -p80:80 img`, `ldapsearch -W -x`,
+		`sshpass -e ssh -p2222 h`, `sshpass -f pw rsync -prv -e "ssh -p2222" a b`, `sshpass -e /usr/bin/ssh -p2222 h`,
+		`sshpass -d 3 cp -pr a b`, `sshpass -e ps -p1234`,
+		`docker run --name mongo -p27017:27017 img`, `docker run --name=mongo -p27017:27017 img`} {
+		if got := Mask(in, rm); got != in {
+			t.Errorf("changed %q to %q", in, got)
+		}
+	}
+}
+
+// Second review of the wrapper scope: inputs where the scope ended too early and showed the wrapper's password, which develop hid.
+// Until the wrapper's own password source has been read, its "-p" is a password to the end of the command.
+func TestMaskFlagsWrapperScopeFailsClosed(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		// A quoted value with spaces on a wrapper option.
+		{`psexec \\h -w "C:\Program Files\App" -u u -p hunter2 cmd`, `psexec \\h -w "C:\Program Files\App" -u u -p [hidden] cmd`},
+		{`psexec \\h -u u -w "C:\Program Files\App" -p hunter2 cmd`, `psexec \\h -u u -w "C:\Program Files\App" -p [hidden] cmd`},
+		{`psexec \\h -u "DOMAIN\John Smith" -p hunter2 cmd`, `psexec \\h -u "DOMAIN\John Smith" -p [hidden] cmd`},
+		{`psexec \\h -u 'a b' -p hunter2 cmd`, `psexec \\h -u 'a b' -p [hidden] cmd`},
+		{`psexec \\h -r "my svc" -u u -p hunter2 cmd`, `psexec \\h -r "my svc" -u u -p [hidden] cmd`},
+		{`sshpass -P "Enter passphrase" -p hunter2 ssh h`, `sshpass -P "Enter passphrase" -p [hidden] ssh h`},
+		{`sshpass -f "/my dir/pw" -p hunter2 ssh h`, `sshpass -f "/my dir/pw" -p [hidden] ssh h`},
+		// psexec -i takes a session number only when one follows; -g takes a value.
+		{`psexec \\h -i -u u -p hunter2 cmd`, `psexec \\h -i -u u -p [hidden] cmd`},
+		{`psexec \\h -i 1 -u u -p hunter2 cmd`, `psexec \\h -i 1 -u u -p [hidden] cmd`},
+		{`Start-Process psexec -ArgumentList '-i -u u -p hunter2 \\h cmd'`, `Start-Process psexec -ArgumentList '-i -u u -p [hidden] \\h cmd'`},
+		{`psexec \\h -u u -g 1 -p hunter2 cmd`, `psexec \\h -u u -g 1 -p [hidden] cmd`},
+		// An option the pass does not know, or a program before the wrapper's password: "-p" stays a password (more masking).
+		{`psexec \\h -x val -u u -p hunter2 cmd`, `psexec \\h -x val -u u -p [hidden] cmd`},
+		{`psexec \\srv -u bob -s ping -p2 x`, `psexec \\srv -u bob -s ping -p[hidden] x`},
+		{`psexec \\h -u u -priority -p hunter2 cmd`, `psexec \\h -u u -p[hidden] -p [hidden] cmd`},
+		// Options that take no value do not hide the program after them.
+		{`firejail --noprofile mysql -phunter2`, `firejail --noprofile mysql -p[hidden]`},
+		{`foo --rename mysql -phunter2`, `foo --rename mysql -p[hidden]`},
+		{`foo --no-hostname mysql -phunter2`, `foo --no-hostname mysql -p[hidden]`},
+		{`foo --profile mysql -phunter2`, `foo --profile mysql -p[hidden]`},
+		{`foo --valid mysql -phunter2`, `foo --valid mysql -p[hidden]`},
+		{`docker run --restore mysql -phunter2`, `docker run --restore mysql -p[hidden]`},
+		// The wrapper's password, then the program: later tools in the same command are still read.
+		{`sshpass -p hunter2 ssh host`, `sshpass -p [hidden] ssh host`},
+		{`sshpass -phunter2 ssh -p2222 h`, `sshpass -p[hidden] ssh -p2222 h`},
+		{`sshpass -e ssh h mysql -phunter2`, `sshpass -e ssh h mysql -p[hidden]`},
+		{`psexec \\h -u u -p hunter2 -i 2 ping -p2 x`, `psexec \\h -u u -p [hidden] -i 2 ping -p2 x`},
+		// More MySQL and MariaDB tools.
+		{`mariadb-import -uroot -phunter2 db f.csv`, `mariadb-import -uroot -p[hidden] db f.csv`},
+		{`mariadb-check -uroot -phunter2 db`, `mariadb-check -uroot -p[hidden] db`},
+		{`mysqlbinlog -uroot -phunter2 bin.0001`, `mysqlbinlog -uroot -p[hidden] bin.0001`},
+		{`mysqlslap -uroot -phunter2 -c 10`, `mysqlslap -uroot -p[hidden] -c 10`},
+		{`mysqlsh -uroot -phunter2`, `mysqlsh -uroot -p[hidden]`},
+		{`mariadb-show -uroot -phunter2`, `mariadb-show -uroot -p[hidden]`},
+		{`mariadb-binlog -uroot -phunter2 bin.0001`, `mariadb-binlog -uroot -p[hidden] bin.0001`},
+		{`mariadb-slap -uroot -phunter2`, `mariadb-slap -uroot -p[hidden]`},
+		{`mariadb-upgrade -uroot -phunter2`, `mariadb-upgrade -uroot -p[hidden]`},
+		{`mysql_upgrade -uroot -phunter2`, `mysql_upgrade -uroot -p[hidden]`},
+	} {
+		if got := Mask(tc.in, rm); got != tc.want {
+			t.Errorf("\n in: %s\ngot: %s\nwant: %s", tc.in, got, tc.want)
+		}
+		var c Carry
+		if got := c.Line(tc.in, rm); strings.Contains(got, "hunter2") {
+			t.Errorf("Carry let the password through: %s", got)
+		}
+	}
+	// The program's own options stay once the wrapper's password has been read, and a container named after a tool stays.
+	for _, in := range []string{`sshpass -e ssh -p2222 h`, `sshpass -f pw rsync -prv -e "ssh -p2222" a b`, `sshpass -d 3 cp -pr a b`,
+		`sshpass -f "/my dir/pw" ssh -p2222 h`, `docker run --name mongo -p27017:27017 img`,
+		`docker run --name=mongo -p27017:27017 img`, `docker run --hostname mongo -p27017:27017 img`} {
+		if got := Mask(in, rm); got != in {
+			t.Errorf("changed %q to %q", in, got)
+		}
+		var c Carry
+		if got := c.Line(in, rm); got != in {
+			t.Errorf("Carry changed %q to %q", in, got)
+		}
+	}
+}

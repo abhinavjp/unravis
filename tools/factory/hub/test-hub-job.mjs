@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { main } from './hub-job.mjs';
 
 async function run(args, handler, credentials = 'CLOUD_HUB_URL=https://hub.invalid\nCLOUD_HUB_TOKEN=secret-token\n') {
@@ -63,4 +64,41 @@ test('missing-credentials-clear-error', async () => {
   assert.equal(result.exit, 1);
   assert.match(result.output, /credentials file not found/);
   assert.equal(result.calls.length, 0);
+});
+
+test('failed-upload-removes-temp-copy', async () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-tmp-'));
+  const repo = path.join(temp, 'source');
+  const prompt = path.join(temp, 'prompt.txt');
+  const saved = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
+  try {
+    fs.mkdirSync(repo);
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'a');
+    fs.writeFileSync(prompt, 'make a change');
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, stdio: 'ignore', windowsHide: true });
+    git('init', '-q');
+    git('add', 'a.txt');
+    git('commit', '-q', '-m', 'one');
+    const scratch = path.join(temp, 'scratch');
+    fs.mkdirSync(scratch);
+    for (const name of Object.keys(saved)) process.env[name] = scratch;
+    const result = await run(['submit', '--lane', 'test', '--prompt-file', prompt, '--repo-dir', repo, '--paths', 'a.txt', '--out', '$DIR'],
+      () => response('rejected', 400));
+    assert.equal(result.exit, 1);
+    assert.equal(result.calls.length, 1);
+    assert.deepEqual(fs.readdirSync(scratch).filter((name) => name.startsWith('hubjob-')), []);
+  } finally {
+    for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('wait-refuses-bad-arguments-before-any-call', async () => {
+  let polls = 0;
+  const handler = (url) => response(url.endsWith('/api/jobs/42') && ++polls < 3 ? { status: 'running' } : { status: 'done' });
+  for (const args of [['wait'], ['wait', '../x'], ['wait', '42', '--every', 'soon'], ['wait', '42', '--max', '-1']]) {
+    const result = await run([...args, '--out', '$DIR'], handler);
+    assert.equal(result.exit, 1, args.join(' '));
+    assert.equal(result.calls.length, 0, args.join(' '));
+  }
 });

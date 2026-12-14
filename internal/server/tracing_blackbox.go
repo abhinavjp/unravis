@@ -301,18 +301,38 @@ func (c *bbLaneCache) run(ctx context.Context, key bbLaneKey, do func() (bbLaneR
 	c.flights[key] = f
 	c.mu.Unlock()
 
+	finished := false
+	// A panic in do must not leave the flight behind: every later request for
+	// this window would wait on it until its own time ran out. The waiters get
+	// "no read" and the panic goes on to the request's own recovery. This
+	// clean-up covers do alone: it takes c.mu, so it must never run while the
+	// code after do holds it.
+	defer func() {
+		if finished {
+			return
+		}
+		c.mu.Lock()
+		if c.flights[key] == f {
+			delete(c.flights, key)
+		}
+		c.mu.Unlock()
+		close(f.done)
+	}()
 	read, ok := do()
+	finished = true
 
+	// Written before done closes: every waiter happens-after the close. The
+	// deferred close and unlock run even if keeping the read panics, so neither
+	// the waiters nor the next request are left hanging.
+	f.read, f.ok = read, ok
+	defer close(f.done)
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	delete(c.flights, key)
 	if ok && !read.rep.CoverageIncomplete() {
 		kept := read
 		c.pushLocked(key, &kept)
 	}
-	c.mu.Unlock()
-	// Written before done closes: every waiter happens-after the close.
-	f.read, f.ok = read, ok
-	close(f.done)
 	return read, ok
 }
 
