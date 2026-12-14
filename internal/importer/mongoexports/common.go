@@ -624,6 +624,7 @@ func epochMs(ms float64) (time.Time, importer.Reason) {
 // Report.Observe when the user picked no host, and is never stored or put in an error.
 type hostResolver struct {
 	cache map[string]string
+	filer *importer.HostFiler // the picked-host rule; made on first use, one per parse
 }
 
 // stripPort cuts ":27017" from "name:27017"; an IPv6 literal in brackets keeps its form.
@@ -671,12 +672,7 @@ func (h *hostResolver) resolve(raw string, opts importer.Options, rep *importer.
 
 func (h *hostResolver) lookup(name string, opts importer.Options, rep *importer.Report) (string, error) {
 	if opts.Host != nil {
-		if opts.Hosts != nil {
-			if hh, ok := opts.Hosts(name); ok && hh.Label != "" && hh.Label != opts.Host.Label {
-				return "", importer.ErrUnknownHost
-			}
-		}
-		return opts.Host.Label, nil
+		return h.pickedLabel(name, opts)
 	}
 	if err := rep.Observe(name); err != nil {
 		return "", err
@@ -687,6 +683,29 @@ func (h *hostResolver) lookup(name string, opts importer.Options, rep *importer.
 	hh, ok := opts.Hosts(name)
 	if !ok || hh.Label == "" {
 		return "", importer.ErrUnknownHost
+	}
+	return hh.Label, nil
+}
+
+// pickedLabel files a name stated in a file the user picked a host for. A name the host
+// map knows under another label refuses the file. Any other name is filed under the
+// picked host through importer.HostFiler, so one file never merges several machines
+// under that label: a second distinct unlisted name, or an unlisted name next to the
+// picked host's own listed name, refuses the file. Unlike HostFiler's default, one
+// unlisted name is accepted on discovery too, as before (the server's own name in its
+// own export).
+func (h *hostResolver) pickedLabel(name string, opts importer.Options) (string, error) {
+	if hh, ok := opts.LookupHost(name); ok && hh.Label != opts.Host.Label {
+		return "", importer.ErrUnknownHost
+	}
+	if h.filer == nil {
+		o := opts
+		o.AllowUnlistedHost = true
+		h.filer = importer.NewHostFiler(o)
+	}
+	hh, err := h.filer.File(name)
+	if err != nil {
+		return "", err
 	}
 	return hh.Label, nil
 }

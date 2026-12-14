@@ -12,10 +12,11 @@
 // per-process percentages are divided by the host's logical cores, or get unit
 // percent-one-core and a gap when the core count is unknown.
 //
-// Hosts: a machine name in a path maps through hosts.json when it is supplied, and
-// an unknown name refuses the file. Without hosts.json the picked host stands for
-// one machine name; a second name refuses the file. A path with no machine name
-// is the picked host. No two columns may share one series key; such a file is
+// Hosts: a machine name in a path is filed by importer.HostFiler: a listed name,
+// or a full name whose first label is listed, maps to that host; on the explicit
+// import (or with no host map wired) an unlisted name goes under the picked host,
+// for one machine only (a second name refuses the file); discovery refuses an
+// unlisted name. A path with no machine name is the picked host. No two columns may share one series key; such a file is
 // refused.
 //
 // Instances: only instances of objects known to hold no database, share, path or
@@ -274,7 +275,7 @@ func (m *imp) resolveColumns(hdr []string, opts importer.Options, acc *wincsv.Ac
 	hintFor := map[string]importer.HostHint{}
 	var hints []importer.HostHint
 	cols := make([]column, len(hdr))
-	onlyName, haveOnly := "", false // the one machine name allowed without hosts.json
+	filer := importer.NewHostFiler(opts) // the host rule for machine names in paths
 	for i := 1; i < len(hdr); i++ {
 		if !okp[i] {
 			cols[i].skip = true
@@ -295,21 +296,13 @@ func (m *imp) resolveColumns(hdr []string, opts importer.Options, acc *wincsv.Ac
 				if opts.Host != nil {
 					h, ok = *opts.Host, true
 				}
-			case opts.Hosts != nil:
-				// hosts.json is the only mapping. An unknown name is never
-				// filed under the picked host.
-				h, ok = opts.Hosts(p.host)
-			case opts.Host != nil:
-				// No hosts.json: the picked host stands for exactly one machine
-				// name (any letter case); a second name would put two machines'
-				// counters under one host label.
-				key := strings.ToLower(p.host)
-				if !haveOnly {
-					onlyName, haveOnly = key, true
-				}
-				if key == onlyName {
-					h, ok = *opts.Host, true
-				}
+			default:
+				// The host rule: a listed name takes its listed hint; an
+				// unlisted name goes under the picked host only where the
+				// fallback is allowed and for one machine only.
+				var ferr error
+				h, ferr = filer.File(p.host)
+				ok = ferr == nil
 			}
 			if !ok {
 				return nil, nil, importer.ErrUnknownHost
