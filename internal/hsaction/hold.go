@@ -117,7 +117,9 @@ func holdAdd(env Env, a *HoldAddArgs) step {
 		st.target, st.reason = p, a.Reason
 		return st
 	}
-	if end.After(now.AddDate(0, 0, MaxHoldDays)) {
+	// Measured as a duration, like ParseWhen measures 3650d: a calendar AddDate can be an hour shorter across a change
+	// of summer time, and then refused the 3650d that ParseWhen had just accepted.
+	if end.Sub(now) > MaxHoldDays*24*time.Hour {
 		st := step{res: Result{Status: Invalid, Field: "until", Message: fmt.Sprintf("a hold ends at most %d days from now", MaxHoldDays)}}
 		st.target, st.reason = p, a.Reason
 		return st
