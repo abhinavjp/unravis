@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -488,25 +489,24 @@ func TestFID22DisksRoutesAnswerOnlyTheirMethods(t *testing.T) {
 	}
 }
 
-// The path Test must give the recorder's own reason for every Windows error the recorder treats as an answer (classifyDiskErr in
-// internal/blackbox/diskrows.go), or a share the card calls unreachable stays "waiting" in the picker for ever (WO18-F01).
+// The path Test must give the recorder's own reason for every Windows error (blackbox.ClassifyDiskErr, internal/blackbox/diskrows.go),
+// or a share the card calls unreachable stays "waiting" in the picker for ever (WO18-F01). The list itself is tested in internal/blackbox.
 func TestFID22PathTestReasonsMatchTheRecordersTable(t *testing.T) {
-	want := map[syscall.Errno]string{
-		2: "notFound", 3: "notFound", 53: "notFound", 67: "notFound", 123: "notFound", 161: "notFound", 206: "notFound",
-		5: "accessDenied", 65: "accessDenied", 1219: "accessDenied", 1260: "accessDenied", 1326: "accessDenied", 1909: "accessDenied",
-		21: "notReady",
-		51: "unavailable", 55: "unavailable", 59: "unavailable", 64: "unavailable", 1201: "unavailable", 1203: "unavailable",
-		1222: "unavailable", 1231: "unavailable", 1232: "unavailable",
-	}
-	for no, reason := range want {
+	answers := 0
+	for no := syscall.Errno(0); no <= 20000; no++ {
 		got, definite := bbDiskReason(no)
-		if !definite || got != reason {
-			t.Errorf("errno %d: got %q definite=%v, want %q", int(no), got, definite, reason)
+		want, wantDefinite := blackbox.ClassifyDiskErr(no)
+		if got != want || definite != wantDefinite {
+			t.Errorf("errno %d: path Test gave %q definite=%v, recorder gives %q definite=%v", no, got, definite, want, wantDefinite)
+		}
+		if definite {
+			answers++
 		}
 	}
-	for _, no := range []syscall.Errno{0, 1, 995, 1460} {
-		if got, definite := bbDiskReason(no); definite {
-			t.Errorf("errno %d is not an answer but gave %q", int(no), got)
-		}
+	if answers == 0 {
+		t.Fatal("no Windows error gave an answer: the path Test is not using the recorder's list")
+	}
+	if got, definite := bbDiskReason(errors.Join(errors.New("stat"), syscall.Errno(53))); !definite || got != blackbox.ReasonNotFound {
+		t.Errorf("wrapped bad net path: got %q definite=%v, want notFound", got, definite)
 	}
 }

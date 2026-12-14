@@ -648,6 +648,9 @@ func TestInsideRootOfADriveRoot(t *testing.T) {
 		{`C:\Cases\x`, `C:\Cases`, true},
 		{`C:\Cases`, `C:\Cases`, true},
 		{`C:\CasesOther`, `C:\Cases`, false},
+		{`C:\x`, `D:\`, false},
+		{`\\srv\share\x`, `\\srv\share\`, true},
+		{`\\srv\other\x`, `\\srv\share\`, false},
 	} {
 		if got := insideRoot(tc.p, tc.root); got != tc.want {
 			t.Errorf("insideRoot(%q, %q) = %v, want %v", tc.p, tc.root, got, tc.want)
