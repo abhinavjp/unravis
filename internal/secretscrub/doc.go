@@ -38,8 +38,9 @@
 //     a quote or a closing tag, so the structure around it stays. Text that reads as help ("Use --password to set"), a request path
 //     ("POST /token"), PowerShell flags ("-PasswordNeverExpires $true") and option names that say what the word is (-TokenLifetime,
 //     --secret-store) are left alone. A tool name counts until the end of its command (";", "|", "&&", or a line end that is not continued). "-p" is a port for psql, so a short option is judged only after its tool on the same line.
-//     sshpass and psexec own "-p" only among their own options: the program they run ("sshpass -e ssh -p2222") is judged on its own, and
-//     the value of an option that names a thing ("docker run --name mongo -p27017:27017") never counts as a tool.
+//     sshpass and psexec own "-p" only among their own options once their own password source has been read: the program they run
+//     after it ("sshpass -e ssh -p2222") is judged on its own; before it, "-p" stays a password to the end of the command (fail closed).
+//     The value of an exact list of options that name a thing ("docker run --name mongo -p27017:27017") never counts as a tool.
 //     Not covered: other tools' short options, a password passed as a bare argument ("net use \\srv\share x"), "--no-password" style
 //     names (left alone on purpose).
 //   - Records are read only on a whole text (Mask). The record readers keep to a name and a "value" member of one object, one YAML item or

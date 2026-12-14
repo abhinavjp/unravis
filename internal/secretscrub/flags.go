@@ -29,6 +29,8 @@ var toolNames = map[string]int{
 	"sqlcmd": toolSQLServer, "osql": toolSQLServer, "bcp": toolSQLServer,
 	"mysql": toolMySQL, "mysqldump": toolMySQL, "mysqladmin": toolMySQL, "mysqlimport": toolMySQL, "mysqlshow": toolMySQL, "mysqlcheck": toolMySQL,
 	"mysqlpump": toolMySQL, "mariadb": toolMySQL, "mariadb-dump": toolMySQL, "mariadb-admin": toolMySQL,
+	"mysqlbinlog": toolMySQL, "mysqlslap": toolMySQL, "mysqlsh": toolMySQL, "mysql_upgrade": toolMySQL, "mariadb-import": toolMySQL,
+	"mariadb-check": toolMySQL, "mariadb-show": toolMySQL, "mariadb-binlog": toolMySQL, "mariadb-slap": toolMySQL, "mariadb-upgrade": toolMySQL,
 	"redis-cli": toolRedis,
 	"mongo":     toolMongo, "mongosh": toolMongo, "mongodump": toolMongo, "mongorestore": toolMongo, "mongoexport": toolMongo, "mongoimport": toolMongo,
 	"mongofiles": toolMongo, "mongostat": toolMongo, "mongotop": toolMongo,
@@ -44,9 +46,14 @@ var extraSecretOptions = map[string]bool{"pass": true, "storepass": true, "keypa
 	"srcstorepass": true, "deststorepass": true, "srckeypass": true, "destkeypass": true, "pw": true}
 
 // wrapperValueLetters are the one-letter options of the programs that run another program (sshpass, psexec) that take a value: the
-// word after them is that value, not the program run. psexec's "-i" takes an optional session number; read as a value, a program
-// name after it only keeps the wrapper's scope (more masking, never less).
-var wrapperValueLetters = map[string]string{"sshpass": "fdpP", "psexec": "upwnrai", "psexec64": "upwnrai"}
+// word after them is that value, not the program run. psexec's "-i" takes an optional session number, read as its value only when
+// it is all digits.
+var wrapperValueLetters = map[string]string{"sshpass": "fdpP", "psexec": "upwnraig", "psexec64": "upwnraig"}
+
+// wrapperSourceLetters are the options that give the wrapper its own password (sshpass -p, -e, -f, -d; psexec -p). Until one of them
+// has been read, "-p" stays the wrapper's password over the whole command, the program run included: an unknown option or a value
+// the pass misreads can then only hide too much, never too little.
+var wrapperSourceLetters = map[string]string{"sshpass": "pefd", "psexec": "p", "psexec64": "p"}
 
 // toolOf names the tool kind a word is: the file name of a path, without quotes or ".exe", in lower case.
 func toolOf(word string) int { return toolNames[toolBase(word)] }
@@ -66,25 +73,21 @@ func toolBase(word string) string {
 	return strings.TrimSuffix(lowerASCII(word), ".exe")
 }
 
-// namesKind says whether an option word ("--name", "--hostname=x") is a long option whose name says what kind of thing its value is
-// (a name, a file, an id): its value is never a program, so "docker run --name mongo -p27017:27017" is not a mongo tool's line.
+// valueNotProgram are long options known to take a value that names a thing other than a program (a container, a host, a file, an
+// id): "docker run --name mongo -p27017:27017" is not a mongo tool's line. The list is exact on purpose: an option that takes no
+// value ("--profile", "--rename") must not hide the program after it.
+var valueNotProgram = map[string]bool{"name": true, "hostname": true, "container-name": true, "file": true, "env-file": true, "id": true,
+	"cidfile": true, "network": true, "project-name": true}
+
+// namesKind says whether an option word is "--opt" or "--opt=value" for an option of valueNotProgram.
 func namesKind(opt string) bool {
 	if !strings.HasPrefix(opt, "--") {
 		return false
 	}
-	if k := strings.IndexAny(opt, "=:"); k >= 0 {
+	if k := strings.IndexByte(opt, '='); k >= 0 {
 		opt = opt[:k]
 	}
-	n := lowerASCII(strings.TrimLeft(opt, "-"))
-	if !optionName(n) {
-		return false
-	}
-	for _, x := range kindSuffixes {
-		if strings.HasSuffix(n, x) {
-			return true
-		}
-	}
-	return false
+	return valueNotProgram[lowerASCII(opt[2:])]
 }
 
 // optionName says whether the text after the dashes is a plain option name: letters, digits, "_" and "-", nothing else.
@@ -331,10 +334,15 @@ func maskFlags(s, mask string, w *work) string {
 	first := true     // no word read yet on this line
 	listItem := false // the line is a block list item ("- ...")
 	// sshpass and psexec run another program: "-p" is their password only among their own options. wrapper names the one whose options
-	// are being read, until the first word that is neither an option nor an option's value (the program run: "sshpass -e ssh -p2222").
+	// are being read. Once its own password source has been read (pwRead), the first word that is neither an option nor an option's
+	// value is the program run, and the scope ends there ("sshpass -e ssh -p2222"). A program word before that keeps "-p" a password
+	// for the rest of the command (pwKeep), as does "docker login".
 	wrapper := ""
-	wrapValue := false // the next word is the value of the wrapper's option ("sshpass -f pw")
+	wrapEnd := -1      // the words that start before wrapEnd are the value of the wrapper's option ("sshpass -f pw", -w "C:\Program Files")
+	pwRead := false    // the wrapper's own password source has been read
+	pwKeep := false    // "-p" stays a password until the end of the command
 	kindValue := false // the word before is "--name" or another option whose value is never a program
+	resetWrap := func() { wrapper, wrapEnd, pwRead, pwKeep = "", -1, false, false }
 	for i < len(s) {
 		if w.out() {
 			// Over budget: fail closed. The edits found so far stay and the rest of the text goes.
@@ -344,7 +352,8 @@ func maskFlags(s, mask string, w *work) string {
 		c := s[i]
 		if c == '\n' {
 			if !continued(s, i) && !commaContinued(s, i) {
-				tools, wrapper, wrapValue = 0, "", false // a line continuation keeps the tool of the line before
+				tools = 0 // a line continuation keeps the tool of the line before
+				resetWrap()
 			}
 			prev, first, listItem, kindValue = "", true, false, false
 			i++
@@ -379,41 +388,75 @@ func maskFlags(s, mask string, w *work) string {
 		first = false
 		switch wordT {
 		case "|", "||", "&&", "&", ";":
-			tools, wrapper, wrapValue, kindValue = 0, "", false, false
+			tools, kindValue = 0, false
+			resetWrap()
 			continue
 		}
 		if wrapper != "" {
 			switch {
-			case wrapValue:
-				wrapValue = false // the value of the wrapper's own option
+			case a < wrapEnd:
+				// a word of the value of the wrapper's own option
 			case wordT == "":
 			case wordT[0] == '-' || (wordT[0] == '/' && wrapper != "sshpass"):
-				wrapValue = len(wordT) == 2 && strings.IndexByte(wrapperValueLetters[wrapper], wordT[1]) >= 0
+				wrapEnd = -1
+				if len(wordT) < 2 {
+					break
+				}
+				o := wordT[1]
+				source := strings.IndexByte(wrapperSourceLetters[wrapper], o) >= 0
+				if len(wordT) > 2 {
+					// An attached value: sshpass -fpw, -d3 (getopt); psexec takes none, so "-priority" gives it no password.
+					if source && wrapper == "sshpass" && o != 'e' && o != 'p' {
+						pwRead = true
+					}
+					break
+				}
+				if o == 'e' && source {
+					pwRead = true // sshpass -e: the password is in $SSHPASS
+					break
+				}
+				if strings.IndexByte(wrapperValueLetters[wrapper], o) < 0 {
+					break
+				}
+				// The value, as one word also when it is quoted with spaces in it: -w "C:\Program Files\App", -u "DOMAIN\John Smith".
+				if from, to, next, ok := optionValue(s, i, false); ok && (o != 'i' || allDigits(s[from:to])) {
+					w.spend(next - i)
+					wrapEnd = next
+					if source && o != 'p' {
+						pwRead = true // sshpass -f file, -d fd; "-p" counts once its value is read below
+					}
+				}
 			case wrapper != "sshpass" && (strings.HasPrefix(strings.TrimLeft(raw, "\"'"), `\\`) || wordT[0] == '@'):
 				// psexec \\host, @hosts.txt: the computers, not the program
 			case rawStart > 0 && s[rawStart-1] == ',':
 				// after a comma ("\\h1,h2", a JSON array of arguments): an item of a list, not surely the program; the scope stays
-			default:
+			case pwRead && !pwKeep:
 				tools &^= toolPwdP // the program run: its own "-p2222", "-prv" are not the wrapper's password
+				wrapper = ""
+			default:
+				// A program (or a value the pass did not know of) before the wrapper's own password: "-p" stays a password to the end.
+				pwKeep = true
 				wrapper = ""
 			}
 		}
 		afterKind := kindValue
-		kindValue = namesKind(wordT) && !strings.ContainsAny(wordT, "=:")
+		kindValue = namesKind(wordT) && !strings.Contains(wordT, "=")
 		if !afterKind && !namesKind(wordT) {
 			// The value of "--name mongo" or "--name=mongo" names a container, not a program.
 			if t := toolOf(wordT); t != 0 {
 				tools |= t
 				if t&toolPwdP != 0 {
-					wrapper, wrapValue = toolBase(wordT), false
+					wrapper, wrapEnd, pwRead = toolBase(wordT), -1, false
 				}
 			}
 		}
 		if strings.HasSuffix(word, ";") {
-			tools, wrapper, wrapValue = 0, "", false
+			tools = 0
+			resetWrap()
 		}
 		if tools&toolRegistry != 0 && wordT == "login" {
 			tools |= toolPwdP // docker login -p x; "docker run -p 80:80" is a port and stays
+			pwKeep = true
 		}
 		if strings.EqualFold(wordT, "ConvertTo-SecureString") {
 			// ConvertTo-SecureString "hunter2" -AsPlainText: the first argument is the secret itself.
@@ -444,6 +487,9 @@ func maskFlags(s, mask string, w *work) string {
 					}
 					if to > from {
 						edits = append(edits, edit{from, to})
+					}
+					if o == 'p' && wrapper == "sshpass" {
+						pwRead = true // sshpass -ppassword
 					}
 					w.spend(next - a)
 					i = max(i, next)
@@ -511,7 +557,9 @@ func maskFlags(s, mask string, w *work) string {
 			edits = append(edits, edit{from, to})
 		}
 		w.spend(next - i)
-		wrapValue = false // the value was read here: the word after it may be the program run
+		if wrapper != "" && wordT[0] == '-' && name == "p" {
+			pwRead = true // the wrapper's own "-p password": the program run may come next
+		}
 		if k := commaBreak(s, i, from); k >= 0 {
 			// The value came from the next line, after a comma: that line is read again from its start, so an option of its own
 			// ("-P" then a value) is not lost.
@@ -543,6 +591,16 @@ func isCurlCluster(n string) bool {
 		}
 	}
 	return true
+}
+
+// allDigits says whether v is a number: one or more digits and nothing else.
+func allDigits(v string) bool {
+	for i := 0; i < len(v); i++ {
+		if v[i] < '0' || v[i] > '9' {
+			return false
+		}
+	}
+	return v != ""
 }
 
 // valueLooksSecret says whether the word after an option can be the value: it holds a letter or a digit, and is not a PowerShell
