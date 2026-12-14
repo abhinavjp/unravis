@@ -47,6 +47,7 @@ const specs = ['pulse.spec.ts', 'blackbox.spec.ts'];
   assert.equal(pickBase(runs, now, { exclude: 'b'.repeat(40) }).base, 'a'.repeat(40), 'the commit under test is never its own base');
   assert.equal(pickBase(runs, now, { isAncestor: () => false }).base, '', 'a base that is not an ancestor is not used');
   assert.equal(pickBase(runs, Date.parse('2026-12-03T11:00:01Z')).base, '', 'older than 24 h: run everything');
+  for (const bad of [NaN, 0, -1]) assert.equal(pickBase(runs, Date.parse('2026-12-03T11:00:01Z'), { maxAgeHours: bad }).base, '', `age limit ${bad} is a doubt: run everything`);
   assert.equal(pickBase([run('d'.repeat(40), 'success', '2026-12-02T11:00:00Z', 'master')], now).base, '', 'only develop runs count');
   assert.equal(pickBase([run('d'.repeat(40), null, '2026-12-02T11:00:00Z', 'develop', 'in_progress')], now).base, '', 'a run that is still going is not green');
   assert.equal(pickBase([], now).base, '', 'no runs: run everything');

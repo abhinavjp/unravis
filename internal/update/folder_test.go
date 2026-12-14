@@ -2,6 +2,8 @@ package update
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -126,5 +128,26 @@ func TestDownloadFromFolder(t *testing.T) {
 	got, err := d.Download(t.Context(), m, AssetSetup, nil)
 	if err != nil || got.SHA256 != a.SHA256 {
 		t.Fatalf("%v %+v", err, got)
+	}
+}
+
+// A folder copy builds no address, so FileURL's name check never runs for it. A manifest that did not go through Validate must still
+// not name a file outside the folder (or put the copy outside the download folder).
+func TestDownloadFromFolderRefusesAnUnsafeName(t *testing.T) {
+	payload := []byte("the blackbox zip")
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	if err := os.MkdirAll(src, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "outside.zip"), payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(payload)
+	a := Asset{Name: "../outside.zip", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(payload))}
+	m := &Manifest{Version: "1.2.3", Assets: map[string]Asset{AssetBlackbox: a}}
+	d := &Downloader{Dir: dst, Folder: src, Current: "1.0.0"}
+	if got, err := d.Download(t.Context(), m, AssetBlackbox, nil); err == nil {
+		t.Fatalf("copied a file named outside the update folder: %+v", got)
 	}
 }
