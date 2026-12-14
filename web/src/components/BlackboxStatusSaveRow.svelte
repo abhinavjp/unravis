@@ -10,7 +10,7 @@
     kind: WholeKind; draft: ConnectionDraft; locked?: boolean;
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
   } = $props();
-  const id = $derived(kind === 'sql' ? 'f-save-sql' : kind === 'mongo' ? 'm-save' : 'r-save');
+  const id = $derived(kind === 'sql' ? 'f-save-sql' : kind === 'mongo' ? 'f-save-mongo' : 'f-save-redis');
   const picked = $derived(!!draft.pick);
   const hint = $derived(picked ? T.keepDone : draft.keep ? T.keepOn : T.keepHint);
   const ownLogin = $derived(kind === 'sql' && draft.auth === 'sql');

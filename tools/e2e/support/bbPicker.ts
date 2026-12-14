@@ -105,3 +105,19 @@ export async function openList(scope: Locator): Promise<void> {
   if ((await list.getAttribute('open')) === null) await list.locator(':scope > summary').click();
   await expect(list).toHaveJSProperty('open', true);
 }
+
+/**
+ * Open the list ("Pick items one by one") and then the SQL theme group (details.cap-grp) that holds the element, when there is one and it is closed.
+ * The prototype keeps every group closed until the person opens it, so a tick or the query text question inside one is not reachable before this.
+ * Redis, MongoDB and the Recorder have no groups: only the list opens. Safe to call twice.
+ */
+export async function openGroupHolding(scope: Locator, selector: string): Promise<void> {
+  await openList(scope);
+  const group = scope.locator('details.cap-grp').filter({ has: scope.page().locator(selector) });
+  if ((await group.count()) === 0) return;
+  if ((await group.first().getAttribute('open')) === null) await group.first().locator(':scope > summary').click();
+  await expect(group.first()).toHaveJSProperty('open', true);
+}
+
+/** Open the list and the group that holds one tick, by its id: `[data-tick="locks"]`. */
+export const openTick = (scope: Locator, tick: string): Promise<void> => openGroupHolding(scope, `[data-tick="${tick}"]`);

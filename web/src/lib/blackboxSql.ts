@@ -140,3 +140,12 @@ export function sqlCheckPassedLine(view: SqlSignInView): string {
   if (view.windows) return DETAIL.checkSqlWindows;
   return view.login ? DETAIL.checkSqlLogin(view.login) : DETAIL.checkSqlSaved;
 }
+
+/**
+ * The grant script as the person's SQL Server version needs it (prototype sqlScript): the "2019 and older: use VIEW SERVER STATE instead" comment line is
+ * dropped because the version choice replaces it, and 2019 or older swaps the one permission name. 2022 or newer keeps VIEW SERVER PERFORMANCE STATE.
+ */
+export function sqlScriptFor(source: string, version: '2022' | '2019'): string {
+  const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 (or|and) older/.test(line)).join('\n');
+  return version === '2019' ? script.replaceAll('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') : script;
+}

@@ -3,17 +3,21 @@
   import type { ConnectionDraft } from '../lib/blackboxStatusConnection';
   import { isThisPcServer, type WholeProblem } from '../lib/blackboxWhole';
   import { copyStatusText } from '../lib/blackboxStatusActions';
-  import { FORM as T } from '../lib/copy/blackboxConnectionCopy';
+  import { sqlScriptFor } from '../lib/blackboxSql';
+  import { capList } from '../lib/blackboxListFolds.svelte';
+  import { FORM as T, SQL_FORM as V } from '../lib/copy/blackboxConnectionCopy';
   import Field from './BlackboxStatusField.svelte';
   import Saved from './BlackboxStatusSavedConnection.svelte';
 
   // The SQL Server form, as the approved prototype draws it (BL-1089): the recorder's own Windows account first on this PC (no password,
   // with the read-only script to copy), "My own SQL login" as the choice to make; on another server the login comes first.
   // "Trust server certificate" lives in More settings and exists only while the server is this PC (BBC-06).
-  let { draft, problem, running, results, thisPc = true, ownNames = [], script = '', listVersion = 0, moreOpen = false, onMore, onEdit, onPick, onProblem, onAgain }: {
+  let { draft, problem, running, results, thisPc = true, pcName = '', ownNames = [], script = '', listVersion = 0, moreOpen = false, onMore, onEdit, onPick, onProblem, onAgain }: {
     draft: ConnectionDraft; problem?: WholeProblem; running: boolean; results: Snippet;
     /** The Blackbox is on this PC (not read from another server). */
     thisPc?: boolean;
+    /** This PC's own computer name, for the example in the server name hint (prototype "web,1433"). */
+    pcName?: string;
     /** The names this PC answers to, from the server. */
     ownNames?: readonly string[];
     /** The read-only grant script the recorder gave for this PC. Empty until the recorder has been asked. */
@@ -30,8 +34,10 @@
 
   const windows = $derived(draft.auth === 'windows');
   const own = $derived(isThisPcServer(draft.server, ownNames));
-  const trustShown = $derived(thisPc && own);
   let copied = $state(false);
+  // The version choice above the script (prototype g-ver, default 2022 or newer); the shown and copied script follow it.
+  let version = $state<'2022' | '2019'>('2022');
+  const shown = $derived(sqlScriptFor(script, version));
 
   function paste(e: ClipboardEvent) {
     if (!/[\r\n]/.test(e.clipboardData?.getData('text') || '')) return;
@@ -39,13 +45,13 @@
     onProblem({ field: 'f-srv', message: T.sqlScript });
   }
   async function copy() {
-    copied = await copyStatusText(script);
+    copied = await copyStatusText(shown);
   }
 </script>
 
 <div class="fields" data-whole-form="sql">
   <Saved kind="sql" id="f-pick" title="SQL Server" {draft} {ownNames} refresh={listVersion} {onPick} />
-  <Field id="f-srv" label={T.server} value={draft.server} hint={thisPc ? T.serverHintPc : T.serverHint} error={problem?.all?.['f-srv'] ?? (problem?.field === 'f-srv' ? problem.message : '')} onpaste={paste} onchange={(v) => onEdit('server', v)} />
+  <Field id="f-srv" label={T.server} value={draft.server} hint={thisPc ? T.serverHintPc(pcName) : T.serverHint} error={problem?.all?.['f-srv'] ?? (problem?.field === 'f-srv' ? problem.message : '')} onpaste={paste} onchange={(v) => onEdit('server', v)} />
   {#if thisPc}<p class="hint" id="f-own" role="status" hidden={!(windows && own && draft.server.trim() !== '')}>{T.ownPcNote}</p>{/if}
   <Field id="f-auth" label={T.auth} value={draft.auth} options={T.auths} hint={windows ? '' : T.ownLoginHint} onchange={(v) => onEdit('auth', v as ConnectionDraft['auth'])} />
   {#if windows}
@@ -55,12 +61,19 @@
     </div>
     <div class="fld" id="f-win">
       {#if !thisPc}<p class="hint">{T.winOtherServer}</p>{/if}
-      <details id="f-script" class="cap-grp">
+      <details id="f-script" class="cap-grp" data-cl="sqlscript" open={!!capList.sqlscript} ontoggle={(e) => { if (!!capList.sqlscript !== e.currentTarget.open) capList.sqlscript = e.currentTarget.open; }}>
         <summary>{T.scriptSummary}</summary>
         <div class="cap-in">
           <p class="hint">{T.scriptHint}</p>
+          <fieldset class="wz-pre g-ver">
+            <legend>{V.version}</legend>
+            {#each V.versions as [key, label] (key)}
+              <label class="pre"><span class="pre-top"><input type="radio" name="gv" value={key} checked={version === key} onchange={() => { version = key; copied = false; }} /> {label}</span></label>
+            {/each}
+          </fieldset>
+          <p class="g-small">{V.versionHelp}</p>
           {#if script}
-            <pre class="code" id="g-code" tabindex="0">{script}</pre>
+            <pre class="code" id="g-code" tabindex="0">{shown}</pre>
           {:else}
             <p class="hint" id="g-code-none">{T.scriptNone}</p>
           {/if}
@@ -81,7 +94,7 @@
     <summary>{T.moreSettings}</summary>
     <div class="more-in">
       <Field id="f-enc" label={T.encrypt} value={draft.encrypt} options={T.encryption} hint={T.encryptHint} onchange={(v) => onEdit('encrypt', v as ConnectionDraft['encrypt'])} />
-      {#if trustShown}<Field id="f-trust" label={T.trust} type="checkbox" value={draft.trust} hint={T.trustHint} onchange={(v) => onEdit('trust', v === 'true')} />{/if}
+      <Field id="f-trust" label={T.trust} type="checkbox" value={draft.trust} hint={T.trustHint} onchange={(v) => onEdit('trust', v === 'true')} />
       <Field id="f-db" label={T.database} value={draft.database} hint={T.databaseHint} onchange={(v) => onEdit('database', v)} />
     </div>
   </details>
@@ -89,3 +102,8 @@
   {@render results()}
 </div>
 {#if !running}<p class="hint">{T.startHint}</p>{/if}
+
+<style>
+  /* Prototype .code-i: the login name in a sentence is 12px (line 18px at the 1.5 body line height), not the 13px of a bare code. */
+  .acct-line :global(code.code-i) { font-family: var(--mono); font-size: 12px; }
+</style>

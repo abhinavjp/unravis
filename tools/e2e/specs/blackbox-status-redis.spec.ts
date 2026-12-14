@@ -105,7 +105,7 @@ for (const size of SIZES) {
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'redis')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'redis');
-      const keep = dlg.locator('#r-save');
+      const keep = dlg.locator('#f-save-redis');
       await expect(keep).toBeChecked();
       await expect(dlg.getByText('It will be in your saved list next time.', { exact: true })).toBeVisible();
       await expect(dlg.locator('#f-rem')).toHaveCount(0);
@@ -130,7 +130,7 @@ for (const size of SIZES) {
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'redis')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'redis');
-      await dlg.locator('#r-save').uncheck();
+      await dlg.locator('#f-save-redis').uncheck();
       await expect(dlg.getByText('Not ticked: used now, not kept.', { exact: true })).toBeVisible();
       await dlg.getByLabel(/^Password/).fill(TYPED);
       await dlg.locator('[data-key="save"]').click();
@@ -154,23 +154,23 @@ for (const size of SIZES) {
       await expect(saved.getByRole('option', { name: 'Far Redis (not this PC)' })).toBeDisabled();
       await expect(saved.getByRole('option', { name: 'Local Redis (password saved)' })).toBeEnabled();
       await saved.selectOption({ label: 'Local Redis (password saved)' });
-      await expect(dlg.locator('#r-save')).toBeChecked();
-      await expect(dlg.locator('#r-save')).toBeDisabled();
+      await expect(dlg.locator('#f-save-redis')).toBeChecked();
+      await expect(dlg.locator('#f-save-redis')).toBeDisabled();
       await expect(dlg.getByText('Already saved.', { exact: true })).toBeVisible();
       // Typing over the saved connection makes a new one: the tick is free again.
       await dlg.getByLabel('User name (optional)').fill('someone_else');
-      await expect(dlg.locator('#r-save')).toBeEnabled();
+      await expect(dlg.locator('#f-save-redis')).toBeEnabled();
     });
 
-    // BL-1089 (BBC-06): the Encryption choice that skips the certificate check says it is written to the audit log.
-    test(`BBC-06 Redis: the "certificate not checked" choice says it is written to the audit log (${size.name})`, async ({ page }) => {
+    // BL-1089 (BBC-06): the Encryption choice that skips the certificate check warns. Prototype line ~1783 (encHtml, p.enc-warn) has exactly this sentence and no audit suffix; the audit entry itself stays in the backend.
+    test(`BBC-06 Redis: the "certificate not checked" choice says the connection is encrypted but the server is not verified (${size.name})`, async ({ page }) => {
       await stubWorld(page, 'redis', OK);
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'redis')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'redis');
       await expect(dlg.locator('.enc-warn')).toHaveCount(0);
       await dlg.locator('#r-tls-insecure').check();
-      await expect(dlg.locator('.enc-warn')).toContainText('This choice is written to the audit log.');
+      await expect(dlg.locator('.enc-warn')).toHaveText('The connection is still encrypted but Unravis cannot tell whether it reached the right server.');
     });
 
     // BL-1089 (BBC-15): the browser is not offered the password.

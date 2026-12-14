@@ -107,7 +107,7 @@ for (const size of SIZES) {
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'mongo');
-      await expect(dlg.locator('#m-save')).toBeChecked();
+      await expect(dlg.locator('#f-save-mongo')).toBeChecked();
       await expect(dlg.getByText('It will be in your saved list next time.', { exact: true })).toBeVisible();
       await expect(dlg.locator('#f-rem')).toHaveCount(0);
       await dlg.getByLabel('Connection address').fill(ADDRESS);
@@ -125,7 +125,7 @@ for (const size of SIZES) {
       const again = await openStatus(page, 'web-a');
       await (await openArea(again, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const second = wholeDialog(page, 'mongo');
-      await second.locator('#m-save').uncheck();
+      await second.locator('#f-save-mongo').uncheck();
       await second.getByLabel('Connection address').fill(ADDRESS);
       await second.getByLabel('User name (optional)').fill('reader');
       await second.getByLabel(/^Password/).fill(TYPED);
@@ -134,14 +134,14 @@ for (const size of SIZES) {
       expect(posted).toHaveLength(1);
     });
 
-    // BL-1089 (BBC-06): the Encryption choice that skips the certificate check says it is written to the audit log.
-    test(`BBC-06 Mongo: the "certificate not checked" choice says it is written to the audit log (${size.name})`, async ({ page }) => {
+    // BL-1089 (BBC-06): the Encryption choice that skips the certificate check warns. Prototype line ~1783 (encHtml, p.enc-warn) has exactly this sentence and no audit suffix; the audit entry itself stays in the backend.
+    test(`BBC-06 Mongo: the "certificate not checked" choice says the connection is encrypted but the server is not verified (${size.name})`, async ({ page }) => {
       await stubWorld(page, 'mongo', { ok: true });
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'mongo');
       await dlg.locator('#m-tls-insecure').check();
-      await expect(dlg.locator('.enc-warn')).toContainText('This choice is written to the audit log.');
+      await expect(dlg.locator('.enc-warn')).toHaveText('The connection is still encrypted but Unravis cannot tell whether it reached the right server.');
     });
 
     // BL-1089 (BBC-15): the browser is not offered the password.

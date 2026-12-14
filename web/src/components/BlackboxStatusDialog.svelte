@@ -12,7 +12,6 @@
   import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
   import { FORM } from '../lib/copy/blackboxConnectionCopy';
   import { BBW_TEXT } from '../lib/copy/blackboxWholeCopy';
-  import { DOC } from '../lib/copy/blackboxDoctorCopy';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import Doctor from './BlackboxDoctor.svelte';
   import Chip from './BlackboxStatusChip.svelte';
@@ -78,6 +77,8 @@
   const rec = $derived(recorderMode(item, pc, session));
   const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
   const resultInForm = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
+  /** Prototype `rf`: the Test only / Start recording result of a form sits under its buttons in the pop-up foot (not while the "recording started" screen shows it in the body). */
+  const inFoot = $derived(screen?.view === 'db-change' && !recorded);
   const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
   const guided = $derived(item.thisPc && card ? guideId(card, mode, rec, pc) : undefined);
   const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
@@ -103,7 +104,7 @@
   const recorded = $derived(db && status.done?.kind === db ? status.done : undefined);
   const stopping = $derived(!!restart && item.restarting?.reason === 'stop');
   $effect(() => {
-    if (screen?.view === 'sql-setup' && status.message) {
+    if ((screen?.view === 'sql-setup' || inFoot) && status.message) {
       dialog?.querySelector('#res')?.scrollIntoView({ block: 'nearest' });
     }
   });
@@ -275,7 +276,7 @@
   }
   const gated = (b: Button): boolean => !!why && restarts.has(b.key);
   const footer = $derived(doctorOpen ? []
-    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : canDoctor && !trouble ? [button('doctor-foot', DOC.checkPc, 'quiet', doctorScreen('doctor-foot'))] : []
+    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
     : recorded ? [button('open-status', APPROVAL.backToStatus, 'primary'), button('done-close', APPROVAL.close)]
     : resultInForm ? [...(status.warning?.mode === 'test' ? [] : [button('test', FORM.test)]), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, status.warning ? undefined : 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
@@ -358,7 +359,7 @@
               {#if !recorded}
                 {#if say}<p>{say}</p>{/if}
                 <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
-                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} ownNames={pc.ownNames ?? []} listVersion={status.listVersion[db]} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} ownNames={pc.ownNames ?? []} listVersion={status.listVersion[db]} results={formWarn} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
               {:else}
                 <p>{APPROVAL.doneCharts}</p>
                 {@render formResults()}
@@ -398,7 +399,7 @@
         {/if}
       </div>
     </div>
-    {#if !resultInForm}{@render footResult()}{:else if screen?.view === 'sql-setup'}{@render footResult()}{/if}
+    {#if !resultInForm}{@render footResult()}{:else if screen?.view === 'sql-setup' || inFoot}{@render footResult()}{/if}
     {#if status.note}
       <section class="sec">
         <h4 class="sec-title">{A.adminTitle}</h4>

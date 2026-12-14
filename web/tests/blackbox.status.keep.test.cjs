@@ -36,9 +36,9 @@ test('BBC-03 the new words pass the plain-words lint', () => {
   assert.deepEqual(lintScreenStrings(entries, deck.terms), []);
 });
 
-test('BBC-03 the ids are f-save-sql, m-save and r-save, and f-rem is the sub-option inside the same row', () => {
+test('BBC-03 the ids are f-save-sql, f-save-mongo and f-save-redis, and f-rem is the sub-option inside the same row', () => {
   const row = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'components', 'BlackboxStatusSaveRow.svelte'), 'utf8');
-  assert.match(row, /kind === 'sql' \? 'f-save-sql' : kind === 'mongo' \? 'm-save' : 'r-save'/);
+  assert.match(row, /kind === 'sql' \? 'f-save-sql' : kind === 'mongo' \? 'f-save-mongo' : 'f-save-redis'/);
   assert.match(row, /id="f-rem"/);
   // The sub-option shows only with the tick on (or a saved connection in use) and only for a SQL login.
   assert.match(row, /ownLogin = \$derived\(kind === 'sql' && draft\.auth === 'sql'\)/);

@@ -63,20 +63,23 @@ test('BBC-06 a saved connection that trusts the certificate comes up off when it
   assert.equal(chooseConnection('sql', d, undefined, OWN).trust, false);
 });
 
-test('BBC-06 the box is in the "More settings" fold, shown and enabled only on this PC with this PC as the server, and says the audit log', () => {
+test('BBC-06 the box is in the "More settings" fold, always drawn as the prototype draws it (it has no condition on f-trust), never on by default, and says the audit log', () => {
   const sql = read('src', 'components', 'BlackboxStatusSqlSetup.svelte');
-  assert.match(sql, /trustShown = \$derived\(thisPc && own\)/);
-  assert.match(sql, /\{#if trustShown\}<Field id="f-trust"/);
+  assert.ok(!/trustShown/.test(sql), 'the prototype draws f-trust whatever the server is; the request still carries it only for this PC (trustOf)');
+  assert.match(sql, /<Field id="f-trust" label=\{T\.trust\} type="checkbox" value=\{draft\.trust\}/);
+  assert.equal(connectionDraft(pc, 'sql').trust, false);
   assert.ok(sql.indexOf('id="f-more"') < sql.indexOf('id="f-trust"') && sql.indexOf('id="f-trust"') < sql.indexOf('id="f-db"'));
-  assert.ok(!/<Field id="f-trust"[^>]*disabled/.test(sql), 'not shown at all when it does not apply, so never shown disabled');
+  assert.ok(!/<Field id="f-trust"[^>]*disabled/.test(sql), 'never shown disabled');
   const proto = read('prototype', 'blackbox-status-charts-PROTOTYPE.html');
   assert.equal(FORM.trust, 'Trust server certificate (this PC only)');
   assert.ok(proto.includes("'Trust server certificate (this PC only)'"));
   assert.ok(proto.includes(FORM.trustHint));
   assert.match(FORM.trustHint, /audit log/);
-  assert.match(FORM.insecureAudit, /audit log/);
+  // Prototype (insecure warning, p.enc-warn): the sentence is exactly the note; the audit entry stays in the backend.
   const enc = read('src', 'components', 'BlackboxStatusEncryption.svelte');
-  assert.match(enc, /T\.insecureNote\} \{T\.insecureAudit\}/, 'the "insecure" Encryption choice carries the same audit hint');
+  assert.match(enc, /<span>\{T\.insecureNote\}<\/span>/, 'the "insecure" Encryption warning is the prototype sentence only');
+  assert.ok(!/insecureAudit/.test(enc));
+  assert.ok(proto.includes(FORM.insecureNote));
 });
 
 test('BBC-06 another server never sends the tick, whatever the draft holds', () => {

@@ -135,7 +135,8 @@ for (const size of SIZES) {
               const dialogs = page.locator('dialog[open]');
               const count = await dialogs.count();
               if (key === 'retry') world.unreadable = false;
-              if (key === 'record-fold' || key === 'figures' || key === 'text:Cost and history details') {
+              // cap-list is "Pick items one by one", cap-grp is a SQL theme group ("<label> N of M on"): both only open or close in place, never navigate.
+              if (key === 'record-fold' || key === 'cap-list' || key === 'cap-grp' || key === 'figures' || key === 'text:Cost and history details') {
                 const disclosure = target.locator('..');
                 const wasOpen = await disclosure.evaluate((el: HTMLDetailsElement) => el.open);
                 await target.click();

@@ -50,7 +50,7 @@
   .headline.warn { border-left-color: var(--warn); }
   .headline.bad { border-left-color: var(--bad); }
   .hl-txt { flex: 1 1 0; min-width: 0; }
-  .hl-act { position: relative; flex: none; margin-left: auto; display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .hl-act { position: relative; flex: none; margin-left: auto; display: flex; gap: var(--space-2); align-items: center; }
   .btn.strong { font-weight: 600; border-color: var(--text-2); }
   .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text); }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
@@ -63,7 +63,7 @@
   .headline p.ok-line { color: var(--tone-ok); font-weight: 600; display: flex; align-items: center; gap: 6px; }
   .headline p.ok-line :global(svg) { width: 14px; height: 14px; flex: none; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
-  .card { width: 100%; height: 136px; text-align: left; display: grid; grid-template-rows: auto auto 1fr; gap: 6px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
+  .card { width: 100%; height: auto; min-height: 136px; text-align: left; display: grid; grid-template-rows: auto auto 1fr; gap: 6px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: visible; overflow-wrap: anywhere; }
   .card:hover { border-color: var(--control-line); }
   .card:focus-visible { outline-color: var(--text); }
   .card.bad, .card.warn { border-color: var(--problem); box-shadow: inset 4px 0 0 var(--problem); background: color-mix(in srgb, var(--problem) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
@@ -73,7 +73,7 @@
   .card.off { border-style: dashed; background: transparent; }
   .card.bad { --problem: var(--bad); } .card.warn { --problem: var(--warn); }
   .card-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text); font-size: 14px; font-weight: 600; }
-  .card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; align-self: start; }
+  .card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); align-self: start; overflow-wrap: anywhere; }
   .mark { flex: none; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; font-weight: 400; line-height: 1.6; color: var(--text-2); white-space: nowrap; }
   .chev { margin-left: auto; display: inline-flex; color: var(--text-2); }
   .card:hover .chev { color: var(--text); }

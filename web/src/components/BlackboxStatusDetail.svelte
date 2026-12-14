@@ -190,6 +190,11 @@
 :global(.bb-status-pop .result.bad) { border-left-color: var(--bad); }
 :global(.bb-status-pop .r-ico) { flex: none; display: inline-flex; margin-top: 2px; }
 :global(.bb-status-pop .r-ico svg) { width: 16px; height: 16px; }
+:global(.bb-status-pop #res .result) { font-size: 14px; padding: var(--space-3); }
+:global(.bb-status-pop #res .result strong) { font-weight: 700; }
+:global(.bb-status-pop #res .result .r-ico svg) { width: 20px; height: 20px; }
+:global(.bb-status-pop #res .result.good) { background: color-mix(in srgb, var(--tone-ok) 12%, transparent); }
+:global(.bb-status-pop #res .result.bad) { background: color-mix(in srgb, var(--bad) 12%, transparent); }
 :global(.bb-status-pop .result.good .r-ico) { color: var(--tone-ok); }
 :global(.bb-status-pop .result.bad .r-ico) { color: var(--bad); }
 :global(.bb-status-pop .cap) { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }

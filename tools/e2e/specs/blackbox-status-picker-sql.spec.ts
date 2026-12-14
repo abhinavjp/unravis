@@ -1,6 +1,6 @@
 import { test, expect } from '../support/fixtures';
 import { SIZES, TYPED, openStatus, stubWorld, wholeDialog, openArea } from '../support/bbStatus';
-import { SECRET_WORDS, countBeyond, extraIds, stubRecord, openList } from '../support/bbPicker';
+import { SECRET_WORDS, countBeyond, extraIds, stubRecord, openList, openTick } from '../support/bbPicker';
 
 // BBCK-1, BBCK-2: the What to record panel of SQL Server on the Open status screen. The checks list comes from the real items route of the
 // demo app; what is recorded now and a save go through a stand-in record route, so no real recorder setting is written. Nothing typed is a password.
@@ -47,6 +47,7 @@ for (const size of SIZES) {
     test(`BBCK-2 SQL: one tick makes Custom with the change counted, Start over resets it, and Discard drops it (${size.name})`, async ({ page }) => {
       const { rec, panel, picker } = await openSql(page);
       const [one] = extraIds('sql', 'standard');
+      await openTick(picker, one);
       await picker.locator(`[data-tick="${one}"]`).check();
       await expect(picker.locator('[data-picker-line]')).toContainText('Custom, based on Standard: 1 change');
       await expect(picker.locator('input[type="radio"][value="custom"]')).toBeChecked();
@@ -58,12 +59,14 @@ for (const size of SIZES) {
       await expect(picker.locator('[data-picker-line]')).not.toContainText('Custom, based on');
       await expect(picker.locator(`[data-tick="${one}"]`)).not.toBeChecked();
       await expect(panel.locator('[data-record-bar]')).toHaveAttribute('data-dirty', '0');
+      await openTick(picker, one);
       await picker.locator(`[data-tick="${one}"]`).check();
       await panel.locator('[data-record-discard]').click();
       await expect(picker.locator(`[data-tick="${one}"]`)).not.toBeChecked();
       await expect(panel.locator('[data-record-message]')).toHaveText('Changes dropped.');
       expect(rec.saves).toHaveLength(0);
       // A saved custom tick is sent as a tick on top of the starting point.
+      await openTick(picker, one);
       await picker.locator(`[data-tick="${one}"]`).check();
       await panel.locator('[data-record-save]').click();
       await expect(panel.locator('[data-record-now]')).toContainText('Custom, 13 of 13 counters, 1 extra check');
@@ -105,6 +108,7 @@ for (const size of SIZES) {
       await expect(queryText).toBeEnabled();
       await expect(queryText).not.toBeChecked();
       await expect(heaviest).not.toBeChecked();
+      await openTick(picker, 'qtext');
       await queryText.check();
       await expect(heaviest).toBeChecked();
       await expect(announcement).toHaveAttribute('aria-live', 'polite');
@@ -127,6 +131,7 @@ for (const size of SIZES) {
       await expect(message).toContainText('Saved.');
       expect(rec.saves).toEqual([{ area: 'sql', startingPoint: 'standard', tick: ['qhash'], untick: [] }]);
 
+      await openTick(picker, 'qtext');
       await queryText.check();
       await picker.getByLabel('Longest text kept per query').selectOption('2000');
       await consent.getByRole('button', { name: 'Keep query text', exact: true }).click();
@@ -155,6 +160,7 @@ for (const size of SIZES) {
       await expect(seam.locator('[data-record-picker="sql"]')).toBeVisible();
       await openList(seam);
       const [one] = extraIds('sql', 'standard');
+      await openTick(seam, one);
       await seam.locator(`[data-tick="${one}"]`).check();
       await dlg.locator('[data-key="done"]').click();
       await expect(dlg.locator('[id="ask-q"]')).toHaveText('Save your changes?');
@@ -186,7 +192,9 @@ for (const size of SIZES) {
       const seam = dlg.locator('[data-record-pick="sql"]');
       await expect(seam).toBeVisible();
       await openList(seam);
-      await seam.locator(`[data-tick="${extraIds('sql', 'standard')[0]}"]`).check();
+      const [first] = extraIds('sql', 'standard');
+      await openTick(seam, first);
+      await seam.locator(`[data-tick="${first}"]`).check();
       await dlg.locator('[data-key="done"]').click();
       await dlg.locator('[data-act="ask-discard"]').click();
       await expect(dlg).toHaveCount(0);

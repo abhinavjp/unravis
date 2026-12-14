@@ -239,10 +239,11 @@ export function statusRun(host: StatusHost, session: SessionState) {
       }
       session.db = { ...session.db, [kind]: next.state };
       // Start recording that worked: the form goes, the dialog says so, and Open status leads to the recording.
+      // The prototype's banner has no saved-list suffix (the picker shows "Already saved."); only a real failure to add it is said.
       if (mode === 'setup' && kind !== 'sql' && next.state === 'ok') {
         const address = kind === 'redis' ? '127.0.0.1:' + draft.port : draft.address.trim();
         state.done = { kind, address };
-        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: [APPROVAL.doneText(address), keepLine].filter(Boolean).join(' '), audit });
+        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: [APPROVAL.doneText(address), listed === 'failed' ? keepLine : ''].filter(Boolean).join(' '), audit });
         return;
       }
       host.onNext(audit ? { ...next, audit } : next);

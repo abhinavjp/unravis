@@ -147,29 +147,47 @@ export async function configureBuilt(page, fixture, url) {
     if (route.request().method() === 'POST') restartReason = 'apply';
     return route.fallback();
   });
-  // Redis connections saved in this visit (the case card's "Save connection") join the saved list, as the server would return them.
+  // The prototype's saved lists are samples shown only outside the Real data (demo(): [] when data is real). Connections saved in this visit
+  // (Redis from the case card, and "Save this connection" on the SQL, Redis and MongoDB forms) join the list, as the server would return them.
+  const demo = (list) => (data === 'real' ? [] : list);
   const savedHere = [];
-  for (const [endpoint, json] of [
-    ['sql-connections', savedSql],
-    ['redis-connections', data === 'real' ? [] : savedRedis],
-    ['connections/recent', savedMongo]
+  const sqlHere = [];
+  const mongoHere = [];
+  const addTo = (list, entry, same) => { const at = list.findIndex(same); if (at >= 0) { entry.id = list[at].id; list[at] = entry; } else list.push(entry); return entry; };
+  for (const [endpoint, json, here] of [
+    ['sql-connections', demo(savedSql), sqlHere],
+    ['redis-connections', demo(savedRedis), savedHere],
+    ['connections/recent', demo(savedMongo), mongoHere]
   ]) {
     await page.route('**/api/' + endpoint, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
-      return route.fulfill({ json: endpoint === 'redis-connections' ? [...json, ...savedHere] : json });
+      return route.fulfill({ json: [...json, ...here] });
     });
   }
+  // POST /api/sql-connections, /api/redis-connections and /api/connections/remember answer like the real server: the saved entry, without a password.
+  await page.route('**/api/sql-connections', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() ?? {};
+    const [host, port] = String(body.server ?? '').split(',');
+    const entry = { id: 'sn' + (sqlHere.length + 1), label: body.label, server: body.server, host, port: Number(port) || 1433, auth: body.auth, username: body.username ?? '', database: body.database ?? '', encrypt: body.encrypt, trustServerCertificate: !!body.trustServerCertificate, hasPassword: !!body.password && body.rememberPassword !== false, savedAt: snap.lastSample };
+    return route.fulfill({ json: addTo(sqlHere, entry, (row) => row.server === entry.server && row.auth === entry.auth && row.username === entry.username) });
+  });
+  await page.route('**/api/redis-connections', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() ?? {};
+    const entry = { id: 'rn' + (savedHere.length + 1), label: body.label, host: body.host, port: body.port, username: body.username, hasPassword: !!body.password && body.rememberPassword !== false, savedAt: snap.lastSample };
+    return route.fulfill({ json: addTo(savedHere, entry, (row) => row.host === entry.host && row.port === entry.port && row.username === entry.username) });
+  });
+  await page.route('**/api/connections/remember', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() ?? {};
+    const c = body.connection ?? {};
+    const entry = { id: 'mn' + (mongoHere.length + 1), label: body.label, uri: c.uri, username: c.username ?? '', authSource: c.authSource ?? '', tlsMode: c.tlsMode ?? 'off', caCertificate: '', collection: body.collection ?? '', hasCredentials: !!(c.username || c.password), lastUsedAt: snap.lastSample };
+    return route.fulfill({ json: addTo(mongoHere, entry, (row) => row.uri === entry.uri && row.username === entry.username) });
+  });
   if (fixture.screen === 'case') {
     // The new-case wizard's Redis card: "Save connection" saves to the Redis list (the answer carries no password, only whether one was kept),
     // then the address is probed. The probe's rule, the same as the prototype's: nothing listens on unreachablePort, every other address answers.
-    await page.route('**/api/redis-connections', async (route) => {
-      if (route.request().method() !== 'POST') return route.fallback();
-      const body = route.request().postDataJSON() ?? {};
-      const entry = { id: 'rn' + (savedHere.length + 1), label: body.label, host: body.host, port: body.port, username: body.username, hasPassword: !!body.password && body.rememberPassword !== false, savedAt: snap.lastSample };
-      const same = savedHere.findIndex((row) => row.host === entry.host && row.port === entry.port && row.username === entry.username);
-      if (same >= 0) { entry.id = savedHere[same].id; savedHere[same] = entry; } else savedHere.push(entry);
-      return route.fulfill({ json: entry });
-    });
     await page.route('**/api/probe/reachable', async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
       const body = route.request().postDataJSON() ?? {};

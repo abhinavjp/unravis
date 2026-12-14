@@ -186,8 +186,10 @@ test('BL-1040: the form wiring: radios click through onEdit, the box sits under 
   assert.ok(change.indexOf('<Encryption') < change.indexOf('{@render results?.()}'));
   assert.doesNotMatch(change, /id="m-tls"/);
   const dialog = read('web', 'src', 'components', 'BlackboxStatusDialog.svelte');
-  assert.match(dialog, /results=\{formResults\}/);
-  assert.match(dialog, /\{#if !resultInForm\}/);
+  // Prototype ~line 2022 (rf): the warning stays in the form, under Encryption; the Test only / Start recording result sits in the foot under the buttons.
+  assert.match(dialog, /results=\{formWarn\}/);
+  assert.match(dialog, /\{#if !resultInForm\}\{@render footResult\(\)\}\{:else if screen\?\.view === 'sql-setup' \|\| inFoot\}\{@render footResult\(\)\}\{\/if\}/);
+  assert.match(dialog, /const inFoot = \$derived\(screen\?\.view === 'db-change' && !recorded\)/);
   assert.match(dialog, /id="warn"/);
 });
 

@@ -10,7 +10,8 @@ export const FORM = {
   defaultAddress: 'mongodb://localhost:27017',
   server: 'Server name',
   serverHint: 'For example db1 or 192.168.4.2,1655 (port after the comma).',
-  serverHintPc: 'This PC: its name or a dot (.). A port goes after a comma, for example name,1433.',
+  /** Prototype sqlForm: the example is this PC's own computer name (the prototype's "web"). */
+  serverHintPc: (pcName: string): string => `This PC: its name or a dot (.). A port goes after a comma: ${pcName || 'name'},1433.`,
   auth: 'Authentication',
   auths: [['windows', 'Windows account of the recorder (suggested)'], ['sql', 'My own SQL login']] as const,
   ownLoginHint: 'Use this only if you do not want the recorder’s own account.',
@@ -60,7 +61,7 @@ export const FORM = {
   // BL-1089 (BBC-06): the choice that skips the certificate check is written to the audit log.
   insecureAudit: 'This choice is written to the audit log.',
   database: 'Database (optional)',
-  databaseHint: 'The login’s default database',
+  databaseHint: 'Leave empty to use the login’s default database.',
   name: 'Connection name (optional)',
   nameHint: 'A short name to find it by. Without one the server name is used.',
   startHint: 'Recording starts with the Standard set. Once it runs, change it under What to record.',
@@ -160,4 +161,11 @@ export const MONGO_STAGE_FALLBACK: Record<string, string> = {
   'mongo-tls-refused': 'The server answered but refused an encrypted connection. Check the port, or choose Off if this server does not use TLS.',
   'mongo-ca-file': 'The CA file could not be read, or it is not a certificate. Check the path of ca.pem and try again.',
   'mongo-ca-key': 'This file contains a private key. Use the CA file (ca.pem), never the server\'s key file.'
+};
+
+/** SQL Server form only (prototype sqlWinBlock / gInfo): the version choice above the script in "If the test fails, copy this script". */
+export const SQL_FORM = {
+  version: 'Your SQL Server version',
+  versions: [['2022', 'SQL Server 2022 or newer'], ['2019', 'SQL Server 2019 or older']] as const,
+  versionHelp: 'Not sure? Run SELECT @@VERSION in SSMS. The year is on the first line.'
 };

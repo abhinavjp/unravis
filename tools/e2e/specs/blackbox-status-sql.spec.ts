@@ -122,6 +122,13 @@ for (const size of SIZES) {
       await expect(dlg.locator('#f-pw')).toHaveCount(0);
       await expect(dlg.locator('#f-usr')).toHaveCount(0);
       await dlg.locator('#f-script summary').click();
+      // Prototype sqlWinBlock: the version choice sits above the script, 2022 or newer first and chosen.
+      await expect(dlg.locator('.g-ver legend')).toHaveText('Your SQL Server version');
+      await expect(dlg.getByRole('radio', { name: 'SQL Server 2022 or newer' })).toBeChecked();
+      await expect(dlg.locator('#g-code')).toContainText('VIEW SERVER PERFORMANCE STATE');
+      await dlg.getByRole('radio', { name: 'SQL Server 2019 or older' }).check();
+      await expect(dlg.locator('#g-code')).toContainText('GRANT VIEW SERVER STATE');
+      await expect(dlg.locator('#g-code')).not.toContainText('PERFORMANCE');
       await expect(dlg.getByRole('button', { name: 'Copy script', exact: true })).toBeVisible();
       await expect(dlg.getByRole('button', { name: 'Test again', exact: true })).toBeVisible();
       // The opt-in: My own SQL login brings the login boxes and the sub-option, the Windows block goes.
@@ -196,8 +203,9 @@ for (const size of SIZES) {
       expect(off.sent).toContain('sqlSetup');
     });
 
-    // BL-1089 (BBC-06): the skip-certificate tick exists only while the server is this PC, and is off at the start.
-    test(`BBC-06 SQL: the trust-certificate tick is in More settings, only for this PC, off at the start, and off again when the server changes (${size.name})`, async ({ page }) => {
+    // Prototype sqlForm (blackbox-status-charts-PROTOTYPE.html, chk('f-trust', ...)): the tick is always drawn in More settings, off at the start.
+    // The request carries it only while the server is this PC (trustOf, held by blackbox.status.trustpc.test.cjs), and the server refuses it otherwise (BL-AUD-066).
+    test(`BBC-06 SQL: the trust-certificate tick is in More settings, off at the start, and off again when the server changes to another one (${size.name})`, async ({ page }) => {
       await stubWorld(page, 'sql', {});
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'sql')).getByRole('button', { name: /^Change the whole connection/ }).click();
@@ -205,18 +213,16 @@ for (const size of SIZES) {
       const trust = dlg.locator('#f-trust');
       await dlg.locator('#f-more summary').click();
       await expect(dlg.getByLabel('Encrypt')).toBeVisible();
-      await expect(trust).toHaveCount(0);
-      await dlg.getByLabel('Server name').fill('sql01');
-      await expect(trust).toHaveCount(0);
-      await dlg.getByLabel('Server name').fill('.');
       await expect(trust).toBeVisible();
       await expect(trust).toBeEnabled();
       await expect(trust).not.toBeChecked();
       await expect(dlg.getByLabel('Trust server certificate (this PC only)')).toBeVisible();
       await expect(dlg.getByText('Skips the certificate check. Off unless this PC is the server. If ticked, it is written to the audit log.', { exact: true })).toBeVisible();
+      await expect(dlg.getByText('Leave empty to use the login’s default database.', { exact: true })).toBeVisible();
+      await dlg.getByLabel('Server name').fill('.');
       await trust.check();
       await dlg.getByLabel('Server name').fill('sql01');
-      await expect(trust).toHaveCount(0);
+      await expect(trust).not.toBeChecked();
       await dlg.getByLabel('Server name').fill('localhost');
       await expect(trust).not.toBeChecked();
     });

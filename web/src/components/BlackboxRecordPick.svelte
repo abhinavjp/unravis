@@ -217,7 +217,7 @@
         <span class="cap-status msg" class:bad role={bad ? 'alert' : 'status'} data-record-message>{message}</span>
       </div>
     {:else}
-      <div class="cap-clean" id="cap-bar" data-record-bar data-dirty="0"><span class="cap-status msg" class:good={!bad && message !== ''} class:ok={!bad && message !== ''} class:bad role={bad ? 'alert' : 'status'} data-record-message>{message}</span></div>
+      <div class="cap-clean" id="cap-bar" data-record-bar data-dirty="0"><span class="cap-status" class:good={!bad && message !== ''} class:bad role={bad ? 'alert' : 'status'} data-record-message>{message}</span></div>
     {/if}
   {:else if loadError}
     <div class="gate" role="alert" data-record-load-error>

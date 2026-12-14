@@ -66,9 +66,9 @@ for (const size of SIZES) {
       await expect(box).toContainText(WHAT);
       await expect(box).toContainText(SECOND);
       await expect(box.getByRole('button')).toHaveText(['Save without encryption', 'Choose Encryption', 'Cancel']);
-      // The box is inside the scrolled form, under Encryption, and the footer holds no result.
+      // The box is inside the scrolled form, under Encryption. Prototype ~line 2022 (rf): a form's result sits in the footer under its buttons, so the footer's #res is there but empty.
       await expect(dlg.locator('.pop-body #warn')).toBeVisible();
-      await expect(dlg.locator('.pop-foot #res')).toHaveCount(0);
+      await expect(dlg.locator('.pop-foot #res')).toBeEmpty();
       expect(sent.credential).toHaveLength(1);
       expect(sent.credential[0]).toMatchObject({ address: expect.stringContaining(REMOTE), tlsMode: 'off' });
       expect(sent.credential[0].acceptRemote).toBeUndefined();
@@ -123,7 +123,7 @@ for (const size of SIZES) {
       expect(sent.credential).toHaveLength(0);
       await box.getByRole('button', { name: 'Test without encryption' }).click();
       await expect(dlg.locator('#res')).toContainText('Connected to ' + REMOTE + ' with Encryption off. Nothing was saved.');
-      await expect(dlg.locator('.pop-body #res')).toBeVisible();
+      await expect(dlg.locator('.pop-foot #res')).toBeVisible();
       expect(sent.test[1]).toMatchObject({ acceptRemote: true, acceptToken: 'tok-1' });
     });
 
@@ -170,7 +170,7 @@ for (const size of SIZES) {
       await dlg.getByLabel('User name (optional)').fill('reader');
       await dlg.getByLabel(/^Password/).fill(TYPED);
       await dlg.locator('[data-key="save"]').click();
-      const res = dlg.locator('.pop-body #res .result.bad');
+      const res = dlg.locator('.pop-foot #res .result.bad');
       await expect(res).toContainText('Not saved.');
       await expect(res).toContainText(sentence);
       await expect(res).not.toContainText('Nothing was saved. Nothing was saved.');
