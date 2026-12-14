@@ -47,6 +47,7 @@
   let body: HTMLElement;
   let pressedBackdrop = false;
   let dirty = $state(false);
+  let moreOpen = $state(false);
   let picker = $state<LeavePicker>();
   let next = $state<Next>();
   let confirmation = $state('');
@@ -103,7 +104,7 @@
   const stopping = $derived(!!restart && item.restarting?.reason === 'stop');
   $effect(() => {
     if (screen?.view === 'sql-setup' && status.message) {
-      body?.querySelector('#res')?.scrollIntoView({ block: 'nearest' });
+      dialog?.querySelector('#res')?.scrollIntoView({ block: 'nearest' });
     }
   });
   /** The chip of the connection screen: Needs you while Windows is asked, Recording once it started. */
@@ -300,6 +301,14 @@
     {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
   </div>
 {/snippet}
+{#snippet formWarn()}
+  <div id="warn" aria-live="polite">{#if status.warning}<Warning warning={status.warning} busy={!!status.busy} onAnswer={(k) => void answerWarning(k)} />{/if}</div>
+{/snippet}
+{#snippet footResult()}
+  <div id="res" role="status" aria-live="polite" tabindex="-1">
+    {#if status.message && !(stopping && status.message.lead === T.stopped)}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
+  </div>
+{/snippet}
 {#snippet restartStrip()}
   {#if restart}<RestartStrip view={restart} {again} onCheckAgain={() => void checkAgain()} />{/if}
 {/snippet}
@@ -341,7 +350,7 @@
             {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formResults} thisPc={item.thisPc} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
@@ -389,11 +398,7 @@
         {/if}
       </div>
     </div>
-    {#if !resultInForm}
-      <div id="res" role="status" aria-live="polite" tabindex="-1">
-        {#if status.message && !(stopping && status.message.lead === T.stopped)}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
-      </div>
-    {/if}
+    {#if !resultInForm}{@render footResult()}{:else if screen?.view === 'sql-setup'}{@render footResult()}{/if}
     {#if status.note}
       <section class="sec">
         <h4 class="sec-title">{A.adminTitle}</h4>

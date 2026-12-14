@@ -29,6 +29,8 @@ export const FORM = {
   testAgain: 'Test again',
   ownPcNote: 'That is this PC, so the recorder’s own Windows account is used.',
   moreSettings: 'More settings',
+  /** The step under a SQL test that could not reach the server (prototype NEXT_UN). */
+  nextUnreachableSql: 'Check the server name and port, and that SQL Server is switched on and accepts connections.',
   windows: 'The recorder signs in with its own Windows login. There is no password to keep.',
   encrypt: 'Encrypt',
   encryption: [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']] as const,

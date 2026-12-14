@@ -149,6 +149,13 @@
 :global(.bb-status-pop .foot-l) { display: flex; gap: var(--space-2); }
 :global(.bb-status-pop #warn:empty) { display: none; }
 :global(.bb-status-pop #res:empty) { display: none; }
+:global(.bb-status-pop .pop-foot #res) { margin-top: var(--space-1); }
+:global(.bb-status-pop .pop-foot #res .result) { font-size: 15px; line-height: 1.45; scroll-margin-bottom: var(--space-3); }
+:global(.bb-status-pop .pop-foot #res .result .r-ico svg) { width: 22px; height: 22px; }
+:global(.bb-status-pop .pop-foot #res .result .next-step) { display: block; margin-top: var(--space-1); font-weight: 600; }
+:global(.bb-status-pop .more-set) { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-3); }
+:global(.bb-status-pop .more-set > summary) { font-weight: 600; color: var(--text); }
+:global(.bb-status-pop .more-set > .more-in) { display: grid; gap: var(--space-3); padding-bottom: var(--space-3); }
 :global(.bb-status-pop .ask) { font-size: 13px; color: var(--text); margin-right: var(--space-2); }
 :global(.bb-status-pop .x) { order: 2; min-width: 40px; min-height: 40px; border: 0; background: transparent; font-size: 24px; line-height: 1; color: var(--text-2); }
 :global(.bb-status-pop .pill) { font-size: 12px; font-weight: 500; color: var(--text-2); cursor: default; }

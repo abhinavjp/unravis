@@ -206,7 +206,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
         else {
           const kept = 'kept' in answer && !!answer.kept;
           const lead = save && !kept ? FORM.notSaved : T.failed;
-          result({ tone: 'bad', lead, text: failureText(kind, o.why, mode, kept), at: host.when() }, false);
+          result({ tone: 'bad', lead, text: failureText(kind, o.why, mode, kept), ...(kind === 'sql' && o.r === 'unreachable' ? { next: FORM.nextUnreachableSql } : {}), at: host.when() }, false);
           host.focus(save ? '[data-key="save"]' : '[data-key="test"]');
         }
         return;

@@ -123,6 +123,8 @@ async function expectForm(pop: Locator, kind: Kind, addressOnly: boolean) {
   await expect(address).toBeFocused();
   if (kind === 'sql') {
     await expect(form.locator('#f-auth')).toBeVisible();
+    // BL-1089 (prototype sqlForm, line 1840): Database sits in the collapsed "More settings" fold; open it first, then assert the same.
+    await form.getByText('More settings', { exact: true }).click();
     await expect(form.locator('#f-db')).toBeEditable();
   } else {
     if (kind === 'redis') {
