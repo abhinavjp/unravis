@@ -77,7 +77,9 @@
       document.body.appendChild(link);
       link.click();
       link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      // The browser reads the file from this address after the click returns, so it is let go later, as saveBlob does: revoked at once, a
+      // browser can cancel the download.
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
       phase = { kind: 'saved', preview: shown, filename, sha256: file.sha256 };
     } catch (cause) {
       // The confirm call may have used the preview up, so Save would fail again: go back to Preview and say why.
