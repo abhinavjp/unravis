@@ -2373,3 +2373,31 @@ func TestInstallSQLUndoTakesBackTheLaunchGrant(t *testing.T) {
 		}
 	}
 }
+
+// failRevokeSQLEnv is a fakeSQLEnv whose launch-access revoke always fails.
+type failRevokeSQLEnv struct{ *fakeSQLEnv }
+
+func (e *failRevokeSQLEnv) RevokeSQLLaunchAccess(string, string, string) error {
+	return errors.New("revoke refused")
+}
+
+// When the undo cannot take the launch entries back, the failed install says so instead of leaving them silently.
+func TestInstallSQLUndoNamesALaunchGrantItCouldNotTakeBack(t *testing.T) {
+	g := newSQLRig(t)
+	g.m.Env = &failRevokeSQLEnv{fakeSQLEnv: g.env}
+	g.m.Svc = &createFailSvc{fakeSvc: g.svc, err: errors.New("access denied")}
+	var warns []SetupWarning
+	err := g.m.InstallSQL(g.cfg, g.configPath(), &warns)
+	if err == nil {
+		t.Fatal("install should fail")
+	}
+	if !strings.Contains(err.Error(), "could not be taken back") {
+		t.Errorf("the install error does not name the access left behind: %v", err)
+	}
+	for _, w := range warns {
+		if w.Code == "sql-launch-access-left" && strings.Contains(w.Text, "revoke refused") {
+			return
+		}
+	}
+	t.Fatalf("no warning names the launch access left behind: %+v", warns)
+}

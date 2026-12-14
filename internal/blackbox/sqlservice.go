@@ -1052,16 +1052,26 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 	// read-only and IDEMPOTENT (SEC-6): applying it to an object that already
 	// holds exactly that entry changes nothing, so a rollback that leaves the
 	// entries in place and the install that follows it cannot pile up duplicates.
-	// On rollback the grant is left in place deliberately: it gives ordinary
-	// users nothing and a re-install re-uses it. remove-sql takes it back.
+	// A failed install takes the planned entries back again (the undo below),
+	// and remove-sql takes them back after a successful one.
 	if gerr := granter.GrantSQLLaunchAccess(exe, configPath, sid); gerr != nil {
 		return &InstallError{Reason: ReasonOther, Stage: "grant", Message: "The SQL service could not be given read access to its program and settings.", Cause: gerr}
 	}
 	// A later step that fails leaves no SQL service, and remove-sql then has nothing to remove, so the launch entries just added
 	// would stay on the program and settings for good. Take back exactly the planned entries (the same plan RemoveSQL revokes).
 	undo.add(func() {
-		if grants, perr := sqlLaunchGrants(exe, configPath, sid); perr == nil {
-			_ = revokeSQLLaunch(m.Env, exe, configPath, sid, grants)
+		grants, perr := sqlLaunchGrants(exe, configPath, sid)
+		if perr == nil {
+			perr = revokeSQLLaunch(m.Env, exe, configPath, sid, grants)
+		}
+		if perr != nil {
+			// The callers report only the install error, so the message names it too (the undo runs while err is set).
+			text := "The SQL service's read access to the recorder program and settings could not be taken back after the failed install: " + perr.Error()
+			appendSetupWarnings([]SetupWarning{{Code: "sql-launch-access-left", Kind: "warning", Path: exe, Account: SQLServiceAccount, Text: text}}, warnings...)
+			var ie *InstallError
+			if errors.As(err, &ie) {
+				ie.Message += " " + text
+			}
 		}
 	})
 	// SEC-3: persist the INSTALL-TIME folder in an admin-locked install record
