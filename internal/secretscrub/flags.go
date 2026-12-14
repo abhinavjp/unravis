@@ -304,8 +304,10 @@ func nextLineKey(v string) bool {
 	return k > 0 && keyClass(strings.Trim(v[:k], "\"'")) != classNone
 }
 
-// commaBreak returns the position of the line break when the value at "from" was found on a later line, after a comma that ends the
-// line the option is on (an array of arguments). It is -1 otherwise.
+// commaBreak returns the start of the line that holds the value at "from" when the value was found on a later line and a comma came
+// before one of the line breaks crossed to reach it (an array of arguments, also after a continuation mark: "-pW `" then "," then the
+// value). It is -1 otherwise. Such a value is uncertain: it may be an item of the list or a word of its own, such as the tool of a
+// wrapped command ("sqlcmd -P," then "-P x"), so the caller reads its line again from the start.
 func commaBreak(s string, p, from int) int {
 	comma := false
 	for k := p; k < from && k < len(s); k++ {
@@ -314,9 +316,8 @@ func commaBreak(s string, p, from int) int {
 			comma = true
 		case '\n', '\r':
 			if comma {
-				return k
+				return strings.LastIndexAny(s[:from], "\r\n") + 1
 			}
-			return -1
 		}
 	}
 	return -1
@@ -343,6 +344,7 @@ func maskFlags(s, mask string, w *work) string {
 	pwKeep := false    // "-p" stays a password until the end of the command
 	kindValue := false // the word before is "--name" or another option whose value is never a program
 	resetWrap := func() { wrapper, wrapEnd, pwRead, pwKeep = "", -1, false, false }
+	valEnd := -1 // the words that start before valEnd are a value already read, read a second time from its line's start
 	for i < len(s) {
 		if w.out() {
 			// Over budget: fail closed. The edits found so far stay and the rest of the text goes.
@@ -386,8 +388,12 @@ func maskFlags(s, mask string, w *work) string {
 			listItem = true
 		}
 		first = false
+		inVal := a < valEnd // a value read again may add a tool but never end one: its own ";" or "|" is part of the secret
 		switch wordT {
 		case "|", "||", "&&", "&", ";":
+			if inVal {
+				continue
+			}
 			tools, kindValue = 0, false
 			resetWrap()
 			continue
@@ -450,7 +456,7 @@ func maskFlags(s, mask string, w *work) string {
 				}
 			}
 		}
-		if strings.HasSuffix(word, ";") {
+		if strings.HasSuffix(word, ";") && !inVal {
 			tools = 0
 			resetWrap()
 		}
@@ -561,9 +567,13 @@ func maskFlags(s, mask string, w *work) string {
 			pwRead = true // the wrapper's own "-p password": the program run may come next
 		}
 		if k := commaBreak(s, i, from); k >= 0 {
-			// The value came from the next line, after a comma: that line is read again from its start, so an option of its own
-			// ("-P" then a value) is not lost.
-			next = k
+			// The value came from a later line, after a comma: that line is read again from its start, so an option of its own ("-P"
+			// then a value) or a tool name ("sqlcmd") is not lost. The lines crossed hold only commas, white space, continuation marks
+			// and "- " list markers, and a "\r" alone counts as a line break there; they are skipped and the tool in force stays, as over
+			// any wrapped line; only what a line knows of its own words starts again. The value's own words, read a second time
+			// (before valEnd), may add a tool but never end the one in force ("pw;" is the secret, not the end of a command).
+			next, valEnd = k, to
+			prev, first, listItem, kindValue = "", true, false, false
 		}
 		i = next
 	}

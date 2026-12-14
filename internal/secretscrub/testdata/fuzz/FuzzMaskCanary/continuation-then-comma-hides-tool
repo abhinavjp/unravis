@@ -1,0 +1,3 @@
+go test fuzz v1
+string("-pW `\n,")
+byte(17)
