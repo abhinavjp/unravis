@@ -2345,3 +2345,59 @@ func TestLocalVolumeTarget(t *testing.T) {
 		}
 	}
 }
+
+// WO06-F02: a failed install-sql leaves no SQL service, so remove-sql later finds nothing to remove and never revokes. The
+// launch entries the failed install added for the service account must therefore be taken back by the install's own undo.
+func TestInstallSQLUndoTakesBackTheLaunchGrant(t *testing.T) {
+	g := newSQLRig(t)
+	g.m.Svc = &createFailSvc{fakeSvc: g.svc, err: errors.New("access denied")}
+	if err := g.m.InstallSQL(g.cfg, g.configPath()); err == nil {
+		t.Fatal("install should fail")
+	}
+	if len(g.env.sqlGranted) != 1 {
+		t.Fatalf("the launch grant ran %d times, want 1", len(g.env.sqlGranted))
+	}
+	sid, err := sqlServiceSID(SQLServiceName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants, err := sqlLaunchGrants(filepath.Join(g.env.prog, InstalledExeName), g.configPath(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gr := range grants {
+		for _, a := range g.env.acl(gr.Path) {
+			if strings.EqualFold(a.Trustee, sid) {
+				t.Fatalf("%s still grants the SQL service account %#x after the failed install", gr.Path, a.Mask)
+			}
+		}
+	}
+}
+
+// failRevokeSQLEnv is a fakeSQLEnv whose launch-access revoke always fails.
+type failRevokeSQLEnv struct{ *fakeSQLEnv }
+
+func (e *failRevokeSQLEnv) RevokeSQLLaunchAccess(string, string, string) error {
+	return errors.New("revoke refused")
+}
+
+// When the undo cannot take the launch entries back, the failed install says so instead of leaving them silently.
+func TestInstallSQLUndoNamesALaunchGrantItCouldNotTakeBack(t *testing.T) {
+	g := newSQLRig(t)
+	g.m.Env = &failRevokeSQLEnv{fakeSQLEnv: g.env}
+	g.m.Svc = &createFailSvc{fakeSvc: g.svc, err: errors.New("access denied")}
+	var warns []SetupWarning
+	err := g.m.InstallSQL(g.cfg, g.configPath(), &warns)
+	if err == nil {
+		t.Fatal("install should fail")
+	}
+	if !strings.Contains(err.Error(), "could not be taken back") {
+		t.Errorf("the install error does not name the access left behind: %v", err)
+	}
+	for _, w := range warns {
+		if w.Code == "sql-launch-access-left" && strings.Contains(w.Text, "revoke refused") {
+			return
+		}
+	}
+	t.Fatalf("no warning names the launch access left behind: %+v", warns)
+}
