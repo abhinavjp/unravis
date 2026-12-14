@@ -41,6 +41,9 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
   for (const i of scope.items) if (on('S4') && !cmsg(i.approvedRef)) problems.push({ rule: 'S4', id: i.id, msg: `scope item ${i.id} cites no owner message id as its approval (approvedRef)` });
   // S2 / S3
   const hay = exe && existsSync(exe) ? loadHaystack(exe) : null;
+  // With --require-artifact a missing or unreadable exe is a problem in itself: otherwise S5, S7 (absent strings) and S8 would pass
+  // without looking at anything, and S3 too whenever the scope has no markers.
+  if (requireArtifact && !hay) problems.push({ rule: 'S3', id: `rc.${rc}`, msg: `the built artifact ${exe ? `"${exe}" does not exist` : 'was not given (--exe)'}, so nothing could be checked against it` });
   for (const i of scope.items) {
     if (on('S2') && i.kind !== 'doc' && /^BL-/.test(i.id)) {
       const c = (bc.get(i.id) ?? []).filter(x => x.code > 0 && x.inSubject);

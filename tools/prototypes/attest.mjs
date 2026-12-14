@@ -24,8 +24,12 @@ export function buildAttestation(screen, report, verdicts, reportDir, packets, r
       if (report.builtDirty !== false) throw new Error('a run that reused states was made from a dirty working tree');
       if (report.builtCommit !== execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim()) throw new Error('a run that reused states was made at another commit than HEAD');
     }
-    values = report.states.map((state) => verdicts?.[verdictKey(state)]).map((v) => v && v.pairHash && v.builtHash
-      && report.states.some((st) => st.pairHash === v.pairHash && st.builtHash === v.builtHash) ? v.verdict : undefined);
+    // A verdict counts only for the state it is keyed by, and only when it was given for that state's current pictures: a stale
+    // verdict whose hashes happen to equal another state's (two states that render alike) is not a review of this one.
+    values = report.states.map((state) => {
+      const v = verdicts?.[verdictKey(state)];
+      return v && v.pairHash && v.builtHash && v.pairHash === state.pairHash && v.builtHash === state.builtHash ? v.verdict : undefined;
+    });
   } else {
     const list = Array.isArray(verdicts) ? verdicts : Array.isArray(verdicts.verdicts) ? verdicts.verdicts : null;
     if (!list) throw new Error('state and verdict counts must agree and be positive');
