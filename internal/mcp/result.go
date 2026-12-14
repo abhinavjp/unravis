@@ -237,11 +237,19 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
 		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
 	},
+	"cases_health": {
+		rows:      "runs",
+		untrusted: []string{"runs[].label", "runs[].kind", "runs[].version", "runs[].findings[].title", "runs[].findings[].summary", "runs[].findings[].why", "runs[].findings[].id", "verify.reason", "verify.phase"},
+		stable:    []string{"id", "view", "runs", "verify", "truncated", "note"},
+		hint:      "fewer runs cannot be returned: the newest 50 are kept",
+	},
 	"cases_show": {
-		rows:      "history",
-		untrusted: []string{"title", "history[].kind"},
-		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
-		hint:      "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
+		rows: "history",
+		untrusted: []string{"title", "history[].kind", "sourceTags[].kind", "sourceTags[].label", "sourceTags[].env", "sourceTags[].portal", "sourceTags[].api", "sourceTags[].classification",
+			"importList[].importer", "importList[].fileName", "importList[].hostLabel", "importList[].tzRule", "importList[].knownGaps[]", "importList[].status", "importList[].reason",
+			"importList[].quality.sourceVersion", "importList[].quality.threshold", "importList[].quality.sampling", "importList[].quality.timezoneRule", "environmentNames[]", "sampler.stopReason"},
+		stable: []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
+		hint:   "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
 	},
 	"audit_get_source_coverage": {
 		rows:      "schemaFields",
