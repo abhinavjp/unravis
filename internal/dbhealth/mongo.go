@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"time"
@@ -39,11 +40,8 @@ func ReadOnlyCommand(commandJSON string) error {
 	if err := json.Unmarshal([]byte(commandJSON), &whole); err != nil {
 		return ErrNotReadOnly
 	}
-	for key := range whole {
-		switch strings.ToLower(key) {
-		case "$where", "$function", "$accumulator", "$out", "$merge":
-			return ErrNotReadOnly
-		}
+	if hasUnsafeKey(commandJSON) {
+		return ErrNotReadOnly
 	}
 	if bytes.Contains([]byte(commandJSON), []byte("$where")) || bytes.Contains([]byte(commandJSON), []byte("$function")) {
 		return ErrNotReadOnly
@@ -62,6 +60,83 @@ func ReadOnlyCommand(commandJSON string) error {
 		}
 	}
 	return ErrNotReadOnly
+}
+
+// keyFrame is one open object or array while hasUnsafeKey reads a command.
+type keyFrame struct {
+	object bool
+	keys   map[string]bool
+	key    bool // the next token in this object is a key
+}
+
+// valueEnded marks that a whole value was read: in an object, a key or the
+// closing brace comes next.
+func valueEnded(stack []*keyFrame) {
+	if len(stack) > 0 && stack[len(stack)-1].object {
+		stack[len(stack)-1].key = true
+	}
+}
+
+// hasUnsafeKey reports whether the command names a server-side script or a
+// write stage as a key at any depth ($where, $function, $accumulator, $out,
+// $merge), or repeats a key in one object. Keys are read after JSON decoding,
+// so an escaped name such as "\u0024where" is caught as well; a repeated key
+// is refused because the server and this check could read different values.
+// Anything that is not well-formed JSON counts as unsafe.
+func hasUnsafeKey(commandJSON string) bool {
+	dec := json.NewDecoder(strings.NewReader(commandJSON))
+	var stack []*keyFrame
+	for {
+		t, err := dec.Token()
+		if err == io.EOF {
+			return len(stack) != 0
+		}
+		if err != nil {
+			return true
+		}
+		var top *keyFrame
+		if len(stack) > 0 {
+			top = stack[len(stack)-1]
+		}
+		if top != nil && top.object && top.key {
+			k, ok := t.(string)
+			if !ok {
+				if d, isDelim := t.(json.Delim); !isDelim || d != '}' {
+					return true
+				}
+				stack = stack[:len(stack)-1]
+				valueEnded(stack)
+				continue
+			}
+			switch strings.ToLower(k) {
+			case "$where", "$function", "$accumulator", "$out", "$merge":
+				return true
+			}
+			if top.keys[k] {
+				return true
+			}
+			top.keys[k] = true
+			top.key = false
+			continue
+		}
+		switch d := t.(type) {
+		case json.Delim:
+			switch d {
+			case '{':
+				stack = append(stack, &keyFrame{object: true, keys: map[string]bool{}, key: true})
+				continue
+			case '[':
+				stack = append(stack, &keyFrame{})
+				continue
+			case '}', ']':
+				if top == nil {
+					return true
+				}
+				stack = stack[:len(stack)-1]
+			}
+		}
+		valueEnded(stack)
+	}
 }
 
 type guarded struct{ inner Mongo }
@@ -178,11 +253,6 @@ func jdate(v any) (time.Time, bool) {
 		return time.UnixMilli(int64(d)).UTC(), true
 	}
 	return time.Time{}, false
-}
-
-func cmdJSON(v map[string]any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }
 
 /* --------------------------------------------------------------- checks */
@@ -375,14 +445,11 @@ func runProfiler(ctx context.Context, m Mongo, env *Env) Finding {
 		return Finding{Status: Note, Summary: "The profiler is off for this database, so slow operations are not being recorded. A database owner can turn it on with db.setProfilingLevel(1, 100); it adds a little overhead."}
 	}
 	since := env.Now.Add(-24 * time.Hour).UTC().Format(time.RFC3339)
-	q := map[string]any{
-		"find":       "system.profile",
-		"filter":     map[string]any{"millis": map[string]any{"$gte": 100}, "ts": map[string]any{"$gte": map[string]any{"$date": since}}},
-		"sort":       map[string]any{"millis": -1},
-		"limit":      200,
-		"projection": map[string]any{"op": 1, "ns": 1, "millis": 1, "planSummary": 1, "docsExamined": 1, "nreturned": 1},
-	}
-	r, err := m.Command(ctx, env.Database, cmdJSON(q))
+	// Built by hand, not marshalled: ReadOnlyCommand reads the first key as the command name, and a marshalled map sorts its keys, which put
+	// "filter" first and made the gate refuse this command whenever the profiler was on.
+	q := `{"find":"system.profile","filter":{"millis":{"$gte":100},"ts":{"$gte":{"$date":"` + since + `"}}},"sort":{"millis":-1},"limit":200,` +
+		`"projection":{"op":1,"ns":1,"millis":1,"planSummary":1,"docsExamined":1,"nreturned":1}}`
+	r, err := m.Command(ctx, env.Database, q)
 	if err != nil {
 		return unavailable("", "", "", classifyMongo(err))
 	}
