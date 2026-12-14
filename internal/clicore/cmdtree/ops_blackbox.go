@@ -359,8 +359,9 @@ type opsBBEvent struct {
 	Source   string  `json:"source"`
 	Kind     string  `json:"kind,omitempty"`
 	Channel  *uint32 `json:"channel,omitempty"`
-	// Provider is the recorder's fixed provider code (absent on older recordings); ProviderName and Meaning are looked up from the
-	// fixed table in internal/blackbox, never text from the host.
+	// Provider is the recorder's fixed provider code (absent on older recordings; 254 a source the table does not list, 255 one
+	// whose name could not be read); ProviderName and Meaning are looked up from the fixed table in internal/blackbox, never
+	// text from the host.
 	Provider     *uint32   `json:"provider,omitempty"`
 	ProviderName string    `json:"providerName,omitempty"`
 	Meaning      string    `json:"meaning,omitempty"`

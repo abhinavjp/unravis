@@ -208,21 +208,27 @@ func SQLLineLabel(key string) string {
 
 // sqlItemName says what the second part of a key names, for the end of a label.
 func sqlItemName(family, item string) string {
-	switch {
-	case strings.HasPrefix(item, "db") && len(item) > 2:
-		return "database " + item[2:]
-	case strings.HasPrefix(item, "pool") && len(item) > 4:
-		return "pool " + item[4:]
-	case family == "memClerks":
-		return "clerk " + item
-	case family == "latches":
-		return "latch class " + item
-	case family == "headBlocker" && strings.HasPrefix(item, "s"):
-		session, hash, ok := strings.Cut(item[1:], "_")
-		if ok {
-			return "session " + session + ", query " + hash
+	switch family {
+	case "perfDatabases", "agDetail", "factsDb":
+		if strings.HasPrefix(item, "db") && len(item) > 2 {
+			return "database " + item[2:]
 		}
-		return "session " + session + ", no running query"
+	case "rg":
+		if strings.HasPrefix(item, "pool") && len(item) > 4 {
+			return "pool " + item[4:]
+		}
+	case "memClerks":
+		return "clerk " + item
+	case "latches":
+		return "latch class " + item
+	case "headBlocker":
+		if strings.HasPrefix(item, "s") {
+			session, hash, ok := strings.Cut(item[1:], "_")
+			if ok {
+				return "session " + session + ", query " + hash
+			}
+			return "session " + session + ", no running query"
+		}
 	}
 	return item
 }

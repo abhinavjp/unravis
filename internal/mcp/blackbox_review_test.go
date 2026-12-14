@@ -217,3 +217,22 @@ func TestBBEventsNoteStatesTheStorageResetLimit(t *testing.T) {
 		t.Fatalf("note = %q", note)
 	}
 }
+
+// R-17: the events note tells an unread source (255) from an older recording (absent), and an unread row has a meaning
+// and no providerName.
+func TestR17_EventsAnswerTellsUnreadFromOlder(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		s["eventIds"] = []any{map[string]any{"channel": 1, "provider": 255, "eventId": 129, "level": 3, "count": 2}}
+		return s
+	}
+	out := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())
+	r := out["eventIds"].([]any)[0].(map[string]any)
+	if _, has := r["providerName"]; has || !strings.Contains(r["meaning"].(string), "could not read") {
+		t.Errorf("unread row = %v", r)
+	}
+	if note, _ := out["note"].(string); !strings.Contains(note, "255 one whose name could not be read") {
+		t.Errorf("note = %q", note)
+	}
+}
