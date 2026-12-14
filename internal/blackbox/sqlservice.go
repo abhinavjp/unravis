@@ -1057,6 +1057,13 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 	if gerr := granter.GrantSQLLaunchAccess(exe, configPath, sid); gerr != nil {
 		return &InstallError{Reason: ReasonOther, Stage: "grant", Message: "The SQL service could not be given read access to its program and settings.", Cause: gerr}
 	}
+	// A later step that fails leaves no SQL service, and remove-sql then has nothing to remove, so the launch entries just added
+	// would stay on the program and settings for good. Take back exactly the planned entries (the same plan RemoveSQL revokes).
+	undo.add(func() {
+		if grants, perr := sqlLaunchGrants(exe, configPath, sid); perr == nil {
+			_ = revokeSQLLaunch(m.Env, exe, configPath, sid, grants)
+		}
+	})
 	// SEC-3: persist the INSTALL-TIME folder in an admin-locked install record
 	// beside the installed program, so enable-sql compares the loaded settings
 	// against a persisted fact instead of the settings file itself. Write,

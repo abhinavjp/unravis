@@ -2345,3 +2345,31 @@ func TestLocalVolumeTarget(t *testing.T) {
 		}
 	}
 }
+
+// WO06-F02: a failed install-sql leaves no SQL service, so remove-sql later finds nothing to remove and never revokes. The
+// launch entries the failed install added for the service account must therefore be taken back by the install's own undo.
+func TestInstallSQLUndoTakesBackTheLaunchGrant(t *testing.T) {
+	g := newSQLRig(t)
+	g.m.Svc = &createFailSvc{fakeSvc: g.svc, err: errors.New("access denied")}
+	if err := g.m.InstallSQL(g.cfg, g.configPath()); err == nil {
+		t.Fatal("install should fail")
+	}
+	if len(g.env.sqlGranted) != 1 {
+		t.Fatalf("the launch grant ran %d times, want 1", len(g.env.sqlGranted))
+	}
+	sid, err := sqlServiceSID(SQLServiceName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants, err := sqlLaunchGrants(filepath.Join(g.env.prog, InstalledExeName), g.configPath(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gr := range grants {
+		for _, a := range g.env.acl(gr.Path) {
+			if strings.EqualFold(a.Trustee, sid) {
+				t.Fatalf("%s still grants the SQL service account %#x after the failed install", gr.Path, a.Mask)
+			}
+		}
+	}
+}
