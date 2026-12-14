@@ -72,10 +72,18 @@ const maxByteRemovalsPerPass = 64
 // matches the host recorder's clockJumpSeconds.
 const clockJumpThreshold = 2 * time.Second
 
-// repairWindow bounds the torn-tail repair read: only the last repairWindow
-// bytes of a sample file are inspected, so repair never reads a whole hour
-// (W10-10). Sample lines are far smaller than this window.
+// repairWindow is the chunk the torn-tail repair reads backwards from the end
+// of a sample file (W10-10).
 const repairWindow = 64 << 10
+
+// repairScanMax bounds how far back the torn-tail repair looks for the start of
+// the last line. A single sample line can be far larger than repairWindow (512
+// databases of bb:factsdb, or 40 query texts of up to 4000 characters each, are
+// well over 64 KiB), so the line is found by reading backwards in repairWindow
+// chunks, but never more than this many bytes: repair stays bounded and never
+// scans a whole hour. A last line longer than this is left as it is rather than
+// cut at a guessed boundary.
+const repairScanMax = 8 << 20
 
 // Sampler is one allowlisted SQL sample. Samplers register from their own
 // package init, so the runner never needs to know which samples exist.
@@ -1059,8 +1067,11 @@ func truncateTo(path string, off int64) {
 
 // repairTornTail cuts a partial last line off a sample file: a tail with no
 // final newline is cut after the last newline, and a final line that is not
-// valid JSON is cut whole. Only the last repairWindow bytes are read, so repair
-// is bounded and never scans a whole hour (W10-10). A missing file is fine.
+// valid JSON is cut whole. The start of the last line is found by reading
+// backwards in repairWindow chunks, at most repairScanMax bytes, so repair is
+// bounded and never scans a whole hour (W10-10). When the boundary is not found
+// within that bound the file is left alone: cutting at the edge of the window
+// would split a valid record in half. A missing file is fine.
 func repairTornTail(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -1078,33 +1089,59 @@ func repairTornTail(path string) error {
 	if size == 0 {
 		return nil
 	}
-	window := int64(repairWindow)
-	if window > size {
-		window = size
-	}
-	buf := make([]byte, window)
-	if _, err := f.ReadAt(buf, size-window); err != nil && err != io.EOF {
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, size-1); err != nil && err != io.EOF {
 		return err
 	}
-	base := size - window
-	// No final newline: cut after the last newline within the window. If the
-	// window holds no newline the last line is longer than the window (not a
-	// shape these samples produce); leave it rather than guess a boundary.
-	if buf[len(buf)-1] != '\n' {
-		cut := bytes.LastIndexByte(buf, '\n') + 1
-		if cut == 0 && window < size {
-			return nil
+	if last[0] != '\n' {
+		// No final newline: everything after the last newline is a torn record.
+		nl, found, err := lastNewlineBefore(f, size)
+		if err != nil || !found {
+			return err
 		}
-		return os.Truncate(path, base+int64(cut))
+		return os.Truncate(path, nl+1)
 	}
 	// Ends in a newline: the last line must still be valid JSON, or it is a
 	// torn record that happens to end in a newline byte.
-	end := len(buf) - 1
-	start := bytes.LastIndexByte(buf[:end], '\n') + 1
-	if !json.Valid(buf[start:end]) {
-		return os.Truncate(path, base+int64(start))
+	end := size - 1
+	nl, found, err := lastNewlineBefore(f, end)
+	if err != nil || !found {
+		return err
+	}
+	start := nl + 1
+	line := make([]byte, end-start)
+	if _, err := f.ReadAt(line, start); err != nil && err != io.EOF {
+		return err
+	}
+	if !json.Valid(line) {
+		return os.Truncate(path, start)
 	}
 	return nil
+}
+
+// lastNewlineBefore finds the last '\n' before offset end, reading backwards in
+// repairWindow chunks and at most repairScanMax bytes. found is true with the
+// newline's offset, or with -1 when the scan reached the start of the file (the
+// line starts at offset 0). found is false when no boundary lies within the
+// bound, so the caller must not guess one.
+func lastNewlineBefore(f *os.File, end int64) (off int64, found bool, err error) {
+	buf := make([]byte, repairWindow)
+	pos := end
+	for pos > 0 && end-pos < repairScanMax {
+		n := min(int64(repairWindow), pos, repairScanMax-(end-pos))
+		chunk := buf[:n]
+		if _, err := f.ReadAt(chunk, pos-n); err != nil && err != io.EOF {
+			return 0, false, err
+		}
+		pos -= n
+		if i := bytes.LastIndexByte(chunk, '\n'); i >= 0 {
+			return pos + int64(i), true, nil
+		}
+	}
+	if pos == 0 {
+		return -1, true, nil
+	}
+	return 0, false, nil
 }
 
 // Run drives ticks until ctx is done, on monotonic scheduled deadlines (C4 /
