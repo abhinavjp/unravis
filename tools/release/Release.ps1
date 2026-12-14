@@ -508,7 +508,7 @@ try {
         }
         Write-Host "Next $askedChannel version: $Version"
     }
-    if (-not (ConvertTo-SemVer $Version)) { Fail "Version '$Version' is not X.Y.Z or X.Y.Z-rc.N (lower case, no leading v)." }
+    if (-not (Test-ReleaseVersionText $Version)) { Fail "Version '$Version' is not X.Y.Z or X.Y.Z-rc.N (lower case, no leading v, no leading zeros)." }
     $tag = "v$Version"
     $channel = if ($Version.Contains('-')) { 'rc' } else { 'stable' }
     if ($askedChannel -and $askedChannel -ne $channel) { Fail "Version $Version is a $channel version, not $askedChannel." }

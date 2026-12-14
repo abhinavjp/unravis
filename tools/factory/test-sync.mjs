@@ -213,5 +213,18 @@ import * as advanceLib from './lib/state.mjs';
   assert.equal(interpretChecks(runs).result, 'fail');
   assert.equal(interpretChecks(runs, ['fast-build']).result, 'pass');
   assert.equal(interpretChecks(runs, ['missing']).result, 'uncertain');
+  // Each required name must be present: one passing required check does not cover another that never ran.
+  const both = interpretChecks(runs, ['fast-build', 'missing']);
+  assert.equal(both.result, 'uncertain');
+  assert.match(both.note, /required check not found: missing$/u);
   console.log('ok required checks');
+}
+
+// A completed run passes only with success, neutral or skipped.
+{
+  const one = (conclusion) => interpretChecks(JSON.stringify([{ name: 'fast-build', status: 'completed', conclusion }]), ['fast-build']).result;
+  assert.equal(one('startup_failure'), 'fail');
+  for (const conclusion of ['stale', null, 'something-new']) assert.equal(one(conclusion), 'uncertain', String(conclusion));
+  for (const conclusion of ['success', 'neutral', 'skipped']) assert.equal(one(conclusion), 'pass', conclusion);
+  console.log('ok check conclusions');
 }

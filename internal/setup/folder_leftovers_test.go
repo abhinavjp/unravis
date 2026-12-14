@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -141,9 +142,16 @@ func TestOpenFolderRoute(t *testing.T) {
 	if code, _ := c.do("POST", "/api/open-folder", `{"folder":`+jsonQuote(filepath.Join(dir, "nope"))+`}`, nil); code != http.StatusNotFound || opened != "" {
 		t.Errorf("missing folder: %d opened %q", code, opened)
 	}
-	for _, bad := range []string{`\\\\host\\share`, `\\\\?\\C:\\x`, "//host/share"} {
-		if code, _ := c.do("POST", "/api/open-folder", `{"folder":`+jsonQuote(bad)+`}`, nil); code != http.StatusBadRequest || opened != "" {
-			t.Errorf("%q: %d opened %q", bad, code, opened)
+	// WO20-F02: Windows reads "/\host\share" and "\/host/share" as network paths too. On Linux "\/host/share" is refused earlier by
+	// !IsAbs (a backslash is not a separator there), while "/\host\share" is absolute and only the two-separator guard refuses it.
+	bad := []string{`\\\\host\\share`, `\\\\?\\C:\\x`, "//host/share", `/\host\share`, `\/host/share`}
+	if runtime.GOOS == "windows" {
+		// WO20 fix review: Go reads \??\ as a volume prefix, so these are absolute paths that the two-separator guard does not catch.
+		bad = append(bad, `\??\UNC\host\share`, `\??\C:\x`, `\\?\C:\x`, `\\.\C:\x`)
+	}
+	for _, b := range bad {
+		if code, _ := c.do("POST", "/api/open-folder", `{"folder":`+jsonQuote(b)+`}`, nil); code != http.StatusBadRequest || opened != "" {
+			t.Errorf("%q: %d opened %q", b, code, opened)
 		}
 	}
 	file := filepath.Join(dir, "a.txt")
@@ -160,6 +168,34 @@ func TestOpenFolderRoute(t *testing.T) {
 	c.s.OpenFolder = func(string) error { return http.ErrNotSupported }
 	if code, _ := c.do("POST", "/api/open-folder", `{"folder":`+jsonQuote(dir)+`}`, nil); code != http.StatusInternalServerError {
 		t.Errorf("open failed: %d", code)
+	}
+}
+
+// The Linux route test cannot reach the Windows volume check, so the guard's pieces are tested on their own on every system.
+func TestLocalFolderPathGuard(t *testing.T) {
+	for v, want := range map[string]bool{"C:": true, "z:": true, "": false, `\??\C:`: false, `\??\UNC\host\share`: false,
+		`\\?\C:`: false, `\\host\share`: false, "1:": false, "CC": false} {
+		if got := driveLetterVolume(v); got != want {
+			t.Errorf("driveLetterVolume(%q) = %v, want %v", v, got, want)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		// "/\host\share" is an absolute path on Linux, so the refusal below comes from the two-separator guard and nothing else.
+		if p := `/\host\share`; !filepath.IsAbs(p) || localFolderPath(p, filepath.Clean(p)) {
+			t.Errorf("%q: IsAbs %v, allowed %v", p, filepath.IsAbs(p), localFolderPath(p, filepath.Clean(p)))
+		}
+		if p := "/tmp"; !localFolderPath(p, p) {
+			t.Errorf("%q refused", p)
+		}
+		return
+	}
+	for _, p := range []string{`\??\UNC\host\share`, `\??\C:\x`, `\\?\C:\x`, `\\.\C:\x`, `\\host\share`} {
+		if localFolderPath(p, filepath.Clean(p)) {
+			t.Errorf("%q allowed", p)
+		}
+	}
+	if p := `C:\Windows`; !localFolderPath(p, p) {
+		t.Errorf("%q refused", p)
 	}
 }
 

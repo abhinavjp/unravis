@@ -16,8 +16,14 @@ export class ApiError extends Error {
 function readKey(): string {
   const match = /[#&]k=([^&]+)/.exec(location.hash);
   if (match) {
-    const key = decodeURIComponent(match[1]);
-    try { sessionStorage.setItem(KEY_STORE, key); } catch { /* a private window keeps it in memory only */ }
+    // A damaged fragment (a stray %) must not stop the page from loading: it counts as no key, so the window says to start setup again.
+    let key = '';
+    try { key = decodeURIComponent(match[1]); } catch { /* not a key setup wrote */ }
+    // A damaged key also drops an older key kept in this tab, so a reload does not quietly go on with it.
+    try {
+      if (key) sessionStorage.setItem(KEY_STORE, key);
+      else sessionStorage.removeItem(KEY_STORE);
+    } catch { /* a private window keeps it in memory only */ }
     history.replaceState(null, '', location.pathname + location.search);
     return key;
   }
