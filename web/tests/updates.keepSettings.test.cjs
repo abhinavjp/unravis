@@ -43,3 +43,22 @@ test('the Updates page uses them for every outcome of Check now', () => {
   assert.equal((check.match(/unreachableReply\(/g) || []).length, 2, 'both failure paths keep the settings');
   assert.match(check, /keepSettings\(answer,/);
 });
+
+test('when neither the first read nor Check now reached the server, the switches stay locked (WO-30 review)', () => {
+  const r = page.unreachableReply(null, '');
+  assert.equal(r.auto, undefined, 'no setting is invented');
+  assert.equal(page.settingsKnown(r), false, 'a reply with no settings cannot be changed, so the default "on" is never sent');
+  assert.equal(page.settingsKnown(null), false);
+  assert.equal(page.settingsKnown(page.unreachableReply(off, 'v0.1.0')), true, 'settings kept from an earlier read stay changeable');
+  assert.equal(page.settingsKnown(off), true);
+  assert.equal(page.settingsKnown({ ...off, status: 'dev' }), false);
+  assert.match(panel, /const canChange = \$derived\(settingsKnown\(reply\)\)/, 'the Updates page locks its switches the same way');
+});
+
+test('a failed Check now while an update installs keeps the install step', () => {
+  const install = { state: 'launched', version: 'v0.2.0', done: 1, total: 1 };
+  const r = page.unreachableReply({ ...off, status: 'available', latest: 'v0.2.0', install }, 'v0.1.0');
+  assert.equal(r.status, 'unreachable');
+  assert.deepEqual(r.install, install);
+  assert.equal(page.updatePhase(r, false), 'installing');
+});

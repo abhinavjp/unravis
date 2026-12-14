@@ -111,7 +111,16 @@ export function keepSettings(next: UpdateCheckReply, previous: UpdateCheckReply 
   return kept;
 }
 
-/** What the page holds after "Check now" could not reach the update server: unreachable, with the settings it already had. */
+/** What the page holds after "Check now" could not reach the update server: unreachable, with the settings it already had and the install
+ *  step under way, so a failed check while an update installs keeps showing the install. */
 export function unreachableReply(previous: UpdateCheckReply | null, current: string): UpdateCheckReply {
-  return keepSettings({ status: 'unreachable', current, latest: '', url: '' }, previous);
+  const reply = keepSettings({ status: 'unreachable', current, latest: '', url: '' }, previous);
+  if (previous?.install) reply.install = previous.install;
+  return reply;
+}
+
+/** The update switches can be changed only when the reply carries the saved settings: a reply without them (no read reached the update
+ *  server yet) would show the defaults, and a change would send those defaults back. A dev build has no updater to change. */
+export function settingsKnown(reply: UpdateCheckReply | null): boolean {
+  return !!reply && reply.status !== 'dev' && typeof reply.auto === 'boolean';
 }
