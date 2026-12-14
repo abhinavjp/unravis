@@ -68,6 +68,12 @@ test('only links inside the project own repository count as release links', () =
   assert.equal(upd.isOwnReleaseUrl(''), false);
 });
 
+test('a release link that climbs out of the project repository is not ours (WO32-F01)', () => {
+  assert.equal(upd.isOwnReleaseUrl('https://github.com/abhinavjp/unravis/../../someone/else/releases'), false);
+  assert.equal(upd.isOwnReleaseUrl('https://github.com/abhinavjp/unravis/%2e%2e/%2E%2E/someone/else'), false);
+  assert.equal(upd.isOwnReleaseUrl('https://github.com/abhinavjp/unravis/releases/../tag/v1.0.0'), true);
+});
+
 test('the result state is always one of the four known names', () => {
   for (const name of ['latest', 'available', 'dev']) assert.equal(upd.updateCheckState({ status: name }), name);
   assert.equal(upd.updateCheckState({ status: 'weird' }), 'unreachable');
