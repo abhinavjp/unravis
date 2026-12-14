@@ -284,6 +284,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"a connection check writes its connect to the Servers audit log like any other Servers read", "at most 6 Servers calls a minute, one at a time", "a broken audit chain is an answer (ok false), not an error"},
 		Refuses: []string{"sign-in secrets, user names, host keys, addresses, folder paths and driver text; an AI host with a limited grant"},
 	},
+	"update_status": {
+		Summary: "Is this Unravis behind the newest release? The Updates panel as a read: status (latest, available, unreachable, unverified, dev or none), the version it runs, the newest version of the signed release feed, the channel, when it last looked, the automatic-check settings, how a download or install stands, why a newer release is held back and what the last unattended update did. check false (the default) reads what the app already knows, with no network call; check true asks the signed release feed once now. Never downloads, installs or changes a setting. Answers the fleet question: which servers are behind.",
+		Needs:   []string{"app"},
+		Example: `{"check":false}`,
+		Limits:  []string{"check true is one request to the public release feed; the answer is kept in the app's own state", "at most 6 update calls a minute, one at a time", "an unreachable feed is an answer (status unreachable), not an error"},
+		Refuses: []string{"download, install, change of the update settings, feed addresses, keys and paths; an AI host with a limited grant"},
+	},
 	"cases_list": {
 		Summary: "List the saved cases as the Cases home does: id, title, made and closed times in UTC, size, number of imports and flags (own key, key locked, archived, working copy missing, untrusted folder), with the erase notices. archived true lists the archived cases, 50 to a page.",
 		Needs:   []string{"app", "cases"},
@@ -836,6 +843,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers audit-verify -o json",
 		Limits:  []string{"reads the log file of this PC and asks no server", "a broken chain is answered with ok false, not an error"},
 		Refuses: []string{"editing or repairing the log"},
+	},
+	"update status": {
+		Needs:   []string{"app"},
+		Example: "unravis update status -o json",
+		Limits:  []string{"no network call: it reads the last known answer", "at most 6 update calls a minute, one at a time"},
+		Refuses: []string{"download, install and a change of the update settings"},
+	},
+	"update check": {
+		Needs:   []string{"app"},
+		Example: "unravis update check -o json",
+		Limits:  []string{"one request to the signed release feed", "at most 6 update calls a minute, one at a time"},
+		Refuses: []string{"download, install and a change of the update settings"},
 	},
 	"sources show": {
 		Needs:   []string{"sources"},

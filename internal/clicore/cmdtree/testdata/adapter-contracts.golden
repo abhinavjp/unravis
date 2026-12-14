@@ -84,6 +84,8 @@ operation sources.coverage | Read how complete one connected audit source is for
 operation sources.import | Save many audit sources at once as links to connections that are already saved in the app (apply false is a...
 operation sources.list | Cached, no query.
 operation sources.show | Read what one connected audit source holds, through the app's own source routes: documents and the newest o...
+operation update.check | Ask the signed release feed now whether a newer Unravis exists, as the Check for updates button does: one r...
+operation update.status | Is this Unravis behind the newest release? The last known answer of the Updates panel: the version it runs,...
 operation version | Print the version of the command line and the protocol it speaks.
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
@@ -146,6 +148,8 @@ native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd
 native sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 native sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
 native sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
+native update.check | ef4d1d7e846a64f69b97197ff0989f56ecefbd55e1163b0f3789e797d4174dfb
+native update.status | 32518024170619b5001a5421b45975aa1396c3f72fbf7efb9f1a7f481f5d7cc6
 native version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 schema app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 schema app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
@@ -233,6 +237,8 @@ schema sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528
 schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
 schema sources.list | e5bbabbdb5308b8c92efae70ec5b2a77d8c8c3acebde9fc293d038ce96a787b1
 schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
+schema update.check | ef4d1d7e846a64f69b97197ff0989f56ecefbd55e1163b0f3789e797d4174dfb
+schema update.status | 32518024170619b5001a5421b45975aa1396c3f72fbf7efb9f1a7f481f5d7cc6
 schema version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 mcp audit_get_activity | 3e12b32b66c0a4ada8a031b24ac005021a6cc27a87a2d7e7a67251c0906cddfe
 mcp audit_get_guide | 540436cc1dc47abe082e8648943a42a10de714713a6b529cb2e0482413eac124
@@ -280,6 +286,8 @@ matrix cases.resource | gui=allow human=allow auto=deny mcp=deny sandbox=deny to
 matrix hosts.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.health | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.verify | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix update.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix update.check | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix doctor | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix app.status | gui=n/a human=allow auto=allow mcp=deny sandbox=deny tool=
 matrix app.start | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -445,4 +453,6 @@ command sources.coverage | unravis sources coverage
 command sources.import | unravis sources import-list
 command sources.list | unravis sources list
 command sources.show | unravis sources show
+command update.check | unravis update check
+command update.status | unravis update status
 command version | unravis version

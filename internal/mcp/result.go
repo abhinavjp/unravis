@@ -298,6 +298,10 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "machine", "dir", "files", "total", "truncated", "note"},
 		hint:      "browse a narrower folder",
 	},
+	"update_status": {
+		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.message", "result.from", "result.to", "channel"},
+		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
+	},
 	"servers_check": {
 		rows:      "folders",
 		untrusted: []string{"host.description", "host.os", "recorder.version", "recorder.state", "recorder.run", "folders[].kind"},

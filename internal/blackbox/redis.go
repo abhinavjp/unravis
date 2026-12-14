@@ -287,7 +287,10 @@ func (g *redisGroup) connect(deadline time.Time) string {
 	if _, err := c.Do("PING"); err != nil {
 		if !bbredis.IsNoAuth(err) {
 			if bbredis.IsNoPerm(err) {
-				return RedisOK // PING denied is odd but INFO decides
+				// PING denied is odd but INFO decides. The connection works, so the hold of an earlier outage is over: a
+				// later failure starts its backoff afresh, as after any other good connect.
+				g.backoff, g.holdState = 0, ""
+				return RedisOK
 			}
 			return g.hold(RedisDown)
 		}

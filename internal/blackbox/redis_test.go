@@ -606,3 +606,24 @@ func TestRedisGroupReadOnlyUserNoPermReported(t *testing.T) {
 		t.Fatalf("a user that may not run CLIENT must still collect: %+v", s)
 	}
 }
+
+// WO05-F02: a connect whose PING is denied still works (INFO decides), so the backoff of the outage before it ends there,
+// as it does after a PING that answers.
+func TestRedisPingDeniedEndsTheEarlierBackoff(t *testing.T) {
+	f := newRedisFake(t)
+	f.noperm["PING"] = true
+	cfg := redisTestConfig(t, RedisProfileStandard)
+	g := &redisGroup{cfg: cfg, dir: RedisDataDir(cfg.Folder), lastExtra: map[string]time.Time{},
+		unsupported: map[string]bool{}, denied: map[string]bool{}, slowAfter: -1}
+	defer func() { _ = g.Close() }()
+	g.backoff, g.holdState = redisBackoffMax, RedisDown // an earlier outage that had doubled up to the cap
+	if state := g.connect(time.Now().Add(redisBudget)); state != RedisOK {
+		t.Fatalf("connect = %s, want ok", state)
+	}
+	if g.backoff != 0 || g.holdState != "" {
+		t.Fatalf("after a good connect: backoff %v, hold %q; want 0 and none", g.backoff, g.holdState)
+	}
+	if g.hold(RedisDown); g.backoff != redisBackoff0 {
+		t.Errorf("the next outage starts at %v, want %v", g.backoff, redisBackoff0)
+	}
+}

@@ -88,7 +88,7 @@ var (
 // (90 seconds, what the dashboard route allows) and not DefaultTimeout. servers.list reads the app's own list and keeps 30 seconds.
 // servers.pull is in it too: the dry run and the check before a start both plan against the server.
 func serversLiveOp(op string) bool {
-	return op == "servers.browse" || op == "servers.plan" || op == "servers.pull" || op == "servers.test"
+	return op == "servers.browse" || op == "servers.plan" || op == "servers.pull" || op == "servers.test" || op == "update.check"
 }
 
 func serversReadSpecs() []readSpec {

@@ -288,7 +288,8 @@
     "servers_browse": {"cli":"servers browse"},
     "servers_list": {"cli":"servers list"},
     "servers_plan": {"cli":"servers plan"},
-    "servers_check": {"cli":"servers test"}
+    "servers_check": {"cli":"servers test"},
+    "update_status": {"cli":"update status"}
   },
   "cliCommands": {
     "app start": {"cli":"app start"},
@@ -367,6 +368,8 @@
     "servers list": {"cli":"servers list"},
     "servers plan": {"cli":"servers plan"},
     "servers test": {"cli":"servers test"},
+    "update status": {"cli":"update status"},
+    "update check": {"cli":"update check"},
     "servers audit-verify": {"cli":"servers audit-verify","internal":"CLI command servers audit-verify (op servers.audit.verify); listed so the completeness check finds the verb `servers audit verify`."},
     "servers pull": {"cli":"servers pull"},
     "servers pull-discard": {"cli":"servers pull-discard","internal":"CLI command servers pull-discard (op servers.pull.discard); listed so the completeness check finds the verb `servers pull discard`."},
@@ -436,7 +439,8 @@
     "unravis.servers_browse": {"cli":"code run"},
     "unravis.servers_list": {"cli":"code run"},
     "unravis.servers_plan": {"cli":"code run"},
-    "unravis.servers_check": {"cli":"code run"}
+    "unravis.servers_check": {"cli":"code run"},
+    "unravis.update_status": {"cli":"code run"}
   },
   "collectors": {
     "counters.extra": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > Extra Windows counters"},

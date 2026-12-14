@@ -107,4 +107,7 @@ unravis sources import-list | --file string, --yes bool
 unravis sources list | 
 unravis sources show | 
 unravis sources | 
+unravis update check | 
+unravis update status | 
+unravis update | 
 unravis version | 
