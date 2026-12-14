@@ -236,3 +236,21 @@ func TestEvalTimingIndex(t *testing.T) {
 		t.Error("missing index warns")
 	}
 }
+
+// The profiler's query goes through the same read-only gate as every other command when RunMongo runs it.
+func TestProfilerQueryPassesTheReadOnlyGate(t *testing.T) {
+	docs := []any{map[string]any{"op": "query", "ns": "d.Logs", "millis": float64(900), "planSummary": "COLLSCAN", "docsExamined": float64(10000), "nreturned": float64(10)}}
+	on := &fakeMongo{by: map[string]map[string]any{
+		"profile": {"was": float64(1)},
+		"find":    {"cursor": map[string]any{"firstBatch": docs}},
+	}}
+	f := runProfiler(context.Background(), guarded{inner: on}, &Env{Database: "d", Now: fixedNow()})
+	if f.Status != Warn || len(f.Rows) != 1 {
+		t.Fatalf("profiler through the gate: %+v (calls %q)", f, on.calls)
+	}
+	for _, c := range on.calls {
+		if err := ReadOnlyCommand(c); err != nil {
+			t.Fatalf("command %s refused: %v", c, err)
+		}
+	}
+}

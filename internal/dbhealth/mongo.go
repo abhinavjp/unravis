@@ -255,11 +255,6 @@ func jdate(v any) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func cmdJSON(v map[string]any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
-}
-
 /* --------------------------------------------------------------- checks */
 
 func runServerStatus(ctx context.Context, m Mongo, env *Env) Finding {
@@ -450,14 +445,11 @@ func runProfiler(ctx context.Context, m Mongo, env *Env) Finding {
 		return Finding{Status: Note, Summary: "The profiler is off for this database, so slow operations are not being recorded. A database owner can turn it on with db.setProfilingLevel(1, 100); it adds a little overhead."}
 	}
 	since := env.Now.Add(-24 * time.Hour).UTC().Format(time.RFC3339)
-	q := map[string]any{
-		"find":       "system.profile",
-		"filter":     map[string]any{"millis": map[string]any{"$gte": 100}, "ts": map[string]any{"$gte": map[string]any{"$date": since}}},
-		"sort":       map[string]any{"millis": -1},
-		"limit":      200,
-		"projection": map[string]any{"op": 1, "ns": 1, "millis": 1, "planSummary": 1, "docsExamined": 1, "nreturned": 1},
-	}
-	r, err := m.Command(ctx, env.Database, cmdJSON(q))
+	// Built by hand, not marshalled: ReadOnlyCommand reads the first key as the command name, and a marshalled map sorts its keys, which put
+	// "filter" first and made the gate refuse this command whenever the profiler was on.
+	q := `{"find":"system.profile","filter":{"millis":{"$gte":100},"ts":{"$gte":{"$date":"` + since + `"}}},"sort":{"millis":-1},"limit":200,` +
+		`"projection":{"op":1,"ns":1,"millis":1,"planSummary":1,"docsExamined":1,"nreturned":1}}`
+	r, err := m.Command(ctx, env.Database, q)
 	if err != nil {
 		return unavailable("", "", "", classifyMongo(err))
 	}
