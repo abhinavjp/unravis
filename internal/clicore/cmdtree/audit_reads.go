@@ -41,7 +41,8 @@ type readSpec struct {
 	example  string
 	flags    []fieldFlag
 	table    func(w io.Writer, data json.RawMessage) error
-	page     int // with -o jsonl: the page size when none is given (the most the tool takes); 0 means the command has no JSON Lines form
+	fixed    map[string]any // arguments the verb itself names (the check of a tool that has several), merged into the request, also one from --request
+	page     int            // with -o jsonl: the page size when none is given (the most the tool takes); 0 means the command has no JSON Lines form
 }
 
 const (
@@ -82,11 +83,13 @@ var readSpecs = []readSpec{
 			{"top", "top", "values to list, 1 to 50 (0 or unset: 20)", kInt, false}, {"include-ip", "includeIp", "needed for --dim userIp (the app must allow identifiers)", kBool, false},
 			{"zone", "zone", "IANA time zone name such as Europe/Paris that cuts the hours of --dim hourOfDay (UTC when unset)", kString, false}},
 		table: breakdownTable},
-	{op: "audit.activity", use: "activity --source ID --start T --end T", example: "  unravis audit activity --source demo-west --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --limit 50\n  unravis audit activity --source demo-west --source demo-east --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z -o json",
+	{op: "audit.activity", use: "activity --source ID --start T --end T", example: "  unravis audit activity --source demo-west --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --limit 50\n  unravis audit activity --source demo-west --source demo-east --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z -o json\n  unravis audit activity --source demo-west --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --operation Payroll.Run",
 		short: "Activity of the sources around a time, across their APIs and jobs (a live read, at most 24 hours)",
 		flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8)", kStrings, true}, {"start", "start", "start of the window (RFC 3339)", kTime, true},
 			{"end", "end", "end of the window (RFC 3339)", kTime, true}, {"cursor", "cursor", "the nextCursor of the last page", kString, false},
-			{"limit", "limit", "rows on the page, 1 to 100", kInt, false}},
+			{"limit", "limit", "rows on the page, 1 to 100", kInt, false},
+			{"operation", "operation", "only calls to one API, written Controller.Action (not for a host that hides small counts)", kString, false},
+			{"user-id", "userId", "only calls made by this user id (the app must allow identifiers)", kInt, false}},
 		table: requestsTable},
 	{op: "audit.patterns", use: "patterns --source ID --start T --end T", short: "Find repeating slow episodes: stalls, episodes, repeat volleys, onset minutes, quiet-gap bands, step change (a live read)",
 		long: "Find the repeating slow episodes of the sources in one window, the same rules as the Patterns screen: stalls (requests of at least --stall-ms, 45000 by default), " +
@@ -232,6 +235,17 @@ func (sp readSpec) command(st *state) *cobra.Command {
 			a, err := st.requestOr(c, fields, func() (json.RawMessage, error) { return sp.build(c, v) })
 			if err != nil {
 				return err
+			}
+			if len(sp.fixed) > 0 {
+				var m map[string]any
+				if json.Unmarshal(a, &m) == nil && m != nil {
+					for k, v := range sp.fixed {
+						m[k] = v
+					}
+					if b, merr := json.Marshal(m); merr == nil {
+						a = b
+					}
+				}
 			}
 			if st.mode == clicore.ModeJSONL {
 				return st.streamPages(sp.op, a, sp.page, sf)

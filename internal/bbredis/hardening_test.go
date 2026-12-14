@@ -430,3 +430,15 @@ func TestHardeningLongLineAndSplitCRLF(t *testing.T) {
 		t.Fatal("a line cut after the CR was accepted as a whole reply")
 	}
 }
+
+// Guards against: a line over maxLineLen leaving the connection open with the rest of the line unread, so the next
+// command on the same client would read that tail as its answer (WO02-F03). Every other ErrTooLarge closes it.
+func TestHardeningOverlongLineClosesConnection(t *testing.T) {
+	c, h := hostile("+" + strings.Repeat("a", maxLineLen+100) + "\r\n+PONG\r\n")
+	if _, err := c.Do("PING"); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err = %v, want ErrTooLarge", err)
+	}
+	if !h.closed {
+		t.Fatal("the connection was left open after an over-long line")
+	}
+}

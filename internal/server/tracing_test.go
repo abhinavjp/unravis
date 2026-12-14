@@ -529,8 +529,12 @@ func TestTracingOpensNoLiveConnection(t *testing.T) {
 			`{}`,
 		}
 		for _, b := range bodies {
-			// A call on noRepo panics the handler goroutine; the recorder would not hide that.
-			e.json(http.MethodPost, tracingPath(id), b)
+			// A call on noRepo panics the handler goroutine. The server's own
+			// recovery turns that panic into a 500, so the answer must be checked:
+			// without this check a live read would pass unseen.
+			if res := e.json(http.MethodPost, tracingPath(id), b); res.Code >= http.StatusInternalServerError {
+				t.Fatalf("body %s: status %d (a live read reached the repository?): %s", b, res.Code, res.Body.String())
+			}
 		}
 	})
 }

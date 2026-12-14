@@ -225,7 +225,7 @@ func TestActorValuesRefused(t *testing.T) {
 	if n, err := Verify(path); n != 0 || err != nil {
 		t.Fatalf("a refused line left bytes: %d, %v", n, err)
 	}
-	for _, a := range []string{ActorUI, ActorCLI, ActorSchedule, ActorMCP, ActorCode} {
+	for _, a := range []string{ActorUI, ActorCLI, ActorSchedule, ActorMCP, ActorCode, ActorHTTP} {
 		if err := l.Append(Record{Verb: "pull-start", Outcome: OK, Actor: a}); err != nil {
 			t.Fatalf("actor %s refused: %v", a, err)
 		}
@@ -234,18 +234,62 @@ func TestActorValuesRefused(t *testing.T) {
 
 func TestActorFromContext(t *testing.T) {
 	ctx := context.Background()
-	if got := ActorFrom(ctx); got != ActorUI {
-		t.Fatalf("default actor = %q", got)
+	if got := ActorFrom(ctx); got != ActorHTTP {
+		t.Fatalf("default actor = %q, want http (a request with no actor is not proven to be the window)", got)
+	}
+	if _, ok := ActorIn(ctx); ok {
+		t.Fatal("ActorIn of a bare context says it holds an actor")
 	}
 	if got := ActorFrom(WithActor(ctx, ActorCLI)); got != ActorCLI {
 		t.Fatalf("actor = %q", got)
 	}
-	// A value that is not an actor falls back to the person's own window, and a plain string key cannot set it.
-	if got := ActorFrom(WithActor(ctx, "mallory")); got != ActorUI {
+	// A value that is not an actor falls back to http, never ui, and a plain string key cannot set it.
+	if got := ActorFrom(WithActor(ctx, "mallory")); got != ActorHTTP {
 		t.Fatalf("unknown actor = %q", got)
 	}
 	//nolint:staticcheck // the point of the test: a string key must not reach the actor
-	if got := ActorFrom(context.WithValue(ctx, "actor", ActorCLI)); got != ActorUI {
+	if got := ActorFrom(context.WithValue(ctx, "actor", ActorCLI)); got != ActorHTTP {
 		t.Fatalf("string key actor = %q", got)
+	}
+}
+
+// A chain written before the "http" actor existed (lines that name ui, cli or nothing) still verifies, and new lines that name http extend it.
+func TestChainWithOldUIAndNewHTTPActorsVerifies(t *testing.T) {
+	l, path := testLog(t)
+	for _, a := range []string{ActorUI, "", ActorCLI, ActorHTTP, ActorUI} {
+		if err := l.Append(Record{Verb: "plan", Outcome: OK, Actor: a}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := Verify(path); n != 5 || err != nil {
+		t.Fatalf("verify = %d, %v", n, err)
+	}
+	l2, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if err := l2.Append(Record{Verb: "pull-start", Outcome: OK, Actor: ActorHTTP}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := Verify(path); n != 6 || err != nil {
+		t.Fatalf("verify after reopen = %d, %v", n, err)
+	}
+}
+
+// WO16-F04: a log cut short behind this process's back is refused with words that say so, not with a bare "EOF" from reading its
+// remembered last line past the new end.
+func TestAppendRefusesAShortenedLogInPlainWords(t *testing.T) {
+	l, path := testLog(t)
+	for _, verb := range []string{"browse", "plan"} {
+		if err := l.Append(Record{Verb: verb, Outcome: OK}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Truncate(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	err := l.Append(Record{Verb: "read", Outcome: OK})
+	if err == nil || err.Error() != "servers audit log was shortened" {
+		t.Fatalf("append after the log was cut: %v", err)
 	}
 }

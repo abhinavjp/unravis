@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "parity-p4-reads-b",
+  "title": "GAP-19, GAP-20, GAP-21: daily, hour and endpoint reads, the operation table, activity filters and stall minutes on the CLI, MCP and Code mode",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T22:14:04.221Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T22:14:04.221Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T22:14:04.221Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T22:14:04.221Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T22:14:04.221Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5aeadce"
+          ],
+          "rev": "5aeadce3508de929f00154086307765314d7abfa",
+          "at": "2026-12-13T22:25:35.709Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5aeadce"
+          ],
+          "rev": "5aeadce3508de929f00154086307765314d7abfa",
+          "at": "2026-12-13T22:25:49.452Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:c91594f"
+          ],
+          "rev": "c91594f2a1df8a78a7c6ace00e176bd597ca5a10",
+          "at": "2026-12-13T22:37:51.631Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c91594f"
+          ],
+          "rev": "c91594f2a1df8a78a7c6ace00e176bd597ca5a10",
+          "at": "2026-12-13T22:38:10.869Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T22:38:10.869Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T22:14:04.221Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T22:14:04.221Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T22:14:04.221Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-19, GAP-20, GAP-21: daily, hour and endpoint reads, the operation table, activity filters and stall minutes on the CLI, MCP and Code mode"
+    },
+    {
+      "at": "2026-12-13T22:14:04.221Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T22:14:04.221Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T22:14:04.221Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T22:14:04.221Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T22:14:04.221Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T22:14:04.221Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-p4-reads-b\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-13T22:25:35.709Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T22:25:49.452Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T22:37:51.631Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T22:38:10.869Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-p4-reads-b",
+    "thread": null,
+    "backlog": []
+  }
+}

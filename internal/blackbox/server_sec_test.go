@@ -3,6 +3,8 @@ package blackbox
 import (
 	"net"
 	"net/http"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -147,18 +149,29 @@ func TestBindWarning(t *testing.T) {
 
 // SEC-07: a network share is not a log folder for a SYSTEM service.
 func TestLogPathsRefuseNetworkShares(t *testing.T) {
-	c := Default()
+	c := localDefault(t)
 	c.Name = "web-b"
-	c.LogPaths = []string{`\\files01\logs`}
-	err := c.Validate()
-	if err == nil || !strings.Contains(err.Error(), "network share") {
-		t.Fatalf("%v", err)
+	// A backslash share and a drive path are full paths only on Windows; the forward-slash share is one everywhere.
+	if runtime.GOOS == "windows" {
+		c.LogPaths = []string{`\\files01\logs`}
+		err := c.Validate()
+		if err == nil || !strings.Contains(err.Error(), "network share") {
+			t.Fatalf("%v", err)
+		}
 	}
 	c.LogPaths = []string{`//files01/logs`}
-	if err := c.Validate(); err == nil {
+	err := c.Validate()
+	if err == nil {
 		t.Fatal("forward-slash share accepted")
 	}
-	c.LogPaths = []string{`D:\Logs`}
+	if runtime.GOOS != "windows" && !strings.Contains(err.Error(), "network share") {
+		t.Fatalf("forward-slash share refused for another reason: %v", err)
+	}
+	local := `D:\Logs`
+	if runtime.GOOS != "windows" {
+		local = filepath.Join(t.TempDir(), "Logs")
+	}
+	c.LogPaths = []string{local}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("a local log folder was refused: %v", err)
 	}

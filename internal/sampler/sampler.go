@@ -80,7 +80,7 @@ type Status struct {
 	Events  int // rows written, which bounds the events they give
 	Partial int // processes that could not be opened
 	Stop    StopReason
-	Err     error // the callback or read error behind a stop
+	Err     error // the callback or read error behind a stop, or the failed import of the last batch after it
 }
 
 // Sampler is one run.
@@ -211,11 +211,15 @@ func (s *Sampler) Status() Status {
 }
 
 // stop records why the run ends (the first reason stays) and wakes the
-// sampling goroutine.
+// sampling goroutine. An error that comes after the reason, such as the failed
+// import of the last batch after a user stop, is kept in Err when none is there
+// yet, so the loss of that batch is not hidden.
 func (s *Sampler) stop(r StopReason, err error) {
 	s.mu.Lock()
 	if s.reason == StopNone {
 		s.reason, s.err = r, err
+	} else if s.err == nil && err != nil {
+		s.err = err
 	}
 	s.mu.Unlock()
 	s.haltOnce.Do(func() { close(s.halt) })

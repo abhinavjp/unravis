@@ -7,6 +7,7 @@ import (
 	"api-audit-explorer/internal/clock"
 	"api-audit-explorer/internal/evidence"
 	"api-audit-explorer/internal/importer"
+	"api-audit-explorer/internal/importer/wincsv"
 )
 
 var serverStatusAttrs = []string{"metric"}
@@ -210,10 +211,13 @@ func (s *serverStatusLiner) line(line []byte, no int64, _ time.Time, opts import
 	// A drop in uptime, with the clock moving forward, is a restart. The start time is
 	// the sample time less the uptime the new process reports.
 	if hasUp {
-		if prev, seen := s.prevUp[label]; seen && up < prev && t.After(s.prevTime[label]) {
+		// An uptime past about 100 years would overflow time.Duration and place the
+		// marker at a wrapped time: no marker then.
+		if prev, seen := s.prevUp[label]; seen && up < prev && up <= 100*365.25*24*3600 && t.After(s.prevTime[label]) {
 			at := t.Add(-time.Duration(up * float64(time.Second)))
 			ev := newEvent(opts, NameServerStatus, KindMongodStart, label, no, len(serverStatusMetrics), at, at, rule)
-			if ev.Validate(allowed) == nil {
+			// A start before 1990 is a bad uptime, not a real mongod start: no marker.
+			if wincsv.SaneTime(at) && ev.Validate(allowed) == nil {
 				evs = append(evs, ev)
 			}
 		}

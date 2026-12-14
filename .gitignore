@@ -71,3 +71,7 @@ Thumbs.db
 # scratch folders of the CI tool tests (a test that is killed leaves one behind)
 tools/ci/.test-run-*/
 /.audit-cache/
+
+# Python bytecode (the Salt module tests)
+__pycache__/
+*.pyc

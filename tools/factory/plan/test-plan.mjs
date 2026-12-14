@@ -159,6 +159,21 @@ test('scope-violation-detected', () => {
   assert.ok(!evHas(r, 'three.txt'));
 });
 
+test('scope-rename-out-of-scope-detected', () => {
+  // A rename into the write scope still removes the old path, which is outside it.
+  const dir = withWork();
+  git(dir, 'mv', 'src/a/one.txt', 'src/c/one.txt');
+  git(dir, 'commit', '-q', '-m', 'move');
+  const r = ev(dir);
+  assert.equal(r.verdict, 'FAIL');
+  assert.ok(evHas(r, 'changed file outside write scope: src/a/one.txt'), r.errors.join('|'));
+  // The same rename left staged and uncommitted is reported as dirty.
+  const staged = withWork();
+  git(staged, 'mv', 'src/a/one.txt', 'src/c/one.txt');
+  const s = ev(staged);
+  assert.ok(evHas(s, 'uncommitted change outside scope (dirty tree): src/a/one.txt'), s.errors.join('|'));
+});
+
 test('tap-case-missing-fails', () => {
   const dir = withWork();
   const r = ev(dir, 'TSK-00.3', { run: runner(['TAP version 13', 'ok 1 - other-case', '1..1']) });

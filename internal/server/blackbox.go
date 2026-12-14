@@ -2053,13 +2053,32 @@ type hostRead struct {
 
 func hostSamples(in []blackbox.Sample) []investigate.HostSample {
 	out := make([]investigate.HostSample, 0, len(in))
+	var carried []investigate.HostEvent // events of a skipped round, handed to the next kept sample (each keeps its own time)
 	for _, s := range in {
 		// A round whose host read was slow holds no host reading. Leaving it out lets the host lane see the hole (and call it a gap),
 		// instead of a recording that looks whole and says "the host was quiet" about minutes nobody read.
 		if s.HostSkipped() {
+			carried = append(carried, hostEvents(s)...)
 			continue
 		}
 		hs := investigate.HostSample{T: s.T.UTC()}
+		hs.Events = append(carried, hostEvents(s)...)
+		carried = nil
+		if s.DiskCPU != nil && s.DiskCPU.CPU != nil && s.DiskCPU.CPU.MaxCorePct != nil {
+			v := *s.DiskCPU.CPU.MaxCorePct
+			hs.MaxCorePct = &v
+		}
+		if s.HTTP != nil {
+			for _, p := range s.HTTP.Pools {
+				if p.Recycles == nil || p.Pool == "" {
+					continue // missing stays missing, never 0
+				}
+				if hs.PoolRecycles == nil {
+					hs.PoolRecycles = map[string]float64{}
+				}
+				hs.PoolRecycles[strings.ToLower(p.Pool)] = *p.Recycles
+			}
+		}
 		if s.CPU != nil {
 			v := *s.CPU
 			hs.CPU = &v
@@ -2077,6 +2096,28 @@ func hostSamples(in []blackbox.Sample) []investigate.HostSample {
 			hs.Procs = append(hs.Procs, hp)
 		}
 		out = append(out, hs)
+	}
+	if len(carried) > 0 && len(out) > 0 {
+		last := &out[len(out)-1]
+		last.Events = append(last.Events, carried...)
+	} else if len(carried) > 0 {
+		// Every round was host-skipped: keep the events on a sample with no time and no readings, so they still count (each
+		// event keeps its own time) while the gap check, which reads only sample times, still sees no host reading at all.
+		out = append(out, investigate.HostSample{Events: carried})
+	}
+	return out
+}
+
+// hostEvents is the event-log counts of one sample for the host lane (review R-08): provider name and code from the
+// recorder's fixed table, the id, the count and its time.
+func hostEvents(s blackbox.Sample) []investigate.HostEvent {
+	if s.Events == nil || len(s.Events.Events) == 0 {
+		return nil
+	}
+	out := make([]investigate.HostEvent, 0, len(s.Events.Events))
+	for _, e := range s.Events.Events {
+		out = append(out, investigate.HostEvent{Provider: blackbox.EventProviderName(e.Provider), Code: e.Provider, ID: e.EventID,
+			Count: float64(e.Count), T: e.T.UTC(), StorageDriver: e.Channel == 1 && blackbox.EventProviderIsStorageDriver(e.Provider)})
 	}
 	return out
 }

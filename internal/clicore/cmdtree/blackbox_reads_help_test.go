@@ -34,11 +34,12 @@ func TestBlackboxReadsHelpIsSelfDocumenting(t *testing.T) {
 // it, so that the help and the headers cannot drift apart.
 func TestBlackboxReadsHelpNamesEveryColumn(t *testing.T) {
 	headers := map[string][][]string{
-		"blackbox.status":   {bbStatusHeader, bbCardHeader},
-		"blackbox.series":   {bbLineHeader, bbStretchHeader, bbGapHeader, bbCoverageHeader, bbProcessHeader},
-		"blackbox.facts":    {bbFactHeader, bbServiceHeader, bbCertHeader, bbChangeHeader},
-		"blackbox.events":   {bbEventIDHeader, bbDumpHeader, bbGapHeader, bbMarkerHeader, bbBreakHeader, bbSlowHeader, bbSpikeHeader, bbMongoOpHeader},
-		"blackbox.coverage": {bbTypeHeader},
+		"blackbox.status":      {bbStatusHeader, bbCardHeader},
+		"blackbox.series":      {bbLineHeader, bbStretchHeader, bbGapHeader, bbCoverageHeader, bbProcessHeader},
+		"blackbox.facts":       {bbFactHeader, bbServiceHeader, bbCertHeader, bbChangeHeader},
+		"blackbox.events":      {bbEventIDHeader, bbDumpHeader, bbGapHeader, bbMarkerHeader, bbBreakHeader, bbSlowHeader, bbSpikeHeader, bbMongoOpHeader},
+		"blackbox.coverage":    {bbTypeHeader},
+		"blackbox.diagnostics": {bbDiagHeader},
 	}
 	for _, sp := range blackboxReadSpecs() {
 		long := sp.command(&state{}).Long

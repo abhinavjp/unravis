@@ -13,15 +13,19 @@ import (
 // token (Salt runs the reader as S-1-5-18) and the full image path of the parent process. It reads, never writes, and never panics:
 // anything it cannot learn is "unknown".
 func callerInfo() (sid string, parentImage string) {
-	sid, parentImage = "unknown", "unknown"
+	// Each half has its own guard, so a panic reading the parent never throws away a SID already read (the SID decides whether the
+	// per-user logs are refused).
+	return guarded(tokenUserSID), guarded(parentImagePath)
+}
+
+// guarded runs read and answers "unknown" if it panics.
+func guarded(read func() string) (out string) {
 	defer func() {
 		if recover() != nil {
-			sid, parentImage = "unknown", "unknown"
+			out = "unknown"
 		}
 	}()
-	sid = tokenUserSID()
-	parentImage = parentImagePath()
-	return sid, parentImage
+	return read()
 }
 
 func tokenUserSID() string {

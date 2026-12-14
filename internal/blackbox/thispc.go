@@ -7,10 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -984,10 +985,11 @@ func ScanThisPC(svc ServiceControl, env Env, load func(path string) (Config, err
 	return f, nil
 }
 
-// LocalURL is where the status page of a Blackbox on this PC answers.
+// LocalURL is where the status page of a Blackbox on this PC answers. A recorder bound to one address answers only there,
+// so the host comes from the bind address (ProbeHost); an empty or any-address bind answers on 127.0.0.1.
 func (f LocalFound) LocalURL() string {
 	if !f.Installed || f.Port == 0 {
 		return ""
 	}
-	return fmt.Sprintf("http://127.0.0.1:%d", f.Port)
+	return "http://" + net.JoinHostPort(ProbeHost(f.Bind), strconv.Itoa(f.Port))
 }

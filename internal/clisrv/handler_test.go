@@ -310,12 +310,12 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if row.Op == "sources.show" && (!r.OK || !called) || row.Op == "sources.coverage" && (r.OK || r.Error.Code != "INVALID_ARGUMENT" || called) {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)
 			}
-		case row.Op == "cases.lanes" || row.Op == "cases.tracing" || row.Op == "cases.suspects" || row.Op == "cases.timeline":
+		case row.Op == "cases.lanes" || row.Op == "cases.tracing" || row.Op == "cases.suspects" || row.Op == "cases.timeline" || row.Op == "cases.health" || row.Op == "cases.verify" || row.Op == "update.status" || row.Op == "update.check" || row.Op == "cases.resource" || row.Op == "hosts.list" || row.Op == "sources.scan":
 			// built (GAP-07): the verb runs the tool, which the fake backend answers
 			if !r.OK || !called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)
 			}
-		case row.Op == "audit.patterns" || row.Op == "call.trace":
+		case row.Op == "audit.patterns" || row.Op == "call.trace" || row.Op == "audit.daily" || row.Op == "audit.hourgrid" || row.Op == "audit.endpointdaily" || row.Op == "audit.operations" || row.Op == "audit.stallminutes":
 			// built (GAP-03): the verb runs the tool, which the fake backend answers
 			if !r.OK || !called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)

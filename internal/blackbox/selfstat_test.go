@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,9 @@ func TestHeapReaderReadsAndAllocatesNothing(t *testing.T) {
 // the CPU figure (a delta against the previous call, kept for the process) is
 // never negative.
 func TestSelfUsageReadsThisProcess(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("private bytes, handles and the CPU delta are Windows process counters; elsewhere SelfUsage reads only the Go heap")
+	}
 	r, ok := SelfUsage()
 	if !ok {
 		t.Skip("no self reading on this platform")

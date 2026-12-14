@@ -4,11 +4,13 @@
 
   // The brand's three buttons. Outline means press me: primary (the one accent fill on a screen), secondary (outline) and quiet
   // (text only). A disabled button of any kind is a neutral control, never a faded accent.
+  // A caller's class is added to u-button, not put in its place: spread after the static class it would drop the base style
+  // (padding, radius, the disabled look and the focus ring).
   type Props = Omit<HTMLButtonAttributes, 'children'> & { kind?: 'primary' | 'secondary' | 'quiet' | 'danger'; children: Snippet };
-  let { kind = 'secondary', type = 'button', children, ...rest }: Props = $props();
+  let { kind = 'secondary', type = 'button', class: className = undefined, children, ...rest }: Props = $props();
 </script>
 
-<button {type} class="u-button" class:primary={kind === 'primary'} class:secondary={kind === 'secondary'} class:quiet={kind === 'quiet'} class:danger={kind === 'danger'} {...rest}>{@render children()}</button>
+<button {type} class={['u-button', className]} class:primary={kind === 'primary'} class:secondary={kind === 'secondary'} class:quiet={kind === 'quiet'} class:danger={kind === 'danger'} {...rest}>{@render children()}</button>
 
 <style>
   .u-button {

@@ -33,7 +33,7 @@ _PATTERNS = {
 _BLACKBOX_GROUPS = ("counters", "disk", "facts", "memory", "queries", "sessions", "sqlDmv", "sqlDmv.health",
                     "sqlDmv.qhash", "sqlDmv.memory", "sqlDmv.pressure", "sqlDmv.pools", "sqlDmv.agDetail",
                     "sqlDmv.perfBuffer", "sqlDmv.perfMemory", "sqlDmv.perfActivity", "sqlDmv.perfLocking",
-                    "sqlDmv.perfDatabases", "waiting")
+                    "sqlDmv.perfDatabases", "sqlDmv.blocking", "sqlDmv.dbOptions", "waiting")
 _MAX_GROUPS = 4
 _LOG_KINDS = ("app", "crash", "setup", "blackbox", "ops-audit", "keeper-audit")
 _LOG_LEVELS = ("error", "warn", "info", "debug", "all")

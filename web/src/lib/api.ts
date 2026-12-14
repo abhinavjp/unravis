@@ -30,6 +30,16 @@ export function takeLaunchTarget(): '' | 'updates' | 'whatsnew' | 'blackbox' {
 }
 
 /**
+ * The token this tab holds. sessionStorage carries it across a reload; when the browser refuses storage (or the write failed), this copy
+ * is what every request layer gets from readSessionToken, so the page keeps working for as long as it is open.
+ */
+let token = '';
+/** True once the token held above is known to be in sessionStorage. While it is, storage decides (an empty one means it was forgotten). */
+let storedToo = false;
+/** True after a forgetSession whose storage refused to drop its copy: that copy never comes back. Only a new launch link brings a token. */
+let forgotten = false;
+
+/**
  * The dashboard never writes its session token into the page. The launch link
  * carries it in the fragment (#t=...), which the browser does not send to the
  * server. It is read once, kept for this tab (sessionStorage survives a reload,
@@ -49,17 +59,34 @@ export function readSessionToken(): string {
   const store = storage();
   if (fromLink) {
     sessionOrigin = 'link';
-    try { store?.setItem(SESSION_KEY, fromLink); } catch { /* the token still works for this page */ }
+    token = fromLink;
+    forgotten = false;
+    storedToo = false;
+    try { if (store) { store.setItem(SESSION_KEY, fromLink); storedToo = true; } } catch {
+      // The write failed (a full quota, say): the token still works for this page, held above. An older token may still be stored, so
+      // drop it; if even that fails, the check below still answers with the token held above, not the stored one.
+      try { store?.removeItem(SESSION_KEY); } catch { /* the token held above wins below */ }
+    }
     return fromLink;
   }
-  try {
-    const stored = store?.getItem(SESSION_KEY) ?? '';
-    if (stored) sessionOrigin = 'stored';
+  // A forgotten token stays forgotten, even when storage could not drop its copy.
+  if (forgotten) return '';
+  // The newest token could not be stored: this page's copy is the current one, whatever storage still holds.
+  if (token && !storedToo) return token;
+  let stored = '';
+  let readable = false;
+  try { if (store) { stored = store.getItem(SESSION_KEY) ?? ''; readable = true; } } catch { /* storage refused: the token held above */ }
+  if (stored) {
+    if (!sessionOrigin) sessionOrigin = 'stored';
+    if (!token) { token = stored; storedToo = true; }
     return stored;
-  } catch { return ''; }
+  }
+  // Storage that works and is empty after the token was put there: it was forgotten. Otherwise (no storage, or the write failed): the
+  // token this page holds. forgetSession clears that too.
+  return readable && storedToo ? '' : token;
 }
 
-let token = readSessionToken();
+token = readSessionToken();
 
 // The journey log (clientLog.ts) sends with this tab's token, and the session
 // itself is its first entry: a launch from the link, or a resume from storage.
@@ -77,7 +104,7 @@ export function forgetSession() {
   // the server's own request log.
   dropClientLog();
   token = '';
-  try { storage()?.removeItem(SESSION_KEY); } catch { /* nothing stored */ }
+  try { storage()?.removeItem(SESSION_KEY); } catch { forgotten = true; /* a copy may be left: readSessionToken never answers with it */ }
 }
 
 function noSession(): ApiError {
@@ -175,13 +202,17 @@ async function requestOnce<T>(path: string, init: RequestInit, signal: AbortSign
     let reason: string | undefined;
     let collections: string[] | undefined;
     try {
-      const body = await response.json() as { error?: string; code?: string; stage?: string; reasons?: string[]; reason?: string; collections?: string[] };
-      if (body.error) message = body.error;
-      if (body.code) code = body.code;
-      if (body.stage) stage = body.stage;
-      if (Array.isArray(body.reasons)) reasons = body.reasons;
-      if (typeof body.reason === 'string' && body.reason) reason = body.reason;
-      if (Array.isArray(body.collections)) collections = body.collections.filter((c) => typeof c === 'string');
+      // Only fields of the documented type are taken: a wrong shape keeps the plain sentence (a non-string message used to throw a
+      // TypeError below, which the caller then reported as "the app could not be reached").
+      const body = await response.json() as { error?: unknown; code?: unknown; stage?: unknown; reasons?: unknown; reason?: unknown; collections?: unknown } | null;
+      if (body && typeof body === 'object') {
+        if (typeof body.error === 'string' && body.error) message = body.error;
+        if (typeof body.code === 'string' && body.code) code = body.code;
+        if (typeof body.stage === 'string' && body.stage) stage = body.stage;
+        if (Array.isArray(body.reasons)) reasons = body.reasons.filter((r): r is string => typeof r === 'string');
+        if (typeof body.reason === 'string' && body.reason) reason = body.reason;
+        if (Array.isArray(body.collections)) collections = body.collections.filter((c): c is string => typeof c === 'string');
+      }
     } catch { /* keep the plain sentence */ }
     const failure = new ApiError(plainApiMessage(response.status, message), code, stage, response.status, reasons, reason, collections);
     // Every ApiError is reported: it is, by construction, an error the caller
@@ -322,17 +353,30 @@ export const api = {
       });
     } catch (cause) { throw networkFailure(cause) ?? cause; }
     const reqId = responseRequestId(response);
+    // The same liveness notes as every other call: an answer means the app is there; a refused session is the exception.
     if (response.status === 401) {
+      noteRefused();
       reportError({ status: 401, code: 'no_session', message: NO_SESSION_MESSAGE, reqId });
       forgetSession();
       throw noSession();
     }
+    noteAnswered();
     if (!response.ok) {
       let message = REQUEST_FAILED_MESSAGE;
-      try { message = ((await response.json()) as { error?: string }).error || message; } catch { /* status is enough */ }
+      let code: string | undefined;
+      try {
+        const body = (await response.json()) as { error?: unknown; code?: unknown } | null;
+        if (body && typeof body === 'object') {
+          if (typeof body.error === 'string' && body.error) message = body.error;
+          if (typeof body.code === 'string' && body.code) code = body.code;
+        }
+      } catch { /* status is enough */ }
       const mapped = plainApiMessage(response.status, message);
-      reportError({ status: response.status, message: mapped, reqId });
-      throw new Error(mapped);
+      reportError({ status: response.status, code, message: mapped, reqId });
+      // An ApiError like every other call, so a caller can read the status and the server's code (the message is unchanged).
+      const failure = new ApiError(mapped, code, undefined, response.status);
+      noticeKeeperRefusal(failure); // a key-keeper refusal on export makes the page read the source list again, as on every other call
+      throw failure;
     }
     return { blob: await response.blob(), limited: response.headers.get('X-Export-Truncated') === 'true' };
   }

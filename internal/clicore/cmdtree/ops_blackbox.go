@@ -354,15 +354,21 @@ type opsBBSummary struct {
 // opsBBEvent is one recorded event: a count of one Windows event id (source "windows-log"), or a thing the recorder itself noted about
 // the recording (source "recorder"). Its text (detail) is only there with --include-text, and then it is marked untrusted.
 type opsBBEvent struct {
-	RecordID string    `json:"recordId"`
-	T        string    `json:"t"`
-	Source   string    `json:"source"`
-	Kind     string    `json:"kind,omitempty"`
-	Channel  *uint32   `json:"channel,omitempty"`
-	EventID  *uint32   `json:"eventId,omitempty"`
-	Level    *uint32   `json:"level,omitempty"`
-	Count    *uint32   `json:"count,omitempty"`
-	Detail   *ops.Text `json:"detail,omitempty"`
+	RecordID string  `json:"recordId"`
+	T        string  `json:"t"`
+	Source   string  `json:"source"`
+	Kind     string  `json:"kind,omitempty"`
+	Channel  *uint32 `json:"channel,omitempty"`
+	// Provider is the recorder's fixed provider code (absent on older recordings; 254 a source the table does not list, 255 one
+	// whose name could not be read); ProviderName and Meaning are looked up from the fixed table in internal/blackbox, never
+	// text from the host.
+	Provider     *uint32   `json:"provider,omitempty"`
+	ProviderName string    `json:"providerName,omitempty"`
+	Meaning      string    `json:"meaning,omitempty"`
+	EventID      *uint32   `json:"eventId,omitempty"`
+	Level        *uint32   `json:"level,omitempty"`
+	Count        *uint32   `json:"count,omitempty"`
+	Detail       *ops.Text `json:"detail,omitempty"`
 }
 
 type opsBlackboxData struct {
@@ -474,7 +480,7 @@ The window is at most 24 hours (7 days with --summary) and must end no later tha
 			"  unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --events --include-text --json")
 	fl = f
 	flg := c.Flags()
-	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases; repeat it, at most 4 (an unknown name lists the valid ones)")
+	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions; repeat it, at most 4 (an unknown name lists the valid ones)")
 	flg.BoolVar(&events, "events", false, "list the events recorded in the window: Windows event id counts and recorder notes; text only with --include-text")
 	flg.BoolVar(&summary, "summary", false, "count, min, max and average per numeric figure of each group over the window (up to 7 days), no rows")
 	flg.BoolVar(&includeText, "include-text", false, "also print text fields (process names, event details), scrubbed and marked untrusted; off by default")
@@ -724,8 +730,15 @@ func opsReadEvents(ctx context.Context, rec *opsRecording, opt clioffline.Window
 						t = s.T.UTC()
 					}
 					disc := strconv.Itoa(int(e.Channel)) + "/" + strconv.FormatUint(uint64(e.EventID), 10) + "/" + strconv.Itoa(int(e.Level))
-					out = append(out, opsBBEvent{RecordID: mcp.BlackboxRecordID(rec.host, "event", t, disc), T: t.Format(time.RFC3339), Source: "windows-log",
-						Channel: u32(uint32(e.Channel)), EventID: u32(e.EventID), Level: u32(uint32(e.Level)), Count: u32(e.Count)})
+					row := opsBBEvent{T: t.Format(time.RFC3339), Source: "windows-log",
+						Channel: u32(uint32(e.Channel)), EventID: u32(e.EventID), Level: u32(uint32(e.Level)), Count: u32(e.Count)}
+					if e.Provider != 0 {
+						disc += "/p" + strconv.Itoa(int(e.Provider)) // older recordings keep their ids
+						row.Provider = u32(uint32(e.Provider))
+						row.ProviderName, row.Meaning = blackbox.EventProviderName(e.Provider), blackbox.EventMeaning(e.Provider, e.EventID)
+					}
+					row.RecordID = mcp.BlackboxRecordID(rec.host, "event", t, disc)
+					out = append(out, row)
 				}
 			}
 			return true

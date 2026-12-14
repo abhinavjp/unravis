@@ -2,6 +2,8 @@ package update
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -126,5 +128,35 @@ func TestDownloadFromFolder(t *testing.T) {
 	got, err := d.Download(t.Context(), m, AssetSetup, nil)
 	if err != nil || got.SHA256 != a.SHA256 {
 		t.Fatalf("%v %+v", err, got)
+	}
+}
+
+// A folder copy builds no address, so FileURL's name check never runs for it. A manifest that did not go through Validate must still
+// not name a file outside the folder (or put the copy outside the download folder).
+func TestDownloadFromFolderRefusesAnUnsafeName(t *testing.T) {
+	payload := []byte("the blackbox zip")
+	root := t.TempDir()
+	// The download folder sits one level deeper than the update folder, so "../outside.zip" names two different files: the right
+	// payload beside the update folder (what a copy would read) and a stale file with another hash beside the download folder (so
+	// the "already downloaded" check fails and an unchecked name goes on to the folder copy, which is what this test is about).
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dl", "dst")
+	if err := os.MkdirAll(src, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "outside.zip"), payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dl", "outside.zip"), []byte("a stale zip with another hash"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(payload)
+	a := Asset{Name: "../outside.zip", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(payload))}
+	m := &Manifest{Version: "1.2.3", Assets: map[string]Asset{AssetBlackbox: a}}
+	d := &Downloader{Dir: dst, Folder: src, Current: "1.0.0"}
+	if got, err := d.Download(t.Context(), m, AssetBlackbox, nil); err == nil {
+		t.Fatalf("copied a file named outside the update folder: %+v", got)
 	}
 }

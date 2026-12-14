@@ -1,0 +1,13 @@
+{
+  "operation": "update.status",
+  "description": "Is this Unravis behind the newest release? The last known answer of the Updates panel: the version it runs, the newest version of the signed release feed it knew about, the channel, when it last looked, the automatic-check settings, how a download or install stands, why a newer release is held back and what the last unattended update did. It makes no network call and never downloads, installs or changes a setting. It runs the tool update_status (check false) of the MCP bridge, with the same limits: at most 6 update calls a minute, one at a time. Text from the release feed is untrusted.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "required": ["checked", "status", "current", "latest", "behind", "note"], "properties": {
+    "checked": {"type": "boolean"}, "status": {"type": "string", "description": "latest, available, unreachable, unverified, dev or none"}, "current": {"type": "string"}, "latest": {"type": "string"}, "releaseUrl": {"type": "string"},
+    "channel": {"type": "string"}, "checkedAt": {"type": "string"}, "behind": {"type": "boolean"}, "auto": {"type": "boolean"}, "intervalMinutes": {"type": "integer"}, "canInstall": {"type": "boolean"}, "applyAuto": {"type": "boolean"}, "inUse": {"type": "boolean"}, "held": {"type": "string"},
+    "install": {"type": ["object", "null"], "properties": {"state": {"type": "string"}, "version": {"type": "string"}, "doneBytes": {"type": "integer"}, "totalBytes": {"type": "integer"}}},
+    "result": {"type": ["object", "null"], "properties": {"outcome": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}, "message": {"type": "string"}}},
+    "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis update status"}, {"command": "unravis update status -o json"}]
+}

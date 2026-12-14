@@ -17,7 +17,7 @@ var needDocs = []Need{
 	{ID: "cli_window", Text: "For the command line only: the app's Code mode settings have allowed the command line for a while. The window is kept in memory and shuts by itself."},
 	{ID: "saved_connection", Text: "Each source in the list names a connection that is already saved in the app, with its password (Sources, Connect, Remember). The list file carries names only."},
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
-	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server. Only the person at the command line can pull (unravis servers pull --yes); an AI tool can plan a pull (servers_plan) and nothing more."},
+	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server. An AI host reached through MCP or Code Mode cannot pull: its tool can only plan a pull (servers_plan). A pull is started from the command line (unravis servers pull --yes), so anything that can run the command line as you, such as an AI agent with a shell, can start one."},
 	{ID: "cases", Text: "The app can open its cases: if a master key is set it is unlocked, and a case sealed with its own key is unlocked in the app before cases_show can read it. Only an AI tool you run yourself on this PC can read them; an AI host with limited access cannot. The tools only read: they never make, close, archive, free, export or erase a case."},
 	{ID: "ops", Text: "The tools start the command line `unravis ops` that sits in the bin folder of this Unravis install and read this PC's own recording and case files, as the command line does. Only an AI tool you run yourself on this PC can use them; an AI host with limited access cannot. They only read, and they never return the text of a case or a recording."},
 }
@@ -90,10 +90,45 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"user ids and user agents read hidden-<rank>; the IP breakdown needs includeIp true and --mcp-allow-identifiers"},
 	},
 	"audit_get_activity": {
-		Summary: "Read what the sources were doing around a time: API and job activity before, during and after a slow request.",
+		Summary: "Read what the sources were doing around a time: API and job activity before, during and after a slow request. operation (Controller.Action) and userId narrow it to one API or one user.",
 		Needs:   []string{"app", "sources"},
 		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","limit":50}`,
-		Limits:  []string{"window of at most 24 hours", "newest first; follow the cursor"},
+		Limits:  []string{"window of at most 24 hours", "newest first; follow the cursor", "userId needs the person to have allowed identifiers; operation is refused to a host that hides small counts"},
+	},
+	"audit_get_daily": {
+		Summary: "The Daily table of the Patterns screen: one row per local day of the window, in a time zone you name: requests, p50, p95, 4xx, 5xx and the change against the last comparable day.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-11-01T00:00:00Z","end":"2026-12-01T00:00:00Z","zone":"Europe/London"}`,
+		Limits:  []string{"window of at most 120 days", "a live source refuses a window over 24 hours that would read every request", "not available to a host grant"},
+		Refuses: []string{"record ids, URLs, payloads, users and IP addresses; a host with a limited grant"},
+	},
+	"audit_get_hourgrid": {
+		Summary: "The Hour heat map of the Patterns screen as a list: every local hour of the window in a time zone you name, with its requests, p95 and slow requests.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T00:00:00Z","end":"2026-12-08T00:00:00Z","zone":"Europe/Paris","slowMs":2000}`,
+		Limits:  []string{"window of at most 120 days; an answer holds about 30 days of hours and says when it was cut", "a live source refuses a window over 24 hours that would read every request", "not available to a host grant"},
+		Refuses: []string{"record ids, URLs, payloads, users and IP addresses; a host with a limited grant"},
+	},
+	"audit_get_endpoint_daily": {
+		Summary: "Endpoint daily of the Patterns screen: the p50 and p95 of one API (Controller.Action) for each whole local day of the window.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"operation":"Payroll.Run","start":"2026-11-20T00:00:00Z","end":"2026-12-01T00:00:00Z"}`,
+		Limits:  []string{"a live source covers at most 14 days (one day is read at a time)", "p50 and p95 are histogram estimates, about 5% accurate", "not available to a host grant"},
+		Refuses: []string{"record ids, URLs, payloads, users and IP addresses; a host with a limited grant"},
+	},
+	"audit_get_operations": {
+		Summary: "The Operation table of the screen: one row per API and kind of the cached comparison, sorted by traffic, p95, client errors, server errors or completion, with the slower-than-reference scope.",
+		Needs:   []string{"app", "result"},
+		Example: `{"resultId":"<resultId>","sort":"server","state":"slower","limit":10}`,
+		Limits:  []string{"reads the cached comparison (ten minutes), no new query", "at most 100 rows a page; follow nextOffset", "not available to a host grant"},
+		Refuses: []string{"a host with a limited grant"},
+	},
+	"audit_get_stall_minutes": {
+		Summary: "The Stall minutes panel as data: for one episode, the requests that started, finished, were running and were running slow in each clock minute, counted in Go by the screen's rules.",
+		Needs:   []string{"app", "sources"},
+		Example: `{"sourceIds":["<source-id>"],"start":"2026-12-01T06:10:00Z","end":"2026-12-01T06:40:00Z","padMinutes":15,"stallMs":45000}`,
+		Limits:  []string{"reads at most 10 pages of 100 requests and cuts the window at 24 hours; the answer says partial", "padMinutes 0 to 120, 15 unless given", "not available to a host grant"},
+		Refuses: []string{"record ids, URLs, payloads, users and IP addresses; a host with a limited grant"},
 	},
 	"audit_get_patterns": {
 		Summary: "Find the repeating slow episodes of the sources in one window, as the Patterns panel does: stalls, episodes, repeat volleys, the minute of the hour they start, quiet-gap bands, and the step change with a suggested split day. No reference window is needed; the step change has its own (stepStart and stepEnd).",
@@ -129,6 +164,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T00:00:00Z","end":"2026-12-02T00:00:00Z"}`,
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "window of at most 24 hours; the recorder reads the facts once an hour", "at most 200 changes and 64 services and 200 certificates", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "certificate subjects, account names, paths and addresses"},
+	},
+	"blackbox_get_diagnostics": {
+		Summary: "Why the recorder of one Blackbox runs late, in the plain words of the Diagnostics screen: the state, a one-sentence verdict and each finding of the recorder's own diagnostics log (causes first), with the newest scrubbed log lines. A recorder that runs late makes every other Blackbox answer suspect, so read this before trusting a series.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01"}`,
+		Limits:  []string{"id or host, not both", "at most 20 findings and the newest 20 log lines, each cut to 300 bytes and scrubbed of secrets", "read-only: nothing new is collected", "at most 6 Blackbox calls a minute, one at a time; spends the Diagnostics screen's one-minute check budget"},
+		Refuses: []string{"a host with a limited source grant", "the route's full 200-line log and copy text, paths, host names, queries and read keys"},
 	},
 	"blackbox_get_events": {
 		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
@@ -235,6 +277,20 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
+	"servers_check": {
+		Summary: "Two checks of the Servers screen. check connection: the Test button for one saved server (sign in, read the host details, list each saved folder, ask the recorder for its status), which says why a server does not answer. check audit: whether the hash chain of the Servers audit log is intact, with the first bad line when it is not; no server is asked. Nothing is copied or changed on the server.",
+		Needs:   []string{"app", "servers"},
+		Example: `{"check":"connection","id":"srv-000000000000000000000000"}`,
+		Limits:  []string{"a connection check writes its connect to the Servers audit log like any other Servers read", "at most 6 Servers calls a minute, one at a time", "a broken audit chain is an answer (ok false), not an error"},
+		Refuses: []string{"sign-in secrets, user names, host keys, addresses, folder paths and driver text; an AI host with a limited grant"},
+	},
+	"update_status": {
+		Summary: "Is this Unravis behind the newest release? The Updates panel as a read: status (latest, available, unreachable, unverified, dev or none), the version it runs, the newest version of the signed release feed, the channel, when it last looked, the automatic-check settings, how a download or install stands, why a newer release is held back and what the last unattended update did. check false (the default) reads what the app already knows, with no network call; check true asks the signed release feed once now. Never downloads, installs or changes a setting. Answers the fleet question: which servers are behind.",
+		Needs:   []string{"app"},
+		Example: `{"check":false}`,
+		Limits:  []string{"check true is one request to the public release feed; the answer is kept in the app's own state", "at most 6 update calls a minute, one at a time", "an unreachable feed is an answer (status unreachable), not an error"},
+		Refuses: []string{"download, install, change of the update settings, feed addresses, keys and paths; an AI host with a limited grant"},
+	},
 	"cases_list": {
 		Summary: "List the saved cases as the Cases home does: id, title, made and closed times in UTC, size, number of imports and flags (own key, key locked, archived, working copy missing, untrusted folder), with the erase notices. archived true lists the archived cases, 50 to a page.",
 		Needs:   []string{"app", "cases"},
@@ -243,10 +299,10 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content and query text"},
 	},
 	"cases_show": {
-		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, and its history (made, closed, reopened and so on). A case whose own key is locked answers locked and no data.",
+		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state. A case whose own key is locked answers locked and no data.",
 		Needs:   []string{"app", "cases"},
-		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
-		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","sections":["imports","environments"]}`,
+		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 200 source tags or imported files (sectionsTruncated says a list was cut)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
 	},
 	"cases_lanes": {
@@ -262,6 +318,34 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","view":"suspects","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
 		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 240 bars per lane, 200 timeline rows and 26 suspects (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"event records, payloads, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key (the reason is said in plain words)"},
+	},
+	"cases_resource": {
+		Summary: "Read the Resource panel of one case for a window, as the screen builds it: the resource rules the server fired (this looks wrong, with the readings behind it, the limits used and a plain sentence that states no cause), the summary of each host with how much of each metric the case holds, the busiest processes by name, the markers (restarts and similar) and the gaps in the data. Answers: did the host run out of something in this window, and could that be tested. A narrower window zooms in; with no window the hour before now.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
+		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 20 episodes named", "at most 100 rules, 100 markers, 50 hosts and 50 gaps (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"event records, payloads, series points and selectors, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key, or a busy case (the reason is said in plain words)"},
+	},
+	"discover_scan": {
+		Summary: "Look at the computer the app runs on for the log files and sources Unravis can read (IIS and HTTP.sys logs, event channels, application logs, Redis, MongoDB, SQL error logs, web and host files), as the Find on this PC screen does, and say for each what was found and whether it can be read, and why not (needs administrator, could not open, empty, wrong format). It waits up to 60 seconds, reads the result and forgets the scan. Answers: why was this log not read, is Redis or IIS on this PC and where does Unravis stand with it. Nothing is imported or changed.",
+		Needs:   []string{"app"},
+		Example: `{}`,
+		Limits:  []string{"one scan at a time and 3 in ten minutes (a scan reads file metadata)", "at most 200 findings and 100 gaps", "waits at most 60 seconds, then cancels the scan and says the lists hold only what was found by then (no findings: the scan did not finish)"},
+		Refuses: []string{"full folder paths and machine names (a scan answer holds folder, file and site names only), importing what a scan found, scanning another computer, a scan while one runs in the app window"},
+	},
+	"hosts_list": {
+		Summary: "List the host map (hosts.json) as the Host map screen shows it: each host's label, role (iis, sql, mongo, app), time zone, logical cores and runtime, and how many aliases it has. A wrong time zone or a missing alias is the usual reason two sources do not line up. Read only: the map is edited on the screen.",
+		Needs:   []string{"app", "cases"},
+		Example: `{}`,
+		Limits:  []string{"at most 200 hosts (the map's own cap)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"the alias names (they are the raw host names of the files; only their count is given), any change to the map, and an AI host with a limited grant"},
+	},
+	"cases_health": {
+		Summary: "Read the saved database health runs of one case (view health, the default: when, SQL Server or MongoDB, the overall state, and each check's title, status and plain summary, newest first) or the state of the case's file check (view verify: idle, running with phase and percent, done, failed or stopped, and whether a passed check still stands). Answers: was the database healthy when this case's data was read, and was the case file checked. An empty list means nothing was checked, not healthy. It never starts a health run or a file check.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","view":"health"}`,
+		Limits:  []string{"read-only: starting a health run or a file check stays in the app", "at most 50 runs and 40 checks per run (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"finding tables, raw reports, host names, query text, folder paths, file names and case keys; a case locked by the master key or its own key (the reason is said in plain words)"},
 	},
 	"audit_get_source_coverage": {
 		Summary: "Say how complete one connected audit source is and what it holds, as the Coverage drawer and the source popover do (only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot): stats (documents, newest one), coverage (per kind and day, how many documents have the time, account and timing fields; needs a window of at most 31 days), field paths and the schema census. A section that cannot answer (coverage on a live source) is listed in sectionErrors; the rest still comes back.",
@@ -456,7 +540,32 @@ var cmdDocs = map[string]cmdDoc{
 	"audit activity": {
 		Needs:   []string{"sources"},
 		Example: "unravis audit activity --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
-		Limits:  []string{"window of at most 24 hours"},
+		Limits:  []string{"window of at most 24 hours", "--user-id needs the app to allow identifiers"},
+	},
+	"audit daily": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit daily --source <source-id> --start 2026-11-01T00:00:00Z --end 2026-12-01T00:00:00Z --zone Europe/London -o json",
+		Limits:  []string{"window of at most 120 days", "a live source refuses a window over 24 hours that would read every request"},
+	},
+	"audit hourgrid": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit hourgrid --source <source-id> --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z --zone Europe/Paris --slow-ms 2000 -o json",
+		Limits:  []string{"window of at most 120 days; an answer holds about 30 days of hours", "a live source refuses a window over 24 hours that would read every request"},
+	},
+	"audit endpoint-daily": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit endpoint-daily --source <source-id> --operation Payroll.Run --start 2026-11-20T00:00:00Z --end 2026-12-01T00:00:00Z -o json",
+		Limits:  []string{"a live source covers at most 14 days"},
+	},
+	"audit operations": {
+		Needs:   []string{"result"},
+		Example: "unravis audit operations --result-id <result-id> --sort server --state slower --limit 10 -o json",
+		Limits:  []string{"reads the stored comparison (ten minutes), no new query", "at most 100 rows a page"},
+	},
+	"audit stall-minutes": {
+		Needs:   []string{"sources"},
+		Example: "unravis audit stall-minutes --source <source-id> --start 2026-12-01T06:10:00Z --end 2026-12-01T06:40:00Z --pm 15 -o json",
+		Limits:  []string{"reads at most 10 pages of 100 requests; the view is cut at 24 hours (the answer says partial)", "--pm 0 to 120"},
 	},
 	"audit breakdown": {
 		Needs:   []string{"result"},
@@ -524,6 +633,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox events --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
+	},
+	"blackbox diagnostics": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox diagnostics --host UK-WEB-01 -o json",
+		Limits:  []string{"id or host, not both", "at most 20 findings and the newest 20 log lines, scrubbed of secrets", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"the full log, paths, host names, queries and read keys"},
 	},
 	"blackbox facts": {
 		Needs:   []string{"app", "blackbox"},
@@ -615,8 +730,8 @@ var cmdDocs = map[string]cmdDoc{
 	},
 	"cases show": {
 		Needs:   []string{"cases"},
-		Example: "unravis cases show <case-id> -o json",
-		Refuses: []string{"key text, folder paths and ledger text"},
+		Example: "unravis cases show <case-id> --section imports --section environments -o json",
+		Refuses: []string{"key text, folder paths, file hashes, supplied text and ledger text"},
 	},
 	"cases lanes": {
 		Needs:   []string{"cases"},
@@ -641,6 +756,36 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis cases timeline <case-id> --source <audit-source-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
 		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 8 --source ids", "at most 200 rows"},
 		Refuses: []string{"event records, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"cases resource": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases resource <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
+		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 20 --episode spans", "at most 100 rules and 100 markers"},
+		Refuses: []string{"event records, series points, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"sources scan": {
+		Needs:   []string{"app"},
+		Example: "unravis sources scan -o json",
+		Limits:  []string{"one scan at a time and 3 in ten minutes (for all AI tool and command line callers together)", "waits at most 60 seconds, then cancels the scan", "at most 200 findings and 100 gaps"},
+		Refuses: []string{"full folder paths, machine names (folder, file and site names are shown), importing what the scan found, scanning another computer"},
+	},
+	"hosts list": {
+		Needs:   []string{"cases"},
+		Example: "unravis hosts list -o json",
+		Limits:  []string{"at most 200 hosts", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"the alias names (raw host names), and any change to the map"},
+	},
+	"cases health": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases health <case-id> -o json",
+		Limits:  []string{"at most 50 runs and 40 checks per run"},
+		Refuses: []string{"finding tables, host names, query text, case keys and folder paths; starting a health run (it stays in the app)"},
+	},
+	"cases verify": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases verify <case-id> -o json",
+		Limits:  []string{"reads the state only"},
+		Refuses: []string{"starting a file check, file names, folder paths and case keys"},
 	},
 	"code run": {
 		Needs:   []string{"case", "code_mode_on", "cli_window"},
@@ -672,7 +817,7 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"servers"},
 		Example: "unravis servers pull --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 --yes -o json",
 		Changes: "copies the files of one saved folder of a server onto this PC (scrubbed of secrets and hash-checked), in the background in the app; nothing on the server is changed. The app writes one audit line for the start, each file read and the finish, naming the actor cli",
-		Limits:  []string{"a dry run is the default: it prints the plan and exits 6, add --yes to start", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is refused before anything is copied", "one pull at a time on a server (OWNER_BUSY)", "a person's command only: there is no MCP tool and no Code mode function that starts a pull, only the plan (servers_plan)"},
+		Limits:  []string{"a dry run is the default: it prints the plan and exits 6, add --yes to start", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is refused before anything is copied", "one pull at a time on a server (OWNER_BUSY)", "a command-line command only: there is no MCP tool and no Code mode function that starts a pull, only the plan (servers_plan); anything that can run the command line as you can run it"},
 		Refuses: []string{"a folder that is not saved for the server under that kind", "sign-in secrets, user names, host keys and paths on this PC (never shown)"},
 	},
 	"servers pulls": {
@@ -691,7 +836,7 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"servers"},
 		Example: "unravis servers pull-discard --id <server-id> --job <job-id> --yes -o json",
 		Changes: "asks the app to stop a running pull; it deletes nothing, the files already copied stay and the pull can be resumed. The app writes one audit line naming the actor cli",
-		Limits:  []string{"a dry run is the default: it shows the pull and exits 6, add --yes to stop it", "a pull that is not running is left alone", "a person's command only: no MCP tool and no Code mode function"},
+		Limits:  []string{"a dry run is the default: it shows the pull and exits 6, add --yes to stop it", "a pull that is not running is left alone", "a command-line command only: no MCP tool and no Code mode function; anything that can run the command line as you can run it"},
 		Refuses: []string{"a pull that is not running (nothing is stopped and no audit line is written)"},
 	},
 	"servers plan": {
@@ -699,6 +844,30 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
 		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers test": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers test --id <server-id> -o json",
+		Limits:  []string{"nothing is copied or changed on the server; the connect is written to the Servers audit log", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"sign-in secrets, user names, host keys, addresses, folder paths and driver text"},
+	},
+	"servers audit-verify": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers audit-verify -o json",
+		Limits:  []string{"reads the log file of this PC and asks no server", "a broken chain is answered with ok false, not an error"},
+		Refuses: []string{"editing or repairing the log"},
+	},
+	"update status": {
+		Needs:   []string{"app"},
+		Example: "unravis update status -o json",
+		Limits:  []string{"no network call: it reads the last known answer", "at most 6 update calls a minute, one at a time"},
+		Refuses: []string{"download, install and a change of the update settings"},
+	},
+	"update check": {
+		Needs:   []string{"app"},
+		Example: "unravis update check -o json",
+		Limits:  []string{"one request to the signed release feed", "at most 6 update calls a minute, one at a time"},
+		Refuses: []string{"download, install and a change of the update settings"},
 	},
 	"sources show": {
 		Needs:   []string{"sources"},

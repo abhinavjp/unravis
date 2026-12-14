@@ -4,12 +4,24 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+// The `uses:` values of one line: a block key (`uses: x`, `- uses: x`, also with the key quoted, `"uses": x`) or the keys of a
+// one-line flow mapping or sequence (`- { name: n, uses: x }`, `steps: [{ uses: x }]`). YAML accepts all of them, so a check that
+// read only the first form could be passed by writing an unpinned action another way.
+function usesOnLine(line) {
+  const block = line.match(/^\s*(?:-\s+)?(["']?)uses\1\s*:\s*['"]?([^\s'"#]+)/);
+  if (block) return [block[2]];
+  if (!/[{[]/.test(line)) return [];
+  return [...line.matchAll(/(?:^|[{,[])\s*(["']?)uses\1\s*:\s*['"]?([^\s'",}\]#]+)/g)].map((m) => m[2]);
+}
+
 export function checkText(text, name = 'workflow') {
   const bad = [];
   text.split(/\r?\n/).forEach((line, i) => {
-    const m = line.match(/^\s*(?:-\s+)?uses:\s*['"]?([^\s'"#]+)/);
-    if (!m) return;
-    const ref = m[1];
+    for (const ref of usesOnLine(line)) checkRef(ref, i);
+  });
+  return bad;
+
+  function checkRef(ref, i) {
     if (ref.startsWith('./')) return;
     if (ref.startsWith('docker://')) {
       if (!/@sha256:[0-9a-f]{64}$/.test(ref)) bad.push(`${name}:${i + 1}: docker image not pinned by digest: ${ref}`);
@@ -17,8 +29,7 @@ export function checkText(text, name = 'workflow') {
     }
     if (/^aquasecurity\//i.test(ref)) bad.push(`${name}:${i + 1}: aquasecurity actions are banned: ${ref}`);
     if (!/@[0-9a-f]{40}$/.test(ref)) bad.push(`${name}:${i + 1}: not pinned to a 40-hex SHA: ${ref}`);
-  });
-  return bad;
+  }
 }
 
 function files(p) {

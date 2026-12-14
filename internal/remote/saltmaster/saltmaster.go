@@ -485,7 +485,9 @@ func (t *Transport) List(ctx context.Context, dir string) ([]transport.FileInfo,
 	if t.win() {
 		cmdline = "Get-ChildItem -LiteralPath " + t.lit(real) + " -File | ForEach-Object {'{0}|{1}|{2}' -f $_.Length,([DateTimeOffset]$_.LastWriteTimeUtc).ToUnixTimeSeconds(),$_.Name}"
 	} else {
-		cmdline = "ls -l --time-style=+%s -- " + t.lit(real)
+		// -n prints the owner and group as numbers: a name can hold a space (a domain group such as "domain users" on a server
+		// joined to Active Directory), which shifted the columns, so every file was dropped and the folder read as empty.
+		cmdline = "ls -ln --time-style=+%s -- " + t.lit(real)
 	}
 	s, err := t.text(ctx, t.m.timeout(), cmdline, false)
 	if err != nil {
@@ -495,10 +497,13 @@ func (t *Transport) List(ctx context.Context, dir string) ([]transport.FileInfo,
 		return nil, ErrTooLarge
 	}
 	var out []transport.FileInfo
-	lines := 0
+	lines, unknown := 0, 0
 	for _, line := range strings.Split(s, "\n") {
 		if strings.TrimSpace(line) != "" {
 			lines++
+			if !t.win() && !lsLineKnown(line) {
+				unknown++
+			}
 		}
 		fi, ok := t.parseListLine(line)
 		if !ok {
@@ -509,10 +514,42 @@ func (t *Transport) List(ctx context.Context, dir string) ([]transport.FileInfo,
 			return nil, ErrTooLarge
 		}
 	}
-	if len(out) == 0 && t.win() && lines > 0 {
-		return nil, ErrBadListing // the machine answered, but not in the shape asked for: never report that as an empty folder
+	// The machine answered, but not in the shape asked for: never report that as an empty folder. On Linux an ls that does not know
+	// --time-style (BusyBox prints "unrecognized option" and its usage text) or prints its columns in another order would otherwise
+	// show a full folder as empty. An empty folder ("total 0") or one holding only subfolders and links still reads as empty.
+	if len(out) == 0 && lines > 0 && (t.win() || unknown > 0) {
+		return nil, ErrBadListing
 	}
 	return out, nil
+}
+
+// reLsTotal and reLsMode match the lines `ls -ln --time-style=+%s` prints: the "total" line and an entry that starts with its mode.
+var (
+	reLsTotal = regexp.MustCompile(`^total \d+$`)
+	reLsMode  = regexp.MustCompile(`^[-bcdlpsDn?][-rwxsStTlL?]{9}[.+@]? `)
+)
+
+// lsLineKnown reports whether a line of a Linux listing has a shape the parser understands: the "total" line, an entry for a
+// folder, link or other non-file that List skips on purpose, or a file entry whose size and time columns are numbers (a file whose
+// name List refuses is still a known shape). Anything else (an error, usage text, shifted columns) is not.
+func lsLineKnown(line string) bool {
+	line = strings.TrimRight(line, "\r")
+	if reLsTotal.MatchString(strings.TrimSpace(line)) {
+		return true
+	}
+	if !reLsMode.MatchString(line) {
+		return false
+	}
+	if line[0] != '-' {
+		return true // a folder, a link or another kind of entry: skipped, not misread
+	}
+	f := strings.Fields(line)
+	if len(f) < 7 {
+		return false
+	}
+	_, e1 := strconv.ParseInt(f[4], 10, 64)
+	_, e2 := strconv.ParseInt(f[5], 10, 64)
+	return e1 == nil && e2 == nil
 }
 
 func (t *Transport) parseListLine(line string) (transport.FileInfo, bool) {

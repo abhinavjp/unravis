@@ -30,7 +30,10 @@ function newRoot(items = ['demo-item']) {
   return root;
 }
 function cli(root, ...args) {
-  const run = spawnSync(process.execPath, [CLI, '--root', root, ...args], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [CLI, '--root', root, ...args], { encoding: 'utf8', timeout: 30000 });
+  // A run that hangs is killed after 30 s and fails here, rather than holding the test for ever.
+  if (run.error?.code === 'ETIMEDOUT') assert.fail(`decisions ${args.join(' ')} did not finish within 30 s`);
+  if (run.error) throw run.error;
   return { code: run.status, out: run.stdout, err: run.stderr };
 }
 function problemsOf(round) {
@@ -213,6 +216,22 @@ assert.ok(html.includes('window.__DECISIONS__'));
   assert.ok(huge.status === 413 || huge.status === 0, `oversize got ${huge.status}`);
   const invalid = clone(good); invalid.answers[0].status = 'answered'; invalid.answers[0].selected = [];
   assert.equal((await request(port, 'POST', '/api/answers', { headers: JSON_TYPE, body: json(invalid) })).status, 400);
+  // A request path that URL cannot read is refused; it must not throw out of the handler and end the server.
+  assert.equal((await request(port, 'GET', '//[')).status, 400);
+  assert.equal((await request(port, 'GET', '/api/ping')).status, 200, 'a bad path does not stop the server');
+  // A body that names no round (an array, or an object with no roundId) is not a round mismatch: it gets the plain 400.
+  for (const body of [[], [clone(good)], (({ roundId, ...rest }) => rest)(clone(good))]) {
+    const bad = await request(port, 'POST', '/api/answers', { headers: JSON_TYPE, body: json(body) });
+    assert.equal(bad.status, 400, bad.text);
+    assert.match(JSON.parse(bad.text).error, /round id/iu, bad.text);
+  }
+  // The page serves R1: valid answers for another round of the item are not stored by it.
+  stored(root); // R2
+  const otherRound = makeAnswers(store.readRound(root, 'demo-item', 'R2'));
+  const other = await request(port, 'POST', '/api/answers', { headers: JSON_TYPE, body: json(otherRound) });
+  assert.equal(other.status, 409, other.text);
+  assert.match(JSON.parse(other.text).error, /round R1, not R2/u);
+  assert.equal(fs.existsSync(answersPath(root, 'R2')), false, 'answers for another round are not stored');
   assert.equal(fs.existsSync(answersPath(root)), false, 'nothing written by refused posts');
   assert.deepEqual(readState(root, 'demo-item').decisions, []);
 
@@ -234,6 +253,10 @@ assert.ok(html.includes('window.__DECISIONS__'));
   assert.equal((await request(keeper.port, 'GET', '/api/ping')).status, 200, '--keep stays up');
   assert.equal(fs.readdirSync(path.dirname(answersPath(root))).filter((n) => /^R1\.answers\.\d+T\d+Z\.json$/u.test(n)).length, 1);
   keeper.close(); await keeper.done;
+  // setTimeout cannot wait longer than about 24.8 days: a longer --timeout-min is refused, not a server that stops at once.
+  const long = cli(root, 'serve', 'demo-item', 'R1', '--timeout-min', '40000');
+  assert.equal(long.code, 2, long.err);
+  assert.match(long.err, /--timeout-min must be a positive number of at most 35791/u);
 }
 
 // ---------- submit + stale ----------

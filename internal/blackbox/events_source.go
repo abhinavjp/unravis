@@ -3,7 +3,9 @@ package blackbox
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -54,6 +56,42 @@ type eventSource interface {
 	newestID() (uint64, bool)
 	resubscribeAfter(id uint64) error
 	close()
+}
+
+// errEventsQueryInvalid and errEventsXMLMalformed are the event service's refusals of a query (ERROR_EVT_INVALID_QUERY,
+// ERROR_EVT_MALFORMED_XML_TEXT in winerror.h). Kept as numbers here so the fallback runs under test off Windows.
+const (
+	errEventsQueryInvalid = syscall.Errno(15001)
+	errEventsXMLMalformed = syscall.Errno(15008)
+)
+
+// eventsQueryRefused reports whether err is the event service refusing the query itself (not access, not a missing log).
+func eventsQueryRefused(err error) bool {
+	return errors.Is(err, errEventsQueryInvalid) || errors.Is(err, errEventsXMLMalformed)
+}
+
+// eventsOpenWithFallback opens a channel in the designed structured query and, only while the event service refuses the query,
+// in each fallback form in turn (eventsQueryForms, R-10). Any other error, or a refusal of the last form, is returned as it is,
+// so the group still reports the failure. When a fallback form opens, note (if set) records it in the manifest with the fixed
+// detail "<form>:<channel>", for example "flat:1". The source keeps its form for every later re-subscribe.
+func eventsOpenWithFallback(open func(channel uint8, form eventsQueryForm) (eventSource, error), note func(kind, detail string)) func(uint8) (eventSource, error) {
+	return func(channel uint8) (eventSource, error) {
+		var err error
+		for _, form := range eventsQueryForms {
+			var src eventSource
+			src, err = open(channel, form)
+			if err == nil {
+				if form != eventsQueryStructured && note != nil {
+					note(EventEventsQueryFallback, form.code()+":"+strconv.Itoa(int(channel)))
+				}
+				return src, nil
+			}
+			if !eventsQueryRefused(err) {
+				return nil, err
+			}
+		}
+		return nil, err
+	}
 }
 
 // eventChannelState is one channel's subscription plus what the reader holds for

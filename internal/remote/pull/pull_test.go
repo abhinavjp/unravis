@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -318,6 +319,20 @@ func TestSafeName(t *testing.T) {
 	}
 }
 
+// WO16-F03: cutting a long name at 100 characters could leave a dot at its end; Windows drops that dot when it creates the file, so
+// "<99 a>.x" and "<99 a>" became one staged file and the second copy overwrote the first.
+func TestSafeNameCutNeverEndsInADot(t *testing.T) {
+	used := map[string]bool{}
+	stem := strings.Repeat("a", 99)
+	a, b := safeName(stem+".x", used), safeName(stem, used)
+	if strings.HasSuffix(a, ".") || strings.HasSuffix(b, ".") {
+		t.Fatalf("a staged name ends in a dot: %q %q", a, b)
+	}
+	if strings.EqualFold(a, b) {
+		t.Fatalf("two files share one staged name: %q", a)
+	}
+}
+
 func TestPullOriginNameIsReserved(t *testing.T) {
 	for _, name := range []string{"pull-origin.txt", "PULL-ORIGIN.TXT"} {
 		if got := safeName(name, map[string]bool{}); got != name+"_" {
@@ -583,5 +598,24 @@ func TestPlanNeverTakesSQLStatementFiles(t *testing.T) {
 		if len(p.Files) != 1 || len(p.Skipped) != 2 {
 			t.Errorf("pattern %q: %+v", pat, p)
 		}
+	}
+}
+
+// A note that comes from a failed local file step never repeats the system's error text: it names a path on this PC.
+func TestIOWhyIsFixedText(t *testing.T) {
+	leakyPath := `C:\Users\someone\AppData\Local\Unravis\pulled\job-1\a.log.part`
+	for _, err := range []error{
+		&os.PathError{Op: "write", Path: leakyPath, Err: os.ErrPermission},
+		&os.PathError{Op: "write", Path: leakyPath, Err: syscall.ENOSPC},
+		&os.PathError{Op: "rename", Path: leakyPath, Err: errors.New("the process cannot access the file")},
+		os.ErrNotExist,
+	} {
+		got := ioWhy(err)
+		if got == "" || strings.Contains(got, "someone") || strings.Contains(got, `\`) || strings.Contains(got, "cannot access") {
+			t.Errorf("ioWhy(%v) = %q", err, got)
+		}
+	}
+	if got := ioWhy(&os.PathError{Op: "write", Path: leakyPath, Err: os.ErrPermission}); got != "access was denied" {
+		t.Errorf("permission = %q", got)
 	}
 }

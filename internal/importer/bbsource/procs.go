@@ -25,7 +25,60 @@ const (
 	idxProcs  = 1 << 21
 	maxProcs  = 128
 	procSlots = 8 // event index slots per process (5 are used)
+
+	// KindProcStart is one image name the recorder saw start since its previous process read (research C20). Its value
+	// is 1; the attribute "process" is the stored label (procsnap.ProcessLabel), never a path or command line.
+	KindProcStart = "process-start"
+	// idxProcChurn is after the last process slot: two counters (starts, exits), then one slot per started name.
+	idxProcChurn  = idxProcs + maxProcs*procSlots
+	maxStartNames = 16
 )
+
+// procChurnEvents makes the start and exit counts of a sample (object "Blackbox Processes", unit count) and one
+// process-start event per started image name. A count the recorder did not write (no process read, or the first read of
+// a run) gives no event, never 0.
+func procChurnEvents(l *line, t time.Time, no int64, opts importer.Options, host string, nt *notes) (evs []evidence.Event, bad bool) {
+	counter := func(slot int, name string, p *float64) {
+		if p == nil {
+			return
+		}
+		if !validNumber(*p) {
+			bad = true
+			return
+		}
+		vv := *p
+		e := wincsv.NewEvent(opts, Name, no, idxProcChurn+slot)
+		e.Kind, e.Host, e.Start, e.End = KindCounter, host, t, t
+		e.Value, e.Unit, e.TZRule = &vv, "count", clock.RuleUTCField
+		e.Attrs = map[string]string{"object": "Blackbox Processes", "counter": name}
+		evs = append(evs, e)
+	}
+	counter(0, "Process Starts", l.ProcStarts)
+	counter(1, "Process Exits", l.ProcExits)
+	if len(l.ProcStartNames) == 0 {
+		return evs, bad
+	}
+	var names []string
+	if json.Unmarshal(l.ProcStartNames, &names) != nil {
+		nt.damaged = true
+		return evs, bad
+	}
+	if len(names) > maxStartNames {
+		names, nt.cut = names[:maxStartNames], true
+	}
+	for i, n := range names {
+		if n == "" {
+			continue
+		}
+		one := 1.0
+		e := wincsv.NewEvent(opts, Name, no, idxProcChurn+2+i)
+		e.Kind, e.Host, e.Start, e.End = KindProcStart, host, t, t
+		e.Value, e.Unit, e.TZRule = &one, "count", clock.RuleUTCField
+		e.Attrs = map[string]string{"process": procsnap.ProcessLabel(n, opts.Pseudonymize)}
+		evs = append(evs, e)
+	}
+	return evs, bad
+}
 
 // GapProcs says what the process list does not give.
 const GapProcs = "A Blackbox sample lists only the busiest processes of that moment, so a process that is quiet is missing from it; " +

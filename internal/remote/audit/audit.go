@@ -22,6 +22,9 @@ import (
 
 var ErrNoAudit = errors.New("servers audit log is unavailable")
 
+// errShortened refuses an append to a log that lost lines since this process last read or wrote it.
+var errShortened = errors.New("servers audit log was shortened")
+
 const (
 	OK      = "ok"
 	Refused = "refused"
@@ -58,14 +61,17 @@ const (
 	ActorSchedule = "schedule"
 	ActorMCP      = "mcp"
 	ActorCode     = "code"
+	// ActorHTTP is a request that reached the dashboard over HTTP and was not proven to come from the app's own page (no in-process door
+	// set an actor, and the browser's same-origin marker was missing). Any local program that holds the session token looks like this.
+	ActorHTTP = "http"
 )
 
-// ErrInvalidActor: the actor is not one of the five above, or a write line has none.
+// ErrInvalidActor: the actor is not one of the six above, or a write line has none.
 var ErrInvalidActor = errors.New("servers audit line has no valid actor")
 
 func validActor(a string) bool {
 	switch a {
-	case ActorUI, ActorCLI, ActorSchedule, ActorMCP, ActorCode:
+	case ActorUI, ActorCLI, ActorSchedule, ActorMCP, ActorCode, ActorHTTP:
 		return true
 	}
 	return false
@@ -82,12 +88,19 @@ func WithActor(ctx context.Context, actor string) context.Context {
 	return context.WithValue(ctx, actorKey{}, actor)
 }
 
-// ActorFrom is the actor a context carries; ActorUI when it carries none (a request that came in over HTTP is the person's own window).
+// ActorIn is the actor a context carries, and whether it carries a valid one.
+func ActorIn(ctx context.Context) (string, bool) {
+	a, ok := ctx.Value(actorKey{}).(string)
+	return a, ok && validActor(a)
+}
+
+// ActorFrom is the actor a context carries; ActorHTTP when it carries none: a request that came in over HTTP is not proven to be the
+// person's own window, so it is never named "ui" here. The Servers routes name "ui" themselves, from the browser's same-origin marker.
 func ActorFrom(ctx context.Context) string {
-	if a, ok := ctx.Value(actorKey{}).(string); ok && validActor(a) {
+	if a, ok := ActorIn(ctx); ok {
 		return a
 	}
-	return ActorUI
+	return ActorHTTP
 }
 
 type tail struct {
@@ -172,6 +185,10 @@ func (l *Log) Append(r Record) error {
 		return os.ErrPermission
 	}
 	t := l.tail
+	if info.Size() < t.size {
+		// Checked before the last line is read back: a read past the end would only say "EOF".
+		return errShortened
+	}
 	if t.length != 0 {
 		last := make([]byte, t.length)
 		if _, err := f.ReadAt(last, t.size-int64(t.length)); err != nil {
@@ -188,7 +205,7 @@ func (l *Log) Append(r Record) error {
 			return err
 		}
 		if t.seq <= l.tail.seq {
-			return errors.New("servers audit log was shortened")
+			return errShortened
 		}
 	}
 	r.Seq, r.Prev = t.seq+1, t.hash

@@ -65,6 +65,8 @@ const (
 	srvOpList srvOp = iota + 1
 	srvOpBrowse
 	srvOpPlan
+	srvOpTest
+	srvOpAuditVerify
 )
 
 // srvOps is the whole allow-list of the Servers tools. A route not in this table cannot be reached.
@@ -72,6 +74,9 @@ var srvOps = map[srvOp]struct{ method, suffix string }{
 	srvOpList:   {http.MethodGet, ""},
 	srvOpBrowse: {http.MethodPost, "/browse"},
 	srvOpPlan:   {http.MethodPost, "/plan"},
+	srvOpTest:   {http.MethodPost, "/test"},
+	// the audit check names no server: it is the fixed path /api/servers/audit/verify
+	srvOpAuditVerify: {http.MethodGet, "/audit/verify"},
 }
 
 // srvPath builds the exact path of an operation: the id is checked first, then the path is built with net/url and parsed back, and must
@@ -83,11 +88,13 @@ func srvPath(op srvOp, id string) (string, error) {
 	}
 	// Written in two parts, like bbPath: internal/clicore/cmdtree scans this package for whole "/api/..." literals.
 	want := "/api" + "/servers"
-	if op == srvOpList {
+	switch op {
+	case srvOpList, srvOpAuditVerify:
 		if id != "" {
 			return "", coded(CodeInternal, "server operation is not allowed")
 		}
-	} else {
+		want += spec.suffix
+	default:
 		if !srvIDPattern.MatchString(id) {
 			return "", badSrvID()
 		}
@@ -525,7 +532,7 @@ func serversTools() []map[string]any {
 	}
 	out := make([]map[string]any, 0, len(defs))
 	for _, d := range defs {
-		out = append(out, map[string]any{"name": d.name, "description": d.description, "inputSchema": d.schema, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}})
+		out = append(out, map[string]any{"name": d.name, "description": d.description, "inputSchema": d.schema, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": d.name != "servers_list"}})
 	}
-	return out
+	return append(out, serversCheckTool())
 }

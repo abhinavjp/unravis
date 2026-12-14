@@ -388,3 +388,24 @@ func TestRunKeepDurationIsCutAtAHundredYearsInsteadOfWrappingAround(t *testing.T
 		t.Fatal("-1 must stay negative and 0 the default")
 	}
 }
+
+func TestCacheLimitBytesNeverWrapsAround(t *testing.T) {
+	if got := cacheLimitBytes(1 << 40); got <= 0 {
+		t.Fatalf("a huge --cache-limit-gb wrapped around to %d", got)
+	}
+	if cacheLimitBytes(3) != 3<<30 || cacheLimitBytes(0) != 0 || cacheLimitBytes(-1) != -1 {
+		t.Fatal("ordinary values changed")
+	}
+}
+
+// run-item masks the gh login token like run and run-pr: an error that carries it (here the request id it was given) never prints it.
+func TestRunItemMasksTheGhLoginToken(t *testing.T) {
+	old := ghAuthToken
+	t.Cleanup(func() { ghAuthToken = old })
+	ghAuthToken = func([]string) string { return "gho_loginTokenValue123" }
+	var stdout, stderr bytes.Buffer
+	code := cmdRunItem(context.Background(), []string{"--state", t.TempDir(), "gho_loginTokenValue123"}, &stdout, &stderr, []string{"PATH=/bin"})
+	if code == exitOK || strings.Contains(stderr.String()+stdout.String(), "gho_loginTokenValue123") {
+		t.Fatalf("exit %d, the token was printed: %q", code, stderr.String())
+	}
+}

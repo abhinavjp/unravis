@@ -311,7 +311,7 @@ if [ "$go_on" = "true" ]; then
     [ -n "$watch_pid" ] || watch_start
     if desktop_test_command; then
       printf '%s\n' $packages >"$tmp/test-packages.txt"
-      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json >"$tmp/go-test.json"
+      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -json >"$tmp/go-test.json"
       code=$?
     else code=2; fi
     watch_stop_and_judge

@@ -36,6 +36,7 @@ type pullDash struct {
 	pullErr  int    // when set, the pull routes answer this status
 	pullWhy  string // with this reason
 	lastBody string
+	hang     chan struct{} // when set, a GET of the job whose state is "hang" blocks until it is closed (a stuck app)
 }
 
 func newPullDash() *pullDash { return &pullDash{srvDash: newSrvDash(), states: []string{"running"}} }
@@ -85,7 +86,12 @@ func (d *pullDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		state = d.states[i]
 		d.reads++
 	}
+	hang := d.hang
 	d.pmu.Unlock()
+	if state == "hang" && hang != nil {
+		<-hang // ignores the request's context on purpose: the app is stuck
+		state = "running"
+	}
 	if failStatus != 0 {
 		w.WriteHeader(failStatus)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": "PLANTED driver text 10.9.8.7", "reason": why})
@@ -436,6 +442,29 @@ func TestServersPullWaitOutlivesTheTimeout(t *testing.T) {
 	d.pmu.Unlock()
 	if reads < 7 { // seven polls at 60 ms each need more than the 200 ms timeout
 		t.Errorf("the wait polled %d times, want 7", reads)
+	}
+}
+
+// --wait has no overall time limit, but each call to the app has one (--timeout): a status read that never answers ends the command with
+// TIMEOUT instead of holding it (and a Salt job behind it) for ever.
+func TestServersPullWaitEndsACallThatHangs(t *testing.T) {
+	old := pullPoll
+	pullPoll = time.Millisecond
+	t.Cleanup(func() { pullPoll = old })
+	d := newPullDash()
+	d.states = []string{"running", "hang"}
+	d.hang = make(chan struct{})
+	o := newPullOwner(t, d)
+	t.Cleanup(func() { close(d.hang) }) // runs before the owner's own cleanup
+	got := make(chan result, 1)
+	go func() { got <- o.run(with(pullArgs, "--yes", "--wait", "--timeout", "300ms", "-o", "json")...) }()
+	select {
+	case r := <-got:
+		if errCode(t, r) != "TIMEOUT" {
+			t.Fatalf("a call that hangs: %+v", r)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("servers pull --wait waited for ever on a call that does not answer")
 	}
 }
 

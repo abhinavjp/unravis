@@ -416,14 +416,16 @@ func TestSDKServerVersionAndHints(t *testing.T) {
 		t.Fatalf("serverInfo %v", info)
 	}
 	list := resultOf(t, w.request("tools/list", ""))["tools"].([]any)
-	if len(list) != 45 {
+	if len(list) != 57 {
 		t.Fatalf("%d tools", len(list))
 	}
 	for _, item := range list {
 		tool := item.(map[string]any)
 		hints := tool["annotations"].(map[string]any)
-		wantIdempotent := tool["name"] != "audit_compare"
-		if hints["readOnlyHint"] != true || hints["destructiveHint"] != false || hints["openWorldHint"] != false || hints["idempotentHint"] != wantIdempotent {
+		wantIdempotent := tool["name"] != "audit_compare" && tool["name"] != "discover_scan"
+		name, _ := tool["name"].(string)
+		openWorld := name == "servers_check" || name == "servers_browse" || name == "servers_plan" || name == "update_status"
+		if hints["readOnlyHint"] != true || hints["destructiveHint"] != false || hints["openWorldHint"] != openWorld || hints["idempotentHint"] != wantIdempotent {
 			t.Errorf("%v annotations %v", tool["name"], hints)
 		}
 	}

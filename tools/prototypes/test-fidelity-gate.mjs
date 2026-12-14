@@ -516,8 +516,8 @@ test('a carry baseline needs only a complete, clean comparison of this gate and 
   assert.equal(carryAccepts({ gateCodeHash: 'code-b', builtDirty: true }).ok, true, 'both at once, as in the PR 693 baseline');
   assert.equal(carryAccepts({}, { slug: 'other' }).ok, false, 'another gate');
   assert.match(carryAccepts({ mode: 'enumerate' }).reason, /not a comparison/);
-  assert.match(carryAccepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
-  assert.match(carryAccepts({}, { protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.equal(carryAccepts({ protoSha256: 'proto-b' }).ok, true, 'a baseline made with another prototype is accepted for the carry question');
+  assert.equal(carryAccepts({}, { protoSha256: 'proto-b' }).ok, true);
   assert.match(carryAccepts({ incomplete: true }).reason, /incomplete/);
   assert.match(carryAccepts({ expectedCaptures: 5 }).reason, /incomplete/);
   assert.match(carryAccepts({ states: [] }).reason, /incomplete/);
@@ -603,6 +603,52 @@ test('across a gate-code change a verdict is carried only onto the same picture 
     for (const verdict of Object.values(same.carried)) assert.equal('carriedAcrossGateCode' in verdict, false);
     // A carried verdict is ready like any other.
     assert.equal(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, carried: 'noise', carriedAcrossGateCode: true, noiseFraction: 0 } }, gate).length, 0);
+  });
+});
+
+test('evaluateCarryBaseline accepts another prototype and says so; evaluateBaseline still refuses it', () => {
+  const other = carryAccepts({ protoSha256: 'proto-b' });
+  assert.deepEqual(other, { ok: true, reason: '', protoChanged: true });
+  assert.equal(carryAccepts({}).protoChanged, false);
+  assert.equal(carryAccepts({}, { protoSha256: 'proto-b' }).protoChanged, true);
+  assert.match(accepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.equal(accepts({ protoSha256: 'proto-b' }).ok, false);
+  assert.equal(carryAccepts({ protoSha256: 'proto-b', mode: 'enumerate' }).ok, false, 'the other checks still apply');
+});
+
+test('across a prototype change only byte-identical pairs of an unchanged prototype are carried', async () => {
+  await temporary(async (directory) => {
+    const from = path.join(directory, 'baseline');
+    const to = path.join(directory, 'new');
+    await Promise.all([mkdir(path.join(from, 'shots'), { recursive: true }), mkdir(path.join(to, 'shots'), { recursive: true })]);
+    const flat = image(200, 100);
+    const noisy = image(200, 100, (x, y) => y === 0 && x < 3 ? [200, 20, 30] : [10, 20, 30]);
+    const cases = [['same', flat, flat], ['noise', flat, noisy], ['otherproto', flat, flat, { protoHash: 'p-changed' }], ['noproto', flat, flat, { protoHash: undefined }]];
+    const baseline = [];
+    const states = [];
+    const verdicts = {};
+    for (const [id, before, after, change = {}] of cases) {
+      const old = baselineState(id, 'overview', { pairHash: sha256(encodeRaw(before)), builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
+      const same = after === flat;
+      const state = { ...old, pairHash: sha256(encodeRaw(after)), builtHash: same ? old.builtHash : 'newbuilt-' + id, ...change };
+      if (id === 'noproto') old.protoHash = undefined;
+      baseline.push(old);
+      verdicts[verdictKey(old)] = { verdict: 'matches', note: 'read ' + id, pairHash: old.pairHash, builtHash: old.builtHash };
+      states.push(state);
+      await writeFile(path.join(from, old.shots.pair), encodeRaw(before));
+      await writeFile(path.join(to, state.shots.pair), encodeRaw(after));
+    }
+    const run = (protoChanged) => carryVerdicts({ states, baselineStates: baseline, baselineVerdicts: verdicts, baselineDirectory: from, directory: to, decode: decodeRaw, protoChanged });
+    const across = await run(true);
+    assert.deepEqual(Object.keys(across.carried).map((key) => key.split('|')[0]), ['same'], 'noise, a changed protoHash and a missing protoHash are not carried');
+    assert.deepEqual(across.stats, { exact: 1, noise: 0 });
+    assert.equal(across.carried[verdictKey(states[0])].carriedAcrossPrototype, true);
+    assert.equal(across.carried[verdictKey(states[0])].carried, undefined);
+    // Without a prototype change the same input carries as before: the noise state and the protoHash-differing exact state too, unmarked.
+    const plain = await run(false);
+    assert.deepEqual(Object.keys(plain.carried).map((key) => key.split('|')[0]).sort(), ['noise', 'noproto', 'otherproto', 'same']);
+    assert.deepEqual(plain.stats, { exact: 3, noise: 1 });
+    for (const verdict of Object.values(plain.carried)) assert.equal('carriedAcrossPrototype' in verdict, false);
   });
 });
 
@@ -717,13 +763,15 @@ test('a full run with only a carry baseline recaptures every state and carries r
       assert.equal(entry.verdict, 'matches');
       assert.equal(entry.carriedAcrossGateCode, true);
     }
-    // A changed prototype is never carried.
+    // A baseline made with another prototype is accepted for the carry, but only byte-identical pairs of an unchanged per-state prototype carry,
+    // and each carried verdict says it crossed a prototype change. (Here the pictures really are identical, so every pair carries.)
     await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true, protoSha256: 'another-prototype' });
-    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 1);
+    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 0);
     const third = await readJson(path.join(out, 'third', 'report.json'));
-    assert.match(third.incremental.carry.reason, /prototype changed/);
-    assert.equal(third.incremental.carry.exact, undefined);
-    assert.equal(Object.values(await readJson(path.join(out, 'third', 'verdicts.json'))).filter(({ verdict }) => verdict).length, 0);
+    assert.equal(third.incremental.carry.protoChanged, true);
+    assert.equal(third.incremental.carry.noise, 0, 'no noise carry across a prototype change');
+    assert.equal(third.incremental.carry.exact, third.states.length);
+    for (const entry of Object.values(await readJson(path.join(out, 'third', 'verdicts.json')))) assert.equal(entry.carriedAcrossPrototype, true);
   } finally {
     await rm(out, { recursive: true, force: true });
   }
@@ -1128,32 +1176,39 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
 {
   const { retryMissing } = await import('./gate/retry.mjs');
   const job = (n) => ({ n });
-  const stub = (script) => { const calls = []; const fn = async (batch) => { calls.push(batch); return [script[calls.length - 1]]; }; fn.calls = calls; return fn; };
+  // script[callNumber][jobN] is the result for that job in that call; a batch maps each job to its scripted result.
+  const stub = (script) => { const calls = []; const fn = async (batch) => { calls.push(batch); return batch.map((j) => script[calls.length - 1][j.n]); }; fn.calls = calls; return fn; };
+  const missing = (id) => ({ id, status: 'MISSING' });
 
-  test('retryMissing replaces a MISSING result that recovers on the second recapture', async () => {
-    const results = [{ id: 'a', status: 'PASS' }, { id: 'b', status: 'MISSING', note: 'x' }, { id: 'c', status: 'FAIL' }];
+  test('retryMissing by default recaptures a MISSING state once and records retries 1, never twice', async () => {
+    const results = [{ id: 'a', status: 'PASS' }, missing('b'), { id: 'c', status: 'FAIL' }];
     const jobs = [job(0), job(1), job(2)];
-    const recapture = stub([{ id: 'b', status: 'MISSING' }, { id: 'b', status: 'PASS' }]);
+    const recapture = stub([{ 1: missing('b') }, { 1: { id: 'b', status: 'PASS' } }]);
     const out = await retryMissing({ jobs, results, recapture });
-    assert.equal(out[1].status, 'PASS');
-    assert.equal(out[1].retries, 2);
+    assert.equal(recapture.calls.length, 1);
+    assert.deepEqual(recapture.calls[0], [jobs[1]]);
+    assert.equal(out[1].status, 'MISSING');
+    assert.equal(out[1].retries, 1);
     assert.equal(out[0], results[0]);
     assert.equal(out[2], results[2]);
-    assert.deepEqual(recapture.calls, [[jobs[1]], [jobs[1]]]);
   });
 
-  test('retryMissing counts one retry when the first recapture succeeds', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
-    const out = await retryMissing({ jobs: [job(0)], results, recapture: stub([{ id: 'b', status: 'PASS' }]) });
-    assert.equal(out[0].retries, 1);
+  test('retryMissing with attempts: 2 gives retries 2 to a state that recovers on round 2', async () => {
+    const jobs = [job(0)];
+    const recapture = stub([{ 0: missing('b') }, { 0: { id: 'b', status: 'PASS' } }]);
+    const out = await retryMissing({ jobs, results: [missing('b')], recapture, attempts: 2 });
+    assert.equal(recapture.calls.length, 2);
     assert.equal(out[0].status, 'PASS');
+    assert.equal(out[0].retries, 2);
   });
 
-  test('retryMissing keeps a state MISSING after all attempts and records retries', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
-    const out = await retryMissing({ jobs: [job(0)], results, recapture: stub([{ id: 'b', status: 'MISSING' }, { id: 'b', status: 'MISSING' }]) });
-    assert.equal(out[0].retries, 2);
-    assert.equal(out[0].status, 'MISSING');
+  test('retryMissing recaptures three MISSING states in ONE recapture call, in order', async () => {
+    const jobs = [job(0), job(1), job(2)];
+    const recapture = stub([{ 0: { id: 'x', status: 'PASS' }, 1: { id: 'y', status: 'PASS' }, 2: missing('z') }]);
+    const out = await retryMissing({ jobs, results: [missing('x'), missing('y'), missing('z')], recapture });
+    assert.equal(recapture.calls.length, 1);
+    assert.deepEqual(recapture.calls[0], jobs);
+    assert.deepEqual(out.map((r) => [r.status, r.retries]), [['PASS', 1], ['PASS', 1], ['MISSING', 1]]);
   });
 
   test('retryMissing never recaptures FAIL, PASS, UNREPRODUCIBLE or TOOLING-ERROR', async () => {
@@ -1166,16 +1221,24 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
 
   test('retryMissing propagates a recapture error unchanged', async () => {
     const error = new Error('browser died');
-    await assert.rejects(retryMissing({ jobs: [job(0)], results: [{ id: 'b', status: 'MISSING' }], recapture: async () => { throw error; } }), (thrown) => thrown === error);
+    await assert.rejects(retryMissing({ jobs: [job(0)], results: [missing('b')], recapture: async () => { throw error; } }), (thrown) => thrown === error);
   });
 
   test('retryMissing with attempts: 0 changes nothing', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
+    const results = [missing('b')];
     let called = 0;
     const out = await retryMissing({ jobs: [job(0)], results, attempts: 0, recapture: async () => { called++; return []; } });
     assert.equal(called, 0);
     assert.equal(out[0], results[0]);
     assert.equal(out[0].retries, undefined);
+  });
+
+  test('retryMissing leaves the rest unchanged when recapture returns fewer results than jobs', async () => {
+    const results = [missing('a'), missing('b')];
+    const out = await retryMissing({ jobs: [job(0), job(1)], results, recapture: async () => [{ id: 'a', status: 'PASS' }] });
+    assert.equal(out[0].status, 'PASS');
+    assert.equal(out[0].retries, 1);
+    assert.equal(out[1], results[1]);
   });
 }
 

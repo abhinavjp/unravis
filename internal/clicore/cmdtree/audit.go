@@ -313,7 +313,7 @@ func (st *state) groupsCmd() *cobra.Command {
 	f.IntVar(&v.offset, "offset", 0, "first group to show")
 	f.IntVar(&v.limit, "limit", 20, "groups to show, 1 to 100")
 	f.StringVar(&v.search, "search", "", "only groups whose controller, action, source, type or outcome contains this text")
-	f.StringVar(&v.state, "state", "", "only groups in this state: compared, missing_current, missing_reference, insufficient_data, undefined_baseline")
+	f.StringVar(&v.state, "state", "", "only groups in this state: compared, missing_current, missing_reference, insufficient_data, undefined_baseline; or slower (p95 above the reference) or unavailable (cannot be compared)")
 	f.StringVar(&v.sort, "sort", mcp.DefaultSort, auditSortHelp)
 	return cmd
 }
@@ -379,6 +379,7 @@ func (st *state) sourcesCmd() *cobra.Command {
 		},
 	})
 	g.AddCommand(st.sourcesDetailCmds()...)
+	g.AddCommand(sourcesScanSpec.command(st))
 	g.AddCommand(st.importListCmd(), st.aiReadableCmd())
 	return g
 }

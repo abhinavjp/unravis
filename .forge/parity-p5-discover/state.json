@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "parity-p5-discover",
+  "title": "WIP GAP-25: discover_scan tool, sources scan command, registers, tests",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:52:38.350Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:52:38.350Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:52:38.350Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:52:38.350Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:52:38.350Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:c0c2967"
+          ],
+          "rev": "c0c2967e5f72b189d003f45db7979f7d21ca23e2",
+          "at": "2026-12-14T02:07:35.618Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c0c2967"
+          ],
+          "rev": "c0c2967e5f72b189d003f45db7979f7d21ca23e2",
+          "at": "2026-12-14T02:07:53.241Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f4512f2"
+          ],
+          "rev": "f4512f2d493325978a8cdd60d493bbf7a3930b91",
+          "at": "2026-12-14T02:18:04.912Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f4512f2"
+          ],
+          "rev": "f4512f2d493325978a8cdd60d493bbf7a3930b91",
+          "at": "2026-12-14T02:18:17.386Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-14T02:18:17.386Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:52:38.350Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-14T01:52:38.350Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-14T01:52:38.350Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "WIP GAP-25: discover_scan tool, sources scan command, registers, tests"
+    },
+    {
+      "at": "2026-12-14T01:52:38.350Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:52:38.350Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:52:38.350Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:52:38.350Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:52:38.350Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T01:52:38.350Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-p5-discover\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-14T02:07:35.618Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-14T02:07:53.241Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-14T02:18:04.912Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-14T02:18:17.386Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-p5-discover",
+    "thread": null,
+    "backlog": []
+  }
+}

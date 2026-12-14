@@ -30,6 +30,16 @@
  "reads": [
   {
    "paths": [
+    "MCP.md"
+   ],
+   "dirs": [
+    "internal/mcp"
+   ],
+   "web": false,
+   "why": "internal/mcp/guide_routing_test.go reads MCP.md (the tool count it states must equal the catalog)"
+  },
+  {
+   "paths": [
     "docs/mcp/CHANGELOG.md"
    ],
    "dirs": [

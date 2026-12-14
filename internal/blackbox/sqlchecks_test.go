@@ -157,12 +157,13 @@ func TestBBCK4AbsentKeysGiveTodaysSetForEachProfile(t *testing.T) {
 			t.Errorf("%s: %d extra checks, want %d", profile, got, n)
 		}
 	}
-	// And the Windows counters: absent means all thirteen, as today.
-	if got := selectSQLHostCounters(Config{}); len(got) != 13 || !slices.Equal(counterFields(got), counterFields(sqlHostCounters)) {
-		t.Fatalf("absent hostCounters must read all 13, got %d", len(got))
+	// And the Windows counters: absent means all thirteen plus the PK-COUNTERS extras (BL-1150; was 13 before).
+	all := append(counterFields(sqlHostCounters), counterFields(sqlHostExtraCounters)...)
+	if got := selectSQLHostCounters(Config{}); len(got) != 13+len(sqlHostExtraCounters) || !slices.Equal(counterFields(got), all) {
+		t.Fatalf("absent hostCounters must read all 13 and the extras, got %d", len(got))
 	}
-	if got := selectSQLHostCounters(Config{SQL: &SQLSettings{Profile: SQLProfileDeep}}); len(got) != 13 {
-		t.Fatalf("a profile without hostCounters must read all 13, got %d", len(got))
+	if got := selectSQLHostCounters(Config{SQL: &SQLSettings{Profile: SQLProfileDeep}}); len(got) != 13+len(sqlHostExtraCounters) {
+		t.Fatalf("a profile without hostCounters must read all 13 and the extras, got %d", len(got))
 	}
 	// The two file samplers follow the profile exactly as before.
 	for profile, want := range map[string]bool{SQLProfileStandard: false, SQLProfileEverything: true, SQLProfileDeep: true} {
@@ -247,7 +248,7 @@ func TestBBCK3HostCounterFieldsAreTheJSONKeys(t *testing.T) {
 		}
 	}
 	var fields []string
-	for _, c := range sqlHostCounters {
+	for _, c := range append(slices.Clip(sqlHostCounters), sqlHostExtraCounters...) {
 		fields = append(fields, c.field)
 		if !sqlExtraRe.MatchString(c.field) {
 			t.Errorf("%q would fail validation", c.field)
@@ -281,12 +282,12 @@ func TestBBCK4HostAllowListBuildsExactlyTheChosenPaths(t *testing.T) {
 		return all
 	}
 
-	// Absent: all 13 on both instances = 26 paths.
+	// Absent: all 13 and the 11 PK-COUNTERS extras on both instances = 48 paths.
 	if _, err := build(Config{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := paths(); len(got) != 26 {
-		t.Fatalf("absent hostCounters built %d paths, want 26 (13 x 2 instances)", len(got))
+	if got := paths(); len(got) != 48 {
+		t.Fatalf("absent hostCounters built %d paths, want 48 (24 x 2 instances)", len(got))
 	}
 
 	// Two chosen: 2 paths per instance = 4, and they are the right ones.

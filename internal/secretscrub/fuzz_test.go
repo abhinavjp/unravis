@@ -141,3 +141,30 @@ func TestMaskCommaThenNewline(t *testing.T) {
 		}
 	}
 }
+
+// Found by the nightly FuzzMaskCanary (2026-12-08 to 12-13): "-pW `" is an option whose value is found over a continuation mark and then
+// a comma, on a later line. That word ("sqlcmd") was taken as the value and never read again, so the tool on its line was lost and the
+// wrapped "-P" on the next line was not masked.
+func TestMaskValueAfterContinuationThenCommaKeepsTheTool(t *testing.T) {
+	for _, in := range []string{
+		"-pW `\n,\n\nsqlcmd -P,\n-P CANARY1\n",
+		"-pW \\\n,\nsqlcmd -P,\n-P CANARY2\n",
+		"-pW ^\n,\nsqlcmd -S db,\n-P CANARY3\n",
+		"--password `\n,\nsqlcmd -P,\n-P CANARY4\n",
+		// The tool in force before the gap stays over it, as it did before the fix.
+		"sqlcmd -P `\n,\n\nx -P CANARY5\n",
+		"sqlcmd -P,\n,\nx -P CANARY6\n",
+		// Review of the fix: the value read again ("pw;") ended the tool's scope with its ";", so the "-P" after it showed.
+		"sqlcmd -P `\n,\npw; -P CANARY7\n",
+		"sqlcmd --password `\n,\npw; -P CANARY9\n",
+		"sqlcmd -P,\npw; -P CANARY8\n",
+		"sqlcmd -P,\npw| -P CANARY10\n",
+		// A "\r" alone is a line break too.
+		"-pW `\r,\rsqlcmd -P,\r-P CANARY11\r",
+		"sqlcmd -P,\rpw; -P CANARY12\r",
+	} {
+		if out := Mask(in, m); strings.Contains(out, "CANARY") {
+			t.Errorf("leaked: %q -> %q", in, out)
+		}
+	}
+}

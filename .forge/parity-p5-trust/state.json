@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "item": "parity-p5-trust",
+  "title": "GAP-13 and GAP-24: hosts list and cases resource on the command line, MCP and Code Mode (generated files follow)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:24:58.942Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:24:58.942Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:24:58.942Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:24:58.942Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:24:58.942Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:7ee173e"
+          ],
+          "rev": "7ee173ef605c24ad46a105b263e46f269b6194ec",
+          "at": "2026-12-13T23:37:48.101Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7ee173e"
+          ],
+          "rev": "7ee173ef605c24ad46a105b263e46f269b6194ec",
+          "at": "2026-12-13T23:38:08.233Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:c9e0f37"
+          ],
+          "rev": "c9e0f37247263d26c979025f4952acd4e83f3284",
+          "at": "2026-12-13T23:53:43.763Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c9e0f37"
+          ],
+          "rev": "c9e0f37247263d26c979025f4952acd4e83f3284",
+          "at": "2026-12-13T23:53:58.658Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:1683029"
+          ],
+          "rev": "1683029b968124562c98d1196de0963187c05950",
+          "at": "2026-12-14T00:05:42.571Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:1683029"
+          ],
+          "rev": "1683029b968124562c98d1196de0963187c05950",
+          "at": "2026-12-14T00:05:56.263Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f7c923c"
+          ],
+          "rev": "f7c923c5fa1259f6a9adff8437e910ea8038d0dc",
+          "at": "2026-12-14T00:29:46.719Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f7c923c"
+          ],
+          "rev": "f7c923c5fa1259f6a9adff8437e910ea8038d0dc",
+          "at": "2026-12-14T00:29:57.864Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:a9c53c8"
+          ],
+          "rev": "a9c53c8d7cc633193fa89c329c3f08e582ae64f7",
+          "at": "2026-12-14T00:42:21.694Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a9c53c8"
+          ],
+          "rev": "a9c53c8d7cc633193fa89c329c3f08e582ae64f7",
+          "at": "2026-12-14T00:42:37.408Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ed8fbab"
+          ],
+          "rev": "ed8fbabcbdaf6762251e6ba727c5e4f70eb3138f",
+          "at": "2026-12-14T01:20:45.828Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ed8fbab"
+          ],
+          "rev": "ed8fbabcbdaf6762251e6ba727c5e4f70eb3138f",
+          "at": "2026-12-14T01:21:02.879Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-14T01:21:02.879Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:24:58.942Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:24:58.942Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T23:24:58.942Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-13 and GAP-24: hosts list and cases resource on the command line, MCP and Code Mode (generated files follow)"
+    },
+    {
+      "at": "2026-12-13T23:24:58.942Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:24:58.942Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:24:58.942Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:24:58.942Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:24:58.942Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:24:58.942Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-p5-trust\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-13T23:37:48.101Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T23:38:08.233Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T23:53:43.763Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T23:53:58.658Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-14T00:05:42.571Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-14T00:05:56.263Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-14T00:29:46.719Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-14T00:29:57.864Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-14T00:42:21.694Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-14T00:42:37.408Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-14T01:20:45.828Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-14T01:21:02.879Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-p5-trust",
+    "thread": null,
+    "backlog": []
+  }
+}

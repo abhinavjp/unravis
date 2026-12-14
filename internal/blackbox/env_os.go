@@ -80,16 +80,32 @@ func (OSEnv) FileSHA256(path string) (string, error) {
 // that a request without the key is refused.
 func (OSEnv) ProbeStatus(host string, port int, key string) error {
 	url := fmt.Sprintf("http://%s/status", net.JoinHostPort(host, strconv.Itoa(port)))
-	c := &http.Client{Timeout: 3 * time.Second}
+	c := probeClient()
 	var last error
 	for i := 0; i < 8; i++ { // the service may need a moment to open the port
 		last = probeOnce(c, url, key)
 		if last == nil {
 			return nil
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(probeRetryPause)
 	}
 	return last
+}
+
+// probeRetryPause is the wait between probe tries; a test shortens it.
+var probeRetryPause = 500 * time.Millisecond
+
+// probeClient is the HTTP client of the install and change probes. The read key travels in a header, so, like
+// NewSharedTransport, it never goes through a proxy named by HTTP_PROXY or HTTPS_PROXY (a recorder bound to a LAN
+// address or a host name is not loopback, so the default client would hand the key to that proxy), and a redirect is
+// never followed (the default client forwards the key header to wherever the redirect points). A redirect is an
+// answer that is not 200 or 401, so the probe fails.
+func probeClient() *http.Client {
+	return &http.Client{
+		Timeout:       3 * time.Second,
+		Transport:     &http.Transport{Proxy: nil, DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
 
 func probeOnce(c *http.Client, url, key string) error {
@@ -120,7 +136,7 @@ func probeOnce(c *http.Client, url, key string) error {
 // read key, so the elevated helper can use it after an update (see AliveProber).
 func (OSEnv) ProbeAlive(host string, port int) error {
 	url := fmt.Sprintf("http://%s/status", net.JoinHostPort(host, strconv.Itoa(port)))
-	c := &http.Client{Timeout: 3 * time.Second}
+	c := probeClient()
 	var last error
 	for i := 0; i < 8; i++ { // the service may need a moment to open the port
 		req, _ := http.NewRequest(http.MethodGet, url, nil)
@@ -133,7 +149,7 @@ func (OSEnv) ProbeAlive(host string, port int) error {
 			err = fmt.Errorf("answered %d without a key", resp.StatusCode)
 		}
 		last = err
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(probeRetryPause)
 	}
 	return last
 }

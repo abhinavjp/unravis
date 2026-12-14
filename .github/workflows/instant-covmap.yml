@@ -27,8 +27,6 @@ concurrency:
 
 env:
   CGO_ENABLED: "0"
-  # The two tests the pull request gate skips because they hang on Linux (see fast-gate.yml).
-  SKIP_TESTS: '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$'
 
 jobs:
   build:
@@ -55,7 +53,7 @@ jobs:
           node-version: '22.23.5'
 
       - name: Build this shard of the map
-        run: node tools/instant/covmap/build.mjs --shard ${{ matrix.shard }}/4 --jobs 2 --skip "$SKIP_TESTS" --out "map-part-${{ matrix.shard }}.json"
+        run: node tools/instant/covmap/build.mjs --shard ${{ matrix.shard }}/4 --jobs 2 --out "map-part-${{ matrix.shard }}.json"
 
       - name: Upload the part
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -128,7 +126,7 @@ jobs:
       - name: Mutation recall against every test package
         env:
           SAMPLES: ${{ inputs.samples || '2' }}
-        run: node tools/instant/covmap/recall.mjs --map "$RUNNER_TEMP/covmap/covmap.json" --samples "$SAMPLES" --seed ${{ matrix.seed }} --oracle all --jobs 2 --skip "$SKIP_TESTS" --out recall-${{ matrix.seed }}.json
+        run: node tools/instant/covmap/recall.mjs --map "$RUNNER_TEMP/covmap/covmap.json" --samples "$SAMPLES" --seed ${{ matrix.seed }} --oracle all --jobs 2 --out recall-${{ matrix.seed }}.json
 
       - name: Upload the recall result
         if: ${{ always() }}
