@@ -165,6 +165,7 @@ func TestPlanWithNoProfileLinksWritesOnlyTheStartMenuAndQuitLinksInMachineScope(
 }
 
 func TestPlanWithNoProfileLinksWritesNoLinkUnderTheProfileInUserScope(t *testing.T) {
+	requireWindows(t, "a link inside the person's profile is found by a Windows folder compare (backslashes, any case)")
 	e := newEnv(t, "1.2.0")
 	e.r.NoProfileLinks = true
 	// Desktop, Startup and the Start-menu Programs folder are gone, so a stray MkdirAll would show.

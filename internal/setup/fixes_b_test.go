@@ -184,6 +184,7 @@ func TestMachineInstallTakesOverItsOwnEarlierFolder(t *testing.T) {
 }
 
 func TestMachineInstallRefusesAFolderInsideAProfile(t *testing.T) {
+	requireWindows(t, "a folder inside a profile is found by a Windows folder compare (backslashes, any case)")
 	e := newEnv(t, "1.2.0")
 	for _, loc := range []string{
 		filepath.Join(e.dirs.UserProfile, "Tools", "Unravis"),
@@ -315,6 +316,7 @@ func (a aliasPaths) Canonical(p string) (string, error) {
 }
 
 func TestAnAliasIntoASystemFolderIsRefused(t *testing.T) {
+	requireWindows(t, "the Windows folder and the profile are found by a Windows folder compare (backslashes, any case)")
 	e := newEnv(t, "1.2.0")
 	short := filepath.Join(e.dirs.UserProfile, "WINDOW~1", "Unravis") // an 8.3 name that resolves into the Windows folder
 	alias := aliasPaths{m: map[string]string{strings.ToLower(short): filepath.Join(e.dirs.Windows, "System32", "Unravis")}}
@@ -382,6 +384,7 @@ func readKeyOpts(e *testEnv, file string) Options {
 
 func TestReadKeyFileThatExistsIsNotReplaced(t *testing.T) {
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	f := filepath.Join(e.dirs.UserProfile, "Desktop", "key.txt")
 	writeFile(t, f, "the person's own file")
 	o := readKeyOpts(e, f)
@@ -398,6 +401,7 @@ func TestReadKeyFileThatExistsIsNotReplaced(t *testing.T) {
 
 func TestReadKeyFileIsMadeWithItsListAndRolledBack(t *testing.T) {
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	f := filepath.Join(e.dirs.UserProfile, "Desktop", "key.txt")
 	o := readKeyOpts(e, f)
 	e.mustRun(OpInstall, o, UninstallOptions{})

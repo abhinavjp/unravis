@@ -145,6 +145,7 @@ func TestWriteProfileLinksReplacesOurOlderLink(t *testing.T) {
 }
 
 func TestWriteProfileLinksUserScopeAlsoWritesStartMenuAndQuit(t *testing.T) {
+	requireWindows(t, "a link inside the person's profile is found by a Windows folder compare (backslashes, any case)")
 	e := newEnv(t, "1.0.0")
 	l := userLayout(e)
 	if err := e.r.WriteProfileLinks(l, false, nil); err != nil {
