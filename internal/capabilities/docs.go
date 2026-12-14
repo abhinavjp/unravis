@@ -326,6 +326,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 20 episodes named", "at most 100 rules, 100 markers, 50 hosts and 50 gaps (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"event records, payloads, series points and selectors, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key, or a busy case (the reason is said in plain words)"},
 	},
+	"discover_scan": {
+		Summary: "Look at the computer the app runs on for the log files and sources Unravis can read (IIS and HTTP.sys logs, event channels, application logs, Redis, MongoDB, SQL error logs, web and host files), as the Find on this PC screen does, and say for each what was found and whether it can be read, and why not (needs administrator, could not open, empty, wrong format). It waits up to 60 seconds, reads the result and forgets the scan. Answers: why was this log not read, is Redis or IIS on this PC and where does Unravis stand with it. Nothing is imported or changed.",
+		Needs:   []string{"app"},
+		Example: `{}`,
+		Limits:  []string{"one scan at a time and 3 in ten minutes (a scan reads file metadata)", "at most 200 findings and 100 gaps", "waits at most 60 seconds, then cancels and says the lists may be partial"},
+		Refuses: []string{"folder paths and machine names (the app never puts them in a scan answer), importing what a scan found, scanning another computer, a scan while one runs in the app window"},
+	},
 	"hosts_list": {
 		Summary: "List the host map (hosts.json) as the Host map screen shows it: each host's label, role (iis, sql, mongo, app), time zone, logical cores and runtime, and how many aliases it has. A wrong time zone or a missing alias is the usual reason two sources do not line up. Read only: the map is edited on the screen.",
 		Needs:   []string{"app", "cases"},
@@ -755,6 +762,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis cases resource <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
 		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 20 --episode spans", "at most 100 rules and 100 markers"},
 		Refuses: []string{"event records, series points, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"sources scan": {
+		Needs:   []string{"app"},
+		Example: "unravis sources scan -o json",
+		Limits:  []string{"one scan at a time and 3 in ten minutes", "waits at most 60 seconds", "at most 200 findings and 100 gaps"},
+		Refuses: []string{"folder paths, machine names, importing what the scan found, scanning another computer"},
 	},
 	"hosts list": {
 		Needs:   []string{"cases"},

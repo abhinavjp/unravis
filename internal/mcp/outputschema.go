@@ -160,7 +160,8 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "window": jsonType("object"), "partial": jsonType("boolean"), "hosts": jsonType("array"), "rules": jsonType("array"), "markers": jsonType("array"),
 		"episodes": jsonType("array"), "gaps": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
-	"hosts_list": {"count": jsonType("integer"), "hosts": jsonType("array"), "note": jsonType("string")},
+	"discover_scan": {"supported": jsonType("boolean"), "state": jsonType("string"), "complete": jsonType("boolean"), "elevated": jsonType("boolean"), "host": jsonType("string"), "findings": jsonType("array"), "gaps": jsonType("array"), "progress": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string")},
+	"hosts_list":    {"count": jsonType("integer"), "hosts": jsonType("array"), "note": jsonType("string")},
 	"cases_health": {
 		"id": jsonType("string"), "view": jsonType("string"), "runs": jsonType("array"), "verify": jsonType("object", "null"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},

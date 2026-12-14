@@ -389,6 +389,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.casesResource(ctx, raw)
 	case "hosts_list":
 		return b.hostsList(ctx, raw)
+	case "discover_scan":
+		return b.discoverScan(ctx, raw)
 	case "cases_health":
 		return b.casesHealth(ctx, raw)
 	case "ops_blackbox":

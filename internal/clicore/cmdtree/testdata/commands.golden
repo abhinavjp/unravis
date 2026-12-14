@@ -105,6 +105,7 @@ unravis sources ai-readable |
 unravis sources coverage | --end string, --start string
 unravis sources import-list | --file string, --yes bool
 unravis sources list | 
+unravis sources scan | 
 unravis sources show | 
 unravis sources | 
 unravis update check | 

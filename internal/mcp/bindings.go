@@ -211,6 +211,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"sourceNotes": array(of(LaneSourceNote{})), "warnings": array(stringSchema())}
 	case "cases_resource":
 		return map[string]any{"hosts": array(of(ResourceHost{})), "rules": array(of(ResourceRule{})), "markers": array(of(ResourceMarker{})), "episodes": array(of(ResourceEpisode{})), "gaps": array(stringSchema())}
+	case "discover_scan":
+		return map[string]any{"findings": array(of(DiscoverFinding{})), "gaps": array(of(DiscoverGap{})), "progress": array(map[string]any{"type": "object", "properties": map[string]any{"detector": stringSchema(), "state": stringSchema()}})}
 	case "hosts_list":
 		return map[string]any{"hosts": array(of(HostMapEntry{}))}
 	case "cases_health":

@@ -83,6 +83,7 @@ operation sources.aireadable.unmark | Take the AI-readable mark away from one sa
 operation sources.coverage | Read how complete one connected audit source is for a window of at most 31 days: per kind and day, how many...
 operation sources.import | Save many audit sources at once as links to connections that are already saved in the app (apply false is a...
 operation sources.list | Cached, no query.
+operation sources.scan | Live query.
 operation sources.show | Read what one connected audit source holds, through the app's own source routes: documents and the newest o...
 operation update.check | Ask the signed release feed now whether a newer Unravis exists, as the Check for updates button does: one r...
 operation update.status | Is this Unravis behind the newest release? The last known answer of the Updates panel: the version it runs,...
@@ -236,6 +237,7 @@ schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd
 schema sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
 schema sources.list | e5bbabbdb5308b8c92efae70ec5b2a77d8c8c3acebde9fc293d038ce96a787b1
+schema sources.scan | e4d0b2296ca87f175542c99a6becaa84b52af5888cb9f58a07a90c5ec3ae70e5
 schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 schema update.check | ef4d1d7e846a64f69b97197ff0989f56ecefbd55e1163b0f3789e797d4174dfb
 schema update.status | 32518024170619b5001a5421b45975aa1396c3f72fbf7efb9f1a7f481f5d7cc6
@@ -284,6 +286,7 @@ matrix cases.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny to
 matrix cases.timeline | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.resource | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix hosts.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.scan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.health | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.verify | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix update.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -452,6 +455,7 @@ command sources.aireadable.unmark | unravis sources ai-readable unmark
 command sources.coverage | unravis sources coverage
 command sources.import | unravis sources import-list
 command sources.list | unravis sources list
+command sources.scan | unravis sources scan
 command sources.show | unravis sources show
 command update.check | unravis update check
 command update.status | unravis update status
