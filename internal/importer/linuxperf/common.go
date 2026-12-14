@@ -46,10 +46,11 @@
 //
 // Host: the file is for one host. The user must pick it (no host refuses the
 // file, unknown-host). A host name in the file (the sadf hostname column, the
-// pidstat banner) is mapped as win-counters maps a counter path: with a host
-// map it is the only mapping and an unknown name refuses the file; without one
-// the picked host stands for exactly one name (any letter case) and a second name
-// refuses the file. Names go to Report.ObservedHosts only. vmstat has none.
+// pidstat banner) is mapped through importer.HostFiler: a listed name, or a full
+// name whose first label is listed, maps to that host; on the explicit import an
+// unlisted name goes under the picked host, for one machine only (a second name
+// refuses the file); discovery refuses an unlisted name. Names go to
+// Report.ObservedHosts only. vmstat has none.
 //
 // Privacy: events carry a metric word from a fixed list, numbers and, for
 // pidstat, a process label and a process id. A process label is the executable

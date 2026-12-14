@@ -22,11 +22,10 @@ const (
 
 // cultureState carries the date order across the rows of one CSV file.
 type cultureState struct {
-	order     dateOrder // confirmed by a row with a day above 12; unknown until then
-	ambiguous bool      // an earlier row had both leading fields at 12 or less
-	readMF    bool      // an ambiguous row was read month first (a slash date)
-	readDF    bool      // an ambiguous row was read day first (a dot or hyphen date)
-	mixed     bool      // the confirmed order differs from the one an earlier ambiguous row was read in
+	order  dateOrder // confirmed by a row with a day above 12; unknown until then
+	readMF bool      // an ambiguous row was read month first (a slash date)
+	readDF bool      // an ambiguous row was read day first (a dot or hyphen date)
+	mixed  bool      // the confirmed order differs from the one an earlier ambiguous row was read in
 }
 
 // cultureTime is the CSV timestamp as DateTime.ToString() writes it in the
@@ -84,7 +83,6 @@ func parseCSVTime(s string, loc *time.Location, st *cultureState) (time.Time, im
 		default:
 			dayFirst := st.order == orderDayFirst
 			if st.order == orderUnknown {
-				st.ambiguous = true
 				dayFirst = sep1 != "/" // slash dates are read month first, dot and hyphen dates day first
 			}
 			if dayFirst {
