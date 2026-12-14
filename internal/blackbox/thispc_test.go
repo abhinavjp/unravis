@@ -653,3 +653,20 @@ func TestRepairServiceOpsNeedAdminGuardAndFixedArgs(t *testing.T) {
 		})
 	}
 }
+
+// WO06-F01: a recorder bound to one address answers only on that address, so LocalURL must not send a reader to 127.0.0.1.
+func TestLocalURLFollowsTheBindAddress(t *testing.T) {
+	for _, c := range []struct{ bind, want string }{
+		{"", "http://127.0.0.1:7801"},
+		{"0.0.0.0", "http://127.0.0.1:7801"},
+		{"::", "http://127.0.0.1:7801"},
+		{"127.0.0.1", "http://127.0.0.1:7801"},
+		{"10.1.2.3", "http://10.1.2.3:7801"},
+		{"fe80::1", "http://[fe80::1]:7801"},
+	} {
+		f := LocalFound{Installed: true, Port: 7801, Bind: c.bind}
+		if got := f.LocalURL(); got != c.want {
+			t.Errorf("bind %q: LocalURL = %q, want %q", c.bind, got, c.want)
+		}
+	}
+}

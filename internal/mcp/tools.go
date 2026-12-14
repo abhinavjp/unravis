@@ -369,6 +369,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.serversBrowse(ctx, raw)
 	case "servers_plan":
 		return b.serversPlan(ctx, raw)
+	case "servers_check":
+		return b.serversCheck(ctx, raw)
 	case "audit_get_source_coverage":
 		return b.sourceCoverage(ctx, raw)
 	case "cases_list":
@@ -377,6 +379,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.casesShow(ctx, raw)
 	case "cases_lanes":
 		return b.casesLanes(ctx, raw)
+	case "update_status":
+		return b.updateStatus(ctx, raw)
 	case "audit_get_call_trace":
 		return b.auditGetCallTrace(ctx, raw)
 	case "cases_timeline":

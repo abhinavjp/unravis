@@ -197,12 +197,12 @@ GET /api/redis-connections	cli	connections.list
 POST /api/redis-connections	ui-only	connection credential
 DELETE /api/redis-connections/{id}	ui-only	connection credential, forgetting is window only (the command line only plans it)
 POST /api/ui/presence	ui-only	ui presence
-POST /api/update-check	planned	OPS-04
+POST /api/update-check	cli	update.check
 POST /api/update/download	planned	OPS-07
 POST /api/update/install	planned	OPS-07
 POST /api/update/result/dismiss	planned	OPS-07
 PUT /api/update/settings	planned	OPS-15
-GET /api/update/status	planned	OPS-04
+GET /api/update/status	cli	update.status
 GET /api/version	cli	version
 GET /launch	ui-only	window or tray only
 GET /launch.css	ui-only	window or tray only
@@ -211,7 +211,7 @@ GET /api/session-proof	ui-only	window or tray only
 DELETE /api/servers/{id}	ui-only	window only, saved server and its secret
 DELETE /api/servers/{id}/pulls/{job}	cli	servers.pull.discard
 GET /api/servers	cli	servers.list
-GET /api/servers/audit/verify	ui-only	window only, checks the audit chain
+GET /api/servers/audit/verify	cli	servers.audit.verify
 GET /api/servers/{id}/pulls	cli	servers.pulls
 GET /api/servers/{id}/pulls/{job}	cli	servers.pull.status
 GET /api/servers/{id}/pulls/{job}/files/{name}	ui-only	window only, hands one pulled file to the case import; a file can be 512 MiB and the command line answer is capped at 16 MiB, so fetching a file to disk is a remainder of BL-955 (the pulled files are already scrubbed and listed by servers pull-status)
@@ -224,7 +224,7 @@ GET /api/servers/{id}/blackbox/config-history	ui-only	window only, holds a secre
 POST /api/servers/{id}/plan	cli	servers.plan
 POST /api/servers/{id}/pulls	cli	servers.pull
 POST /api/servers/{id}/replace-key	ui-only	window only, host key replacement
-POST /api/servers/{id}/test	ui-only	holds a secret
+POST /api/servers/{id}/test	cli	servers.test
 POST /api/servers/{id}/sources	ui-only	holds a secret
 POST /api/servers/{id}/machines	ui-only	holds a secret
 PUT /api/servers/{id}/secret	ui-only	holds a secret

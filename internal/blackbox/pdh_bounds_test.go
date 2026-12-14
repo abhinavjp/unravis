@@ -341,3 +341,47 @@ func TestRefreshKeepsUnchangedHandles(t *testing.T) {
 		t.Fatalf("events = %v, want one remove, one add, one priming collect", rig.events)
 	}
 }
+
+// WO05-F03: the size call and the fill call each list the instances afresh. A process that starts between them makes the fill
+// answer PDH_MORE_DATA; the expansion asks again instead of failing, and still gives up after pdhExpandTries rounds.
+func TestExpandWildCardAsksAgainWhenTheListGrows(t *testing.T) {
+	sExp := pdhExpandCall
+	t.Cleanup(func() { pdhExpandCall = sExp })
+	lists := [][]string{
+		{`\Process(a)\ID Process`},                           // what the first size call sees
+		{`\Process(a)\ID Process`, `\Process(b)\ID Process`}, // a process started before the fill
+	}
+	calls := 0
+	pdhExpandCall = func(pattern *uint16, buf *uint16, size *uint32) uintptr {
+		calls++
+		list := lists[0]
+		if calls > 1 {
+			list = lists[1]
+		}
+		return fillExpandBuf(list, buf, size)
+	}
+	got, err := expandWildCard(`\Process(*)\ID Process`)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %q, err %v; want both instances after asking again", got, err)
+	}
+	if calls != 4 {
+		t.Errorf("native calls = %d, want 4 (size, fill that was too small, size, fill)", calls)
+	}
+
+	// A list that grows on every call ends with an error after pdhExpandTries rounds, never a loop.
+	calls = 0
+	pdhExpandCall = func(pattern *uint16, buf *uint16, size *uint32) uintptr {
+		calls++
+		paths := make([]string, calls)
+		for i := range paths {
+			paths[i] = fmt.Sprintf(`\Process(p%d)\ID Process`, i)
+		}
+		return fillExpandBuf(paths, buf, size)
+	}
+	if _, err := expandWildCard(`\Process(*)\ID Process`); err == nil {
+		t.Fatal("a list that always grows: want an error")
+	}
+	if calls != 2*pdhExpandTries {
+		t.Errorf("native calls = %d, want %d", calls, 2*pdhExpandTries)
+	}
+}

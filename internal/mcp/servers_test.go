@@ -114,6 +114,12 @@ func (f *srvFake) serve(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/servers/" + srvTestID + "/plan":
 		files := f.files()
 		out = map[string]any{"kind": "iis", "dir": f.text + `C:\inetpub\logs`, "files": files, "skipped": []any{map[string]any{"name": f.text + "old.log", "reason": f.text + "older than the time range"}}, "bytes": 303, "problem": f.problm} // winok: opaque text for a fake route
+	case "POST /api/servers/" + srvTestID + "/test":
+		out = map[string]any{"host": map[string]any{"os": "linux", "description": f.text + "Linux 5.15.0", "clockOffset": int64(1500 * time.Millisecond)}, "machine": "",
+			"folders":  []any{map[string]any{"kind": "iis", "path": "PLANTED-PATH", "ok": true, "files": 12}, map[string]any{"kind": "blackbox", "path": "PLANTED-PATH2", "ok": false, "files": 0, "error": "PLANTED-DRIVER open /root/x: permission denied"}},
+			"blackbox": map[string]any{"ok": true, "status": map[string]any{"state": "recording", "version": "1.2.3", "host": "PLANTED-HOSTNAME", "name": "PLANTED-NAME", "run": "r1", "samples": 40, "files": 3, "gaps": 0, "lastSample": "2026-12-01T10:00:00Z", "writeOK": true, "manifestOK": true, "freePercent": 55.5}}}
+	case "GET /api/servers/audit/verify":
+		out = map[string]any{"ok": false, "records": 9, "firstBadLine": 4}
 	default:
 		w.WriteHeader(404)
 		return
@@ -159,18 +165,19 @@ func TestSrvPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 		op   srvOp
 		id   string
 		want string
-	}{{srvOpList, "", "/api/servers"}, {srvOpBrowse, srvTestID, "/api/servers/" + srvTestID + "/browse"}, {srvOpPlan, srvTestID, "/api/servers/" + srvTestID + "/plan"}} {
+	}{{srvOpList, "", "/api/servers"}, {srvOpBrowse, srvTestID, "/api/servers/" + srvTestID + "/browse"}, {srvOpPlan, srvTestID, "/api/servers/" + srvTestID + "/plan"},
+		{srvOpTest, srvTestID, "/api/servers/" + srvTestID + "/test"}, {srvOpAuditVerify, "", "/api/servers/audit/verify"}} {
 		if got, err := srvPath(tc.op, tc.id); err != nil || got != tc.want {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(srvOps) != 3 {
-		t.Errorf("the table has %d operations, want 3", len(srvOps))
+	if len(srvOps) != 5 {
+		t.Errorf("the table has %d operations, want 5", len(srvOps))
 	}
 	for _, tc := range []struct {
 		op srvOp
 		id string
-	}{{0, ""}, {0, srvTestID}, {4, srvTestID}, {-1, ""}, {srvOpList, srvTestID}, {srvOpBrowse, ""}, {srvOpPlan, ""}} {
+	}{{0, ""}, {0, srvTestID}, {7, srvTestID}, {-1, ""}, {srvOpList, srvTestID}, {srvOpBrowse, ""}, {srvOpPlan, ""}, {srvOpTest, ""}, {srvOpAuditVerify, srvTestID}, {6, srvTestID}} {
 		if got, err := srvPath(tc.op, tc.id); err == nil {
 			t.Errorf("op %d id %q built %q", tc.op, tc.id, got)
 		}

@@ -127,7 +127,7 @@ func TestServersReadRowsAreForThePersonOnly(t *testing.T) {
 			continue
 		}
 		found++
-		if !map[string]bool{"servers.list": true, "servers.browse": true, "servers.plan": true,
+		if !map[string]bool{"servers.list": true, "servers.browse": true, "servers.plan": true, "servers.test": true, "servers.audit.verify": true,
 			"servers.pull": true, "servers.pulls": true, "servers.pull.status": true, "servers.pull.discard": true}[r.Op] {
 			t.Errorf("%s: only the three reads and the four pull operations may be open to the command line", r.Op)
 		}
@@ -143,8 +143,8 @@ func TestServersReadRowsAreForThePersonOnly(t *testing.T) {
 			t.Errorf("%s names the tool %s: the Servers tools are not in the ten-tool catalog", r.Op, r.Tool)
 		}
 	}
-	if found != 7 {
-		t.Errorf("%d Servers rows, want 7", found)
+	if found != 9 {
+		t.Errorf("%d Servers rows, want 9", found)
 	}
 }
 
@@ -333,7 +333,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.diagnostics", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "audit.daily", "audit.hourgrid", "audit.endpointdaily", "audit.operations", "audit.stallminutes", "cases.lanes", "call.trace", "cases.tracing", "cases.suspects", "cases.timeline", "cases.health", "cases.verify", "cases.resource", "hosts.list", "sources.scan"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.diagnostics", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "servers.test", "servers.audit.verify", "update.status", "update.check", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "audit.daily", "audit.hourgrid", "audit.endpointdaily", "audit.operations", "audit.stallminutes", "cases.lanes", "call.trace", "cases.tracing", "cases.suspects", "cases.timeline", "cases.health", "cases.verify", "cases.resource", "hosts.list", "sources.scan"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {
