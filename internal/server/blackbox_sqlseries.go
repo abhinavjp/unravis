@@ -49,6 +49,7 @@ type bbSeriesSQL struct {
 	Missing     int  `json:"missing"`
 	Dropped     int  `json:"dropped"`
 	Corrupt     int  `json:"corrupt"`
+	NotServed   int  `json:"notServed,omitempty"` // lines skipped on purpose (bbsql.NotServedKinds: query text), never damage
 	Torn        int  `json:"torn"`
 	Truncated   int  `json:"truncated"` // samples the service cut at its row cap
 	Locked      bool `json:"locked,omitempty"`
@@ -63,7 +64,7 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 		return nil
 	}
 	r := in.Report
-	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, Torn: r.Torn,
+	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, NotServed: r.NotServed, Torn: r.Torn,
 		Locked: r.Locked, Unsupported: r.Unsupported, Limited: r.Limited, Newer: r.Newer, Failed: in.Failed}
 	for _, s := range in.Samples {
 		if s.Truncated {
