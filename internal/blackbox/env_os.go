@@ -87,10 +87,13 @@ func (OSEnv) ProbeStatus(host string, port int, key string) error {
 		if last == nil {
 			return nil
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(probeRetryPause)
 	}
 	return last
 }
+
+// probeRetryPause is the wait between probe tries; a test shortens it.
+var probeRetryPause = 500 * time.Millisecond
 
 // probeClient is the HTTP client of the install and change probes. The read key travels in a header, so, like
 // NewSharedTransport, it never goes through a proxy named by HTTP_PROXY or HTTPS_PROXY (a recorder bound to a LAN
@@ -146,7 +149,7 @@ func (OSEnv) ProbeAlive(host string, port int) error {
 			err = fmt.Errorf("answered %d without a key", resp.StatusCode)
 		}
 		last = err
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(probeRetryPause)
 	}
 	return last
 }
