@@ -23,6 +23,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"net"
 	"regexp"
 	"strconv"
 	"strings"
@@ -624,6 +625,22 @@ func epochMs(ms float64) (time.Time, importer.Reason) {
 // Report.Observe when the user picked no host, and is never stored or put in an error.
 type hostResolver struct {
 	cache map[string]string
+	filer *importer.HostFiler // the picked-host rule; made on first use, one per parse
+	// members is set for the exports that name several servers in one file
+	// (mongostat --discover, currentOp of a replica set): with a pick, a listed
+	// member is filed under its own label instead of refusing the file.
+	members bool
+}
+
+// loopback reports a seed name for the machine the export ran on ("localhost",
+// "127.0.0.1", "::1"), with its port already cut.
+func loopback(name string) bool {
+	k := importer.HostKey(name)
+	if k == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(k)
+	return ip != nil && ip.IsLoopback()
 }
 
 // stripPort cuts ":27017" from "name:27017"; an IPv6 literal in brackets keeps its form.
@@ -671,12 +688,7 @@ func (h *hostResolver) resolve(raw string, opts importer.Options, rep *importer.
 
 func (h *hostResolver) lookup(name string, opts importer.Options, rep *importer.Report) (string, error) {
 	if opts.Host != nil {
-		if opts.Hosts != nil {
-			if hh, ok := opts.Hosts(name); ok && hh.Label != "" && hh.Label != opts.Host.Label {
-				return "", importer.ErrUnknownHost
-			}
-		}
-		return opts.Host.Label, nil
+		return h.pickedLabel(name, opts)
 	}
 	if err := rep.Observe(name); err != nil {
 		return "", err
@@ -691,10 +703,50 @@ func (h *hostResolver) lookup(name string, opts importer.Options, rep *importer.
 	return hh.Label, nil
 }
 
-// hint returns the host hint for a file-stated name (the picked host, else the map).
+// pickedLabel files a name stated in a file the user picked a host for. A loopback seed
+// name ("localhost:27017") is the picked host itself. Every other name goes through
+// importer.HostFiler, so one file never merges several machines under the picked label:
+// a listed name takes its own label, and the pick covers exactly one unlisted name; a
+// second distinct unlisted name, or an unlisted name next to the picked host's own
+// listed name, refuses the file. Unlike HostFiler's default, one unlisted name is
+// accepted on discovery too, as before (the server's own name in its own export).
+// The single-server exports (serverStatus, profile) also refuse a name the host list
+// files under another label: their file is one server's, so the pick is wrong.
+func (h *hostResolver) pickedLabel(name string, opts importer.Options) (string, error) {
+	if loopback(name) {
+		return opts.Host.Label, nil
+	}
+	if !h.members {
+		if hh, ok := opts.LookupHost(name); ok && hh.Label != opts.Host.Label {
+			return "", importer.ErrUnknownHost
+		}
+	}
+	if h.filer == nil {
+		o := opts
+		o.AllowUnlistedHost = true
+		h.filer = importer.NewHostFiler(o)
+	}
+	hh, err := h.filer.File(name)
+	if err != nil {
+		if h.members {
+			return "", importer.ErrUnlistedHosts
+		}
+		return "", err
+	}
+	return hh.Label, nil
+}
+
+// hintFor returns the host hint for a file-stated name: with a pick, a member the host
+// list files under another label takes its own hint (its own time zone), every other
+// name the picked host's; without a pick, whatever the host map holds for it.
 func hintFor(name string, opts importer.Options) (importer.HostHint, bool) {
 	name = stripPort(name)
 	if opts.Host != nil {
+		if plainName(name) && !loopback(name) {
+			if hh, ok := opts.LookupHost(name); ok && hh.Label != opts.Host.Label {
+				return hh, true
+			}
+		}
 		return *opts.Host, true
 	}
 	if opts.Hosts != nil && plainName(name) {
