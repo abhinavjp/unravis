@@ -544,6 +544,11 @@ export class ServersFlow {
     }
   }
 
+  /** Drops any plan read still running for a row, so its answer is not written over a newer choice. */
+  private dropPlanRead(key: string): void {
+    this.planSeq.set(key, (this.planSeq.get(key) ?? 0) + 1);
+  }
+
   async setRange(key: string, range: RangeChoice): Promise<void> {
     const row = this.rows[key];
     if (!row) return;
@@ -554,6 +559,7 @@ export class ServersFlow {
   async setAllRanges(range: RangeChoice): Promise<void> {
     for (const { key } of this.targets) {
       const row = this.rows[key];
+      this.dropPlanRead(key);
       row.range = range;
       row.state = 'idle';
       row.plan = null;

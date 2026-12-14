@@ -1019,3 +1019,36 @@ test('a plan answer that comes back after a newer range was chosen is dropped (W
   assert.equal(flow.rows[key].state, 'ok');
   assert.equal(flow.rows[key].on, true);
 });
+
+test('one range for all servers drops a single-row plan read still running (WO32 review)', async () => {
+  const pending = [];
+  const tick = () => new Promise((r) => setImmediate(r));
+  const flow = makeFlow({ plan: (_id, body) => new Promise((resolve) => pending.push({ body, resolve })) });
+  flow.server = savedServer();
+  const a = 'web-1|iis|D:\\Logs', b = 'db-1|iis|D:\\Logs';
+  flow.targets = [
+    { key: a, machine: 'web-1', kind: 'iis', pullKind: 'iis', label: 'IIS logs', dir: 'D:\\Logs' },
+    { key: b, machine: 'db-1', kind: 'iis', pullKind: 'iis', label: 'IIS logs', dir: 'D:\\Logs' }
+  ];
+  flow.rows[a] = { on: true, range: '72', state: 'ok', plan: null };
+  flow.rows[b] = { on: true, range: '72', state: 'ok', plan: null };
+  flow.step = 'has';
+  const plan = (name) => ({ kind: 'iis', dir: 'D:\\Logs', files: [{ name, size: 1, mtime: '' }], skipped: [], bytes: 1 });
+  const single = flow.setRange(b, '24');
+  const all = flow.setAllRanges('168');
+  assert.deepEqual(pending.map((p) => [p.body.sinceHours]), [[24], [168]]);
+  const dayPlan = plan('day.log');
+  pending[0].resolve(dayPlan);
+  await single;
+  await tick();
+  pending[1].resolve(plan('a-week.log'));
+  await tick();
+  assert.equal(pending.length, 3, 'a 168-hour read is made for B');
+  assert.equal(pending[2].body.sinceHours, 168);
+  const weekPlan = plan('b-week.log');
+  pending[2].resolve(weekPlan);
+  await all;
+  assert.equal(flow.rows[b].range, '168');
+  assert.equal(flow.rows[b].plan, weekPlan);
+  assert.equal(flow.rows[b].state, 'ok');
+});
