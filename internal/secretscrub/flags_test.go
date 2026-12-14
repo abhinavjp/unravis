@@ -301,13 +301,35 @@ func TestMaskFlagsAttachedShortOptions(t *testing.T) {
 		{`mongodump -u u -phunter2`, `mongodump -u u -p[hidden]`},
 		{`docker login -u u -phunter2 reg`, `docker login -u u -p[hidden] reg`},
 		{`ldapsearch -x -D cn=a -whunter2 -b dc=x`, `ldapsearch -x -D cn=a -w[hidden] -b dc=x`},
+		// The wrapper's own password stays masked when it also runs a program, before or after other options.
+		{`sshpass -e -phunter2 ssh -p2222 h`, `sshpass -e -p[hidden] ssh -p2222 h`},
+		{`sshpass -p hunter2 ssh -p 2222 h`, `sshpass -p [hidden] ssh -p 2222 h`},
+		{`sshpass -f pw -phunter2 ssh h`, `sshpass -f pw -p[hidden] ssh h`},
+		{`psexec \\h1,h2 -u bob -p hunter2 cmd`, `psexec \\h1,h2 -u bob -p [hidden] cmd`},
+		{`psexec @hosts.txt -u bob -phunter2 cmd`, `psexec @hosts.txt -u bob -p[hidden] cmd`},
+		{`sshpass -p hunter2 mysql -uroot -phunter3`, `sshpass -p [hidden] mysql -uroot -p[hidden]`},
+		{`docker run --name mongo img mongosh -u u -phunter2`, `docker run --name mongo img mongosh -u u -p[hidden]`},
+		// More database and LDAP tools.
+		{`mysqlimport -uroot -phunter2 db f.csv`, `mysqlimport -uroot -p[hidden] db f.csv`},
+		{`mysqlcheck -uroot -phunter2 --all-databases`, `mysqlcheck -uroot -p[hidden] --all-databases`},
+		{`mariadb-admin.exe -uroot -phunter2 status`, `mariadb-admin.exe -uroot -p[hidden] status`},
+		{`mongofiles -u u -p hunter2 list`, `mongofiles -u u -p [hidden] list`},
+		{`mongostat -u u -phunter2`, `mongostat -u u -p[hidden]`},
+		{`ldapcompare -x -D cn=a -w hunter2 cn=b uid:x`, `ldapcompare -x -D cn=a -w [hidden] cn=b uid:x`},
+		{`ldapmodrdn -x -D cn=a -whunter2 cn=b cn=c`, `ldapmodrdn -x -D cn=a -w[hidden] cn=b cn=c`},
+		{`ldappasswd -x -D cn=a -w hunter1 -a hunter2 -s hunter3 uid=b`, `ldappasswd -x -D cn=a -w [hidden] -a [hidden] -s [hidden] uid=b`},
+		{`ldappasswd -x -ahunter2 -shunter3 uid=b`, `ldappasswd -x -a[hidden] -s[hidden] uid=b`},
 	} {
 		if got := Mask(tc.in, rm); got != tc.want {
 			t.Errorf("\n in: %s\ngot: %s\nwant: %s", tc.in, got, tc.want)
 		}
 	}
-	// A port attached to "-p" stays where no tool reads "-p" as a password.
-	for _, in := range []string{`ssh -p2222 host`, `psql -p5432 -h x`, `docker run -p80:80 img`, `ldapsearch -W -x`} {
+	// A port attached to "-p" stays where no tool reads "-p" as a password: also the program that sshpass or psexec runs, and a
+	// container named after a tool.
+	for _, in := range []string{`ssh -p2222 host`, `psql -p5432 -h x`, `docker run -p80:80 img`, `ldapsearch -W -x`,
+		`sshpass -e ssh -p2222 h`, `sshpass -f pw rsync -prv -e "ssh -p2222" a b`, `sshpass -e /usr/bin/ssh -p2222 h`,
+		`sshpass -d 3 cp -pr a b`, `sshpass -e ps -p1234`, `psexec \\srv -u bob -s ping -p2 x`,
+		`docker run --name mongo -p27017:27017 img`, `docker run --name=mongo -p27017:27017 img`} {
 		if got := Mask(in, rm); got != in {
 			t.Errorf("changed %q to %q", in, got)
 		}

@@ -12,25 +12,29 @@ import "strings"
 
 // tool kinds, as bits of a line's mask.
 const (
-	toolSQLServer = 1 << iota // sqlcmd, osql, bcp: -P password
-	toolMySQL                 // mysql, mysqldump, mysqladmin, mariadb: -ppassword (attached)
-	toolRedis                 // redis-cli: -a password
-	toolMongo                 // mongo, mongosh, mongodump, mongorestore, mongoexport, mongoimport: -p password
-	toolCurl                  // curl: -u user:password
-	toolPwdP                  // sshpass, psexec: -p password
-	toolLDAP                  // ldapsearch and the other ldap tools: -w password
-	toolSchtasks              // schtasks: /RP password
-	toolSecure                // ConvertTo-SecureString: -String is the secret
-	toolRegistry              // docker, podman, nerdctl, helm, az: "login -p password"
+	toolSQLServer  = 1 << iota // sqlcmd, osql, bcp: -P password
+	toolMySQL                  // mysql, mysqldump, mysqladmin, mysqlimport, mariadb, ...: -ppassword (attached)
+	toolRedis                  // redis-cli: -a password
+	toolMongo                  // mongo, mongosh, mongodump, mongorestore, mongoexport, mongoimport, mongofiles, ...: -p password
+	toolCurl                   // curl: -u user:password
+	toolPwdP                   // sshpass, psexec: -p password (until the program they run)
+	toolLDAP                   // ldapsearch and the other ldap tools: -w password
+	toolLDAPPasswd             // ldappasswd: -a old password, -s new password
+	toolSchtasks               // schtasks: /RP password
+	toolSecure                 // ConvertTo-SecureString: -String is the secret
+	toolRegistry               // docker, podman, nerdctl, helm, az: "login -p password"
 )
 
 var toolNames = map[string]int{
 	"sqlcmd": toolSQLServer, "osql": toolSQLServer, "bcp": toolSQLServer,
-	"mysql": toolMySQL, "mysqldump": toolMySQL, "mysqladmin": toolMySQL, "mariadb": toolMySQL, "mariadb-dump": toolMySQL,
+	"mysql": toolMySQL, "mysqldump": toolMySQL, "mysqladmin": toolMySQL, "mysqlimport": toolMySQL, "mysqlshow": toolMySQL, "mysqlcheck": toolMySQL,
+	"mysqlpump": toolMySQL, "mariadb": toolMySQL, "mariadb-dump": toolMySQL, "mariadb-admin": toolMySQL,
 	"redis-cli": toolRedis,
 	"mongo":     toolMongo, "mongosh": toolMongo, "mongodump": toolMongo, "mongorestore": toolMongo, "mongoexport": toolMongo, "mongoimport": toolMongo,
+	"mongofiles": toolMongo, "mongostat": toolMongo, "mongotop": toolMongo,
 	"curl": toolCurl, "sshpass": toolPwdP, "psexec": toolPwdP, "psexec64": toolPwdP,
-	"ldapsearch": toolLDAP, "ldapmodify": toolLDAP, "ldapadd": toolLDAP, "ldapdelete": toolLDAP, "ldapwhoami": toolLDAP, "ldappasswd": toolLDAP,
+	"ldapsearch": toolLDAP, "ldapmodify": toolLDAP, "ldapadd": toolLDAP, "ldapdelete": toolLDAP, "ldapwhoami": toolLDAP, "ldapcompare": toolLDAP,
+	"ldapmodrdn": toolLDAP, "ldapexop": toolLDAP, "ldappasswd": toolLDAP | toolLDAPPasswd,
 	"schtasks": toolSchtasks, "docker": toolRegistry, "podman": toolRegistry, "nerdctl": toolRegistry, "helm": toolRegistry, "az": toolRegistry,
 }
 
@@ -39,8 +43,16 @@ var toolNames = map[string]int{
 var extraSecretOptions = map[string]bool{"pass": true, "storepass": true, "keypass": true, "passin": true, "passout": true, "passwd": true,
 	"srcstorepass": true, "deststorepass": true, "srckeypass": true, "destkeypass": true, "pw": true}
 
+// wrapperValueLetters are the one-letter options of the programs that run another program (sshpass, psexec) that take a value: the
+// word after them is that value, not the program run. psexec's "-i" takes an optional session number; read as a value, a program
+// name after it only keeps the wrapper's scope (more masking, never less).
+var wrapperValueLetters = map[string]string{"sshpass": "fdpP", "psexec": "upwnrai", "psexec64": "upwnrai"}
+
 // toolOf names the tool kind a word is: the file name of a path, without quotes or ".exe", in lower case.
-func toolOf(word string) int {
+func toolOf(word string) int { return toolNames[toolBase(word)] }
+
+// toolBase is the program name a word names: the file name of a path, without quotes or ".exe", in lower case ("" when too long).
+func toolBase(word string) string {
 	word = strings.Trim(word, "\"'")
 	if i := strings.LastIndexAny(word, "(=`|&;:\"'"); i >= 0 {
 		word = word[i+1:] // "$(mysql", "x=mysql", "a|sqlcmd", "\"cmd\":\"sqlcmd"
@@ -48,11 +60,31 @@ func toolOf(word string) int {
 	if i := strings.LastIndexAny(word, `/\`); i >= 0 {
 		word = word[i+1:]
 	}
-	if len(word) > 16 {
-		return 0
+	if len(word) > 20 {
+		return ""
 	}
-	word = strings.TrimSuffix(lowerASCII(word), ".exe")
-	return toolNames[word]
+	return strings.TrimSuffix(lowerASCII(word), ".exe")
+}
+
+// namesKind says whether an option word ("--name", "--hostname=x") is a long option whose name says what kind of thing its value is
+// (a name, a file, an id): its value is never a program, so "docker run --name mongo -p27017:27017" is not a mongo tool's line.
+func namesKind(opt string) bool {
+	if !strings.HasPrefix(opt, "--") {
+		return false
+	}
+	if k := strings.IndexAny(opt, "=:"); k >= 0 {
+		opt = opt[:k]
+	}
+	n := lowerASCII(strings.TrimLeft(opt, "-"))
+	if !optionName(n) {
+		return false
+	}
+	for _, x := range kindSuffixes {
+		if strings.HasSuffix(n, x) {
+			return true
+		}
+	}
+	return false
 }
 
 // optionName says whether the text after the dashes is a plain option name: letters, digits, "_" and "-", nothing else.
@@ -77,13 +109,16 @@ func negated(name string) bool {
 		}
 	}
 	// A name that says what kind of thing the word after it is, and that is not the secret itself.
-	for _, x := range []string{"store", "lifetime", "expires", "neverexpires", "expiry", "expiration", "timeout", "ttl", "name", "file", "path", "url", "id", "type", "provider", "policy", "length", "count"} {
+	for _, x := range kindSuffixes {
 		if strings.HasSuffix(n, x) {
 			return true
 		}
 	}
 	return false
 }
+
+// kindSuffixes end the option names that say what kind of thing their value is, other than a secret.
+var kindSuffixes = []string{"store", "lifetime", "expires", "neverexpires", "expiry", "expiration", "timeout", "ttl", "name", "file", "path", "url", "id", "type", "provider", "policy", "length", "count"}
 
 // valueEnds says whether the unquoted value ends at k: white space, a quote (also a JSON-escaped one, \"), a closing bracket, or the
 // start of a closing tag. The structure around the value stays.
@@ -295,6 +330,11 @@ func maskFlags(s, mask string, w *work) string {
 	prev := ""        // the word before, on this line
 	first := true     // no word read yet on this line
 	listItem := false // the line is a block list item ("- ...")
+	// sshpass and psexec run another program: "-p" is their password only among their own options. wrapper names the one whose options
+	// are being read, until the first word that is neither an option nor an option's value (the program run: "sshpass -e ssh -p2222").
+	wrapper := ""
+	wrapValue := false // the next word is the value of the wrapper's option ("sshpass -f pw")
+	kindValue := false // the word before is "--name" or another option whose value is never a program
 	for i < len(s) {
 		if w.out() {
 			// Over budget: fail closed. The edits found so far stay and the rest of the text goes.
@@ -304,9 +344,9 @@ func maskFlags(s, mask string, w *work) string {
 		c := s[i]
 		if c == '\n' {
 			if !continued(s, i) && !commaContinued(s, i) {
-				tools = 0 // a line continuation keeps the tool of the line before
+				tools, wrapper, wrapValue = 0, "", false // a line continuation keeps the tool of the line before
 			}
-			prev, first, listItem = "", true, false
+			prev, first, listItem, kindValue = "", true, false, false
 			i++
 			continue
 		}
@@ -320,6 +360,7 @@ func maskFlags(s, mask string, w *work) string {
 			i++
 		}
 		w.spend(i - a + 1)
+		rawStart := a
 		raw := s[a:i]
 		if raw[0] == '<' {
 			if k := strings.LastIndexByte(raw, '>'); k >= 0 {
@@ -338,12 +379,38 @@ func maskFlags(s, mask string, w *work) string {
 		first = false
 		switch wordT {
 		case "|", "||", "&&", "&", ";":
-			tools = 0
+			tools, wrapper, wrapValue, kindValue = 0, "", false, false
 			continue
 		}
-		tools |= toolOf(wordT)
+		if wrapper != "" {
+			switch {
+			case wrapValue:
+				wrapValue = false // the value of the wrapper's own option
+			case wordT == "":
+			case wordT[0] == '-' || (wordT[0] == '/' && wrapper != "sshpass"):
+				wrapValue = len(wordT) == 2 && strings.IndexByte(wrapperValueLetters[wrapper], wordT[1]) >= 0
+			case wrapper != "sshpass" && (strings.HasPrefix(strings.TrimLeft(raw, "\"'"), `\\`) || wordT[0] == '@'):
+				// psexec \\host, @hosts.txt: the computers, not the program
+			case rawStart > 0 && s[rawStart-1] == ',':
+				// after a comma ("\\h1,h2", a JSON array of arguments): an item of a list, not surely the program; the scope stays
+			default:
+				tools &^= toolPwdP // the program run: its own "-p2222", "-prv" are not the wrapper's password
+				wrapper = ""
+			}
+		}
+		afterKind := kindValue
+		kindValue = namesKind(wordT) && !strings.ContainsAny(wordT, "=:")
+		if !afterKind && !namesKind(wordT) {
+			// The value of "--name mongo" or "--name=mongo" names a container, not a program.
+			if t := toolOf(wordT); t != 0 {
+				tools |= t
+				if t&toolPwdP != 0 {
+					wrapper, wrapValue = toolBase(wordT), false
+				}
+			}
+		}
 		if strings.HasSuffix(word, ";") {
-			tools = 0
+			tools, wrapper, wrapValue = 0, "", false
 		}
 		if tools&toolRegistry != 0 && wordT == "login" {
 			tools |= toolPwdP // docker login -p x; "docker run -p 80:80" is a port and stays
@@ -364,8 +431,8 @@ func maskFlags(s, mask string, w *work) string {
 		// An option with its value attached: sqlcmd -Phunter2, mysql -phunter2, redis-cli -ahunter2, curl -ubob:hunter2, and the tools
 		// whose spaced form is read below (sshpass -phunter2, mongosh -phunter2, docker login -phunter2, ldapsearch -whunter2).
 		if len(wordT) > 2 && wordT[0] == '-' && wordT[1] != '-' {
-			if o := wordT[1]; (o == 'P' && tools&toolSQLServer != 0) || (o == 'a' && tools&toolRedis != 0) || (o == 'p' && tools&(toolMySQL|toolMongo|toolPwdP) != 0) ||
-				(o == 'w' && tools&toolLDAP != 0) || (o == 'u' && tools&toolCurl != 0) {
+			if o := wordT[1]; (o == 'P' && tools&toolSQLServer != 0) || (o == 'a' && tools&(toolRedis|toolLDAPPasswd) != 0) || (o == 'p' && tools&(toolMySQL|toolMongo|toolPwdP) != 0) ||
+				(o == 'w' && tools&toolLDAP != 0) || (o == 's' && tools&toolLDAPPasswd != 0) || (o == 'u' && tools&toolCurl != 0) {
 				from, to, next, ok := flagValue(s, a+2)
 				if ok {
 					if o == 'u' {
@@ -416,7 +483,8 @@ func maskFlags(s, mask string, w *work) string {
 				(lname == "string" && tools&toolSecure != 0) || (lname == "rp" && tools&toolSchtasks != 0)
 		case wordT[0] == '-' || tools&toolSQLServer != 0: // a one-letter option: "-P" or sqlcmd's "/P"
 			o := name[0]
-			secret = (o == 'P' && tools&toolSQLServer != 0) || (o == 'a' && tools&toolRedis != 0) || (o == 'p' && tools&(toolMongo|toolPwdP) != 0) || (o == 'w' && tools&toolLDAP != 0)
+			secret = (o == 'P' && tools&toolSQLServer != 0) || (o == 'a' && tools&(toolRedis|toolLDAPPasswd) != 0) || (o == 'p' && tools&(toolMongo|toolPwdP) != 0) ||
+				(o == 'w' && tools&toolLDAP != 0) || (o == 's' && tools&toolLDAPPasswd != 0)
 		}
 		isUser := tools&toolCurl != 0 && wordT[0] == '-' && (lname == "u" || lname == "user" || isCurlCluster(name))
 		if !secret && !isUser {
@@ -443,6 +511,7 @@ func maskFlags(s, mask string, w *work) string {
 			edits = append(edits, edit{from, to})
 		}
 		w.spend(next - i)
+		wrapValue = false // the value was read here: the word after it may be the program run
 		if k := commaBreak(s, i, from); k >= 0 {
 			// The value came from the next line, after a comma: that line is read again from its start, so an option of its own
 			// ("-P" then a value) is not lost.
