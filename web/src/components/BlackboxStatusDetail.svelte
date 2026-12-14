@@ -282,7 +282,9 @@
 :global(.bb-status-pop .d-title h3) { letter-spacing: normal; }
 :global(.bb-status-pop .detail-wrap) { min-width: 0; }
 :global(.bb-status-pop .fld) { min-width: 0; }
-:global(.bb-status-pop .fld input[type="text"]), :global(.bb-status-pop .fld input[type="password"]), :global(.bb-status-pop .fld select) { box-sizing: border-box; width: 100%; color: var(--text); font: inherit; }
+:global(.bb-status-pop .fld input[type="text"]), :global(.bb-status-pop .fld input[type="password"]) { box-sizing: border-box; width: 100%; color: var(--text); font: inherit; }
+/* No width:100% on the select: the prototype's select stretches in the .fld grid but may grow that track to its longest option (blackbox-status-charts-PROTOTYPE.html:223,387). */
+:global(.bb-status-pop .fld select) { box-sizing: border-box; color: var(--text); font: inherit; }
 :global(.bb-status-pop .foot-hint) { overflow-wrap: anywhere; }
 :global(.bb-status-pop .helpbox), :global(.bb-status-pop .result) { overflow-wrap: anywhere; }
 @media (max-width: 859px) {
@@ -294,7 +296,8 @@
   :global(.bb-status-pop .opt), :global(.bb-status-pop .pre) { min-height: 44px; }
   :global(.bb-status-pop .wz-h) { min-height: 48px; }
   :global(.bb-status-pop .wz-figs > summary) { min-height: 44px; }
-  :global(.bb-status-pop .fold.btnfold > summary) { min-height: 44px; }
+  :global(.bb-status-pop .fold > summary), :global(.bb-status-pop .fold.btnfold > summary) { min-height: 44px; } /* prototype :417-418 */
+  :global(dialog.bb-status-pop.pop .cap summary), :global(dialog.bb-status-pop.pop .cap-custom summary) { min-height: 44px; } /* prototype :412 (descendant: reaches .cap-list/.cap-grp) */
   :global(.bb-status-pop .linkbtn), :global(.bb-status-pop .showpw), :global(.bb-status-pop .fld .showpw) { min-height: 44px; }
   :global(.bb-status-pop .showpw input) { width: 22px; height: 22px; }
   :global(.bb-status-pop .res-acts .btn) { min-height: 44px; }

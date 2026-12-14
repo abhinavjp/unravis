@@ -45,3 +45,13 @@ test('G1-5: the overview footer offers no Check this PC button (the prototype ov
   assert.match(dialog, /: !card \|\| !screen \? !item\.thisPc && cards\.some\(needsYou\) \? \[adminButton\] : \[\]/);
   assert.match(proto, /right: !pc && need\.length \? NOTEBTN\('admin'\) : ''/);
 });
+
+test('N1: phone rules match the prototype (summary touch targets :412,:417-418; select not forced to 100% :223,:387; card chip not squeezed :111,:182)', () => {
+  assert.match(proto, /\.cap summary, \.cap-custom summary \{ min-height: 44px; \}/);
+  assert.match(proto, /\.fold > summary \{ min-height: 44px; \}/);
+  assert.match(detail, /dialog\.bb-status-pop\.pop \.cap summary\), :global\(dialog\.bb-status-pop\.pop \.cap-custom summary\) \{ min-height: 44px; \}/);
+  assert.match(detail, /:global\(\.bb-status-pop \.fold > summary\), :global\(\.bb-status-pop \.fold\.btnfold > summary\) \{ min-height: 44px; \}/);
+  assert.match(detail, /:global\(\.bb-status-pop \.fld select\) \{ box-sizing: border-box; color: var\(--text\); font: inherit; \}/);
+  assert.doesNotMatch(detail, /\.fld select\) \{ box-sizing: border-box; width: 100%/);
+  assert.match(overview, /dialog\.bb-status-pop\.pop \.card \.chip\) \{ min-height: auto; \}/);
+});

@@ -77,6 +77,8 @@
   .mark { flex: none; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; font-weight: 400; line-height: 1.6; color: var(--text-2); white-space: nowrap; }
   .chev { margin-left: auto; display: inline-flex; color: var(--text-2); }
   .card:hover .chev { color: var(--text); }
+  /* The wizard-wide chip rule (min-height:0, Detail) lets the fixed-height phone card squeeze the chip row; the prototype chip has no min-height (:111,182). */
+  :global(dialog.bb-status-pop.pop .card .chip) { min-height: auto; }
   @media (max-width: 859px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) {
     .grid { gap: var(--space-2); }
