@@ -8,6 +8,7 @@ import { FORM } from './copy/blackboxConnectionCopy';
 import { folderOfFile } from './blackboxFolderPath';
 import { GUIDE } from './copy/blackboxGuideCopy';
 import { BB_TEXT } from './copy/blackboxCopy';
+import { capList } from './blackboxListFolds.svelte';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, diskResult, disksCheckResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
 import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, encryptionWords, radioOf, saveConnection, shownAddress, testConnection, validateConnection, warnKey, type PartialConnection } from './blackboxStatusConnection';
@@ -117,6 +118,10 @@ export function statusRun(host: StatusHost, session: SessionState) {
     state.message = value;
     if (focus) host.focus('#res');
   }
+  /** "Copy script" in the SQL form's script fold: the result under the buttons (prototype `g-copy`: "Copied." and the hint, or the by-hand line). */
+  function copyResult(ok: boolean) {
+    result({ tone: ok ? 'good' : 'bad', lead: ok ? A.copied : A.copyFailed, text: ok ? GUIDE.sqlCopyHint : GUIDE.selectScript }, false);
+  }
   function checkResult(ok: boolean, text: string, active: boolean, id: AreaCard['id'], at = host.when()) {
     if (active) result({ tone: ok ? 'good' : 'bad', lead: ok ? T.passed : T.failed, text, at });
     else {
@@ -175,7 +180,9 @@ export function statusRun(host: StatusHost, session: SessionState) {
         ? await saveConnection(kind, draft, host.pc(), partial, startUntested, mine_watch, token)
         : { outcome: await testConnection(kind, draft, partial, token, host.pc().ownNames) };
       if ('found' in answer && answer.found) host.updatePc(answer.found);
-      const o = answer.outcome;
+      let o = answer.outcome;
+      // Prototype `classify`: a failed check of the recorder's own Windows login is a refusal, never a "saved without access", so Save and check stays on the form.
+      if (kind === 'sql' && draft.auth === 'windows' && o.r === 'noaccess') o = { r: 'rejected', why: FORM.winRefused, code: o.code };
       if (mine_watch?.ended === 'leave') return;
       if (o.r === 'ask') {
         if (mine === epoch) askAnswer(draft, save, o.ask);
@@ -204,6 +211,8 @@ export function statusRun(host: StatusHost, session: SessionState) {
         state.anyway = o.r === 'unreachable';
         if (o.r === 'ok') checkResult(true, connectionTestWords(kind, draft, partial), true, kind);
         else {
+          // Prototype `sqlFailed`: a failed SQL test or save opens "If the test fails, copy this script" by itself (not for an unreachable server).
+          if (kind === 'sql' && o.r !== 'unreachable') capList.sqlscript = true;
           const kept = 'kept' in answer && !!answer.kept;
           const lead = save && !kept ? FORM.notSaved : T.failed;
           result({ tone: 'bad', lead, text: failureText(kind, o.why, mode, kept), ...(kind === 'sql' && o.r === 'unreachable' ? { next: FORM.nextUnreachableSql } : {}), at: host.when() }, false);
@@ -439,7 +448,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     if (b.key === 'stop-yes' && mine === epoch) host.focus('[data-key="start-rec"]');
   }
 
-  return { state, drafts, guide, editGuide, clear, edited, closeWarning, setProblem, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
+  return { state, drafts, guide, editGuide, clear, edited, closeWarning, setProblem, copyResult, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
 }
 
 const weight = (c: AreaCard) => c.tone === 'idle' ? -1 : c.id === 'recorder' ? 3 : c.id === 'disk' && c.tone === 'bad' ? 2 : c.tone === 'bad' ? 1 : 0;

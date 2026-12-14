@@ -364,7 +364,7 @@
             {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} onCopied={runner.copyResult} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}

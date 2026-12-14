@@ -97,6 +97,7 @@
   :global(.bb-status-pop .cap-list[open] > summary::before), :global(.bb-status-pop .cap-grp[open] > summary::before) { transform: rotate(45deg); }
   :global(.bb-status-pop .cap-list > summary:focus-visible), :global(.bb-status-pop .cap-grp > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   :global(.bb-status-pop .cap-in) { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3); min-width: 0; }
+  :global(.bb-status-pop .cap-grp > .cap-in) { padding: var(--space-2) var(--space-3) var(--space-3); }
   :global(.bb-status-pop .cap-grp > .wz-list) { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
   :global(.bb-status-pop .cap-grp .chip) { padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--surface-2); }
   :global(.bb-status-pop .based) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 32px; font-size: 13px; color: var(--text-2); }

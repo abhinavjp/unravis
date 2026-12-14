@@ -12,7 +12,7 @@
   // The SQL Server form, as the approved prototype draws it (BL-1089): the recorder's own Windows account first on this PC (no password,
   // with the read-only script to copy), "My own SQL login" as the choice to make; on another server the login comes first.
   // "Trust server certificate" lives in More settings and exists only while the server is this PC (BBC-06).
-  let { draft, problem, running, results, thisPc = true, pcName = '', ownNames = [], script = '', listVersion = 0, moreOpen = false, onMore, onEdit, onPick, onProblem, onAgain }: {
+  let { draft, problem, running, results, thisPc = true, pcName = '', ownNames = [], script = '', listVersion = 0, moreOpen = false, onMore, onEdit, onPick, onProblem, onAgain, onCopied }: {
     draft: ConnectionDraft; problem?: WholeProblem; running: boolean; results: Snippet;
     /** The Blackbox is on this PC (not read from another server). */
     thisPc?: boolean;
@@ -30,10 +30,14 @@
     onPick: (value: ConnectionDraft) => void; onProblem: (p: WholeProblem) => void;
     /** "Test again" under the script. */
     onAgain?: () => void;
+    /** "Copy script": whether it copied, so the form's result line can say so. */
+    onCopied?: (ok: boolean) => void;
   } = $props();
 
   const windows = $derived(draft.auth === 'windows');
   const own = $derived(isThisPcServer(draft.server, ownNames));
+  // The note is for a server the person typed or picked. The server a form opens with (the card's own) does not get it (prototype: its form opens on a name that is not this PC).
+  let touched = $state(false);
   let copied = $state(false);
   // The version choice above the script (prototype g-ver, default 2022 or newer); the shown and copied script follow it.
   let version = $state<'2022' | '2019'>('2022');
@@ -46,13 +50,14 @@
   }
   async function copy() {
     copied = await copyStatusText(shown);
+    onCopied?.(copied);
   }
 </script>
 
 <div class="fields" data-whole-form="sql">
-  <Saved kind="sql" id="f-pick" title="SQL Server" {draft} {ownNames} refresh={listVersion} {onPick} />
-  <Field id="f-srv" label={T.server} value={draft.server} hint={thisPc ? T.serverHintPc(pcName) : T.serverHint} error={problem?.all?.['f-srv'] ?? (problem?.field === 'f-srv' ? problem.message : '')} onpaste={paste} onchange={(v) => onEdit('server', v)} />
-  {#if thisPc}<p class="hint" id="f-own" role="status" hidden={!(windows && own && draft.server.trim() !== '')}>{T.ownPcNote}</p>{/if}
+  <Saved kind="sql" id="f-pick" title="SQL Server" {draft} {ownNames} refresh={listVersion} onPick={(v) => { touched = true; onPick(v); }} />
+  <Field id="f-srv" label={T.server} value={draft.server} hint={thisPc ? T.serverHintPc(pcName) : T.serverHint} error={problem?.all?.['f-srv'] ?? (problem?.field === 'f-srv' ? problem.message : '')} onpaste={paste} onchange={(v) => { touched = true; onEdit('server', v); }} />
+  {#if thisPc}<p class="hint" id="f-own" role="status" hidden={!(windows && own && touched && draft.server.trim() !== '')}>{T.ownPcNote}</p>{/if}
   <Field id="f-auth" label={T.auth} value={draft.auth} options={T.auths} hint={windows ? '' : T.ownLoginHint} onchange={(v) => onEdit('auth', v as ConnectionDraft['auth'])} />
   {#if windows}
     <div class="fld" id="f-acct">

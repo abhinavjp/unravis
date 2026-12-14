@@ -208,7 +208,10 @@ export async function configureBuilt(page, fixture, url) {
     }
     // The form's Test only and the check after Save read what the recorder holds (the login as it is): with no access and no fix run yet it still cannot read.
     // The card's own Check connection and the access guide answer "Fixed"; only a check made from the open whole-connection form is refused here.
-    if (body.kind === 'sql' && body.thisPc && sqlDenied && !world.sent.includes('check:sql') && await page.locator('#f-srv').count() > 0) {
+    // "Test again" under the script is asked after the script was run: the prototype's `sql-again` answers it with the outcome ("Fixed" passes). The request is the same as Test only's
+    // (the server takes no extra field), so the fixture reads which button is pressed.
+    const testAgain = outcome === 'pass' && await page.evaluate(() => document.activeElement?.getAttribute('data-key') === 'sql-again').catch(() => false);
+    if (body.kind === 'sql' && body.thisPc && sqlDenied && !testAgain && !world.sent.includes('check:sql') && await page.locator('#f-srv').count() > 0) {
       return route.fulfill({ json: { kind: 'sql', tookMs: 5, nextStep: { label: '', action: '' }, ok: false, reasonCode: 'permission_missing', plain: plainOf('sql', 'permission_missing') } });
     }
     if (problem[body.kind] && !wholeForm) {

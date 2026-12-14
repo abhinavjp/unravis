@@ -136,7 +136,7 @@ test('DEV-12 a turned-on collector that cannot record stays red or amber, counte
   assert.equal(headlineOf(denied, it).text, '2 things need you: SQL Server and Redis');
   assert.equal(by(denied, 'sql').off, undefined);
   const grant = by(denied, 'sql');
-  assert.deepEqual(detailButtons(grant, it, pc({ sqlState: 'needs-grant' }), 'grant', 'on', false).map((b) => b.style), ['quiet', undefined, 'primary']);
+  assert.deepEqual(detailButtons(grant, it, pc({ sqlState: 'needs-grant' }), 'grant', 'on', false).map((b) => b.style), [undefined, undefined, 'primary']);
   // The service is set up but stopped: it was turned on and cannot record.
   const stopped = areaCards(item(), pc({ sqlRunning: false }), when, 'UTC');
   assert.equal(by(stopped, 'sql').off, undefined, 'a set-up collector that is stopped is not "off by choice"');

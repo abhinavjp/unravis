@@ -30,5 +30,6 @@
 <style>
   .save-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); justify-content: flex-start; text-align: left; }
   .save-row .showpw { min-height: 0; }
+  .save-row .showpw.sub-opt { margin-left: var(--space-5); }
   .save-row > .hint { flex: 1 1 12em; min-width: 0; }
 </style>

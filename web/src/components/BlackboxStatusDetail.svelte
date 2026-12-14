@@ -136,7 +136,7 @@
 :global(.bb-status-pop .btn:disabled), :global(.bb-status-pop .btn[aria-disabled="true"]) { opacity: .55; cursor: not-allowed; }
 :global(.bb-status-pop .checked) { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--control-line); border-radius: var(--radius-sm); }
 :global(.bb-status-pop .showpw) { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; font-size: 13px; color: var(--text-2); cursor: pointer; }
-:global(.bb-status-pop .showpw input) { width: 18px; height: 18px; margin: 0; color: inherit; background: transparent; }
+:global(.bb-status-pop .showpw input) { width: 18px; height: 18px; margin: 0; }
 :global(.bb-status-pop .copied) { font-size: 13px; font-weight: 600; color: var(--tone-ok); align-self: center; }
 :global(.bb-status-pop .result.idle) { border-left-color: var(--pending); }
 :global(.bb-status-pop .result.idle .r-ico) { color: var(--text-2); }

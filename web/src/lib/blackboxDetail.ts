@@ -122,12 +122,13 @@ export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mo
   if (!isDatabase(id) || !pc.installed || guided) return [];
   const view = connectionView(id);
   const setup = (label: string, style?: Button['style']) => button(`sub:${view}`, label, style, screenFor(id, `sub:${view}`, view));
-  const check = (style: Button['style']) => button('check', T.check, style);
+  const check = (style?: Button['style']) => button('check', T.check, style);
   // An older recorder does not say how it signs in: the same Update the recorder as the panel's, offered next to the card's own buttons.
   const update = id === 'sql' && sqlSignInView(pc, item.thisPc).oldRecorder ? [button('sql-update', T.sqlSignInUpdate, 'quiet')] : [];
   if (mode === 'ok') return [check('quiet'), setup(T.change), ...update];
   if (mode === 'saved') return [setup(T.change, 'quiet'), check('primary'), ...update];
-  if (mode === 'grant') return [check('quiet'), wholeButton(id), button('sub:sql-grant', card.word === T.noLogin ? T.login : T.grant, 'primary', screenFor(id, 'sub:sql-grant', 'sql-grant'))];
+  // Prototype (sql, mode grant): Check connection is a plain button, no quiet style.
+  if (mode === 'grant') return [check(), wholeButton(id), button('sub:sql-grant', card.word === T.noLogin ? T.login : T.grant, 'primary', screenFor(id, 'sub:sql-grant', 'sql-grant'))];
   if (mode === 'address' || mode === 'signin') return [check('quiet'), wholeButton(id), setup(mode === 'address' ? T.changeAddress : T.changeSignIn, 'primary')];
   // Asked and not answered: Check again asks the recorder, the set-up button stays as a quiet one.
   if (isSilent(card, mode)) return [{ ...check('primary'), label: T.checkAgain }, setup(T.dbSetup(card.title), 'quiet')];

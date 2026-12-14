@@ -93,6 +93,8 @@ export const FORM = {
   typedBoth: 'Type the user name and password.',
   typedPort: 'Type a port from 1 to 65535.',
   notSaved: 'Not saved.',
+  // Prototype WIN_REFUSED: the recorder's own Windows login signed in but cannot read yet (a Windows form is never saved without access).
+  winRefused: 'The recorder’s account NT SERVICE\\UnravisBlackboxSql signed in but cannot read the health numbers. Next: open “If the test fails” below, copy the script and run it in SSMS as an admin.',
   typedWithoutPassword: 'You gave a user name but no password. Add the password or clear the user name.',
   sqlTypedUser: 'Type the user name, or choose Windows Authentication.',
   sqlTypedPassword: 'Type the password first, or choose Windows Authentication.',
