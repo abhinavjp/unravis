@@ -3,7 +3,7 @@
   import type { BlackboxItem, HelpScripts, ThisPc, Tone } from '../lib/blackbox';
   import { needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
   import { adminButton, button, dbMode, doctorScreen, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
-  import { editConnection, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
+  import { editConnection, sqlOpenDraft, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
   import { guideButtons, guideId, guideKind, guideWords } from '../lib/blackboxStatusGuide';
   import { statusRun } from '../lib/blackboxStatusRun.svelte';
   import { timeZone } from '../lib/timeZone.svelte';
@@ -11,6 +11,7 @@
   import { BB_TEXT } from '../lib/copy/blackboxCopy';
   import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
   import { FORM } from '../lib/copy/blackboxConnectionCopy';
+  import { sqlSignInView, sqlWho } from '../lib/blackboxSql';
   import { BBW_TEXT } from '../lib/copy/blackboxWholeCopy';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import Doctor from './BlackboxDoctor.svelte';
@@ -82,9 +83,21 @@
   const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
   const kind = $derived(showGuide && card ? guideKind(showGuide, card) : undefined);
   const guide = $derived(showGuide ? runner.guide(showGuide) : undefined);
-  const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '') : undefined);
+  const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '', sqlWho(sqlSignInView(pc, item.thisPc, session)) ?? FORM.recorderLogin) : undefined);
   const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
   const draft = $derived(db ? runner.drafts[db] : undefined);
+  // A SQL form opened on a connection that exists (Change the whole connection, Change connection, the sign-in) starts on the server the card already uses; a new "Set up SQL recording" form stays empty.
+  let filledFor: Screen | undefined;
+  $effect(() => {
+    const s = screen;
+    if (s?.view !== 'sql-setup' || filledFor === s) return;
+    filledFor = s;
+    untrack(() => {
+      if (!['grant', 'ok', 'saved'].includes(mode) || runner.mutation) return;
+      const next = sqlOpenDraft(runner.drafts.sql, pc, item.thisPc);
+      if (next !== runner.drafts.sql) runner.drafts.sql = next;
+    });
+  });
   const refused = $derived(mode === 'signin' && card?.access !== 'denied');
   const waiting = $derived(status.waiting);
   // BL-1049: the restart of the recorder on this PC. Neutral while it lasts, red only after the grace the server reports.

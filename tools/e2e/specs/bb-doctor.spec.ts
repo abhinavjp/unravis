@@ -270,13 +270,13 @@ test('BBDOC-15 from the recorder card: the link opens the check, Back lands on t
   await expect(pop.locator('[data-key="doctor-recorder"]')).toBeFocused();
 });
 
-test('BBDOC-16 from SQL Server: Done continues with Collect SQL data', async ({ page }) => {
+test('BBDOC-16 from the overview with SQL Server in trouble: Done continues with Collect SQL data', async ({ page }) => {
   let fixed = false;
   await fake(page, { report: () => json(report(fixed ? {} : { ...STOPPED })), fix: () => { fixed = true; return fixAnswer('done'); } });
   await stubCardStates(page, 'web-a', 'failed');
   const pop = await openStatus(page, 'web-a');
-  await pop.locator('[data-card="sql"]').getByRole('button').click();
-  await pop.locator('[data-act="doctor"][data-key="doctor-sql"]').click();
+  // The prototype's SQL "No access" card has no Check this PC button (blackbox-status-charts-PROTOTYPE.html, the sql grant button row), so this opens from the overview.
+  await pop.locator('[data-act="doctor"][data-key="doctor-why"]').click();
   await run(pop).click();
   await pop.locator('[data-act="doctor-continue"]').click();
   await expect(pop.locator('#dt')).toBeVisible();

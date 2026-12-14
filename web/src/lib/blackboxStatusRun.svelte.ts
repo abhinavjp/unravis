@@ -228,7 +228,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
       if (mine !== epoch) return;
       const next = nextOf(kind, name, mode, o.r === 'noaccess' ? 'noaccess' : o.r === 'unreachable' ? 'untested' : 'ok');
       // The line of a saved MongoDB connection says where it reads and with which Encryption choice, as the prototype does.
-      if (kind !== 'sql' && partial !== 'signin' && next.state === 'ok' && !next.fixed && !(kind === 'redis' && draft.pick && !draft.password)) {
+      if (kind !== 'sql' && partial !== 'signin' && next.state === 'ok' && !next.fixed) {
         next.confirmation = kind === 'mongo' ? FORM.savedMongo(shownAddress(draft.address), encryptionWords(draft)) : FORM.savedRedis('127.0.0.1:' + draft.port.trim(), encryptionWords(draft));
         next.text = next.confirmation.replace(/^(MongoDB|Redis) saved\. /, '');
       }

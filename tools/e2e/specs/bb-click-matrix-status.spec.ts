@@ -103,7 +103,7 @@ const CARDS: Record<Kind, Record<string, [string, string, string[]]>> = {
     'not-installed': ['not-installed', 'Not set up', DB_SETUP],
   },
   sql: {
-    denied: ['denied', 'No access', ['check', 'sub:sql-grant', 'whole', SQL_DOCTOR]],
+    denied: ['denied', 'No access', ['check', 'sub:sql-grant', 'whole']],
     'auto-off': ['auto-off', 'Turned itself off', [...SQL_SETUP, SQL_DOCTOR]],
     'backing-off': ['backing-off', 'Retrying', [...SQL_SETUP, SQL_DOCTOR]],
     off: ['off', 'Off', SQL_SETUP],

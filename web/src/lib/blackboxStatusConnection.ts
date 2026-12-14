@@ -39,6 +39,17 @@ export const sqlPrefill = (pc: ThisPc): Partial<ConnectionDraft> => {
   return {};
 };
 
+/**
+ * The server a SQL form for an existing connection starts on: the server the card already uses, so Test and Save never ask for a name the card knows
+ * (the approved prototype fills it on entry, its `sql-setup` state). Nothing is changed once a server, a pick or a login is there. This PC falls back to ".".
+ * A brand-new "Set up SQL recording" form is not passed here: it starts empty.
+ */
+export const sqlOpenDraft = (draft: ConnectionDraft, pc: Pick<ThisPc, 'sqlServer'>, thisPc: boolean): ConnectionDraft => {
+  if (draft.server.trim() || draft.pick || draft.user.trim()) return draft;
+  const server = pc.sqlServer?.trim() || (thisPc ? '.' : '');
+  return server ? { ...draft, server } : draft;
+};
+
 // BBC-01: on THIS PC the SQL form starts on the recorder's own Windows account (no password); "My own SQL login" is the opt-in.
 // On another server the SQL login comes first and the Windows account stays available. A sign-in the app already set up wins (sqlPrefill).
 export const connectionDraft = (pc: ThisPc, kind?: WholeKind, thisPc = true): ConnectionDraft => ({
