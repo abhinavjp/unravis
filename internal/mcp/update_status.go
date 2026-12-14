@@ -98,6 +98,20 @@ func upFailure(status int, _ []byte) error {
 	return nil
 }
 
+// upResultWords maps the outcome of the last unattended update to one of three known words and a fixed sentence. The app's own message is never
+// passed on: it is built from the raw error text of the installer and can carry a path on this PC. An outcome the app does not know says so.
+func upResultWords(outcome string) (string, string) {
+	switch outcome {
+	case "done":
+		return "done", "The last unattended update finished."
+	case "rolled-back":
+		return "rolled-back", "The last unattended update did not finish and the previous version was put back. Open the Unravis app to see why."
+	case "failed":
+		return "failed", "The last unattended update failed. Open the Unravis app to see why."
+	}
+	return "unknown", "The last unattended update left a result this tool does not recognise. Open the Unravis app to see it."
+}
+
 func (b *Bridge) updateStatus(ctx context.Context, raw json.RawMessage) (any, error) {
 	if b.scoped {
 		return nil, codedWire(CodeInvalidArguments, WirePermissionRequired, upScopeText)
@@ -133,7 +147,8 @@ func (b *Bridge) updateStatus(ctx context.Context, raw json.RawMessage) (any, er
 		out["install"] = UpdateInstall{State: cleanText(in.Install.State), Version: cleanText(in.Install.Version), Done: in.Install.Done, Total: in.Install.Total}
 	}
 	if in.Result != nil {
-		out["result"] = UpdateResult{Outcome: cleanText(in.Result.Outcome), From: cleanText(in.Result.From), To: cleanText(in.Result.To), Message: cleanText(in.Result.Message)}
+		outcome, message := upResultWords(in.Result.Outcome)
+		out["result"] = UpdateResult{Outcome: outcome, From: cleanText(in.Result.From), To: cleanText(in.Result.To), Message: message}
 	}
 	out["note"] = "Whether this Unravis is behind the newest release. status: latest (up to date), available (a newer version exists: behind is true), unreachable (the release feed could not be reached), unverified (the feed answer did not pass its signature check, so it was ignored), dev (a development build, nothing to check) or none (no check has run yet in this app). " +
 		"checked false reads the answer the app already had and makes no network call; checked true asked the signed release feed now (one request, answer kept in the app's own state). held says why a newer release is held back (paused, withdrawn or a staged rollout), and result is what the last unattended update did. " +
@@ -147,5 +162,5 @@ func updateStatusTools() []map[string]any {
 			"check false (the default) reads what the app already knows and makes no network call. check true asks the signed release feed now (the Check for updates button): one request, the answer is kept in the app. Never downloads, installs or changes a setting. " +
 			"Answers the fleet question: which servers are behind. Works only for an AI tool run by the person on this PC. At most 6 update calls a minute, one at a time.",
 		"inputSchema": object(map[string]any{"check": map[string]any{"type": "boolean", "description": "true: ask the signed release feed now (one request); false or left out: read the last known answer, no network call"}}),
-		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}}}
+		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}}}
 }

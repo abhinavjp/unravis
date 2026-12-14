@@ -532,7 +532,7 @@ func serversTools() []map[string]any {
 	}
 	out := make([]map[string]any, 0, len(defs))
 	for _, d := range defs {
-		out = append(out, map[string]any{"name": d.name, "description": d.description, "inputSchema": d.schema, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}})
+		out = append(out, map[string]any{"name": d.name, "description": d.description, "inputSchema": d.schema, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": d.name != "servers_list"}})
 	}
 	return append(out, serversCheckTool())
 }

@@ -67,3 +67,25 @@ func TestUpdateStatusRefusesBadArgumentsAndAScopedBridge(t *testing.T) {
 		t.Fatalf("requests were made: %v", f.hits)
 	}
 }
+
+// The app's own result message is built from raw installer error text and can name a path on this PC: it never reaches the answer.
+func TestUpdateStatusNeverPassesTheResultMessageThrough(t *testing.T) {
+	for outcome, wantWord := range map[string]string{"done": "finished", "rolled-back": "put back", "failed": "failed", "weird": "does not recognise"} {
+		f := newClFake(t)
+		f.answer = `{"status":"latest","current":"1.2.0","latest":"1.2.0","result":{"outcome":"` + outcome + `","from":"1.1.0","to":"1.2.0","message":"open C:\\Users\\someone\\AppData\\Local\\Unravis\\setup.exe: access is denied /home/x/PLANTED-PATH"}}`
+		got, err := f.bridge().call(context.Background(), "update_status", json.RawMessage(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(got)
+		s := string(raw)
+		for _, bad := range []string{"someone", "AppData", "setup.exe", "access is denied", "PLANTED-PATH"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("%s: %q leaked: %s", outcome, bad, s)
+			}
+		}
+		if !strings.Contains(s, wantWord) || !strings.Contains(s, `"from":"1.1.0"`) || !strings.Contains(s, `"to":"1.2.0"`) {
+			t.Errorf("%s: answer lacks the fixed sentence or versions: %s", outcome, s)
+		}
+	}
+}

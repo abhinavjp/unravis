@@ -1,4 +1,4 @@
-// schema_sha256: da5595432d4e1b476602c3ed8bc5e964b5a9a2323b1c0ccfe5f35cda58e7243d
+// schema_sha256: ed63db42bee27fdc2ffd7a5ea00d61a62b9126d92356739695d7bae7e48dfdb5
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6372,7 +6372,7 @@ declare namespace unravis {
    * user name, host key, address, folder paths and driver text are never returned; a failure says why in
    * plain words. At most 6 Servers calls a minute, one at a time.
    * Untrusted audit text at: host.description, host.os, recorder.version, recorder.state, recorder.run,
-   * folders[].kind.
+   * folders[].kind, machine.
    */
   function servers_check(input: ServersCheckInput): Promise<ServersCheckOutput>;
   /**
@@ -6640,8 +6640,8 @@ declare namespace unravis {
    * Never downloads, installs or changes a setting. Answers the fleet question: which servers are
    * behind. Works only for an AI tool run by the person on this PC. At most 6 update calls a minute, one
    * at a time.
-   * Untrusted audit text at: latest, releaseUrl, held, install.version, install.state, result.message,
-   * result.from, result.to, channel.
+   * Untrusted audit text at: latest, releaseUrl, held, install.version, install.state, result.from,
+   * result.to, channel.
    */
   function update_status(input?: UpdateStatusInput): Promise<UpdateStatusOutput>;
   /**

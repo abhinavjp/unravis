@@ -165,5 +165,5 @@ func serversCheckTool() map[string]any {
 			"id":      map[string]any{"type": "string", "pattern": "^srv-[0-9a-f]{24}$", "description": "Server id from servers_list (check connection only)"},
 			"machine": map[string]any{"type": "string", "maxLength": srvMaxArgText, "description": "The Salt machine (minion id) to test; leave out for a server read directly over SSH, or one with a single listed machine"},
 		}, "check"),
-		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}}
+		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}}
 }
