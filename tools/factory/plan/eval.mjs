@@ -169,10 +169,15 @@ export function evalTask(id, opts = {}) {
   // Scope: committed diff against the base UNION untracked files; plus dirty tree outside scope.
   const write = ev.scope?.write ?? task.writeScope;
   const sharedList = (ev.scope?.sharedAppendOnly ?? []).map(norm);
-  const diffNames = git(cwd, ['diff', '--name-only', base]).split('\n').map((s) => s.trim()).filter(Boolean);
+  // --no-renames: a rename must list its old path too, or moving a file out of the write scope would hide the removal.
+  const diffNames = git(cwd, ['diff', '--name-only', '--no-renames', base]).split('\n').map((s) => s.trim()).filter(Boolean);
   const untracked = new Set(git(cwd, ['ls-files', '--others', '--exclude-standard']).split('\n').map((s) => s.trim()).filter(Boolean));
   const dirtyTracked = new Set();
-  for (const line of git(cwd, ['status', '--porcelain', '--untracked-files=no']).split('\n')) if (line.trim()) dirtyTracked.add(norm(line.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, '')));
+  for (const line of git(cwd, ['status', '--porcelain', '--untracked-files=no']).split('\n')) {
+    if (!line.trim()) continue;
+    // A staged rename reads "old -> new": both paths changed.
+    for (const name of line.slice(3).split(' -> ')) dirtyTracked.add(norm(name.replace(/^"|"$/g, '')));
+  }
   const changed = [...new Set([...diffNames.map(norm), ...[...untracked].map(norm)])].sort();
   result.changed = changed;
   for (const f of changed) {
