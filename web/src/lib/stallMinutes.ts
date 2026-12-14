@@ -79,8 +79,9 @@ export function bucketMinutes(rows: ReadonlyArray<ActivityRow>, window: Pick<Min
     const start = row.initiatedAt ? Date.parse(row.initiatedAt) : NaN;
     if (!Number.isFinite(start)) { noStart++; continue; }
     const end = finish(row, start);
-    if (end === null) noFinish++;
     if (start >= window.endMs || (end !== null && end < window.startMs)) continue;
+    // Only a row that is counted is "counted as still running": one that starts after the view is left out like any other.
+    if (end === null) noFinish++;
     counted++;
     if (start >= window.startMs) buckets[indexOf(start)].started++;
     if (end !== null && end >= window.startMs && end < window.endMs) buckets[indexOf(end)].completed++;
