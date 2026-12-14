@@ -26,8 +26,9 @@ var opsLogsEnv = func() logread.Env {
 	return env
 }
 
-// callerIsSystem says the per-user logs are not the caller's to read: SYSTEM, LOCAL SERVICE or NETWORK SERVICE (the session 0 accounts a
-// Salt or service call runs as), and on Windows a caller whose token could not be read. callerInfo says "unknown" (not "") for that, so
+// callerIsSystem says the per-user logs are not the caller's to read: SYSTEM, LOCAL SERVICE or NETWORK SERVICE (the built-in accounts a
+// Salt or service call runs as; another account in session 0 reads its own per-user logs, which are its own), and on Windows a caller whose
+// token could not be read. callerInfo says "unknown" (not "") for that, so
 // both are refused. Off Windows callerInfo always says "unknown" and there is no SYSTEM, so nothing is refused there.
 func callerIsSystem(sid, goos string) bool {
 	switch sid {
