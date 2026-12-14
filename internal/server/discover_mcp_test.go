@@ -60,7 +60,7 @@ func TestMCPDiscoverScanReadsTheScanAndForgetsIt(t *testing.T) {
 
 func TestMCPDiscoverScanSaysWhyAFolderCouldNotBeRead(t *testing.T) {
 	f := newDiscFix(t, nil)
-	f.fe.FS.Deny(`D:\Logs`)
+	f.fe.FS.Deny(`D:\Logs`) // winok: the fake file system of the discovery tests, the same line as discover_test.go
 	out, raw := scanCall(t, f)
 	noLeak(t, "discover_scan", raw)
 	var gap map[string]any

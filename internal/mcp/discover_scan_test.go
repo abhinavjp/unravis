@@ -41,22 +41,22 @@ func (f *dsFake) serve(w http.ResponseWriter, r *http.Request) {
 	f.hits = append(f.hits, r.Method+" "+r.URL.Path)
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/discover/capabilities":
-		fmt.Fprintf(w, `{"supported":%v,"elevated":false,"os":"windows"}`, f.supported)
+		_, _ = fmt.Fprintf(w, `{"supported":%v,"elevated":false,"os":"windows"}`, f.supported)
 	case "POST /api/discover/scans":
 		if f.startCode != 0 {
 			w.WriteHeader(f.startCode)
-			fmt.Fprint(w, `{"reason":"scan-busy","message":"internal detail PLANTED-SECRET C:\\Secret"}`)
+			_, _ = fmt.Fprint(w, `{"reason":"scan-busy","message":"internal detail PLANTED-SECRET C:\\Secret"}`)
 			return
 		}
 		w.WriteHeader(http.StatusAccepted)
-		fmt.Fprintf(w, `{"scanId":%q}`, dsTestScan)
+		_, _ = fmt.Fprintf(w, `{"scanId":%q}`, dsTestScan)
 	case "GET /api/discover/scans/" + dsTestScan:
 		if f.forever || f.running > 0 {
 			f.running--
-			fmt.Fprint(w, `{"state":"running","findings":[],"gaps":[],"host":{"label":"local"},"progress":[{"detector":"iis","state":"running"}]}`)
+			_, _ = fmt.Fprint(w, `{"state":"running","findings":[],"gaps":[],"host":{"label":"local"},"progress":[{"detector":"iis","state":"running"}]}`)
 			return
 		}
-		fmt.Fprint(w, f.body)
+		_, _ = fmt.Fprint(w, f.body)
 	case "DELETE /api/discover/scans/" + dsTestScan:
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -101,7 +101,7 @@ func TestDiscoverScanReadsFindingsGapsAndForgetsTheScan(t *testing.T) {
 	}
 	raw, _ := json.Marshal(got)
 	s := string(raw)
-	for _, bad := range []string{"PLANTED-MACHINE-NAME", "PLANTED-REASON", "PLANTED.shows", "abcd1234", "\u202e", `C:\\Secret`} {
+	for _, bad := range []string{"PLANTED-MACHINE-NAME", "PLANTED-REASON", "PLANTED.shows", "abcd1234", "\u202e", `C:\\Secret`} { // winok: a string searched for in the answer, not a path used
 		if strings.Contains(s, bad) {
 			t.Errorf("the answer holds %q: %s", bad, s)
 		}

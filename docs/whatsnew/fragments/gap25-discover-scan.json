@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "headline": "Find files on this PC from the command line",
+  "headline": "Scan this PC for log files",
   "highlights": [
     {
       "label": "Find on this PC",
