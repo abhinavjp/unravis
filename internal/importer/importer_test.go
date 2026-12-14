@@ -556,3 +556,15 @@ func TestPrepareKeepsHead(t *testing.T) {
 		t.Errorf("limit in head: %v", err)
 	}
 }
+
+// Prepare fills an unset MaxEvents from the importer's own default, as the
+// Limits comment promises, and keeps a caller's value (negative: no limit).
+func TestPrepareMergesMaxEvents(t *testing.T) {
+	imp := &fake{name: "fake", lim: importer.Limits{MaxBytes: 1 << 20, MaxRows: 10, MaxEvents: 7}}
+	for _, tc := range []struct{ in, want int64 }{{0, 7}, {3, 3}, {-1, -1}} {
+		_, o, err := importer.Prepare(imp, strings.NewReader("line\n"), importer.Options{Limits: importer.Limits{MaxEvents: tc.in}})
+		if err != nil || o.Limits.MaxEvents != tc.want {
+			t.Errorf("MaxEvents %d: got %d, %v; want %d", tc.in, o.Limits.MaxEvents, err, tc.want)
+		}
+	}
+}
