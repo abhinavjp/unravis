@@ -44,8 +44,13 @@ func TestUpdateAvailableOrdersPreReleases(t *testing.T) {
 		{"0.1.0-rc.90", "0.1.1-rc.1", true},        // the numbers decide first
 		{"0.1.1-rc.1", "0.1.0-rc.90", false},
 		{"1.0.0-alpha", "1.0.0-alpha.1", true}, // a shorter list is older
-		{"1.0.0-alpha.1", "1.0.0-beta", true},  // a number is below text
+		{"1.0.0-alpha.1", "1.0.0-beta", true},
 		{"1.0.0-rc1", "1.0.0-rc2", true},
+		{"1.0.0-alpha.1", "1.0.0-alpha.beta", true},       // a number is below text
+		{"0.1.0-rc.91", "0.1.0-rc.90-5-gabc1234", false},  // a local build past rc.90 is not newer than rc.91
+		{"0.1.0-rc.91", "0.1.0-rc.91-dirty", false},       // nor is a dirty build of the same release
+		{"0.1.0-rc.90", "0.1.0-rc.90-12-gdef5678", false}, // a local build of the same release is the same release
+		{"0.1.0-rc.90", "0.1.0-rc.91-3-g0a1b2c3-dirty", true},
 	}
 	for _, c := range cases {
 		if got := UpdateAvailable(c.recorder, c.program); got != c.want {

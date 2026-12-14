@@ -3,6 +3,7 @@ package blackbox
 import (
 	"context"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -134,6 +135,9 @@ func compareReleases(a, b string) (int, bool) {
 	return 0, true
 }
 
+// gitDescribeTail matches the "-<commits>-g<hash>" and "-dirty" tail of a git-describe version.
+var gitDescribeTail = regexp.MustCompile(`(-[0-9]+-g[0-9a-f]+)?(-dirty)?$`)
+
 // releaseParts splits a release into its dotted numbers and its pre-release
 // suffix (without the "-"; build metadata after "+" is dropped).
 func releaseParts(v string) (nums []int, pre string, ok bool) {
@@ -144,6 +148,10 @@ func releaseParts(v string) (nums []int, pre string, ok bool) {
 	if i := strings.IndexByte(v, '-'); i >= 0 {
 		v, pre = v[:i], v[i+1:]
 	}
+	// A local build stamps "git describe --tags --always --dirty" (build.ps1), such as rc.90-5-gabc1234 or
+	// rc.90-dirty. That tail is not a release step: without this it would rank as text above rc.91 and offer an
+	// older local build as an update over a newer release.
+	pre = gitDescribeTail.ReplaceAllString(pre, "")
 	if v == "" {
 		return nil, "", false
 	}
