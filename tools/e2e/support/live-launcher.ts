@@ -37,8 +37,13 @@ export function liveExePath(exe?: string): string {
 
 const live = new Set<ChildProcess>();
 
+/** True once the process has ended: with an exit code, or by a signal (then exitCode stays null on Linux and only signalCode is set). */
+function ended(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
 function killTree(child: ChildProcess): void {
-  if (child.pid === undefined || child.exitCode !== null) return;
+  if (child.pid === undefined || ended(child)) return;
   try {
     execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
   } catch {
@@ -89,10 +94,10 @@ export async function startLive(opts: LiveOptions): Promise<Live> {
   const stop = async (): Promise<void> => {
     killTree(child);
     live.delete(child);
-    if (child.exitCode === null) {
+    if (!ended(child)) {
       await new Promise<void>((done) => {
         child.once('exit', () => done());
-        if (child.exitCode !== null) done();
+        if (ended(child)) done();
       });
     }
     removeFolder(root);

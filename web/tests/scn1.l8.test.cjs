@@ -233,7 +233,9 @@ test('D-B-50 and D-C-20: the warning, the Review sentence and the opt-in firewal
   const review = read('src/components/blackboxWizard/StepReview.svelte');
   assert.match(review, /\{#if listensOnAll\(payload\.bind\)\}<p class="note warn">\{W\['review\.bindWarning'\]\}<\/p>\{\/if\}/);
   // The Review sentence sits after the facts cards and before the read-only note.
-  assert.ok(review.indexOf("W['review.bindWarning']") > review.indexOf("W['review.bind']") && review.indexOf("W['review.bindWarning']") < review.indexOf("W['review.readOnly']"));
+  // (The facts cards end with the port fact; the old marker W['review.bind'] no longer exists, which made the first half always true.)
+  const at = (marker) => { const i = review.indexOf(marker); assert.ok(i >= 0, marker + ' is in StepReview.svelte'); return i; };
+  assert.ok(at("W['review.bindWarning']") > at("W['review.port']") && at("W['review.bindWarning']") > at('<div class="notes">') && at("W['review.bindWarning']") < at("W['review.readOnly']"));
   const folder = read('src/components/blackboxWizard/StepFolder.svelte');
   assert.match(folder, /\{#if listensOnAll\(wizard\.settings\.bind\)\}\s*<p class="notice" role="note">\{W\['folder\.bindWarning'\]\}<\/p>\s*\{\/if\}/);
   const W = loadTypeScript('src/lib/copy/blackboxWizardCopy.ts').BBW_TEXT;

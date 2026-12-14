@@ -121,6 +121,8 @@ test('DOC-10: a port that is already in use gets a plain sentence that says what
   try {
     const port = (holder.address() as { port: number }).port;
     const r = runOnce(['--demo', '--no-browser', '--port', String(port)], join(demo.scratch, 'busy-config'));
+    // A demo that keeps running is ended by the 20 s timeout of runOnce with no exit code (status null): that is the failure, not a refusal.
+    expect(r.signal, 'it must stop by itself, not be ended by the 20 s timeout').toBeNull();
     expect(r.status, 'it must stop and not start').not.toBe(0);
     const said = (r.stderr + r.stdout).trim();
     expect(said, 'a raw network error is not a plain sentence').not.toMatch(/tcp4|bind:|socket address/i);

@@ -217,6 +217,11 @@ func (s *Store) removeSource(ctx context.Context, id string, reserveName bool) e
 		s.retired[id] = p.identity
 	}
 	delete(s.perSource, id)
+	// The _id calibration belongs to the data this source read. A name can come back for other data (DiscardSource frees it), and a
+	// margin from the old data could make a hinted read miss rows, so the next source of that name calibrates afresh.
+	s.marginMu.Lock()
+	delete(s.margins, id)
+	s.marginMu.Unlock()
 	p.shared.refs--
 	var closeClient clientHandle
 	if p.shared.refs == 0 {

@@ -137,3 +137,31 @@ func TestImportKeepsIDAndSaveTimeAndDefaultsABlankEncrypt(t *testing.T) {
 		t.Fatalf("imported %+v from %+v", list[0], saved)
 	}
 }
+
+// WO20 fix review: "[::1]:1433" was saved before the fix as Host "::1]:1433"; the keeper import must repair it, not refuse the batch.
+func TestImportRepairsHostSavedFromBracketedIPv6(t *testing.T) {
+	keeper, _ := service(t)
+	old := Record{Recent: Recent{ID: "v6", Label: "Local", Host: "::1]:1500", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
+	other := Record{Recent: Recent{ID: "db2", Host: "db2", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
+	if n, err := keeper.Import([]Record{old, other}); err != nil || n != 2 {
+		t.Fatalf("import = %d, %v", n, err)
+	}
+	got, err := keeper.Resolve("v6")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host, port, ok := SplitServer(got.Server); !ok || host != "::1" || port != 1500 {
+		t.Fatalf("repaired record server %q = host %q port %d, want ::1 and 1500", got.Server, host, port)
+	}
+	// Only the unambiguous form is repaired: a non-IPv6 prefix or a port other than the old default stays refused.
+	for _, bad := range []Record{
+		{Recent: Recent{ID: "x1", Host: "db]:1433", Port: 1433, Auth: AuthWindows}},
+		{Recent: Recent{ID: "x2", Host: "::1]:1433", Port: 2000, Auth: AuthWindows}},
+		{Recent: Recent{ID: "x3", Host: "::1]:99999", Port: 1433, Auth: AuthWindows}},
+		{Recent: Recent{ID: "x4", Host: "::1]x1433", Port: 1433, Auth: AuthWindows}},
+	} {
+		if _, err := keeper.Import([]Record{bad}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q port %d: %v, want ErrInvalid", bad.Host, bad.Port, err)
+		}
+	}
+}
