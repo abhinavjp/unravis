@@ -1205,15 +1205,18 @@ test('built fixtures: sql/setup refuses only the same denied login again', async
 // The denied "No access" card names the login the prototype names (sqlWho): the recorder's own Windows account on this PC for
 // "SQL permission missing", the saved login for the "many problems" data; a login typed in this visit then replaces it.
 test('built fixtures: denied SQL answers the login the prototype card names', async () => {
+  // Playwright offers a request to the most recently registered matching route first, so the route that answers is the LAST regex
+  // matching the URL (configureBuilt's own, registered after the shared stubWorld routes), not the first.
+  const lastRoute = (routes, url) => routes.findLast(([m]) => m instanceof RegExp && m.test(url))[1];
   const answer = async (fixture, setupBody) => {
     const routes = [];
     const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
     await configureBuilt(page, fixture, 'http://localhost:1/');
     if (setupBody) {
-      const setup = routes.find(([m]) => m instanceof RegExp && m.test('/api/blackbox/this-pc/sql/setup'))[1];
+      const setup = lastRoute(routes, '/api/blackbox/this-pc/sql/setup');
       await setup({ request: () => ({ method: () => 'POST', postDataJSON: () => setupBody }), fulfill: async () => {}, fallback: async () => {} });
     }
-    const status = routes.find(([m]) => m instanceof RegExp && m.test('/api/blackbox/this-pc'))[1];
+    const status = lastRoute(routes, '/api/blackbox/this-pc');
     let json = null;
     const base = { thisPc: { name: 'web-a', settings: {} }, items: [] };
     await status({ request: () => ({ method: () => 'GET' }), fetch: async () => ({ ok: () => true, json: async () => base }), fulfill: async (v) => { json = v.json; }, fallback: async () => {} });
