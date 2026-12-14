@@ -132,15 +132,28 @@ func SplitServer(text string) (host string, port int, ok bool) {
 		return "", 0, false
 	}
 	hostPart, portPart := raw, ""
-	if i := strings.LastIndexAny(raw, ",:"); i >= 0 && !strings.HasSuffix(raw, "]") {
+	if strings.HasPrefix(raw, "[") {
+		// A bracketed IPv6 address: "[::1]", "[::1],1433" or "[::1]:1433". Only a comma or a colon may follow the bracket.
+		end := strings.IndexByte(raw, ']')
+		if end < 0 {
+			return "", 0, false
+		}
+		hostPart = raw[1:end]
+		if rest := strings.TrimSpace(raw[end+1:]); rest != "" {
+			if rest[0] != ',' && rest[0] != ':' {
+				return "", 0, false
+			}
+			portPart = strings.TrimSpace(rest[1:])
+		}
+	} else if i := strings.LastIndexAny(raw, ",:"); i >= 0 {
 		// A bare IPv6 address has several colons and no comma; only one separator splits host from port.
 		if raw[i] == ',' || strings.Count(raw, ":") == 1 {
 			hostPart, portPart = strings.TrimSpace(raw[:i]), strings.TrimSpace(raw[i+1:])
 		}
 	}
-	hostPart = strings.Trim(hostPart, "[]")
+	hostPart = strings.TrimSpace(hostPart)
 	if hostPart == "" || strings.ContainsFunc(hostPart, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(`/;=@'"`, r)
+		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(`/;=@'"[]`, r)
 	}) {
 		return "", 0, false
 	}

@@ -141,7 +141,8 @@ func TestOpenFolderRoute(t *testing.T) {
 	if code, _ := c.do("POST", "/api/open-folder", `{"folder":`+jsonQuote(filepath.Join(dir, "nope"))+`}`, nil); code != http.StatusNotFound || opened != "" {
 		t.Errorf("missing folder: %d opened %q", code, opened)
 	}
-	for _, bad := range []string{`\\\\host\\share`, `\\\\?\\C:\\x`, "//host/share"} {
+	// WO20-F02: Windows reads "/\host\share" and "\/host/share" as network paths too.
+	for _, bad := range []string{`\\\\host\\share`, `\\\\?\\C:\\x`, "//host/share", `/\host\share`, `\/host/share`} {
 		if code, _ := c.do("POST", "/api/open-folder", `{"folder":`+jsonQuote(bad)+`}`, nil); code != http.StatusBadRequest || opened != "" {
 			t.Errorf("%q: %d opened %q", bad, code, opened)
 		}

@@ -282,7 +282,7 @@ func (s *UIServer) openFolder(w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(body.Folder)
 	dir := filepath.Clean(raw)
 	// A network path (\\host\share) or a device path (\\?\) would make this PC contact another machine: only a local drive path is opened.
-	if raw == "" || !filepath.IsAbs(dir) || strings.HasPrefix(raw, `\\`) || strings.HasPrefix(raw, "//") {
+	if raw == "" || !filepath.IsAbs(dir) || networkOrDevicePath(raw) || networkOrDevicePath(dir) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Give the full path of a folder on this PC."})
 		return
 	}
@@ -297,6 +297,13 @@ func (s *UIServer) openFolder(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// networkOrDevicePath reports whether p starts with two path separators of either kind (\\, //, /\ or \/): Windows reads all four as a
+// network (\\host\share) or device (\\?\, \\.\) path.
+func networkOrDevicePath(p string) bool {
+	sep := func(c byte) bool { return c == '\\' || c == '/' }
+	return len(p) >= 2 && sep(p[0]) && sep(p[1])
 }
 
 // logFiler is implemented by a backend that knows its log file without building
