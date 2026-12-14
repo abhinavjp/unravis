@@ -2,6 +2,7 @@ package cmdtree
 
 import (
 	"context"
+	"runtime"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -21,8 +22,21 @@ var opsLogsEnv = func() logread.Env {
 	env := logread.DefaultEnv()
 	sid, _ := opsCaller()
 	// An identity that cannot be read counts as SYSTEM: the per-user logs are refused rather than read for an unknown caller.
-	env.CallerSystem = sid == "S-1-5-18" || sid == ""
+	env.CallerSystem = callerIsSystem(sid, runtime.GOOS)
 	return env
+}
+
+// callerIsSystem says the per-user logs are not the caller's to read: SYSTEM, LOCAL SERVICE or NETWORK SERVICE (the session 0 accounts a
+// Salt or service call runs as), and on Windows a caller whose token could not be read. callerInfo says "unknown" (not "") for that, so
+// both are refused. Off Windows callerInfo always says "unknown" and there is no SYSTEM, so nothing is refused there.
+func callerIsSystem(sid, goos string) bool {
+	switch sid {
+	case "S-1-5-18", "S-1-5-19", "S-1-5-20":
+		return true
+	case "unknown", "":
+		return goos == "windows"
+	}
+	return false
 }
 
 // opsLogError maps a reader error for the ops runner.
