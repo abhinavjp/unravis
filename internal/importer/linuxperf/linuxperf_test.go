@@ -746,3 +746,17 @@ func TestSadfUnlistedHostOnExplicitImport(t *testing.T) {
 		t.Fatalf("fully qualified listed name: %d events, %v", len(evs), err)
 	}
 }
+
+// A memory cell so large that KiB-to-bytes would leave float64 rejects its row;
+// it never reaches emit as a value no event can carry (which refused the file).
+func TestHugeKiBCellRejectsRow(t *testing.T) {
+	data := "# hostname;interval;timestamp;kbmemfree;kbmemused;%memused\n" +
+		"lnx-a;60;2001-10-25 13:01:00 UTC;1e306;100;10.00\n" +
+		"lnx-a;60;2001-10-25 13:02:00 UTC;200;100;10.00\n"
+	o := opts(4, time.UTC)
+	o.Limits.MaxRejectFraction = 1
+	evs, rep, err := parse(t, NewSadf(), []byte(data), o)
+	if err != nil || rep.Rejected != 1 || len(evs) == 0 {
+		t.Fatalf("err %v events %d rejected %d", err, len(evs), rep.Rejected)
+	}
+}

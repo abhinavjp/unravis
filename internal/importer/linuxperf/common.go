@@ -288,11 +288,17 @@ func parseValue(cell string) (v float64, present, ok bool) {
 		return 0, false, true
 	}
 	f, err := strconv.ParseFloat(cell, 64)
-	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f > maxValue {
 		return 0, false, false
 	}
 	return f, true, true
 }
+
+// maxValue is the largest cell read as a number. No column these tools print
+// comes near it (1e15 KiB is about an exabyte), and it keeps the KiB-to-bytes
+// conversion finite, so a damaged cell rejects its row instead of producing a
+// value no event can carry.
+const maxValue = 1e15
 
 // overPercent reports whether v is too large to be a percentage of a whole
 // (a little slack for rounding). It catches a row read under the wrong header.
