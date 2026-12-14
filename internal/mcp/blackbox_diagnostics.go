@@ -3,6 +3,8 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"regexp"
+	"strings"
 
 	"api-audit-explorer/internal/ops/scrub"
 	"api-audit-explorer/internal/secretscrub"
@@ -12,7 +14,8 @@ import (
 // reads the recorder's own diagnostics log (timings, counts, fixed codes and counter group names; never a path, host name, query or measured value,
 // and its one free-text line, a failed update, has every path cut to a file name), says what slowed the recorder and gives a ready-to-copy text. This
 // reader keeps the state, the headline and the findings (cleaned again), and at most the newest 20 log lines, each scrubbed of secrets and cut. It
-// never passes the route's text or its 200-line log on. A recorder that runs late makes every other answer suspect, so read this before trusting one.
+// never passes the route's text or its 200-line log on. The one free-text line, a failed update, is dropped from the lines: it can name a path or a
+// DOMAIN\user account, and its meaning is already in the findings. A recorder that runs late makes every other answer suspect, so read this before trusting one.
 const (
 	bbDiagMaxFindings = 20
 	bbDiagMaxLines    = 20
@@ -83,7 +86,9 @@ func (b *Bridge) blackboxDiagnostics(ctx context.Context, raw json.RawMessage) (
 }
 
 // bbDiagTail keeps the newest bbDiagMaxLines lines, scrubbed and cut. The scrubber carries what a line leaves open to the next lines, so a secret
-// whose key is on an earlier line is still masked; every line is fed in order and only the newest are kept.
+// whose key is on an earlier line is still masked; every line is fed in order and only the newest are kept. An "update" line (a failed update, whose
+// free text can name a path, a UNC share or a DOMAIN\user account) is fed to the scrubber but never kept, and any other word with a backslash in it is
+// masked as a path.
 func bbDiagTail(log string) []string {
 	var all []string
 	start := 0
@@ -95,14 +100,23 @@ func bbDiagTail(log string) []string {
 			start = i + 1
 		}
 	}
-	keepFrom := max(len(all)-bbDiagMaxLines, 0)
 	carry := &secretscrub.Carry{}
-	out := make([]string, 0, min(len(all), bbDiagMaxLines))
-	for i, l := range all {
+	kept := make([]string, 0, len(all))
+	for _, l := range all {
 		s := scrub.CleanLine(carry, l, bbDiagLineBytes)
-		if i >= keepFrom {
-			out = append(out, cleanLong(s))
+		if bbDiagIsUpdate(l) {
+			continue
 		}
+		kept = append(kept, bbDiagPathWord.ReplaceAllString(cleanLong(s), "[path]"))
 	}
-	return out
+	return kept[max(len(kept)-bbDiagMaxLines, 0):]
+}
+
+// bbDiagPathWord is a word with a backslash in it: a Windows path, a UNC share or a DOMAIN\user account.
+var bbDiagPathWord = regexp.MustCompile(`[^\s]*\\[^\s]*`)
+
+// bbDiagIsUpdate says whether a log line is of the kind "update" (the line is "time kind key=value ...").
+func bbDiagIsUpdate(line string) bool {
+	f := strings.Fields(line)
+	return len(f) >= 2 && f[1] == "update"
 }

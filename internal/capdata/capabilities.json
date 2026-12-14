@@ -1804,10 +1804,10 @@
         "limits": [
           "one scan at a time and 3 in ten minutes (a scan reads file metadata)",
           "at most 200 findings and 100 gaps",
-          "waits at most 60 seconds, then cancels and says the lists may be partial"
+          "waits at most 60 seconds, then cancels the scan and says the lists hold only what was found by then (no findings: the scan did not finish)"
         ],
         "refuses": [
-          "folder paths and machine names (the app never puts them in a scan answer), importing what a scan found, scanning another computer, a scan while one runs in the app window"
+          "full folder paths and machine names (a scan answer holds folder, file and site names only), importing what a scan found, scanning another computer, a scan while one runs in the app window"
         ],
         "codeMode": "unravis.discover_scan"
       },
@@ -6573,12 +6573,12 @@
         ],
         "example": "unravis sources scan -o json",
         "limits": [
-          "one scan at a time and 3 in ten minutes",
-          "waits at most 60 seconds",
+          "one scan at a time and 3 in ten minutes (for all AI tool and command line callers together)",
+          "waits at most 60 seconds, then cancels the scan",
           "at most 200 findings and 100 gaps"
         ],
         "refuses": [
-          "folder paths, machine names, importing what the scan found, scanning another computer"
+          "full folder paths, machine names (folder, file and site names are shown), importing what the scan found, scanning another computer"
         ]
       },
       {

@@ -71,8 +71,8 @@ func TestBlackboxDiagnosticsGivesVerdictFindingsAndScrubbedNewestLines(t *testin
 	if !strings.Contains(out.NewestLines[len(out.NewestLines)-1], "beat rounds=3") {
 		t.Errorf("the newest line is not last: %q", out.NewestLines[len(out.NewestLines)-1])
 	}
-	if !strings.Contains(strings.Join(out.NewestLines, "\n"), "update detail=failed") {
-		t.Errorf("the update line was dropped: %v", out.NewestLines)
+	if strings.Contains(strings.Join(out.NewestLines, "\n"), " update ") || strings.Contains(text, "SRV-PLANTED-01") {
+		t.Errorf("the update line was kept: %v", out.NewestLines)
 	}
 	if hits := f.hitList(); !strings.Contains(hits, "GET /api/blackbox/"+bbTestID+"/diagnostics") {
 		t.Errorf("hits: %s", hits)
@@ -94,5 +94,19 @@ func TestBlackboxDiagnosticsCutsLongLinesAndRefusesBadArguments(t *testing.T) {
 	}
 	if _, err := f.bridge(WithSources([]string{"s1"})).call(context.Background(), "blackbox_get_diagnostics", bbArgsOf(map[string]any{"id": bbTestID})); err == nil {
 		t.Errorf("a scoped bridge was served")
+	}
+}
+
+func TestBlackboxDiagnosticsTailDropsUpdateLinesAndMasksPaths(t *testing.T) {
+	log := "2026-12-01T10:00:00.000Z round n=1 err=-\n" +
+		`2026-12-01T10:01:00.000Z update result=failed detail=access denied for DOMAIN\user C:\x\y \\SRV\share` + "\n" +
+		`2026-12-01T10:02:00.000Z beat note=DOMAIN\user rounds=3` + "\n"
+	lines := bbDiagTail(log)
+	text := strings.Join(lines, "\n")
+	if len(lines) != 2 || strings.Contains(text, "update") || strings.Contains(text, "DOMAIN") || strings.Contains(text, `C:\x`) || strings.Contains(text, "SRV") {
+		t.Errorf("lines = %q", lines)
+	}
+	if !strings.Contains(lines[1], "[path]") || !strings.Contains(lines[1], "rounds=3") {
+		t.Errorf("the path word was not masked: %q", lines[1])
 	}
 }
