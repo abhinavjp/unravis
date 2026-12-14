@@ -430,10 +430,13 @@ func (c ceilingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 		}
 	}
 	conn, err := connectGuarded(ctx, inner(d))
-	d.released.Store(true) // the connect lifecycle is over; query I/O is unclamped
 	if err != nil {
+		// The clamp stays on: when the watchdog gave up, the driver's attempt is
+		// still running on the dialed socket, and only the clamp makes it die at
+		// the absolute deadline instead of resetting its deadline on every I/O.
 		return nil, err
 	}
+	d.released.Store(true) // the connect lifecycle is over; query I/O is unclamped
 	// C8 admission on THIS physical connection, before it is exposed. The
 	// guarded wrapper closes the connection if the budget expires mid-proof,
 	// so the driver's cancel-drain cannot stretch the connect either.
