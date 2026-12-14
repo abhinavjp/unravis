@@ -854,3 +854,25 @@ func TestStopDoesNotHangOnABlockedSourceRead(t *testing.T) {
 	}
 	waitGoroutines(t, before)
 }
+
+// WO17-F01: a user stop whose last batch fails to import keeps the stop reason
+// and reports the failure in Err; before, the error was dropped and the lost
+// batch looked like a clean stop.
+func TestUserStopKeepsTheLastBatchImportError(t *testing.T) {
+	clk := newFakeClock()
+	log := &importLog{}
+	s := startFake(t, newFake(smallServer), clk, log, nil)
+	clk.send(t, s, at(15), 1)
+	clk.send(t, s, at(30), 2)
+	log.mu.Lock()
+	log.err = errors.New("the disk is full")
+	log.mu.Unlock()
+	s.Stop()
+	st := s.Status()
+	if st.Stop != StopUser {
+		t.Errorf("stop reason %q, want %q", st.Stop, StopUser)
+	}
+	if st.Err == nil || st.Err.Error() != "the disk is full" {
+		t.Errorf("Err %v, want the failed import of the last batch", st.Err)
+	}
+}

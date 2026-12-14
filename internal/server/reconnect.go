@@ -151,7 +151,8 @@ func slashPasswordEnd(rest string, end int) int {
 		// The password may hold an unescaped "?" or "#" too ("user:pw/x?y@host"), so the "@" sits after it (BL-036).
 		return loginEnd(rest, end)
 	}
-	if strings.Contains(rest[end+1:at], "/") {
+	// A host list ("h1:27017,h2/app/x@y") has no login, so an "@" further on stays part of the path.
+	if strings.Contains(rest[end+1:at], "/") && passwordShape(rest[:end]) {
 		return at
 	}
 	return loginEnd(rest, end)
@@ -179,12 +180,28 @@ func loginEnd(rest string, end int) int {
 
 // loginShape says the text reads as "user:password", never as a host list "host:27017": it has a ":" whose tail is not a port.
 func loginShape(authority string) bool {
+	if !passwordShape(authority) {
+		return false
+	}
+	tail := authority[strings.LastIndex(authority, ":")+1:]
+	return tail != "" && !allDigits(tail)
+}
+
+// passwordShape says the text may be "user:password", a password of digits included: it has a ":" whose tail is neither the end of an IPv6
+// host ("[::1]") nor a port followed by more hosts ("h1:27017,h2", where the last host has no port).
+func passwordShape(authority string) bool {
 	colon := strings.LastIndex(authority, ":")
 	if colon < 0 {
 		return false
 	}
 	tail := authority[colon+1:]
-	return tail != "" && !strings.Contains(tail, "]") && !allDigits(tail)
+	return !strings.Contains(tail, "]") && !portThenHosts(tail)
+}
+
+// portThenHosts says the text starts with a port and a ",": the rest of a host list after "host:".
+func portThenHosts(s string) bool {
+	comma := strings.Index(s, ",")
+	return comma > 0 && allDigits(s[:comma])
 }
 
 // addressWithout is addressOnly with the password the person typed as a hint. A password of digits with a "/" reads exactly like a port and

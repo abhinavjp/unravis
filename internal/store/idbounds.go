@@ -78,9 +78,16 @@ func (s *Store) idMargin(ctx context.Context, p *profile) (audit.IDMargin, error
 		Percentile: 99.9, SampleSize: len(offsets), SampleFrom: from, SampleTo: to, CalibratedAt: now,
 	}
 	m.Label = audit.HintLabel(m)
-	s.marginMu.Lock()
-	s.margins[id] = m
-	s.marginMu.Unlock()
+	// The source may have been removed (and its name even given to other data) while the calibration ran; removeSource has already
+	// dropped its margin, so the result is cached only while this profile is still the source of that id. s.mu before marginMu, as in
+	// removeSource.
+	s.mu.RLock()
+	if s.sources[id] == p {
+		s.marginMu.Lock()
+		s.margins[id] = m
+		s.marginMu.Unlock()
+	}
+	s.mu.RUnlock()
 	return m, nil
 }
 

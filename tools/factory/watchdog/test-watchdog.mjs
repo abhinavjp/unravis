@@ -11,7 +11,7 @@ import { command, executeAction, executeAllowed, powershell } from './lib/action
 import { atomicWrite, writeLog } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { dockerStatus, lookupWindows, MINUTE, readDesktop, readRegistry, sessionActivity } from './lib/signals.mjs';
-import { readTranscript, TAIL_BYTES } from './lib/transcript-tail.mjs';
+import { readTail, readTranscript, TAIL_BYTES } from './lib/transcript-tail.mjs';
 import { classifySession } from './lib/classify.mjs';
 import { main, runWatchdog } from './watchdog.mjs';
 
@@ -460,6 +460,23 @@ function hashFixture(t) {
   };
   return { dir, source, installed, manifestFile, runtimeDir, runtimeSource, paths, options };
 }
+
+test('read-tail-keeps-first-line-when-file-fits', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-tail-'));
+  try {
+    const file = path.join(dir, 't.jsonl');
+    fs.writeFileSync(file, 'ab\ncd');
+    // 5 bytes with a limit of 4: the read starts at byte 0, so nothing was cut and the first line stays.
+    assert.equal(readTail(file, 4).text, 'ab\ncd');
+    assert.equal(readTail(file, 5).text, 'ab\ncd');
+    // A limit of 3 starts the read inside the first line, which is dropped as partial.
+    assert.equal(readTail(file, 3).text, 'cd');
+    // A limit of 2 starts on the newline itself: the line after it is whole.
+    assert.equal(readTail(file, 2).text, 'cd');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('sweep-import-closure-and-installed-layout', async (t) => {
   const here = path.dirname(fileURLToPath(import.meta.url));

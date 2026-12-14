@@ -18,6 +18,8 @@ var (
 	sqlIfExist = regexp.MustCompile(`(?i)IF\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+sys\.(server|database)_principals\s+WHERE\s+name\s*=\s*N'((?:[^']|'')*)'\s*\)`)
 	sqlRoleOK  = regexp.MustCompile(`(?i)IS_(SRV)?ROLEMEMBER\s*\(`)
 	sqlPwd     = regexp.MustCompile(`(?i)PASSWORD\s*=\s*N?'([^']*)'`)
+	sqlStmt    = regexp.MustCompile(`(?i)^(IF |CREATE |ALTER |DROP |GRANT |REVOKE )`)
+	sqlEnd     = regexp.MustCompile(`(?i)^END;?$`)
 )
 
 // SQL returns one message per way the T-SQL text is not safe to run twice. A statement inside a "-- " comment is checked as well, because an owner is
@@ -30,7 +32,7 @@ func SQL(text string) []string {
 		l = strings.TrimSpace(l)
 		if strings.HasPrefix(l, "--") {
 			l = strings.TrimSpace(strings.TrimPrefix(l, "--"))
-			if !regexp.MustCompile(`(?i)^(IF |CREATE |ALTER |DROP |GRANT |REVOKE )`).MatchString(l) {
+			if !sqlStmt.MatchString(l) {
 				return ""
 			}
 		}
@@ -50,7 +52,7 @@ func SQL(text string) []string {
 			exists++
 			open = false
 		}
-		if exists > 0 && regexp.MustCompile(`(?i)^END;?$`).MatchString(l) {
+		if exists > 0 && sqlEnd.MatchString(l) {
 			exists--
 		}
 		prev := ""
@@ -104,7 +106,7 @@ func SQL(text string) []string {
 var (
 	mongoCreate = regexp.MustCompile(`\.(createUser|createRole)\(`)
 	mongoDrop   = regexp.MustCompile(`\.(dropUser|dropRole)\(`)
-	mongoPwd    = regexp.MustCompile(`\bpwd\s*:\s*([^,}\s]+)`)
+	mongoPwd    = regexp.MustCompile(`\bpwd["']?\s*:\s*([^,}\s]+)`) // also a quoted key: "pwd": "x"
 	mongoDecl   = regexp.MustCompile(`(^|[\s;{(])(const|let)\s+\w`)
 )
 

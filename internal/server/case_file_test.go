@@ -633,3 +633,27 @@ func TestCaseFileOnlyAcceptsPost(t *testing.T) {
 		t.Fatalf("restore without token = %d", res.Code)
 	}
 }
+
+// insideRoot must hold for a root that is a whole drive (`C:\`, which Clean keeps with its separator): the old test added a
+// second separator and so called nothing on that drive inside it (WO18-F03).
+func TestInsideRootOfADriveRoot(t *testing.T) {
+	for _, tc := range []struct {
+		p, root string
+		want    bool
+	}{
+		{`C:\Archive`, `C:\`, true},
+		{`c:\archive\deep`, `C:\`, true},
+		{`C:\`, `C:\`, true},
+		{`D:\Archive`, `C:\`, false},
+		{`C:\Cases\x`, `C:\Cases`, true},
+		{`C:\Cases`, `C:\Cases`, true},
+		{`C:\CasesOther`, `C:\Cases`, false},
+		{`C:\x`, `D:\`, false},
+		{`\\srv\share\x`, `\\srv\share\`, true},
+		{`\\srv\other\x`, `\\srv\share\`, false},
+	} {
+		if got := insideRoot(tc.p, tc.root); got != tc.want {
+			t.Errorf("insideRoot(%q, %q) = %v, want %v", tc.p, tc.root, got, tc.want)
+		}
+	}
+}

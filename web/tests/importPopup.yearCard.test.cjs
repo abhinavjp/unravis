@@ -32,7 +32,7 @@ function load(relativePath) {
 }
 
 const { createPopupState, yearProblem, yearCardOf, YEAR_CARD } = load('src/lib/components/importPopup/popupState.svelte.ts');
-const { toCheckFile } = (() => { try { return load('src/lib/cases.ts'); } catch { return {}; } })();
+const { parseCheckReport } = load('src/lib/cases.ts');
 const { POPUP_TEXT } = load('src/lib/copy/importPopupCopy.ts');
 
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve)); };
@@ -142,10 +142,11 @@ test('the copy reads plainly for a first-time investigator', () => {
   assert.match(POPUP_TEXT.yearResolved('2026', 1), /Year 2026 added, 1 file accepted/);
 });
 
-test('toCheckFile reads needsYear', () => {
-  if (!toCheckFile) return;
+test('the check answer reads needsYear', () => {
+  // toCheckFile is private to cases.ts, so the parse is driven through the exported parseCheckReport (it used to return early here).
   const raw = { key: 'k', name: 'n', size: 1, verdict: 'needs-year', importer: 'redis-log', needsYear: true };
-  assert.equal(toCheckFile(raw).needsYear, true);
-  assert.equal(toCheckFile({ ...raw, needsYear: 'yes' }).needsYear, false, 'only a real true counts');
-  assert.equal(toCheckFile({ ...raw, needsYear: undefined }).needsYear, false);
+  const needsYear = (entry) => parseCheckReport({ files: [entry], checkedAt: '' }).files[0].needsYear;
+  assert.equal(needsYear(raw), true);
+  assert.equal(needsYear({ ...raw, needsYear: 'yes' }), false, 'only a real true counts');
+  assert.equal(needsYear({ ...raw, needsYear: undefined }), false);
 });

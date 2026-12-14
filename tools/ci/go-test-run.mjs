@@ -23,7 +23,8 @@ export function scaleLocalTestTimeout(args, env) {
     // Leave invalid durations for Go to reject instead of masking a bad flag.
     if (value !== '0' && (!parts.length || parts.map(p => p[0]).join('') !== value)) continue
     const seconds = parts.reduce((sum, p) => sum + Number(p[1]) * units[p[2]], 0)
-    if (!Number.isFinite(seconds)) continue
+    // A zero timeout switches go's limit off: scaling it would put a limit where the caller asked for none.
+    if (!Number.isFinite(seconds) || seconds === 0) continue
     const duration = `${Math.max(Math.ceil(seconds * localTimeoutFactor / 60), localTimeoutFloor)}m`
     scaled[i] = inline ? `-timeout=${duration}` : duration
   }

@@ -137,7 +137,9 @@ test('no literal corner radius above 2px survives in the stylesheet (circles sta
 });
 
 test('colours are written as hex values only inside the three theme blocks', () => {
-  const outside = css.slice(0, darkBlock.start) + css.slice(darkBlock.end, lightMediaBlock.start) + css.slice(lightForcedBlock.end);
+  // Everything but the three blocks, the gap between the light media block and the forced light block included.
+  assert.ok(darkBlock.end <= lightMediaBlock.start && lightMediaBlock.end <= lightForcedBlock.start, 'the three theme blocks come in this order');
+  const outside = css.slice(0, darkBlock.start) + css.slice(darkBlock.end, lightMediaBlock.start) + css.slice(lightMediaBlock.end, lightForcedBlock.start) + css.slice(lightForcedBlock.end);
   const withoutComments = outside.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(withoutComments, /#[0-9a-fA-F]{3,8}\b(?![\w-])/, 'a hex colour sits outside the token blocks');
   assert.doesNotMatch(withoutComments, /\brgba?\(/, 'an rgb() colour sits outside the token blocks');
