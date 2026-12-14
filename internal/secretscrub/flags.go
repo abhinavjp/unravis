@@ -361,9 +361,11 @@ func maskFlags(s, mask string, w *work) string {
 		if wordT == "" || (wordT[0] != '-' && wordT[0] != '/') {
 			continue
 		}
-		// An option with its value attached: sqlcmd -Phunter2, mysql -phunter2, redis-cli -ahunter2, curl -ubob:hunter2.
+		// An option with its value attached: sqlcmd -Phunter2, mysql -phunter2, redis-cli -ahunter2, curl -ubob:hunter2, and the tools
+		// whose spaced form is read below (sshpass -phunter2, mongosh -phunter2, docker login -phunter2, ldapsearch -whunter2).
 		if len(wordT) > 2 && wordT[0] == '-' && wordT[1] != '-' {
-			if o := wordT[1]; (o == 'P' && tools&toolSQLServer != 0) || (o == 'a' && tools&toolRedis != 0) || (o == 'p' && tools&toolMySQL != 0) || (o == 'u' && tools&toolCurl != 0) {
+			if o := wordT[1]; (o == 'P' && tools&toolSQLServer != 0) || (o == 'a' && tools&toolRedis != 0) || (o == 'p' && tools&(toolMySQL|toolMongo|toolPwdP) != 0) ||
+				(o == 'w' && tools&toolLDAP != 0) || (o == 'u' && tools&toolCurl != 0) {
 				from, to, next, ok := flagValue(s, a+2)
 				if ok {
 					if o == 'u' {

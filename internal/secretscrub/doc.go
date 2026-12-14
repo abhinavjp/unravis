@@ -33,7 +33,7 @@
 //     parameter, the Releases reader's own pattern, and text nodes after the first in <Password>a<b/>c</Password>.
 //   - Command lines (flags.go): "--password x", "-Password x" (PowerShell, Go flag), "--api-key x", "/token x" (an option whose name is a secret name, then
 //     the next word, also quoted, on the next line after a line continuation, in a JSON array of arguments and in a YAML block list), and the short options of the tools that take a secret there: sqlcmd/osql/bcp "-P x" "-Px" "/P x", mysql "-pX", redis-cli "-a x" "-aX",
-//     mongo tools "-p x", curl "-u user:x" "-uuser:x". Also keytool/openssl "-storepass x" "-passin pass:x", cmdkey "/pass:x", sshpass and psexec "-p x", ldap tools "-w x", schtasks "/RP x",
+//     mongo tools "-p x", curl "-u user:x" "-uuser:x". Also keytool/openssl "-storepass x" "-passin pass:x", cmdkey "/pass:x", sshpass and psexec "-p x" "-px", mongo tools and docker login "-px", ldap tools "-w x" "-wx", schtasks "/RP x",
 //     curl "-sSu u:p" and "--user=u:p", PowerShell ConvertTo-SecureString "text", in a JSON or XML text as well. A value ends at white space,
 //     a quote or a closing tag, so the structure around it stays. Text that reads as help ("Use --password to set"), a request path
 //     ("POST /token"), PowerShell flags ("-PasswordNeverExpires $true") and option names that say what the word is (-TokenLifetime,

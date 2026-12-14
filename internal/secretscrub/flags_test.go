@@ -290,3 +290,26 @@ func TestMaskFlagsKeepsJSONValid(t *testing.T) {
 		}
 	}
 }
+
+// WO17-F04: the tools whose spaced short option is read (sshpass, psexec, docker login, mongo tools, ldap tools) also take the value
+// attached to the letter; those forms were left in the text.
+func TestMaskFlagsAttachedShortOptions(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{`sshpass -phunter2 ssh host`, `sshpass -p[hidden] ssh host`},
+		{`sshpass -p'hunter2' ssh host`, `sshpass -p'[hidden]' ssh host`},
+		{`mongosh -u u -phunter2 --host h`, `mongosh -u u -p[hidden] --host h`},
+		{`mongodump -u u -phunter2`, `mongodump -u u -p[hidden]`},
+		{`docker login -u u -phunter2 reg`, `docker login -u u -p[hidden] reg`},
+		{`ldapsearch -x -D cn=a -whunter2 -b dc=x`, `ldapsearch -x -D cn=a -w[hidden] -b dc=x`},
+	} {
+		if got := Mask(tc.in, rm); got != tc.want {
+			t.Errorf("\n in: %s\ngot: %s\nwant: %s", tc.in, got, tc.want)
+		}
+	}
+	// A port attached to "-p" stays where no tool reads "-p" as a password.
+	for _, in := range []string{`ssh -p2222 host`, `psql -p5432 -h x`, `docker run -p80:80 img`, `ldapsearch -W -x`} {
+		if got := Mask(in, rm); got != in {
+			t.Errorf("changed %q to %q", in, got)
+		}
+	}
+}
