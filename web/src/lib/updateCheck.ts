@@ -51,7 +51,12 @@ export function updatePreviewFrom(hash: string): UpdatePreview {
 
 /** True only for a release page in this project's own GitHub repository. */
 export function isOwnReleaseUrl(url: string): boolean {
-  return url.startsWith(OWN_RELEASE_PREFIX);
+  if (typeof url !== 'string' || !url.startsWith(OWN_RELEASE_PREFIX)) return false;
+  // The browser resolves ".." (also written %2e%2e) before it opens the link, so the prefix alone could lead to another repository.
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return false; }
+  const own = new URL(OWN_RELEASE_PREFIX);
+  return parsed.origin === own.origin && parsed.username === '' && parsed.password === '' && parsed.pathname.startsWith(own.pathname);
 }
 
 /** The data-state value for a reply: always one of latest, available, unreachable or dev. */
