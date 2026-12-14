@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -89,5 +90,68 @@ func TestRollbackKeepsTheOriginalWhenTheBackupCopyWasCutOff(t *testing.T) {
 	}
 	if got, err := os.ReadFile(src); err != nil || string(got) != "the old program" {
 		t.Fatalf("original after the rollback = %q, %v", got, err)
+	}
+}
+
+// WO20 fix review: a run killed in the middle of the copy leaves only "<n>-<name>.part" in the backup folder, with the restore already
+// journalled. The rollback must keep the original as it is and never take the cut-off ".part" for the backup.
+func TestRollbackIgnoresAPartLeftByAKilledRun(t *testing.T) {
+	tx, dir := newMoveTxn(t)
+	src := filepath.Join(dir, StateFileName)
+	if err := os.WriteFile(src, []byte("the whole state"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := tx.backupPath(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.record(Undo{Kind: UndoRestoreFile, Path: src, Backup: b, Note: "state replaced: restore from backup " + b}); err != nil {
+		t.Fatal(err)
+	}
+	part := b + ".part"
+	if filepath.Base(part) != "1-"+StateFileName+".part" || !backupEntry(filepath.Base(part)) {
+		t.Fatalf("the hand-made leftover %q does not follow the backup folder's name rules", filepath.Base(part))
+	}
+	if err := os.WriteFile(part, []byte("the who"), 0o600); err != nil { // cut off mid-copy
+		t.Fatal(err)
+	}
+	if left := Rollback(nil, tx.j.Undos(), nil); len(left) != 0 {
+		t.Fatalf("left = %q", left)
+	}
+	if got, err := os.ReadFile(src); err != nil || string(got) != "the whole state" { //nolint:gosec // test reads its own temp file
+		t.Fatalf("original after the rollback = %q, %v", got, err)
+	}
+	if _, err := os.Stat(b); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the .part was turned into the backup (err %v)", err)
+	}
+	// The rollback may clear the backup folder it made (the .part counts as ours there), but never moves the .part anywhere else.
+	if got, err := os.ReadFile(part); err == nil && string(got) != "the who" { //nolint:gosec // test reads its own temp file
+		t.Fatalf("the .part was changed: %q", got)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+// copyFile flushes the copy to disk before it reports it whole; a failed flush is a failed copy and leaves nothing under dst.
+func TestCopyFileSyncsBeforeClose(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "a"), filepath.Join(dir, "b.part")
+	if err := os.WriteFile(src, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := syncFile
+	t.Cleanup(func() { syncFile = old })
+	synced := 0
+	syncFile = func(f *os.File) error { synced++; return f.Sync() }
+	if err := copyFile(context.Background(), src, dst); err != nil || synced != 1 {
+		t.Fatalf("copy: err %v, synced %d times", err, synced)
+	}
+	dst2 := filepath.Join(dir, "c.part")
+	syncFile = func(*os.File) error { return errors.New("disk gone") }
+	if err := copyFile(context.Background(), src, dst2); err == nil || err.Error() != "disk gone" {
+		t.Fatalf("a failed flush must fail the copy: %v", err)
+	}
+	if _, err := os.Stat(dst2); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a copy that was not flushed stays under its name (err %v)", err)
 	}
 }

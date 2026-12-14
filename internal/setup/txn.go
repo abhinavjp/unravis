@@ -425,6 +425,12 @@ func copyFile(ctx context.Context, src, dst string) error {
 		_ = os.Remove(dst)
 		return err
 	}
+	// Flush the copy to disk before it is renamed into place: after a power cut the rename can otherwise survive while the data does not.
+	if err := syncFile(out); err != nil {
+		_ = out.Close()
+		_ = os.Remove(dst)
+		return err
+	}
 	if err := out.Close(); err != nil {
 		// The last write failed on close (a full disk): what is there is not the whole file.
 		_ = os.Remove(dst)
@@ -432,6 +438,9 @@ func copyFile(ctx context.Context, src, dst string) error {
 	}
 	return nil
 }
+
+// syncFile is (*os.File).Sync; tests swap it to see that copyFile flushes and to make the flush fail.
+var syncFile = (*os.File).Sync
 
 // copyCtx copies in 256 KB chunks and stops when ctx is cancelled.
 func copyCtx(ctx context.Context, w io.Writer, r io.Reader) error {
