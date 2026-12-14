@@ -1,4 +1,4 @@
-// schema_sha256: 88da4556184ae5eca6fdcbfa1b73116d6881c71b6463c17cde307bbde8722165
+// schema_sha256: 421cf6eea4cd64279a4d8330cb188884693ce6c5d185be6ac994706a3e935e44
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2674,8 +2674,14 @@ declare namespace unravis {
      * sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection
      * memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes,
      * scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks,
-     * longest transaction, tempdb free space, version store) and sqlDmv.perfDatabases (transactions, log
-     * use, log flushes and log growths, overall and per database). Counters that count things (batch
+     * longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use,
+     * log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of
+     * blocking chains by session number and query hash, with the longest block and the requests held up,
+     * and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily
+     * database options: how many databases have Query Store, auto-shrink, auto-close and the other options
+     * on, and those options for the riskiest databases by number; read once a day, so a short window often
+     * has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers)
+     * come with the sqlDmv group itself, not with sqlDmv.blocking. Counters that count things (batch
      * requests, lock waits) give the count in each interval. They are drawn only when asked for, and the
      * busiest clerks, latch classes, pools and databases get lines of their own. http is HTTP.sys queues,
      * total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count
@@ -2693,7 +2699,7 @@ declare namespace unravis {
      * no lines. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "volumes" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | string)[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "volumes" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | "sqlDmv.blocking" | "sqlDmv.dbOptions" | string)[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that
@@ -4725,27 +4731,33 @@ declare namespace unravis {
      * grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits,
      * one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample),
      * and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer,
-     * sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking and sqlDmv.perfDatabases (what each
-     * holds: Memory and pressure of the SQL Server service, read from what its recorder wrote, as numbers
-     * only (no query text, login, host, program or database name; a reading the service did not take is
-     * absent, never 0): sqlDmv.memory (how much memory SQL Server holds and what is left on the machine,
-     * what its memory clerks use, and the memory grants queries ask for and wait on), sqlDmv.pressure
-     * (worker threads running, runnable or waiting, sessions and open transactions with the oldest age in
-     * seconds, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools:
-     * memory used against target, requests waiting, CPU time, memory grant timeouts and out-of-memory
-     * counts), sqlDmv.agDetail (availability group send and redo queues and rates per database),
-     * sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy
-     * write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer
-     * and connection memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked
-     * processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits,
-     * deadlocks, longest transaction, tempdb free space, version store) and sqlDmv.perfDatabases
-     * (transactions, log use, log flushes and log growths, overall and per database). Counters that count
-     * things (batch requests, lock waits) give the count in each interval. They are drawn only when asked
-     * for, and the busiest clerks, latch classes, pools and databases get lines of their own.). The SQL
-     * groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv
-     * prefix, and read the SQL service files, which the reader can open only when it runs as an
-     * administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu,
-     * memory, disk and network. An unknown name is refused.
+     * sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking
+     * and sqlDmv.dbOptions (what each holds: Memory and pressure of the SQL Server service, read from what
+     * its recorder wrote, as numbers only (no query text, login, host, program or database name; a reading
+     * the service did not take is absent, never 0): sqlDmv.memory (how much memory SQL Server holds and
+     * what is left on the machine, what its memory clerks use, and the memory grants queries ask for and
+     * wait on), sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open
+     * transactions with the oldest age in seconds, pending disk reads and writes, and latch waits),
+     * sqlDmv.pools (Resource Governor pools: memory used against target, requests waiting, CPU time,
+     * memory grant timeouts and out-of-memory counts), sqlDmv.agDetail (availability group send and redo
+     * queues and rates per database), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads
+     * and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target,
+     * memory grants pending, optimizer and connection memory), sqlDmv.perfActivity (batch requests,
+     * compilations, user connections, blocked processes, scans, page splits, temp tables, errors),
+     * sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version
+     * store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per
+     * database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash,
+     * with the longest block and the requests held up, and backups, restores and DBCC checks running with
+     * their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query
+     * Store, auto-shrink, auto-close and the other options on, and those options for the riskiest
+     * databases by number; read once a day, so a short window often has no point). The plain blocked and
+     * head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not
+     * with sqlDmv.blocking. Counters that count things (batch requests, lock waits) give the count in each
+     * interval. They are drawn only when asked for, and the busiest clerks, latch classes, pools and
+     * databases get lines of their own.). The SQL groups are numbers only, named like the chart lines of
+     * blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can
+     * open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say
+     * so. Without a group: cpu, memory, disk and network. An unknown name is refused.
      * [maxItems 4]
      */
     groups?: string[];
