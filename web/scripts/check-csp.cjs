@@ -316,11 +316,11 @@ function loadAllowlist(root) {
 const STRICT_DIRS = ['src', 'lite'];
 const STRICT_PAGES = ['index.html', 'lite/index.html'];
 
-/** Scans `root` (the web folder). Returns { violations, stale, dynamic, files }. */
+/** Scans `root` (the web folder). Returns { violations, stale, dynamic, files, read }: `read` lists every file it read, relative to root. */
 function scan(root, allow = loadAllowlist(root)) {
   const all = [];
   let dynamic = 0;
-  let files = 0;
+  const read = [];
   for (const dir of STRICT_DIRS) {
     const src = path.join(root, dir);
     // src must be there (a missing one means the gate is pointed at the wrong folder); lite is read when it is there.
@@ -328,14 +328,14 @@ function scan(root, allow = loadAllowlist(root)) {
     for (const file of walk(src)) {
       const rel = path.relative(root, file).split(path.sep).join('/');
       const r = scanFile(file, rel);
-      files++;
+      read.push(rel);
       dynamic += r.dynamic;
       all.push(...r.found);
     }
   }
   for (const page of STRICT_PAGES) {
     const index = path.join(root, page);
-    if (fs.existsSync(index)) { all.push(...scanHtml(index, page)); files++; }
+    if (fs.existsSync(index)) { all.push(...scanHtml(index, page)); read.push(page); }
   }
   const used = new Set();
   const violations = all.filter((v) => {
@@ -344,7 +344,7 @@ function scan(root, allow = loadAllowlist(root)) {
     return true;
   });
   const stale = allow.filter((_, k) => !used.has(k));
-  return { violations, stale, dynamic, files };
+  return { violations, stale, dynamic, files: read.length, read };
 }
 
 function main() {

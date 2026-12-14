@@ -15,7 +15,7 @@ function load(hash, stored = null) {
   const storage = new Map(stored === null ? [] : [['unravis-setup-key', stored]]);
   const location = { hash, pathname: '/', search: '' };
   const history = { replaceState: (_state, _title, url) => replaced.push(url) };
-  const sessionStorage = { setItem: (k, v) => storage.set(k, v), getItem: (k) => storage.get(k) ?? null };
+  const sessionStorage = { setItem: (k, v) => storage.set(k, v), getItem: (k) => storage.get(k) ?? null, removeItem: (k) => storage.delete(k) };
   const module = { exports: {} };
   new Function('module', 'exports', 'location', 'history', 'sessionStorage', 'fetch', output)(module, module.exports, location, history, sessionStorage, () => Promise.reject(new Error('no network')));
   return { api: module.exports.api, replaced, storage };
@@ -39,4 +39,12 @@ test('a damaged fragment does not stop the page from loading: it is no key, and 
 test('with no fragment the key kept for this tab is used', () => {
   assert.equal(load('', 'kept').api.hasKey(), true);
   assert.equal(load('').api.hasKey(), false);
+});
+
+test('a damaged fragment also clears an older key kept in the tab, so a reload does not quietly use it', () => {
+  const first = load('#k=%E0%A4%A', 'old-key');
+  assert.equal(first.api.hasKey(), false);
+  assert.equal(first.storage.has('unravis-setup-key'), false, 'the older key is gone from the tab');
+  const reload = load('', first.storage.get('unravis-setup-key') ?? null);
+  assert.equal(reload.api.hasKey(), false, 'a reload with no fragment finds no key');
 });

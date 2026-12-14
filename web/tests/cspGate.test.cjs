@@ -175,7 +175,10 @@ test('the Lite page (web/lite) is held to the same rules: its source and its ind
   });
   assert.deepEqual(r.violations.map((v) => v.file + ' ' + v.rule).sort(), ['lite/App.svelte static-style', 'lite/index.html script-sink']);
   assert.equal(scanFiles({ 'src/ok.ts': 'export const ok = 1;' }).violations.length, 0, 'a web folder without lite still scans');
-  assert.ok(scan(root).violations.length === 0 && scan(root).files > fs.readdirSync(path.join(root, 'lite')).length, 'the real Lite files are part of the clean scan');
+  const real = scan(root);
+  assert.deepEqual(real.violations, [], 'the real tree, Lite included, is clean');
+  for (const file of ['lite/App.svelte', 'lite/main.ts', 'lite/index.html']) assert.ok(real.read.includes(file), 'the real Lite file ' + file + ' is part of the clean scan');
+  assert.equal(real.files, real.read.length);
 });
 
 test('the CLI says how to call it (exit 2) when --root has no folder', () => {
