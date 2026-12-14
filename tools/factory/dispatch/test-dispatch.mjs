@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { attest, resultPath } from '../attest/attest.mjs';
 import { judgeLaunchSpec } from '../attest/bundle.mjs';
 import { createStore } from './store.mjs';
@@ -413,7 +414,9 @@ test('real-client-uploads-commit-bundle-and-submits', async (t) => {
   const file = path.join(dir, 'snapshot.bundle');
   fs.writeFileSync(file, bundle);
   const clone = path.join(dir, 'clone');
-  execFileSync('git', ['clone', '-q', file, clone], { stdio: 'pipe' });
+  // Asynchronous, like the client's own git runs: a clone that blocked the loop for seconds left a pooled
+  // connection that the test hub had closed for the restarted transport's first call.
+  await promisify(execFile)('git', ['clone', '-q', file, clone]);
   const clonedTree = execFileSync('git', ['-C', clone, 'rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim();
   const parents = execFileSync('git', ['-C', clone, 'rev-list', '--parents', '-1', 'HEAD'], { encoding: 'utf8' }).trim().split(' ');
   assert.equal(clonedTree, git('rev-parse', `${revision}^{tree}`));
@@ -426,6 +429,43 @@ test('real-client-uploads-commit-bundle-and-submits', async (t) => {
     authorize: () => ++checks === 1 }), (error) => error.code === 'FACTORY_NOT_SUBMITTED');
   assert.equal(checks, 2);
   assert.equal(posted.remote_id, id);
+});
+
+// Building the bundle once blocked the event loop (synchronous git) for seconds on a large tree. fetch could
+// not retire the keep-alive connection an earlier hub call had pooled, the hub closed it meanwhile, and the
+// upload went out on it: "fetch failed" (ECONNRESET), in every run of four tool-test processes at once. A slow
+// `git bundle` stands in for the large tree: the event loop must keep running while the bundle is built.
+test('hub-client-keeps-the-event-loop-running-while-it-builds-the-bundle', { skip: process.platform === 'win32' }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-slow-bundle-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n[ "$1" = bundle ] && sleep 3\nexec "${realGit}" "$@"\n`, { mode: 0o755 });
+  const originalPath = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
+  t.after(() => { process.env.PATH = originalPath; });
+  const revision = execFileSync(realGit, ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const id = 'b'.repeat(64);
+  let ticks = 0, ticksAtUpload = null;
+  const server = http.createServer(async (req, res) => {
+    for await (const chunk of req) void chunk;
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/api/uploads') { ticksAtUpload = ticks; res.end(JSON.stringify({ id: 'upload-2' })); }
+    else res.end(JSON.stringify({ id: 42 }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }));
+  const creds = path.join(dir, 'hub.env');
+  fs.writeFileSync(creds, `CLOUD_HUB_URL=http://127.0.0.1:${server.address().port}/\nCLOUD_HUB_TOKEN=private-test-token\n`);
+  const client = createHubClient({ env: { HUB_ENV: creds }, root: process.cwd() });
+  const timer = setInterval(() => { ticks++; }, 100);
+  t.after(() => clearInterval(timer));
+  const job = await client.submit({ request: { id, kind: 'implement', context: { rev: revision } },
+    prompt: `FACTORY-REF: ${id}\nImplement`, timeoutMs: 60000, authorize: () => true });
+  assert.equal(job, 42);
+  // About 30 ticks in the 3 s the bundle takes; a blocked loop gives at most one before the upload arrives.
+  assert.ok(ticksAtUpload >= 5, `the event loop ran ${ticksAtUpload} times while the bundle was built`);
 });
 
 test('lane-allowlist-and-credentials-fail-closed', async (t) => {

@@ -295,7 +295,7 @@ test('worker deadline returns completed partial sources', { skip: process.platfo
   fs.mkdirSync(bin);
   fs.mkdirSync(path.join(root, '.forge'));
   fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nsleep 2\nexit 1\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
   const changes = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, LOCALAPPDATA: path.join(root, 'local'),
     HUB_TOKEN_FILE: path.join(root, 'missing-token'), HUB_ENV: path.join(root, 'missing-hub') };
   const original = Object.fromEntries(Object.keys(changes).map((key) => [key, process.env[key]]));
@@ -303,7 +303,10 @@ test('worker deadline returns completed partial sources', { skip: process.platfo
   t.after(() => { for (const [key, value] of Object.entries(original)) {
     if (value === undefined) delete process.env[key]; else process.env[key] = value;
   } });
-  const result = await collectSnapshot({ root, timeoutMs: 500 });
+  // The deadline must outlast the worker's start (the local sources then report progress) and fall inside the
+  // stalled gh. 500 ms with a 2 s stall failed in every run of fifteen test processes at once: the worker had not
+  // reported anything yet, so there was no partial snapshot to return.
+  const result = await collectSnapshot({ root, timeoutMs: 3000 });
   assert.deepEqual(validateSnapshot(result), []);
   assert.equal(result.sources.conductor.reason, 'timeout');
   assert.equal(result.sources.metrics.reason, 'timeout');

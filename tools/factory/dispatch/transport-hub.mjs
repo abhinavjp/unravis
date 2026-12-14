@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { judgeLaunchSpec } from '../attest/bundle.mjs';
@@ -40,30 +40,42 @@ const maxJsonBytes = 1024 * 1024;
 // hub-job.mjs does not export its helpers. This follows its credentials,
 // single-commit bundle, upload and job submission protocol, but snapshots the
 // requested commit rather than copying potentially dirty worktree files.
-function slimBundle(root, rev) {
+// Asynchronous on purpose. The bundle holds the whole tree (tens of MB) and took seconds to build; a synchronous
+// git run blocked the event loop that long, so fetch could not retire the keep-alive connection that an earlier
+// hub call left in its pool. The hub had closed it meanwhile, the upload went out on it and failed with "fetch
+// failed" (ECONNRESET). With the loop running, idle connections are retired before the hub's keep-alive timeout.
+function git(cwd, args, input) {
+  return new Promise((resolve, reject) => {
+    const child = execFile('git', args, { cwd, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, windowsHide: true },
+      (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    child.stdin.on('error', () => {}); // git may exit before reading its input; the exit code reports that
+    child.stdin.end(input);
+  });
+}
+
+async function slimBundle(root, rev) {
   if (typeof rev !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(rev)) throw new Error('invalid revision');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hubjob-'));
   const work = path.join(tmp, 'repo');
-  const git = (cwd, args, input) => execFileSync('git', args, { cwd, input, maxBuffer: 256 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   try {
     fs.mkdirSync(work);
-    const commit = git(root, ['cat-file', 'commit', rev]).toString('utf8');
+    const commit = (await git(root, ['cat-file', 'commit', rev])).toString('utf8');
     const tree = commit.match(/^tree ([a-f0-9]+)$/mu)?.[1];
     const author = commit.match(/^author .+$/mu)?.[0];
     const committer = commit.match(/^committer .+$/mu)?.[0];
     if (!tree || !author || !committer) throw new Error('invalid commit');
-    const format = git(root, ['rev-parse', '--show-object-format']).toString().trim();
-    const objects = git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'objects']).toString().trim();
+    const format = (await git(root, ['rev-parse', '--show-object-format'])).toString().trim();
+    const objects = (await git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'objects'])).toString().trim();
     if (objects.includes('\n')) throw new Error('invalid object path');
-    git(work, ['init', '-q', `--object-format=${format}`]);
+    await git(work, ['init', '-q', `--object-format=${format}`]);
     fs.writeFileSync(path.join(work, '.git', 'objects', 'info', 'alternates'), `${objects}\n`);
     // Preserve the source commit's identity, without changing Git configuration.
     const snapshot = `tree ${tree}\n${author}\n${committer}\n\nSnapshot\n`;
-    const oid = git(work, ['hash-object', '-t', 'commit', '-w', '--stdin'], snapshot).toString().trim();
-    git(work, ['update-ref', 'refs/heads/main', oid]);
-    git(work, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+    const oid = (await git(work, ['hash-object', '-t', 'commit', '-w', '--stdin'], snapshot)).toString().trim();
+    await git(work, ['update-ref', 'refs/heads/main', oid]);
+    await git(work, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
     const bundle = path.join(tmp, 'repo.bundle');
-    git(work, ['bundle', 'create', bundle, 'HEAD']);
+    await git(work, ['bundle', 'create', bundle, 'HEAD']);
     return { bundle, tmp };
   } catch (error) {
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -136,7 +148,7 @@ export function createHubClient({ env = process.env, root = process.cwd() } = {}
         throw Object.assign(new Error('no independent lane'), { code: 'FACTORY_NOT_SUBMITTED' });
       }
       if (!hub() || !lane) throw new Error('hub lane unavailable');
-      const bundle = slimBundle(root, request.context?.rev);
+      const bundle = await slimBundle(root, request.context?.rev);
       try {
         if (typeof authorize !== 'function' || authorize() !== true) throw notSubmitted();
         const upload = await call('POST', '/api/uploads', fs.readFileSync(bundle.bundle));
