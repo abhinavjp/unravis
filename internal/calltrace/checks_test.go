@@ -275,3 +275,20 @@ func TestChecksPassCausalLint(t *testing.T) {
 		}
 	}
 }
+
+// A call with no usable finish time had its lanes read around its start only, so the lane comparison must not count them: with
+// events in both calls, or none in one, the answer is not enough data, as RunChecks says for the call alone.
+func TestCompareChecksIgnoresLanesOfACallWithoutAFinish(t *testing.T) {
+	none := [3]float64{-1, -1, -1}
+	ev := LaneEvent{ID: "e"}
+	noEnd := traceOf("b", 1000, none, lane(LaneSQL, StateNoneSeen))
+	noEnd.Call.End, noEnd.Call.DurationMs = nil, nil
+	anomaly := traceOf("b", 1000, none, lane(LaneSQL, StateEvents, ev))
+	anomaly.Call.End, anomaly.Call.DurationMs, anomaly.Call.ClockAnomaly = nil, nil, true
+	for name, b := range map[string]Trace{"no end": noEnd, "clock anomaly": anomaly} {
+		ck := byID(t, CompareChecks([]Trace{traceOf("a", 1000, none, lane(LaneSQL, StateEvents, ev)), b}), "sql-in-every-call")
+		if ck.Status != StatusNotEnoughData || !strings.Contains(ck.Detail, "no usable finish time") {
+			t.Errorf("%s: %s %q, want not enough data", name, ck.Status, ck.Detail)
+		}
+	}
+}
