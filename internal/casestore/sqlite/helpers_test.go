@@ -49,6 +49,13 @@ func newStoreAt(t *testing.T, root string, p sealedfile.Protector, mut ...func(*
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A case can stay open after a test closes its last handle: a background index
+	// build (startAttrBuild, startTimelineBuild) holds a reference of its own by
+	// design. Close the store before t.TempDir is removed, so the build is cancelled
+	// and the database is checkpointed and closed first; otherwise case.db-wal and
+	// case.db-shm can appear under the folder while the cleanup removes it.
+	// (Cleanups run last-in first-out, and the root is made before this one.)
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
