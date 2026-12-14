@@ -11,9 +11,11 @@ package activitylog
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -159,30 +161,59 @@ func (l Log) Read(f Filter) (entries []Entry, skipped int, err error) {
 		return nil, 0, fmt.Errorf("open the activity log: %w", err)
 	}
 	defer func() { _ = file.Close() }()
-	sc := bufio.NewScanner(file)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
+	r := bufio.NewReaderSize(file, 64*1024)
+	for {
+		raw, tooLong, rerr := readLine(r, maxReadLine)
+		if rerr != nil && !errors.Is(rerr, io.EOF) {
+			return nil, skipped, fmt.Errorf("read the activity log: %w", rerr)
 		}
-		var e Entry
-		if json.Unmarshal([]byte(line), &e) != nil || e.Action == "" || e.Time.IsZero() {
+		line := strings.TrimSpace(string(raw))
+		switch {
+		case tooLong:
+			// No entry Append writes is this long (maxLine): a damaged line, skipped like any other, never the end of the log.
 			skipped++
-			continue
+		case line == "":
+		default:
+			var e Entry
+			if json.Unmarshal([]byte(line), &e) != nil || e.Action == "" || e.Time.IsZero() {
+				skipped++
+			} else if f.Actor == "" || e.Actor == f.Actor {
+				entries = append(entries, e)
+			}
 		}
-		if f.Actor != "" && e.Actor != f.Actor {
-			continue
+		if rerr != nil { // io.EOF: the last line, with or without its newline, was handled above
+			break
 		}
-		entries = append(entries, e)
-	}
-	if err := sc.Err(); err != nil {
-		return nil, skipped, fmt.Errorf("read the activity log: %w", err)
 	}
 	if f.Limit > 0 && len(entries) > f.Limit {
 		entries = entries[len(entries)-f.Limit:]
 	}
 	return entries, skipped, nil
+}
+
+// maxReadLine is the longest line Read parses. A longer line (a damaged file) is skipped and counted, not an error.
+const maxReadLine = 1024 * 1024
+
+// readLine reads one line without its newline. A line longer than limit is read to its end and dropped: tooLong is
+// true and line is nil. err is io.EOF with the last line when the file does not end in a newline.
+func readLine(r *bufio.Reader, limit int) (line []byte, tooLong bool, err error) {
+	for {
+		part, perr := r.ReadSlice('\n')
+		if !tooLong {
+			if len(line)+len(part) > limit+1 { // +1: the newline itself
+				tooLong, line = true, nil
+			} else {
+				line = append(line, part...)
+			}
+		}
+		if errors.Is(perr, bufio.ErrBufferFull) {
+			continue
+		}
+		if tooLong {
+			return nil, true, perr
+		}
+		return bytes.TrimSuffix(line, []byte("\n")), false, perr
+	}
 }
 
 func retryFS(op func() error) error {

@@ -208,6 +208,7 @@ func (c *Client) line() (string, error) {
 		}
 		out = append(out, part...)
 		if len(out) > maxLineLen+2 {
+			_ = c.conn.Close() // the rest of the line is not read: the stream is out of step, so the connection is done
 			return "", ErrTooLarge
 		}
 		if err == nil {
