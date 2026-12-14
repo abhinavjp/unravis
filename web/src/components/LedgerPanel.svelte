@@ -67,7 +67,7 @@
       replace(created);
       ledger.newText = '';
       ledger.openId = created.id;
-    } catch (error) { loadError = messageOf(error); }
+    } catch (error) { if (ledger.caseId === cid) loadError = messageOf(error); }
     finally { adding = false; }
   }
   // The Add button is off while the box is empty, so Enter is the place to say why nothing happened.
@@ -107,7 +107,7 @@
       if (ledger.caseId !== cid) return;
       replace(fresh);
       ledger.openId = fresh.id;
-    } catch (error) { problem[h.id] = messageOf(error); }
+    } catch (error) { if (ledger.caseId === cid) problem[h.id] = messageOf(error); }
     finally { busy[h.id] = undefined; }
   }
   async function remove(h: Hypothesis) {
@@ -122,7 +122,7 @@
       delete ledger.editors[h.id];
       if (ledger.openId === h.id) ledger.openId = null;
       confirming = null;
-    } catch (error) { problem[h.id] = messageOf(error); }
+    } catch (error) { if (ledger.caseId === cid) problem[h.id] = messageOf(error); }
     finally { busy[h.id] = undefined; }
   }
   // The remove question takes the focus when it opens, and gives it back to the Remove button when it is withdrawn.
