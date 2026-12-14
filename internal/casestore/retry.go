@@ -119,7 +119,7 @@ func CleanRetries(items []RetryItem) ([]RetryItem, error) {
 		} else {
 			it.Payload = nil
 		}
-		// One item per step and source: a repeat of the same pair keeps the last.
+		// One item per step and source: a repeat of the same pair (key compared without case) is dropped, so the first is kept.
 		k := it.Kind + "\x00" + strings.ToLower(it.Key)
 		if seen[k] {
 			continue
