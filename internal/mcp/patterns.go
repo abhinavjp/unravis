@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -274,8 +275,8 @@ func (b *Bridge) patternsAnswer(in audit.PatternInput, report audit.PatternRepor
 	findings := append([]audit.Finding{}, findingsIn...)
 	for i := range findings {
 		h := findings[i].Headline
-		for from, to := range rename {
-			h = strings.ReplaceAll(h, from, to)
+		if !users.show {
+			h = patHideUsers(h, rename)
 		}
 		findings[i].Headline = patClean(h, patMaxHeadline)
 		findings[i].Rule, findings[i].Label, findings[i].EvidenceID = patClean(findings[i].Rule, 20), patClean(findings[i].Label, 40), patClean(findings[i].EvidenceID, 200)
@@ -334,6 +335,22 @@ func (b *Bridge) patternsAnswer(in audit.PatternInput, report audit.PatternRepor
 	}
 	patFit(out)
 	return out
+}
+
+// patUserRef is how a headline names a user ("User <id>", audit.concentrationName). The digits are matched whole, so "User 1" is never read
+// as the start of "User 12".
+var patUserRef = regexp.MustCompile(`User -?[0-9]+`)
+
+// patHideUsers puts the hidden label of rename in place of every "User <id>" of a headline, in one pass. A name rename does not hold (a
+// headline that names a user the concentration rows do not list) becomes "User hidden": no user id is ever passed on. Replacing the
+// entries of rename one by one, in map order, read "User 1" inside "User 12" and left a wrong label with the last digits of the real id.
+func patHideUsers(h string, rename map[string]string) string {
+	return patUserRef.ReplaceAllStringFunc(h, func(ref string) string {
+		if to, ok := rename[ref]; ok {
+			return to
+		}
+		return "User hidden"
+	})
 }
 
 // patFit halves the secondary lists, the least useful first, until everything but the stalls fits patFixedBudget. The stalls are left to the
