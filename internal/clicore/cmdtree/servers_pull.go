@@ -391,7 +391,15 @@ func planArgs(a json.RawMessage) (json.RawMessage, error) {
 }
 
 func (st *state) runPull(args json.RawMessage, yes, wait bool) error {
-	sess, e := st.attach(st.ctx)
+	// With --wait the command has no overall deadline (preRun), so every call to the app gets its own (--timeout): a call that hangs ends
+	// in a plain error instead of holding the command for ever. Without --wait the command's own deadline already bounds them.
+	call := st.callOp
+	if wait {
+		call = st.pollOp
+	}
+	actx, acancel := context.WithTimeout(st.ctx, st.opts.timeout)
+	sess, e := st.attach(actx)
+	acancel()
 	if e != nil {
 		return e
 	}
@@ -403,7 +411,7 @@ func (st *state) runPull(args json.RawMessage, yes, wait bool) error {
 		return err
 	}
 	// The plan is asked first in both cases: the dry run prints it, and --yes refuses a plan over the limits before anything is started.
-	planRes, err := st.callOp(sess, "servers.plan", pa)
+	planRes, err := call(sess, "servers.plan", pa)
 	if err != nil {
 		return err
 	}
@@ -430,7 +438,7 @@ func (st *state) runPull(args json.RawMessage, yes, wait bool) error {
 		return clicore.NewError(clicore.CodeInvalidArgument, clicore.Printable("That is more than one pull may take, so nothing was started. "+plan.Problem),
 			"Narrow it with --since-hours or --pattern. 'unravis servers plan' shows what would be copied.")
 	}
-	res, err := st.callOp(sess, "servers.pull", args)
+	res, err := call(sess, "servers.pull", args)
 	if err != nil {
 		return err
 	}
@@ -467,7 +475,7 @@ func (st *state) waitPull(sess *clicore.Session, job pullJobWire, meta clicore.M
 	}
 	say("Pull " + job.ID + " started on " + job.Server + ".")
 	for {
-		res, err := st.callOp(sess, "servers.pull.status", args)
+		res, err := st.pollOp(sess, "servers.pull.status", args)
 		if err != nil {
 			return err
 		}
