@@ -1,4 +1,4 @@
-# RC.91 execution checkpoint (14 Dec 2026, 13:55 UTC)
+# RC.91 execution checkpoint (14 Dec 2026, updated 19:40 UTC)
 
 Written so that nothing is lost if the Claude session ends or the plan changes. Everything below can be finished by a person or by `D:\Scratch\rc91-auto\run.ps1` without a model.
 
@@ -7,9 +7,9 @@ Written so that nothing is lost if the Claude session ends or the plan changes. 
 | Item | Value |
 | --- | --- |
 | Pull request | #1030 `claude/bl1089-build` into `develop` (BL-1089, BL-1114, BL-AUD-066, BL-1125), MERGEABLE, required check `fast-build` not yet green |
-| Built commit (the exe the final gate ran on) | `35492a94860ed24090b7df279721fc61571d6310` |
-| Head | built commit + merge of `develop` (`b273eca6d`; only `docs/requirements/rc-scope.json` conflicted) + docs-only commits (this file, two What's new notes) |
-| Gate exe | `D:\Scratch\rc110-exe\unravis-demo.exe` (copied to `D:\Scratch\rc91-auto\gate-exe\` by the script; hash in `state.json`) |
+| Built commit (the exe the final gate runs used) | `91f10359b387ddc9b9a4489d179cfa984f484209` (full matrix ran on the exe of `35492a948`; the SQL forms, Redis and MongoDB were re-gated on this one) |
+| Head | built commit + docs-only commits (this file, What’s new notes). Nachi accepted the doctor button and "(example)" label differences as known deviations on 14 Dec 18:24Z (option B). |
+| Gate exe | `D:\Scratch\rc91-auto\gate-exe-final\unravis-demo.exe`, sha256 `8c821c429cac39ada6b65f7cf5dfb11e89507ac9f06bb90c45e57dd09bfc2b6d`; facts for the attestation in `D:\Scratch\rc91-auto\NEED-ATTEST.md` |
 | Final full gate | `D:\Scratch\rc109-gate-out\run3` (10528 states, 1440 and 390, dark and light), started 12:25Z, about 3.5 to 4 h; log `D:\Scratch\hub-jobs\rc84\chain.log` (`GATE_EXIT n` at the end) |
 | Previous full gate | `run2` at `91ebb84ad`: PASS 9133, FAIL 1395, MISSING 0; the causes were fixed in 7 hub batches (see below) |
 | Last filtered gate | `sub8` at `858e2b058`: 1440 dark 7 FAIL of 2145 (5 pixel-only SQL form states, 2 prototype-only "(example)"), 390 select widths and headline 8 px (fixed in `35492a948`) |
