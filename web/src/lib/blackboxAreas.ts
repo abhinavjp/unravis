@@ -4,7 +4,7 @@ import { DETAIL } from './copy/blackboxDetailCopy';
 import type { SessionState } from './blackboxDetail';
 import { BBS_TEXT } from './copy/blackboxStatusCopy';
 import { techCards, type TechCard } from './blackboxStatus';
-import { sqlMethodLead, sqlNoAccessLine, sqlSignInView } from './blackboxSql';
+import { sqlMethodLead, sqlNoAccessLine, sqlSignInView, sqlWho } from './blackboxSql';
 import { diskSummary, type DiskSummary, type DisksStatus } from './blackboxDisks';
 
 export type StatusArea = Exclude<TechCard['id'], 'sites'>;
@@ -122,7 +122,7 @@ export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) =>
     if (state === 'untested') return { ...base, tone: 'idle', word: DETAIL.unchecked, note: id === 'sql' ? DETAIL.uncheckedSql : DETAIL.uncheckedDb };
     if (state === 'noaccess' || id === 'sql' && item.thisPc && pc.sqlState === 'needs-grant') {
       const notFound = pc.sqlReason === 'login' && !pc.sqlShowGrant;
-      return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : sqlNoAccessLine(item.thisPc ? pc.sqlReason : undefined, sqlSignInView(pc, item.thisPc, session).login) };
+      return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : sqlNoAccessLine(item.thisPc ? pc.sqlReason : undefined, sqlWho(sqlSignInView(pc, item.thisPc, session))) };
     }
     if (state !== 'ok' && base.tone !== 'good') return off ? { ...base, off } : base;
     const profile = item.thisPc ? pc.settings?.[id]?.profile : undefined;

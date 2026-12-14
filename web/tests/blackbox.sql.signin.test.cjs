@@ -123,8 +123,33 @@ test('W3 the sentence is never gated on needs-grant: other reasons, no reason, a
     assert.equal(sqlNoAccessLine(reason, 'blackbox_reader'), BBA_TEXT.sqlNeedsAccess, String(reason));
     assert.equal(sqlCard(item(), refused(reason, savedApp)).note, BBA_TEXT.sqlNeedsAccess, String(reason));
   }
-  // A Windows login has no name to give, whatever the reason.
-  assert.equal(sqlCard(item(), refused('rights', { ...windows, sqlLogin: 'blackbox_reader' })).note, BBA_TEXT.sqlNeedsAccess);
+  // A Windows login with no account name reported has no name to give, whatever the reason.
+  assert.equal(sqlCard(item(), refused('rights', windows)).note, BBA_TEXT.sqlNeedsAccess);
+});
+
+// BL-1089 (prototype line ~1443 builds the sentence, sqlWho() ~1610 picks the name, RECORDER_LOGIN ~1791 is the recorder's Windows account).
+test('BL-1089 recorder Windows account is named for rights or query, and the short sentence stays for login and the rest', () => {
+  const account = 'NT SERVICE\\UnravisBlackboxSql';
+  const win = { ...windows, sqlLogin: account };
+  for (const reason of ['rights', 'query']) {
+    const p = refused(reason, win);
+    assert.equal(sqlCard(item(), p).note, DETAIL.sqlDenied(account), reason);
+    assert.equal(sqlCard(item(), p).note, `The login ${account} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`);
+    // The Windows account is not a saved SQL login: `login` and the form prefill stay empty.
+    assert.equal(sqlSignInView(p, true).login, undefined);
+    assert.equal(sqlSignInView(p, true).account, account);
+  }
+  for (const reason of ['login', 'connect', 'tls', 'timeout', 'other', undefined]) {
+    assert.equal(sqlCard(item(), refused(reason, win)).note, BBA_TEXT.sqlNeedsAccess, String(reason));
+  }
+  // Not known: short. Not this PC: nothing borrowed.
+  assert.equal(sqlCard(item(), refused('rights', windows)).note, BBA_TEXT.sqlNeedsAccess);
+  assert.equal(sqlSignInView(pc({ ...win, sqlSignInFacts: false }), true).account, undefined);
+  assert.equal(sqlSignInView(pc(win), false).account, undefined);
+  // The form still opens without a name.
+  assert.equal(connectionDraft(pc(win), 'sql').user, '');
+  // A SQL test on the screen: the typed login wins over the account.
+  assert.equal(sqlCard(item(), refused('rights', win), { windows: false, sqlUser: 'typed_login', db: { sql: 'noaccess' } }).note, DETAIL.sqlDenied('typed_login'));
 });
 
 test('W3 a login typed and tested on this screen is named at once, for rights or query only', () => {
