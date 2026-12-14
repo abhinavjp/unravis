@@ -4,6 +4,9 @@ import { renderRound } from './render.mjs';
 import { readRound, submitAnswers } from './store.mjs';
 
 export const BODY_LIMIT = 1024 * 1024;
+// setTimeout runs a longer delay at once (with a TimeoutOverflowWarning), which would stop the server the moment it started.
+export const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+export const MAX_TIMEOUT_MIN = Math.floor(MAX_TIMEOUT_MS / 60000);
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
@@ -61,6 +64,11 @@ export function startServer({ root, item, roundId, port = 0, keep = false, timeo
       if (error.code === 413) return tooLarge(req, res);
       return send(res, 400, { ok: false, error: 'Body is not valid JSON' });
     }
+    // The page is for one round: answers for another round of the item are not this server's to store.
+    // Other shapes (an array, no roundId) are left to submitAnswers, which answers 400 "Invalid round id".
+    if (answers !== null && typeof answers === 'object' && typeof answers.roundId === 'string' && answers.roundId !== roundId) {
+      return send(res, 409, { ok: false, error: `This page is for round ${roundId}, not ${answers.roundId}` });
+    }
     try {
       const { path } = submitAnswers(root, item, answers);
       send(res, 200, { ok: true, path });
@@ -72,8 +80,14 @@ export function startServer({ root, item, roundId, port = 0, keep = false, timeo
   }
 
   const server = http.createServer((req, res) => {
-    const route = `${req.method} ${new URL(req.url, 'http://127.0.0.1').pathname}`;
     if (!sameOrigin(req)) return send(res, 403, { ok: false, error: 'Foreign origin or host' });
+    let pathname;
+    try {
+      pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+    } catch {
+      return send(res, 400, { ok: false, error: 'Bad request path' }); // a throw here would end the whole server
+    }
+    const route = `${req.method} ${pathname}`;
     if (route === 'GET /') return send(res, 200, html, 'text/html; charset=utf-8');
     if (route === 'GET /api/ping') return send(res, 200, { ok: true });
     if (route === 'POST /api/answers') {
@@ -86,7 +100,7 @@ export function startServer({ root, item, roundId, port = 0, keep = false, timeo
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {
       own = `127.0.0.1:${server.address().port}`;
-      timer = setTimeout(() => close('timeout'), timeoutMin * 60 * 1000);
+      timer = setTimeout(() => close('timeout'), Math.min(timeoutMin * 60 * 1000, MAX_TIMEOUT_MS));
       resolve({ port: server.address().port, url: `http://${own}/`, done, close: () => close('closed') });
     });
   });

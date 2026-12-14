@@ -82,6 +82,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const baselineFile = opt('--baseline'), out = opt('--out');
   const allowEmptyInputs = args.includes('--allow-empty-inputs');
   const maxSkipped = opt('--max-skipped') === null ? Infinity : Number(opt('--max-skipped'));
+  // A limit that is not a whole number (a typo, a missing value) would compare false with every count and switch the check off.
+  if (maxSkipped !== Infinity && !(Number.isSafeInteger(maxSkipped) && maxSkipped >= 0 && /^\d+$/.test(opt('--max-skipped')))) {
+    console.error(`--max-skipped needs a whole number of 0 or more, not ${JSON.stringify(opt('--max-skipped'))}`); process.exit(2);
+  }
   if (!jsonFiles.length || jsonFiles.some((f) => !f || f.startsWith('--')) || !baselineFile) { console.error('usage: --json <report.json> [--json <more.json> ...] --baseline <file> [--out summary.md] [--max-skipped N] [--allow-empty-inputs]'); process.exit(2); }
   if (new Set(jsonFiles.map((f) => path.resolve(f))).size !== jsonFiles.length) { console.error('The same report file is given twice.'); process.exit(2); }
   const reports = [];

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -485,5 +486,27 @@ func TestFID22DisksRoutesAnswerOnlyTheirMethods(t *testing.T) {
 	}
 	if res := b.e.get(disksTestURL); res.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET test = %d", res.Code)
+	}
+}
+
+// The path Test must give the recorder's own reason for every Windows error (blackbox.ClassifyDiskErr, internal/blackbox/diskrows.go),
+// or a share the card calls unreachable stays "waiting" in the picker for ever (WO18-F01). The list itself is tested in internal/blackbox.
+func TestFID22PathTestReasonsMatchTheRecordersTable(t *testing.T) {
+	answers := 0
+	for no := syscall.Errno(0); no <= 20000; no++ {
+		got, definite := bbDiskReason(no)
+		want, wantDefinite := blackbox.ClassifyDiskErr(no)
+		if got != want || definite != wantDefinite {
+			t.Errorf("errno %d: path Test gave %q definite=%v, recorder gives %q definite=%v", no, got, definite, want, wantDefinite)
+		}
+		if definite {
+			answers++
+		}
+	}
+	if answers == 0 {
+		t.Fatal("no Windows error gave an answer: the path Test is not using the recorder's list")
+	}
+	if got, definite := bbDiskReason(errors.Join(errors.New("stat"), syscall.Errno(53))); !definite || got != blackbox.ReasonNotFound {
+		t.Errorf("wrapped bad net path: got %q definite=%v, want notFound", got, definite)
 	}
 }

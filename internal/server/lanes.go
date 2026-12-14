@@ -93,9 +93,10 @@ func laneSourceID(kind, label, database, server string) string {
 }
 
 // serverPrint is a short opaque fingerprint of a server address, so two servers can be told apart without the address being kept anywhere
-// readable. Credentials and options in a connection string are left out first.
+// readable. Credentials and options in a connection string are left out first: addressOnly also cuts a login whose password holds a "/",
+// "?" or "#", which the plain cut below would keep (and fingerprint) as if it were the host.
 func serverPrint(address string) string {
-	a := strings.ToLower(strings.TrimSpace(address))
+	a := strings.ToLower(strings.TrimSpace(addressOnly(address)))
 	if i := strings.Index(a, "://"); i >= 0 {
 		a = a[i+3:]
 	}

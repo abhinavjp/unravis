@@ -10,6 +10,8 @@ import { pathToFileURL } from 'node:url';
 
 /** Pure choice. runs: [{head_sha, conclusion, status, created_at, event, head_branch}], newest first. Returns { base, reason }. */
 export function pickBase(runs, nowMs, { maxAgeHours = 24, branch = 'develop', isAncestor = () => true, exclude = '' } = {}) {
+  // NaN (a mistyped --max-age-hours) compares false with every age and would accept a green run of any age: a doubt, so run everything.
+  if (!(maxAgeHours > 0)) return { base: '', reason: `the age limit ${maxAgeHours} is not a positive number of hours` };
   for (const r of runs) {
     if (r.head_branch !== branch || r.head_sha === exclude) continue;
     if (r.event === 'workflow_dispatch') continue; // a manual run may run only part of the jobs (regenerate baselines), so it proves nothing
