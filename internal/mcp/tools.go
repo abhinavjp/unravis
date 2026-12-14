@@ -339,6 +339,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxEvents(ctx, raw)
 	case "blackbox_get_facts":
 		return b.blackboxFacts(ctx, raw)
+	case "blackbox_get_diagnostics":
+		return b.blackboxDiagnostics(ctx, raw)
 	case "blackbox_get_coverage":
 		return b.blackboxCoverage(ctx, raw)
 	case "blackbox_list_items":
@@ -383,6 +385,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.auditGetCallTrace(ctx, raw)
 	case "cases_timeline":
 		return b.casesTimeline(ctx, raw)
+	case "cases_resource":
+		return b.casesResource(ctx, raw)
+	case "hosts_list":
+		return b.hostsList(ctx, raw)
 	case "cases_health":
 		return b.casesHealth(ctx, raw)
 	case "ops_blackbox":

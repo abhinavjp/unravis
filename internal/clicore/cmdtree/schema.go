@@ -57,7 +57,7 @@ func describe(op string) (map[string]any, bool) {
 
 // ownerReadTools names the tool of a read command that has no tool column in the matrix: it is outside the ten tools a host grant reaches, so
 // only the person's own command line runs it (audit.patterns, GAP-03).
-var ownerReadTools = map[string]string{"audit.patterns": "audit_get_patterns", "audit.daily": "audit_get_daily", "audit.hourgrid": "audit_get_hourgrid", "audit.endpointdaily": "audit_get_endpoint_daily", "audit.operations": "audit_get_operations", "audit.stallminutes": "audit_get_stall_minutes", "cases.lanes": "cases_lanes", "call.trace": "audit_get_call_trace", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline", "cases.health": "cases_health", "cases.verify": "cases_health"}
+var ownerReadTools = map[string]string{"audit.patterns": "audit_get_patterns", "audit.daily": "audit_get_daily", "audit.hourgrid": "audit_get_hourgrid", "audit.endpointdaily": "audit_get_endpoint_daily", "audit.operations": "audit_get_operations", "audit.stallminutes": "audit_get_stall_minutes", "cases.lanes": "cases_lanes", "call.trace": "audit_get_call_trace", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline", "cases.health": "cases_health", "cases.verify": "cases_health", "cases.resource": "cases_resource", "hosts.list": "hosts_list"}
 
 // toolOf is the MCP tool an operation runs, from the matrix or from ownerReadTools.
 func toolOf(r clicap.Row) string {
