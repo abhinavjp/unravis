@@ -196,8 +196,8 @@
     <p class="hint">{T.sqlRights}</p>
     {#each groups as group, i (group.id)}
       {@const n = group.rows.filter(on).length}
-      <details class="cap-grp" data-cl="{area}.{i}" open={!!capList[area + '.' + i]}>
-        <summary onclick={(e) => { capList[area + '.' + i] = !(e.currentTarget.parentElement as HTMLDetailsElement).open; }}>{group.label} <span class="chip" data-chip="g{i}">{T.groupOn(n, group.rows.length)}</span></summary>
+      <details class="cap-grp" data-cl="{area}.{i}" open={!!capList[area + '.' + i]} ontoggle={(e) => { if (!!capList[area + '.' + i] !== e.currentTarget.open) capList[area + '.' + i] = e.currentTarget.open; }}>
+        <summary>{group.label} <span class="chip" data-chip="g{i}">{T.groupOn(n, group.rows.length)}</span></summary>
         <div class="wz-list">{#each group.rows as item (item.id)}{@render row(item)}{/each}</div>
       </details>
     {/each}

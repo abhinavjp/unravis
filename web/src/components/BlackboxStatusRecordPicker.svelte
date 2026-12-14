@@ -34,7 +34,6 @@
 
   // BL-1089: the list is behind "Pick items one by one"; open for Custom or when the person opened it (prototype capOpenL).
   const custom = $derived(view.pick === 'custom');
-  let listEl = $state<HTMLDetailsElement>();
 
   function act(action: PickAction) {
     const before = selection;
@@ -78,8 +77,8 @@
   {#if undo}<button type="button" class="linkbtn" data-act="p-undo" data-key="p-undo" data-picker-undo onclick={restore}>{T.undo}</button>{/if}
   <p class="cap-one" id="cap-one">{custom ? T.ownList : T.goodStart(view.label)}</p>
   {#if area === 'sql'}<p class="hint" id="cap-gloss">{T.sqlGlossShort}</p>{/if}
-  <details id="cap-list" class="cap-list" data-cl={area} open={!!capList[area] || custom} bind:this={listEl}>
-    <summary onclick={() => { capList[area] = !listEl?.open; }}>{T.pickOneByOne}</summary>
+  <details id="cap-list" class="cap-list" data-cl={area} open={!!capList[area] || custom} ontoggle={(e) => { if (!!capList[area] !== e.currentTarget.open) capList[area] = e.currentTarget.open; }}>
+    <summary>{T.pickOneByOne}</summary>
     <div class="cap-in">
       <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} {savedScope} {scopeOld} {onUpdateRecorder} {updateNote} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
       {@render tail?.()}
