@@ -45,6 +45,67 @@ func TestExclusiveHistoryRecordsHold(t *testing.T) {
 	}
 }
 
+func TestExclusiveHistoryRecordsStolenLock(t *testing.T) {
+	const pid = 2147483646
+	if processAlive(pid) {
+		t.Skip("test pid is alive")
+	}
+	dir := t.TempDir()
+	since := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	if err := os.WriteFile(filepath.Join(dir, "stolen.lock"), []byte(fmt.Sprintf("%d %d", pid, since.Unix())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release, err := HoldExclusiveWith(context.Background(), "stolen", dir, ExclusiveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := filepath.Join(dir, "stolen.history.jsonl")
+	read := func() []string {
+		t.Helper()
+		data, err := os.ReadFile(history)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	}
+	lines := read()
+	if len(lines) != 1 {
+		t.Fatalf("before release: got %d lines, want 1", len(lines))
+	}
+	var stolen struct {
+		Event      string `json:"event"`
+		Resource   string `json:"resource"`
+		StalePID   int    `json:"stalePid"`
+		StaleSince string `json:"staleSince"`
+		Reason     string `json:"reason"`
+		By         int    `json:"by"`
+		At         string `json:"at"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &stolen); err != nil {
+		t.Fatal(err)
+	}
+	if stolen.Event != "stolen" || stolen.Resource != "stolen" || stolen.StalePID != pid || stolen.StaleSince != since.Format(time.RFC3339) || stolen.Reason != "process gone" || stolen.By != os.Getpid() {
+		t.Fatalf("stolen entry: %+v", stolen)
+	}
+	if _, err := time.Parse(time.RFC3339, stolen.At); err != nil {
+		t.Fatalf("invalid at: %v", err)
+	}
+	release()
+	lines = read()
+	if len(lines) != 2 {
+		t.Fatalf("after release: got %d lines, want 2", len(lines))
+	}
+	var released struct {
+		Event string `json:"event"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &released); err != nil {
+		t.Fatal(err)
+	}
+	if released.Event != "released" {
+		t.Fatalf("release entry: %+v", released)
+	}
+}
+
 func TestExclusiveHistoryRetainsNewest200(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

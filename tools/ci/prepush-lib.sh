@@ -260,7 +260,7 @@ pp_lock_args() {
   case "$wait" in ''|*[!0-9]*) echo "prepush: PREPUSH_LOCK_WAIT_SECS='$wait' is not a whole number of seconds: using 600" >&2; wait=600 ;; esac
   case "$prog" in ''|*[!0-9]*) echo "prepush: PREPUSH_LOCK_PROGRESS_SECS='$prog' is not a whole number of seconds: using 30" >&2; prog=30 ;; esac
   PP_LOCK_WAIT_SECS="$wait"
-  PP_LOCK_ARGS=(--max-wait "${wait}s" --progress-every "${prog}s" --no-steal)
+  PP_LOCK_ARGS=(--max-wait "${wait}s" --progress-every "${prog}s")
   [ -z "${PREPUSH_LOCK_STATE_DIR:-}" ] || PP_LOCK_ARGS+=(--state "$PREPUSH_LOCK_STATE_DIR")
 }
 # The code `exclusive` returns when it could not take the lock (EX_TEMPFAIL); it never ran the command.

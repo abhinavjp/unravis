@@ -72,13 +72,13 @@ assert.doesNotMatch(r.out, /NOT RUN/);
 // 4. The lock wait settings: 10 minutes and a line every 30 s by default; the environment overrides; a bad value is refused loudly.
 const args = (env) => bash('pp_lock_args; echo "${PP_LOCK_ARGS[*]}|$PP_LOCK_WAIT_SECS"', env);
 r = args({ PREPUSH_LOCK_WAIT_SECS: '', PREPUSH_LOCK_PROGRESS_SECS: '', PREPUSH_LOCK_STATE_DIR: '' });
-assert.equal(r.out.trim(), '--max-wait 600s --progress-every 30s --no-steal|600');
+assert.equal(r.out.trim(), '--max-wait 600s --progress-every 30s|600');
 r = args({ PREPUSH_LOCK_WAIT_SECS: '20', PREPUSH_LOCK_PROGRESS_SECS: '5', PREPUSH_LOCK_STATE_DIR: 'x/state' });
-assert.equal(r.out.trim(), '--max-wait 20s --progress-every 5s --no-steal --state x/state|20');
+assert.equal(r.out.trim(), '--max-wait 20s --progress-every 5s --state x/state|20');
 r = args({ PREPUSH_LOCK_WAIT_SECS: '0' });
 assert.match(r.out.trim(), /^--max-wait 0s /, 'a wait of 0 means no limit');
 r = args({ PREPUSH_LOCK_WAIT_SECS: 'ten minutes', PREPUSH_LOCK_PROGRESS_SECS: '-3' });
-assert.equal(r.out.trim(), '--max-wait 600s --progress-every 30s --no-steal|600');
+assert.equal(r.out.trim(), '--max-wait 600s --progress-every 30s|600');
 assert.match(r.err, /PREPUSH_LOCK_WAIT_SECS='ten minutes' is not a whole number/);
 assert.match(r.err, /PREPUSH_LOCK_PROGRESS_SECS='-3' is not a whole number/);
 
@@ -118,7 +118,7 @@ desktop_test_command
 printf '%s\\n' "$UNRAVIS_CI_EXCLUSIVE_CMD"
 `, {PREPUSH_LOCK_WAIT_SECS:'17',PREPUSH_LOCK_PROGRESS_SECS:'3',PREPUSH_LOCK_STATE_DIR:'state with spaces'});
 assert.equal(command.code,0,command.err);
-assert.deepEqual(commandWords(command.out.trim()).slice(1), ['ci','exclusive','desktop-first-instance','--max-wait','17s','--progress-every','3s','--no-steal','--state','state with spaces','--']);
+assert.deepEqual(commandWords(command.out.trim()).slice(1), ['ci','exclusive','desktop-first-instance','--max-wait','17s','--progress-every','3s','--state','state with spaces','--']);
 const failed = src.slice(src.indexOf('lock_failed() {'),src.indexOf('\n# Give the package runner'));
 r=bash(`fails=(); fail() { echo "$*"; }; ${failed}\nlock_failed 75 'go test of the affected packages'`);
 assert.match(r.out,/lock was not free in time/);

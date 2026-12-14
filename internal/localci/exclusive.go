@@ -305,6 +305,7 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 		if b, rerr := readLock(path); rerr == nil && lockIsStale(string(b), exclusiveNow()) {
 			if again, e := readLock(path); e == nil && string(again) == string(b) {
 				if !o.KeepStale {
+					appendStolenHistory(name, path, string(b))
 					_ = os.Remove(path)
 					continue
 				}
@@ -357,6 +358,7 @@ func appendExclusiveHistory(name, lockPath string, tookAt time.Time, waited time
 	}
 	releasedAt := exclusiveNow()
 	record := struct {
+		Event      string `json:"event"`
 		Resource   string `json:"resource"`
 		PID        int    `json:"pid"`
 		Program    string `json:"program"`
@@ -365,7 +367,37 @@ func appendExclusiveHistory(name, lockPath string, tookAt time.Time, waited time
 		ReleasedAt string `json:"releasedAt"`
 		HeldSecs   int64  `json:"heldSecs"`
 		WaitedSecs int64  `json:"waitedSecs"`
-	}{name, os.Getpid(), processName(os.Getpid()), command, tookAt.UTC().Format(time.RFC3339), releasedAt.UTC().Format(time.RFC3339), int64(releasedAt.Sub(tookAt) / time.Second), int64(waited / time.Second)}
+	}{"released", name, os.Getpid(), processName(os.Getpid()), command, tookAt.UTC().Format(time.RFC3339), releasedAt.UTC().Format(time.RFC3339), int64(releasedAt.Sub(tookAt) / time.Second), int64(waited / time.Second)}
+	writeExclusiveHistory(name, lockPath, record)
+}
+
+func appendStolenHistory(name, lockPath, content string) {
+	f := strings.Fields(content)
+	if len(f) != 2 {
+		return
+	}
+	pid, err1 := strconv.Atoi(f[0])
+	since, err2 := strconv.ParseInt(f[1], 10, 64)
+	if err1 != nil || err2 != nil {
+		return
+	}
+	reason := "process gone"
+	if processAlive(pid) {
+		reason = "held too long"
+	}
+	record := struct {
+		Event      string `json:"event"`
+		Resource   string `json:"resource"`
+		StalePID   int    `json:"stalePid"`
+		StaleSince string `json:"staleSince"`
+		Reason     string `json:"reason"`
+		By         int    `json:"by"`
+		At         string `json:"at"`
+	}{"stolen", name, pid, time.Unix(since, 0).UTC().Format(time.RFC3339), reason, os.Getpid(), exclusiveNow().UTC().Format(time.RFC3339)}
+	writeExclusiveHistory(name, lockPath, record)
+}
+
+func writeExclusiveHistory(name, lockPath string, record any) {
 	line, err := json.Marshal(record)
 	if err != nil {
 		return
