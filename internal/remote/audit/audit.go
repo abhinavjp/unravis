@@ -22,6 +22,9 @@ import (
 
 var ErrNoAudit = errors.New("servers audit log is unavailable")
 
+// errShortened refuses an append to a log that lost lines since this process last read or wrote it.
+var errShortened = errors.New("servers audit log was shortened")
+
 const (
 	OK      = "ok"
 	Refused = "refused"
@@ -182,6 +185,10 @@ func (l *Log) Append(r Record) error {
 		return os.ErrPermission
 	}
 	t := l.tail
+	if info.Size() < t.size {
+		// Checked before the last line is read back: a read past the end would only say "EOF".
+		return errShortened
+	}
 	if t.length != 0 {
 		last := make([]byte, t.length)
 		if _, err := f.ReadAt(last, t.size-int64(t.length)); err != nil {
@@ -198,7 +205,7 @@ func (l *Log) Append(r Record) error {
 			return err
 		}
 		if t.seq <= l.tail.seq {
-			return errors.New("servers audit log was shortened")
+			return errShortened
 		}
 	}
 	r.Seq, r.Prev = t.seq+1, t.hash
