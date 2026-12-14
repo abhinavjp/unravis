@@ -167,7 +167,8 @@ func countCommands(cs []Command) int {
 	return n
 }
 
-// argList writes the top-level arguments, required ones with a star; an object argument also lists its required members in braces.
+// argList writes the top-level arguments, required ones with a star; an object argument also lists its members in braces (GAP-35: the optional ones
+// too, without a star, so that the filters of a query are visible).
 func argList(args []Arg) string {
 	var out []string
 	for _, a := range args {
@@ -181,8 +182,12 @@ func argList(args []Arg) string {
 		if a.Type == "object" {
 			var inner []string
 			for _, b := range args {
-				if rest, ok := strings.CutPrefix(b.Name, a.Name+"."); ok && b.Required {
-					inner = append(inner, rest+"*")
+				if rest, ok := strings.CutPrefix(b.Name, a.Name+"."); ok && !strings.Contains(rest, ".") {
+					// GAP-35: the optional members are shown too (without a star), so an AI sees the filters it may add
+					if b.Required {
+						rest += "*"
+					}
+					inner = append(inner, rest)
 				}
 			}
 			if len(inner) > 0 {
