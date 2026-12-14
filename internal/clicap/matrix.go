@@ -200,6 +200,9 @@ var matrix = []Row{
 	{Op: "servers.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "servers.browse", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "servers.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-37 (BL-834): the Test of one saved server and the check of the Servers audit chain run the tool servers_check, the same way.
+	{Op: "servers.test", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.audit.verify", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BL-955 (GAP-28): the pull of a saved folder from a server, and the three steps around it (list the pulls, read one, stop one). A pull
 	// copies files onto this PC, so these are the command line only (anything that can run it as the person, a shell agent included, can use it; an AI host reached through MCP or Code Mode cannot): dry run by default, --yes to act, and the dashboard route
 	// writes one audit line for each write with the actor "cli". A host grant, an automation profile, the MCP and Code Mode never reach them;
