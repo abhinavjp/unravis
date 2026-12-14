@@ -31,6 +31,7 @@ func jsonAnswer(t *testing.T, out string) map[string]any {
 
 func TestClumsyInstallTwiceSaysSoAndKeepsTheFirstKey(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	if c, out, _ := r.do(append([]string{"install", "--json"}, r.args...)...); c != 0 {
 		t.Fatal(out)
 	}
@@ -57,6 +58,7 @@ func TestClumsyInstallTwiceSaysSoAndKeepsTheFirstKey(t *testing.T) {
 
 func TestClumsyDefaultPortBusyNamesPort7788(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	r.env.port = errors.New("in use")
 	c, out, _ := r.do(append([]string{"install", "--json"}, r.args...)...)
 	got := jsonAnswer(t, out)
@@ -70,6 +72,7 @@ func TestClumsyDefaultPortBusyNamesPort7788(t *testing.T) {
 
 func TestClumsyInstallOnAFullDriveSaysFolderAndLeavesNothing(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	r.d.mgr.Disk = smallDisk{}
 	c, out, _ := r.do(append([]string{"install", "--json"}, r.args...)...)
 	got := jsonAnswer(t, out)
@@ -86,6 +89,7 @@ func TestClumsyInstallOnAFullDriveSaysFolderAndLeavesNothing(t *testing.T) {
 
 func TestClumsyAntivirusRemovesTheExeAndInstallSaysAntivirus(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	if err := os.Remove(r.env.exe); err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +105,7 @@ func TestClumsyAntivirusRemovesTheExeAndInstallSaysAntivirus(t *testing.T) {
 
 func TestClumsyRemoveTwiceAndTypoedNameDeleteNothing(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	if c, out, _ := r.do(append([]string{"install", "--json", "--name", "web-b"}, r.args...)...); c != 0 {
 		t.Fatal(out)
 	}
@@ -133,6 +138,7 @@ func TestClumsyRemoveTwiceAndTypoedNameDeleteNothing(t *testing.T) {
 
 func TestClumsyStopWhenNotInstalledAndApplyWithAHandEditedBrokenFile(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	if c, out, _ := r.do("stop", "--json"); c != exitFail || jsonAnswer(t, out)["ok"] != false {
 		t.Fatalf("%d %s", c, out)
 	}
@@ -152,7 +158,7 @@ func TestClumsyStopWhenNotInstalledAndApplyWithAHandEditedBrokenFile(t *testing.
 		t.Fatal("a broken file stopped the recorder")
 	}
 	// Housekeeping off is not a setting.
-	if err := os.WriteFile(cfgPath, []byte(`{"name":"x","keepDays":0}`), 0o644); err != nil {
+	if err := os.WriteFile(cfgPath, localJSON(t, `{"name":"x","keepDays":0}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if c, out, _ := r.do("apply", "--json"); c != exitFail || !strings.Contains(out, "housekeeping cannot be turned off") {

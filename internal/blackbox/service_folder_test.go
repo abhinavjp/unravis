@@ -27,9 +27,14 @@ func TestNewFolderProblemByText(t *testing.T) {
 		`D:\data\PROGRA~1.exe\bb`: "8.3",
 	}
 	for folder, want := range bad {
-		if got := newFolderProblem(folder); !strings.Contains(got, want) {
-			t.Errorf("%s: got %q, want it to mention %q", folder, got, want)
-		}
+		t.Run(folder, func(t *testing.T) {
+			if !strings.HasPrefix(folder, `\\`) {
+				needWindows(t) // a drive path is a full path only on Windows: elsewhere it has no volume to judge
+			}
+			if got := newFolderProblem(folder); !strings.Contains(got, want) {
+				t.Errorf("%s: got %q, want it to mention %q", folder, got, want)
+			}
+		})
 	}
 	for _, ok := range []string{`D:\UnravisBlackbox`, `C:\UnravisBlackbox`, `E:\data\bb`, `C:\ProgramData\Unravis\bb`, `D:\logs~2024\bb`, `D:\data.\bb`} {
 		if got := newFolderProblem(ok); got != "" {
