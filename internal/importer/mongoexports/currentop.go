@@ -22,7 +22,7 @@ func NewCurrentOp() importer.Importer {
 			MaxRejectFraction: rejectFrac}},
 		attrs:    currentOpAttrs,
 		detect:   detectCurrentOp,
-		newLiner: func() liner { return &currentOpLiner{} },
+		newLiner: func() liner { return &currentOpLiner{base: base{h: hostResolver{members: true}}} },
 	}
 }
 

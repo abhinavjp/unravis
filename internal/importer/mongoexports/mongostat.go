@@ -73,7 +73,7 @@ func NewMongostat() importer.Importer {
 			MaxRejectFraction: rejectFrac}},
 		attrs:    mongostatAttrs,
 		detect:   detectMongostat,
-		newLiner: func() liner { return &mongostatLiner{} },
+		newLiner: func() liner { return &mongostatLiner{base: base{h: hostResolver{members: true}}} },
 	}
 }
 
@@ -351,12 +351,18 @@ func (m *mongostatLiner) line(line []byte, no int64, sample time.Time, opts impo
 	var evs []evidence.Event
 	var first time.Time
 	allowed := set(mongostatAttrs...)
+	// Each host's events are built first and labelled once the whole line has
+	// passed, so a malformed line is rejected as a row and its names never take
+	// part in the host rule (a junk name would otherwise count as a second
+	// machine and refuse the file).
+	type span struct {
+		name     string
+		from, to int
+	}
+	spans := make([]span, 0, len(hosts))
 	for hi, h := range hosts {
-		label, err := m.host(h.name, opts, rep)
-		if err != nil {
-			return time.Time{}, nil, "", err
-		}
 		hint, _ := hintFor(h.name, opts)
+		from := len(evs)
 		text, tok := colText(h.cols["time"])
 		if !tok {
 			return time.Time{}, nil, importer.ReasonBadTime, nil
@@ -385,7 +391,7 @@ func (m *mongostatLiner) line(line []byte, no int64, sample time.Time, opts impo
 					if !ok {
 						continue
 					}
-					evs = append(evs, m.metric(opts, label, no, hi*64+ci*2+pi, t, rule, c.metrics[pi], "count", v))
+					evs = append(evs, m.metric(opts, "", no, hi*64+ci*2+pi, t, rule, c.metrics[pi], "count", v))
 					n++
 				}
 				continue
@@ -394,11 +400,21 @@ func (m *mongostatLiner) line(line []byte, no int64, sample time.Time, opts impo
 			if !ok {
 				continue
 			}
-			evs = append(evs, m.metric(opts, label, no, hi*64+ci*2, t, rule, c.metrics[0], statUnit(c.kind, c.metrics[0]), v))
+			evs = append(evs, m.metric(opts, "", no, hi*64+ci*2, t, rule, c.metrics[0], statUnit(c.kind, c.metrics[0]), v))
 			n++
 		}
 		if n == 0 {
 			return time.Time{}, nil, importer.ReasonFieldCount, nil
+		}
+		spans = append(spans, span{name: h.name, from: from, to: len(evs)})
+	}
+	for _, sp := range spans {
+		label, err := m.host(sp.name, opts, rep)
+		if err != nil {
+			return time.Time{}, nil, "", err
+		}
+		for i := sp.from; i < sp.to; i++ {
+			evs[i].Host = label
 		}
 	}
 	for _, ev := range evs {
