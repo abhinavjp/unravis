@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,18 @@ import (
 	"api-audit-explorer/internal/importer"
 	"api-audit-explorer/internal/sealedfile"
 )
+
+// freeDiskFloorCase names the cap subtests that check the free-disk floor, which
+// only Windows enforces (see disk_other.go).
+const freeDiskFloorCase = "free disk floor"
+
+// requireWindows skips a test (or subtest) that checks behaviour only Windows has.
+func requireWindows(t *testing.T, reason string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip(reason)
+	}
+}
 
 // sentinel is a synthetic marker, never client data.
 const sentinel = "SENTINEL-7f3a-unravis-plaintext"
