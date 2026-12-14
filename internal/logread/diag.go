@@ -118,6 +118,10 @@ func crashFinding(ks KindStatus, now time.Time) (Finding, bool) {
 		return Finding{}, false
 	}
 	if age := now.Sub(*ks.Newest); age < recentCrash {
+		if !ks.Readable {
+			// The "crash log" line already says this account cannot open the folder's files; do not tell it to read one.
+			return Finding{"crashes", "warn", "A crash report was written " + humanDur(age) + " ago. This account cannot open it; an administrator can."}, true
+		}
 		return Finding{"crashes", "warn", "A crash report was written " + humanDur(age) + " ago. Read it with the crash log."}, true
 	}
 	return Finding{"crashes", "ok", "No crash report in the last 7 days."}, true

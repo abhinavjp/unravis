@@ -3,6 +3,8 @@ package logread
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -78,12 +80,13 @@ func TestCrashFindingDoesNotHideARecentUnreadableReport(t *testing.T) {
 		name  string
 		ks    KindStatus
 		state string // "" = no finding
+		say   string // a part of the text the finding must carry
 	}{
-		{"recent, unreadable", KindStatus{Available: true, Readable: false, Newest: &recent}, "warn"},
-		{"recent, readable", KindStatus{Available: true, Readable: true, Newest: &recent}, "warn"},
-		{"old, unreadable", KindStatus{Available: true, Readable: false, Newest: &old}, "ok"},
-		{"old, readable", KindStatus{Available: true, Readable: true, Newest: &old}, "ok"},
-		{"no reports", KindStatus{}, ""},
+		{"recent, unreadable", KindStatus{Available: true, Readable: false, Newest: &recent}, "warn", "This account cannot open it"},
+		{"recent, readable", KindStatus{Available: true, Readable: true, Newest: &recent}, "warn", "Read it with the crash log"},
+		{"old, unreadable", KindStatus{Available: true, Readable: false, Newest: &old}, "ok", ""},
+		{"old, readable", KindStatus{Available: true, Readable: true, Newest: &old}, "ok", ""},
+		{"no reports", KindStatus{}, "", ""},
 	}
 	for _, c := range cases {
 		f, ok := crashFinding(c.ks, now)
@@ -93,8 +96,43 @@ func TestCrashFindingDoesNotHideARecentUnreadableReport(t *testing.T) {
 			}
 			continue
 		}
-		if !ok || f.Area != "crashes" || f.State != c.state {
-			t.Fatalf("%s: want %s, got %+v (ok %v)", c.name, c.state, f, ok)
+		if !ok || f.Area != "crashes" || f.State != c.state || !strings.Contains(f.Say, c.say) {
+			t.Fatalf("%s: want %s (%q), got %+v (ok %v)", c.name, c.state, c.say, f, ok)
 		}
+	}
+}
+
+// WO14-F01 through the status builder: a crash folder whose newest report this account cannot open still gives a
+// recent-crash warn, and the warn does not tell the account to read a report it cannot open.
+func TestStatusWarnsOfARecentCrashReportThisAccountCannotOpen(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes do not take read access away on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root opens a file whatever its mode")
+	}
+	crash := t.TempDir()
+	p := write(t, crash, "crash-20261209.txt", "boom\n")
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(p, 0o600) })
+	none := t.TempDir() + "/none"
+	env := envWith(map[Kind]string{KindApp: none, KindBlackbox: none, KindCrash: crash, KindSetup: none})
+	// The report's time is its file time (real now); put the clock an hour after it.
+	env.Now = func() time.Time { return time.Now().Add(time.Hour) }
+	st, err := BuildStatus(env, RouteUser, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := findingOf(st, "crash log"); f == nil || f.State != "warn" || !strings.Contains(f.Say, "not available to this account") {
+		t.Fatalf("crash log finding = %+v (the file must list but not open)", f)
+	}
+	f := findingOf(st, "crashes")
+	if f == nil || f.State != "warn" {
+		t.Fatalf("crashes finding = %+v, want a warn for a report written an hour ago", f)
+	}
+	if strings.Contains(f.Say, "Read it with the crash log") || !strings.Contains(f.Say, "This account cannot open it") {
+		t.Fatalf("crashes finding tells an account to read a report it cannot open: %q", f.Say)
 	}
 }
