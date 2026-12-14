@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"unicode/utf16"
 )
@@ -106,8 +107,16 @@ func utf16Bytes(s string) []byte {
 }
 
 func TestSamePathIgnoresCaseAndRefusesEmpty(t *testing.T) {
-	if !SamePath(`C:\Unravis\unravis.exe`, `c:\UNRAVIS\.\unravis.exe`) {
+	if !SamePath(`C:\Unravis\unravis.exe`, `c:\UNRAVIS\unravis.exe`) {
+		t.Error("case should not matter")
+	}
+	// A "." folder is only cleaned away when it sits between this OS's separators, so the Windows literal runs on Windows and the
+	// same path in this OS's separators runs everywhere.
+	if runtime.GOOS == "windows" && !SamePath(`C:\Unravis\unravis.exe`, `c:\UNRAVIS\.\unravis.exe`) {
 		t.Error("case and dots should not matter")
+	}
+	if !SamePath(filepath.FromSlash("C:/Unravis/unravis.exe"), filepath.FromSlash("c:/UNRAVIS/./unravis.exe")) {
+		t.Error("case and dots should not matter (this OS's separators)")
 	}
 	if SamePath(`C:\a.exe`, `C:\b.exe`) || SamePath("", "") || SamePath(`C:\a.exe`, "") {
 		t.Error("different or empty paths matched")

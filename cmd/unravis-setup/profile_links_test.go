@@ -32,6 +32,7 @@ func machineLayout(rg *testRig) setup.Layout {
 }
 
 func TestWorkerLogIsNotWrittenAnywhere(t *testing.T) {
+	requireWindows(t, "the worker takes only the usual Windows profile folders (Users\\<name>\\AppData\\Local and the rest)")
 	rg := newRig(t)
 	a, b := net.Pipe()
 	rg.env.dialWorker = func(string, uint32) (*setup.WorkerPipe, error) {
@@ -73,6 +74,7 @@ func TestWorkerLogIsNotWrittenAnywhere(t *testing.T) {
 }
 
 func TestSilentWorkerInstallWritesProfileLinks(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	rg := newRig(t)
 	rg.f.Mach.Admin = false
 	withDesktop(rg)
@@ -89,6 +91,7 @@ func TestSilentWorkerInstallWritesProfileLinks(t *testing.T) {
 }
 
 func TestSilentWorkerUninstallRemovesOurProfileLinks(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	rg := newRig(t)
 	rg.f.Mach.Admin = false
 	withDesktop(rg)
@@ -141,6 +144,7 @@ func TestSilentWorkerUninstallRemovesOurProfileLinks(t *testing.T) {
 }
 
 func TestSilentUpgradeKeepsTheTraySignInChoice(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	rg := newRig(t)
 	rg.f.Mach.Admin = false
 	withDesktop(rg)

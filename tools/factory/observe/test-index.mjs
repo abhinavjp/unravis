@@ -22,7 +22,10 @@ test('all-readers-composed', async () => {
 
 test('budget-60s-respected', async () => {
   const start = Date.now();
-  const result = await observe({ readers: { ...readers, github: () => new Promise(() => {}) }, hubs, budgetMs: 40 });
+  // Both readers never answer, so each one ends on the budget whether the budget is already spent when it starts (git starts after
+  // github's cut-off) or runs out while it waits: a git reader that answers at once could finish inside the last millisecond.
+  const never = () => new Promise(() => {});
+  const result = await observe({ readers: { ...readers, github: never, git: never }, hubs, budgetMs: 40 });
   assert.ok(Date.now() - start < 1000);
   assert.equal(result.github.reason, 'budget');
   assert.equal(result.git.reason, 'budget');

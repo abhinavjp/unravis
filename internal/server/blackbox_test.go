@@ -121,7 +121,27 @@ func bbRec(name string, mod func(*simRec)) *simBB {
 }
 
 func (b *bbEnv) post(path, body string) *httptest.ResponseRecorder {
-	return b.e.json(http.MethodPost, path, body)
+	return b.e.json(http.MethodPost, path, b.localFolders(path, body))
+}
+
+// localFolders puts a local temp folder and log folder at the front of a settings body off Windows, where
+// the default Windows drive paths are not full paths; a "folder" or "logPaths" the test sends comes later and wins.
+func (b *bbEnv) localFolders(path, body string) string {
+	switch path {
+	case "/api/blackbox/this-pc/install", "/api/blackbox/pack", "/api/blackbox/this-pc/apply", "/api/blackbox/validate":
+	default:
+		return body
+	}
+	trimmed := strings.TrimSpace(body)
+	if runtime.GOOS == "windows" || !strings.HasPrefix(trimmed, "{") {
+		return body
+	}
+	dir := b.t.TempDir()
+	front := strings.TrimSuffix(jb(map[string]any{"folder": filepath.Join(dir, "bb"), "logPaths": []string{filepath.Join(dir, "logs")}}), "}")
+	if rest := strings.TrimSpace(trimmed[1:]); rest != "}" {
+		front += ","
+	}
+	return front + trimmed[1:]
 }
 
 func (b *bbEnv) list() bbListAnswer {
@@ -1154,13 +1174,15 @@ func TestBlackboxBadSettingsAreRefusedInPlainWords(t *testing.T) {
 	}
 	for _, route := range []string{"/api/blackbox/validate", "/api/blackbox/pack", "/api/blackbox/this-pc/apply", "/api/blackbox/this-pc/install"} {
 		for label, body := range bodies {
-			if label == "folder" && runtime.GOOS != "windows" {
-				continue
-			}
-			f := bbFail(t, b.post(route, body), http.StatusUnprocessableEntity, blackbox.ReasonInvalid)
-			if f.What == "" || strings.Contains(f.What, "blackbox.json") || strings.Contains(f.What, `"`) {
-				t.Errorf("%s %s: what = %q", route, label, f.What)
-			}
+			t.Run(route+" "+label, func(t *testing.T) {
+				if label == "folder" && runtime.GOOS != "windows" {
+					t.Skip(`C:\Windows\System32 is a Windows path; other systems do not take it as a full path, so it is refused for another reason`)
+				}
+				f := bbFail(t, b.post(route, body), http.StatusUnprocessableEntity, blackbox.ReasonInvalid)
+				if f.What == "" || strings.Contains(f.What, "blackbox.json") || strings.Contains(f.What, `"`) {
+					t.Errorf("what = %q", f.What)
+				}
+			})
 		}
 	}
 	if len(b.list().Items) != 0 {
@@ -1272,6 +1294,11 @@ func TestStatusWarnsWhenMostNewSamplesLostTheirHostRead(t *testing.T) {
 			}
 		}
 		loc, err := blackbox.ParseLocation(st.Dir())
+		if err != nil && runtime.GOOS != "windows" {
+			// ParseLocation takes only Windows drive paths and shares. This test is about the status words, not the parsing,
+			// so off Windows the temp folder is named the way ParseLocation names a drive folder on Windows.
+			loc, err = blackbox.Location{Kind: blackbox.LocFolder, Path: st.Dir()}, nil
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
