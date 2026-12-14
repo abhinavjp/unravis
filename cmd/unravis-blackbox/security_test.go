@@ -45,7 +45,7 @@ func TestCheckConfigHash(t *testing.T) {
 
 func TestInstallAndApplyRefuseASettingsFileThatChanged(t *testing.T) {
 	r := newRig(t)
-	cfg := blackbox.Default()
+	cfg := localDefault(t)
 	cfg.Name = "box-1"
 	cfg.Folder = filepath.Join(r.dir, "rec")
 	file := submitFile(t, cfg)
@@ -79,7 +79,7 @@ func TestInstallAndApplyRefuseASettingsFileThatChanged(t *testing.T) {
 // answer to the file it is given, and nothing goes to the console.
 func TestAnswerFileCarriesTheAnswer(t *testing.T) {
 	r := newRig(t)
-	cfg := blackbox.Default()
+	cfg := localDefault(t)
 	cfg.Name = "box-1"
 	cfg.Folder = filepath.Join(r.dir, "rec")
 	file := submitFile(t, cfg)
@@ -160,7 +160,7 @@ func TestElevatedInstallAndApplyNeedTheCheckedHash(t *testing.T) {
 // program, where an ordinary user may be able to write.
 func TestApplyAndRemoveNeverReadSettingsFromBesideTheProgram(t *testing.T) {
 	r := newRig(t)
-	planted := blackbox.Default()
+	planted := localDefault(t)
 	planted.Name = "planted"
 	planted.Folder = filepath.Join(r.dir, "attacker")
 	b, _ := planted.Marshal()
@@ -184,11 +184,13 @@ func TestApplyAndRemoveNeverReadSettingsFromBesideTheProgram(t *testing.T) {
 // SEC-10: an install that listens beyond this PC says so in its answer.
 func TestInstallAnswerCarriesTheBindWarning(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	_, loop, _ := r.do(append([]string{"install", "--json"}, r.args...)...)
 	if strings.Contains(loop, "bindWarning") {
 		t.Fatalf("a loopback install warned: %s", loop)
 	}
 	r2 := newRig(t)
+	writeLocalDraft(t, r2.dir)
 	c, out, errs := r2.do(append([]string{"install", "--json", "--bind", "0.0.0.0"}, r2.args...)...)
 	if c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)

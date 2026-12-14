@@ -349,7 +349,7 @@ func TestInstallSQLConfigPathBoundToService(t *testing.T) {
 	g := newSQLRig(t)
 	// A second, non-default config with its own recordings folder.
 	otherFolder := filepath.Join(g.dir, "other-rec")
-	other := blackbox.Default()
+	other := localDefault(t)
 	other.Name = "box-1"
 	other.Folder = otherFolder
 	otherPath := filepath.Join(g.dir, "other-blackbox.json")
@@ -497,7 +497,7 @@ func TestInstallSQLStoppedThenEnable(t *testing.T) {
 func TestInstallSQLRelativeConfigBecomesAbsolute(t *testing.T) {
 	g := newSQLRig(t)
 	otherFolder := filepath.Join(g.dir, "other-rec")
-	other := blackbox.Default()
+	other := localDefault(t)
 	other.Name = "box-1"
 	other.Folder = otherFolder
 	if err := blackbox.SaveConfig(filepath.Join(g.dir, "rel-blackbox.json"), other, false); err != nil {
