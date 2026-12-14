@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -182,3 +183,35 @@ func writeFile(t *testing.T, p, s string) {
 }
 
 func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
+
+// requireWindows skips a test of Windows behaviour off Windows: drive letters, the usual profile folders (Users\<name>\AppData),
+// folder names compared with backslashes and without case, file identity. Setup runs on Windows only; the Windows CI runs these.
+func requireWindows(t *testing.T, why string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("needs Windows: " + why)
+	}
+}
+
+// skipBlackboxOffWindows skips when o installs a Blackbox and the Blackbox settings check of this system refuses the settings setup
+// writes for it. Off Windows the Blackbox's default IIS log folder (C:\inetpub\logs\LogFiles) is not a full path, so the plan stops
+// before the code under test runs. It never skips on Windows, and stops skipping by itself once that check accepts the settings.
+func skipBlackboxOffWindows(t *testing.T, o Options) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return
+	}
+	c, ok := o.BlackboxConfig()
+	if !ok {
+		return
+	}
+	if err := c.Validate(); err != nil && strings.Contains(err.Error(), `"logPaths"`) {
+		t.Skip("needs Windows: the Blackbox settings name Windows log folders, which are not full paths here: " + err.Error())
+	}
+}
+
+// skipBlackboxOffWindows is skipBlackboxOffWindows for the usual Blackbox of withBlackbox.
+func (e *testEnv) skipBlackboxOffWindows() {
+	e.t.Helper()
+	skipBlackboxOffWindows(e.t, e.withBlackbox(e.machineOpts(), false))
+}

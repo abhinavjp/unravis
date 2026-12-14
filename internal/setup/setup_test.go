@@ -32,6 +32,7 @@ func checkByID(checks []Check, id string) (Check, bool) {
 // ---- preflight ----
 
 func TestPreflightCleanMachineIsReady(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.2.0")
 	checks := e.r.Preflight(PreflightInput{Op: OpInstall, Opts: e.withBlackbox(e.machineOpts(), true)})
 	if Blocked(checks) {
@@ -142,6 +143,9 @@ func TestPreflightRules(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if c.want != CheckFailed {
+				requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
+			}
 			e := newEnv(t, "1.2.0")
 			o := e.machineOpts()
 			if c.user {
@@ -409,6 +413,7 @@ func TestUserInstallNeedsNoApproval(t *testing.T) {
 
 func TestBlackboxInstallWithFirewallAndReadKeyFile(t *testing.T) {
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	o := e.withBlackbox(e.machineOpts(), true)
 	o.ReadKeyFile = filepath.Join(e.dirs.UserProfile, "Desktop", "blackbox key.txt")
 	res := e.mustRun(OpInstall, o, UninstallOptions{})
@@ -482,6 +487,7 @@ func rollbackCases() []rollbackCase {
 
 func stepIDs(t *testing.T, c rollbackCase) []string {
 	e := newEnv(t, "1.2.0")
+	skipBlackboxOffWindows(t, c.opts(e))
 	if c.prior != nil {
 		c.prior(e)
 	}
@@ -499,31 +505,33 @@ func stepIDs(t *testing.T, c rollbackCase) []string {
 
 func TestEveryStepIsUndoneOnFailure(t *testing.T) {
 	for _, c := range rollbackCases() {
-		for _, step := range stepIDs(t, c) {
-			t.Run(c.name+"/"+step, func(t *testing.T) {
-				e := newEnv(t, "1.2.0")
-				if c.prior != nil {
-					c.prior(e)
-				}
-				before := e.snapshot()
-				e.r.FailAfter = func(s string) error {
-					if s == step {
-						return errors.New("injected failure")
+		t.Run(c.name, func(t *testing.T) {
+			for _, step := range stepIDs(t, c) {
+				t.Run(step, func(t *testing.T) {
+					e := newEnv(t, "1.2.0")
+					if c.prior != nil {
+						c.prior(e)
 					}
-					return nil
-				}
-				res := e.run(c.op, c.opts(e), UninstallOptions{})
-				if res.Outcome != OutcomeRolledBack {
-					t.Fatalf("outcome %s: %s %v\n%s", res.Outcome, res.Message, res.Left, strings.Join(e.log, "\n"))
-				}
-				if d := diffSnap(before, e.snapshot()); d != "" {
-					t.Fatalf("not everything was put back:\n%s\nlog:\n%s", d, strings.Join(e.log, "\n"))
-				}
-				if res.Outcome.ExitCode() != 4 {
-					t.Errorf("exit code %d", res.Outcome.ExitCode())
-				}
-			})
-		}
+					before := e.snapshot()
+					e.r.FailAfter = func(s string) error {
+						if s == step {
+							return errors.New("injected failure")
+						}
+						return nil
+					}
+					res := e.run(c.op, c.opts(e), UninstallOptions{})
+					if res.Outcome != OutcomeRolledBack {
+						t.Fatalf("outcome %s: %s %v\n%s", res.Outcome, res.Message, res.Left, strings.Join(e.log, "\n"))
+					}
+					if d := diffSnap(before, e.snapshot()); d != "" {
+						t.Fatalf("not everything was put back:\n%s\nlog:\n%s", d, strings.Join(e.log, "\n"))
+					}
+					if res.Outcome.ExitCode() != 4 {
+						t.Errorf("exit code %d", res.Outcome.ExitCode())
+					}
+				})
+			}
+		})
 	}
 }
 
@@ -557,6 +565,7 @@ func TestFaultsInsideActionsAreUndone(t *testing.T) {
 	for _, c := range faults {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t, "1.2.0")
+			e.skipBlackboxOffWindows()
 			op := OpInstall
 			if c.prior {
 				priorInstall(full)(e)
@@ -584,6 +593,7 @@ func TestFaultsInsideActionsAreUndone(t *testing.T) {
 func TestUpgradeKeepsCasesSealedFilesAndKeeperAccount(t *testing.T) {
 	full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), true) }
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	priorInstall(full)(e)
 	l := NewLayout(full(e), e.dirs)
 	caseFile, sealed := filepath.Join(l.SharedCases, "case-1", "case.db"), filepath.Join(l.KeeperDir, "secrets.sealed")
@@ -664,6 +674,7 @@ func TestUpgradeRefusesAKeeperWithAnotherAccount(t *testing.T) {
 func TestRepairPutsBackMissingPieces(t *testing.T) {
 	full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), false) }
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	priorInstall(full)(e)
 	e.r.Payload = testPayload(t, "1.2.0", true)
 	l := NewLayout(full(e), e.dirs)
@@ -696,6 +707,7 @@ func TestRepairPutsBackMissingPieces(t *testing.T) {
 func TestUninstallKeepsDataByDefault(t *testing.T) {
 	full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), true) }
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	priorInstall(full)(e)
 	l := NewLayout(full(e), e.dirs)
 	recording := filepath.Join(full(e).Blackbox.Folder, "bb-20261027-10.ndjson")
@@ -747,6 +759,7 @@ func TestUninstallKeepsDataByDefault(t *testing.T) {
 func TestUninstallDeletesOnlyWithTheTypedConfirmation(t *testing.T) {
 	full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), false) }
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	priorInstall(full)(e)
 	l := NewLayout(full(e), e.dirs)
 	recording := filepath.Join(full(e).Blackbox.Folder, "bb-20261027-10.ndjson")
@@ -847,6 +860,7 @@ func TestCancelMidCopyPutsEverythingBack(t *testing.T) {
 		t.Run(map[bool]string{false: "install", true: "upgrade"}[prior], func(t *testing.T) {
 			full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), true) }
 			e := newEnv(t, "1.2.0")
+			e.skipBlackboxOffWindows()
 			op := OpInstall
 			if prior {
 				priorInstall(full)(e)
@@ -873,6 +887,7 @@ func TestCancelMidCopyPutsEverythingBack(t *testing.T) {
 
 func TestCancelBetweenSteps(t *testing.T) {
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	before := e.snapshot()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -987,6 +1002,7 @@ func TestFolderWithSpacesAndNonASCII(t *testing.T) {
 }
 
 func TestBadLocationsAreRefusedBeforeAnythingChanges(t *testing.T) {
+	requireWindows(t, "system folders and drive roots are found by Windows folder rules (backslashes, drive letters)")
 	e := newEnv(t, "1.2.0")
 	for _, loc := range []string{"", `relative\folder`, e.dirs.Windows, filepath.Join(e.dirs.Windows, "System32", "Unravis"), filepath.VolumeName(e.root) + `\`,
 		filepath.Join(e.dirs.ProgramFiles, strings.Repeat("a", 250))} {
@@ -1005,6 +1021,7 @@ func TestBadLocationsAreRefusedBeforeAnythingChanges(t *testing.T) {
 
 func TestCrashMidRunIsPutBackNextTime(t *testing.T) {
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	before := e.snapshot()
 	e.r.BeforeStep = func(s string) {
 		if s == "shortcuts" {

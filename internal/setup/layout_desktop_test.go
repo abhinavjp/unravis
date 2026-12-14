@@ -64,6 +64,7 @@ func TestUserDirsRoundTripKeepsDesktop(t *testing.T) {
 }
 
 func TestCheckUserDirsAcceptsAnEmptyDesktop(t *testing.T) {
+	requireWindows(t, "C:\\Users\\ana is a full profile path only on Windows")
 	d := desktopTestDirs()
 	if err := CheckUserDirs(d.User()); err != nil {
 		t.Fatalf("with a Desktop: %v", err)

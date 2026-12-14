@@ -66,6 +66,7 @@ func TestDeriveStartAtSignInLeavesAFreshInstallAlone(t *testing.T) {
 }
 
 func TestApplyProfileLinksWritesAfterAnInstall(t *testing.T) {
+	requireWindows(t, "a link inside the person's profile is found by a Windows folder compare (backslashes, any case)")
 	e := newEnv(t, "1.0.0")
 	opts := userOpts(e, true)
 	l := NewLayout(opts, e.dirs)

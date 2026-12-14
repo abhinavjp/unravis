@@ -85,6 +85,7 @@ func afterShortcuts(e *testEnv, f func()) {
 }
 
 func TestWorkerNeverWritesIntoTheUserProfile(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	for _, tc := range []struct {
 		name string
 		user bool
@@ -130,6 +131,7 @@ func TestWorkerNeverWritesIntoTheUserProfile(t *testing.T) {
 }
 
 func TestWorkerLeavesAPlantedDesktopLinkAlone(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	plant := func(e *testEnv) (Layout, []byte) {
 		l := NewLayout(e.machineOpts(), e.dirs)
 		putLink(t, l.DesktopLink, filepath.Join(e.root, "Other", "other.exe"), "")
@@ -163,6 +165,7 @@ func TestWorkerLeavesAPlantedDesktopLinkAlone(t *testing.T) {
 }
 
 func TestWindowWritesTheDesktopAndStartupLinksAfterTheWorker(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	o := e.machineOpts()
 	l := NewLayout(o, e.dirs)
@@ -179,6 +182,7 @@ func TestWindowWritesTheDesktopAndStartupLinksAfterTheWorker(t *testing.T) {
 }
 
 func TestWindowWritesStartMenuAndQuitLinksForUserScopeAfterTheWorker(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	o := e.withBlackbox(e.userOpts(), false)
 	l := NewLayout(o, e.dirs)
@@ -195,6 +199,7 @@ func TestWindowWritesStartMenuAndQuitLinksForUserScopeAfterTheWorker(t *testing.
 }
 
 func TestWindowWritesNoStartupLinkWhenTheOptionIsOff(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	o := e.machineOpts()
 	o.StartAtSignIn = false
@@ -212,6 +217,7 @@ func TestWindowWritesNoStartupLinkWhenTheOptionIsOff(t *testing.T) {
 }
 
 func TestWorkerUninstallLeavesTheLinksAndTheWindowRemovesOnlyOurs(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	o := e.machineOpts()
 	e.mustRun(OpInstall, o, UninstallOptions{}) // in-process: the links are in its transaction
@@ -245,6 +251,7 @@ func TestWorkerUninstallLeavesTheLinksAndTheWindowRemovesOnlyOurs(t *testing.T) 
 }
 
 func TestWorkerUninstallLeavesUserScopeStartMenuAndQuitLinks(t *testing.T) {
+	requireWindows(t, "a link inside the person's profile is found by a Windows folder compare (backslashes, any case)")
 	e := newEnv(t, "1.0.0")
 	o := e.withBlackbox(e.userOpts(), false)
 	e.mustRun(OpInstall, o, UninstallOptions{})
@@ -267,6 +274,7 @@ func TestWorkerUninstallLeavesUserScopeStartMenuAndQuitLinks(t *testing.T) {
 }
 
 func TestFailedWorkerRunWritesNoLinks(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	o := e.machineOpts()
 	l := NewLayout(o, e.dirs)
@@ -291,6 +299,7 @@ func TestFailedWorkerRunWritesNoLinks(t *testing.T) {
 }
 
 func TestLinkWriteFailureIsListedAndDoesNotFailTheInstall(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	o := e.machineOpts()
 	// The Desktop folder cannot be written: a file stands where the folder should be.
@@ -322,6 +331,7 @@ func installedWithSignIn(t *testing.T, e *testEnv) Layout {
 }
 
 func TestUpgradeSendsTheSignInValueReadFromTheStartupLink(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	l := installedWithSignIn(t, e)
 	if err := os.Remove(l.StartupLink); err != nil {
@@ -341,6 +351,7 @@ func TestUpgradeSendsTheSignInValueReadFromTheStartupLink(t *testing.T) {
 }
 
 func TestUpgradeKeepsTheSavedSignInValueWhenTheLinkCannotBeRead(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	installedWithSignIn(t, e)
 	old := readLinkFile
@@ -357,6 +368,7 @@ func TestUpgradeKeepsTheSavedSignInValueWhenTheLinkCannotBeRead(t *testing.T) {
 }
 
 func TestInstallRequestOverAnInstallIsTreatedAsUpgrade(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	l := installedWithSignIn(t, e)
 	if err := os.Remove(l.StartupLink); err != nil {
@@ -374,6 +386,7 @@ func TestInstallRequestOverAnInstallIsTreatedAsUpgrade(t *testing.T) {
 }
 
 func TestWorkerPrepareSetsNoProfileLinks(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	u := e.dirs.User()
 	// A request that tries to switch the flag off (an unknown field) cannot: the wire type has no such field.
@@ -393,6 +406,7 @@ func TestWorkerPrepareSetsNoProfileLinks(t *testing.T) {
 }
 
 func TestServeWorkerSetsNoProfileLinksEvenWithNilPrepare(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.0.0")
 	o := e.machineOpts()
 	l := NewLayout(o, e.dirs)
@@ -424,6 +438,7 @@ type connOnly struct{ c net.Conn }
 func (c connOnly) Start(context.Context) (io.ReadWriteCloser, error) { return c.c, nil }
 
 func TestInProcessRunKeepsTheLinksInItsTransaction(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.0.0")
 	o := e.userOpts()
 	l := NewLayout(o, e.dirs)
