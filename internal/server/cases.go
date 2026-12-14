@@ -1814,6 +1814,8 @@ func (h *handler) writeImportError(w http.ResponseWriter, err error, body *track
 		writeJSON(w, http.StatusUnprocessableEntity, caseFailure{Error: "The file was refused: " + reason.Text() + ".", Reason: string(reason), Column: importer.SafeColumn(quarantine.Column)}, 4096)
 	case errors.Is(err, importer.ErrOutOfWindow):
 		writeCaseFailure(w, http.StatusConflict, "out-of-window", "Nothing in the file falls inside the chosen time window.")
+	case errors.Is(err, importer.ErrUnlistedHosts):
+		writeCaseFailure(w, http.StatusUnprocessableEntity, string(importer.ReasonUnknownHost), importer.UnlistedHostsText)
 	case errors.Is(err, importer.ErrUnknownHost):
 		writeCaseFailure(w, http.StatusUnprocessableEntity, string(importer.ReasonUnknownHost), importer.ReasonUnknownHost.Text())
 	case errors.Is(err, importer.ErrTimezoneUnlabelled):

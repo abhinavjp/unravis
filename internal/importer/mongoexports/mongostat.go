@@ -73,7 +73,7 @@ func NewMongostat() importer.Importer {
 			MaxRejectFraction: rejectFrac}},
 		attrs:    mongostatAttrs,
 		detect:   detectMongostat,
-		newLiner: func() liner { return &mongostatLiner{} },
+		newLiner: func() liner { return &mongostatLiner{base: base{h: hostResolver{members: true}}} },
 	}
 }
 
