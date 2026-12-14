@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "headline": "SQL, Redis and MongoDB screens finished",
+  "highlights": [
+    {
+      "label": "Connect your databases",
+      "text": "You can now connect SQL Server, Redis and MongoDB from one clear screen, see what the recorder needs, and save the connection for next time."
+    }
+  ],
+  "changes": [
+    "SQL Server on this PC starts with the recorder's own Windows account and shows the permission script to copy.",
+    "Your own SQL login is optional, and the Redis and MongoDB screens ask about encryption in plain words.",
+    "Save this connection for next time is offered for SQL Server, Redis and MongoDB."
+  ]
+}
