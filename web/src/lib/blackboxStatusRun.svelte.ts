@@ -12,7 +12,7 @@ import { capList } from './blackboxListFolds.svelte';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, diskResult, disksCheckResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
 import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, encryptionWords, radioOf, saveConnection, shownAddress, testConnection, validateConnection, warnKey, type PartialConnection } from './blackboxStatusConnection';
-import { sqlCheckPassedLine, sqlSignInView } from './blackboxSql';
+import { sqlCheckPassedLine, sqlSignInView, sqlWho } from './blackboxSql';
 import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
 import type { RemoteAsk, WholeKind, WholeProblem } from './blackboxWhole';
 import { canAnswer } from './blackboxWholeAsk';
@@ -267,6 +267,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
     }
   }
 
+  /** Prototype `srvPerm`: a refused read on the card's SQL connection names the login, in the guide's "Still not fixed." and in the card's "Failed." */
+  function permWhy(kind: WholeKind, o: { r: string; why: string; code?: string }): string {
+    if (kind !== 'sql' || o.r !== 'noaccess' || o.code !== 'permission_missing') return o.why;
+    const who = sqlWho(sqlSignInView(host.pc(), host.item().thisPc, session));
+    return GUIDE.sqlPerm(who ?? FORM.recorderLogin);
+  }
   async function check(kind: WholeKind, mode: Mode, guided?: { id: GuideId; kind: GuideKind }) {
     if (state.busy) return;
     const auth = guided?.kind === 'auth';
@@ -310,7 +316,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
           // The card's reason before the first check is the baseline; later it is the reason of the check before.
           const code = 'code' in o ? o.code : undefined;
           const before = guide(guided.id).reason ?? startCode(guided.kind);
-          editGuide(guided.id, { still: o.why, noteOffer: true, lead: stillLead(before, code), reason: code });
+          editGuide(guided.id, { still: permWhy(kind, o), noteOffer: true, lead: stillLead(before, code), reason: code });
           // The check can show the problem is a different one (the login is missing, not short of a right): read the recorder again and start the new step from its beginning.
           if (kind === 'sql') {
             await host.refresh();
@@ -322,7 +328,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
       } else {
         // A failed check can mean the problem has changed (the login is gone, not only short of a right): read the recorder again so the card says so.
         if (kind === 'sql') await host.refresh();
-        checkResult(false, o.why, mine === epoch, kind);
+        checkResult(false, permWhy(kind, o), mine === epoch, kind);
       }
     } catch (error) {
       checkResult(false, connectionFailure(error), mine === epoch, kind);

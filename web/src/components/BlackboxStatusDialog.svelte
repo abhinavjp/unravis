@@ -88,14 +88,14 @@
   const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '', sqlWho(sqlSignInView(pc, item.thisPc, session)) ?? FORM.recorderLogin) : undefined);
   const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
   const draft = $derived(db ? runner.drafts[db] : undefined);
-  // A SQL form opened on a connection that exists (Change the whole connection, Change connection, the sign-in) starts on the server the card already uses; a new "Set up SQL recording" form stays empty.
+  // Only the No access card's "Change the whole connection" starts on the server the card uses (prototype `sqlOpen`, `g ? 'sql01'`); "Change connection" of a recording card and a new "Set up SQL recording" form start empty.
   let filledFor: Screen | undefined;
   $effect(() => {
     const s = screen;
     if (s?.view !== 'sql-setup' || filledFor === s) return;
     filledFor = s;
     untrack(() => {
-      if (!['grant', 'ok', 'saved'].includes(mode) || runner.mutation) return;
+      if (mode !== 'grant' || runner.mutation) return;
       const next = sqlOpenDraft(runner.drafts.sql, pc, item.thisPc);
       if (next !== runner.drafts.sql) runner.drafts.sql = next;
     });

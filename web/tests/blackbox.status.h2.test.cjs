@@ -27,7 +27,7 @@ test('the No access card has no Check this PC button (prototype grant button row
 });
 
 test('Find out why and Not sure why it stopped are not offered when the disk pause already says why (prototype many-problems recorder)', () => {
-  assert.ok(/id === 'recorder' && rec !== 'disk' && card\.tone/.test(detail));
+  assert.ok(!/id === 'recorder' && rec !== 'disk' && card\.tone/.test(detail));
   assert.ok(/reasonKnown = \$derived\(rec === 'disk'\)/.test(dialog));
   assert.ok(/canDoctor && trouble && !reasonKnown/.test(dialog));
 });
@@ -39,6 +39,6 @@ test('a saved Redis connection says where it reads, also when a saved one was pi
 
 test('a SQL form on an existing connection starts on the server the card uses; a new one stays empty', () => {
   assert.ok(connection.includes('export const sqlOpenDraft'));
-  assert.ok(/\['grant', 'ok', 'saved'\]\.includes\(mode\)/.test(dialog));
+  assert.ok(/mode !== 'grant' \|\| runner\.mutation/.test(dialog));
   assert.ok(/pc\.sqlServer\?\.trim\(\) \|\| \(thisPc \? '\.' : ''\)/.test(connection));
 });

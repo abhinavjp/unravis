@@ -7,6 +7,7 @@ export const GUIDE = {
   sqlCreate: 'Create the login first',
   sqlNoLogin: (who: string) => `SQL Server has no login named ${who}.`,
   sqlNoRead: (who: string) => `${who} cannot read the health numbers.`,
+  sqlPerm: (who: string) => `The login ${who} can sign in but cannot read the health numbers. A server admin has to grant it access.`,
   sqlCopy: 'Copy the script. Run it in SSMS (SQL Server Management Studio, Microsoft’s free tool for SQL Server), in a new query window.',
   sqlCopyHint: 'Run it in SSMS, or send it to a SQL Server admin.',
   version: 'Your SQL Server version',
