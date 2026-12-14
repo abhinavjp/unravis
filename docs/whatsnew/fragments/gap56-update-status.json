@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Ask whether Unravis is behind",
+  "highlights": [
+    {
+      "label": "Update status as a read",
+      "text": "The command line, AI tools and Code mode can now ask whether this Unravis is behind the newest release, from the last answer or by asking the signed release feed once. It never downloads or installs anything."
+    }
+  ],
+  "changes": [
+    "New: update status and update check for the command line, AI tools and Code mode."
+  ]
+}

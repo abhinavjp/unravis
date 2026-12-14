@@ -197,12 +197,12 @@ GET /api/redis-connections	cli	connections.list
 POST /api/redis-connections	ui-only	connection credential
 DELETE /api/redis-connections/{id}	ui-only	connection credential, forgetting is window only (the command line only plans it)
 POST /api/ui/presence	ui-only	ui presence
-POST /api/update-check	planned	OPS-04
+POST /api/update-check	cli	update.check
 POST /api/update/download	planned	OPS-07
 POST /api/update/install	planned	OPS-07
 POST /api/update/result/dismiss	planned	OPS-07
 PUT /api/update/settings	planned	OPS-15
-GET /api/update/status	planned	OPS-04
+GET /api/update/status	cli	update.status
 GET /api/version	cli	version
 GET /launch	ui-only	window or tray only
 GET /launch.css	ui-only	window or tray only
