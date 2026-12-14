@@ -840,7 +840,9 @@ func safeName(name string, used map[string]bool) string {
 		n = "_" + n
 	}
 	if len(n) > 100 {
-		n = n[:100]
+		// The cut can end the name in a dot, which Windows drops when it creates the file: "x." and "x" would then be one
+		// staged file and the second copy would overwrite the first.
+		n = strings.TrimRight(n[:100], ".")
 	}
 	low := strings.ToLower(n)
 	if strings.HasSuffix(low, ".part") || strings.HasSuffix(low, ".state") || strings.HasSuffix(low, ".tmp") || low == RecordName || low == originName {
