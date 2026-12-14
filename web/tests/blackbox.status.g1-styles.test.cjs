@@ -58,5 +58,6 @@ test('N1: phone rules match the prototype (summary touch targets :412,:417-418; 
 
 test('Q1: the ticks of the save rows keep their size when the label wraps (flex: none, min-width: auto)', () => {
   const d = fs.readFileSync(path.join(__dirname, '..', 'src/components/BlackboxStatusDetail.svelte'), 'utf8');
-  assert.ok(/:global\(\.bb-status-pop \.showpw input\[type="checkbox"\]\) \{ flex: none; min-width: auto; \}/.test(d));
+  assert.ok(/:global\(\.bb-status-pop \.showpw input\[type="checkbox"\]\) \{ min-width: auto; \}/.test(d));
+  assert.ok(!/\.showpw input\[type="checkbox"\]\) \{[^}]*flex: none/.test(d));
 });

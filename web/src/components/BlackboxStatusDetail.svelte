@@ -139,8 +139,8 @@
 :global(.bb-status-pop .showpw input) { width: 18px; height: 18px; margin: 0; color: inherit; background: transparent; }
 /* Prototype has no input:disabled rule: a locked tick keeps full opacity and the browser cursor (app.css input:disabled fades it to .55 and shows not-allowed). */
 :global(.bb-status-pop .showpw input:disabled) { opacity: 1; cursor: default; }
-  /* The label row wraps at 390 px; the global `input { min-width: 0 }` must not shrink the tick (prototype: the box keeps its size). */
-  :global(.bb-status-pop .showpw input[type="checkbox"]) { flex: none; min-width: auto; }
+  /* The label row wraps at 390 px; the global `input { min-width: 0 }` must not squeeze the tick below its own minimum: like the prototype's, it shrinks to its 13 px min-content (no `flex: none`). */
+  :global(.bb-status-pop .showpw input[type="checkbox"]) { min-width: auto; }
 :global(.bb-status-pop .copied) { font-size: 13px; font-weight: 600; color: var(--tone-ok); align-self: center; }
 :global(.bb-status-pop .result.idle) { border-left-color: var(--pending); }
 :global(.bb-status-pop .result.idle .r-ico) { color: var(--text-2); }
