@@ -46,6 +46,8 @@ export class ServersFlow {
   private planBatch: symbol | null = null;
   private checkingTests: Record<string, TestState> | null = null;
   private sudoRetries = new Map<string, Promise<unknown>>();
+  /** The newest plan read for each row: an older answer that comes back later is dropped, so the plan always matches the range on screen. */
+  private planSeq = new Map<string, number>();
 
   constructor(env: Env) { this.env = env; }
 
@@ -522,20 +524,29 @@ export class ServersFlow {
   async planRow(key: string): Promise<void> {
     const server = this.server, row = this.rows[key], target = this.targets.find((t) => t.key === key);
     if (!server || !row || !target) return;
+    const seq = (this.planSeq.get(key) ?? 0) + 1;
+    this.planSeq.set(key, seq);
     const now = this.env.now();
     const hours = rangeHours(row.range, this.caseRange(now), now);
     if (hours === null) { row.state = 'failed'; row.plan = null; row.failure = { status: 0, error: caseRangeProblem(this.caseRange()) || 'Choose a time range.', reason: 'invalid' }; return; }
     row.state = 'loading'; row.failure = undefined;
     try {
       const plan = await serversApi.plan(server.id, buildPullBody(target, hours, undefined, patternFor(this.memory, server.id, target.machine, target.dir)));
+      if (this.planSeq.get(key) !== seq) return;
       row.plan = plan; row.state = 'ok';
       if (plan.files.length === 0 || plan.problem) row.on = false;
     } catch (e) {
+      if (this.planSeq.get(key) !== seq) return;
       if (e instanceof DOMException && e.name === 'AbortError') return;
       const f = failureOf(e);
       if (f.reason === 'host-key-changed') { row.state = 'idle'; this.fail(e); return; }
       row.state = 'failed'; row.plan = null; row.failure = f;
     }
+  }
+
+  /** Drops any plan read still running for a row, so its answer is not written over a newer choice. */
+  private dropPlanRead(key: string): void {
+    this.planSeq.set(key, (this.planSeq.get(key) ?? 0) + 1);
   }
 
   async setRange(key: string, range: RangeChoice): Promise<void> {
@@ -548,6 +559,7 @@ export class ServersFlow {
   async setAllRanges(range: RangeChoice): Promise<void> {
     for (const { key } of this.targets) {
       const row = this.rows[key];
+      this.dropPlanRead(key);
       row.range = range;
       row.state = 'idle';
       row.plan = null;
