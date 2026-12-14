@@ -68,3 +68,33 @@ func TestBundleHasTailsScrubbedAndSharesTheBudget(t *testing.T) {
 		t.Fatalf("a 10 byte budget still returned lines")
 	}
 }
+
+// WO14-F01: the newest crash report's time comes from the folder listing, so a recent report that this account cannot
+// open is still a recent report. The old code said "No crash report in the last 7 days" for it.
+func TestCrashFindingDoesNotHideARecentUnreadableReport(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	recent, old := now.Add(-3*time.Hour), now.Add(-30*24*time.Hour)
+	cases := []struct {
+		name  string
+		ks    KindStatus
+		state string // "" = no finding
+	}{
+		{"recent, unreadable", KindStatus{Available: true, Readable: false, Newest: &recent}, "warn"},
+		{"recent, readable", KindStatus{Available: true, Readable: true, Newest: &recent}, "warn"},
+		{"old, unreadable", KindStatus{Available: true, Readable: false, Newest: &old}, "ok"},
+		{"old, readable", KindStatus{Available: true, Readable: true, Newest: &old}, "ok"},
+		{"no reports", KindStatus{}, ""},
+	}
+	for _, c := range cases {
+		f, ok := crashFinding(c.ks, now)
+		if c.state == "" {
+			if ok {
+				t.Fatalf("%s: want no finding, got %+v", c.name, f)
+			}
+			continue
+		}
+		if !ok || f.Area != "crashes" || f.State != c.state {
+			t.Fatalf("%s: want %s, got %+v (ok %v)", c.name, c.state, f, ok)
+		}
+	}
+}

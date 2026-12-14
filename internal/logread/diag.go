@@ -89,10 +89,10 @@ func BuildStatus(env Env, route Route, opt Options) (*Status, error) {
 			st.add("recorder", "ok", "The recorder's diagnostics log is being written.")
 		}
 	}
-	if ks, ok := byKind[KindCrash]; ok && ks.Readable && now.Sub(*ks.Newest) < recentCrash {
-		st.add("crashes", "warn", "A crash report was written "+humanDur(now.Sub(*ks.Newest))+" ago. Read it with the crash log.")
-	} else if ok && ks.Available {
-		st.add("crashes", "ok", "No crash report in the last 7 days.")
+	if ks, ok := byKind[KindCrash]; ok {
+		if f, ok := crashFinding(ks, now); ok {
+			st.Findings = append(st.Findings, f)
+		}
 	}
 	if dir, derr := env.dirOfLogs(route); derr == nil {
 		if d := diskOf(dir); d != nil {
@@ -108,6 +108,19 @@ func BuildStatus(env Env, route Route, opt Options) (*Status, error) {
 		}
 	}
 	return st, nil
+}
+
+// crashFinding is the crashes finding. The time of the newest report comes from the folder listing, so it is known
+// whether or not this account can open the file: a recent report that cannot be read is still a recent report, never
+// "no crash report" (WO14-F01).
+func crashFinding(ks KindStatus, now time.Time) (Finding, bool) {
+	if !ks.Available || ks.Newest == nil {
+		return Finding{}, false
+	}
+	if age := now.Sub(*ks.Newest); age < recentCrash {
+		return Finding{"crashes", "warn", "A crash report was written " + humanDur(age) + " ago. Read it with the crash log."}, true
+	}
+	return Finding{"crashes", "ok", "No crash report in the last 7 days."}, true
 }
 
 func (st *Status) add(area, state, say string) {
