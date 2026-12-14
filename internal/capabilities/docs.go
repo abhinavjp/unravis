@@ -278,10 +278,10 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content and query text"},
 	},
 	"cases_show": {
-		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, and its history (made, closed, reopened and so on). A case whose own key is locked answers locked and no data.",
+		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state. A case whose own key is locked answers locked and no data.",
 		Needs:   []string{"app", "cases"},
-		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
-		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","sections":["imports","environments"]}`,
+		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 200 source tags or imported files (sectionsTruncated says a list was cut)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
 	},
 	"cases_lanes": {
@@ -682,8 +682,8 @@ var cmdDocs = map[string]cmdDoc{
 	},
 	"cases show": {
 		Needs:   []string{"cases"},
-		Example: "unravis cases show <case-id> -o json",
-		Refuses: []string{"key text, folder paths and ledger text"},
+		Example: "unravis cases show <case-id> --section imports --section environments -o json",
+		Refuses: []string{"key text, folder paths, file hashes, supplied text and ledger text"},
 	},
 	"cases lanes": {
 		Needs:   []string{"cases"},

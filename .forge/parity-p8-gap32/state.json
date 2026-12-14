@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "parity-p8-gap32",
+  "title": "GAP-32: cases show lists source tags, imported files, environments and sampler (CLI, MCP, Code mode)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:15:07.264Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:15:07.264Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:15:07.264Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:15:07.264Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:15:07.264Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e580afa"
+          ],
+          "rev": "e580afa04144f0d63bac51171a6436744a54fa21",
+          "at": "2026-12-13T23:30:31.308Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e580afa"
+          ],
+          "rev": "e580afa04144f0d63bac51171a6436744a54fa21",
+          "at": "2026-12-13T23:30:46.872Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e7b29f7"
+          ],
+          "rev": "e7b29f75ca8d62ee73863e61f54f162d056acd9f",
+          "at": "2026-12-13T23:53:53.872Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e7b29f7"
+          ],
+          "rev": "e7b29f75ca8d62ee73863e61f54f162d056acd9f",
+          "at": "2026-12-13T23:54:07.005Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T23:54:07.005Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:15:07.264Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T23:15:07.264Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T23:15:07.264Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-32: cases show lists source tags, imported files, environments and sampler (CLI, MCP, Code mode)"
+    },
+    {
+      "at": "2026-12-13T23:15:07.264Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:15:07.264Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:15:07.264Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:15:07.264Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:15:07.264Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T23:15:07.264Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-p8-gap32\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-13T23:30:31.308Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T23:30:46.872Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T23:53:53.872Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T23:54:07.005Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-p8-gap32",
+    "thread": null,
+    "backlog": []
+  }
+}

@@ -56,24 +56,5 @@ func readSecretNoEcho(prompt string, limit int) ([]byte, error) {
 		_, _ = os.Stderr.WriteString("\r\n")
 	}()
 	_, _ = os.Stderr.WriteString(prompt)
-	out := make([]byte, 0, 64)
-	one := make([]byte, 1)
-	for {
-		n, err := os.Stdin.Read(one)
-		if n == 1 {
-			if one[0] == '\n' {
-				return out, nil
-			}
-			if one[0] != '\r' {
-				if len(out) >= limit {
-					wipe(out)
-					return nil, errors.New("input too long")
-				}
-				out = append(out, one[0])
-			}
-		}
-		if err != nil {
-			return out, nil // end of input ends the line
-		}
-	}
+	return readSecretLine(os.Stdin, limit)
 }
