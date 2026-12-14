@@ -20,8 +20,10 @@ import (
 // stops it with exit 5. A hold store that cannot be read stops it with exit 2, because not knowing is not "free".
 
 var (
-	projectRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	repoRe      = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	projectRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	// repoRe is owner/name. The owner does not start with a dash (GitHub refuses one), so the value never reaches the
+	// script looking like a parameter name, as no other value checked here does either.
+	repoRe      = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$`)
 	shaRe       = regexp.MustCompile(`^[0-9a-fA-F]{4,40}$`)
 	versionRe   = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
 	branchRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)

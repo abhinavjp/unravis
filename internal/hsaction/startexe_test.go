@@ -76,6 +76,7 @@ func TestCheckStartExe(t *testing.T) {
 }
 
 func TestStartRefusesAnUnsafeStartFile(t *testing.T) {
+	forgetStarts(t)
 	dir, _ := store(t, "m1")
 	b, _ := json.Marshal(localci.Heartbeat{Name: "m1", LastSeen: time.Now().Add(-time.Hour)})
 	if err := os.WriteFile(filepath.Join(localci.AgentsDir(dir), "m1.json"), b, 0o600); err != nil {
@@ -128,5 +129,43 @@ func TestCheckStartInfo(t *testing.T) {
 	// a value that merely looks like a flag name is not a flag
 	if err := checkStartInfo(good, []string{"serve", "--repo", "origin/trusted-base"}, t.TempDir()); err != nil {
 		t.Errorf("a value is not a flag: %v", err)
+	}
+}
+
+// WO10-F01: the state folder reached by another spelling of its path (here a symbolic link; on Windows also an 8.3 short
+// name or a junction) is still the state folder, so a program put in it is refused.
+func TestCheckStartInfoSeesTheStateFolderUnderAnotherPath(t *testing.T) {
+	state := t.TempDir()
+	if err := os.WriteFile(filepath.Join(state, "unravis-ci.exe"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(state, alias); err != nil {
+		t.Skipf("symbolic links cannot be made here: %v", err)
+	}
+	if err := checkStartInfo(filepath.Join(alias, "unravis-ci.exe"), nil, state); err == nil {
+		t.Error("a program in the state folder named through a link to it must be refused")
+	}
+	if err := checkStartInfo(filepath.Join(state, "unravis-ci.exe"), nil, alias); err == nil {
+		t.Error("a program in the state folder must be refused when the state folder is given through a link")
+	}
+	// a program outside the state folder still passes
+	if err := checkStartInfo(goodStartExe(t), nil, alias); err != nil {
+		t.Errorf("outside: %v", err)
+	}
+}
+
+// WO10-F02: on Windows a program path without .exe would run whatever PATHEXT finds next to it, not the file checked.
+func TestCheckStartExeWantsAnExeOnWindows(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "unravis-ci")
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := checkStartExe(p)
+	if runtime.GOOS == "windows" && err == nil {
+		t.Error("a program path without .exe must be refused on Windows")
+	}
+	if runtime.GOOS != "windows" && err != nil {
+		t.Errorf("elsewhere a program has no extension: %v", err)
 	}
 }

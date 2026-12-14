@@ -9,7 +9,21 @@ import (
 	"time"
 )
 
+// forgetStarts clears the start debounce, which is kept for the whole process, so a test that starts a machine does not
+// depend on another test (or an earlier -count run) having started one of the same name within 20 seconds.
+func forgetStarts(t *testing.T) {
+	t.Helper()
+	clearStarts := func() {
+		startMu.Lock()
+		clear(lastStart)
+		startMu.Unlock()
+	}
+	clearStarts()
+	t.Cleanup(clearStarts)
+}
+
 func TestRegressionStartWithoutHeartbeatAndDebounce(t *testing.T) {
+	forgetStarts(t)
 	dir, _ := store(t, "old")
 	calls := 0
 	env := Env{Dir: dir, Actor: "cli", Host: func() (string, error) { return "here", nil }, Spawn: func(string, []string, string) error { calls++; return nil }}

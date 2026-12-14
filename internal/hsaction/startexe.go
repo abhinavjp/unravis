@@ -34,6 +34,11 @@ func checkStartExe(exe string) error {
 	if err != nil || !fi.Mode().IsRegular() {
 		return errors.New("the program is not a file that exists")
 	}
+	// On Windows exec.Command adds a PATHEXT extension to a path that has none (C:\x\unravis-ci runs C:\x\unravis-ci.bat or
+	// .cmd when one is there), so the file checked here would not be the program that runs. Only an .exe is checked as itself.
+	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(exe), ".exe") {
+		return errors.New("the program is not an .exe")
+	}
 	if self, serr := selfExe(); serr == nil && samePath(self, exe) {
 		return nil
 	}
@@ -73,6 +78,12 @@ func checkStartInfo(exe string, args []string, stateDir string) error {
 				return errors.New("the program is inside the state folder")
 			}
 		}
+		// The same folder can be spelled another way (a symbolic link or junction, a Windows 8.3 short name such as
+		// C:\PROGRA~3, a subst drive), which the comparison of the text above does not see. So a folder of the program's
+		// path that is the state folder itself, by file identity, refuses it too.
+		if insideByIdentity(stateDir, exe) {
+			return errors.New("the program is inside the state folder")
+		}
 	}
 	for _, a := range args {
 		name := strings.TrimLeft(a, "-")
@@ -89,4 +100,23 @@ func checkStartInfo(exe string, args []string, stateDir string) error {
 		}
 	}
 	return nil
+}
+
+// insideByIdentity says whether one of the folders on the way from exe up to the root is the folder dir, compared by file
+// identity (os.SameFile), not by its text.
+func insideByIdentity(dir, exe string) bool {
+	st, err := os.Stat(dir)
+	if err != nil || !st.IsDir() {
+		return false
+	}
+	for d := filepath.Dir(exe); ; {
+		if fi, err := os.Stat(d); err == nil && os.SameFile(fi, st) {
+			return true
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return false
+		}
+		d = parent
+	}
 }
