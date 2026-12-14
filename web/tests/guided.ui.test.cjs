@@ -127,6 +127,9 @@ test('report file names have no folders or control characters, with a fallback p
   assert.equal(r.reportFileName({ filename: '', format: 'csv' }), 'unravis-data.csv');
   assert.equal(r.reportFileName({ filename: '..', format: 'html' }), 'unravis-report.html');
   assert.equal(r.reportFileName({ filename: 'a<b>:c.html', format: 'html' }), 'abc.html');
+  // WO32-F04: a Windows folder path is cut off as well, like the evidence export's downloadName.
+  assert.equal(r.reportFileName({ filename: '..\\..\\report.html', format: 'html' }), 'report.html');
+  assert.equal(r.reportFileName({ filename: 'C:\\Temp\\data.csv', format: 'csv' }), 'data.csv');
 });
 
 test('byte labels are short and never negative', () => {
