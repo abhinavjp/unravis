@@ -158,7 +158,7 @@ func TestClumsyStopWhenNotInstalledAndApplyWithAHandEditedBrokenFile(t *testing.
 		t.Fatal("a broken file stopped the recorder")
 	}
 	// Housekeeping off is not a setting.
-	if err := os.WriteFile(cfgPath, localJSON(t, `{"name":"x","keepDays":0}`), 0o644); err != nil {
+	if err := os.WriteFile(cfgPath, localJSON(t, `{"name":"x","keepDays":0}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if c, out, _ := r.do("apply", "--json"); c != exitFail || !strings.Contains(out, "housekeeping cannot be turned off") {

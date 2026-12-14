@@ -160,8 +160,12 @@ func TestLogPathsRefuseNetworkShares(t *testing.T) {
 		}
 	}
 	c.LogPaths = []string{`//files01/logs`}
-	if err := c.Validate(); err == nil {
+	err := c.Validate()
+	if err == nil {
 		t.Fatal("forward-slash share accepted")
+	}
+	if runtime.GOOS != "windows" && !strings.Contains(err.Error(), "network share") {
+		t.Fatalf("forward-slash share refused for another reason: %v", err)
 	}
 	local := `D:\Logs`
 	if runtime.GOOS != "windows" {
