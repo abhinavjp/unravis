@@ -399,8 +399,10 @@ func duration(shape int, requestTime string, f flavor, unit string, st *runState
 		ms = math.Round(sec*1e6) / 1e3
 	case shapeWhole:
 		st.trailing = true
-		n, ok := uintOf(requestTime, 999_999_999_999)
-		if !ok {
+		// trailingShape let through up to 12 digits; uintOf stops at 10, which
+		// would refuse a %D (microseconds) above about 2.8 hours.
+		n, err := strconv.ParseUint(requestTime, 10, 64)
+		if err != nil || len(requestTime) > 12 || n > 999_999_999_999 {
 			return 0, false, importer.ReasonBadNumber
 		}
 		switch unit {
