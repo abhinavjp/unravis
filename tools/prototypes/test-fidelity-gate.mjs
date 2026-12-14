@@ -1203,7 +1203,7 @@ test('built fixtures: sql/setup refuses only the same denied login again', async
 });
 
 // The denied "No access" card names the login the prototype names (sqlWho): the recorder's own Windows account on this PC for
-// "SQL permission missing", the saved login for the "many problems" data; a login typed in this visit then replaces it.
+// "SQL permission missing", the same Windows account for the "many problems" data; a login typed in this visit then replaces it.
 test('built fixtures: denied SQL answers the login the prototype card names', async () => {
   // Playwright offers a request to the most recently registered matching route first, so the route that answers is the LAST regex
   // matching the URL (configureBuilt's own, registered after the shared stubWorld routes), not the first.
@@ -1230,7 +1230,7 @@ test('built fixtures: denied SQL answers the login the prototype card names', as
     assert.equal(pc.sqlState, 'needs-grant', outcome);
   }
   const many = await answer({ who: 'pc', data: 'many', prob: 'none', outcome: 'pass' });
-  assert.deepEqual([many.sqlSignIn, many.sqlLogin, many.sqlServer], ['sql', 'blackbox_reader', 'sql01']);
+  assert.deepEqual([many.sqlSignIn, many.sqlLogin, many.sqlServer], ['windows', 'NT SERVICE\\UnravisBlackboxSql', undefined]);
   const typed = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome: 'other' }, { mode: 'login', server: 'sql01', username: 'other_login' });
   assert.deepEqual([typed.sqlSignIn, typed.sqlLogin], ['sql', 'other_login']);
 });
