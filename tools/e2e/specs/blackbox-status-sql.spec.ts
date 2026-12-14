@@ -111,7 +111,14 @@ for (const size of SIZES) {
     // BL-1089 (BBC-01): this PC starts on the recorder's own Windows account; "My own SQL login" is the choice to make.
     test(`BBC-01 SQL on this PC: the form starts on the recorder's Windows account, with the script to copy and no password box (${size.name})`, async ({ page, context }) => {
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-      await stubWorld(page, 'sql', { ok: true, reasonCode: 'ok', plain: 'It works.' });
+      const world = await stubWorld(page, 'sql', { ok: true, reasonCode: 'ok', plain: 'It works.' });
+      // The stand-in script has no version lines, so give the status answer a realistic one (the shape sqlScriptFor filters).
+      world.patch.sqlGrantScript = [
+        '-- Lets the recorder read SQL Server performance counters. Safe to run twice.',
+        'GRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\\UnravisBlackboxSql];',
+        '-- SQL Server 2019 and older: use VIEW SERVER STATE instead.',
+        'GRANT VIEW ANY DATABASE TO [NT SERVICE\\UnravisBlackboxSql];'
+      ].join('\n');
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'sql')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'sql');
