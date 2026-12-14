@@ -82,3 +82,20 @@ func TestSigFilterReject(t *testing.T) {
 		}
 	})
 }
+
+// TestIISRowWithoutEndIsCounted pins that a row with no End is placed at Start plus
+// time-taken, as iisEnd (and so the outside-time split) places it: the burst and
+// filter counts used to read the zero End and count no row at all.
+func TestIISRowWithoutEndIsCounted(t *testing.T) {
+	th := Current()
+	in := filterInput(30, 4, 30, 0)
+	for i := range in.IIS {
+		in.IIS[i].End = time.Time{}
+	}
+	if got := iisRowsIn(in, in.Incident); got != 30 {
+		t.Fatalf("iisRowsIn = %d, want 30", got)
+	}
+	if s := sigFilterReject(in, Facts{}, th, nil); s.Value != Yes {
+		t.Fatalf("sigFilterReject = %+v, want Yes", s)
+	}
+}
