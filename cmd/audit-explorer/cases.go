@@ -197,6 +197,15 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 	if err != nil {
 		return nil, err
 	}
+	// From here on the store is open: a failure below closes it (and the earlier-cases store, once that is open), so
+	// a start that carries on without cases does not keep its case handles and keys.
+	opened := &casesWiring{store: store}
+	ok := false
+	defer func() {
+		if !ok {
+			opened.close()
+		}
+	}()
 	recoverer, err := casestore.NewRecoverer(store)
 	if err != nil {
 		return nil, err
@@ -210,6 +219,7 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 	if st.layout.Shared() && seams.now == nil {
 		if o, left := openEarlierCases(getenv, store, session, onErase); o != nil {
 			served, oldLeft, earlier = o, left, o
+			opened.earlier = o
 		}
 	}
 	wiring := &casesWiring{
@@ -253,6 +263,7 @@ func openCasesWith(getenv func(string) string, hypotheses ledger.Store, seams ca
 	// registered by the code that makes the marks (P3 and P4), through
 	// wiring.recoverer, before the server starts taking calls.
 	recoverAtStart(recoverer)
+	ok = true
 	if seams.now != nil {
 		return wiring, nil
 	}

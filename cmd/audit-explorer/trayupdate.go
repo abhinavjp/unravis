@@ -70,12 +70,18 @@ func plural(n int, unit string) string {
 	return fmt.Sprintf("%d %ss", n, unit)
 }
 
+// currentVersion is the running version as the status reports it, or this program's own when the status leaves it out,
+// so no line ever reads "Still on " with nothing after it.
+func currentVersion(st server.UpdateStatus) string {
+	if st.Current == "" {
+		return version.Version
+	}
+	return st.Current
+}
+
 // versionLine is the greyed first line of the menu.
 func versionLine(st server.UpdateStatus) string {
-	v := st.Current
-	if v == "" {
-		v = version.Version
-	}
+	v := currentVersion(st)
 	if st.Channel != "" {
 		return clipRunes("Unravis "+v+" ("+st.Channel+" channel)", tray.MaxTextRunes)
 	}
@@ -92,10 +98,7 @@ func updateFailed(st server.UpdateStatus) bool {
 
 // viewUpdate decides the update line, its action, the dot and the tooltip. checking is true while the person's own check runs.
 func viewUpdate(st server.UpdateStatus, checking bool, now time.Time) updateView {
-	base := "Unravis " + st.Current
-	if st.Current == "" {
-		base = "Unravis " + version.Version
-	}
+	base := "Unravis " + currentVersion(st)
 	v := updateView{Tip: base}
 	inst := st.Install
 	switch {
@@ -108,7 +111,7 @@ func viewUpdate(st server.UpdateStatus, checking bool, now time.Time) updateView
 		v.Line = "Downloading " + inst.Version + "..."
 		v.Tip = base + " · downloading " + inst.Version
 	case updateFailed(st):
-		v.Line = "Update failed. Still on " + st.Current + ": see Updates"
+		v.Line = "Update failed. Still on " + currentVersion(st) + ": see Updates"
 		v.Act = actUpdates
 		v.Attention = true
 		v.Tip = base + " · the last update did not work"
@@ -260,7 +263,7 @@ func noticeCandidates(st server.UpdateStatus, byPerson bool) []trayNotice {
 			if r.To != "" {
 				title += " to " + r.To
 			}
-			out = append(out, trayNotice{key, title, "You are still on " + st.Current + ". Nothing was lost.", "updates"})
+			out = append(out, trayNotice{key, title, "You are still on " + currentVersion(st) + ". Nothing was lost.", "updates"})
 		}
 	}
 	if in := st.Install; in != nil {

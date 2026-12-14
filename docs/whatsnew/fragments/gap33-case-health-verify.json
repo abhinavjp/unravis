@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Read a case's health and file check",
+  "highlights": [
+    {
+      "label": "Case health and file check as reads",
+      "text": "The command line, AI tools and Code mode can now list the saved database health runs of a case with each check's plain summary, and say whether the case file check is idle, running, done or failed. They only read: running a check stays in the app."
+    }
+  ],
+  "changes": [
+    "New: case health and case file check reads for the command line, AI tools and Code mode."
+  ]
+}
