@@ -37,7 +37,7 @@ const TOKEN = 'link-session-token-0123456789abcdef';
 const ID = 'k7m2qx4a' + 'abcdefghij' + 'klmnopqr';
 
 // Stand-ins for the browser globals the request layers read. `storage: false` is a browser that refuses sessionStorage.
-async function withBrowser({ hash = '', stored = TOKEN, storage = true, responses = [] }, fn) {
+async function withBrowser({ hash = '', stored = TOKEN, storage = true, setThrows = false, responses = [] }, fn) {
   const names = ['location', 'history', 'sessionStorage', 'fetch'];
   const saved = Object.fromEntries(names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const items = new Map(stored ? [['unravis.session', stored]] : []);
@@ -47,7 +47,7 @@ async function withBrowser({ hash = '', stored = TOKEN, storage = true, response
     location,
     // The real replaceState drops the fragment from the address; the stand-in does the same.
     history: { state: null, replaceState: () => { location.hash = ''; } },
-    sessionStorage: storage ? { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => { items.set(k, String(v)); }, removeItem: (k) => { items.delete(k); } } : undefined,
+    sessionStorage: storage ? { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => { if (setThrows) throw new Error('QuotaExceededError'); items.set(k, String(v)); }, removeItem: (k) => { items.delete(k); } } : undefined,
     fetch: async (url, init = {}) => {
       if (String(url).startsWith('/api/client-log')) return new Response('{}', { status: 200 });
       calls.push({ url: String(url), token: new Headers(init.headers).get('X-Audit-Token') });
@@ -94,6 +94,37 @@ test('WO31-F01: with working storage the token still comes from storage after a 
   });
 });
 
+test('WO31-F01: a new token whose save fails (full storage) wins over an older stored one, and stays forgotten once forgotten', async () => {
+  const NEW = 'new-link-session-token-fedcba9876543210';
+  await withBrowser({ hash: '#t=' + NEW, stored: TOKEN, setThrows: true, responses: [{ status: 200, body: { cases: [], erased: [] } }] }, async ({ items, calls }) => {
+    const cache = new Map();
+    const api = loadFresh('src/lib/api.ts', {}, cache);
+    assert.equal(api.hasSessionToken(), true);
+    assert.equal(api.readSessionToken(), NEW, 'every other request layer reads the new token, not the older stored one');
+    assert.equal(items.has('unravis.session'), false, 'the older stored token is dropped');
+    const cases = loadFresh('src/lib/cases.ts', {}, cache);
+    await cases.listCases();
+    assert.equal(calls[0].token, NEW);
+    api.forgetSession();
+    assert.equal(api.readSessionToken(), '');
+    assert.equal(api.hasSessionToken(), false);
+  });
+});
+
+test('WO31-F01: a forgotten token stays forgotten even when storage could not drop its copy', async () => {
+  await withBrowser({ hash: '', stored: TOKEN }, async ({ items }) => {
+    const api = loadFresh('src/lib/api.ts');
+    assert.equal(api.readSessionToken(), TOKEN);
+    const removeItem = globalThis.sessionStorage.removeItem;
+    globalThis.sessionStorage.removeItem = () => { throw new Error('refused'); };
+    api.forgetSession();
+    globalThis.sessionStorage.removeItem = removeItem;
+    assert.equal(items.get('unravis.session'), TOKEN, 'the stand-in kept its copy');
+    assert.equal(api.readSessionToken(), '');
+    assert.equal(api.hasSessionToken(), false);
+  });
+});
+
 test('WO31-F02: an error body with a message of the wrong type is a refusal of the request, not "the app could not be reached"', async () => {
   await withBrowser({ responses: [{ status: 400, body: { error: { text: 'not a string' }, code: 7, reasons: ['kept', 3] } }] }, async () => {
     const api = loadFresh('src/lib/api.ts');
@@ -119,6 +150,20 @@ test('WO31-F03: a refused CSV export is an ApiError that carries the status and 
       assert.equal(error.message, 'Too many rows.');
       return true;
     });
+  });
+});
+
+test('WO31-F03: a CSV export the key keeper refused makes the page read the source list again', async () => {
+  await withBrowser({ responses: [{ status: 503, body: { error: 'The key keeper is not running.', code: 'keeper-stopped' } }, { status: 400, body: { error: 'Bad filter.', code: 'bad_filter' } }] }, async () => {
+    const cache = new Map();
+    const api = loadFresh('src/lib/api.ts', {}, cache);
+    const keeper = loadFresh('src/lib/keeper.ts', {}, cache);
+    let rereads = 0;
+    keeper.onKeeperRefusal(() => { rereads++; });
+    await assert.rejects(() => api.api.export({ sourceIds: [] }, ''), (error) => error.code === 'keeper-stopped');
+    assert.equal(rereads, 1);
+    await assert.rejects(() => api.api.export({ sourceIds: [] }, ''), (error) => error.code === 'bad_filter');
+    assert.equal(rereads, 1, 'any other refusal does not');
   });
 });
 

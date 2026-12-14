@@ -36,6 +36,8 @@ export function takeLaunchTarget(): '' | 'updates' | 'whatsnew' | 'blackbox' {
 let token = '';
 /** True once the token held above is known to be in sessionStorage. While it is, storage decides (an empty one means it was forgotten). */
 let storedToo = false;
+/** True after a forgetSession whose storage refused to drop its copy: that copy never comes back. Only a new launch link brings a token. */
+let forgotten = false;
 
 /**
  * The dashboard never writes its session token into the page. The launch link
@@ -58,10 +60,19 @@ export function readSessionToken(): string {
   if (fromLink) {
     sessionOrigin = 'link';
     token = fromLink;
+    forgotten = false;
     storedToo = false;
-    try { if (store) { store.setItem(SESSION_KEY, fromLink); storedToo = true; } } catch { /* the token still works for this page: it is held above */ }
+    try { if (store) { store.setItem(SESSION_KEY, fromLink); storedToo = true; } } catch {
+      // The write failed (a full quota, say): the token still works for this page, held above. An older token may still be stored, so
+      // drop it; if even that fails, the check below still answers with the token held above, not the stored one.
+      try { store?.removeItem(SESSION_KEY); } catch { /* the token held above wins below */ }
+    }
     return fromLink;
   }
+  // A forgotten token stays forgotten, even when storage could not drop its copy.
+  if (forgotten) return '';
+  // The newest token could not be stored: this page's copy is the current one, whatever storage still holds.
+  if (token && !storedToo) return token;
   let stored = '';
   let readable = false;
   try { if (store) { stored = store.getItem(SESSION_KEY) ?? ''; readable = true; } } catch { /* storage refused: the token held above */ }
@@ -93,7 +104,7 @@ export function forgetSession() {
   // the server's own request log.
   dropClientLog();
   token = '';
-  try { storage()?.removeItem(SESSION_KEY); } catch { /* nothing stored */ }
+  try { storage()?.removeItem(SESSION_KEY); } catch { forgotten = true; /* a copy may be left: readSessionToken never answers with it */ }
 }
 
 function noSession(): ApiError {
@@ -363,7 +374,9 @@ export const api = {
       const mapped = plainApiMessage(response.status, message);
       reportError({ status: response.status, code, message: mapped, reqId });
       // An ApiError like every other call, so a caller can read the status and the server's code (the message is unchanged).
-      throw new ApiError(mapped, code, undefined, response.status);
+      const failure = new ApiError(mapped, code, undefined, response.status);
+      noticeKeeperRefusal(failure); // a key-keeper refusal on export makes the page read the source list again, as on every other call
+      throw failure;
     }
     return { blob: await response.blob(), limited: response.headers.get('X-Export-Truncated') === 'true' };
   }
