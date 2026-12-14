@@ -102,6 +102,8 @@
       void blackboxApi.recordGet('sql', abort.signal).then((view) => { if (!abort.signal.aborted) counters = view.selected; }).catch(() => {});
     }
     Promise.all([loadItemsOnce(abort.signal), blackboxApi.recordGet(area, abort.signal)]).then(([items, view]) => {
+      // An answer for a read that was replaced (another area, or Try again) must not overwrite the newer choice.
+      if (abort.signal.aborted) return;
       if (!items.ok) { loadError = items.error; return; }
       catalog = items.catalog;
       saved = selectionFromRecord(items.catalog, area, view);
