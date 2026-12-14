@@ -228,10 +228,23 @@ func CompareChecks(traces []Trace) []Check {
 		}
 	}
 
-	// 2. Each main lane.
+	// 2. Each main lane. A call with no usable finish time (no end, no known duration, or a clock anomaly) had its lanes read over a
+	// window that is not the call's own, so they say nothing about the call (RunChecks says the same for one call): the comparison is
+	// then not enough data, whatever the lanes hold.
+	noFinish := false
+	for _, t := range traces {
+		if _, ok := knownDuration(t.Call); !ok || t.Call.End == nil || t.Call.ClockAnomaly {
+			noFinish = true
+		}
+	}
 	for _, key := range []string{LaneSQL, LaneMongo, LaneRedis, LaneIIS} {
 		id := key + "-in-every-call"
 		title := laneNames[key] + " was busy in every call"
+		if noFinish {
+			out = append(out, mk(id, title, StatusNotEnoughData,
+				"At least one call has no usable finish time in the log, so nothing was compared."))
+			continue
+		}
 		var noFile, unchecked, incomplete, outOfRange bool
 		withCount := 0
 		for _, t := range traces {

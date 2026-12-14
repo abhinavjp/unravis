@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -208,7 +209,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	}
 
 	logw := syncWriter{mu: &sync.Mutex{}, w: stdout}
-	redact := newRedactor(secretValues(environ))
+	redact := newRedactor(secrets(environ)) // the gh login token too, as run and run-pr mask it
 	host := newHost(environ)
 	poller := &localci.Poller{
 		Host: host, Queue: queue, Repo: *repo, PRWorkflows: prWorkflows, PushWorkflows: pushWorkflows,
@@ -484,6 +485,9 @@ func cacheLimitBytes(gb int64) int64 {
 	}
 	if gb == 0 {
 		return 0 // the agent's default
+	}
+	if gb > math.MaxInt64>>30 {
+		return math.MaxInt64 &^ (1<<30 - 1) // a number this large would wrap around to a negative limit (trimming off)
 	}
 	return gb << 30
 }

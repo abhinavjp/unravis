@@ -203,3 +203,31 @@ func TestRecoveryRunsOncePerCaseUnderRace(t *testing.T) {
 		t.Errorf("hook ran %d times, want 1", n)
 	}
 }
+
+// failingMarkStore answers every Mark read with an error, as a store whose manifest cannot be read just now would.
+type failingMarkStore struct{ countingStore }
+
+var errMarkRead = errors.New("mark cannot be read now")
+
+func (c *failingMarkStore) Mark(context.Context, casestore.CaseID) (string, error) {
+	return "", errMarkRead
+}
+
+func TestRecoverPageKeepsTheMarkWhenItCannotBeRead(t *testing.T) {
+	ctx := context.Background()
+	inner := casestore.NewMemory()
+	fs := &failingMarkStore{countingStore{Store: inner}}
+	r, err := casestore.NewRecoverer(fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := mkCase(t, inner, "moving")
+	if err := inner.(casestore.Lifecycle).SetMark(ctx, id, casestore.MarkArchiving); err != nil {
+		t.Fatal(err)
+	}
+	page, _ := inner.List(ctx)
+	out := r.RecoverPage(ctx, page)
+	if len(out) != 1 || out[0].Mark != casestore.MarkArchiving {
+		t.Fatalf("a failed mark read cleared the row's mark: %+v", out)
+	}
+}

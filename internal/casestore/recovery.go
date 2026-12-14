@@ -183,7 +183,9 @@ func (r *Recoverer) RecoverPage(ctx context.Context, page []CaseInfo) []CaseInfo
 		if info.Mark == "" {
 			continue
 		}
-		if mark, err := r.RecoverOne(ctx, info.ID); err == nil || mark != info.Mark {
+		// A mark that could not be read comes back as "" with the error: the row keeps the mark it had, so a case in the middle of a
+		// move never shows as an ordinary one because of one failed read.
+		if mark, err := r.RecoverOne(ctx, info.ID); err == nil || mark != "" && mark != info.Mark {
 			out[i].Mark = mark
 		}
 	}
