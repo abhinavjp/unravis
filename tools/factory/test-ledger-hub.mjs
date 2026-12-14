@@ -51,7 +51,7 @@ try {
   assert.deepEqual(entry, {
     id: '2026-09-21-hub-abc123', at: '2026-09-21T14:15:25.900Z', item: 'my-item', task: 'Do thing', taskType: 'review',
     harness: 'hub', lane: 'codex-lane', model: 'gpt-x', effort: 'medium', outcome: 'accepted', firstPassAccepted: true,
-    scopeViolations: 0, retries: 2, elapsedSeconds: 126, tokensIn: 1000, tokensOut: 250, tokensCached: 400, tokensTotal: null,
+    scopeViolations: null, retries: 2, elapsedSeconds: 126, tokensIn: 1000, tokensOut: 250, tokensCached: 400, tokensTotal: null,
     costUsd: null, costBasis: null, claudeVerifyMinutes: 3.5, claudeVerifyTokens: 900, notes: 'Hub job abc123. Looked fine.',
   });
 
@@ -68,9 +68,8 @@ try {
   assert.equal(r.code, 0, r.stderr);
   const s = JSON.parse(ledger(root2));
   for (const key of ['lane', 'elapsedSeconds', 'tokensIn', 'tokensOut', 'tokensCached', 'tokensTotal', 'effort', 'firstPassAccepted',
-    'item', 'claudeVerifyMinutes', 'claudeVerifyTokens', 'costUsd', 'costBasis']) assert.equal(s[key], null, key);
+    'item', 'claudeVerifyMinutes', 'claudeVerifyTokens', 'costUsd', 'costBasis', 'scopeViolations', 'retries']) assert.equal(s[key], null, key);
   assert.equal(s.model, 'plain-model');
-  assert.equal(s.retries, 0);
   assert.equal(s.taskType, 'implement');
 
   // Queued refused unless abandoned/pending; non-done status noted.

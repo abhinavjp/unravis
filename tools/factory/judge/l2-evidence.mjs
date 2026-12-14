@@ -156,7 +156,9 @@ export function verifyL2Evidence({ root = process.cwd(), run = runCommand, now =
   const read = (file) => output(run, root, ['show', `origin/develop:${file}`]);
   const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
   const evidence = json(read(`${evidenceDir}/autonomy-l2.json`));
-  if (!evidence || !Array.isArray(evidence.subject?.paths) || !hash(evidence.testedTree)) return false;
+  const treeHash = evidence?.subject?.treeHash;
+  if (!evidence || !Array.isArray(evidence.subject?.paths) || !hash(evidence.testedTree) ||
+      !treeHash || typeof treeHash !== 'object' || Array.isArray(treeHash)) return false;
   const optional = output(run, root, ['ls-tree', evidence.testedTree, '--', autonomyPath]);
   if (optional === null) return false;
   const subjectPaths = optional.trim() ? [...paths, autonomyPath] : paths;
