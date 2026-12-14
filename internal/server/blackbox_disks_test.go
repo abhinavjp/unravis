@@ -487,3 +487,26 @@ func TestFID22DisksRoutesAnswerOnlyTheirMethods(t *testing.T) {
 		t.Fatalf("GET test = %d", res.Code)
 	}
 }
+
+// The path Test must give the recorder's own reason for every Windows error the recorder treats as an answer (classifyDiskErr in
+// internal/blackbox/diskrows.go), or a share the card calls unreachable stays "waiting" in the picker for ever (WO18-F01).
+func TestFID22PathTestReasonsMatchTheRecordersTable(t *testing.T) {
+	want := map[syscall.Errno]string{
+		2: "notFound", 3: "notFound", 53: "notFound", 67: "notFound", 123: "notFound", 161: "notFound", 206: "notFound",
+		5: "accessDenied", 65: "accessDenied", 1219: "accessDenied", 1260: "accessDenied", 1326: "accessDenied", 1909: "accessDenied",
+		21: "notReady",
+		51: "unavailable", 55: "unavailable", 59: "unavailable", 64: "unavailable", 1201: "unavailable", 1203: "unavailable",
+		1222: "unavailable", 1231: "unavailable", 1232: "unavailable",
+	}
+	for no, reason := range want {
+		got, definite := bbDiskReason(no)
+		if !definite || got != reason {
+			t.Errorf("errno %d: got %q definite=%v, want %q", int(no), got, definite, reason)
+		}
+	}
+	for _, no := range []syscall.Errno{0, 1, 995, 1460} {
+		if got, definite := bbDiskReason(no); definite {
+			t.Errorf("errno %d is not an answer but gave %q", int(no), got)
+		}
+	}
+}

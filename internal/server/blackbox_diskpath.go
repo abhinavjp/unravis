@@ -170,9 +170,9 @@ func bbDiskReason(err error) (reason string, definite bool) {
 		return "", false
 	}
 	switch no {
-	case 2, 3, 53, 67: // file not found, path not found, bad net path, bad net name
+	case 2, 3, 53, 67, 123, 161, 206: // file not found, path not found, bad net path, bad net name, invalid name, bad path name, name too long
 		return blackbox.ReasonNotFound, true
-	case 5, 65, 1326: // access denied, network access denied, logon failure
+	case 5, 65, 1219, 1260, 1326, 1909: // access denied, network access denied, credential conflict, blocked by policy, logon failure, account locked out
 		return blackbox.ReasonAccessDenied, true
 	case 21: // not ready
 		return blackbox.ReasonNotReady, true
