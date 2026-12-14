@@ -36,6 +36,9 @@ const (
 	// covers ~8000 instances per pattern, an order of magnitude above real
 	// hosts.
 	pdhMaxExpandChars = 512 * 1024
+	// pdhExpandTries is how many times one expansion is asked when the instance list grows between the size call and the fill
+	// call (PDH_MORE_DATA from the fill).
+	pdhExpandTries = 3
 	// pdhMaxInstancesPerPattern caps the handles retained from one pattern.
 	// 4096 covers thousands of processes with margin.
 	pdhMaxInstancesPerPattern = 4096
@@ -659,24 +662,38 @@ func expandWildCard(path string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The size call and the fill call each list the instances afresh, so an instance that appears between them (a process
+	// that starts) makes the fill answer PDH_MORE_DATA. That is asked again from the size call a few times instead of
+	// failing the whole expansion.
+	var buf []uint16
 	var n uint32
-	r := pdhExpandCall(cp, nil, &n)
-	if pdhNoInstanceStatus(uint32(r)) {
-		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
+	for try := 1; ; try++ {
+		n = 0
+		r := pdhExpandCall(cp, nil, &n)
+		if pdhNoInstanceStatus(uint32(r)) {
+			return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
+		}
+		if r != 0 && r != pdhMoreData {
+			return nil, fmt.Errorf("PdhExpandWildCardPath %q: 0x%x", path, r)
+		}
+		if n == 0 {
+			return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
+		}
+		if n > pdhMaxExpandChars {
+			return nil, errPDHExpandTooLarge
+		}
+		buf = make([]uint16, n)
+		r = pdhExpandCall(cp, &buf[0], &n)
+		if r == pdhMoreData && try < pdhExpandTries {
+			continue // the list grew between the two calls
+		}
+		if r != 0 {
+			return nil, fmt.Errorf("PdhExpandWildCardPath %q: 0x%x", path, r)
+		}
+		break
 	}
-	if r != 0 && r != pdhMoreData {
-		return nil, fmt.Errorf("PdhExpandWildCardPath %q: 0x%x", path, r)
-	}
-	if n == 0 {
-		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
-	}
-	if n > pdhMaxExpandChars {
-		return nil, errPDHExpandTooLarge
-	}
-	buf := make([]uint16, n)
-	r = pdhExpandCall(cp, &buf[0], &n)
-	if r != 0 {
-		return nil, fmt.Errorf("PdhExpandWildCardPath %q: 0x%x", path, r)
+	if int(n) > len(buf) {
+		n = uint32(len(buf)) //nolint:gosec // len(buf) is at most pdhMaxExpandChars
 	}
 	var out []string // multi-string: NUL-separated paths, double NUL at the end
 	for start, i := 0, 0; i < int(n); i++ {
