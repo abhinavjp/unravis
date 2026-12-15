@@ -204,3 +204,66 @@ func bbCovNoLeak(t *testing.T, name, raw string) {
 		}
 	}
 }
+
+func TestBBCoverageDetailSQLStateAndCodeModeFields(t *testing.T) {
+	// Code Mode reaches coverage via mcp.BindingTools() + mcp.Bridge.blackboxCoverage:
+	// verify the output schema for blackbox_get_coverage exposes the new fields on dataTypes[].
+	for _, tool := range BindingTools() {
+		if tool.Name != "blackbox_get_coverage" {
+			continue
+		}
+		raw, err := json.Marshal(tool.Output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schemaText := string(raw)
+		for _, field := range []string{"readable", "state", "stateReason", "say", "serviceState", "profile"} {
+			if !strings.Contains(schemaText, `"`+field+`"`) {
+				t.Errorf("Code Mode schema for blackbox_get_coverage missing %q", field)
+			}
+		}
+	}
+
+	// Verify detail mode populates the shared state fields on the sql dataTypes entry.
+	f := newBBFake(t)
+	f.facts = map[string]any{
+		"samples":     10,
+		"firstSample": "2026-12-01T10:00:00Z",
+		"lastSample":  "2026-12-01T11:59:30Z",
+		"sql":         map[string]any{"enabled": true, "state": "on", "lastOK": "2026-12-01T11:59:30Z"},
+	}
+	base := bbSeriesAt(f, []time.Duration{time.Hour}, []time.Duration{30 * time.Second})
+	f.seriesFn = func(req map[string]any) map[string]any {
+		s := base(req)
+		s["lines"] = append(s["lines"].([]any), map[string]any{
+			"key": "sqlDmv.health.deadlocks", "group": "sqlDmv", "label": "Deadlocks", "unit": "n",
+			"points": [][]float64{{bbMs(bbClock.Add(-30 * time.Second)), 1, 0, 1}},
+		})
+		return s
+	}
+	out := bbCallMap(t, bbCoverageBridge(f), "blackbox_get_coverage", bbArgsOf(map[string]any{"id": bbTestID}))
+	sqlRow := bbCoverageTypeByName(t, out, BlackboxTypeSQL)
+	if sqlRow["recorded"] != true || sqlRow["readable"] != true || sqlRow["state"] != "observed" || sqlRow["profile"] != "unknown" {
+		t.Errorf("unexpected sql row with sqlDmv: %v", sqlRow)
+	}
+}
+
+// The service word of the shared state follows the verdict of the same Blackbox: every verdict gets one serviceState, and fresh rows are
+// observed whatever the verdict says.
+func TestBBApplySQLStateMapsEveryVerdictToOneServiceState(t *testing.T) {
+	last := bbClock.Add(-30 * time.Second)
+	for verdict, want := range map[string]string{
+		bbSQLReady: "working", bbSQLNotInstalled: "not_installed", bbSQLNeedsGrant: "needs_grant", bbSQLTooManyRights: "needs_grant",
+		bbSQLNotRecording: "turned_off", bbSQLNotReported: "unknown",
+	} {
+		ct := BlackboxCoverageType{Type: bbTypeSQL, Recorded: true, Last: &last}
+		got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, false, false, 0, false, false)
+		if got.ServiceState != want || got.State == "observed" || got.Readable {
+			t.Errorf("verdict %s: serviceState %q state %q readable %v, want %s and no observed without rows", verdict, got.ServiceState, got.State, got.Readable, want)
+		}
+		rows := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, true, false, 5, false, false)
+		if rows.ServiceState != want || rows.State != "observed" || !rows.Readable {
+			t.Errorf("verdict %s with fresh rows: serviceState %q state %q readable %v", verdict, rows.ServiceState, rows.State, rows.Readable)
+		}
+	}
+}
