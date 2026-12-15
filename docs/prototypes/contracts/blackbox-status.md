@@ -45,4 +45,11 @@ Amendments approved by nachi 13 Dec 2026 (the prototype now matches the built ap
 - Encryption rows: on a phone the Encryption option rows are at least 44 px tall, so the two single-line rows ("On, with my company's certificate file (CA file)" and the skip-the-check row) are 44 px. On a desktop they stay as before.
 - Restart state: while the recorder restarts, the Recorder screen shows the restart banner and the state table but not the "Start the Blackbox service" guide. The footer shows "Wait until the restart finishes" next to a disabled "Stop recorder" button. The guide still shows when the service is not running and nothing is restarting.
 
+## Amendments
+
+- BL-1082 (no-readings chart caption): when there are no readings yet, the charts caption and tooltip show the first-reading message only while the recorder is running or restarting, and otherwise explain that recording is stopped, paused, or not set up.
+- BL-1083 (disk space status): the Disk space card never shows "All fine" when any watched drive is below 20% free ("Low on space", amber) or unreadable ("Could not read", amber), naming the affected drive or share in the line with low space prioritized over unreadable.
+
+Owner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo
+
 Deviations: none approved. The paragraph that stood here (inline cards, Time zone before Files, Connections and recorder controls kept around the cards, a built-only sites card) was written by the builder, never approved by the owner, and caused strike D-2026-12-04-1 in docs/prototypes/drift/. The approved screen is the prototype: overview of eight cards in prototype order, one detail screen per card, sub-screens, nothing else inside the modal. Features the prototype does not show live outside the modal until the prototype is updated and approved.
