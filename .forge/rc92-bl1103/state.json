@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "rc92-bl1103",
+  "title": "BL-1103: install-sql, enable-sql and remove-sql check administrator rights first, every failure has its own sentence, enable-sql waits for a real reading (sample-wait)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T11:29:23.622Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-15T11:29:23.622Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-15T11:29:23.622Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T11:29:23.622Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T11:29:23.622Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:6313910"
+          ],
+          "rev": "6313910d6c7053a85e68b3f8e03cf786134f1a0c",
+          "at": "2026-12-15T11:45:05.231Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6313910"
+          ],
+          "rev": "6313910d6c7053a85e68b3f8e03cf786134f1a0c",
+          "at": "2026-12-15T11:45:25.075Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-15T11:45:25.075Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-15T11:29:23.622Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-15T11:29:23.622Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-15T11:29:23.622Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1103: install-sql, enable-sql and remove-sql check administrator rights first, every failure has its own sentence, enable-sql waits for a real reading (sample-wait)"
+    },
+    {
+      "at": "2026-12-15T11:29:23.622Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T11:29:23.622Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T11:29:23.622Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T11:29:23.622Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T11:29:23.622Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T11:29:23.622Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc92-bl1103\",\"thread\":null,\"backlog\":[\"BL-1103\"]}"
+    },
+    {
+      "at": "2026-12-15T11:45:05.231Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T11:45:25.075Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc92-bl1103",
+    "thread": null,
+    "backlog": [
+      "BL-1103"
+    ]
+  }
+}
