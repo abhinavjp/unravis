@@ -20,7 +20,7 @@ export function tagsOf(body) {
 export function fieldsOf(body) {
   if (ciMod?.fieldsOf) return ciMod.fieldsOf(body);
   const out = {};
-  const re = new RegExp(`(?:^|[\\s;(])(${NEXT_FIELD}):[ \\t]+(.*?)(?=;\\s*${NEXT_FIELD}:|$)`, 'gi');
+  const re = new RegExp(`(?:^|[\\s;(])(${NEXT_FIELD}):[ \\t]+(.*?)(?=;\\s*${NEXT_FIELD}:|$)`, 'g');
   let m;
   while ((m = re.exec(String(body ?? ''))) !== null) {
     const key = m[1].charAt(0).toUpperCase() + m[1].slice(1);
@@ -31,14 +31,14 @@ export function fieldsOf(body) {
 
 /** Value of a field that may contain ";" (a Moved reason): up to the next known field or the end of the item. */
 export function longField(body, name) {
-  const re = new RegExp(`(?:^|[\\s;(])${name}:[ \\t]+(.*?)(?=;\\s*${NEXT_FIELD}:|$)`, 'i');
+  const re = new RegExp(`(?:^|[\\s;(])${name}:[ \\t]+(.*?)(?=;\\s*${NEXT_FIELD}:|$)`);
   const m = re.exec(String(body ?? ''));
   return m ? m[1].trim().replace(/[.\s]+$/, '') : '';
 }
 
 /** All values of a repeatable field (e.g. multiple Moved: entries) in order. */
 export function allLongFields(body, name) {
-  const re = new RegExp(`(?:^|[\\s;(])${name}:[ \\t]+(.*?)(?=;\\s*${NEXT_FIELD}:|$)`, 'gi');
+  const re = new RegExp(`(?:^|[\\s;(])${name}:[ \\t]+(.*?)(?=;\\s*${NEXT_FIELD}:|$)`, 'g');
   const out = [];
   let m;
   while ((m = re.exec(String(body ?? ''))) !== null) {

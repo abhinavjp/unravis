@@ -241,3 +241,26 @@ test('Owner-Delegation: second move warns REPEAT-DEFER, third move fails', () =>
   assert.equal(r3.ok, false);
   assert.ok(r3.errors.some((e) => e.includes('BL-11') && /delegation covers two moves; nachi must move it again/.test(e)));
 });
+
+test('field parsing is case-sensitive for lowercase prose', () => {
+  const [droppedProse, movedProse] = scopeItems([
+    '- [ ] **BL-201** [rc.5] note about dropped: x in prose',
+    '- [ ] **BL-202** [rc.5] note about moved: rc.5 -> rc.6; reason in prose',
+  ].join('\n'));
+  assert.equal(droppedProse.dropReason, '');
+  assert.equal(movedProse.moved, '');
+});
+
+test('real docs/BACKLOG.md: no item has non-empty dropReason unless mark is ~ or text contains Dropped:', () => {
+  const backlogPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/BACKLOG.md');
+  const items = scopeItems(fs.readFileSync(backlogPath, 'utf8'));
+  assert.ok(items.length > 0);
+  for (const it of items) {
+    if (it.dropReason) {
+      assert.ok(
+        it.mark === '~' || it.body.includes('Dropped:'),
+        `${it.id} has unexpected dropReason: ${it.dropReason}`,
+      );
+    }
+  }
+});
