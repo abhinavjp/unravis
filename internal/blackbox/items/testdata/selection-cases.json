@@ -37,6 +37,7 @@
     "ticked": [
      "agdetail",
      "batchRequestsPerSec",
+     "blocking",
      "compilationsPerSec",
      "conns",
      "deadlocksPerSec",
@@ -81,6 +82,7 @@
     "ticked": [
      "agdetail",
      "batchRequestsPerSec",
+     "blocking",
      "compilationsPerSec",
      "conns",
      "deadlocks",
@@ -222,6 +224,7 @@
     "ticked": [
      "agdetail",
      "batchRequestsPerSec",
+     "blocking",
      "compilationsPerSec",
      "conns",
      "deadlocksPerSec",
@@ -266,6 +269,7 @@
     "ticked": [
      "agdetail",
      "batchRequestsPerSec",
+     "blocking",
      "compilationsPerSec",
      "conns",
      "deadlocks",
@@ -393,6 +397,7 @@
      "checks": [
       "locks",
       "waiting",
+      "blocking",
       "latches",
       "trans",
       "grants",
@@ -415,6 +420,7 @@
     "ticked": [
      "agdetail",
      "batchRequestsPerSec",
+     "blocking",
      "compilationsPerSec",
      "conns",
      "deadlocksPerSec",
@@ -736,6 +742,7 @@
    "ticked": [
     "agdetail",
     "batchRequestsPerSec",
+    "blocking",
     "compilationsPerSec",
     "conns",
     "deadlocksPerSec",
@@ -773,6 +780,7 @@
    "ticked": [
     "agdetail",
     "batchRequestsPerSec",
+    "blocking",
     "compilationsPerSec",
     "conns",
     "deadlocks",
@@ -812,6 +820,7 @@
    "ticked": [
     "agdetail",
     "batchRequestsPerSec",
+    "blocking",
     "compilationsPerSec",
     "conns",
     "deadlocks",
