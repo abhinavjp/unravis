@@ -100,8 +100,9 @@ type deps struct {
 	// diagProbe is the read-only .NET diagnostic probe (BL-110 step 1). Tests
 	// inject a fake; realDeps binds the real transport. Only the literal
 	// command diag-probe reaches it; the service entry points never do.
-	diagProbe     func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
-	restartStatus func(context.Context) []byte
+	diagProbe      func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	restartStatus  func(context.Context) []byte
+	sqlSampleCheck func(folder string, now time.Time) bool
 }
 
 func realDeps() deps {
@@ -915,6 +916,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		// before the grant would latch a denial that survives restarts. The
 		// service is bound to the exact absolute config validated here, so it
 		// locks and uses the same folder (BBX-5-02, W8-09).
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
@@ -929,6 +933,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		// Administrator-only owner activation (W8-03): confirms the installed
 		// settings/folder, durably clears only the persisted off latch, and
 		// starts/checks the service. Never runs SQL or the grant itself.
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
@@ -939,6 +946,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		// FM-013: Running is not proof. If the service exits a moment later, say so instead of reporting success.
 		if reason, ok := sqlStaysUp(d.sqlMgr.Svc); !ok {
+			sentence, _ := sqlHealthFailure(reason)
+			return ans.failSQLReason(reason, sentence)
+		}
+		// BL-1103: Running is still not proof of sampling. Wait until the SQL service has written a reading.
+		if reason, ok := sqlWaitsForSample(d.sqlMgr.Svc, cfg.Folder, d.now, d.sqlSampleCheck); !ok {
 			sentence, _ := sqlHealthFailure(reason)
 			return ans.failSQLReason(reason, sentence)
 		}
@@ -965,6 +977,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return ans.ok(text, map[string]any{"service": blackbox.SQLServiceName, "startChanged": res.StartChanged, "recoveryChanged": res.RecoveryChanged})
 	case "remove-sql":
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
@@ -1101,6 +1116,9 @@ func loadInstalledConfig(path string) (blackbox.Config, error) {
 		err = blackbox.ErrNotInstalled
 	} else if err != nil {
 		err = blackbox.SQLConfigError(err)
+		if !errors.Is(err, blackbox.ErrInvalidConfig) {
+			err = blackbox.SQLStageError("config-missing", err)
+		}
 	}
 	return cfg, err
 }

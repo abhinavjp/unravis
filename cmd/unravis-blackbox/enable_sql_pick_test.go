@@ -18,6 +18,7 @@ type pickTestEnv struct {
 }
 
 func (e pickTestEnv) ProgramDir() (string, error) { return e.dir, e.err }
+func (e pickTestEnv) IsAdmin() bool               { return true }
 
 // SEC-15: enable-sql runs elevated from the app, so it must never read
 // blackbox.json from the executable's folder; it resolves ConfigPath to the
