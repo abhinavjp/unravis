@@ -46,6 +46,8 @@ func TestMatrixFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
+	// A Windows checkout may turn the file's line ends into CRLF; the content is what counts.
+	want = bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))
 	if !bytes.Equal(want, data) {
 		t.Fatalf("docs/blackbox/collection-matrix.json is stale: run `go test ./internal/blackbox/matrix -run TestMatrixFile -update`")
 	}
