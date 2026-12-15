@@ -9,3 +9,12 @@ An `rc.N` tag on a backlog item is a promise. `tools/release/check-release-scope
 Triage help: `node tools/release/check-release-scope.mjs --target 91 --git-evidence --evidence-ref origin/develop` adds how many commits mention each item (0 means it was never started).
 
 This gate checks promises made in the backlog. The wider chain (decisions and approved prototypes to build, test and release) is tracked in `docs/factory/trace/`.
+
+## Continuous scope status (owner rule, 15 Dec 2026)
+
+A missing rc commitment must be visible within minutes of a push, never at Promote. `node tools/release/scope-status.mjs [--target N]` runs the same two gates Promote runs (this scope gate and the requirements chain S0, S1, S2, S4, S7) and adds evidence checks. `.github/workflows/release-scope.yml` runs it on every push to `develop`, on pull requests that touch `docs/BACKLOG.md` or `docs/requirements/rc-scope.json`, and every hour.
+
+- Class: a Must or an owner ask is a BLOCKER, everything else a TARGET. Set at the start of the cycle by the tag and the priority; a BLOCKER is moved only with `Owner-ack:` (the owner's message id).
+- State per item: DONE, MOVED, IN-FLIGHT (a commit names it), NOT-STARTED, FALSE-DONE (a `Merged: PR n` whose number is not in the first-parent history, or a tick with no commit naming the item: a label never replaces evidence), REPEAT-DEFER (moved twice without a later `Owner-ack:`).
+- `cutAt` under `rc.N` in `docs/requirements/rc-scope.json` is the planned cut time. Within 24 h of it (or with no `cutAt`) every gate problem and every NOT-STARTED BLOCKER turns the run red; before that they are warnings listed as AT RISK. FALSE-DONE and REPEAT-DEFER are always red.
+- A thread tagging an item for an rc, or building one, reads the table in the run's summary; nobody reconciles by hand at the end.
