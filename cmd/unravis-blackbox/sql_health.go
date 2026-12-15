@@ -12,6 +12,10 @@ var (
 	sqlHealthWindow = 4 * time.Second
 	sqlHealthPoll   = 500 * time.Millisecond
 	sqlHealthSleep  = time.Sleep
+
+	sqlSampleWaitWindow = 30 * time.Second
+	sqlSampleWaitPoll   = 1 * time.Second
+	sqlSampleWaitSleep  = time.Sleep
 )
 
 const (
@@ -20,6 +24,8 @@ const (
 
 	sqlReasonServiceUnreadable   = "service-unreadable"
 	sqlSentenceServiceUnreadable = "The SQL service was started but its state could not be read afterwards. Run unravis-blackbox doctor to see whether it is running."
+
+	sqlReasonSampleWait = "sample-wait"
 )
 
 // sqlStaysUp polls the SQL service state across sqlHealthWindow to confirm
@@ -64,12 +70,48 @@ func enableSQLChecked(d deps, cfg blackbox.Config, configPath string, warnings .
 	return "", nil
 }
 
+func sqlHasSample(folder string, now time.Time) bool {
+	run, _ := blackbox.ReadSQLStatusFacts(folder, now)
+	return run.Enabled && run.State == "on" && run.LastOK != nil
+}
+
+// sqlWaitsForSample polls until the SQL service has written a good reading,
+// exits, or the bounded wait expires.
+func sqlWaitsForSample(svc blackbox.ServiceControl, folder string, now func() time.Time, check func(string, time.Time) bool) (reason string, ok bool) {
+	if check == nil {
+		check = sqlHasSample
+	}
+	if now == nil {
+		now = time.Now
+	}
+	if check(folder, now()) {
+		return "", true
+	}
+	if sqlSampleWaitPoll <= 0 || sqlSampleWaitWindow <= 0 {
+		return sqlReasonSampleWait, false
+	}
+	for elapsed := time.Duration(0); elapsed < sqlSampleWaitWindow; elapsed += sqlSampleWaitPoll {
+		sqlSampleWaitSleep(sqlSampleWaitPoll)
+		if svc != nil {
+			if st, err := svc.State(blackbox.SQLServiceName); err == nil && st != blackbox.SvcRunning && st != blackbox.SvcStartPending {
+				return sqlReasonServiceExited, false
+			}
+		}
+		if check(folder, now()) {
+			return "", true
+		}
+	}
+	return sqlReasonSampleWait, false
+}
+
 func sqlHealthFailure(reason string) (string, bool) {
 	switch reason {
 	case sqlReasonServiceExited:
 		return sqlSentenceServiceExited, true
 	case sqlReasonServiceUnreadable:
 		return sqlSentenceServiceUnreadable, true
+	case sqlReasonSampleWait:
+		return blackbox.SQLStageWords(sqlReasonSampleWait)
 	default:
 		return "", false
 	}
