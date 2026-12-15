@@ -33,7 +33,7 @@ test('the gate fixture follows the prototype: no samples in the Real data, and a
   assert.ok(proto.includes("const demo = (L) => ui.data === 'real' ? [] : L;"));
   assert.match(fx, /const demo = \(list\) => \(data === 'real' \? \[\] : list\)/);
   for (const e of ['sql-connections', 'redis-connections', 'connections/recent']) assert.ok(fx.includes("'" + e + "', demo("), e);
-  for (const e of ['sql-connections', 'redis-connections', 'connections/remember']) assert.match(fx, new RegExp("page\\.route\\('\\*\\*/api/" + e.replace('/', '\\/') + "'.*\\n.*'POST'"), e);
+  for (const e of ['sql-connections', 'redis-connections', 'connections/remember']) assert.match(fx, new RegExp("page\\.route\\('\\*\\*/api/" + e.replace('/', '\\/') + "'.*\\r?\\n.*'POST'"), e);
 });
 
 test('the empty saved list says so for every kind, with the prototype words', () => {
