@@ -43,7 +43,7 @@ var (
 
 func parseSaltBlackboxGroups(t *testing.T, path string) []string {
 	t.Helper()
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // test: the repo's own module file
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func saltModuleValues(t *testing.T, path string) (groups []string, maxGroups int
 		if err != nil {
 			continue
 		}
-		out, err := exec.Command(py, "-I", "-c", saltValuesHelper, path).CombinedOutput()
+		out, err := exec.Command(py, "-I", "-c", saltValuesHelper, path).CombinedOutput() //nolint:gosec // test: fixed helper script
 		if err != nil {
 			continue
 		}

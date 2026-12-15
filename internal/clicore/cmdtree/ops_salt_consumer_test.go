@@ -43,7 +43,7 @@ func saltCommandArgv(t *testing.T, py, modPath, name string, values map[string]a
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(py, "-I", "-c", saltArgvHelper, modPath, name, string(payload))
+	cmd := exec.Command(py, "-I", "-c", saltArgvHelper, modPath, name, string(payload)) //nolint:gosec // test: fixed helper script, paths from the repo
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("python helper failed for %s (%v): %s", name, err, string(out))
