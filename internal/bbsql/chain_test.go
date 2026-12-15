@@ -92,7 +92,7 @@ func TestChainDepthOverCapSample(t *testing.T) {
 	rows := make([]Blocking, n)
 	rows[0] = blockRow(1, 0) // session 0 never appears as a blocked row: it is the head
 	for i := 1; i < n; i++ {
-		rows[i] = blockRow(uint32(i+1), uint32(i)) //nolint:gosec // tiny test ids
+		rows[i] = blockRow(uint32(i+1), uint32(i))
 	}
 	got := ChainDepth(rows)
 	if len(got) != n {
@@ -103,7 +103,7 @@ func TestChainDepthOverCapSample(t *testing.T) {
 		bySPID[r.SPID] = r
 	}
 	for i := 0; i < n; i++ {
-		spid := uint32(i + 1) //nolint:gosec // tiny test ids
+		spid := uint32(i + 1)
 		r, ok := bySPID[spid]
 		if !ok {
 			t.Fatalf("spid %d missing from output", spid)
@@ -114,7 +114,7 @@ func TestChainDepthOverCapSample(t *testing.T) {
 		if r.Head != 0 {
 			t.Errorf("spid %d: head = %d, want 0 (session 0, the true head)", spid, r.Head)
 		}
-		if r.Depth != uint32(i+1) { //nolint:gosec // tiny test ids
+		if r.Depth != uint32(i+1) {
 			t.Errorf("spid %d: depth = %d, want %d", spid, r.Depth, i+1)
 		}
 	}
