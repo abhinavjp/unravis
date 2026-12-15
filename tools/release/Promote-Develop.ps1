@@ -335,6 +335,19 @@ try {
         Write-Host $chainOut -ForegroundColor Gray
     }
 } finally { Remove-Item -LiteralPath $chainDir -Recurse -Force -ErrorAction SilentlyContinue }
+# Blackbox collection matrix (docs/blackbox/COLLECTION-MATRIX-CHECK.md): judges the whole tree at $sha through git (no network). Rules whose input does not exist
+# yet report pending and pass, so this changes nothing until the matrix lands. Same fail-closed handling as the requirements check above.
+$bbmRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$bbmOut = ''; $bbmExit = 2
+Push-Location $bbmRoot
+try {
+    $ErrorActionPreference = 'Continue'
+    $bbmOut = (& node (Join-Path $bbmRoot 'tools/ci/check-blackbox-matrix.mjs') --full --ref $sha 2>&1 | Out-String).Trim(); $bbmExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+} finally { Pop-Location }
+if ($bbmExit -eq 1) { Stop-Here "Promote refused: the blackbox collection matrix check failed at $($sha.Substring(0, 7)).`n$bbmOut`nSee docs/blackbox/COLLECTION-MATRIX-CHECK.md." }
+if ($bbmExit -ne 0) { Stop-Here "Promote stopped: the blackbox collection matrix check could not judge.`n$bbmOut" }
+Write-Host $bbmOut -ForegroundColor Gray
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------
