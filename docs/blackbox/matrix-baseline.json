@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "R1": {
+    "internal/blackbox/catalogue.go": 3,
+    "internal/blackbox/coverage/types.go": 2,
+    "internal/blackbox/group_collector.go": 1,
+    "internal/blackbox/groups.go": 5,
+    "internal/blackbox/sqlfigures.go": 2,
+    "internal/calltrace/types.go": 1,
+    "internal/clioffline/blackbox_group.go": 3,
+    "internal/clioffline/blackbox_window.go": 3,
+    "internal/discover/discover.go": 1,
+    "internal/mcp/blackbox.go": 3,
+    "internal/mcp/blackbox_coverage.go": 3,
+    "internal/server/blackbox_series.go": 1
+  },
+  "R2": {
+    "internal/blackbox/doctor.go": 4,
+    "internal/blackbox/doctor_env.go": 2,
+    "internal/blackbox/facts_windows.go": 1,
+    "internal/blackbox/factsview.go": 1
+  }
+}
