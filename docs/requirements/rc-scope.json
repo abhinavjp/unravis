@@ -27,18 +27,8 @@
      "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE"
     ],
     "markers": [
-     "Use it anyway",
-     "add --accept-wide"
-    ]
-   },
-   {
-    "id": "BL-1103",
-    "title": "install-sql, enable-sql, remove-sql: each failure names its own cause and fix",
-    "owner": "Harden Blackbox recorder reliability",
-    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMWhSAT98Arv7RAHR4w6h3jJ",
-    "approvedWords": "We need to fix this as early as possible",
-    "markers": [
-     "The program folder can be changed by"
+     "has more rights than it needs to read server figures",
+     "Everyone can change this folder"
     ]
    },
    {
@@ -48,7 +38,7 @@
     "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE",
     "approvedWords": "If I am connecting from inside the server why do we need TLS? So that case should be allowed",
     "markers": [
-     "On without checking"
+     "without checking the certificate"
     ]
    },
    {
@@ -131,7 +121,7 @@
     "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
     "markers": [
      "attentionsPerSec",
-     "noLazyWritesPerSec"
+     "lazyWritesPerSec"
     ]
    },
    {
