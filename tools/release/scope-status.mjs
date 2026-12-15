@@ -7,9 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { NEXT_FIELD, parseRawBacklogItems } from './backlog-parser.mjs';
+import { OWNER_DELEGATION_ID } from './check-release-scope.mjs';
 
-const ITEM_RE = /^(\s*)- \[([ xX~])\] \*{0,2}([A-Z][A-Z0-9]*(?:-[0-9A-Za-z]+)+?)\*{0,2}(?=[\s:.)]|$)(.*)$/;
-const NEXT_FIELD = '(?:Merged|Moved|Dropped|Owner-ack|Group|Path|Test|Flag)';
 const RC_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$/;
 
 function defaultGit(args, cwd) {
@@ -47,28 +47,7 @@ export function defaultTargetFromTags(execGit = defaultGit, cwd = process.cwd())
 }
 
 export function extractItemBodies(backlogText) {
-  const byLine = new Map();
-  let fenced = false;
-  let cur = null;
-  String(backlogText)
-    .split(/\r?\n/)
-    .forEach((line, i) => {
-      if (/^\s*```/.test(line)) {
-        fenced = !fenced;
-        cur = null;
-        return;
-      }
-      if (fenced) return;
-      const m = ITEM_RE.exec(line);
-      if (m) {
-        cur = { line: i + 1, body: m[4] };
-        byLine.set(cur.line, cur);
-        return;
-      }
-      if (cur && /^\s+\S/.test(line)) cur.body += ' ' + line.trim();
-      else cur = null;
-    });
-  return new Map([...byLine.entries()].map(([line, v]) => [line, v.body]));
+  return new Map(parseRawBacklogItems(backlogText).map((it) => [it.line, it.body]));
 }
 
 export function extractMergedPrNumbers(body) {
@@ -115,10 +94,16 @@ function reasonOf(text) {
   return false;
 }
 
-function isValidMoved(it) {
+function isValidMoved(it, isBlocker = false) {
   if (!it.moved) return false;
   if (!reasonOf(it.moved)) return false;
-  if ((it.must || it.ownerAsk) && !/\d{4}-\d{2}-\d{2}/.test(it.ownerAck)) return false;
+  if (isBlocker) {
+    return /\d{4}-\d{2}-\d{2}/.test(it.ownerAck) && /\bcmsg_[A-Za-z0-9]+\b/.test(it.ownerAck);
+  }
+  if (it.must || it.ownerAsk) {
+    if (/\d{4}-\d{2}-\d{2}/.test(it.ownerAck)) return true;
+    return it.ownerDelegation === OWNER_DELEGATION_ID && (it.movedCount ?? 1) <= 2;
+  }
   return true;
 }
 
@@ -222,7 +207,16 @@ export async function evaluateScopeStatus({
   const urgent = cutAt === null || hoursToCut <= 24;
 
   const bodies = extractItemBodies(backlogText);
-  const items = scopeItems(backlogText).filter((it) => it.rc !== null && it.rc <= target);
+  const allItems = scopeItems(backlogText);
+  const allById = new Map();
+  for (const it of allItems) if (!allById.has(it.id)) allById.set(it.id, it);
+  const blockerIds = new Set();
+  for (const entry of Object.values(scopeAll ?? {})) {
+    for (const list of [entry?.items, entry?.deferrals]) {
+      for (const x of list ?? []) if (x?.blocker === true && x.id) blockerIds.add(x.id);
+    }
+  }
+  const items = allItems.filter((it) => it.rc !== null && it.rc <= target);
   const subjects = getFirstParentSubjects(execGit, cwd);
 
   const rows = [];
@@ -267,7 +261,7 @@ export async function evaluateScopeStatus({
       state = 'DONE';
       evidence = prNums.length ? `PR ${prNums.map((n) => `#${n}`).join(', ')}` : `commit ${commitSha.slice(0, 7)}`;
       whyParts.push('merged');
-    } else if (isValidMoved(it)) {
+    } else if (isValidMoved(it, Boolean(it.blocker || blockerIds.has(it.id)))) {
       state = 'MOVED';
       evidence = it.moved;
       whyParts.push('valid Moved');
@@ -302,6 +296,18 @@ export async function evaluateScopeStatus({
       }
     }
 
+    if (!it.merged && !it.dropped && state !== 'MOVED') {
+      for (const depId of it.depends ?? []) {
+        const dep = allById.get(depId);
+        if (dep && !dep.merged && !dep.dropped && (dep.rc === null || dep.rc > it.rc)) {
+          hard = true;
+          const depRc = dep.rc !== null ? `rc.${dep.rc}` : 'untagged';
+          whyParts.push(`BLOCKED-BY ${depId} (${depRc})`);
+          hardProblems.push(`${it.id}: BLOCKED-BY ${depId} (open in ${depRc}, later than rc.${it.rc})`);
+        }
+      }
+    }
+
     counts[state] = (counts[state] ?? 0) + 1;
     rows.push({
       id: it.id,
@@ -314,7 +320,7 @@ export async function evaluateScopeStatus({
     });
   }
 
-  const scopeRes = checkReleaseScope({ backlogText, baseText: null, target });
+  const scopeRes = checkReleaseScope({ backlogText, baseText: null, target, scopeData: scopeAll });
   const reqProblems = checkRequirements({
     rc: target,
     scopePath: absScope,
@@ -342,6 +348,7 @@ export async function evaluateScopeStatus({
   }
 
   rows.sort((a, b) => {
+    if (a.repeatDefer !== b.repeatDefer) return a.repeatDefer ? -1 : 1;
     if (a.hardProblem !== b.hardProblem) return a.hardProblem ? -1 : 1;
     if (a.class !== b.class) return a.class === 'BLOCKER' ? -1 : 1;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;

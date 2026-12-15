@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { scopeItems, checkReleaseScope, parseTarget } from './check-release-scope.mjs';
+import { scopeItems, checkReleaseScope, parseTarget, OWNER_DELEGATION_ID } from './check-release-scope.mjs';
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-release-scope.mjs');
 
@@ -166,4 +166,78 @@ test('CLI exit codes 0, 1, 2', () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const singleBase = '- [ ] **BL-11** [Must, UI, owner ask 2026-12-11, rc.91] owner thing';
+
+test('Owner-Delegation: non-blocker Must/owner ask passes, wrong id fails', () => {
+  const moved = '[Must, UI, owner ask 2026-12-11, rc.92] owner thing ; Moved: rc.91 -> rc.92; blocked on the signing vendor';
+  const okCur = singleBase.replace('[Must, UI, owner ask 2026-12-11, rc.91] owner thing', `${moved}; Owner-Delegation: ${OWNER_DELEGATION_ID}`);
+  const rOk = checkReleaseScope({ backlogText: okCur, baseText: singleBase, target: 91 });
+  assert.equal(rOk.ok, true);
+  assert.equal(rOk.errors.length, 0);
+
+  const badCur = singleBase.replace('[Must, UI, owner ask 2026-12-11, rc.91] owner thing', `${moved}; Owner-Delegation: cmsg_WRONGID123`);
+  const rBad = checkReleaseScope({ backlogText: badCur, baseText: singleBase, target: 91 });
+  assert.equal(rBad.ok, false);
+  assert.ok(rBad.errors.some((e) => e.includes('BL-11') && /invalid Owner-Delegation/.test(e)));
+});
+
+test('Owner-Delegation: blocker fails without Owner-ack cmsg id, passes with Owner-ack', () => {
+  const moved = '[Must, UI, owner ask 2026-12-11, rc.92] owner thing ; Moved: rc.91 -> rc.92; blocked on the signing vendor';
+  const delOnly = singleBase.replace('[Must, UI, owner ask 2026-12-11, rc.91] owner thing', `${moved}; Owner-Delegation: ${OWNER_DELEGATION_ID}`);
+
+  // Blocker via rc-scope.json items
+  const rScopeItem = checkReleaseScope({
+    backlogText: delOnly,
+    baseText: singleBase,
+    target: 91,
+    scopeData: { 'rc.91': { items: [{ id: 'BL-11', blocker: true }], deferrals: [] } },
+  });
+  assert.equal(rScopeItem.ok, false);
+  assert.ok(rScopeItem.errors.some((e) => e.includes('BL-11') && /only nachi can move it/.test(e)));
+
+  // Blocker via rc-scope.json deferrals
+  const rScopeDef = checkReleaseScope({
+    backlogText: delOnly,
+    baseText: singleBase,
+    target: 91,
+    scopeData: { 'rc.91': { items: [], deferrals: [{ id: 'BL-11', blocker: true }] } },
+  });
+  assert.equal(rScopeDef.ok, false);
+  assert.ok(rScopeDef.errors.some((e) => e.includes('BL-11') && /only nachi can move it/.test(e)));
+
+  // Blocker via BACKLOG Blocker: true
+  const backlogBlocker = singleBase.replace('[Must, UI, owner ask 2026-12-11, rc.91] owner thing', `${moved}; Blocker: true; Owner-Delegation: ${OWNER_DELEGATION_ID}`);
+  const rBacklogBlocker = checkReleaseScope({ backlogText: backlogBlocker, baseText: singleBase, target: 91 });
+  assert.equal(rBacklogBlocker.ok, false);
+  assert.ok(rBacklogBlocker.errors.some((e) => e.includes('BL-11') && /only nachi can move it/.test(e)));
+
+  // Blocker with Owner-ack + cmsg id passes
+  const ackedBlocker = singleBase.replace('[Must, UI, owner ask 2026-12-11, rc.91] owner thing', `${moved}; Blocker: true; Owner-ack: 2026-12-15 (cmsg_owner123)`);
+  const rAck = checkReleaseScope({ backlogText: ackedBlocker, baseText: singleBase, target: 91 });
+  assert.equal(rAck.ok, true);
+});
+
+test('Owner-Delegation: second move warns REPEAT-DEFER, third move fails', () => {
+  const twoMoves = [
+    '- [ ] **BL-11** [Must, UI, owner ask 2026-12-11, rc.93] owner thing',
+    '  Moved: rc.91 -> rc.92; waiting on vendor build;',
+    '  Moved: rc.92 -> rc.93; still waiting on vendor;',
+    `  Owner-Delegation: ${OWNER_DELEGATION_ID}`,
+  ].join(' ');
+  const r2 = checkReleaseScope({ backlogText: twoMoves, baseText: singleBase, target: 91 });
+  assert.equal(r2.ok, true);
+  assert.ok(r2.warnings.some((w) => /REPEAT-DEFER/.test(w) && w.includes('BL-11')));
+
+  const threeMoves = [
+    '- [ ] **BL-11** [Must, UI, owner ask 2026-12-11, rc.94] owner thing',
+    '  Moved: rc.91 -> rc.92; waiting on vendor build;',
+    '  Moved: rc.92 -> rc.93; still waiting on vendor;',
+    '  Moved: rc.93 -> rc.94; third deferral attempt;',
+    `  Owner-Delegation: ${OWNER_DELEGATION_ID}`,
+  ].join(' ');
+  const r3 = checkReleaseScope({ backlogText: threeMoves, baseText: singleBase, target: 91 });
+  assert.equal(r3.ok, false);
+  assert.ok(r3.errors.some((e) => e.includes('BL-11') && /delegation covers two moves; nachi must move it again/.test(e)));
 });

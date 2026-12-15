@@ -7,37 +7,12 @@
 //   node tools/requirements/reconcile-untagged.mjs --rc <n> [--scope file] [--backlog file] [--json]
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { parseScopeItems } from '../release/backlog-parser.mjs';
 
-const ITEM_RE = /^(\s*)- \[([ xX~])\] \*{0,2}([A-Z][A-Z0-9]*(?:-[0-9A-Za-z]+)+?)\*{0,2}(?=[\s:.)]|$)(.*)$/;
 const MAX_INFO_IDS = 20;
 
 export function parseBacklogItems(backlogText) {
-  const items = [];
-  let fenced = false;
-  let cur = null;
-  for (const line of String(backlogText ?? '').split(/\r?\n/)) {
-    if (/^\s*```/.test(line)) { fenced = !fenced; cur = null; continue; }
-    if (fenced) continue;
-    const m = ITEM_RE.exec(line);
-    if (m) {
-      cur = { id: m[3], mark: m[2].toLowerCase(), body: m[4] };
-      items.push(cur);
-      continue;
-    }
-    if (cur && /^\s+\S/.test(line)) cur.body += ' ' + line.trim();
-    else cur = null;
-  }
-  return items.map((it) => {
-    const tagBlock = it.body.match(/^\s*\[([^\]]*)\]/)?.[1] ?? '';
-    const tags = tagBlock.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
-    const rcMatch = tags.map((t) => /(?:^|[\s(])rc\.(\d+)(?!\d)/.exec(t)).find(Boolean);
-    const rc = rcMatch ? Number(rcMatch[1]) : null;
-    const must = tags.includes('must');
-    const ownerAsk = tags.some((t) => t.startsWith('owner ask'));
-    const ticked = it.mark === 'x' || it.mark === '~';
-    const hasLifecycleField = /\b(?:Merged|Dropped|Moved):/i.test(it.body);
-    return { id: it.id, rc, must, ownerAsk, ticked, hasLifecycleField };
-  });
+  return parseScopeItems(backlogText);
 }
 
 export function formatMandatoryUntagged(ids, cap = MAX_INFO_IDS) {
@@ -63,6 +38,16 @@ export function reconcileUntagged({
 
   const scope = scopeAll[`rc.${rc}`] ?? { items: [] };
   const untaggedInScope = [];
+  const conflictingCommitments = [];
+  const otherRcItems = new Map();
+  for (const [key, entry] of Object.entries(scopeAll)) {
+    const m = /^rc\.(\d+)$/.exec(key);
+    if (!m || Number(m[1]) === rc) continue;
+    for (const other of entry?.items ?? []) {
+      if (!otherRcItems.has(other.id)) otherRcItems.set(other.id, []);
+      otherRcItems.get(other.id).push(key);
+    }
+  }
   for (const sc of scope.items ?? []) {
     const b = byId.get(sc.id);
     if (!b) {
@@ -81,6 +66,14 @@ export function reconcileUntagged({
         msg: `${sc.id} is in rc.${rc} scope (rc-scope.json) but carries ${actual} in docs/BACKLOG.md`,
       });
     }
+    const alsoIn = otherRcItems.get(sc.id);
+    if (alsoIn?.length) {
+      conflictingCommitments.push({
+        id: sc.id,
+        rcKeys: [`rc.${rc}`, ...alsoIn],
+        msg: `CONFLICTING-COMMITMENT: ${sc.id} is listed in rc-scope.json for both rc.${rc} and ${alsoIn.join(', ')}`,
+      });
+    }
   }
 
   const mandatoryUntagged = [];
@@ -92,8 +85,9 @@ export function reconcileUntagged({
 
   return {
     rc,
-    ok: untaggedInScope.length === 0,
+    ok: untaggedInScope.length === 0 && conflictingCommitments.length === 0,
     untaggedInScope,
+    conflictingCommitments,
     mandatoryUntagged,
     mandatoryUntaggedCount: mandatoryUntagged.length,
     infoText: formatMandatoryUntagged(mandatoryUntagged),
@@ -125,8 +119,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(JSON.stringify(res, null, 2));
   } else {
     for (const u of res.untaggedInScope) console.error(`UNTAGGED-IN-SCOPE ${u.msg}`);
+    for (const c of res.conflictingCommitments) console.error(c.msg);
     if (res.infoText) console.log(`INFO ${res.infoText}`);
-    console.log(res.ok ? `rc.${rc} untagged reconciliation passed` : `rc.${rc} untagged reconciliation FAILED: ${res.untaggedInScope.length} item(s)`);
+    const failCount = res.untaggedInScope.length + res.conflictingCommitments.length;
+    console.log(res.ok ? `rc.${rc} untagged reconciliation passed` : `rc.${rc} untagged reconciliation FAILED: ${failCount} item(s)`);
   }
   process.exit(res.ok ? 0 : 1);
 }
