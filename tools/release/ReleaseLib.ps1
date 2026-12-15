@@ -2405,3 +2405,79 @@ function Get-BlackboxReliabilityVerdict(
     if ($code -eq 1) { return (& $result $false 1 "Blackbox reliability refused (exit 1): $reason" $runId $runUrl $tree) }
     return (& $result $false $code "Blackbox reliability check could not run (exit $code): $reason A release is refused when it cannot run (fail closed)." $runId $runUrl $tree)
 }
+
+# Scope marker pre-flight (Q17): for an rc version, builds ./cmd/audit-explorer from the tree being released (with
+# committed web/dist embedded) and runs tools/requirements/check.mjs with the same arguments as VerifyRelease B3a
+# against docs/requirements/rc-scope.json of the tree, then deletes the temp exe.
+# Fail closed: node missing, go missing, build failure, or check.mjs failure are all NOT ok. Nothing skips it.
+function Get-ScopeMarkerVerdict(
+    [string]$Root,
+    [string]$Version,
+    [string]$NodeCommand = 'node',
+    [string]$GoCommand = 'go',
+    [string]$ExePath = ''
+) {
+    $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
+    if ($Version -notmatch 'rc\.(\d+)$') {
+        return (& $result $true "Scope markers: not an rc ($Version); no rc scope to check.")
+    }
+    $rcN = $Matches[1]
+    $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
+    if (-not $node) { return (& $result $false 'Scope marker check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).') }
+    $script = Join-Path $Root 'tools/requirements/check.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Scope marker check could not run: $script is missing. A release is refused when the check cannot run (fail closed).") }
+
+    $scopeFile = Join-Path $Root 'docs/requirements/rc-scope.json'
+    $screensFile = Join-Path $Root 'docs/requirements/screens.json'
+    $backlogFile = Join-Path $Root 'docs/BACKLOG.md'
+
+    $tempDir = $null
+    $exeToScan = $ExePath
+    try {
+        if (-not $exeToScan) {
+            $go = Get-Command $GoCommand -ErrorAction SilentlyContinue
+            if (-not $go) { return (& $result $false 'Scope marker check could not run: go is not installed or not on PATH. A release is refused when the check cannot run (fail closed).') }
+            $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-scope-scan-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+            $tempExe = Join-Path $tempDir 'unravis-scan.exe'
+            $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+            $buildCode = 1
+            $buildRaw = @()
+            try {
+                Push-Location -LiteralPath $Root
+                try {
+                    if ($go.Source) { $buildRaw = @(& $go.Source build -mod=readonly -o $tempExe ./cmd/audit-explorer 2>&1) }
+                    else { $buildRaw = @(& $go build -mod=readonly -o $tempExe ./cmd/audit-explorer 2>&1) }
+                    $buildCode = $LASTEXITCODE
+                } finally { Pop-Location }
+            } catch { $buildRaw = @("$_"); $buildCode = 1 } finally { $ErrorActionPreference = $prevPref }
+            if ($buildCode -ne 0 -or -not (Test-Path -LiteralPath $tempExe -PathType Leaf)) {
+                $why = (($buildRaw | ForEach-Object { "$_" }) -join ' ').Trim() -replace '\s+', ' '
+                if ($why.Length -gt 300) { $why = $why.Substring(0, 300) }
+                return (& $result $false "Scope marker check could not build ./cmd/audit-explorer (exit $buildCode): $why A release is refused when the build fails (fail closed).")
+            }
+            $exeToScan = $tempExe
+        }
+
+        $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        $code = 2
+        $raw = @()
+        try {
+            Push-Location -LiteralPath $Root
+            try {
+                $raw = @(& $node.Source $script --rc $rcN --exe $exeToScan --require-artifact --only S0,S3,S5,S7,S8 --scope $scopeFile --screens $screensFile --backlog $backlogFile 2>&1)
+                $code = $LASTEXITCODE
+            } finally { Pop-Location }
+        } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
+
+        $out = (($raw | ForEach-Object { "$_" }) -join "`n").Trim()
+        if ($code -eq 0) {
+            return (& $result $true "Scope markers: all rc.$rcN markers and approved prototype text are in the built app.")
+        }
+        return (& $result $false "Scope marker check failed for rc.$rcN (exit $code):`n$out`nFix rc-scope.json markers to text the app really shows, or build the item; never remove a marker to hide a missing feature.")
+    } finally {
+        if ($tempDir -and (Test-Path -LiteralPath $tempDir)) {
+            Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
