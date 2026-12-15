@@ -18,6 +18,14 @@ var groups = map[string]string{
 	"sqlLog": TypeSQL, "iisLog": TypeIISLog, "http": TypeQueue, "services": TypeServices,
 }
 
+// HasGroup reports whether group has an explicit entry in the coverage type map, as opposed to falling back to
+// TypeHost by default. Exported for internal/blackbox/matrix, which must tell "mapped to host_metrics on purpose"
+// apart from "not mapped at all".
+func HasGroup(group string) bool {
+	_, ok := groups[group]
+	return ok
+}
+
 func TypeOfGroup(group string) string {
 	if t, ok := groups[group]; ok {
 		return t
