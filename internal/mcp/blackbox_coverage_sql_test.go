@@ -208,10 +208,12 @@ func bbCovNoLeak(t *testing.T, name, raw string) {
 func TestBBCoverageDetailSQLStateAndCodeModeFields(t *testing.T) {
 	// Code Mode reaches coverage via mcp.BindingTools() + mcp.Bridge.blackboxCoverage:
 	// verify the output schema for blackbox_get_coverage exposes the new fields on dataTypes[].
+	found := false
 	for _, tool := range BindingTools() {
 		if tool.Name != "blackbox_get_coverage" {
 			continue
 		}
+		found = true
 		raw, err := json.Marshal(tool.Output)
 		if err != nil {
 			t.Fatal(err)
@@ -222,6 +224,9 @@ func TestBBCoverageDetailSQLStateAndCodeModeFields(t *testing.T) {
 				t.Errorf("Code Mode schema for blackbox_get_coverage missing %q", field)
 			}
 		}
+	}
+	if !found {
+		t.Fatal("blackbox_get_coverage is not a Code Mode binding")
 	}
 
 	// Verify detail mode populates the shared state fields on the sql dataTypes entry.
@@ -254,16 +259,24 @@ func TestBBApplySQLStateMapsEveryVerdictToOneServiceState(t *testing.T) {
 	last := bbClock.Add(-30 * time.Second)
 	for verdict, want := range map[string]string{
 		bbSQLReady: "working", bbSQLNotInstalled: "not_installed", bbSQLNeedsGrant: "needs_grant", bbSQLTooManyRights: "needs_grant",
-		bbSQLNotRecording: "turned_off", bbSQLNotReported: "unknown",
+		bbSQLNotRecording: "unknown", bbSQLNotReported: "unknown",
 	} {
 		ct := BlackboxCoverageType{Type: bbTypeSQL, Recorded: true, Last: &last}
-		got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, false, false, 0, false, false)
+		got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, false, false, 0, false, false, "")
 		if got.ServiceState != want || got.State == "observed" || got.Readable {
 			t.Errorf("verdict %s: serviceState %q state %q readable %v, want %s and no observed without rows", verdict, got.ServiceState, got.State, got.Readable, want)
 		}
-		rows := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, true, false, 5, false, false)
-		if rows.ServiceState != want || rows.State != "observed" || !rows.Readable {
-			t.Errorf("verdict %s with fresh rows: serviceState %q state %q readable %v", verdict, rows.ServiceState, rows.State, rows.Readable)
+		rows := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, true, false, 5, false, false, "")
+		// Fresh rows in a live window are observed when the service is working or cannot say; a refused login or a missing service is the
+		// answer otherwise, not rows that may be old.
+		wantState := "observed"
+		if want == "not_installed" {
+			wantState = "service_unavailable"
+		} else if want == "needs_grant" {
+			wantState = "insufficient_permissions"
+		}
+		if rows.ServiceState != want || rows.State != wantState || !rows.Readable {
+			t.Errorf("verdict %s with fresh rows: serviceState %q state %q readable %v, want state %s", verdict, rows.ServiceState, rows.State, rows.Readable, wantState)
 		}
 	}
 }

@@ -36,11 +36,11 @@ func TestOpsCoverageSQLStateContractTable(t *testing.T) {
 		},
 		{
 			name: "working with rows",
-			in:   coverage.SQLStateInput{ServiceState: coverage.ServiceWorking, Profile: "deep", Recorded: true, Readable: true, RowCount: 5, NewestAt: &recent, LastOKAt: &recent, Samples: 10, AgeSeconds: 30, Now: now},
+			in:   coverage.SQLStateInput{ServiceState: coverage.ServiceWorking, Profile: "deep", Recorded: true, Readable: true, RowCount: 5, NewestAt: &recent, AgeSeconds: 30, Now: now},
 		},
 		{
 			name: "working but no rows in window",
-			in:   coverage.SQLStateInput{ServiceState: coverage.ServiceWorking, Profile: "standard", Recorded: false, Readable: false, LastOKAt: &recent, Samples: 10, AgeSeconds: -1, Now: now},
+			in:   coverage.SQLStateInput{ServiceState: coverage.ServiceWorking, Profile: "standard", Recorded: false, Readable: false, AgeSeconds: -1, Now: now},
 		},
 		{
 			name: "turned off",
@@ -153,7 +153,7 @@ func TestOpsCoverageReadsSQLServiceStateAndProfileEndToEnd(t *testing.T) {
 		}
 	})
 
-	t.Run("missing sql folder and status file is not_installed", func(t *testing.T) {
+	t.Run("missing sql folder and status file is unknown, never a guessed not_installed", func(t *testing.T) {
 		fx := opsRecord3h(t)
 		e := newOpsEnv(t)
 		e.useRecording(fx.dir)
@@ -166,8 +166,8 @@ func TestOpsCoverageReadsSQLServiceStateAndProfileEndToEnd(t *testing.T) {
 		if sql["recorded"] != false || sql["readable"] != false {
 			t.Errorf("expected recorded=false readable=false, got %v", sql)
 		}
-		if sql["state"] != string(bbstate.StateServiceUnavailable) || sql["stateReason"] != "not_installed" ||
-			sql["serviceState"] != coverage.ServiceNotInstalled || sql["profile"] != coverage.ProfileUnknown {
+		if sql["state"] != string(bbstate.StateServiceUnavailable) || sql["stateReason"] != "unknown" ||
+			sql["serviceState"] != coverage.ServiceUnknown || sql["profile"] != coverage.ProfileUnknown {
 			t.Errorf("unexpected sql state: %v", sql)
 		}
 	})

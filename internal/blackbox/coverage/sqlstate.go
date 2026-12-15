@@ -37,13 +37,25 @@ type SQLStateInput struct {
 	HostCountersOnly bool
 	RowCount         int
 	NewestAt         *time.Time
-	LastOKAt         *time.Time
-	Samples          int
-	HostStale        bool
-	SQLStale         bool
-	AgeSeconds       int64
-	Truncated        bool
-	Now              time.Time
+	// Door names the door that holds recorded rows but cannot read them (the MCP overview reads no recording): recorded and not
+	// readable then says recorded_not_exposed instead of claiming anything about the rows. Empty when the door reads the files itself.
+	Door       string
+	HostStale  bool
+	SQLStale   bool
+	AgeSeconds int64
+	Truncated  bool
+	Now        time.Time
+	// WindowEnd is the end of the window that was read. A window that ended well before Now is history: the recording being old
+	// now says nothing about the rows inside it, so staleness only counts for a live window. Zero means live (the safe side).
+	WindowEnd time.Time
+}
+
+// liveWindowSlack is how long after its end a window still counts as live (the coverage staleness limit).
+const liveWindowSlack = 5 * time.Minute
+
+// windowIsLive reports whether the window read reaches up to now, within the staleness limit.
+func (in SQLStateInput) windowIsLive() bool {
+	return in.WindowEnd.IsZero() || in.Now.IsZero() || in.Now.Sub(in.WindowEnd) <= liveWindowSlack
 }
 
 // SQLStateOut is the shared SQL state output carried on the `sql` coverage entry
@@ -94,9 +106,7 @@ func VerdictServiceState(verdict string) string {
 		return ServiceNeedsGrant
 	case "ready":
 		return ServiceWorking
-	case "not-recording":
-		return ServiceTurnedOff
-	default:
+	default: // not-recording and not-reported: the status page cannot tell turned off from stopped or not installed
 		return ServiceUnknown
 	}
 }
@@ -124,8 +134,13 @@ func SQLState(in SQLStateInput) SQLStateOut {
 
 	// Evidence beats the status word: fresh SQL rows in the window are observed whatever the service record says (the record may be
 	// missing on a remote door, or lag the data). Rows that are old fall through to the service state below.
+	if !in.windowIsLive() {
+		in.SQLStale, in.HostStale = false, false // a past window: how old the recording is now does not say the rows in it are missing
+	}
 	freshRows := in.Readable && in.RowCount > 0 && in.NewestAt != nil && !in.NewestAt.IsZero() && !in.SQLStale && !in.HostCountersOnly
-	if freshRows {
+	// Fresh rows beat a service word only when the service is working or cannot say, or when the window is past: for a live window a
+	// refused login, a service turned off or a service not installed is the answer, not rows that may be old.
+	if freshRows && (svc == ServiceWorking || svc == ServiceUnknown || !in.windowIsLive()) {
 		ans, err = state.Observed(*in.NewestAt, in.RowCount)
 	} else {
 		ans, err = sqlStateFromService(in, svc, age)
@@ -165,8 +180,8 @@ func sqlStateFromService(in SQLStateInput, svc string, age int64) (state.Answer,
 			ans, err = state.StaleOrFailed(age, "stale")
 		case in.Truncated && !in.Readable:
 			ans, err = state.StaleOrFailed(-1, "partial")
-		case !in.HostCountersOnly && in.Samples > 0 && in.LastOKAt != nil && !in.LastOKAt.IsZero():
-			ans, err = state.NoIncident(in.Samples, *in.LastOKAt)
+		case in.Recorded && !in.Readable && !in.HostCountersOnly && in.Door != "":
+			ans, err = state.RecordedNotExposed(in.Door)
 		default:
 			ans, err = state.NoData("sql")
 		}
@@ -197,7 +212,7 @@ func finishSQLState(in SQLStateInput, svc, profile string, ans state.Answer, err
 	}
 
 	say := ans.Say
-	if in.HostCountersOnly && !in.Readable {
+	if in.HostCountersOnly && !in.Readable && !in.Truncated {
 		say += " Only host SQL counters (sqlHost) were recorded in this window; the SQL service wrote no rows."
 	}
 

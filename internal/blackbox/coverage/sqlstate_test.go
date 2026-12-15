@@ -38,13 +38,13 @@ func TestSQLStateTable(t *testing.T) {
 			wantState: state.StateObserved, wantReas: "", wantSvc: ServiceWorking, wantProf: ProfileDeep, wantRead: true,
 		},
 		{
-			name:      "working no rows with evidence -> no_incident",
-			in:        SQLStateInput{ServiceState: ServiceWorking, Profile: "standard", Readable: false, Samples: 10, LastOKAt: &recent, AgeSeconds: -1, Now: now},
-			wantState: state.StateNoIncident, wantReas: "", wantSvc: ServiceWorking, wantProf: ProfileStandard, wantRead: false,
+			name:      "working no rows is no_data, never no_incident (host ticks are not SQL evidence)",
+			in:        SQLStateInput{ServiceState: ServiceWorking, Profile: "standard", Readable: false, AgeSeconds: -1, Now: now},
+			wantState: state.StateNoData, wantReas: "", wantSvc: ServiceWorking, wantProf: ProfileStandard, wantRead: false,
 		},
 		{
 			name:      "working no rows without samples -> falls back to no_data",
-			in:        SQLStateInput{ServiceState: ServiceWorking, Profile: "standard", Readable: false, Samples: 0, LastOKAt: &recent, AgeSeconds: -1, Now: now},
+			in:        SQLStateInput{ServiceState: ServiceWorking, Profile: "standard", Readable: false, AgeSeconds: -1, Now: now},
 			wantState: state.StateNoData, wantReas: "", wantSvc: ServiceWorking, wantProf: ProfileStandard, wantRead: false,
 		},
 		{
@@ -87,5 +87,25 @@ func TestSQLStateTable(t *testing.T) {
 				t.Errorf("expected sqlHost note in say: %q", got.Say)
 			}
 		})
+	}
+}
+
+// A window that ended long before now is history: the recording being old now must not turn rows inside it into stale_or_failed.
+func TestSQLStateAPastWindowIsNotStaleBecauseTheRecordingIsOld(t *testing.T) {
+	now := time.Date(2026, 12, 1, 14, 0, 0, 0, time.UTC)
+	newest := now.Add(-3 * time.Hour)
+	in := SQLStateInput{ServiceState: ServiceWorking, Recorded: true, Readable: true, RowCount: 5, NewestAt: &newest, SQLStale: true, HostStale: true, AgeSeconds: 10800, Now: now}
+
+	in.WindowEnd = now.Add(-2 * time.Hour)
+	if got := SQLState(in); got.State != "observed" {
+		t.Errorf("past window with rows: state = %s, want observed", got.State)
+	}
+	in.WindowEnd = now // a live window with an old newest row is the stale case
+	if got := SQLState(in); got.State != "stale_or_failed" {
+		t.Errorf("live window with old rows: state = %s, want stale_or_failed", got.State)
+	}
+	in.WindowEnd = time.Time{} // unknown window end counts as live
+	if got := SQLState(in); got.State != "stale_or_failed" {
+		t.Errorf("unknown window end: state = %s, want stale_or_failed", got.State)
 	}
 }

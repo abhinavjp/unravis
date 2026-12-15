@@ -2,10 +2,7 @@ package cmdtree
 
 import (
 	"context"
-	"errors"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"sort"
 	"time"
 
@@ -202,7 +199,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	cutShort := len(caps) > 0 || wr.Stopped || wr.BytesCut || wr.Interrupted
 	sqlCut := sqlRead.BytesCut || sqlRead.Interrupted || sqlRead.Stopped || sqlRead.Report.Limited || sqlRead.Report.Dropped > 0
 	truncated := cutShort || sqlCut || wr.Report.Capped || wr.Report.Limited || len(wr.Report.Dropped) > 0
-	sqlServiceState, sqlMissingGrant, sqlLastOK := opsReadSQLServiceStatus(rec.dir, now)
+	sqlServiceState, sqlMissingGrant, _ := opsReadSQLServiceStatus(rec.dir, now)
 	sqlProfile := opsReadSQLProfile()
 	data := opsCoverageData{
 		RecordID: mcp.BlackboxRecordID(rec.host, "coverage", now, ""), Host: rec.host, State: opsRecorderState(rec.m.State), Now: now,
@@ -216,10 +213,13 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	for _, kind := range opsCoverageTypes {
 		a := accs[kind]
 		sqlSvcSeen := kind == mcp.BlackboxTypeSQL && sqlSvc != nil && sqlSvc.seen
+		var sqlNewest *time.Time // the SQL service's own newest row: a host SQL counter never stands in for it
 		hostSQLOnly := kind == mcp.BlackboxTypeSQL && !sqlSvcSeen && a != nil && a.seen
 		if kind == mcp.BlackboxTypeSQL && sqlSvc != nil {
 			// sql is the SQL service's own samples when it wrote any in the window (its first and last record, its gaps), joined with the
 			// SQL counters of the host samples for the first and last time.
+			svcLast := sqlSvc.last
+			sqlNewest = &svcLast
 			if a != nil && a.seen {
 				sqlSvc.first, sqlSvc.last = minTime(sqlSvc.first, a.first), maxTime(sqlSvc.last, a.last)
 			}
@@ -258,14 +258,13 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 				Readable:         sqlSvcSeen,
 				HostCountersOnly: hostSQLOnly,
 				RowCount:         sqlRowCount,
-				NewestAt:         ct.Last,
-				LastOKAt:         sqlLastOK,
-				Samples:          hostSamples,
+				NewestAt:         sqlNewest,
 				HostStale:        hostStale,
 				SQLStale:         ct.Stale,
 				AgeSeconds:       age,
 				Truncated:        truncated,
 				Now:              now,
+				WindowEnd:        end,
 			})
 			ct.State = string(out.State)
 			ct.StateReason = out.StateReason
@@ -352,13 +351,8 @@ func opsReadSQLServiceStatus(folder string, now time.Time) (serviceState, missin
 		return opsMapSQLStatus(st)
 	}
 	// ReadSQLStatus returns State "off" when sql/status.json is missing, unreadable, corrupt, or stale.
-	// Only return not_installed when sql-status.json, the sql folder, and sql/status.json are all absent.
-	_, pubErr := os.Lstat(filepath.Join(folder, blackbox.SQLPublicFile))
-	_, dirErr := os.Lstat(blackbox.SQLDataDir(folder))
-	_, stErr := os.Lstat(filepath.Join(blackbox.SQLDataDir(folder), "status.json"))
-	if errors.Is(pubErr, fs.ErrNotExist) && errors.Is(dirErr, fs.ErrNotExist) && errors.Is(stErr, fs.ErrNotExist) {
-		return coverage.ServiceNotInstalled, "", nil
-	}
+	// Absent files do not say the service is not installed (an older recorder or a folder copied without them looks the same), so the
+	// answer is unknown; only the service's own status file saying "none" (no sign-in) is not_installed.
 	return coverage.ServiceUnknown, "", nil
 }
 
@@ -378,6 +372,9 @@ func opsMapSQLStatus(st blackbox.SQLStatus) (serviceState, missingGrant string, 
 	}
 	switch st.State {
 	case "on":
+		if lastOK == nil {
+			return coverage.ServiceUnknown, "", nil // MCP needs a last success for "ready" too: no success time, no claim of working
+		}
 		return coverage.ServiceWorking, "", lastOK
 	case "backing-off":
 		if st.Code == bbsql.CodeTooManyRights || st.Code == bbsql.CodePermission || st.Code == bbsql.CodeLoginFailed ||

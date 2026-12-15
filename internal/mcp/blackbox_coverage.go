@@ -167,12 +167,14 @@ func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
 	host = bbCoverageType(now, host.Last, host)
 	out.DataTypes = append(out.DataTypes, host)
 	out.SQL, out.Retention = bbCoverageSQL(&it), bbCoverageRetention(now, it.Facts)
-	if f := it.Facts; f != nil && f.SQL != nil && f.SQL.Enabled {
-		sql := BlackboxCoverageType{Type: bbTypeSQL, Recorded: f.SQL.LastOK != nil, Readable: false, Last: f.SQL.LastOK}
-		sql = bbCoverageType(now, host.Last, sql)
-		sql = bbApplySQLState(now, sql, &it, out.SQL, false, false, 0, host.Stale, false)
-		out.DataTypes = append(out.DataTypes, sql)
+	// The sql row is always listed, so a stopped, off or absent SQL service says so instead of being left out of the answer.
+	sql := BlackboxCoverageType{Type: bbTypeSQL}
+	if f := it.Facts; f != nil && f.SQL != nil {
+		sql.Recorded, sql.Last = f.SQL.LastOK != nil, f.SQL.LastOK
 	}
+	sql = bbCoverageType(now, host.Last, sql)
+	sql = bbApplySQLState(now, sql, &it, out.SQL, false, false, 0, host.Stale, false, "coverage_overview")
+	out.DataTypes = append(out.DataTypes, sql)
 	out.Newest = out.DataTypes[0].Last
 	out.LagSeconds = out.DataTypes[0].LagSeconds
 	out.Stale = out.DataTypes[0].Stale
@@ -267,7 +269,7 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 		ct = bbCoverageType(now, hostLast, ct)
 		if kind == bbTypeSQL {
 			hostStale := BlackboxTypeStale(bbTypeHost, hostLast, hostLast, now)
-			ct = bbApplySQLState(now, ct, t.Item, out.SQL, sqlHasSvc, sqlHasHostOnly && !sqlHasSvc, sqlRows, hostStale, truncated)
+			ct = bbApplySQLState(now, ct, t.Item, out.SQL, sqlHasSvc, sqlHasHostOnly && !sqlHasSvc, sqlRows, hostStale, truncated, "")
 		} else {
 			ct.Readable = ct.Recorded
 		}
@@ -442,7 +444,7 @@ func bbSQLSeriesInfo(long, tail *bbSeriesIn) (rowCount int, hasServiceRows, hasH
 
 // bbApplySQLState populates the shared state, stateReason, say, serviceState, profile and readable
 // fields on a sql BlackboxCoverageType using internal/blackbox/coverage.SQLState.
-func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v *BlackboxCoverageSQL, readable, hostCountersOnly bool, rowCount int, hostStale, truncated bool) BlackboxCoverageType {
+func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v *BlackboxCoverageSQL, readable, hostCountersOnly bool, rowCount int, hostStale, truncated bool, door string) BlackboxCoverageType {
 	svc := coverage.ServiceUnknown
 	missingGrant := ""
 	if v != nil {
@@ -464,7 +466,7 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 		case bbSQLDenied:
 			if v.State == "turned-off" {
 				svc = coverage.ServiceTurnedOff
-			} else {
+			} else if v.Code == "" || v.Code == "permission" || v.Code == "login-failed" || v.Code == "too-many-rights" {
 				svc = coverage.ServiceNeedsGrant
 				if v.Code != "" {
 					missingGrant = v.Code
@@ -473,17 +475,12 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 				}
 			}
 		case bbSQLNotRecording:
-			svc = coverage.ServiceTurnedOff
+			// The status page cannot tell turned off from stopped or not installed: only an explicit off state says turned off.
+			if v.State == "turned-off" || v.State == "off" {
+				svc = coverage.ServiceTurnedOff
+			}
 		case bbSQLNotReported:
 			svc = coverage.ServiceUnknown
-		}
-	}
-	var lastOK *time.Time
-	var samples int
-	if it != nil && it.Facts != nil {
-		samples = it.Facts.Samples
-		if it.Facts.SQL != nil {
-			lastOK = utcPtr(it.Facts.SQL.LastOK)
 		}
 	}
 	age := int64(-1)
@@ -504,13 +501,12 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 		HostCountersOnly: hostCountersOnly,
 		RowCount:         rowCount,
 		NewestAt:         ct.Last,
-		LastOKAt:         lastOK,
-		Samples:          samples,
 		HostStale:        hostStale,
 		SQLStale:         ct.Stale,
 		AgeSeconds:       age,
 		Truncated:        truncated,
 		Now:              now,
+		Door:             door,
 	})
 	ct.State = string(out.State)
 	ct.StateReason = out.StateReason
