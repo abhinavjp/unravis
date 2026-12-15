@@ -231,15 +231,6 @@
      "Help with coverage",
      "Change investigation window"
     ]
-   },
-   {
-    "id": "BL-1141",
-    "title": "Show the event provider and its one-line meaning in the web Windows events table and the what-happened text",
-    "owner": "Blackbox build-out",
-    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
-    "note": "The web column label and wording come from the prototype this item needs first (blackbox-status is an approved screen under the fidelity gate); add them here with the build PR.",
-    "markersNeeded": true,
-    "markers": []
    }
   ],
   "deferrals": []
