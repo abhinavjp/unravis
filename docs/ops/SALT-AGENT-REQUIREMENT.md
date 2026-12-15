@@ -210,6 +210,26 @@ With `pam`, `rc-agent` is a real OS user on the master, checked by PAM. Create t
 
 If you choose to reuse `rcagent` instead of a new identity, you must remove `cmd.run` and `file.read` from it. That breaks the `tools/remote` log and Blackbox recipes on that identity. That is the open conflict in open question 1.
 
+### Exact command lines, if the module is not used (cmd.run)
+
+Use the module. If your master cannot, these are the only reader command lines the agent needs. The reader must run as SYSTEM or an administrator: the SQL service's files open only to them. The `<UTC>` fields are `YYYY-MM-DDTHH:MM:SSZ`. The flag order is the one the module itself starts; a pattern written in another order (for example `--group` before `--json`) matches nothing the module sends.
+
+```
+"C:\Program Files\Unravis\bin\unravis.exe" ops version --json
+"C:\Program Files\Unravis\bin\unravis.exe" ops coverage --json --from <UTC> --to <UTC>
+"C:\Program Files\Unravis\bin\unravis.exe" ops blackbox --json --from <UTC> --to <UTC> --group sqlDmv
+"C:\Program Files\Unravis\bin\unravis.exe" ops blackbox --json --from <UTC> --to <UTC> --group sqlDmv.health --group sqlDmv.blocking
+"C:\Program Files\Unravis\bin\unravis.exe" ops blackbox --json --from <UTC> --to <UTC> --group sqlDmv --summary
+```
+
+`ops coverage` takes a window like the others. Caps: at most 24 hours (7 days with `--summary`), at most 4 groups, 5000 rows, 2 MiB of output. One anchored pattern for the blackbox line (built from the module's own group list and checked against the argv the module really starts by `test_cmd_run_regex_matches_the_real_argv_and_nothing_wider`; the document must hold exactly this text, which `test_the_requirement_doc_holds_the_regex_the_module_implies` checks):
+
+```
+^"C:\\Program Files\\Unravis\\bin\\unravis\.exe" ops blackbox --json --from \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z --to \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z(?: --group (?:aspnet|clr|cpu|disk|diskCpu|dumps|events|extraCounters|facts|http|iis|iisLog|logs|memPressure|memory|mongo|mongoOps|network|paths|proc10|procIO|procs|redis|sqlDmv|sqlDmv\.agDetail|sqlDmv\.blocking|sqlDmv\.dbOptions|sqlDmv\.health|sqlDmv\.memory|sqlDmv\.perfActivity|sqlDmv\.perfBuffer|sqlDmv\.perfDatabases|sqlDmv\.perfLocking|sqlDmv\.perfMemory|sqlDmv\.pools|sqlDmv\.pressure|sqlDmv\.qhash|sqlHost|sqlLog|tcp|vm|volumes)){1,4}(?: --summary)?\Z
+```
+
+End it with `\Z`, not `$`: `$` also matches before a trailing newline, and a newline inside a shell command line starts a second command. Test it on your build before you rely on it: the pattern dialect of your ACL layer is yours, not ours.
+
 ### Extra layer
 
 `publisher_acl_blacklist` (old name `client_acl_blacklist`) can deny users and modules as well. Use it as a second layer, not as the main control.

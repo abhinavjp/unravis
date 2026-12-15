@@ -1106,3 +1106,52 @@ def test_events_with_group_is_refused_like_the_reader(reader):
     # ops blackbox refuses --events together with --group, so the module must not send it.
     _error(reader.mod.blackbox(**WINDOW, group="disk", events=True), "bad_value")
     assert reader.calls == []
+
+
+# ---- the line an ACL on cmd.run would have to match -------------------------------------------------------------------------------
+# docs/ops/SALT-AGENT-REQUIREMENT.md gives a Salt team that does not use the module the exact command lines and one anchored regex for
+# them. The regex is built here from the module's own group list and checked against the argv the module really starts, so the document
+# cannot drift from the code: the doc must hold exactly this regex.
+
+DOC = Path(__file__).resolve().parents[3] / "docs" / "ops" / "SALT-AGENT-REQUIREMENT.md"
+UTC = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
+
+
+def _cmd_run_regex(mod):
+    groups = "|".join(_re_escape(group) for group in mod._BLACKBOX_GROUPS)
+    exe = _re_escape(mod._DEFAULT_BINARY)
+    return ('^"' + exe + '" ops blackbox --json --from ' + UTC + " --to " + UTC
+            + "(?: --group (?:" + groups + ")){1,%d}(?: --summary)?\\Z" % mod._MAX_GROUPS)
+
+
+def _re_escape(text):
+    import re
+    return re.escape(text).replace("\\ ", " ")
+
+
+def _line(mod, argv):
+    return '"' + mod._DEFAULT_BINARY + '" ' + " ".join(argv[1:])
+
+
+def test_cmd_run_regex_matches_the_real_argv_and_nothing_wider(reader):
+    import re
+    mod = reader.mod
+    pattern = re.compile(_cmd_run_regex(mod))
+    for groups in (["sqlDmv"], ["sqlDmv.qhash"], ["sqlDmv.health", "sqlDmv.blocking"], list(mod._BLACKBOX_GROUPS[:4])):
+        reader.calls.clear()
+        reader.mod.blackbox(**WINDOW, group=groups)
+        line = _line(mod, reader.calls[-1][0])
+        assert pattern.match(line), line
+    reader.calls.clear()
+    reader.mod.blackbox(**WINDOW, group=["sqlDmv"], summary=True)
+    assert pattern.match(_line(mod, reader.calls[-1][0]))
+    good = '"' + mod._DEFAULT_BINARY + '" ops blackbox --json --from ' + START + " --to " + END + " --group sqlDmv"
+    assert pattern.match(good)
+    for bad in (good + " --events", good + " --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv",
+                good.replace("sqlDmv", "sqlDmv.nonsense"), good.replace('"C:', '"D:'), good + " --out x", good + "; calc",
+                good.replace("--json ", ""), good.replace(" --group sqlDmv", ""), good + "\n"):
+        assert not pattern.match(bad), bad
+
+
+def test_the_requirement_doc_holds_the_regex_the_module_implies(reader):
+    assert _cmd_run_regex(reader.mod) in DOC.read_text(encoding="utf-8")
