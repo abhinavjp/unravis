@@ -80,16 +80,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:clr",
@@ -126,16 +124,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:diskCpu",
@@ -172,16 +168,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:dumps",
@@ -218,16 +212,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:events",
@@ -264,16 +256,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:extraCounters",
@@ -310,7 +300,7 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
@@ -318,8 +308,7 @@
         "reason": "state vocabulary not wired yet"
       },
       "gaps": [
-        "chart",
-        "salt"
+        "chart"
       ]
     },
     {
@@ -404,16 +393,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:iis",
@@ -450,16 +437,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:iisLog",
@@ -496,16 +481,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:memPressure",
@@ -542,16 +525,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:mongo",
@@ -588,7 +569,7 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
@@ -596,8 +577,7 @@
         "reason": "state vocabulary not wired yet"
       },
       "gaps": [
-        "chart",
-        "salt"
+        "chart"
       ]
     },
     {
@@ -635,7 +615,7 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
@@ -643,8 +623,7 @@
         "reason": "state vocabulary not wired yet"
       },
       "gaps": [
-        "chart",
-        "salt"
+        "chart"
       ]
     },
     {
@@ -682,7 +661,7 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
@@ -692,8 +671,7 @@
       "gaps": [
         "chart",
         "mcp",
-        "codemode",
-        "salt"
+        "codemode"
       ]
     },
     {
@@ -731,16 +709,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:procIO",
@@ -777,16 +753,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:redis",
@@ -823,7 +797,7 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
@@ -831,8 +805,7 @@
         "reason": "state vocabulary not wired yet"
       },
       "gaps": [
-        "chart",
-        "salt"
+        "chart"
       ]
     },
     {
@@ -870,16 +843,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:sqlLog",
@@ -917,16 +888,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:tcp",
@@ -963,16 +932,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:vm",
@@ -1009,16 +976,14 @@
           "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:ag",
