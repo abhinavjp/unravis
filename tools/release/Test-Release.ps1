@@ -648,6 +648,32 @@ try {
         $txt = Get-Content -LiteralPath (Join-Path $PSScriptRoot $caller) -Raw
         Assert-That "preflight: $caller is wired" ($txt -match 'Preflight-Release\.ps1')
     }
+
+    # 6. Waiting What's new fragments only count .json files (not .gitkeep or README.md)
+    . $pfScript
+    $noneWaiting = @(Get-WaitingWhatsNewFragments "docs/whatsnew/fragments/.gitkeep`ndocs/whatsnew/fragments/README.md")
+    Assert-That 'preflight: fragments listing with only .gitkeep and README.md gives no waiting note' ($noneWaiting.Count -eq 0) "count=$($noneWaiting.Count)"
+    $oneWaiting = @(Get-WaitingWhatsNewFragments "docs/whatsnew/fragments/.gitkeep`ndocs/whatsnew/fragments/README.md`ndocs/whatsnew/fragments/x.json")
+    Assert-That 'preflight: fragments listing with x.json gives one waiting note' ($oneWaiting.Count -eq 1 -and (Split-Path -Leaf $oneWaiting[0]) -eq 'x.json') "got=$($oneWaiting -join ',')"
+
+    # 7. Markers in sources: crash without missing markers and timeout report exit/timeout, never "1 missing marker(s):"
+    $msDir = Join-Path $pfRoot 'tools/requirements'
+    New-Item -ItemType Directory -Force -Path $msDir | Out-Null
+    $msScript = Join-Path $msDir 'markers-sources.mjs'
+    $msMap = $okMap.Clone()
+    $msMap.Remove('Markers in sources')
+
+    Set-Content -LiteralPath $msScript -Value 'process.exit(2);' -Encoding utf8
+    $crashOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $msMap -Json 2>&1 | Out-String)
+    Assert-That 'preflight: markers-sources crash exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    $crashGate = ($crashOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: markers-sources crash reports exit code, not missing markers' ($crashGate.Status -eq 'FAIL' -and $crashGate.Detail -match 'exit 2' -and $crashGate.Detail -notmatch 'missing marker') $crashGate.Detail
+
+    Set-Content -LiteralPath $msScript -Value 'setTimeout(() => {}, 10000);' -Encoding utf8
+    $toOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $msMap -TimeoutSeconds 1 -Json 2>&1 | Out-String)
+    Assert-That 'preflight: markers-sources timeout exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    $toGate = ($toOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: markers-sources timeout reports timed out message, not missing markers' ($toGate.Status -eq 'FAIL' -and $toGate.Detail -match 'timed out after 1 s on a busy machine; rerun' -and $toGate.Detail -notmatch 'missing marker') $toGate.Detail
 }
 finally { if (Test-Path -LiteralPath $pfRoot) { Remove-Item -LiteralPath $pfRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
