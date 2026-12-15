@@ -7,11 +7,8 @@
       "headline": "Improvements and fixes behind the scenes",
       "highlights": [],
       "changes": [
-        "BL-1103 BL-1090 BL-1114 BL-1154: rc-scope markers corrected to the text the app really shows; BL-1103 (not built) tagged rc.92 so the scope gate sees it",
-        "BL-1103: SQL install, enable and remove check admin first, own sentence per failure, enable waits for a real reading",
-        "BL-1082 BL-1083 BL-1088 BL-1103 BL-1110 BL-AUD-005 BL-AUD-009 BL-AUD-074 BL-AUD-075: rc.92 scope per nachi (moves with his id), BL-1103 leaves its group",
-        "BL-none: release docs. Record nachi's scheduling delegation (15 Dec) and its limits",
-        "BL-none: release tooling. One-pass pre-flight, rc-scope reconcile, marker scans before tag"
+        "BL-1103: setting up, enabling and removing SQL sampling now checks for administrator rights first and gives each failure its own plain sentence with the fix",
+        "BL-1103: enabling SQL sampling now waits for the first real reading, and says \"has not written a reading yet\" instead of reporting success when SQL Server is not answering"
       ]
     },
     {
