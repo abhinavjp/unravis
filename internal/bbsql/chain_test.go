@@ -136,3 +136,20 @@ func TestChainDepthIsPure(t *testing.T) {
 		t.Errorf("order changed the chain: %#v vs %#v", byA, byB)
 	}
 }
+
+// One session can appear twice (its parallel tasks wait on different blockers). The edge that stands for it is its longest wait,
+// ties to the lower blocker, whatever the order of the rows: the same rows give the same chain.
+func TestChainDepthADuplicatedSessionUsesItsLongestWaitWhateverTheOrder(t *testing.T) {
+	long := Blocking{SPID: 60, Blocker: 91, WaitType: "LCK_M_X", WaitMs: 900, Class: "KEY"}
+	short := Blocking{SPID: 60, Blocker: 90, WaitType: "LCK_M_X", WaitMs: 100, Class: "KEY"}
+	tie := Blocking{SPID: 60, Blocker: 89, WaitType: "LCK_M_X", WaitMs: 900, Class: "KEY"}
+	for name, rows := range map[string][]Blocking{
+		"long first": {long, short, tie}, "short first": {short, long, tie}, "tie first": {tie, short, long},
+	} {
+		for _, r := range ChainDepth(rows) {
+			if r.Depth != 1 || r.Head != 89 || r.Cycle {
+				t.Errorf("%s: spid %d blocker %d: depth %d head %d cycle %v, want depth 1 head 89 (the tie goes to the lower blocker)", name, r.SPID, r.Blocker, r.Depth, r.Head, r.Cycle)
+			}
+		}
+	}
+}

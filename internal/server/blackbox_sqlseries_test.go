@@ -598,7 +598,7 @@ func TestSQLSeriesLocksLanes(t *testing.T) {
 // BL-1172: one bb:blocking sample with a head blocking two sessions directly, one of which chains three hops deep, and a
 // two-session cycle; then a sample cut at its row cap. Proves the chart draws exactly what SQLBlockingFigures gives: the
 // deepest chain and cycle count follow the head, not the row count; the cycle's own wait still counts toward the longest
-// wait; a cut sample keeps the task total and longest wait but drops the depth and cycle figures, plain and per head.
+// wait; a cut sample keeps the task total, the longest wait and the class counts but drops heads, depth and cycles, plain and per head.
 func TestSQLSeriesBlockingLanes(t *testing.T) {
 	s := recordedSQL(t,
 		recLine(1, "blocking", false, `[`+
@@ -614,7 +614,7 @@ func TestSQLSeriesBlockingLanes(t *testing.T) {
 	)
 	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)})
 	wantValues(t, a, "sqlDmv.blocking.tasks", 6, 1)
-	wantValues(t, a, "sqlDmv.blocking.heads", 1, 1)
+	wantValues(t, a, "sqlDmv.blocking.heads", 1)             // none for the cut sample: its retained row's "head" could be a blocked session
 	wantValues(t, a, "sqlDmv.blocking.maxWaitMs", 1000, 400) // the cycle's own wait (1000) still counts
 	wantValues(t, a, "sqlDmv.blocking.maxDepth", 3)          // none for the cut sample
 	wantValues(t, a, "sqlDmv.blocking.cycles", 2)            // none for the cut sample
@@ -623,10 +623,10 @@ func TestSQLSeriesBlockingLanes(t *testing.T) {
 	wantValues(t, a, "sqlDmv.blockingByHead.s100.blocked", 4)
 	wantValues(t, a, "sqlDmv.blockingByHead.s100.maxWaitMs", 900)
 	wantValues(t, a, "sqlDmv.blockingByHead.s100.maxDepth", 3)
-	wantValues(t, a, "sqlDmv.blockingByHead.s200.blocked", 1)
-	wantValues(t, a, "sqlDmv.blockingByHead.s200.maxWaitMs", 400)
-	if l := lineOf(a, "sqlDmv.blockingByHead.s200.maxDepth"); l != nil {
-		t.Errorf("a cut sample's head got a depth line: %+v", l)
+	for _, k := range []string{"blocked", "maxWaitMs", "maxDepth"} {
+		if l := lineOf(a, "sqlDmv.blockingByHead.s200."+k); l != nil {
+			t.Errorf("a cut sample's head got a %s line (it could be invented): %+v", k, l)
+		}
 	}
 	if l := lineOf(a, "sqlDmv.blockingByHead.s60.blocked"); l != nil {
 		t.Errorf("a cycle session became a head: %+v", l)

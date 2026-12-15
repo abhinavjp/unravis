@@ -38,12 +38,7 @@ const PLAIN: Record<string, Entry> = {
   'locks.notGranted': { name: 'Locks asked for but not granted', meaning: 'How many lock requests had not yet been given the lock or the change of lock. A number above zero for long is worth a look. Not drawn for a reading that was cut at the row limit.' },
   'health.deadlocks': { name: 'Deadlocks', meaning: 'How many deadlocks the server recorded in this stretch. The server ends one of the two sessions in each deadlock.' },
   'health.longWaits': { name: 'Long waits reported by the server', meaning: 'How many waits the server itself flagged as long in this stretch.' },
-  'health.longWaitMax': { name: 'Longest long wait reported', meaning: 'The longest of the long waits the server flagged in this stretch.' },
-  'blocking.tasks': { name: 'Tasks held up right now (blocking chains)', meaning: 'How many tasks were held up by another session\'s lock at that moment, anywhere in a chain of locks. A lower bound for a reading that was cut at the row limit.' },
-  'blocking.heads': { name: 'Head blockers (blocking chains)', meaning: 'How many different sessions sat at the head of a chain of locks: a session holding up others while nobody held it up. A lower bound for a reading that was cut at the row limit.' },
-  'blocking.maxWaitMs': { name: 'Longest wait in a blocking chain', meaning: 'The longest time any task in a chain of locks had been waiting, at that moment. Still right even for a reading that was cut at the row limit: the longest waits are always kept first.' },
-  'blocking.maxDepth': { name: 'Deepest blocking chain', meaning: 'How many hops the longest chain of locks ran, from the task that had waited longest back up to the session at its head. Not drawn for a reading that was cut at the row limit: a cut chain could really run deeper.' },
-  'blocking.cycles': { name: 'Blocking chains stuck in a loop (cycles)', meaning: 'How many tasks sat in a loop of locks that held each other up all the way round, with no single session at the head. Not drawn for a reading that was cut at the row limit.' }
+  'health.longWaitMax': { name: 'Longest long wait reported', meaning: 'The longest of the long waits the server flagged in this stretch.' }
 };
 
 /** Lines about a named thing, by "<kind>.<field>"; the thing is shown after the name. */
@@ -56,12 +51,7 @@ const NAMED: Record<string, Entry> = {
   'semaphores.grantees': { name: 'Queries holding a memory grant', meaning: 'How many queries held memory for sorts and hashes from this pool and semaphore.' },
   'semaphores.waiters': { name: 'Queries queued for a memory grant', meaning: 'How many queries sat in the queue for memory from this pool and semaphore. Above zero for long means little memory for queries.' },
   'semaphores.forced': { name: 'Memory grants forced', meaning: 'How many grants the server forced with less memory than asked since the last reading.' },
-  'semaphores.timeouts': { name: 'Memory grant queues that timed out', meaning: 'How many queries gave up their place in the memory queue since the last reading.' },
-  'blockingByHead.blocked': { name: 'Tasks held up by this head blocker', meaning: 'How many tasks were held up, directly or through others in the chain, by this head blocker: a session holding up others while nobody held it up. Only the busiest head blockers are drawn.' },
-  'blockingByHead.maxWaitMs': { name: 'Longest wait under this head blocker', meaning: 'The longest time any task in this head blocker\'s chain had been waiting, at that moment.' },
-  'blockingByHead.maxDepth': { name: 'Deepest chain under this head blocker', meaning: 'How many hops the longest chain under this head blocker ran. Not drawn for a reading that was cut at the row limit.' },
-  'blockingByHeadQuery.blocked': { name: 'Tasks held up by this query', meaning: 'How many tasks were held up by a head blocker running this query. The query is shown by its fingerprint, a code SQL Server computes from the statement, never the statement text itself. Only the busiest fingerprints are drawn.' },
-  'blockingByClass.tasks': { name: 'Blocked tasks, by resource kind', meaning: 'How many tasks were held up at that moment on this kind of resource (a row key, a data page, a whole table and so on).' }
+  'semaphores.timeouts': { name: 'Memory grant queues that timed out', meaning: 'How many queries gave up their place in the memory queue since the last reading.' }
 };
 
 /** Per-database file lines: "fileStats.db12.readLatencyMs". */
@@ -97,14 +87,6 @@ export function sqlDmvLine(key: string): SqlDmvName | null {
     if (kind === 'semaphores') {
       const m = /^pool(\d+)sem(\d+)$/.exec(p[2]);
       return m ? { name: e.name, where: 'pool ' + m[1] + ', semaphore ' + m[2], meaning: e.meaning } : null;
-    }
-    if (kind === 'blockingByHead') {
-      const m = /^s(\d+)$/.exec(p[2]);
-      return m ? { name: e.name, where: 'session ' + m[1], meaning: e.meaning } : null;
-    }
-    if (kind === 'blockingByHeadQuery') {
-      const m = /^0x[0-9A-Fa-f]{16}$/.exec(p[2]);
-      return m ? { name: e.name, where: 'query ' + p[2], meaning: e.meaning } : null;
     }
     return { name: e.name, where: p[2], meaning: e.meaning };
   }

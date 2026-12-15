@@ -58,6 +58,7 @@ const blockClassCase = `CASE
     WHEN r.wait_resource LIKE N'APPLICATION:%' THEN N'APPLICATION'
     WHEN r.wait_resource LIKE N'HOBT:%' THEN N'HOBT'
     WHEN r.wait_resource LIKE N'ALLOCATION_UNIT:%' THEN N'ALLOCATION_UNIT'
+    WHEN r.wait_resource LIKE N'XACT:%' THEN N'XACT'
     ELSE N'OTHER'
   END`
 
@@ -70,10 +71,10 @@ FROM sys.dm_os_waiting_tasks AS w
 LEFT JOIN sys.dm_exec_requests AS r ON r.session_id = w.session_id
 LEFT JOIN sys.dm_exec_requests AS b ON b.session_id = w.blocking_session_id
 WHERE w.blocking_session_id > 0 AND w.blocking_session_id <> w.session_id AND w.session_id > 50 AND w.session_id <> @@SPID
-ORDER BY w.wait_duration_ms DESC, w.session_id /* unravis:bb:blocking */`
+ORDER BY w.wait_duration_ms DESC, w.session_id, w.blocking_session_id /* unravis:bb:blocking */`
 
 // blockClassRe is the closed list of resource classes bk_class may carry.
-var blockClassRe = regexp.MustCompile("^(KEY|PAGE|RID|OBJECT|DATABASE|FILE|EXTENT|METADATA|APPLICATION|HOBT|ALLOCATION_UNIT|OTHER)$")
+var blockClassRe = regexp.MustCompile("^(KEY|PAGE|RID|OBJECT|DATABASE|FILE|EXTENT|METADATA|APPLICATION|HOBT|ALLOCATION_UNIT|XACT|OTHER)$")
 
 var errBlockShape = errors.New("bbsql: invalid blocking row")
 

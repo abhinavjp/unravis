@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"strings"
 	"testing"
 
 	"api-audit-explorer/internal/bbsql"
@@ -106,25 +107,48 @@ func TestSQLBlockingFiguresCycleIsExcludedFromHeadsAndDepth(t *testing.T) {
 	}
 }
 
-// A sample the service cut at its row cap gives no maxDepth or cycle count, plain or per head, because the dropped rows
-// could have made a chain deeper or closed a cycle; the task total and the longest wait are still given, because the
-// statement orders by wait duration and a cut can only drop the shortest waits.
-func TestSQLBlockingFiguresTruncatedSampleGivesNoDepthOrCycleFigures(t *testing.T) {
+// A sample the service cut at its row cap gives no heads, depth, cycle or per-head figure: the dropped rows could have made a
+// chain deeper, closed a cycle, or be the blocked row of a session the retained rows would then call a head. The task total, the
+// longest wait and the class counts are still given (lower bounds), because the statement orders by wait duration descending and a
+// cut can only drop the shortest waits.
+func TestSQLBlockingFiguresTruncatedSampleGivesNoInventedHeadsDepthOrCycles(t *testing.T) {
+	// 61 and 62 wait on 90 and 91, but 90's and 91's own rows (blocked by 7) were cut: without the cut they are depth 2 under head 7.
 	s := &SQLSample{Kind: "blocking", Truncated: true, Blocking: []bbsql.ChainRow{
-		blockRow(10, 100, 500, "KEY", 1, 100, false, nil),
-		blockRow(20, 100, 300, "PAGE", 1, 100, false, nil),
+		blockRow(61, 90, 500, "KEY", 1, 90, false, nil),
+		blockRow(62, 91, 300, "PAGE", 1, 91, false, nil),
 	}}
 	f := SQLBlockingFigures(s)
-	if f["blocking.tasks"] != 2 || f["blocking.maxWaitMs"] != 500 {
+	if f["blocking.tasks"] != 2 || f["blocking.maxWaitMs"] != 500 || f["blockingByClass.KEY.tasks"] != 1 {
 		t.Errorf("lower bounds must still be given: %v", f)
 	}
-	for _, k := range []string{"blocking.maxDepth", "blocking.cycles", "blockingByHead.s100.maxDepth"} {
-		if _, ok := f[k]; ok {
-			t.Errorf("%s must be absent for a truncated sample: %v", k, f)
+	for k := range f {
+		if k == "blocking.tasks" || k == "blocking.maxWaitMs" || strings.HasPrefix(k, "blockingByClass.") {
+			continue
+		}
+		t.Errorf("%s must be absent for a truncated sample (it would be invented): %v", k, f)
+	}
+}
+
+// A query run by more heads than get a line of their own is still counted in full: the total is summed over every head before
+// the busiest fingerprints are cut.
+func TestSQLBlockingFiguresFingerprintTotalCoversEveryHead(t *testing.T) {
+	hash := strp("0x00000000000000aa")
+	var rows []bbsql.ChainRow
+	for h := uint32(100); h < 106; h++ { // six heads, one blocked task each, all running the same statement
+		rows = append(rows, blockRow(h+1000, h, 10, "KEY", 1, h, false, hash))
+	}
+	f := SQLBlockingFigures(&SQLSample{Kind: "blocking", Blocking: rows})
+	if f["blockingByHeadQuery.0x00000000000000aa.blocked"] != 6 {
+		t.Errorf("the fingerprint total must be 6, not the 5 listed heads: %v", f)
+	}
+	n := 0
+	for k := range f {
+		if strings.HasPrefix(k, "blockingByHead.s") && strings.HasSuffix(k, ".blocked") {
+			n++
 		}
 	}
-	if f["blockingByHead.s100.blocked"] != 2 || f["blockingByHead.s100.maxWaitMs"] != 500 {
-		t.Errorf("the head's own blocked count and longest wait are still given: %v", f)
+	if n != SQLMaxBlockingHeadLines {
+		t.Errorf("%d head lines, want the cap %d", n, SQLMaxBlockingHeadLines)
 	}
 }
 

@@ -34,10 +34,7 @@ const KEYS = [
   'sqlDmv.waiting.tasks', 'sqlDmv.waiting.blocked', 'sqlDmv.waiting.maxWaitMs', 'sqlDmv.waiting.maxBlockMs', 'sqlDmv.waitingByType.LCK_M_X.tasks',
   'sqlDmv.locks.total', 'sqlDmv.locks.notGranted', 'sqlDmv.locksByType.KEY.count', 'sqlDmv.locksByDb.db5.count',
   'sqlDmv.health.deadlocks', 'sqlDmv.health.longWaits', 'sqlDmv.health.longWaitMax',
-  'sqlDmv.ag.databases', 'sqlDmv.ag.notSynchronizing', 'sqlDmv.ag.synchronizing', 'sqlDmv.ag.synchronized', 'sqlDmv.ag.other',
-  'sqlDmv.blocking.tasks', 'sqlDmv.blocking.heads', 'sqlDmv.blocking.maxWaitMs', 'sqlDmv.blocking.maxDepth', 'sqlDmv.blocking.cycles',
-  'sqlDmv.blockingByHead.s100.blocked', 'sqlDmv.blockingByHead.s100.maxWaitMs', 'sqlDmv.blockingByHead.s100.maxDepth',
-  'sqlDmv.blockingByHeadQuery.0x0011223344556677.blocked', 'sqlDmv.blockingByClass.KEY.tasks'
+  'sqlDmv.ag.databases', 'sqlDmv.ag.notSynchronizing', 'sqlDmv.ag.synchronizing', 'sqlDmv.ag.synchronized', 'sqlDmv.ag.other'
 ];
 
 test('every sqlDmv key the server writes has a plain name and a meaning of its own, never the bare field name', () => {

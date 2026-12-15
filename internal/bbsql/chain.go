@@ -43,9 +43,13 @@ type chainResult struct {
 // way nothing more can be said from this sample alone, so it is treated as a
 // head rather than guessed at.
 func ChainDepth(rows []Blocking) []ChainRow {
+	// One session can appear in several rows (its parallel tasks, or several requests of one connection) with different
+	// blockers. The edge that stands for the session is its longest wait, ties to the lower blocker, so the same rows give
+	// the same chain whatever their order.
 	bySPID := make(map[uint32]int, len(rows))
 	for i, r := range rows {
-		if _, dup := bySPID[r.SPID]; !dup {
+		j, dup := bySPID[r.SPID]
+		if !dup || r.WaitMs > rows[j].WaitMs || (r.WaitMs == rows[j].WaitMs && r.Blocker < rows[j].Blocker) {
 			bySPID[r.SPID] = i
 		}
 	}

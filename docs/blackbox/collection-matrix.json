@@ -1093,7 +1093,9 @@
       "enabledBy": null,
       "defaultOn": null,
       "persisted": "sql-sample",
-      "legacyIds": [],
+      "legacyIds": [
+        "bb:blocking"
+      ],
       "doors": {
         "chart": {
           "state": "not_applicable",

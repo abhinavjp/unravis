@@ -16,9 +16,9 @@ A new extra sampler, `bb:blocking` (`internal/bbsql/extras_blocking.go`), modell
 |---|---|---|
 | SQL statements | +1 (`bb:blocking`) | one new allowlisted statement, Everything tier, same as `bb:waiting`/`bb:locks` |
 | SQL sources | +1 approved FROM clause | `sys.dm_os_waiting_tasks` with two `LEFT JOIN`s back onto `sys.dm_exec_requests`; no new DMV beyond ones already read by `bb:requests` and `bb:waiting` |
-| CPU on the server | one row-capped read (`TOP 65`) plus a `CASE` match (13 branches) per row | bounded by the row cap; no sort, no XML, no text build |
+| CPU on the server | one read of `sys.dm_os_waiting_tasks` joined twice to `sys.dm_exec_requests`, a `CASE` match (12 branches) per row, and an `ORDER BY` wait time over all blocked tasks before `TOP 65` | the reply is bounded by the row cap, but the engine reads and sorts every blocked task first: on a heavily blocked server that is the cost to measure (the overhead run, packet item 14), not assumed small |
 | Memory, disk | at most 64 rows kept per tick | same cap family as `bb:waiting`/`bb:locks` (`CapBlocking = 64`) |
-| Row bytes | at most about 150 bytes per row widest case (two 18-character hashes, a 60-character wait type, five numbers) | per-row budget is the same shape as `bb:requests`' identity columns; no per-tick byte test added here (see Not measured) |
+| Row bytes | a widest-case row is about 240 bytes of JSON (two 18-character hashes, a 60-character wait type, the class, five numbers), so a full 64-row sample is about 15 KB | no per-tick byte test added here (see Not measured) |
 | Read-time cost | `ChainDepth` is O(rows) amortised (memoized), bounded by `CapBlocking` | pure Go over already-decoded rows, no SQL, no file I/O |
 
 ## Tests that hold it
@@ -27,4 +27,14 @@ A new extra sampler, `bb:blocking` (`internal/bbsql/extras_blocking.go`), modell
 
 ## Not measured
 
-The T-SQL was not run: no SQL Server was available, so the real behaviour of the `bk_class` `CASE` match against live `wait_resource` text (a request whose wait_resource is empty or in another form reads as `OTHER`) and the actual CPU/row-byte cost on a busy, heavily blocked instance are to be measured on a SQL Server (BL-1173 overhead run), not assumed from this record.
+The T-SQL was not run: no SQL Server was available, so the real behaviour of the `bk_class` `CASE` match against live `wait_resource` text (a request whose wait_resource is empty or in another form reads as `OTHER`) and the actual CPU/row-byte cost on a busy, heavily blocked instance are to be measured on a SQL Server (the overhead run, packet item 14), not assumed from this record.
+
+## Known limits (from the independent review, stated here so nobody assumes more than is there)
+
+- A blocked task whose blocker is an orphaned distributed transaction (-2) or a deferred-recovery transaction (-3) is not a row: only real session numbers are recorded.
+- System sessions (number 50 and below) are not rows, so a chain that runs through one is cut there: the user session blocked by it names the system session as the head.
+- A connection with several requests (MARS) or a parallel request can appear in more than one row. The read-time chain picks the row with the longest wait for each session. The class comes from the blocked request's own wait resource, which for a parallel request describes the coordinator, so a worker's lock class can read OTHER.
+- A sample the service cut at its row cap gives only the task count, the longest wait and the class counts (lower bounds). Heads, depth, cycles and per-head figures are left out, because the dropped rows could change every one of them.
+- An empty answer from the server records no sample (the same rule as bb:waiting), so a recovery shows as a gap, not as a zero.
+- The figures serve who blocks what by head, depth and fingerprint, not every blocked-to-blocker edge. The edge list stays in the recording.
+- Under the Standard profile the kind is not recorded: the readers do not yet say "not recorded because of the profile" per kind (BL-1173, the Doctor work).
