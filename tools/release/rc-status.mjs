@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -135,6 +135,46 @@ export function runCheck(check, exe) {
   return r.status === 0 && (!check.expect || (String(r.stdout) + String(r.stderr)).includes(check.expect));
 }
 
+export function validateChecks(options) {
+  try { return collectChecks(options); }
+  catch (error) { return { results: [], exitCode: 2, error }; }
+}
+function collectChecks({ base, head = 'HEAD', exe, gitReader = git, commitReader = blCommits, runner = runCheck }) {
+  if (!base || !head || !exe) throw Error('--validate-checks needs --base and --exe');
+  const file = 'docs/requirements/rc-scope.json';
+  gitReader('rev-parse', '--verify', `${base}^{commit}`);
+  gitReader('rev-parse', '--verify', `${head}^{commit}`);
+  const readScope = text => {
+    const scope = JSON.parse(text);
+    if (!scope || typeof scope !== 'object' || Array.isArray(scope)) throw Error('invalid scope file');
+    const items = new Map();
+    for (const [key, value] of Object.entries(scope)) if (/^rc\.\d+$/.test(key)) {
+      if (!value || !Array.isArray(value.items)) throw Error(`invalid scope ${key}`);
+      for (const item of value.items) {
+        if (!item || typeof item.id !== 'string' || !item.id) throw Error(`invalid item in ${key}`);
+        if (items.has(item.id) && JSON.stringify(items.get(item.id).check) !== JSON.stringify(item.check)) throw Error(`conflicting checks for ${item.id}`);
+        items.set(item.id, item);
+      }
+    }
+    return items;
+  };
+  const oldItems = gitReader('ls-tree', '--name-only', base, '--', file).trim()
+    ? readScope(gitReader('show', `${base}:${file}`)) : new Map();
+  const items = readScope(gitReader('show', `${head}:${file}`));
+  const commits = commitReader(`${base}..${head}`, new Map());
+  const results = [];
+  for (const [id, item] of [...items].sort(([a], [b]) => order(a, b))) {
+    const changed = JSON.stringify(item.check) !== JSON.stringify(oldItems.get(id)?.check);
+    const delivered = (commits.get(id) ?? []).some(c => c.code > 0 && (c.subject.match(/\bBL-(?:[A-Z]+-)?\d+[a-z]?(?:\.\d+)?\b/g) ?? []).includes(id));
+    const itemChangedWithoutCheck = !item.check && JSON.stringify(item) !== JSON.stringify(oldItems.get(id));
+    if (!changed && !delivered && !itemChangedWithoutCheck) continue;
+    const check = item.check;
+    const checkText = check ? `${check.kind} ${check.spec ?? check.name ?? (Array.isArray(check.args) ? check.args.join(' ') : '')}`.trim() : '';
+    const status = !check ? 'NO-CHECK' : runner(check, exe) ? 'PASS' : 'FAIL';
+    results.push({ id, status, checkText });
+  }
+  return { results, exitCode: results.some(x => x.status === 'FAIL') ? 1 : 0 };
+}
 const untaggedLines = r => r.untagged.length ? r.untagged.map(x => `- ${x.id}: ${x.title} — ${x.why}`) : ['- none'];
 export function summary(r) {
   return [...preflightLines(r), ...(r.preflight ? [''] : []), `### RC ${r.target} status`, `Blocker: ${r.counts.Blocker}; Target: ${r.counts.Target}`, `Blockers without a commit: ${r.blockersWithoutCommit.join(', ') || 'none'}`, 'At risk:', ...(r.items.filter(x => x.atRisk).map(x => `- ${x.id}: ${x.atRisk}`)), ...(!r.items.some(x => x.atRisk) ? ['- none'] : []), 'Untagged commitments:', ...untaggedLines(r)].join('\n') + '\n';
@@ -145,15 +185,24 @@ export function markdown(r) {
 }
 function main() {
   try {
-    const args = process.argv.slice(2), opts = {}, flags = new Set(['--json', '--summary', '--run-checks', '--preflight']);
+    const args = process.argv.slice(2), opts = {}, flags = new Set(['--json', '--summary', '--run-checks', '--preflight', '--validate-checks']);
     for (let i = 0; i < args.length; i++) {
       const k = args[i];
       if (flags.has(k)) { opts[k] = true; continue; }
-      if (!['--target','--ref','--backlog','--scope','--slot-at','--now','--write','--exe','--files-from-ref','--base-ref','--base-backlog'].includes(k)) throw Error(`unknown option ${k}`);
+      if (!['--target','--ref','--backlog','--scope','--slot-at','--now','--write','--exe','--files-from-ref','--base-ref','--base-backlog','--base','--head'].includes(k)) throw Error(`unknown option ${k}`);
       if (k === '--write' && (!args[i+1] || args[i+1].startsWith('--'))) { opts[k] = 'docs/releases/RC-STATUS.md'; continue; }
       if (!args[i+1] || args[i+1].startsWith('--')) throw Error(`${k} needs a value`);
       opts[k] = args[++i];
     }
+    if (opts['--validate-checks']) {
+      if (!opts['--base'] || !opts['--exe'] || !fs.statSync(opts['--exe']).isFile()) throw Error('--validate-checks needs --base and a readable --exe');
+      const result = validateChecks({ base: opts['--base'], head: opts['--head'] || 'HEAD', exe: opts['--exe'] });
+      if (result.error) throw result.error;
+      for (const item of result.results) console.log(`${item.status} ${item.id}${item.checkText ? ` ${item.checkText}` : ''}`);
+      process.exitCode = result.exitCode;
+      return;
+    }
+    if (opts['--base'] || opts['--head']) throw Error('--base and --head require --validate-checks');
     const target = parseTarget(opts['--target']); if (!target) throw Error('--target <N> is required');
     const ref = opts['--ref'] || 'origin/develop', now = opts['--now'] || new Date().toISOString(), slotAt = opts['--slot-at'];
     if (!Number.isFinite(Date.parse(now)) || (slotAt && !Number.isFinite(Date.parse(slotAt)))) throw Error('invalid time');

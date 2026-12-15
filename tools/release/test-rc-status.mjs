@@ -1,6 +1,6 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rcStatus, markdown, summary } from './rc-status.mjs';
+import { rcStatus, markdown, summary, validateChecks } from './rc-status.mjs';
 const backlogText = `- [ ] **BL-1** [Must, rc.90] first; Test: integration
 - [ ] **BL-2** [rc.90] target
 - [x] **BL-3** [owner ask, rc.90] done
@@ -73,4 +73,35 @@ test('untagged commitments require structured signals and only owner asks requir
     assert.doesNotMatch(report, /BL-10/);
     for (const id of ['BL-11', 'BL-12', 'BL-13']) assert.match(report, new RegExp(id));
   }
+});
+
+test('validates new and delivered checks using injected readers', () => {
+  const check = {kind:'cli', args:['ok']};
+  const old = {'rc.1':{items:[{id:'BL-2',check},{id:'BL-3'}]}};
+  const head = {'rc.1':{items:[{id:'BL-1',check},{id:'BL-2',check},{id:'BL-3'}]}};
+  const gitReader = (command, ...args) => {
+    if (command === 'rev-parse') return 'sha';
+    if (command === 'ls-tree') return 'docs/requirements/rc-scope.json';
+    if (command === 'show') return JSON.stringify(args[0].startsWith('base:') ? old : head);
+    throw Error('unexpected git command');
+  };
+  const commitReader = range => {
+    assert.equal(range, 'base..HEAD');
+    return new Map([['BL-3',[{subject:'BL-3 delivered',code:1}]]]);
+  };
+  let calls = 0;
+  const options = {base:'base',exe:'fake',gitReader,commitReader,runner:(c,exe)=>{ calls++; assert.deepEqual(c,check); assert.equal(exe,'fake'); return true; }};
+  const pass = validateChecks(options);
+  assert.deepEqual(pass.results, [{id:'BL-1',status:'PASS',checkText:'cli ok'},{id:'BL-3',status:'NO-CHECK',checkText:''}]);
+  assert.equal(pass.exitCode,0); assert.equal(calls,1);
+  const fail = validateChecks({...options,runner:()=>false});
+  assert.equal(fail.results[0].status,'FAIL'); assert.equal(fail.exitCode,1);
+  const unreadable = validateChecks({...options,gitReader:()=>{throw Error('unreadable base');}});
+  assert.equal(unreadable.exitCode,2);
+});
+
+test('a missing base scope makes head checks new', () => {
+  const gitReader = (command) => command === 'ls-tree' ? '' : command === 'show' ? JSON.stringify({'rc.1':{items:[{id:'BL-1',check:{kind:'cli',args:[]}}]}}) : 'sha';
+  const result = validateChecks({base:'base',exe:'fake',gitReader,commitReader:()=>new Map(),runner:()=>true});
+  assert.equal(result.results[0].status,'PASS'); assert.equal(result.exitCode,0);
 });

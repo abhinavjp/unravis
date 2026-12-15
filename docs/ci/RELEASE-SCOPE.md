@@ -17,3 +17,5 @@ The slot writes `RC-STATUS.md` into its state folder (next to its log) for its g
 A commit counts only when it is on the chosen ref, names the ID in its subject, and changes product code. Backlog labels and Merged text are not commit evidence. The report also lists tests or markers, untagged owner commitments and items moved twice. A Blocker moved to a later rc shows its owner acknowledgement or MISSING. Open items without a commit are at risk when the slot is within 24 hours or already past.
 
 A scope item may add `check: {"kind":"e2e","spec":"path"}`, `{"kind":"go-test","name":"test regex","pkg":"package"}`, or `{"kind":"cli","args":["arg"],"expect":"optional text"}`. Run with `--run-checks --exe <path>`; each check has a 120-second timeout. Without a declared check the report says markers only. The early slot has no exe, so it explicitly skips the marker/check scan.
+
+The merge flow calls `node tools/release/rc-status.mjs --validate-checks --base <develop before the merge> --exe <exe built from the merge commit>`. Wiring this into the PR job needs a built exe, which that job does not have today.
