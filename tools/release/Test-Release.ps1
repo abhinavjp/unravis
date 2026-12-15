@@ -647,6 +647,9 @@ try {
     foreach ($caller in 'Promote-Develop.ps1', 'Invoke-RcSlot.ps1', 'Release.ps1') {
         $txt = Get-Content -LiteralPath (Join-Path $PSScriptRoot $caller) -Raw
         Assert-That "preflight: $caller is wired" ($txt -match 'Preflight-Release\.ps1')
+        if ($caller -eq 'Release.ps1') {
+            Assert-That 'preflight: Release.ps1 passes CallerHoldsLock' ($txt -match 'CallerHoldsLock\s*=\s*\$true')
+        }
     }
 
     # 6. Waiting What's new fragments only count .json files (not .gitkeep or README.md)
@@ -674,6 +677,41 @@ try {
     Assert-That 'preflight: markers-sources timeout exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
     $toGate = ($toOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
     Assert-That 'preflight: markers-sources timeout reports timed out message, not missing markers' ($toGate.Status -eq 'FAIL' -and $toGate.Detail -match 'timed out after 1 s on a busy machine; rerun' -and $toGate.Detail -notmatch 'missing marker') $toGate.Detail
+
+    # 8. Release lock free + -CallerHoldsLock
+    $lockDataDir = Join-Path $pfRoot 'release-data'
+    New-Item -ItemType Directory -Force -Path $lockDataDir | Out-Null
+    $lockFile = Join-Path $lockDataDir 'release.lock'
+    $infoFile = Join-Path $lockDataDir 'lock-info.json'
+    $lockMap = $okMap.Clone()
+    $lockMap.Remove('Release lock free')
+    $prevDataDir = $env:UNRAVIS_RELEASE_DATA
+    $lockStream = $null
+    try {
+        $env:UNRAVIS_RELEASE_DATA = $lockDataDir
+        $lockStream = [System.IO.File]::Open($lockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+
+        @{ requester = 'selftest'; pid = $PID; stage = 'Preflight' } | ConvertTo-Json | Set-Content -LiteralPath $infoFile -Encoding utf8
+        $selfOkOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -CheckOverrides $lockMap -CallerHoldsLock -Json 2>&1 | Out-String)
+        Assert-That 'preflight: held lock with matching pid and -CallerHoldsLock exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
+        $selfOkGate = ($selfOkOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Release lock free' } | Select-Object -First 1
+        Assert-That 'preflight: held lock with matching pid and -CallerHoldsLock is OK' ($selfOkGate.Status -eq 'OK') $selfOkGate.Detail
+
+        $noSwitchOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -CheckOverrides $lockMap -Json 2>&1 | Out-String)
+        Assert-That 'preflight: held lock without -CallerHoldsLock exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+        $noSwitchGate = ($noSwitchOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Release lock free' } | Select-Object -First 1
+        Assert-That 'preflight: held lock without -CallerHoldsLock is FAIL' ($noSwitchGate.Status -eq 'FAIL' -and $noSwitchGate.Detail -match 'local release\.lock is held') $noSwitchGate.Detail
+
+        @{ requester = 'other'; pid = ($PID + 1); stage = 'Build' } | ConvertTo-Json | Set-Content -LiteralPath $infoFile -Encoding utf8
+        $otherPidOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -CheckOverrides $lockMap -CallerHoldsLock -Json 2>&1 | Out-String)
+        Assert-That 'preflight: held lock with different pid and -CallerHoldsLock exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+        $otherPidGate = ($otherPidOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Release lock free' } | Select-Object -First 1
+        Assert-That 'preflight: held lock with different pid and -CallerHoldsLock is FAIL' ($otherPidGate.Status -eq 'FAIL' -and $otherPidGate.Detail -match 'local release\.lock is held') $otherPidGate.Detail
+    }
+    finally {
+        if ($lockStream) { $lockStream.Dispose() }
+        if ($null -eq $prevDataDir) { Remove-Item Env:UNRAVIS_RELEASE_DATA -ErrorAction SilentlyContinue } else { $env:UNRAVIS_RELEASE_DATA = $prevDataDir }
+    }
 }
 finally { if (Test-Path -LiteralPath $pfRoot) { Remove-Item -LiteralPath $pfRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 

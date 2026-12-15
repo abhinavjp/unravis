@@ -17,7 +17,8 @@ param(
     [switch]$Json,
     [string]$Root = '',
     [hashtable]$CheckOverrides = $null,
-    [int]$TimeoutSeconds = 120
+    [int]$TimeoutSeconds = 120,
+    [switch]$CallerHoldsLock
 )
 
 $ErrorActionPreference = 'Stop'
@@ -205,7 +206,7 @@ function Test-PreflightTools {
 }
 
 function Test-PreflightLock {
-    param([string]$RepoName, [string]$TargetVersion, [int]$TimeoutSec)
+    param([string]$RepoName, [string]$TargetVersion, [int]$TimeoutSec, [switch]$CallerHoldsLock)
     $dataDir = if ($env:UNRAVIS_RELEASE_DATA) { $env:UNRAVIS_RELEASE_DATA } elseif ($IsWindows) { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Unravis\release' } else { Join-Path $HOME '.local/share/unravis-release' }
     $problems = @()
 
@@ -218,14 +219,20 @@ function Test-PreflightLock {
                 $fs = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
             } catch {
                 $who = ''
+                $heldBySelf = $false
                 $infoPath = Join-Path $dataDir 'lock-info.json'
                 if (Test-Path -LiteralPath $infoPath -PathType Leaf) {
                     try {
                         $i = Get-Content -Raw -LiteralPath $infoPath | ConvertFrom-Json
                         $who = " ($($i.requester), pid $($i.pid), stage $($i.stage))"
+                        if ($CallerHoldsLock -and $null -ne $i.pid -and ([int]$i.pid -eq $PID)) {
+                            $heldBySelf = $true
+                        }
                     } catch {}
                 }
-                $problems += "local release.lock is held$who"
+                if (-not $heldBySelf) {
+                    $problems += "local release.lock is held$who"
+                }
             } finally {
                 if ($fs) { $fs.Dispose() }
             }
@@ -250,7 +257,8 @@ function Test-PreflightLock {
                     $hostId = Get-HostId
                     $alive = [bool]$rec -and ($rec.host -eq $hostId) -and (Test-HolderAlive ([int]$rec.pid) $rec.started)
                     $b = Test-ReleaseLockBusy $rec $hostId (Get-Date) $true $alive
-                    if ($b.Busy) {
+                    $heldBySelf = $CallerHoldsLock -and [bool]$rec -and ($rec.host -eq $hostId) -and ($null -ne $rec.pid) -and ([int]$rec.pid -eq $PID)
+                    if ($b.Busy -and -not $heldBySelf) {
                         $problems += "remote release lock held by $($rec.requester) for $($rec.version) ($($b.Reason))"
                     }
                 }
@@ -736,7 +744,7 @@ try {
 
     $results = @(
         (Invoke-PreflightGate 'Tools present' { Test-PreflightTools $repoRoot $sha $DistNodeVersion $TimeoutSeconds } $CheckOverrides),
-        (Invoke-PreflightGate 'Release lock free' { Test-PreflightLock $Repo $targetVersion $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Release lock free' { Test-PreflightLock $Repo $targetVersion $TimeoutSeconds -CallerHoldsLock:$CallerHoldsLock } $CheckOverrides),
         (Invoke-PreflightGate 'Drift gate' { Test-PreflightDrift $repoRoot $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Release scope' { Test-PreflightReleaseScope $repoRoot $targetVersion $backlogFile $baseBacklogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Requirements chain' { Test-PreflightRequirementsChain $repoRoot $targetVersion $sha $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),
