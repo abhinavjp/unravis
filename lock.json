@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "8cba6d53b0b5456b90419d59d37d135a",
   "host": "9f484c6ac779",
   "pid": 126704,
   "requester": "Backlog build and releases",
   "started": "2026-12-15T17:24:34.8040781Z",
-  "heartbeat": "2026-12-15T17:24:56.0609607Z",
+  "heartbeat": "2026-12-15T17:25:34.9360480Z",
   "channel": "rc",
   "version": "0.1.0-rc.92",
-  "stage": "Preflight",
+  "stage": "idle",
   "commit": "725f69c12cbf9b462baac039a72c70695ed2c4a5",
-  "holdMerges": true,
+  "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
+    "reason": "Preflight-Release.ps1 failed (exit 1). See table above.",
     "requester": "Backlog build and releases",
-    "at": "2026-12-15T11:11:41.0004385Z",
-    "version": "0.1.0-rc.91",
-    "outcome": "withdrawn",
-    "reason": "Verify did not pass (it failed its clean-machine check (failure): https://github.com/abhinavjp/unravis/actions/runs/49525469466). 0.1.0-rc.91 is WITHDRAWN on the rc feed. Fix the cause; the next run makes a newer version."
+    "version": "0.1.0-rc.92",
+    "outcome": "stopped",
+    "at": "2026-12-15T17:25:34.5173387Z"
   }
 }
