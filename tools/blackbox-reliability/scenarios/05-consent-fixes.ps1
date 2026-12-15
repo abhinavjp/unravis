@@ -536,7 +536,7 @@ function Invoke-ScenarioR25 {
 function Invoke-ScenarioR26 {
     param($Context)
     $id = 'R26'
-    $title = 'Consent fix enable-sql (approve): enables SQL service when installed'
+    $title = 'Consent fix enable-sql (approve): without SQL Server it says it is not reading yet, never success'
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
     $program = Get-ActiveRecorderExe -Context $Context
@@ -568,13 +568,15 @@ function Invoke-ScenarioR26 {
         $afterSnap = Get-ServiceQcQuerySnapshot -ServiceName 'UnravisBlackboxSql' -EvidenceDir $evDir -Label 'after'
         $isAuto = Test-ServiceAutoStart -QcStdout $afterSnap.Qc.Stdout
         $sqlNow = Get-Service -Name 'UnravisBlackboxSql' -ErrorAction SilentlyContinue
-        $runningOk = (-not $hasMssql) -or ($null -ne $sqlNow -and $sqlNow.Status -eq 'Running')
-        $auditOk = ($null -ne $ans) -and (Test-ProbeAuditHasOutcome -AuditLines $ans.Audit -Action 'enable-sql' -Outcome 'done')
+        $runningOk = ($null -ne $sqlNow) -and ($sqlNow.Status -eq 'Running')
+        $auditFailedOk = ($null -ne $ans) -and (Test-ProbeAuditHasOutcome -AuditLines $ans.Audit -Action 'enable-sql' -Outcome 'failed')
+        $noDoneOk = ($null -ne $ans) -and (Test-ProbeAuditNoDone -AuditLines $ans.Audit -Action 'enable-sql')
+        $sampleWait = ($null -ne $ans) -and (($ans.Reason -eq 'sample-wait') -or ($ans.Say -like '*has not written a reading yet*'))
 
-        $ok = ($probe.Raw.ExitCode -eq 0) -and ($null -ne $ans) -and ($ans.Outcome -eq 'done') -and ($ans.Prompts -eq 1) -and $auditOk -and $isAuto -and $runningOk
+        $ok = ($probe.Raw.ExitCode -eq 0) -and ($null -ne $ans) -and ($ans.Outcome -eq 'failed') -and ($ans.Prompts -eq 1) -and $auditFailedOk -and $noDoneOk -and $isAuto -and $runningOk
         $status = if ($ok) { 'pass' } else { 'fail' }
         $sqlState = if ($sqlNow) { $sqlNow.Status.ToString() } else { 'Missing' }
-        $obs = "hasMssql=$hasMssql; probeExit=$($probe.Raw.ExitCode); outcome=$(if($ans){$ans.Outcome}else{'no-json'}); prompts=$(if($ans){$ans.Prompts}else{-1}); auditDone=$auditOk; autoStart=$isAuto; sqlState=$sqlState"
+        $obs = "hasMssql=$hasMssql; probeExit=$($probe.Raw.ExitCode); outcome=$(if($ans){$ans.Outcome}else{'no-json'}); prompts=$(if($ans){$ans.Prompts}else{-1}); auditFailed=$auditFailedOk; noDone=$noDoneOk; autoStart=$isAuto; sqlState=$sqlState; sampleWait=$sampleWait"
 
         $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $program -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
         return New-ScenarioResult -Id $id -Title $title -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles

@@ -254,7 +254,7 @@ func bbSQLSetupFailure(w http.ResponseWriter, err error) {
 		stage := failure.Stage
 		if stage == "" {
 			switch failure.Reason {
-			case "not-admin", "not-installed", "login-invalid", "login-save", "login-handover":
+			case "not-admin", "not-installed", "login-invalid", "login-save", "login-handover", "sample-wait":
 				stage = failure.Reason
 			case "invalid-config":
 				stage = "config-invalid"

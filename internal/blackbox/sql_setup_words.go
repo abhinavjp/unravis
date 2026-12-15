@@ -39,6 +39,7 @@ var sqlStageWords = map[string]string{
 	"login-save":        "The SQL sign-in could not be saved or cleared in the SQL data folder. Verify the recordings drive has free space, then retry SQL setup in an administrator PowerShell.",
 	"login-handover":    "The helper could not retrieve the one-time SQL sign-in. Enter or select the sign-in again and approve the Windows prompt.",
 	"helper-result":     "The SQL helper gave no usable result. Check unravis-blackbox sql-status, then retry from an administrator PowerShell.",
+	"sample-wait":       "The SQL service is running, but it has not written a reading yet. Check that SQL Server is running and check the grant in SSMS, then run unravis-blackbox sql-status.",
 }
 
 // SQLStageWords returns the same fixed answer on all setup surfaces.

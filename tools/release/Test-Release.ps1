@@ -556,6 +556,127 @@ try {
 }
 finally { if (Test-Path -LiteralPath $bbRoot) { Remove-Item -LiteralPath $bbRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+# Get-ScopeMarkerVerdict (ReleaseLib.ps1): Q17 pre-flight gate using a tiny fake exe and real check.mjs in a temp root.
+$smRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-scopemarker-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/requirements/lib') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'docs/requirements') | Out-Null
+    foreach ($rel in 'tools/requirements/check.mjs', 'tools/requirements/proto-coverage.mjs', 'tools/requirements/lib/sources.mjs') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot (Join-Path '../..' $rel)) -Destination (Join-Path $smRoot $rel) -Force
+    }
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/BACKLOG.md') -Encoding utf8 -Value ''
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/screens.json') -Encoding utf8 -Value '{"screens":[]}'
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'
+
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0'
+    Assert-That 'scope marker: non-rc is ok and says so' ($v.Ok -eq $true -and $v.Message -match 'not an rc') $v.Message
+
+    $goodExe = Join-Path $smRoot 'fake-good.exe'
+    Set-Content -LiteralPath $goodExe -Encoding utf8 -Value 'binary-header Alpha Beta Marker binary-footer'
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $goodExe
+    Assert-That 'scope marker: exe containing marker is ok' ($v.Ok -eq $true) $v.Message
+
+    $badExe = Join-Path $smRoot 'fake-bad.exe'
+    Set-Content -LiteralPath $badExe -Encoding utf8 -Value 'binary-header Something Else binary-footer'
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $badExe
+    Assert-That 'scope marker: exe missing marker is not ok and lists problem + guidance' ($v.Ok -eq $false -and $v.Message -match 'Alpha Beta Marker' -and $v.Message -match 'Fix rc-scope\.json markers') $v.Message
+
+    function Test-ScopeMarkerFakeGoFail { Write-Output 'compile failed'; $global:LASTEXITCODE = 1 }
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'Test-ScopeMarkerFakeGoFail'
+    Assert-That 'scope marker: go build failure is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'could not build' -and $v.Message -match 'compile failed') $v.Message
+
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'no-such-go-command-for-selftest'
+    Assert-That 'scope marker: go missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'go is not installed') $v.Message
+
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'no-such-node-command-for-selftest'
+    Assert-That 'scope marker: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
+
+    $releaseText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Release.ps1') -Raw
+    Assert-That 'scope marker: Release.ps1 is wired' ($releaseText -match 'Get-ScopeMarkerVerdict')
+}
+finally { if (Test-Path -LiteralPath $smRoot) { Remove-Item -LiteralPath $smRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
+# --- One-pass pre-flight (Preflight-Release.ps1, Q19) ---
+$pfScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+$pfRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-preflight-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Force -Path $pfRoot | Out-Null
+    & git -C $pfRoot init -q
+    & git -C $pfRoot config user.email 'selftest@example.com'
+    & git -C $pfRoot config user.name 'Selftest'
+    Set-Content -LiteralPath (Join-Path $pfRoot 'README.md') -Value 'init' -Encoding utf8
+    & git -C $pfRoot add README.md
+    & git -C $pfRoot commit -q -m 'init'
+    & git -C $pfRoot tag v0.1.0-rc.1
+
+    $okMap = @{}
+    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
+        $name = $g
+        $okMap[$name] = { [pscustomobject]@{ Name = $name; Status = 'OK'; Detail = 'ok'; Action = '' } }.GetNewClosure()
+    }
+
+    # 1. All checks pass -> exit 0
+    $jsonOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $okMap -Json | Out-String)
+    Assert-That 'preflight: all OK exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
+    $parsed = $jsonOut | ConvertFrom-Json
+    Assert-That 'preflight: json reports 15 gates' (@($parsed.checks).Count -eq 15 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
+
+    # 2. Two checks fail -> both appear in ONE table, exit 1
+    $twoFail = $okMap.Clone()
+    $twoFail['Drift gate'] = { [pscustomobject]@{ Name = 'Drift gate'; Status = 'FAIL'; Detail = 'open strike 1'; Action = 'fix drift' } }
+    $twoFail['Release scope'] = { [pscustomobject]@{ Name = 'Release scope'; Status = 'FAIL'; Detail = 'BL-999 open'; Action = 'merge BL-999' } }
+    $tableOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $twoFail 2>&1 | Out-String)
+    Assert-That 'preflight: two failures exit 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    Assert-That 'preflight: both failures appear in ONE table' ($tableOut -match 'Drift gate\s*\|\s*FAIL' -and $tableOut -match 'Release scope\s*\|\s*FAIL' -and $tableOut -match 'Passphrase logging\s*\|\s*OK') $tableOut
+
+    # 3. Throwing check -> becomes FAIL, not a crash, exit 1
+    $throwMap = $okMap.Clone()
+    $throwMap['Markers in sources'] = { throw 'boom in marker scan' }
+    $throwOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $throwMap -Json 2>&1 | Out-String)
+    Assert-That 'preflight: throwing check exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    $throwParsed = $throwOut | ConvertFrom-Json
+    $mGate = $throwParsed.checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: throwing check becomes FAIL with message' ($mGate.Status -eq 'FAIL' -and $mGate.Detail -match 'boom in marker scan') $mGate.Detail
+
+    # 4. Unresolvable Ref -> exit 2 (fail closed)
+    $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'refs/heads/no-such-branch-selftest' -Root $pfRoot 2>&1)
+    Assert-That 'preflight: bad ref exits 2' ($LASTEXITCODE -eq 2) "exit=$LASTEXITCODE"
+
+    # 5. Wiring checks
+    foreach ($caller in 'Promote-Develop.ps1', 'Invoke-RcSlot.ps1', 'Release.ps1') {
+        $txt = Get-Content -LiteralPath (Join-Path $PSScriptRoot $caller) -Raw
+        Assert-That "preflight: $caller is wired" ($txt -match 'Preflight-Release\.ps1')
+    }
+
+    # 6. Waiting What's new fragments only count .json files (not .gitkeep or README.md)
+    . $pfScript
+    $noneWaiting = @(Get-WaitingWhatsNewFragments "docs/whatsnew/fragments/.gitkeep`ndocs/whatsnew/fragments/README.md")
+    Assert-That 'preflight: fragments listing with only .gitkeep and README.md gives no waiting note' ($noneWaiting.Count -eq 0) "count=$($noneWaiting.Count)"
+    $oneWaiting = @(Get-WaitingWhatsNewFragments "docs/whatsnew/fragments/.gitkeep`ndocs/whatsnew/fragments/README.md`ndocs/whatsnew/fragments/x.json")
+    Assert-That 'preflight: fragments listing with x.json gives one waiting note' ($oneWaiting.Count -eq 1 -and (Split-Path -Leaf $oneWaiting[0]) -eq 'x.json') "got=$($oneWaiting -join ',')"
+
+    # 7. Markers in sources: crash without missing markers and timeout report exit/timeout, never "1 missing marker(s):"
+    $msDir = Join-Path $pfRoot 'tools/requirements'
+    New-Item -ItemType Directory -Force -Path $msDir | Out-Null
+    $msScript = Join-Path $msDir 'markers-sources.mjs'
+    $msMap = $okMap.Clone()
+    $msMap.Remove('Markers in sources')
+
+    Set-Content -LiteralPath $msScript -Value 'process.exit(2);' -Encoding utf8
+    $crashOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $msMap -Json 2>&1 | Out-String)
+    Assert-That 'preflight: markers-sources crash exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    $crashGate = ($crashOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: markers-sources crash reports exit code, not missing markers' ($crashGate.Status -eq 'FAIL' -and $crashGate.Detail -match 'exit 2' -and $crashGate.Detail -notmatch 'missing marker') $crashGate.Detail
+
+    Set-Content -LiteralPath $msScript -Value 'setTimeout(() => {}, 10000);' -Encoding utf8
+    $toOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $msMap -TimeoutSeconds 1 -Json 2>&1 | Out-String)
+    Assert-That 'preflight: markers-sources timeout exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    $toGate = ($toOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: markers-sources timeout reports timed out message, not missing markers' ($toGate.Status -eq 'FAIL' -and $toGate.Detail -match 'timed out after 1 s on a busy machine; rerun' -and $toGate.Detail -notmatch 'missing marker') $toGate.Detail
+}
+finally { if (Test-Path -LiteralPath $pfRoot) { Remove-Item -LiteralPath $pfRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
 & (Join-Path $PSScriptRoot 'Test-TreeGreen.ps1')
 
 if ($script:failures.Count -gt 0) {
