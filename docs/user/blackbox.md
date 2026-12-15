@@ -207,11 +207,12 @@ At every sample (`intervalSeconds`, 15 by default) it writes one line. Most sour
 - CPU use of the whole machine, available memory, committed memory, disk queue length and network bytes in and out.
 - Free space of every fixed drive (up to 16, by drive letter), as a percent and in bytes.
 - The busiest processes: name, process id, start time, CPU seconds, CPU percent, working set, private bytes, handles and threads.
+- Process starts and exits (`procStarts`, `procExits`): how many processes started and how many ended since the previous process read, from the same process list (nothing more is read). The first read after the recorder starts is marked `procBaseline` and has no counts. A process that starts and ends between two reads is not seen. With the process scope `all` (`record.processScope`) it also writes `procStartNames`, the image names of up to 10 started processes (the file name only, never a path, command line or user), and `procStartNamesMore`, how many other names were left out. With any other scope (top 10 is the default) only the counts are written, so the name of a short-lived program such as an admin tool or installer is not recorded. With `record.processes` off none of this is recorded.
 - A catalogue of the `*.log` files found in `logPaths` (path, size, last write time). It does not open, copy or read the content of those files.
 - Web and network: HTTP queues, IIS, ASP.NET, TCP connections and resets, and the processes holding the most TCP sockets (process id, how many sockets, and how many of them are waiting or established; never a name or an address).
 - Runtime and programs: .NET memory and threads, CPU, memory and IO of the programs you watch (`targets`), and selected Windows events.
 - Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), boot time and network link speeds, and VM counters on a virtual machine.
-- SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above.
+- SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above. If you saved a list of SQL counters in the picker (`sql.hostCounters`), only the counters on that list are read. The picker shows thirteen; eleven more (cancels, logins, log and tempdb space, memory targets and others) are read only when you add their names to the list. `unravis-blackbox config show` names the ones your list leaves out.
 - Redis and MongoDB, when you set them up. A remote MongoDB requires explicit acceptance for its exact address. Both need a read-only login.
 - Extra Windows counters and extra paths that you add yourself in `counters` and `paths`.
 

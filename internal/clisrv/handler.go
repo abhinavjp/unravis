@@ -31,6 +31,10 @@ var blackboxTools = map[string]string{
 	"blackbox.status": "blackbox_get_status",
 	"blackbox.series": "blackbox_get_series",
 	"blackbox.events": "blackbox_get_events",
+	// blackbox.facts: the latest server facts of one Blackbox in a window and what changed between the readings (GAP-17).
+	"blackbox.facts": "blackbox_get_facts",
+	// blackbox.diagnostics: why one recorder runs late, in the words of the Diagnostics screen (GAP-23).
+	"blackbox.diagnostics": "blackbox_get_diagnostics",
 	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).
 	"blackbox.coverage": "blackbox_get_coverage",
 	// blackbox.doctor: read-only check of every dependency of the Blackbox recorder on this PC.
@@ -57,7 +61,14 @@ var serversTools = map[string]string{
 	"servers.list":   "servers_list",
 	"servers.browse": "servers_browse",
 	"servers.plan":   "servers_plan",
+	// GAP-37 (BL-834): the Test button of a saved server and the check of the Servers audit log chain run one tool; the verb names the check.
+	"servers.test":         "servers_check",
+	"servers.audit.verify": "servers_check",
 }
+
+// updateTools maps the two update reads (GAP-56) to the one MCP tool they run on the owner's bridge. The tool asks the dashboard's own
+// GET /api/update/status and POST /api/update-check. Nothing is downloaded, installed or changed.
+var updateTools = map[string]string{"update.status": "update_status", "update.check": "update_status"}
 
 // sourcesTools maps the two source-detail operations (GAP-12, BL-951) to the one MCP tool they run on the owner's bridge. The tool asks the
 // dashboard's own /api/sources/{id}/stats, /fields, /schema and /coverage routes, so the checks, the broad-scan refusal and the limits are the
@@ -71,6 +82,32 @@ var sourcesTools = map[string]string{
 // POST /api/patterns, so the rules are the screen's (audit.RunPatterns). Nothing is changed.
 var patternsTools = map[string]string{
 	"audit.patterns": "audit_get_patterns",
+	// GAP-19, GAP-20, GAP-21 (BL-951, BL-1057, BL-1058): the day and hour views, the operation table and the stall minutes run the same way.
+	"audit.daily":         "audit_get_daily",
+	"audit.hourgrid":      "audit_get_hourgrid",
+	"audit.endpointdaily": "audit_get_endpoint_daily",
+	"audit.operations":    "audit_get_operations",
+	"audit.stallminutes":  "audit_get_stall_minutes",
+}
+
+// rollupDeadlineOps are the reads that scan many rows (the daily, hour and endpoint views, the stall minutes): they get the five minutes the
+// dashboard routes allow, not the 90 seconds of the other owner reads.
+var rollupDeadlineOps = map[string]bool{"audit.daily": true, "audit.hourgrid": true, "audit.endpointdaily": true, "audit.stallminutes": true}
+
+// caseReadTools maps the case-reading operations of the Investigation timeline (GAP-07 and GAP-11, BL-612, BL-953) to the MCP tool each one
+// runs on the owner's bridge. The tool posts to the dashboard's own POST /api/cases/{id}/tracing (and its siblings), so the lanes and the
+// reasons are the screen's, with the screen's checks (master key lock, a case with its own key locked, an unknown id). Nothing is changed.
+var caseReadTools = map[string]string{
+	"cases.lanes": "cases_lanes", "cases.tracing": "cases_timeline", "cases.suspects": "cases_timeline", "cases.timeline": "cases_timeline",
+	// GAP-24 and GAP-13 (BL-610): the Resource panel of a case and the host map. Both read the dashboard's own GET routes (/api/cases/{id}/resource, /api/hosts).
+	"cases.resource": "cases_resource", "hosts.list": "hosts_list", "sources.scan": "discover_scan",
+	"cases.health": "cases_health", "cases.verify": "cases_health",
+}
+
+// callTools maps the call trace operation (GAP-08, BL-610) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own
+// POST /api/call-trace and POST /api/cases/{id}/call-trace, so the merge and the checks are the Slow call screen's. Nothing is changed.
+var callTools = map[string]string{
+	"call.trace": "audit_get_call_trace",
 }
 
 // Limits of the wire (spec 3.5).
@@ -79,6 +116,7 @@ const (
 	MaxResponseBytes = 16 << 20
 	MaxInFlight      = 4
 	DefaultDeadline  = 30 * time.Second
+	RollupDeadline   = 5 * time.Minute  // the day and hour views read many rows: the dashboard routes allow five minutes
 	ServersDeadline  = 90 * time.Second // the default of servers.browse and servers.plan when the request names no deadline (BL-952)
 	MaxDeadline      = time.Hour
 )
@@ -105,6 +143,9 @@ type Deps struct {
 	Internal InternalGET
 	// InternalPost runs the one allow-listed write of sources.import (NewInternalPOST). nil: sources.import answers ENDPOINT_UNAVAILABLE.
 	InternalPost InternalPOST
+	// InternalCall runs the allow-listed Servers pull routes with the actor "cli" (NewInternalCall). nil: the servers.pull* operations answer
+	// ENDPOINT_UNAVAILABLE.
+	InternalCall InternalCall
 	// Code is the code-mode broker (BL-371). nil: code.types and code.run answer ENDPOINT_UNAVAILABLE.
 	Code Code
 	// Stop starts the normal quit of the owner (the one --quit and Ctrl+C run). nil: app.stop answers ENDPOINT_UNAVAILABLE. Only an owner
@@ -283,8 +324,11 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
+	}
+	if rollupDeadlineOps[req.Op] {
+		deadline = RollupDeadline
 	}
 	if req.DeadlineMs > 0 {
 		if req.DeadlineMs >= MaxDeadline.Milliseconds() {
@@ -327,6 +371,16 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		// The Patterns verb runs the tool code of the MCP bridge (audit_get_patterns), with its caps (200 stalls, 100 episodes) and its allow-list
 		// of fields: no record id, and user ids hidden until the app allows identifiers.
 		data, cerr = s.d.Backend.Call(ctx, patternsTools[req.Op], args)
+	case caseReadTools[req.Op] != "":
+		// The lanes of the Tracing paper run the tool code of the MCP bridge (cases_lanes), with its limits (30 Cases calls a minute, one at a time,
+		// at most 8 sources, a window of at most 186 days) and its allow-list of fields.
+		data, cerr = s.d.Backend.Call(ctx, caseReadTools[req.Op], args)
+	case updateTools[req.Op] != "":
+		data, cerr = s.d.Backend.Call(ctx, updateTools[req.Op], args)
+	case callTools[req.Op] != "":
+		// The call trace verb runs the tool code of the MCP bridge (audit_get_call_trace), with its limits (30 calls a minute, one at a time) and
+		// its allow-list of fields: no payload, URL, user or IP address.
+		data, cerr = s.d.Backend.Call(ctx, callTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":
@@ -337,6 +391,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.casesShow(ctx, args)
 	case req.Op == "sources.import":
 		data, cerr = s.sourcesImport(ctx, args)
+	case req.Op == "servers.pull" || req.Op == "servers.pulls" || req.Op == "servers.pull.status" || req.Op == "servers.pull.discard":
+		// The four pull operations (BL-955) run on the dashboard handler in this process through InternalCall, with the actor "cli" on the
+		// request's context. They never go through Backend.Call: no MCP tool can start or stop a pull.
+		data, cerr = s.serversWrite(ctx, req.Op, args)
 	case req.Op == "code.types":
 		data, cerr = s.codeTypes(ctx, args)
 	case req.Op == "code.run":

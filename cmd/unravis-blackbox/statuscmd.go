@@ -77,6 +77,15 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	}
 	doc := blackbox.BuildStatusDoc(now, cfg, mr.Manifest, rec, true)
 	svc, svcErr := d.mgr.Svc.State(blackbox.ServiceName)
+	var markedForDelete bool
+	if svcErr == nil && svc == blackbox.SvcRunning {
+		if dr, ok := d.mgr.Svc.(blackbox.ServiceDetailReader); ok {
+			if detail, derr := dr.ServiceDetail(blackbox.ServiceName); derr == nil && detail.LooksDeleted(svc) {
+				markedForDelete = true
+				fields["markedForDelete"] = true
+			}
+		}
+	}
 	sql := describeSQLForStatus(d, cfg.Folder, now)
 	state := recorderState(svc, svcErr, doc.LastSample, now, mr.Manifest.CadenceSeconds())
 
@@ -92,7 +101,21 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	if doc.FreePercent != nil {
 		fields["freePercent"] = *doc.FreePercent
 	}
-	if next := statusNext(svc, svcErr); next != "" {
+	var stoppedAt *time.Time
+	var stoppedReason string
+	// Only a service that is plainly stopped carries a stop time; a start that failed after an earlier stop must not claim that old stop.
+	if svcErr == nil && svc == blackbox.SvcStopped {
+		if run, ok := mr.Manifest.LatestRun(); ok && run.Stop != nil && !run.Stop.IsZero() {
+			t := run.Stop.UTC()
+			stoppedAt = &t
+			stoppedReason = run.Reason
+			fields["stoppedAt"] = t.Format(time.RFC3339)
+			if stoppedReason != "" {
+				fields["stoppedReason"] = stoppedReason
+			}
+		}
+	}
+	if next := statusNext(svc, svcErr, markedForDelete, stoppedAt, stoppedReason); next != "" {
 		fields["next"] = next
 	}
 	line := statusText(fields, doc, sql)
@@ -106,7 +129,7 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 // statusConfig is the settings the status reads. --folder wins; without it the settings file must give the folder.
 // A settings file that cannot be read is fine when --folder is given: the defaults stand in.
 func statusConfig(folder, configPath string) (blackbox.Config, bool) {
-	cfg, err := blackbox.LoadConfig(configPath)
+	cfg, err := blackbox.LoadConfigForRead(configPath)
 	if err != nil {
 		if folder == "" {
 			return cfg, false
@@ -200,17 +223,40 @@ func recorderState(st blackbox.SvcState, err error, last *time.Time, now time.Ti
 	return blackbox.StateRunning
 }
 
-func statusNext(st blackbox.SvcState, err error) string {
+func statusNext(st blackbox.SvcState, err error, markedForDelete bool, stoppedAt *time.Time, stoppedReason string) string {
 	if err != nil {
 		return ""
 	}
+	if markedForDelete {
+		return `Windows is removing the recorder's service and it is still running: stop it with "net stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
+	}
 	switch st {
 	case blackbox.SvcStopped:
-		return `start it with "unravis-blackbox start" from an administrator PowerShell, or use "Ask Windows, then run it" on the "Start the recorder" step in Check this PC in Unravis.`
+		const advice = `start it with "unravis-blackbox start" from an administrator PowerShell, or use "Ask Windows, then run it" on the "Start the recorder" step in Check this PC in Unravis.`
+		if prefix := stoppedPrefix(stoppedAt, stoppedReason); prefix != "" {
+			return prefix + " " + advice
+		}
+		return advice
 	case blackbox.SvcNotInstalled:
 		return `install it with "unravis-blackbox install" from an administrator PowerShell, or from the This PC page in Unravis.`
 	}
 	return ""
+}
+
+// stoppedPrefix formats the plain sentence naming when and how the latest run stopped (BL-1103).
+func stoppedPrefix(stoppedAt *time.Time, reason string) string {
+	if stoppedAt == nil || stoppedAt.IsZero() {
+		return ""
+	}
+	when := stoppedAt.Local().Format("2006-01-02 15:04")
+	switch reason {
+	case "stopped":
+		return fmt.Sprintf("It stopped cleanly at %s (a person or Windows asked it to stop), and Windows does not restart a clean stop on its own.", when)
+	case "crash":
+		return fmt.Sprintf("It stopped at %s after a crash.", when)
+	default:
+		return fmt.Sprintf("It stopped at %s.", when)
+	}
 }
 
 func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords) string {
@@ -240,4 +286,13 @@ func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords)
 		lines = append(lines, "Next: "+next)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// readConfigError words a settings-read failure of a read-only verb. When the file is admin-only and the public copy could not
+// stand in either, the real reason stays and the way out is added. The original error is wrapped, so reasonOf still sees it.
+func readConfigError(err error) error {
+	if err != nil && errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("cannot read the Blackbox settings: access denied. Ask an administrator, or run this as an administrator: %w", err)
+	}
+	return err
 }

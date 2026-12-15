@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "bbrel-quiet-mcp",
+  "title": "BL-1107: the quiet re-check (only) and the SQL port candidates (sqlPort) in CLI, MCP and Code Mode, read-only",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T16:22:41.791Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T16:22:41.791Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T16:22:41.791Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T16:22:41.791Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T16:22:41.791Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:6cac862"
+          ],
+          "rev": "6cac862a2b82837489267c6d808ac4ea9cceb8ad",
+          "at": "2026-12-13T16:22:47.766Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6cac862"
+          ],
+          "rev": "6cac862a2b82837489267c6d808ac4ea9cceb8ad",
+          "at": "2026-12-13T16:22:55.634Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:3397257"
+          ],
+          "rev": "3397257dc8c2ef2b0c96578693a500f8cc7a1fed",
+          "at": "2026-12-13T16:43:20.954Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3397257"
+          ],
+          "rev": "3397257dc8c2ef2b0c96578693a500f8cc7a1fed",
+          "at": "2026-12-13T16:43:36.554Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:2304317"
+          ],
+          "rev": "230431702d8e782820cedecdb9f440a10d4e5963",
+          "at": "2026-12-13T17:04:41.825Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2304317"
+          ],
+          "rev": "230431702d8e782820cedecdb9f440a10d4e5963",
+          "at": "2026-12-13T17:04:49.636Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T17:04:49.636Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T16:22:41.791Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T16:22:41.791Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T16:22:41.791Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1107: the quiet re-check (only) and the SQL port candidates (sqlPort) in CLI, MCP and Code Mode, read-only"
+    },
+    {
+      "at": "2026-12-13T16:22:41.791Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T16:22:41.791Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T16:22:41.791Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T16:22:41.791Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T16:22:41.791Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T16:22:41.791Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bbrel-quiet-mcp\",\"thread\":null,\"backlog\":[\"BL-1107\"]}"
+    },
+    {
+      "at": "2026-12-13T16:22:47.766Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T16:22:55.634Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T16:43:20.954Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T16:43:36.554Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T17:04:41.825Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T17:04:49.636Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bbrel-quiet-mcp",
+    "thread": null,
+    "backlog": [
+      "BL-1107"
+    ]
+  }
+}

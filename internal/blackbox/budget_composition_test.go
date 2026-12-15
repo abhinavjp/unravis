@@ -472,7 +472,7 @@ func newCompRig(t *testing.T, opts compOpts) *compRig {
 
 	// sqlHost seams: fake discovery + source (no PDH object enumeration).
 	sqlSrc := newCompCounterSource(clk.now)
-	sqlPaths, _, _ := buildSQLHostTargets([]string{"SQLServer:"}, sqlHostCounters)
+	sqlPaths, _, _ := buildSQLHostTargets([]string{"SQLServer:"}, selectSQLHostCounters(Config{}))
 	for _, p := range sqlPaths {
 		sqlSrc.add(p, 5)
 	}
@@ -651,6 +651,23 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\Processor(_Total)\% Interrupt Time`, 0.5, 0)
 	s.addRate(`\Processor Information(_Total)\% Processor Utility`, 41, 0)
 	s.addRate(`\Processor Information(_Total)\% Processor Performance`, 93, 0)
+	// PK-COUNTERS: the per-processor counters (4 cores), the page file peak and Windows Time Service counters, and the
+	// APP_POOL_WAS counters of both pools plus _Total, so the composition gate measures the added counters too.
+	for _, c := range []string{"% Processor Time", "% DPC Time", "% Interrupt Time"} {
+		for _, inst := range []string{"0", "1", "2", "3"} {
+			s.addRate(`\Processor(`+inst+`)\`+c, 7, 0)
+		}
+	}
+	s.addRate(`\Processor(_Total)\% Processor Time`, 7, 0)
+	s.add(`\Paging File(_Total)\% Usage Peak`, 20)
+	s.add(`\Windows Time Service\Computed Time Offset`, 1500)
+	s.add(`\Windows Time Service\Clock Frequency Adjustment`, 300)
+	s.add(`\Windows Time Service\NTP Roundtrip Delay`, 900)
+	for _, pool := range []string{"PayrollPool", "OtherPool", "_Total"} {
+		for _, c := range appPoolWASCounters {
+			s.add(appPoolWASPrefix+pool+`)\`+c.counter, 3)
+		}
+	}
 }
 
 // compEventSource is a fake per-channel event query: one new record per call so

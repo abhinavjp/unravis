@@ -1398,8 +1398,8 @@ async function noteSavedConnection(added: Source[], connection: ConnectionInput,
   for (const source of added) registerSourceSaved(source, saved.id);
   if (connection.password && !saved.hasCredentials) sessionCredentialIds.add(saved.id);
 }
-export async function addSource(event: SubmitEvent) {
-  event.preventDefault();
+export async function addSource(event?: Event) {
+  event?.preventDefault();
   // A second submit while one add is running (a double click, Enter held down) must not add every database twice.
   if (sourceBusy) return;
   sourceError = ''; sourceSuccess = '';
@@ -1941,8 +1941,10 @@ export async function loadRequests(cursor: string, pageNumber: number) {
   try {
     const page = await api.requests(drillQuery(breakdownQuery ?? analysis.query), queryWide ? '' : selectedKey, cursor, requestController.signal, requestState, drillOverview?.order ?? '');
     if (run !== requestSequence) return;
-    requestPage = page;
-    requestRows = page.rows.slice(0, info?.limits.maxPageSize ?? 100);
+    // An empty page can come back with rows null (the demo's empty answer): that is no rows, not a script error on screen.
+    const rows = Array.isArray(page?.rows) ? page.rows : [];
+    requestPage = Array.isArray(page?.rows) ? page : { ...page, rows };
+    requestRows = rows.slice(0, info?.limits.maxPageSize ?? 100);
     requestPageNumber = pageNumber;
   } catch (cause) {
     if (run === requestSequence && !(cause instanceof DOMException && cause.name === 'AbortError')) requestError = message(cause);

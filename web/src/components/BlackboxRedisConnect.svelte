@@ -231,7 +231,7 @@
   <div class="field">
     <label for={id}>{label}</label>
     <div class="pwrow">
-      <input {id} type={reveal ? 'text' : 'password'} {value} {placeholder} autocomplete="off" spellcheck={false} aria-describedby={hint ? `${id}-h` : undefined} oninput={(e) => set(e.currentTarget.value)} />
+      <input {id} type={reveal ? 'text' : 'password'} {value} {placeholder} name={`db-cred-${id}`} autocomplete="new-password" spellcheck={false} aria-describedby={hint ? `${id}-h` : undefined} oninput={(e) => set(e.currentTarget.value)} />
       <button type="button" class="quiet-button" aria-pressed={reveal} aria-controls={id} onclick={toggle}>{T.showPassword}</button>
     </div>
     {#if hint}<p class="hint" id="{id}-h">{@render ticks(hint)}</p>{/if}

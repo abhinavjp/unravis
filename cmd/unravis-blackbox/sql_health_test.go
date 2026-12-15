@@ -243,6 +243,8 @@ func TestAnswerFailSQLReason(t *testing.T) {
 // TestMain removes the real waiting of the post-start health check from every test in this package.
 func TestMain(m *testing.M) {
 	sqlHealthSleep = func(time.Duration) {}
+	// keep every test off the real machine settings copy (%ProgramData%\Unravis Blackbox\this-pc.json)
+	blackbox.PublicConfigDir = func() string { return "" }
 	os.Exit(m.Run())
 }
 

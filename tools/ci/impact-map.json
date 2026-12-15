@@ -30,6 +30,16 @@
  "reads": [
   {
    "paths": [
+    "MCP.md"
+   ],
+   "dirs": [
+    "internal/mcp"
+   ],
+   "web": false,
+   "why": "internal/mcp/guide_routing_test.go reads MCP.md (the tool count it states must equal the catalog)"
+  },
+  {
+   "paths": [
     "docs/mcp/CHANGELOG.md"
    ],
    "dirs": [
@@ -984,6 +994,9 @@
     "blackbox"
    ],
    "blackbox-status-sql.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-unread.spec.ts": [
     "blackbox"
    ],
    "servers-skip-copied.spec.ts": [

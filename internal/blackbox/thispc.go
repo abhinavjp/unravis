@@ -7,10 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -231,6 +232,18 @@ type ThisPC struct {
 	// NewHandoverPipe makes the one-shot private pipe for a typed login ("" nonce is never passed). Nil means the real one (Windows only).
 	// A test seam.
 	NewHandoverPipe func(nonce string, l HandoverLogin) (HandoverPipe, error)
+	// Audit is the Manager that writes the administrator history line for a skipped certificate check (AuditLocalCertSkip). Nil means
+	// the line cannot be written here: AuditLocalCertSkip then fails and the server falls back to the app-side log event.
+	Audit *Manager
+}
+
+// AuditLocalCertSkip records, in the recorder's administrator history, that the certificate check was skipped for a database on this PC.
+// It delegates to Manager.AuditLocalCertSkip; the detail is the kind, the address and the mode alone.
+func (p *ThisPC) AuditLocalCertSkip(kind, address, mode string) error {
+	if p == nil || p.Audit == nil {
+		return errLocalCertSkip
+	}
+	return p.Audit.AuditLocalCertSkip(kind, address, mode)
 }
 
 // HelperArgs are the command line of one call. The settings travel in a file
@@ -972,10 +985,11 @@ func ScanThisPC(svc ServiceControl, env Env, load func(path string) (Config, err
 	return f, nil
 }
 
-// LocalURL is where the status page of a Blackbox on this PC answers.
+// LocalURL is where the status page of a Blackbox on this PC answers. A recorder bound to one address answers only there,
+// so the host comes from the bind address (ProbeHost); an empty or any-address bind answers on 127.0.0.1.
 func (f LocalFound) LocalURL() string {
 	if !f.Installed || f.Port == 0 {
 		return ""
 	}
-	return fmt.Sprintf("http://127.0.0.1:%d", f.Port)
+	return "http://" + net.JoinHostPort(ProbeHost(f.Bind), strconv.Itoa(f.Port))
 }

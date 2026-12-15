@@ -1,0 +1,125 @@
+package clioffline
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/blackbox"
+)
+
+var sqlRowsT0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+func TestSQLFiguresKeepOnlyTheBusiestWaitTypesOfOneSample(t *testing.T) {
+	var waits []bbsql.Waits
+	for i := 0; i < 60; i++ {
+		waits = append(waits, bbsql.Waits{WaitType: "W" + strconv.Itoa(i), DeltaMs: uint64(i + 1), DeltaTasks: 1})
+	}
+	f := SQLFigures(&blackbox.SQLSample{T: sqlRowsT0, Kind: "waits", Waits: waits})
+	if len(f) != 2*sqlMaxWaitLines {
+		t.Fatalf("%d figures, want %d", len(f), 2*sqlMaxWaitLines)
+	}
+	if _, ok := f["waits.W59.deltaMs"]; !ok {
+		t.Error("the busiest wait type is missing")
+	}
+	if _, ok := f["waits.W0.deltaMs"]; ok {
+		t.Error("the quietest wait type was kept")
+	}
+}
+
+func TestSQLFiguresNeverInventAReading(t *testing.T) {
+	for _, s := range []blackbox.SQLSample{
+		{T: sqlRowsT0, Kind: "waits"},      // no rows: ambiguous, left missing
+		{T: sqlRowsT0, Kind: "schedulers"}, // no payload
+		{T: sqlRowsT0, Kind: "tempdb"},
+		{T: sqlRowsT0, Kind: "filestats"},
+		{T: sqlRowsT0, Kind: "ag"},
+	} {
+		if f := SQLFigures(&s); len(f) != 0 {
+			t.Errorf("%s: %v", s.Kind, f)
+		}
+	}
+	// A cut sample gives no blocked count and no not-granted count: the dropped rows are the small groups.
+	f := SQLFigures(&blackbox.SQLSample{T: sqlRowsT0, Kind: "waiting", Truncated: true, Waiting: []bbsql.Waiting{{WaitType: "LCK_M_S", Tasks: 2, Blocked: 1}}})
+	if _, ok := f["waiting.blocked"]; ok || f["waiting.tasks"] != 2 {
+		t.Errorf("cut waiting sample: %v", f)
+	}
+	f = SQLFigures(&blackbox.SQLSample{T: sqlRowsT0, Kind: "locks", Truncated: true, Locks: []bbsql.LockCount{{DB: 1, Type: "KEY", Status: "WAIT", Count: 1}}})
+	if _, ok := f["locks.notGranted"]; ok || f["locks.total"] != 1 {
+		t.Errorf("cut locks sample: %v", f)
+	}
+}
+
+func TestSQLRowBuilderCollapsesRepeatedEventsAndTheLargerDurationWins(t *testing.T) {
+	ev := func(ms uint64) blackbox.SQLSample {
+		return blackbox.SQLSample{T: sqlRowsT0.Add(time.Minute), Kind: "health", Health: []bbsql.HealthEvent{{Kind: bbsql.HealthLongWait, T: sqlRowsT0.Add(30 * time.Second), Ms: ms}}}
+	}
+	b := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{SQLHealthGroup})
+	b.Add([]blackbox.SQLSample{ev(18000)})
+	b.Add([]blackbox.SQLSample{ev(21000), ev(5000)})
+	rows := b.Health()
+	if len(rows) != 1 || rows[0].Figures["longWaitMaxMs"] != 21000 || rows[0].Figures["longWaits"] != 1 {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+func TestSQLGroupNamesAreTheThreeOfTheChart(t *testing.T) {
+	for _, g := range []string{"sqlDmv", "sqlDmv.health", "sqlDmv.qhash"} {
+		if !IsSQLGroup(g) {
+			t.Errorf("%s", g)
+		}
+	}
+	for _, g := range blackbox.SQLExtraSelectors() { // the sub-selectors of the SQL extras (GAP-10)
+		if !IsSQLGroup(g) || !strings.Contains(strings.Join(OpsGroupNames(), ","), g) {
+			t.Errorf("%s is not a SQL group", g)
+		}
+	}
+	for _, g := range []string{"", "sqlHost", "sqlDmv.", "sqlDmv.other", "SQLDMV", "sqlDmv.mem", "memory"} {
+		if IsSQLGroup(g) {
+			t.Errorf("%q must not be a SQL group", g)
+		}
+	}
+	if all := strings.Join(OpsGroupNames(), ","); !strings.Contains(all, "sqlDmv.health") || !strings.Contains(all, "cpu") {
+		t.Errorf("%s", all)
+	}
+}
+
+// The ops reader gives the head blockers and maintenance requests of bb:requests as the sqlDmv.blocking row and the database options of
+// bb:factsdb as the sqlDmv.dbOptions row, only when those groups are asked for; the plain sqlDmv row keeps its own figures only.
+func TestSQLRowsBlockingAndDBOptions(t *testing.T) {
+	sid, hash, pct := uint32(52), "0x00AB00CD00EF0011", 10.0
+	samples := []blackbox.SQLSample{
+		{T: sqlRowsT0, Kind: "requests", Requests: []bbsql.Requests{
+			{WaitType: "LCK_M_X", Tasks: 2, Blocked: 2, HeadBlockers: 1, MaxBlockMs: 700, HeadSessionID: &sid, HeadQueryHash: &hash},
+			{WaitType: "BACKUPIO", Tasks: 1, MaintOps: 1, MaintMaxPct: &pct},
+		}},
+		{T: sqlRowsT0, Kind: "factsdb", FactsDB: []bbsql.FactsDB{{DatabaseID: 5, Recovery: 1, PageVerify: 2, QueryStore: 1, AutoCreate: 1, AutoUpdate: 1}}},
+	}
+	rows := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{SQLGroup, "sqlDmv.blocking", "sqlDmv.dbOptions"}).Add(samples)
+	by := map[string]map[string]float64{}
+	for _, r := range rows {
+		by[r.Group] = r.Figures
+	}
+	if by["sqlDmv.blocking"]["headBlocker.s52_"+hash+".maxBlockMs"] != 700 || by["sqlDmv.blocking"]["maint.ops"] != 1 || by["sqlDmv.blocking"]["maint.maxPct"] != 10 {
+		t.Errorf("blocking row = %v", by["sqlDmv.blocking"])
+	}
+	if by["sqlDmv.dbOptions"]["factsDb.queryStoreOn"] != 1 || by["sqlDmv.dbOptions"]["factsDb.db5.queryStore"] != 1 {
+		t.Errorf("dbOptions row = %v", by["sqlDmv.dbOptions"])
+	}
+	for k := range by[SQLGroup] {
+		if blackbox.SQLExtraSelectorOf(k) != "" {
+			t.Errorf("the plain row holds the extra figure %s", k)
+		}
+	}
+	if by[SQLGroup]["requests.tasks"] != 3 {
+		t.Errorf("plain row = %v", by[SQLGroup])
+	}
+	plain := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{SQLGroup}).Add(samples)
+	for _, r := range plain {
+		if r.Group != SQLGroup {
+			t.Errorf("a plain read gave the row %s", r.Group)
+		}
+	}
+}

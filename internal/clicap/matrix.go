@@ -76,6 +76,19 @@ var matrix = []Row{
 	// stalls, episodes, volleys, onset minutes, quiet-gap bands, step change). Like sources.show it has no tool column: it is outside the ten tools
 	// a host grant reaches, and the person's own command line only. A host grant and an automation profile never reach it.
 	{Op: "audit.patterns", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-19, GAP-20, GAP-21 (BL-951, BL-1057, BL-1058): the day and hour views (the dashboard's own GET /api/daily, /api/hourgrid and
+	// /api/endpoint-daily), the operation table (the rollups of the cached comparison) and the stall minutes (the activity route, counted in Go) run
+	// the MCP tools audit_get_daily, audit_get_hourgrid, audit_get_endpoint_daily, audit_get_operations and audit_get_stall_minutes on the owner's
+	// bridge. Like patterns they have no tool column: outside the ten tools a host grant reaches, the person's own command line only.
+	{Op: "audit.daily", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "audit.hourgrid", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "audit.endpointdaily", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "audit.operations", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "audit.stallminutes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-08 (BL-610): 'unravis call trace' runs the MCP tool audit_get_call_trace on the owner's bridge (the dashboard's own POST /api/call-trace and
+	// POST /api/cases/{id}/call-trace). Read only, and the person's own command line only: it opens a case, so a host grant and an automation profile
+	// never reach it.
+	{Op: "call.trace", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-12 (BL-951): 'unravis sources show' and 'unravis sources coverage' run the MCP tool audit_get_source_coverage on the owner's bridge (the
 	// dashboard's own source routes). Read only, and the person's own command line only: a host grant and an automation profile never reach them.
 	{Op: "sources.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -92,6 +105,26 @@ var matrix = []Row{
 	{Op: "sources.aireadable.list", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-07 (BL-612, BL-953): 'unravis cases lanes' runs the MCP tool cases_lanes on the owner's bridge (the dashboard's own POST /api/cases/{id}/tracing: the lanes of the
+	// Tracing paper with the plain reason a lane is empty). Read only, and the person's own command line only, like cases.list and cases.show.
+	{Op: "cases.lanes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-11 (BL-953): the bars of the Tracing paper, the verdicts of the Suspects rail and the cross-source timeline run the MCP tool cases_timeline on the owner's bridge
+	// (the dashboard's own /tracing, /suspects and /timeline routes). Read only, the person's own command line only, like cases.lanes.
+	{Op: "cases.tracing", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.suspects", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.timeline", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-24 and GAP-13 (BL-610): the Resource panel of a case (cases_resource) and the host map (hosts_list), read only, the person's own command line only.
+	{Op: "cases.resource", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "hosts.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-25 (BL-611): the Find on this PC scan (discover_scan), read only, the person's own command line only.
+	{Op: "sources.scan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-33 (BL-1063): the saved health runs of a case and the state of its file check run the MCP tool cases_health on the owner's bridge (the dashboard's own GET
+	// /api/cases/{id}/health and /verify). Read only, the person's own command line only, like cases.lanes.
+	{Op: "cases.health", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.verify", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-56 (BL-610 OPS-04): the last known update answer and a fresh look at the signed release feed run the tool update_status. Read only: no download, no install.
+	{Op: "update.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "update.check", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "app.status", Gui: NA, Human: Allow, Auto: Allow, MCP: Deny, Sandbox: Deny},
 	{Op: "app.start", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -139,8 +172,10 @@ var matrix = []Row{
 	{Op: "blackbox.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_coverage (RC R7): the same
-	{Op: "blackbox.doctor", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},   // blackbox_doctor: read-only this-PC dependency check
+	{Op: "blackbox.diagnostics", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_diagnostics (GAP-23): the same
+	{Op: "blackbox.facts", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},       // blackbox_get_facts: the same
+	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_coverage (RC R7): the same
+	{Op: "blackbox.doctor", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},      // blackbox_doctor: read-only this-PC dependency check
 	// BBCK-7: what the recorder can record (blackbox_list_items), what the Blackbox on this PC records for one area (blackbox_get_record) and
 	// what a change would do (blackbox_set_record, which only plans). The same way: the person's own command line runs the tool code on the
 	// owner's bridge; a host grant and an automation profile never reach them. Saving the change is blackbox.record.set, a window-only write
@@ -170,6 +205,18 @@ var matrix = []Row{
 	{Op: "servers.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "servers.browse", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "servers.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// GAP-37 (BL-834): the Test of one saved server and the check of the Servers audit chain run the tool servers_check, the same way.
+	{Op: "servers.test", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.audit.verify", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-955 (GAP-28): the pull of a saved folder from a server, and the three steps around it (list the pulls, read one, stop one). A pull
+	// copies files onto this PC, so these are the command line only (anything that can run it as the person, a shell agent included, can use it; an AI host reached through MCP or Code Mode cannot): dry run by default, --yes to act, and the dashboard route
+	// writes one audit line for each write with the actor "cli". A host grant, an automation profile, the MCP and Code Mode never reach them;
+	// they have no tool and no Code Mode function. The plan-only twin for an AI tool is servers_plan (it says what a pull would take and the
+	// limits, and starts nothing). The four run on the dashboard handler in this process (clisrv.InternalCall), never on the MCP bridge.
+	{Op: "servers.pull", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.pulls", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.pull.status", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.pull.discard", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// Every Blackbox write, secret and wizard route of the web app, each its own row, closed to everything but the app window.
 	{Op: "blackbox.add", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.test", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},

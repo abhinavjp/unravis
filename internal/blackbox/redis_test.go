@@ -29,6 +29,7 @@ type redisFake struct {
 	unknown  map[string]bool // commands answered with -ERR unknown command
 	noperm   map[string]bool // commands answered with -NOPERM
 	delay    time.Duration   // every answer after PING waits this long
+	info     string          // the INFO answer; "" = fakeInfo
 }
 
 func redisBulk(s string) string { return fmt.Sprintf("$%d\r\n%s\r\n", len(s), s) }
@@ -124,7 +125,11 @@ func (f *redisFake) serve(c net.Conn) {
 		case cmd == "PING":
 			resp = "+PONG\r\n"
 		case cmd == "INFO" && len(args) == 1:
-			resp = redisBulk(fakeInfo)
+			info := fakeInfo
+			if f.info != "" {
+				info = f.info
+			}
+			resp = redisBulk(info)
 		case cmd == "INFO" && len(args) == 2 && args[1] == "commandstats":
 			resp = redisBulk(fakeCmdstats)
 		case cmd == "SLOWLOG":
@@ -599,5 +604,26 @@ func TestRedisGroupReadOnlyUserNoPermReported(t *testing.T) {
 	s := collectN(t, g, 1)[0]
 	if s.State != RedisOK || s.Numbers["connected_clients"] != 7 {
 		t.Fatalf("a user that may not run CLIENT must still collect: %+v", s)
+	}
+}
+
+// WO05-F02: a connect whose PING is denied still works (INFO decides), so the backoff of the outage before it ends there,
+// as it does after a PING that answers.
+func TestRedisPingDeniedEndsTheEarlierBackoff(t *testing.T) {
+	f := newRedisFake(t)
+	f.noperm["PING"] = true
+	cfg := redisTestConfig(t, RedisProfileStandard)
+	g := &redisGroup{cfg: cfg, dir: RedisDataDir(cfg.Folder), lastExtra: map[string]time.Time{},
+		unsupported: map[string]bool{}, denied: map[string]bool{}, slowAfter: -1}
+	defer func() { _ = g.Close() }()
+	g.backoff, g.holdState = redisBackoffMax, RedisDown // an earlier outage that had doubled up to the cap
+	if state := g.connect(time.Now().Add(redisBudget)); state != RedisOK {
+		t.Fatalf("connect = %s, want ok", state)
+	}
+	if g.backoff != 0 || g.holdState != "" {
+		t.Fatalf("after a good connect: backoff %v, hold %q; want 0 and none", g.backoff, g.holdState)
+	}
+	if g.hold(RedisDown); g.backoff != redisBackoff0 {
+		t.Errorf("the next outage starts at %v, want %v", g.backoff, redisBackoff0)
 	}
 }

@@ -132,3 +132,24 @@ func TestDiagnoseStoppedOnPurpose(t *testing.T) {
 		t.Fatalf("%+v", rep)
 	}
 }
+
+// WO04-F02: with several over-budget reasons and no widen line, the self-throttle finding named a reason picked by map
+// order, so the same log could read "too much CPU" on one look and "too much memory" on the next.
+func TestDiagnoseSelfThrottleNamesTheCommonestReasonEveryTime(t *testing.T) {
+	log := dline(9*time.Minute, "budget window=over reason=heap cpu=0.5 heapMB=70.0 privateMB=60.0") +
+		dline(7*time.Minute, "budget window=over reason=cpu cpu=2.1 heapMB=12.0 privateMB=60.0") +
+		dline(6*time.Minute, "budget window=over reason=cpu cpu=2.3 heapMB=12.0 privateMB=60.0") +
+		dline(5*time.Minute, "beat rounds=60 avg=120 max=300 lagmax=20 missed=0 errs=0 hkmax=10 appendmax=8 suppressed=0 slow=- interval=5 effective=5 optionalInterval=30 free=40.0")
+	for i := 0; i < 64; i++ {
+		rep := DiagnoseLate(log, dn, 5)
+		var detail string
+		for _, f := range rep.Findings {
+			if f.Code == "self-throttle" {
+				detail = f.Detail
+			}
+		}
+		if !strings.Contains(detail, "because it used too much CPU") {
+			t.Fatalf("look %d: the self-throttle finding does not name the commonest reason (cpu): %q", i, detail)
+		}
+	}
+}

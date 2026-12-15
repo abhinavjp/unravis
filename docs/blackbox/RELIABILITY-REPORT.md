@@ -32,6 +32,8 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 8. **Hosted gaps closed:** run [49102918536](https://github.com/abhinavjp/unravis/actions/runs/49102918536): R05b (Next line), R07 (not-installed plus install hint) and R14 (setup-sql named) pass and are must-pass now.
 9. **Independent reviews of the new work:** an Opus security review of the elevation seam (a test-only build tag, not compiled by any release path; no HIGH or MEDIUM) and a fresh Sonnet review of the doctor change and scenarios (2 HIGH and 4 MEDIUM, all fixed before merge). Reviewers' LOW notes: the seam's mutex only guards writes (the value is set before the server starts); a declined prompt never fires the waiting-for-Windows observer, so R24 cannot prove that screen state clears.
 
+10. **Round 2 (13 Dec), each slice merged on a green gate with its own hosted proof where the harness can show it:** [#992](https://github.com/abhinavjp/unravis/pull/992) the three red doctor e2e specs on develop (BBDOC-3 stub race, BBDOC-5, BBDOC-14; full nightly e2e run 49124448752 green), [#989](https://github.com/abhinavjp/unravis/pull/989) service deleted while running is flagged (R07b, run 49126444651), [#990](https://github.com/abhinavjp/unravis/pull/990) the installer uninstall takes back the SQL service launch ACEs (R17 no leftover ACE; Opus security review, two rounds), [#997](https://github.com/abhinavjp/unravis/pull/997) status and doctor say when and why a recorder stopped (R05b, run 49132055455), [#996](https://github.com/abhinavjp/unravis/pull/996) doctor names a damaged settings file and warns on fallback settings (R04, run 49132851929), [#998](https://github.com/abhinavjp/unravis/pull/998) quiet re-check and SQL port candidates in CLI, MCP and Code Mode, [#999](https://github.com/abhinavjp/unravis/pull/999) the harness is a release check. Each slice had one independent Sonnet review (Opus for the ACL and file-removing code); findings were fixed or listed in the PR.
+
 ## 3. UNVERIFIED (not run; do not assume)
 
 - **A real UAC prompt.** The hosted harness replaces the prompt with an approval stub; the real Windows consent dialog, a person clicking Yes or No, and the elevated process it starts were not exercised. (Declined and approved paths are proved against the stub only.)
@@ -41,7 +43,7 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 - The elevated doctor on a real clean install (the harness ran its building blocks and the fix handler, not the whole elevated check).
 - A real dead network share or a hung Windows service manager (timeouts are tested with fakes).
 - Whether a moved-in program keeps its SQL service account's read entries on a real machine after upgrade (unit-tested only).
-- Uninstall does not take back the SQL service account's read entries (BL-1105; the setup package cannot name the grant type).
+- The full installer uninstall on a VM: the shared revoke is proven by R17 (no leftover ACE), the installer wiring only by `internal/setup` tests, because the runner has no installer binary (BL-1118).
 - The doctor doors against a real installed recorder through the running app (tests use fakes; the doctor itself ran on the real recorder).
 - Clock jumps and a folder whose permissions change while recording.
 - Remote servers: nothing was run on any server; the Salt verb `blackbox.doctor` is not built. UK-01 and every other server were never touched.
@@ -51,15 +53,15 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 
 | Gap | Catalogue | State |
 |---|---|---|
-| A service marked for deletion while still running is not flagged (Windows keeps it until it stops) | FM-014 | Open. R07 now proves the case after the service is gone. |
-| After a clean stop the recorder stays off until a person starts it; status now says how, but there is no alert | FM-013 | Open by design; BL-1103 follows up |
+| A service deleted while it was running is flagged only on the hosted VM, not on a real machine | FM-014 | Fixed in [#989](https://github.com/abhinavjp/unravis/pull/989): Windows reads it as Disabled while still Running (or fails with 1072); status, doctor and `sc qc` flag it; R07b passes in hosted run 49126444651. |
+| After a clean stop the recorder stays off until a person starts it; there is no alert and no automatic restart | FM-013 | Decided: no watchdog. [#997](https://github.com/abhinavjp/unravis/pull/997): status and doctor say when and why it stopped (R05b, hosted run 49132055455). BL-1103 stays open for an alert. |
 | SQL reader turns itself off for good after 10 connect failures (no automatic re-arm) | FM-007 | The enable-sql sentence is right (R14 passes); the reader retry part is BL-1104 |
 | install-sql / enable-sql / remove-sql refusal wording | FM-003, FM-009 | Fixed in rc.90 (PR 941), R12 and R13 prove it; not touched here |
-| No release check installs the SQL service for real | FM-046 | BL-1102 makes the harness a release check once the shard-timeout problem is solved |
+| No release check installs the SQL service for real | FM-046 | [#999](https://github.com/abhinavjp/unravis/pull/999): Promote-Develop and Release now require the hosted harness to have passed for the exact tree (fails closed). Not yet run by a real promote; an installed SQL service on the VM is still not covered. |
 | Windows CI shards that hold `internal/setup` and `internal/blackbox` hit the 8-minute job limit and are cancelled | CI | Reported to the CI owner; shard balance, not a test failure |
 | The web shows the `settings-fallback` and repair notes with a generic title | UI | BL-1101 and a label item, both need the prototype pipeline |
-| Doctor does not report "running on last-known-good settings" | doctor | BL-1104 |
-| Doctor quiet re-check and SQL port candidates are not exposed to the CLI, MCP or Code Mode (only the plan is) | doors | BL-1107 stays open |
+| Doctor on fallback settings | doctor | Fixed in [#996](https://github.com/abhinavjp/unravis/pull/996): the settings check names a damaged file, and the recording check warns `settings-fallback` after the file is repaired while the recorder still runs on the copy (R04, hosted run 49132851929). Web words for it are still generic. |
+| Doctor quiet re-check and SQL port candidates were not in the CLI, MCP or Code Mode | doors | Fixed in [#998](https://github.com/abhinavjp/unravis/pull/998) (`only`, `sqlPort`; CLI `--only`). The app route `only` wiring and a live read are not done, so BL-1107 stays unticked. |
 | A declined prompt does not clear the app's "waiting for Windows" state in a way the harness can prove | UI | The harness decline path returns before the observer fires; needs a real-prompt test |
 | BL-1111 and BL-1112 carry hosted proof but are not ticked: the feature-group gate blocks ticking while the blackbox-reliability group is partly merged (BL-1102 to BL-1106 open) | process | Tick when the group completes |
 
@@ -67,8 +69,8 @@ This report says only what was run. Every claim has a link or a test name. Anyth
 
 - Earlier slices (928 to 939, 943, 945, 950, 955, 960, 977) are merged into `develop`; this report's section 1 lists them.
 - Merged on 13 Dec: [978](https://github.com/abhinavjp/unravis/pull/978) (hosted proof of the consent-run fixes and the stopped-and-disabled doctor fix) and [979](https://github.com/abhinavjp/unravis/pull/979) (status Next line; R05b, R07, R14 must-pass). [980](https://github.com/abhinavjp/unravis/pull/980) (the doctor plan in the CLI, MCP and Code Mode doors; BL-1107 stays open for the quiet re-check and SQL port candidates).
-- The hosted harness now has scenarios R00 to R27; the expectation list (`tools/blackbox-reliability/expectations.json`) has no known gap left for R05b, R07, R14 or R20 to R27. R09 is skipped by design (no SQL Server on the runner). The `local/*` checks on every PR fail on the runner's Go toolchain mismatch (needs go 1.27.5, found 1.27.4); they are not caused by these PRs.
-- Not touched on purpose: rc.90 files and the R13 expectations (the rc.90 thread owns them), the SQL grant by the person's own Windows login (parked), and the protected SQL refusal wording.
+- The hosted harness now has 29 results (R00 to R27 plus R04b and R07b); every one passes or is skipped by design in the latest hosted runs (49126444651, 49132055455, 49132851929): the expectation list (`tools/blackbox-reliability/expectations.json`) has no known gap left for R04, R05b, R07, R07b, R14 or R20 to R27. R09 is skipped by design (no SQL Server on the runner). The `local/*` checks on every PR fail on the runner's Go toolchain mismatch (needs go 1.27.5, found 1.27.4); they are not caused by these PRs.
+- Not touched on purpose: rc.90 files and the R13 expectations (the rc.90 thread owns them), the SQL grant by the person's own Windows login (parked), and the protected SQL refusal wording. The owner verified the doctor in the UI, CLI, MCP and Code Mode on 13 Dec 2026 18:39 UTC (message cmsg_0154i2a1DFEjyop1DCimMhQMWBXs3Ew6LPLY858AwZmp2J); parked after rc.91 (not built, listed in docs/BACKLOG.md): the SQL grant copy-script wording, Ask-Windows-then-run for mongo.status, redis.info and install-recorder, the BL-1110 status prototype re-baseline (due 19 Dec 2026), the Salt doctor verb, and the web words for the new doctor reasons. The DoctorOnly app-route wiring was merged as PR 1017 on 13 Dec 2026 (BL-1107 and BL-1117 stay unticked).
 
 ## 6. How to reproduce the proof
 

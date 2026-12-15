@@ -848,6 +848,10 @@ type Fakes struct {
 	ProbeErr error
 	// SQLGranted records every GrantSQLLaunchAccess call ("exe config sid").
 	SQLGranted []string
+	// SQLRevoked records every RevokeSQLLaunchAccess call ("exe config sid") (BL-1105).
+	SQLRevoked []string
+	// OnSQLRevoke, when set, runs at the start of each RevokeSQLLaunchAccess call (BL-1105 order checks).
+	OnSQLRevoke func()
 	// LaterDeleted lists files DeleteLater was asked to remove.
 	LaterDeleted []string
 	// AskQuitCalls counts the calls of the AskQuit that UseAskQuit installs; AskQuitErr is what it returns (nil: success).
@@ -893,6 +897,13 @@ func NewFakeSystem(version string) (*System, *Fakes) {
 		GrantSQLLaunchAccess: func(exePath, configPath, sid string) error {
 			f.SQLGranted = append(f.SQLGranted, exePath+" "+configPath+" "+sid)
 			return faults.check("sql.GrantLaunchAccess")
+		},
+		RevokeSQLLaunchAccess: func(exePath, configPath, sid string) error {
+			if f.OnSQLRevoke != nil {
+				f.OnSQLRevoke()
+			}
+			f.SQLRevoked = append(f.SQLRevoked, exePath+" "+configPath+" "+sid)
+			return faults.check("sql.RevokeLaunchAccess")
 		},
 		RunVersion: func(exe string) (string, error) {
 			if err := faults.check("run.Version"); err != nil {

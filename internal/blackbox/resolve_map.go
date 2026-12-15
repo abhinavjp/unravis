@@ -3,7 +3,6 @@ package blackbox
 import (
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -61,12 +60,10 @@ type instBinding struct {
 	gen   uint64
 }
 
-// mapBindState is the per-resolver mapping binding/backoff state (W4-01). The
-// Resolver struct itself lives in resolve.go, which this wave does not modify,
-// so the binding state is kept in a side table keyed by *Resolver. Every access
-// happens under Resolver.mu (resolveLocked / the public locked wrappers), so no
-// extra lock is needed. Entries live for the life of the resolver (one per
-// recorder run).
+// mapBindState is the per-resolver mapping binding/backoff state (W4-01). It is
+// held by the Resolver itself (Resolver.bind) and every access happens under
+// Resolver.mu (resolveLocked / the public locked wrappers), so no extra lock is
+// needed. It lives exactly as long as its resolver (one per recorder run).
 type mapBindState struct {
 	inst      map[string]instBinding // instance name -> confirmed identity
 	instNext  time.Time              // earliest retry after a failed enumeration
@@ -83,17 +80,14 @@ type mapBindState struct {
 	instUnmappedNext time.Time // earliest retry for an unmapped w3wp.exe
 }
 
-var mapBindStates sync.Map // *Resolver -> *mapBindState
-
 // bindState returns (creating once) the mapping binding state for r. Callers
-// must hold r.mu.
+// must hold r.mu. The state is a field of the resolver, not an entry in a
+// process-wide table, so a resolver that is done with is freed with its state.
 func (r *Resolver) bindState() *mapBindState {
-	if v, ok := mapBindStates.Load(r); ok {
-		return v.(*mapBindState)
+	if r.bind == nil {
+		r.bind = &mapBindState{inst: make(map[string]instBinding), status: make(map[string]string)}
 	}
-	s := &mapBindState{inst: make(map[string]instBinding), status: make(map[string]string)}
-	actual, _ := mapBindStates.LoadOrStore(r, s)
-	return actual.(*mapBindState)
+	return r.bind
 }
 
 // mapRetryMax caps the enumeration retry backoff (W4-01).

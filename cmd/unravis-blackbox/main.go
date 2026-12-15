@@ -813,9 +813,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return ans.ok("The settings are valid. Nothing was changed.", map[string]any{"valid": true, "collectors": cfg.CollectorStates()})
 	case "sql-status":
-		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
+		cfg, err := blackbox.LoadConfigForRead(paths.ConfigPath)
 		if err != nil {
-			return ans.fail(err)
+			return ans.fail(readConfigError(err))
 		}
 		st, serr := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
 		run, facts := blackbox.ReadSQLStatusFacts(cfg.Folder, d.now()) // the public file first, then the runner's own file
@@ -845,8 +845,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if *onlyChecks != "" {
 			only, perr := parseDoctorOnly(*onlyChecks)
 			if perr != nil {
-				_, _ = fmt.Fprintf(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", perr)
-				return 2
+				_, _ = fmt.Fprintf(stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", perr)
+				return exitUsage
 			}
 			return runDoctorOnly(paths.ConfigPath, d, ans, only)
 		}
@@ -860,9 +860,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	case "mongo-status":
 		return runMongoStatus(paths.ConfigPath, d, ans)
 	case "config-show":
-		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
+		cfg, err := blackbox.LoadConfigForRead(paths.ConfigPath)
 		if err != nil {
-			return ans.fail(err)
+			return ans.fail(readConfigError(err))
 		}
 		states := cfg.CollectorStates()
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})

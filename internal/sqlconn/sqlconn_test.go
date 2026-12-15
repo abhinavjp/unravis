@@ -60,6 +60,17 @@ func TestSplitServer(t *testing.T) {
 		{"db1,abc", "", 0, false},
 		{"a b", "", 0, false},
 		{"server=x;password=y", "", 0, false},
+		// WO20-F04: bracketed IPv6 with either separator; a bracket anywhere else is not part of a name.
+		{"[::1]", "::1", 0, true},
+		{"[::1],1500", "::1", 1500, true},
+		{"[::1]:1500", "::1", 1500, true},
+		{"[fe80::5] , 1500", "fe80::5", 1500, true},
+		{"fe80::5,1500", "fe80::5", 1500, true},
+		{"fe80::5", "fe80::5", 0, true},
+		{"[::1]x", "", 0, false},
+		{"[::1", "", 0, false},
+		{"db1]", "", 0, false},
+		{"[::1]:99999", "", 0, false},
 	}
 	for _, c := range cases {
 		host, port, ok := SplitServer(c.in)

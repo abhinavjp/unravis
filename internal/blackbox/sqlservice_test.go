@@ -1573,6 +1573,101 @@ func TestRemoveSQLRevokesLaunchGrants(t *testing.T) {
 	}
 }
 
+// stringRevokeSQLEnv wraps fakeSQLEnv and implements the exported string-typed
+// SQLLaunchRevoker interface (BL-1105), verifying that revokeSQLLaunch prefers
+// it over the legacy unexported sqlLaunchRevoker path.
+type stringRevokeSQLEnv struct {
+	*fakeSQLEnv
+	stringCalls []string
+	missingOK   bool
+}
+
+func (e *stringRevokeSQLEnv) RevokeSQLLaunchAccess(exePath, configPath, sid string) error {
+	e.stringCalls = append(e.stringCalls, exePath+"|"+configPath+"|"+sid)
+	var grants []sqlLaunchGrant
+	var err error
+	if configPath == "" {
+		grants, err = sqlProgramLaunchGrants(exePath, sid)
+	} else {
+		grants, err = sqlLaunchGrants(exePath, configPath, sid)
+	}
+	if err != nil {
+		return err
+	}
+	for _, gr := range grants {
+		if e.missingOK {
+			if _, serr := os.Stat(gr.Path); os.IsNotExist(serr) {
+				continue
+			}
+		}
+		kept, _ := aceGrantKept(e.acl(gr.Path), gr.ACE)
+		e.setACL(gr.Path, kept)
+	}
+	return nil
+}
+
+// BL-1105: RemoveSQL prefers the exported string-typed SQLLaunchRevoker
+// interface, removes only the planned explicit ALLOW entries, leaves DENY and
+// other principals intact, is idempotent when run twice, and treats missing
+// files/folders as done.
+func TestRemoveSQLRevokesLaunchGrantsStringInterfaceBL1105(t *testing.T) {
+	g := newSQLRig(t)
+	senv := &stringRevokeSQLEnv{fakeSQLEnv: g.env, missingOK: true}
+	g.m.Env = senv
+
+	sid, err := sqlServiceSID(SQLServiceName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, config := exeOfInstall(g), g.configPath()
+	const unrelated = "S-1-5-32-545"
+	g.env.setACL(exe, append(g.env.acl(exe),
+		fileACE{Type: 0x0, Flags: aceFlagsNone, Mask: maskCfg, Trustee: unrelated},
+		fileACE{Type: 0x1, Flags: aceFlagsNone, Mask: maskExe, Trustee: sid})) // DENY must survive
+
+	if err := g.m.InstallSQL(g.cfg, config); err != nil {
+		t.Fatal(err)
+	}
+	if len(sqlGrantObjectsLeft(g.env, sid)) == 0 {
+		t.Fatal("the install granted nothing, so this test proves nothing")
+	}
+
+	if err := g.m.RemoveSQL(g.cfg, g.cfg.Name); err != nil {
+		t.Fatal(err)
+	}
+	if len(senv.stringCalls) != 1 {
+		t.Fatalf("expected revokeSQLLaunch to prefer string-typed SQLLaunchRevoker (1 call), got %v", senv.stringCalls)
+	}
+	if len(g.env.sqlRevoked) != 0 {
+		t.Fatalf("legacy RevokeSQLLaunchGrants should not be called when SQLLaunchRevoker is implemented, got %d calls", len(g.env.sqlRevoked))
+	}
+	if left := sqlGrantObjectsLeft(g.env, sid); len(left) != 0 {
+		for _, p := range left {
+			t.Errorf("%s still carries the SQL SID ALLOW entry after remove-sql: %v", p, g.env.acl(p))
+		}
+	}
+	if n := countTrustee(g.env.acl(exe), unrelated); n != 1 {
+		t.Errorf("the unrelated principal entry was disturbed (%d copies): %v", n, g.env.acl(exe))
+	}
+	if !hasACE(g.env.acl(exe), fileACE{Type: 0x1, Flags: aceFlagsNone, Mask: maskExe, Trustee: sid}) {
+		t.Errorf("the DENY entry for the SQL SID was removed: %v", g.env.acl(exe))
+	}
+
+	// Running revoke a second time is a no-op.
+	if err := RevokeSQLServiceAccountReads(senv, g.env.prog); err != nil {
+		t.Fatalf("second revoke failed: %v", err)
+	}
+	if !hasACE(g.env.acl(exe), fileACE{Type: 0x1, Flags: aceFlagsNone, Mask: maskExe, Trustee: sid}) {
+		t.Errorf("second revoke removed the DENY entry: %v", g.env.acl(exe))
+	}
+
+	// Missing program folder / exe / settings file is not an error.
+	missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+	if err := RevokeSQLServiceAccountReads(senv, missingDir); err != nil {
+		t.Fatalf("revoke on missing dir returned error: %v", err)
+	}
+}
+
 func exeOfInstall(g *sqlRig) string { return filepath.Join(g.env.prog, InstalledExeName) }
 
 // SEC-6: the grant plan is one list, decided in pure Go, that the install applies
@@ -2249,4 +2344,60 @@ func TestLocalVolumeTarget(t *testing.T) {
 			t.Errorf("localVolumeTarget(%q) = %v, want %v", target, got, want)
 		}
 	}
+}
+
+// WO06-F02: a failed install-sql leaves no SQL service, so remove-sql later finds nothing to remove and never revokes. The
+// launch entries the failed install added for the service account must therefore be taken back by the install's own undo.
+func TestInstallSQLUndoTakesBackTheLaunchGrant(t *testing.T) {
+	g := newSQLRig(t)
+	g.m.Svc = &createFailSvc{fakeSvc: g.svc, err: errors.New("access denied")}
+	if err := g.m.InstallSQL(g.cfg, g.configPath()); err == nil {
+		t.Fatal("install should fail")
+	}
+	if len(g.env.sqlGranted) != 1 {
+		t.Fatalf("the launch grant ran %d times, want 1", len(g.env.sqlGranted))
+	}
+	sid, err := sqlServiceSID(SQLServiceName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants, err := sqlLaunchGrants(filepath.Join(g.env.prog, InstalledExeName), g.configPath(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gr := range grants {
+		for _, a := range g.env.acl(gr.Path) {
+			if strings.EqualFold(a.Trustee, sid) {
+				t.Fatalf("%s still grants the SQL service account %#x after the failed install", gr.Path, a.Mask)
+			}
+		}
+	}
+}
+
+// failRevokeSQLEnv is a fakeSQLEnv whose launch-access revoke always fails.
+type failRevokeSQLEnv struct{ *fakeSQLEnv }
+
+func (e *failRevokeSQLEnv) RevokeSQLLaunchAccess(string, string, string) error {
+	return errors.New("revoke refused")
+}
+
+// When the undo cannot take the launch entries back, the failed install says so instead of leaving them silently.
+func TestInstallSQLUndoNamesALaunchGrantItCouldNotTakeBack(t *testing.T) {
+	g := newSQLRig(t)
+	g.m.Env = &failRevokeSQLEnv{fakeSQLEnv: g.env}
+	g.m.Svc = &createFailSvc{fakeSvc: g.svc, err: errors.New("access denied")}
+	var warns []SetupWarning
+	err := g.m.InstallSQL(g.cfg, g.configPath(), &warns)
+	if err == nil {
+		t.Fatal("install should fail")
+	}
+	if !strings.Contains(err.Error(), "could not be taken back") {
+		t.Errorf("the install error does not name the access left behind: %v", err)
+	}
+	for _, w := range warns {
+		if w.Code == "sql-launch-access-left" && strings.Contains(w.Text, "revoke refused") {
+			return
+		}
+	}
+	t.Fatalf("no warning names the launch access left behind: %+v", warns)
 }

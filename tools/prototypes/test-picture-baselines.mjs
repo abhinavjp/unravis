@@ -58,9 +58,18 @@ test('the screens with a measured anti-aliasing difference get their baseline, l
   assert.equal(pictureLimitFor('case').blocks, 2);
   // 'sql-server' is also the start of the SQL forms and the other guides, which keep the default.
   assert.equal(pictureLimitFor('sql-server-form-standard-the-13-windows-counters-and-the-7-a-70a4c1').blocks, 3);
-  assert.equal(pictureLimitFor('sql-server-form-use-a-saved-connection-server-name-authentic-251891').blocks, 2);
   assert.equal(pictureLimitFor('sql-server-guide-ask-a-sql-server-admin').blocks, 2);
   assert.equal(pictureLimitFor('gaps-extra').blocks, 2);
+});
+
+test('SQL "Use a saved connection" form: "(example)" label baseline of 11 blocks, other SQL screens unchanged', () => {
+  const prefix = 'sql-server-form-use-a-saved-connection-server-name-authentic';
+  for (const suffix of ['-b915cc', '-7be07c']) assert.equal(pictureLimitFor(prefix + suffix).blocks, 11);
+  assert.equal(judge(prefix + '-b915cc', 11), null);
+  assert.ok(judge(prefix + '-b915cc', 12));
+  assert.equal(pictureLimitFor(prefix + '-251891').blocks, 2, 'the other variant of the form keeps the default');
+  assert.equal(pictureLimitFor('sql-server-guide-give-the-login-access-ab12').blocks, 5);
+  assert.equal(pictureLimitFor('sql-server').blocks, 6);
 });
 
 test('a cover (sticky footer, open modal) is hidden on both sides, whichever side it sits on', () => {

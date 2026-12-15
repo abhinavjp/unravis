@@ -86,10 +86,13 @@ var (
 
 // serversLiveOp says that the operation asks a server itself (browse and plan), so its default --timeout is DefaultServersTimeout
 // (90 seconds, what the dashboard route allows) and not DefaultTimeout. servers.list reads the app's own list and keeps 30 seconds.
-func serversLiveOp(op string) bool { return op == "servers.browse" || op == "servers.plan" }
+// servers.pull is in it too: the dry run and the check before a start both plan against the server.
+func serversLiveOp(op string) bool {
+	return op == "servers.browse" || op == "servers.plan" || op == "servers.pull" || op == "servers.test" || op == "update.check"
+}
 
 func serversReadSpecs() []readSpec {
-	return []readSpec{serversListSpec, serversBrowseSpec, serversPlanSpec}
+	return []readSpec{serversListSpec, serversBrowseSpec, serversPlanSpec, serversTestSpec, serversAuditVerifySpec}
 }
 
 // srvBytes prints a size in the unit that fits, with at most one decimal (and the exact byte count under 1 KiB).
@@ -287,12 +290,13 @@ func serversPlanTable(w io.Writer, data json.RawMessage) error {
 func (st *state) serversCmd() *cobra.Command {
 	group := &cobra.Command{
 		Use:   "servers",
-		Short: "Saved servers: list them, browse a folder, plan a pull (read only)",
+		Short: "Saved servers: list them, browse a folder, plan a pull, pull its files to this PC (pull is a dry run unless --yes)",
 		Args:  cobra.NoArgs,
 		RunE:  func(c *cobra.Command, args []string) error { return st.groupHelp(c) },
 	}
 	for _, sp := range serversReadSpecs() {
 		group.AddCommand(sp.command(st))
 	}
+	group.AddCommand(st.serversPullCmds()...) // BL-955: pull, pulls, pull-status, pull-discard
 	return group
 }

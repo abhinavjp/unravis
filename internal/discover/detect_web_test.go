@@ -227,3 +227,32 @@ func TestWebProcessWithoutServiceIsGap(t *testing.T) {
 		t.Errorf("gaps = %+v, want one not-found gap", gaps)
 	}
 }
+
+// TestWebApacheQuotedWindowsPath covers httpd's quoting rules: a backslash in
+// a quoted word is kept unless it escapes the quote or another backslash, and
+// a single-quoted word is a word too. Before WO09-F01 every backslash in quotes
+// was dropped ("C:Apache24logsaccess.log") and single quotes stayed in the
+// path, so a valid CustomLog was reported as an unsafe path.
+func TestWebApacheQuotedWindowsPath(t *testing.T) {
+	for _, line := range []string{
+		`CustomLog "C:\Apache24\logs\access.log" combined`,
+		`CustomLog "C:\\Apache24\\logs\\access.log" combined`,
+		`CustomLog 'C:\Apache24\logs\access.log' combined`,
+		`CustomLog 'logs/access.log' combined`,
+	} {
+		e := fake.New()
+		e.Services.Items = []discover.Service{{Name: "Apache2.4", State: "running", BinaryDir: `C:\Apache24\bin`, Image: "httpd.exe"}}
+		conf := "ServerRoot \"C:/Apache24\"\n" + line + "\n"
+		e.FS.AddFile(`C:\Apache24\conf\httpd.conf`, int64(len(conf)), webModTime, []byte(conf))
+		seedLog(e, `C:\Apache24\logs\access.log`, loadFixture(t, "../importer/accesslog/testdata/apache_good.log"))
+
+		findings, gaps := discover.NewWeb().Detect(context.Background(), webTestEnv(e))
+		if len(gaps) != 0 || len(findings) != 1 {
+			t.Errorf("%s: findings %d gaps %+v, want one finding and no gap", line, len(findings), gaps)
+			continue
+		}
+		if got := findings[0].Paths(); len(got) != 1 || got[0] != `C:\Apache24\logs\access.log` {
+			t.Errorf("%s: paths = %q", line, got)
+		}
+	}
+}

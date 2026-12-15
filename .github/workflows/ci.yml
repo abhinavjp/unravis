@@ -940,7 +940,7 @@ jobs:
           echo "$packages"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -count=1 -timeout 8m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -count=1 -timeout 8m -coverprofile=go-linux.cover -json > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -1073,7 +1073,7 @@ jobs:
           echo "$packages"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -race -count=1 -timeout 8m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-race.json
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -race -count=1 -timeout 8m -json > go-race.json
           code=$?
           echo "go test -race exit code: $code"
           if [ ! -s go-race.json ]; then echo "::error::go test -race produced no JSON"; exit 1; fi

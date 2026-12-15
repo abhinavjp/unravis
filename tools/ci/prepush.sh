@@ -197,24 +197,47 @@ pp_end
 
 if [ "$PP_SCOPE" = scoped ] && [ "${#fails[@]}" -gt 0 ]; then pp_skip_rest "impact selection failed"; finish; fi
 if [ "$PP_SCOPE" = scoped ] && [ "$packages" = all ]; then packages="./..."; fi
-if [ "$PP_SCOPE" = scoped ] && [ "$(getv widen)" != true ]; then
-  pp_skip 4 "CI tools not selected by impact"
+# Cheap, and never skipped by --skip-tests or --skip-web (docs/ci/COMPLETENESS-GATES.md). Every question is printed as a FAIL.
+pp_begin 13
+if ! command -v node >/dev/null 2>&1; then warn "node is missing: the completeness gate did not run"
 else
-pp_begin 4
-bad_t=0
-# One pool instead of a serial loop (measured in docs/ci/INSTANT-BASELINE.md: 268 s serial on a tools-only change). Each command keeps its
-# weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. The memo is on (PREPUSH_MEMO=0 turns it off): it skips a command that passed before with byte-identical inputs (tools/instant/nodetests/memo.mjs; local only, CI always runs everything). PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
-node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
-  "node tools/factory/factory.mjs validate" "node tools/factory/matrix/check-matrix.mjs" "node tools/factory/factory.mjs ledger validate" \
-  "node --test tools/prototypes/test-attest.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/ci/no-real-dialogs.mjs" \
-  "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
-memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
-if [ "$bad_t" = 0 ]; then
-  node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet >"$tmp/t.out" 2>&1 || { bad_t=1; fail "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
+  node tools/completeness/check.mjs --mode pr --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then echo "ok: pr check"
+  elif [ "$rc" = 1 ]; then
+    while IFS= read -r line; do [ -z "$line" ] || fail "completeness: $line"; done <"$tmp/c.out"
+  else fail "completeness check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  node tools/completeness/check.mjs --check-baseline --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then echo "ok: baseline did not grow"
+  elif [ "$rc" = 1 ]; then
+    while IFS= read -r line; do [ -z "$line" ] || fail "completeness baseline: $line"; done <"$tmp/c.out"
+  else fail "completeness baseline check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # Every button is clicked (docs/ci/THREAD-GATE.md): no control without a hook and a click test, and the allow list may only shrink.
+  node tools/ci/check-button-coverage.mjs >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then echo "ok: every watched button is clicked or on the allow list"
+  elif [ "$rc" = 1 ]; then
+    while IFS= read -r line; do [ -z "$line" ] || fail "button coverage: $line"; done <"$tmp/c.out"
+  else fail "button coverage check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  node tools/ci/check-button-coverage.mjs --check-allow --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then echo "ok: button allow list did not grow"
+  elif [ "$rc" = 1 ]; then
+    while IFS= read -r line; do [ -z "$line" ] || fail "button allow list: $line"; done <"$tmp/c.out"
+  else fail "button allow list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
+  # Parity (docs/ci/COMPLETENESS-GATES.md): a web UI change needs a "## Parity" answer in the pull request body. CI checks the body.
+  node tools/ci/check-parity-answer.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: parity note"
+  else fail "parity check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # Factory routing (tools/factory/check-routing.mjs): a branch that changes product code needs a work item at stage implement or later,
+  # or a "no-factory: <reason>" line in a commit message or the PR body. It warns until the date in tools/factory/routing.json, then fails.
+  # Auto-start: a branch with product code and no work item gets one (commit touches only .forge/<item>/state.json); never fails the run.
+  node tools/factory/auto-start.mjs --base "$base" --commit 2>&1 | sed "s/^/  /" || true
+  node tools/factory/check-routing.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"
+  elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "$line"; done <"$tmp/c.out"
+  else fail "routing check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
 fi
-[ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
 pp_end
-fi
 
 gofiles="$(git diff --no-renames --diff-filter=d --name-only "$base" HEAD -- '*.go')"
 if [ -n "$gofiles" ]; then
@@ -232,6 +255,31 @@ if [ -n "$gofiles" ]; then
 else
   pp_skip 5 "no Go file changed"
   pp_skip 6 "no Go file changed"
+fi
+
+if [ "${#fails[@]}" -gt 0 ] && [ "${PREPUSH_FAILFAST:-1}" != 0 ]; then
+  echo; echo "prepush: a cheap check failed, so the slow steps (tool tests, vet, Go tests, lint, web) are not run yet. Fix the failures above and run again. (PREPUSH_FAILFAST=0 runs them anyway.)"
+  pp_skip_rest "a cheap check failed: fix it first"
+  finish
+fi
+
+if [ "$PP_SCOPE" = scoped ] && [ "$(getv widen)" != true ]; then
+  pp_skip 4 "CI tools not selected by impact"
+else
+pp_begin 4
+bad_t=0
+# One pool instead of a serial loop (measured in docs/ci/INSTANT-BASELINE.md: 268 s serial on a tools-only change). Each command keeps its
+# weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. The memo is on (PREPUSH_MEMO=0 turns it off): it skips a command that passed before with byte-identical inputs (tools/instant/nodetests/memo.mjs; local only, CI always runs everything). PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
+node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
+  "node tools/factory/factory.mjs validate" "node tools/factory/matrix/check-matrix.mjs" "node tools/factory/factory.mjs ledger validate" \
+  "node --test tools/prototypes/test-attest.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/release/test-check-blackbox-reliability.mjs" "node tools/ci/no-real-dialogs.mjs" \
+  "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
+memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
+if [ "$bad_t" = 0 ]; then
+  node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet >"$tmp/t.out" 2>&1 || { bad_t=1; fail "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
+fi
+[ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
+pp_end
 fi
 
 if [ "$go_on" = "true" ]; then
@@ -263,7 +311,7 @@ if [ "$go_on" = "true" ]; then
     [ -n "$watch_pid" ] || watch_start
     if desktop_test_command; then
       printf '%s\n' $packages >"$tmp/test-packages.txt"
-      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json >"$tmp/go-test.json"
+      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -json >"$tmp/go-test.json"
       code=$?
     else code=2; fi
     watch_stop_and_judge
@@ -312,48 +360,6 @@ else
   echo "(The web build is not run here: it writes the generated folders. The fast gate builds it.)"
   pp_end
 fi
-
-# Cheap, and never skipped by --skip-tests or --skip-web (docs/ci/COMPLETENESS-GATES.md). Every question is printed as a FAIL.
-pp_begin 13
-if ! command -v node >/dev/null 2>&1; then warn "node is missing: the completeness gate did not run"
-else
-  node tools/completeness/check.mjs --mode pr --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then echo "ok: pr check"
-  elif [ "$rc" = 1 ]; then
-    while IFS= read -r line; do [ -z "$line" ] || fail "completeness: $line"; done <"$tmp/c.out"
-  else fail "completeness check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
-  node tools/completeness/check.mjs --check-baseline --base "$base" >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then echo "ok: baseline did not grow"
-  elif [ "$rc" = 1 ]; then
-    while IFS= read -r line; do [ -z "$line" ] || fail "completeness baseline: $line"; done <"$tmp/c.out"
-  else fail "completeness baseline check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
-  # Every button is clicked (docs/ci/THREAD-GATE.md): no control without a hook and a click test, and the allow list may only shrink.
-  node tools/ci/check-button-coverage.mjs >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then echo "ok: every watched button is clicked or on the allow list"
-  elif [ "$rc" = 1 ]; then
-    while IFS= read -r line; do [ -z "$line" ] || fail "button coverage: $line"; done <"$tmp/c.out"
-  else fail "button coverage check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
-  node tools/ci/check-button-coverage.mjs --check-allow --base "$base" >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then echo "ok: button allow list did not grow"
-  elif [ "$rc" = 1 ]; then
-    while IFS= read -r line; do [ -z "$line" ] || fail "button allow list: $line"; done <"$tmp/c.out"
-  else fail "button allow list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
-  node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
-  # Parity (docs/ci/COMPLETENESS-GATES.md): a web UI change needs a "## Parity" answer in the pull request body. CI checks the body.
-  node tools/ci/check-parity-answer.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: parity note"
-  else fail "parity check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
-  # Factory routing (tools/factory/check-routing.mjs): a branch that changes product code needs a work item at stage implement or later,
-  # or a "no-factory: <reason>" line in a commit message or the PR body. It warns until the date in tools/factory/routing.json, then fails.
-  # Auto-start: a branch with product code and no work item gets one (commit touches only .forge/<item>/state.json); never fails the run.
-  node tools/factory/auto-start.mjs --base "$base" --commit 2>&1 | sed "s/^/  /" || true
-  node tools/factory/check-routing.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then cat "$tmp/c.out"
-  elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "$line"; done <"$tmp/c.out"
-  else fail "routing check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
-fi
-pp_end
 
 if [ "$PP_SCOPE" = scoped ]; then
   pp_post impact

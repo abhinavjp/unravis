@@ -29,8 +29,75 @@ var (
 	logErrorRe = regexp.MustCompile(`^Error: (\d{1,10}), Severity: (\d{1,3}), State: (\d{1,3})\.?\s*$`)
 	// "SQL Server has encountered 3 occurrence(s) of I/O requests taking longer than
 	// 15 seconds to complete on file [...] in database [...] (5)."
-	logSlowIORe = regexp.MustCompile(`^SQL Server has encountered (\d{1,9}) occurrence\(s\) of I/O requests taking longer than (\d{1,6}) seconds to complete on file \[.*\] in database .*\((\d{1,5})\)\.`)
+	//
+	// Message 833. SQL Server 2005-2014 wrote "in database [name] (5)."; the current template
+	// (Microsoft Learn, errors 0 to 999, message 833) is "... on file [%ls] in database id %d.
+	// The OS file handle is ...". Both shapes are matched; only the database id is kept.
+	// https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors-0-to-999
+	logSlowIORe = regexp.MustCompile(`^SQL Server has encountered (\d{1,9}) occurrence\(s\) of I/O requests taking longer than (\d{1,6}) seconds to complete on file \[.*\] in database (?:id (\d{1,5})|.*\((\d{1,5})\))\.`)
 )
+
+// sqlLogMessage is one ERRORLOG message of the fixed allowlist (research C10). These are severity 10
+// (informational) messages, which SQL Server writes to the ERRORLOG as text only, with no "Error: N,
+// Severity: S, State: T." line before them, so the error pattern above never sees them. Each is matched
+// by the fixed words at the START of the message (anchored, so text inside another message cannot
+// forge one) and only its number is kept: no text, no database, file, login or host name, no figure.
+//
+// Numbers, severities and templates checked on Microsoft Learn, "Database Engine events and errors"
+// (SQL Server 2017 table, read 2026-12-13); not checked against a live ERRORLOG (unverified on a host):
+//
+//	3197, 3198: https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors-3000-to-3999
+//	5144, 5145: https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors-5000-to-5999
+//	844:        https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors-0-to-999
+//	17883, 17884, 17887, 17888, 17890, 17891:
+//	            https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors-16000-to-17999
+//	18264, 18265: https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors-18000-to-18999
+//
+// Not here, on purpose: 17885 (a WSDL message) and 17886 (a client-driver error, severity 20) are not
+// scheduler messages; the non-yielding Resource Monitor is 17891, not 1788x. 845 (severity 17), 9002
+// (17), 701 (19) and 18456 (14) are written with their "Error: N, Severity: S, State: T." line and are
+// already recorded by the error pattern (number, severity, state, count; 18456 as a count only, never
+// the login or client). 833 is the slow I/O pattern above.
+type sqlLogMessage struct {
+	number uint32
+	re     *regexp.Regexp
+}
+
+var sqlLogMessages = []sqlLogMessage{
+	{17890, regexp.MustCompile(`^A significant part of sql server process memory has been paged out\.`)},
+	{3197, regexp.MustCompile(`^I/O is frozen on database `)},
+	{3198, regexp.MustCompile(`^I/O was resumed on database `)},
+	{17883, regexp.MustCompile(`^Process \d+:\d+:\d+ \(0x[0-9A-Fa-f]+\) Worker 0x[0-9A-Fa-f]+ appears to be non-yielding on Scheduler \d+\.`)},
+	{17884, regexp.MustCompile(`^New queries assigned to process on Node \d+ have not been picked up by a worker thread in the last \d+ seconds\.`)},
+	{17887, regexp.MustCompile(`^IO Completion Listener \(0x[0-9A-Fa-f]+\) Worker 0x[0-9A-Fa-f]+ appears to be non-yielding on Node \d+\.`)},
+	{17888, regexp.MustCompile(`^All schedulers on Node \d+ appear deadlocked due to a large number of worker threads waiting on `)},
+	{17891, regexp.MustCompile(`^Resource Monitor \(0x[0-9A-Fa-f]+\) Worker 0x[0-9A-Fa-f]+ appears to be non-yielding on Node \d+\.`)},
+	{844, regexp.MustCompile(`^Time out occurred while waiting for buffer latch -- type \d+, `)},
+	{5144, regexp.MustCompile(`^Autogrow of file '.*' in database '.*' was cancelled by user or timed out after \d+ milliseconds\.`)},
+	{5145, regexp.MustCompile(`^Autogrow of file '.*' in database '.*' took \d+ milliseconds\.`)},
+	{18264, regexp.MustCompile(`^Database backed up\. Database: `)},
+	{18265, regexp.MustCompile(`^Log was backed up\. Database: `)},
+}
+
+// SQLLogMessageNumbers is every message number the recorder writes as kind "message", in table order. Readers that check
+// the number against their own list (the importer, review R-15) are tested against it.
+func SQLLogMessageNumbers() []uint32 {
+	out := make([]uint32, len(sqlLogMessages))
+	for i, m := range sqlLogMessages {
+		out[i] = m.number
+	}
+	return out
+}
+
+// sqlLogMessageNumber is the allowlisted message number a message starts as, or 0.
+func sqlLogMessageNumber(msg string) uint32 {
+	for i := range sqlLogMessages {
+		if sqlLogMessages[i].re.MatchString(msg) {
+			return sqlLogMessages[i].number
+		}
+	}
+	return 0
+}
 
 // classifyLogLine turns one ERRORLOG line into at most one event. Only digits are
 // copied out of the text; the kind is chosen from a fixed list.
@@ -63,27 +130,46 @@ func classifyLogLine(line string, loc *time.Location) (SQLLogEvent, bool) {
 		e := logSlowIORe.FindStringSubmatch(msg)
 		n, e1 := strconv.ParseUint(e[1], 10, 32)
 		secs, e2 := strconv.ParseUint(e[2], 10, 32)
-		db, e3 := strconv.ParseUint(e[3], 10, 32)
+		dbDigits := e[3] // "in database id 5" (current) or "in database [name] (5)" (older)
+		if dbDigits == "" {
+			dbDigits = e[4]
+		}
+		db, e3 := strconv.ParseUint(dbDigits, 10, 32)
 		if e1 != nil || e2 != nil || e3 != nil {
 			return SQLLogEvent{}, false
 		}
 		ev.Kind, ev.Count, ev.Seconds, ev.Database = SQLLogKindSlowIO, uint32(n), uint32(secs), uint32(db)
 	default:
-		return SQLLogEvent{}, false
+		num := sqlLogMessageNumber(msg)
+		if num == 0 {
+			return SQLLogEvent{}, false
+		}
+		ev.Kind, ev.Number = SQLLogKindMessage, num
 	}
 	return ev, true
 }
 
-// parseLogText classifies every line of a decoded chunk.
+// parseLogText classifies every line of a decoded chunk. An allowlisted message line that comes right
+// after an "Error:" line of the same number and second is the text of that error, already counted:
+// it is not counted twice (a safety net; the allowlist holds informational messages, which SQL Server
+// writes without that line).
 func parseLogText(text string, loc *time.Location) []SQLLogEvent {
 	var out []SQLLogEvent
+	var prev SQLLogEvent
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimRight(line, "\r")
 		if line == "" {
 			continue
 		}
-		if ev, ok := classifyLogLine(line, loc); ok {
+		ev, ok := classifyLogLine(line, loc)
+		if ok && ev.Kind == SQLLogKindMessage && prev.Kind == SQLLogKindError && prev.Number == ev.Number && prev.T.Equal(ev.T) {
+			ok = false
+		}
+		if ok {
 			out = append(out, ev)
+		}
+		if logLineRe.MatchString(line) {
+			prev = ev // a dated line that matched nothing resets it
 		}
 	}
 	return out

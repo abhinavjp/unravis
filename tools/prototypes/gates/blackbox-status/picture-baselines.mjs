@@ -16,6 +16,10 @@ export const pictureBaselines = [
   ['sql-server-guide-create-the-login-first', 5],
   // Gate run 6 (10056 states): the SQL "What to record" form in the light theme at 1440 has one 8 px wide strip of LCD anti-aliasing beside a text edge (3 blocks, 6 states, nothing else).
   ['sql-server-form-standard-the-13-windows-counters-a', 3],
+  // The SQL Server "Use a saved connection" form: the built Connection name field (and the select) show the sample connection name with the demo-data label " (example)" while the prototype's Connection name field shows it without; a picture-only difference of 7 to 11 changed 8x8 blocks at 1440 px in 22 states (gate run7, exe 91f10359b, 10522 states). Approved as the "(example)" label class by nachi, 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv, "Approved man. Go ahead"). The limit is per screen and cannot be keyed by viewport, so it also applies at 390 px, where the same label is already covered by DEV-24. Re-baseline under BL-1110 due 19 Dec 2026.
+  // Only the two screens measured (the other variant of this form, -251891, keeps the default).
+  ['sql-server-form-use-a-saved-connection-server-name-authentic-b915cc', 11],
+  ['sql-server-form-use-a-saved-connection-server-name-authentic-7be07c', 11],
   ['sql-server$', 6],
   ['gaps$', 4],
   ['time-zone$', 4]

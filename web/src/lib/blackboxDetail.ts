@@ -12,7 +12,7 @@ export interface Screen { view: View; id: StatusArea; key: string }
 export type Mode = 'ok' | 'saved' | 'setup' | 'grant' | 'signin' | 'address' | 'unknown';
 export type RecorderMode = 'on' | 'paused' | 'disk' | 'room' | 'service' | 'stopped' | 'unknown';
 export interface Button { key: string; label: string; style?: 'quiet' | 'primary' | 'danger'; screen?: Screen; path?: string }
-export interface Result { tone: Tone; lead: string; text: string; at?: string; actions?: Button[]; /** The audit trail could not take the entry of a save of another server. Shown as its own amber line. */ audit?: string }
+export interface Result { tone: Tone; lead: string; text: string; /** The step after a failure, on its own line under the text (prototype `next-step`). */ next?: string; at?: string; actions?: Button[]; /** The audit trail could not take the entry of a save of another server. Shown as its own amber line. */ audit?: string }
 export interface Next { id: WholeKind; state: 'ok' | 'untested' | 'noaccess'; confirmation: string; text: string; first?: boolean; fixed?: boolean; /** As Result.audit. */ audit?: string }
 export interface Checked { at: string; text: string }
 export interface SessionState { paused?: boolean; room?: boolean; db?: Partial<Record<WholeKind, Next['state']>>; windows?: boolean; sqlUser?: string }
@@ -28,6 +28,9 @@ export const adminButton = button('admin', A.copyAdmin, 'primary');
 /** Redis or MongoDB on another server whose Blackbox does not report it: nothing is known and nothing is there to act on (DEV-12). */
 export const isNotKnown = (card: AreaCard, item: BlackboxItem, mode: Mode): boolean =>
   !item.thisPc && (card.id === 'redis' || card.id === 'mongo') && mode === 'unknown' && !!card.help && !card.off;
+/** Redis or MongoDB asked on this PC and not answered (the "No report" card): it has its own note and a Check again button. */
+export const isSilent = (card: AreaCard, mode: Mode): boolean =>
+  mode === 'setup' && (card.id === 'redis' || card.id === 'mongo') && card.word === S.noReport && card.access === 'unknown' && card.action?.label === T.checkAgain;
 export const dbMode = (card: AreaCard, session?: SessionState): Mode => {
   if (!isDatabase(card.id)) return 'unknown';
   if (session?.db?.[card.id] === 'untested') return 'saved';
@@ -119,13 +122,16 @@ export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mo
   if (!isDatabase(id) || !pc.installed || guided) return [];
   const view = connectionView(id);
   const setup = (label: string, style?: Button['style']) => button(`sub:${view}`, label, style, screenFor(id, `sub:${view}`, view));
-  const check = (style: Button['style']) => button('check', T.check, style);
+  const check = (style?: Button['style']) => button('check', T.check, style);
   // An older recorder does not say how it signs in: the same Update the recorder as the panel's, offered next to the card's own buttons.
   const update = id === 'sql' && sqlSignInView(pc, item.thisPc).oldRecorder ? [button('sql-update', T.sqlSignInUpdate, 'quiet')] : [];
   if (mode === 'ok') return [check('quiet'), setup(T.change), ...update];
   if (mode === 'saved') return [setup(T.change, 'quiet'), check('primary'), ...update];
-  if (mode === 'grant') return [check('quiet'), wholeButton(id), button('sub:sql-grant', card.word === T.noLogin ? T.login : T.grant, 'primary', screenFor(id, 'sub:sql-grant', 'sql-grant'))];
+  // Prototype (sql, mode grant): Check connection is a plain button, no quiet style.
+  if (mode === 'grant') return [check(), wholeButton(id), button('sub:sql-grant', card.word === T.noLogin ? T.login : T.grant, 'primary', screenFor(id, 'sub:sql-grant', 'sql-grant'))];
   if (mode === 'address' || mode === 'signin') return [check('quiet'), wholeButton(id), setup(mode === 'address' ? T.changeAddress : T.changeSignIn, 'primary')];
+  // Asked and not answered: Check again asks the recorder, the set-up button stays as a quiet one.
+  if (isSilent(card, mode)) return [{ ...check('primary'), label: T.checkAgain }, setup(T.dbSetup(card.title), 'quiet')];
   // Optional and not turned on: a quiet button, never the one filled button (DEV-12).
   return [setup(id === 'sql' ? T.sqlSetup : T.dbSetup(card.title), card.off ? undefined : 'primary')];
 }
@@ -142,6 +148,7 @@ export function detailSay(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: 
   }
   if (mode === 'saved') return card.id === 'sql' ? T.uncheckedSql : T.uncheckedDb;
   if (card.off === 'off') return card.id === 'sql' ? item.thisPc ? A.sqlOffSayThisPc : A.sqlOffSayOther : card.note;
+  if (isSilent(card, mode)) return card.note;
   if ((card.id === 'redis' || card.id === 'mongo') && mode === 'setup') return item.thisPc && card.word !== A.notSetUp ? T.notReported(card.title) : T.notFound(item.thisPc);
   if ((card.id === 'redis' || card.id === 'mongo') && card.word === A.noAnswer && item.thisPc) return card.note + ' ' + T.noAnswerMore(card.title);
   if (card.id === 'sql' && mode === 'setup' && card.word === S.sqlStopped) return card.note;

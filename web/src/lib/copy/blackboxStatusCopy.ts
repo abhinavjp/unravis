@@ -33,6 +33,14 @@ export const BBS_TEXT = {
   sqlNoteRetrying: (failures: number): string => 'Reads are failing' + (failures > 0 ? ' (' + failures + ' in a row)' : '') + '. It keeps trying.',
   sqlNoteTurnedOff: 'The SQL reader turned itself off after repeated failures. The SQL section below shows what is wrong.',
   sqlLastOk: (when: string): string => 'Last good read ' + when,
+  // This PC, recorder state unknown (rc.90): what Unravis really knows, why, and what to press.
+  noReport: chip('no report'),
+  notSetUp: chip('not set up'),
+  checkAgain: 'Check again',
+  setUpButton: 'Set up',
+  noReportNote: (name: string): string => `Unravis is set to record ${name}, but the recorder has sent nothing about it lately. Press Check again. If it stays like this, restart the recorder.`,
+  noReportUnread: 'Unravis could not read this PC\u2019s recorder settings, so it cannot tell if this is set up. Press Check again.',
+  notSetUpNote: 'Not set up on this PC. Set it up only if you use it.',
   redisTitle: 'Redis',
   redisSet: chip('set to record'),
   redisOff: chip('switched off'),
@@ -73,6 +81,7 @@ export function blackboxStatusCopyEntries(): LintEntry[] {
       : id === 'redisLastOk' ? BBS_TEXT.redisLastOk('18:55')
       : id === 'mongoLastOk' ? BBS_TEXT.mongoLastOk('18:55')
       : id === 'mongoSub' ? BBS_TEXT.mongoSub(27017)
+      : id === 'noReportNote' ? BBS_TEXT.noReportNote('MongoDB')
       : id === 'sqlNoteRetrying' ? BBS_TEXT.sqlNoteRetrying(3)
       : BBS_TEXT.redisSub(6379, 'Standard');
     entries.push({ id: 'status.' + id, text: sample });

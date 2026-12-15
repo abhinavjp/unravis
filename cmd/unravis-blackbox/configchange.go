@@ -207,6 +207,15 @@ func sqlShowText(cfg blackbox.Config) string {
 			list = strings.Join(fields, ", ")
 		}
 		counters = "  sql.hostCounters " + list + "\n"
+		var off []string // R-22: the added counters a saved list leaves out, named so the owner can add them
+		for _, name := range blackbox.SQLHostExtraCounterNames() {
+			if !slices.Contains(fields, name) {
+				off = append(off, name)
+			}
+		}
+		if len(off) > 0 {
+			counters += "  sql.hostCounters not read (add a name to the list to read it): " + strings.Join(off, ", ") + "\n"
+		}
 	}
 	text := "off"
 	if on, _ := cfg.SQLQueryText(); on {

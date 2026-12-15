@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+﻿#Requires -Version 7.2
 <#
 .SYNOPSIS
   The Unravis release manager: one command for a whole release, with nothing to type. Checks everything first, picks the version,
@@ -508,7 +508,7 @@ try {
         }
         Write-Host "Next $askedChannel version: $Version"
     }
-    if (-not (ConvertTo-SemVer $Version)) { Fail "Version '$Version' is not X.Y.Z or X.Y.Z-rc.N (lower case, no leading v)." }
+    if (-not (Test-ReleaseVersionText $Version)) { Fail "Version '$Version' is not X.Y.Z or X.Y.Z-rc.N (lower case, no leading v, no leading zeros)." }
     $tag = "v$Version"
     $channel = if ($Version.Contains('-')) { 'rc' } else { 'stable' }
     if ($askedChannel -and $askedChannel -ne $channel) { Fail "Version $Version is a $channel version, not $askedChannel." }
@@ -636,12 +636,19 @@ try {
         if ($cm.Ok) { Write-Host $cm.Message }
         elseif ($CheckOnly) { Write-Host "$($cm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
         else { Fail $cm.Message }
+        # Blackbox clean-VM reliability harness (BL-1102): reuses a verified run for an identical tree, or dispatches one.
+        # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). -CheckOnly never dispatches.
+        $bb = Get-BlackboxReliabilityVerdict $repoRoot $head $Branch $Repo -NoDispatch:$CheckOnly
+        if ($bb.Ok) { Write-Host $bb.Message }
+        elseif ($CheckOnly) { Write-Host "$($bb.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
+        else { Fail $bb.Message }
         $ci = Wait-CiGreen $head $CiWaitMinutes $repoRoot
         Write-Host "CI green on $($head.Substring(0,7)) (run $($ci.ciRun))."
         if ($ci.ciReusedFrom) { Write-Host "ciReusedFrom=$($ci.ciReusedFrom)" }
         if (-not $CheckOnly) {
             $ciRecord = @{ event = 'ci-green'; version = $Version; commit = $head; ciRun = $ci.ciRun }
             if ($ci.ciReusedFrom) { $ciRecord.ciReusedFrom = $ci.ciReusedFrom }
+            if ($bb.RunId) { $ciRecord.reliabilityRun = $bb.RunId }
             Write-AuditEntry $audit $ciRecord
         }
         $risks = Get-PassphraseLoggingRisks

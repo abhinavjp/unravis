@@ -8,9 +8,9 @@ import (
 // sealed password. It reads the public status file the recorder writes (blackbox.ReadRedisStatus) and nothing else, so
 // a PC where the file is missing or old answers "unknown" rather than a guess about whether Redis is installed.
 func runRedisStatus(configPath string, d deps, ans answer) int {
-	cfg, err := blackbox.LoadConfig(configPath)
+	cfg, err := blackbox.LoadConfigForRead(configPath)
 	if err != nil {
-		return ans.fail(err)
+		return ans.fail(readConfigError(err))
 	}
 	now := d.now()
 	w := blackbox.DescribeRedis(blackbox.ReadRedisStatus(cfg.Folder, now), now)

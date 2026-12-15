@@ -35,6 +35,7 @@ var stableTypes = map[string]map[string]any{
 	},
 	"audit_get_timeline": {
 		"resultId": jsonType("string"), "query": jsonType("object"), "group": jsonType("object"), "points": jsonType("array"), "note": jsonType("string"),
+		"loadCorrelation": jsonType("number", "null"), "loadReading": map[string]any{"type": "string", "enum": []any{"slows_under_load", "faster_under_load", "no_clear_link", "not_enough_data"}},
 	},
 	"audit_compare_timelines": {
 		"resultId": jsonType("string"), "query": jsonType("object"), "groups": jsonType("array"), "slots": jsonType("array"), "note": jsonType("string"),
@@ -42,7 +43,7 @@ var stableTypes = map[string]map[string]any{
 	"audit_get_requests": {
 		"resultId": jsonType("string"), "sourceId": jsonType("string"), "controller": jsonType("string"), "action": jsonType("string"), "kind": jsonType("string"),
 		"outcome": jsonType("string"), "query": jsonType("object"), "rows": jsonType("array"), "nextCursor": jsonType("string"), "sources": jsonType("array", "null"),
-		"truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
+		"truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"), "order": map[string]any{"type": "string", "enum": []any{"newest", "oldest"}}, "state": jsonType("string"),
 	},
 	"audit_get_slowest": {
 		"resultId": jsonType("string"), "metric": jsonType("string"), "query": jsonType("object"), "rows": jsonType("array"), "nextCursor": jsonType("string"),
@@ -57,6 +58,27 @@ var stableTypes = map[string]map[string]any{
 	"audit_get_activity": {
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array", "null"), "rows": jsonType("array"), "sources": jsonType("array", "null"),
 		"nextCursor": jsonType("string"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
+	"audit_get_daily": {
+		"from": jsonType("string"), "to": jsonType("string"), "zone": jsonType("string"), "slowMs": jsonType("number"), "lowTrafficBelow": jsonType("integer"),
+		"flatPercent": jsonType("integer"), "days": jsonType("array"), "sources": jsonType("array"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
+	"audit_get_hourgrid": {
+		"from": jsonType("string"), "to": jsonType("string"), "zone": jsonType("string"), "slowMs": jsonType("number"), "noiseBelow": jsonType("integer"),
+		"days": jsonType("array"), "cells": jsonType("array"), "cellCount": jsonType("integer"), "sources": jsonType("array"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
+	"audit_get_endpoint_daily": {
+		"operation": jsonType("string"), "zone": jsonType("string"), "days": jsonType("array"), "warnings": jsonType("array"), "partial": jsonType("boolean"),
+		"daysPlanned": jsonType("integer"), "note": jsonType("string"), "provenance": jsonType("array"),
+	},
+	"audit_get_operations": {
+		"resultId": jsonType("string"), "sort": jsonType("string"), "state": jsonType("string"), "operations": jsonType("array"), "matchedOperations": jsonType("integer"),
+		"totalOperations": jsonType("integer"), "offset": jsonType("integer"), "nextOffset": jsonType("integer", "null"), "note": jsonType("string"),
+	},
+	"audit_get_stall_minutes": {
+		"start": jsonType("string"), "end": jsonType("string"), "minutes": jsonType("integer"), "clamped": jsonType("boolean"), "padMinutes": jsonType("integer"), "stallMs": jsonType("number"),
+		"sourceIds": jsonType("array"), "requestsCounted": jsonType("integer"), "noFinish": jsonType("integer"), "noStart": jsonType("integer"), "partial": jsonType("boolean"),
+		"buckets": jsonType("array"), "peak": jsonType("object", "null"), "sources": jsonType("array"), "note": jsonType("string"),
 	},
 	"audit_get_patterns": {
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array"), "timeZone": jsonType("string"), "params": jsonType("object"),
@@ -76,12 +98,13 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_doctor": {
 		"supported": jsonType("boolean"), "version": jsonType("string"), "at": jsonType("string"),
 		"verdict": map[string]any{"type": "string", "enum": []any{"healthy", "degraded", "failing", "unknown"}},
-		"say":     jsonType("string"), "checks": jsonType("array"), "plan": jsonType("array"), "text": jsonType("string"),
+		"say":     jsonType("string"), "only": jsonType("array"), "checks": jsonType("array"), "plan": jsonType("array"),
+		"sqlPort": jsonType("object"), "text": jsonType("string"),
 	},
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
 		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),
-		"state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
+		"processStarts": jsonType("array"), "state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "gaps": jsonType("array"), "timeZone": jsonType("string"),
 	},
 	"blackbox_get_coverage": {
@@ -91,6 +114,16 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "eventIds": jsonType("array"), "dumps": jsonType("array"), "gaps": jsonType("array"), "markers": jsonType("array"),
 		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "timeZone": jsonType("string"),
+		"slowCommands": jsonType("array"), "latencySpikes": jsonType("array"), "mongoOperations": jsonType("array"), "rowCounts": jsonType("object"), "rowsTruncated": jsonType("boolean"),
+	},
+	"blackbox_get_diagnostics": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "state": jsonType("object"), "stateDetail": jsonType("string"), "headline": jsonType("string"),
+		"causeFound": jsonType("boolean"), "findings": jsonType("array"), "logLines": jsonType("integer"), "newestLines": jsonType("array"), "note": jsonType("string"),
+	},
+	"blackbox_get_facts": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"),
+		"readings": jsonType("integer"), "latest": jsonType("object", "null"), "changes": jsonType("array"), "changesMore": jsonType("integer"),
+		"state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 	},
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {
@@ -114,28 +147,56 @@ var stableTypes = map[string]map[string]any{
 		"cases": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "archivedTotal": jsonType("integer"), "offset": jsonType("integer"),
 		"pageSize": jsonType("integer"), "erased": jsonType("array"), "oldCases": jsonType("integer"), "note": jsonType("string"),
 	},
+	"cases_lanes": {
+		"id": jsonType("string"), "window": jsonType("object"), "asOf": jsonType("string", "null"), "lanes": jsonType("array"), "sources": jsonType("array"),
+		"sourceNotes": jsonType("array"), "warnings": jsonType("array"), "truncated": jsonType("boolean"), "mixedConsistency": jsonType("boolean"), "note": jsonType("string"),
+	},
+	"cases_timeline": {
+		"id": jsonType("string"), "view": jsonType("string"), "window": jsonType("object"), "asOf": jsonType("string", "null"), "zoom": jsonType("object", "null"), "lanes": jsonType("array"), "bars": jsonType("array"),
+		"suspects": jsonType("array"), "ranking": jsonType("object", "null"), "counts": jsonType("object", "null"), "timeline": jsonType("object", "null"), "rows": jsonType("array"), "sources": jsonType("array"),
+		"sourceNotes": jsonType("array"), "warnings": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
+	"cases_resource": {
+		"id": jsonType("string"), "window": jsonType("object"), "partial": jsonType("boolean"), "hosts": jsonType("array"), "rules": jsonType("array"), "markers": jsonType("array"),
+		"episodes": jsonType("array"), "gaps": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
+	"discover_scan": {"supported": jsonType("boolean"), "state": jsonType("string"), "complete": jsonType("boolean"), "elevated": jsonType("boolean"), "host": jsonType("string"), "findings": jsonType("array"), "gaps": jsonType("array"), "progress": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string")},
+	"hosts_list":    {"count": jsonType("integer"), "hosts": jsonType("array"), "note": jsonType("string")},
+	"cases_health": {
+		"id": jsonType("string"), "view": jsonType("string"), "runs": jsonType("array"), "verify": jsonType("object", "null"), "truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"cases_show": {
 		"recordId": jsonType("string"), "id": jsonType("string"), "title": jsonType("string"), "created": jsonType("string", "null"), "closed": jsonType("string", "null"),
 		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),
 		"missing": jsonType("boolean"), "untrustedFolder": jsonType("boolean"), "envs": jsonType("integer"), "sources": jsonType("integer"), "history": jsonType("array"),
-		"truncated": jsonType("boolean"), "note": jsonType("string"),
+		"truncated": jsonType("boolean"), "sourceTags": jsonType("array"), "importList": jsonType("array"), "environmentNames": jsonType("array"), "sampler": jsonType("object"),
+		"sections": jsonType("array"), "sectionErrors": jsonType("array"), "sectionsTruncated": jsonType("boolean"), "note": jsonType("string"),
 	},
 	"audit_get_source_coverage": {
 		"sourceId": jsonType("string"), "sections": jsonType("array"), "stats": jsonType("object", "null"), "coverage": jsonType("object", "null"), "coverageRows": jsonType("array"),
 		"fieldPaths": jsonType("array"), "fieldsSampled": jsonType("integer"), "fieldsTruncated": jsonType("boolean"), "schemaFields": jsonType("array"), "schemaSampled": jsonType("integer"),
 		"sectionErrors": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
-	"ops_blackbox":   opsOutputTypes,
-	"ops_coverage":   opsOutputTypes,
-	"ops_case":       opsOutputTypes,
-	"ops_audit":      opsOutputTypes,
-	"ops_live":       opsOutputTypes,
-	"logs_list":      opsOutputTypes,
-	"logs_tail":      opsOutputTypes,
-	"logs_search":    opsOutputTypes,
-	"diag_status":    opsOutputTypes,
-	"diag_bundle":    opsOutputTypes,
-	"servers_list":   {"items": jsonType("array"), "note": jsonType("string")},
+	"audit_get_call_trace": {
+		"call": jsonType("object"), "window": jsonType("object"), "windowMinutes": jsonType("integer"), "lanes": jsonType("array"), "checks": jsonType("array"),
+		"truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
+	"ops_blackbox": opsOutputTypes,
+	"ops_coverage": opsOutputTypes,
+	"ops_case":     opsOutputTypes,
+	"ops_audit":    opsOutputTypes,
+	"ops_live":     opsOutputTypes,
+	"logs_list":    opsOutputTypes,
+	"logs_tail":    opsOutputTypes,
+	"logs_search":  opsOutputTypes,
+	"diag_status":  opsOutputTypes,
+	"diag_bundle":  opsOutputTypes,
+	"servers_list": {"items": jsonType("array"), "note": jsonType("string")},
+	"update_status": {"checked": jsonType("boolean"), "status": jsonType("string"), "current": jsonType("string"), "latest": jsonType("string"), "releaseUrl": jsonType("string"), "channel": jsonType("string"), "checkedAt": jsonType("string"),
+		"behind": jsonType("boolean"), "auto": jsonType("boolean"), "intervalMinutes": jsonType("integer"), "canInstall": jsonType("boolean"), "applyAuto": jsonType("boolean"), "inUse": jsonType("boolean"), "held": jsonType("string"),
+		"install": jsonType("object", "null"), "result": jsonType("object", "null"), "note": jsonType("string")},
+	"servers_check": {"check": jsonType("string"), "id": jsonType("string"), "machine": jsonType("string"), "host": jsonType("object", "null"), "folders": jsonType("array"), "recorder": jsonType("object", "null"),
+		"ok": jsonType("boolean"), "records": jsonType("integer"), "firstBadLine": jsonType("integer"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"servers_plan": {
 		"id": jsonType("string"), "machine": jsonType("string"), "kind": jsonType("string"), "dir": jsonType("string"), "fits": jsonType("boolean"), "problem": jsonType("string"),

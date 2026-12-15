@@ -105,7 +105,10 @@ const (
 
 // RedisGroup is the sample block of the Redis collector.
 type RedisGroup struct {
-	State   string                 `json:"state"`
+	State string `json:"state"`
+	// Flavour is the server that answered INFO: redis, garnet, valkey or unknown (bbredis.Flavour), set when State is
+	// ok. On garnet the figures it has no data for are missing, never 0 (bbredis.DropNoData).
+	Flavour string                 `json:"flavour,omitempty"`
 	Numbers map[string]float64     `json:"numbers,omitempty"`
 	Words   map[string]string      `json:"words,omitempty"`
 	Keys    int64                  `json:"keys,omitempty"`
@@ -284,7 +287,10 @@ func (g *redisGroup) connect(deadline time.Time) string {
 	if _, err := c.Do("PING"); err != nil {
 		if !bbredis.IsNoAuth(err) {
 			if bbredis.IsNoPerm(err) {
-				return RedisOK // PING denied is odd but INFO decides
+				// PING denied is odd but INFO decides. The connection works, so the hold of an earlier outage is over: a
+				// later failure starts its backoff afresh, as after any other good connect.
+				g.backoff, g.holdState = 0, ""
+				return RedisOK
 			}
 			return g.hold(RedisDown)
 		}
@@ -351,7 +357,8 @@ func (g *redisGroup) collect(now time.Time) *RedisGroup {
 		return &RedisGroup{State: g.hold(RedisDown)}
 	}
 	info := bbredis.ParseInfo(rep.Str)
-	out := &RedisGroup{State: RedisOK, Numbers: bbredis.Numbers(info), Words: bbredis.Words(info)}
+	out := &RedisGroup{State: RedisOK, Flavour: bbredis.Flavour(info), Numbers: bbredis.Numbers(info), Words: bbredis.Words(info)}
+	bbredis.DropNoData(out.Numbers, out.Flavour)
 	out.Keys, out.Expires = bbredis.Keyspace(info)
 	if c.Remaining() >= redisExtraMin {
 		g.extra(c, now, out)

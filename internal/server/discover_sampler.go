@@ -100,6 +100,13 @@ func (r *samplerRun) stopReason(st sampler.Status) string {
 		if why == stopCaseClosed {
 			return stopCaseClosed
 		}
+		if st.Err != nil {
+			// The last batch, imported after the stop, failed: its samples are lost, as on a write error.
+			if shut {
+				return stopCaseClosed
+			}
+			return "error"
+		}
 	}
 	return ""
 }

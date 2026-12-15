@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -141,5 +142,97 @@ func TestBBCoverageSaysWhenCutShortAndLeavesAnUnknownNameOut(t *testing.T) {
 	}
 	if !strings.Contains(out["note"].(string), "truncated") {
 		t.Errorf("the note does not explain truncated: %v", out["note"])
+	}
+}
+
+// The same event id from two providers is two counts with two ids; the provider's name and meaning come from the recorder's fixed table by
+// code (text the server sent is replaced), and a count from an older recording (no provider) keeps the id it always had.
+func TestBBEventProviderNameAndMeaningComeFromTheTable(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		s["eventIds"] = []any{
+			map[string]any{"channel": 1, "provider": 64, "providerName": "forged", "meaning": "forged", "eventId": 129, "level": 3, "count": 5},
+			map[string]any{"channel": 1, "provider": 17, "eventId": 129, "level": 3, "count": 1},
+			map[string]any{"channel": 1, "eventId": 129, "level": 3, "count": 2},
+		}
+		return s
+	}
+	got := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())["eventIds"].([]any)
+	if len(got) != 3 {
+		t.Fatalf("eventIds = %v", got)
+	}
+	rows := make([]map[string]any, 3)
+	for i := range got {
+		rows[i] = got[i].(map[string]any)
+	}
+	if rows[0]["providerName"] != "storvsc" || !strings.Contains(rows[0]["meaning"].(string), "reset") {
+		t.Errorf("storvsc row = %v", rows[0])
+	}
+	if rows[1]["providerName"] != "Microsoft-Windows-Time-Service" || !strings.Contains(rows[1]["meaning"].(string), "time") {
+		t.Errorf("time service row = %v", rows[1])
+	}
+	if _, has := rows[2]["providerName"]; has {
+		t.Errorf("an older count got a provider: %v", rows[2])
+	}
+	ids := map[any]bool{rows[0]["recordId"]: true, rows[1]["recordId"]: true, rows[2]["recordId"]: true}
+	if len(ids) != 3 {
+		t.Errorf("two providers' 129 share an id: %v", rows)
+	}
+	if want := bbEventRecID(bbTestID, BlackboxEventID{Channel: 1, EventID: 129, Level: 3}); rows[2]["recordId"] != want {
+		t.Errorf("an older count's id moved: %v, want %s", rows[2]["recordId"], want)
+	}
+}
+
+// R-01: the server's eventIds merges providers into one row per channel, id and level (the web table's key), and its eventProviders keeps
+// the split. blackbox_get_events answers from eventProviders, so the provider split reaches MCP and the CLI unchanged.
+func TestBBEventsReadTheProviderSplitNotTheMergedWebRows(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		s["eventIds"] = []any{map[string]any{"channel": 1, "eventId": 129, "level": 3, "count": 6}}
+		s["eventProviders"] = []any{
+			map[string]any{"channel": 1, "provider": 64, "eventId": 129, "level": 3, "count": 5},
+			map[string]any{"channel": 1, "provider": 17, "eventId": 129, "level": 3, "count": 1},
+		}
+		return s
+	}
+	got := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())["eventIds"].([]any)
+	if len(got) != 2 {
+		t.Fatalf("eventIds = %v", got)
+	}
+	if r := got[0].(map[string]any); r["providerName"] != "storvsc" || r["count"] != float64(5) {
+		t.Errorf("storvsc row = %v", r)
+	}
+	if r := got[1].(map[string]any); r["providerName"] != "Microsoft-Windows-Time-Service" || r["count"] != float64(1) {
+		t.Errorf("time service row = %v", r)
+	}
+}
+
+// R-09: the events answer's note says that storage resets are read from a closed list of drivers, so no 129 row is not proof of none.
+func TestBBEventsNoteStatesTheStorageResetLimit(t *testing.T) {
+	f := newBBFake(t)
+	note, _ := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())["note"].(string)
+	if !strings.Contains(note, blackbox.EventsStorageResetNote()) {
+		t.Fatalf("note = %q", note)
+	}
+}
+
+// R-17: the events note tells an unread source (255) from an older recording (absent), and an unread row has a meaning
+// and no providerName.
+func TestR17_EventsAnswerTellsUnreadFromOlder(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		s["eventIds"] = []any{map[string]any{"channel": 1, "provider": 255, "eventId": 129, "level": 3, "count": 2}}
+		return s
+	}
+	out := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())
+	r := out["eventIds"].([]any)[0].(map[string]any)
+	if _, has := r["providerName"]; has || !strings.Contains(r["meaning"].(string), "could not read") {
+		t.Errorf("unread row = %v", r)
+	}
+	if note, _ := out["note"].(string); !strings.Contains(note, "255 one whose name could not be read") {
+		t.Errorf("note = %q", note)
 	}
 }

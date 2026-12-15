@@ -1,6 +1,6 @@
 import { test, expect } from '../support/fixtures';
 import { SIZES, openStatus, stubWorld, openArea } from '../support/bbStatus';
-import { SECRET_WORDS, countBeyond, stubRecord } from '../support/bbPicker';
+import { SECRET_WORDS, countBeyond, stubRecord, openList } from '../support/bbPicker';
 
 // BBCK-1, BBCK-2, BBCK-6: the What to record panel on the MongoDB card. The record route is a stand-in; no real recorder setting is written.
 for (const size of SIZES) {
@@ -17,6 +17,7 @@ for (const size of SIZES) {
       await panel.locator(':scope > summary').click();
       const picker = panel.locator('[data-record-picker="mongo"]');
       await expect(picker).toBeVisible();
+      await openList(picker);
       return { rec, panel, picker };
     }
 

@@ -1,6 +1,7 @@
 package activitylog
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -107,5 +108,34 @@ func TestConcurrentAppendKeepsLinesWhole(t *testing.T) {
 	got, skipped, err := l.Read(Filter{})
 	if err != nil || skipped != 0 || len(got) != writers*each {
 		t.Fatalf("Read = %d entries, %d skipped, %v; want %d, 0", len(got), skipped, err, writers*each)
+	}
+}
+
+// A damaged line longer than any entry (garbage, or a file of NULs from a crash) is skipped and counted like a torn
+// line; the entries around it still read (WO02-F02). Before, the scanner's line limit failed the whole Read.
+func TestOverlongLineIsSkippedNotFatal(t *testing.T) {
+	l := Log{Dir: t.TempDir()}
+	if err := l.Append(Entry{Actor: ActorCLI, Action: "hold.add"}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(l.Path(), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString(strings.Repeat("\x00", maxReadLine+10) + "\n")
+	_ = f.Close()
+	if err := l.Append(Entry{Actor: ActorUI, Action: "hold.lift"}); err != nil {
+		t.Fatal(err)
+	}
+	got, skipped, err := l.Read(Filter{})
+	if err != nil || len(got) != 2 || skipped != 1 {
+		t.Fatalf("Read = %d entries, %d skipped, %v; want 2, 1, nil", len(got), skipped, err)
+	}
+	if got[0].Action != "hold.add" || got[1].Action != "hold.lift" {
+		t.Fatalf("entries = %+v", got)
+	}
+	// A line of exactly the limit still parses as a line (it is just not JSON here).
+	if line, tooLong, _ := readLine(bufio.NewReader(strings.NewReader(strings.Repeat("a", maxReadLine)+"\n")), maxReadLine); tooLong || len(line) != maxReadLine {
+		t.Fatalf("a line at the limit: tooLong=%v len=%d", tooLong, len(line))
 	}
 }

@@ -73,13 +73,13 @@ func TestSQLConnForUsesStoredLoginOnlyWhenSaved(t *testing.T) {
 	if err != nil || c.Login != nil || c.Server != sqlLocalServer {
 		t.Fatalf("no login saved: %+v %v", c, err)
 	}
-	s := bbsql.StoredLogin{Server: "sql01\\PROD", Login: bbsql.Login{User: "u", Password: "p"}, TrustServerCertificate: true}
+	s := bbsql.StoredLogin{Server: "localhost\\PROD", Login: bbsql.Login{User: "u", Password: "p"}, TrustServerCertificate: true}
 	if err := bbsql.SaveLogin(dir, s, xorSeal{}); err != nil {
 		t.Fatal(err)
 	}
 	probe := blackbox.Probe{ServerCertificate: filepath.Join(dir, "c.pem")}
 	c, err = sqlConnFor(dir, probe, xorProt)
-	if err != nil || c.Login == nil || c.Server != "sql01\\PROD" || !c.TrustServerCertificate || c.ServerCertificate != probe.ServerCertificate {
+	if err != nil || c.Login == nil || c.Server != "localhost\\PROD" || !c.TrustServerCertificate || c.ServerCertificate != probe.ServerCertificate {
 		t.Fatalf("saved login: %v", err)
 	}
 }

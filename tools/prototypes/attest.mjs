@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { treeHash, sha256 } from './treehash.mjs';
@@ -7,13 +8,30 @@ import { verdictKey } from './gate/runtime.mjs';
 // keyed by verdictKey). A flat report ({ states: N, pass, fail, ... } with a list of verdicts) is still read, for the unit test.
 export function buildAttestation(screen, report, verdicts, reportDir, packets, reviewScopeApproved = false) {
   const real = Array.isArray(report.states);
-  const g = real ? { ...report.summary, uncoveredControls: report.uncoveredControls?.length, capsHit: report.capsHit?.length } : report;
+  // The counts come from the states themselves, not from the summary a report carries about them.
+  const count = (status) => real ? report.states.filter((state) => state.status === status).length : 0;
+  const g = real ? { ...report.summary, pass: count('PASS'), fail: count('FAIL'), missing: count('MISSING'), unreproducible: count('UNREPRODUCIBLE'),
+    uncoveredControls: report.uncoveredControls?.length, capsHit: report.capsHit?.length } : report;
   const states = real ? report.states.length : g.states;
-  let values;
+  let values, stale; // stale: the first state whose verdict was given for other pictures than its current ones
   if (real) {
     if (report.mode !== 'compare' || report.incomplete) throw new Error('the report is a partial or enumerate-only run');
-    values = report.states.map((state) => verdicts?.[verdictKey(state)]).map((v) => v && v.pairHash && v.builtHash
-      && report.states.some((st) => st.pairHash === v.pairHash && st.builtHash === v.builtHash) ? v.verdict : undefined);
+    if (screen.prototype && report.protoSha256 !== sha256(readFileSync(screen.prototype))) throw new Error('the report was made for a different prototype than the one on disk');
+    // A run that reused earlier states is attested only if every part of "nothing else changed" came from git: a hand-written list of changed files
+    // (--changed-files) or a dirty working tree is not evidence, and the run must have been made at the commit being attested.
+    if (report.incremental?.used) {
+      if (report.incremental.changedSource !== 'git') throw new Error('a run that reused states from a hand-written changed-files list cannot be attested; run it again without --changed-files');
+      if (report.builtDirty !== false) throw new Error('a run that reused states was made from a dirty working tree');
+      if (report.builtCommit !== execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim()) throw new Error('a run that reused states was made at another commit than HEAD');
+    }
+    // A verdict counts only for the state it is keyed by, and only when it was given for that state's current pictures: a stale
+    // verdict whose hashes happen to equal another state's (two states that render alike) is not a review of this one.
+    values = report.states.map((state) => {
+      const v = verdicts?.[verdictKey(state)];
+      if (v && v.pairHash && v.builtHash && v.pairHash === state.pairHash && v.builtHash === state.builtHash) return v.verdict;
+      if (v && stale === undefined) stale = verdictKey(state);
+      return undefined;
+    });
   } else {
     const list = Array.isArray(verdicts) ? verdicts : Array.isArray(verdicts.verdicts) ? verdicts.verdicts : null;
     if (!list) throw new Error('state and verdict counts must agree and be positive');
@@ -21,7 +39,8 @@ export function buildAttestation(screen, report, verdicts, reportDir, packets, r
   }
   if (!Number.isInteger(states) || states <= 0 || values.length !== states) throw new Error('state and verdict counts must agree and be positive');
   const gate = { states, pass: g.pass, fail: g.fail, missing: g.missing, unreproducible: g.unreproducible, uncoveredControls: g.uncoveredControls, capsHit: g.capsHit, verdictsMatches: values.filter((v) => v === 'matches').length, verdictsStructural: values.filter((v) => v === 'structural').length, verdictsTotal: values.length };
-  if (!Number.isInteger(gate.pass) || gate.pass < 0 || ['fail', 'missing', 'unreproducible', 'uncoveredControls', 'capsHit'].some((k) => gate[k] !== 0) || gate.verdictsMatches + gate.verdictsStructural !== gate.verdictsTotal) throw new Error('report is not clean or some verdicts are neither matches nor structural');
+  if (!Number.isInteger(gate.pass) || gate.pass < 0 || ['fail', 'missing', 'unreproducible', 'uncoveredControls', 'capsHit'].some((k) => gate[k] !== 0) || gate.verdictsMatches + gate.verdictsStructural !== gate.verdictsTotal) throw new Error('report is not clean or some verdicts are neither matches nor structural' +
+    (stale === undefined ? '' : `; the verdict for state ${stale} was given for other pictures than that state's current ones (stale)`));
   if (gate.verdictsStructural > 0) { if (reviewScopeApproved !== true) throw new Error('structural verdicts need an approved review scope (reviewScopeApproved in the gate module)'); gate.reviewScopeApproved = true; }
   const deviations = report.deviations ?? [];
   if (deviations.some((d) => d.approved !== true)) throw new Error('a deviation is still awaiting approval: ' + deviations.filter((d) => d.approved !== true).map((d) => d.id).join(', '));

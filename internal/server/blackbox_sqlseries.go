@@ -37,6 +37,8 @@ type bbSQLRead struct {
 	Report  blackbox.SQLReadReport
 	// Failed: the read stopped early (timeout, cancel, key refused, throttled); Samples holds what was read.
 	Failed bool
+	// Families are the key families of the SQL extras that were asked for (memClerks, perfBuffer and so on); none means the plain answer.
+	Families map[string]bool
 }
 
 // bbSeriesSQL says what the SQL part of the answer rests on, so the view can say why a
@@ -47,6 +49,7 @@ type bbSeriesSQL struct {
 	Missing     int  `json:"missing"`
 	Dropped     int  `json:"dropped"`
 	Corrupt     int  `json:"corrupt"`
+	NotServed   int  `json:"notServed,omitempty"` // lines skipped on purpose (bbsql.NotServedKinds: query text), never damage
 	Torn        int  `json:"torn"`
 	Truncated   int  `json:"truncated"` // samples the service cut at its row cap
 	Locked      bool `json:"locked,omitempty"`
@@ -61,7 +64,7 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 		return nil
 	}
 	r := in.Report
-	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, Torn: r.Torn,
+	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, NotServed: r.NotServed, Torn: r.Torn,
 		Locked: r.Locked, Unsupported: r.Unsupported, Limited: r.Limited, Newer: r.Newer, Failed: in.Failed}
 	for _, s := range in.Samples {
 		if s.Truncated {
@@ -137,6 +140,7 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	queryKeep := topKeys(queryCPU, bbSQLMaxQueryPairs)
 
 	add := func(key string, s blackbox.SQLSample, v float64) { bk.add(bbDmvGroup+"."+key, s.T, v) }
+	defer addSQLExtraSeries(bk, in) // after every other line, so the extras can never push the plain ones out of the key budget
 	addHealthSeries(bk, in.Samples)
 	for _, s := range in.Samples {
 		if c != nil {

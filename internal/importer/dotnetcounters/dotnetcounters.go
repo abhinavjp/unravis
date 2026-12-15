@@ -45,6 +45,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"strings"
 	"time"
 
@@ -233,6 +234,12 @@ func (rn *run) handle(rd reading) error {
 		rn.acc.Gap(GapRates)
 	}
 	v *= n.scale
+	if math.IsInf(v, 0) || math.IsNaN(v) {
+		// a finite reading that the rate interval or the unit scale pushed past
+		// float64: not a reading, and an event cannot carry it
+		rn.acc.Reject(rd.line, importer.ReasonBadNumber)
+		return nil
+	}
 	if n.counter == counterCPU && n.unit == unitHost {
 		rn.acc.Gap(GapCPU)
 	}

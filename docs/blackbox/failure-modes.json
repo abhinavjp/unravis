@@ -172,10 +172,10 @@
       "recover": "none (clean stop is not a failure)",
       "surface": "status 'stopped' now ends with a Next line (and a next field in --json) naming the start command and the button in Check this PC",
       "test": "marker honoured by setup upgrade only",
-      "gap": "Stays off until a person starts it after a clean stop (by design); there is still no alert",
+      "gap": "A clean stop is not restarted by Windows; the doctor and status now say when it stopped, and the one-click start exists. An automatic restart (scheduled task watchdog) is deliberately not built: it would undo a deliberate stop and needs its own security review.",
       "sev": "med",
-      "status": "partly fixed (PR 979)",
-      "proof": "S5: R05b passes on hosted windows-2022 (run 49102918536): the stopped status carries the Next line. The no-alert part stays open.",
+      "status": "partly fixed (BL-1103): visible now, restart not built",
+      "proof": "S5: R05b on hosted windows-2022 passes with the stop time and reason checked (run 49132055455, 13 Dec 2026)",
       "refs": "service.go:566-588"
     },
     {
@@ -186,10 +186,10 @@
       "recover": "none",
       "surface": "'not installed' plus a Next line saying to install it; a disabled service is reported as start-disabled (FM-047)",
       "test": "facts tests (names only)",
-      "gap": "A service marked for deletion while it is still running is not flagged (Windows keeps it until it stops); orphan files stay",
+      "gap": "none: the doctor and status flag a service that was deleted while running",
       "sev": "med",
-      "status": "partly fixed (PR 978, PR 979)",
-      "proof": "S5: R07 passes on hosted windows-2022 (run 49102918536) in its corrected form: after the service is gone, status says not-installed and says to install. The delete-marked running service is still not flagged.",
+      "status": "fixed (FM-014 slice)",
+      "proof": "S5: R07b on hosted windows-2022 (run 49126444651, 13 Dec 2026): after sc delete of a running service, Windows reads it as Disabled while still Running (or fails the read with 1072); status, doctor and sc qc all flag it",
       "refs": "service_windows.go:72-95; facts_windows.go:160-210"
     },
     {
@@ -424,10 +424,10 @@
       "recover": "restart loop with no recording",
       "surface": "one Info line (absent if the event source cannot open)",
       "test": "none for the exit path",
-      "gap": "Fixed. The service starts from the last-known-good copy (kept from the first successful start, refreshed after 90 s healthy, and written by install and apply), then the previous copy, then the settings copy kept for Scan this PC. With no copy at all it starts on default settings only when the default recording folder holds a manifest written in the last 7 days (name and interval come from it, nothing is pruned while it runs like this), with one settings-fallback note; otherwise it still stops with the named reason in the event log. Still open: no doctor reason or web label for the fallback note (BL-1104).",
+      "gap": "Fixed. The service starts from the last-known-good copy (kept from the first successful start, refreshed after 90 s healthy, and written by install and apply), then the previous copy, then the settings copy kept for Scan this PC. With no copy at all it starts on default settings only when the default recording folder holds a manifest written in the last 7 days (name and interval come from it, nothing is pruned while it runs like this), with one settings-fallback note; otherwise it still stops with the named reason in the event log. The doctor names a damaged settings file on the settings check, and warns with the recording reason settings-fallback when the recorder still runs on a fallback copy (BL-1104). Still open: plain-words web copy for that reason (a UI change).",
       "sev": "high",
       "status": "fixed-PR935-minute-zero",
-      "proof": "S5 corrupt the file, expect last-known-good run plus a visible marker OBSERVED (hosted windows-2022 run 48824798082, R04): corrupt settings then restart left the service Stopped, no recording kept, no visible reason. Local: unit tests with mutation check; Linux and Windows CI green. Harness R04 now expects a pass (hosted run result in the PR that flipped it).",
+      "proof": "S5 corrupt the file, expect last-known-good run plus a visible marker OBSERVED (hosted windows-2022 run 48824798082, R04): corrupt settings then restart left the service Stopped, no recording kept, no visible reason. Local: unit tests with mutation check; Linux and Windows CI green. Harness R04 now expects a pass (hosted run result in the PR that flipped it). Doctor now names the damaged file on the settings check and reports settings-fallback on the recording check (BL-1104); harness R04 asserts the doctor says it (hosted run 49132851929, 13 Dec 2026: settings check fail/invalid while the file is damaged).",
       "refs": "cmd service_windows.go:56-122"
     },
     {
@@ -639,6 +639,20 @@
       "status": "fixed (PR 978)",
       "proof": "OBSERVED then fixed: the first hosted run of PR 978 showed repair-service refused as already-fine while the start type was disabled. After the fix, R21, R24 and R27 pass on hosted windows-2022 (run 49102915940): repair is reached and sets start type auto and the restart delays 5000/15000/60000 (verified with sc qc / sc qfailure).",
       "refs": "doctor.go evalHostService, evalSQLService"
+    },
+    {
+      "id": "FM-048",
+      "area": "lifecycle",
+      "scenario": "Installer uninstall leaves the SQL service's launch entries",
+      "detect": "revokeSQLLaunch only type-asserted unexported sqlLaunchRevoker (taking unexported []sqlLaunchGrant), which internal/setup's bbEnv could not implement, so the revoke silently returned nil; the !cfgValid branch never called revoke at all",
+      "recover": "remove-sql / uninstall now calls exported string-typed SQLLaunchRevoker via RevokeSQLServiceAccountReads, taking back only the exact planned explicit ALLOW entries; revoke failures warn without blocking uninstall",
+      "surface": "plain leftover warning naming launch permissions and stating that it does not block uninstall (never the misleading sc.exe removal text)",
+      "test": "TestRemoveSQLRevokesLaunchGrantsStringInterfaceBL1105, TestUninstallRevokesSQLLaunchAccessBL1105, TestUninstallRevokeFailureWarnsAndCompletesBL1105, TestUninstallInvalidConfigRevokesSQLLaunchAccessBL1105",
+      "gap": "CLI remove worked through OSEnv, but installer uninstall silently left the SQL service SID's read/traverse ACEs behind",
+      "sev": "low",
+      "status": "fixed (BL-1105)",
+      "proof": "S3: internal/setup tests with fakes (hook receives exe, config and SID; failure warns and uninstall completes; invalid-settings branch revokes) plus S5: R17 on hosted windows-2022 proves the shared Windows revoke leaves no ACE. The full installer uninstall is not run on a VM (no installer binary there)",
+      "refs": "sqlservice.go SQLLaunchRevoker, RevokeSQLServiceAccountReads; setup/plan.go bbEnv.RevokeSQLLaunchAccess; setup/uninstall.go"
     }
   ]
 }

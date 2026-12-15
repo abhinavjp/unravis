@@ -75,7 +75,7 @@ func cmdRunItem(ctx context.Context, args []string, stdout, stderr io.Writer, en
 		_, _ = fmt.Fprintln(stderr, "run-item:", err)
 		return exitUsage
 	}
-	redact := newRedactor(secretValues(environ))
+	redact := newRedactor(secrets(environ)) // the gh login token too, as run and run-pr mask it
 	req, err := queue.Get(pos[0])
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "run-item:", redact(err.Error()))

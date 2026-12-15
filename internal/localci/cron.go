@@ -145,15 +145,36 @@ func (c *Cron) Next(t time.Time) time.Time {
 }
 
 // LastBetween is the latest fire time in (after, upTo], or the zero time when none fell in that window.
+//
+// It looks at the newest day first and widens the window back towards after only while it holds no fire, so a long
+// gap (a PC that was off for weeks) still gives the latest slot. Walking forward from after with a step cap gave a
+// slot from the start of the gap instead, and the poller then fired a run for every stale slot in turn (WO14-F02).
 func (c *Cron) LastBetween(after, upTo time.Time) time.Time {
+	if !upTo.After(after) {
+		return time.Time{}
+	}
+	const whole = 50 * 365 * 24 * time.Hour // past this the window is all of (after, upTo]; keeps span far from overflow
+	for span := 24 * time.Hour; ; span *= 4 {
+		from := upTo.Add(-span)
+		all := span >= whole || !from.After(after)
+		if all {
+			from = after
+		}
+		if last := c.lastIn(from, upTo); !last.IsZero() || all {
+			return last
+		}
+	}
+}
+
+// lastIn walks the fire times forward from (from, upTo] and returns the last one. Next always moves forward, so the
+// walk ends at upTo.
+func (c *Cron) lastIn(from, upTo time.Time) time.Time {
 	var last time.Time
-	t := after
-	for i := 0; i < 20000; i++ {
+	for t := from; ; {
 		n := c.Next(t)
 		if n.IsZero() || n.After(upTo) {
-			break
+			return last
 		}
 		last, t = n, n
 	}
-	return last
 }

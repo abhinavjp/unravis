@@ -1,12 +1,10 @@
 package server
 
 import (
-	"errors"
 	"math"
 	"net/http"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
@@ -163,23 +161,9 @@ func (t *bbPathTests) reset() {
 }
 
 // bbDiskReason turns a Windows error into the recorder's closed reason. definite is false for an error that does not say the path is gone.
-// It is the same table as classifyDiskErr in internal/blackbox (unexported there): keep them equal.
+// It is the recorder's own list (blackbox.ClassifyDiskErr), so the path Test and the disk rows cannot disagree.
 func bbDiskReason(err error) (reason string, definite bool) {
-	var no syscall.Errno
-	if !errors.As(err, &no) {
-		return "", false
-	}
-	switch no {
-	case 2, 3, 53, 67: // file not found, path not found, bad net path, bad net name
-		return blackbox.ReasonNotFound, true
-	case 5, 65, 1326: // access denied, network access denied, logon failure
-		return blackbox.ReasonAccessDenied, true
-	case 21: // not ready
-		return blackbox.ReasonNotReady, true
-	case 51, 55, 59, 64, 1201, 1203, 1222, 1231, 1232: // the network or the server is not there
-		return blackbox.ReasonUnavailable, true
-	}
-	return "", false
+	return blackbox.ClassifyDiskErr(err)
 }
 
 /* --------------------------------------------------------------- the route */

@@ -119,10 +119,10 @@ func TestAggregateEventsNoText(t *testing.T) {
 		fields map[string]reflect.Kind
 	}{
 		{reflect.TypeOf(rawEvent{}), map[string]reflect.Kind{
-			"Channel": reflect.Uint8, "EventID": reflect.Uint32, "Level": reflect.Uint8, "T": reflect.Struct, "RecordID": reflect.Uint64,
+			"Channel": reflect.Uint8, "Provider": reflect.Uint8, "EventID": reflect.Uint32, "Level": reflect.Uint8, "T": reflect.Struct, "RecordID": reflect.Uint64,
 		}},
 		{reflect.TypeOf(EventEntry{}), map[string]reflect.Kind{
-			"Channel": reflect.Uint8, "EventID": reflect.Uint32, "Level": reflect.Uint8, "Count": reflect.Uint32, "T": reflect.Struct,
+			"Channel": reflect.Uint8, "Provider": reflect.Uint8, "EventID": reflect.Uint32, "Level": reflect.Uint8, "Count": reflect.Uint32, "T": reflect.Struct,
 		}},
 	}
 	for _, s := range shapes {

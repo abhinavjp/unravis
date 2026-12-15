@@ -14,8 +14,10 @@ import (
 func TestDefaultsMatchDecisions(t *testing.T) {
 	c := Default()
 	c.Name = "web-01"
-	if err := c.Validate(); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "windows" { // the default folder and logs folder are Windows paths
+		if err := c.Validate(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if c.Folder != `D:\UnravisBlackbox` || c.KeepDays != 7 || c.MaxGB != 2 || c.MinFreePercent != 10 || c.Port != 7788 || c.IntervalSeconds != 15 {
 		t.Fatalf("defaults drifted from A31/A37: %+v", c)
@@ -35,7 +37,7 @@ func TestChooseFolder(t *testing.T) {
 }
 
 func TestParseConfigFillsDefaultsAndKeepsProbeOff(t *testing.T) {
-	c, err := ParseConfig([]byte(`{"name":"sql-prod-01"}`))
+	c, err := ParseConfig(localJSON(t, `{"name":"sql-prod-01"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +51,7 @@ func TestParseConfigFillsDefaultsAndKeepsProbeOff(t *testing.T) {
 
 func TestParseConfigAcceptsByteOrderMark(t *testing.T) {
 	// PowerShell's Out-File writes a UTF-8 BOM.
-	if _, err := ParseConfig([]byte("\xEF\xBB\xBF" + `{"name":"a"}`)); err != nil {
+	if _, err := ParseConfig(append([]byte("\xEF\xBB\xBF"), localJSON(t, `{"name":"a"}`)...)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -85,7 +87,7 @@ func TestParseConfigRefusals(t *testing.T) {
 }
 
 func TestParseConfigHousekeepingMessageSaysItCannotBeOff(t *testing.T) {
-	_, err := ParseConfig([]byte(`{"name":"a","keepDays":0}`))
+	_, err := ParseConfig(localJSON(t, `{"name":"a","keepDays":0}`))
 	if err == nil || !strings.Contains(err.Error(), "cannot be turned off") {
 		t.Fatal(err)
 	}
@@ -94,7 +96,7 @@ func TestParseConfigHousekeepingMessageSaysItCannotBeOff(t *testing.T) {
 func TestSaveAndLoadRoundTripWithBackup(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "blackbox.json")
-	c := Default()
+	c := localDefault(t)
 	c.Name = "web-01"
 	c.Folder = filepath.Join(dir, "rec")
 	if err := SaveConfig(path, c, true); err != nil {
@@ -124,7 +126,7 @@ func TestSaveAndLoadRoundTripWithBackup(t *testing.T) {
 func TestSaveConfigRefusesInvalidAndKeepsOldFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "blackbox.json")
-	c := Default()
+	c := localDefault(t)
 	c.Name = "ok"
 	c.Folder = filepath.Join(dir, "rec")
 	if err := SaveConfig(path, c, false); err != nil {
@@ -153,7 +155,7 @@ func TestDefaultBindIsLoopbackNotEveryInterface(t *testing.T) {
 	if DefaultBind != "127.0.0.1" || Default().Bind != "127.0.0.1" {
 		t.Fatalf("default bind is %q, want 127.0.0.1 (A53)", Default().Bind)
 	}
-	c, err := ParseConfig([]byte(`{"name":"a"}`))
+	c, err := ParseConfig(localJSON(t, `{"name":"a"}`))
 	if err != nil || c.Bind != "127.0.0.1" {
 		t.Fatalf("a file with no bind must listen on loopback: %+v %v", c, err)
 	}
@@ -194,7 +196,7 @@ func TestValidateRefusesDriveRootsAndSystemFolders(t *testing.T) {
 func TestBindMustBeAnAddressOrAName(t *testing.T) {
 	good := []string{"127.0.0.1", "0.0.0.0", "::1", "localhost", "web-01", "web-01.corp.example"}
 	for _, bind := range good {
-		c := Default()
+		c := localDefault(t)
 		c.Name = "web-01"
 		c.Bind = bind
 		if err := c.Validate(); err != nil {
@@ -203,7 +205,7 @@ func TestBindMustBeAnAddressOrAName(t *testing.T) {
 	}
 	bad := []string{"", " ", "not an address !!", "999.1.1.1", "1.2.3", "web 01", "-web", "web-", "a..b", "http://x"}
 	for _, bind := range bad {
-		c := Default()
+		c := localDefault(t)
 		c.Name = "web-01"
 		c.Bind = bind
 		err := c.Validate()
@@ -214,7 +216,7 @@ func TestBindMustBeAnAddressOrAName(t *testing.T) {
 }
 
 func TestPlainReasonHasNoFileOrFieldNames(t *testing.T) {
-	c := Default()
+	c := localDefault(t)
 	c.Name = "web-01"
 	c.Bind = "not an address !!"
 	got := PlainReason(c.Validate())
@@ -250,7 +252,7 @@ func TestTargetsValid(t *testing.T) {
 		{Kind: "service", Name: "EmailSvc"},
 	}
 	for _, target := range cases {
-		c := Default()
+		c := localDefault(t)
 		c.Name = "web-01"
 		c.Targets = []Target{target}
 		if err := c.Validate(); err != nil {
@@ -261,7 +263,7 @@ func TestTargetsValid(t *testing.T) {
 
 func TestTargetsBadKind(t *testing.T) {
 	for _, kind := range []string{"process", "AppPool", "Service", ""} {
-		c := Default()
+		c := localDefault(t)
 		c.Name = "web-01"
 		c.Targets = []Target{{Kind: kind, Name: "EmailSvc"}}
 		if err := c.Validate(); !errors.Is(err, ErrInvalidConfig) {
@@ -280,7 +282,7 @@ func TestTargetsBadName(t *testing.T) {
 		strings.Repeat("x", 129),
 	}
 	for _, name := range bad {
-		c := Default()
+		c := localDefault(t)
 		c.Name = "web-01"
 		c.Targets = []Target{{Kind: "appPool", Name: name}}
 		if err := c.Validate(); !errors.Is(err, ErrInvalidConfig) {
@@ -289,7 +291,7 @@ func TestTargetsBadName(t *testing.T) {
 	}
 	good := []string{"Payroll API", "My.App-Pool (v2)", strings.Repeat("x", 128)}
 	for _, name := range good {
-		c := Default()
+		c := localDefault(t)
 		c.Name = "web-01"
 		c.Targets = []Target{{Kind: "appPool", Name: name}}
 		if err := c.Validate(); err != nil {
@@ -299,7 +301,7 @@ func TestTargetsBadName(t *testing.T) {
 }
 
 func TestTargetsTooMany(t *testing.T) {
-	c := Default()
+	c := localDefault(t)
 	c.Name = "web-01"
 	c.Targets = make([]Target, 33)
 	for i := range c.Targets {
@@ -315,7 +317,7 @@ func TestTargetsTooMany(t *testing.T) {
 }
 
 func TestTargetsDuplicate(t *testing.T) {
-	c := Default()
+	c := localDefault(t)
 	c.Name = "web-01"
 	c.Targets = []Target{
 		{Kind: "service", Name: "EmailSvc"},
@@ -335,7 +337,7 @@ func TestTargetsDuplicate(t *testing.T) {
 }
 
 func TestTargetsEmptyOK(t *testing.T) {
-	c := Default()
+	c := localDefault(t)
 	c.Name = "web-01"
 	if len(c.Targets) != 0 {
 		t.Fatalf("default targets must be empty: %+v", c.Targets)
@@ -343,14 +345,14 @@ func TestTargetsEmptyOK(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	got, err := ParseConfig([]byte(`{"name":"a"}`))
+	got, err := ParseConfig(localJSON(t, `{"name":"a"}`))
 	if err != nil || len(got.Targets) != 0 {
 		t.Fatalf("a file with no targets must stay machine-wide: %+v %v", got, err)
 	}
 }
 
 func TestTargetsRoundTrip(t *testing.T) {
-	c := Default()
+	c := localDefault(t)
 	c.Name = "web-01"
 	c.Targets = []Target{
 		{Kind: "appPool", Name: "Payroll API"},
@@ -392,7 +394,7 @@ func TestTargetsRoundTrip(t *testing.T) {
 func TestProbeTrustAnchor(t *testing.T) {
 	certPath := filepath.Join(t.TempDir(), "sql.pem")
 	caPath := filepath.Join(t.TempDir(), "ca.pem")
-	base := Default()
+	base := localDefault(t)
 	base.Name = "web-01"
 
 	ok := []Probe{

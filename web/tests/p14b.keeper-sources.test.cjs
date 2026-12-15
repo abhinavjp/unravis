@@ -104,7 +104,7 @@ test('refresh after refusal: any server read the keeper refuses calls the listen
 test('refresh after refusal: the one place that reads the server tells the listeners, for every read', async () => {
   const api = read('src/lib/api.ts');
   assert.match(api, /noticeKeeperRefusal\(failure\);[^\r\n]*\r?\n\s*throw failure;/, 'every failed answer goes through the notice');
-  assert.equal((api.match(/noticeKeeperRefusal\(/g) || []).length, 1, 'only in request()');
+  assert.equal((api.match(/noticeKeeperRefusal\(/g) || []).length, 2, 'in request() and in the CSV export, the one read that does not go through request()');
   // Run the real request(): a coverage read answered with the keeper's refusal reaches the listener.
   const calls = [];
   const off = keeper.onKeeperRefusal(() => calls.push('refreshed'));

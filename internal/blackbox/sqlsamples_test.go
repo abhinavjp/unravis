@@ -580,15 +580,11 @@ func TestDecodeSQLLineHealthRefusesWhatTheWriterNeverWrites(t *testing.T) {
 	}
 }
 
-// pendingExtraKinds are the extra kinds the writer can record that the reader cannot read yet
-// (BL-792). Each later packet removes its kinds from this list when it adds their decoders; the
-// test below fails if a kind is listed here and also decoded, and fails if a new extra is
-// registered with neither a reader nor a place on this list.
-var pendingExtraKinds = map[string]bool{
-	"agdetail": true, "conns": true, "facts": true, "factscfg": true, "factsdb": true,
-	"grants": true, "latches": true, "mem": true, "memclerks": true, "pendingio": true,
-	"perfctr": true, "rg": true, "trans": true, "workers": true,
-}
+// pendingExtraKinds are the extra kinds the writer can record that the reader cannot read yet (BL-792).
+// GAP-10 added the readers of the last of them, so the list is empty; a new extra the reader cannot
+// decode yet is named here, and the test below fails if a kind is listed here and also decoded, and
+// fails if a new extra is registered with neither a reader nor a place on this list.
+var pendingExtraKinds = map[string]bool{}
 
 // Every kind the writer's extra registry holds either has a SampleKinds entry AND a decoder,
 // or is named in the pending list. Neither table may hold a kind the other lacks.
@@ -743,10 +739,70 @@ func TestDecodeSQLLineShapesAreNotInterchangeable(t *testing.T) {
 	for name, line := range map[string]string{
 		"array for single-row kind": head + `"tempdb","rows":[{"internalPages":1,"userPages":2}]}`,
 		"object for array kind":     head + `"locks","rows":{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}}`,
-		"unknown kind":              head + `"qtext","rows":[]}`,
+		"unknown kind":              head + `"nosuchkind","rows":[]}`,
 	} {
 		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
 			t.Errorf("%s: accepted (%v)", name, res)
+		}
+	}
+}
+
+// Every kind the writer can record is either read back (a cap and a decoder) or named as never served, and never both. A new sampler that
+// is neither fails here, so a kind such as the scrubbed query text can never be served by accident.
+func TestEveryWrittenKindIsServedOrNotServed(t *testing.T) {
+	written := bbsql.WrittenKinds()
+	if len(written) == 0 {
+		t.Fatal("the writer registers no kind")
+	}
+	seen := map[string]bool{}
+	for _, k := range written {
+		seen[k] = true
+		_, capped := bbsql.SampleKinds[k]
+		_, decoded := sqlKindDecoders[k]
+		_, notServed := bbsql.NotServedKinds[k]
+		switch {
+		case notServed && (capped || decoded):
+			t.Errorf("kind %q is named as never served but the reader can serve it (cap=%v decoder=%v)", k, capped, decoded)
+		case !notServed && (!capped || !decoded):
+			t.Errorf("kind %q is written but neither read back (cap=%v decoder=%v) nor named in bbsql.NotServedKinds", k, capped, decoded)
+		}
+	}
+	if !seen["qtext"] {
+		t.Error("the text sampler is not among the written kinds: the guard would not cover it")
+	}
+	for k := range bbsql.NotServedKinds {
+		if !seen[k] {
+			t.Errorf("kind %q is named as never served but the writer does not write it", k)
+		}
+	}
+}
+
+// A query-text line is skipped and counted as not served: never decoded, never handed back, never counted as damage, even when its rows
+// would decode, and even when such a line turns up in a numbers file.
+func TestQueryTextLineIsNeverServed(t *testing.T) {
+	line := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"qtext","rows":[{"qhash":"0x00AB00CD00EF0011","qText":"SELECT ? FROM t"}]}`
+	if s, res := decodeSQLLine([]byte(line)); res != sqlLineNotServed || s.Kind != "" {
+		t.Fatalf("decode = %v %+v", res, s)
+	}
+	// A malformed one (version 1 with no time) is still damage, not a quiet skip.
+	if _, res := decodeSQLLine([]byte(`{"v":1,"kind":"qtext","rows":[]}`)); res != sqlLineBad {
+		t.Errorf("qtext line with no time = %v", res)
+	}
+	// A newer version is never decoded either: it reads as newer or not served, never as a served sample.
+	if s, res := decodeSQLLine([]byte(`{"v":2,"t":"2026-11-23T10:05:00Z","kind":"qtext","rows":[{"qText":"SELECT 1"}]}`)); res == sqlLineOK || s.Kind == "qtext" {
+		t.Errorf("version 2 qtext line = %v %+v", res, s)
+	}
+	from, to := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC), time.Date(2026, 11, 23, 11, 0, 0, 0, time.UTC)
+	file := line + "\n" + `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"tempdb","rows":{"internalPages":1,"userPages":2}}` + "\n"
+	bytesLeft, linesLeft := int64(1<<20), 1000
+	all := map[string]bool{"qtext": true}
+	out, st := readSQLFileFor(strings.NewReader(file), from, to, &bytesLeft, &linesLeft, all)
+	if st.notServed != 1 || st.corrupt != 0 || st.lines != 2 || len(out) != 1 || out[0].Kind != "tempdb" {
+		t.Errorf("read = %+v, %d samples", st, len(out))
+	}
+	for _, s := range out {
+		if s.Kind == "qtext" {
+			t.Error("a query-text sample was handed back")
 		}
 	}
 }

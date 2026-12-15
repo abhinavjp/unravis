@@ -23,6 +23,8 @@ It works in Git Bash on the PC and in a Linux container. It repeats what GitHub 
 9. `golangci-lint --new-from-rev` (the pull request's lint job).
 10. Web type check and tests when `web/` or a file the web tests read changed (needs `cd web && npm ci` once). It never runs `npm run build`: that rewrites the generated folders.
 
+The cheap checks (steps 2, 5, 6 and 13) run first; if one fails the slow steps are skipped and the run ends at once, so a failure shows in about a minute, not after the whole run (PREPUSH_FAILFAST=0 runs everything anyway).
+
 `tools/ci/check-fidelity-attest.mjs`
 
 Options: `--skip-tests` (the slow step; only when the change is docs or tooling and the scope says Go is not affected anyway), `--skip-web`, `--no-fetch`, `--base <ref>`. Exit 0 means "ready to push".
@@ -111,6 +113,8 @@ Note: the entry for a control with no hook is named after its text (`file::butto
 **Run-time half.** `tools/e2e/support/enumerateControls.ts` lists the visible controls on a real page and keeps score (`ClickTally`), so the click-matrix specs (`tools/e2e/specs/bb-click-matrix-this-pc.spec.ts`, `tools/e2e/specs/bb-click-matrix-status.spec.ts` and `tools/e2e/specs/bb-click-matrix-flows.spec.ts`) fail when they see a control in some state and never click it.
 
 **Release gate.** The click matrix is backlog item BBMX-1, run by the completeness R4 mechanism (the spec must contain the id `BBMX-1` in its test titles and pass). `Promote-Develop.ps1` and the `Release.ps1` preflight run it (`Get-ClickMatrixVerdict`) and refuse when the spec is missing, has no `BBMX-1` test, cannot run, or is red (exit 7 from promote). `-CheckOnly` and a dry run report it and go on.
+
+**Hosted reliability harness gate (BL-1102).** `Promote-Develop.ps1` and `Release.ps1` also call `Get-BlackboxReliabilityVerdict` (`tools/release/check-blackbox-reliability.mjs`) to prove a successful `workflow_dispatch` run of `blackbox-reliability.yml` for the exact git tree being released (`git rev-parse <sha>^{tree}`). It reuses a run only when it is from the same repository, completed successfully within the last 7 days, triggered by the repository owner (`abhinavjp`), on the exact same tree, and has exactly one unexpired `blackbox-reliability-evidence` artifact (<= 5 MB) whose `results.json` matches the expected scenario IDs from `git show <sha>:tools/blackbox-reliability/expectations.json` with every verdict `ok` (`pass` rows must pass; `skip-ok` may skip; `unexpected-fail`, `unexpected-skip`, `now-passes`, missing, extra, or duplicate IDs all fail). PR runs do not count because they test a synthetic merge commit rather than the branch tree. If no usable run exists, it waits on any queued or in-progress run for the same `head_sha` or dispatches `blackbox-reliability.yml` on the branch ref (default wait 55 minutes); `-DryRun` / `-CheckOnly` pass `--no-dispatch`, report `would dispatch`, and exit 1 without dispatching. Every API, parse, timeout, or dispatch error fails closed (exit 2; promote exits 7).
 
 CI: `test-button-coverage.mjs` (self-test) and the "Every button is clicked" step of the Fast gate's `ci-tools` job; `prepush.sh` step 13 runs both checks.
 

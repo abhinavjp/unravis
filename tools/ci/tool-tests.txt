@@ -140,9 +140,22 @@ node tools/factory/conduct/test-replay.mjs
 node tools/blackbox/build-failure-modes.mjs --check
 node tools/blackbox/build-reliability-explorer.mjs --check
 node --test tools/blackbox/test-build-reliability-explorer.mjs
+node tools/blackbox/build-collections-status.mjs --check
+node --test tools/blackbox/test-build-collections-status.mjs
 node tools/instant/test-bench.mjs
 node tools/instant/nodetests/test-memo.mjs
 node tools/instant/test-instant.mjs
 node tools/instant/matrix/cli.mjs check
 @40 node tools/instant/covmap/test-covmap.mjs
+node tools/release/test-check-blackbox-reliability.mjs
 node tools/ci/test-selection-audit.mjs
+node tools/requirements/test-check.mjs
+node tools/release/test-check-release-scope.mjs
+node tools/factory/test-usage-report.mjs
+node tools/prototypes/test-check-contract-paths.mjs
+node tools/prototypes/check-contract-paths.mjs
+node tools/requirements/test-check-adversarial.mjs
+node --test tools/ci/test-check-pr-backlog-id.mjs
+node tools/requirements/test-sources.mjs
+node tools/factory/test-token-guard.mjs
+node tools/e2e/fixtures/make-fixtures.mjs --check

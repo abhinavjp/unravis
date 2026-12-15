@@ -27,7 +27,8 @@ func cmdStatus(c *run, args []string) int {
 func hasStateDir(args []string) bool {
 	for _, a := range args {
 		if a == "--state-dir" || a == "-state-dir" || a == "--state" || a == "-state" ||
-			strings.HasPrefix(a, "--state-dir=") || strings.HasPrefix(a, "--state=") {
+			strings.HasPrefix(a, "--state-dir=") || strings.HasPrefix(a, "--state=") ||
+			strings.HasPrefix(a, "-state-dir=") || strings.HasPrefix(a, "-state=") {
 			return true
 		}
 	}

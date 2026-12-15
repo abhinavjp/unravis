@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -272,6 +274,7 @@ func init() {
 		bbRoute("/api/blackbox/{id}/key", bbEntryPath("/key"), bbM(http.MethodPut, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSetKey(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/reveal-key", bbEntryPath("/reveal-key"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRevealKey(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/host-reading", bbEntryPath("/host-reading"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbHostReading(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/facts", bbEntryPath("/facts"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbFacts(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/series", bbEntryPath("/series"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSeries(w, r, id) })),
 		bbRoute("/api/blackbox/{id}", bbEntryPath(""), bbM(http.MethodDelete, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRemoveEntry(w, r, id) })),
 	)
@@ -361,8 +364,27 @@ type bbItem struct {
 	Facts       *bbFacts `json:"facts,omitempty"`
 }
 
+// localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
+// (blackbox.Manager.AuditLocalCertSkip). A BlackboxPC that does not offer it leaves the line to the app-side log event.
+type localCertAuditor interface {
+	AuditLocalCertSkip(kind, address, mode string) error
+}
+
+// auditLocalCertSkip writes the audit line for a certificate check skipped on this PC and says whether the administrator history has it.
+// When it does not, the app-side log event (the same words) is the record. The detail is the kind, the address and the mode: never a login.
+func (h *handler) auditLocalCertSkip(r *http.Request, pc BlackboxPC, kind, address, mode string) bool {
+	if a, ok := pc.(localCertAuditor); ok && a.AuditLocalCertSkip(kind, address, mode) == nil {
+		return true
+	}
+	h.event(r, blackbox.LocalCertSkipAuditEvent, "source", kind, "address", address, "mode", mode)
+	return false
+}
+
 type bbThisPC struct {
 	bbRestartStatus
+	// OwnNames are the names this PC answers to, lowercased: its host name, its FQDN when it can be resolved, and "localhost". Never an
+	// address. At most bbOwnNamesMax. The page uses them to tell "this PC" for a typed SQL, Redis or Mongo host.
+	OwnNames []string              `json:"ownNames"`
 	Headline *statuscards.Headline `json:"headline,omitempty"`
 	Cards    []statuscards.Card    `json:"cards,omitempty"`
 	Facts    *bbFacts              `json:"facts,omitempty"`
@@ -752,8 +774,65 @@ func (b *blackboxHub) markUpdate(t *bbThisPC, items []bbItem) {
 	t.UpdateAvailable = blackbox.UpdateAvailable(t.RecorderVersion, t.ProgramVersion)
 }
 
+const (
+	bbOwnNamesMax     = 8
+	bbOwnNamesTimeout = 2 * time.Second
+	bbOwnNamesKeep    = 5 * time.Minute
+)
+
+// ownHostname and ownCanonicalName are the name seams: the OS host name and the resolver's canonical (full) name for it.
+var (
+	ownHostname      = os.Hostname
+	ownCanonicalName = func(ctx context.Context, host string) (string, error) {
+		return net.DefaultResolver.LookupCNAME(ctx, host)
+	}
+)
+
+var ownNamesCache struct {
+	sync.Mutex
+	at    time.Time
+	names []string
+}
+
+// ownNames lists this PC's names for the page (see bbThisPC.OwnNames). The answer is kept for a few minutes so a status refresh does not
+// ask the resolver every time.
+func ownNames() []string {
+	ownNamesCache.Lock()
+	defer ownNamesCache.Unlock()
+	if ownNamesCache.names != nil && time.Since(ownNamesCache.at) < bbOwnNamesKeep {
+		return append([]string(nil), ownNamesCache.names...)
+	}
+	names := make([]string, 0, bbOwnNamesMax)
+	add := func(n string) {
+		n = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(n), "."))
+		if n == "" || len(n) > 255 || len(names) >= bbOwnNamesMax {
+			return
+		}
+		if _, err := netip.ParseAddr(strings.Trim(n, "[]")); err == nil {
+			return // a name, never an address
+		}
+		for _, have := range names {
+			if have == n {
+				return
+			}
+		}
+		names = append(names, n)
+	}
+	if host, err := ownHostname(); err == nil && strings.TrimSpace(host) != "" {
+		add(host)
+		ctx, cancel := context.WithTimeout(context.Background(), bbOwnNamesTimeout)
+		if full, err := ownCanonicalName(ctx, host); err == nil {
+			add(full)
+		}
+		cancel()
+	}
+	add("localhost")
+	ownNamesCache.names, ownNamesCache.at = names, time.Now()
+	return append([]string(nil), names...)
+}
+
 func (b *blackboxHub) thisPCBlock(entries []bbsaved.Entry, found *blackbox.LocalFound, scanErr error) bbThisPC {
-	t := bbThisPC{Available: b.deps.ThisPC != nil}
+	t := bbThisPC{Available: b.deps.ThisPC != nil, OwnNames: ownNames()}
 	for _, e := range entries {
 		if e.ThisPC {
 			t.Listed, t.ListID = true, e.ID
@@ -1974,13 +2053,32 @@ type hostRead struct {
 
 func hostSamples(in []blackbox.Sample) []investigate.HostSample {
 	out := make([]investigate.HostSample, 0, len(in))
+	var carried []investigate.HostEvent // events of a skipped round, handed to the next kept sample (each keeps its own time)
 	for _, s := range in {
 		// A round whose host read was slow holds no host reading. Leaving it out lets the host lane see the hole (and call it a gap),
 		// instead of a recording that looks whole and says "the host was quiet" about minutes nobody read.
 		if s.HostSkipped() {
+			carried = append(carried, hostEvents(s)...)
 			continue
 		}
 		hs := investigate.HostSample{T: s.T.UTC()}
+		hs.Events = append(carried, hostEvents(s)...)
+		carried = nil
+		if s.DiskCPU != nil && s.DiskCPU.CPU != nil && s.DiskCPU.CPU.MaxCorePct != nil {
+			v := *s.DiskCPU.CPU.MaxCorePct
+			hs.MaxCorePct = &v
+		}
+		if s.HTTP != nil {
+			for _, p := range s.HTTP.Pools {
+				if p.Recycles == nil || p.Pool == "" {
+					continue // missing stays missing, never 0
+				}
+				if hs.PoolRecycles == nil {
+					hs.PoolRecycles = map[string]float64{}
+				}
+				hs.PoolRecycles[strings.ToLower(p.Pool)] = *p.Recycles
+			}
+		}
 		if s.CPU != nil {
 			v := *s.CPU
 			hs.CPU = &v
@@ -1998,6 +2096,28 @@ func hostSamples(in []blackbox.Sample) []investigate.HostSample {
 			hs.Procs = append(hs.Procs, hp)
 		}
 		out = append(out, hs)
+	}
+	if len(carried) > 0 && len(out) > 0 {
+		last := &out[len(out)-1]
+		last.Events = append(last.Events, carried...)
+	} else if len(carried) > 0 {
+		// Every round was host-skipped: keep the events on a sample with no time and no readings, so they still count (each
+		// event keeps its own time) while the gap check, which reads only sample times, still sees no host reading at all.
+		out = append(out, investigate.HostSample{Events: carried})
+	}
+	return out
+}
+
+// hostEvents is the event-log counts of one sample for the host lane (review R-08): provider name and code from the
+// recorder's fixed table, the id, the count and its time.
+func hostEvents(s blackbox.Sample) []investigate.HostEvent {
+	if s.Events == nil || len(s.Events.Events) == 0 {
+		return nil
+	}
+	out := make([]investigate.HostEvent, 0, len(s.Events.Events))
+	for _, e := range s.Events.Events {
+		out = append(out, investigate.HostEvent{Provider: blackbox.EventProviderName(e.Provider), Code: e.Provider, ID: e.EventID,
+			Count: float64(e.Count), T: e.T.UTC(), StorageDriver: e.Channel == 1 && blackbox.EventProviderIsStorageDriver(e.Provider)})
 	}
 	return out
 }
@@ -2090,17 +2210,29 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 // host samples. It never fails the charts: a read that cannot be made (key refused, cancelled)
 // keeps the samples already read and sets Failed.
 // nil means the SQL part was not read at all.
-func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow) *bbSQLRead {
+//
+// extras names the sub-selectors of the SQL extras that were asked for (sqlDmv.memory and so on, already checked); only the samples of
+// those families are kept, the rest are read, checked and dropped.
+func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string) *bbSQLRead {
 	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	if err != nil {
 		return nil
 	}
-	ss, rep, err := blackbox.ReadSQLSamples(ctx, src, win.Start, win.End)
+	kinds, families := map[string]bool{}, map[string]bool{}
+	for _, sel := range extras {
+		for _, k := range blackbox.SQLExtraKindsOf(sel) {
+			kinds[k] = true
+		}
+		for _, f := range blackbox.SQLExtraFamilies(sel) {
+			families[f] = true
+		}
+	}
+	ss, rep, err := blackbox.ReadSQLSamplesFor(ctx, src, win.Start, win.End, kinds)
 	// A read that stopped early (timeout, cancel, key refused, throttled) keeps what was read and says so: the view then
 	// tells the person some points are missing instead of acting as if the server were older.
-	return &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil}
+	return &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil, Families: families}
 }
 
 func summarize(r blackbox.ReadReport) bbReadSummary {
