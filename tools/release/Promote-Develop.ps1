@@ -282,7 +282,7 @@ try {
         $nextRc = Get-NextVersion @($releaseTags) 'rc'
         $scopeNow = ''; $scopeBase = ''
         try { $scopeNow = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md to check the release scope: $($_.Exception.Message)" }
-        try { $scopeBase = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$newestTag" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md at $newestTag to check the release scope: $($_.Exception.Message)" }
+        try { $scopeBase = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=v$newestTag" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md at v$newestTag to check the release scope: $($_.Exception.Message)" }
         Set-Content -LiteralPath (Join-Path $scopeDir 'now.md') -Value $scopeNow -Encoding utf8
         Set-Content -LiteralPath (Join-Path $scopeDir 'base.md') -Value $scopeBase -Encoding utf8
         $ErrorActionPreference = 'Continue'
