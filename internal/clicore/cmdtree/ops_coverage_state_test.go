@@ -105,8 +105,10 @@ func TestOpsCoverageReadsSQLServiceStateAndProfileEndToEnd(t *testing.T) {
 	writeCfg := func(t *testing.T, profile string) string {
 		t.Helper()
 		p := filepath.Join(t.TempDir(), "blackbox.json")
-		// The settings parser wants a Windows full path whatever the OS; the folder is only parsed here, never opened.
-		body := `{"name":"box","folder":"D:/UnravisBlackbox","sql":{"profile":"` + profile + `"}}`
+		// The settings parser wants full paths for the folder and the log folders, and its default log folder is a Windows
+		// path that is not a full path off Windows; the folders are only parsed here, never opened.
+		dir := filepath.ToSlash(t.TempDir())
+		body := `{"name":"box","folder":"` + dir + `","logPaths":["` + dir + `"],"sql":{"profile":"` + profile + `"}}`
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
