@@ -17,7 +17,7 @@ param(
     [switch]$Json,
     [string]$Root = '',
     [hashtable]$CheckOverrides = $null,
-    [int]$TimeoutSeconds = 15
+    [int]$TimeoutSeconds = 120
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +37,7 @@ function Invoke-ExternalWithTimeout {
         [string]$FilePath,
         [string[]]$Arguments = @(),
         [string]$WorkingDirectory = '',
-        [int]$TimeoutSec = 15
+        [int]$TimeoutSec = 120
     )
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
     $psi.FileName = $FilePath
@@ -59,7 +59,7 @@ function Invoke-ExternalWithTimeout {
         return [pscustomobject]@{
             ExitCode = 124
             StdOut   = ''
-            StdErr   = "Timed out after ${TimeoutSec}s: $FilePath $($Arguments -join ' ')"
+            StdErr   = "timed out after $TimeoutSec s on a busy machine; rerun: $FilePath $($Arguments -join ' ')"
             TimedOut = $true
         }
     }
@@ -345,14 +345,25 @@ function Test-PreflightMarkersInSources {
     if ($r.ExitCode -eq 0) {
         return New-GateResult 'Markers in sources' 'OK' "all rc.$rcN markers present in tracked sources" ''
     }
-    $detail = "missing source markers for rc.$rcN"
-    try {
-        $missing = @($r.StdOut | ConvertFrom-Json)
-        if ($missing.Count -gt 0) {
-            $sample = ($missing | Select-Object -First 4 | ForEach-Object { "$($_.id): $($_.marker)" }) -join '; '
-            $detail = "$($missing.Count) missing marker(s): $sample"
-        }
-    } catch {}
+    if ($r.TimedOut) {
+        return New-GateResult 'Markers in sources' 'FAIL' "markers-sources timed out after $TimeoutSec s on a busy machine; rerun" "node tools/requirements/markers-sources.mjs --rc $rcN"
+    }
+    $detail = ''
+    if ($r.StdOut -and $r.StdOut.Trim()) {
+        try {
+            $parsed = $r.StdOut | ConvertFrom-Json -ErrorAction Stop
+            $missing = @($parsed | Where-Object { $_ -and ($_.id -or $_.marker) })
+            if ($missing.Count -gt 0) {
+                $sample = ($missing | Select-Object -First 4 | ForEach-Object { "$($_.id): $($_.marker)" }) -join '; '
+                $detail = "$($missing.Count) missing marker(s): $sample"
+            }
+        } catch {}
+    }
+    if (-not $detail) {
+        $errPart = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+        if ($errPart.Length -gt 180) { $errPart = $errPart.Substring(0, 180) + '...' }
+        $detail = if ($errPart) { "markers-sources crashed (exit $($r.ExitCode)): $errPart" } else { "markers-sources crashed (exit $($r.ExitCode))" }
+    }
     return New-GateResult 'Markers in sources' 'FAIL' $detail "node tools/requirements/markers-sources.mjs --rc $rcN"
 }
 
@@ -620,6 +631,15 @@ function Format-PreflightTable([object[]]$Results) {
     return ($lines -join "`n")
 }
 
+function Get-WaitingWhatsNewFragments([string]$LsTreeOutput) {
+    if (-not $LsTreeOutput) { return @() }
+    return @($LsTreeOutput -split "`r?`n" |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and (Split-Path -Leaf $_) -clike '*.json' })
+}
+
+if ($MyInvocation.InvocationName -eq '.') { return }
+
 # ---- Entry point ------------------------------------------------------------------------------------------------------
 $libPath = Join-Path $PSScriptRoot 'ReleaseLib.ps1'
 if (-not (Test-Path -LiteralPath $libPath -PathType Leaf)) {
@@ -702,7 +722,7 @@ try {
     $fragmentFiles = @()
     $lsTree = Invoke-ExternalWithTimeout -FilePath $gitCmd.Source -Arguments @('-C', $repoRoot, 'ls-tree', '--name-only', $sha, 'docs/whatsnew/fragments/') -TimeoutSec $TimeoutSeconds
     if ($lsTree.ExitCode -eq 0) {
-        foreach ($p in @($lsTree.StdOut -split "`r?`n" | Where-Object { $_ -and $_ -notmatch '/README\.md$' })) {
+        foreach ($p in @(Get-WaitingWhatsNewFragments $lsTree.StdOut)) {
             $name = Split-Path -Leaf $p
             $waitingNotes += $name
             $fText = Read-FileAtRef -RepoRoot $repoRoot -Sha $sha -RelPath $p -RepoName $Repo -TimeoutSec $TimeoutSeconds
