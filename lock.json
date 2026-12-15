@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "579b8513057547b99e7f7cc343df71ea",
   "host": "9f484c6ac779",
   "pid": 112192,
   "requester": "Backlog build and releases",
   "started": "2026-12-15T10:27:32.2318695Z",
-  "heartbeat": "2026-12-15T11:05:09.4365990Z",
+  "heartbeat": "2026-12-15T11:11:41.4638819Z",
   "channel": "rc",
   "version": "0.1.0-rc.91",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "c95121b593192cf359657e59c1560a56c972696c",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "at": "2026-12-14T13:24:13.5182086Z",
     "requester": "Backlog build and releases",
-    "outcome": "check-only",
-    "reason": "",
-    "version": ""
+    "at": "2026-12-15T11:11:41.0004385Z",
+    "version": "0.1.0-rc.91",
+    "outcome": "withdrawn",
+    "reason": "Verify did not pass (it failed its clean-machine check (failure): https://github.com/abhinavjp/unravis/actions/runs/49525469466). 0.1.0-rc.91 is WITHDRAWN on the rc feed. Fix the cause; the next run makes a newer version."
   }
 }
