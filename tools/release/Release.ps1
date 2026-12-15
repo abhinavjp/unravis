@@ -584,7 +584,7 @@ try {
         $preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
         if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
             $pfArgs = @{ Version = $Version; Ref = $Pinned; Repo = $Repo }
-            $pfArgs.CallerHoldsLock = $true
+            if ($LockId) { $pfArgs.LockId = $LockId }
             if ($PSBoundParameters.ContainsKey('NoUserVisibleChange') -and $NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
             & $preflightScript @pfArgs
             if ($LASTEXITCODE -ne 0) { Fail "Preflight-Release.ps1 failed (exit $LASTEXITCODE). See table above." }
