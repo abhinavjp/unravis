@@ -10,7 +10,6 @@ const connection = read('src/lib/blackboxStatusConnection.ts');
 const detail = read('src/components/BlackboxStatusDetail.svelte');
 const run = read('src/lib/blackboxStatusRun.svelte.ts');
 const guideCopy = read('src/lib/copy/blackboxGuideCopy.ts');
-const fixture = fs.readFileSync(path.join(__dirname, '..', '..', 'tools/prototypes/gates/blackbox-status/built-fixtures.mjs'), 'utf8');
 
 test('the SQL form pre-fills the known server: grant keeps the "." fallback, a recording card only a known server, new setup stays empty', () => {
   assert.ok(/if \(mode === 'setup' \|\| runner\.mutation\) return;/.test(dialog));
@@ -39,8 +38,4 @@ test('the permission refusal names the login like the prototype srvPerm', () => 
 test('the recorder card has no doctor button; the SQL card keeps its own', () => {
   assert.ok(!/id === 'recorder' && rec !== 'disk'\s*&& card\.tone !== 'good'/.test(detail));
   assert.ok(/\(id === 'sql' && mode !== 'grant'/.test(detail));
-});
-
-test('the built fixture answers sqlServer sql01 for every denied SQL card (prototype sqlOpen g ? sql01)', () => {
-  assert.ok(/sqlDenied \? \{ sqlServer: 'sql01' \}/.test(fixture));
 });

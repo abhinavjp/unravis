@@ -1345,3 +1345,8 @@ test('built fixtures: denied SQL answers the login the prototype card names', as
   const typed = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome: 'other' }, { mode: 'login', server: 'sql01', username: 'other_login' });
   assert.deepEqual([typed.sqlSignIn, typed.sqlLogin], ['sql', 'other_login']);
 });
+
+test('the built fixture answers sqlServer sql01 for every denied SQL card (prototype sqlOpen g ? sql01)', async () => {
+  const fixture = await readFile(new URL('./gates/blackbox-status/built-fixtures.mjs', import.meta.url), 'utf8');
+  assert.match(fixture, /sqlDenied \? \{ sqlServer: 'sql01' \}/);
+});
