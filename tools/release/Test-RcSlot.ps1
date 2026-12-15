@@ -128,6 +128,9 @@ try {
     Reset-World; $script:W.ScopeCode = 1; $script:W.ScopeLines = @('Blockers without a commit: BL-1, BL-2'); $script:W.Diff = @()
     Expect-No (Get-Decision) 'skipped' 'BL-1, BL-2' 'scope: missing blockers refuse before product'
     Check ($script:W.Calls.Count -eq 1) 'scope refusal stops later checks'
+    Reset-World; $script:W.ScopeCode = 1; $script:W.ScopeLines = @('## Preflight approvals', '1. BL-1: Owner-ack', '2. BL-2: Owner-ack') + @(4..12 | ForEach-Object { "line $_" })
+    $r = Get-Decision
+    Check ($r.D.Reason -match '1\. BL-1: Owner-ack' -and $r.D.Reason -match 'RC-STATUS.md' -and $r.D.Reason -notmatch 'line 12') 'scope: refusal contains preflight and report path, limited to ten lines'
     Reset-World; $script:W.ScopeCode = 2; $script:W.ScopeLines = @('unreadable ref')
     Expect-No (Get-Decision) 'failed' 'unreadable ref' 'scope: cannot judge fails closed'
     Reset-World; $r = Get-Decision

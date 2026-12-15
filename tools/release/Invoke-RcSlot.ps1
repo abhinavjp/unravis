@@ -378,7 +378,7 @@ function Step-Scope {
     $next = if ($key.Rc -eq [long]::MaxValue) { 1 } else { $key.Rc + 1 }
     $dir = $script:Cfg.RepoFolder
     Write-Host 'marker/check scan skipped: no exe yet'
-    $statusArgs = @('tools/release/rc-status.mjs', '--target', "$next", '--ref', $c.GSha, '--files-from-ref', $c.GSha, '--slot-at', (Get-UtcStamp))
+    $statusArgs = @('tools/release/rc-status.mjs', '--target', "$next", '--ref', $c.GSha, '--files-from-ref', $c.GSha, '--preflight', '--base-ref', $c.Tag, '--slot-at', (Get-UtcStamp))
     # Written next to the slot's log, never into the checkout (it is somebody's working copy).
     $statusFile = Join-Path $script:Cfg.StateDir 'RC-STATUS.md'
     if (-not $script:Cfg.DryRun) {
@@ -386,15 +386,12 @@ function Step-Scope {
         $statusArgs += @('--write', $statusFile)
     }
     $r = Invoke-RcNode $statusArgs $dir
-    if ($r.Code -eq 1) {
-        $line = [string]($r.Lines | Where-Object { $_ -like 'Blockers without a commit:*' } | Select-Object -First 1)
-        $ids = ($line -replace '^Blockers without a commit:\s*', '').Trim()
-        if (-not $ids -or $ids -eq 'none') { $ids = 'unknown' }
-        return (New-Refusal 'skipped' "Blocker(s) without a merged implementing commit: $ids; the full table is in $statusFile (the same report is in the Fast gate summary of every develop push)")
-    }
+    $preflight = (@($r.Lines | Select-Object -First 10) -join "`n")
+    $reportNote = if ($script:Cfg.DryRun) { "full report would be written to $statusFile (dry run)" } else { "full report: $statusFile" }
+    if ($r.Code -eq 1) { return (New-Refusal 'skipped' "release status constraints:`n$preflight`n$reportNote") }
     if ($r.Code -ne 0) { return (New-Refusal 'failed' ('release scope status could not judge: ' + ($r.Lines -join ' '))) }
     $gate = Invoke-RcNode @('tools/release/check-release-scope.mjs', '--target', "$next", '--ref', $c.GSha, '--base-ref', $c.Tag) $dir
-    if ($gate.Code -eq 1) { return (New-Refusal 'skipped' ('release scope is not reconciled: ' + ($gate.Lines -join ' '))) }
+    if ($gate.Code -eq 1) { return (New-Refusal 'skipped' ("release scope is not reconciled: $($gate.Lines -join ' ')`n$preflight`n$reportNote")) }
     if ($gate.Code -ne 0) { return (New-Refusal 'failed' ('release scope check could not judge: ' + ($gate.Lines -join ' '))) }
 }
 
@@ -578,7 +575,7 @@ function Add-SlotLog {
     try {
         New-Item -ItemType Directory -Force -Path $Dir | Out-Null
         $f = Join-Path $Dir 'rc-slot.log'
-        Add-Content -LiteralPath $f -Value ('{0} {1} {2}' -f (Get-UtcStamp), $Outcome, (Format-OneLine $Reason 300)) -Encoding utf8
+        Add-Content -LiteralPath $f -Value ('{0} {1} {2}' -f (Get-UtcStamp), $Outcome, (Protect-Text $Reason)) -Encoding utf8
         $all = @(Get-Content -LiteralPath $f)
         if ($all.Count -gt $script:LogKeep) { Set-Content -LiteralPath $f -Value $all[($all.Count - $script:LogKeep)..($all.Count - 1)] -Encoding utf8 }
     } catch { }
@@ -588,7 +585,7 @@ function Write-SlotStatus {
     param([string]$Dir, $Result)
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     $s = [ordered]@{
-        at = (Get-UtcStamp); outcome = [string]$Result.Outcome; reason = (Format-OneLine ([string]$Result.Reason) 300)
+        at = (Get-UtcStamp); outcome = [string]$Result.Outcome; reason = (Protect-Text ([string]$Result.Reason))
         rc = [string]$Result.Rc; previous = [string]$Result.Previous; gSha = [string]$Result.GSha; carries = @($Result.Carries)
     }
     $tmp = Join-Path $Dir 'status.json.tmp'
@@ -631,7 +628,7 @@ function Invoke-SlotRun {
         } catch {
             $res = New-SlotResult 'failed' ('error: ' + $_.Exception.Message) '' $ctx.Tag $ctx.GSha
         }
-        if ($Cfg.DryRun) { Write-Host "rc slot dry run: $($res.Outcome): $(Format-OneLine $res.Reason 300)"; return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 }) }
+        if ($Cfg.DryRun) { Write-Host "rc slot dry run: $($res.Outcome): $(Protect-Text $res.Reason)"; return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 }) }
         try { Add-SlotLog -Dir $Cfg.StateDir -Outcome $res.Outcome -Reason $res.Reason; Write-SlotStatus -Dir $Cfg.StateDir -Result $res } catch { }
         if ($res.Outcome -eq 'released') { try { & $AfterRelease } catch { } }
         if ($res.Outcome -in 'released', 'failed') { Write-Host "rc slot: $($res.Outcome): $(Format-OneLine $res.Reason 300)" }

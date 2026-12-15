@@ -39,3 +39,38 @@ test('marker failures are reported and an untagged approved scope item never blo
   assert.ok(!r.items.some(x=>x.id==='BL-5'));
   assert.match(r.untagged[0].why, /approvedRef/);
 });
+
+test('preflight gathers approvals, groups and all unmerged blockers deterministically', () => {
+  const backlogText = `- [ ] **BL-1** [Must, rc.92] moved; Moved: rc.90 -> rc.91; first reason; Moved: rc.91 -> rc.92; second reason; Group: demo
+- [x] **BL-2** [rc.90] done; Group: demo
+- [~] **BL-3** [Must] dropped; Dropped: no longer needed
+- [ ] **BL-4** [owner ask] untagged
+- [ ] **BL-5** [Must, rc.91] open`;
+  const baseText = '- [ ] **BL-3** [Must, rc.90] dropped later';
+  const scope = { 'rc.90': {items:[{id:'BL-1', approvedRef:'cmsg_1'}, {id:'BL-5'}]} };
+  const r = rcStatus({...base, backlogText, baseText, scope, preflight:true});
+  assert.deepEqual(r.preflight.approvals.map(x=>[x.id,x.kind]), [['BL-1','move'],['BL-1','moved twice'],['BL-3','drop'],['BL-4','untagged'],['BL-5','approval reference']]);
+  assert.match(r.preflight.approvals[0].line, /rc\.91 -> rc\.92/);
+  assert.deepEqual(r.preflight.memberships.find(x=>x.id==='BL-1').members, [{id:'BL-2',state:'merged'}]);
+  assert.ok(r.preflight.featureGroups.some(x=>x.includes('demo')));
+  assert.deepEqual(r.preflight.mandatory.map(x=>x.id), ['BL-1','BL-3','BL-5']);
+  assert.ok(markdown(r).indexOf('Preflight approvals') < markdown(r).indexOf('Preflight constraints'));
+  assert.match(summary(r), /Owner-ack: YYYY-MM-DD/);
+  assert.deepEqual(JSON.parse(JSON.stringify(r)).preflight, r.preflight);
+  assert.deepEqual(rcStatus({...base, backlogText, baseText, scope, preflight:true}).preflight, r.preflight);
+});
+
+test('untagged commitments require structured signals and only owner asks require a decision', () => {
+  const backlogText = `- [ ] **BL-10** approved in free text
+- [ ] **BL-11** [owner ask] decision needed
+- [ ] **BL-12** approved reference only
+- [ ] **BL-13** old acknowledgement; Owner-ack: 2020-01-01`;
+  const scope = { 'rc.99': { items: [{ id: 'BL-12', approvedRef: 'cmsg_12' }] } };
+  const r = rcStatus({ ...base, backlogText, scope, preflight: true });
+  assert.deepEqual(r.untagged.map(x => x.id), ['BL-11', 'BL-12', 'BL-13']);
+  assert.deepEqual(r.preflight.approvals.map(x => [x.id, x.kind]), [['BL-11', 'untagged']]);
+  for (const report of [markdown(r), summary(r), JSON.stringify(r)]) {
+    assert.doesNotMatch(report, /BL-10/);
+    for (const id of ['BL-11', 'BL-12', 'BL-13']) assert.match(report, new RegExp(id));
+  }
+});
