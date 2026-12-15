@@ -556,6 +556,47 @@ try {
 }
 finally { if (Test-Path -LiteralPath $bbRoot) { Remove-Item -LiteralPath $bbRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+# Get-ScopeMarkerVerdict (ReleaseLib.ps1): Q17 pre-flight gate using a tiny fake exe and real check.mjs in a temp root.
+$smRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-scopemarker-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/requirements/lib') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'docs/requirements') | Out-Null
+    foreach ($rel in 'tools/requirements/check.mjs', 'tools/requirements/proto-coverage.mjs', 'tools/requirements/lib/sources.mjs') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot (Join-Path '../..' $rel)) -Destination (Join-Path $smRoot $rel) -Force
+    }
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/BACKLOG.md') -Encoding utf8 -Value ''
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/screens.json') -Encoding utf8 -Value '{"screens":[]}'
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'
+
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0'
+    Assert-That 'scope marker: non-rc is ok and says so' ($v.Ok -eq $true -and $v.Message -match 'not an rc') $v.Message
+
+    $goodExe = Join-Path $smRoot 'fake-good.exe'
+    Set-Content -LiteralPath $goodExe -Encoding utf8 -Value 'binary-header Alpha Beta Marker binary-footer'
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $goodExe
+    Assert-That 'scope marker: exe containing marker is ok' ($v.Ok -eq $true) $v.Message
+
+    $badExe = Join-Path $smRoot 'fake-bad.exe'
+    Set-Content -LiteralPath $badExe -Encoding utf8 -Value 'binary-header Something Else binary-footer'
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $badExe
+    Assert-That 'scope marker: exe missing marker is not ok and lists problem + guidance' ($v.Ok -eq $false -and $v.Message -match 'Alpha Beta Marker' -and $v.Message -match 'Fix rc-scope\.json markers') $v.Message
+
+    function Test-ScopeMarkerFakeGoFail { Write-Output 'compile failed'; $global:LASTEXITCODE = 1 }
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'Test-ScopeMarkerFakeGoFail'
+    Assert-That 'scope marker: go build failure is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'could not build' -and $v.Message -match 'compile failed') $v.Message
+
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'no-such-go-command-for-selftest'
+    Assert-That 'scope marker: go missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'go is not installed') $v.Message
+
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'no-such-node-command-for-selftest'
+    Assert-That 'scope marker: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
+
+    $releaseText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Release.ps1') -Raw
+    Assert-That 'scope marker: Release.ps1 is wired' ($releaseText -match 'Get-ScopeMarkerVerdict')
+}
+finally { if (Test-Path -LiteralPath $smRoot) { Remove-Item -LiteralPath $smRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
 & (Join-Path $PSScriptRoot 'Test-TreeGreen.ps1')
 
 if ($script:failures.Count -gt 0) {

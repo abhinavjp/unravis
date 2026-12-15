@@ -301,3 +301,83 @@ test('CLI exits 2 on invalid --target', () => {
   }
   assert.equal(code, 2);
 });
+
+test('--markers reports MARKER-MISSING-SOURCE and exits 1 when a marker is missing from sources', async () => {
+  const dir = makeTempRepo();
+  try {
+    commit(dir, 'BL-7001 add feature (#7001)');
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'BACKLOG.md'),
+      '- [x] **BL-7001** [Must, rc.92] Feature; Merged: PR 7001\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'requirements', 'rc-scope.json'),
+      JSON.stringify({
+        'rc.92': {
+          cutAt: '2026-12-20T00:00:00Z',
+          items: [{ id: 'BL-7001', kind: 'ui', markers: ['Present Label', 'Missing Label'] }],
+          deferrals: [],
+        },
+      }),
+    );
+    fs.mkdirSync(path.join(dir, 'web', 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'web', 'src', 'App.svelte'), '<div>Present Label</div>');
+    git(dir, 'add', 'web/src/App.svelte');
+
+    const res = await evaluateScopeStatus({
+      target: 92,
+      now: new Date('2026-12-15T00:00:00Z'),
+      cwd: dir,
+      deps: makeDeps(),
+      markers: true,
+    });
+    assert.equal(res.exitCode, 1);
+    assert.equal(res.report.ok, false);
+    assert.equal(res.report.hardProblems.length, 1);
+    assert.match(res.report.hardProblems[0], /MARKER-MISSING-SOURCE/);
+    assert.match(res.report.hardProblems[0], /BL-7001/);
+    assert.match(res.report.hardProblems[0], /Missing Label/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--markers exits 0 when all non-doc markers are present in tracked sources', async () => {
+  const dir = makeTempRepo();
+  try {
+    commit(dir, 'BL-7002 add feature (#7002)');
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'BACKLOG.md'),
+      '- [x] **BL-7002** [Must, rc.92] Feature; Merged: PR 7002\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'requirements', 'rc-scope.json'),
+      JSON.stringify({
+        'rc.92': {
+          cutAt: '2026-12-20T00:00:00Z',
+          items: [
+            { id: 'BL-7002', kind: 'ui', markers: ['Present Label'] },
+            { id: 'BL-7003', kind: 'doc', markers: ['Doc Only Marker'] },
+          ],
+          deferrals: [],
+        },
+      }),
+    );
+    fs.mkdirSync(path.join(dir, 'web', 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'web', 'src', 'App.svelte'), '<div>Present Label</div>');
+    git(dir, 'add', 'web/src/App.svelte');
+
+    const res = await evaluateScopeStatus({
+      target: 92,
+      now: new Date('2026-12-15T00:00:00Z'),
+      cwd: dir,
+      deps: makeDeps(),
+      markers: true,
+    });
+    assert.equal(res.exitCode, 0);
+    assert.equal(res.report.ok, true);
+    assert.equal(res.report.hardProblems.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

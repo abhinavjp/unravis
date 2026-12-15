@@ -636,6 +636,11 @@ try {
         if ($cm.Ok) { Write-Host $cm.Message }
         elseif ($CheckOnly) { Write-Host "$($cm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
         else { Fail $cm.Message }
+        # Scope marker pre-flight (Q17): every rc-scope.json marker and approved prototype text must be in the built app. Nothing skips it. -CheckOnly reports it and goes on.
+        $sm = Get-ScopeMarkerVerdict $repoRoot $Version
+        if ($sm.Ok) { Write-Host $sm.Message }
+        elseif ($CheckOnly) { Write-Host "$($sm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
+        else { Fail $sm.Message }
         # Blackbox clean-VM reliability harness (BL-1102): reuses a verified run for an identical tree, or dispatches one.
         # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). -CheckOnly never dispatches.
         $bb = Get-BlackboxReliabilityVerdict $repoRoot $head $Branch $Repo -NoDispatch:$CheckOnly

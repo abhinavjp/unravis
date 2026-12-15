@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Early-warning release scope status: runs the promotion scope + requirements chain gates
 // continuously on develop and adds git evidence & repeat-deferral checks.
-//   node tools/release/scope-status.mjs [--target N] [--now ISO] [--json]
+//   node tools/release/scope-status.mjs [--target N] [--now ISO] [--markers] [--json]
 //   (exit 0 ok / warnings only, 1 hard problems, 2 usage or read errors)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -186,11 +186,12 @@ function formatMarkdown(report) {
 }
 
 export async function loadDefaultDeps() {
-  const [{ checkReleaseScope, scopeItems }, { check: checkRequirements }] = await Promise.all([
+  const [{ checkReleaseScope, scopeItems }, { check: checkRequirements }, { scanMarkersInSources }] = await Promise.all([
     import('./check-release-scope.mjs'),
     import('../requirements/check.mjs'),
+    import('../requirements/markers-sources.mjs'),
   ]);
-  return { scopeItems, checkReleaseScope, checkRequirements, execGit: defaultGit };
+  return { scopeItems, checkReleaseScope, checkRequirements, scanMarkersInSources, execGit: defaultGit };
 }
 
 export async function evaluateScopeStatus({
@@ -200,8 +201,9 @@ export async function evaluateScopeStatus({
   scopePath = 'docs/requirements/rc-scope.json',
   cwd = process.cwd(),
   deps = null,
+  markers = false,
 }) {
-  const { scopeItems, checkReleaseScope, checkRequirements, execGit } = deps ?? (await loadDefaultDeps());
+  const { scopeItems, checkReleaseScope, checkRequirements, scanMarkersInSources, execGit } = deps ?? (await loadDefaultDeps());
   const absBacklog = path.isAbsolute(backlogPath) ? backlogPath : path.join(cwd, backlogPath);
   const absScope = path.isAbsolute(scopePath) ? scopePath : path.join(cwd, scopePath);
 
@@ -331,6 +333,14 @@ export async function evaluateScopeStatus({
     else warnings.push(msg);
   }
 
+  if (markers) {
+    const scanner = scanMarkersInSources ?? (await import('../requirements/markers-sources.mjs')).scanMarkersInSources;
+    const missingMarkers = scanner({ rc: target, scopePath: absScope, root: cwd });
+    for (const m of missingMarkers) {
+      hardProblems.push(`MARKER-MISSING-SOURCE ${m.id}: "${m.marker}" is not in any tracked non-test source file`);
+    }
+  }
+
   rows.sort((a, b) => {
     if (a.hardProblem !== b.hardProblem) return a.hardProblem ? -1 : 1;
     if (a.class !== b.class) return a.class === 'BLOCKER' ? -1 : 1;
@@ -360,10 +370,13 @@ function parseCliArgs(argv) {
   let targetArg;
   let nowArg;
   let json = false;
+  let markers = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') {
       json = true;
+    } else if (a === '--markers') {
+      markers = true;
     } else if (a === '--target') {
       if (i + 1 >= argv.length) throw new Error('--target requires a value');
       targetArg = argv[++i];
@@ -374,7 +387,7 @@ function parseCliArgs(argv) {
       throw new Error(`unknown argument: ${a}`);
     }
   }
-  return { targetArg, nowArg, json };
+  return { targetArg, nowArg, json, markers };
 }
 
 async function main() {
@@ -412,7 +425,7 @@ async function main() {
 
   let result;
   try {
-    result = await evaluateScopeStatus({ target, now });
+    result = await evaluateScopeStatus({ target, now, markers: args.markers });
   } catch (e) {
     usage(e.message);
   }
