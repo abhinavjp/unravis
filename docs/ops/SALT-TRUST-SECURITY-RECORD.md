@@ -277,3 +277,114 @@ I read the design, `unravis.py` (`_binary`, `_verify_signature`, `_execute`, `_c
 18. Monitoring, audit evidence, RC-team verification (Low).
 
 **Verdict: implement after these fixes.** Items 1–6 change what the design document says and must go into `SALT-TRUST-SECURITY-RECORD.md` before any code is written. Items 7–10 must be fixed in the design before implementation starts. The rest can be tracked as implementation requirements.
+
+## Round 3 (hub job 108079, independent reviewer on a different model family, against v3)
+
+Verdict of the reviewer: v3 is not safe to implement as written (2 blockers, 13 major, 3 minor). All 18 findings accepted; the answers are in `SALT-TRUST-MODEL.md` section 10 (`R3-n` = finding n below). A previous attempt of this round (job 108077) could not see the documents (they were untracked and missing from the upload); its nine findings on the current module code (signature cache, launch race, DLL side-loading, timestamp, revocation, downgrade, audit-path ancestors) were all already in v3 and are judged again in this round.
+
+Disposition: R3-1 to R3-18 all accepted into section 10 (R3-1 and R3-2 blockers: 10.1 and 10.3). Not countered: `revocation: best_effort` stays the documented residual risk.
+
+### Reviewer report (verbatim)
+
+**v3 is not safe to implement as written.** I found **18 remaining findings: 2 blockers, 13 major, 3 minor**. The most serious are that the trusted Salt code itself can still arrive over the attacker-controlled share, and the per-minion checks do not prove which trust policy was applied.
+
+References below use **M** for `docs/ops/SALT-TRUST-MODEL.md` and **U** for `tools/salt/_modules/unravis.py`.
+
+1. **Blocker: The trusted module and sync executable have no protected delivery path.**  
+   **References:** M:22, M:44-48, M:93-104.  
+   **Attack:** If `_modules/unravis.py` is synchronized from the attacker-controlled Salt file share, the attacker replaces it with Python that directly executes their payload. Every subsequent hash, signature, pillar, and private-copy check is irrelevant because the minion loads the attacker's module as SYSTEM. Similarly, “built from a reviewed commit” does not authenticate the installed `trustsync` binary. Replacing that binary gives execution on the Salt master and control of the supposedly protected pillar file. V3 never explicitly prohibits either delivery path.  
+   **Suggested change:** Require the execution module to come from a master-local, administrator-only module root that cannot be populated from the untrusted share. Install `trustsync` and its runtime dependencies from a pinned, reviewed package into another administrator-only master-local location. Add deployment tests that attempt replacement through every ordinary Salt file/pillar source.
+
+2. **Blocker: `entrySeq` does not authenticate each minion’s trust list or prove policy delivery.**  
+   **References:** M:49-53, M:69, M:94-97.  
+   **Attack/failure:** V3 verifies rendered pillar for one test minion, then checks only `entrySeq` on the others. A targeted pillar override or another compiled pillar source can supply the same manifest sequence with an attacker-selected hash. The health check passes, and method B runs the attacker's unsigned executable as SYSTEM. Independently, a control-only or trust-policy-only update leaves `entrySeq` unchanged. A minion that still has the pre-withdrawal policy therefore reports the expected sequence while continuing to run a blocked build.  
+   **Suggested change:** Have health report a canonical digest of the complete applied `unravis_trust` object, plus separate manifest, control, and trust-policy sequences. Compare those values on every minion after refresh. Define revocation delivery by successful verification of the applicable policy digest/sequence, not merely a Salt refresh or manifest sequence. Enforce the isolated pillar namespace for every minion and every pillar source, including `ext_pillar`.
+
+3. **Major: The new trust policy lacks explicit anti-replay state.**  
+   **References:** M:49-51, M:95-97.  
+   **Attack:** V3 assigns separate sequence/digest state to the manifest and control file, but not to the newly introduced trust policy containing `blocked_sha256`, `exec_floor`, and `allow_unsigned_until`. After policy P2 blocks a hash, raises the floor, or ends unsigned execution, the compromised sync source replays still-unexpired P1. The old build can be reauthorized or method B extended.  
+   **Suggested change:** Persist per-channel `policy_seq` and verified policy digest. Reject regressions and same-sequence changes, accept identical retries, and enforce a monotonic execution floor. Include the policy sequence in pillar, health, recovery checks, and replay tests. Consider binding manifest, control, and policy into one signed generation to prevent mix-and-match states.
+
+4. **Major: A new or reset sync installation can be bootstrapped onto an old signed release.**  
+   **References:** M:49-50, M:55-56, M:95.  
+   **Attack:** After master/state loss, a new sync installation has neither last-accepted sequence state nor an existing pillar sequence to cross-check. The attacker serves an old but unexpired signed manifest, policy, control file, and app ZIP. Sync accepts them, derives the genuine old reader hash and old floor, and the downgraded reader runs. Re-deriving from signed inputs proves authenticity, not recency.  
+   **Suggested change:** Define fail-closed bootstrap and disaster recovery. A sync instance without trustworthy sequence history must require an administrator-authenticated current sequence/policy anchor or restore an authenticated backup. Never initialize recency solely from network-supplied signed files. Test new-master, restored-backup, deleted-state, and empty-pillar cases.
+
+5. **Major: The normative sync algorithm still contradicts the v3 fixes.**  
+   **References:** M:46, M:49-52, M:66, M:95-96.  
+   **Failure:** M:49 still requires a strictly increasing manifest sequence, while M:95 permits identical same-sequence retries. M:51 still derives the execution floor using `minUpdateFrom` and takes `blocked_sha256`/floor from the control file, while M:96 expressly forbids those semantics. Following the base section therefore reproduces R2-4/R2-6: unchanged scheduled feeds fail until readers become stale, and an ordinary update restriction can disable working readers. Additionally, M:46/M:66 consume `notAfter`, but M:50 does not define what populates it.  
+   **Suggested change:** Rewrite §§4.3-4.5 to contain the final algorithm rather than relying on §9 to override it. Specify one source for each policy field, idempotent sequence handling, and exact list/entry freshness derivation. Remove the obsolete `minUpdateFrom` execution-floor rule everywhere.
+
+6. **Major: Security-critical version ordering is undefined.**  
+   **References:** M:46, M:51, M:55-56, M:96.  
+   **Attack/failure:** The design validates the presence of `version` but gives no grammar or comparison algorithm for `max(...)`, “below the floor,” and “highest version that ran.” Lexical comparison can order `10.0` below `9.0`; prerelease and channel suffixes create further ambiguities. An old authorized build can consequently satisfy the floor, or a normal release can raise it incorrectly and lock out the fleet. Windows VERSIONINFO equality with feed versions is also undefined for non-four-part versions.  
+   **Suggested change:** Prefer a signed monotonic execution-floor sequence tied to `(channel, manifest seq)` rather than comparing display versions. If versions remain, define one strict canonical parser, ordering, normalization, and VERSIONINFO mapping, with boundary and prerelease tests.
+
+7. **Major: `WinVerifyTrust` success does not enforce the required RFC 3161 timestamp.**  
+   **References:** M:33, M:40, M:69, M:78; U:362-422.  
+   **Failure:** A correctly signed file without a timestamp can pass `WinVerifyTrust`, including while a lifetime-signing leaf is valid. Neither the design nor the current ctypes verification specifies enumerating the selected signer’s PKCS#7 countersignatures and requiring RFC 3161. The `no_timestamp` test cannot be implemented correctly by interpreting `WinVerifyTrust` success alone.  
+   **Suggested change:** Explicitly require and validate an RFC 3161 timestamp countersignature for the selected signer, including its chain and applicable revocation policy. Specify behavior for legacy countersignatures and multiple/nested signatures. Test a valid, currently unexpired signature with no timestamp and require `no_timestamp`.
+
+8. **Major: CA rotation, compromise recovery, and minion chain trust are not an operational procedure.**  
+   **References:** M:39-40, M:75, M:78, M:83, M:99.  
+   **Failure:** Tests cover old/new/both pins, but deployment does not. Removing the old CA pin immediately invalidates every retained release signed by that CA, with no signed-to-unsigned fallback. Re-signing changes hashes, but there is no required republishing and fleet-migration sequence. V3 also omits distribution of the internal root/intermediate chain to minions, so pinning a CA does not itself make `WinVerifyTrust` succeed. CA loss or leakage is merely declared out of scope.  
+   **Suggested change:** Add a runbook covering root deployment, overlapping pins, re-signing and feed republication, per-minion migration verification, old-pin removal, CA loss, and CA compromise. Contrary to M:83, CA-key theft alone should not defeat the design because the offline-signed hash is still required; the recovery procedure should preserve that property.
+
+9. **Major: Deployed-signature renewal and the lifetime-signing fallback remain contradictory.**  
+   **References:** M:40, M:96, M:99.  
+   **Failure:** M:40 says every release in use must be re-signed or re-issued before leaf expiry, while M:99 says re-signing happens only on release. If no new release occurs within the one-year leaf lifetime, valid deployed readers expire. Re-signing old binaries changes their hashes and requires feed and deployment updates, not merely renewed CI certificates. The documented fallback of switching `lifetime_signing` off is absent from the signed policy schema in M:96.  
+   **Suggested change:** Either automate re-signing, hash republication, and deployment for every retained build before expiry, or use ordinary timestamp validity with the signed kill switch. If the fallback remains, make signature mode an explicit signed, versioned policy field and test changing it during an expiry incident.
+
+10. **Major: Persisted “monotonic check time” does not provide safe clock recovery.**  
+    **References:** M:65-66, M:102.  
+    **Failure:** Monotonic timestamps are process/boot-relative and cannot be compared across reboots. Persisting one can produce permanent `trust_clock` after reboot when the monotonic epoch resets. Separately, a fast clock followed by a legitimate backward correction can lock out the module until real time catches the erroneous stored value; M:102 names recovery but does not provide a procedure.  
+    **Suggested change:** Persist an authenticated wall-clock last-seen value for rollback detection and use monotonic time only for in-process durations. Define reboot semantics and an authenticated administrative clock-state reset that does not lower the signed floor, clear blocks, or refresh stale trust.
+
+11. **Major: The source-path ACL rule can reject the default genuine installation.**  
+    **References:** M:61, M:100; U:523-531, U:593-615.  
+    **Failure:** M:61 still reuses `_dacl_is_admin_only` and `_owner_ok` for `bin\` and its parents. Those helpers accept only SYSTEM/Administrators ACEs and owners. Normal Program Files directories can have TrustedInstaller ownership and non-admin read/execute ACEs. The effective-rights relaxation in M:100 applies only to the private-copy chain, so the default reader can fail `path_unsafe` before either trust method runs.  
+    **Suggested change:** Apply effective-rights checks to the source chain too. Permit read/execute and trusted OS owners while denying non-admin write, delete-child, rename, DACL-change, and ownership-changing rights. Test the actual default Program Files ACLs.
+
+12. **Major: Audit-path ancestor protection is still absent.**  
+    **References:** M:100; U:489-503, U:593-664, U:1075-1080.  
+    **Attack:** `_secure_dir` validates the final audit directory and reparse chain, but not dangerous rights on its ancestors. The lock, HMAC key, and log are subsequently reopened by pathname. If an ancestor grants a local user delete-child/rename rights, that user can replace the checked directory after validation and redirect `run.lock`, `audit.lock`, `hmac.key`, or the log. This can defeat mutual exclusion and divert or destroy the audit trail while the genuine reader still runs as SYSTEM.  
+    **Suggested change:** Require protected effective rights on every audit-root ancestor, especially delete-child/rename. Prefer holding a verified directory handle and using handle-relative, no-reparse opens for all audit, key, and lock files. Rechecking the same pathname is not sufficient.
+
+13. **Major: The promised native launch controls are not expressible through ordinary `subprocess.Popen`.**  
+    **References:** M:60, M:91, M:100; U:817-836.  
+    **Failure/attack:** `PREFER_SYSTEM32_IMAGES` is a process mitigation policy configured through `STARTUPINFOEX` and `PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY`, not a normal `creationflags` bit. Python’s standard Popen interface does not expose that attribute list. An implementation can therefore claim the control while never enabling it. Also, setting `executable=copy_path` without replacing `args[0]` can leave the original path in `argv[0]`, causing a reader that derives resources from `argv[0]` to reopen the attacker-influenced original directory.  
+    **Suggested change:** Specify a native `CreateProcessW` launcher using the attribute list, explicit `lpApplicationName`, and controlled handle inheritance. Pass both the private image path and `[copy_path] + args`, with the private directory as cwd. Test actual loaded modules and resource paths. This is an implementation-path requirement, not just a compatibility proof.
+
+14. **Major: Revocation and trust verification are outside the execution deadline.**  
+    **References:** M:41, M:101; U:817-823, U:1075-1080.  
+    **Failure:** Dynamic verification occurs on every launch and may perform CRL/OCSP retrieval. The current global run lock surrounds `_checked_binary`, but the wall-clock deadline starts only inside `_execute`. A slow or unreachable revocation endpoint can therefore stall verification while excluding all other reader calls. A Salt-side timeout does not necessarily stop the in-process ctypes call.  
+    **Suggested change:** Define one deadline covering verification, copying, and process creation, with an auditable timeout outcome. Configure and prove bounded chain retrieval, or isolate blocking verification in a safely terminable helper. Do not abandon an in-process verification thread and release the lock while it continues.
+
+15. **Major: Attacker-controlled metadata downloads are not bounded.**  
+    **References:** M:49-50, M:95.  
+    **Attack/failure:** V3’s streaming size and time limits are taken from the signed manifest, so they can protect the app ZIP only after a valid manifest exists. They cannot bound the initial manifest, signature, control, or trust-policy responses. The download attacker can stream or stall those documents indefinitely, preventing sync and revocation delivery and eventually causing fleet-wide `trust_stale`.  
+    **Suggested change:** Apply fixed conservative byte, decompression, connection, and total-deadline limits to every metadata object before parsing. Bound signature/policy counts and JSON nesting as well. Test endless responses, oversized metadata, slow drips, and decompression expansion.
+
+16. **Minor: `trustsync verify` is not actually independent for retained releases.**  
+    **References:** M:50, M:53, M:95.  
+    **Failure:** The current feed names only one release, but pillar retains historical entries. After N advances to N+1, “recompute from the feed” cannot reconstruct N. Verification must either falsely reject the valid retained entry or trust the history store’s previously derived hash, which is not independent verification.  
+    **Suggested change:** Require verification of every retained entry against its signed historical manifest and a fresh hash of the corresponding archived app ZIP. Define what happens when an artifact is unavailable, and never treat the stored derived hash as independent evidence.
+
+17. **Minor: Unsigned-entry pruning at cutover lacks authenticated signature metadata.**  
+    **References:** M:50, M:97.  
+    **Failure:** Reader entries contain no signed/unsigned property, while sync must remove unsigned historical entries at `allow_unsigned_until`. Hashing the ZIP member alone does not supply that information. Implementations may retain everything, prune incorrectly, or inspect an unauthenticated installed file. The module-side cutoff still fails closed, so this is primarily a correctness and operational gap.  
+    **Suggested change:** While reading the verified ZIP member, parse its PE security directory and record an authenticated `signature_status`. Prune exactly unsigned entries at cutover, while independently retaining the module rule that refuses every unsigned file after the cutoff.
+
+18. **Minor: Release history and pillar size are unbounded unless administrators keep advancing the floor.**  
+    **References:** M:50, M:73-75, M:95.  
+    **Failure:** Sync retains every verified release until blocked or below the floor, and authenticated history is retained until below the floor. With frequent releases and a static floor, the history store and rendered pillar grow indefinitely. This can exhaust master storage, slow pillar rendering and refresh, and create exactly the recurring administrative cleanup the design seeks to avoid.  
+    **Suggested change:** Define signed retention/floor advancement, maximum pillar entries/bytes, and bounded artifact-history quotas with alerts. Retention must preserve every deployment still supported by policy and must fail closed rather than silently dropping an in-use entry.
+
+### Assessment of the previously accepted controls
+
+- **Sufficient on paper:** the held-handle plus exact-private-copy answer to the signature/launch race; caching only immutable hash/PE facts; refusal of signed-to-unsigned fallback; and role separation for reader/installer/ZIP hashes.
+- **Conditionally sufficient:** DLL side-loading is addressed only after the native launch contract is implemented correctly and the reader is proven to need no unverified siblings. §8.1 must be resolved before enablement, not treated as an unrelated detail.
+- **Not yet sufficient:** timestamping (#7), revocation delivery (#2, #3, #5), downgrade resistance (#3, #4, #6), audit-path ancestors (#12), and module delivery over the share (#1).
+- `revocation: best_effort` remains the explicitly accepted fail-open residual risk; I have not counted it again.
+
+**Total: 18 findings. Verdict: do not implement v3 as written.** Resolve the two blockers and make the sync/policy, certificate-lifecycle, and Windows-launch requirements internally consistent first. This was a static design/code review; the required Windows runtime proofs remain outstanding.
