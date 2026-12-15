@@ -581,6 +581,13 @@ try {
     # 1 Preflight -------------------------------------------------------------------------------------------------------------
     if (Reach 'Preflight') {
         Stage 'Preflight' 'Preflight (changes nothing)'
+        $preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+        if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
+            $pfArgs = @{ Version = $Version; Ref = $Pinned; Repo = $Repo }
+            if ($PSBoundParameters.ContainsKey('NoUserVisibleChange') -and $NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
+            & $preflightScript @pfArgs
+            if ($LASTEXITCODE -ne 0) { Fail "Preflight-Release.ps1 failed (exit $LASTEXITCODE). See table above." }
+        }
         # The bootstrap pinned a commit and made this worktree from it: nothing here depends on the shared working folder or on master
         # staying where it was. The commit must still be part of master (a force-push could have removed it).
         $dirty = git status --porcelain

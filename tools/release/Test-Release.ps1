@@ -597,6 +597,60 @@ try {
 }
 finally { if (Test-Path -LiteralPath $smRoot) { Remove-Item -LiteralPath $smRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+# --- One-pass pre-flight (Preflight-Release.ps1, Q19) ---
+$pfScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+$pfRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-preflight-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Force -Path $pfRoot | Out-Null
+    & git -C $pfRoot init -q
+    & git -C $pfRoot config user.email 'selftest@example.com'
+    & git -C $pfRoot config user.name 'Selftest'
+    Set-Content -LiteralPath (Join-Path $pfRoot 'README.md') -Value 'init' -Encoding utf8
+    & git -C $pfRoot add README.md
+    & git -C $pfRoot commit -q -m 'init'
+    & git -C $pfRoot tag v0.1.0-rc.1
+
+    $okMap = @{}
+    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
+        $name = $g
+        $okMap[$name] = { [pscustomobject]@{ Name = $name; Status = 'OK'; Detail = 'ok'; Action = '' } }.GetNewClosure()
+    }
+
+    # 1. All checks pass -> exit 0
+    $jsonOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $okMap -Json | Out-String)
+    Assert-That 'preflight: all OK exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
+    $parsed = $jsonOut | ConvertFrom-Json
+    Assert-That 'preflight: json reports 15 gates' (@($parsed.checks).Count -eq 15 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
+
+    # 2. Two checks fail -> both appear in ONE table, exit 1
+    $twoFail = $okMap.Clone()
+    $twoFail['Drift gate'] = { [pscustomobject]@{ Name = 'Drift gate'; Status = 'FAIL'; Detail = 'open strike 1'; Action = 'fix drift' } }
+    $twoFail['Release scope'] = { [pscustomobject]@{ Name = 'Release scope'; Status = 'FAIL'; Detail = 'BL-999 open'; Action = 'merge BL-999' } }
+    $tableOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $twoFail 2>&1 | Out-String)
+    Assert-That 'preflight: two failures exit 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    Assert-That 'preflight: both failures appear in ONE table' ($tableOut -match 'Drift gate\s*\|\s*FAIL' -and $tableOut -match 'Release scope\s*\|\s*FAIL' -and $tableOut -match 'Passphrase logging\s*\|\s*OK') $tableOut
+
+    # 3. Throwing check -> becomes FAIL, not a crash, exit 1
+    $throwMap = $okMap.Clone()
+    $throwMap['Markers in sources'] = { throw 'boom in marker scan' }
+    $throwOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $throwMap -Json 2>&1 | Out-String)
+    Assert-That 'preflight: throwing check exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    $throwParsed = $throwOut | ConvertFrom-Json
+    $mGate = $throwParsed.checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: throwing check becomes FAIL with message' ($mGate.Status -eq 'FAIL' -and $mGate.Detail -match 'boom in marker scan') $mGate.Detail
+
+    # 4. Unresolvable Ref -> exit 2 (fail closed)
+    $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'refs/heads/no-such-branch-selftest' -Root $pfRoot 2>&1)
+    Assert-That 'preflight: bad ref exits 2' ($LASTEXITCODE -eq 2) "exit=$LASTEXITCODE"
+
+    # 5. Wiring checks
+    foreach ($caller in 'Promote-Develop.ps1', 'Invoke-RcSlot.ps1', 'Release.ps1') {
+        $txt = Get-Content -LiteralPath (Join-Path $PSScriptRoot $caller) -Raw
+        Assert-That "preflight: $caller is wired" ($txt -match 'Preflight-Release\.ps1')
+    }
+}
+finally { if (Test-Path -LiteralPath $pfRoot) { Remove-Item -LiteralPath $pfRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
 & (Join-Path $PSScriptRoot 'Test-TreeGreen.ps1')
 
 if ($script:failures.Count -gt 0) {
