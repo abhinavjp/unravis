@@ -581,6 +581,13 @@ try {
     # 1 Preflight -------------------------------------------------------------------------------------------------------------
     if (Reach 'Preflight') {
         Stage 'Preflight' 'Preflight (changes nothing)'
+        $preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+        if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
+            $pfArgs = @{ Version = $Version; Ref = $Pinned; Repo = $Repo }
+            if ($PSBoundParameters.ContainsKey('NoUserVisibleChange') -and $NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
+            & $preflightScript @pfArgs
+            if ($LASTEXITCODE -ne 0) { Fail "Preflight-Release.ps1 failed (exit $LASTEXITCODE). See table above." }
+        }
         # The bootstrap pinned a commit and made this worktree from it: nothing here depends on the shared working folder or on master
         # staying where it was. The commit must still be part of master (a force-push could have removed it).
         $dirty = git status --porcelain
@@ -636,6 +643,11 @@ try {
         if ($cm.Ok) { Write-Host $cm.Message }
         elseif ($CheckOnly) { Write-Host "$($cm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
         else { Fail $cm.Message }
+        # Scope marker pre-flight (Q17): every rc-scope.json marker and approved prototype text must be in the built app. Nothing skips it. -CheckOnly reports it and goes on.
+        $sm = Get-ScopeMarkerVerdict $repoRoot $Version
+        if ($sm.Ok) { Write-Host $sm.Message }
+        elseif ($CheckOnly) { Write-Host "$($sm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
+        else { Fail $sm.Message }
         # Blackbox clean-VM reliability harness (BL-1102): reuses a verified run for an identical tree, or dispatches one.
         # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). -CheckOnly never dispatches.
         $bb = Get-BlackboxReliabilityVerdict $repoRoot $head $Branch $Repo -NoDispatch:$CheckOnly

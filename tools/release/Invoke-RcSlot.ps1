@@ -480,6 +480,12 @@ function Invoke-SlotAct {
     $fail = { param($why) New-SlotResult 'failed' $why '' $prev $g }
     $wt = $script:Cfg.WorkTree
     try {
+        $preflightPath = Join-Path $wt 'tools\release\Preflight-Release.ps1'
+        if (Test-Path -LiteralPath $preflightPath -PathType Leaf) {
+            $pfRun = Invoke-RcScript $wt $preflightPath @('-Ref', $g, '-Repo', $script:Cfg.Repo)
+            Save-LastOutput 'preflight' $pfRun
+            if ($pfRun.Code -ne 0) { return (& $fail (Get-RunFailure 'preflight' $pfRun)) }
+        }
         if (-not $Ctx.ReleaseOnly) {
             $dev = Get-RefSha 'origin/develop'
             if (-not $dev) { return (& $fail 'origin/develop cannot be read') }
