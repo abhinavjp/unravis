@@ -270,9 +270,10 @@ func TestBBApplySQLStateMapsEveryVerdictToOneServiceState(t *testing.T) {
 		// Fresh rows in a live window are observed when the service is working or cannot say; a refused login or a missing service is the
 		// answer otherwise, not rows that may be old.
 		wantState := "observed"
-		if want == "not_installed" {
+		switch want {
+		case "not_installed":
 			wantState = "service_unavailable"
-		} else if want == "needs_grant" {
+		case "needs_grant":
 			wantState = "insufficient_permissions"
 		}
 		if rows.ServiceState != want || rows.State != wantState || !rows.Readable {
