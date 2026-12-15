@@ -648,7 +648,7 @@ try {
         $txt = Get-Content -LiteralPath (Join-Path $PSScriptRoot $caller) -Raw
         Assert-That "preflight: $caller is wired" ($txt -match 'Preflight-Release\.ps1')
         if ($caller -eq 'Release.ps1') {
-            Assert-That 'preflight: Release.ps1 passes CallerHoldsLock' ($txt -match 'CallerHoldsLock\s*=\s*\$true')
+            Assert-That 'preflight: Release.ps1 passes LockId' ($txt -match 'pfArgs\.LockId\s*=\s*\$LockId')
         }
     }
 
@@ -678,7 +678,7 @@ try {
     $toGate = ($toOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
     Assert-That 'preflight: markers-sources timeout reports timed out message, not missing markers' ($toGate.Status -eq 'FAIL' -and $toGate.Detail -match 'timed out after 1 s on a busy machine; rerun' -and $toGate.Detail -notmatch 'missing marker') $toGate.Detail
 
-    # 8. Release lock free + -CallerHoldsLock
+    # 8. Release lock free + -LockId
     $lockDataDir = Join-Path $pfRoot 'release-data'
     New-Item -ItemType Directory -Force -Path $lockDataDir | Out-Null
     $lockFile = Join-Path $lockDataDir 'release.lock'
@@ -691,22 +691,27 @@ try {
         $env:UNRAVIS_RELEASE_DATA = $lockDataDir
         $lockStream = [System.IO.File]::Open($lockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
 
-        @{ requester = 'selftest'; pid = $PID; stage = 'Preflight' } | ConvertTo-Json | Set-Content -LiteralPath $infoFile -Encoding utf8
-        $selfOkOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -CheckOverrides $lockMap -CallerHoldsLock -Json 2>&1 | Out-String)
-        Assert-That 'preflight: held lock with matching pid and -CallerHoldsLock exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
+        @{ id = 'abc'; requester = 'selftest'; pid = $PID; stage = 'Preflight' } | ConvertTo-Json | Set-Content -LiteralPath $infoFile -Encoding utf8
+        $selfOkOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -CheckOverrides $lockMap -LockId 'abc' -Json 2>&1 | Out-String)
+        Assert-That 'preflight: held lock with matching id and -LockId exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
         $selfOkGate = ($selfOkOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Release lock free' } | Select-Object -First 1
-        Assert-That 'preflight: held lock with matching pid and -CallerHoldsLock is OK' ($selfOkGate.Status -eq 'OK') $selfOkGate.Detail
+        Assert-That 'preflight: held lock with matching id and -LockId is OK' ($selfOkGate.Status -eq 'OK') $selfOkGate.Detail
 
         $noSwitchOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -CheckOverrides $lockMap -Json 2>&1 | Out-String)
-        Assert-That 'preflight: held lock without -CallerHoldsLock exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+        Assert-That 'preflight: held lock without -LockId exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
         $noSwitchGate = ($noSwitchOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Release lock free' } | Select-Object -First 1
-        Assert-That 'preflight: held lock without -CallerHoldsLock is FAIL' ($noSwitchGate.Status -eq 'FAIL' -and $noSwitchGate.Detail -match 'local release\.lock is held') $noSwitchGate.Detail
+        Assert-That 'preflight: held lock without -LockId is FAIL' ($noSwitchGate.Status -eq 'FAIL' -and $noSwitchGate.Detail -match 'local release\.lock is held') $noSwitchGate.Detail
 
-        @{ requester = 'other'; pid = ($PID + 1); stage = 'Build' } | ConvertTo-Json | Set-Content -LiteralPath $infoFile -Encoding utf8
-        $otherPidOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -CheckOverrides $lockMap -CallerHoldsLock -Json 2>&1 | Out-String)
-        Assert-That 'preflight: held lock with different pid and -CallerHoldsLock exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
-        $otherPidGate = ($otherPidOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Release lock free' } | Select-Object -First 1
-        Assert-That 'preflight: held lock with different pid and -CallerHoldsLock is FAIL' ($otherPidGate.Status -eq 'FAIL' -and $otherPidGate.Detail -match 'local release\.lock is held') $otherPidGate.Detail
+        @{ id = 'other'; requester = 'other'; pid = $PID; stage = 'Build' } | ConvertTo-Json | Set-Content -LiteralPath $infoFile -Encoding utf8
+        $otherIdOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -CheckOverrides $lockMap -LockId 'abc' -Json 2>&1 | Out-String)
+        Assert-That 'preflight: held lock with different id and -LockId exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+        $otherIdGate = ($otherIdOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Release lock free' } | Select-Object -First 1
+        Assert-That 'preflight: held lock with different id and -LockId is FAIL' ($otherIdGate.Status -eq 'FAIL' -and $otherIdGate.Detail -match 'local release\.lock is held') $otherIdGate.Detail
+
+        @{ id = 'abc'; requester = 'selftest'; pid = $PID; stage = 'Preflight' } | ConvertTo-Json | Set-Content -LiteralPath $infoFile -Encoding utf8
+        $childOut = (& $hostExe -NoProfile -File $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Repo 'invalid/selftest-no-repo' -Root $pfRoot -LockId 'abc' -Json 2>&1 | Out-String)
+        $childGate = ($childOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Release lock free' } | Select-Object -First 1
+        Assert-That 'preflight: child process with matching -LockId has Release lock free OK' ($childGate.Status -eq 'OK') $childGate.Detail
     }
     finally {
         if ($lockStream) { $lockStream.Dispose() }
