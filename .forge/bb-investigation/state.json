@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "item": "bb-investigation",
+  "title": "Blackbox collection-to-investigation: Phase 1 and 2",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T13:32:55.170Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-15T13:32:55.170Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-15T13:32:55.170Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T13:32:55.170Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T13:32:55.170Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e379f38"
+          ],
+          "rev": "e379f3812c14aa1c3e087a252ac42539564a3f48",
+          "at": "2026-12-15T13:52:47.740Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e379f38"
+          ],
+          "rev": "e379f3812c14aa1c3e087a252ac42539564a3f48",
+          "at": "2026-12-15T13:52:59.017Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:aa94b69"
+          ],
+          "rev": "aa94b69a4e5fdb081bc4610a10875c1ebcaf5b38",
+          "at": "2026-12-15T14:01:21.915Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:aa94b69"
+          ],
+          "rev": "aa94b69a4e5fdb081bc4610a10875c1ebcaf5b38",
+          "at": "2026-12-15T14:01:31.074Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:bc8c63a"
+          ],
+          "rev": "bc8c63a57066fe1b4c71c5d18a89a588972573ac",
+          "at": "2026-12-15T15:06:18.442Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bc8c63a"
+          ],
+          "rev": "bc8c63a57066fe1b4c71c5d18a89a588972573ac",
+          "at": "2026-12-15T15:06:26.726Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:ef10f9e"
+          ],
+          "rev": "ef10f9edcd2828e6d9e7922b891c1c7a30378b78",
+          "at": "2026-12-15T17:56:10.130Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ef10f9e"
+          ],
+          "rev": "ef10f9edcd2828e6d9e7922b891c1c7a30378b78",
+          "at": "2026-12-15T17:56:28.628Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-15T17:56:28.628Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-15T13:32:55.170Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-15T13:32:55.170Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-15T13:32:55.170Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox collection-to-investigation: Phase 1 and 2"
+    },
+    {
+      "at": "2026-12-15T13:32:55.170Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T13:32:55.170Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T13:32:55.170Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T13:32:55.170Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T13:32:55.170Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T13:32:55.170Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-9kdckf\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-15T13:52:47.740Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-15T13:52:59.017Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T14:01:21.915Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T14:01:31.074Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T15:06:18.442Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-15T15:06:26.726Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T17:56:10.130Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T17:56:28.628Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-9kdckf",
+    "thread": null,
+    "backlog": []
+  }
+}
