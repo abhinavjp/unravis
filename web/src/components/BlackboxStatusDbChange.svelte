@@ -12,7 +12,7 @@
   import { addressHasLogin } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
 
-  let { kind, partial, draft, problem, refused, initial, locked = false, local = true, server = false, results, onEdit, onPick, onProblem, onWhole }: {
+  let { kind, partial, draft, problem, refused, initial, locked = false, local = true, server = false, ownNames = [], listVersion = 0, results, onEdit, onPick, onProblem, onWhole }: {
     kind: 'redis' | 'mongo'; partial: PartialConnection; draft: ConnectionDraft; problem?: WholeProblem; refused: boolean; initial?: string;
     /** Windows is being asked: the boxes are locked. */
     locked?: boolean;
@@ -20,6 +20,8 @@
     local?: boolean;
     /** The page is opened on a server (the note says "this server"). */
     server?: boolean;
+    /** The names this PC answers to (BBC-12), and the count that says a connection was just added to the saved list (BBC-03). */
+    ownNames?: readonly string[]; listVersion?: number;
     /** The other-server warning and the result lines. They sit under Encryption, inside the scrolled form. */
     results?: Snippet;
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
@@ -39,7 +41,7 @@
 </script>
 
 <div class="fields" data-whole-form={kind}>
-  {#if partial === 'full'}<Saved {kind} id={kind === 'redis' ? 'r-pick' : 'm-pick'} title={kind === 'redis' ? 'Redis' : 'MongoDB'} {draft} {initial} disabled={locked} {onPick} />{/if}
+  {#if partial === 'full'}<Saved {kind} id={kind === 'redis' ? 'r-pick' : 'm-pick'} title={kind === 'redis' ? 'Redis' : 'MongoDB'} {draft} {initial} disabled={locked} {ownNames} refresh={listVersion} {onPick} />{/if}
   {#if kind === 'mongo'}
     {#if partial !== 'signin'}
       <Field id="m-uri" label={T.address} value={draft.address} hint={T.addressHint} error={addressError} disabled={locked} onpaste={paste} onchange={(v) => onEdit('address', v)} />

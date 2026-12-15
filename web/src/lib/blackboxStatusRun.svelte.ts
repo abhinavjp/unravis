@@ -8,10 +8,11 @@ import { FORM } from './copy/blackboxConnectionCopy';
 import { folderOfFile } from './blackboxFolderPath';
 import { GUIDE } from './copy/blackboxGuideCopy';
 import { BB_TEXT } from './copy/blackboxCopy';
+import { capList } from './blackboxListFolds.svelte';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, diskResult, disksCheckResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
 import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, encryptionWords, radioOf, saveConnection, shownAddress, testConnection, validateConnection, warnKey, type PartialConnection } from './blackboxStatusConnection';
-import { sqlCheckPassedLine, sqlSignInView } from './blackboxSql';
+import { sqlCheckPassedLine, sqlSignInView, sqlWho } from './blackboxSql';
 import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
 import type { RemoteAsk, WholeKind, WholeProblem } from './blackboxWhole';
 import { canAnswer } from './blackboxWholeAsk';
@@ -54,9 +55,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
     /** Recording started: the form is gone and the dialog says so. */
     done: undefined as { kind: 'mongo' | 'redis'; address: string } | undefined,
     /** The other-server warning, waiting for the person's answer. `mode` says whether Save or Test only asked, `key` what it was about. */
-    warning: undefined as { mode: 'save' | 'test'; key: string; plain: boolean; insecure: boolean; ask: RemoteAsk } | undefined
+    warning: undefined as { mode: 'save' | 'test'; key: string; plain: boolean; insecure: boolean; ask: RemoteAsk } | undefined,
+    /** BBC-03: counts up each time a connection joins a saved list, so the saved-connection picker of that form reads its list again. */
+    listVersion: { sql: 0, redis: 0, mongo: 0 } as Record<WholeKind, number>
   });
-  const initial = () => ({ sql: connectionDraft(host.pc(), 'sql'), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
+  // BBC-01: this PC starts SQL on the recorder's own Windows account, another server on the SQL login.
+  const initial = () => ({ sql: connectionDraft(host.pc(), 'sql', host.item().thisPc), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
   const drafts = $state(initial());
   const points = $state<{ [key in GuideId]?: GuideState }>({});
   const ids: Partial<Record<WholeKind, string>> = {};
@@ -114,6 +118,10 @@ export function statusRun(host: StatusHost, session: SessionState) {
     state.message = value;
     if (focus) host.focus('#res');
   }
+  /** "Copy script" in the SQL form's script fold: the result under the buttons (prototype `g-copy`: "Copied." and the hint, or the by-hand line). */
+  function copyResult(ok: boolean) {
+    result({ tone: ok ? 'good' : 'bad', lead: ok ? A.copied : A.copyFailed, text: ok ? GUIDE.sqlCopyHint : GUIDE.selectScript }, false);
+  }
   function checkResult(ok: boolean, text: string, active: boolean, id: AreaCard['id'], at = host.when()) {
     if (active) result({ tone: ok ? 'good' : 'bad', lead: ok ? T.passed : T.failed, text, at });
     else {
@@ -170,9 +178,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
     try {
       const answer = save
         ? await saveConnection(kind, draft, host.pc(), partial, startUntested, mine_watch, token)
-        : { outcome: await testConnection(kind, draft, partial, token) };
+        : { outcome: await testConnection(kind, draft, partial, token, host.pc().ownNames) };
       if ('found' in answer && answer.found) host.updatePc(answer.found);
-      const o = answer.outcome;
+      let o = answer.outcome;
+      // Prototype `classify`: a failed check of the recorder's own Windows login is a refusal, never a "saved without access", so Save and check stays on the form.
+      if (kind === 'sql' && draft.auth === 'windows' && o.r === 'noaccess') o = { r: 'rejected', why: FORM.winRefused, code: o.code };
+      const winRefused = kind === 'sql' && draft.auth === 'windows' && o.r === 'rejected' && o.why === FORM.winRefused;
       if (mine_watch?.ended === 'leave') return;
       if (o.r === 'ask') {
         if (mine === epoch) askAnswer(draft, save, o.ask);
@@ -201,15 +212,25 @@ export function statusRun(host: StatusHost, session: SessionState) {
         state.anyway = o.r === 'unreachable';
         if (o.r === 'ok') checkResult(true, connectionTestWords(kind, draft, partial), true, kind);
         else {
+          // Prototype `sqlFailed`: a failed SQL test or save opens "If the test fails, copy this script" by itself (not for an unreachable server).
+          if (kind === 'sql' && o.r !== 'unreachable') capList.sqlscript = true;
           const kept = 'kept' in answer && !!answer.kept;
-          const lead = save && !kept ? FORM.notSaved : T.failed;
-          result({ tone: 'bad', lead, text: failureText(kind, o.why, mode, kept), at: host.when() }, false);
+          // Prototype finish()/WIN_REFUSED: the recorder's own account being refused says "Failed." even from Save and check.
+          const lead = save && !kept && !winRefused ? FORM.notSaved : T.failed;
+          result({ tone: 'bad', lead, text: failureText(kind, o.why, mode, kept), ...(kind === 'sql' && o.r === 'unreachable' ? { next: FORM.nextUnreachableSql } : {}), at: host.when() }, false);
           host.focus(save ? '[data-key="save"]' : '[data-key="test"]');
         }
         return;
       }
       if (kind === 'redis') state.redisRefusals = 0;
       if ('savedId' in answer && answer.savedId) ids[kind] = answer.savedId;
+      // BBC-03: a connection that joined the saved list is now the one in use, and the picker reads its list again.
+      const listed = 'listed' in answer ? answer.listed : undefined;
+      if (listed === 'kept') {
+        state.listVersion[kind]++;
+        if ('listedId' in answer && answer.listedId) Object.assign(drafts[kind], { pick: answer.listedId, savedPassword: !!draft.password && (kind !== 'sql' || draft.remember && draft.auth === 'sql'), fresh: false });
+      }
+      const keepLine = listed === 'kept' ? FORM.keptLine : listed === 'not' ? FORM.notKeptLine : listed === 'failed' ? FORM.keepFailed : '';
       if (kind === 'sql') { session.windows = draft.auth === 'windows'; session.sqlUser = draft.user; }
       drafts[kind].password = '';
       state.checked[kind] = undefined;
@@ -218,17 +239,22 @@ export function statusRun(host: StatusHost, session: SessionState) {
       if (mine !== epoch) return;
       const next = nextOf(kind, name, mode, o.r === 'noaccess' ? 'noaccess' : o.r === 'unreachable' ? 'untested' : 'ok');
       // The line of a saved MongoDB connection says where it reads and with which Encryption choice, as the prototype does.
-      if (kind !== 'sql' && partial !== 'signin' && next.state === 'ok' && !next.fixed && !(kind === 'redis' && draft.pick && !draft.password)) {
+      if (kind !== 'sql' && partial !== 'signin' && next.state === 'ok' && !next.fixed) {
         next.confirmation = kind === 'mongo' ? FORM.savedMongo(shownAddress(draft.address), encryptionWords(draft)) : FORM.savedRedis('127.0.0.1:' + draft.port.trim(), encryptionWords(draft));
         next.text = next.confirmation.replace(/^(MongoDB|Redis) saved\. /, '');
       }
-      const audit = kind === 'mongo' && 'audit' in answer && answer.audit ? answer.audit : undefined;
+      const audit = 'audit' in answer && answer.audit ? answer.audit : undefined;
+      if (keepLine) {
+        next.confirmation = [next.confirmation, keepLine].filter(Boolean).join(' ');
+        if (next.text) next.text = next.text + ' ' + keepLine;
+      }
       session.db = { ...session.db, [kind]: next.state };
       // Start recording that worked: the form goes, the dialog says so, and Open status leads to the recording.
+      // The prototype's banner has no saved-list suffix (the picker shows "Already saved."); only a real failure to add it is said.
       if (mode === 'setup' && kind !== 'sql' && next.state === 'ok') {
         const address = kind === 'redis' ? '127.0.0.1:' + draft.port : draft.address.trim();
         state.done = { kind, address };
-        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: APPROVAL.doneText(address), audit });
+        result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: [APPROVAL.doneText(address), listed === 'failed' ? keepLine : ''].filter(Boolean).join(' '), audit });
         return;
       }
       host.onNext(audit ? { ...next, audit } : next);
@@ -241,6 +267,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
     }
   }
 
+  /** Prototype `srvPerm`: a refused read on the card's SQL connection names the login, in the guide's "Still not fixed." and in the card's "Failed." */
+  function permWhy(kind: WholeKind, o: { r: string; why: string; code?: string }): string {
+    if (kind !== 'sql' || o.r !== 'noaccess' || o.code !== 'permission_missing') return o.why;
+    const who = sqlWho(sqlSignInView(host.pc(), host.item().thisPc, session));
+    return GUIDE.sqlPerm(who ?? FORM.recorderLogin);
+  }
   async function check(kind: WholeKind, mode: Mode, guided?: { id: GuideId; kind: GuideKind }) {
     if (state.busy) return;
     const auth = guided?.kind === 'auth';
@@ -284,7 +316,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
           // The card's reason before the first check is the baseline; later it is the reason of the check before.
           const code = 'code' in o ? o.code : undefined;
           const before = guide(guided.id).reason ?? startCode(guided.kind);
-          editGuide(guided.id, { still: o.why, noteOffer: true, lead: stillLead(before, code), reason: code });
+          editGuide(guided.id, { still: permWhy(kind, o), noteOffer: true, lead: stillLead(before, code), reason: code });
           // The check can show the problem is a different one (the login is missing, not short of a right): read the recorder again and start the new step from its beginning.
           if (kind === 'sql') {
             await host.refresh();
@@ -296,7 +328,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
       } else {
         // A failed check can mean the problem has changed (the login is gone, not only short of a right): read the recorder again so the card says so.
         if (kind === 'sql') await host.refresh();
-        checkResult(false, o.why, mine === epoch, kind);
+        checkResult(false, permWhy(kind, o), mine === epoch, kind);
       }
     } catch (error) {
       checkResult(false, connectionFailure(error), mine === epoch, kind);
@@ -424,7 +456,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     if (b.key === 'stop-yes' && mine === epoch) host.focus('[data-key="start-rec"]');
   }
 
-  return { state, drafts, guide, editGuide, clear, edited, closeWarning, setProblem, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
+  return { state, drafts, guide, editGuide, clear, edited, closeWarning, setProblem, copyResult, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
 }
 
 const weight = (c: AreaCard) => c.tone === 'idle' ? -1 : c.id === 'recorder' ? 3 : c.id === 'disk' && c.tone === 'bad' ? 2 : c.tone === 'bad' ? 1 : 0;

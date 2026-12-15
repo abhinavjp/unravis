@@ -122,7 +122,7 @@
       </div>
       <div class="field">
         <label for="{uid}-pass">{SOURCES_TEXT.sqlPassword}</label>
-        <input id="{uid}-pass" type="password" bind:value={form.password} maxlength="512" autocomplete="off" aria-describedby="{uid}-pass-hint" onkeydown={onKey} />
+        <input id="{uid}-pass" type="password" bind:value={form.password} maxlength="512" name="db-cred-{uid}" autocomplete="new-password" aria-describedby="{uid}-pass-hint" onkeydown={onKey} />
         {#if initial?.hasPassword}<p class="hint" id="{uid}-pass-hint">{CONN_TEXT.keepPasswordNote}</p>{/if}
       </div>
     </div>

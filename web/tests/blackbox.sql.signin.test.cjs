@@ -123,8 +123,33 @@ test('W3 the sentence is never gated on needs-grant: other reasons, no reason, a
     assert.equal(sqlNoAccessLine(reason, 'blackbox_reader'), BBA_TEXT.sqlNeedsAccess, String(reason));
     assert.equal(sqlCard(item(), refused(reason, savedApp)).note, BBA_TEXT.sqlNeedsAccess, String(reason));
   }
-  // A Windows login has no name to give, whatever the reason.
-  assert.equal(sqlCard(item(), refused('rights', { ...windows, sqlLogin: 'blackbox_reader' })).note, BBA_TEXT.sqlNeedsAccess);
+  // A Windows login with no account name reported has no name to give, whatever the reason.
+  assert.equal(sqlCard(item(), refused('rights', windows)).note, BBA_TEXT.sqlNeedsAccess);
+});
+
+// BL-1089 (prototype line ~1443 builds the sentence, sqlWho() ~1610 picks the name, RECORDER_LOGIN ~1791 is the recorder's Windows account).
+test('BL-1089 recorder Windows account is named for rights or query, and the short sentence stays for login and the rest', () => {
+  const account = 'NT SERVICE\\UnravisBlackboxSql';
+  const win = { ...windows, sqlLogin: account };
+  for (const reason of ['rights', 'query']) {
+    const p = refused(reason, win);
+    assert.equal(sqlCard(item(), p).note, DETAIL.sqlDenied(account), reason);
+    assert.equal(sqlCard(item(), p).note, `The login ${account} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`);
+    // The Windows account is not a saved SQL login: `login` and the form prefill stay empty.
+    assert.equal(sqlSignInView(p, true).login, undefined);
+    assert.equal(sqlSignInView(p, true).account, account);
+  }
+  for (const reason of ['login', 'connect', 'tls', 'timeout', 'other', undefined]) {
+    assert.equal(sqlCard(item(), refused(reason, win)).note, BBA_TEXT.sqlNeedsAccess, String(reason));
+  }
+  // Not known: short. Not this PC: nothing borrowed.
+  assert.equal(sqlCard(item(), refused('rights', windows)).note, BBA_TEXT.sqlNeedsAccess);
+  assert.equal(sqlSignInView(pc({ ...win, sqlSignInFacts: false }), true).account, undefined);
+  assert.equal(sqlSignInView(pc(win), false).account, undefined);
+  // The form still opens without a name.
+  assert.equal(connectionDraft(pc(win), 'sql').user, '');
+  // A SQL test on the screen: the typed login wins over the account.
+  assert.equal(sqlCard(item(), refused('rights', win), { windows: false, sqlUser: 'typed_login', db: { sql: 'noaccess' } }).note, DETAIL.sqlDenied('typed_login'));
 });
 
 test('W3 a login typed and tested on this screen is named at once, for rights or query only', () => {
@@ -148,4 +173,74 @@ test('W5 a passed SQL check says only what is true, with the method when it is k
   assert.equal(sqlCheckPassedLine({ windows: false, oldRecorder: false }), 'The recorder signs in with a saved SQL login, and its last read worked. Nothing was changed.');
   assert.equal(sqlCheckPassedLine({ oldRecorder: true }), 'The recorder’s last read worked. Nothing was changed.');
   for (const line of [sqlCheckPassedLine({ windows: true, oldRecorder: false }), sqlCheckPassedLine({ oldRecorder: true })]) assert.ok(!/Connected|server version/.test(line), line);
+});
+
+// BL-1089 (BBC-01): the SQL form's first sign-in. THIS PC starts on the recorder's own Windows account; another server starts on the SQL login
+// (login first) with the Windows account still available; a sign-in the app already set up wins on both.
+test('BBC-01 on this PC the SQL form starts on the recorder’s own Windows account, with no password and nothing typed', () => {
+  for (const draft of [connectionDraft(pc(), 'sql'), connectionDraft(pc(), 'sql', true)]) {
+    assert.equal(draft.auth, 'windows');
+    assert.deepEqual([draft.user, draft.password, draft.savedPassword, draft.remember, draft.trust], ['', '', false, false, false]);
+    // The server name is always asked for (prototype); on this PC "." is the valid value.
+    assert.equal(validateConnection('sql', draft, 'full', false).all['f-srv'], 'Type the server name first.');
+    assert.equal(validateConnection('sql', editConnection('sql', draft, 'server', '.'), 'full', false), null, 'the Windows account needs no more typing than the server before it can be tried');
+  }
+  assert.equal(FORM.recorderLogin, 'NT SERVICE\\UnravisBlackboxSql');
+  assert.equal(FORM.auths[0][0], 'windows');
+  assert.equal(FORM.auths[0][1], 'Windows account of the recorder (suggested)');
+  assert.deepEqual(FORM.auths[1], ['sql', 'My own SQL login']);
+});
+
+test('BBC-01 on another server the SQL form starts on the SQL login, and the Windows account stays one choice away', () => {
+  const draft = connectionDraft(pc(), 'sql', false);
+  assert.equal(draft.auth, 'sql');
+  assert.ok(FORM.auths.some(([key]) => key === 'windows'));
+  assert.equal(validateConnection('sql', draft, 'full', false).all['f-usr'], FORM.sqlTypedUser);
+  const picked = editConnection('sql', draft, 'auth', 'windows');
+  assert.equal(picked.auth, 'windows');
+  assert.equal(validateConnection('sql', picked, 'full', false).all['f-srv'], 'Type the server name first.');
+  assert.equal(validateConnection('sql', editConnection('sql', picked, 'server', 'sql01'), 'full', false), null);
+});
+
+test('BBC-01 the Redis and MongoDB drafts are not changed by the SQL default', () => {
+  assert.equal(connectionDraft(pc(), 'mongo').keep, true);
+  assert.equal(connectionDraft(pc(), 'redis', false).port, '6379');
+});
+
+test('BBC-01 a sign-in the app already set up wins over the default, on this PC and on another server', () => {
+  for (const thisPc of [true, false]) {
+    const kept = connectionDraft(pc(savedApp), 'sql', thisPc);
+    assert.deepEqual({ auth: kept.auth, server: kept.server, user: kept.user, savedPassword: kept.savedPassword }, { auth: 'sql', server: 'sql01', user: 'blackbox_reader', savedPassword: true }, String(thisPc));
+    const win = connectionDraft(pc({ ...windows, sqlSignInFrom: 'app', sqlServer: 'sql01' }), 'sql', thisPc);
+    assert.equal(win.auth, 'windows');
+    assert.equal(win.server, 'sql01');
+    // What the recorder itself reports, not the app's own record, is not enough to fill the form in.
+    assert.equal(connectionDraft(pc(savedRecorder), 'sql', thisPc).auth, thisPc ? 'windows' : 'sql');
+    assert.equal(connectionDraft(pc(oldRecorder), 'sql', thisPc).auth, thisPc ? 'windows' : 'sql');
+  }
+});
+
+test('BBC-01 the words of the Windows account block are the prototype’s', () => {
+  const html = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '..', 'prototype', 'blackbox-status-charts-PROTOTYPE.html'), 'utf8');
+  assert.ok(html.includes("const RECORDER_LOGIN = 'NT SERVICE\\\\UnravisBlackboxSql'"));
+  assert.ok(html.includes("[['windows', 'Windows account of the recorder (suggested)'], ['sql', 'My own SQL login']]"));
+  for (const phrase of [FORM.acctMore, FORM.acctMoreText, FORM.scriptSummary, FORM.scriptHint, FORM.ownLoginHint, FORM.ownPcNote, FORM.winOtherServer.replace('NT SERVICE\\UnravisBlackboxSql', '\u0001')]) {
+    for (const part of phrase.split('\u0001')) assert.ok(html.includes(part), part);
+  }
+  assert.ok(html.includes(FORM.acctAfter));
+});
+
+test('an empty server name asks for it on field f-srv for every authentication, with the prototype wording', () => {
+  assert.equal(FORM.sqlTypedServer, 'Type the server name first.');
+  for (const thisPc of [true, false]) for (const auth of ['windows', 'sql']) {
+    const draft = { ...connectionDraft(pc(), 'sql', thisPc), auth, server: '  ' };
+    assert.equal(validateConnection('sql', draft, 'full', false).all['f-srv'], 'Type the server name first.', thisPc + ' ' + auth);
+  }
+});
+
+test('the SQL dialog passes this PC\'s name (the heading\'s item.name) to the form, and declares recorded before inFoot uses it', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/components/BlackboxStatusDialog.svelte'), 'utf8');
+  assert.match(src, /<SqlSetup [^>]*pcName=\{item\.name\}/);
+  assert.match(src, /<h2 id="pt">\{item\.name\}/);
+  assert.ok(src.indexOf('const recorded = $derived') < src.indexOf('const inFoot = $derived'), 'recorded is declared before inFoot');
 });

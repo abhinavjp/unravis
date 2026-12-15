@@ -11,10 +11,10 @@
     "alsoApprovedRef": [
      "cmsg_0154i2a1DFEjyop1DCimMhQMCxKMCz4Ztsz3p49RdqJKv1"
     ],
-    "markersProvisional": true,
     "markers": [
-     "Save this connection",
-     "use my own login"
+     "Save this connection for next time",
+     "My own SQL login",
+     "Trust server certificate (this PC only)"
     ]
    },
    {
@@ -74,8 +74,10 @@
     "title": "No-TLS (or no CA file) allowed when the database is on the same machine, for SQL, Mongo and Redis, with an explicit labelled tick",
     "owner": "Backlog build and releases",
     "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE",
-    "markersNeeded": true,
-    "markers": []
+    "markers": [
+     "Trust server certificate (this PC only)",
+     "Skipping the certificate check is only allowed for SQL Server on this PC"
+    ]
    },
    {
     "id": "BL-1140",

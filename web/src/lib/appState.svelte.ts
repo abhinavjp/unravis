@@ -1398,8 +1398,8 @@ async function noteSavedConnection(added: Source[], connection: ConnectionInput,
   for (const source of added) registerSourceSaved(source, saved.id);
   if (connection.password && !saved.hasCredentials) sessionCredentialIds.add(saved.id);
 }
-export async function addSource(event: SubmitEvent) {
-  event.preventDefault();
+export async function addSource(event?: Event) {
+  event?.preventDefault();
   // A second submit while one add is running (a double click, Enter held down) must not add every database twice.
   if (sourceBusy) return;
   sourceError = ''; sourceSuccess = '';

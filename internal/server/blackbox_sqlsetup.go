@@ -41,6 +41,10 @@ type bbSQLSetupAnswer struct {
 	LoginSaved  bool                    `json:"loginSaved"`
 	Started     bool                    `json:"started"`
 	GrantScript string                  `json:"grantScript,omitempty"`
+	// AuditRecorded is present only when the certificate check was skipped (this PC only): whether the administrator history line was
+	// written. AuditWarning says so in words when it was not (the app-side log has the line then).
+	AuditRecorded *bool  `json:"auditRecorded,omitempty"`
+	AuditWarning  string `json:"auditWarning,omitempty"`
 }
 
 // bbSQLNotReady is the answer when the access check says the login is not ready: nothing was changed, and the report (with the script
@@ -71,6 +75,8 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 	var file blackbox.SQLLoginFile
 	var handover keeperHandover // set when the login is a saved one the key keeper holds
 	var handoverRef keeper.SQLRef
+	// skipCertServer is set when the typed or saved login skips the certificate check (this PC only: resolveSQL refuses the rest).
+	var skipCertServer string
 	var typedServer, typedLogin string // what the person gave (typed, or from the saved connection they picked): never from the recorder
 	if req.Mode == "login" {
 		if !h.tests.allow() {
@@ -90,6 +96,9 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 			shape.Password = "x" // the keeper holds the real one; only the rest of the shape is checked here
 		}
 		typedServer, typedLogin = target.Server, target.Username
+		if target.TrustServerCertificate {
+			skipCertServer = target.Server
+		}
 		stored, err := sqlaccess.StoredLoginFor(shape)
 		if err != nil {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
@@ -175,7 +184,15 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	h.rememberSQLSetup(req, out, typedServer, typedLogin)
 	h.event(r, "blackbox_sql_setup", "mode", req.Mode, "enable", req.Enable, "started", out.Started)
-	writeJSON(w, http.StatusOK, bbSQLSetupAnswer{OK: true, Installed: out.Installed, LoginSaved: out.LoginSaved, Started: out.Started, GrantScript: out.GrantScript, Warnings: blackbox.CapSetupWarningsDefault(out.Warnings)}, 16<<10)
+	answer := bbSQLSetupAnswer{OK: true, Installed: out.Installed, LoginSaved: out.LoginSaved, Started: out.Started, GrantScript: out.GrantScript, Warnings: blackbox.CapSetupWarningsDefault(out.Warnings)}
+	if skipCertServer != "" && out.LoginSaved && !h.demo {
+		recorded := h.auditLocalCertSkip(r, pc, "sql", skipCertServer, "trust")
+		answer.AuditRecorded = &recorded
+		if !recorded {
+			answer.AuditWarning = blackbox.LocalCertSkipAuditWarning
+		}
+	}
+	writeJSON(w, http.StatusOK, answer, 16<<10)
 }
 
 // bbSQLClearLogin deletes the saved SQL login on this PC (one prompt) and stops the SQL service.

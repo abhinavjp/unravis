@@ -33,7 +33,7 @@ func runUpdateStatus(configPath string, d deps, ans answer) int {
 		return failUpdateStatus(ans, updateStatusUnreadable, "unreadable")
 	}
 	mode := "unknown"
-	if cfg, lerr := blackbox.LoadConfig(configPath); lerr == nil {
+	if cfg, lerr := blackbox.LoadConfigForRead(configPath); lerr == nil {
 		mode = cfg.UpdateMode()
 	}
 	fields := map[string]any{

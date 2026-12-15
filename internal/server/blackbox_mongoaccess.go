@@ -355,6 +355,14 @@ func (h *handler) bbRunMongoCredential(w http.ResponseWriter, r *http.Request, t
 			}
 			h.event(r, blackbox.MongoRemoteAuditEvent, "source", "mongo", "host", host, "encryption", mode)
 		}
+		if tl.Mode == bbmongo.TLSModeInsecure && !remote && !h.demo {
+			// The skip is used on this PC. A remote one keeps its own warning and audit line above (BL-1040).
+			recorded := h.auditLocalCertSkip(r, pc, "mongo", address, "insecure")
+			response["auditRecorded"] = recorded
+			if !recorded {
+				response["auditWarning"] = blackbox.LocalCertSkipAuditWarning
+			}
+		}
 		if !h.demo && h.bb.setup != nil {
 			// The recorder's own saved-at time is read back so the record can be matched to this very login later.
 			recMode := tl.Mode

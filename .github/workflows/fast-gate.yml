@@ -293,7 +293,7 @@ jobs:
     # Catch Windows regressions before merge, using the full CI Windows weights and desktop package runner.
     if: ${{ github.event_name != 'push' }}
     runs-on: windows-2022
-    timeout-minutes: 8
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:

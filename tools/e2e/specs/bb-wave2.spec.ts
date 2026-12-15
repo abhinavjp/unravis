@@ -164,7 +164,9 @@ test('BBFLOW-13: Change on the Redis card opens the Redis step with the saved pr
 test('BBFLOW-13: a database card with a different entry does not get a second one, and MongoDB Change opens its Connect pop-up', async ({ page }) => {
   await mockList(page, (json) => {
     withChoices(json);
-    json.thisPc.mongoState = 'unknown';
+    // Set up in the settings, and the recorder gave no MongoDB state at all (not 'unknown', which is the silent card, see the next test).
+    // That is the card the product still gives a Change button: no action button on it, so Change is its one entry (blackboxStatus.ts mongoCard).
+    delete json.thisPc.mongoState;
     json.thisPc.mongoSay = '';
     json.thisPc.settings.mongo = { port: 27018 };
   });
@@ -176,6 +178,24 @@ test('BBFLOW-13: a database card with a different entry does not get a second on
   }
   await region.locator('[data-card-change="mongo"]').click();
   await expect(pop(page).locator('[data-why-surface="connect"]')).toBeVisible();
+});
+
+test('BBFLOW-13: a set-up MongoDB that stays silent shows No report with one Check again button and no Change', async ({ page }) => {
+  await mockList(page, (json) => {
+    withChoices(json);
+    json.thisPc.mongoState = 'unknown';
+    json.thisPc.mongoSay = '';
+    json.thisPc.settings.mongo = { port: 27018 };
+  });
+  const region = await openStatus(page, 'web-a');
+  const card = region.locator('[data-legacy-card="mongo"]');
+  // STATE-WORD A (approved by nachi 13 Dec 2026 18:39 UTC): a set-up database that says nothing shows the word No report (amber)
+  // with a Check again button, and no Change entry.
+  await expect(card).toContainText('No report');
+  await expect(card.getByRole('button', { name: 'Check again', exact: true })).toHaveCount(1);
+  await expect(card.locator('[data-card-action="mongo"]')).toHaveCount(1);
+  await expect(card.locator('[data-card-change]')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /^Change/ })).toHaveCount(0);
 });
 
 test('BBWHY-1: every Blackbox pop-up says whether the Blackbox is on this PC or another server, and opens the rule table', async ({ page }) => {

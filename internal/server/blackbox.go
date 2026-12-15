@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -362,8 +364,27 @@ type bbItem struct {
 	Facts       *bbFacts `json:"facts,omitempty"`
 }
 
+// localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
+// (blackbox.Manager.AuditLocalCertSkip). A BlackboxPC that does not offer it leaves the line to the app-side log event.
+type localCertAuditor interface {
+	AuditLocalCertSkip(kind, address, mode string) error
+}
+
+// auditLocalCertSkip writes the audit line for a certificate check skipped on this PC and says whether the administrator history has it.
+// When it does not, the app-side log event (the same words) is the record. The detail is the kind, the address and the mode: never a login.
+func (h *handler) auditLocalCertSkip(r *http.Request, pc BlackboxPC, kind, address, mode string) bool {
+	if a, ok := pc.(localCertAuditor); ok && a.AuditLocalCertSkip(kind, address, mode) == nil {
+		return true
+	}
+	h.event(r, blackbox.LocalCertSkipAuditEvent, "source", kind, "address", address, "mode", mode)
+	return false
+}
+
 type bbThisPC struct {
 	bbRestartStatus
+	// OwnNames are the names this PC answers to, lowercased: its host name, its FQDN when it can be resolved, and "localhost". Never an
+	// address. At most bbOwnNamesMax. The page uses them to tell "this PC" for a typed SQL, Redis or Mongo host.
+	OwnNames []string              `json:"ownNames"`
 	Headline *statuscards.Headline `json:"headline,omitempty"`
 	Cards    []statuscards.Card    `json:"cards,omitempty"`
 	Facts    *bbFacts              `json:"facts,omitempty"`
@@ -753,8 +774,65 @@ func (b *blackboxHub) markUpdate(t *bbThisPC, items []bbItem) {
 	t.UpdateAvailable = blackbox.UpdateAvailable(t.RecorderVersion, t.ProgramVersion)
 }
 
+const (
+	bbOwnNamesMax     = 8
+	bbOwnNamesTimeout = 2 * time.Second
+	bbOwnNamesKeep    = 5 * time.Minute
+)
+
+// ownHostname and ownCanonicalName are the name seams: the OS host name and the resolver's canonical (full) name for it.
+var (
+	ownHostname      = os.Hostname
+	ownCanonicalName = func(ctx context.Context, host string) (string, error) {
+		return net.DefaultResolver.LookupCNAME(ctx, host)
+	}
+)
+
+var ownNamesCache struct {
+	sync.Mutex
+	at    time.Time
+	names []string
+}
+
+// ownNames lists this PC's names for the page (see bbThisPC.OwnNames). The answer is kept for a few minutes so a status refresh does not
+// ask the resolver every time.
+func ownNames() []string {
+	ownNamesCache.Lock()
+	defer ownNamesCache.Unlock()
+	if ownNamesCache.names != nil && time.Since(ownNamesCache.at) < bbOwnNamesKeep {
+		return append([]string(nil), ownNamesCache.names...)
+	}
+	names := make([]string, 0, bbOwnNamesMax)
+	add := func(n string) {
+		n = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(n), "."))
+		if n == "" || len(n) > 255 || len(names) >= bbOwnNamesMax {
+			return
+		}
+		if _, err := netip.ParseAddr(strings.Trim(n, "[]")); err == nil {
+			return // a name, never an address
+		}
+		for _, have := range names {
+			if have == n {
+				return
+			}
+		}
+		names = append(names, n)
+	}
+	if host, err := ownHostname(); err == nil && strings.TrimSpace(host) != "" {
+		add(host)
+		ctx, cancel := context.WithTimeout(context.Background(), bbOwnNamesTimeout)
+		if full, err := ownCanonicalName(ctx, host); err == nil {
+			add(full)
+		}
+		cancel()
+	}
+	add("localhost")
+	ownNamesCache.names, ownNamesCache.at = names, time.Now()
+	return append([]string(nil), names...)
+}
+
 func (b *blackboxHub) thisPCBlock(entries []bbsaved.Entry, found *blackbox.LocalFound, scanErr error) bbThisPC {
-	t := bbThisPC{Available: b.deps.ThisPC != nil}
+	t := bbThisPC{Available: b.deps.ThisPC != nil, OwnNames: ownNames()}
 	for _, e := range entries {
 		if e.ThisPC {
 			t.Listed, t.ListID = true, e.ID

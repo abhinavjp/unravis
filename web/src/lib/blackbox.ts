@@ -139,6 +139,8 @@ export interface ThisPc {
   sqlSignInFrom?: 'recorder' | 'app';
   /** True when the recorder reports how it signs in. False for an older recorder: the page then shows the older words and offers the update. */
   sqlSignInFacts?: boolean;
+  /** Every name this PC answers to (its own host name, full name and addresses), in lower case. The server fills it (BBC-12); the page only compares a typed host with it. */
+  ownNames?: string[];
   /** True when the grant script is to be shown (a refusal that the script fixes). */
   sqlShowGrant?: boolean;
   sqlGrantScript?: string;
@@ -229,7 +231,9 @@ export interface MongoCredentialRequest {
 /** The Encryption choices the credential and test routes take. */
 export type MongoTlsMode = 'off' | 'system' | 'custom' | 'insecure';
 /** What a passed MongoDB credential or test call says. `auditWarning` is set when a save of another server could not be written to the audit trail. */
-export interface MongoCredentialAnswer { ok: boolean; databases?: number; warning?: string; auditWarning?: string }
+export interface MongoCredentialAnswer { ok: boolean; databases?: number; warning?: string; auditWarning?: string; /** False when the weaker choice (certificate not checked) could not be written to the audit log. Absent: nothing was asked to be recorded. */ auditRecorded?: boolean }
+/** What a passed Redis credential call says. `auditRecorded` is false when the "certificate not checked" choice could not be written to the audit log. */
+export interface RedisCredentialAnswer { ok: boolean; auditRecorded?: boolean }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {
@@ -360,7 +364,7 @@ export interface Settings {
 /** What "turn SQL collection on" sends: how the SQL service signs in, the saved connection (login mode), and whether to start the service now. */
 export interface SqlSetupRequest extends Partial<import('./types').SqlConnectionInput> { mode: 'login' | 'windows'; savedId?: string; enable: boolean }
 /** What a finished setup says. `grantScript` is set only for Windows sign-in. */
-export interface SqlSetupAnswer { ok: boolean; installed: boolean; loginSaved: boolean; started: boolean; grantScript?: string }
+export interface SqlSetupAnswer { ok: boolean; installed: boolean; loginSaved: boolean; started: boolean; grantScript?: string; /** False when "Trust server certificate" was on and the audit log could not take the entry. Absent: nothing was asked to be recorded. */ auditRecorded?: boolean }
 
 export interface Refusal {
   status: number;
@@ -605,7 +609,7 @@ export const blackboxApi = {
   /** A fresh look at Redis through the recorder on this PC. */
   redisCheck: () => call<ThisPc>('POST', '/this-pc/redis/check', {}),
   /** Hands the typed Redis password to the recorder on this PC, which seals it. Nothing here keeps the body. */
-  redisCredential: (body: RedisCredentialRequest, signal?: AbortSignal) => call<{ ok: boolean }>('POST', '/this-pc/redis/credential', body, signal),
+  redisCredential: (body: RedisCredentialRequest, signal?: AbortSignal) => call<RedisCredentialAnswer>('POST', '/this-pc/redis/credential', body, signal),
   /** Removes the saved Redis password. */
   redisClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/redis/credential/clear', {}),
   /** A fresh look at MongoDB through the recorder on this PC. */
