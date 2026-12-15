@@ -247,6 +247,22 @@
      "Help with coverage",
      "Change investigation window"
     ]
+   },
+   {
+    "id": "BL-1170",
+    "title": "One state word per answer, and the SQL service state, profile and readable on ops coverage and MCP coverage, so recorded-but-unreadable SQL is never an empty all-clear",
+    "owner": "Collection-to-investigation program",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMPpSByb6kzsmN2XrbYxwfEi",
+    "approvedWords": "Imagine Blackbox records extraordinarily valuable evidence during a production incident, but the investigator cannot retrieve it",
+    "alsoApprovedRef": [
+     "cmsg_0154i2a1DFEjyop1DCimMhQMGY7JxbgaQdXhHzbzcgXQQM"
+    ],
+    "markers": [
+     "serviceState",
+     "stateReason",
+     "recorded_not_exposed"
+    ],
+    "note": "Built in PR for BL-1170, NOT live-verified on a server: needs unravis ops coverage through Salt on a host with SQL recording."
    }
   ],
   "deferrals": []

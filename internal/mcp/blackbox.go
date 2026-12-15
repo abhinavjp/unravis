@@ -55,6 +55,10 @@ var bbSeriesGroupNames = []string{"host", "http", "iis", "iisLog", "diskCpu", "s
 // sqlDmv.agDetail and the sqlDmv.perf* families, GAP-10) also ask the app to draw those lines: it draws none of them unless asked.
 var bbSeriesSelectors = append(append(slices.Clone(bbSeriesGroupNames), "sqlDmv.health", "sqlDmv.qhash"), blackbox.SQLExtraSelectors()...)
 
+// BlackboxSeriesSelectors lists every group or selector the MCP series tools accept, a copy of bbSeriesSelectors.
+// Exported for internal/blackbox/matrix, which checks every collection against this door's own list.
+func BlackboxSeriesSelectors() []string { return slices.Clone(bbSeriesSelectors) }
+
 // bbSQLExtraAsked lists the sub-selectors of the SQL extras that the asked groups name, in the order the app lists them.
 func bbSQLExtraAsked(set map[string]bool) []string {
 	var out []string
