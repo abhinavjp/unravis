@@ -18,7 +18,7 @@ param(
     [string]$Root = '',
     [hashtable]$CheckOverrides = $null,
     [int]$TimeoutSeconds = 120,
-    [switch]$CallerHoldsLock
+    [string]$LockId = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -206,7 +206,7 @@ function Test-PreflightTools {
 }
 
 function Test-PreflightLock {
-    param([string]$RepoName, [string]$TargetVersion, [int]$TimeoutSec, [switch]$CallerHoldsLock)
+    param([string]$RepoName, [string]$TargetVersion, [int]$TimeoutSec, [string]$LockId = '')
     $dataDir = if ($env:UNRAVIS_RELEASE_DATA) { $env:UNRAVIS_RELEASE_DATA } elseif ($IsWindows) { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Unravis\release' } else { Join-Path $HOME '.local/share/unravis-release' }
     $problems = @()
 
@@ -225,7 +225,7 @@ function Test-PreflightLock {
                     try {
                         $i = Get-Content -Raw -LiteralPath $infoPath | ConvertFrom-Json
                         $who = " ($($i.requester), pid $($i.pid), stage $($i.stage))"
-                        if ($CallerHoldsLock -and $null -ne $i.pid -and ([int]$i.pid -eq $PID)) {
+                        if ($LockId -and $i.id -and ([string]$i.id -eq $LockId)) {
                             $heldBySelf = $true
                         }
                     } catch {}
@@ -257,7 +257,7 @@ function Test-PreflightLock {
                     $hostId = Get-HostId
                     $alive = [bool]$rec -and ($rec.host -eq $hostId) -and (Test-HolderAlive ([int]$rec.pid) $rec.started)
                     $b = Test-ReleaseLockBusy $rec $hostId (Get-Date) $true $alive
-                    $heldBySelf = $CallerHoldsLock -and [bool]$rec -and ($rec.host -eq $hostId) -and ($null -ne $rec.pid) -and ([int]$rec.pid -eq $PID)
+                    $heldBySelf = [bool]$LockId -and [bool]$rec -and ($rec.host -eq $hostId) -and [bool]$rec.id -and ([string]$rec.id -eq $LockId)
                     if ($b.Busy -and -not $heldBySelf) {
                         $problems += "remote release lock held by $($rec.requester) for $($rec.version) ($($b.Reason))"
                     }
@@ -744,7 +744,7 @@ try {
 
     $results = @(
         (Invoke-PreflightGate 'Tools present' { Test-PreflightTools $repoRoot $sha $DistNodeVersion $TimeoutSeconds } $CheckOverrides),
-        (Invoke-PreflightGate 'Release lock free' { Test-PreflightLock $Repo $targetVersion $TimeoutSeconds -CallerHoldsLock:$CallerHoldsLock } $CheckOverrides),
+        (Invoke-PreflightGate 'Release lock free' { Test-PreflightLock $Repo $targetVersion $TimeoutSeconds -LockId $LockId } $CheckOverrides),
         (Invoke-PreflightGate 'Drift gate' { Test-PreflightDrift $repoRoot $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Release scope' { Test-PreflightReleaseScope $repoRoot $targetVersion $backlogFile $baseBacklogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Requirements chain' { Test-PreflightRequirementsChain $repoRoot $targetVersion $sha $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),
