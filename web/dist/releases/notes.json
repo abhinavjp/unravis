@@ -2,6 +2,16 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.92",
+      "date": "2026-12-15",
+      "headline": "Improvements and fixes behind the scenes",
+      "highlights": [],
+      "changes": [
+        "BL-1103: setting up, enabling and removing SQL sampling now checks for administrator rights first and gives each failure its own plain sentence with the fix",
+        "BL-1103: enabling SQL sampling now waits for the first real reading, and says \"has not written a reading yet\" instead of reporting success when SQL Server is not answering"
+      ]
+    },
+    {
       "version": "0.1.0-rc.91",
       "date": "2026-12-15",
       "headline": "SQL, Redis and MongoDB screens finished",
