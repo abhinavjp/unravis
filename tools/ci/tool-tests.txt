@@ -159,3 +159,4 @@ node --test tools/ci/test-check-pr-backlog-id.mjs
 node tools/requirements/test-sources.mjs
 node tools/factory/test-token-guard.mjs
 node tools/e2e/fixtures/make-fixtures.mjs --check
+node --test tools/ci/test-check-blackbox-matrix.mjs
