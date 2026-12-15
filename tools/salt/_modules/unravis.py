@@ -30,10 +30,15 @@ _PATTERNS = {
     "utc": r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?Z",
     "zone": r"(?=.{1,64}\Z)[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}",
 }
-_BLACKBOX_GROUPS = ("counters", "disk", "facts", "memory", "queries", "sessions", "sqlDmv", "sqlDmv.health",
-                    "sqlDmv.qhash", "sqlDmv.memory", "sqlDmv.pressure", "sqlDmv.pools", "sqlDmv.agDetail",
-                    "sqlDmv.perfBuffer", "sqlDmv.perfMemory", "sqlDmv.perfActivity", "sqlDmv.perfLocking",
-                    "sqlDmv.perfDatabases", "sqlDmv.blocking", "sqlDmv.dbOptions", "waiting")
+_BLACKBOX_GROUPS = (
+    "aspnet", "clr", "cpu", "disk", "diskCpu", "dumps", "events", "extraCounters", "facts",
+    "http", "iis", "iisLog", "logs", "memPressure", "memory", "mongo", "mongoOps", "network",
+    "paths", "proc10", "procIO", "procs", "redis",
+    "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking", "sqlDmv.dbOptions", "sqlDmv.health",
+    "sqlDmv.memory", "sqlDmv.perfActivity", "sqlDmv.perfBuffer", "sqlDmv.perfDatabases",
+    "sqlDmv.perfLocking", "sqlDmv.perfMemory", "sqlDmv.pools", "sqlDmv.pressure", "sqlDmv.qhash",
+    "sqlHost", "sqlLog", "tcp", "vm", "volumes",
+)
 _MAX_GROUPS = 4
 _LOG_KINDS = ("app", "crash", "setup", "blackbox", "ops-audit", "keeper-audit")
 _LOG_LEVELS = ("error", "warn", "info", "debug", "all")
@@ -47,7 +52,7 @@ _LOG_OUT = ("--max-bytes-out", "98304")  # an answer to Salt is at most 96 KiB, 
 _READERS = {
     "window_flags": ("--from", "--to"),
     "version": {"argv": ("ops", "version")},
-    "coverage": {"argv": ("ops", "coverage")},
+    "coverage": {"argv": ("ops", "coverage"), "window": True},
     "blackbox": {
         "argv": ("ops", "blackbox"), "window": True, "summary_window_hours": 168,
         "params": {
@@ -1122,8 +1127,8 @@ def health(**kwargs):
 
 
 @_endpoint
-def coverage(**kwargs):
-    """Read recording coverage."""
+def coverage(from_utc, to_utc, **kwargs):
+    """Read recording coverage within a UTC window."""
 
 
 @_endpoint

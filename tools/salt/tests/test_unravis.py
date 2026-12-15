@@ -75,7 +75,7 @@ def _log(reader):
 
 @pytest.mark.parametrize(("name", "params", "argv"), [
     ("version", {}, ["version", "--json"]),
-    ("coverage", {}, ["coverage", "--json"]),
+    ("coverage", WINDOW, ["coverage", "--json"] + WINDOW_ARGS),
     ("blackbox", dict(WINDOW, group=["disk", "memory"], events="true"),
      ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "disk", "--group", "memory",
                                              "--events"]),
@@ -171,6 +171,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
 
 
 @pytest.mark.parametrize(("name", "params"), [
+    ("coverage", {}),
     ("blackbox", {}),
     ("audit", {"source": "Source"}),
     ("live", {"source": "Source", "op": "coverage"}),
@@ -186,7 +187,6 @@ def test_window_verbs_require_both_bounds(reader, name, params, window):
 
 @pytest.mark.parametrize(("name", "params"), [
     ("version", {}),
-    ("coverage", {}),
     ("case", {"action": "list"}),
     ("case", {"action": "show", "case_id": "C1"}),
 ])
@@ -231,7 +231,7 @@ def test_invalid_values_never_spawn(reader, name, key, params):
     ("blackbox", {"group": []}),
     ("blackbox", {"group": ("disk",)}),
     ("blackbox", {"group": ["disk", "disk"]}),
-    ("blackbox", {"group": ["disk", "facts", "memory", "queries", "sessions"]}),
+    ("blackbox", {"group": ["cpu", "disk", "facts", "memory", "network"]}),
     ("blackbox", {"events": "True"}),
     ("blackbox", {"summary": "1"}),
     ("blackbox", {"summary": 1}),
@@ -239,6 +239,19 @@ def test_invalid_values_never_spawn(reader, name, key, params):
 ])
 def test_value_caps(reader, name, params):
     _error(getattr(reader.mod, name)(**dict(WINDOW, **params)), "bad_value")
+    assert reader.calls == []
+
+
+@pytest.mark.parametrize("dropped", ["counters", "queries", "sessions", "waiting"])
+def test_dropped_blackbox_groups_refused(reader, dropped):
+    _error(reader.mod.blackbox(**WINDOW, group=dropped), "bad_value")
+    _error(reader.mod.blackbox(**WINDOW, group=["cpu", dropped]), "bad_value")
+    assert reader.calls == []
+
+
+def test_coverage_window_limits(reader):
+    _error(reader.mod.coverage("2026-12-05T10:00:00Z", END), "window_too_large")
+    _error(reader.mod.coverage("not-a-utc", END), "bad_window")
     assert reader.calls == []
 
 
@@ -801,7 +814,7 @@ def test_exit_errors_and_stderr_tail(reader, exit_code, error):
     reader.script.write_text(SCRIPT + "sys.stderr.buffer.write(b'begin' + b'x' * 80000 + "
                              "b'\\x00\\x1b\\xff\\n\\tend')\n"
                              + f"sys.exit({exit_code})\n", encoding="utf-8")
-    result = reader.mod.coverage()
+    result = reader.mod.coverage(**WINDOW)
     _error(result, error)
     assert result["exit_code"] == exit_code
     tail = result["untrusted_data"]["stderr_tail"]
@@ -1019,7 +1032,7 @@ def test_public_surface(reader):
     expected = {
         "version": ("kwargs",),
         "health": ("kwargs",),
-        "coverage": ("kwargs",),
+        "coverage": ("from_utc", "to_utc", "kwargs"),
         "blackbox": ("from_utc", "to_utc", "group", "events", "summary", "kwargs"),
         "audit": ("source", "from_utc", "to_utc", "kwargs"),
         "case": ("action", "case_id", "from_utc", "to_utc", "kwargs"),

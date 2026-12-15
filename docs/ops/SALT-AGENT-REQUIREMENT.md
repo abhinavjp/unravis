@@ -56,7 +56,7 @@ The seven functions are `unravis.version`, `unravis.health`, `unravis.coverage`,
 
 Use UTC times of the form `2026-12-06T10:00:00Z` for `from_utc` and `to_utc`. `blackbox` takes `group` (one name or up to four names from a fixed list) and the true/false flags `events` and `summary`. `audit` takes `source`. `case` takes `action` (`list`, `show`, `series`, or `events`) and `case_id` for calls that read one case.
 
-`blackbox`, `audit`, `case series`, `case events`, and `live` need both `from_utc` and `to_utc`. The module passes them as `--from` and `--to`. `version`, `coverage`, `case list`, and `case show` refuse either time with `bad_value`. The module runs `ops version --json` to read the version.
+`coverage`, `blackbox`, `audit`, `case series`, `case events`, and `live` need both `from_utc` and `to_utc`. The module passes them as `--from` and `--to`. `version`, `case list`, and `case show` refuse either time with `bad_value`. The module runs `ops version --json` to read the version.
 
 The maximum window is 24 hours. `blackbox` summaries can span up to 7 days. Combining `summary=true` and `events=true` returns `bad_value`. Salt can parse numeric-looking CLI values such as `case_id=123` as numbers, which the module refuses with `bad_value`. Use IDs that start with a letter or quote the value according to your Salt version's CLI rules.
 
