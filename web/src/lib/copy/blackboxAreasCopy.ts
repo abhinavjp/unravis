@@ -61,6 +61,9 @@ export const BBA_TEXT = {
   charts: 'Open charts',
   chartsLabel: (name: string): string => 'Open charts: ' + name,
   chartsWait: (seconds?: number): string => seconds && seconds > 0 ? 'Charts appear after the first reading, within about ' + seconds + ' s.' : 'Charts appear after the first reading.',
+  chartsPaused: 'Recording is paused, so there are no new readings. Press Start recording to see charts.',
+  chartsStopped: 'Recording is stopped, so there are no new readings. Start recording to see charts.',
+  chartsNotSetUp: 'Charts appear after recording is set up and takes its first reading.',
   copyFailed: 'Could not copy.',
   sendNote: 'Send the note below to the server admin.',
   /** The same note copied from the step-by-step guide: the prototype words it shorter there. */
