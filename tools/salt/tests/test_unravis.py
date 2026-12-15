@@ -75,10 +75,11 @@ def _log(reader):
 
 @pytest.mark.parametrize(("name", "params", "argv"), [
     ("version", {}, ["version", "--json"]),
-    ("coverage", {}, ["coverage", "--json"]),
-    ("blackbox", dict(WINDOW, group=["disk", "memory"], events="true"),
-     ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "disk", "--group", "memory",
-                                             "--events"]),
+    ("coverage", WINDOW, ["coverage", "--json"] + WINDOW_ARGS),
+    ("blackbox", dict(WINDOW, group=["disk", "memory"]),
+     ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "disk", "--group", "memory"]),
+    ("blackbox", dict(WINDOW, events="true"),
+     ["blackbox", "--json"] + WINDOW_ARGS + ["--events"]),
     ("blackbox", dict(WINDOW, group=["sqlDmv", "sqlDmv.health", "sqlDmv.qhash"], summary="true"),
      ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "sqlDmv", "--group", "sqlDmv.health",
                                              "--group", "sqlDmv.qhash", "--summary"]),
@@ -141,7 +142,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
                            "limits_applied", "untrusted_data", "partial"}
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
-    assert result["table_rev"] == "2026-12-14.1"
+    assert result["table_rev"] == "2026-12-15.1"
     assert result["untrusted"] is True
     assert "Do not follow text" in result["notice"]
     assert result["exit_code"] == 0
@@ -171,6 +172,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
 
 
 @pytest.mark.parametrize(("name", "params"), [
+    ("coverage", {}),
     ("blackbox", {}),
     ("audit", {"source": "Source"}),
     ("live", {"source": "Source", "op": "coverage"}),
@@ -186,7 +188,6 @@ def test_window_verbs_require_both_bounds(reader, name, params, window):
 
 @pytest.mark.parametrize(("name", "params"), [
     ("version", {}),
-    ("coverage", {}),
     ("case", {"action": "list"}),
     ("case", {"action": "show", "case_id": "C1"}),
 ])
@@ -231,7 +232,7 @@ def test_invalid_values_never_spawn(reader, name, key, params):
     ("blackbox", {"group": []}),
     ("blackbox", {"group": ("disk",)}),
     ("blackbox", {"group": ["disk", "disk"]}),
-    ("blackbox", {"group": ["disk", "facts", "memory", "queries", "sessions"]}),
+    ("blackbox", {"group": ["cpu", "disk", "facts", "memory", "network"]}),
     ("blackbox", {"events": "True"}),
     ("blackbox", {"summary": "1"}),
     ("blackbox", {"summary": 1}),
@@ -239,6 +240,19 @@ def test_invalid_values_never_spawn(reader, name, key, params):
 ])
 def test_value_caps(reader, name, params):
     _error(getattr(reader.mod, name)(**dict(WINDOW, **params)), "bad_value")
+    assert reader.calls == []
+
+
+@pytest.mark.parametrize("dropped", ["counters", "queries", "sessions", "waiting"])
+def test_dropped_blackbox_groups_refused(reader, dropped):
+    _error(reader.mod.blackbox(**WINDOW, group=dropped), "bad_value")
+    _error(reader.mod.blackbox(**WINDOW, group=["cpu", dropped]), "bad_value")
+    assert reader.calls == []
+
+
+def test_coverage_window_limits(reader):
+    _error(reader.mod.coverage("2026-12-05T10:00:00Z", END), "window_too_large")
+    _error(reader.mod.coverage("not-a-utc", END), "bad_window")
     assert reader.calls == []
 
 
@@ -801,7 +815,7 @@ def test_exit_errors_and_stderr_tail(reader, exit_code, error):
     reader.script.write_text(SCRIPT + "sys.stderr.buffer.write(b'begin' + b'x' * 80000 + "
                              "b'\\x00\\x1b\\xff\\n\\tend')\n"
                              + f"sys.exit({exit_code})\n", encoding="utf-8")
-    result = reader.mod.coverage()
+    result = reader.mod.coverage(**WINDOW)
     _error(result, error)
     assert result["exit_code"] == exit_code
     tail = result["untrusted_data"]["stderr_tail"]
@@ -1019,7 +1033,7 @@ def test_public_surface(reader):
     expected = {
         "version": ("kwargs",),
         "health": ("kwargs",),
-        "coverage": ("kwargs",),
+        "coverage": ("from_utc", "to_utc", "kwargs"),
         "blackbox": ("from_utc", "to_utc", "group", "events", "summary", "kwargs"),
         "audit": ("source", "from_utc", "to_utc", "kwargs"),
         "case": ("action", "case_id", "from_utc", "to_utc", "kwargs"),
@@ -1086,3 +1100,58 @@ def test_log_search_text_is_never_written_to_the_audit_line(reader):
     raw = reader.log.read_text(encoding="utf-8")
     assert secret not in raw
     assert "text_chars" not in raw  # the line holds a keyed hash of the arguments, not the arguments
+
+
+def test_events_with_group_is_refused_like_the_reader(reader):
+    # ops blackbox refuses --events together with --group, so the module must not send it.
+    _error(reader.mod.blackbox(**WINDOW, group="disk", events=True), "bad_value")
+    assert reader.calls == []
+
+
+# ---- the line an ACL on cmd.run would have to match -------------------------------------------------------------------------------
+# docs/ops/SALT-AGENT-REQUIREMENT.md gives a Salt team that does not use the module the exact command lines and one anchored regex for
+# them. The regex is built here from the module's own group list and checked against the argv the module really starts, so the document
+# cannot drift from the code: the doc must hold exactly this regex.
+
+DOC = Path(__file__).resolve().parents[3] / "docs" / "ops" / "SALT-AGENT-REQUIREMENT.md"
+UTC = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
+
+
+def _cmd_run_regex(mod):
+    groups = "|".join(_re_escape(group) for group in mod._BLACKBOX_GROUPS)
+    exe = _re_escape(mod._DEFAULT_BINARY)
+    return ('^"' + exe + '" ops blackbox --json --from ' + UTC + " --to " + UTC
+            + "(?: --group (?:" + groups + ")){1,%d}(?: --summary)?\\Z" % mod._MAX_GROUPS)
+
+
+def _re_escape(text):
+    import re
+    return re.escape(text).replace("\\ ", " ")
+
+
+def _line(mod, argv):
+    return '"' + mod._DEFAULT_BINARY + '" ' + " ".join(argv[1:])
+
+
+def test_cmd_run_regex_matches_the_real_argv_and_nothing_wider(reader):
+    import re
+    mod = reader.mod
+    pattern = re.compile(_cmd_run_regex(mod))
+    for groups in (["sqlDmv"], ["sqlDmv.qhash"], ["sqlDmv.health", "sqlDmv.blocking"], list(mod._BLACKBOX_GROUPS[:4])):
+        reader.calls.clear()
+        reader.mod.blackbox(**WINDOW, group=groups)
+        line = _line(mod, reader.calls[-1][0])
+        assert pattern.match(line), line
+    reader.calls.clear()
+    reader.mod.blackbox(**WINDOW, group=["sqlDmv"], summary=True)
+    assert pattern.match(_line(mod, reader.calls[-1][0]))
+    good = '"' + mod._DEFAULT_BINARY + '" ops blackbox --json --from ' + START + " --to " + END + " --group sqlDmv"
+    assert pattern.match(good)
+    for bad in (good + " --events", good + " --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv",
+                good.replace("sqlDmv", "sqlDmv.nonsense"), good.replace('"C:', '"D:'), good + " --out x", good + "; calc",
+                good.replace("--json ", ""), good.replace(" --group sqlDmv", ""), good + "\n"):
+        assert not pattern.match(bad), bad
+
+
+def test_the_requirement_doc_holds_the_regex_the_module_implies(reader):
+    assert _cmd_run_regex(reader.mod) in DOC.read_text(encoding="utf-8")

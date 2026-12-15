@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/blackbox/statuscards"
 )
 
@@ -22,19 +23,23 @@ const (
 	bbTypeSQL       = "sql"
 	// GAP-30 (BL-1061): one data type for each family the recorder reads besides the host: Redis, MongoDB and the IIS request log. They used to
 	// count as host_metrics, so "was Redis recorded for this window" could not be answered.
-	bbTypeRedis  = "redis"
-	bbTypeMongo  = "mongo"
-	bbTypeIISLog = "iis_log"
+	bbTypeRedis         = "redis"
+	bbTypeMongo         = "mongo"
+	bbTypeIISLog        = "iis_log"
+	bbTypeHostConfig    = "host_config"
+	bbTypePaths         = "paths"
+	bbTypeExtraCounters = "extra_counters"
 )
 
 // bbTypeOfGroup says which data type a series group belongs to.
+// facts, paths and extraCounters map to host_config, paths and extra_counters so they do not fall to host_metrics.
 func bbTypeOfGroup(group string) string {
 	switch group {
 	case "proc10", "procIO", "processes":
 		return bbTypeProcesses
 	case "events", "dumps":
 		return bbTypeEvents
-	case "sqlHost", "sqlDmv":
+	case "sqlHost", "sqlDmv", "sqlLog":
 		return bbTypeSQL
 	case "redis":
 		return bbTypeRedis
@@ -42,6 +47,12 @@ func bbTypeOfGroup(group string) string {
 		return bbTypeMongo
 	case "iisLog":
 		return bbTypeIISLog
+	case "facts":
+		return bbTypeHostConfig
+	case "paths":
+		return bbTypePaths
+	case "extraCounters":
+		return bbTypeExtraCounters
 	}
 	return bbTypeHost
 }
@@ -50,6 +61,7 @@ func bbTypeOfGroup(group string) string {
 type BlackboxCoverageType struct {
 	Type       string     `json:"type"`
 	Recorded   bool       `json:"recorded"`
+	Readable   bool       `json:"readable"`
 	First      *time.Time `json:"first"`
 	Last       *time.Time `json:"last"`
 	LagSeconds *int       `json:"lagSeconds"`
@@ -57,6 +69,12 @@ type BlackboxCoverageType struct {
 	Stale      bool       `json:"stale"`
 	// Reason is said only for a data type that was not recorded in the window read: in fixed words, why it may be off (GAP-30).
 	Reason string `json:"reason,omitempty"`
+	// Shared state fields (populated on sql from internal/blackbox/coverage.SQLState).
+	State        string `json:"state,omitempty"`
+	StateReason  string `json:"stateReason,omitempty"`
+	Say          string `json:"say,omitempty"`
+	ServiceState string `json:"serviceState,omitempty"`
+	Profile      string `json:"profile,omitempty"`
 }
 
 // BlackboxCoverageItem is the coverage of one Blackbox.
@@ -115,7 +133,7 @@ func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any
 	}
 	now := b.now().UTC()
 	var items []BlackboxCoverageItem
-	note := "Times are RFC3339 UTC. host_metrics and processes are stale when their newest record is more than 5 minutes old, or when nothing was recorded; events, sql, redis, mongo and iis_log are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. redis, mongo and iis_log (the IIS request log) are Redis, MongoDB and IIS log readings: they used to count as host_metrics. A data type with no record in the window has a reason in fixed words. A coverage recordId names this one read (it holds the time of the read), so it is not the same on the next read. "
+	note := "Times are RFC3339 UTC. host_metrics and processes are stale when their newest record is more than 5 minutes old, or when nothing was recorded; events, sql, redis, mongo and iis_log are sparse, so they are stale only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict; the sql row also carries the shared state, stateReason, say, serviceState, profile and readable fields. redis, mongo and iis_log (the IIS request log) are Redis, MongoDB and IIS log readings: they used to count as host_metrics. A data type with no record in the window has a reason in fixed words. A coverage recordId names this one read (it holds the time of the read), so it is not the same on the next read. "
 	if target.ID == "" {
 		list, _, err := b.bbItems(ctx)
 		if err != nil {
@@ -148,11 +166,15 @@ func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
 	}
 	host = bbCoverageType(now, host.Last, host)
 	out.DataTypes = append(out.DataTypes, host)
-	if f := it.Facts; f != nil && f.SQL != nil && f.SQL.Enabled {
-		sql := BlackboxCoverageType{Type: bbTypeSQL, Recorded: f.SQL.LastOK != nil, Last: f.SQL.LastOK}
-		out.DataTypes = append(out.DataTypes, bbCoverageType(now, host.Last, sql))
-	}
 	out.SQL, out.Retention = bbCoverageSQL(&it), bbCoverageRetention(now, it.Facts)
+	// The sql row is always listed, so a stopped, off or absent SQL service says so instead of being left out of the answer.
+	sql := BlackboxCoverageType{Type: bbTypeSQL}
+	if f := it.Facts; f != nil && f.SQL != nil {
+		sql.Recorded, sql.Last = f.SQL.LastOK != nil, f.SQL.LastOK
+	}
+	sql = bbCoverageType(now, host.Last, sql)
+	sql = bbApplySQLState(now, sql, &it, out.SQL, false, false, 0, host.Stale, false, "coverage_overview")
+	out.DataTypes = append(out.DataTypes, sql)
 	out.Newest = out.DataTypes[0].Last
 	out.LagSeconds = out.DataTypes[0].LagSeconds
 	out.Stale = out.DataTypes[0].Stale
@@ -173,7 +195,6 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	out := BlackboxCoverageItem{RecordID: bbRecID(t.ID, "coverage", now, ""), ID: t.ID, Name: b.bbNameOf(t), State: bbCleanState(long.State), Detailed: true, GapsScope: "window"}
 	ws, we := now.Add(-bbMaxWindow), now
 	out.WindowStart, out.WindowEnd = &ws, &we
-	var sqlOn bool
 	if t.Item == nil {
 		if items, _, ok := b.bbCachedList(); ok {
 			for i := range items {
@@ -187,18 +208,14 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 		out.Name = cleanText(it.Name)
 		if f := it.Facts; f != nil {
 			out.RetainedFrom = utcPtr(f.FirstSample)
-			sqlOn = f.SQL != nil && f.SQL.Enabled
 		}
 		out.Retention = bbCoverageRetention(now, it.Facts)
 	}
 	out.SQL = bbCoverageSQL(t.Item)
 	longTimes, tailTimes := bbTypeTimes(long), bbTypeTimes(tail)
-	kinds := []string{bbTypeHost, bbTypeProcesses, bbTypeEvents}
-	if sqlOn || len(longTimes[bbTypeSQL]) > 0 || len(tailTimes[bbTypeSQL]) > 0 {
-		kinds = append(kinds, bbTypeSQL)
-	}
-	// Redis, MongoDB and the IIS request log are always listed: a family with no record says why it may be off instead of being left out.
-	kinds = append(kinds, bbTypeRedis, bbTypeMongo, bbTypeIISLog)
+	sqlRows, sqlHasSvc, sqlHasHostOnly := bbSQLSeriesInfo(long, tail)
+	// Always list sql alongside host_metrics, processes, events, redis, mongo and iis_log so the shared SQL state fields are always present.
+	kinds := []string{bbTypeHost, bbTypeProcesses, bbTypeEvents, bbTypeSQL, bbTypeRedis, bbTypeMongo, bbTypeIISLog}
 	// Per-type gaps count from the start of the recording, not from the start of the 24 hours: time before the recording existed is not a gap.
 	gapStart := ws
 	if out.RetainedFrom != nil && out.RetainedFrom.After(gapStart) {
@@ -207,6 +224,8 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	// Nothing that was recorded in the last bbTailWindow is missing from the tail read, so a bucket of the long read is never newer than its start.
 	tailStart := now.Add(-bbTailWindow)
 	out.DataTypes = make([]BlackboxCoverageType, 0, len(kinds))
+	truncated := long.Truncated || tail.Truncated
+	out.Truncated = truncated
 	var hostLast *time.Time
 	for _, kind := range kinds {
 		ct := BlackboxCoverageType{Type: kind}
@@ -248,12 +267,17 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 			hostLast = ct.Last
 		}
 		ct = bbCoverageType(now, hostLast, ct)
+		if kind == bbTypeSQL {
+			hostStale := BlackboxTypeStale(bbTypeHost, hostLast, hostLast, now)
+			ct = bbApplySQLState(now, ct, t.Item, out.SQL, sqlHasSvc, sqlHasHostOnly && !sqlHasSvc, sqlRows, hostStale, truncated, "")
+		} else {
+			ct.Readable = ct.Recorded
+		}
 		if !ct.Recorded {
-			ct.Reason = BlackboxTypeReason(kind, bbCardOf(t.Item, kind), long.Truncated || tail.Truncated)
+			ct.Reason = BlackboxTypeReason(kind, bbCardOf(t.Item, kind), truncated)
 		}
 		out.DataTypes = append(out.DataTypes, ct)
 	}
-	out.Truncated = long.Truncated || tail.Truncated
 	out.Gaps, out.BucketSeconds = len(long.Gaps), long.BucketSeconds
 	// The Blackbox as a whole is as fresh as its freshest data type.
 	for _, d := range out.DataTypes {
@@ -389,6 +413,108 @@ func bbPCSQLOf(r bbPCSQLRaw) bbPCSQL {
 		out.FailedAt = nil // a time with no code to go with it says nothing
 	}
 	return out
+}
+
+// bbSQLSeriesInfo counts SQL service rows (sqlDmv, sqlLog) separately from host SQL counters (sqlHost)
+// in the series responses already held in memory (no extra I/O).
+func bbSQLSeriesInfo(long, tail *bbSeriesIn) (rowCount int, hasServiceRows, hasHostOnly bool) {
+	var hasHost bool
+	scan := func(in *bbSeriesIn) {
+		if in == nil {
+			return
+		}
+		for _, l := range in.Lines {
+			n := len(pointTimes(l.Points))
+			if n == 0 {
+				continue
+			}
+			switch l.Group {
+			case "sqlDmv", "sqlLog":
+				hasServiceRows = true
+				rowCount += n
+			case "sqlHost":
+				hasHost = true
+			}
+		}
+	}
+	scan(long)
+	scan(tail)
+	return rowCount, hasServiceRows, hasHost && !hasServiceRows
+}
+
+// bbApplySQLState populates the shared state, stateReason, say, serviceState, profile and readable
+// fields on a sql BlackboxCoverageType using internal/blackbox/coverage.SQLState.
+func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v *BlackboxCoverageSQL, readable, hostCountersOnly bool, rowCount int, hostStale, truncated bool, door string) BlackboxCoverageType {
+	svc := coverage.ServiceUnknown
+	missingGrant := ""
+	if v != nil {
+		switch v.Verdict {
+		case bbSQLNotInstalled:
+			svc = coverage.ServiceNotInstalled
+		case bbSQLReady:
+			svc = coverage.ServiceWorking
+		case bbSQLTooManyRights:
+			svc = coverage.ServiceNeedsGrant
+			missingGrant = "too-many-rights"
+		case bbSQLNeedsGrant:
+			svc = coverage.ServiceNeedsGrant
+			if v.Code != "" {
+				missingGrant = v.Code
+			} else {
+				missingGrant = "sql_grant"
+			}
+		case bbSQLDenied:
+			if v.State == "turned-off" {
+				svc = coverage.ServiceTurnedOff
+			} else if v.Code == "" || v.Code == "permission" || v.Code == "login-failed" || v.Code == "too-many-rights" {
+				svc = coverage.ServiceNeedsGrant
+				if v.Code != "" {
+					missingGrant = v.Code
+				} else {
+					missingGrant = "sql_login"
+				}
+			}
+		case bbSQLNotRecording:
+			// The status page cannot tell turned off from stopped or not installed: only an explicit off state says turned off.
+			if v.State == "turned-off" || v.State == "off" {
+				svc = coverage.ServiceTurnedOff
+			}
+		case bbSQLNotReported:
+			svc = coverage.ServiceUnknown
+		}
+	}
+	age := int64(-1)
+	if ct.LagSeconds != nil {
+		age = int64(*ct.LagSeconds)
+	}
+	verdictWord := ""
+	if v != nil {
+		verdictWord = v.Verdict
+	}
+	out := coverage.SQLState(coverage.SQLStateInput{
+		ServiceState:     svc,
+		SQLVerdict:       verdictWord,
+		MissingGrant:     missingGrant,
+		Profile:          coverage.ProfileUnknown,
+		Recorded:         ct.Recorded,
+		Readable:         readable,
+		HostCountersOnly: hostCountersOnly,
+		RowCount:         rowCount,
+		NewestAt:         ct.Last,
+		HostStale:        hostStale,
+		SQLStale:         ct.Stale,
+		AgeSeconds:       age,
+		Truncated:        truncated,
+		Now:              now,
+		Door:             door,
+	})
+	ct.State = string(out.State)
+	ct.StateReason = out.StateReason
+	ct.Say = out.Say
+	ct.ServiceState = out.ServiceState
+	ct.Profile = out.Profile
+	ct.Readable = out.Readable
+	return ct
 }
 
 // bbClosed returns s when it is one of the list, otherwise "".
