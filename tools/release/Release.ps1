@@ -18,7 +18,7 @@
     3 Wait       waits for release.yml: build, attestation, smoke test, DRAFT release.
     4 Sign       Sign-Release.ps1: gates again on the tag's clean worktree, attestation, hashes, sign, check, upload.
     5 Publish    the draft becomes public (refused without the signature).
-    6 Feed       Sign-Release.ps1 -Feed moves the channel's feed to this version; then the feed is read back and compared.
+    6 Feed       Verify the published assets offline, then move the feed and compare the feed read-back.
     7 Verify     verify-release.yml on a clean runner. If it fails, the version is withdrawn (signed control file) at once.
 
   Without -Yes the old typed confirmations stay. With -Yes nothing waits for input anywhere; a rule decides or the run stops.
@@ -815,9 +815,45 @@ try {
         Write-Host "$tag is published." -ForegroundColor Green
         Done 'Publish'
     }
+    function Invoke-PreFeedVerify {
+        $work = Join-Path ([IO.Path]::GetTempPath()) ('unravis-pre-feed-' + [guid]::NewGuid().ToString('N'))
+        try {
+            New-Item -ItemType Directory -Path $work | Out-Null
+            $release = gh release view $tag --repo $Repo --json isDraft | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or -not $release -or $release.isDraft) { throw "Could not confirm $tag is a published release." }
+            gh release download $tag --repo $Repo --dir $work --pattern 'unravis-setup-*.exe' --pattern 'unravis-blackbox-*.zip' --pattern 'update-manifest.json' --pattern 'update-manifest.json.sig' | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Could not download the assets of $tag." }
+            $setup = @(Get-ChildItem -LiteralPath $work -Filter 'unravis-setup-*.exe')
+            $blackbox = @(Get-ChildItem -LiteralPath $work -Filter 'unravis-blackbox-*.zip')
+            if ($setup.Count -ne 1) { throw 'Expected one downloaded setup program.' }
+            if ($blackbox.Count -eq 0) { throw 'The downloaded release has no blackbox zip.' }
+            $manifest = Join-Path $work 'update-manifest.json'
+            $signature = Join-Path $work 'update-manifest.json.sig'
+            if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'The downloaded manifest is missing.' }
+            if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw 'The downloaded manifest signature is missing.' }
+            $signed = @(Get-Content -LiteralPath $audit | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'signed' -and $_.tag -eq $tag } | Select-Object -Last 1)
+            if (-not $signed.Count -or -not $signed[0].manifest_sha256 -or -not $signed[0].sig_sha256) { throw "No signed manifest and signature hashes were recorded for $tag." }
+            $manifestSha = Get-FileSha256 $manifest
+            if ($manifestSha -ne $signed[0].manifest_sha256) { throw 'The downloaded manifest SHA-256 does not match the signed audit entry.' }
+            if ((Get-FileSha256 $signature) -ne $signed[0].sig_sha256) { throw 'The downloaded signature SHA-256 does not match the signed audit entry.' }
+            & $setup[0].FullName --verify $work | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "The downloaded setup offline verification failed (exit $LASTEXITCODE)." }
+            return $manifestSha
+        } finally {
+            Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
     # 6 Feed ------------------------------------------------------------------------------------------------------------------
     if (Reach 'Feed') {
         Stage 'Feed' 'Update the signed feed'
+        try {
+            $preFeedManifest = Invoke-PreFeedVerify
+            Write-AuditEntry $audit @{ event = 'pre-feed-verified'; version = $Version; manifest_sha256 = $preFeedManifest }
+        } catch {
+            $why = $_.Exception.Message
+            try { Write-AuditEntry $audit @{ event = 'pre-feed-verify-failed'; version = $Version; reason = (Protect-ReasonText $why) } } catch {}
+            Fail "Pre-feed verification failed: $why The feed was NOT moved."
+        }
         Confirm-Typed 'feed' "This moves the $channel feed to $tag. From now on every installed copy on this channel is offered the update."
         $a = @{ Tag = $tag; Feed = $true; Repo = $Repo }
         if ($FirstRelease) { $a.FirstRelease = $true }
