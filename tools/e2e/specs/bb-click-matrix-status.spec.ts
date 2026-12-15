@@ -55,6 +55,9 @@ const SCRIPT = {
   mongo: '// MongoDB read-access script for the matrix fixture',
 };
 const CHECK_FAILURE = 'Read access is still missing in the matrix fixture.';
+// A refused read on the SQL card names the recorder's login (prototype srvPerm, blackbox-status-charts-PROTOTYPE.html:1611; web/src/lib/copy/blackboxGuideCopy.ts:10),
+// not the route stub's `plain`. Redis and Mongo keep showing the stubbed `<kind>Say` text.
+const SQL_DENIED_CHECK = /Failed\. The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers\. A server admin has to grant it access\./;
 
 /**
  * Lays facts over what the recorder says. Same as the lib's patchBlackbox, except that a refresh still in flight when the test ends (the closing page
@@ -228,7 +231,7 @@ async function exerciseCard(page: Page, box: typeof BOXES[number], kind: Kind, s
             await expect(button).toBeFocused();
             break;
           case 'check':
-            await expect(result).toContainText(kind === 'sql' ? CHECK_FAILURE : /Failed\. Nothing answered at localhost:\d+/);
+            await expect(result).toContainText(kind === 'sql' ? SQL_DENIED_CHECK : /Failed\. Nothing answered at localhost:\d+/);
             break;
           case 'g-check':
             if (state === 'denied') {
