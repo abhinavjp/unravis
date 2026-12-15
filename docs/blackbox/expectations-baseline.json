@@ -12,9 +12,8 @@
     "group:diskCpu:salt",
     "group:dumps:salt",
     "group:events:salt",
+    "group:extraCounters:chart",
     "group:extraCounters:salt",
-    "group:facts:codemode",
-    "group:facts:mcp",
     "group:http:salt",
     "group:iis:salt",
     "group:iisLog:salt",
@@ -31,7 +30,6 @@
     "group:redis:chart",
     "group:redis:salt",
     "group:sqlHost:salt",
-    "group:sqlLog:chart",
     "group:sqlLog:salt",
     "group:tcp:salt",
     "group:vm:salt"

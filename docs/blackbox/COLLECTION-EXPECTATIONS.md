@@ -37,3 +37,13 @@ Exit 0 = ok or skipped, 1 = a rule failed, 2 = could not run. It reads three sma
 3. A door that cannot read it is fixed, or the matrix row says `withheld` or `not_applicable` with a reason in the generator. Never edit the matrix by hand.
 
 Self-test: `node --test tools/ci/test-check-blackbox-expectations.mjs` (in `tools/ci/tool-tests.txt`).
+
+## What the matrix does and does not prove (known limits)
+
+Found by an independent review of this change; each is a limit, not a bug to hide.
+- A `yes` cell means the door's own list names the collection. It does not prove the door reads it end to end; the journey tests (BL-1172) do. The cells that no door list can show are asserted by hand in `groupDoorOverrides` (`internal/blackbox/matrix/build.go`), each with the code that reads it, and the SQL chart and coverage cells are `not_applicable` with that reason.
+- Every registered recorder group is `implemented` and persisted as a host sample. A group registered but never written would still pass X3.
+- A new SQL sample kind is assumed to travel through `sqlDmv` unless it is one of the named extras, and one class (`sql-service`) covers every SQL kind and selector, so a new kind does not make a person review the class.
+- The doors are the seven in the file. A support bundle, case import, export or RC Agent consumer has no column yet: add one to `DOORS` and the generator when such a consumer is built.
+- The check trusts the baseline in the working tree unless it has a base to compare: in a pull request it fails when the baseline grew against the base branch; `--full` on a branch alone cannot tell.
+- A removed collection only fails if a class names it by id (`match.ids`); a class that matches by kind does not notice a kind that disappeared.

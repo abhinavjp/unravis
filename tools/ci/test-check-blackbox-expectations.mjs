@@ -79,3 +79,19 @@ test('the real files hold together', () => {
   const res = evaluate({ expect, matrix, baseline, backlogText: read('docs/BACKLOG.md') });
   assert.deepEqual(res.problems, []);
 });
+
+test('review: a baseline that grew against the base fails; an empty matrix, a missing expected collection and junk reasons fail', () => {
+  const r0 = row({ doors: { mcp: { state: 'no' }, cli: { state: 'yes' } } });
+  const grown = run({ matrix: { rows: [r0] }, baseline: { doorGaps: ['group:a:mcp'] }, baseBaseline: { doorGaps: [] } });
+  assert.ok(grown.problems.some((p) => /baseline grew/.test(p)), grown.problems.join('\n'));
+  assert.deepEqual(run({ matrix: { rows: [r0] }, baseline: { doorGaps: ['group:a:mcp'] }, baseBaseline: { doorGaps: ['group:a:mcp'] } }).problems, []);
+  assert.ok(run({ matrix: { rows: [] } }).problems.some((p) => /no rows/.test(p)));
+  assert.ok(run({ matrix: {} }).problems.some((p) => /no rows/.test(p)));
+  assert.ok(run({ expect: { classes: [cls({ match: { ids: ['group:a', 'group:gone'] } })] } }).problems.some((p) => /group:gone/.test(p)));
+  const junk = { ...stages(), visualization: { state: 'not_applicable', reason: '............' } };
+  assert.ok(run({ expect: { classes: [cls({ stages: junk })] } }).problems.some((p) => /needs a reason/.test(p)));
+  const obj = { ...stages(), visualization: { state: 'withheld', reason: {} } };
+  assert.ok(run({ expect: { classes: [cls({ stages: obj })] } }).problems.some((p) => /needs a reason/.test(p)));
+  const gap = { ...stages(), recovery: { state: 'gap', backlog: 'BL-1' } };
+  assert.ok(run({ expect: { classes: [cls({ stages: gap })] }, backlogText: '' }).problems.some((p) => /could not be read/.test(p)));
+});

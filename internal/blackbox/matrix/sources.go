@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
@@ -68,6 +69,7 @@ var saltGroupsStringRe = regexp.MustCompile(`"([^"]*)"|'([^']*)'`)
 // parseSaltGroups reads the _BLACKBOX_GROUPS tuple out of src (the Salt module source), as-is: another work order
 // fixes its content, this one only reads it.
 func parseSaltGroups(src string) ([]string, error) {
+	src = stripPythonComments(src)
 	m := saltGroupsTupleRe.FindStringSubmatch(src)
 	if m == nil {
 		return nil, errNoSaltTuple
@@ -164,4 +166,28 @@ func (s Sources) withDefaults() Sources {
 		s.LegacyDoc = realLegacyDoc
 	}
 	return s
+}
+
+// stripPythonComments drops "# ..." comments, so a group commented out of the tuple is not counted as accepted.
+func stripPythonComments(src string) string {
+	lines := strings.Split(src, "\n")
+	for i, l := range lines {
+		inStr := rune(0)
+		for j, r := range l {
+			switch {
+			case inStr != 0:
+				if r == inStr {
+					inStr = 0
+				}
+			case r == '"' || r == '\'':
+				inStr = r
+			case r == '#':
+				lines[i] = l[:j]
+			}
+			if lines[i] != l {
+				break
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
 }

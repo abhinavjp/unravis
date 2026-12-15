@@ -26,6 +26,7 @@ export const STAGES = ['collection', 'configuration', 'recording', 'storage', 'r
 export const DOORS = ['chart', 'mcp', 'codemode', 'cli', 'opsReader', 'coverage', 'salt'];
 const STAGE_STATES = ['yes', 'not_applicable', 'withheld', 'gap'];
 const REASON = 12;
+const reasonOk = (r) => typeof r === 'string' && r.trim().length >= REASON && /[A-Za-z]{3}/.test(r);
 const BL = /^BL-(?:[A-Z]+-)?\d+[a-z]?$/;
 
 /** The class a row belongs to: the first class whose match lists the row's id, or lists its kind. */
@@ -46,16 +47,17 @@ export function stageProblems(cls, backlogText) {
     const a = stages[s];
     if (!a || typeof a !== 'object') { out.push(`class ${cls.id}: stage "${s}" is not answered`); continue; }
     if (!STAGE_STATES.includes(a.state)) { out.push(`class ${cls.id}: stage "${s}" has state "${a.state}" (use ${STAGE_STATES.join(', ')})`); continue; }
-    if (a.state !== 'yes' && a.state !== 'gap' && String(a.reason || '').trim().length < REASON) out.push(`class ${cls.id}: stage "${s}" is ${a.state} and needs a reason of ${REASON}+ characters`);
+    if (a.state !== 'yes' && a.state !== 'gap' && !reasonOk(a.reason)) out.push(`class ${cls.id}: stage "${s}" is ${a.state} and needs a reason of ${REASON}+ characters`);
     if (a.state === 'gap') {
       if (!BL.test(String(a.backlog || ''))) out.push(`class ${cls.id}: stage "${s}" is a gap and needs "backlog": "BL-nnn" (the item that closes it)`);
-      else if (backlogText && !backlogText.includes(`**${a.backlog}**`)) out.push(`class ${cls.id}: stage "${s}" names ${a.backlog}, which is not in ${BACKLOG_PATH}`);
+      else if (!backlogText) out.push(`class ${cls.id}: ${BACKLOG_PATH} could not be read, so the backlog item of stage "${s}" cannot be checked`);
+      else if (!backlogText.includes(`**${a.backlog}**`)) out.push(`class ${cls.id}: stage "${s}" names ${a.backlog}, which is not in ${BACKLOG_PATH}`);
     }
   }
   const ne = cls.notExpected || {};
   for (const d of DOORS) {
     const expected = (cls.doors || []).includes(d);
-    if (!expected && String(ne[d] || '').trim().length < REASON) out.push(`class ${cls.id}: door "${d}" is neither expected nor in notExpected with a reason of ${REASON}+ characters`);
+    if (!expected && !reasonOk(ne[d])) out.push(`class ${cls.id}: door "${d}" is neither expected nor in notExpected with a reason of ${REASON}+ characters`);
     if (expected && ne[d]) out.push(`class ${cls.id}: door "${d}" is both expected and in notExpected`);
   }
   for (const k of Object.keys(stages)) if (!STAGES.includes(k)) out.push(`class ${cls.id}: "${k}" is not a lifecycle stage`);
@@ -82,16 +84,17 @@ export function doorGaps(row, cls) {
     const cell = (row.doors || {})[d];
     if (!cell) { out.push(`${row.id}:${d}`); continue; }
     if (cell.state === 'yes') continue;
-    if ((cell.state === 'withheld' || cell.state === 'not_applicable') && String(cell.reason || '').trim().length >= REASON) continue;
+    if ((cell.state === 'withheld' || cell.state === 'not_applicable') && reasonOk(cell.reason)) continue;
     out.push(`${row.id}:${d}`);
   }
   return out;
 }
 
 /** The whole judgment. expect/matrix/baseline are parsed JSON (baseline may be null), backlogText the text of docs/BACKLOG.md or ''. */
-export function evaluate({ expect, matrix, baseline, backlogText }) {
+export function evaluate({ expect, matrix, baseline, backlogText, baseBaseline = null }) {
   const problems = [], notes = [];
   const classes = Array.isArray(expect?.classes) ? expect.classes : [];
+  if (!Array.isArray(matrix?.rows) || !matrix.rows.length) problems.push('the matrix has no rows (an empty or malformed matrix proves nothing)');
   const rows = Array.isArray(matrix?.rows) ? matrix.rows : [];
   if (!classes.length) problems.push('the expectations file has no classes');
   const seenIds = new Set();
@@ -109,11 +112,18 @@ export function evaluate({ expect, matrix, baseline, backlogText }) {
     byClass.get(c.id).push(r);
     gaps.push(...doorGaps(r, c));
   }
+  const rowIds = new Set(rows.map((r) => r.id));
+  for (const c of classes) for (const id of c.match?.ids || []) if (!rowIds.has(id)) problems.push(`class ${c.id}: expects ${id}, the matrix has no such collection (removed? then remove it from the class on purpose, in this change)`);
   for (const c of classes) problems.push(...computedStageProblems(c, byClass.get(c.id) || []));
   const known = new Set(Array.isArray(baseline?.doorGaps) ? baseline.doorGaps : []);
   const fresh = gaps.filter((g) => !known.has(g));
   if (!baseline) notes.push(`no ${BASELINE_PATH}: every door gap counts as new (arm it with --write-baseline once the gaps are accepted as known)`);
   for (const g of fresh) problems.push(`door gap ${g}: the class expects this door to read the collection and the matrix says it does not (fix it, or give the row a withheld / not_applicable reason)`);
+  if (baseBaseline) {
+    const was = new Set(baseBaseline.doorGaps || []);
+    const grown = [...known].filter((g) => !was.has(g));
+    if (grown.length) problems.push(`the baseline grew by ${grown.length} entry(ies) (${grown.slice(0, 3).join(', ')}): known gaps may only be removed, a new gap is fixed or given a reason on its row`);
+  }
   const closed = [...known].filter((g) => !gaps.includes(g));
   if (closed.length) notes.push(`${closed.length} known gap(s) closed, lower the baseline with --write-baseline: ${closed.slice(0, 5).join(', ')}${closed.length > 5 ? ', ...' : ''}`);
   return { problems, notes, gaps: [...new Set(gaps)].sort(), rows: rows.length, classes: classes.length, known: known.size };
@@ -149,7 +159,7 @@ export function main(argv, { cwd = process.cwd(), out = (s) => console.log(s), e
   const full = argv.includes('--full'), base = opt('--base'), ref = opt('--ref') || null, head = opt('--head') || 'HEAD';
   if (!full && !base) { err('usage: check-blackbox-expectations.mjs --base <ref> [--head <ref>] | --full [--ref <sha>] [--write-baseline]'); return 2; }
   try {
-    const read = makeReader({ cwd, ref });
+    const read = makeReader({ cwd, ref: ref || (!full && head !== 'HEAD' ? head : null) });
     const cfgText = read(CONFIG_PATH);
     const cfg = normalizeConfig(cfgText ? parse(cfgText, CONFIG_PATH) : {});
     if (!full) {
@@ -158,16 +168,23 @@ export function main(argv, { cwd = process.cwd(), out = (s) => console.log(s), e
       if (!watched.length) { out(render(null, 'no relevant change')); return 0; }
     }
     const matrixText = read(cfg.matrix);
-    if (!matrixText) { out(render(null, `no ${cfg.matrix} yet`)); return 0; }
+    if (!matrixText) { err(`${cfg.matrix} is missing: the expectations have nothing to be checked against (generate it: go test ./internal/blackbox/matrix -run TestMatrixFile -update)`); return 1; }
     const expectText = read(EXPECTATIONS_PATH);
     if (!expectText) { err(`${EXPECTATIONS_PATH} is missing`); return 2; }
     const baselineText = read(BASELINE_PATH);
+    let baseBaseline = null;
+    if (!full) {
+      const r = spawnSync('git', ['show', `${base}:${BASELINE_PATH}`], { cwd, encoding: 'utf8', windowsHide: true });
+      if (r.status === 0) baseBaseline = parse(r.stdout, `${BASELINE_PATH} at ${base}`);
+    }
     const res = evaluate({
       expect: parse(expectText, EXPECTATIONS_PATH), matrix: parse(matrixText, cfg.matrix),
-      baseline: baselineText ? parse(baselineText, BASELINE_PATH) : null, backlogText: read(BACKLOG_PATH) || '',
+      baseline: baselineText ? parse(baselineText, BASELINE_PATH) : null, backlogText: read(BACKLOG_PATH) || '', baseBaseline,
     });
     if (argv.includes('--write-baseline')) {
       if (!full) { err('--write-baseline needs --full'); return 2; }
+      const other = res.problems.filter((p) => !p.startsWith('door gap '));
+      if (other.length) { err(`fix these first, a baseline written over them would hide them:\n  - ${other.join('\n  - ')}`); return 1; }
       const old = baselineText ? parse(baselineText, BASELINE_PATH).doorGaps || [] : null;
       const grown = old ? res.gaps.filter((g) => !old.includes(g)) : [];
       if (grown.length) { err(`the baseline never grows by itself: ${grown.length} new gap(s) (${grown.slice(0, 3).join(', ')}); fix them or add a reason to the row`); return 1; }

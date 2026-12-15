@@ -37,9 +37,13 @@ func Build(src Sources) (Matrix, error) {
 	for _, g := range src.Groups() {
 		rows = append(rows, buildGroupRow(g, catalogue, src.DefaultOn, doors, src.CoverageHasGroup, legacyDoc))
 	}
+	registered := map[string]bool{}
+	for _, g := range src.Groups() {
+		registered[g.Name] = true
+	}
 	for _, c := range catalogue {
-		if c.Group != "" {
-			continue // covered by its group's row
+		if c.Group != "" && registered[c.Group] {
+			continue // covered by its group's row; a catalogue entry that names a group nobody registered gets a row of its own
 		}
 		rows = append(rows, buildCatalogueRow(c, src.DefaultOn, doors, src.CoverageHasGroup, legacyDoc))
 	}
@@ -181,8 +185,24 @@ func lookupCollectorOfGroup(catalogue []blackbox.CollectorInfo, group string) (b
 	return blackbox.CollectorInfo{}, false
 }
 
+// groupDoorOverrides are the cells a door list cannot show because the door reads the group through another route than the list.
+// They are asserted by hand, each with the code that does the reading, so a reader can check them; everything else is computed.
+var groupDoorOverrides = map[string]map[string]DoorState{
+	"facts":  {"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}},
+	"sqlLog": {"chart": {State: "yes", Reason: "hand-asserted: the series route adds the SQL log lines itself (addSQLLogSeries in internal/server/blackbox_series.go)"}},
+}
+
 func buildGroupRow(g GroupInfo, catalogue []blackbox.CollectorInfo, defaultOn func(string) bool, doors doorLists, hasGroup func(string) bool, legacyDoc string) Row {
 	d := computeDoors("group", g.Name, doors, hasGroup)
+	if o, ok := groupDoorOverrides[g.Name]; ok {
+		if c, ok := o["chart"]; ok {
+			d.Chart = c
+		}
+		if m, ok := o["mcp"]; ok {
+			d.MCP = m
+			d.CodeMode = codeModeState(m)
+		}
+	}
 	row := Row{
 		ID:          "group:" + g.Name,
 		Kind:        "group",

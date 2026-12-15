@@ -4,13 +4,14 @@
   "classes": [
     {
       "id": "host-counters",
-      "title": "Host counters (disk, CPU, memory pressure, TCP, VM)",
+      "title": "Host counters (disk, CPU, memory pressure, TCP, VM, extra performance counters)",
       "match": {
         "ids": [
           "group:diskCpu",
           "group:memPressure",
           "group:tcp",
-          "group:vm"
+          "group:vm",
+          "group:extraCounters"
         ]
       },
       "doors": [
@@ -372,12 +373,11 @@
     },
     {
       "id": "host-files-config",
-      "title": "Host facts, watched paths, extra counters and dumps (state of the host, not a time series)",
+      "title": "Host facts, watched paths and dumps (state of the host, not a time series)",
       "match": {
         "ids": [
           "group:facts",
           "group:paths",
-          "group:extraCounters",
           "group:dumps"
         ]
       },
