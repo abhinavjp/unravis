@@ -2358,7 +2358,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2401,7 +2402,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2444,7 +2446,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2487,7 +2490,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "not_applicable",
+          "reason": "always part of the series answer's SQL lines, not asked for by name; a journey test must prove it"
         },
         "mcp": {
           "state": "yes"
@@ -2530,7 +2534,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2573,7 +2578,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2616,7 +2622,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2659,7 +2666,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2702,7 +2710,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2745,7 +2754,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2788,7 +2798,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2831,7 +2842,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -2874,7 +2886,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "not_applicable",
+          "reason": "always part of the series answer's SQL lines, not asked for by name; a journey test must prove it"
         },
         "mcp": {
           "state": "yes"

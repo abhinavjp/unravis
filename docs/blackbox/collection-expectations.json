@@ -1,0 +1,482 @@
+{
+  "version": 1,
+  "description": "Hand-written. What every class of Blackbox collection must offer, so a missing integration is found even when no code or test names it. Checked against docs/blackbox/collection-matrix.json by tools/ci/check-blackbox-expectations.mjs. A door a class does not need is listed in notExpected with a reason. A stage that is not built is a gap with the backlog item that closes it.",
+  "classes": [
+    {
+      "id": "host-counters",
+      "title": "Host counters (disk, CPU, memory pressure, TCP, VM)",
+      "match": {
+        "ids": [
+          "group:diskCpu",
+          "group:memPressure",
+          "group:tcp",
+          "group:vm"
+        ]
+      },
+      "doors": [
+        "chart",
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {},
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "process",
+      "title": "Process lists and process I/O",
+      "match": {
+        "ids": [
+          "group:proc10",
+          "group:procIO"
+        ]
+      },
+      "doors": [
+        "chart",
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {},
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "windows-events",
+      "title": "Windows event log",
+      "match": {
+        "ids": [
+          "group:events"
+        ]
+      },
+      "doors": [
+        "chart",
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {},
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "iis-web",
+      "title": "IIS, ASP.NET, CLR, HTTP and the IIS request log",
+      "match": {
+        "ids": [
+          "group:iis",
+          "group:iisLog",
+          "group:aspnet",
+          "group:clr",
+          "group:http"
+        ]
+      },
+      "doors": [
+        "chart",
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {},
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "sql-host",
+      "title": "SQL Server counters seen from the host (sqlHost) and the SQL error log (sqlLog)",
+      "match": {
+        "ids": [
+          "group:sqlHost",
+          "group:sqlLog"
+        ]
+      },
+      "doors": [
+        "chart",
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {},
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "redis",
+      "title": "Redis",
+      "match": {
+        "ids": [
+          "group:redis"
+        ]
+      },
+      "doors": [
+        "chart",
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {},
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "mongo",
+      "title": "MongoDB figures, operations and the slow-operation collector",
+      "match": {
+        "ids": [
+          "group:mongo",
+          "group:mongoOps",
+          "catalogue:mongo.slow"
+        ]
+      },
+      "doors": [
+        "chart",
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {},
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "host-files-config",
+      "title": "Host facts, watched paths, extra counters and dumps (state of the host, not a time series)",
+      "match": {
+        "ids": [
+          "group:facts",
+          "group:paths",
+          "group:extraCounters",
+          "group:dumps"
+        ]
+      },
+      "doors": [
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {
+        "chart": "These are facts and file lists, not a numeric series a chart can draw."
+      },
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "not_applicable",
+          "reason": "Host facts and file lists are read as lists, not drawn as a chart."
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "sql-service",
+      "title": "SQL service sample kinds and the SQL sub-selectors (waits, requests, locks, query hashes, memory and so on)",
+      "match": {
+        "kinds": [
+          "sqlkind",
+          "sqlselector"
+        ]
+      },
+      "doors": [
+        "chart",
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "coverage",
+        "salt"
+      ],
+      "notExpected": {},
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    }
+  ]
+}

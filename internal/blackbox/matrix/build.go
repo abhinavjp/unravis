@@ -272,6 +272,13 @@ func buildSQLSelectorRow(name string, doors doorLists, hasGroup func(string) boo
 		registry = "fixed selector (sqlDmv.health, sqlDmv.qhash)"
 	}
 	d := computeDoors("sqlselector", name, doors, hasGroup)
+	// The series route takes the extras by their sub-selector (sqlGroups, checked with blackbox.IsSQLExtraSelector), not through the
+	// group list the chart door lists; sqlDmv.health and sqlDmv.qhash are always part of the SQL lines of an answer, so no list names them.
+	if blackbox.IsSQLExtraSelector(name) {
+		d.Chart = DoorState{State: "yes", Reason: "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"}
+	} else {
+		d.Chart = DoorState{State: "not_applicable", Reason: "always part of the series answer's SQL lines, not asked for by name; a journey test must prove it"}
+	}
 	return Row{
 		ID:          "sqlselector:" + name,
 		Kind:        "sqlselector",
