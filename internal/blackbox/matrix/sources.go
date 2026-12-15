@@ -90,7 +90,7 @@ func realSaltList() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(filepath.Join(root, "tools", "salt", "_modules", "unravis.py"))
+	data, err := os.ReadFile(filepath.Join(root, "tools", "salt", "_modules", "unravis.py")) //nolint:gosec // a fixed path inside the repo
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +102,7 @@ func realLegacyDoc() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(filepath.Join(root, "docs", "blackbox", "COLLECTIONS-STATUS.md"))
+	data, err := os.ReadFile(filepath.Join(root, "docs", "blackbox", "COLLECTIONS-STATUS.md")) //nolint:gosec // a fixed path inside the repo
 	if err != nil {
 		return "", err
 	}

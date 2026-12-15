@@ -37,12 +37,12 @@ func TestMatrixFile(t *testing.T) {
 	path := filepath.Join(root, "docs", "blackbox", "collection-matrix.json")
 
 	if *update {
-		if err := os.WriteFile(path, data, 0o644); err != nil {
+		if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // the generated matrix is a public repo file, 0644 like every doc
 			t.Fatal(err)
 		}
 		return
 	}
-	want, err := os.ReadFile(path)
+	want, err := os.ReadFile(path) //nolint:gosec // a fixed path inside the repo
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
