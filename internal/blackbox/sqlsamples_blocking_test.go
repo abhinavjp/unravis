@@ -60,7 +60,7 @@ func TestDecodeSQLLineBlockingRefusesBadShapes(t *testing.T) {
 func TestDecodeSQLLineBlockingPreservesTruncatedFlag(t *testing.T) {
 	rows := make([]bbsql.Blocking, bbsql.CapBlocking)
 	for i := range rows {
-		rows[i] = bbsql.Blocking{SPID: uint32(i + 100), Blocker: 10, WaitType: "LCK_M_X", WaitMs: 1, Class: "KEY"} //nolint:gosec // tiny test ids
+		rows[i] = bbsql.Blocking{SPID: uint32(i + 100), Blocker: 10, WaitType: "LCK_M_X", WaitMs: 1, Class: "KEY"}
 	}
 	s, res := decodeSQLLine([]byte(writerLine(t, "blocking", rows, true)))
 	if res != sqlLineOK || !s.Truncated {
@@ -76,7 +76,7 @@ func TestDecodeSQLLineBlockingPreservesTruncatedFlag(t *testing.T) {
 func TestDecodeSQLLineBlockingOverCapIsRefused(t *testing.T) {
 	over := make([]bbsql.Blocking, bbsql.CapBlocking+1)
 	for i := range over {
-		over[i] = bbsql.Blocking{SPID: uint32(i + 100), Blocker: 10, WaitType: "LCK_M_X", WaitMs: 1, Class: "KEY"} //nolint:gosec // tiny test ids
+		over[i] = bbsql.Blocking{SPID: uint32(i + 100), Blocker: 10, WaitType: "LCK_M_X", WaitMs: 1, Class: "KEY"}
 	}
 	if _, res := decodeSQLLine([]byte(writerLine(t, "blocking", over, true))); res == sqlLineOK {
 		t.Error("a line with more rows than the cap was accepted")
