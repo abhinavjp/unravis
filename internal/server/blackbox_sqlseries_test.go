@@ -595,6 +595,50 @@ func TestSQLSeriesLocksLanes(t *testing.T) {
 	}
 }
 
+// BL-1172: one bb:blocking sample with a head blocking two sessions directly, one of which chains three hops deep, and a
+// two-session cycle; then a sample cut at its row cap. Proves the chart draws exactly what SQLBlockingFigures gives: the
+// deepest chain and cycle count follow the head, not the row count; the cycle's own wait still counts toward the longest
+// wait; a cut sample keeps the task total and longest wait but drops the depth and cycle figures, plain and per head.
+func TestSQLSeriesBlockingLanes(t *testing.T) {
+	s := recordedSQL(t,
+		recLine(1, "blocking", false, `[`+
+			`{"bkSpid":10,"bkBlocker":100,"bkWaitType":"LCK_M_X","bkWaitMs":900,"bkClass":"KEY"},`+
+			`{"bkSpid":20,"bkBlocker":100,"bkWaitType":"LCK_M_S","bkWaitMs":700,"bkClass":"PAGE"},`+
+			`{"bkSpid":30,"bkBlocker":20,"bkWaitType":"LCK_M_U","bkWaitMs":500,"bkClass":"KEY"},`+
+			`{"bkSpid":40,"bkBlocker":30,"bkWaitType":"LCK_M_X","bkWaitMs":300,"bkClass":"PAGE"},`+
+			`{"bkSpid":60,"bkBlocker":70,"bkWaitType":"LCK_M_X","bkWaitMs":1000,"bkClass":"KEY"},`+
+			`{"bkSpid":70,"bkBlocker":60,"bkWaitType":"LCK_M_X","bkWaitMs":950,"bkClass":"PAGE"}]`),
+		// A sample cut at its row cap: the task total and longest wait are lower bounds, kept; the deepest chain and the
+		// cycle count are left out, plain and per head, because the dropped rows could have changed either.
+		recLine(2, "blocking", true, `[{"bkSpid":50,"bkBlocker":200,"bkWaitType":"LCK_M_X","bkWaitMs":400,"bkClass":"KEY"}]`),
+	)
+	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)})
+	wantValues(t, a, "sqlDmv.blocking.tasks", 6, 1)
+	wantValues(t, a, "sqlDmv.blocking.heads", 1, 1)
+	wantValues(t, a, "sqlDmv.blocking.maxWaitMs", 1000, 400) // the cycle's own wait (1000) still counts
+	wantValues(t, a, "sqlDmv.blocking.maxDepth", 3)          // none for the cut sample
+	wantValues(t, a, "sqlDmv.blocking.cycles", 2)            // none for the cut sample
+	wantValues(t, a, "sqlDmv.blockingByClass.KEY.tasks", 3, 1)
+	wantValues(t, a, "sqlDmv.blockingByClass.PAGE.tasks", 3)
+	wantValues(t, a, "sqlDmv.blockingByHead.s100.blocked", 4)
+	wantValues(t, a, "sqlDmv.blockingByHead.s100.maxWaitMs", 900)
+	wantValues(t, a, "sqlDmv.blockingByHead.s100.maxDepth", 3)
+	wantValues(t, a, "sqlDmv.blockingByHead.s200.blocked", 1)
+	wantValues(t, a, "sqlDmv.blockingByHead.s200.maxWaitMs", 400)
+	if l := lineOf(a, "sqlDmv.blockingByHead.s200.maxDepth"); l != nil {
+		t.Errorf("a cut sample's head got a depth line: %+v", l)
+	}
+	if l := lineOf(a, "sqlDmv.blockingByHead.s60.blocked"); l != nil {
+		t.Errorf("a cycle session became a head: %+v", l)
+	}
+	for key, unit := range map[string]string{"sqlDmv.blocking.maxWaitMs": "ms", "sqlDmv.blocking.tasks": "count",
+		"sqlDmv.blockingByHead.s100.maxWaitMs": "ms", "sqlDmv.blockingByHead.s100.blocked": "count"} {
+		if l := lineOf(a, key); l == nil || l.Unit != unit {
+			t.Errorf("%s unit = %+v, want %s", key, l, unit)
+		}
+	}
+}
+
 // The lock lanes keep only the busiest types and databases, ranked by how many locks, not by how many groups.
 func TestSQLSeriesLocksKeepOnlyTheBusiest(t *testing.T) {
 	var rows []string
@@ -654,14 +698,18 @@ func TestSQLSeriesWaitingAndLocksNeverInventAReading(t *testing.T) {
 	}
 }
 
-// The lanes carry only numbers, wait types and lock enums: no text of any other kind can be a lane key.
+// The lanes carry only numbers, wait types, lock enums and blocking-chain fingerprints: no text of any other kind can be a lane key.
 func TestSQLSeriesWaitingAndLocksKeysAreSafe(t *testing.T) {
 	s := recordedSQL(t,
 		recLine(1, "waiting", false, `[{"waitType":"LCK_M_X","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]`),
 		recLine(2, "locks", false, `[{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}]`),
+		recLine(3, "blocking", false, `[`+
+			`{"bkSpid":10,"bkBlocker":100,"bkWaitType":"LCK_M_X","bkWaitMs":500,"bkClass":"KEY","bkBlockerQHash":"0x0011223344556677"},`+
+			`{"bkSpid":20,"bkBlocker":100,"bkWaitType":"LCK_M_S","bkWaitMs":300,"bkClass":"PAGE","bkBlockerQHash":"0x0011223344556677"}]`),
 	)
-	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: 2})
-	re := regexp.MustCompile(`^sqlDmv\.(waiting|waitingByType\.[A-Z0-9_]{1,60}|locks|locksByType\.[A-Z_]{1,30}|locksByDb\.db[0-9]+)\.[A-Za-z]+$`)
+	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: 3})
+	re := regexp.MustCompile(`^sqlDmv\.(waiting|waitingByType\.[A-Z0-9_]{1,60}|locks|locksByType\.[A-Z_]{1,30}|locksByDb\.db[0-9]+|` +
+		`blocking|blockingByHead\.s[0-9]+|blockingByHeadQuery\.0x[0-9A-Fa-f]{16}|blockingByClass\.[A-Z_]{1,30})\.[A-Za-z]+$`)
 	n := 0
 	for _, l := range a.Lines {
 		if strings.HasPrefix(l.Key, "sqlDmv.") {
@@ -673,5 +721,8 @@ func TestSQLSeriesWaitingAndLocksKeysAreSafe(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("no SQL lanes")
+	}
+	if l := lineOf(a, "sqlDmv.blockingByHeadQuery.0x0011223344556677.blocked"); l == nil || l.Points[0][1] != 2 {
+		t.Errorf("shared head fingerprint line = %+v", l)
 	}
 }

@@ -52,6 +52,28 @@ func TestSQLFiguresNeverInventAReading(t *testing.T) {
 	}
 }
 
+// SQLFigures of a bb:blocking sample (BL-1172) gives the shared blackbox.SQLBlockingFigures keys under the sqlDmv group,
+// the same way it already does for bb:waiting and bb:locks.
+func TestSQLFiguresBlockingChain(t *testing.T) {
+	f := SQLFigures(&blackbox.SQLSample{T: sqlRowsT0, Kind: "blocking", Blocking: []bbsql.ChainRow{
+		{Blocking: bbsql.Blocking{SPID: 10, Blocker: 100, WaitType: "LCK_M_X", WaitMs: 900, Class: "KEY"}, Depth: 1, Head: 100},
+		{Blocking: bbsql.Blocking{SPID: 20, Blocker: 100, WaitType: "LCK_M_S", WaitMs: 300, Class: "PAGE"}, Depth: 1, Head: 100},
+	}})
+	want := map[string]float64{
+		"blocking.tasks": 2, "blocking.heads": 1, "blocking.maxWaitMs": 900, "blocking.maxDepth": 1, "blocking.cycles": 0,
+		"blockingByClass.KEY.tasks": 1, "blockingByClass.PAGE.tasks": 1,
+		"blockingByHead.s100.blocked": 2, "blockingByHead.s100.maxWaitMs": 900, "blockingByHead.s100.maxDepth": 1,
+	}
+	if len(f) != len(want) {
+		t.Fatalf("figures = %v, want %v", f, want)
+	}
+	for k, v := range want {
+		if f[k] != v {
+			t.Errorf("%s = %v, want %v", k, f[k], v)
+		}
+	}
+}
+
 func TestSQLRowBuilderCollapsesRepeatedEventsAndTheLargerDurationWins(t *testing.T) {
 	ev := func(ms uint64) blackbox.SQLSample {
 		return blackbox.SQLSample{T: sqlRowsT0.Add(time.Minute), Kind: "health", Health: []bbsql.HealthEvent{{Kind: bbsql.HealthLongWait, T: sqlRowsT0.Add(30 * time.Second), Ms: ms}}}
