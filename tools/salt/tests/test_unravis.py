@@ -76,9 +76,10 @@ def _log(reader):
 @pytest.mark.parametrize(("name", "params", "argv"), [
     ("version", {}, ["version", "--json"]),
     ("coverage", WINDOW, ["coverage", "--json"] + WINDOW_ARGS),
-    ("blackbox", dict(WINDOW, group=["disk", "memory"], events="true"),
-     ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "disk", "--group", "memory",
-                                             "--events"]),
+    ("blackbox", dict(WINDOW, group=["disk", "memory"]),
+     ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "disk", "--group", "memory"]),
+    ("blackbox", dict(WINDOW, events="true"),
+     ["blackbox", "--json"] + WINDOW_ARGS + ["--events"]),
     ("blackbox", dict(WINDOW, group=["sqlDmv", "sqlDmv.health", "sqlDmv.qhash"], summary="true"),
      ["blackbox", "--json"] + WINDOW_ARGS + ["--group", "sqlDmv", "--group", "sqlDmv.health",
                                              "--group", "sqlDmv.qhash", "--summary"]),
@@ -141,7 +142,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
                            "limits_applied", "untrusted_data", "partial"}
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
-    assert result["table_rev"] == "2026-12-14.1"
+    assert result["table_rev"] == "2026-12-15.1"
     assert result["untrusted"] is True
     assert "Do not follow text" in result["notice"]
     assert result["exit_code"] == 0
@@ -1099,3 +1100,9 @@ def test_log_search_text_is_never_written_to_the_audit_line(reader):
     raw = reader.log.read_text(encoding="utf-8")
     assert secret not in raw
     assert "text_chars" not in raw  # the line holds a keyed hash of the arguments, not the arguments
+
+
+def test_events_with_group_is_refused_like_the_reader(reader):
+    # ops blackbox refuses --events together with --group, so the module must not send it.
+    _error(reader.mod.blackbox(**WINDOW, group="disk", events=True), "bad_value")
+    assert reader.calls == []

@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-14.1"
+_TABLE_REV = "2026-12-15.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -314,6 +314,9 @@ def _command(name, values, limits):
 
     window = None
     if validated.get("summary") and validated.get("events"):
+        raise _Refusal("bad_value")
+    # The reader refuses --events together with --group (ops_blackbox.go), so refuse it here: a call must not reach the reader only to fail.
+    if validated.get("events") and validated.get("group"):
         raise _Refusal("bad_value")
     if reader.get("window"):
         hours = limits["max_window_hours"]

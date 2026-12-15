@@ -156,6 +156,27 @@ func TestOpsSaltConsumerMatchesRealReader(t *testing.T) {
 		}
 	})
 
+	// The other shapes of the module's blackbox call: events, summary, and several groups in one call.
+	t.Run("blackbox_shapes", func(t *testing.T) {
+		shapes := map[string]map[string]any{
+			"events":      {"from_utc": bbFrom, "to_utc": bbTo, "events": true},
+			"summary":     {"from_utc": bbFrom, "to_utc": bbTo, "group": "sqlDmv", "summary": true},
+			"four_groups": {"from_utc": bbFrom, "to_utc": bbTo, "group": []string{"cpu", "memory", "sqlDmv", "sqlDmv.health"}},
+		}
+		for name, values := range shapes {
+			values := values
+			t.Run(name, func(t *testing.T) {
+				e := newOpsEnv(t)
+				e.useRecording(fx.dir)
+				ok, argv, code := saltCommandArgv(t, py, modPath, "blackbox", values)
+				if !ok {
+					t.Fatalf("salt refused %s: %s", name, code)
+				}
+				assertSaltReaderOK(t, argv)
+			})
+		}
+	})
+
 	t.Run("refusals", func(t *testing.T) {
 		ok, argv, code := saltCommandArgv(t, py, modPath, "blackbox", map[string]any{
 			"from_utc": bbFrom,
