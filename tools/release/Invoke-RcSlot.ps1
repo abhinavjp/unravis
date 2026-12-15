@@ -244,6 +244,7 @@ function Get-SlotSteps {
         { param($c) Step-Tools $c },
         { param($c) Step-LastTag $c },
         { param($c) Step-Green $c },
+        { param($c) Step-Scope $c },
         { param($c) Step-Product $c },
         { param($c) Step-InFlight $c },
         { param($c) Step-NotOnMaster $c }
@@ -271,7 +272,7 @@ function Invoke-RcGh { param([string[]]$GhArgs) return (Invoke-RcNative -Exe 'gh
 
 function Test-RcCommand { param([string]$Name) return [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue) }
 
-function Invoke-RcNode { param([string[]]$NodeArgs) return (Invoke-RcNative -Exe (Join-Path $script:Cfg.NodeDir 'node.exe') -CmdArgs $NodeArgs) }
+function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') return (Invoke-RcNative -Exe (Join-Path $script:Cfg.NodeDir 'node.exe') -CmdArgs $NodeArgs -Dir $Dir) }
 
 function Set-NodePath {
     $dir = $script:Cfg.NodeDir
@@ -369,6 +370,32 @@ function Step-Green {
     $on = Test-GitAncestor $g 'origin/develop'
     if ($null -eq $on) { return (New-Refusal 'failed' 'git merge-base against origin/develop failed') }
     if (-not $on) { return (New-Refusal 'skipped' "green run commit $(Get-ShortSha $g) is not on origin/develop") }
+}
+
+function Step-Scope {
+    param($c)
+    $key = Get-ReleaseKey $c.Tag
+    $next = if ($key.Rc -eq [long]::MaxValue) { 1 } else { $key.Rc + 1 }
+    $dir = $script:Cfg.RepoFolder
+    Write-Host 'marker/check scan skipped: no exe yet'
+    $statusArgs = @('tools/release/rc-status.mjs', '--target', "$next", '--ref', $c.GSha, '--files-from-ref', $c.GSha, '--slot-at', (Get-UtcStamp))
+    # Written next to the slot's log, never into the checkout (it is somebody's working copy).
+    $statusFile = Join-Path $script:Cfg.StateDir 'RC-STATUS.md'
+    if (-not $script:Cfg.DryRun) {
+        New-Item -ItemType Directory -Force -Path $script:Cfg.StateDir | Out-Null
+        $statusArgs += @('--write', $statusFile)
+    }
+    $r = Invoke-RcNode $statusArgs $dir
+    if ($r.Code -eq 1) {
+        $line = [string]($r.Lines | Where-Object { $_ -like 'Blockers without a commit:*' } | Select-Object -First 1)
+        $ids = ($line -replace '^Blockers without a commit:\s*', '').Trim()
+        if (-not $ids -or $ids -eq 'none') { $ids = 'unknown' }
+        return (New-Refusal 'skipped' "Blocker(s) without a merged implementing commit: $ids; the full table is in $statusFile (the same report is in the Fast gate summary of every develop push)")
+    }
+    if ($r.Code -ne 0) { return (New-Refusal 'failed' ('release scope status could not judge: ' + ($r.Lines -join ' '))) }
+    $gate = Invoke-RcNode @('tools/release/check-release-scope.mjs', '--target', "$next", '--ref', $c.GSha, '--base-ref', $c.Tag) $dir
+    if ($gate.Code -eq 1) { return (New-Refusal 'skipped' ('release scope is not reconciled: ' + ($gate.Lines -join ' '))) }
+    if ($gate.Code -ne 0) { return (New-Refusal 'failed' ('release scope check could not judge: ' + ($gate.Lines -join ' '))) }
 }
 
 function Step-Product {
