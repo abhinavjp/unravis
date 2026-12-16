@@ -1,6 +1,7 @@
 // Self-test of tools/whatsnew (the What's new fragments, the notes compiler, the picture plan). No network, no browser.
 //   node tools/ci/test-whatsnew.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -188,6 +189,22 @@ test('compile: a version that is already prepared gets later notes added, not re
   writeFileSync(join(dir, 'later.json'), JSON.stringify({ schema: 1, highlights: [{ text: 'A later note.' }], changes: ['Later change'] }));
   assert.equal(compile(opts(root)).changed, false);
   assert.equal(readFileSync(join(root, 'web/public/releases/notes.json'), 'utf8'), second);
+});
+
+test('compile: a commit subject that names an unfinished or backend-only backlog item is not made into a change line', () => {
+  const root = mkdtempSync(join(tmpdir(), 'whatsnew-unfinished-'));
+  try {
+    const git = (...a) => assert.equal(spawnSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { windowsHide: true }).status, 0, a.join(' '));
+    mkdirSync(join(root, 'docs', 'whatsnew', 'fragments'), { recursive: true });
+    writeFileSync(join(root, 'docs', 'BACKLOG.md'), '- [x] **BL-1** [Must] done\n- [ ] **BL-2** [Must] open\n- [x] **BL-3** [backend only] api\n- [ ] **BL-10** [Must] open\n');
+    git('init', '-q'); git('add', '-A'); git('commit', '-q', '-m', 'init'); git('tag', 'v0.1.0-rc.1');
+    for (const m of ['BL-1: charts get units', 'BL-2: half of a screen', 'Add route (BL-3)', 'Mark BL-10 as merged', 'Fix export']) git('commit', '-q', '--allow-empty', '-m', m);
+    const r = compile({ repo: root, fragments: join(root, 'docs', 'whatsnew', 'fragments'), notes: join(root, 'notes.json'), version: '0.1.0-rc.2', date: '2026-12-16', sinceTag: 'v0.1.0-rc.1', consume: false, checkFiles: false, dry: true });
+    assert.deepEqual(r.entry.changes, ['BL-1: charts get units', 'Fix export']);
+    assert.match(r.message, /Left out 3 change line\(s\)/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('compile: a missing picture, a bad fragment and a dry run', () => {
