@@ -660,6 +660,20 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $e2e 'node_modules/@playwright/test') | Out-Null
     Set-Content -LiteralPath (Join-Path $e2e 'node_modules/@playwright/test/package.json') -Value '{}'
     Assert-That 'e2e: an installed Playwright is left as it is' ($null -eq (Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')))
+    Set-Content -LiteralPath (Join-Path $e2e 'node_modules/@playwright/test/cli.js') -Value "console.error('no browser for you'); process.exit(1);"
+    $problem = Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')
+    Assert-That 'e2e: a browser that cannot be installed is refused before the checks' ($problem -match 'chromium could not be installed' -and $problem -match 'no browser for you') "$problem"
+    Assert-That 'whatsnew: the written notes are judged by the release check before they are committed' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Prepare-WhatsNew.ps1')) -match '(?s)compile-notes\.mjs.*?check\.mjs --mode release --static --head WORKTREE.*?New-OwnedPathsCommit')
+
+    . (Join-Path $PSScriptRoot 'Preflight-Release.ps1')
+    $fake = Join-Path $rpRoot 'pfstatic'
+    New-Item -ItemType Directory -Force -Path (Join-Path $fake 'tools/completeness') | Out-Null
+    Set-Content -LiteralPath (Join-Path $fake 'tools/completeness/check.mjs') -Value "const a=process.argv.slice(2).join(' '); if(!a.startsWith('--mode release --static --head abc123 --root ')) process.exit(2); if(process.env.PF_FAKE==='1'){console.log('Why is BL-9 in the notes? [R5]');process.exit(1)}"
+    $ok = Test-PreflightCompletenessStatic $fake 'abc123' 60
+    $env:PF_FAKE = '1'
+    $bad = try { Test-PreflightCompletenessStatic $fake 'abc123' 60 } finally { Remove-Item Env:PF_FAKE }
+    Assert-That 'preflight: the static completeness gate judges the Ref and passes a clean one' ($ok.Status -eq 'OK') "$($ok.Status) $($ok.Detail)"
+    Assert-That 'preflight: a static completeness question fails the gate with its text' ($bad.Status -eq 'FAIL' -and $bad.Detail -match 'Why is BL-9 in the notes') "$($bad.Status) $($bad.Detail)"
 
     $repo = Join-Path $rpRoot 'repo'
     New-Item -ItemType Directory -Force -Path (Join-Path $repo 'cmd/audit-explorer'), (Join-Path $repo 'web/dist') | Out-Null

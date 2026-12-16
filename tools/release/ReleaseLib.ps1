@@ -2397,7 +2397,7 @@ function Get-CompletenessDemoExe([string]$Root, [scriptblock]$Builder = $null) {
 function Get-E2eRunnerProblem([string]$Root) {
     $dir = Join-Path $Root 'tools/e2e'
     if (-not (Test-Path -LiteralPath (Join-Path $dir 'package-lock.json') -PathType Leaf)) { return $null }
-    if (Test-Path -LiteralPath (Join-Path $dir 'node_modules/@playwright/test/package.json') -PathType Leaf) { return $null }
+    if (Test-Path -LiteralPath (Join-Path $dir 'node_modules/@playwright/test/package.json') -PathType Leaf) { return (Get-E2eBrowserProblem $dir) }
     $modules = Get-Item -LiteralPath (Join-Path $dir 'node_modules') -Force -ErrorAction SilentlyContinue
     if ($modules -and ($modules.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { return 'tools/e2e/node_modules is a link to another checkout without Playwright; install it there.' }
     $npm = Get-Command $(if ($IsWindows) { 'npm.cmd' } else { 'npm' }) -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -2407,6 +2407,17 @@ function Get-E2eRunnerProblem([string]$Root) {
     if ($r.TimedOut) { return $r.Message }
     if ($r.ExitCode -ne 0) { return "npm ci in tools/e2e failed (exit $($r.ExitCode))." }
     if (-not (Test-Path -LiteralPath (Join-Path $dir 'node_modules/@playwright/test/package.json') -PathType Leaf)) { return 'npm ci in tools/e2e finished but @playwright/test is still not there.' }
+    return (Get-E2eBrowserProblem $dir)
+}
+
+# npm ci installs Playwright, not its browser. Asking it to install one that is there does nothing.
+function Get-E2eBrowserProblem([string]$Dir) {
+    $cli = Join-Path $Dir 'node_modules/@playwright/test/cli.js'
+    if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { return $null }
+    $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
+    $r = Invoke-BoundedProcess -Step 'e2e install' -FilePath $node -Arguments @($cli, 'install', 'chromium') -WorkingDirectory $Dir -NoSecrets
+    if ($r.TimedOut) { return $r.Message }
+    if ($r.ExitCode -ne 0) { return "Playwright's chromium could not be installed (exit $($r.ExitCode)): $(($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')" }
     return $null
 }
 

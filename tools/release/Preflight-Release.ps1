@@ -33,6 +33,7 @@ function New-GateResult([string]$Name, [string]$Status, [string]$Detail = '', [s
     }
 }
 
+# ReleaseLib.ps1 (loaded before any gate runs) owns the bounded run: a program, or a child of it that keeps the output open, cannot hang preflight.
 function Invoke-ExternalWithTimeout {
     param(
         [string]$FilePath,
@@ -40,38 +41,11 @@ function Invoke-ExternalWithTimeout {
         [string]$WorkingDirectory = '',
         [int]$TimeoutSec = 120
     )
-    $psi = [System.Diagnostics.ProcessStartInfo]::new()
-    $psi.FileName = $FilePath
-    foreach ($a in $Arguments) { $psi.ArgumentList.Add([string]$a) }
-    if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-
-    $proc = [System.Diagnostics.Process]::new()
-    $proc.StartInfo = $psi
-    $null = $proc.Start()
-    $outTask = $proc.StandardOutput.ReadToEndAsync()
-    $errTask = $proc.StandardError.ReadToEndAsync()
-    $exited = $proc.WaitForExit($TimeoutSec * 1000)
-    if (-not $exited) {
-        try { $proc.Kill($true) } catch {}
-        return [pscustomobject]@{
-            ExitCode = 124
-            StdOut   = ''
-            StdErr   = "timed out after $TimeoutSec s on a busy machine; rerun: $FilePath $($Arguments -join ' ')"
-            TimedOut = $true
-        }
+    $r = Invoke-BoundedProcess -Step 'preflight' -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSec
+    if ($r.TimedOut) {
+        return [pscustomobject]@{ ExitCode = 124; StdOut = ''; StdErr = "timed out after $TimeoutSec s on a busy machine; rerun: $FilePath $($Arguments -join ' ')"; TimedOut = $true }
     }
-    $stdout = $outTask.GetAwaiter().GetResult()
-    $stderr = $errTask.GetAwaiter().GetResult()
-    return [pscustomobject]@{
-        ExitCode = $proc.ExitCode
-        StdOut   = $stdout
-        StdErr   = $stderr
-        TimedOut = $false
-    }
+    return [pscustomobject]@{ ExitCode = $r.ExitCode; StdOut = $r.StdOut; StdErr = $r.StdErr; TimedOut = $false }
 }
 
 function Read-FileAtRef {
