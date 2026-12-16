@@ -109,9 +109,25 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 		opts = *hooks.crashOptions
 		opts.Dir = blackbox.CrashDir(o.Dir)
 	}
+	// A refusal to make the crash folder private is a DIFFERENT fact from any other capture trouble, and it is the one an
+	// operator has to act on (a stray file, a reparse point, an untrusted owner or a missing right above the folder). The
+	// callback below only records which of the two happened; both sentences stay fixed and carry no path, name or OS error.
+	privacyRefused := false
+	if opts.SecureDir != nil {
+		secureDir := opts.SecureDir
+		opts.SecureDir = func(dir string) error {
+			err := secureDir(dir)
+			if err != nil {
+				privacyRefused = true
+			}
+			return err
+		}
+	}
 	capture, captureErr := crashlog.Start(opts)
 	defer capture.CloseUnlessPanic()
-	if captureErr != nil {
+	if privacyRefused {
+		log("sql: Crash capture could not be made private.")
+	} else if captureErr != nil {
 		log("sql: Could not complete crash capture preparation.")
 	}
 	r := bbsql.NewRunner(o.Dir, bbsql.ConnConfig{})
@@ -119,13 +135,15 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 	if hooks.configureRunner != nil {
 		hooks.configureRunner(r)
 	}
-	if capture != nil {
-		files, err := crashlog.Unreported(opts.Dir)
-		if err != nil {
-			log("sql: Could not read previous crash reports.")
-		} else if err := r.ReportCrashes(files); err != nil {
-			log("sql: Could not store the previous crash report; it will be retried.")
-		}
+	// The scan and the report run even when the capture could not be prepared (a refused folder, a full disk, an
+	// unwritable pending file). They read file names and modification times only, never a dump's content, and the dumps
+	// they report were already captured and sanitized by an earlier start: a refused capture must not silence them for
+	// ever. Capture being off only means no NEW dump will be written.
+	files, err := crashlog.Unreported(opts.Dir)
+	if err != nil {
+		log("sql: Could not read previous crash reports.")
+	} else if err := r.ReportCrashes(files); err != nil {
+		log("sql: Could not store the previous crash report; it will be retried.")
 	}
 	// Query text that was kept while it was on is deleted at start once it is off (names matched exactly, links never followed). It runs
 	// before the login is read, so a login that cannot be read never keeps old text on disk. A failure is not fatal and logs nothing.

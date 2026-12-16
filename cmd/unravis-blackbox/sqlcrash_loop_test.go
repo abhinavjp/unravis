@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -93,9 +94,15 @@ func bl630Start(t *testing.T, dir string, run func(context.Context, *bbsql.Runne
 
 func bl630StartWith(t *testing.T, cfg blackbox.Config, dir string, run func(context.Context, *bbsql.Runner) error) []string {
 	t.Helper()
+	return bl630StartHooks(t, cfg, dir, bl630HooksFor(cfg, "", run))
+}
+
+// bl630StartHooks runs one start with exactly these hooks and returns what it logged.
+func bl630StartHooks(t *testing.T, cfg blackbox.Config, dir string, hooks sqlLoopHooks) []string {
+	t.Helper()
 	var logs []string
 	o := sqlRunOptions{Config: cfg, Dir: dir, Log: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}
-	if err := runSQLServiceLoopWith(context.Background(), o, bl630HooksFor(cfg, "", run)); err != nil {
+	if err := runSQLServiceLoopWith(context.Background(), o, hooks); err != nil {
 		t.Fatalf("the SQL service start failed: %v", err)
 	}
 	return logs
@@ -185,7 +192,7 @@ func TestSQLCrashPanicInTheRunnerIsReportedOnceAtTheNextStart(t *testing.T) {
 	}
 
 	bl630Start(t, dir, nil)
-	p := bbsql.ReadCrashReport(dir, time.Now().UTC())
+	p := bbsql.ReadCrashReport(dir)
 	if p == nil || p.Count != 1 {
 		t.Fatalf("the next start reported %+v, want one crash", p)
 	}
@@ -199,7 +206,7 @@ func TestSQLCrashPanicInTheRunnerIsReportedOnceAtTheNextStart(t *testing.T) {
 
 	// An immediate restart reports nothing new and keeps the one summary.
 	bl630Start(t, dir, nil)
-	if p2 := bbsql.ReadCrashReport(dir, time.Now().UTC()); p2 == nil || p2.Count != 1 || !p2.NewestUTC.Equal(p.NewestUTC) {
+	if p2 := bbsql.ReadCrashReport(dir); p2 == nil || p2.Count != 1 || !p2.NewestUTC.Equal(p.NewestUTC) {
 		t.Fatalf("a restart changed the report: %+v then %+v", p, p2)
 	}
 	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 0 {
@@ -232,7 +239,7 @@ func TestSQLCrashSeveralCrashesProduceExactlyOneBoundedReport(t *testing.T) {
 	}
 
 	bl630Start(t, dir, nil)
-	p := bbsql.ReadCrashReport(dir, time.Now().UTC())
+	p := bbsql.ReadCrashReport(dir)
 	if p == nil || p.Count != crashes {
 		t.Fatalf("the report is %+v, want one report counting %d crashes", p, crashes)
 	}
@@ -269,7 +276,7 @@ func TestSQLCrashFailedDurableWriteLeavesTheFilesUnmarkedAndRetries(t *testing.T
 		t.Fatal(err)
 	}
 	bl630Start(t, dir, nil)
-	if p := bbsql.ReadCrashReport(dir, time.Now().UTC()); p == nil || p.Count != 1 {
+	if p := bbsql.ReadCrashReport(dir); p == nil || p.Count != 1 {
 		t.Fatalf("the retry did not report: %+v", p)
 	}
 	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 0 {
@@ -287,7 +294,7 @@ func TestSQLCrashTickStatusOffAndCleanStopPreserveTheReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	bl630Start(t, dir, func(_ context.Context, r *bbsql.Runner) error { return r.Tick(time.Now().UTC()) })
-	want := bbsql.ReadCrashReport(dir, time.Now().UTC())
+	want := bbsql.ReadCrashReport(dir)
 	if want == nil || want.Count != 1 {
 		t.Fatalf("the report after a tick is %+v", want)
 	}
@@ -303,7 +310,7 @@ func TestSQLCrashTickStatusOffAndCleanStopPreserveTheReport(t *testing.T) {
 	if !strings.Contains(stopped, `"state":"off"`) || !strings.Contains(stopped, `"crashReport"`) {
 		t.Fatalf("the clean stop erased the report: %s", stopped)
 	}
-	if got := bbsql.ReadCrashReport(dir, time.Now().UTC()); got == nil || got.Count != want.Count || !got.NewestUTC.Equal(want.NewestUTC) {
+	if got := bbsql.ReadCrashReport(dir); got == nil || got.Count != want.Count || !got.NewestUTC.Equal(want.NewestUTC) {
 		t.Fatalf("the clean stop changed the report: %+v then %+v", want, got)
 	}
 	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 0 {
@@ -358,5 +365,77 @@ func TestSQLCrashFootprintStaysInsideTheReservedBudget(t *testing.T) {
 	// The pruned files are gone, not renamed: nothing but this package's own names is ever in the folder.
 	if len(after.finished)+len(after.reported)+len(after.pending) == 0 {
 		t.Fatal("the prune left nothing at all")
+	}
+}
+
+// BL-630 (adversarial review, MUST), through the real wiring: a start that died after the durable write but after only some
+// MarkReported calls leaves leftover files behind. The next start must keep the durable {3, T} and only acknowledge the
+// leftover - never rebuild a smaller report from it.
+func TestSQLCrashPartiallyMarkedBatchKeepsTheDurableReport(t *testing.T) {
+	dir := bl630SQLDir(t)
+	crash := blackbox.CrashDir(dir)
+	if err := os.MkdirAll(crash, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	newest := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	if err := bbsql.WriteStatus(dir, bbsql.StatusDoc{State: "on", CrashReport: &bbsql.CrashReport{Count: 3, NewestUTC: newest}}); err != nil {
+		t.Fatal(err)
+	}
+	// The one file the dead start never marked; it is older than the durable newest time.
+	leftover := filepath.Join(crash, "crash-20261201T120000Z-101-go.txt")
+	if err := os.WriteFile(leftover, []byte("scrubbed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	older := newest.Add(-time.Hour)
+	if err := os.Chtimes(leftover, older, older); err != nil {
+		t.Fatal(err)
+	}
+
+	bl630Start(t, dir, nil)
+
+	got := bbsql.ReadCrashReport(dir)
+	if got == nil || got.Count != 3 || !got.NewestUTC.Equal(newest) {
+		t.Fatalf("the next start stepped the durable report back: %+v, want {3, %s}", got, newest)
+	}
+	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+		t.Fatalf("the leftover file was not acknowledged: %v %v", left, err)
+	}
+}
+
+// BL-630 (adversarial review, SHOULD): a capture that could not be prepared must not silence dumps an earlier start already
+// captured and sanitized. The scan and the report run anyway (they read names and modification times only), and the refusal
+// is logged as its own fixed sentence, distinct from any other capture trouble and never carrying a path or an OS error.
+func TestSQLCrashRefusedCaptureStillReportsEarlierDumps(t *testing.T) {
+	dir := bl630SQLDir(t)
+	crash := blackbox.CrashDir(dir)
+	if err := os.MkdirAll(crash, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	earlier := filepath.Join(crash, "crash-20261201T120000Z-101-go.txt")
+	if err := os.WriteFile(earlier, []byte("scrubbed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// What SecureSQLCrashDir does when it refuses a reparse point, a hard link, an untrusted owner or an unexpected child.
+	hooks := bl630HooksFor(bl630Config(), "", nil)
+	hooks.crashOptions.SecureDir = func(string) error { return errors.New("private refusal of the test") }
+
+	logs := bl630StartHooks(t, bl630Config(), dir, hooks)
+	joined := strings.Join(logs, "\n")
+	if !strings.Contains(joined, "Crash capture could not be made private.") {
+		t.Fatalf("the privacy refusal was not logged as its own fixed sentence: %v", logs)
+	}
+	if strings.Contains(joined, "Could not complete crash capture preparation.") {
+		t.Fatalf("the privacy refusal was logged as a generic capture failure: %v", logs)
+	}
+	if strings.Contains(joined, "private refusal") || strings.Contains(joined, dir) {
+		t.Fatalf("a path or an OS error reached a log line: %v", logs)
+	}
+
+	got := bbsql.ReadCrashReport(dir)
+	if got == nil || got.Count != 1 {
+		t.Fatalf("a refused capture silenced the dumps an earlier start left: %+v", got)
+	}
+	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+		t.Fatalf("the earlier dump was not acknowledged: %v %v", left, err)
 	}
 }
