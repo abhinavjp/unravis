@@ -15,6 +15,7 @@ const scripts = {
   sweep: 'sweep/sweep.mjs',
   census: 'census/census.mjs',
   conduct: 'conduct/conduct.mjs',
+  report: 'conduct/hourly-report.mjs',
   autonomy: 'conduct/autonomy.mjs',
   plan: 'conduct/conduct.mjs',
   attest: 'attest/attest.mjs',
