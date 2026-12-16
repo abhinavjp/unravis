@@ -2,6 +2,19 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.93",
+      "date": "2026-12-16",
+      "headline": "Improvements and fixes behind the scenes",
+      "highlights": [],
+      "changes": [
+        "Blackbox: SQL blocking chains (which session holds up which) are now recorded and served to the command line, MCP, Salt and the charts. Built, not yet checked on a live server.",
+        "Blackbox: a generated list of what each collection records, with a check that keeps the list true.",
+        "Blackbox: the server now sends which IIS sites use each app pool; the picker row that shows it comes in the next release.",
+        "Behind the scenes: release scope checks and the notes staging are tested, and repeat deferrals are flagged instead of stopping a release.",
+        "Behind the scenes: dependency updates (vite and two Go modules)."
+      ]
+    },
+    {
       "version": "0.1.0-rc.92",
       "date": "2026-12-15",
       "headline": "Improvements and fixes behind the scenes",
