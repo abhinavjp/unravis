@@ -105,6 +105,15 @@ try {
     Check 'path charset permits 260 characters' (Test-PathCharset ('C:\' + ('a' * 257)))
     Check 'path charset refuses 261 characters' (-not (Test-PathCharset ('C:\' + ('a' * 258))))
     Check 'wild charset refuses 261 characters' (-not (Test-PathCharsetWild ('C:\' + ('a' * 258))))
+    # A drive letter without a separator is not a folder: C:logs is resolved against whatever directory the minion happens to be in.
+    foreach ($driveRelative in @('C:logs', 'C:', 'C:a.log', 'a:metadata', 'C:ProgramData\Unravis\a.log', 'c:logs/x.log')) {
+        Check "strict charset rejects drive-relative $driveRelative" (-not (Test-PathCharset $driveRelative))
+        Check "wild charset rejects drive-relative $driveRelative" (-not (Test-PathCharsetWild $driveRelative))
+        Check "allowed path rejects drive-relative $driveRelative" (-not (Test-PathAllowed $driveRelative $logs))
+    }
+    Check 'configured drive-relative root rejected' (Throws { Get-RemoteConfig (Cfg @{ REMOTE_LOG_PATHS = 'C:logs' }) })
+    Check 'normal drive path with forward slashes unchanged' (Test-PathCharset 'C:/ProgramData/Unravis/a.log')
+    Check 'normal lowercase drive path unchanged' (Test-PathCharset 'c:\programdata\unravis\a.log')
 
     # ---- free-form cmd.run gate
     $ok = @('tail -n 200 C:\ProgramData\Unravis\a.log', 'Get-Content C:\ProgramData\Unravis\a.log -Tail 50', 'cat /var/log/unravis/a.log', 'ls -la /var/log/unravis', 'Get-ChildItem C:\ProgramData\Unravis\*.log', 'tail -n 20 c:\programdata\unravis\a.log')
@@ -427,6 +436,7 @@ if ($FailInstall) {
     Check 'pull refused: device name' ($null -ne (Test-PullPath 'C:\ProgramData\Unravis Blackbox\snapshots\nul.zip' $bbcfg))
     Check 'pull refused: COM1 manifest' ($null -ne (Test-PullPath 'C:\ProgramData\Unravis Blackbox\snapshots\com1.manifest.json' $bbcfg))
     Check 'pull refused with no log paths' ($null -ne (Test-PullPath 'C:\ProgramData\Unravis Blackbox\snapshots\a.zip' $nopath))
+    Check 'pull refused: alternate stream' ($null -ne (Test-PullPath 'C:\ProgramData\Unravis Blackbox\snapshots\case-1.zip:metadata' $bbcfg))
     $pc = New-PullChunkCommand 'C:\ProgramData\Unravis Blackbox\snapshots\a.zip' 196608 196608 $true
     Check 'pull chunk text' ($pc.Contains("Open('C:\ProgramData\Unravis Blackbox\snapshots\a.zip'") -and $pc.Contains('Seek(196608') -and $pc.Contains('Get-FileHash') -and -not $pc.Contains('__'))
     Check 'pull chunk without hash' ((New-PullChunkCommand 'C:\ProgramData\Unravis Blackbox\snapshots\a.zip' 0 1024 $false) -notmatch 'Get-FileHash')
@@ -468,6 +478,10 @@ if ($FailInstall) {
     $t = New-ReadRecipe -Recipe 'LogTail' -Os 'linux' -Path '/var/log/unravis/a.log' -Lines 10 -Config $cfg
     Check 'recipe linux tail' ($t.Cmd -eq "tail -n 10 '/var/log/unravis/a.log'" -and $t.Kwargs -contains 'python_shell=False')
     Check 'recipe tail outside' (Throws { New-ReadRecipe -Recipe 'LogTail' -Os 'linux' -Path '/etc/shadow' -Config $cfg })
+    Check 'recipe tail stream refused' (Throws { New-ReadRecipe -Recipe 'LogTail' -Os 'windows' -Path 'C:\ProgramData\Unravis\a.log:metadata' -Config $cfg })
+    Check 'recipe grep stream refused' (Throws { New-ReadRecipe -Recipe 'LogGrep' -Os 'linux' -Path '/var/log/unravis/a.log:metadata' -Pattern 'x' -Config $cfg })
+    Check 'recipe list stream refused' (Throws { New-ReadRecipe -Recipe 'LogList' -Os 'windows' -Path 'C:\ProgramData\Unravis\folder:metadata' -Config $cfg })
+    Check 'recipe tail drive-relative refused' (Throws { New-ReadRecipe -Recipe 'LogTail' -Os 'windows' -Path 'C:a.log' -Config $cfg })
     Check 'recipe tail wildcard' (Throws { New-ReadRecipe -Recipe 'LogTail' -Os 'linux' -Path '/var/log/unravis/*.log' -Config $cfg })
     Check 'recipe grep pattern injection' (Throws { New-ReadRecipe -Recipe 'LogGrep' -Os 'linux' -Path '/var/log/unravis/a.log' -Pattern "x'; reboot; '" -Config $cfg })
     Check 'recipe grep pattern yaml' (Throws { New-ReadRecipe -Recipe 'LogGrep' -Os 'linux' -Path '/var/log/unravis/a.log' -Pattern 'Error: x' -Config $cfg })

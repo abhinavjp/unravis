@@ -41,3 +41,17 @@ No HTTP route, CLI verb, MCP tool, Code mode binding, state schema or secretscru
 - Evidence: `.forge/swp-1126-5/red-windows.log` (29 failing checks before the fix) and `.forge/swp-1126-5/green-windows.log`
   (`767 passed, 0 failed`) from `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/remote/Test-RemoteSalt.ps1` on Windows
   10.0.26300. Not live-verified: no SSH connection, no minion, no junction on a real server was exercised.
+
+## Review fixes (2026-12-17)
+
+Two independent fresh-context reviews (one adversarial, one security) reviewed commit `59d15f176`; both said "accept with fixes".
+Findings and dispositions are in `.forge/swp-1126-5/review-adversarial.md` and `.forge/swp-1126-5/review-security.md`. In short:
+
+- A drive letter without a separator (`C:logs`, `C:`) is no longer a drive: the colon rule now needs `[A-Za-z]:` followed by `\` or `/`,
+  matched case sensitively, and the helper refuses an empty or null input.
+- The migration is documented: `docs/ops/REMOTE-SALT.md` and `tools/remote/remote.env.example` say that an entry with a colon anywhere
+  else, or a drive-relative one, is refused at start and what to do about it.
+- Tests grew: drive-relative forms (validators, allowed path, config root), the recipe builder and the pull gate now have their own
+  stream checks. The red log is the raw output of the final test file against the original validators (`748 passed, 45 failed`); the
+  green log is `793 passed, 0 failed`.
+- Not done: a second independent pass over the fixes (they were verified by the offline suite only).

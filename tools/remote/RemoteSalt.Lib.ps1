@@ -155,10 +155,13 @@ function Write-Audit {
 
 # ---------------------------------------------------------------- argument safety
 function Test-OnlyDriveColon {
-    # A colon is the Windows drive separator only when it follows a single letter at the very start (C:\...). Anywhere else a colon names
-    # an NTFS alternate data stream (a.log:metadata), which is a different file from the one that was approved, so it is refused.
+    # A colon is the Windows drive separator only when a single letter at the very start is followed by it and by a separator
+    # (C:\... or C:/...). Anywhere else a colon names an NTFS alternate data stream (a.log:metadata), which is a different file from the
+    # one that was approved. A drive letter without a separator (C:logs, C:) is no folder either: it is resolved against whatever
+    # directory the minion happens to be in. Both are refused. The match is case sensitive so that no look-alike letter counts as a drive.
     param([string]$Path)
-    $rest = if ($Path -match '^[A-Za-z]:') { $Path.Substring(2) } else { $Path }
+    if ([string]::IsNullOrEmpty($Path)) { return $false }
+    $rest = if ($Path -cmatch '^[A-Za-z]:[\\/]') { $Path.Substring(2) } else { $Path }
     return (-not $rest.Contains(':'))
 }
 

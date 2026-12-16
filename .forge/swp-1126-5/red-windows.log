@@ -27,3 +27,20 @@ FAIL: configured root with stream rejected
 FAIL: Salt file.read stream rejected
 FAIL: Windows content command stream rejected
 FAIL: Linux content command colon rejected
+FAIL: strict charset rejects drive-relative C:logs
+FAIL: wild charset rejects drive-relative C:logs
+FAIL: strict charset rejects drive-relative C:
+FAIL: wild charset rejects drive-relative C:
+FAIL: strict charset rejects drive-relative C:a.log
+FAIL: wild charset rejects drive-relative C:a.log
+FAIL: strict charset rejects drive-relative a:metadata
+FAIL: wild charset rejects drive-relative a:metadata
+FAIL: strict charset rejects drive-relative C:ProgramData\Unravis\a.log
+FAIL: wild charset rejects drive-relative C:ProgramData\Unravis\a.log
+FAIL: strict charset rejects drive-relative c:logs/x.log
+FAIL: wild charset rejects drive-relative c:logs/x.log
+FAIL: configured drive-relative root rejected
+FAIL: recipe tail stream refused
+FAIL: recipe grep stream refused
+FAIL: recipe list stream refused
+748 passed, 45 failed
