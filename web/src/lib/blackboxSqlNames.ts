@@ -3,6 +3,7 @@
  * The server keys them "sqlDmv.<kind>[.<what>].<field>": see internal/server/blackbox_sqlseries.go. Only numbers are charted,
  * so a name here never holds query text, a login or a database name: a database or file is its numeric id, a wait type is the
  * server's own wait type name, a memory-grant pool is its numeric id.
+ * Blocking chain lines add overall, lock-class, head-query-fingerprint, and head-session counts and waits (sessions by number).
  */
 
 export const SQL_DMV_GROUP = 'sqlDmv';
@@ -38,7 +39,12 @@ const PLAIN: Record<string, Entry> = {
   'locks.notGranted': { name: 'Locks asked for but not granted', meaning: 'How many lock requests had not yet been given the lock or the change of lock. A number above zero for long is worth a look. Not drawn for a reading that was cut at the row limit.' },
   'health.deadlocks': { name: 'Deadlocks', meaning: 'How many deadlocks the server recorded in this stretch. The server ends one of the two sessions in each deadlock.' },
   'health.longWaits': { name: 'Long waits reported by the server', meaning: 'How many waits the server itself flagged as long in this stretch.' },
-  'health.longWaitMax': { name: 'Longest long wait reported', meaning: 'The longest of the long waits the server flagged in this stretch.' }
+  'health.longWaitMax': { name: 'Longest long wait reported', meaning: 'The longest of the long waits the server flagged in this stretch.' },
+  'blocking.tasks': { name: 'Tasks held up by a lock (blocking chain)', meaning: 'How many tasks were held up by a lock at that moment, the whole chain together.' },
+  'blocking.maxWaitMs': { name: 'Longest hold-up in the chain', meaning: 'The longest time one task in the chain had been held up.' },
+  'blocking.heads': { name: 'Chains of blocking (head blockers)', meaning: 'How many separate chains there were. Each chain starts at one session that held up others while nobody held it up.' },
+  'blocking.maxDepth': { name: 'Deepest chain', meaning: 'How many sessions deep the longest chain was. Not drawn for a reading that was cut at the row limit.' },
+  'blocking.cycles': { name: 'Tasks stuck in a lock loop', meaning: 'How many tasks waited in a loop of locks or behind one. Above zero is worth a look at once.' }
 };
 
 /** Lines about a named thing, by "<kind>.<field>"; the thing is shown after the name. */
@@ -51,7 +57,12 @@ const NAMED: Record<string, Entry> = {
   'semaphores.grantees': { name: 'Queries holding a memory grant', meaning: 'How many queries held memory for sorts and hashes from this pool and semaphore.' },
   'semaphores.waiters': { name: 'Queries queued for a memory grant', meaning: 'How many queries sat in the queue for memory from this pool and semaphore. Above zero for long means little memory for queries.' },
   'semaphores.forced': { name: 'Memory grants forced', meaning: 'How many grants the server forced with less memory than asked since the last reading.' },
-  'semaphores.timeouts': { name: 'Memory grant queues that timed out', meaning: 'How many queries gave up their place in the memory queue since the last reading.' }
+  'semaphores.timeouts': { name: 'Memory grant queues that timed out', meaning: 'How many queries gave up their place in the memory queue since the last reading.' },
+  'blockingByClass.tasks': { name: 'Tasks held up on lock type', meaning: 'How many tasks were held up on this kind of lock at that moment.' },
+  'blockingByHeadQuery.blocked': { name: 'Tasks held up by query fingerprint', meaning: 'How many tasks were held up by sessions running this query shape (a fingerprint, never the text).' },
+  'blockingByHead.blocked': { name: 'Tasks held up by session', meaning: 'How many tasks one head blocker held up. The session is shown by its number.' },
+  'blockingByHead.maxWaitMs': { name: 'Longest hold-up by session', meaning: 'The longest hold-up caused by this head blocker.' },
+  'blockingByHead.maxDepth': { name: 'Chain depth below session', meaning: 'How many sessions deep the chain below this head blocker went.' }
 };
 
 /** Per-database file lines: "fileStats.db12.readLatencyMs". */
@@ -87,6 +98,10 @@ export function sqlDmvLine(key: string): SqlDmvName | null {
     if (kind === 'semaphores') {
       const m = /^pool(\d+)sem(\d+)$/.exec(p[2]);
       return m ? { name: e.name, where: 'pool ' + m[1] + ', semaphore ' + m[2], meaning: e.meaning } : null;
+    }
+    if (kind === 'blockingByHead') {
+      const m = /^s?(\d+)$/.exec(p[2]);
+      return { name: e.name, where: m ? 'session ' + m[1] : p[2], meaning: e.meaning };
     }
     return { name: e.name, where: p[2], meaning: e.meaning };
   }

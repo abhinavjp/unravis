@@ -298,6 +298,10 @@ export const BB_TEXT = {
   targetsAppPools: 'App pools',
   targetsServices: 'Services',
   targetsNotRunning: 'not running',
+  // How an IIS app pool row lists the sites that use it (BL-1088). poolSitesLine in blackbox.ts builds the line.
+  targetsPoolUsedBy: 'Used by',
+  targetsPoolAndMore: (n: number) => 'and ' + n + ' more',
+  targetsPoolSitesLine: (sites: string, more: number) => 'Used by ' + sites + (more > 0 ? ' and ' + more + ' more' : ''),
   targetsNotInList: 'not in the detected list; running state unknown',
   targetsListUnreadable: 'list could not be read; running state unknown',
   targetsSourceNotFound: 'not detected on this PC; running state unknown',
@@ -652,6 +656,8 @@ export function blackboxCopyEntries(): LintEntry[] {
       else if (key === 'hostReadNote') add(key, fn(2, 240));
       else if (key === 'targetsFilterCount') { add(key + '.1', fn(1, 200)); add(key + '.2', fn(10, 200)); }
       else if (key === 'targetsFilterNone') add(key, fn(200));
+      else if (key === 'targetsPoolAndMore') add(key, fn(3));
+      else if (key === 'targetsPoolSitesLine') { add(key + '.one', fn('Shop (W3SVC12), API (W3SVC2)', 0)); add(key + '.more', fn('Shop (W3SVC12), API (W3SVC2)', 4)); }
       // A real service name, so the linted sample reads as the page does (UX-7).
       else if (key === 'targetsAdded' || key === 'targetsRemoved') add(key, fn('W3SVC'));
       else if (key === 'reviewKeepsText') add(key, fn(7, 2, 10));

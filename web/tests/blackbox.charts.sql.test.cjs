@@ -139,3 +139,23 @@ test('the keys the Go builder writes are the ones this view names (drift check a
   for (const k of ['requests', 'requestsByWait', 'waits', 'schedulers', 'semaphores', 'tempdb', 'fileStats', 'ag']) assert.ok(kinds.has(k), k);
   for (const k of kinds) assert.ok(KEYS.some((x) => x.split('.')[1] === k), 'no name test for kind ' + k);
 });
+
+test('blocking chain keys return plain names, meanings, and session where-text', () => {
+  const cases = [
+    ['sqlDmv.blocking.tasks', '', 'Tasks held up by a lock (blocking chain)', 'How many tasks were held up by a lock at that moment, the whole chain together.'],
+    ['sqlDmv.blocking.maxWaitMs', '', 'Longest hold-up in the chain', 'The longest time one task in the chain had been held up.'],
+    ['sqlDmv.blocking.heads', '', 'Chains of blocking (head blockers)', 'How many separate chains there were. Each chain starts at one session that held up others while nobody held it up.'],
+    ['sqlDmv.blocking.maxDepth', '', 'Deepest chain', 'How many sessions deep the longest chain was. Not drawn for a reading that was cut at the row limit.'],
+    ['sqlDmv.blocking.cycles', '', 'Tasks stuck in a lock loop', 'How many tasks waited in a loop of locks or behind one. Above zero is worth a look at once.'],
+    ['sqlDmv.blockingByClass.KEY.tasks', 'KEY', 'Tasks held up on lock type', 'How many tasks were held up on this kind of lock at that moment.'],
+    ['sqlDmv.blockingByHeadQuery.<hash>.blocked', '<hash>', 'Tasks held up by query fingerprint', 'How many tasks were held up by sessions running this query shape (a fingerprint, never the text).'],
+    ['sqlDmv.blockingByHead.57.blocked', 'session 57', 'Tasks held up by session', 'How many tasks one head blocker held up. The session is shown by its number.'],
+    ['sqlDmv.blockingByHead.s57.maxWaitMs', 'session 57', 'Longest hold-up by session', 'The longest hold-up caused by this head blocker.'],
+    ['sqlDmv.blockingByHead.57.maxDepth', 'session 57', 'Chain depth below session', 'How many sessions deep the chain below this head blocker went.']
+  ];
+  for (const [key, where, name, meaning] of cases) {
+    assert.deepEqual(n.sqlDmvLine(key), { name, where, meaning }, key);
+  }
+  assert.equal(n.sqlDmvLine('sqlDmv.blockingByHead.other.blocked').where, 'other');
+  assert.equal(n.sqlDmvLine('sqlDmv.blocking.nope'), null);
+});

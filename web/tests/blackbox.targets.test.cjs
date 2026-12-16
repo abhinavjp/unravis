@@ -1068,3 +1068,41 @@ test('the stale "added" words are cleared when the name or the kind changes, and
   assert.match(BB_TEXT.targetsAddNeedsName, /Type a name/);
   assert.match(BB_TEXT.targetsAddAlready, /already on the list/);
 });
+
+/* ------------------------------------------------------------------ BL-1088: app pool sites line */
+
+test('poolSitesLine formats the IIS sites using an app pool, or returns empty when none are sent', () => {
+  const f = bb.poolSitesLine;
+  assert.equal(typeof f, 'function');
+  assert.equal(f({ name: 'DefaultAppPool' }), '');
+  assert.equal(f({ name: 'DefaultAppPool', sites: [] }), '');
+  assert.equal(f({ name: 'ShopPool', sites: [{ name: 'Shop', id: '12' }, { name: 'API', id: '2' }] }), 'Used by Shop (W3SVC12), API (W3SVC2)');
+  assert.equal(f({ name: 'Site5Pool', sites: [{ name: '', id: '5' }] }), 'Used by W3SVC5');
+  assert.equal(f({ name: 'ZeroPool', sites: [{ name: 'Root', id: '0' }] }), 'Used by Root (W3SVC0)');
+  assert.equal(f({ name: 'BondPool', sites: [{ name: 'MI6', id: '007' }] }), 'Used by MI6 (W3SVC7)');
+  const more = f({
+    name: 'BusyPool',
+    sites: [{ name: 'A', id: '1' }, { name: 'B', id: '2' }, { name: 'C', id: '3' }],
+    sitesMore: 4
+  });
+  assert.equal(more, 'Used by A (W3SVC1), B (W3SVC2), C (W3SVC3) and 4 more');
+  assert.ok(more.endsWith(' and 4 more'));
+  assert.equal(f({ name: 'ZeroMore', sites: [{ name: 'A', id: '1' }], sitesMore: 0 }), 'Used by A (W3SVC1)');
+  assert.equal(f(undefined), '');
+});
+
+test('the picker renders poolSitesLine(t) only in the app pool rows, and the sites copy passes lint', () => {
+  const comp = read('src/components/BlackboxTargetPicker.svelte');
+  const poolBlock = comp.match(/\{#each shownTargets\('appPool'\)[\s\S]*?\{\/each\}/);
+  const serviceBlock = comp.match(/\{#each shownTargets\('service'\)[\s\S]*?\{\/each\}/);
+  assert.ok(poolBlock && serviceBlock);
+  assert.match(poolBlock[0], /\{#if poolSitesLine\(t\)\}<span class="bb-note bb-sites">\{poolSitesLine\(t\)\}<\/span>\{\/if\}/);
+  assert.doesNotMatch(serviceBlock[0], /poolSitesLine/);
+  const entries = blackboxCopyEntries();
+  assert.deepEqual(lintScreenStrings(entries, deck.terms), []);
+  assert.equal(BB_TEXT.targetsPoolUsedBy, 'Used by');
+  assert.equal(BB_TEXT.targetsPoolAndMore(3), 'and 3 more');
+  for (const id of ['blackbox.targetsPoolUsedBy', 'blackbox.targetsPoolAndMore', 'blackbox.targetsPoolSitesLine.one', 'blackbox.targetsPoolSitesLine.more']) {
+    assert.ok(entries.some((e) => e.id === id), id + ' is linted');
+  }
+});
