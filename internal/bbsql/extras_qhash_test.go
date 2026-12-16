@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // extras_qhash_test.go covers bb:qhash. Rows are keyed by the SQL column names
@@ -717,6 +718,13 @@ func xqPlanRow(hash, plan string, n uint64) Row {
 	return r
 }
 
+// xqCreatedRow is xqPlanRow for a plan created at xsT0 plus the given seconds (the cycle epochs are seconds after xsT0).
+func xqCreatedRow(hash, plan string, n uint64, createdAfterT0 int64) Row {
+	r := xqPlanRow(hash, plan, n)
+	r["q_plan_created"] = xsT0.Unix() + createdAfterT0
+	return r
+}
+
 // xqOldPlanRow is xqPlanRow for a plan that was cached long before: a day before the first cycle.
 func xqOldPlanRow(hash, plan string, n uint64) Row {
 	r := xqPlanRow(hash, plan, n)
@@ -867,6 +875,48 @@ func TestXQPlanChangeScenarios(t *testing.T) {
 				got = append(got, q)
 			}
 			tc.check(t, got)
+		})
+	}
+}
+
+// TestXQPlanChangeFreshnessWindow proves the edges of the "plan created recently" rule: the second cycle runs at a fixed time and the
+// new plan's creation time is placed around planFreshWindow before the first cycle, and after it.
+func TestXQPlanChangeFreshnessWindow(t *testing.T) {
+	const planA, planB = "0x1111111111111111", "0x2222222222222222"
+	h := xqH(7)
+	first := xsT0.Add(time.Hour) // the previous cycle's time
+	for _, tc := range []struct {
+		name    string
+		created int64
+		want    bool
+	}{
+		{"after the previous cycle", first.Unix() + 1, true},
+		{"at the previous cycle", first.Unix(), true},
+		{"exactly the window before", first.Add(-planFreshWindow).Unix(), true},
+		{"one second outside the window", first.Add(-planFreshWindow).Unix() - 1, false},
+		{"a day before", first.Add(-24 * time.Hour).Unix(), false},
+		{"no creation time", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &qhashSampler{}
+			s.Observe(Observation{Time: first, Epoch: 1})
+			if _, _, err := s.Decode([]Row{xqPlanRow(h, planA, 10)}); err != nil {
+				t.Fatal(err)
+			}
+			s.Observe(Observation{Time: first.Add(5 * time.Minute), Epoch: 1})
+			b := xqPlanRow(h, planB, 5)
+			b["q_plan_created"] = tc.created
+			payload, _, err := s.Decode([]Row{xqPlanRow(h, planA, 13), b})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, q := range payload.([]QHash) {
+				got = got || (q.PlanHash == planB && q.PlanChange)
+			}
+			if got != tc.want {
+				t.Errorf("plan change = %v, want %v", got, tc.want)
+			}
 		})
 	}
 }

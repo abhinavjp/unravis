@@ -6,6 +6,7 @@ import path from 'node:path';
 import { collect, validateSnapshot } from './collect.mjs';
 import { conduct } from '../conduct/conduct.mjs';
 import { deskItems } from '../rounds/desk.mjs';
+import { writeClosed } from '../lib/derived-done.mjs';
 
 const at = '2026-12-10T12:00:00.000Z';
 const now = () => Date.parse(at);
@@ -53,6 +54,25 @@ function counted(snapshot) {
     snapshot.numbers.proven, snapshot.numbers.speed, snapshot.numbers.handsOff]
     .reduce((n, value) => n + value.values.length, 0);
 }
+
+test('overlay puts a branch-linked item in the done lane with its PR outside the global list', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'board-closed-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const closedPath = path.join(root, 'closed.json');
+  const input = fixture();
+  input.facts.github.value.pulls = [];
+  const before = collect({ ...input, closedPath });
+  assert.deepEqual(before.lanes.find((lane) => lane.id === 'build').items, ['alpha']);
+  assert.equal(before.items[0].pullRequest, null);
+  assert.deepEqual(before, collect({ ...input, facts: { ...input.facts, closed: { schema: 1, items: {} } } }));
+  writeClosed(closedPath, { schema: 1, items: { alpha: { pr: 42, mergeSha: head, mergedAt: at, verifiedAt: at } } });
+  const after = collect({ ...input, closedPath });
+  assert.deepEqual(after.lanes.find((lane) => lane.id === 'done').items, ['alpha']);
+  assert.equal(after.items[0].merged, true);
+  assert.equal(after.items[0].links.pr, 42);
+  assert.deepEqual(after.items[0].pullRequest, { number: 42, state: 'closed', mergedAt: at });
+  assert.equal(input.facts.git.snapshots[0].items.alpha.value.links.pr, null);
+});
 
 test('raw facts retain recorded gates and leave unavailable sources unknown', () => {
   const item = state('alpha');

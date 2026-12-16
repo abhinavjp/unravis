@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { listItems, readState } from '../lib/state.mjs';
+import { isDone, readClosed } from '../lib/derived-done.mjs';
 
 const { order } = JSON.parse(fs.readFileSync(new URL('../stages.json', import.meta.url), 'utf8'));
 const STALE_DAYS = 7;
@@ -38,15 +39,19 @@ function recordedTokens(entries) {
   return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 }
 
-export function buildStatus({ root, now = new Date(), ledgerEntries = [], usage = null, sweep = null }) {
+export function buildStatus({ root, now = new Date(), ledgerEntries = [], usage = null, sweep = null, closedPath }) {
   const at = new Date(now);
   const byStage = Object.fromEntries([...order, 'done'].map((name) => [name, 0]));
   const blocked = [];
   const stale = [];
   const states = readItems(root);
+  const closed = readClosed(closedPath);
   for (const state of states) {
+    if (isDone(state, closed)) {
+      byStage.done++;
+      continue;
+    }
     byStage[state.stage] = (byStage[state.stage] ?? 0) + 1;
-    if (state.stage === 'done') continue;
     const open = state.blockers.filter((b) => b.resolvedAt === null).length;
     if (open > 0) blocked.push({ item: state.item, blockers: open });
     const updated = Date.parse(state.stages[state.stage]?.updatedAt);

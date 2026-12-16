@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseBacklog } from '../completeness/lib/backlog.mjs';
 import { FactoryError, findRoot, parseArgs, requireValid } from './lib/cli-util.mjs';
+import { isDone, readClosed } from './lib/derived-done.mjs';
 import { handRecordedGates, listItems, readState, unmetGates } from './lib/state.mjs';
 
 const ID = '[A-Z][A-Z0-9]*-\\d+[a-z]?';
@@ -40,10 +41,10 @@ function tagOf(body) {
   return match ? (match[1] ?? match[2]) : null;
 }
 
-function workItems(states) {
+function workItems(states, closed) {
   const rows = [];
   for (const state of states) {
-    if (state.stage === 'done') continue;
+    if (isDone(state, closed)) continue;
     const blockers = state.blockers.filter((b) => b.resolvedAt === null).map(({ id, text }) => ({ id, text }));
     const unmet = unmetGates(state);
     rows.push({
@@ -58,7 +59,7 @@ function workItems(states) {
 }
 
 // Pure: backlog text and loaded states in, queue out.
-export function buildQueue({ backlogText = '', items = [], limit = 15, section } = {}) {
+export function buildQueue({ backlogText = '', items = [], limit = 15, section, closed } = {}) {
   const parsed = parseBacklog(backlogText ?? '');
   const ticked = new Set(parsed.filter((i) => i.ticked).map((i) => i.id));
   const order = new Map();
@@ -79,7 +80,7 @@ export function buildQueue({ backlogText = '', items = [], limit = 15, section }
       || a.index - b.index)
     .map(({ i, tag }) => ({ id: i.id, section: i.section, body: flat(i.body), priority: tag }));
 
-  const rows = workItems(items);
+  const rows = workItems(items, closed);
   return {
     generatedAt: new Date().toISOString(),
     workItems: rows,
@@ -111,7 +112,7 @@ function resolveRoot(explicit) {
   try { return findRoot(); } catch { return process.cwd(); }
 }
 
-export function main(argv = process.argv.slice(2), out = (s) => process.stdout.write(s)) {
+export function main(argv = process.argv.slice(2), out = (s) => process.stdout.write(s), { closedPath } = {}) {
   try {
     const { values } = parseArgs(argv, { json: 'flag', limit: 'value', section: 'value' }, [0]);
     const limit = values.limit === undefined ? 15 : Number(values.limit);
@@ -124,7 +125,7 @@ export function main(argv = process.argv.slice(2), out = (s) => process.stdout.w
     for (const name of listItems(root)) {
       try { items.push(readState(root, name)); } catch (error) { process.stderr.write(`skipped ${name}: ${error.message}\n`); }
     }
-    const queue = buildQueue({ root, backlogText, items, limit, section: values.section });
+    const queue = buildQueue({ backlogText, items, limit, section: values.section, closed: readClosed(closedPath) });
     out(values.json ? JSON.stringify(queue, null, 2) + '\n'
       : formatText(queue, { limit, note: hasBacklog ? '' : 'Backlog: docs/BACKLOG.md not found' }));
     return 0;

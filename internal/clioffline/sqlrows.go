@@ -622,14 +622,9 @@ func sqlQueryFigures(s *blackbox.SQLSample) map[string]float64 {
 	f := map[string]float64{}
 	for k := range topNames(cpu, blackbox.SQLQueryCostPairs) {
 		q := byKey[k]
-		f[k+".qExecs"] = float64(q.Execs)
-		f[k+".qCpuUs"] = float64(q.CPUUs)
-		f[k+".qElapsedUs"] = float64(q.ElapsedUs)
-		f[k+".qReads"] = float64(q.Reads)
-		f[k+".qExecsCum"] = float64(q.ExecsCum)
-		f[k+".qCpuUsCum"] = float64(q.CPUUsCum)
-		f[k+".qElapsedUsCum"] = float64(q.ElapsedUsCum)
-		f[k+".qReadsCum"] = float64(q.ReadsCum)
+		for field, v := range blackbox.SQLQueryCostFigures(q) {
+			f[k+"."+field] = v
+		}
 	}
 	for k, r := range longest {
 		if r == 0 {

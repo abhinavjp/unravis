@@ -288,14 +288,9 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			for _, q := range s.QHashes {
 				key := querySeriesKey(q)
 				if queryKeep[key] {
-					add(key+".qExecs", s, float64(q.Execs))
-					add(key+".qCpuUs", s, float64(q.CPUUs))
-					add(key+".qElapsedUs", s, float64(q.ElapsedUs))
-					add(key+".qReads", s, float64(q.Reads))
-					add(key+".qExecsCum", s, float64(q.ExecsCum))
-					add(key+".qCpuUsCum", s, float64(q.CPUUsCum))
-					add(key+".qElapsedUsCum", s, float64(q.ElapsedUsCum))
-					add(key+".qReadsCum", s, float64(q.ReadsCum))
+					for field, v := range blackbox.SQLQueryCostFigures(q) {
+						add(key+"."+field, s, v)
+					}
 				}
 				if longestKeep[key] {
 					for field, v := range blackbox.SQLQueryLongestFigures(q) {
