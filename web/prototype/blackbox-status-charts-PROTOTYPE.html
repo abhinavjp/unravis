@@ -1598,7 +1598,7 @@ const SQL_LOGIN_TEMPLATE = [
   '-- SQL Server 2019 and older: use VIEW SERVER STATE instead.',
   'GRANT VIEW ANY DATABASE TO {{login}};'
 ].join('\n');
-const sqlIdent = (login) => { const t = String(login || '').replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ''); const n = [...t].length; if (n < 1 || n > 128 || /;|--|\/\*|\*\//.test(t)) return ''; for (const c of t) if (c !== ' ' && /[\p{C}\p{Z}]/u.test(c)) return ''; return '[' + t.split(']').join(']]') + ']'; };
+const sqlIdent = (login) => { const s = String(login || ''); if (/^\p{White_Space}/u.test(s)) return ''; const t = s.replace(/\p{White_Space}+$/u, ''); if (t.length < 1 || t.length > 128 || /;|--|\/\*|\*\//.test(t)) return ''; const syn = /[[\]';\-/*]/; for (const c of t) if (c === '\uFFFD' || (c !== ' ' && /[\p{C}\p{Z}]/u.test(c)) || (!syn.test(c) && syn.test(c.normalize('NFKC')))) return ''; return '[' + t.split(']').join(']]') + ']'; };
 const sqlNamed = (k) => { const who = sqlWho(); if (k !== 'perm' || who === RECORDER_LOGIN) return ''; const id = sqlIdent(who); return id ? SQL_LOGIN_TEMPLATE.split('{{login}}').join(id) : ''; };
 const sqlScriptOf = (k) => sqlNamed(k) || SQL_SCRIPTS[k];
 /* L31: the person picks their version. The 2019 script swaps the one permission name; the old 'change it yourself' comment line goes, because the choice replaces it. */

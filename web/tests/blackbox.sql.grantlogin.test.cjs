@@ -41,7 +41,9 @@ for (const c of cases) {
       assert.equal(script, undefined, 'a refused name was written into a script');
       return;
     }
-    assert.equal(script, TEMPLATE.replaceAll(SQL_LOGIN_PLACEHOLDER, c.ident));
+    // The filled line is written out in the table, not built here: a fill that rewrites the name ($&, $$ in a replace) fails.
+    assert.ok(script.split('\n').includes(c.grant), `no line ${c.grant} in:\n${script}`);
+    assert.equal(script, TEMPLATE.split(SQL_LOGIN_PLACEHOLDER).join(c.ident));
     assert.equal(script.split('\n').filter((l) => l.startsWith('GRANT ')).length, 2);
   });
 }
@@ -64,6 +66,14 @@ test('FID-24 the No-access guide grants to the SQL login the card names, on both
       assert.doesNotMatch(w.script, /UnravisBlackboxSql|CREATE LOGIN|2019 and older/);
       assert.equal(w.small, undefined, 'the "give these same rights to that login" line is already done by the script');
     }
+  }
+});
+
+test('FID-24 the 2019 swap is made on the template, never on the filled login', () => {
+  for (const login of ['VIEW SERVER PERFORMANCE STATE', 'a VIEW SERVER PERFORMANCE STATE b']) {
+    const w = guideWords('sql', 'perm', { step: 1, version: '2019' }, pc, scripts, '', login, login);
+    assert.ok(w.script.split('\n').includes('GRANT VIEW ANY DATABASE TO [' + login + '];'), w.script);
+    assert.ok(w.script.split('\n').includes('GRANT VIEW SERVER STATE TO [' + login + '];'), w.script);
   }
 });
 

@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // FID-24: a SQL login goes into the grant script only as one bracketed identifier. The same table drives the window's rule
@@ -15,6 +17,7 @@ type sqlLoginCase struct {
 	Name  string  `json:"name"`
 	Login string  `json:"login"`
 	Ident *string `json:"ident"`
+	Grant string  `json:"grant"`
 }
 
 func sqlLoginCases(t *testing.T) []sqlLoginCase {
@@ -83,8 +86,10 @@ func TestSQLGrantForALoginNamesOnlyThatLogin(t *testing.T) {
 					t.Fatalf("unexpected statement line %q", line)
 				}
 				name, rest := readBracketed(t, tail)
-				if name != strings.TrimSpace(tc.Login) || rest != ";" {
-					t.Fatalf("SQL Server would read the name %q followed by %q; want %q then ;", name, rest, strings.TrimSpace(tc.Login))
+				// Trailing spaces only: SQL Server ignores them in a name; a leading space is part of the name and is refused.
+				want := strings.TrimRightFunc(tc.Login, unicode.IsSpace)
+				if name != want || rest != ";" {
+					t.Fatalf("SQL Server would read the name %q followed by %q; want %q then ;", name, rest, want)
 				}
 				if !strings.HasPrefix(tail, *tc.Ident+";") {
 					t.Fatalf("identifier %q; want %s", tail, *tc.Ident)
@@ -93,6 +98,9 @@ func TestSQLGrantForALoginNamesOnlyThatLogin(t *testing.T) {
 			}
 			if grants != 2 {
 				t.Fatalf("%d grant lines; want the two read rights", grants)
+			}
+			if !slices.Contains(strings.Split(script, "\n"), tc.Grant) {
+				t.Fatalf("the script has no line %q:\n%s", tc.Grant, script)
 			}
 			if strings.ReplaceAll(script, *tc.Ident, SQLLoginPlaceholder) != SQLLoginGrantTemplate {
 				t.Fatal("the script differs from the template in more than the login")
@@ -112,6 +120,16 @@ func TestSQLLoginTemplateCreatesNothingAndMatchesTheWindowsScript(t *testing.T) 
 	for _, line := range []string{"GRANT VIEW SERVER PERFORMANCE STATE TO ", "-- SQL Server 2019 and older: use VIEW SERVER STATE instead.", "GRANT VIEW ANY DATABASE TO "} {
 		if !strings.Contains(SQLLoginGrantTemplate, line) || !strings.Contains(SQLGrantScript, line) {
 			t.Fatalf("%q is not in both scripts", line)
+		}
+	}
+}
+
+// FID-24 review: a stored login read from a file can hold bytes that are not UTF-8. They print as U+FFFD, so the admin would read a name
+// SQL Server never sees; such a name is refused (the JSON table cannot carry these bytes, so they are here).
+func TestSQLGrantRefusesANameThatIsNotUTF8(t *testing.T) {
+	for _, login := range []string{"a\xffb", "\xc3", "blackbox_reader\xe2\x80", "a\xed\xa0\x80b"} {
+		if script, ok := SQLGrantScriptFor(login); ok || script != "" {
+			t.Errorf("SQLGrantScriptFor(%q) wrote a script:\n%s", login, script)
 		}
 	}
 }

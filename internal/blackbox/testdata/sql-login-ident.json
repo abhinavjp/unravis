@@ -1,25 +1,39 @@
 {
- "_about": "FID-24: one table for the Go (blackbox.SQLGrantScriptFor) and the window (web/src/lib/blackboxSql.ts sqlLoginIdent) rule of a SQL login written into a grant script. ident null means refused.",
+ "_about": "FID-24: one table for the Go (blackbox.SQLGrantScriptFor) and the window (web/src/lib/blackboxSql.ts sqlLoginIdent, sqlGrantForLogin) rule of a SQL login written into a grant script. ident null means refused; grant is the filled grant line, written out (not built from the template), so a fill that rewrites the name fails.",
  "cases": [
   {
    "name": "plain",
    "login": "blackbox_reader",
-   "ident": "[blackbox_reader]"
+   "ident": "[blackbox_reader]",
+   "grant": "GRANT VIEW ANY DATABASE TO [blackbox_reader];"
   },
   {
-   "name": "spaces around are trimmed",
+   "name": "leading space refused (SQL Server keeps it: trimming would name another login)",
    "login": "  blackbox_reader \t",
-   "ident": "[blackbox_reader]"
+   "ident": null
+  },
+  {
+   "name": "trailing spaces trimmed (SQL Server ignores them)",
+   "login": "blackbox_reader \t",
+   "ident": "[blackbox_reader]",
+   "grant": "GRANT VIEW ANY DATABASE TO [blackbox_reader];"
+  },
+  {
+   "name": "leading tab refused",
+   "login": "\tblackbox_reader",
+   "ident": null
   },
   {
    "name": "inner space",
    "login": "black box",
-   "ident": "[black box]"
+   "ident": "[black box]",
+   "grant": "GRANT VIEW ANY DATABASE TO [black box];"
   },
   {
    "name": "closing bracket doubled",
    "login": "a]b",
-   "ident": "[a]]b]"
+   "ident": "[a]]b]",
+   "grant": "GRANT VIEW ANY DATABASE TO [a]]b];"
   },
   {
    "name": "bracket break-out attempt",
@@ -29,17 +43,20 @@
   {
    "name": "bracket break-out without semicolon",
    "login": "x] TO [public] GRANT CONTROL SERVER TO [x",
-   "ident": "[x]] TO [public]] GRANT CONTROL SERVER TO [x]"
+   "ident": "[x]] TO [public]] GRANT CONTROL SERVER TO [x]",
+   "grant": "GRANT VIEW ANY DATABASE TO [x]] TO [public]] GRANT CONTROL SERVER TO [x];"
   },
   {
    "name": "only brackets",
    "login": "]]]",
-   "ident": "[]]]]]]]"
+   "ident": "[]]]]]]]",
+   "grant": "GRANT VIEW ANY DATABASE TO []]]]]]];"
   },
   {
    "name": "opening bracket kept",
    "login": "[admin",
-   "ident": "[[admin]"
+   "ident": "[[admin]",
+   "grant": "GRANT VIEW ANY DATABASE TO [[admin];"
   },
   {
    "name": "semicolon",
@@ -64,27 +81,32 @@
   {
    "name": "single quote",
    "login": "O'Brien",
-   "ident": "[O'Brien]"
+   "ident": "[O'Brien]",
+   "grant": "GRANT VIEW ANY DATABASE TO [O'Brien];"
   },
   {
    "name": "double quote",
    "login": "say \"hi\"",
-   "ident": "[say \"hi\"]"
+   "ident": "[say \"hi\"]",
+   "grant": "GRANT VIEW ANY DATABASE TO [say \"hi\"];"
   },
   {
    "name": "backslash (Windows name form)",
    "login": "DOMAIN\\svc",
-   "ident": "[DOMAIN\\svc]"
+   "ident": "[DOMAIN\\svc]",
+   "grant": "GRANT VIEW ANY DATABASE TO [DOMAIN\\svc];"
   },
   {
    "name": "unicode letters",
    "login": "Jürgen_読取",
-   "ident": "[Jürgen_読取]"
+   "ident": "[Jürgen_読取]",
+   "grant": "GRANT VIEW ANY DATABASE TO [Jürgen_読取];"
   },
   {
    "name": "emoji (two UTF-16 units, one character)",
    "login": "r😀",
-   "ident": "[r😀]"
+   "ident": "[r😀]",
+   "grant": "GRANT VIEW ANY DATABASE TO [r😀];"
   },
   {
    "name": "line break",
@@ -134,7 +156,8 @@
   {
    "name": "128 characters",
    "login": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-   "ident": "[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]"
+   "ident": "[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]",
+   "grant": "GRANT VIEW ANY DATABASE TO [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa];"
   },
   {
    "name": "129 characters",
@@ -142,14 +165,101 @@
    "ident": null
   },
   {
-   "name": "128 characters of two UTF-16 units each",
+   "name": "64 characters of two UTF-16 units each (128 units, the sysname limit)",
+   "login": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "ident": "[😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀]",
+   "grant": "GRANT VIEW ANY DATABASE TO [😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀];"
+  },
+  {
+   "name": "65 characters of two UTF-16 units each (130 units, over the sysname limit)",
+   "login": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "ident": null
+  },
+  {
+   "name": "128 characters of two UTF-16 units each (256 units)",
    "login": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
-   "ident": "[😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀]"
+   "ident": null
   },
   {
    "name": "very long",
    "login": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
    "ident": null
+  },
+  {
+   "name": "dollar dollar (a JavaScript replace pattern)",
+   "login": "a$$b",
+   "ident": "[a$$b]",
+   "grant": "GRANT VIEW ANY DATABASE TO [a$$b];"
+  },
+  {
+   "name": "dollar ampersand (a JavaScript replace pattern)",
+   "login": "a$&b",
+   "ident": "[a$&b]",
+   "grant": "GRANT VIEW ANY DATABASE TO [a$&b];"
+  },
+  {
+   "name": "dollar backtick (a JavaScript replace pattern)",
+   "login": "a$`b",
+   "ident": "[a$`b]",
+   "grant": "GRANT VIEW ANY DATABASE TO [a$`b];"
+  },
+  {
+   "name": "dollar quote (a JavaScript replace pattern)",
+   "login": "a$'b",
+   "ident": "[a$'b]",
+   "grant": "GRANT VIEW ANY DATABASE TO [a$'b];"
+  },
+  {
+   "name": "dollar ampersand with a bracket",
+   "login": "$&]",
+   "ident": "[$&]]]",
+   "grant": "GRANT VIEW ANY DATABASE TO [$&]]];"
+  },
+  {
+   "name": "replacement character (a byte that was not UTF-8)",
+   "login": "a�b",
+   "ident": null
+  },
+  {
+   "name": "fullwidth closing bracket (NFKC: ])",
+   "login": "a］b",
+   "ident": null
+  },
+  {
+   "name": "fullwidth opening bracket (NFKC: [)",
+   "login": "a［b",
+   "ident": null
+  },
+  {
+   "name": "fullwidth semicolon (NFKC: ;)",
+   "login": "a；b",
+   "ident": null
+  },
+  {
+   "name": "fullwidth apostrophe (NFKC: ')",
+   "login": "O＇Brien",
+   "ident": null
+  },
+  {
+   "name": "small hyphen-minus (NFKC: -)",
+   "login": "a﹣b",
+   "ident": null
+  },
+  {
+   "name": "fullwidth solidus (NFKC: /)",
+   "login": "a／b",
+   "ident": null
+  },
+  {
+   "name": "fullwidth asterisk (NFKC: *)",
+   "login": "a＊b",
+   "ident": null
+  },
+  {
+   "name": "ligature kept (NFKC is letters only)",
+   "login": "ﬁle",
+   "ident": "[ﬁle]",
+   "grant": "GRANT VIEW ANY DATABASE TO [ﬁle];"
   }
  ]
 }
