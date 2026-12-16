@@ -67,7 +67,9 @@ func startFakeOldMongo(t *testing.T, wire int32) *fakeOldMongo {
 	return f
 }
 
-func (f *fakeOldMongo) uri() string { return "mongodb://" + f.ln.Addr().String() + "/?directConnection=true" }
+func (f *fakeOldMongo) uri() string {
+	return "mongodb://" + f.ln.Addr().String() + "/?directConnection=true"
+}
 
 func (f *fakeOldMongo) counts() (isMaster, opMsgs int) {
 	f.mu.Lock()
