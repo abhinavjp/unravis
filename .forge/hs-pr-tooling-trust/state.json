@@ -84,11 +84,17 @@
       "event": "skipped",
       "stage": "plan",
       "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T18:28:58.181Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"fix/hs-pr-tooling-trust\",\"thread\":null,\"backlog\":[]}"
     }
   ],
   "links": {
     "pr": null,
-    "branch": null,
+    "branch": "fix/hs-pr-tooling-trust",
     "thread": null,
     "backlog": []
   }
