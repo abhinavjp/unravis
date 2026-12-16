@@ -11,7 +11,7 @@ import (
 
 const mvAnswer = `{"servers":[{"key":"0123456789abcdef","label":"audit-old CNRY-label","current":{"wireVersion":5,"generation":"3.4","version":"3.4.24","driverPath":"mongo-3.4","readable":false,"note":"n","warning":"w"},
 "seenAt":"2026-12-16T09:00:00Z","change":{"from":{"wireVersion":5,"generation":"3.4","driverPath":"mongo-3.4"},"to":{"wireVersion":9,"generation":"4.4","driverPath":"modern","readable":true},
-"seenAt":"2026-12-16T09:00:00Z","needsAccept":true,"offer":"Accept it: unravis sources mongo-versions accept 0123456789abcdef"},"uri":"PLANTED-URI"}],"note":"memory","path":"PLANTED-PATH"}`
+"seenAt":"2026-12-16T09:00:00Z","needsAccept":true,"offer":"Accept it: unravis sources mongo-versions accept --key 0123456789abcdef"},"uri":"PLANTED-URI"}],"note":"memory","path":"PLANTED-PATH"}`
 
 func TestMongoVersionsReadsTheMemoryAndNamesTheAcceptCommand(t *testing.T) {
 	f := newClFake(t)
@@ -28,7 +28,7 @@ func TestMongoVersionsReadsTheMemoryAndNamesTheAcceptCommand(t *testing.T) {
 	if strings.Contains(s, "PLANTED") {
 		t.Errorf("a field the tool does not know leaked: %s", s)
 	}
-	for _, want := range []string{`"waiting":1`, `"needsAccept":true`, `"driverPath":"mongo-3.4"`, `"generation":"4.4"`, `unravis sources mongo-versions accept 0123456789abcdef`, `"truncated":false`} {
+	for _, want := range []string{`"waiting":1`, `"needsAccept":true`, `"driverPath":"mongo-3.4"`, `"generation":"4.4"`, `unravis sources mongo-versions accept --key 0123456789abcdef`, `"truncated":false`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("answer lacks %s: %s", want, s)
 		}

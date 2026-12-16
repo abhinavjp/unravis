@@ -54,7 +54,7 @@ type Change struct {
 
 // Entry is one remembered server.
 type Entry struct {
-	// Key names the server in commands (unravis sources mongo-versions accept KEY): a hash of the address, never the address.
+	// Key names the server in commands (unravis sources mongo-versions accept --key KEY): a hash of the address, never the address.
 	Key string `json:"key"`
 	// Label is the connection's label or host, as the sources list shows it.
 	Label string `json:"label"`
@@ -276,7 +276,7 @@ func offerText(label string, from, to Facts, key string) string {
 	}
 	return fmt.Sprintf("%s changed from MongoDB %s to %s since Unravis last read it. Unravis read it with %s; MongoDB %s needs %s. "+
 		"Unravis does not switch drivers by itself, so the source was not opened. Accept the change to read it with %s: "+
-		"unravis sources mongo-versions accept %s", who, from.Generation, to.Generation, pathWords(from.DriverPath), to.Generation,
+		"unravis sources mongo-versions accept --key %s", who, from.Generation, to.Generation, pathWords(from.DriverPath), to.Generation,
 		pathWords(to.DriverPath), pathWords(to.DriverPath), key)
 }
 

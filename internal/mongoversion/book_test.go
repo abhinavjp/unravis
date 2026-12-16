@@ -85,7 +85,7 @@ func TestBookDriverPathChangeWaitsForAcceptAndNeverSwitchesSilently(t *testing.T
 	if err != nil || d.Open || d.Change == nil || !d.Change.NeedsAccept {
 		t.Fatalf("3.4 -> 4.4 connect = %+v, %v; want not open, an offer", d, err)
 	}
-	if !strings.Contains(d.Change.Offer, "unravis sources mongo-versions accept "+key) || !strings.Contains(d.Change.Offer, "does not switch drivers by itself") {
+	if !strings.Contains(d.Change.Offer, "unravis sources mongo-versions accept --key "+key) || !strings.Contains(d.Change.Offer, "does not switch drivers by itself") {
 		t.Fatalf("offer text = %q", d.Change.Offer)
 	}
 	first := d.Change.SeenAt

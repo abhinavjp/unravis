@@ -22,7 +22,7 @@ const mongoVersionsNote = "Which MongoDB each audit server ran when Unravis last
 	"(modern: MongoDB 4.4 and later; mongo-3.4: the kept 3.4 path; none: this build cannot read it). The version is checked when a source " +
 	"opens: at start-up (so after an install or an update) and at every connect, read-only. change is a version change seen since: with " +
 	"needsAccept true the server now needs another driver path, Unravis did not switch by itself and the source stays closed until the change " +
-	"is accepted (unravis sources mongo-versions accept KEY); with needsAccept false it is a notice and the source opened as usual. " +
+	"is accepted (unravis sources mongo-versions accept --key KEY); with needsAccept false it is a notice and the source opened as usual. " +
 	"Labels are the connection labels or hosts the sources list shows."
 
 type mongoVersionsReply struct {
@@ -52,7 +52,7 @@ func (h *handler) mongoVersionsAccept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !mongoversion.ValidKey(in.Key) {
-		writeError(w, http.StatusBadRequest, "That is not a MongoDB server key. Run 'unravis sources mongo-versions' for the keys.")
+		writeError(w, http.StatusBadRequest, "That is not a MongoDB server key. Run 'unravis sources mongo-versions list' for the keys.")
 		return
 	}
 	if h.mongoVersions == nil {
@@ -62,7 +62,7 @@ func (h *handler) mongoVersionsAccept(w http.ResponseWriter, r *http.Request) {
 	entry, err := h.mongoVersions.Accept(in.Key)
 	switch {
 	case errors.Is(err, mongoversion.ErrUnknown):
-		writeError(w, http.StatusNotFound, "No MongoDB version change is waiting for that server. Run 'unravis sources mongo-versions' to see the changes.")
+		writeError(w, http.StatusNotFound, "No MongoDB version change is waiting for that server. Run 'unravis sources mongo-versions list' to see the changes.")
 		return
 	case err != nil:
 		slog.Warn("the MongoDB version memory could not be written", "error", err)

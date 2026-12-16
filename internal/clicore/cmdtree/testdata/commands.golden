@@ -105,6 +105,9 @@ unravis sources ai-readable |
 unravis sources coverage | --end string, --start string
 unravis sources import-list | --file string, --yes bool
 unravis sources list | 
+unravis sources mongo-versions accept | --key string
+unravis sources mongo-versions list | 
+unravis sources mongo-versions | 
 unravis sources scan | 
 unravis sources show | 
 unravis sources | 
