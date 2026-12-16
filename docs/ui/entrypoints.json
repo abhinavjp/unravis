@@ -462,7 +462,7 @@
     "proc.top10": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "redis.info": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > Redis"},
     "sql.errlog": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
-    "sql.host": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > SQL Server"},
+    "sql.host": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > SQL Server (the Everything starting point also ticks the extra checks, among them Full blocking chain)"},
     "web.aspnet": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.clr": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.http": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
