@@ -66,8 +66,8 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               certificate the local SQL Server presents and save it as
               server.der in the SQL data folder. Prints its SHA-256, subject
               and expiry. No login, no password, no setting changed. Sends
-              nothing to a program on the port that is not the SQL Server
-              service (fetch-not-trusted). Then pin it with:
+              nothing to a program on the port that is not a Windows service
+              or run under a service account (fetch-not-trusted). Then pin it with:
               config set probe.serverCertificate fetched`,
 	"set-sql-login": `  set-sql-login   Save one SQL login (or a server on another machine) sealed
               inside the locked SQL folder. Reads {"server","user","password",

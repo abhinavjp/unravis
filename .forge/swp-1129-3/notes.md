@@ -60,7 +60,25 @@ connection. Any local user can bind a port above 1023 while SQL Server is stoppe
 ## Not done here (reported)
 - Wizard sentence "TrustServerCertificate sends the password to whatever is listening": a visible copy change needs a prototype; and with
   this check the sentence is no longer true for this PC (a remote target cannot use TrustServerCertificate at all: CodeTrustNotThisPC).
-- IPv6 table lookup (MIB_TCP6ROW_OWNER_PID): would let a ::1-only SQL Server pass; untestable here, fail-closed meanwhile.
+- IPv6 table lookup (MIB_TCP6ROW_OWNER_PID): would let a ::1-only SQL Server pass; untestable here, fail-closed meanwhile. This
+  also refuses a stored target name that resolves to one of this PC's own IPv6 addresses (thisPCAddress counts it as this PC,
+  so the check runs and cannot prove the owner).
+- PID reuse: the owner PID is read from the TCP table and then opened; a process that exits in between can be replaced by an
+  unrelated one with the same PID. Follow-up design: read TCP_TABLE_OWNER_MODULE_ALL's liCreateTimestamp and refuse when
+  GetProcessTimes says the process started after the connection was created. Not built here (Windows only, untestable here).
+
+## Review fixes (2026-12-16)
+- MUST 1: the check refused the driver's UDP SQL Browser query, so every named instance failed. Now only TCP dials are checked;
+  the dial to the port the browser names is checked like any other. Test: TestNamedInstanceBrowserQueryIsNotRefusedAndItsTCPDialIsChecked
+  (red without the isTCP guard: "SQL Browser was never asked (checks [udp:1434] ...)").
+- MUST 2: go-mssqldb returns a typed-nil *mssql.Conn with an error; the orphan closer called Close on it and the nil dereference
+  killed the process. The connect goroutine now normalises: on error, close a real conn and pass nil; a nil conn without error
+  becomes an error. Tests: TestStalledConnectPastItsBudgetDoesNotCrashTheRecorder (real driver, a listener that never answers),
+  TestAbandonedConnectAnsweringWithTheDriversTypedNilIsNotClosed (deterministic); both panic in connectGuarded.func2 without the fix.
+- MUST 3: wording now says "a Windows service or a program running under a service account" (service error text, sql-fetch-cert
+  reason and help, What's New fragment).
+- SHOULD 5: thisPCAddress stays separate from thisMachineHost on purpose (opposite safe side); comment says why.
+- SHOULD 7: sql-fetch-cert header says a forged browser answer only steers a TCP dial that is then checked.
 
 ## Gate (prepush)
 - Run 1 (branch as it was): step 9 three wall-clock failures (below), step 11 lint QF1008 x2 in sqlfetchcert.go (mine) -> fixed
