@@ -1,0 +1,29 @@
+# SWP-1126-5: remote log-path stream hardening
+
+## Goal, behavior and acceptance
+
+Allocated requirement: `tools/remote` ordinary log reads validate only path text and may follow minion-side junctions/links. Document that log roots must not be writable by ordinary users; refuse any colon other than an initial Windows drive-letter colon. No new remote traversal feature is requested.
+
+Current `Test-PathCharset` and wildcard twin allow colons anywhere; `Test-PathAllowed` calls the wildcard validator. A path like `C:\ProgramData\Unravis\a.log:stream` reaches `file.read` or `Get-Content` as an allowed log path. Linux/relative colons and wildcard streams must also fail. Existing ordinary drive paths, case-insensitive Windows roots, Linux case-sensitive roots, wildcard-final-segment and 260-character limit remain unchanged. Root and nested junctions remain a documented operator trust boundary, not a technical prevention claim.
+
+Acceptance: offline Windows PowerShell tests fail with the original validators for direct/config/wildcard/recipe/command stream inputs, then pass with the fix, while existing path/quoting/readonly tests stay green. No SSH connection, live server/database write, customer data or credentials. A real Windows test command is recorded. The patch has a fresh security/adversarial review and full prepush evidence before integration.
+
+## Reuse map and plan
+
+- `tools/remote/RemoteSalt.Lib.ps1` existing two charset validators and `Test-PathAllowed`: add one shared drive-colon check; preserve existing regex character/length caps. No separate path parser.
+- `tools/remote/Test-RemoteSalt.ps1` existing offline Check harness, configured fake roots and dry-run command/recipe tests: add stream refusals and unchanged-path controls before implementation.
+- `docs/ops/REMOTE-SALT.md` existing safety rules / REMOTE_LOG_PATHS: narrow text-vs-link trust warning and targeted remediation.
+- `docs/user/remote-log-safety.md`: brief operator help and exact offline Windows command. `docs/whatsnew/fragments/remote-log-stream-safety.json`: honest change note, no new UI feature.
+
+## Failure states / contracts
+
+Empty/too-long/odd-character inputs, misplaced/multiple/stream colons, alternate Windows path separators, Linux and relative paths, terminal wildcards, YAML/shell injection, missing log roots and prefix traps remain bounded refusals. Allowed root syntax does not prove the minion's ACL or final path. Never fetch credentials or read a private file to demonstrate the problem.
+
+No HTTP route, CLI verb, MCP tool, Code mode binding, state schema or secretscrub change. Existing PowerShell commands keep their help/flags. Backend/UI and Playwright/theme/keyboard/loading states: not applicable, no app capability or screen changed. CLI/MCP/Code mode parity: not applicable to an internal path validator; existing remote commands unchanged. No new route/parity registry entry. New concurrency/race: not applicable. Footprint: input regex/colon scan is bounded by 260 characters, no filesystem/network I/O added; preserve boundary controls in test.
+
+## Evidence to fill
+
+1. Commit notes/tests, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/remote/Test-RemoteSalt.ps1` on Windows before the fix and preserve failure.
+2. Implement only validator/check and docs, rerun exact command and fragment validation.
+3. Fresh independent security review; fix findings and rerun. Full `bash tools/ci/prepush.sh` with no skipped checks; baseline failures disclosed, no weakened checks. Dispatcher `packets-verified` remains unrecorded.
+4. Coordinator merges updated integration into this task and no-ff integrates only after checks/review; impacted tests rerun there. Backlog remains open until actual live/reachability proof; remote minion ACL/link behavior is not live-verified.

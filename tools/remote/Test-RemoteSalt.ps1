@@ -82,6 +82,30 @@ try {
     Check 'salt-run allowed' ($null -eq (Test-SaltRunCall 'manage.up'))
     Check 'salt-run refused' ($null -ne (Test-SaltRunCall 'state.orchestrate'))
 
+    # ---- SWP-1126-5: a colon is only the initial Windows drive separator, never a file stream
+    $streamPaths = @('C:\ProgramData\Unravis\a.log:metadata', 'C:/ProgramData/Unravis/a.log:metadata',
+        'C:\ProgramData\Unravis\folder:metadata\a.log', 'C:\ProgramData\Unravis\a.log::metadata',
+        '/var/log/unravis/a.log:metadata', 'relative.log:metadata', ':metadata', '1:\logs\a.log')
+    foreach ($streamPath in $streamPaths) {
+        Check "strict charset rejects stream $streamPath" (-not (Test-PathCharset $streamPath))
+        Check "wild charset rejects stream $streamPath" (-not (Test-PathCharsetWild $streamPath))
+        Check "allowed path rejects stream $streamPath" (-not (Test-PathAllowed $streamPath $logs))
+    }
+    foreach ($wildStream in @('C:\ProgramData\Unravis\*.log:metadata', '/var/log/unravis/*.log:metadata')) {
+        Check "wildcard stream rejected $wildStream" (-not (Test-PathCharsetWild $wildStream))
+        Check "allowed wildcard stream rejected $wildStream" (-not (Test-PathAllowed $wildStream $logs))
+    }
+    Check 'configured root with stream rejected' (Throws { Get-RemoteConfig (Cfg @{ REMOTE_LOG_PATHS = 'C:\logs:metadata' }) })
+    Check 'Salt file.read stream rejected' ($null -ne (Test-SaltReadCall 'file.read' @('C:\ProgramData\Unravis\a.log:metadata') $cfg))
+    Check 'Windows content command stream rejected' ($null -ne (Test-ReadOnlyCommand 'Get-Content C:\ProgramData\Unravis\a.log:metadata' $cfg))
+    Check 'Linux content command colon rejected' ($null -ne (Test-ReadOnlyCommand 'cat /var/log/unravis/a.log:metadata' $cfg))
+    Check 'normal drive path charset unchanged' (Test-PathCharset 'C:\ProgramData\Unravis\a.log')
+    Check 'normal Linux path charset unchanged' (Test-PathCharset '/var/log/unravis/a.log')
+    Check 'normal wildcard charset unchanged' (Test-PathCharsetWild 'C:\ProgramData\Unravis\*.log')
+    Check 'path charset permits 260 characters' (Test-PathCharset ('C:\' + ('a' * 257)))
+    Check 'path charset refuses 261 characters' (-not (Test-PathCharset ('C:\' + ('a' * 258))))
+    Check 'wild charset refuses 261 characters' (-not (Test-PathCharsetWild ('C:\' + ('a' * 258))))
+
     # ---- free-form cmd.run gate
     $ok = @('tail -n 200 C:\ProgramData\Unravis\a.log', 'Get-Content C:\ProgramData\Unravis\a.log -Tail 50', 'cat /var/log/unravis/a.log', 'ls -la /var/log/unravis', 'Get-ChildItem C:\ProgramData\Unravis\*.log', 'tail -n 20 c:\programdata\unravis\a.log')
     foreach ($c in $ok) { Check "cmd allowed: $c" ($null -eq (Test-ReadOnlyCommand $c $cfg)) }
