@@ -62,3 +62,40 @@ test('github-down-marks-pr-heads-unknown', async () => {
   const ok = await observe({ readers, hubs });
   assert.equal(ok.git.headsUnknown, undefined);
 });
+
+test('observe supplements the global list using only unfinished develop items', async () => {
+  const listed = { number: 1, state: 'open', head: { ref: 'listed', sha: 'abc' } };
+  const historical = { number: 2, state: 'closed', merged_at: '2026-01-01', head: { ref: 'topic' } };
+  const truncated = { pulls: true, heads: {} };
+  const calls = [];
+  const state = (links, stage = 'implement') => ({ value: { links, stage } });
+  const result = await observe({
+    readers: {
+      ...readers,
+      github: ({ closedHorizonDays }) => {
+        assert.equal(closedHorizonDays, 7);
+        return { value: { pulls: [listed], truncated } };
+      },
+      git: ({ heads }) => {
+        assert.deepEqual(heads, [{ ref: 'abc', branch: 'listed' }]);
+        calls.push('git');
+        return { snapshots: [
+          { ref: 'origin/develop', items: {
+            linked: state({ pr: 1 }), byBranch: state({ branch: 'topic' }), done: state({ pr: 3 }, 'done'),
+          } },
+          { ref: 'abc', items: { headOnly: state({ pr: 4 }) } },
+        ] };
+      },
+    },
+    runner: { gh: async ([, endpoint]) => {
+      calls.push(endpoint);
+      return { value: JSON.stringify([historical]) };
+    } },
+    lookupCachePath: null,
+    hubs,
+  });
+  assert.deepEqual(calls, ['git', 'repos/{owner}/{repo}/pulls?state=all&head={owner}:topic&per_page=10']);
+  assert.deepEqual(result.github.value.pulls, [listed, historical]);
+  assert.deepEqual(result.github.value.lookups, { branches: { topic: { complete: true, numbers: [2] } }, numbers: {}, unknown: [] });
+  assert.deepEqual(result.github.value.truncated, truncated);
+});

@@ -138,15 +138,21 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
     if (!itemName(entry?.item) || !stages.order.includes(entry.stage)) continue;
     const item = entry.item;
     try {
-      const matches = (pulls ?? []).filter((pr) => linksOf(entry).pr != null
-        ? pr.number === linksOf(entry).pr : (linksOf(entry).branch && pr.head?.ref === linksOf(entry).branch) ||
+      const itemLinks = linksOf(entry);
+      const matches = (pulls ?? []).filter((pr) => itemLinks.pr != null
+        ? pr.number === itemLinks.pr : (itemLinks.branch && pr.head?.ref === itemLinks.branch) ||
           gitLinks.some((link) => link.item === item && link.branch === pr.head?.ref && link.ref === pr.head?.sha));
       if (matches.length > 1) {
         wait(item, actionKey(item, 'pr-ambiguous'), 'Multiple pull requests match this item');
         continue;
       }
       const pr = matches[0];
-      const byNumber = linksOf(entry).pr != null;
+      const byNumber = itemLinks.pr != null;
+      const branchLookup = github?.lookups?.branches?.[itemLinks.branch];
+      const exactMatch = pr && (byNumber && github?.lookups?.numbers?.[pr.number] === true ||
+        itemLinks.branch === pr.head?.ref && branchLookup?.complete === true &&
+        Array.isArray(branchLookup.numbers) && branchLookup.numbers.length === 1 && branchLookup.numbers[0] === pr.number);
+      const verifiedMatch = github?.truncated?.pulls === false || exactMatch;
       if (state == null && pr?.state === 'open') {
         const snapshot = snapshots.find((head) => head.ref === pr.head?.sha);
         const observed = snapshot?.items?.[item];
@@ -191,10 +197,10 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
       }
       if (pr?.merged_at && Number.isSafeInteger(pr.number) && sha(pr.merge_commit_sha)) {
         // closeOnMerge requires a recorded PR link and independently verifies the merge.
-        // A branch-name match is only trusted against a complete pull list, a develop base and a same-repo head.
+        // A branch match needs complete PR evidence, a develop base and a same-repo head.
         const unverified = pr.base?.ref !== integration ? `Merged pull request does not target ${integration}`
           : !sameRepo(pr) ? 'Merged pull request head repository is unverified or a fork'
-          : !byNumber && github.truncated?.pulls !== false ? 'Pull list is incomplete, so the merged branch match is unverified' : null;
+          : !byNumber && !verifiedMatch ? 'Pull list is incomplete, so the merged branch match is unverified' : null;
         if (unverified) {
           wait(item, actionKey(item, 'merge-unverified', pr.number), unverified);
           continue;
@@ -211,7 +217,7 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
         }
         continue;
       }
-      if (!pulls || github?.unknown || github.truncated?.pulls !== false || !pr || pr.state !== 'open' || !sha(pr.head?.sha)) {
+      if (!pulls || github?.unknown || !verifiedMatch || !pr || pr.state !== 'open' || !sha(pr.head?.sha)) {
         wait(item, actionKey(item, 'no-branch'), 'No verified open pull request branch');
         continue;
       }

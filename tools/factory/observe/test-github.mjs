@@ -1,9 +1,11 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { collect } from '../board/collect.mjs';
 import { plan } from '../conduct/planner.mjs';
-import { readGithub } from './github.mjs';
+import { readGithub, readPullLookups } from './github.mjs';
 import { observe } from './index.mjs';
 import { Budget, createRunner, unknown } from './lib.mjs';
 
@@ -645,4 +647,138 @@ test('spent-runner-budget-stops-queued-reads', async () => {
   assert.equal(value.advisoryWorkflows.reason, 'budget');
   assert.ok(Object.values(value.heads).some((head) => head.checkRuns.reason === 'budget' || head.statuses.reason === 'budget'));
   assert.ok(calls <= 6);
+});
+
+const exactPr = (number, branch, state) => ({ ...pr(number, `head-${number}`, state), head: { ref: branch } });
+const jsonResult = (value) => ({ value: JSON.stringify(value) });
+
+async function lookupCache(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'factory-pull-lookups-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  return path.join(dir, 'cache.json');
+}
+
+test('exact branch lookup distinguishes empty, short and full pages', async () => {
+  const branch = 'topic/a+b';
+  const short = [exactPr(11, branch, 'closed')];
+  const full = Array.from({ length: 10 }, (_, i) => exactPr(20 + i, 'full', 'closed'));
+  const replies = [short, full, []];
+  const calls = [];
+  const runner = { gh: async (args) => { calls.push(args); return jsonResult(replies.shift()); } };
+  const result = await readPullLookups({ runner, cachePath: null, links: [{ branch }, { branch: 'full' }, { branch: 'empty' }] });
+  assert.deepEqual(calls[0].slice(0, 3), ['api', 'repos/{owner}/{repo}/pulls?state=all&head={owner}:topic%2Fa%2Bb&per_page=10', '--jq']);
+  assert.ok(calls[0][3].startsWith('map(del('));
+  assert.deepEqual(result.lookups, { branches: { [branch]: { complete: true, numbers: [11] },
+    full: { complete: false, numbers: full.map((row) => row.number) }, empty: { complete: true, numbers: [] } }, numbers: {}, unknown: [] });
+  assert.deepEqual(result.pulls, [...short, ...full]);
+});
+
+test('exact number lookup takes precedence, coalesces requests and deduplicates pulls', async () => {
+  const row = exactPr(42, 'topic', 'closed');
+  const calls = [];
+  const runner = { gh: async (args) => {
+    calls.push(args);
+    return jsonResult(args[1].endsWith('/42') ? row : [row]);
+  } };
+  const listed = exactPr(7, 'listed', 'open');
+  const result = await readPullLookups({ runner, pulls: [listed], cachePath: null,
+    links: [{ pr: 42, branch: 'unused' }, { pr: 42 }, { branch: 'topic' }, { pr: 7 }, { branch: 'listed' }] });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].slice(0, 3), ['api', 'repos/{owner}/{repo}/pulls/42', '--jq']);
+  assert.equal(calls[1][3], `map(${calls[0][3]})`);
+  assert.deepEqual(result.pulls, [listed, row]);
+  assert.deepEqual(result.lookups.numbers, { 42: true });
+});
+
+test('merged branch result is reused by number while branch membership is read again', async (t) => {
+  const cachePath = await lookupCache(t);
+  const row = exactPr(42, 'topic', 'closed');
+  const later = exactPr(43, 'topic', 'open');
+  const calls = [];
+  let rows = [row];
+  const runner = { gh: async (args) => { calls.push(args[1]); return jsonResult(rows); } };
+  const lookup = (links) => readPullLookups({ runner, links, cachePath });
+  await lookup([{ branch: 'topic' }]);
+  const hit = await lookup([{ pr: 42 }]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(hit.lookups.numbers, { 42: true });
+  assert.deepEqual(hit.pulls, [row]);
+  rows = [row, later];
+  assert.deepEqual((await lookup([{ branch: 'topic' }])).lookups.branches.topic, { complete: true, numbers: [42, 43] });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(JSON.parse(await fs.readFile(cachePath, 'utf8')), [row]);
+});
+
+test('open and missing pull lookups are read every pass', async (t) => {
+  const cachePath = await lookupCache(t);
+  const calls = [];
+  const runner = { gh: async (args) => {
+    calls.push(args[1]);
+    if (args[1].endsWith('/42')) return jsonResult(exactPr(42, 'topic', 'open'));
+    if (args[1].endsWith('/43')) return unknown('http 404');
+    return jsonResult([]);
+  } };
+  const lookup = () => readPullLookups({ runner, cachePath, links: [{ pr: 42 }, { pr: 43 }, { branch: 'missing' }] });
+  for (let pass = 0; pass < 2; pass++) {
+    const { lookups } = await lookup();
+    assert.deepEqual(lookups.numbers, { 42: true });
+    assert.deepEqual(lookups.unknown, [{ number: 43, reason: 'http 404' }]);
+    assert.deepEqual(lookups.branches.missing, { complete: true, numbers: [] });
+  }
+  assert.equal(calls.length, 6);
+  await assert.rejects(fs.readFile(cachePath), { code: 'ENOENT' });
+});
+
+test('corrupt merged cache is ignored and rewritten', async (t) => {
+  const cachePath = await lookupCache(t);
+  const row = exactPr(42, 'topic', 'closed');
+  await fs.writeFile(cachePath, '{broken');
+  let calls = 0;
+  const runner = { gh: async () => { calls++; return jsonResult(row); } };
+  const result = await readPullLookups({ runner, cachePath, links: [{ pr: 42 }] });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.pulls, [row]);
+  assert.deepEqual(JSON.parse(await fs.readFile(cachePath, 'utf8')), [row]);
+});
+
+test('failed and mismatched exact lookups stay unknown', async () => {
+  const runner = { gh: async ([, endpoint]) => endpoint.endsWith('/42') ? jsonResult(exactPr(43, 'topic', 'closed')) : unknown('rate-limit') };
+  const result = await readPullLookups({ runner, cachePath: null, links: [{ branch: 'topic' }, { pr: 42 }] });
+  assert.deepEqual(result, { pulls: [], lookups: { branches: {}, numbers: {}, unknown: [
+    { branch: 'topic', reason: 'rate-limit' }, { number: 42, reason: 'invalid response' },
+  ] } });
+});
+
+test('exact lookups cap reads at 200 and run at most four at a time', async () => {
+  let calls = 0, active = 0, peak = 0;
+  const runner = { gh: async () => {
+    calls++;
+    peak = Math.max(peak, ++active);
+    await new Promise((resolve) => setImmediate(resolve));
+    active--;
+    return jsonResult([]);
+  } };
+  const links = Array.from({ length: 203 }, (_, i) => ({ branch: `topic-${i}` }));
+  const { lookups } = await readPullLookups({ runner, links, cachePath: null });
+  assert.equal(calls, 200);
+  assert.equal(peak, 4);
+  assert.equal(Object.keys(lookups.branches).length, 200);
+  assert.deepEqual(lookups.unknown, links.slice(200).map((link) => ({ ...link, reason: 'lookup cap' })));
+});
+
+test('exact lookup budget stops stalled and queued reads while preserving completed rows', async () => {
+  const budget = new Budget(100);
+  const row = exactPr(1, 'topic', 'closed');
+  const calls = [];
+  const runner = { gh: async ([, endpoint]) => {
+    const number = Number(endpoint.split('/').at(-1));
+    calls.push(number);
+    return number === 1 ? jsonResult(row) : new Promise(() => {});
+  } };
+  const links = Array.from({ length: 8 }, (_, i) => ({ pr: i + 1 }));
+  const { pulls, lookups } = await readPullLookups({ runner, budget, links, cachePath: null });
+  assert.deepEqual(calls, [1, 2, 3, 4, 5]);
+  assert.deepEqual(pulls, [row]);
+  assert.deepEqual(lookups.numbers, { 1: true });
+  assert.deepEqual(lookups.unknown, links.slice(1).map(({ pr }) => ({ number: pr, reason: 'budget' })));
 });

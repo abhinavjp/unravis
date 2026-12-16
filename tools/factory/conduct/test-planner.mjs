@@ -399,6 +399,62 @@ test('merged-pr-needs-trusted-base-repo-and-complete-list', () => {
   }
 });
 
+function truncatedMergedLookup() {
+  const x = scenario();
+  x.item.links.pr = null;
+  Object.assign(x.pr, { state: 'closed', merged_at: new Date(now).toISOString(), merge_commit_sha: old });
+  const github = x.facts.github.value;
+  github.truncated.pulls = true;
+  github.lookups = { branches: { demo: { complete: true, numbers: [42] } }, numbers: {}, unknown: [] };
+  return x;
+}
+
+test('exact merged branch lookup links and a recorded number closes with a truncated list', () => {
+  const x = truncatedMergedLookup();
+  const link = run(x).find((entry) => entry.item === x.item.item);
+  assert.equal(link.kind, 'auto');
+  assert.deepEqual(link.command, { type: 'link', pr: 42 });
+  x.item.links.pr = link.command.pr;
+  x.facts.github.value.lookups = { branches: {}, numbers: { 42: true }, unknown: [] };
+  const close = run(x).find((entry) => entry.item === x.item.item);
+  assert.equal(close.kind, 'auto');
+  assert.equal(close.command.type, 'close-on-merge');
+  assert.equal(close.command.mergeSha, old);
+});
+
+test('incomplete or mismatched exact branch lookup still waits', () => {
+  for (const evidence of [{ complete: false, numbers: [42] }, { complete: true, numbers: [43] }]) {
+    const x = truncatedMergedLookup();
+    x.facts.github.value.lookups.branches.demo = evidence;
+    const entry = run(x).find((entry) => entry.item === x.item.item);
+    assert.equal(entry.kind, 'wait');
+    assert.match(entry.why, /merged branch match is unverified/u);
+  }
+});
+
+test('two PRs on one branch still produce pr-ambiguous', () => {
+  const x = truncatedMergedLookup();
+  const github = x.facts.github.value;
+  github.pulls.push({ ...x.pr, number: 43 });
+  github.lookups.branches.demo.numbers.push(43);
+  const entry = run(x).find((entry) => entry.item === x.item.item);
+  assert.equal(entry.kind, 'wait');
+  assert.deepEqual(JSON.parse(entry.key), ['demo', 'pr-ambiguous']);
+});
+
+test('exact open number or branch evidence lets the planner evaluate the existing gates', () => {
+  for (const byNumber of [true, false]) {
+    const x = scenario();
+    const { github } = x.facts;
+    github.value.truncated.pulls = true;
+    if (!byNumber) x.item.links.pr = null;
+    assert.ok(run(x).some((entry) => entry.why === 'No verified open pull request branch'));
+    github.value.lookups = byNumber ? { numbers: { 42: true } }
+      : { branches: { demo: { complete: true, numbers: [42] } } };
+    assert.equal(diagnose(run(x))?.item, 'demo');
+  }
+});
+
 test('failure-class-is-sanitised', () => {
   // gate-result validation already rejects unknown classes, so an unsafe class can only
   // reach the planner by a validator change; the planner must still never put one in a key.

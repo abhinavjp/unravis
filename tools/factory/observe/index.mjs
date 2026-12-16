@@ -1,13 +1,13 @@
 import { pathToFileURL } from 'node:url';
 import { Budget, createRunner, guard, unknown } from './lib.mjs';
 import { readGit } from './git.mjs';
-import { readGithub } from './github.mjs';
+import { readGithub, readPullLookups } from './github.mjs';
 import { readHubJobs } from './hub.mjs';
 import { readUsage } from './usage.mjs';
 import { readSessions } from './sessions.mjs';
 import { loadLocalHub, loadRemoteHub } from '../sweep/hub-jobs.mjs';
 
-export async function observe({ budgetMs = 60000, readers = {}, runner, hubs } = {}) {
+export async function observe({ budgetMs = 60000, readers = {}, runner, hubs, lookupCachePath } = {}) {
   const budget = new Budget(budgetMs);
   runner ??= createRunner({ budget });
   const run = (fn, timeoutMs = 15000) => guard(fn, { budget, timeoutMs });
@@ -23,14 +23,27 @@ export async function observe({ budgetMs = 60000, readers = {}, runner, hubs } =
   const usagePromise = run(() => (readers.usage ?? readUsage)({ budget }));
   const sessionsPromise = run(() => (readers.sessions ?? readSessions)());
   let github = await githubPromise;
-  if (github.value?.pulls?.unknown && github.value?.advisoryWorkflows?.unknown) github = github.value.pulls;
   const pulls = github.value?.pulls;
   const heads = Array.isArray(pulls) ? pulls.filter((pr) => pr.state === 'open' && pr.head?.sha)
     .map((pr) => ({ ref: pr.head.sha, branch: pr.head.ref })) : [];
-  const gitPromise = run(() => (readers.git ?? readGit)({ heads, runner }), 30000);
-  const [gitRead, hub, usage, sessions] = await Promise.all([gitPromise, hubPromise, usagePromise, sessionsPromise]);
+  const gitRead = await run(() => (readers.git ?? readGit)({ heads, runner }), 30000);
   // Without the PR list no PR head was read: say so instead of letting 'no heads' read as 'no divergence'.
   const git = Array.isArray(pulls) || !gitRead || gitRead.unknown ? gitRead : { ...gitRead, headsUnknown: unknown('github unreadable') };
+  if (github.value) {
+    const develop = gitRead?.snapshots?.find((snapshot) => snapshot.ref === 'origin/develop');
+    const links = Object.values(develop?.items ?? {}).flatMap((entry) => {
+      const state = entry?.value;
+      return !entry?.unknown && state?.stage !== 'done' && state?.links ? [state.links] : [];
+    });
+    const exact = await readPullLookups({ runner, budget, pulls: Array.isArray(pulls) ? pulls : [], links, cachePath: lookupCachePath });
+    if (pulls?.unknown && github.value.advisoryWorkflows?.unknown && !exact.pulls.length && !exact.lookups.unknown.length) {
+      github = pulls;
+    } else {
+      github = { ...github, value: { ...github.value, lookups: exact.lookups,
+        pulls: Array.isArray(pulls) || exact.pulls.length ? exact.pulls : pulls } };
+    }
+  }
+  const [hub, usage, sessions] = await Promise.all([hubPromise, usagePromise, sessionsPromise]);
   return { generatedAt: new Date().toISOString(), git, github, hub, usage, sessions };
 }
 
