@@ -125,10 +125,16 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T21:46:21.148Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1162,\"branch\":\"claude/bl-1176-salt-module-trust\",\"thread\":null,\"backlog\":[\"BL-1176\"]}"
     }
   ],
   "links": {
-    "pr": null,
+    "pr": 1162,
     "branch": "claude/bl-1176-salt-module-trust",
     "thread": null,
     "backlog": [

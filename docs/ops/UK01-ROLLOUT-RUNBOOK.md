@@ -98,7 +98,7 @@ Record in the state note: the disk number after 1 and after 7 days against the 4
 
 Follow `docs/ops/OPS-READER-LIVE-CHECK.md` (sections 3 to 8) and `docs/ops/SALT-UNRAVIS-LIVE-TEST.md`. Summary of who does what:
 
-1. **Salt admin:** reviews and deploys `tools/salt/_modules/unravis.py` (SHA-256 pinned), `unravis.conf` with the real signer thumbprint, ACL limited to the seven functions plus `test.ping` (`SALT-AGENT-REQUIREMENT.md`). Checks `sys.list_functions unravis`.
+1. **Salt admin:** reviews and deploys `tools/salt/_modules/unravis.py` (SHA-256 pinned), `unravis.conf`, the pillar trust data (`SALT-AGENT-REQUIREMENT.md`, "Trust data"; not before its do-not-deploy banner is lifted), ACL limited to the seven functions plus `test.ping` (`SALT-AGENT-REQUIREMENT.md`). Checks `sys.list_functions unravis`.
 2. **Pre-conditions on UK-01:** signed machine-wide install (phase 1), reader pin present (`Get-ItemProperty HKLM:\SOFTWARE\Unravis | select OpsReader*`, hash equals `Get-FileHash 'C:\Program Files\Unravis\bin\unravis.exe'`), `UnravisKeeper` running, the audit source saved.
 3. **nachi, elevated terminal on the server:** `unravis sources ai-readable mark --source ID --database DB --collection COLL --ops analyze,stats,coverage,requests,slowest,activity,breakdown,rollup`. Salt cannot mark; the keeper refuses SYSTEM.
 4. **Salt admin or nachi:** set `allow_live: true` in `unravis.conf`.
