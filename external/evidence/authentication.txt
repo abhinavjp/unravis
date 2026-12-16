@@ -1,0 +1,39 @@
+External workstream publication prerequisite, 2026-12-16
+
+Local integration head at attempted publication: 56d3fbcf6df54f3438a543a7791258c129456b36
+Remote: https://github.com/abhinavjp/unravis.git
+Active gh account: shahnachiketdipak-coder
+
+Command 1:
+git push -u origin external/integration
+Exit 128:
+remote: Permission to abhinavjp/unravis.git denied to shahnachiketdipak-coder.
+fatal: unable to access 'https://github.com/abhinavjp/unravis.git/': The requested URL returned error: 403
+
+Read-only diagnostic:
+gh api repos/abhinavjp/unravis --jq '{full_name, default_branch, permissions}'
+{"default_branch":"develop","full_name":"abhinavjp/unravis","permissions":{"admin":false,"maintain":false,"pull":true,"push":true,"triage":true}}
+gh api user --jq .login
+shahnachiketdipak-coder
+Account-level push permission does not establish that the current credential can perform a Git push. The exact cause of the denial was not established.
+
+Command 2 (one-command gh credential helper; no configuration update):
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin external/integration
+Exit 128, same permission-denied/HTTP 403 output as command 1.
+
+Read-only SSH check (existing trust only; no host-key acceptance or settings changes):
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -T git@github.com
+Exit 255:
+No ED25519 host key is known for github.com and you have requested strict checking.
+Host key verification failed.
+This did not reach account authentication. No trusted SSH alternative was established.
+
+Publication verification:
+git ls-remote --heads origin external/integration
+No matching ref returned.
+gh pr list --repo abhinavjp/unravis --head external/integration --json number,url,state
+[]
+
+The gh pr create commands were conditional on successful pushes and were never reached. No remote branch, PR, merge, tag, release or GitHub settings change was made. No token, secret or customer data is included here.
+
+Required next step: provide working GitHub push authentication for this repository, then rerun the gate and publish the local external/integration branch and draft PR. Do not infer authorization to change repository settings or fork/publish elsewhere. Until the required claim can be published, all allocated items are blocked at the shared setup prerequisite; no product implementation has started.
