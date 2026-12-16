@@ -61,3 +61,17 @@ connection. Any local user can bind a port above 1023 while SQL Server is stoppe
 - Wizard sentence "TrustServerCertificate sends the password to whatever is listening": a visible copy change needs a prototype; and with
   this check the sentence is no longer true for this PC (a remote target cannot use TrustServerCertificate at all: CodeTrustNotThisPC).
 - IPv6 table lookup (MIB_TCP6ROW_OWNER_PID): would let a ::1-only SQL Server pass; untestable here, fail-closed meanwhile.
+
+## Gate (prepush)
+- Run 1 (branch as it was): step 9 three wall-clock failures (below), step 11 lint QF1008 x2 in sqlfetchcert.go (mine) -> fixed
+  in 609997ef.
+- Run 2: step 1 failed: the branch (and external2/integration itself, without this change) is 36 commits behind origin/develop.
+- Run 3, in a throwaway detached copy of 609997ef merged with origin/develop (clean merge; the branch itself is unchanged):
+  steps 1-8 and 10-14 ok, step 9 FAILED, verdict `prepush: NOT ready to push (1 problem(s)).`
+  The step 9 failures are `internal/importer/schedule.TestSecondCronRowsHitWorkBudget` (took 48 s, limit 20 s) and
+  `internal/secretscrub.TestMaskHostileInputIsFast` (per-MB time budget). Neither package is touched or imported by this
+  change. Alone they pass twice on this branch (18.8 s, 16.7 s; 8.3 s, 7.8 s) and twice on a clean origin/develop f870063c
+  (13.1 s, 13.6 s; 7.0 s, 6.8 s). On the same clean develop, run together with other packages
+  (`go test ./internal/importer/... ./internal/secretscrub/... ./internal/evidence/... ./internal/casestore/... ./internal/blackbox/...`)
+  both fail the same way (52.97 s; 2.07 s for 1.5 MB): wall-clock budgets that fail under load (other builders run on this
+  machine), not this change. Not baselined.
