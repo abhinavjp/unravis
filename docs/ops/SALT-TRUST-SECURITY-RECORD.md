@@ -388,3 +388,50 @@ References below use **M** for `docs/ops/SALT-TRUST-MODEL.md` and **U** for `too
 - `revocation: best_effort` remains the explicitly accepted fail-open residual risk; I have not counted it again.
 
 **Total: 18 findings. Verdict: do not implement v3 as written.** Resolve the two blockers and make the sync/policy, certificate-lifecycle, and Windows-launch requirements internally consistent first. This was a static design/code review; the required Windows runtime proofs remain outstanding.
+
+## Round 4 (2026-12-16): fresh no-context review of v4
+
+Static review of `SALT-TRUST-MODEL.md` v4 (section 10 normative) against `SALT-TRUST-RUNTIME-PROOFS.md`, `SALT-AGENT-REQUIREMENT.md`, the module and the Keeper pin code. **Verdict: not ready.** Three blockers and eleven major findings; the Salt trust code PR stays unstarted until a v5 of the model answers them. Findings F1 to F19 (ids as in the review):
+
+**Blockers (need owner decisions on the threat boundary, then enforceable Salt-side preconditions)**
+- **F1** A writer of the minion's own config does not need an `unravis_trust` key: `master:`, `file_client: local`, `module_dirs`/`extension_modules`, `pillarenv` and the `binary`/`log_path`/`require_signature` keys still come from `__opts__`. Either state that writing minion config is SYSTEM-equivalent (out of scope), or the module refuses (`path_unsafe`/`config_in_wrong_place`) unless the conf dir and extmods cache pass the effective-rights rule, `file_client == remote` and no `module_dirs` are set.
+- **F2** Pillar isolation (10.3) has no mechanism: Salt has no per-key ownership, merge strategies let another pillar source add to `unravis_trust`, and minions refresh on their own, so the digest compare is detection after the fact. Needs: trustsync verifies the master's pillar sources against an allowlist before it publishes; the module schema rejects unknown keys and extra entries.
+- **F3** Module delivery (10.1) protects `unravis.py` but not `sync_modules`/`sync_all`, which pull every extension directory from every `fileserver_backend`; a hostile root can shadow the module or run any synced extension as SYSTEM. Precondition: no attacker-writable fileserver root serves extension directories to these minions; deployment test; requirement document updated.
+
+**Major**
+- **F4** The one `generation` (10.2.1) cannot live in the manifest (the manifest format is frozen); the signed trust policy must carry the generation and the SHA-256 of the exact manifest and control files it binds.
+- **F5** `execSeq` (10.2.3) vs re-signing (10.4): re-signing must not raise a build's `execSeq`; delivery of re-signed builds is unspecified (fleet-wide fail-closed at leaf expiry); otherwise drop lifetime signing for method A and rely on the kill switch.
+- **F6** A frozen feed withholds the kill switch (idempotent retries refresh `syncedAt`, so `trust_stale` never fires): the signed policy needs a short mandatory expiry and freshness must be the signed issue time.
+- **F7** Two fail-closed rules (retention cap, missing archive) stop publication of a block list: the block list and floor must always be published; only the affected entries are dropped or flagged.
+- **F8** The Keeper pin (`OpsReaderPath`, file hash, signer thumbprints; no record for an unsigned build) already conflicts with copy-and-run from a private path and with method B; the Keeper contract needs its own decision and PR before proof 4.
+- **F9** The ancestor-rights rule in 10.5 refuses every real path on default Windows ACLs (`C:\`, `C:\ProgramData`); refuse FILE_DELETE_CHILD and DELETE/WRITE_DAC/WRITE_OWNER/write-data on chain elements, allow create rights; a squatted root is a fail-closed DoS with a documented repair.
+- **F10** Pinned identity (CA, EKU, subject, TSA) must come from the verified primary signer chain of the same `WinVerifyTrust` state, never from the signature's certificate bag, nested signatures or a reopened path.
+- **F11** Security parameters (CA pins, subject, TSA, `allow_root_pin`, revocation mode, `max_age`, private-copy and audit roots, `binary`) have no assigned source; each must come from the signed policy or a master-local admin file, and the module refuses them in opts.
+- **F12** The reason list in 4.8 is not closed (`trust_stale`, `trust_revocation_unknown`, timeout, TSA, nested signature, channel mismatch, unsigned-after-cutoff, policy expired, sharing violation); one enumerated list plus a generic `trust_failed:internal`; the requirement document's alerts (`binary_untrusted`) must follow.
+- **F13** "4.3 to 4.5 are superseded by 10.2" removes controls 10.2 does not restate; list exactly what is replaced or write section 4 as the single normative text.
+- **F14** The revocation helper process (10.5) is unspecified: which binary, how it gets the held handle, how its verdict returns; pass the duplicated handle, run the pinned interpreter in isolated mode from the module root, return the verdict on an inherited pipe.
+
+**Minor** F15 the pillar backup is not an authenticated recency anchor; F16 the administrative clock reset has no channel; F17 the installer setup hardening and the byte identity of the installed reader and the hashed ZIP member; F18 stale text (8.3 `subprocess`, 10.8 proof numbering, section 5 immediacy, `SALT-AGENT-REQUIREMENT.md` still describes the old model); F19 snapshot the pillar once per call, and define cross-channel `execSeq`.
+
+**Runtime proofs against the 10.8 claims.** Supported: a lone unsigned copy ran `capabilities` loading only Windows-directory modules (as an ordinary user); a native `CreateProcessW` with `STARTUPINFOEX`, `lpApplicationName`, handle list and private cwd works; `WinVerifyTrust` with `hFile` judges the handle, not the path; a share-read-only handle makes user-owned writers fail. Not supported or not tested: sibling-free `blackbox`/`coverage`/`case`/`live` commands, a planted DLL, a file-open trace, copy-from-handle and re-hash and deny-write hold, SYSTEM and the Salt Python, job object and kill-on-timeout, revocation, lifetime signing, the CA pin with an internal CA, timestamp and nested signatures, and the Keeper pin. The proof result records no build hash.
+
+**Before enabling:** F1 to F3 preconditions enforced; the Keeper contract decided (F8) and proof 4 on a real install; copy-and-run re-proven as SYSTEM under the Salt Python; a method-A proof with a test CA; F4 to F7 fixed in the text; the requirement document rewritten and the reason list closed.
+
+Next step (owner-visible decisions): F1 threat boundary (is minion-config write SYSTEM-equivalent?) and F8 Keeper contract. v5 of the model follows those two answers.
+
+## Round 5 (2026-12-16): fresh no-context review of v5
+
+Verdict on v5: **not ready**. Findings N1 to N12 and their answers in v6 (`SALT-TRUST-MODEL.md` section 11):
+- **N1 blocker** section 3 counted "a repo that feeds pillar" as attacker A while 11.2 claimed no pillar isolation. Answered: attacker A narrowed to download locations; pillar sources and file roots the master merges or serves are the master administrator boundary, stated as a precondition (section 3, 11.2).
+- **N2 blocker** the "one data set, one conformance suite" claim for the Module and the Keeper was false (the Keeper pin is an install-time self-pin of the file's own hash and leaf thumbprint; it has no block list, floor or expiry). Answered: the claim is deleted; the two are stated as independent and the residual risk recorded (11.3.6, 11.12).
+- **N3** kept text contradicting section 11. Answered: 11.11 lists every removed sentence.
+- **N4** the share-mode text overclaimed and the launch was not bound to the held file. Answered: precise text and a suspended start with a file-ID compare (11.3.1).
+- **N5** upgrades fail under the held handle. Answered: setup and the install state take the same run lock (11.3.1).
+- **N6** the 30-day expiry is an availability risk. Answered: 60-day expiry, 30-day re-issue cadence, alert at 14 days, accepted risk (11.4.2, 11.12).
+- **N7** the path rule cannot be computed as effective rights. Answered: per-ACE rule, inherit-only ignored, owner rule, 8.3 aliases defined (11.3.2).
+- **N8** local denial of service. Answered: listed in residual risk (11.12).
+- **N9** `execSeq` source for a re-signed build. Answered: per-entry signed mapping (11.4.3).
+- **N10** helper split. Answered: the helper performs only the revocation lookup (11.3.5).
+- **N11** the Keeper has no block list. Answered: residual risk (11.12).
+- **N12** `audit`, `logs`, `diag` Keeper-free is unproven. Answered: refused for unsigned builds until proven (11.3.6, 11.9).
+Also: `clock_reset_seen` dropped (not implementable), the helper interpreter is `sys.executable`, `trust_revocation_unknown` is the single word.
