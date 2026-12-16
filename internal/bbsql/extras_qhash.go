@@ -31,7 +31,9 @@
 //     only pairs inside the TOP 50 by cumulative CPU are seen: a flip to a new
 //     plan is seen only once the new plan climbs into the top 50, and the
 //     interval in which a plan appears is the first sample that holds it. A
-//     plan evicted from the cache and recompiled looks like a flip.
+//     flip needs the new plan's creation_time to be later than the previous
+//     cycle (a plan only now entering the top 50 is not a plan change); a plan
+//     evicted from the cache and recompiled looks like a flip.
 package bbsql
 
 import (
@@ -138,6 +140,8 @@ type qhashSampler struct {
 	prev          map[qhashPair]qhashRaw
 	obs           Observation
 	baselineEpoch uint64
+	// prevTime is the observation time of the previous cycle: a plan counts as a new plan only when it was created since then.
+	prevTime time.Time
 }
 
 func (qhashSampler) ID() string              { return "bb:qhash" }
@@ -209,7 +213,9 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 			continue
 		}
 		p, ok := s.prev[key]
-		if !ok && plan != "" && hadPlan[r.Hash] {
+		// A plan that is only now climbing into the top 50 was not "changed to": it must have been created since the previous cycle
+		// (creation_time, 60 s of slack for clock rounding), else the query did not change plan, the row is only new to this list.
+		if !ok && plan != "" && hadPlan[r.Hash] && freshPlan(r.PlanCreated, s.prevTime) {
 			// A flip: the query hash ran a different plan last sample. No baseline, so no interval figures.
 			out = append(out, QHash{
 				Hash: r.Hash, PlanHash: plan,
@@ -238,6 +244,7 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	}
 	s.prev = next
 	s.baselineEpoch = s.obs.Epoch
+	s.prevTime = s.obs.Time
 	for i := range out {
 		if n := plans[out[i].Hash]; n >= 2 {
 			out[i].Plans = n
@@ -248,6 +255,12 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].CPUUs > out[j].CPUUs })
 	return out, truncated, nil
+}
+
+// freshPlan reports whether a plan created at planCreated (unix seconds) was created since prev, the previous cycle's time. Unknown on
+// either side (no creation time, no previous cycle time) is not fresh: a flip is never claimed without the evidence.
+func freshPlan(planCreated int64, prev time.Time) bool {
+	return planCreated > 0 && !prev.IsZero() && planCreated >= prev.Unix()-60
 }
 
 func init() {

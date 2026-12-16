@@ -6,6 +6,7 @@
 - **Served.** `sqlDmv.qhash` on every door (ops reader, chart series, MCP, CLI) gives two pairs with a plan change or several plans, picked apart from the three busiest by CPU and the three with the longest single execution: 24 + 12 + 4 = 40 lines, the cap.
 - **Known limits.**
   - Only pairs inside the top 50 by cumulative CPU are seen, so a flip to a new plan is seen only once the new plan climbs into the top 50. The interval in which a plan appears is the first sample that holds it.
+  - A flip is claimed only when the new plan's `creation_time` is later than the previous cycle (60 s of slack). A plan that was cached for hours and only now climbs into the top 50 is NOT reported as a plan change, and so a real change is missed when the new plan reaches the top 50 more than one cycle after it was created. A missed change is preferred to a false one.
   - A plan evicted from the cache and recompiled looks like a flip.
   - The first cycle and an epoch change never report a flip (the baseline is rebuilt). A flip row has zero interval figures because it has no baseline.
   - An older reader refuses a line that carries the new keys, as it did for the earlier BL-1172 fields.

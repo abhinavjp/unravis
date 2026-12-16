@@ -713,6 +713,14 @@ func TestXQLongestFieldsAreInTheStoredRow(t *testing.T) {
 func xqPlanRow(hash, plan string, n uint64) Row {
 	r := xqRows(xqEntry{hash, n, n, n, n})[0]
 	r["qplanhash"] = plan
+	r["q_plan_created"] = xsT0.Unix() + 1_000_000 // created after every cycle of these tests: a genuinely new plan
+	return r
+}
+
+// xqOldPlanRow is xqPlanRow for a plan that was cached long before: a day before the first cycle.
+func xqOldPlanRow(hash, plan string, n uint64) Row {
+	r := xqPlanRow(hash, plan, n)
+	r["q_plan_created"] = xsT0.Unix() - 86400
 	return r
 }
 
@@ -762,6 +770,26 @@ func TestXQPlanChangeScenarios(t *testing.T) {
 					if q.PlanHash == planB && q.Execs != uint64(4*i) {
 						t.Errorf("cycle %d: %#v, want the interval delta of a baselined pair", i+3, q)
 					}
+				}
+			}
+		}},
+		{"an old plan entering the top 50 is not a plan change", []xqCycle{
+			{epoch: 1, rows: []Row{xqOldPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqOldPlanRow(h, planA, 13), xqOldPlanRow(h, planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			for _, q := range got[1] {
+				if q.PlanChange {
+					t.Errorf("%#v flagged as a plan change though the plan was cached a day earlier", q)
+				}
+			}
+		}},
+		{"a plan with no creation time is not claimed as a change", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13), func() Row { r := xqPlanRow(h, planB, 5); r["q_plan_created"] = int64(0); return r }()}},
+		}, func(t *testing.T, got [][]QHash) {
+			for _, q := range got[1] {
+				if q.PlanChange {
+					t.Errorf("%#v flagged without a creation time", q)
 				}
 			}
 		}},
