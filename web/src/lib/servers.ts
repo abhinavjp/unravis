@@ -680,6 +680,13 @@ export function etaText(done = 0, total = 0, rate = 0): string {
   return Number.isFinite(minutes) ? 'about ' + Math.max(1, Math.ceil(minutes)) + ' min left' : '';
 }
 
+/** The ETA chip of a copy: the estimate once a speed is known, `estimating` while a running copy has none yet, otherwise nothing. */
+export function etaChipText(done = 0, total = 0, rate = 0, running = false, estimating = ''): string {
+  const eta = etaText(done, total, rate);
+  if (eta || !running) return eta;
+  return total > done && Number.isFinite(total - done) ? estimating : '';
+}
+
 export function activeFiles(progress?: JobProgress, planned: readonly PlanFile[] = []): ActiveFile[] {
   if (progress?.active) return progress.active.slice(0, 3);
   if (!progress?.file) return [];
