@@ -565,39 +565,15 @@ function Test-PreflightOwnerWords {
         }
     }
 
-    # Moved Must/owner-ask items for this rc need Owner-ack with a cmsg_ id
-    if ($TargetVersion -match 'rc\.(\d+)$' -and $BacklogFile -and (Test-Path -LiteralPath $BacklogFile -PathType Leaf)) {
-        $rcN = $Matches[1]
-        $lines = Get-Content -LiteralPath $BacklogFile
-        $cur = $null
-        $items = @()
-        foreach ($line in $lines) {
-            if ($line -match '^\s*- \[([ xX~])\] \*{0,2}([A-Z][A-Z0-9]*(?:-[0-9A-Za-z]+)+?)\*{0,2}(?=[\s:.)]|$)(.*)$') {
-                $cur = [pscustomobject]@{ Id = $Matches[2]; Body = $Matches[3] }
-                $items += $cur
-            } elseif ($cur -and $line -match '^\s+\S') {
-                $cur.Body += ' ' + $line.Trim()
-            } else {
-                $cur = $null
-            }
-        }
-        foreach ($it in $items) {
-            if ($it.Body -notmatch "Moved:[^\n]*\brc\.$rcN\b") { continue }
-            $tagBlock = if ($it.Body -match '^\s*\[([^\]]*)\]') { $Matches[1].ToLowerInvariant() } else { '' }
-            $isMandatory = ($tagBlock -match '\bmust\b') -or ($tagBlock -match 'owner ask')
-            if (-not $isMandatory) { continue }
-            if ($it.Body -notmatch 'Owner-ack:\s*[^\n]*\bcmsg_[A-Za-z0-9]+') {
-                $problems += "$($it.Id) moved in rc.$rcN (Must/owner ask) without Owner-ack cmsg_ id"
-            }
-        }
-    }
+    # Who may move an item between rcs is decided in ONE place, the "Release scope" gate
+    # (check-release-scope.mjs: standing delegation, blockers, drops). Do not repeat that rule here.
 
     if ($problems.Count -gt 0) {
         $detail = ($problems -join '; ')
         if ($detail.Length -gt 220) { $detail = $detail.Substring(0, 220) + '...' }
-        return New-GateResult 'Owner words' 'FAIL' $detail 'Add Owner-ack: cmsg_... (or Owner-Cite: cmsg_... for contract/prototype edits)'
+        return New-GateResult 'Owner words' 'FAIL' $detail 'Add Owner-Cite: cmsg_... for contract/prototype edits'
     }
-    return New-GateResult 'Owner words' 'OK' 'moved items and prototype/contract edits properly cited' ''
+    return New-GateResult 'Owner words' 'OK' 'prototype/contract edits properly cited' ''
 }
 
 function Test-PreflightPassphraseLogging {
