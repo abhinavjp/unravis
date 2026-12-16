@@ -189,9 +189,11 @@ if ($allowMerge -ne 'true') { Stop-Here 'This repository does not allow merge co
 
 # The web files are rebuilt on this PC (step 4b): Node must be the pinned version and git and npm must be there. Checked now, before
 # anything is created on GitHub, so a missing tool never leaves a half-made promotion.
-$nodeNow = ''
-try { $nodeNow = ((& node --version 2>$null) | Out-String).Trim() } catch { $nodeNow = '' }
-if ($nodeNow -ne "v$DistNodeVersion") { Stop-Here "Node $DistNodeVersion is needed to rebuild the web files for the promotion (found: '$nodeNow'). Install it (nvm, fnm, or the installer) and run again." }
+$pin = Use-PinnedNode $DistNodeVersion
+if (-not $pin.Ok) { Stop-Here $pin.Message }
+Write-Host $pin.Message -ForegroundColor Gray
+$goProblem = Get-GoForModuleProblem (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if ($goProblem) { Stop-Here $goProblem }
 foreach ($tool in 'git', 'npm') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Stop-Here "$tool is needed to rebuild the web files for the promotion and was not found." } }
 Write-Host "Web files: will be rebuilt with Node $DistNodeVersion and committed to the promote branch when they differ (docs/pipeline/dist-on-promotion.md)."
 # What's new check: note files that nobody turned into the release's entry yet. Read only; a missing folder is just "none waiting".
@@ -437,8 +439,11 @@ if ($cmp.behind -gt 0) {
 # rebuilt files gets no new commit. A failure here stops the promotion (nothing is merged; the branch is left for the next run).
 # The script's own output is shown as it comes and also read: it must end with DIST_COMMIT=none or DIST_COMMIT=<sha>. Without that line
 # (Node exited 0 without doing the work) the promotion stops here instead of opening a pull request that check-dist would fail.
-$distLines = @(& node (Join-Path $PSScriptRoot 'promote-dist.mjs') --repo $Repo --branch $branch --node-version $DistNodeVersion | ForEach-Object { Write-Host $_; $_ })
-$distExit = $LASTEXITCODE
+$dist = Invoke-BoundedProcess -Step 'web files rebuild' -FilePath (Join-Path $pin.Dir $(if ($IsWindows) { 'node.exe' } else { 'node' })) -Arguments @((Join-Path $PSScriptRoot 'promote-dist.mjs'), '--repo', $Repo, '--branch', $branch, '--node-version', $DistNodeVersion) -Echo
+if ($dist.StdErr.Trim()) { Write-Host $dist.StdErr.TrimEnd() }
+if ($dist.TimedOut) { Stop-Here "$($dist.Message) Nothing was merged; the branch $branch is reused." }
+$distLines = @($dist.StdOut -split "`r?`n")
+$distExit = $dist.ExitCode
 if ($distExit -ne 0) { Stop-Here "Rebuilding the web files for $branch failed (see above). Nothing was merged. Fix the cause and run again; the branch $branch is reused." }
 $distDone = @($distLines | Where-Object { "$_" -match '^DIST_COMMIT=(none|[0-9a-f]{40})\s*$' })
 if ($distDone.Count -ne 1) { Stop-Here "promote-dist.mjs did not report DIST_COMMIT=none or DIST_COMMIT=<sha>, so it is not known that the web files were rebuilt. Nothing was merged. Run it again, or ask for help; the branch $branch is reused." }

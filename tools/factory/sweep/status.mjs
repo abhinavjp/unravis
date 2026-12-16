@@ -83,6 +83,14 @@ export function buildStatus({ root, now = new Date(), ledgerEntries = [], usage 
       limitFlag: usage?.limitFlag ?? null,
       fiveHourPct: usage?.fiveHourPct ?? null,
       sevenDayPct: usage?.sevenDayPct ?? null,
+      freshness: usage?.freshness ?? 'unknown',
+      observedAt: usage?.observedAt ?? null,
+      source: usage?.source ?? null,
+      scope: usage?.scope ?? null,
+      fiveHourLane: usage?.fiveHourLane ?? null,
+      sevenDayLane: usage?.sevenDayLane ?? null,
+      lanes: usage?.lanes ?? null,
+      lastReading: usage?.lastReading ?? null,
     },
   };
 }
