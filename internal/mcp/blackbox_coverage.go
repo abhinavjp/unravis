@@ -25,9 +25,9 @@ const (
 	// count as host_metrics, so "was Redis recorded for this window" could not be answered.
 	bbTypeRedis         = "redis"
 	bbTypeMongo         = "mongo"
-	bbTypeIISLog        = "iis_log"
-	bbTypeQueue         = "queue"
-	bbTypeServices      = "services"
+	bbTypeIISLog        = coverage.TypeIISLog
+	bbTypeQueue         = coverage.TypeQueue
+	bbTypeServices      = coverage.TypeServices
 	bbTypeHostConfig    = "host_config"
 	bbTypePaths         = "paths"
 	bbTypeExtraCounters = "extra_counters"
@@ -35,33 +35,7 @@ const (
 
 // bbTypeOfGroup says which data type a series group belongs to.
 // facts, paths and extraCounters map to host_config, paths and extra_counters so they do not fall to host_metrics.
-func bbTypeOfGroup(group string) string {
-	switch group {
-	case "proc10", "procIO", "processes":
-		return bbTypeProcesses
-	case "events", "dumps":
-		return bbTypeEvents
-	case "sqlHost", "sqlDmv", "sqlLog":
-		return bbTypeSQL
-	case "redis":
-		return bbTypeRedis
-	case "mongo", "mongoOps":
-		return bbTypeMongo
-	case "iisLog":
-		return bbTypeIISLog
-	case "http":
-		return bbTypeQueue
-	case "services":
-		return bbTypeServices
-	case "facts":
-		return bbTypeHostConfig
-	case "paths":
-		return bbTypePaths
-	case "extraCounters":
-		return bbTypeExtraCounters
-	}
-	return bbTypeHost
-}
+func bbTypeOfGroup(group string) string { return coverage.TypeOfGroup(group) }
 
 // BlackboxCoverageType is the coverage of one data type of one Blackbox.
 type BlackboxCoverageType struct {
