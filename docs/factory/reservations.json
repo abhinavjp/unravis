@@ -31,6 +31,45 @@
       ],
       "reservedAt": "2026-12-16",
       "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-1-mcp-limits",
+      "executor": "external",
+      "items": [
+        "SWP-1125-1",
+        "SWP-1125-3"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-2-tray-glance",
+      "executor": "external",
+      "items": [
+        "SWP-1206-2"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-3-case-unlock",
+      "executor": "external",
+      "items": [
+        "BL-712"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-4-small-hardening",
+      "executor": "external",
+      "items": [
+        "BL-750",
+        "SWP-1206-5",
+        "BL-714"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
     }
   ]
 }

@@ -233,7 +233,7 @@ test('5. REPEATED DEFERRAL: two Moved: lines flagged REPEAT-DEFER and listed fir
   });
   try {
     const r = runNode(SCRIPTS.scopeStatus, ['--target', '5', '--now', '2026-12-15T00:00:00Z', '--json'], dir);
-    assert.equal(r.status, 1);
+    assert.equal(r.status, 0, r.stdout); // a repeat deferral is a flag, never an approval gate (SCHEDULING-AUTHORITY.md)
     const report = JSON.parse(r.stdout);
     assert.equal(report.counts['REPEAT-DEFER'], 1);
     assert.equal(report.items[0].id, 'BL-1002');
@@ -263,4 +263,19 @@ test('6. BLOCKER MOVED WITHOUT OWNER WORDS: blocker: true moved with only Owner-
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('7. ONE RULE: a Must moved under the standing delegation passes the scope gate, and pre-flight repeats no second rule', () => {
+  const dir = makeFixtureRepo({
+    backlog: `- [ ] **BL-1001** [Must, rc.6] Not a blocker; Moved: rc.5 -> rc.6; not ready for this cycle; Owner-Delegation: ${OWNER_DELEGATION_ID} and a note written after it\n`,
+    scope: { 'rc.5': { items: [], deferrals: [] } },
+  });
+  try {
+    const r = runNode(SCRIPTS.releaseScope, ['--target', '5', '--backlog', 'docs/BACKLOG.md', '--scope', 'docs/requirements/rc-scope.json'], dir);
+    assert.equal(r.status, 0, r.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const preflight = fs.readFileSync(path.join(ROOT, 'tools', 'release', 'Preflight-Release.ps1'), 'utf8');
+  assert.doesNotMatch(preflight, /without Owner-ack|notmatch 'Owner-ack/, 'move authority belongs to check-release-scope.mjs only');
 });
