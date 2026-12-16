@@ -71,7 +71,7 @@ func TestFID17KnownWordsAndTheLengthCapAreUnchanged(t *testing.T) {
 		t.Fatalf("32 words with the known ones in them = %q", pc.RecorderCapabilities)
 	}
 
-	// A recorder that cannot be asked still gives none.
+	// A recorder that reports no words at all still gives none.
 	st.Capabilities = nil
 	if pc = e.thisPC(); len(pc.RecorderCapabilities) != 0 {
 		t.Fatalf("a recorder with no words gave %q", pc.RecorderCapabilities)

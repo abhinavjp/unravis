@@ -58,3 +58,19 @@ change and passes with it; the known words, the sign-in facts and the length cap
 - The 32-word cap is unchanged: an answer with more than 32 words still gives no capabilities at all, exactly 32 is answered and filtered.
 - Not done: independent adversarial review, separate security review, full prepush, integration. No live recorder was contacted; the
   behaviour is proven against the in-memory recorder world and the real this-PC route only.
+
+## Reviews (2026-12-17)
+
+Two independent fresh-context reviews (adversarial and security) both said **accept**; see `review-adversarial.md` and
+`review-security.md`. No MUST finding. What was done with the SHOULDs:
+
+- **Unknown-only recorder now reads as "could not be asked"** (adversarial 5, security 6). Accepted: the app must not act on a word it
+  cannot name. The safety net is unchanged — `recordGate` in `internal/server/blackbox_record.go` still refuses a request that needs a
+  newer recorder with 409 `bbReasonTooOld`. A dedicated "the recorder could not be understood" state in the web would be a visible
+  screen change and needs nachi's prototype approval; it is **not** done here.
+- **Red evidence** (adversarial 6). `881ab9887` keeps the first red log; its third assertion was mis-specified (a 9-word list claimed to
+  be "more than 32"). The `red-server.log` at HEAD is a re-run of the final test file against the original code, which is the red that
+  matters for the change as it stands.
+- A test comment that said "cannot be asked" where the test reports no words was corrected.
+
+Left as noted, not changed: duplicates are preserved; `recorderReports` and the disks route keep reading raw words (exact-word checks).
