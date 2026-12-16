@@ -65,8 +65,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-16T22:49:27.785Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:02def25"
+          ],
+          "rev": "02def2568261a9abfeedb04cf11c05793071c5b8",
+          "at": "2026-12-16T23:00:19.157Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:02def25"
+          ],
+          "rev": "02def2568261a9abfeedb04cf11c05793071c5b8",
+          "at": "2026-12-16T23:00:33.791Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T23:00:33.791Z"
     },
     "review": {
       "status": "pending",
@@ -185,6 +208,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"bl1005-coverage-doors\",\"thread\":null,\"backlog\":[\"BL-1005\"]}"
+    },
+    {
+      "at": "2026-12-16T23:00:19.157Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T23:00:33.791Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
