@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-16T20:58:32.500Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:cbddb0b"
+          ],
+          "rev": "cbddb0b579425bb01f0629ca6262fd1ac32202ab",
+          "at": "2026-12-16T21:07:02.399Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cbddb0b"
+          ],
+          "rev": "cbddb0b579425bb01f0629ca6262fd1ac32202ab",
+          "at": "2026-12-16T21:07:11.845Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T21:07:11.845Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/uninstall-exe-retry\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-16T21:07:02.399Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T21:07:11.845Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
