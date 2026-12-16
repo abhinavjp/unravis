@@ -1210,7 +1210,7 @@ func doctorGrantName(c DoctorCheck) string {
 }
 
 // doctorDisabledSetting names the setting or self-latch that is off, for the checks state.FromDoctorCheck
-// suggests "disabled" for.
+// suggests the disabled state for.
 func doctorDisabledSetting(c DoctorCheck) string {
 	switch c.ID {
 	case CheckMongo:
