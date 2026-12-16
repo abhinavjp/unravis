@@ -1,0 +1,424 @@
+ok  	api-audit-explorer/internal/crashlog	2.686s
+ok  	api-audit-explorer/internal/bbsql	91.041s
+--- FAIL: TestCompositionFootprintGate (1.65s)
+    budget_composition_test.go:746: composition: 220 ticks, avg 4.701749ms/tick, max 46.9618ms/tick, 451 allocs/tick, 115670 bytes/tick
+    budget_composition_test.go:748: retained heap growth 19960 bytes (base 3074976, after 3094936); goroutines 2 -> 2
+    budget_composition_test.go:840: private bytes 264114176 exceed the budget 134217728
+    budget_composition_test.go:848: windows self-stat: heap 4625280 bytes, private 264114176 bytes, cpu 81.570% of one core over 1.0349055s => 3.837157ms CPU/tick
+fatal error: checkptr: misaligned pointer conversion
+
+goroutine 17008 gp=0xc0004443c0 m=62 mp=0xc0000d8008 [running]:
+runtime.throw({0x1413b0e88?, 0xc000754724?})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/panic.go:1245 +0x4d fp=0xc0007546b8 sp=0xc000754688 pc=0x14008cd2d
+runtime.checkptrAlignment(0x0?, 0x4b66ec70?, 0x3000000000?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/checkptr.go:20 +0x6c fp=0xc0007546d8 sp=0xc0007546b8 pc=0x14001a32c
+api-audit-explorer/internal/blackbox.enumServiceProcs()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/resolve_map_windows.go:126 +0x365 fp=0xc0007648b8 sp=0xc0007546d8 pc=0x140ac8605
+api-audit-explorer/internal/blackbox.(*Resolver).refreshSvcLocked(0xc0006aa360, {0xc000246000, 0x183, 0x238?}, {0xc0006c1300, 0x183, 0x183}, {0xc2c0db45b18a2740, 0xfc06d1045, 0x142024960}, ...)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/resolve_map.go:375 +0x3c8 fp=0xc000764e70 sp=0xc0007648b8 pc=0x140ac42e8
+api-audit-explorer/internal/blackbox.(*Resolver).resolveLocked(0xc0006aa360, {0xc0000d2640, 0x2, 0x2}, {0xf?, 0x0?, 0x142024960?}, 0x0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/resolve_map.go:204 +0x965 fp=0xc000765090 sp=0xc000764e70 pc=0x140ac1c05
+api-audit-explorer/internal/blackbox.(*Resolver).resolveTick(0xc0006aa360, {0xc0000d2640, 0x2, 0x2}, {0x4?, 0xc00067b658?, 0x142024960?})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/resolve_map.go:164 +0x132 fp=0xc000765250 sp=0xc000765090 pc=0x140ac0cb2
+api-audit-explorer/internal/blackbox.RunHost({_, _}, {{{0x14135c597, 0x3}, {0xc0006fc480, 0x60}, 0xf, 0x7, 0x4000000000000000, 0xa, ...}, ...})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/host.go:143 +0x1685 fp=0xc000765bf0 sp=0xc000765250 pc=0x140a5fac5
+api-audit-explorer/internal/blackbox.(*hostRig).start.func1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/host_test.go:160 +0x11a fp=0xc000765fe0 sp=0xc000765bf0 pc=0x1410732fa
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000765fe8 sp=0xc000765fe0 pc=0x140094481
+created by api-audit-explorer/internal/blackbox.(*hostRig).start in goroutine 17007
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/host_test.go:160 +0x22d
+
+goroutine 1 gp=0xc0000ba000 m=nil [chan receive]:
+runtime.gopark(0x18?, 0xc0000d8008?, 0x38?, 0xa1?, 0xc000787650?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0007875e8 sp=0xc0007875c8 pc=0x14008ce6a
+runtime.chanrecv(0xc000870500, 0xc0007876ce, 0x1)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/chan.go:667 +0x44f fp=0xc000787660 sp=0xc0007875e8 pc=0x140019b0f
+runtime.chanrecv1(0x4dfd0bb7d4?, 0x141eec280?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/chan.go:509 +0x12 fp=0xc000787688 sp=0xc000787660 pc=0x140019692
+testing.(*T).Run(0xc000234000, {0x1413bd73e, 0x2c}, 0x141fd9768)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2268 +0xb56 fp=0xc0007877d0 sp=0xc000787688 pc=0x1401d3c76
+testing.runTests.func1(0xc000234000)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2744 +0x85 fp=0xc000787820 sp=0xc0007877d0 pc=0x1401de1e5
+testing.tRunner(0xc000234000, 0xc000781a00)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2195 +0x1cb fp=0xc0007878e0 sp=0xc000787820 pc=0x1401d30ab
+testing.runTests({0x1413749e9, 0x12}, {0x1413a6448, 0x24}, 0xc00000a018, {0x14134a788, 0x700, 0x700}, {0xc2c0dbcacef9d93c, 0x8bb7235441, ...})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2742 +0x9f8 fp=0xc000787a30 sp=0xc0007878e0 pc=0x1401d79b8
+testing.(*M).Run(0xc000586640)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2602 +0xf45 fp=0xc000787db0 sp=0xc000787a30 pc=0x1401d5585
+api-audit-explorer/internal/blackbox.TestMain(0xc000586640)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/crash_test.go:37 +0x75 fp=0xc000787dd0 sp=0xc000787db0 pc=0x140c35095
+main.main()
+	_testmain.go:3660 +0x172 fp=0xc000787eb8 sp=0xc000787dd0 pc=0x1411b4c32
+runtime.main()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:302 +0x3fb fp=0xc000787fe0 sp=0xc000787eb8 pc=0x140052bfb
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000787fe8 sp=0xc000787fe0 pc=0x140094481
+
+goroutine 2 gp=0xc0000ba780 m=nil [force gc (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0000bdfa8 sp=0xc0000bdf88 pc=0x14008ce6a
+runtime.goparkunlock(...)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:480
+runtime.forcegchelper()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:387 +0xb8 fp=0xc0000bdfe0 sp=0xc0000bdfa8 pc=0x140052e98
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0000bdfe8 sp=0xc0000bdfe0 pc=0x140094481
+created by runtime.init.7 in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:375 +0x1a
+
+goroutine 3 gp=0xc0000bab40 m=nil [GC sweep wait]:
+runtime.gopark(0x142023601?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0000bff88 sp=0xc0000bff68 pc=0x14008ce6a
+runtime.goparkunlock(...)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:480
+runtime.bgsweep(0xc000046080)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgcsweep.go:324 +0x151 fp=0xc0000bffc8 sp=0xc0000bff88 pc=0x1400398d1
+runtime.gcenable.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:214 +0x17 fp=0xc0000bffe0 sp=0xc0000bffc8 pc=0x1400821f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0000bffe8 sp=0xc0000bffe0 pc=0x140094481
+created by runtime.gcenable in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:214 +0x66
+
+goroutine 4 gp=0xc0000bad20 m=nil [GC scavenge wait]:
+runtime.gopark(0x42b9a4?, 0x3a4d51?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0000cff78 sp=0xc0000cff58 pc=0x14008ce6a
+runtime.goparkunlock(...)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:480
+runtime.(*scavengerState).park(0x1420249e0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgcscavenge.go:425 +0x49 fp=0xc0000cffa8 sp=0xc0000cff78 pc=0x1400373c9
+runtime.bgscavenge(0xc000046080)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgcscavenge.go:658 +0x59 fp=0xc0000cffc8 sp=0xc0000cffa8 pc=0x140037939
+runtime.gcenable.gowrap2()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:215 +0x17 fp=0xc0000cffe0 sp=0xc0000cffc8 pc=0x1400821b7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0000cffe8 sp=0xc0000cffe0 pc=0x140094481
+created by runtime.gcenable in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:215 +0xa5
+
+goroutine 18 gp=0xc0001081e0 m=nil [GOMAXPROCS updater (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0000cbf88 sp=0xc0000cbf68 pc=0x14008ce6a
+runtime.goparkunlock(...)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:480
+runtime.updateMaxProcsGoroutine()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:7146 +0xe7 fp=0xc0000cbfe0 sp=0xc0000cbf88 pc=0x140060327
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0000cbfe8 sp=0xc0000cbfe0 pc=0x140094481
+created by runtime.defaultGOMAXPROCSUpdateEnable in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:7134 +0x37
+
+goroutine 19 gp=0xc0001085a0 m=nil [finalizer wait]:
+runtime.gopark(0x0?, 0x141fdbc50?, 0x80?, 0x2?, 0x1000000010?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0000cde20 sp=0xc0000cde00 pc=0x14008ce6a
+runtime.runFinalizers()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mfinal.go:210 +0x145 fp=0xc0000cdfe0 sp=0xc0000cde20 pc=0x14002a825
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0000cdfe8 sp=0xc0000cdfe0 pc=0x140094481
+created by runtime.createfing in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mfinal.go:172 +0x3d
+
+goroutine 20 gp=0xc000108780 m=nil [cleanup wait]:
+runtime.gopark(0x49d38800?, 0xc0000c1f58?, 0x55?, 0xf2?, 0x49d38800?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0000c1f30 sp=0xc0000c1f10 pc=0x14008ce6a
+runtime.goparkunlock(...)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:480
+runtime.(*cleanupQueue).dequeue(0x142024e40)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mcleanup.go:522 +0xd3 fp=0xc0000c1f68 sp=0xc0000c1f30 pc=0x140026c33
+runtime.runCleanups()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mcleanup.go:718 +0x45 fp=0xc0000c1fe0 sp=0xc0000c1f68 pc=0x1400272a5
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0000c1fe8 sp=0xc0000c1fe0 pc=0x140094481
+created by runtime.(*cleanupQueue).createGs in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mcleanup.go:672 +0xa5
+
+goroutine 5 gp=0xc0000bb680 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0000d1f40 sp=0xc0000d1f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc0000d1fc8 sp=0xc0000d1f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc0000d1fe0 sp=0xc0000d1fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0000d1fe8 sp=0xc0000d1fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 34 gp=0xc000484000 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc00048bf40 sp=0xc00048bf20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc00048bfc8 sp=0xc00048bf40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc00048bfe0 sp=0xc00048bfc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc00048bfe8 sp=0xc00048bfe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 21 gp=0xc000108960 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000487f40 sp=0xc000487f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc000487fc8 sp=0xc000487f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc000487fe0 sp=0xc000487fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000487fe8 sp=0xc000487fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 35 gp=0xc0004841e0 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc00048df40 sp=0xc00048df20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc00048dfc8 sp=0xc00048df40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc00048dfe0 sp=0xc00048dfc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc00048dfe8 sp=0xc00048dfe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 22 gp=0xc000108b40 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000489f40 sp=0xc000489f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc000489fc8 sp=0xc000489f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc000489fe0 sp=0xc000489fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000489fe8 sp=0xc000489fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 6 gp=0xc0000bb860 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000441f40 sp=0xc000441f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc000441fc8 sp=0xc000441f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc000441fe0 sp=0xc000441fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000441fe8 sp=0xc000441fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 7 gp=0xc0000bba40 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000443f40 sp=0xc000443f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc000443fc8 sp=0xc000443f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc000443fe0 sp=0xc000443fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000443fe8 sp=0xc000443fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 8 gp=0xc0000bbc20 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc00043df40 sp=0xc00043df20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc00043dfc8 sp=0xc00043df40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc00043dfe0 sp=0xc00043dfc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc00043dfe8 sp=0xc00043dfe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 36 gp=0xc0004843c0 m=nil [GC worker (idle), 1 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000493f40 sp=0xc000493f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc000493fc8 sp=0xc000493f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc000493fe0 sp=0xc000493fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000493fe8 sp=0xc000493fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 23 gp=0xc000108f00 m=nil [GC worker (idle)]:
+runtime.gopark(0x142070480?, 0x1?, 0x60?, 0x3?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc00048ff40 sp=0xc00048ff20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc00048ffc8 sp=0xc00048ff40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc00048ffe0 sp=0xc00048ffc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc00048ffe8 sp=0xc00048ffe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 24 gp=0xc0001090e0 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76ac98a83c?, 0xc0001c6e00?, 0x1c?, 0xa?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000491f40 sp=0xc000491f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc000491fc8 sp=0xc000491f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc000491fe0 sp=0xc000491fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000491fe8 sp=0xc000491fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 25 gp=0xc0001092c0 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d50d14c4?, 0x1?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0001f7f40 sp=0xc0001f7f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc0001f7fc8 sp=0xc0001f7f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc0001f7fe0 sp=0xc0001f7fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0001f7fe8 sp=0xc0001f7fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 50 gp=0xc000504000 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d504dc14?, 0x1?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0001f3f40 sp=0xc0001f3f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc0001f3fc8 sp=0xc0001f3f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc0001f3fe0 sp=0xc0001f3fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0001f3fe8 sp=0xc0001f3fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 26 gp=0xc0001094a0 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d504dc14?, 0x3?, 0xb0?, 0xca?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0001f9f40 sp=0xc0001f9f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc0001f9fc8 sp=0xc0001f9f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc0001f9fe0 sp=0xc0001f9fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0001f9fe8 sp=0xc0001f9fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 9 gp=0xc000444000 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d504dc14?, 0x1?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc00043ff40 sp=0xc00043ff20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc00043ffc8 sp=0xc00043ff40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc00043ffe0 sp=0xc00043ffc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc00043ffe8 sp=0xc00043ffe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 37 gp=0xc0004845a0 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d504dc14?, 0x1?, 0x84?, 0x52?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000495f40 sp=0xc000495f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc000495fc8 sp=0xc000495f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc000495fe0 sp=0xc000495fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000495fe8 sp=0xc000495fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 38 gp=0xc000484780 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d504dc14?, 0x3?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc00049df40 sp=0xc00049df20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc00049dfc8 sp=0xc00049df40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc00049dfe0 sp=0xc00049dfc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc00049dfe8 sp=0xc00049dfe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 39 gp=0xc000484960 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d504dc14?, 0x1?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc00049ff40 sp=0xc00049ff20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc00049ffc8 sp=0xc00049ff40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc00049ffe0 sp=0xc00049ffc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc00049ffe8 sp=0xc00049ffe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 27 gp=0xc000109680 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d50d14c4?, 0x1?, 0xb0?, 0xca?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000499f40 sp=0xc000499f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc000499fc8 sp=0xc000499f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc000499fe0 sp=0xc000499fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000499fe8 sp=0xc000499fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 40 gp=0xc000484b40 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d504dc14?, 0x1?, 0x28?, 0x83?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0004a5f40 sp=0xc0004a5f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc0004a5fc8 sp=0xc0004a5f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc0004a5fe0 sp=0xc0004a5fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0004a5fe8 sp=0xc0004a5fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 28 gp=0xc000109860 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e76d504dc14?, 0x1?, 0x28?, 0x83?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc00049bf40 sp=0xc00049bf20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc00049bfc8 sp=0xc00049bf40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc00049bfe0 sp=0xc00049bfc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc00049bfe8 sp=0xc00049bfe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 10 gp=0xc0004441e0 m=nil [GC worker (idle)]:
+runtime.gopark(0x1e75a3cc7dec?, 0x1?, 0x0?, 0x0?, 0x0?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc0004a1f40 sp=0xc0004a1f20 pc=0x14008ce6a
+runtime.gcBgMarkWorker(0xc0000421c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1807 +0xeb fp=0xc0004a1fc8 sp=0xc0004a1f40 pc=0x14002dd2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0x17 fp=0xc0004a1fe0 sp=0xc0004a1fc8 pc=0x1400826f7
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc0004a1fe8 sp=0xc0004a1fe0 pc=0x140094481
+created by runtime.gcBgMarkStartWorkers in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 17007 gp=0xc00031af00 m=nil [select]:
+runtime.gopark(0xc000059e90?, 0x2?, 0x8?, 0x80?, 0xc000059aac?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/proc.go:474 +0xca fp=0xc000059768 sp=0xc000059748 pc=0x14008ce6a
+runtime.selectgo(0xc000059e90, 0xc000059aa8, 0xc0006fc480?, 0x0, 0xf?, 0x1)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/select.go:351 +0xb97 fp=0xc0000598c8 sp=0xc000059768 pc=0x140065e77
+api-audit-explorer/internal/blackbox.TestRunHostWithSelectedTargetsRecordsCleanly(0xc000002200)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/host_test.go:379 +0x5fc fp=0xc000059ef0 sp=0xc0000598c8 pc=0x140d06bfc
+testing.tRunner(0xc000002200, 0x141fd9768)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2195 +0x1cb fp=0xc000059fb0 sp=0xc000059ef0 pc=0x1401d30ab
+testing.(*T).Run.gowrap1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2260 +0x39 fp=0xc000059fe0 sp=0xc000059fb0 pc=0x1401ddb19
+runtime.goexit({})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0xc000059fe8 sp=0xc000059fe0 pc=0x140094481
+created by testing.(*T).Run in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2260 +0xb2b
+FAIL	api-audit-explorer/internal/blackbox	68.334s
+usage: unravis-blackbox doctor [--json] [--only id1,id2]
+unknown doctor check id "not-a-check"
+--- FAIL: TestSQLCrashReportReachableFromLocalCLI (0.07s)
+    sqlcrash_test.go:21: local CLI lost crash report: 0 {"grantScript":"-- Run in SSMS as an admin. The Blackbox never runs this for you.\n-- Safe to run again: the login is only created when it is missing, and a repeat GRANT changes nothing.\nIF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'NT SERVICE\\UnravisBlackboxSql')\n    CREATE LOGIN [NT SERVICE\\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;\nGRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\\UnravisBlackboxSql];\n-- SQL Server 2019 and older: use VIEW SERVER STATE instead.\nGRANT VIEW ANY DATABASE TO [NT SERVICE\\UnravisBlackboxSql];\n-- VIEW ANY DATABASE is what makes the per-database file statistics (BL-119)\n-- answer for every database instead of only the ones this login can already\n-- see. It is a visibility right, not a data right: it names no database to\n-- anyone and the Blackbox reads counts and ids only. It is inside the C8\n-- ceiling, which proves only that the login holds no more SERVER-LEVEL\n-- rights: the ceiling queries read the effective server rights from\n-- sys.fn_my_permissions(NULL, N'SERVER') and the fixed server-role flags,\n-- so a login with more server rights is refused at every connect and no\n-- sample runs on an unproven connection. DATABASE-LEVEL rights are OUTSIDE\n-- that server-scope proof: db_owner of one database, for example, passes it\n-- unchanged. The per-database ceiling check is DEFERRED TO THE OWNER - it\n-- needs a new allowlisted statement and a live SQL Server. Nothing here\n-- checks it.","ok":true,"sql":{"state":"needs-grant","say":"The SQL service is installed and stopped. Run the grant in SSMS, then enable-sql.","next":"enable-sql","showGrant":true,"service":"stopped","runner":{"enabled":false,"state":"off","failures":0}}}
+         
+FAIL
+FAIL	api-audit-explorer/cmd/unravis-blackbox	58.234s
+FAIL
+race exit=1

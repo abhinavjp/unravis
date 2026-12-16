@@ -25,8 +25,8 @@ func TestSQLDiskBounds(t *testing.T) {
 	if keepHours != 168 {
 		t.Errorf("retention = %d hours, want 7 days in hours", keepHours)
 	}
-	if want := int64((2 << 30) / sqlBudgetShare); maxBytes != want {
-		t.Errorf("byte cap = %d, want %d (maxGB / %d)", maxBytes, want, sqlBudgetShare)
+	if share := int64((2 << 30) / sqlBudgetShare); maxBytes+blackbox.SQLCrashBudget(share) != share {
+		t.Errorf("sample cap plus crash reserve = %d, want %d (maxGB / %d)", maxBytes+blackbox.SQLCrashBudget(share), share, sqlBudgetShare)
 	}
 
 	// The smallest settings the validator accepts must still bound the folder.

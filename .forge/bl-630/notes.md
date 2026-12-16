@@ -34,3 +34,41 @@ CGO_ENABLED=1 go test -race -count=1 ./internal/crashlog ./internal/bbsql ./inte
 bash tools/ci/prepush.sh
 ```
 Evidence and final limitations will be appended here, never in dispatcher state or backlog.
+
+## Checkpoint state (2026-12-17, coordinator)
+
+The delegated agent stopped before finishing. Its uncommitted work is committed here as a checkpoint, **not** as a finished item.
+
+What exists and is verified in this worktree (Go 1.27.5, Windows 10.0.26300, `CGO_ENABLED=1`):
+
+- `go build ./...` and `go vet ./internal/crashlog ./internal/bbsql ./internal/blackbox ./cmd/unravis-blackbox` are clean.
+- `go test -count=1` is green for `internal/crashlog`, `internal/bbsql` and `internal/blackbox`
+  (`.forge/bl-630/review-tests.log`).
+- **One test fails, in both the plain and the race run**: `cmd/unravis-blackbox.TestSQLCrashReportReachableFromLocalCLI`
+  ("local CLI lost crash report"). The red log from before the implementation shows the same failure, so the local CLI door was never
+  finished. This must be diagnosed and fixed (or the test corrected with evidence) before the item can be called implemented.
+- The changed and new Go files were **not gofmt-clean** (single-space indentation); they are formatted in this checkpoint and the
+  package still builds.
+
+Missing against the plan in this packet:
+
+1. The Windows security tests the plan promises: private ACL on the crash folder and files, reparse/junction rejection, hardlink
+   rejection, untrusted-owner adoption refusal (`SecureSQLCrashDir`, `SecureSQLCrashFile`, `knownSQLCrashFile` are currently untested).
+2. The subprocess panic/restart tests: `runSQLServiceLoopWith` and its `sqlLoopHooks` seams exist but **no test uses them**.
+3. Persistent footprint assertions (count/bytes of finished, reported and pending files inside the reserved budget).
+4. Operator documentation. No `docs/user` page and no `docs/whatsnew` fragment: the report is local-only (`SQLStatus.CrashReport` is
+   `json:"-"`, so the fixed HTTP `/status` and the app page are unchanged). A new in-app Help page would be a visible screen change and
+   needs nachi's prototype approval; the honest note for the pull request is "no visible change".
+5. Independent adversarial review and separate security review; full prepush; integration.
+
+Points a reviewer must weigh (found while reading, not yet judged):
+
+- `runSQLServiceLoopWith` passes `Grace: -time.Nanosecond` to `crashlog.Start`; `internal/crashlog` documents a negative grace as
+  "no grace (tests)". The comment in the code argues SCM restarts only after the previous process exited. Is skipping the pending-file
+  grace safe when a second copy could be running?
+- `readSQLStatus` now also parses `slowReads` and `lastSlowAt`; before this change those keys were unknown to a
+  `DisallowUnknownFields` parser, so a status file carrying them was blanked to "off". That is a behaviour change beyond the crash
+  report and needs its own test.
+- `ReadSQLStatusFacts` prefers the local status file's crash report over the sidecar's; `SQLPublisher` gained dormant fields and has no
+  production caller.
+- `sqlDiskBounds` now subtracts `blackbox.SQLCrashBudget(share)` from the sample share; `SQLCrashBudget` is `min(50 MiB, share/4)`.

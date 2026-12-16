@@ -90,6 +90,8 @@ type SQLStatus struct {
 	// Note is the fixed rights warning (a bbsql.RightsWarning sentence) while the login is wider than the recorder needs; recording
 	// goes on. Read for `sql-status` and `status` only, like Reason, and kept only when it is one of the fixed sentences.
 	Note string `json:"-"`
+	// LOCAL diagnostic only: never part of fixed public HTTP /status.
+	CrashReport *bbsql.CrashReport `json:"-"`
 }
 
 // ServerOptions wire the status server.
@@ -339,6 +341,9 @@ const sqlStatusMaxBytes = 4096
 func readSQLStatus(folder string, now time.Time) SQLStatus {
 	off := SQLStatus{State: "off"}
 	path := filepath.Join(SQLDataDir(folder), "status.json")
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+		return off
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return off
@@ -358,14 +363,17 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	// Pointer fields make a MISSING required field detectable; json.Unmarshal
 	// into the value struct would silently default it.
 	var p struct {
-		Enabled  *bool      `json:"enabled"`
-		State    *string    `json:"state"`
-		LastOK   *time.Time `json:"lastOK"`
-		Failures *int       `json:"failures"`
-		Reason   *string    `json:"reason"` // BL-811, optional; an old file has none
-		Code     *string    `json:"code"`
-		FailedAt *time.Time `json:"failedAt"`
-		Note     *string    `json:"note"` // optional: rights warning, additive
+		Enabled     *bool              `json:"enabled"`
+		State       *string            `json:"state"`
+		LastOK      *time.Time         `json:"lastOK"`
+		Failures    *int               `json:"failures"`
+		Reason      *string            `json:"reason"` // BL-811, optional; an old file has none
+		Code        *string            `json:"code"`
+		FailedAt    *time.Time         `json:"failedAt"`
+		Note        *string            `json:"note"` // optional: rights warning, additive
+		SlowReads   *int               `json:"slowReads"`
+		LastSlowAt  *time.Time         `json:"lastSlowAt"`
+		CrashReport *bbsql.CrashReport `json:"crashReport"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -380,7 +388,16 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	if p.Enabled == nil || p.State == nil || p.Failures == nil {
 		return off
 	}
-	st := SQLStatus{Enabled: *p.Enabled, State: *p.State, LastOK: p.LastOK, Failures: *p.Failures}
+	if !bbsql.ValidCrashReport(p.CrashReport, now) {
+		return off
+	}
+	if p.SlowReads != nil && *p.SlowReads < 0 {
+		return off
+	}
+	if p.LastSlowAt != nil && (p.LastSlowAt.IsZero() || p.LastSlowAt.After(now.Add(time.Minute))) {
+		return off
+	}
+	st := SQLStatus{Enabled: *p.Enabled, State: *p.State, LastOK: p.LastOK, Failures: *p.Failures, CrashReport: p.CrashReport}
 	if st.Failures < 0 {
 		return off
 	}

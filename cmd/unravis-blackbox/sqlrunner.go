@@ -21,6 +21,9 @@ import (
 	"context"
 	"os"
 	"slices"
+	"time"
+
+	"api-audit-explorer/internal/crashlog"
 
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
@@ -57,6 +60,19 @@ const sqlBudgetShare = blackbox.SQLBudgetShare
 // only points it at the locked folder, the owner's trust anchors and the
 // owner's disk bounds (C13).
 func runSQLServiceLoop(ctx context.Context, o sqlRunOptions) error {
+	return runSQLServiceLoopWith(ctx, o, sqlLoopHooks{})
+}
+
+// Per-call seams keep panic/restart tests on the real wiring, without a SQL
+// server, a service install, process-global mocks or timing-based ordering.
+type sqlLoopHooks struct {
+	checkFolder     func(string) error
+	crashOptions    *crashlog.Options
+	configureRunner func(*bbsql.Runner)
+	runRunner       func(context.Context, *bbsql.Runner) error
+}
+
+func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHooks) error {
 	// install-sql sets the folder's ACL; this process only creates it - and
 	// then proves the ACL before writing anything into it.
 	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
@@ -66,7 +82,11 @@ func runSQLServiceLoop(ctx context.Context, o sqlRunOptions) error {
 	if log == nil {
 		log = func(string, ...any) {}
 	}
-	if err := bbsql.CheckFolderAccess(o.Dir); err != nil {
+	checkFolder := hooks.checkFolder
+	if checkFolder == nil {
+		checkFolder = bbsql.CheckFolderAccess
+	}
+	if err := checkFolder(o.Dir); err != nil {
 		// The samples are wait types, counts and database ids, but ids of real
 		// databases in a real shop are business data: a folder the operator
 		// repointed without re-running install-sql can inherit rights that let
@@ -76,6 +96,33 @@ func runSQLServiceLoop(ctx context.Context, o sqlRunOptions) error {
 		// the fixed code is what reaches the event log - never a path.
 		log("sql: " + bbsql.CodeFolder)
 		return err
+	}
+	// SCM owns this singleton process: the previous process has exited before
+	// a restart, so no grace wait delays its report until another start.
+	opts := crashlog.Options{Dir: blackbox.CrashDir(o.Dir), Grace: -time.Nanosecond,
+		MaxBytes:  blackbox.SQLCrashBudget(o.Config.MaxBytes() / sqlBudgetShare),
+		SecureDir: blackbox.SecureSQLCrashDir, SecureFile: blackbox.SecureSQLCrashFile}
+	if hooks.crashOptions != nil {
+		opts = *hooks.crashOptions
+		opts.Dir = blackbox.CrashDir(o.Dir)
+	}
+	capture, captureErr := crashlog.Start(opts)
+	defer capture.CloseUnlessPanic()
+	if captureErr != nil {
+		log("sql: Could not complete crash capture preparation.")
+	}
+	r := bbsql.NewRunner(o.Dir, bbsql.ConnConfig{})
+	r.Log = log
+	if hooks.configureRunner != nil {
+		hooks.configureRunner(r)
+	}
+	if capture != nil {
+		files, err := crashlog.Unreported(opts.Dir)
+		if err != nil {
+			log("sql: Could not read previous crash reports.")
+		} else if err := r.ReportCrashes(files); err != nil {
+			log("sql: Could not store the previous crash report; it will be retried.")
+		}
 	}
 	// Query text that was kept while it was on is deleted at start once it is off (names matched exactly, links never followed). It runs
 	// before the login is read, so a login that cannot be read never keeps old text on disk. A failure is not fatal and logs nothing.
@@ -87,12 +134,14 @@ func runSQLServiceLoop(ctx context.Context, o sqlRunOptions) error {
 		log("sql: " + bbsql.CodeLoginUnreadable) // the fixed code only, never a path or the login
 		return err
 	}
-	r := bbsql.NewRunner(o.Dir, conn)
+	r.Conn = conn
 	r.EnabledExtras = sqlEnabledExtras(o.Config)
 	r.QueryTextMaxChars = sqlQueryTextChars(o.Config)
 	r.MinFreePercent, r.KeepHours, r.MaxBytes = sqlDiskBounds(o.Config)
 	r.FreePercent = sqlFreePercent
-	r.Log = log
+	if hooks.runRunner != nil {
+		return hooks.runRunner(ctx, r)
+	}
 	return r.Run(ctx)
 }
 
@@ -102,7 +151,8 @@ func runSQLServiceLoop(ctx context.Context, o sqlRunOptions) error {
 // validation already refuses zero and out-of-range values here, so there is no
 // "housekeeping off" state to defend against.
 func sqlDiskBounds(c blackbox.Config) (minFreePercent int, keepHours int, maxBytes int64) {
-	return c.MinFreePercent, c.KeepDays * 24, c.MaxBytes() / sqlBudgetShare
+	share := c.MaxBytes() / sqlBudgetShare
+	return c.MinFreePercent, c.KeepDays * 24, share - blackbox.SQLCrashBudget(share)
 }
 
 // sqlFreePercent reads the free space of the volume holding the sample folder.
