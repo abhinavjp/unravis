@@ -4,7 +4,9 @@ An `rc.N` tag on a backlog item is a promise. `tools/release/check-release-scope
 
 **Merged** means the item is ticked `[x]` or carries `Merged: <PR or rc>` (built, waiting for the owner's live check).
 
-**Moved** means: change the tag to a later `rc.K` (K > N) and add `Moved: rc.M -> rc.K; <reason of at least 10 characters>`. A Must or an owner ask also needs `Owner-ack: YYYY-MM-DD` (only the owner may descope what he asked for). A dropped item `[~]` needs `Dropped: <reason>`. The gate compares with the backlog at the newest release tag, so a silent retag, a deleted item or a silent drop is an error, not a quiet change.
+**Moved** means: change the tag to a later `rc.K` (K > N) and add `Moved: rc.M -> rc.K; <reason of at least 10 characters>`. A Must or an owner ask also needs `Owner-ack: YYYY-MM-DD` (only the owner may descope what he asked for) or `Owner-Delegation: cmsg_0154i2a1DFEjyop1DCimMhQM1odxLWgC1WBjGmf9zjNvP1` for non-blocker moves (any other id is an error). A dropped item `[~]` needs `Dropped: <reason>`. The gate compares with the backlog at the newest release tag, so a silent retag, a deleted item or a silent drop is an error, not a quiet change.
+
+- **Owner-Delegation limits:** Blockers (`"blocker": true` in `rc-scope.json` or `Blocker: true` in `docs/BACKLOG.md`) may only be moved with `Owner-ack: YYYY-MM-DD (cmsg_...)` from nachi; `Owner-Delegation:` alone fails. A second `Moved:` under `Owner-Delegation:` is accepted with a `REPEAT-DEFER` warning; a third `Moved:` is an error (nachi must move it again).
 
 Triage help: `node tools/release/check-release-scope.mjs --target 91 --git-evidence --evidence-ref origin/develop` adds how many commits mention each item (0 means it was never started).
 
