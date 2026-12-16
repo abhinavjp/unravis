@@ -1053,6 +1053,10 @@
     "blackbox",
     "blackbox-charts"
    ],
+   "bb-charts-httpqueue.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
