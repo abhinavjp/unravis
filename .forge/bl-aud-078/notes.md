@@ -32,6 +32,19 @@ Build what it shows on real data; raise docs/requirements/screens.json minPct on
 ## Contracts
 No route, CLI verb, MCP tool, state format or secretscrub change. Words only, on existing data.
 
+## Parity
+no: wording only on existing data (the check, the this-PC scan and the list are already reachable through the CLI, MCP and Code mode); no new capability.
+
 ## Tests
-- web/tests/blackbox.check.prototype078.test.cjs (red without the change: 0 pass 4 fail; green: 4 pass).
+- web/tests/blackbox.check.prototype078.test.cjs (first build, red without the change: 1 pass, 3 fail; test 3 guards the unchanged close label, so it passes either way.
+  After the review fixes: 5 tests; red without the fixes 3 pass, 2 fail (tests 2 and 5), and test 4 fails without the duplicate-line guard; green 5 pass).
 - tools/e2e/specs/bl-aud-078-blackbox-check.spec.ts (written, not run: no browser here).
+
+## Review fixes (package 2 review)
+- Not set up on a This PC row no longer says "No connection details are saved for this source.": SQL says the recorder's SQL
+  service is not set up on this PC, Redis says the recorder on this PC reports no Redis server (chkNotSetDone). When the server
+  answered not_set_up, its own reason shows with "No connection was tried." instead of the prototype lines. New wording is
+  listed for nachi (the prototype has only the no-saved-details lines).
+- The not-set-up answer showed two What was checked blocks; the bottom block is hidden while the not-set-up one shows.
+- "No recorder is installed here" is hidden while the scan note "This PC has no Blackbox..." already says the same.
+- Spec: removed the patch of a field the this-PC answer does not have (sqlInstalled); added a scan test for the single line.

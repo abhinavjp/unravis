@@ -4,7 +4,7 @@
   import { checks } from '../../lib/blackboxCheck.svelte';
   import { checkKey, isLocked, plainSentence, seconds, secondsUsed, stateOf } from '../../lib/blackboxCheck';
   import {
-    CHK_DEST, CHK_DONE, CHK_DONE_BY_REASON, CHK_DONE_SQL_THIS_PC, CHK_GLYPH, CHK_KIND, CHK_LABEL, CHK_STATE_WORD, CHK_TEXT, CHK_TONE,
+    CHK_DEST, CHK_DONE, CHK_DONE_BY_REASON, chkNotSetDone, CHK_DONE_SQL_THIS_PC, CHK_GLYPH, CHK_KIND, CHK_LABEL, CHK_STATE_WORD, CHK_TEXT, CHK_TONE,
     chkAdminNote, chkFix, chkHelpFoot, type CheckKind
   } from '../../lib/copy/blackboxCheckCopy';
   import { shownTime } from '../../lib/blackbox';
@@ -35,6 +35,8 @@
     server?: string;
     /** SQL Server on this PC asks the recorder's own login, so "What was checked" says so. */
     sqlThisPc?: boolean;
+    /** The row is the This PC Blackbox: its sources are set up by the recorder, not by a saved connection. */
+    thisPcRow?: boolean;
     /** The script the server admin runs, when the app has one for this source. */
     fixText?: () => string;
     /** Setup only: puts the cursor in the step's password box. */
@@ -47,7 +49,7 @@
     onEdit?: (opener: HTMLElement) => void;
     children?: Snippet;
   }
-  let { scope, kind, set, addr = '', body, setup = false, intro = '', server = '', sqlThisPc = false, fixText, focusPassword, onSetIt, notSetFix, onEdit, children }: Props = $props();
+  let { scope, kind, set, addr = '', body, setup = false, intro = '', server = '', sqlThisPc = false, thisPcRow = false, fixText, focusPassword, onSetIt, notSetFix, onEdit, children }: Props = $props();
 
   const key = $derived(checkKey(scope, kind));
   const entry = $derived(checks.get(key));
@@ -143,6 +145,7 @@
 
   const sentence = $derived(res ? plainSentence(res) : '');
   const headWord = $derived(res && !res.ok ? (CHK_LABEL[code] ?? 'Failed') : '');
+  const notSetDone = $derived(chkNotSetDone(kind, { thisPcRow, sqlThisPc, answer: res && !res.ok && res.reasonCode === 'not_set_up' ? plainSentence(res) : '' }));
   const done = $derived(res ? (res.ok ? (sqlThisPc && kind === 'sql' ? CHK_DONE_SQL_THIS_PC : CHK_DONE[kind]) : (CHK_DONE_BY_REASON[code] ?? [])) : []);
   const took = $derived(res ? seconds(code === 'timeout' ? 8000 : res.tookMs) : '');
 </script>
@@ -171,7 +174,7 @@
       {#if help}
         <div class="help" data-check-help-list="notset">
           <strong>{CHK_TEXT.help}</strong>
-          <ul>{#each CHK_DONE_BY_REASON.not_set_up as line (line)}<li>{line}</li>{/each}</ul>
+          <ul>{#each notSetDone as line (line)}<li>{line}</li>{/each}</ul>
         </div>
       {/if}
     {:else if entry?.stopped}
@@ -190,7 +193,7 @@
     {/if}
     {#if note}<p class="dest" role="status">{note}</p>{/if}
     {#if problem}<p class="note bad" role="alert">{problem}</p>{/if}
-    {#if help && res}
+    {#if help && res && st !== 'notset'}
       <div class="help">
         <strong>{CHK_TEXT.help}</strong>
         <ul>{#each done as line (line)}<li>{line}</li>{/each}</ul>

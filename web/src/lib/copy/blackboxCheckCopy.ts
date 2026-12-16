@@ -135,6 +135,24 @@ export const CHK_DONE_BY_REASON: Record<string, string[]> = {
   certificate: ['Reached the server.', 'Looked at its security certificate. This computer does not trust it.', 'Nothing was read.']
 };
 
+/**
+ * "What was checked" for a row in the Not set up state. The saved-connection words are true only for a source that is set up by
+ * picking a saved connection; a This PC row is set up by the recorder, and an answer from the app says its own reason.
+ */
+export const CHK_NOT_SET_THIS_PC: Record<CheckKind, string> = {
+  sql: "The recorder's SQL service is not set up on this PC.",
+  redis: 'The recorder on this PC reports no Redis server.',
+  mongo: 'No connection details are saved for this source.'
+};
+export const CHK_NOT_SET_NOTHING = 'Nothing was tried.';
+export const CHK_NOT_SET_NO_CONNECTION = 'No connection was tried.';
+export function chkNotSetDone(kind: CheckKind, o: { thisPcRow?: boolean; sqlThisPc?: boolean; answer?: string }): string[] {
+  const answer = (o.answer ?? '').trim();
+  if (answer) return [answer, CHK_NOT_SET_NO_CONNECTION];
+  if ((o.sqlThisPc || o.thisPcRow) && kind !== 'mongo') return [CHK_NOT_SET_THIS_PC[kind], CHK_NOT_SET_NOTHING];
+  return CHK_DONE_BY_REASON.not_set_up;
+}
+
 /** The line under the help list: the app's short name for the result, how long it took, and the version when it was read. */
 export function chkHelpFoot(reason: string, seconds: string, version?: string): string {
   return 'Short name for this result: ' + reason + '. Took ' + seconds + ' seconds.' + (version ? ' Version ' + version + '.' : '');
@@ -158,7 +176,10 @@ export const CHK_LINT: LintEntry[] = [
   { id: 'check.lock', text: CHK_TEXT.lock },
   { id: 'check.stopped', text: CHK_TEXT.stopped },
   { id: 'check.notset', text: CHK_TEXT.notSet },
-  ...Object.entries(CHK_DONE_BY_REASON).flatMap(([k, v]) => v.map((t, i) => ({ id: 'check.done.' + k + '.' + i, text: t })))
+  ...Object.entries(CHK_DONE_BY_REASON).flatMap(([k, v]) => v.map((t, i) => ({ id: 'check.done.' + k + '.' + i, text: t }))),
+  ...Object.entries(CHK_NOT_SET_THIS_PC).map(([k, t]) => ({ id: 'check.notset.thispc.' + k, text: t })),
+  { id: 'check.notset.nothing', text: CHK_NOT_SET_NOTHING },
+  { id: 'check.notset.noconnection', text: CHK_NOT_SET_NO_CONNECTION }
 ];
 
 /** The short text copied for the server admin when the sign-in misses a right and the app has no script of its own for it. */
