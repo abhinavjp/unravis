@@ -28,6 +28,10 @@ const BlackboxStaleAfter = bbStaleAfter
 // events, sql, redis, mongo and iis_log are sparse, so they are stale only when the host heartbeat (hostLast) is stale.
 func BlackboxTypeStale(kind string, last, hostLast *time.Time, now time.Time) bool {
 	ref := last
+	// A queue or service reading that was never there is not stale by itself (a server with no IIS): only the host's age says so.
+	if (kind == bbTypeQueue || kind == bbTypeServices) && last == nil {
+		ref = hostLast
+	}
 	if kind == BlackboxTypeEvents || kind == BlackboxTypeSQL || kind == BlackboxTypeRedis || kind == BlackboxTypeMongo || kind == BlackboxTypeIISLog {
 		ref = hostLast
 	}

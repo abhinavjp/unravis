@@ -62,7 +62,7 @@ func TestBL1005WindowRecordedFull(t *testing.T) {
 func TestBL1005WindowPartlyCountsMinutes(t *testing.T) {
 	t.Run("7 minute hole", func(t *testing.T) {
 		times := append(winRun(0, 600, 15), winRun(1020, 1800, 15)...)
-		k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeSQL)
+		k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeProcesses)
 		if k.State != WindowPartly || k.RecordedMinutes != 23 || k.TotalMinutes != 30 {
 			t.Fatalf("%+v", k)
 		}
@@ -75,14 +75,14 @@ func TestBL1005WindowPartlyCountsMinutes(t *testing.T) {
 	})
 	t.Run("hole of exactly 2 intervals is not a gap", func(t *testing.T) {
 		times := append(winRun(0, 301, 15), winRun(330, 1800, 15)...)
-		k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeSQL)
+		k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeProcesses)
 		if k.State != WindowRecorded || len(k.Missing) != 0 {
 			t.Fatalf("%+v", k)
 		}
 	})
 	t.Run("hole of 2 intervals and 1 second is a gap", func(t *testing.T) {
 		times := append(winRun(0, 301, 15), winRun(331, 1800, 15)...)
-		k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeSQL)
+		k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeProcesses)
 		if k.State != WindowPartly || k.RecordedMinutes != 29 || len(k.Missing) != 1 {
 			t.Fatalf("%+v", k)
 		}
@@ -91,19 +91,19 @@ func TestBL1005WindowPartlyCountsMinutes(t *testing.T) {
 		}
 	})
 	t.Run("first record 31 s after start is a gap", func(t *testing.T) {
-		k := winKind(t, winJudge(0, 1800, winEvery(winRun(31, 1800, 15))), TypeSQL)
+		k := winKind(t, winJudge(0, 1800, winEvery(winRun(31, 1800, 15))), TypeProcesses)
 		if k.State != WindowPartly || len(k.Missing) != 1 || !k.Missing[0].From.Equal(winAt(0)) || !k.Missing[0].To.Equal(winAt(31)) {
 			t.Fatalf("%+v", k)
 		}
 	})
 	t.Run("first record 30 s after start is not a gap", func(t *testing.T) {
-		k := winKind(t, winJudge(0, 1800, winEvery(winRun(30, 1800, 15))), TypeSQL)
+		k := winKind(t, winJudge(0, 1800, winEvery(winRun(30, 1800, 15))), TypeProcesses)
 		if k.State != WindowRecorded || len(k.Missing) != 0 {
 			t.Fatalf("%+v", k)
 		}
 	})
 	t.Run("last record 45 s before end is a gap", func(t *testing.T) {
-		k := winKind(t, winJudge(0, 1800, winEvery(winRun(0, 1770, 15))), TypeSQL)
+		k := winKind(t, winJudge(0, 1800, winEvery(winRun(0, 1770, 15))), TypeProcesses)
 		// last record at 1755 covers to 1770; 1800-1755 = 45 s > 30 s so the end is not covered
 		if k.State != WindowPartly || len(k.Missing) != 1 || !k.Missing[0].From.Equal(winAt(1770)) || !k.Missing[0].To.Equal(winAt(1800)) {
 			t.Fatalf("%+v", k)
@@ -115,7 +115,7 @@ func TestBL1005WindowPartlyCountsMinutes(t *testing.T) {
 		for i, j := 0, len(times)-1; i < j; i, j = i+1, j-1 {
 			times[i], times[j] = times[j], times[i]
 		}
-		k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeSQL)
+		k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeProcesses)
 		if k.State != WindowRecorded || k.RecordedMinutes != 30 {
 			t.Fatalf("%+v", k)
 		}
@@ -124,7 +124,7 @@ func TestBL1005WindowPartlyCountsMinutes(t *testing.T) {
 
 func TestBL1005WindowMissingListed(t *testing.T) {
 	// a record every minute leaves a 45 second hole after each one: 150 holes in a 150 minute window
-	k := winKind(t, winJudge(0, 9000, winEvery(winRun(0, 9000, 60))), TypeSQL)
+	k := winKind(t, winJudge(0, 9000, winEvery(winRun(0, 9000, 60))), TypeProcesses)
 	if k.State != WindowPartly {
 		t.Fatalf("%+v", k.State)
 	}
@@ -159,7 +159,7 @@ func TestBL1005WindowNotRecordedNeverZero(t *testing.T) {
 	}
 	// one kind recorded, the others never: only the others are not recorded, and the default interval (15 s) is used
 	some := JudgeWindow(WindowInput{From: winAt(0), To: winAt(1800), Now: winAt(100000), Times: map[string][]int64{TypeHost: winRun(0, 1800, 15)}})
-	if winKind(t, some, TypeHost).State != WindowRecorded || winKind(t, some, TypeSQL).State != WindowNotRecorded {
+	if winKind(t, some, TypeHost).State != WindowRecorded || winKind(t, some, TypeProcesses).State != WindowNotRecorded {
 		t.Fatalf("%+v", some.Kinds)
 	}
 }
@@ -167,11 +167,11 @@ func TestBL1005WindowNotRecordedNeverZero(t *testing.T) {
 func TestBL1005WindowCutShortCannotTell(t *testing.T) {
 	in := WindowInput{From: winAt(0), To: winAt(1800), Now: winAt(100000), IntervalSeconds: 15, Truncated: true}
 	in.Times = winEvery(append(winRun(0, 600, 15), winRun(1020, 1800, 15)...))
-	if k := winKind(t, JudgeWindow(in), TypeSQL); k.State != WindowCannotTell || k.RecordedMinutes != 23 || len(k.Missing) != 1 {
+	if k := winKind(t, JudgeWindow(in), TypeProcesses); k.State != WindowCannotTell || k.RecordedMinutes != 23 || len(k.Missing) != 1 {
 		t.Fatalf("partly + cut short: %+v", k)
 	}
 	in.Times = winEvery(winRun(0, 1800, 15))
-	if k := winKind(t, JudgeWindow(in), TypeSQL); k.State != WindowRecorded {
+	if k := winKind(t, JudgeWindow(in), TypeProcesses); k.State != WindowRecorded {
 		t.Fatalf("fully covered stays recorded even when cut short: %+v", k)
 	}
 	in.Truncated, in.ClockAhead = false, true
@@ -186,10 +186,10 @@ func TestBL1005WindowClampsToNowAndEarliest(t *testing.T) {
 	t.Run("end after now", func(t *testing.T) {
 		in := WindowInput{From: winAt(0), To: winAt(3600), Now: winAt(1800), IntervalSeconds: 15, Times: winEvery(winRun(0, 3600, 15))}
 		r := JudgeWindow(in)
-		if !r.ClampedToNow || r.ClampedToEarliest || !r.To.Equal(winAt(1800)) || r.TotalMinutes != 30 {
+		if !r.ClampedToNow || r.BeforeRecording || !r.To.Equal(winAt(1800)) || r.TotalMinutes != 30 {
 			t.Fatalf("%+v", r)
 		}
-		if k := winKind(t, r, TypeSQL); k.State != WindowRecorded || k.TotalMinutes != 30 {
+		if k := winKind(t, r, TypeProcesses); k.State != WindowRecorded || k.TotalMinutes != 30 {
 			t.Fatalf("%+v", k)
 		}
 	})
@@ -197,34 +197,20 @@ func TestBL1005WindowClampsToNowAndEarliest(t *testing.T) {
 		earliest := winAt(600)
 		in := WindowInput{From: winAt(0), To: winAt(1800), Now: winAt(100000), IntervalSeconds: 15, Earliest: &earliest, Times: winEvery(winRun(600, 1800, 15))}
 		r := JudgeWindow(in)
-		if !r.ClampedToEarliest || !r.From.Equal(earliest) || r.TotalMinutes != 20 {
+		if !r.BeforeRecording || !r.From.Equal(winAt(0)) || r.TotalMinutes != 30 {
 			t.Fatalf("%+v", r)
 		}
-		k := winKind(t, r, TypeSQL)
-		if k.State != WindowRecorded || k.RecordedMinutes != 20 || len(k.Missing) != 1 || !k.Missing[0].From.Equal(winAt(0)) || !k.Missing[0].To.Equal(earliest) {
-			t.Fatalf("%+v", k)
-		}
-		// the stretch before the recording began comes first, then the real holes
-		in.Times = winEvery(append(winRun(600, 900, 15), winRun(1200, 1800, 15)...))
-		k = winKind(t, JudgeWindow(in), TypeSQL)
-		if k.State != WindowPartly || len(k.Missing) != 2 || !k.Missing[0].To.Equal(earliest) || !k.Missing[1].From.Equal(winAt(900)) {
-			t.Fatalf("%+v", k)
-		}
-	})
-	t.Run("both", func(t *testing.T) {
-		earliest := winAt(300)
-		r := JudgeWindow(WindowInput{From: winAt(0), To: winAt(7200), Now: winAt(1800), Earliest: &earliest, IntervalSeconds: 15})
-		if !r.ClampedToNow || !r.ClampedToEarliest || r.TotalMinutes != 25 {
-			t.Fatalf("%+v", r)
+		k := winKind(t, r, TypeProcesses)
+		if k.State != WindowPartly || k.RecordedMinutes != 20 || len(k.Missing) != 1 || !k.Missing[0].From.Equal(winAt(0)) || !k.Missing[0].To.Equal(earliest) {
+			t.Fatalf("a window reaching before the recording must not read recorded: %+v", k)
 		}
 	})
 }
 
 func TestBL1005WindowEmptyAfterClamp(t *testing.T) {
 	cases := map[string]WindowInput{
-		"starts after now":      {From: winAt(3600), To: winAt(7200), Now: winAt(1800)},
-		"recording began later": {From: winAt(0), To: winAt(600), Now: winAt(100000), Earliest: func() *time.Time { e := winAt(900); return &e }()},
-		"start equals end":      {From: winAt(600), To: winAt(600), Now: winAt(100000)},
+		"starts after now": {From: winAt(3600), To: winAt(7200), Now: winAt(1800)},
+		"start equals end": {From: winAt(600), To: winAt(600), Now: winAt(100000)},
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -276,5 +262,20 @@ func TestBL1005WindowEventsFollowHost(t *testing.T) {
 	// the one function holds the rule
 	if eventsWindowState(WindowKind{State: WindowRecorded}, true) != WindowRecorded || eventsWindowState(WindowKind{State: WindowRecorded}, false) != WindowCannotTell {
 		t.Fatal("eventsWindowState")
+	}
+}
+
+// The queue counters were seen on a real recorder every 60 to 75 seconds; that rhythm is not a hole.
+func TestBL1005WindowSlowKindsTolerateTheirRhythm(t *testing.T) {
+	r := winJudge(0, 1800, winEvery(winRun(0, 1800, 75)))
+	if k := winKind(t, r, TypeQueue); k.State != WindowRecorded {
+		t.Fatalf("queue %+v", k)
+	}
+	if k := winKind(t, r, TypeHost); k.State != WindowPartly {
+		t.Fatalf("host keeps the two-interval rule: %+v", k)
+	}
+	times := append(winRun(0, 600, 75), winRun(1200, 1800, 75)...)
+	if k := winKind(t, winJudge(0, 1800, winEvery(times)), TypeQueue); k.State != WindowPartly {
+		t.Fatalf("a ten minute hole is a gap: %+v", k)
 	}
 }

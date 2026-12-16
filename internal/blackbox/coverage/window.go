@@ -6,7 +6,10 @@ import (
 )
 
 // Span is a stretch of time, From included, To excluded, in UTC.
-type Span struct{ From, To time.Time }
+type Span struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
 
 // WindowState is what a window says about one kind of data.
 type WindowState string
@@ -29,26 +32,44 @@ type WindowInput struct {
 	IntervalSeconds       int
 	Times                 map[string][]int64
 	Truncated, ClockAhead bool
+	// Unread names the kinds that have their own files and could not be read (SQL: only an administrator may open them).
+	Unread map[string]bool
 }
 
 // WindowKind is the answer for one kind of data in one window.
 type WindowKind struct {
-	Type            string
-	State           WindowState
-	RecordedMinutes int
-	TotalMinutes    int
-	Missing         []Span
-	MissingMore     int
-	Say             string
+	Type            string      `json:"type"`
+	State           WindowState `json:"state"`
+	RecordedMinutes int         `json:"recordedMinutes"`
+	TotalMinutes    int         `json:"totalMinutes"`
+	Missing         []Span      `json:"missing,omitempty"`
+	MissingMore     int         `json:"missingMore,omitempty"`
+	Say             string      `json:"say"`
 }
 
 // WindowResult is the answer for one window: the window actually judged and the seven kinds of Order.
 type WindowResult struct {
-	From, To          time.Time
-	ClampedToNow      bool
-	ClampedToEarliest bool
-	TotalMinutes      int
-	Kinds             []WindowKind
+	From            time.Time    `json:"from"`
+	To              time.Time    `json:"to"`
+	ClampedToNow    bool         `json:"clampedToNow,omitempty"`
+	BeforeRecording bool         `json:"beforeRecording,omitempty"`
+	TotalMinutes    int          `json:"totalMinutes"`
+	Kinds           []WindowKind `json:"kinds"`
+}
+
+// minSlowLimit is the longest hole tolerated for a kind the recorder does not write every round: the queue counters
+// were measured on a real recorder every 60 to 75 seconds against a 15 second interval. It is the same five minutes
+// after which the status column says Behind.
+const minSlowLimit = 5 * time.Minute
+
+// holeLimit is the longest distance, in milliseconds, between two records of typ that still counts as recorded.
+func holeLimit(typ string, interval int) int64 {
+	limit := 2 * int64(interval) * 1000
+	switch typ {
+	case TypeSQL, TypeIISLog, TypeQueue, TypeServices:
+		limit = max(limit, minSlowLimit.Milliseconds())
+	}
+	return limit
 }
 
 const defaultIntervalSeconds = 15
@@ -61,42 +82,27 @@ func JudgeWindow(in WindowInput) WindowResult {
 	}
 	from, to := in.From.UTC(), in.To.UTC()
 	res := WindowResult{From: from, To: to}
-	var before *Span
 	if !in.Now.IsZero() && to.After(in.Now) {
 		to = in.Now.UTC()
 		res.ClampedToNow = true
 	}
-	if in.Earliest != nil && from.Before(*in.Earliest) {
-		e := in.Earliest.UTC()
-		end := e
-		if to.Before(end) {
-			end = to
-		}
-		if from.Before(end) {
-			before = &Span{from, end}
-		}
-		from = e
-		res.ClampedToEarliest = true
-	}
+	// Minutes before the recording began stay in the window: they are missing minutes, counted like any other, so a window
+	// that reaches back past the recording never reads "recorded".
+	res.BeforeRecording = in.Earliest != nil && from.Before(*in.Earliest)
 	res.From, res.To = from, to
 	if !to.After(from) {
 		res.From, res.To = from, from
 		res.TotalMinutes = 0
 		for _, typ := range Order {
-			k := WindowKind{Type: typ, State: WindowNotRecorded, Say: sentences.States[WindowNotRecorded]}
-			if before != nil {
-				k.Missing = []Span{*before}
-			}
-			res.Kinds = append(res.Kinds, k)
+			res.Kinds = append(res.Kinds, WindowKind{Type: typ, State: WindowNotRecorded, Say: sentences.States[WindowNotRecorded]})
 		}
 		return res
 	}
 	fromMs, toMs := from.UnixMilli(), to.UnixMilli()
 	res.TotalMinutes = int((toMs - fromMs) / 60000)
-	limit := 2 * int64(interval) * 1000
 	step := int64(interval) * 1000
 	for _, typ := range Order {
-		k := judgeKind(typ, in.Times[typ], fromMs, toMs, step, limit, in.Truncated, in.ClockAhead)
+		k := judgeKind(typ, in.Times[typ], fromMs, toMs, step, holeLimit(typ, interval), in.Truncated || in.Unread[typ], in.ClockAhead)
 		k.TotalMinutes = res.TotalMinutes
 		res.Kinds = append(res.Kinds, k)
 	}
@@ -115,11 +121,6 @@ func JudgeWindow(in WindowInput) WindowResult {
 			ev.Say = sentences.EventsCannotTell
 		}
 		res.Kinds[i] = ev
-	}
-	if before != nil {
-		for i := range res.Kinds {
-			res.Kinds[i] = withBefore(res.Kinds[i], *before)
-		}
 	}
 	return res
 }
@@ -227,16 +228,4 @@ func capMissing(m []Span) ([]Span, int) {
 		return m, 0
 	}
 	return m[:MaxMissingListed], len(m) - MaxMissingListed
-}
-
-// withBefore puts the stretch before the recording began first in the list ("before the recording began").
-func withBefore(k WindowKind, before Span) WindowKind {
-	all := append([]Span{before}, k.Missing...)
-	if k.MissingMore > 0 {
-		// the capped tail is not available any more; keep the count and drop the last listed stretch
-		all = all[:MaxMissingListed]
-		k.MissingMore++
-	}
-	k.Missing, _ = capMissing(all)
-	return k
 }

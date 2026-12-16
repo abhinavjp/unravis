@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1005-coverage-screen",
   "title": "Blackbox coverage screen (R7, R5)",
-  "stage": "plan",
+  "stage": "implement",
   "stages": {
     "discover": {
       "status": "passed",
@@ -47,7 +47,7 @@
       "updatedAt": "2026-12-08T11:12:28.134Z"
     },
     "plan": {
-      "status": "active",
+      "status": "passed",
       "gates": [
         {
           "name": "plan-complete",
@@ -61,12 +61,12 @@
           "note": null
         }
       ],
-      "updatedAt": "2026-12-08T12:36:16.019Z"
+      "updatedAt": "2026-12-16T22:49:27.785Z"
     },
     "implement": {
-      "status": "pending",
+      "status": "active",
       "gates": [],
-      "updatedAt": "2026-12-08T11:57:59.898Z"
+      "updatedAt": "2026-12-16T22:49:27.785Z"
     },
     "review": {
       "status": "pending",
@@ -85,7 +85,7 @@
       "id": "B1",
       "text": "Preparation only, nothing built. Waits for: the owner answers D-1 and D-2 before P-02, P-03 and P-04 merge (decisions.md); the BL-1011 prototype approval (P-08 to P-10); the owner go to implement. Reopen path at BL-1011: factory.mjs invalidate bl-1005-coverage-screen --from prototype, record goldfish-review, fidelity-gate and owner-approved, then re-record spec-complete and plan-complete.",
       "since": "2026-12-08T11:17:30.322Z",
-      "resolvedAt": null
+      "resolvedAt": "2026-12-16T22:49:27.701Z"
     }
   ],
   "decisions": [],
@@ -167,11 +167,29 @@
       "event": "regroomed",
       "stage": "plan",
       "detail": "R2 triage B-1005-1006-1007 (R2A-21): the R1 edit left prototype pending and plan passed while plan was the current stage, which factory.mjs validate refuses (lib/state.mjs:52-54). Prototype is marked not-needed here because the prototype is packet P-07, shown in the BL-1011 round; plan stays active with its plan-complete gate; implement stays pending."
+    },
+    {
+      "at": "2026-12-16T22:49:27.701Z",
+      "event": "unblocked",
+      "stage": "plan",
+      "detail": "B1"
+    },
+    {
+      "at": "2026-12-16T22:49:27.785Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-16T22:49:27.865Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"bl1005-coverage-doors\",\"thread\":null,\"backlog\":[\"BL-1005\"]}"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "claude/rc-agent-grooming",
+    "branch": "bl1005-coverage-doors",
     "thread": null,
     "backlog": [
       "BL-1005"
