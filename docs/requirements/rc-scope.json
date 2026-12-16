@@ -239,17 +239,6 @@
   "cutAt": "2026-12-17T18:00:00Z",
   "items": [
    {
-    "id": "BL-1005",
-    "title": "Blackbox coverage screen (approved Round 4 and 5 decisions BL1005-USE, BL1005-WINDOW, BL1005-REFWIN, BL1005-PROTO2)",
-    "owner": "Backlog build and releases",
-    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMvPcBBXBjyOjUzC5PkxHKxJ",
-    "approvedWords": "BL1005-WINDOW: B - Coverage gets its own date and time picker",
-    "markers": [
-     "Help with coverage",
-     "Change investigation window"
-    ]
-   },
-   {
     "id": "BL-1170",
     "title": "One state word per answer, and the SQL service state, profile and readable on ops coverage and MCP coverage, so recorded-but-unreadable SQL is never an empty all-clear",
     "owner": "Collection-to-investigation program",
