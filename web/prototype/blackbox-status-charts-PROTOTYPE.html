@@ -1930,7 +1930,7 @@ function renderDetail(c) {
     const full = c.key === 'whole' || a.kind === 'full', done = khOn(id) && ui.done && ui.done.id === id, wait = khOn(id) && ui.hs && ui.hs.id === id && ui.hs.k === 'waiting';
     if (done) {
       /* Recording started (BL-998): only the title row stays; Open status and Close are the way on. */
-      body = lead({ ...a, tone: 'good', word: 'Recording' }) + '<p>' + esc(capFor(areas()[0].rs)) + '</p>' + RESBOX; back = '';
+      body = lead({ ...a, tone: 'good', word: 'Recording' }) + '<p>Charts and slow operations appear after the first reading, within about 15 s.</p>' + RESBOX; back = '';
       right = btn('Back to status', { act: 'done-open', id, key: 'open-status', cls: 'primary', primary: true }) + btn('Close', { act: 'done-close', key: 'done-close' });
     } else {
       body = lead(wait ? { ...a, tone: 'idle', word: 'Needs you' } : a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
