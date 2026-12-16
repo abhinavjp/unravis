@@ -229,13 +229,22 @@ func TestRecorderWriteFailureKeepsGoing(t *testing.T) {
 	}
 }
 
+// The catalogue walk starts on the first tick and every five minutes after it (SWP-1129-1: it runs on its own
+// goroutine), and the sample of the next tick carries the completed walk.
 func TestRecorderLogsCatalogueOnFirstAndEveryFiveMinutes(t *testing.T) {
 	dir := t.TempDir()
 	writeLog(t, dir, "a.log")
 	g := newRig(t, func(c *Config) { c.Record.LogsCatalogue = true; c.LogPaths = []string{dir} })
-	g.r.Tick(g.clk.t)
-	g.tick(15 * time.Second)
-	g.tick(5 * time.Minute)
+	g.r.Tick(g.clk.t) // starts the first walk
+	if !g.r.walk.idle(30 * time.Second) {
+		t.Fatal("the first logs walk never finished")
+	}
+	g.tick(15 * time.Second) // carries the first completed walk
+	g.tick(5 * time.Minute)  // starts the second walk
+	if !g.r.walk.idle(30 * time.Second) {
+		t.Fatal("the second logs walk never finished")
+	}
+	g.tick(15 * time.Second) // carries the second completed walk
 	smp := readSamples(t, g.s.Dir())
 	withLogs := 0
 	for _, s := range smp {
@@ -243,7 +252,7 @@ func TestRecorderLogsCatalogueOnFirstAndEveryFiveMinutes(t *testing.T) {
 			withLogs++
 		}
 	}
-	if len(smp) != 3 || withLogs != 2 {
+	if len(smp) != 4 || withLogs != 2 {
 		t.Fatalf("samples %d withLogs %d", len(smp), withLogs)
 	}
 }
@@ -888,9 +897,13 @@ func TestRecorderLogsCatalogueIncludesExtraRoots(t *testing.T) {
 	writeLog(t, extra, "iis.log")
 	g := newRig(t, func(c *Config) { c.Record.LogsCatalogue = true; c.LogPaths = []string{conf} })
 	g.r.o.ExtraLogRoots = func() []string { return []string{extra, conf} }
-	g.r.Tick(g.clk.t)
+	g.r.Tick(g.clk.t) // starts the walk over the configured and the found folders
+	if !g.r.walk.idle(30 * time.Second) {
+		t.Fatal("the logs walk never finished")
+	}
+	g.tick(15 * time.Second) // carries the completed walk
 	smp := readSamples(t, g.s.Dir())
-	if len(smp) != 1 || len(smp[0].Logs) != 2 {
+	if len(smp) != 2 || len(smp[1].Logs) != 2 {
 		t.Fatalf("want both folders, got %+v", smp)
 	}
 }
