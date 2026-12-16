@@ -14,6 +14,7 @@ import (
 // The one-shot ops reader (`unravis ops blackbox --group sqlDmv`) and the chart series name the SQL figures alike, so one name means
 // one thing on every door. This test feeds the same samples to both and compares the names and the values.
 func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
+	headHash := "0x0011223344556677"
 	s := []blackbox.SQLSample{
 		{T: at(1), Kind: "requests", Requests: []bbsql.Requests{
 			{WaitType: "RUNNING", Tasks: 5}, {WaitType: "LCK_M_X", Tasks: 3, MaxWaitMs: 900, Blocked: 3, HeadBlockers: 1, MaxBlockMs: 800}}},
@@ -29,8 +30,19 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 			{WaitType: "LCK_M_S", Tasks: 4, MaxMs: 700, Blocked: 3, Blockers: 1, MaxBlockMs: 650}, {WaitType: "CXPACKET", Tasks: 1, MaxMs: 20}}},
 		{T: at(1), Kind: "locks", Locks: []bbsql.LockCount{
 			{DB: 5, Type: "KEY", Mode: "X", Status: "GRANT", Count: 10}, {DB: 5, Type: "KEY", Mode: "X", Status: "WAIT", Count: 2}, {DB: 7, Type: "PAGE", Mode: "S", Status: "GRANT", Count: 4}}},
+		{T: at(1), Kind: "blocking", Blocking: bbsql.ChainDepth([]bbsql.Blocking{
+			{SPID: 61, Blocker: 60, WaitType: "LCK_M_X", WaitMs: 800, Class: "KEY", BlockerQHash: &headHash},
+			{SPID: 62, Blocker: 61, WaitType: "LCK_M_S", WaitMs: 300, Class: "PAGE"}})},
 		{T: at(1), Kind: "qhash", QHashes: []bbsql.QHash{
-			{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 4, CPUUs: 900, ElapsedUs: 1500, Reads: 70, ExecsCum: 40, CPUUsCum: 9000, ElapsedUsCum: 15000, ReadsCum: 700}}},
+			{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 4, CPUUs: 900, ElapsedUs: 1500, Reads: 70, ExecsCum: 40, CPUUsCum: 9000, ElapsedUsCum: 15000, ReadsCum: 700,
+				MaxElapsedUs: 41_000_000, MaxCPUUs: 39_000_000, PlanCreated: 1765900800, NewRecord: true},
+			// Four busier pairs by CPU and one quiet pair that ran longest (blocked, almost no CPU): the cost lines go to the three busiest by
+			// CPU and the longest-execution lines are picked on their own, so both doors must choose the same pairs for both sets.
+			{Hash: "0x1111111111111111", Execs: 1, CPUUs: 90000, ElapsedUs: 91000, Reads: 7, ExecsCum: 5, CPUUsCum: 900000, ElapsedUsCum: 910000, ReadsCum: 70, MaxElapsedUs: 120000, MaxCPUUs: 90000, PlanCreated: 1765900800},
+			{Hash: "0x2222222222222222", Execs: 1, CPUUs: 80000, ElapsedUs: 81000, Reads: 7, ExecsCum: 5, CPUUsCum: 800000, ElapsedUsCum: 810000, ReadsCum: 70, MaxElapsedUs: 110000, MaxCPUUs: 80000, PlanCreated: 1765900800},
+			{Hash: "0x3333333333333333", Execs: 1, CPUUs: 70000, ElapsedUs: 71000, Reads: 7, ExecsCum: 5, CPUUsCum: 700000, ElapsedUsCum: 710000, ReadsCum: 70, MaxElapsedUs: 100000, MaxCPUUs: 70000, PlanCreated: 1765900800},
+			{Hash: "0x4444444444444444", Execs: 1, CPUUs: 60000, ElapsedUs: 61000, Reads: 7, ExecsCum: 5, CPUUsCum: 600000, ElapsedUsCum: 610000, ReadsCum: 70, MaxElapsedUs: 90000, MaxCPUUs: 60000, PlanCreated: 1765900800},
+			{Hash: "0x9999999999999999", Execs: 1, CPUUs: 100, ElapsedUs: 41_000_000, Reads: 1, ExecsCum: 5, CPUUsCum: 500, ElapsedUsCum: 41_000_500, ReadsCum: 3, MaxElapsedUs: 41_000_000, MaxCPUUs: 100, PlanCreated: 1765900800, NewRecord: true}}},
 	}
 	series := map[string]float64{}
 	for _, l := range sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)}).Lines {

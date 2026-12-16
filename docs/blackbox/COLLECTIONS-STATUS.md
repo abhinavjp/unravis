@@ -1,8 +1,8 @@
 # Blackbox collections: status of every item
 
 - **What it is:** The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.
-- **How many:** 108 collections are listed below, one row each. That covers what it records today and what the backlog plans.
-- **By status:** DONE 69, IN PROGRESS 8, PENDING 31.
+- **How many:** 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.
+- **By status:** DONE 69, IN PROGRESS 9, PENDING 31.
 - **As of:** 13 Dec 2026, release `v0.1.0-rc.90`. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.
 
 ## Status legend
@@ -127,6 +127,7 @@ Source values: Recorder, Machine, Disk, Windows events, Processes, Network, Serv
 | 106 | Support bundle (zip) | Files and logs | Packs the recordings of a time window, settings and facts into one zip with a file list and hashes. | IN PROGRESS | Partly built: the bundle command exists. Scrubbed log tails and live proof are still open (BL-697). | planned: BL-697 | BL-697 |
 | 107 | Scrubbed log tails in the bundle | Files and logs | Would add the scrubbed end of the SQL error log and Redis log to the bundle. | PENDING | Not built (BL-697). | planned: BL-697 | BL-697 |
 | 108 | Automatic snapshots on a trigger | Files and logs | Would make a small bundle on its own after a crash dump, service restart or low disk. | PENDING | Not built (BL-697). Waiting on owner decision. | planned: BL-697 | BL-697; docs/blackbox/WHOLE-STACK.md section 4.5 |
+| 109 | SQL blocking chain (bb:blocking) | SQL Server | Records, for each blocked task, who blocks it, its wait and its lock class, so a chain and its first blocker can be read back. Numbers and query fingerprints only, no query text. | IN PROGRESS | rc.94 target | Built in the recorder and served as figures by ops, CLI, MCP and the chart; plain chart names are waiting for the build-fidelity re-attestation of the Blackbox screen (BL-1172). Not live-verified. | internal/bbsql/extras_blocking.go; BL-1172; opt-in (Everything) |
 
 ## How the evidence was gathered
 

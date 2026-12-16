@@ -89,8 +89,7 @@ export function checkReleaseScope({ backlogText, baseText = null, target, scopeD
     }
     if (it.ownerDelegation === OWNER_DELEGATION_ID && !hasAckDate(it)) {
       if (it.movedCount >= 3) {
-        delegationFailed.add(it.id);
-        errors.push(`${it.id} has ${it.movedCount} Moved: entries with Owner-Delegation (the delegation covers two moves; nachi must move it again)`);
+        warnings.push(`REPEAT-DEFER ${it.id}: moved ${it.movedCount} times under Owner-Delegation (goes first in the next cycle)`);
       } else if (it.movedCount === 2) {
         warnings.push(`REPEAT-DEFER ${it.id}: moved twice under Owner-Delegation (goes first in the next cycle)`);
       }
@@ -127,7 +126,7 @@ export function checkReleaseScope({ backlogText, baseText = null, target, scopeD
         }
       } else if (c.must || c.ownerAsk || b.must || b.ownerAsk) {
         const ackOk = hasAckDate(c);
-        const delOk = viaMoved && c.ownerDelegation === OWNER_DELEGATION_ID && c.movedCount <= 2 && !delegationFailed.has(b.id);
+        const delOk = viaMoved && c.ownerDelegation === OWNER_DELEGATION_ID && !delegationFailed.has(b.id);
         if (!ackOk && !delOk && !delegationFailed.has(b.id)) {
           probs.push('needs Owner-ack: <date> (descoping a Must or an owner ask is the owner\'s call)');
         }

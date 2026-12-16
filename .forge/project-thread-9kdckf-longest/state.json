@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "project-thread-9kdckf-longest",
+  "title": "BL-1172: the longest single execution per query and plan (max_elapsed_time, max_worker_time, plan creation time, new-record flag), served through every door",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T04:49:05.328Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T04:49:05.328Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T04:49:05.328Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T04:49:05.328Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T04:49:05.328Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:c6f2d5a"
+          ],
+          "rev": "c6f2d5ac4d3f87d854179b2fbc9b7b4475614593",
+          "at": "2026-12-16T05:01:20.757Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c6f2d5a"
+          ],
+          "rev": "c6f2d5ac4d3f87d854179b2fbc9b7b4475614593",
+          "at": "2026-12-16T05:01:51.396Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:0c15568"
+          ],
+          "rev": "0c15568946b06ae7e4621ee7f84ca39807c2318e",
+          "at": "2026-12-16T05:15:18.354Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0c15568"
+          ],
+          "rev": "0c15568946b06ae7e4621ee7f84ca39807c2318e",
+          "at": "2026-12-16T05:15:28.250Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:8726af9"
+          ],
+          "rev": "8726af90c1aef104805d5baf8166fb1678c907a0",
+          "at": "2026-12-16T05:35:39.241Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:8726af9"
+          ],
+          "rev": "8726af90c1aef104805d5baf8166fb1678c907a0",
+          "at": "2026-12-16T05:35:53.880Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T05:35:53.880Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T04:49:05.328Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T04:49:05.328Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T04:49:05.328Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1172: the longest single execution per query and plan (max_elapsed_time, max_worker_time, plan creation time, new-record flag), served through every door"
+    },
+    {
+      "at": "2026-12-16T04:49:05.328Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T04:49:05.328Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T04:49:05.328Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T04:49:05.328Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T04:49:05.328Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T04:49:05.328Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-9kdckf-longest\",\"thread\":null,\"backlog\":[\"BL-1172\"]}"
+    },
+    {
+      "at": "2026-12-16T05:01:20.757Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T05:01:51.396Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T05:15:18.354Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T05:15:28.250Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T05:35:39.241Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T05:35:53.880Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-9kdckf-longest",
+    "thread": null,
+    "backlog": [
+      "BL-1172"
+    ]
+  }
+}
