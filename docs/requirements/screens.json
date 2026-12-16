@@ -53,9 +53,15 @@
    "slug": "servers-wizard",
    "prototype": "web/prototype/servers-wizard-copy-progress-PROTOTYPE.html",
    "artifact": "unravis",
-   "minPct": 73,
-   "currentPct": 75,
-   "mustHave": []
+   "minPct": 80,
+   "currentPct": 82,
+   "mustHave": [
+    "Salt master address",
+    "Compare this ID with the one your admin gives you.",
+    "Copy a note for your IT admin",
+    "Current file progress",
+    "The link is slow, not broken. Wait up to 3 minutes. If nothing arrives, press Resume the copy."
+   ]
   },
   {
    "slug": "servers-copy-progress",
