@@ -69,9 +69,11 @@ await Promise.all(Array.from({ length: 4 }, async () => {
   }
 }));
 
-const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+if (failed) process.exitCode = 1;
 for (const arm of arms) {
   const rs = results.filter((x) => x.arm === arm.name);
+  if (!rs.length) { console.log(`${arm.name}: no results`); continue; }
   const perRep = [...Array(reps).keys()].map((r) => (100 * mean(rs.filter((x) => x.rep === r).flatMap((x) => x.scores))).toFixed(1));
   console.log(`${arm.name}: ${(100 * mean(rs.flatMap((x) => x.scores))).toFixed(1)}% of criteria met (by rep ${perRep.join('/')}), n=${rs.length}, input ${Math.round(mean(rs.map((x) => x.inTokens)))} tok, output ${Math.round(mean(rs.map((x) => x.outTokens)))} tok`);
 }

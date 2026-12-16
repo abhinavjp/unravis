@@ -1,6 +1,6 @@
 # Agent instruction audit, 16 Dec 2026
 
-**Result: `CLAUDE.md` stays. Cutting it costs behaviour and saves little.** Only two dead file pointers were fixed, and `tools/ci/test-instruction-pointers.mjs` now fails CI on a new one.
+**Result: `CLAUDE.md` stays. Condensing it loses behaviour, and deleting only rationale saves too little to matter.** Only two dead file pointers were fixed, and `tools/ci/test-instruction-pointers.mjs` now fails CI on a new one.
 
 ## Ablation
 
@@ -15,6 +15,8 @@ Share of criteria met (16 scenarios per set):
 | Deletion-only trim | 11.7 KB | 88.9% (5 reps) | 92.0% (5 reps) |
 | Condensed rewrite | 4.9 KB | 63.7% (3 reps) | 68.0% (3 reps) |
 | Rewrite with lost details restored | 6.5 KB | 88.7% (3 reps) | 72.7% (3 reps) |
+
+Variant files are in `variants/` (the original is `CLAUDE.md` at `ff2e57b`); every graded score (`scenario arm repeat criteria`) is in `scores.json`.
 
 - The instructions matter: without them about 19% of the required behaviour appears.
 - The restored rewrite matched the original on the set it was fixed against and lost 23 points on the held-out set. Tuning a rewrite against its own eval proves nothing.
@@ -34,6 +36,8 @@ Tokens sent with the first message of a headless `claude -p` run in this reposit
 | Also without user settings (skills, plugins) | 41,920 |
 | Also without built-in tools | 10,516 |
 | No project at all | 2,924 |
+
+Measured with `echo ok | claude -p --model sonnet --output-format json`, summing `input_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens`, adding in turn `--strict-mcp-config`, then `--setting-sources project`, then `--tools ""`. The last row ran from an empty folder with `--setting-sources ""`.
 
 User-level skills and plugins (about 14,700) and MCP servers (about 4,100) each cost more than any `CLAUDE.md` edit could save. Which of them this project needs is the owner's choice; nothing was changed.
 
