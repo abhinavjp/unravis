@@ -4,3 +4,20 @@
  * Keys: the area ("sql"), or "sql.<n>" for the n-th check group.
  */
 export const capList = $state<Record<string, boolean>>({});
+
+/**
+ * One owner for a disclosure's open state. The initial openness is applied once when the element is created
+ * (never as a reactive attribute), so a later change of `custom` or `capList` cannot re-open what the person
+ * just closed. After that only the person's toggles write `capList`. The toggle event that the initial
+ * programmatic open raises is ignored, so the default open of Custom is not stored as the person's choice.
+ */
+export function listFold(el: HTMLDetailsElement, args: { key: string; initial: boolean }) {
+  let skip = false;
+  if (args.initial && !el.open) { skip = true; el.open = true; }
+  const onToggle = () => {
+    if (skip) { skip = false; if (el.open) return; }
+    if (!!capList[args.key] !== el.open) capList[args.key] = el.open;
+  };
+  el.addEventListener('toggle', onToggle);
+  return { destroy() { el.removeEventListener('toggle', onToggle); } };
+}
