@@ -142,10 +142,16 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T13:01:41.174Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1144,\"branch\":\"claude/project-thread-tswvm0\",\"thread\":null,\"backlog\":[]}"
     }
   ],
   "links": {
-    "pr": null,
+    "pr": 1144,
     "branch": "claude/project-thread-tswvm0",
     "thread": null,
     "backlog": []
