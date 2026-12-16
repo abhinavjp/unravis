@@ -8,7 +8,6 @@
     }
   ],
   "changes": [
-    "When all three databases pass, the summary says: All three work. Nothing to fix.",
-    "The panel's close button is now called Close Blackbox."
+    "When all three databases pass, the summary says: All three work. Nothing to fix."
   ]
 }

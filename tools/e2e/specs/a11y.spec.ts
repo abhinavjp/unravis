@@ -99,7 +99,7 @@ test('A11Y-01: the Blackbox drawer is a named modal with a scrim, keeps focus in
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
   await expect(dialog).toHaveAttribute('aria-labelledby', 'blackbox-title');
   await expect(dialog.locator('#blackbox-title')).toHaveText('Blackbox');
-  await expect(page.getByRole('button', { name: 'Close Blackbox', exact: true })).toHaveCount(2); // the scrim and the x
+  await expect(page.getByRole('button', { name: 'Close the Blackbox panel' })).toHaveCount(2); // the scrim and the x
   await tabInside(page, 30);
   await tabInside(page, 30, true);
   await page.keyboard.press('Escape');
@@ -116,7 +116,7 @@ test('A11Y-01a: Esc with the add form open and a click on the scrim both close t
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
   dialog = await openBlackboxByKey(page);
-  await page.getByRole('button', { name: 'Close Blackbox', exact: true }).first().click({ position: { x: 20, y: 300 } });
+  await page.getByRole('button', { name: 'Close the Blackbox panel' }).first().click({ position: { x: 20, y: 300 } });
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
 });

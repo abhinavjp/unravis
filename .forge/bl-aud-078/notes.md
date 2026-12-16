@@ -5,7 +5,9 @@ The approved prototype web/prototype/blackbox-check.html showed five strings the
 Build what it shows on real data; raise docs/requirements/screens.json minPct only to what is measured.
 
 ## Current behaviour (read in the code)
-- Drawer close button: BB_TEXT.close "Close the Blackbox panel" (prototype: "Close Blackbox").
+- Drawer close button: BB_TEXT.close "Close the Blackbox panel" (prototype: "Close Blackbox"). NOT changed: recorder-connect.html and
+  scheduled-cadence.html (both approved) label the same button "Close the Blackbox panel"; changing it measured 078 +1 and 080, 081 -1 each.
+  Left for nachi.
 - No line saying what a recorder is over the recorder list (prototype: Recorders section note).
 - No sentence when this PC was asked and has no recorder (prototype nutshell, case "none").
 - Not set up answer: no "What was checked" list (prototype: ['No connection details are saved for this source.', 'Nothing was tried.']).
@@ -32,4 +34,4 @@ No route, CLI verb, MCP tool, state format or secretscrub change. Words only, on
 
 ## Tests
 - web/tests/blackbox.check.prototype078.test.cjs (red without the change: 0 pass 4 fail; green: 4 pass).
-- tools/e2e/specs/bl-aud-078-blackbox-check.spec.ts (written, not run: no browser here). a11y.spec.ts label updated.
+- tools/e2e/specs/bl-aud-078-blackbox-check.spec.ts (written, not run: no browser here).

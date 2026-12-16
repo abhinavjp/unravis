@@ -26,11 +26,11 @@ async function thisPcIs(page: Page, patch: Record<string, unknown>) {
   });
 }
 
-test('BL-AUD-078: the drawer says what a recorder is, and Close Blackbox closes it', async ({ page }) => {
+test('BL-AUD-078: the drawer says what a recorder is, and its close button closes it', async ({ page }) => {
   await goHome(page);
   const drawer = await blackboxDrawer(page);
   await expect(drawer.locator('[data-recorders-note]')).toHaveText("A recorder is the small program that watches a server's databases.");
-  await drawer.getByRole('button', { name: 'Close Blackbox', exact: true }).last().click();
+  await drawer.getByRole('button', { name: 'Close the Blackbox panel', exact: true }).last().click();
   await expect(page.locator('.blackbox-drawer')).toHaveCount(0);
   await expect(page.locator('#start-title')).toBeVisible();
 });

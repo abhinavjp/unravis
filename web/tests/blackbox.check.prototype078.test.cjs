@@ -35,9 +35,13 @@ test('BL-AUD-078 not set up: What was checked says nothing was tried', () => {
   assert.match(notset, /data-set-it/, 'Set it up stays');
 });
 
-test('BL-AUD-078 drawer: the close button is called Close Blackbox', () => {
+test('BL-AUD-078 drawer: the close button keeps the label two later prototypes show', () => {
+  // blackbox-check.html says "Close Blackbox"; recorder-connect.html and scheduled-cadence.html (both approved) say
+  // "Close the Blackbox panel" on the same button. One button cannot carry both, so the two-prototype label stays and the
+  // difference is listed for the owner (BL-AUD-078 line in docs/BACKLOG.md).
   assert.ok(proto.includes('aria-label="Close Blackbox"'));
-  assert.equal(B.BB_TEXT.close, 'Close Blackbox');
+  for (const f of ['prototype/recorder-connect.html', 'prototype/scheduled-cadence.html']) assert.ok(read(f).includes('aria-label="Close the Blackbox panel"'), f);
+  assert.equal(B.BB_TEXT.close, 'Close the Blackbox panel');
   assert.match(read('src/components/BlackboxPanel.svelte'), /closeLabel=\{T\.close\}/);
 });
 

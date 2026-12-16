@@ -25,7 +25,7 @@ export function gapLength(seconds: number, wholeMinutes = false): string {
 export const BB_TEXT = {
   title: 'Blackbox',
   intro: 'A recorder you place on a server. It is not part of any case.',
-  close: 'Close Blackbox',
+  close: 'Close the Blackbox panel',
   nutshellLabel: 'In a nutshell',
   nutshell: 'Think of the black box in an aeroplane. It records quietly all the time. When something goes wrong, you open the recording and look. Unravis reads what it has recorded. It never changes your server.',
   /** BL-AUD-078 (web/prototype/blackbox-check.html): the line over the recorder list, and the one when this PC was asked and has none. */
