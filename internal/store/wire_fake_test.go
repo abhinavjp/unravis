@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"sync"
 	"testing"
@@ -84,9 +85,10 @@ func (f *fakeOldMongo) serve(conn net.Conn) {
 		if _, err := io.ReadFull(conn, header[:]); err != nil {
 			return
 		}
-		length := int32(binary.LittleEndian.Uint32(header[0:4]))
-		requestID := int32(binary.LittleEndian.Uint32(header[4:8]))
-		opCode := int32(binary.LittleEndian.Uint32(header[12:16]))
+		length := binary.LittleEndian.Uint32(header[0:4])
+		var requestID [4]byte
+		copy(requestID[:], header[4:8])
+		opCode := binary.LittleEndian.Uint32(header[12:16])
 		if length < 16 || length > 1<<20 {
 			return
 		}
@@ -113,7 +115,7 @@ func (f *fakeOldMongo) serve(conn net.Conn) {
 	}
 }
 
-func (f *fakeOldMongo) reply(conn net.Conn, responseTo int32) bool {
+func (f *fakeOldMongo) reply(conn net.Conn, responseTo [4]byte) bool {
 	doc, err := bson.Marshal(bson.D{
 		{Key: "ismaster", Value: true}, {Key: "maxBsonObjectSize", Value: int32(16 << 20)}, {Key: "maxMessageSizeBytes", Value: int32(48000000)},
 		{Key: "maxWriteBatchSize", Value: int32(1000)}, {Key: "minWireVersion", Value: int32(0)}, {Key: "maxWireVersion", Value: f.wire},
@@ -122,10 +124,14 @@ func (f *fakeOldMongo) reply(conn net.Conn, responseTo int32) bool {
 	if err != nil {
 		return false
 	}
-	msg := make([]byte, 36, 36+len(doc))
-	binary.LittleEndian.PutUint32(msg[0:4], uint32(36+len(doc)))
+	size := 36 + len(doc)
+	if size > math.MaxInt32 {
+		return false
+	}
+	msg := make([]byte, 36, size)
+	binary.LittleEndian.PutUint32(msg[0:4], uint32(size))
 	binary.LittleEndian.PutUint32(msg[4:8], 1)
-	binary.LittleEndian.PutUint32(msg[8:12], uint32(responseTo))
+	copy(msg[8:12], responseTo[:])
 	binary.LittleEndian.PutUint32(msg[12:16], opReply)
 	// responseFlags (4), cursorID (8), startingFrom (4) stay zero; numberReturned is 1.
 	binary.LittleEndian.PutUint32(msg[32:36], 1)

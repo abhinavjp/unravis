@@ -45,7 +45,7 @@ func TestBookFirstConnectRemembersTheChosenPathAndOpens(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Current.Generation != "7.0" || list[0].Current.DriverPath != PathModern || list[0].Label != "audit-a" {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		t.Fatal(err)
 	}
